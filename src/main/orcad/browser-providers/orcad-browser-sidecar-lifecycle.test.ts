@@ -814,4 +814,155 @@ describe('orcad browser sidecar on-demand edge cases and capabilities', () => {
 
     await handle.stop()
   })
+
+  it('does not cache false capabilities or identity from an install-parked provider while still caching null identity from an available provider', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(browserProviderModule, 'probeOrcadBrowserProvider').mockResolvedValue({
+      available: true,
+      kind: 'electron',
+      executablePath: '/opt/Orca/orca-ide'
+    })
+
+    const identitySnapshot: BrowserIdentityModeSnapshot = {
+      state: 'valid',
+      appliedMode: 'native',
+      configuredMode: 'native',
+      explicitSelection: false,
+      restartRequired: false
+    }
+    const identityGet = vi.fn(async () => ({ identity: identitySnapshot }))
+    let parkedAvailable = false
+    let launchCount = 0
+    const stops: ReturnType<typeof vi.fn>[] = []
+
+    vi.spyOn(browserProviderModule, 'resolveOrcadBrowserProvider').mockImplementation(async () => {
+      launchCount += 1
+      const stop = vi.fn(async () => undefined)
+      stops.push(stop)
+      const isLive = launchCount === 1 ? () => parkedAvailable : () => true
+      return fakeProvider(stop, {
+        kind: 'electron',
+        isAvailable: isLive,
+        getOpenPageCount: () => 0,
+        supportsEngineCapability: () => isLive(),
+        identity: () =>
+          isLive()
+            ? {
+                get: identityGet,
+                set: vi.fn(async () => ({ ok: true as const, identity: identitySnapshot }))
+              }
+            : null
+      })
+    })
+
+    const handle = startOrcadBrowserProvider({
+      userDataPath: '/tmp/unused-orcad-test',
+      idleTimeoutMs: 2_000,
+      environment: {}
+    })
+    await handle.ready
+
+    // Trigger attach while provider is install-parked (isAvailable() === false), then unpark and idle-stop without live capability/identity reads.
+    const commands = createRuntimeBrowserCommands(createPairedHost().host)
+    await expect(commands.browserGoto({ url: 'https://parked.test/' })).rejects.toMatchObject({
+      code: 'browser_unavailable'
+    })
+    expect(launchCount).toBe(1)
+
+    parkedAvailable = true
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(stops[0]).toHaveBeenCalledTimes(1)
+
+    expect(
+      runtimeBrowserCommandsFactorySupportsEngineCapability(BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY)
+    ).toBe(true)
+    const lazyIdentity = runtimeBrowserEngineIdentity()
+    expect(lazyIdentity).not.toBeNull()
+    await expect(lazyIdentity!.get()).resolves.toEqual({ identity: identitySnapshot })
+    expect(launchCount).toBe(2)
+    await handle.stop()
+
+    // Contrast: an available-at-attach provider returning identity() === null still caches unsupported identity.
+    const noIdStop = vi.fn(async () => undefined)
+    vi.spyOn(browserProviderModule, 'resolveOrcadBrowserProvider').mockResolvedValue(
+      fakeProvider(noIdStop, {
+        kind: 'electron',
+        isAvailable: () => true,
+        getOpenPageCount: () => 0,
+        identity: () => null
+      })
+    )
+    const noIdHandle = startOrcadBrowserProvider({
+      userDataPath: '/tmp/unused-orcad-test',
+      idleTimeoutMs: 2_000,
+      environment: {}
+    })
+    await noIdHandle.ready
+    await createRuntimeBrowserCommands(createPairedHost().host).browserGoto({
+      url: 'https://no-id.test/'
+    })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(noIdStop).toHaveBeenCalledTimes(1)
+    expect(runtimeBrowserEngineIdentity()).toBeNull()
+    await noIdHandle.stop()
+  })
+
+  it('keeps waiting for startup when an unrelated slow initial probe completes while honoring caller abort', async () => {
+    vi.useFakeTimers()
+    let finishProbe!: (result: browserProviderModule.OrcadBrowserProbeResult) => void
+    vi.spyOn(browserProviderModule, 'probeOrcadBrowserProvider').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishProbe = resolve
+        })
+    )
+    let finishStart!: (provider: browserProviderModule.OrcadBrowserProvider) => void
+    const stop = vi.fn(async () => undefined)
+    vi.spyOn(browserProviderModule, 'resolveOrcadBrowserProvider').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishStart = resolve
+        })
+    )
+
+    const handle = startOrcadBrowserProvider({
+      userDataPath: '/tmp/unused-orcad-test',
+      idleTimeoutMs: 5_000,
+      environment: {}
+    })
+    const commands = createRuntimeBrowserCommands(createPairedHost().host)
+
+    // Probe exceeds the 10s wait -> command proceeds into beginStart() and waits on startPromise.
+    const mainCall = commands.browserGoto({ url: 'https://slow-probe.test/' })
+    let settledEarly = false
+    void mainCall.then(
+      () => {
+        settledEarly = true
+      },
+      () => {
+        settledEarly = true
+      }
+    )
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    // Second caller with AbortSignal cancels promptly while startup continues.
+    const abortController = new AbortController()
+    const abortedCall = commands
+      .browserEval({ expression: '1' }, abortController.signal)
+      .catch((error: unknown) => error)
+    abortController.abort(new Error('caller cancelled'))
+    await expect(abortedCall).resolves.toMatchObject({ message: 'caller cancelled' })
+
+    // Unrelated slow probe completes while startProvider is still pending -> mainCall must NOT settle early.
+    finishProbe({ available: true, kind: 'electron', executablePath: '/opt/Orca/orca-ide' })
+    await handle.ready
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settledEarly).toBe(false)
+
+    // Resolving startup afterward completes mainCall cleanly.
+    finishStart(fakeProvider(stop))
+    await expect(mainCall).resolves.toEqual({ url: 'https://example.test/' })
+    await handle.stop()
+    expect(stop).toHaveBeenCalledTimes(1)
+  })
 })

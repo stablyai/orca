@@ -486,7 +486,9 @@ export class OrcadBrowserSidecarController {
     this.nextRetryAt = 0
     this.probeAbort?.abort()
     this.dormant.recordAttachedProvider(resolved)
-    this.options.onUnavailableCause(null)
+    if (resolved.isAvailable()) {
+      this.options.onUnavailableCause(null)
+    }
     const unsubActivity = resolved.onActivityChanged?.(() => {
       if (this.providerGeneration === generation) {
         this.maybeScheduleIdleShutdown()
@@ -576,6 +578,9 @@ export class OrcadBrowserSidecarController {
       if (this.providerGeneration !== expectedGeneration || !this.isIdleEligible()) {
         return
       }
+      if (this.provider?.isAvailable()) {
+        this.dormant.refreshLiveProviderFeatures(this.provider)
+      }
       const retiring = this.detachProvider()
       if (retiring) {
         this.beginStop(retiring)
@@ -651,13 +656,18 @@ function waitForCondition(
       }
       done = true
       clearTimeout(timer)
-      waiters.delete(finish)
+      waiters.delete(onNotify)
       callerSignal?.removeEventListener('abort', finish)
       resolve()
     }
+    const onNotify = (): void => {
+      if (isSettled()) {
+        finish()
+      }
+    }
     const timer = setTimeout(finish, timeoutMs)
     timer.unref?.()
-    waiters.add(finish)
+    waiters.add(onNotify)
     callerSignal?.addEventListener('abort', finish, { once: true })
   })
 }

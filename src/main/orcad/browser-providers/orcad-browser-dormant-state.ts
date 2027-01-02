@@ -67,16 +67,33 @@ export class OrcadBrowserDormantState {
     // Advance epoch so any older in-flight startup probe cannot overwrite a successful attach.
     this.availabilityEpoch += 1
     this.knownAvailability = { available: true, kind: provider.kind }
+    if (!provider.getEngineDefaultProfileId) {
+      this.defaultProfileKnown = true
+      this.lastKnownDefaultProfileId = null
+    }
+    if (!provider.isAvailable()) {
+      // Install-parked providers are not live yet; do not snapshot their temporary false/null answers.
+      this.lastKnownCapabilities = null
+      this.lastKnownIdentitySupported = null
+      return
+    }
+    this.snapshotLiveProviderFeatures(provider)
+  }
+
+  refreshLiveProviderFeatures(provider: OrcadBrowserProvider): void {
+    if (!provider.isAvailable()) {
+      return
+    }
+    this.snapshotLiveProviderFeatures(provider)
+  }
+
+  private snapshotLiveProviderFeatures(provider: OrcadBrowserProvider): void {
     const capabilities = new Map<string, boolean>()
     for (const capability of KNOWN_ELECTRON_ENGINE_CAPABILITIES) {
       capabilities.set(capability, provider.supportsEngineCapability?.(capability) === true)
     }
     this.lastKnownCapabilities = capabilities
     this.lastKnownIdentitySupported = provider.identity ? provider.identity() !== null : false
-    if (!provider.getEngineDefaultProfileId) {
-      this.defaultProfileKnown = true
-      this.lastKnownDefaultProfileId = null
-    }
   }
 
   isAvailableWhileDormant(): boolean {
