@@ -7,7 +7,11 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalServePort } from '../runtime/commands/serve-port-flag'
 import { getOptionalServeBind, resolveServeBindValue } from '../runtime/commands/serve-bind-flag'
 import { getOptionalServeBrowserSidecar } from '../runtime/commands/serve-browser-sidecar-flag'
-import type { OrcadBrowserSidecarMode } from '#shared/remote-runtime/serve-supervisor/orcad-browser-sidecar-config'
+import {
+  ORCA_BROWSER_SIDECAR_ENV,
+  parseOrcadBrowserSidecarMode,
+  type OrcadBrowserSidecarMode
+} from '#shared/remote-runtime/serve-supervisor/orcad-browser-sidecar-config'
 import { formatServeServiceInstall, formatServeServiceStatus } from './serve-service-format'
 import { resolveLaunchUserDataPath } from '../runtime/profile/launch-user-data-path'
 import { getPlatformUserDataPath } from '../runtime/profile/metadata'
@@ -68,6 +72,27 @@ function resolveServeServiceBind(raw: string | null | undefined): string | null 
   return resolveServeBindValue(raw)
 }
 
+function resolveServeServiceBrowserSidecar(
+  explicit: OrcadBrowserSidecarMode | null | undefined,
+  env: NodeJS.ProcessEnv
+): OrcadBrowserSidecarMode | null {
+  if (explicit) {
+    return explicit
+  }
+  const rawEnv = env[ORCA_BROWSER_SIDECAR_ENV]
+  if (rawEnv === undefined || rawEnv.trim().length === 0) {
+    return null
+  }
+  try {
+    return parseOrcadBrowserSidecarMode(rawEnv, ORCA_BROWSER_SIDECAR_ENV)
+  } catch (error) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      error instanceof Error ? error.message : `Invalid ${ORCA_BROWSER_SIDECAR_ENV} value.`
+    )
+  }
+}
+
 /** Build the platform service unit after validating all serve network options. */
 async function serviceSpec(
   deps: ServeServiceDeps,
@@ -98,7 +123,7 @@ async function serviceSpec(
     pairingAddress: options.pairingAddress,
     allowPublic: options.allowPublic,
     refusePublic: options.refusePublic,
-    browserSidecar: options.browserSidecar
+    browserSidecar: resolveServeServiceBrowserSidecar(options.browserSidecar, deps.env)
   })
 }
 
@@ -318,7 +343,7 @@ export const SERVE_SERVICE_HANDLERS: Record<string, CommandHandler> = {
       pairingAddress: optionalString(flags.get('pairing-address')),
       allowPublic: flags.get('allow-public') === true,
       refusePublic: flags.get('refuse-public') === true,
-      browserSidecar: getOptionalServeBrowserSidecar(flags),
+      browserSidecar: getOptionalServeBrowserSidecar(flags, process.env, { includeEnv: true }),
       force: flags.get('force') === true,
       dryRun: flags.has('dry-run')
     }

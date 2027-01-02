@@ -1,4 +1,3 @@
-import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import type { OrcadBrowserSidecarMode } from '#shared/remote-runtime/serve-supervisor/orcad-browser-sidecar-config'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { BrowserError } from '../../browser/browser-error'
@@ -6,6 +5,7 @@ import type {
   RuntimeBrowserIdentity,
   RuntimeBrowserUnavailableCause
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
+import { OrcadBrowserDormantState } from './orcad-browser-dormant-state'
 import {
   OrcadBrowserCleanupError,
   type OrcadBrowserProbeResult,
@@ -20,6 +20,7 @@ type OrcadBrowserSidecarControllerOptions = {
   retryMinDelayMs: number
   retryMaxDelayMs: number
   commandWaitTimeoutMs: number
+  startWaitTimeoutMs: number
   probeProvider: (signal: AbortSignal) => Promise<OrcadBrowserProbeResult>
   startProvider: (signal: AbortSignal) => Promise<OrcadBrowserProvider | null>
   onUnavailableCause: (cause: RuntimeBrowserUnavailableCause | null) => void
@@ -35,11 +36,11 @@ export class OrcadBrowserSidecarController {
   private providerGeneration = 0
   private unsubscribeProvider: (() => void) | null = null
   private probePromise: Promise<void> | null = null
-  private probeResult: OrcadBrowserProbeResult | null = null
   private startPromise: Promise<void> | null = null
   private stopPromise: Promise<void> | null = null
   private disposePromise: Promise<void> | null = null
   private readonly lifecycleAbort = new AbortController()
+  private probeAbort: AbortController | null = null
   private cleanupError: unknown = undefined
   private retryDisabled = false
   private lastStartFailed = false
@@ -48,8 +49,7 @@ export class OrcadBrowserSidecarController {
   private inFlightOps = 0
   private activeStreams = 0
   private idleTimer: ReturnType<typeof setTimeout> | null = null
-  private lastKnownCapabilities: Map<string, boolean> | null = null
-  private lastKnownIdentitySupported: boolean | null = null
+  private readonly dormant = new OrcadBrowserDormantState()
   private readonly waiters = new Set<() => void>()
 
   constructor(private readonly options: OrcadBrowserSidecarControllerOptions) {
@@ -103,7 +103,7 @@ export class OrcadBrowserSidecarController {
       this.options.mode === 'on-demand' &&
       !this.retryDisabled &&
       !this.lastStartFailed &&
-      this.probeResult?.available === true
+      this.dormant.isAvailableWhileDormant()
     )
   }
 
@@ -112,27 +112,48 @@ export class OrcadBrowserSidecarController {
     return !this.isRunning() && this.isAvailable()
   }
 
+  isConfirmedDefaultProfile(): boolean {
+    return this.dormant.isConfirmedDefaultProfile()
+  }
+
+  recordDefaultProfileId(profileId: string | null | undefined): void {
+    this.dormant.recordDefaultProfileId(profileId)
+  }
+
+  clearKnownDefaultProfile(): void {
+    this.dormant.clearKnownDefaultProfile()
+  }
+
+  /** Resolve the engine default profile while counting the lookup as active work against idle shutdown. */
+  async getEngineDefaultProfileId(): Promise<string | null> {
+    const activeProvider = this.getProvider()
+    if (!activeProvider) {
+      return this.dormant.getKnownDefaultProfileId()
+    }
+    if (!activeProvider.getEngineDefaultProfileId) {
+      this.dormant.recordDefaultProfileId(null)
+      return null
+    }
+    const generation = this.providerGeneration
+    return this.runAsyncWithActivity(activeProvider, async (provider) => {
+      const profileId = await provider.getEngineDefaultProfileId!()
+      if (this.providerGeneration === generation) {
+        this.dormant.recordDefaultProfileId(profileId)
+      }
+      return profileId
+    })
+  }
+
   supportsEngineCapability(capability: string): boolean {
     if (!this.isAvailable()) {
       return false
     }
     if (this.isRunning() && this.provider) {
       const supported = this.provider.supportsEngineCapability?.(capability) === true
-      this.lastKnownCapabilities ??= new Map()
-      this.lastKnownCapabilities.set(capability, supported)
+      this.dormant.recordLiveCapability(capability, supported)
       return supported
     }
-    if (this.lastKnownCapabilities?.has(capability)) {
-      return this.lastKnownCapabilities.get(capability) === true
-    }
-    if (
-      this.options.mode === 'on-demand' &&
-      this.probeResult?.available &&
-      this.probeResult.kind === 'electron'
-    ) {
-      return capability === BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY
-    }
-    return false
+    return this.options.mode === 'on-demand' && this.dormant.supportsDormantCapability(capability)
   }
 
   getIdentity(): RuntimeBrowserIdentity | null {
@@ -141,7 +162,7 @@ export class OrcadBrowserSidecarController {
     }
     if (this.isRunning() && this.provider) {
       const liveIdentity = this.provider.identity?.() ?? null
-      this.lastKnownIdentitySupported = liveIdentity !== null
+      this.dormant.recordIdentitySupported(liveIdentity !== null)
       if (!liveIdentity) {
         return null
       }
@@ -152,12 +173,7 @@ export class OrcadBrowserSidecarController {
           this.runAsyncWithActivity(activeProvider, () => liveIdentity.set(mode, opts))
       }
     }
-    if (
-      this.options.mode === 'on-demand' &&
-      this.probeResult?.available &&
-      this.probeResult.kind === 'electron' &&
-      this.lastKnownIdentitySupported !== false
-    ) {
+    if (this.options.mode === 'on-demand' && this.dormant.canServeLazyIdentity()) {
       return {
         get: () => this.invokeLazyIdentity((identity) => identity.get()),
         set: (mode, opts) => this.invokeLazyIdentity((identity) => identity.set(mode, opts))
@@ -218,7 +234,7 @@ export class OrcadBrowserSidecarController {
         await waitForCondition(
           this.waiters,
           () => this.startPromise === null || this.isDisposed(),
-          this.options.commandWaitTimeoutMs,
+          this.options.startWaitTimeoutMs,
           callerSignal
         )
         return this.getProvider()
@@ -231,7 +247,7 @@ export class OrcadBrowserSidecarController {
         await waitForCondition(
           this.waiters,
           () => this.startPromise === null || this.isDisposed(),
-          this.options.commandWaitTimeoutMs,
+          this.options.startWaitTimeoutMs,
           callerSignal
         )
         return this.getProvider()
@@ -301,6 +317,7 @@ export class OrcadBrowserSidecarController {
     }
     this.state = 'disposed'
     this.clearIdleTimer()
+    this.probeAbort?.abort()
     this.lifecycleAbort.abort()
     const activeProvider = this.detachProvider()
     this.notifyWaiters()
@@ -331,7 +348,7 @@ export class OrcadBrowserSidecarController {
     }
     return this.runAsyncWithActivity(provider, () => {
       const liveIdentity = provider.identity?.() ?? null
-      this.lastKnownIdentitySupported = liveIdentity !== null
+      this.dormant.recordIdentitySupported(liveIdentity !== null)
       if (!liveIdentity) {
         throw new BrowserError(
           'browser_identity_unavailable',
@@ -343,23 +360,31 @@ export class OrcadBrowserSidecarController {
   }
 
   private beginProbe(): Promise<void> {
+    const probeEpoch = this.dormant.beginProbeEpoch()
+    const probeAbort = new AbortController()
+    this.probeAbort = probeAbort
     const run = Promise.resolve()
-      .then(() => this.options.probeProvider(this.lifecycleAbort.signal))
+      .then(() => this.options.probeProvider(probeAbort.signal))
       .then(
         (result) => {
-          if (!this.lifecycleAbort.signal.aborted) {
-            this.probeResult = result
+          if (
+            !this.lifecycleAbort.signal.aborted &&
+            this.dormant.recordProbeResult(probeEpoch, result)
+          ) {
+            this.options.onUnavailableCause(result.available ? null : result.cause)
           }
         },
         (error: unknown) => {
-          if (!this.lifecycleAbort.signal.aborted) {
+          if (!this.lifecycleAbort.signal.aborted && this.dormant.recordProbeFailure(probeEpoch)) {
             console.warn('[orcad] Browser availability probe failed:', error)
-            this.probeResult = { available: false, kind: null, cause: { reason: 'unknown' } }
             this.options.onUnavailableCause({ reason: 'unknown' })
           }
         }
       )
       .finally(() => {
+        if (this.probeAbort === probeAbort) {
+          this.probeAbort = null
+        }
         if (this.probePromise === run) {
           this.probePromise = null
         }
@@ -430,8 +455,9 @@ export class OrcadBrowserSidecarController {
     this.lastStartFailed = false
     this.retryDelayMs = this.options.retryMinDelayMs
     this.nextRetryAt = 0
-    this.lastKnownCapabilities = new Map()
-    this.lastKnownIdentitySupported = resolved.identity ? resolved.identity() !== null : false
+    this.probeAbort?.abort()
+    this.dormant.recordAttachedProvider(resolved)
+    this.options.onUnavailableCause(null)
     const unsubActivity = resolved.onActivityChanged?.(() => {
       if (this.providerGeneration === generation) {
         this.maybeScheduleIdleShutdown()

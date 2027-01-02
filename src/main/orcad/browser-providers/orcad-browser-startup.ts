@@ -20,6 +20,7 @@ import {
   type OrcadBrowserProvider,
   type OrcadBrowserProviderOptions
 } from './orcad-browser-provider'
+import { ELECTRON_SIDECAR_START_TIMEOUT_MS } from './electron/electron-sidecar-launch'
 import { OrcadBrowserSidecarController } from './orcad-browser-sidecar-controller'
 import { orcadClientPageCommand } from './orcad-client-page-commands'
 import { explainMissingEngineTab } from './orcad-hidden-engine-refusal'
@@ -70,6 +71,8 @@ export function startOrcadBrowserProvider(options: OrcadBrowserStartupOptions): 
     retryMinDelayMs: options.retryMinDelayMs ?? RETRY_MIN_DELAY_MS,
     retryMaxDelayMs: RETRY_MAX_DELAY_MS,
     commandWaitTimeoutMs: COMMAND_WAIT_TIMEOUT_MS,
+    startWaitTimeoutMs:
+      mode === 'on-demand' ? ELECTRON_SIDECAR_START_TIMEOUT_MS : COMMAND_WAIT_TIMEOUT_MS,
     probeProvider: (signal) => probeOrcadBrowserProvider({ ...options, signal }),
     startProvider: (signal) => resolveOrcadBrowserProvider({ ...options, signal }),
     onUnavailableCause: setRuntimeBrowserUnavailableCause
@@ -139,9 +142,10 @@ function createOrcadBrowserCommandProxy(
           throw browserUnavailableError()
         }
         const engine = getEngineCommands(activeProvider)
-        return controller.runWithActivity(activeProvider, () =>
+        const result = controller.runWithActivity(activeProvider, () =>
           explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
         )
+        return observeDefaultProfileChange(controller, name, result)
       }
       const forward = (args: unknown[], name: string = property): unknown => {
         if (SKIP_ENGINE_RECOVERY_COMMANDS.has(name) && !engineRunning()) {
@@ -161,12 +165,7 @@ function createOrcadBrowserCommandProxy(
         }
         return invokeEngine(args, name)
       }
-      const getDefaultProfile = () => {
-        const activeProvider = controller.getProvider()
-        return activeProvider?.getEngineDefaultProfileId
-          ? activeProvider.getEngineDefaultProfileId()
-          : Promise.resolve(null)
-      }
+      const getDefaultProfile = () => controller.getEngineDefaultProfileId()
       if (property === 'browserTabCreate') {
         const createTab = orcadClientPageCommand(
           host,
@@ -188,13 +187,16 @@ function createOrcadBrowserCommandProxy(
             ) {
               return createTab(...args)
             }
-            const nonDefaultProfile =
-              typeof args[0]?.profileId === 'string' &&
-              args[0].profileId.length > 0 &&
-              args[0].profileId !== 'default'
-            // Avoid waking the local sidecar when a paired desktop can host the tab directly.
+            const explicitProfileId =
+              typeof args[0]?.profileId === 'string' && args[0].profileId.length > 0
+                ? args[0].profileId
+                : null
+            // Avoid waking the local sidecar only when Default is explicit or already confirmed on the engine.
+            const targetsConfirmedDefault =
+              explicitProfileId === 'default' ||
+              (explicitProfileId === null && controller.isConfirmedDefaultProfile())
             if (
-              !nonDefaultProfile &&
+              targetsConfirmedDefault &&
               opensOnPairedDesktop(host, args[0], args[1], engineAvailable())
             ) {
               return createTab(...args)
@@ -232,6 +234,54 @@ function createOrcadBrowserCommandProxy(
       return handler
     }
   })
+}
+
+function observeDefaultProfileChange(
+  controller: OrcadBrowserSidecarController,
+  name: string,
+  result: unknown
+): unknown {
+  if (
+    name !== 'browserProfileList' &&
+    name !== 'browserProfileSetDefault' &&
+    name !== 'browserProfileDelete'
+  ) {
+    return result
+  }
+  const apply = (value: unknown): void => {
+    if (name === 'browserProfileDelete') {
+      if (isPlainRecord(value) && value.deleted === true) {
+        controller.clearKnownDefaultProfile()
+      }
+      return
+    }
+    if (isPlainRecord(value) && 'defaultProfileId' in value) {
+      controller.recordDefaultProfileId(
+        typeof value.defaultProfileId === 'string' ? value.defaultProfileId : null
+      )
+    } else if (name === 'browserProfileSetDefault') {
+      controller.clearKnownDefaultProfile()
+    }
+  }
+  const onError = (): void => {
+    if (name === 'browserProfileSetDefault' || name === 'browserProfileDelete') {
+      controller.clearKnownDefaultProfile()
+    }
+  }
+  if (result instanceof Promise) {
+    return result.then(
+      (value) => {
+        apply(value)
+        return value
+      },
+      (error: unknown) => {
+        onError()
+        throw error
+      }
+    )
+  }
+  apply(result)
+  return result
 }
 
 function extractCallerSignal(args: unknown[]): AbortSignal | undefined {

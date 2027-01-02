@@ -18,7 +18,7 @@ import { electronServeEnvironment } from './electron-serve-browser-environment'
 import { reserveLoopbackPort } from './loopback-port-reservation'
 import type { ElectronSidecarProfile } from './electron-sidecar-profile'
 
-const START_TIMEOUT_MS = 120_000
+export const ELECTRON_SIDECAR_START_TIMEOUT_MS = 120_000
 const MAX_OUTPUT_TAIL_CHARS = 2_048
 const STDIO_FLUSH_TIMEOUT_MS = 250
 const RuntimeStatusResult = lazyZodSchema(() =>
@@ -166,7 +166,7 @@ export async function launchElectronSidecarRuntime(options: {
   child.stderr?.on('error', ignoreError)
   child.stderr?.on('data', onStderrData)
   try {
-    const deadline = Date.now() + START_TIMEOUT_MS
+    const deadline = Date.now() + ELECTRON_SIDECAR_START_TIMEOUT_MS
     let lastError: unknown = null
     while (Date.now() < deadline) {
       signal?.throwIfAborted()
