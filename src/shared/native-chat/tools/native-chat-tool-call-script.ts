@@ -47,9 +47,11 @@ function launchedScript(
     return powerShellScript(powershellInvocationScript(words), options)
   }
   // Arguments after the script are its positional parameters (`$0`, `$1`), not commands.
-  return words.length >= 3 && SHELL_PROGRAM.test(program) && SHELL_SCRIPT_FLAG.test(words[1]!)
-    ? words[2]!
-    : undefined
+  if (words.length < 3 || !SHELL_PROGRAM.test(program) || !SHELL_SCRIPT_FLAG.test(words[1]!)) {
+    return undefined
+  }
+  // Shell -n checks syntax without executing the script.
+  return options?.requireCommandHead && words[1]!.includes('n') ? null : words[2]!
 }
 
 type ScriptOptions = { requireCommandHead?: boolean }

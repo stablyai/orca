@@ -341,7 +341,7 @@ function SwitchPanel({
           const start = position(row.from)
           const end = position(row.to)
           const missingEffort = effortMode && (!row.from.effort || !row.to.effort)
-          const modelChange = effortMode && !missingEffort && row.from.id !== row.to.id
+          const modelChange = row.from.id !== row.to.id
           const bend = Math.sign(end - start) * 4
           return (
             <Button

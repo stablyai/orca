@@ -5,6 +5,7 @@ import type {
   NativeChatToolCallBlock
 } from '#shared/native-chat/native-chat-types'
 import { nativeChatNoticeLook } from '#shared/native-chat/transcript/notices/native-chat-notice'
+import { displayedEffortLevel } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { harnessSwitchModelLabel } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 import { nativeChatToolCallScript } from '#shared/native-chat/tools/native-chat-tool-call-script'
@@ -276,8 +277,9 @@ export function modelSwitches(
         continue
       }
       const current = endpoint(agent, options.model)
-      if (options.effort && effortRanks.has(options.effort)) {
-        current.effort = options.effort
+      const effort = agent === 'claude' ? displayedEffortLevel([], options.effort) : options.effort
+      if (effort && effortRanks.has(effort)) {
+        current.effort = effort
       }
       if (divider) {
         if (divider.to.id === current.id) {
