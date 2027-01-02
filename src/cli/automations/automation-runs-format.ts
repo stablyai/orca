@@ -2,7 +2,7 @@ import {
   getAutomationRunListedAt,
   type AutomationRun
 } from '../../shared/automations/history/automation-run'
-import { formatAutomationPrecheckTimeout } from '../../shared/automations/launch/automation-precheck'
+import { formatAutomationPrecheckTimeout } from '#shared/automations/launch/automation-precheck'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { formatAutomationRunWaiting } from './automation-run-waiting-format'
