@@ -174,7 +174,7 @@ def judge(directory):
                     'wrote nothing': not woken['changed'], 'the same one server': len(alive(woken['servers'])) == 1 and alive(woken['servers']) == alive(waking['servers']),
                     'never two servers at once': all(len(s[5]) <= 1 for s in up['seen']), 'terminals survive': not any(v is False for v in shells.values()), 'the other desktop still served': bool(back['answer'] and back['answer']['ok'])}
         if sleep['cause'] == 'holder': demands['its next command was refused on the host'] = bool(held and held.get('lost'))
-    elif kind.split('_')[0] in ('repair', 'main', 'publish'):
+    elif kind.split('_')[0] in ('repair', 'main', 'publish', 'finish'):
         sleep, waking, woken, up, back = (one(events, k) for k in ('asleep', 'waking', 'woken', 'moved', 'back'))
         if not sleep or not waking or not woken or not up:
             return name, 'INVALID', {**facts, 'bad': bad + ['ended early']}
@@ -187,12 +187,20 @@ def judge(directory):
         facts |= {'paused at': (one(other, 'paused-at') or {}).get('head', '')[:80], 'lock hands': len(set(owners) - {None}), 'refused on the host': refused and refused['what'], 'its answer': woken.get('answer'),
                   'changed': [len(woken['changed']), woken['changed'][:6]], 'servers': woken['servers'], 'terminals': {k: v for k, v in shells.items() if v is not True}}
         if sleep['state'] != 'T' or not sleep['holder_alive'] or sleep['marked'] != 'held': bad.append({'not asleep with the lock': sleep})
-        if not any(e['kind'] == 'resumed' for e in after): bad.append('it never went on')
+        if not kind.startswith('finish') and not any(e['kind'] == 'resumed' for e in after): bad.append('it never went on')
         if not any(o not in (None, sleep['token']) for o in owners) or sleep['token'] in owners[-1:]: bad.append('the lock never changed hands')
         if not waking['back'] or len(alive(waking['servers'])) != 1: bad.append('the other desktop was not served')
         demands |= {'the same one server': len(alive(woken['servers'])) == 1 and alive(woken['servers']) == alive(waking['servers']) and len(woken['servers']) == len(waking['servers']),
                     'never two servers at once': all(len(s[5]) <= 1 for s in up['seen']), 'terminals survive': not any(v is False for v in shells.values()), 'the other desktop still served': bool(back['answer'] and back['answer']['ok'])}
-        if kind.startswith('publish'):
+        if kind.startswith(('publish', 'finish')):
+            state, left = waking['state'], one(events, 'left') or {}
+            facts |= {'left behind': left, 'after': state, 'tried': [[e['action'], e['outcome'], e['active'] == waking['wanted'], e['journal']] for e in events if e['kind'] == 'tried']}
+            if not left.get('journal') or left.get('active') == waking['wanted'] or left.get('recorded_runs'): bad.append('the update was not left unfinished')
+            demands['one version: recorded, running, nothing left over'] = state['active'] == waking['wanted'] and not state['journal'] and not state['lock'] and [p for _, p in state['running']] == [state['recorded_runs']]
+            if kind == 'finish_running': demands['the same one server'] &= len(woken['servers']) == 2
+        if kind.startswith('finish'):
+            demands['wrote nothing'] = not woken['changed']
+        elif kind.startswith('publish'):
             dropped = [l for t, _, l in waking['sshd'] if re.search(r'Timeout|closed|Disconnect|reset', l, re.I)]
             facts |= {'ssh log': dropped[:3], 'record': [waking['active'], woken['active']]}
             if (sleep['cause'] == 'drop') != bool(dropped): bad.append('the ssh log does not fit')

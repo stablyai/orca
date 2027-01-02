@@ -580,7 +580,7 @@ def active_server(case):
     except (OSError, StopIteration, ValueError, KeyError, TypeError):
         return None
 
-def lose_lock(case, other, limit, drop=False):
+def lose_lock(case, other, limit, drop=False, quits=False):
     """Waits until `other` has stopped itself and its start lock has no holder left."""
     if not wait(lambda: other.last('paused-at') or other.last('one-start') or other.last('outcome'), limit, 0.02) or not other.last('paused-at'):
         raise RuntimeError(f"the other desktop never came to that point: {other.last('one-start') or other.last('outcome')}")
@@ -590,7 +590,9 @@ def lose_lock(case, other, limit, drop=False):
               state=read(f'/proc/{other.process.pid}/stat').rpartition(') ')[2][0], running=[s for s in case.servers() if s[3]])
     case.fence = []
     helper(case, lambda: follow_fence(case))
-    if not drop:
+    if quits:
+        other.process.kill()
+    elif not drop:
         time.sleep(2)
         os.kill(holder, signal.SIGKILL)
     if not wait(lambda: not started(holder), 900):
@@ -662,8 +664,16 @@ def reinstalled(case, kind, point):
         last_look(case, d, before, back, soon)
     guarded(case, body)
 
-def updating(case, cause):
-    """An update to the next version falls asleep when the new server runs and only the record is left to write; another desktop takes the lock and finishes; the first goes on."""
+def update_state(case):
+    """What the host says about its version: the record, an unfinished update, the lock, and whether the server that runs is the recorded one."""
+    root, record = f'{case.home}/.orca-remote', json.loads(read(f'{case.home}/.orca-remote/orcad-active.json'))
+    return {'active': record.get('active'), 'app': record.get('activeAppVersion'), 'journal': os.path.exists(f'{root}/.orcad-activation-transaction/transaction.json'), 'lock': os.path.exists(f'{root}/.orcad-activation-transaction/.install-lock'),
+            'recorded_runs': ((active_server(case) or {}).get('health') or {}).get('pid'), 'running': [s[:2] for s in case.servers() if s[3]]}
+
+def updating(case, cause, how='stop'):
+    """An update to the next version stops when the new server runs and only the record is left to write.
+    `drop`, `holder`: its desktop sleeps, the new server is stopped, another desktop connects and has to finish, then the first goes on.
+    `quits`: its desktop is gone for good. The new server is then stopped, killed, or runs on while somebody else updates."""
     def body():
         # Last run by the version before, or the host refuses the update as older.
         case.app = {'PROBE_APP_VERSION': os.environ['PROBE_V1']}
@@ -677,17 +687,32 @@ def updating(case, cause):
         helper(case, lambda: case.watch('none', 0))
         port = 2223 if cause == 'holder' else 2224
         follow_sshd(case, port)
-        number = next(NEXT) + 500
         env = {'PROBE_APP_VERSION': os.environ['PROBE_V2'], 'ORCA_ORCAD_TEMPLATE_PATH': '/rel/template2', 'ORCA_BUN_LINUX_SERVER_URL': 'http://127.0.0.1:8099/bun2.tar.zst', 'ORCA_BUN_LINUX_SERVER_ARM64_URL': 'http://127.0.0.1:8099/bun2.tar.zst'}
-        other = Desktop(case, 'starter', number, case.pairing, port, 'publish', env, ('switch.cjs', 'update-anyway'))
-        case.procs.append(other.process)
-        lose_lock(case, other, 300, cause == 'drop')
+        def updater(name, port, pause, action):
+            who = Desktop(case, name, next(NEXT) + 500, case.pairing, port, pause, env, ('switch.cjs', action))
+            case.procs.append(who.process)
+            return who
+        other = updater('starter', port, 'publish', 'update-anyway')
+        lose_lock(case, other, 300, cause == 'drop', cause == 'quits')
+        case.note('left', **update_state(case))
+        if how == 'running':
+            for action in ('update-anyway', 'recheck'):
+                third = updater(action, None, None, action)
+                wait(lambda: third.process.poll() is not None, 240)
+                case.note('tried', action=action, outcome=(third.last('outcome') or third.last('fault')), **update_state(case))
+        else:
+            new = case.servers()[-1][1]
+            os.kill(new, signal.SIGKILL if how == 'kill' else signal.SIGTERM)
+            if not wait(lambda: started(new) is None, 40):
+                raise RuntimeError('the new server did not stop')
+            case.note('ended', pid=new, how=how)
         back = bring_up(case, d)
         soon = case.terminals('look') if active_server(case) else {'error': 'no server'}
         time.sleep(5)
         was, servers, at = on_host(case), case.servers(), time.time()
-        case.note('waking', at=at, back=back, servers=servers, active=json.loads(read(f'{case.home}/.orca-remote/orcad-active.json')).get('active'), sshd=list(case.sshd))
-        other.process.send_signal(signal.SIGCONT)
+        state = update_state(case)
+        case.note('waking', at=at, back=back, servers=servers, state=state, active=state['active'], wanted=read('/rel/node2.version').strip(), sshd=list(case.sshd))
+        if cause != 'quits': other.process.send_signal(signal.SIGCONT)
         time.sleep(120)
         now = on_host(case)
         case.note('woken', at=at, servers=case.servers(), changed=sorted(k for k in {*was, *now} if was.get(k) != now.get(k)), files=len(was), fence=list(case.fence), sshd=list(case.sshd),
@@ -907,6 +932,8 @@ def run(row, n):
         asleep(Retry(row, n), part[1], part[2])
     elif part[0] == 'publish':
         updating(Retry(row, n), part[1])
+    elif part[0] == 'finish':
+        updating(Retry(row, n), 'quits', part[1])
     elif part[0] in ('repair', 'main'):
         reinstalled(Retry(row, n), part[1], part[2])
     elif part[0] == 'moved':

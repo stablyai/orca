@@ -1,5 +1,5 @@
 // One connect, or one click on Update, of one desktop with a given app version. Every step is the product's own.
-// Usage: switch.cjs connect|update-with-copy|update|update-anyway <user> <pairing file> <server port> <local port> <data dir>
+// Usage: switch.cjs connect|update-with-copy|update|update-anyway|recheck <user> <pairing file> <server port> <local port> <data dir>
 import { logged } from './sent'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,6 +18,7 @@ import { SshPortForwardManager } from '../../src/main/ssh/port-forwarding/ssh-po
 import { Ssh2PortForwardProvider } from '../../src/main/ssh/port-forwarding/ssh2-port-forward-provider'
 import { SystemSshPortForwardProvider } from '../../src/main/ssh/port-forwarding/system-ssh-port-forward-provider'
 import { managedServerUpdateDeps } from '../../src/main/ssh/host-server/managed-server-update-deps'
+import { recheckFencedManagedServer } from '../../src/main/ssh/host-server/managed-server-fence-recheck'
 import { verifyOrcadManagedServing } from '../../src/main/managed-server/lifecycle/orcad-managed-serving-verify'
 import { ensureOrcadManagedTunnel } from '../../src/main/managed-server/lifecycle/orcad-managed-tunnel'
 import { updateManagedOrcadEnvironment } from '../../src/main/managed-server/lifecycle/orcad-runtime-maintenance'
@@ -173,6 +174,13 @@ async function main(): Promise<void> {
     }
     // The pair is written just before the event.
     await new Promise((resolve) => setTimeout(resolve, 1_000))
+  } else if (action === 'recheck') {
+    // What the app does 45 s after a connect that found an update unfinished.
+    const result = await recheckFencedManagedServer(target as never, ENV, {
+      ...managedServerUpdateDeps(data),
+      ensureServing: (id) => verifyOrcadManagedServing(data, id)
+    } as never)
+    say('outcome', { outcome: JSON.parse(homeless(JSON.stringify(result))) })
   } else {
     if (action === 'update-with-copy') {
       // As on a desktop that fetched the Bun server for another host.

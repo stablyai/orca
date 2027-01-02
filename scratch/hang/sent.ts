@@ -56,7 +56,9 @@ export const logged = (text: string): void => {
     pause('reinstall', '')
   }
 }
-type Sent = { what: string; held: boolean; at: number }
+type Sent = { what: string; held: boolean; at: number; last?: boolean }
+// An update writes down that the new server is ready, asks once more whose lock it is, and then writes the record.
+let readyWritten = false
 /** Called right before the command's text leaves this desktop. */
 const sending = (command: string): Sent => {
   const label = command.replace(/^printf %s __ORCA_SSH_CAPTURE_BEGIN_\S* \S*\n/u, '')
@@ -75,9 +77,11 @@ const sending = (command: string): Sent => {
   if (stop) {
     pause(what, plain(label).slice(0, 200))
   }
+  const last = pauseAt === 'publish' && readyWritten && !resumed
+  readyWritten ||= command.includes('candidate-ready')
   const at = Date.now() / 1000
   say('exec', { what, held, head: what === 'other' ? plain(label).slice(0, 110) : undefined })
-  return { what, held, at }
+  return { what, held, at, last }
 }
 const exec = Client.prototype.exec as (...args: unknown[]) => Client
 Client.prototype.exec = function (this: Client, ...args: unknown[]) {
@@ -86,7 +90,10 @@ Client.prototype.exec = function (this: Client, ...args: unknown[]) {
   const overStdin = command.includes('orca-ssh-stdin-exec')
   let sent = overStdin ? null : sending(command)
   const done = args.at(-1)
-  if (typeof done === 'function' && (overStdin || resumed || sent?.what !== 'other')) {
+  if (
+    typeof done === 'function' &&
+    (overStdin || resumed || sent?.last || sent?.what !== 'other')
+  ) {
     // Only looks on as the bytes arrive: a 'data' listener here would start the stream before the product listens.
     args[args.length - 1] = (error: unknown, channel?: Duplex) => {
       let text = ''
@@ -112,6 +119,10 @@ Client.prototype.exec = function (this: Client, ...args: unknown[]) {
           if (pauseAt === 'wait' && sent?.what === 'start' && !resumed) {
             firstAfter = true
             pause('start ended', '')
+          }
+          // Before SSH's own timer for the next command starts.
+          if (sent?.last && !resumed) {
+            pause('only the record is left', '')
           }
           if (sent && (sent.what !== 'other' || resumed)) {
             say('exec-done', {

@@ -466,3 +466,25 @@ Written before the run starts. From here on, judge and rule are fixed.
 - Limits and demands as written above for each row. `fence_paused` was replaced by `fence_open` and `fence_aged`. `main_*` is not counted: it shows the old code.
 - Any FAIL or INVALID is reported as it is, even in one case. No row is run again because of its result, only for a script fault that the script itself reports. That takes the place of the earlier line that a row with fewer valid cases is run again in full.
 - The change passes only if every case of every row passes, on both chips.
+
+# An update left unfinished
+
+Written while counted run 53322773851 runs and before any of its results was read. It changes no row of that run.
+
+In run 53319944023 the updating desktop stopped with the new server running and the old version still on record, and nobody noticed: the other desktop was served by the new server. What matters is what happens afterwards. By the code, the update's journal already says that the new server was ready, so whoever finishes it goes forward to the new version and never back. This is the same on main; the retry leaves a host with an unfinished update alone.
+
+| Row, per chip    | What happens once only the record is left to write                                                                                                 | Pilot, x64 only |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `finish_stop`    | The updating desktop is gone. The new server gets SIGTERM, then another desktop clicks Connect                                                     | 1               |
+| `finish_kill`    | The same with SIGKILL                                                                                                                              | 1               |
+| `finish_running` | The new server runs on. Somebody clicks Update again, then the app's own later check runs (45 s after a connect in the app, at once here)          | 1               |
+| `publish_drop`   | The updating desktop sleeps and its connection is dropped. The new server gets SIGTERM, another desktop connects and finishes, then the first wakes | 1               |
+| `publish_holder` | The same with only the lock's holder killed, so its next command still reaches the host                                                            | 1               |
+
+- PASS: the record names the new version, exactly that one server runs, no journal and no lock are left, the other desktop is served, the terminals survive. From then on no file of the lock, records or server changes. `finish_running`: the new server is never restarted. `publish_holder`: the host refused the sleeper's command.
+- INVALID: the update was not left unfinished with the new server running and the old version on record, or the lock never changed hands.
+- What the click on Update answers in `finish_running` is written down, not judged.
+
+Changed in the script: the desktop stops itself when the command before the record's has ended, so SSH's time limit for the next one has not started.
+
+If the pilot passes, all five rows are counted in a run of their own on both chips, 4 cases each for `publish_*` and 2 each for `finish_*`, with this rule unchanged.
