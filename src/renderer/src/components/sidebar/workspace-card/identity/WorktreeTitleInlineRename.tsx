@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -209,19 +209,18 @@ export function WorktreeTitleInlineRename({
     )
 
     return (
-      <Suspense fallback={editingFallback}>
-        <WorktreeTitleInlineRenameEditor
-          displayName={renameFrom}
-          showUnreadEmphasis={showUnreadEmphasis}
-          editingPresentation={editingPresentation}
-          className={className}
-          editingClassName={editingClassName}
-          inputClassName={inputClassName}
-          maxLength={maxLength}
-          onRename={onRename}
-          onClose={closeRenameEditor}
-        />
-      </Suspense>
+      <WorktreeTitleInlineRenameEditor.WithFallback
+        fallback={editingFallback}
+        displayName={renameFrom}
+        showUnreadEmphasis={showUnreadEmphasis}
+        editingPresentation={editingPresentation}
+        className={className}
+        editingClassName={editingClassName}
+        inputClassName={inputClassName}
+        maxLength={maxLength}
+        onRename={onRename}
+        onClose={closeRenameEditor}
+      />
     )
   }
 

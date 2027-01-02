@@ -1,5 +1,4 @@
 import {
-  Suspense,
   useCallback,
   useLayoutEffect,
   useMemo,
@@ -27,7 +26,7 @@ import type {
 import { focusFellToNothing } from '../needs-you/use-needs-you-focus'
 const FolderDialog = lazyWithPreload(
   () => import('./BotFolderDialog').then((m) => ({ default: m.BotFolderDialog })),
-  { reloadKey: 'bot-folder-dialog' }
+  { reloadKey: 'bot-folder-dialog', localRetry: true }
 )
 
 /** Once a menu has closed, puts lost focus back on the row, else beside it. Never takes newer focus. */
@@ -199,19 +198,18 @@ export function BotFolderProvider({
       {children}
       {statusRegion}
       {folderAction && (
-        <Suspense fallback={null}>
-          <FolderDialog
-            action={folderAction}
-            entries={savedEntries}
-            layout={layout}
-            order={order}
-            onClose={() => setFolderAction(null)}
-            onSaved={(id) => {
-              setFolderAction(null)
-              finishFolderEdit(id)
-            }}
-          />
-        </Suspense>
+        <FolderDialog.WithFallback
+          fallback={null}
+          action={folderAction}
+          entries={savedEntries}
+          layout={layout}
+          order={order}
+          onClose={() => setFolderAction(null)}
+          onSaved={(id) => {
+            setFolderAction(null)
+            finishFolderEdit(id)
+          }}
+        />
       )}
     </FolderMenuContext.Provider>
   )

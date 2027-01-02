@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { Translate } from '@/i18n/use-translate'
 import { getSettingsPageDefinition } from '../navigation/settings-pages'
@@ -246,6 +246,41 @@ export function preloadSettingsSectionGroup(sectionId: string): void {
   void GROUP_COMPONENTS[resolveSettingsSectionGroup(sectionId)].preload()
 }
 
+type GroupComponent = React.ElementType<SectionGroupProps>
+const runningLoads = new Map<SettingsSectionGroupId, GroupComponent>()
+const failedGroups = new Set<SettingsSectionGroupId>()
+
+/** React.lazy keeps a failed load for ever, so the next mount after a failure (Retry) loads anew.
+ *  Mounts share a running load, and only a group's first one may reload the window. */
+function loadGroup(groupId: SettingsSectionGroupId): GroupComponent {
+  const group = GROUP_COMPONENTS[groupId]
+  if (group.isLoaded()) {
+    return group
+  }
+  const running = runningLoads.get(groupId)
+  if (running) {
+    return running
+  }
+  const mayReload = !failedGroups.has(groupId)
+  const load = lazy(async () => {
+    try {
+      return { default: await group.load(() => mayReload) }
+    } catch (error) {
+      failedGroups.add(groupId)
+      runningLoads.delete(groupId)
+      throw error
+    }
+  })
+  runningLoads.set(groupId, load)
+  return load
+}
+
+/** One mount keeps the component it started with, or a load that ends would remount its pane. */
+function createGroupLookup(): (groupId: SettingsSectionGroupId) => GroupComponent {
+  const groups: Partial<Record<SettingsSectionGroupId, GroupComponent>> = {}
+  return (groupId) => (groups[groupId] ??= loadGroup(groupId))
+}
+
 export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): React.JSX.Element {
   const { model } = context
   const { activeSectionId } = model
@@ -269,6 +304,7 @@ export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): R
   if (requiredGroups.some((groupId) => !mountedGroups.includes(groupId))) {
     setMountedGroups([...new Set([...mountedGroups, ...requiredGroups])])
   }
+  const [groupFor] = useState(createGroupLookup)
   const groupsToRender = [...new Set([...requiredGroups, ...mountedGroups])]
   return (
     <Suspense
@@ -279,7 +315,7 @@ export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): R
       }
     >
       {groupsToRender.map((groupId) => {
-        const GroupComponent = GROUP_COMPONENTS[groupId]
+        const GroupComponent = groupFor(groupId)
         return <GroupComponent key={groupId} context={context} t={t} />
       })}
     </Suspense>

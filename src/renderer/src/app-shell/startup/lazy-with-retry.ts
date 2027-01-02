@@ -233,34 +233,44 @@ export function lazyWithRetry<T extends AnyComponent>(
   return lazy(() => loadLazyWithRetry(factory, options))
 }
 
+/** Only the first load may reload the window: a later one is a Retry, made while the person may be busy elsewhere. */
+function recoverFirstLoadOnly<T>(
+  load: (canRecover: () => boolean) => Promise<T>,
+  keepRecoveryOnUnmount = false
+): (canRecover: () => boolean) => Promise<T> {
+  let reloadAvailable = true
+  return (canRecover) => {
+    const allowReload = reloadAvailable
+    reloadAvailable = false
+    return load(() => {
+      if (!allowReload) {
+        return false
+      }
+      const needed = canRecover()
+      if (!needed && keepRecoveryOnUnmount) {
+        reloadAvailable = true
+      }
+      return needed
+    })
+  }
+}
+
 /** Boundary retries stay local once a mounted consumer has used its recovery. */
 export function lazyWithLocalRetry<T extends AnyComponent>(
   factory: LazyFactory<T>,
   options?: Pick<LazyWithRetryOptions, 'reloadKey'> & { keepRecoveryOnUnmount?: boolean }
 ): LazyMount<T> {
   let loaded: T | null = null
-  let reloadAvailable = true
   return createLazyMount(
     () => loaded,
-    async (canRecover) => {
-      const allowReload = reloadAvailable
-      reloadAvailable = false
+    recoverFirstLoadOnly(async (canRecover) => {
       const module = await loadLazyWithRetry(factory, {
         reloadKey: options?.reloadKey,
-        canRecover: () => {
-          if (!allowReload) {
-            return false
-          }
-          const needed = canRecover()
-          if (!needed && options?.keepRecoveryOnUnmount) {
-            reloadAvailable = true
-          }
-          return needed
-        }
+        canRecover
       })
       loaded = module.default
       return module
-    }
+    }, options?.keepRecoveryOnUnmount)
   )
 }
 
@@ -281,7 +291,10 @@ export type PreloadableLazyComponent<T extends AnyComponent> = ComponentType<Com
 /** Preload resolved modules directly so first render avoids React.lazy’s new Suspense reveal delay (up to 300ms). */
 export function lazyWithPreload<T extends AnyComponent>(
   factory: LazyFactory<T>,
-  options?: LazyWithRetryOptions
+  options?: LazyWithRetryOptions & {
+    /** `WithFallback` retries never reload the window once its first load has used its recovery. */
+    localRetry?: boolean
+  }
 ): PreloadableLazyComponent<T> {
   let loaded: T | null = null
   let pending: Promise<{ default: T }> | null = null
@@ -314,7 +327,10 @@ export function lazyWithPreload<T extends AnyComponent>(
       ...options,
       canRecover: () => canRecover?.() !== false && options?.canRecover?.() !== false
     })
-  PreloadableComponent.WithFallback = createLazyMount(() => loaded, load)
+  PreloadableComponent.WithFallback = createLazyMount(
+    () => loaded,
+    options?.localRetry ? recoverFirstLoadOnly(load, true) : load
+  )
   PreloadableComponent.load = (canRecover?: () => boolean): Promise<T> =>
     load(canRecover).then((module) => module.default)
   PreloadableComponent.preload = (): void => {

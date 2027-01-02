@@ -61,13 +61,17 @@ const PendingNativeChatCreation = lazyWithLocalRetry(
 const TaskPage = lazy(() => import('../components/task-page/TaskPage'))
 const AutomationsPage = lazy(() => import('../components/automations/AutomationsPage'))
 const ActivityPrototypePage = lazy(() => import('../components/activity/ActivityPrototypePage'))
-const Settings = lazy(() => import('../components/settings/Settings'))
+const Settings = lazyWithLocalRetry(() => import('../components/settings/Settings'), {
+  keepRecoveryOnUnmount: true
+})
 const SkillsPage = lazy(() => import('../components/skills/SkillsPage'))
 const ArtifactsPage = lazy(() => import('../components/artifacts/ArtifactsPage'))
 const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/WorkspaceSpacePage'))
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
 const PluginsPage = lazy(() => import('../components/plugins/PluginsPage'))
-const Terminal = lazy(withTerminalWebglPrime(loadTerminalWorkbench))
+const Terminal = lazyWithLocalRetry(withTerminalWebglPrime(loadTerminalWorkbench), {
+  keepRecoveryOnUnmount: true
+})
 
 type WorktreeSidebarScrollRefs = {
   scrollOffsetRef: React.MutableRefObject<number>
@@ -182,7 +186,7 @@ function ActivePage({
   usePromptHistoryOptOut()
   return (
     <>
-      {activeView === 'settings' ? <Settings /> : null}
+      {activeView === 'settings' ? <Settings fallback={null} /> : null}
       {activeView === 'skills' ? <SkillsPageRoute /> : null}
       {activeView === 'artifacts' ? <ArtifactsPage /> : null}
       {activeView === 'tasks' ? <TaskPage /> : null}
@@ -389,7 +393,7 @@ export function AppWorkspaceShell(props: {
                               'Terminal, browser, or editor rendering failed in this workspace. Retry to remount it.'
                             )}
                           >
-                            <Terminal />
+                            <Terminal fallback={null} />
                           </RecoverableRenderErrorBoundary>
                         </Suspense>
                       </TerminalWorkbenchContainer>
