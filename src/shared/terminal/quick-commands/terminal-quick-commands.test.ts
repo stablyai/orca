@@ -638,6 +638,19 @@ it.each([
   ['a second one on a continued line', 'cat <<A \\\n  <<B\na\nA\n# text\nB'],
   ['an escaped line break above its end word', 'cat <<A\na\\\nA\n# text\nA'],
   ['an end word with quotes inside', "cat <<A'B'\nA\n# text\nAB"],
+  [
+    'an escaped double quote in its end word',
+    [String.raw`cat <<"E\"OF"`, '# text', 'E"OF'].join('\n')
+  ],
+  [
+    'an escaped backslash in its double-quoted end word',
+    [String.raw`cat <<"E\\OF"`, '# text', String.raw`E\OF`].join('\n')
+  ],
+  [
+    'an escaped dollar in its double-quoted end word',
+    [String.raw`cat <<"E\$OF"`, '# text', 'E$OF'].join('\n')
+  ],
+  ['an escaped backtick in its double-quoted end word', 'cat <<"E\\`OF"\n# text\nE`OF'],
   ['an empty end word', "cat <<''\n# text\n\nls"],
   ['a subshell in a substitution', 'echo $( (cat <<A\n# text\nA\n) )']
 ])('keeps `#` text in a here-document with %s', (_name, command) => {
