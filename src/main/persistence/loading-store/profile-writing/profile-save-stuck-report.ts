@@ -59,7 +59,7 @@ function takeDailyReport(): boolean {
     reportDay = today
     reportsThisDay = 0
   }
-  if (reportsThisDay >= MAX_REPORTS_PER_UTC_DAY) {
+  if (today < reportDay || reportsThisDay >= MAX_REPORTS_PER_UTC_DAY) {
     return false
   }
   reportsThisDay += 1

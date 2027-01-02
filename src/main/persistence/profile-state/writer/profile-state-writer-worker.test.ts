@@ -151,12 +151,14 @@ describe('persistent profile state write worker', () => {
         { Store: FreshStore },
         { ProfileStateWorkerAuthority: FreshWorkerAuthority },
         telemetryClient,
-        instanceLock
+        instanceLock,
+        stuckReport
       ] = await Promise.all([
         import('../../loading-store/store'),
         import('../profile-state-worker-authority'),
         import('../../../telemetry/client'),
-        import('../../../startup/profile-startup/desktop-profile-instance-lock')
+        import('../../../startup/profile-startup/desktop-profile-instance-lock'),
+        import('../../loading-store/profile-writing/profile-save-stuck-report')
       ])
 
       const f = fixture()
@@ -280,6 +282,11 @@ describe('persistent profile state write worker', () => {
           'corrupt_document',
           'change_failed'
         ])
+
+        // Rolling the clock back to day D after day D+1 opened cannot spend D+1's remaining slot.
+        wallNow = Date.UTC(2026, 11, 20, 12, 0)
+        stuckReport.reportProfileSaveStuck(() => 'corrupt_document')
+        expect(stuckEvents()).toHaveLength(3)
 
         // Only the edits above wrote settings; reporting added none.
         expect(settingsWrites).toHaveBeenCalledTimes(editIndex)
