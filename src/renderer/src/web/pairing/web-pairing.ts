@@ -13,7 +13,10 @@ import {
 import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import type { StoredWebRuntimeEnvironment } from './web-runtime-environment'
 
-type SavedServerIdentity = Pick<StoredWebRuntimeEnvironment, 'hostDescriptor'> & {
+type SavedServerIdentity = Pick<
+  StoredWebRuntimeEnvironment,
+  'hostDescriptor' | 'pairedDeviceId'
+> & {
   endpoints: readonly Pick<
     StoredWebRuntimeEnvironment['endpoints'][number],
     'endpoint' | 'publicKeyB64'
@@ -36,7 +39,8 @@ type WebPairingStartupDecision =
   | { kind: 'auto-save-runtime-offer'; offer: WebPairingOffer }
   | { kind: 'show-connect'; initialPairingInput: string | null }
   | { kind: 'confirm-replace-saved-server'; initialPairingInput: string }
-  | { kind: 'use-stored-environment' }
+  // `spentLink`: this browser already traded in the link it was opened with.
+  | { kind: 'use-stored-environment'; spentLink?: true }
 
 export function parseWebPairingInput(input: string): WebPairingOffer | null {
   if (input.length > PAIRING_INPUT_MAX_CHARACTERS) {
@@ -113,6 +117,8 @@ function readLinkedPairingInput(location: Pick<Location, 'search' | 'hash'>): st
 export function decideWebPairingStartup(args: {
   initialPairingInput: string | null
   storedEnvironment: SavedServerIdentity | null
+  /** This browser traded the saved pairing's link for a token of its own. */
+  storedLinkExchanged?: boolean
 }): WebPairingStartupDecision {
   const { initialPairingInput, storedEnvironment } = args
   const offer = initialPairingInput ? parseWebPairingInput(initialPairingInput) : null
@@ -124,6 +130,14 @@ export function decideWebPairingStartup(args: {
     !isSameSavedServer(storedEnvironment, offer)
   ) {
     return { kind: 'confirm-replace-saved-server', initialPairingInput }
+  }
+  // Why: the host retired that link for this browser's token, so pairing with it again would fail.
+  if (
+    args.storedLinkExchanged &&
+    offer?.pairedDeviceId &&
+    storedEnvironment?.pairedDeviceId === offer.pairedDeviceId
+  ) {
+    return { kind: 'use-stored-environment', spentLink: true }
   }
   if (offer?.scope === 'runtime') {
     return { kind: 'auto-save-runtime-offer', offer }

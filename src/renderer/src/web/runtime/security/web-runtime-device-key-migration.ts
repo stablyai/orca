@@ -51,7 +51,7 @@ export async function migrateWebRuntimeToDeviceKey(args: {
   }
 }
 
-function readCapabilities(result: unknown): string[] {
+export function readCapabilities(result: unknown): string[] {
   if (!result || typeof result !== 'object' || !('capabilities' in result)) {
     return []
   }

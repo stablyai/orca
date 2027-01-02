@@ -172,7 +172,7 @@ export function usesOlderPairingMethod(
     !hasExchangeTokenCredential(device) &&
     // Still pairing: an updated client exchanges within moments.
     !isWithinTicketWindow(device, now) &&
-    // Plain-http browsers must keep the link; their session keys vanish on every host restart.
+    // Browsers with session-only keys must keep the link; those keys vanish on every host restart.
     device.servesSessionBrowsers !== true &&
     !devices.some((candidate) => candidate.forkedFrom === device.deviceId)
   )

@@ -18,15 +18,17 @@ import { WEB_PAIRED_E2EE_PRIMITIVES } from '../security/web-paired-e2ee-primitiv
 import {
   tokenOnlyCredentialSource,
   withWebRuntimeAuthPlan,
-  withoutTokenOnKeyedSocket,
+  withoutMismatchedToken,
   type WebRuntimeAuthPlan,
   type WebRuntimeCredentialSource
 } from '../security/web-runtime-credential-source'
+import { exchangeWebPairingLink } from '../security/web-link-exchange'
 import { migrateWebRuntimeToDeviceKey } from '../security/web-runtime-device-key-migration'
 import { WebTokenFraming } from '../security/web-token-framing'
 import { pairedRuntimeConnectionToken } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 
 const UNSUPPORTED_HELLO_CLOSE_CODE = 4001
+const LINK_EXCHANGE_DEADLINE_MS = 5_000
 
 export type WebRuntimeConnectionLifecycle = {
   onStateChanged?: (state: WebRuntimeConnectionState) => void
@@ -121,21 +123,50 @@ export class WebRuntimeConnectionAuth {
   }
 
   outbound(message: unknown): unknown {
-    return withoutTokenOnKeyedSocket(this.plan, message)
+    return withoutMismatchedToken(this.plan, message)
   }
 
   failureError(): WebRuntimeClientError {
     return createWebRuntimeUnauthorizedError(this.failureReason)
   }
 
-  /** True when this socket is a key migration, which then reconnects instead of going live. */
+  /** True when this socket first replaces its credential, then reconnects with the new one. */
   migrateIfPlanned(args: {
     handshake: PairedE2EEClientHandshake
     beginMigration: () => void
     call: (method: string, params?: unknown) => Promise<RuntimeRpcResponse<unknown>>
     reconnect: () => void
+    /** Runs at once unless this socket is live with requests in flight; then when they end, or after a bound. */
+    onceIdle: (run: () => void) => void
+    /** No-op unless this socket is still waiting to go live. */
+    goLive: () => void
+    goLiveAfter: (delayMs: number) => void
   }): boolean {
     const plan = this.plan
+    if (plan?.kind === 'legacy-token' && plan.replacement) {
+      args.beginMigration()
+      // Why its own deadline: the link already signed in, so a slow exchange must not close or hold the socket.
+      args.goLiveAfter(LINK_EXCHANGE_DEADLINE_MS)
+      const { replacement } = plan
+      void exchangeWebPairingLink({ replacement, source: this.credential, call: args.call }).then(
+        (accepted) => {
+          if (!accepted) {
+            args.goLive()
+            return
+          }
+          // Why stored only now: the host closes this socket once any dial signs in with the stored token.
+          args.onceIdle(() => {
+            if (this.credential.linkExchanged?.(replacement)) {
+              args.reconnect()
+              return
+            }
+            this.credential.migrationUnavailable()
+            args.goLive()
+          })
+        }
+      )
+      return true
+    }
     if (plan?.kind !== 'migrate') {
       return false
     }
@@ -157,6 +188,14 @@ export class WebRuntimeConnectionAuth {
       reply.errorCode === 'bad_auth' &&
       this.tokenFraming.sentTokenOverV2 &&
       this.tokenFraming.noteV2Refused()
+    ) {
+      return { kind: 'retry' }
+    }
+    // Why once at most: the redial signs in with the stored token, which then equals the refused one.
+    // While storage cannot be read, it retries with the reconnect backoff until it can.
+    if (
+      this.plan?.kind === 'legacy-token' &&
+      this.credential.replacedElsewhere?.(this.plan.deviceToken)
     ) {
       return { kind: 'retry' }
     }
