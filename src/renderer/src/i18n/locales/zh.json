@@ -29576,6 +29576,7 @@
         "runningAgentSessionUnconfirmed": "无法确认所有智能体会话都已关闭。",
         "unstoppedPty": "仍有终端进程在运行，无法删除。",
         "submodules": "包含子模块。强制删除将永久移除其中未推送的提交、本地分支和贮藏。",
+        "uninitializedSubmoduleFile": "Git 不会显示未初始化子模块文件夹中的文件，例如 {{path}}。强制删除会永久移除这些文件以及所有未提交的更改。",
         "orphanDirectory": "工作区文件夹仍留在磁盘上，但未在 Git 中注册。",
         "missingRegistration": "工作树已不再注册于 Git。"
       },

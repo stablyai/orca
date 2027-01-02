@@ -29628,6 +29628,7 @@
         "runningAgentSessionUnconfirmed": "Es konnte nicht bestätigt werden, dass alle Agentensitzungen geschlossen wurden.",
         "unstoppedPty": "Konnte nicht gelöscht werden, da noch ein Terminalprozess läuft.",
         "submodules": "Enthält Submodule. Erzwungenes Löschen entfernt dauerhaft deren nicht gepushte Commits, lokale Branches und Stashes.",
+        "uninitializedSubmoduleFile": "Git zeigt Dateien im Ordner eines nicht initialisierten Submoduls nicht an, zum Beispiel {{path}}. „Löschen erzwingen“ entfernt sie dauerhaft, ebenso alle nicht committeten Änderungen.",
         "orphanDirectory": "Arbeitsbereichsordner verbleibt ohne Git-Registrierung auf der Festplatte.",
         "missingRegistration": "Worktree ist nicht mehr bei Git registriert."
       },

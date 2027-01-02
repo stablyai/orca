@@ -144,6 +144,25 @@ export function isUncheckedWorktreeRemovalRefusal(message: string): boolean {
   return worktreeRemovalDiagnostic(message).includes(UNCHECKED_REMOVAL_PREFIX)
 }
 
+const UNINITIALIZED_SUBMODULE_FILE_PREFIX =
+  'Git does not show files in a submodule folder that is not initialized, and deleting this workspace would lose them: '
+// Quotes Git's submodule rule because older clients offer Force Delete only for that text.
+const UNINITIALIZED_SUBMODULE_FILE_SUFFIX =
+  '. Move them elsewhere, or force the delete to discard them with any other uncommitted changes (working trees containing submodules cannot be moved or removed).'
+
+export function uninitializedSubmoduleFileRefusal(path: string): string {
+  return `${UNINITIALIZED_SUBMODULE_FILE_PREFIX}${path}${UNINITIALIZED_SUBMODULE_FILE_SUFFIX}`
+}
+
+/** The path such a refusal names, or null for any other message. */
+export function readUninitializedSubmoduleFile(message: string): string | null {
+  const start = message.indexOf(UNINITIALIZED_SUBMODULE_FILE_PREFIX)
+  const end = message.indexOf(UNINITIALIZED_SUBMODULE_FILE_SUFFIX, start)
+  return start === -1 || end === -1
+    ? null
+    : message.slice(start + UNINITIALIZED_SUBMODULE_FILE_PREFIX.length, end)
+}
+
 // Hook output, status lines and paths can quote other refusals. Only the leading verdict selects recovery.
 export function worktreeRemovalDiagnostic(message: string): string {
   if (message.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
@@ -163,6 +182,9 @@ export function worktreeRemovalDiagnostic(message: string): string {
   }
   if (message.startsWith(DIRTY_WORKTREE_REMOVAL_DETAIL)) {
     return DIRTY_WORKTREE_REMOVAL_DETAIL
+  }
+  if (message.startsWith(UNINITIALIZED_SUBMODULE_FILE_PREFIX)) {
+    return SUBMODULE_REMOVAL_REFUSAL
   }
   return message.startsWith(SUBMODULE_DIRTY_REMOVAL_DETAIL)
     ? SUBMODULE_DIRTY_REMOVAL_DETAIL

@@ -25,7 +25,7 @@ export function describeWorktreeDeleteError(
     return getUncheckedRemovalRefusalCopy(t)
   }
   return isSubmoduleWorktreeRemovalRefusal(error)
-    ? getSubmoduleRemovalRefusalCopy(t)
+    ? getSubmoduleRemovalRefusalCopy(error, t)
     : localizeWorktreeRemovalWarning(error, t)
 }
 

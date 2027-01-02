@@ -8,10 +8,14 @@ import {
   isStructuredSessionForceDeleteReason,
   isSubmoduleWorktreeRemovalRefusal,
   isUncheckedWorktreeRemovalRefusal,
+  readUninitializedSubmoduleFile,
   PARTIAL_WORKTREE_REMOVAL_WARNING,
   type WorktreeForceDeleteReason
 } from '#shared/worktree/removal/removal'
-import { getUncheckedRemovalRefusalCopy } from './delete-worktree-toast'
+import {
+  getSubmoduleRemovalRefusalCopy,
+  getUncheckedRemovalRefusalCopy
+} from './delete-worktree-toast'
 
 function getForceDeleteSummary(
   reason: WorktreeForceDeleteReason | null,
@@ -120,7 +124,9 @@ export function DeleteWorktreeError({
   const reasonSummary =
     isSubmodule && isUncheckedWorktreeRemovalRefusal(authoritativeError)
       ? getUncheckedSummary(canForceDelete, t)
-      : getForceDeleteSummary(resolvedReason, canForceDelete, t)
+      : isSubmodule && canForceDelete && readUninitializedSubmoduleFile(authoritativeError)
+        ? getSubmoduleRemovalRefusalCopy(authoritativeError, t)
+        : getForceDeleteSummary(resolvedReason, canForceDelete, t)
   const lockedSummary =
     reasonSummary || sessionReason ? null : getLockedSummary(authoritativeError, t)
   const summary = reasonSummary ?? lockedSummary ?? message

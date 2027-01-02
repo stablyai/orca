@@ -30256,6 +30256,7 @@
         "runningAgentSessionUnconfirmed": "No se pudo confirmar que todas las sesiones de agente se hayan cerrado.",
         "unstoppedPty": "No se pudo eliminar porque aún hay un proceso de terminal en ejecución.",
         "submodules": "Contiene submódulos. La eliminación forzada borra permanentemente sus commits sin enviar, ramas locales y stashes.",
+        "uninitializedSubmoduleFile": "Git no muestra los archivos de la carpeta de un submódulo sin inicializar, como {{path}}. Forzar eliminación los borra de forma permanente, junto con los cambios sin confirmar.",
         "orphanDirectory": "La carpeta del espacio de trabajo permanece en disco sin registro de Git.",
         "missingRegistration": "El worktree ya no está registrado en Git."
       },

@@ -389,6 +389,30 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(file)).toBe(true)
     })
 
+    it('keeps files in a submodule directory when no submodule was ever initialized', async () => {
+      const fresh = join(scratch, 'fresh')
+      git(['worktree', 'add', '-q', fresh, '-b', 'fresh'], repo)
+      const folder = join(fresh, 'third_party', 'lib')
+      await expect(assertWorktreeCleanForRemoval(fresh)).resolves.toBeUndefined()
+      const file = join(folder, 'notes.txt')
+      await writeFile(file, 'only copy\n')
+      expect(git(['status', '--porcelain', '--ignored'], fresh)).toBe('')
+
+      const refusal = 'third_party/lib/notes.txt'
+      await expect(assertWorktreeCleanForRemoval(fresh)).rejects.toThrow(refusal)
+      await expect(assertWorktreeCleanForRemoval(fresh, true)).rejects.toThrow(refusal)
+      // Git itself deletes the file, so a write after the first check needs the last one.
+      await expect(removeWorktree(repo, fresh, false)).rejects.toThrow(refusal)
+      expect(await readFile(file, 'utf8')).toBe('only copy\n')
+
+      await rm(file)
+      await writeFile(join(folder, '.DS_Store'), '')
+      await mkdir(join(folder, 'empty', 'deeper'), { recursive: true })
+      await expect(assertWorktreeCleanForRemoval(fresh)).resolves.toBeUndefined()
+      await removeWorktree(repo, fresh, false)
+      expect(existsSync(fresh)).toBe(false)
+    })
+
     it('keeps uncommitted submodule edits made after the pre-teardown check', async () => {
       await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
       await writeFile(join(nested, 'late.txt'), 'late\n')

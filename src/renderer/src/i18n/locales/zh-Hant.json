@@ -29625,6 +29625,7 @@
         "runningAgentSessionUnconfirmed": "無法確認所有代理程式工作階段都已關閉。",
         "unstoppedPty": "仍有終端機行程正在執行，無法刪除。",
         "submodules": "包含子模組。強制刪除將永久移除其中未推送的提交、本機分支和貯存項目。",
+        "uninitializedSubmoduleFile": "Git 不會顯示未初始化子模組資料夾中的檔案，例如 {{path}}。強制刪除會永久移除這些檔案以及所有未提交的變更。",
         "orphanDirectory": "工作區資料夾仍留在磁碟上，但未在 Git 中註冊。",
         "missingRegistration": "工作樹已不再註冊於 Git。"
       },

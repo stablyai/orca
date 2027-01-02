@@ -30201,6 +30201,7 @@
         "runningAgentSessionUnconfirmed": "Não foi possível confirmar se todas as sessões de agente foram encerradas.",
         "unstoppedPty": "Não foi possível excluir porque um processo de terminal ainda está em execução.",
         "submodules": "Contém submódulos. A exclusão forçada remove permanentemente seus commits não enviados, branches locais e stashes.",
+        "uninitializedSubmoduleFile": "O Git não mostra arquivos na pasta de um submódulo não inicializado, como {{path}}. Forçar Exclusão remove esses arquivos permanentemente, junto com as alterações sem commit.",
         "orphanDirectory": "A pasta do espaço de trabalho permanece no disco sem registro no Git.",
         "missingRegistration": "A worktree não está mais registrada no Git."
       },

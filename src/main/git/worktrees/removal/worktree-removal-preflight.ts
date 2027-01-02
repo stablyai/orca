@@ -1,5 +1,6 @@
 import { lstat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { errorMessage } from '#shared/errors/error-message'
 import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
@@ -8,7 +9,8 @@ import {
   DIRTY_WORKTREE_REMOVAL_DETAIL,
   SUBMODULE_DIRTY_REMOVAL_DETAIL,
   SUBMODULE_REMOVAL_REFUSAL,
-  UNCHECKED_REMOVAL_REFUSAL
+  UNCHECKED_REMOVAL_REFUSAL,
+  uninitializedSubmoduleFileRefusal
 } from '../../../../shared/worktree/removal/removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
@@ -32,6 +34,7 @@ import { readWorktreeAtRiskLocalFiles } from './worktree-at-risk-local-files'
 import {
   SUBMODULE_CHECK_CONCURRENCY,
   type SubmoduleCheckout,
+  findUninitializedSubmoduleFile,
   hasSubmoduleStore,
   hasUnpushedLocalCommits,
   readCheckoutIndex,
@@ -70,10 +73,10 @@ export async function assertRemovableSubmodules(
   const { hostWorktreePath, execution: host } = removalCheckExecution(worktreePath, gitOptions)
   const execution = checkoutExecution(worktreePath, host, adminDirectory)
   let gitDir: string | undefined
-  let hasSubmodule: boolean
+  let submodules: RemovalSubmodules | null
   try {
     gitDir = adminDirectory ?? (await resolveGitDir(worktreePath, gitOptions))
-    hasSubmodule = await containsSubmoduleCheckout(hostWorktreePath, execution, gitDir)
+    submodules = await readRemovalSubmodules(hostWorktreePath, execution, gitDir)
   } catch (error) {
     if (execution.signal?.aborted) {
       throw error
@@ -92,8 +95,11 @@ export async function assertRemovableSubmodules(
       `${UNCHECKED_REMOVAL_REFUSAL} Git reported: ${readGitCommandFailureStderr(error)?.trim() || errorMessage(error)}`
     )
   }
+  if (submodules?.onlyFile) {
+    throw new WorktreeStatusRefusal(uninitializedSubmoduleFileRefusal(submodules.onlyFile))
+  }
   if (
-    hasSubmodule &&
+    submodules &&
     (!mayForce || !(await canForceRemoveWorktreeSubmodules(hostWorktreePath, gitDir, host)))
   ) {
     throw new Error(SUBMODULE_REMOVAL_REFUSAL)
@@ -123,25 +129,27 @@ export async function assertWorktreeCleanForRemoval(
   const { hostWorktreePath, execution: host } = removalCheckExecution(worktreePath, gitOptions)
   const execution = checkoutExecution(worktreePath, host, adminDirectory)
   // Native Windows deletion bypasses Git's refusal, so a failed probe must stop it here.
-  const windowsSubmoduleGitDir =
-    adminDirectory && (await containsSubmoduleCheckout(worktreePath, execution, adminDirectory))
-      ? adminDirectory
-      : null
+  const windowsSubmodules = adminDirectory
+    ? await readRemovalSubmodules(worktreePath, execution, adminDirectory)
+    : null
   // Elsewhere a failed probe leaves the decision to Git's refusal and the delete-slot recheck.
-  const readSubmoduleCheckoutGitDir = async (): Promise<string | null> => {
+  const readSubmodules = async (): Promise<(RemovalSubmodules & { gitDir: string }) | null> => {
     if (adminDirectory) {
-      return windowsSubmoduleGitDir
+      return windowsSubmodules && { ...windowsSubmodules, gitDir: adminDirectory }
     }
     const gitDir = await resolveGitDir(worktreePath, gitOptions)
-    const found = await containsSubmoduleCheckout(hostWorktreePath, execution, gitDir).catch(
-      () => false
-    )
-    return found ? gitDir : null
+    const found = await readRemovalSubmodules(hostWorktreePath, execution, gitDir).catch(() => null)
+    return found && { ...found, gitDir }
   }
   // Every verdict needs both reads; in WSL each one is a wsl.exe start, so they overlap.
-  const submoduleCheckoutGitDir = readSubmoduleCheckoutGitDir()
-  const dirtyDetail = async () =>
-    (await submoduleCheckoutGitDir) ? SUBMODULE_DIRTY_REMOVAL_DETAIL : DIRTY_WORKTREE_REMOVAL_DETAIL
+  const submodulesRead = readSubmodules()
+  const dirtyDetail = async () => {
+    const submodules = await submodulesRead
+    if (submodules?.onlyFile) {
+      return uninitializedSubmoduleFileRefusal(submodules.onlyFile)
+    }
+    return submodules ? SUBMODULE_DIRTY_REMOVAL_DETAIL : DIRTY_WORKTREE_REMOVAL_DETAIL
+  }
   const useNullTerminatedStatus = onlyShownChanges || ignoredUntrackedPaths.length > 0
   const assertCleanStatus = async (): Promise<void> => {
     const { stdout } = await gitExecFileAsync(
@@ -157,7 +165,7 @@ export async function assertWorktreeCleanForRemoval(
       ) {
         throw new WorktreeStatusRefusal(`${await dirtyDetail()} ${error.message}`)
       }
-      await submoduleCheckoutGitDir
+      await submodulesRead
       throw error
     })
     const rows = useNullTerminatedStatus
@@ -172,12 +180,15 @@ export async function assertWorktreeCleanForRemoval(
   }
   await assertCleanStatus()
   // Removal forces past Git's submodule refusal only if no submodule work is lost; else refuse before teardown.
-  const gitDir = await submoduleCheckoutGitDir
-  if (!gitDir || onlyShownChanges) {
+  const submodules = await submodulesRead
+  if (!submodules || onlyShownChanges) {
     return
   }
+  if (submodules.onlyFile) {
+    throw new WorktreeStatusRefusal(uninitializedSubmoduleFileRefusal(submodules.onlyFile))
+  }
   // `host` carries no GIT_DIR, which would point every submodule read at the parent.
-  if (!(await canForceRemoveWorktreeSubmodules(hostWorktreePath, gitDir, host))) {
+  if (!(await canForceRemoveWorktreeSubmodules(hostWorktreePath, submodules.gitDir, host))) {
     throw new Error(SUBMODULE_REMOVAL_REFUSAL)
   }
   if (adminDirectory) {
@@ -207,6 +218,23 @@ export async function recheckSubmoduleCheckoutBeforeForce(
   // Status reads last: a submodule commit made during the scan shows here as a moved gitlink.
   const status = await gitExecFileAsync(booleanCleanStatusArgs(), execution).catch(() => null)
   return status !== null && !status.stdout.trim()
+}
+
+/** Git removes files under uninitialized gitlinks unasked, so an unforced removal looks again last. */
+export async function assertNoUninitializedSubmoduleFile(
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<void> {
+  const { hostWorktreePath, execution } = removalCheckExecution(worktreePath, options)
+  // Spares repositories without submodules the index read.
+  if (await isWorktreePathMissing(join(hostWorktreePath, '.gitmodules'))) {
+    return
+  }
+  // A failed probe leaves the decision to Git, which diagnoses broken checkouts.
+  const found = await readRemovalSubmodules(hostWorktreePath, execution, null).catch(() => null)
+  if (found?.onlyFile) {
+    throw new WorktreeStatusRefusal(uninitializedSubmoduleFileRefusal(found.onlyFile))
+  }
 }
 
 function removalCheckExecution(
@@ -348,22 +376,40 @@ async function hasSubmoduleCheckoutLocalWork(
   return hasWorktreeAtRiskLocalFiles(ignoredFiles)
 }
 
-/** Git's own refusal test: submodule repositories under the admin directory, or a gitlink checked out with its `.git`. */
-async function containsSubmoduleCheckout(
+type RemovalSubmodules = {
+  /** Set when no submodule repository exists, only a file in the folder of one that is not initialized. */
+  onlyFile?: string
+}
+
+/**
+ * Git's own refusal test: submodule repositories under the admin directory, or a gitlink checked out with its `.git`.
+ * Also finds files in uninitialized submodule folders, which neither that test nor status sees.
+ */
+async function readRemovalSubmodules(
   hostWorktreePath: string,
   execution: GitExecOptions,
   adminDirectory: string | null
-): Promise<boolean> {
+): Promise<RemovalSubmodules | null> {
   if (adminDirectory && (await hasSubmoduleStore(adminDirectory))) {
-    return true
+    return {}
   }
   const { gitlinks } = await readCheckoutIndex(execution)
+  let file: string | null = null
   for (const gitlink of gitlinks) {
-    if (!(await isWorktreePathMissing(join(hostWorktreePath, gitlink, '.git')))) {
-      return true
+    const submodule = join(hostWorktreePath, gitlink)
+    if (!(await isWorktreePathMissing(join(submodule, '.git')))) {
+      return {}
+    }
+    try {
+      file ??= await findUninitializedSubmoduleFile(submodule)
+    } catch (error) {
+      // Status shows a file in place of the folder; an unreadable folder still counts.
+      if (!isDefinitiveAbsence(error)) {
+        return {}
+      }
     }
   }
-  return false
+  return file ? { onlyFile: relative(hostWorktreePath, file).split(sep).join('/') } : null
 }
 
 /** Whether an unpopulated gitlink may have lost its checkout: submodules were initialized here, so it can't be told from a deinitialized one. */
