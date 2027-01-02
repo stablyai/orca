@@ -1,6 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
-import type { GitHubPRFileViewedState } from '#shared/github/pull-requests/pull-request-types'
+import type {
+  CheckStatus,
+  GitHubPRFileViewedState
+} from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -44,6 +47,7 @@ export function assemblePrSidebarState(args: {
   detailsDemanded: boolean
   isGitLabRepo: boolean
   gitlabData: GitLabMrSidebarDetails | undefined
+  gitlabPipelineCheckStatus?: CheckStatus
   gitlabProject: GitLabProjectRef | null
   reviewProvider: PrSidebarProvider
   t: Translate
@@ -90,6 +94,9 @@ export function assemblePrSidebarState(args: {
       ...(args.isGitLabRepo
         ? {
             gitlabProject: resolvedProject,
+            ...(args.gitlabPipelineCheckStatus
+              ? { gitlabPipelineCheckStatus: args.gitlabPipelineCheckStatus }
+              : {}),
             gitlabApprovalState: args.gitlabData?.approvalState ?? null,
             gitlabReviewers: args.gitlabData?.reviewers ?? null
           }
