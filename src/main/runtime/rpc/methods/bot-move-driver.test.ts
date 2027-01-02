@@ -609,7 +609,7 @@ const signIns = () => asked.filter((action) => SIGN_INS.includes(action))
 it('hands nothing over of a bot that stays', async () => {
   take = () => {
     cloud = 'here'
-    cancelBotMove(ctx, params.botId)
+    cancel()
     return { refused: 'not_yet' }
   }
   expect(await move()).toEqual({ result: 'stayed', reason: 'cancelled' })
