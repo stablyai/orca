@@ -1,3 +1,4 @@
+import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { separateImagePasteFromFollowingText } from '#shared/terminal/input/image-paste-following-text'
 import { hasControlByte } from '#shared/shell/launch/startup-command-submission'
@@ -18,30 +19,53 @@ function isAsciiControlCode(code: number): boolean {
   return code < 0x20 || code === 0x7f
 }
 
+function encodeControlByte(code: number): string {
+  if (code === 0x09) {
+    return '\\t'
+  }
+  if (code === 0x0a) {
+    return '\\n'
+  }
+  if (code === 0x0d) {
+    return '\\r'
+  }
+  return `\\x${code.toString(16).padStart(2, '0')}`
+}
+
 // Never emit raw control bytes (e.g. ^C, CR, LF, ESC) unbracketed to a PTY.
+// Keep non-control text outside $'...' so shells without ANSI-C quoting (dash, fish) cannot break out on \'.
 function formatDroppedPathForShell(path: string, targetShell: TerminalTargetShell): string {
   if (!hasControlByte(path)) {
     return shellEscapePath(path, targetShell)
   }
-  let escaped = "$'"
-  for (let i = 0; i < path.length; i += 1) {
-    const ch = path[i]
-    const code = path.charCodeAt(i)
-    if (ch === '\\' || ch === "'") {
-      escaped += `\\${ch}`
-    } else if (code === 0x09) {
-      escaped += '\\t'
-    } else if (code === 0x0a) {
-      escaped += '\\n'
-    } else if (code === 0x0d) {
-      escaped += '\\r'
-    } else if (isAsciiControlCode(code)) {
-      escaped += `\\x${code.toString(16).padStart(2, '0')}`
-    } else {
-      escaped += ch
+  let output = ''
+  let plain = ''
+  let controls = ''
+  const flushPlain = (): void => {
+    if (plain) {
+      output += quoteStartupArg(plain, 'posix')
+      plain = ''
     }
   }
-  return `${escaped}'`
+  const flushControls = (): void => {
+    if (controls) {
+      output += `$'${controls}'`
+      controls = ''
+    }
+  }
+  for (let i = 0; i < path.length; i += 1) {
+    const code = path.charCodeAt(i)
+    if (isAsciiControlCode(code)) {
+      flushPlain()
+      controls += encodeControlByte(code)
+    } else {
+      flushControls()
+      plain += path[i]
+    }
+  }
+  flushPlain()
+  flushControls()
+  return output
 }
 
 type TerminalDropPathWriteResult = {

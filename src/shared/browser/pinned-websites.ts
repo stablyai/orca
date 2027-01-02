@@ -22,7 +22,7 @@ export type PinnedWebsite = {
   /** A chosen image, always inline. Kept while another icon shows, so it can be picked again. */
   customIconUrl: string | null
   color: string
-  /** Browser profile whose logins it uses; null is the one browser tabs use. */
+  /** Browser profile whose logins it uses; null is Default. */
   profileId: string | null
   /** Where links that ask for a new tab open. */
   links: 'orca' | 'system'
@@ -116,6 +116,19 @@ export function pinnedWebsiteHost(url: string): string {
     return withoutWww(new URL(url).host)
   } catch {
     return url
+  }
+}
+
+/** Whether two addresses refer to the same document, differing at most in their `#` fragment. */
+export function isSamePinnedWebsiteDocument(a: string, b: string): boolean {
+  try {
+    const left = new URL(a)
+    const right = new URL(b)
+    left.hash = ''
+    right.hash = ''
+    return left.href === right.href
+  } catch {
+    return false
   }
 }
 

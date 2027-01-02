@@ -26,8 +26,14 @@ function openHarness(overrides: Partial<ClaudeStreamJsonConnection> = {}) {
   }
 
   let tick = 10_000
+  const reportedModels: string[] = []
   const adapter = new ClaudeStructuredSessionAdapter({
     now: () => tick,
+    onEvent: (event) => {
+      if (event.type === 'options-reported' && event.reportedOptions.model) {
+        reportedModels.push(event.reportedOptions.model)
+      }
+    },
     resolveLaunch: async () => ({
       pathToClaudeCodeExecutable: '/usr/local/bin/claude',
       options: { ...CLAUDE_STRUCTURED_BASE_OPTIONS, sessionId: SESSION },
@@ -188,6 +194,7 @@ function openHarness(overrides: Partial<ClaudeStreamJsonConnection> = {}) {
 
   return {
     adapter,
+    reportedModels,
     sent,
     setModel,
     setPermissionMode,
@@ -274,4 +281,31 @@ it('checks MCP skills against the latest root plugin list when a SessionStart ho
   await h.adapter.refreshCommands('chat-1')
 
   expect(refresh.mock.lastCall?.[0].launch?.plugins).toEqual([{ name: 'kit', path: '/later' }])
+})
+
+it('reports the model of each turn sent with an alias once, before the turn ends', async () => {
+  const h = openHarness()
+  await h.startSession()
+  const reportsDuringTurn = async (id: string, model: string, text = 'work') => {
+    await h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: id,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+      fence: 1,
+      executionOptions: { model }
+    })
+    const init = { type: 'system', subtype: 'init', model: 'claude-opus-5-6' }
+    h.reportedModels.length = 0
+    h.emit(10_100, init)
+    h.emit(10_110, init)
+    const reported = [...h.reportedModels]
+    h.finishTurn(String(h.sent.at(-1)?.uuid))
+    return reported
+  }
+
+  expect(await reportsDuringTurn('first', 'opus')).toEqual(['claude-opus-5-6'])
+  expect(await reportsDuringTurn('unchanged', 'opus')).toEqual(['claude-opus-5-6'])
+  expect(await reportsDuringTurn('command', 'opus', '/model sonnet')).toEqual([])
+  await reportsDuringTurn('full-id', 'claude-opus-5-6')
+  expect(await reportsDuringTurn('same-full-id', 'claude-opus-5-6')).toEqual([])
 })

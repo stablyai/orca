@@ -34,6 +34,7 @@ export function AntigravityAgyAccountRows({
   busy,
   windowsHost,
   run,
+  onRemove,
   reorder,
   rename,
   pause,
@@ -49,6 +50,7 @@ export function AntigravityAgyAccountRows({
   busy: boolean
   windowsHost: boolean
   run: (action: AntigravityAccountAction, accountId?: string) => void
+  onRemove: (accountId: string) => void
   reorder?: (accountIds: string[]) => void
   rename?: AntigravityAccountRename
   pause?: AccountsPanePaused
@@ -329,7 +331,7 @@ export function AntigravityAgyAccountRows({
               savedAccountFallback={savedAccountFallback}
               t={t}
               onSelect={() => run('Select', account.id)}
-              onRemove={() => run('Remove', account.id)}
+              onRemove={() => onRemove(account.id)}
             />
           )
         }}

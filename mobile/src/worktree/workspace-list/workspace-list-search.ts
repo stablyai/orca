@@ -8,6 +8,7 @@ import {
   toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import type { SectionRepo, Worktree } from './workspace-list-types'
+import { shortBranchName } from '../row-presentation/worktree-display-name'
 
 export const EMPTY_COLLAPSED_GROUPS: ReadonlySet<string> = new Set()
 const EMPTY_MATCHED_GROUP_IDS: ReadonlySet<string> = new Set()
@@ -21,6 +22,16 @@ export type ProjectGroupSearchScope = {
 export function matchesSearchWords(text: string, words: readonly ComposedSearchQuery[]): boolean {
   const folded = foldSearchText(text)
   return words.every((word) => includesComposedSearchText(folded, word))
+}
+
+export function rowMatchesSearchWords(
+  row: Worktree,
+  words: readonly ComposedSearchQuery[]
+): boolean {
+  return matchesSearchWords(
+    `${row.displayName}\n${shortBranchName(row.branch)}\n${row.repo}`,
+    words
+  )
 }
 
 export function buildProjectGroupSearchScope(
@@ -63,11 +74,14 @@ export function buildProjectGroupSearchScope(
     matchedGroupIds,
     matchesRepoName,
     matchesRow: (worktree) => {
+      if (matchedRepoIds.has(worktree.repoId)) {
+        return true
+      }
       if (worktree.workspaceKind === 'folder-workspace') {
         const groupId = projectGroupIdFromRepoId(worktree.repoId)
         return groupId !== null && matchedGroupIds.has(groupId)
       }
-      return matchedRepoIds.has(worktree.repoId)
+      return false
     }
   }
 }

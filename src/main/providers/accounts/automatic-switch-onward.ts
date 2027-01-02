@@ -300,7 +300,11 @@ export function isSignedOutContinueAllowed(
   if (!record) {
     return false
   }
-  const failedId = usageLimitCutLaunch(record, failedContinueFence(record, cut)).accountId
+  const failedId = usageLimitCutLaunch(
+    record,
+    failedContinueFence(record, cut),
+    cut.signedOut.launchAccount
+  ).accountId
   const adapter = host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   if (
     cut.signedOut.cause === 'model-unavailable' &&

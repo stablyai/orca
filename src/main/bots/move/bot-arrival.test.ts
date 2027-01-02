@@ -8,7 +8,7 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { closeTestStores } from '../../persistence/persistence-test-harness'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
@@ -120,6 +120,13 @@ describe('a bot that moves here', () => {
       expect(waiting()).toEqual([])
     }
   )
+
+  it('goes on when this computer opens its first chat only for the files of the bot', async () => {
+    const first = start()
+    await arrive(first)
+    await first.arrivals.resume()
+    expect(await first.arrivals.open(move)).toBe('arrived')
+  })
 
   it('leaves the folder alone that another bot has made in its place after a stop', async () => {
     const first = start()
@@ -486,9 +493,12 @@ describe('a bot that moves here', () => {
       writeFileSync(join(folder, 'SOUL.md'), 'I am Scout')
       writeFileSync(records, 'its items')
     })
+    const at = () => first.store.parts.bots.getBotOfferRow('botArrival', move.moveId)?.path
+    let stops = 0
     first.deps.filesystem.removeTree = async (path) => {
       await localBotHomeFilesystem.removeTree(path)
-      if (basename(path) === move.moveId) {
+      if (path === at()) {
+        stops++
         throw new Error('stopped')
       }
     }
@@ -513,6 +523,8 @@ describe('a bot that moves here', () => {
     ])
     // Else no picture can be given to it again.
     expect(JSON.parse(textOf('bots', 'scout', 'bot.json'))).toMatchObject({ avatarRevision: 2 })
+    // Its files are gone, and the row still says where they were.
+    expect([stops > 0, at() !== undefined]).toEqual([true, true])
     await first.stop()
 
     const second = start()

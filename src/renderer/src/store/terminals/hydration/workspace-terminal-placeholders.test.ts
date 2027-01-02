@@ -161,7 +161,8 @@ describe('session hydration while a paired server is offline', () => {
         displayName: 'Remote App',
         badgeColor: '#3b82f6',
         projectGroupId: 'grp-sub',
-        projectGroupOrder: 3
+        projectGroupOrder: 3,
+        hiddenAt: 1700000000000
       },
       {
         ...hostRepo('never-opened'),
@@ -186,6 +187,7 @@ describe('session hydration while a paired server is offline', () => {
         badgeColor: '#3b82f6',
         projectGroupId: 'grp-sub',
         projectGroupOrder: 3,
+        hiddenAt: 1700000000000,
         executionHostId: PAIRED
       })
     ])

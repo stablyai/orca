@@ -7813,6 +7813,7 @@
           "antigravityCliVersionUnreadable": "O uso do Antigravity não está disponível porque não foi possível ler a versão da agy CLI. Atualize o agy para {{minVersion}} ou mais recente.",
           "antigravityUnifiedSessionCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente para a sessão unificada ativa (versão encontrada: {{detectedVersion}}). Execute `agy update` para mostrar a cota exata.",
           "zcodeAccountChanged": "A conta do ZCode Coding Plan mudou durante a atualização",
+          "zcodeUnsupportedRules": "Regras personalizadas no ZCode impedem o Orca de ler seu plano. Salve a chave de API do plano abaixo.",
           "copilotCachedGhSignedOut": "Mostrando o uso em cache do Copilot CLI. Entre com `gh auth login` para atualizar.",
           "copilotCachedGhMissing": "Mostrando o uso em cache do Copilot CLI. Instale o GitHub CLI e entre para atualizar.",
           "copilotCachedGhMismatch": "Mostrando o uso em cache do Copilot CLI para @{{copilotLogin}}. O GitHub CLI está conectado como @{{ghLogin}}.",
@@ -8017,7 +8018,6 @@
       "nameTaken": "Outro bot já tem esse nome.",
       "deleteFailed": "Algo deu errado. Tente novamente.",
       "deleteTitle": "Excluir {{name}}?",
-      "deleteDetail": "A pasta dele continua em {{path}}, com a alma e a memória.",
       "deleteConfirm": "Excluir bot",
       "useWorkers": "Usar agentes worker",
       "trackTasks": "Acompanhar tarefas e perguntas",
@@ -8074,7 +8074,6 @@
       "computerFoot": "Os conectores, ferramentas e arquivos dele ficam em {{host}}.",
       "computerDetail": "Executa os chats, ferramentas e automações deste bot",
       "copyFailed": "Não foi possível copiar",
-      "deleteDetailNoPath": "A pasta dele continua em {{host}}, com a alma e a memória.",
       "backToAgent": "Voltar para Agente e modelo",
       "useChatDefaults": "Usar os padrões dos chats",
       "requests_many": "{{count}} pedidos",
@@ -10831,7 +10830,8 @@
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
-      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}.",
+      "botOnly": "Isto exclui para sempre {{name}}. Os chats e arquivos dele continuam."
     },
     "people": {
       "title": "Pessoas",

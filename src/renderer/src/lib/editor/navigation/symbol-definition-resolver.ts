@@ -101,6 +101,9 @@ const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'rust'
 ])
 
+// `crate::` in these Cargo targets is not the crate under `src`.
+const RUST_OWN_CRATE_PATH = /(?:^|[\\/])(?:tests|examples|benches|src[\\/]bin)[\\/]/
+
 const resolutionCache = createTimedLruCache<SymbolDefinitionTarget[]>(
   CACHE_MAX_ENTRIES,
   CACHE_TTL_MS
@@ -226,9 +229,9 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
-  if (sameFile?.localBindingTarget) {
+  if (sameFile?.localBindingTargets.length) {
     // Hover has no declaration line to show for a parameter or loop variable.
-    return remember(request.passive ? [] : [sameFile.localBindingTarget])
+    return remember(request.passive ? [] : sameFile.localBindingTargets)
   }
   const goPackage = await confirmGoPackage(
     sameFile?.goPackageQualifier ?? null,
@@ -236,7 +239,7 @@ export async function resolveSymbolDefinitions(
     host,
     cacheScopeKey
   )
-  const findSites = goPackage ? findGoPackageNames : (host.findDefinitions ?? findDefinitionsInText)
+  const findSites = goPackage ? findModuleNames : (host.findDefinitions ?? findDefinitionsInText)
   const owners = sameFile?.javaStaticOwners
   const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
     withLineContent(
@@ -267,6 +270,9 @@ export async function resolveSymbolDefinitions(
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
   if (hasWorktree && !goPackage && !sameFile?.moduleQualifier) {
+    const rustAliasedUse = RUST_OWN_CRATE_PATH.test(request.relativePath)
+      ? undefined
+      : sameFile?.rustAliasedUse
     const directHits = await resolveDirectImportDefinitions({
       worktreePath: request.worktreePath,
       relativePath: request.relativePath,
@@ -280,7 +286,11 @@ export async function resolveSymbolDefinitions(
       signal: request.signal,
       host,
       preferJavaEnum: Boolean(owners),
-      findDefs
+      // A `use` path cannot name a method, so a re-exporting module's own `fn sum(&self)` is no match.
+      findDefs: rustAliasedUse
+        ? async (...args) => withLineContent(await findModuleNames(...args), args[1])
+        : findDefs,
+      ...rustAliasedUse
     })
     if (request.signal?.aborted) {
       return []
@@ -460,7 +470,7 @@ async function openModuleMember(
   return targets.length > 0 ? { ...sameFile, targets } : sameFile
 }
 
-const findGoPackageNames: NonNullable<DefinitionSearchHost['findDefinitions']> = async (...args) =>
+const findModuleNames: NonNullable<DefinitionSearchHost['findDefinitions']> = async (...args) =>
   (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
@@ -479,7 +489,7 @@ async function confirmGoPackage(
     symbolName: qualifier.name,
     cacheScopeKey,
     host,
-    findDefs: findGoPackageNames
+    findDefs: findModuleNames
   })
   return siblingDeclarations.length > 0 ? null : qualifier
 }

@@ -81,15 +81,21 @@ const tryOnce = (ctx: RpcContext, moveId: string, step: LocalStep, ms: number): 
     if (!row) {
       return true
     }
-    const isDone = await handOver(ctx, row, step, AbortSignal.timeout(ms)).catch(
-      (error: unknown) => {
-        console.warn('[bots] could not hand over the sign-ins of a bot that moved', error)
-        return false
-      }
-    )
-    await (isDone && handOversOf(ctx).save(moveId))
-    return isDone
+    try {
+      const isDone = await handOver(ctx, row, step, AbortSignal.timeout(ms))
+      await (isDone && handOversOf(ctx).save(moveId))
+      return isDone
+    } catch (error) {
+      console.warn('[bots] could not hand over the sign-ins of a bot that moved', error)
+      return false
+    }
   })
+
+/** One that stays on disk is asked again, and then finds that nothing is left to do. */
+const putAway = (ctx: RpcContext, moveId: string): Promise<void> =>
+  handOversOf(ctx)
+    .save(moveId)
+    .catch((error: unknown) => console.warn('[bots] could not end the hand-over of a bot', error))
 
 let running: Promise<void> | null = null
 let hurry = new AbortController()
@@ -105,9 +111,7 @@ export function handOverSignIns(ctx: RpcContext, step: LocalStep): Promise<void>
       }
       for (const { move, at } of handOversOf(ctx).all()) {
         const isGivenUp = Date.now() - at > GIVEN_UP_MS
-        await (isGivenUp
-          ? handOversOf(ctx).save(move.moveId)
-          : tryOnce(ctx, move.moveId, step, ONE_MS))
+        await (isGivenUp ? putAway(ctx, move.moveId) : tryOnce(ctx, move.moveId, step, ONE_MS))
       }
       if (handOversOf(ctx).all().length === 0) {
         return
@@ -124,7 +128,7 @@ export function handOverSignIns(ctx: RpcContext, step: LocalStep): Promise<void>
 export const expectHandOver = (ctx: RpcContext, row: BotHandOver): Promise<void> =>
   handOversOf(ctx).save(row.move.moveId, row)
 
-/** The move has ended, with the bot gone or not. */
+/** The move has ended, with the bot gone or not. Never rejects: where the bot is stays true. */
 export async function endHandOver(
   ctx: RpcContext,
   moveId: string,
@@ -133,7 +137,7 @@ export async function endHandOver(
 ): Promise<void> {
   if (!isGone) {
     return runKeyedSerializedOperation(lanes, moveId, async () => {
-      await (rowOf(ctx, moveId) && handOversOf(ctx).save(moveId))
+      await (rowOf(ctx, moveId) && putAway(ctx, moveId))
     })
   }
   if (!(await tryOnce(ctx, moveId, step, FIRST_MS))) {

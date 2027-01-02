@@ -627,7 +627,9 @@
       "title": "Работа страницы браузера остановлена",
       "failed": "Страница браузера остановилась неожиданно. Повторите попытку, чтобы восстановить её.",
       "keyringUnavailable": "Разблокируйте хранилище ключей и перезапустите Orca с параметром --password-store=gnome-libsecret для GNOME Keyring или --password-store=kwallet6 для KWallet.",
-      "keychainUnavailable": "Настройте и разблокируйте системное хранилище ключей, затем перезапустите Orca из сеанса рабочего стола, в который выполнен вход."
+      "keychainUnavailable": "Настройте и разблокируйте системное хранилище ключей, затем перезапустите Orca из сеанса рабочего стола, в который выполнен вход.",
+      "pinnedWebsiteProfileRemoved": "Профиль браузера для этого сайта был удалён. Откройте «Изменить сайт…», чтобы выбрать другой профиль.",
+      "profileRemoved": "Профиль браузера для этой страницы был удалён. Выберите другой профиль в меню панели инструментов браузера."
     },
     "claimedDownload": {
       "saved": "Сохранено в {{place}}"
@@ -1380,6 +1382,11 @@
     },
     "popup": {
       "unknownOrigin": "неизвестно"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "Удалить профиль «{{profile}}»?",
+      "pinnedWebsitesDescriptionOne": "Закреплённый сайт {{websites}} использует этот профиль. После удаления откройте «Изменить сайт…», чтобы выбрать другой профиль.",
+      "pinnedWebsitesDescriptionMany": "Закреплённые сайты ({{websites}}) используют этот профиль. После удаления откройте «Изменить сайт…» для каждого из них, чтобы выбрать другой профиль."
     }
   },
   "editor": {
@@ -4053,7 +4060,19 @@
         "targetHost": "Привязки на сервере",
         "checkShort": "Проверить",
         "emptyState": "Секретов пока нет",
-        "hostUnsupported": "Обновите Orca на {{host}}, чтобы управлять секретами там."
+        "hostUnsupported": "Обновите Orca на {{host}}, чтобы управлять секретами там.",
+        "saveAgain": "Ответа нет. На всякий случай сохраните секрет снова.",
+        "clearAgain": "Ответа нет. На всякий случай очистите значение снова.",
+        "reconnectToRetry": "Подключите компьютер и повторите попытку.",
+        "saveFailedHere": "Не удалось сохранить {{name}} на этом устройстве.",
+        "saveFailedOnHost": "Не удалось сохранить {{name}} на {{host}}.",
+        "clearFailedHere": "Не удалось очистить {{name}} на этом устройстве.",
+        "clearFailedOnHost": "Не удалось очистить {{name}} на {{host}}.",
+        "saveUnsureHere": "Возможно, {{name}} не сохранён на этом устройстве.",
+        "saveUnsureOnHost": "Возможно, {{name}} не сохранён на {{host}}.",
+        "clearUnsureHere": "Возможно, {{name}} ещё сохранён на этом устройстве.",
+        "clearUnsureOnHost": "Возможно, {{name}} ещё сохранён на {{host}}.",
+        "updateToRetry": "Обновите там Orca и повторите попытку."
       },
       "hub": {
         "general": "Общие",
@@ -5564,6 +5583,7 @@
           "antigravityCliVersionUnreadable": "Данные об использовании Antigravity недоступны: не удалось прочитать версию agy CLI. Обновите agy до версии {{minVersion}} или новее.",
           "antigravityUnifiedSessionCliTooOld": "Для данных об использовании Antigravity в активном едином сеансе нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Выполните `agy update`, чтобы видеть точную квоту.",
           "zcodeAccountChanged": "Учётная запись ZCode Coding Plan изменилась во время обновления",
+          "zcodeUnsupportedRules": "Пользовательские правила в ZCode не позволяют Orca прочитать ваш тариф. Сохраните API-ключ тарифа ниже.",
           "copilotCachedGhSignedOut": "Показаны кэшированные данные использования Copilot CLI. Выполните `gh auth login`, чтобы обновить.",
           "copilotCachedGhMissing": "Показаны кэшированные данные использования Copilot CLI. Установите GitHub CLI и войдите в аккаунт, чтобы обновить.",
           "copilotCachedGhMismatch": "Показаны кэшированные данные использования Copilot CLI для @{{copilotLogin}}. В GitHub CLI выполнен вход как @{{ghLogin}}.",
@@ -30148,7 +30168,8 @@
       "changed": "Учётная запись agy изменилась. Снова выберите сохранённую учётную запись перед запуском agy.",
       "refresh": "Обновить учётные записи",
       "saved": "Сохранённая учётная запись Google",
-      "remove": "Удалить",
+      "removeTitle": "Удалить учётную запись Antigravity?",
+      "removeDescription": "Orca удалит данные для входа в эту учётную запись, сохранённые на {{host}}. При этом вы останетесь в системе Antigravity CLI. Если выбрана эта учётная запись, при следующем запуске Antigravity с учётной записью Google будут использоваться данные для входа из Antigravity CLI.",
       "searchDescription": "Сохраняйте и выбирайте учётные записи Google для agy на сервере выполнения.",
       "title": "Antigravity",
       "keyword": {
@@ -34256,7 +34277,6 @@
     },
     "row": {
       "deleteTitle": "Удалить {{name}}?",
-      "deleteDescription": "Его папка с личностью и памятью останется в {{path}}.",
       "deleteConfirm": "Удалить бота",
       "rename": "Переименовать",
       "resume": "Возобновить бота",
@@ -34267,6 +34287,8 @@
       "delete": "Удалить бота",
       "runsOn": "Работает на {{host}}",
       "noLongerShared": "Доступ закрыт",
+      "belongsTo": "Владелец: {{name}}",
+      "notReady": "Ещё не готов",
       "disconnected": "Отключён",
       "hostFull": "Достигнут лимит подключений",
       "idle": "Бездействует",
@@ -34281,8 +34303,7 @@
       "settings": "Настройки бота…",
       "connecting": "Подключение…",
       "share": "Поделиться…",
-      "permissionNeeded": "Нужно разрешение",
-      "deleteDescriptionNoPath": "Его папка с душой и памятью остаётся на {{host}}."
+      "permissionNeeded": "Нужно разрешение"
     },
     "items": {
       "view": {
@@ -37950,6 +37971,7 @@
       "changed": "Что-то изменилось, поэтому {{name}} пока не удалён.",
       "agentCopies_one": "{{agents}} хранит свою копию чатов.",
       "agentCopies_other": "{{agents}} хранят свои копии чатов.",
+      "botOnly": "{{name}} будет удалён навсегда. Его чаты и файлы останутся.",
       "agentCopies_many": "{{agents}} хранят свои копии чатов.",
       "agentCopies_few": "{{agents}} хранят свои копии чатов."
     },
@@ -37984,6 +38006,7 @@
         "account": "Не удалось переместить {{name}}: на {{from}} и {{to}} выполнен вход в разные учётные записи Orca.",
         "signedOut": "Не удалось переместить {{name}}: на {{computer}} не выполнен вход в Orca. Войдите там и повторите попытку.",
         "absent": "Не удалось переместить {{name}}: отсутствует {{file}}.",
+        "unreadable": "Не удалось переместить {{name}}. Orca не может прочитать файл {{file}}.",
         "size": "Не удалось переместить {{name}}: размер папки превышает 200 МБ.",
         "update": "Не удалось переместить {{name}}: сначала обновите Orca на {{computer}}.",
         "offline": "Не удалось переместить {{name}}: от {{computer}} не поступил ответ.",
@@ -38128,11 +38151,10 @@
   "agentPicker": {
     "refreshModels": "Обновить модели",
     "catalogUnsupportedLaunch": "Модели {{agent}} недоступны на этом сервере. Текущий выбор по-прежнему применяется.",
-    "catalogLoadFailed": "Не удалось загрузить модели {{agent}}.",
+    "catalogLoadFailed": "Не удалось загрузить модели",
     "catalogLoading": "Загрузка моделей…",
     "catalogSignInToLoad": "Войдите в {{agent}}, чтобы загрузить его модели.",
     "catalogInstallToLoad": "Установите {{agent}} на этом сервере, чтобы загрузить его модели.",
-    "catalogNotLoaded": "Модели {{agent}} не загружены.",
     "retryModels": "Повторить",
     "catalogEmpty": "У {{agent}} нет доступных моделей.",
     "setByArguments": "Задано аргументами",
@@ -39156,9 +39178,6 @@
   "sidebarPill": {
     "avail": "Обновление Orca",
     "details": "Подробности",
-    "dl": "Загрузка {{p}} %",
-    "orcaFail": "Ошибка обновления Orca",
-    "prep": "Подготовка…",
     "ready": "Orca готова",
     "readyTitle": "Orca v{{v}} готова"
   },
@@ -39760,12 +39779,16 @@
     "checksPassed": "Успешно: {{count}}",
     "couldNotLoadChanges": "Не удалось загрузить изменённые файлы",
     "couldNotLoadChecks": "Не удалось загрузить проверки",
+    "couldNotLoadDescription": "Не удалось загрузить описание",
+    "couldNotLoadLabels": "Не удалось загрузить метки",
+    "couldNotUpdateLabels": "Не удалось обновить метки",
     "hiddenLines_one": "Скрыто строк: {{lines}}",
     "hiddenLines_other": "Скрыто строк: {{lines}}",
     "hiddenLines_few": "Скрыто строк: {{lines}}",
     "hiddenLines_many": "Скрыто строк: {{lines}}",
     "loadingChangedFiles": "Загрузка изменённых файлов",
     "loadingChecks": "Загрузка проверок",
+    "loadingDescription": "Загрузка описания",
     "noChangedFiles": "Нет изменённых файлов",
     "noChecksYet": "Проверок пока нет",
     "noTextChanges": "Нет изменений в тексте",
@@ -39793,7 +39816,19 @@
     "linkCopied": "Ссылка скопирована",
     "notLinked": "Этот {{review}} не связан с этим рабочим пространством.",
     "openedAt": "Открыт: {{date}}",
-    "refreshing": "Обновление…"
+    "refreshing": "Обновление…",
+    "searchLabels": "Поиск меток",
+    "couldNotLoadReviewers": "Не удалось загрузить рецензентов",
+    "couldNotUpdateReviewers": "Не удалось обновить рецензентов",
+    "editReviewers": "Изменить рецензентов",
+    "noReviewers": "Нет рецензентов",
+    "reviewRequested": "Запрошена проверка у {{login}}",
+    "reviewerApproved": "{{login}}: одобрено",
+    "reviewerAskedChanges": "{{login}}: запрошены изменения",
+    "reviewerCommented": "{{login}}: оставлен комментарий",
+    "reviewerDismissed": "Проверка от {{login}} отозвана",
+    "searchReviewers": "Поиск рецензентов",
+    "someReviewersNotListed": "Показаны не все рецензенты"
   },
   "announcements": {
     "dismiss": "Скрыть",
@@ -39836,6 +39871,40 @@
     "limit": "Можно закрепить не более {{count}} сайтов. Сначала открепите один из них.",
     "iconUpload": "Загрузить изображение…",
     "iconCustom": "Ваше изображение",
-    "iconFailed": "Не удалось использовать это изображение. Попробуйте файл PNG, JPEG, WebP, SVG или ICO размером до 10 МБ."
+    "iconFailed": "Не удалось использовать это изображение. Попробуйте файл PNG, JPEG, WebP, SVG или ICO размером до 10 МБ.",
+    "unpinFromRail": "Открепить от панели приложения",
+    "pinToRail": "Закрепить на панели приложения",
+    "pinHost": "Закрепить {{host}} на панели приложения",
+    "pinHostDescription": "Открывайте его из любого рабочего пространства",
+    "searchDescription": "Закреплённый сайт · {{address}}",
+    "addWebsite": "Сайт…",
+    "groupTitle": "Сайты",
+    "pinned": "Закреплено: {{name}}",
+    "open": "Открыть",
+    "editShort": "Изменить",
+    "unpin": "Открепить сайт",
+    "pinAction": "Закрепить сайт…",
+    "saveFailed": "Не удалось сохранить закреплённые сайты. Повторите попытку.",
+    "pinTitle": "Закрепить сайт",
+    "pinDescription": "Открывайте любой сайт одним щелчком из любого рабочего пространства.",
+    "options": "Параметры",
+    "signedInAs": "Источник данных для входа",
+    "save": "Сохранить",
+    "pin": "Закрепить",
+    "signIn": {
+      "label": "Помощь со входом",
+      "title": "Оставайтесь в системе на сайте «{{name}}».",
+      "onPage": "Войдите один раз на странице ниже.",
+      "either": "Войдите один раз ниже или импортируйте данные для входа из другого браузера.",
+      "import": "Импортировать данные для входа…",
+      "dismiss": "Скрыть помощь со входом"
+    },
+    "pinThisInstead": "Закрепить взамен эту страницу",
+    "unpinned": "Закрепление снято: {{name}}",
+    "undo": "Отменить",
+    "openedInTab": "Сайт {{host}} открыт во вкладке браузера",
+    "openInOrcaNeedsLocalWorkspace": "Выберите локальное рабочее пространство, чтобы открыть это во вкладке браузера.",
+    "rename": "Переименовать",
+    "removedProfileHint": "Профиль браузера для этого сайта был удалён. Выберите другой профиль и сохраните, чтобы открыть его снова."
   }
 }

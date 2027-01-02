@@ -120,7 +120,7 @@ export function AntigravitySavedAccountCard({
       }
       pause={onTogglePause ? { paused, disabled: busy, onToggle: onTogglePause } : undefined}
       remove={{
-        label: t('accounts.antigravity.remove', 'Remove'),
+        label: t('accounts.rowMenu.remove', 'Remove…'),
         disabled: busy,
         onRemove
       }}
