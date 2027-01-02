@@ -235,7 +235,9 @@ export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
   }
   if (pills.length >= 4) {
     for (const each of pills) {
-      if (['workflows', 'tasks', 'workers', 'finished'].includes(each.kind)) {
+      // A bare number would read as that many at work.
+      const idle = each.kind === 'workers' && each.agents.every(liveRailWorkerIdle)
+      if (!idle && ['workflows', 'tasks', 'workers', 'finished'].includes(each.kind)) {
         each.words = 'count'
       }
     }

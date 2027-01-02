@@ -202,7 +202,7 @@ function RunningSheetContent(): React.JSX.Element {
         ) : null}
         {workers.length ? (
           <>
-            {notAllRunning ? (
+            {notAllRunning && !plan?.tasks.length && !work.workflows.length ? (
               <View style={styles.gap} />
             ) : (
               <SectionHeader title={t('chat.liveRail.workersSection', 'Workers')} />
