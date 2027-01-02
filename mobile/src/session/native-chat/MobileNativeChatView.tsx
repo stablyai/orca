@@ -430,7 +430,7 @@ export function MobileNativeChatView({
         title={t('session.nativeChatView.loading', 'Loading conversation…')}
       />
     ) : firstScreen ? (
-      <MobileBotFirstScreen firstScreen={firstScreen} />
+      <MobileBotFirstScreen firstScreen={firstScreen} startFailure={startFailure} />
     ) : (
       <LoadedContent style={styles.listWrap}>
         <MobileNativeChatDisclosureContext.Provider value={disclosures}>
@@ -485,7 +485,7 @@ export function MobileNativeChatView({
           <MobileNativeChatStateProvider
             {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder }}
             {...{ hostOutage, messages, error: banner }}
-            startFailure={agentInstall ? null : startFailure}
+            startFailure={agentInstall || firstScreen ? null : startFailure}
           >
             {readFailedFinally && emptyStateView ? (
               <>
