@@ -1,1 +1,1 @@
-[{"name":"share50","sha":"9a70c2e5e5357610fdb68943f17f06ec007bed42","tree":"9d64acec35379b3e595f50a19b211375eb5c693e","serverOnly":true,"rounds":["del-two"]}]
+[{"name":"share50","sha":"0a5055511b7331c5b7f634ea5640aade6ab855d1","tree":"386902d801c842325ab8f7a3a3b369ebd07a64d2","serverOnly":true,"rounds":["u330-move","u330-back","u330-online","u330-held"]},{"name":"he-keeps","sha":"0a5055511b7331c5b7f634ea5640aade6ab855d1","plain":true},{"name":"he-waits","sha":"0a5055511b7331c5b7f634ea5640aade6ab855d1","plain":true}]
