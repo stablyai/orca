@@ -24,6 +24,8 @@ export type LinkBubbleState = {
   copyEnabled: boolean
   label?: string
   targetRange?: { from: number; to: number }
+  /** The selected words or the caret that a new link is for; it is set on the selection. */
+  newLinkAt?: { from: number; to: number }
 }
 
 const LINK_BUBBLE_VIEWPORT_MARGIN = 8
@@ -65,11 +67,11 @@ function clampDocumentBubblePosition(linkBubble: LinkBubbleState): React.CSSProp
 
 export function getLinkBubblePosition(
   editor: Editor,
-  rootEl: HTMLElement | null
+  rootEl: HTMLElement | null,
+  at = editor.state.selection.from
 ): { left: number; top: number } | null {
-  const { from } = editor.state.selection
   try {
-    const coords = editor.view.coordsAtPos(from)
+    const coords = editor.view.coordsAtPos(at)
     if (!rootEl) {
       return null
     }
