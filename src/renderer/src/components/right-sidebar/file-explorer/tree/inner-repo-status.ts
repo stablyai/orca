@@ -57,12 +57,9 @@ export function openInnerRepos(
       reported.set(folder, `${reported.get(folder) ?? ''}${row}`)
     }
   }
-  const open = new Map<string, string>()
-  if (reported.size === 0) {
-    return open
-  }
   ignoringPathCase(reported, ignoreCase)
-  for (const directory of expanded) {
+  const open = new Map<string, string>()
+  for (const directory of reported.size > 0 ? expanded : []) {
     // A closed folder above leaves it expanded but without a row.
     const relativePath = rowProjection.getRowByPath(directory)?.relativePath
     const row = relativePath ? getPathDecoration(reported, relativePath) : null
