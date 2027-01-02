@@ -24,10 +24,14 @@ export function cloudVmsAtRisk(
 ): ExecutionHostId[] {
   const hosts = targets.flatMap(({ id, hostId }) => {
     const vm = runtimes[id]
-    const owned =
-      vm?.destroys &&
-      (!vm.runtimeEnvironmentId || toRuntimeExecutionHostId(vm.runtimeEnvironmentId) === hostId)
-    return owned && hostId ? [hostId] : []
+    // Without an Orca server of its own, a VM can never prove itself empty, so Orca keeps it.
+    if (!vm?.destroys || !hostId || parseExecutionHostId(hostId)?.kind !== 'runtime') {
+      return []
+    }
+    const ownHostId = vm.runtimeEnvironmentId
+      ? toRuntimeExecutionHostId(vm.runtimeEnvironmentId)
+      : hostId
+    return ownHostId === hostId ? [hostId] : []
   })
   return [...new Set(hosts)]
 }
