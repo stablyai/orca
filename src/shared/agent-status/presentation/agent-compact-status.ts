@@ -9,6 +9,7 @@ import {
   programStatusAttentionLine,
   type ProgramStatusPresentation
 } from '../../program-status/presentation'
+import { userAttentionLine } from '../../program-status/user-attention'
 import { agentNoUpdateLabel, type AgentRowState } from './agent-row-decay-state'
 import { formatAgentToolPreview } from './agent-row-tool-preview'
 import { agentVerdictStatusLine } from './agent-verdict-status-line'
@@ -39,6 +40,9 @@ export function compactAgentStatusLine(args: {
   // Program-reported blocks need user attention before other row details.
   if (presentation.attention) {
     return programStatusAttentionLine(presentation.attention)
+  }
+  if (presentation.userAttention) {
+    return userAttentionLine(presentation.userAttention)
   }
   const verdictLine = agentVerdictStatusLine(entry)
   if (verdictLine) {

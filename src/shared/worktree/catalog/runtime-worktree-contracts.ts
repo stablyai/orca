@@ -9,6 +9,7 @@ import type {
 } from '../../agent-status/contracts/agent-status-types'
 import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import type { ProgramStatusFacet } from '../../program-status/facet'
+import type { UserAttention } from '../../program-status/user-attention'
 import type { AgentListVerdict } from '../../agent-status/presentation/agent-list-status'
 import type {
   CheckStatus,
@@ -70,6 +71,8 @@ export type RuntimeWorktreeAgentRow = {
   hasLivePty?: true
   /** The program's own OSC 7501 report; never decides `state`. Optional: old hosts never send it. */
   programStatus?: ProgramStatusFacet
+  /** A hook or script asked for the person; never decides `state`. Old hosts never send it. */
+  userAttention?: UserAttention
   /** How the Agents list shows this agent (from the desktop window, or the owner's host marks when headless). Omitted by old hosts and for a turn newer than a window's last verdicts. */
   activity?: AgentListVerdict
   /** A bot chat's newest request from a person or automation; null when only Orca has written to it. Old hosts omit it. */

@@ -30,9 +30,15 @@ function ThreadRowState({
   )
 }
 
-export function ThreadMarkState({ mark }: { mark: ThreadMark }): React.JSX.Element {
+export function ThreadMarkState({
+  mark,
+  ask
+}: {
+  mark: ThreadMark
+  ask?: string
+}): React.JSX.Element {
   const t = useTranslate()
-  const [words, className] = threadMarkWords(mark, t) ?? []
+  const [words, className] = threadMarkWords(mark, t, ask) ?? []
   return (
     <ThreadRowState
       glyph={<ThreadMarkGlyph mark={mark} quiet />}

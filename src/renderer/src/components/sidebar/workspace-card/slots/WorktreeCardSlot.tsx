@@ -14,6 +14,10 @@ function slotLabel(signal: SlotSignal, t: Translate): string | undefined {
       return t('sidebar.cardSlot.needsYouLabel', 'Waiting on you')
     case 'failed':
       return t('sidebar.cardSlot.failedLabel', 'Last turn failed')
+    case 'asked':
+      return t('sidebar.cardSlot.askedLabel', 'A hook or script asked for you: {{label}}', {
+        label: signal.label
+      })
     case 'unread':
       return signal.manual
         ? t('sidebar.cardSlot.markedUnread', 'Marked unread by you')
@@ -83,11 +87,29 @@ function titleTimeTone(exceptions: readonly SlotException[]): 'unread' | 'workin
   return exceptions.some((exception) => exception.kind === 'working') ? 'working' : undefined
 }
 
-type PillSignal = Extract<SlotSignal, { kind: 'needs' } | { kind: 'failed' }>
+type PillSignal = Extract<SlotSignal, { kind: 'needs' } | { kind: 'failed' } | { kind: 'asked' }>
+
+export function isPillException(exception: SlotException): exception is PillSignal {
+  return exception.kind === 'needs' || exception.kind === 'failed' || exception.kind === 'asked'
+}
 
 /** The loud statuses get a labelled pill, so a card that needs you is hard to miss. */
 export function WorktreeCardStatusPill({ signal }: { signal: PillSignal }): React.JSX.Element {
   const t = useTranslate()
+  if (signal.kind === 'asked') {
+    // Blue as the unread dot, never the orange of an agent's own prompt; the label may shrink, the title may not.
+    return (
+      <span
+        data-worktree-card-slot="asked"
+        title={slotLabel(signal, t)}
+        className="inline-flex h-4 min-w-0 max-w-36 items-center rounded-[5px] bg-unread/15 px-1.5 text-3xs leading-none font-semibold text-foreground"
+      >
+        <span className="truncate">
+          {signal.count > 1 ? `${signal.label} +${signal.count - 1}` : signal.label}
+        </span>
+      </span>
+    )
+  }
   return (
     <span
       data-worktree-card-slot={signal.kind}
@@ -124,10 +146,7 @@ export function WorktreeCardTitlePills({
   resolveTargets: ((kind: SlotException['kind']) => SlotTarget[]) | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const pills = exceptions.filter(
-    (exception): exception is PillSignal =>
-      exception.kind === 'needs' || exception.kind === 'failed'
-  )
+  const pills = exceptions.filter(isPillException)
   if (pills.length === 0) {
     return null
   }

@@ -133,7 +133,7 @@ export function UnifiedThreadRow({
       ) : view.timestamp && !(mark && view.status) ? (
         <ThreadRowTime at={thread.latestTimestamp} layout="corner" />
       ) : null}
-      {mark ? <ThreadMarkState mark={mark} /> : null}
+      {mark ? <ThreadMarkState mark={mark} ask={facts.ask} /> : null}
     </ThreadMarkSwap>
   )
   const row = (

@@ -21,7 +21,7 @@ export class StatusPublisher {
 
   /** A restated row for window readers only: no transition, so no enriched subscriber runs. */
   republishAsReplay(row: EnrichedAgentHookEventPayload): void {
-    this.subscribers.emitStatusToWindow({ ...row, isReplay: true })
+    this.subscribers.emitStatusToWindow({ ...this.facets.stitch(row), isReplay: true })
   }
 
   /** Facet-only ticks reach row/window readers, without triggering enriched transition subscribers. */

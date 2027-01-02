@@ -26,6 +26,7 @@ import {
   AGENT_ROW_TITLE_BESIDE_ELSEWHERE,
   AGENT_ROW_TITLE_BESIDE_MODEL_CHIP
 } from './rows/agent-row-title-floor'
+import { userAttentionLine } from '#shared/program-status/user-attention'
 import { programStatusAttentionLine } from '../../../../shared/program-status/presentation'
 import {
   agentRowToolInput,
@@ -440,6 +441,14 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
         statusLabel={
           stoppingLabel ??
           (presentation.attention ? programStatusAttentionLine(presentation.attention) : null) ??
+          (presentation.userAttention ? (
+            <span
+              className="font-medium text-unread"
+              title={userAttentionLine(presentation.userAttention)}
+            >
+              {userAttentionLine(presentation.userAttention)}
+            </span>
+          ) : null) ??
           // A blocked row (auth) shows no tool line, so the program's block stands in for it.
           (agent.state === 'blocked' && agent.entry.programStatus?.state === 'blocked'
             ? programStatusAttentionLine({

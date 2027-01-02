@@ -11,7 +11,7 @@ import { sidebarWorkspaceName } from '../../workspace-card/identity/worktree-car
 import { useAgentElsewhereLabel } from '../../use-agent-elsewhere-label'
 import type { SidebarThread } from '../thread-record'
 import { threadRowTitle } from './thread-list-title'
-import { threadMark, threadStarted, type ThreadMark } from './thread-mark'
+import { threadAsk, threadMark, threadStarted, type ThreadMark } from './thread-mark'
 import { threadMarkWords } from './thread-mark-words'
 import { useChatHitUsageLimit } from './use-chat-usage-limit'
 import type { useThreadChatNaming } from './use-thread-chat-naming'
@@ -42,7 +42,7 @@ function threadStatus(
   if (thread.saved) {
     return t('threads.closed', 'Closed')
   }
-  const words = mark && threadMarkWords(mark, t)?.[0]
+  const words = mark && threadMarkWords(mark, t, threadAsk(thread))?.[0]
   if (words) {
     return words
   }
@@ -124,6 +124,7 @@ export function useThreadRowFacts(
     elsewhere,
     host,
     mark,
+    ask: threadAsk(thread),
     agent,
     status,
     label: [spokenTitle, agent, fullPlace, statusLabel].filter(Boolean).join(', ')

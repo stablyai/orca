@@ -7,6 +7,7 @@ import type { AgentStatusObservationSequencer } from '#shared/agent-status/contr
 import type { AgentExits } from '../exits/agent-exits'
 import type { TmuxPaneStatus } from '../ingest/tmux-pane-status'
 import type { StatusPersistence } from '../persistence/status-persistence'
+import type { ProgramStatusFacetStore } from '../program-status/facet-store'
 import type { HookStatusRows } from '../rows/hook-status-rows'
 import type { PromptSentTelemetry } from '../rows/prompt-sent-telemetry'
 import type { RuntimeObservedPanes } from '../rows/runtime-observed-panes'
@@ -36,6 +37,7 @@ export class PaneStatusTeardown {
       rowTiming: Pick<StatusRowTiming, 'forgetTurn'>
       observedPanes: Pick<RuntimeObservedPanes, 'forget'>
       promptSent: Pick<PromptSentTelemetry, 'forget'>
+      facets: Pick<ProgramStatusFacetStore, 'setUserAttention'>
       exits: Pick<AgentExits, 'forget'>
       modelWaits: Pick<TerminalModelWaits, 'dropPane'>
       tmuxStatus: Pick<TmuxPaneStatus, 'clearPane'>
@@ -202,6 +204,7 @@ export class PaneStatusTeardown {
         this.parts.observedPanes.forget(entry.stablePaneKey)
         this.parts.launchAuthority.forgetObservation(entry.stablePaneKey)
         this.parts.promptSent.forget(entry.stablePaneKey)
+        this.parts.facets.setUserAttention(entry.stablePaneKey, null)
       }
       aliasChanged = true
     }

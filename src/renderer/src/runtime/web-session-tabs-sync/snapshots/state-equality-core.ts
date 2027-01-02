@@ -9,6 +9,7 @@ import { agentSubagentsEqual } from '#shared/agent-status/contracts/agent-status
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { mainAgentStatusEqual } from '../../../../../shared/agent-status/lifecycle/main-agent-status'
 import { programStatusFacetsEqual } from '../../../../../shared/program-status/facet'
+import { userAttentionsEqual } from '#shared/program-status/user-attention'
 import { orchestrationContextsEqual } from '@/store/slices/agent-status/orchestration/agent-status-orchestration-context'
 import type {
   WebSessionTabsBatchContext,
@@ -83,6 +84,7 @@ export function agentStatusEntryEqual(
     a.resumeRetired === b.resumeRetired &&
     a.executionHost === b.executionHost &&
     programStatusFacetsEqual(a.programStatus, b.programStatus) &&
+    userAttentionsEqual(a.userAttention, b.userAttention) &&
     agentProviderSessionsEqual(a.agentType, a.providerSession, b.providerSession) &&
     a.orcaSessionId === b.orcaSessionId &&
     // Paired clients nest workers by these alone; a lineage-only frame must still land.

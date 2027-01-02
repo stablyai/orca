@@ -234,6 +234,10 @@ export class AgentHookServer {
     this.parts.programStatus.ingestFacet(...args)
   }
 
+  setUserAttention(...args: Args<'programStatus', 'setUserAttention'>): boolean {
+    return this.parts.programStatus.setUserAttention(...args)
+  }
+
   recordLaunchResumeIdentity(event: LaunchResumeIdentityEvent): void {
     this.parts.launchIdentity.record(event)
   }

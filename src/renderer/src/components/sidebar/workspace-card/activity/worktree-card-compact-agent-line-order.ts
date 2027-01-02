@@ -7,9 +7,11 @@ export function getCompactAgentLineOrder(
   agent: DashboardAgentRowData,
   primary: string,
   secondary: string,
-  t?: Translate
+  t?: Translate,
+  /** What a hook or script asked for reads first: the dot does not say it. */
+  asked = false
 ): { leadingText: string; trailingText: string } {
-  const statusLeads = secondary === agentRowStoppingLabel(agent.entry, agent.state, t)
+  const statusLeads = asked || secondary === agentRowStoppingLabel(agent.entry, agent.state, t)
   const leadingText = statusLeads ? secondary : primary
   const trailingText = statusLeads ? primary : secondary
   return { leadingText, trailingText: trailingText === leadingText ? '' : trailingText }

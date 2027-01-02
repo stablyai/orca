@@ -1,3 +1,4 @@
+import { pickPaneRowFacets } from '#shared/program-status/user-attention'
 import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
   pickParsedAgentStatusPayload,
@@ -135,7 +136,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         : {}),
       ...(entry.subagents !== undefined ? { subagents: entry.subagents } : {}),
       ...(entry.structuredHost ? { structuredHost: entry.structuredHost } : {}),
-      ...(entry.programStatus ? { programStatus: entry.programStatus } : {})
+      ...pickPaneRowFacets(entry)
     })
   }
   const sources: RuntimeWorktreeAgentSource[] = []

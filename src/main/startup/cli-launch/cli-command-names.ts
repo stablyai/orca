@@ -5,6 +5,7 @@ export const CLI_COMMAND_NAMES = [
   'agent-context',
   'agent-teams-tmux',
   'artifacts',
+  'attention',
   'auth',
   'automations',
   'back',

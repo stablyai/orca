@@ -19,7 +19,7 @@ export function applyAgentStatusBatchUpdate(
       update.metadata
     )
   } else if (update.kind === 'programStatus') {
-    actions.setAgentProgramStatus(update.paneKey, update.programStatus)
+    actions.setAgentProgramStatus(update.paneKey, update.programStatus, update.userAttention)
   } else {
     actions.setAgentStatus(
       update.paneKey,

@@ -1,3 +1,4 @@
+import { pickPaneRowFacets } from '#shared/program-status/user-attention'
 import type { ThreadState } from '#shared/threads/thread-wire'
 import { listsThreads } from '../../threads/closed-thread-list'
 import { isThreadWorker } from '../../threads/worker-questions'
@@ -203,7 +204,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(source.subagents !== undefined ? { subagents: source.subagents } : {}),
       ...(source.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {}),
       ...(source.hasLivePty ? { hasLivePty: true as const } : {}),
-      ...(source.programStatus ? { programStatus: source.programStatus } : {}),
+      ...pickPaneRowFacets(source),
       ...(args.placedAt ? { placedAt: args.placedAt(source) } : {})
     }
     // A worker belongs to the thread that started it.

@@ -1,5 +1,6 @@
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { pickHostTurnEnd } from '#shared/agent-status/contracts/agent-status-types'
+import { pickPaneRowFacets } from '#shared/program-status/user-attention'
 import { publishedOrcaSessionId } from '../../identity/pane-agent-identities'
 import { cliWriterTopology } from './cli-writer-topology'
 import type { EnrichedAgentHookEventPayload } from './status-row-types'
@@ -33,7 +34,7 @@ export function toAgentStatusIpcPayload(
     ...(entry.observation ? { observation: entry.observation } : {}),
     ...(entry.structuredHost ? { structuredHost: entry.structuredHost } : {}),
     ...(entry.terminalHandle ? { terminalHandle: entry.terminalHandle } : {}),
-    ...(entry.programStatus ? { programStatus: entry.programStatus } : {}),
+    ...pickPaneRowFacets(entry),
     ...(publishedOrcaSessionId(entry.agentIdentity) !== undefined
       ? { orcaSessionId: publishedOrcaSessionId(entry.agentIdentity) }
       : {}),

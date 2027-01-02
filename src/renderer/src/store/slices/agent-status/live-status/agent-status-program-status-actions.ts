@@ -4,6 +4,11 @@ import {
   programStatusFacetsEqual,
   type ProgramStatusFacet
 } from '../../../../../../shared/program-status/facet'
+import {
+  pickPaneRowFacets,
+  userAttentionsEqual,
+  type UserAttention
+} from '#shared/program-status/user-attention'
 import { resolveAgentPaneAuthorityKey } from '../pane-authority/agent-pane-authority'
 
 export function createAgentStatusProgramStatusActions(
@@ -11,7 +16,11 @@ export function createAgentStatusProgramStatusActions(
 ): Pick<AgentStatusSlice, 'setAgentProgramStatus'> {
   const { set } = runtime
   return {
-    setAgentProgramStatus: (paneKey: string, programStatus: ProgramStatusFacet | null) => {
+    setAgentProgramStatus: (
+      paneKey: string,
+      programStatus: ProgramStatusFacet | null,
+      userAttention: UserAttention | null
+    ) => {
       paneKey = resolveAgentPaneAuthorityKey(paneKey)
       let changed = false
       set((s, changedPaneKeys) => {
@@ -19,18 +28,21 @@ export function createAgentStatusProgramStatusActions(
         // Why no row creation: the facet rides an existing row and never decides one exists.
         if (
           !existing ||
-          programStatusFacetsEqual(existing.programStatus, programStatus ?? undefined)
+          (programStatusFacetsEqual(existing.programStatus, programStatus ?? undefined) &&
+            userAttentionsEqual(existing.userAttention, userAttention ?? undefined))
         ) {
           return s
         }
         changed = true
         changedPaneKeys.add(paneKey)
-        const { programStatus: _previous, ...rest } = existing
+        const { programStatus: _facet, userAttention: _attention, ...rest } = existing
+        const facets = pickPaneRowFacets({
+          programStatus: programStatus ?? undefined,
+          userAttention: userAttention ?? undefined
+        })
         // Why the entry alone: timing, history, sort and attention must not read a facet tick as news.
         return {
-          agentStatusByPaneKey: s.agentStatusByPaneKey.replace([
-            [paneKey, programStatus ? { ...rest, programStatus } : rest]
-          ])
+          agentStatusByPaneKey: s.agentStatusByPaneKey.replace([[paneKey, { ...rest, ...facets }]])
         }
       })
       return changed

@@ -6,6 +6,7 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-status/title/agent-decorative-title-signature'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { normalizeProgramStatusFacet } from '../../../../../shared/program-status/facet'
+import { normalizeUserAttention } from '#shared/program-status/user-attention'
 import { resolveAgentStatusTerminalTitle } from '@/lib/agent-status/evidence/agent-status-terminal-title'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { resolveAgentPaneAuthorityKey } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
@@ -73,7 +74,11 @@ export function createAgentStatusEventApplicator(
     if (data.mainAgent?.limitSwitchRegistered && payload.mainAgent?.outcome === 'failure') {
       payload.mainAgent.limitSwitchRegistered = true
     }
-    const programStatus = normalizeProgramStatusFacet(data.programStatus) ?? null
+    // Why null: main stitches the pane's current facet and mark onto every publish, so absence means cleared.
+    const facets = {
+      programStatus: normalizeProgramStatusFacet(data.programStatus) ?? null,
+      userAttention: normalizeUserAttention(data.userAttention) ?? null
+    }
     const routingIndex = options?.batch?.routingIndex ?? createAgentStatusPaneRoutingIndex(store)
     let {
       exists,
@@ -107,7 +112,7 @@ export function createAgentStatusEventApplicator(
     if (!exists) {
       if (data.programStatusOnly === true) {
         // Why not pend: progress ticks would crowd real rows out of the bounded queue.
-        foldProgramStatusIntoPendingRows(pendingAgentStatusEvents, data.paneKey, programStatus)
+        foldProgramStatusIntoPendingRows(pendingAgentStatusEvents, data.paneKey, facets)
         return 'dropped'
       }
       if (options?.replay === true) {
@@ -179,7 +184,7 @@ export function createAgentStatusEventApplicator(
     }
     if (data.programStatusOnly === true) {
       // Why after ownership but before staleness: the republished row keeps its old receivedAt.
-      return applyProgramStatusOnlyUpdate(store, options?.batch, paneKey, programStatus)
+      return applyProgramStatusOnlyUpdate(store, options?.batch, paneKey, facets)
     }
     if (existingStatus && data.receivedAt < existingStatus.updatedAt) {
       return 'dropped'
@@ -207,8 +212,7 @@ export function createAgentStatusEventApplicator(
       ...(data.promptInteractionKey ? { promptInteractionKey: data.promptInteractionKey } : {}),
       ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
       ...(data.observation ? { observation: data.observation } : {}),
-      // Why null: main stitches the pane's current facet onto every publish, so absence means cleared.
-      programStatus,
+      ...facets,
       ...(data.paneSleep ? { paneSleep: data.paneSleep } : {})
     }
     if (
@@ -254,7 +258,7 @@ export function createAgentStatusEventApplicator(
           worktreeId: statusWorktreeId,
           payload: {
             ...resolvedPayload,
-            ...(programStatus ? { programStatus } : {}),
+            ...(facets.programStatus ? { programStatus: facets.programStatus } : {}),
             stateStartedAt: data.stateStartedAt,
             ...pickHostTurnEnd(data)
           },

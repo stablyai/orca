@@ -7,6 +7,7 @@ import {
 } from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
+import { userAttentionLine } from '#shared/program-status/user-attention'
 import { classifySlotLine, slotLineAt, type SlotLineSignal } from './worktree-card-slot-signal'
 
 export type SlotAgentLine = {
@@ -35,6 +36,7 @@ function projectSlotAgentLine(
   const dotState = dotStateOverride ?? agentRowDisplayDotState(agent)
   return {
     dotState,
+    asked: presentation.userAttention && userAttentionLine(presentation.userAttention),
     kind: classifySlotLine({
       dotState,
       needsAttention: Boolean(presentation.attention),
@@ -50,7 +52,7 @@ export function buildSlotAgentSignals(
   lineageTree: AgentRowLineageTree<DashboardAgentRow> = buildAgentRowLineageTree(agents)
 ): SlotAgentSignals {
   const lines = agents.map((agent, index): SlotAgentLine => {
-    const { dotState, kind } = projectSlotAgentLine(agent, unread[index] ?? false)
+    const { dotState, kind, asked } = projectSlotAgentLine(agent, unread[index] ?? false)
     const leadState = agent.entry.mainAgent?.state
     const countedByChild =
       dotState === 'waiting' &&
@@ -69,7 +71,8 @@ export function buildSlotAgentSignals(
         kind,
         at: slotLineAt(agent, kind),
         monitoring: dotState === 'monitoring',
-        ...(countedByChild ? { countedByChild } : {})
+        ...(countedByChild ? { countedByChild } : {}),
+        ...(asked ? { asked } : {})
       }
     }
   })

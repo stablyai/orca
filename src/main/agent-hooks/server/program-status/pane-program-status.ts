@@ -1,5 +1,6 @@
 import { MAX_PANE_KEY_LEN } from '#shared/agent-hook-listener/listener-limits'
 import type { ProgramStatusFacet } from '#shared/program-status/facet'
+import type { UserAttention } from '#shared/program-status/user-attention'
 import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'
 import type { HookStatusRows } from '../rows/hook-status-rows'
@@ -52,6 +53,20 @@ export class PaneProgramStatus {
     this.republish(paneKey)
   }
 
+  /** Beside the row, so it changes no agent state; false when the pane has no agent row to show it on. */
+  setUserAttention(paneKey: string, attention: UserAttention | null): boolean {
+    const resolved = this.aliases.resolve(paneKey)
+    const row = this.rows.get(resolved)
+    if (!row || row.providerSessionOnly === true) {
+      return false
+    }
+    if (this.facets.setUserAttention(resolved, attention)) {
+      this.republishes.cancel(resolved)
+      this.republish(resolved)
+    }
+    return true
+  }
+
   deferRecheck<E extends { paneKey: string; tabId?: string }>(recheck: {
     paneKey: string
     yieldedTo: number | undefined
@@ -80,6 +95,7 @@ export class PaneProgramStatus {
 
   forget(paneKey: string): void {
     this.facets.delete(paneKey)
+    this.facets.setUserAttention(paneKey, null)
     this.heldStops.forget(paneKey)
     this.hookSilenceRechecks.cancel(paneKey)
     this.republishes.cancel(paneKey)

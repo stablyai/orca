@@ -85,6 +85,7 @@ export type TerminalRpcResults = {
   'terminal.reveal': { reveal: RuntimeTerminalReveal }
   'terminal.send': { send: RuntimeTerminalSend }
   'terminal.setPaneTitle': { paneTitle: RuntimeTerminalSetPaneTitle }
+  'terminal.setUserAttention': { applied: boolean }
   'terminal.show': { terminal: RuntimeTerminalShow }
   'terminal.split': { split: RuntimeTerminalSplit }
   'terminal.stopExact': ExactTerminalStopResult

@@ -1510,6 +1510,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'terminal.setAutoRestoreFit': CALLERS_2,
   'terminal.setDisplayMode': CALLERS_9,
   'terminal.setPaneTitle': CALLERS_11,
+  'terminal.setUserAttention': CALLERS_0,
   'terminal.setViewerColors': CALLERS_21,
   'terminal.show': CALLERS_11,
   'terminal.sleep': CALLERS_11,

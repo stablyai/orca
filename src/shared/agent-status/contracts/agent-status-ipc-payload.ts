@@ -4,6 +4,7 @@ export const AGENT_STATUS_BACKEND_READY = 'agentStatus:backendReady'
 
 import type { StructuredHostStatus } from '../../agent-hook-listener/listener-event'
 import type { ProgramStatusFacet } from '../../program-status/facet'
+import type { UserAttention } from '../../program-status/user-attention'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -101,7 +102,9 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   promptInteractionKey?: string
   /** See AgentStatusEntry.programStatus. Live-only; older peers ignore it. */
   programStatus?: ProgramStatusFacet
-  /** Only `programStatus` changed: readers patch the facet and treat nothing else as news. */
+  /** See AgentStatusEntry.userAttention. Live-only; older peers ignore it. */
+  userAttention?: UserAttention
+  /** Only `programStatus` or `userAttention` changed: readers patch those and treat nothing else as news. */
   programStatusOnly?: true
   /** The terminal agent's Orca id on its execution host; null when that host can name this
    *  conversation but has not yet (Copy retries); absent from older hosts and unnameable rows. */

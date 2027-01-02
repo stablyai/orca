@@ -254,12 +254,19 @@ orca terminal create --worktree active --title "tests" --command "npm test" --js
 orca terminal split --terminal <handle> --direction horizontal --command "npm run dev" --json
 orca terminal rename --terminal <handle> --title "runner" --json
 orca terminal set-pane-title --terminal <handle> --title "reviewer" --json
+orca attention set --terminal <handle> --label "2 decisions, 1 to do" --json
+orca attention clear --terminal <handle> --json
 orca terminal switch --terminal <handle> --json
 orca terminal close --terminal <handle> --json
 orca terminal close --worktree active --all --json
 ```
 
 Omit `--terminal` to target the active terminal in the current worktree. Read before sending when you are not sure what the terminal is waiting for.
+
+`attention set` is for hooks and scripts that know you are needed when the agent's own state does not say so, such as a
+question asked in plain text. The label shows on the agent's row and its workspace card; the agent's state does not
+change. The next prompt in that terminal clears it. Without `--terminal` it is the terminal the
+command runs in.
 
 Close stops the process as part of removing the terminal. Use `--terminal <handle>` for one
 terminal, or `--worktree <selector> --all` to durably close every terminal in exactly that

@@ -1,4 +1,10 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { isNewTurnEvent } from '#shared/agent-hook-listener/provider-event-routing'
+import {
+  CLAUDE_LATE_PERSON_PROMPT_EVENT,
+  CLAUDE_LATE_PROMPT_SUBMIT_EVENT,
+  CLAUDE_TYPED_PROMPT_EVENT
+} from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-prompt-turn-order'
 import { retainHookRootContext } from '#shared/agent-hook-listener/pane-provider-session'
 import {
   needsHookRootEvidence,
@@ -16,6 +22,7 @@ import {
   resolveAgentStatusIdentity,
   shouldSuppressInheritedTerminalStatus
 } from '#shared/agent-status/identity/agent-status-identity'
+import type { AgentStatusObservationOrigin } from '#shared/agent-status/contracts/agent-status-observation'
 import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
 import {
   type AgentProcessIdentity,
@@ -101,9 +108,12 @@ export class AgentStatusApplier {
       writer: StatusRowWriter
       rowTiming: StatusRowTiming
       watermarks: Pick<ConnectionWatermarks, 'nextReceipt' | 'advance'>
-      promptSent: Pick<PromptSentTelemetry, 'trackAccepted'>
+      promptSent: Pick<PromptSentTelemetry, 'trackAccepted' | 'hearsPrompts'>
       cliWriters: Pick<CliWriterExecutions, 'derive'>
-      facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt' | 'openDialog'>
+      facets: Pick<
+        ProgramStatusFacetStore,
+        'get' | 'claimPrompt' | 'openDialog' | 'userAttentionAt' | 'setUserAttention'
+      >
       heldStops: Pick<HeldClaudeStops, 'follow' | 'forget'>
       agents: Pick<PaneAgents, 'keepsStoppedRow'>
       terminals: Pick<TerminalPaneHost, 'isStopping'>
@@ -371,7 +381,17 @@ export class AgentStatusApplier {
     }
     onAccepted?.()
     if (!identity.inheritedFromActivePane) {
-      this.parts.promptSent.trackAccepted(effectivePayload, previous)
+      const { paneKey } = effectivePayload
+      const isOtherPrompt = this.parts.promptSent.trackAccepted(effectivePayload, previous)
+      const hearsPrompts = this.parts.promptSent.hearsPrompts(paneKey)
+      const askedAt = this.parts.facets.userAttentionAt(paneKey)
+      // The hook as it came: a program's dialog kept open over it hides that it was a prompt.
+      if (
+        askedAt !== undefined &&
+        answersAsk(latch.event, previous, origin, { askedAt, hearsPrompts, isOtherPrompt })
+      ) {
+        this.parts.facets.setUserAttention(paneKey, null)
+      }
     }
     // Acceptance settles which shells run, and pairing compares the watch.
     const pairedPayload = withPairedClaudeWork(
@@ -413,4 +433,50 @@ export class AgentStatusApplier {
       sessionCleared
     })
   }
+}
+
+/** A prompt answers what the person was asked. A wake-up, a subagent's prompt, or a hook repeating the running turn's does not. */
+function answersAsk(
+  event: AgentHookEventPayload,
+  previous: Row | undefined,
+  origin: AgentStatusObservationOrigin,
+  {
+    askedAt,
+    hearsPrompts,
+    isOtherPrompt
+  }: { askedAt: number; hearsPrompts: boolean; isOtherPrompt: boolean }
+): boolean {
+  if (event.isReplay === true || event.toolAgentId !== undefined) {
+    return false
+  }
+  const startsFromRest = previous?.payload.state === 'done' && event.payload.state === 'working'
+  if (origin === 'process') {
+    return startsFromRest
+  }
+  if (origin === 'osc') {
+    // An agent with hooks reports its prompts there, so starting to work alone may be a wake-up. Only hooks name a session.
+    return startsFromRest && !hearsPrompts && !previous.source && !previous.providerSession
+  }
+  if (event.hookEventName === CLAUDE_TYPED_PROMPT_EVENT) {
+    return true
+  }
+  if (event.hookEventName === CLAUDE_LATE_PERSON_PROMPT_EVENT) {
+    // Its own turn may have asked before this landed.
+    return askedAt <= (previous?.turnStartedAt ?? Infinity)
+  }
+  const hasNewText = event.payload.prompt !== previous?.payload.prompt
+  if (event.hookEventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT) {
+    // A wake-up restates the last person's text; an older relay also sends a person's prompt under this name.
+    return hasNewText
+  }
+  return (
+    event.hasExplicitPrompt === true &&
+    (startsFromRest ||
+      // OpenCode and Command Code have no prompt event; a new id or text is how one sent while working shows.
+      ((isOtherPrompt || hasNewText) && event.payload.state === 'working') ||
+      (event.source !== undefined &&
+        isNewTurnEvent(event.source, event.hookEventName) &&
+        // Antigravity repeats its turn event within one turn.
+        (event.source !== 'antigravity' || hasNewText)))
+  )
 }

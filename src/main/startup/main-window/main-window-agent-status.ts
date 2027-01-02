@@ -11,6 +11,7 @@ import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window
 import { mainProcessState as state } from '../main-process-state'
 import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
+import { pickPaneRowFacets } from '#shared/program-status/user-attention'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { getWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import { cliWriterTopology } from '../../agent-hooks/server/rows/cli-writer-topology'
@@ -159,7 +160,6 @@ export function installMainWindowAgentStatusListeners(
       isReplay,
       authorityRestartId,
       structuredHost,
-      programStatus,
       programStatusOnly,
       paneSleep,
       agentIdentity,
@@ -262,7 +262,7 @@ export function installMainWindowAgentStatusListeners(
       ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
       ...(observation ? { observation } : {}),
       ...(orchestration ? { orchestration } : {}),
-      ...(programStatus ? { programStatus } : {}),
+      ...pickPaneRowFacets(row),
       ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
       ...(paneSleep ? { paneSleep } : {}),
       ...shared,

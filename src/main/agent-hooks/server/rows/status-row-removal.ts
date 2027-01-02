@@ -5,6 +5,7 @@ import type { TmuxPaneStatus } from '../ingest/tmux-pane-status'
 import type { LaunchAuthority } from '../panes/launch-authority'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'
 import type { StatusPersistence } from '../persistence/status-persistence'
+import type { ProgramStatusFacetStore } from '../program-status/facet-store'
 import type { HeldClaudeStops } from '../program-status/held-claude-stops'
 import type { PendingHookReads } from '../turns/pending-hook-reads'
 import type { HookStatusRows } from './hook-status-rows'
@@ -22,6 +23,7 @@ export class StatusRowRemoval {
     private readonly parts: {
       rows: HookStatusRows
       aliases: Pick<PaneKeyAliases, 'resolve'>
+      facets: Pick<ProgramStatusFacetStore, 'setUserAttention'>
       tmuxStatus: Pick<TmuxPaneStatus, 'deleteSelected'>
       rowTiming: Pick<StatusRowTiming, 'forgetTurn'>
       heldStops: Pick<HeldClaudeStops, 'forget'>
@@ -66,6 +68,8 @@ export class StatusRowRemoval {
       return this.parts.tmuxStatus.deleteSelected(resolvedPaneKey) ?? null
     }
     this.parts.rows.delete(resolvedPaneKey)
+    // The pane's next agent was never asked about.
+    this.parts.facets.setUserAttention(resolvedPaneKey, null)
     this.parts.rowTiming.forgetTurn(resolvedPaneKey)
     this.parts.heldStops.forget(resolvedPaneKey)
     if (!options?.preserveAuthority) {

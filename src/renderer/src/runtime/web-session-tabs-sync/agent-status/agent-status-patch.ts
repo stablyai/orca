@@ -6,6 +6,7 @@ import {
   classifyAgentPaneConversation,
   projectAgentPaneConversation
 } from '../../../store/slices/agent-status/conversation/agent-pane-conversation'
+import { pickPaneRowFacets } from '#shared/program-status/user-attention'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { withMirroredEvidenceReceipt } from '#shared/agent-status/contracts/agent-status-freshness'
@@ -180,7 +181,7 @@ export function buildMirroredAgentStatusPatch(
         ? entry
         : withHostOrcaSessionId(
             {
-              ...withHostProgramStatus(nextEntry, entry.programStatus),
+              ...withHostFacets(nextEntry, entry),
               ...(entry.launchAttested !== undefined
                 ? { launchAttested: entry.launchAttested }
                 : {}),
@@ -322,13 +323,10 @@ export function buildMirroredAgentStatusPatch(
   }
 }
 
-// Why host-only: client OSC writes have no facet channel, so the host's facet is the current one.
-function withHostProgramStatus(
-  entry: AgentStatusEntry,
-  programStatus: AgentStatusEntry['programStatus']
-): AgentStatusEntry {
-  const { programStatus: _clientFacet, ...rest } = entry
-  return programStatus ? { ...rest, programStatus } : rest
+// Why host-only: client OSC writes have no channel for these, so the host's are the current ones.
+function withHostFacets(entry: AgentStatusEntry, host: AgentStatusEntry): AgentStatusEntry {
+  const { programStatus: _facet, userAttention: _attention, ...rest } = entry
+  return { ...rest, ...pickPaneRowFacets(host) }
 }
 
 /** Only the host names its agents: for the same conversation its stamp wins, including no stamp

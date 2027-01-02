@@ -220,7 +220,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             statuses
           })
         ),
-        t
+        t,
+        presentation.userAttention !== undefined
       )
   const shownText = (text: string): string =>
     forkNamed && text === primary ? forkMarkedNameText(t, text) : text
@@ -259,7 +260,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   // Focused fills wash out muted text; brighten the lead while preserving unread emphasis.
   const leadClassName = cn(
     isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-foreground/80',
-    highlighted && !isUnvisited && 'text-foreground'
+    highlighted && !isUnvisited && 'text-foreground',
+    presentation.userAttention && 'font-medium text-unread'
   )
 
   const stoppingLabel = agentRowStoppingLabel(agent.entry, agent.state, t)

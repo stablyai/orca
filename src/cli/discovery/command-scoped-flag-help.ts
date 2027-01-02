@@ -64,6 +64,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'request-id': '--request-id <id>      The request ID `orca agent send` printed',
     timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
   },
+  'attention set': {
+    label: '--label <text>         What the person is needed for, in a few words'
+  },
   'emulator tap': {
     label:
       '--label <text>         Element label: exact text, or one full line of a multi-line label'

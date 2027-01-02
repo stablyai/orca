@@ -3561,6 +3561,7 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
       [data-worktree-card-slot='offline'],
       [data-worktree-card-slot='needs'],
       [data-worktree-card-slot='failed'],
+      [data-worktree-card-slot='asked'],
       [data-worktree-card-slot-trigger]
     ) {
     visibility: hidden;
@@ -3586,6 +3587,7 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
     [data-worktree-card-slot='offline'],
     [data-worktree-card-slot='needs'],
     [data-worktree-card-slot='failed'],
+    [data-worktree-card-slot='asked'],
     [data-worktree-card-slot-trigger]
   ) {
   visibility: hidden;

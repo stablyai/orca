@@ -3,13 +3,15 @@ import {
   AGENT_LIST_STATUS_RANK,
   type AgentListStatus
 } from '#shared/agent-status/presentation/agent-list-status'
+import { resolveProgramStatusPresentation } from '#shared/program-status/presentation'
+import { userAttentionLine } from '#shared/program-status/user-attention'
 import { activityThreadStatusId } from '../../../activity/threads/activity-thread-presentation'
 import type { ThreadRecords } from './thread-sort'
 import type { SidebarThread } from '../thread-record'
 
-/** A state glyph, a failure that waits for usage to reset, the plain dot of a thread that is only unread, or one
- *  back from a snooze. */
-export type ThreadMark = AgentListStatus | 'limited' | 'unread' | 'woke'
+/** A state glyph, a failure that waits for usage to reset, the plain dot of a thread that is only unread, one
+ *  back from a snooze, or one whose hook or script asked for the user. */
+export type ThreadMark = AgentListStatus | 'limited' | 'unread' | 'woke' | 'asked'
 
 export function threadStarted(thread: SidebarThread): boolean {
   return Boolean(thread.latestEvent || thread.currentAgentState || thread.paneEntry)
@@ -30,8 +32,23 @@ export function threadAgentStatus(thread: SidebarThread): AgentListStatus | 'clo
   return threadStarted(thread) ? activityThreadStatusId(thread) : 'open'
 }
 
+/** What a hook or script asked the user for, in its own words. */
+export function threadAsk(thread: SidebarThread): string | undefined {
+  const entry = thread.currentAgentEntry ?? thread.paneEntry
+  if (!entry?.userAttention || thread.saved) {
+    return undefined
+  }
+  const { userAttention } = resolveProgramStatusPresentation(entry)
+  return userAttention && userAttentionLine(userAttention)
+}
+
 /** What a thread says about itself; a read finish and a closed thread say nothing. */
 export function threadMark(thread: SidebarThread): ThreadMark | undefined {
+  const mark = agentMark(thread)
+  return threadAsk(thread) && (!mark || rank(mark) > rank('asked')) ? 'asked' : mark
+}
+
+function agentMark(thread: SidebarThread): ThreadMark | undefined {
   const state = threadAgentStatus(thread)
   if (state === 'closed' || state === 'open') {
     return thread.unread ? 'unread' : undefined
@@ -57,10 +74,14 @@ export function threadCornerMark(
     : mark
 }
 
-const rank = (mark: ThreadMark) =>
-  mark === 'unread' || mark === 'woke'
+function rank(mark: ThreadMark): number {
+  if (mark === 'asked') {
+    return AGENT_LIST_STATUS_RANK.failed + 0.5
+  }
+  return mark === 'unread' || mark === 'woke'
     ? AGENT_LIST_STATUS_RANK.monitoring - 0.5
     : AGENT_LIST_STATUS_RANK[mark === 'limited' ? 'failed' : mark]
+}
 
 export function worstThreadMark(
   threads: readonly SidebarThread[],

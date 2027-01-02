@@ -33,6 +33,7 @@ import type {
 import type { AgentPaneConversationIdentity } from '../conversation/agent-pane-conversation'
 import type { AgentStatusStateUpdate } from '../status-ownership/agent-status-runtime'
 import type { ProgramStatusFacet } from '../../../../../../shared/program-status/facet'
+import type { UserAttention } from '#shared/program-status/user-attention'
 
 export type AgentStatusSlice = {
   agentSenderPublicationsByHost: AgentSenderPublications
@@ -103,8 +104,12 @@ export type AgentStatusSlice = {
     operation: (transaction: AgentStatusBatchTransaction) => Result
   ) => Result
 
-  /** Patch a live row's OSC 7501 facet only (`null` clears it); false when no row or no change. */
-  setAgentProgramStatus: (paneKey: string, programStatus: ProgramStatusFacet | null) => boolean
+  /** Patch a live row's OSC 7501 facet and user-level mark only (`null` clears); false when no row or no change. */
+  setAgentProgramStatus: (
+    paneKey: string,
+    programStatus: ProgramStatusFacet | null,
+    userAttention: UserAttention | null
+  ) => boolean
 
   recordAgentProviderSession: (
     paneKey: string,

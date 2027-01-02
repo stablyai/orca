@@ -1273,6 +1273,7 @@ import {
   TerminalSetViewerColors,
   TerminalStopExact
 } from './terminal/terminal-unary-params'
+import { TerminalSetUserAttention } from './terminal/terminal-user-attention-params'
 import { TerminalGetAutoRestoreFitParams } from './terminal/terminal-viewport-methods-params'
 import {
   TerminalSetAutoRestoreFit,
@@ -2743,6 +2744,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.setAutoRestoreFit': TerminalSetAutoRestoreFit,
   'terminal.setDisplayMode': TerminalSetDisplayMode,
   'terminal.setPaneTitle': TerminalSetPaneTitle,
+  'terminal.setUserAttention': TerminalSetUserAttention,
   'terminal.setViewerColors': TerminalSetViewerColors,
   'terminal.show': TerminalHandle,
   'terminal.sleep': TerminalCloseAll,

@@ -77,6 +77,7 @@ export function createPaneStatusParts(
   const removal = new StatusRowRemoval({
     rows,
     aliases,
+    facets: programStatus.facets,
     tmuxStatus,
     rowTiming,
     heldStops: programStatus.heldStops,
@@ -99,6 +100,7 @@ export function createPaneStatusParts(
     rowTiming,
     observedPanes,
     promptSent,
+    facets: programStatus.facets,
     exits,
     modelWaits,
     tmuxStatus,

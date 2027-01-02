@@ -1,6 +1,6 @@
 import { RESUMABLE_TUI_AGENTS } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ProgramStatusFacet } from '../../../../../shared/program-status/facet'
+import { pickPaneRowFacets } from '#shared/program-status/user-attention'
 import type { AppState } from '@/store/types'
 import type {
   AgentProgramStatusUpdate,
@@ -14,16 +14,24 @@ import type {
 
 // Events that patch one aspect of an already-routed row; they never create, re-time or notify one.
 
+type ProgramStatusFields = Pick<AgentProgramStatusUpdate, 'programStatus' | 'userAttention'>
+
 /** Carry a facet tick for a not-yet-routable pane on its pending state rows. */
 export function foldProgramStatusIntoPendingRows(
   pendingAgentStatusEvents: PendingAgentStatusEvent[],
   paneKey: string,
-  programStatus: ProgramStatusFacet | null
+  { programStatus, userAttention }: ProgramStatusFields
 ): void {
   for (const pending of pendingAgentStatusEvents) {
     if (pending.data.paneKey === paneKey && pending.data.programStatusOnly !== true) {
-      const { programStatus: _stale, ...rest } = pending.data
-      pending.data = programStatus ? { ...rest, programStatus } : rest
+      const { programStatus: _staleFacet, userAttention: _staleAttention, ...rest } = pending.data
+      pending.data = {
+        ...rest,
+        ...pickPaneRowFacets({
+          programStatus: programStatus ?? undefined,
+          userAttention: userAttention ?? undefined
+        })
+      }
     }
   }
 }
@@ -32,12 +40,11 @@ export function applyProgramStatusOnlyUpdate(
   store: AppState,
   batch: AgentStatusBatchContext | undefined,
   paneKey: string,
-  programStatus: ProgramStatusFacet | null
+  fields: ProgramStatusFields
 ): AgentStatusApplyResult {
-  const update: AgentProgramStatusUpdate = { kind: 'programStatus', paneKey, programStatus }
   const applied = batch
-    ? batch.transaction.apply(update)
-    : store.setAgentProgramStatus(paneKey, programStatus)
+    ? batch.transaction.apply({ kind: 'programStatus', paneKey, ...fields })
+    : store.setAgentProgramStatus(paneKey, fields.programStatus, fields.userAttention)
   return applied ? 'applied' : 'dropped'
 }
 

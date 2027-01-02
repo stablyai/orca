@@ -4,7 +4,7 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentMainAgentStatus } from '../../../../shared/agent-status/lifecycle/main-agent-status'
-import type { ProgramStatusFacet } from '../../../../shared/program-status/facet'
+import type { PaneRowFacets } from '#shared/program-status/user-attention'
 
 export type RuntimeWorktreeAgentSource = Pick<AgentStatusIpcPayload, 'subagents'> & {
   children?: AgentChildWorkView[]
@@ -42,5 +42,4 @@ export type RuntimeWorktreeAgentSource = Pick<AgentStatusIpcPayload, 'subagents'
   updatedAt: number
   /** Projected by the structured session host; `owned` rows stay fresh past the staleness window. */
   structuredHost?: StructuredHostStatus
-  programStatus?: ProgramStatusFacet
-}
+} & PaneRowFacets

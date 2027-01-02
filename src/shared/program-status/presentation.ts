@@ -2,6 +2,7 @@
 // adds what the row's producer cannot say. Shared by desktop, dashboard and mobile.
 import type { AgentStatusEntry } from '../agent-status/contracts/agent-status-types'
 import type { ProgramStatusFacet } from './facet'
+import type { UserAttention } from './user-attention'
 import {
   isTurnScopedProgramStatusKind,
   programStatusStateCarriesProgress,
@@ -21,11 +22,16 @@ export type ProgramStatusPresentation = {
   message?: string
   /** Expose program blocks hidden by row state (e.g. sign-in after hook completion); approval/question blocks last only during live turns. */
   attention?: ProgramStatusAttention
+  /** What a hook or script asked the person for; hidden while the agent or its program asks for something itself. */
+  userAttention?: UserAttention
 }
 
 const EMPTY: ProgramStatusPresentation = Object.freeze({})
 
-type PresentableEntry = Pick<AgentStatusEntry, 'state' | 'programStatus' | 'toolName'>
+type PresentableEntry = Pick<
+  AgentStatusEntry,
+  'state' | 'programStatus' | 'userAttention' | 'toolName'
+>
 
 function rowIsLive(state: AgentStatusEntry['state']): boolean {
   return state === 'working' || state === 'waiting' || state === 'blocked'
@@ -38,6 +44,14 @@ function facetIsLive(facet: ProgramStatusFacet): boolean {
 export function resolveProgramStatusPresentation(
   entry: PresentableEntry | null | undefined
 ): ProgramStatusPresentation {
+  const presentation = facetPresentation(entry)
+  const asks = entry?.state === 'blocked' || entry?.state === 'waiting' || presentation.attention
+  return entry?.userAttention && !asks
+    ? { ...presentation, userAttention: entry.userAttention }
+    : presentation
+}
+
+function facetPresentation(entry: PresentableEntry | null | undefined): ProgramStatusPresentation {
   const facet = entry?.programStatus
   if (!entry || !facet) {
     return EMPTY

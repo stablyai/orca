@@ -10,7 +10,7 @@ import {
 } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { ProgramStatusFacet } from '../../../../shared/program-status/facet'
+import { pickPaneRowFacets, type PaneRowFacets } from '#shared/program-status/user-attention'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from './runtime-worktree-status-projection'
 import {
@@ -38,8 +38,7 @@ export type RuntimeAgentRowSnapshot = {
   providerSession?: AgentProviderSessionMetadata
   executionHost?: 'shared'
   orcaSessionId?: string | null
-  programStatus?: ProgramStatusFacet
-}
+} & PaneRowFacets
 
 function isLiveObservation(row: AgentStatusIpcPayload): boolean {
   if (row.structuredHost) {
@@ -214,7 +213,7 @@ export function selectFreshAgentRowForMobileTab(args: {
     ...pickHostTurnEnd(match),
     updatedAt: match.receivedAt,
     ...publishedSessionFields(match),
-    ...(match.programStatus ? { programStatus: match.programStatus } : {}),
+    ...pickPaneRowFacets(match),
     ...(match.evidenceObservedAt !== undefined
       ? { evidenceObservedAt: match.evidenceObservedAt }
       : {})

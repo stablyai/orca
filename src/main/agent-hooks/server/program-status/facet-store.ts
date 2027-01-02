@@ -1,7 +1,9 @@
 import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import { type ProgramStatusFacet, programStatusFacetsEqual } from '#shared/program-status/facet'
 import { isTurnScopedProgramStatusKind } from '#shared/program-status/protocol'
+import { pickPaneRowFacets, type UserAttention } from '#shared/program-status/user-attention'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
+import { movePaneEntry } from '../persistence/revisioned-map'
 import { isClaudeApprovalHookRetired } from './claude-approval-hook-state'
 import { isOpenCodeHookRow } from './hook-precedence'
 
@@ -45,6 +47,8 @@ function dialogOf(facet: ProgramStatusFacet): ProgramDialog | undefined {
 /** Runtime-only facets are stitched at publication; noteState requires the chunk's facet first. */
 export class ProgramStatusFacetStore {
   private readonly byPaneKey = new Map<string, StoredProgramStatus>()
+  /** What hooks and scripts asked the person for; it outlives the program's own report and its sleep. */
+  private readonly userAttentionByPaneKey = new Map<string, UserAttention>()
 
   set(paneKey: string, facet: ProgramStatusFacet | null): boolean {
     const previous = this.byPaneKey.get(paneKey)
@@ -138,11 +142,25 @@ export class ProgramStatusFacetStore {
     )
   }
 
+  userAttentionAt(paneKey: string): number | undefined {
+    return this.userAttentionByPaneKey.get(paneKey)?.at
+  }
+
+  /** Null takes the mark back; false when there was none. */
+  setUserAttention(paneKey: string, attention: UserAttention | null): boolean {
+    if (attention === null) {
+      return this.userAttentionByPaneKey.delete(paneKey)
+    }
+    this.userAttentionByPaneKey.set(paneKey, attention)
+    return true
+  }
+
   delete(paneKey: string): void {
     this.byPaneKey.delete(paneKey)
   }
 
   move(fromPaneKey: string, toPaneKey: string): void {
+    movePaneEntry(this.userAttentionByPaneKey, fromPaneKey, toPaneKey)
     const stored = this.byPaneKey.get(fromPaneKey)
     if (stored === undefined) {
       return
@@ -153,25 +171,24 @@ export class ProgramStatusFacetStore {
 
   clear(): void {
     this.byPaneKey.clear()
+    this.userAttentionByPaneKey.clear()
   }
 
   /** Stitch without mutating the stored row. */
   stitch<
     T extends Pick<
       EnrichedAgentHookEventPayload,
-      'paneKey' | 'programStatus' | 'observation' | 'payload'
+      'paneKey' | 'programStatus' | 'userAttention' | 'observation' | 'payload'
     >
   >(row: T): T {
     // Another session's block or title must not decorate this pane.
     const facet = isOpenCodeHookRow(row) ? undefined : this.byPaneKey.get(row.paneKey)?.facet
-    if (facet === row.programStatus) {
+    const userAttention = this.userAttentionByPaneKey.get(row.paneKey)
+    if (facet === row.programStatus && userAttention === row.userAttention) {
       return row
     }
-    if (facet === undefined) {
-      const { programStatus: _stale, ...rest } = row
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dropping one optional key keeps T's shape.
-      return rest as T
-    }
-    return { ...row, programStatus: facet }
+    const { programStatus: _staleFacet, userAttention: _staleAttention, ...rest } = row
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replacing optional keys keeps T's shape.
+    return { ...rest, ...pickPaneRowFacets({ programStatus: facet, userAttention }) } as T
   }
 }

@@ -1,6 +1,7 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type { AgentStatusObservation } from '#shared/agent-status/contracts/agent-status-observation'
 import type { ProgramStatusFacet } from '#shared/program-status/facet'
+import type { UserAttention } from '#shared/program-status/user-attention'
 import type { RowAgentIdentity } from '../../identity/pane-agent-identities'
 
 export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
@@ -25,7 +26,9 @@ export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
   retainedForLiveness?: true
   /** OSC 7501 facet stitched at publication, never persisted. */
   programStatus?: ProgramStatusFacet
-  /** Facet-only publication; state readers must not infer a transition. */
+  /** Stitched like the facet, never persisted. */
+  userAttention?: UserAttention
+  /** Only `programStatus` or `userAttention` changed; state readers must not infer a transition. */
   programStatusOnly?: true
   /** A settled agent id republished to window readers; never a transition or hook event. */
   identityOnly?: true

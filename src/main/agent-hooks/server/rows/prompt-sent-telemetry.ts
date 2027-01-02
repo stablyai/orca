@@ -28,6 +28,8 @@ type SentPrompt = {
   agentKind: AgentKind
   promptHash: string
   promptInteractionKey?: string
+  /** The newest id heard, also of a prompt not counted because it repeats the last one's text. */
+  heardKey?: string
 }
 
 /** Counts each prompt a hook proves was submitted, once, however many hooks repeat it. */
@@ -35,16 +37,17 @@ export class PromptSentTelemetry {
   private readonly lastSentByPaneKey = new Map<string, SentPrompt>()
   private readonly hashSalt = randomBytes(16).toString('hex')
 
+  /** Returns whether the prompt's own id tells it from the last one heard here. */
   trackAccepted(
     payload: AgentHookEventPayload,
     previousStatus: EnrichedAgentHookEventPayload | undefined
-  ): void {
+  ): boolean {
     if (payload.isReplay === true || payload.hasExplicitPrompt !== true) {
-      return
+      return false
     }
     const prompt = payload.payload.prompt?.trim() ?? ''
     if (prompt.length === 0) {
-      return
+      return false
     }
     const agentKind = agentTypeToPromptSentAgentKind(payload.payload.agentType)
     const promptHash = this.hashPrompt(prompt)
@@ -54,6 +57,13 @@ export class PromptSentTelemetry {
         ? payload.promptInteractionKey.trim()
         : undefined
     const previousDedupe = this.lastSentByPaneKey.get(payload.paneKey)
+    const isOtherPrompt =
+      promptInteractionKey !== undefined &&
+      previousDedupe?.heardKey !== undefined &&
+      previousDedupe.heardKey !== promptInteractionKey
+    if (previousDedupe && promptInteractionKey !== undefined) {
+      previousDedupe.heardKey = promptInteractionKey
+    }
     const isCompletedTurnBoundary =
       previousStatus?.payload.state === 'done' && payload.payload.state === 'working'
     if (
@@ -62,7 +72,7 @@ export class PromptSentTelemetry {
       previousDedupe.promptInteractionKey === promptInteractionKey &&
       (agentKind === 'opencode' || previousDedupe.promptHash === promptHash)
     ) {
-      return
+      return isOtherPrompt
     }
     if (
       previousDedupe?.agentKind === agentKind &&
@@ -76,12 +86,13 @@ export class PromptSentTelemetry {
       ) &&
       !isCompletedTurnBoundary
     ) {
-      return
+      return isOtherPrompt
     }
     this.lastSentByPaneKey.set(payload.paneKey, {
       agentKind,
       promptHash,
-      promptInteractionKey
+      promptInteractionKey,
+      heardKey: promptInteractionKey
     })
     try {
       // Hooks prove prompt submission but cannot identify the launching UI.
@@ -94,6 +105,12 @@ export class PromptSentTelemetry {
     } catch (err) {
       console.error('[agent-hooks] prompt-sent telemetry failed', err)
     }
+    return isOtherPrompt
+  }
+
+  /** Whether hooks have reported a prompt from this pane's agent. */
+  hearsPrompts(paneKey: string): boolean {
+    return this.lastSentByPaneKey.has(paneKey)
   }
 
   trackedPaneKeys(): Iterable<string> {

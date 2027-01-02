@@ -56,6 +56,7 @@ export function semanticRowsEqual(
     structuralValuesEqualIgnoringUndefined(before.paneSleep, after.paneSleep) &&
     structuralValuesEqualIgnoringUndefined(before.providerSession, after.providerSession) &&
     structuralValuesEqualIgnoringUndefined(before.programStatus, after.programStatus) &&
+    structuralValuesEqualIgnoringUndefined(before.userAttention, after.userAttention) &&
     structuralValuesEqualIgnoringUndefined(before.payload, after.payload)
   )
 }

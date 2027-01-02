@@ -1,7 +1,7 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { isNewTurnEvent } from '#shared/agent-hook-listener/provider-event-routing'
-import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-prompt-turn-order'
+import { isLateClaudePromptEvent } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-prompt-turn-order'
 import { previousCodexTurnContext } from '#shared/agent-hook-listener/providers/codex/codex-session-start'
 import { reduceHostTurnEnd } from '#shared/agent-hook-listener/state/agent-hook-turn-end-timing'
 import type {
@@ -38,7 +38,7 @@ function promptTiming(
   const key = event.promptInteractionKey
   const lateSubmit =
     event.source === 'claude' &&
-    event.hookEventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT &&
+    isLateClaudePromptEvent(event.hookEventName) &&
     key !== undefined &&
     key === event.providerPromptId
   const submitted =

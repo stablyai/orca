@@ -3,6 +3,7 @@ import { readAgentSessionUsageLimit } from '../../agent-session/failures/agent-s
 // Normalize explicit hook/OSC status; a guarded interrupt fallback supplies done when the cancellation hook is missing.
 
 import type { ProgramStatusFacet } from '../../program-status/facet'
+import type { UserAttention } from '../../program-status/user-attention'
 import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle/agent-session-resume'
 import type { AgentMainAgentStatus, AgentTurnFailure } from '../lifecycle/main-agent-status'
 import { MAX_PROVIDER_DIAGNOSTIC_CHARS } from '../../agent-session/failures/agent-session-failure'
@@ -193,6 +194,8 @@ export type AgentStatusEntry = {
   promptInteractionKey?: string
   /** Live OSC 7501 facet never decides state; read through resolveProgramStatusPresentation beside the state owner. */
   programStatus?: ProgramStatusFacet
+  /** A hook or script asked for the person here. Never decides state; read it as the facet is read. */
+  userAttention?: UserAttention
   /** Hydrated nonterminal rows are immediately stale; accepted live events clear this flag.
    * Hosts also use it for pre-process evidence: preserve identity without claiming current status. */
   restoredUnconfirmed?: boolean
