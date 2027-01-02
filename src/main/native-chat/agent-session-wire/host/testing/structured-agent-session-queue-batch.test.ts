@@ -1,3 +1,4 @@
+import { liveInputNotDelivered } from '../../providers/structured-agent-session-dispatch-input'
 import { PiRpcTurns } from '../../../../pi/rpc/rpc-turns'
 import { dispatchPiRpcMessage } from '../../../../pi/rpc/rpc-message-dispatch'
 import type { PiRpcSession } from '../../../../pi/rpc/rpc-session'
@@ -107,6 +108,28 @@ async function expectPreviousOrcaOpens(id: string) {
 async function liveBatch(liveTurnId = 'running-turn') {
   return { ...(await snapshot()), liveTurnId }
 }
+
+it('keeps a refused Send All member returned when its individual retry never writes', async () => {
+  const finish = await seedQueue(['X', 'Y'].map(hostTestMessage))
+  const batch = await liveBatch()
+  rig!.dispatch.mockResolvedValueOnce({
+    state: 'rejected',
+    ...agentSessionFailureWords(agentSessionFailureFact('attachmentInvalid'), {
+      surface: 'rejection'
+    })
+  })
+  await sendAll(batch)
+  const both = batch.messageIds.map((messageId) => ({ messageId, state: 'returned' }))
+  await eventually(async () => expect(await rig!.drafts()).toEqual(both))
+  await finish('success')
+  rig!.dispatch.mockResolvedValueOnce(liveInputNotDelivered())
+  const retry = hostTestOperationId()
+  await rig!.sendNow(batch.messageIds[1]!, retry)
+  await eventually(async () =>
+    expect((await rig!.submission(retry))?.dispatchState).toBe('rejected')
+  )
+  expect(await rig!.drafts()).toEqual(both)
+})
 
 it('admits all 51 published cards once and preserves byte-for-byte text order', async () => {
   const texts = Array.from({ length: 51 }, (_, index) => `line ${index + 1}`)
