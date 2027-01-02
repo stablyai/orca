@@ -100,7 +100,7 @@ export function botShareSlackState(
   return {
     ...slackState(state),
     ...(state.teams
-      ? ({ teams: state.teams.map(slackState) } satisfies AddedReplyField<
+      ? ({ teams: state.teams.map((team) => slackState(team)) } satisfies AddedReplyField<
           ConnectorBotSlackStateResponse,
           'teams'
         >)

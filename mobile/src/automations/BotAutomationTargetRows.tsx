@@ -26,7 +26,7 @@ import { FieldTextInput } from '../components/composer-input/FieldTextInput'
 import { SwitchRow } from '../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileConnectorSourceIcon } from '../bots/connectors/MobileConnectorSourceIcon'
-import { botAgentLabel } from '../bots/core/mobile-bot-sheet-copy'
+import { useBotAgentLabels } from '../bots/core/mobile-bot-sheet-copy'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { automationStylesSheet } from './automation-styles'
@@ -39,12 +39,16 @@ const RUNS_IN_SAVED_CHAT = 'saved-chat'
 const SAME_AS_BOT = 'same'
 
 /** "Claude Code · Sonnet 5.5": an agent and the model its launch picks. */
-function setupLine(agent: AgentType, model: string | undefined): string {
+function setupLine(
+  agent: AgentType,
+  model: string | undefined,
+  agentLabel: (agent: AgentType) => string
+): string {
   const label = model
     ? (getAgentSessionOptionLaunchCatalog(agent)?.models.find((entry) => entry.id === model)
         ?.label ?? model)
     : undefined
-  return [botAgentLabel(agent), label].filter(Boolean).join(' · ')
+  return [agentLabel(agent), label].filter(Boolean).join(' · ')
 }
 
 /** A row that reads as its choice, opening the choices in a sheet. */
@@ -126,14 +130,15 @@ export function BotAutomationTargetRows(props: {
       })
     : null
   const own = setup?.own ? setup : null
+  const agentLabel = useBotAgentLabels()
   const sameAs = t('automations.botTarget.agentSameAsBot', 'Same as {{name}}', { name })
-  const botLine = setupLine(bot.agent, bot.launch?.model)
+  const botLine = setupLine(bot.agent, bot.launch?.model, agentLabel)
   const agentOptions: PickerOption<string>[] = [
     { value: SAME_AS_BOT, label: sameAs, subtitle: botLine },
-    ...(props.agents ?? []).map((agent) => ({ value: agent, label: botAgentLabel(agent) })),
+    ...(props.agents ?? []).map((agent) => ({ value: agent, label: agentLabel(agent) })),
     // Its own agent stays offered when the host no longer lists it.
     ...(own && !props.agents?.includes(own.agent)
-      ? [{ value: own.agent, label: botAgentLabel(own.agent) }]
+      ? [{ value: own.agent, label: agentLabel(own.agent) }]
       : [])
   ]
 
@@ -248,7 +253,7 @@ export function BotAutomationTargetRows(props: {
         ) : (
           <ChoiceRow
             title={agentTitle}
-            subtitle={own ? botAgentLabel(own.agent) : botLine}
+            subtitle={own ? agentLabel(own.agent) : botLine}
             sheetTitle={agentTitle}
             value={own ? own.agent : SAME_AS_BOT}
             options={agentOptions}

@@ -79,8 +79,11 @@ export function getTerminalLiveSpecialKeyDecision({
 
 // An ending Return or modified Enter gives echoed text to the terminal and resets the field mirror.
 // Use endsWith because custom keys can contain command plus Return; an internal Return does not end this payload.
-export function terminalLiveAccessoryInputEndsLine(bytes: string): boolean {
-  return bytes.endsWith('\r') || isEncodedModifiedEnter(bytes)
+export function terminalLiveAccessoryInputEndsLine(
+  bytes: string,
+  options?: { readonly verbatim?: boolean }
+): boolean {
+  return bytes.endsWith('\r') || (!options?.verbatim && isEncodedModifiedEnter(bytes))
 }
 
 export function getTerminalLiveAccessoryBytesDecision({

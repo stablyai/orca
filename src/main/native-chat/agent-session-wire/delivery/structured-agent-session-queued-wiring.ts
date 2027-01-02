@@ -58,7 +58,7 @@ export function wireStructuredAgentSessionQueuedMessages(
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId, typedBy) =>
       context().deps.assertQueuedMessageAllowed?.(sessionId, messageId, typedBy),
-    chatPaused: (sessionId) => context().deps.chatPaused?.(sessionId) === true,
+    chatPaused: (sessionId) => context().deps.chatPaused?.(sessionId) ?? false,
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
     serialize: (sessionId, task) => context().serialize(sessionId, task),
     conversationFence: (sessionId) =>

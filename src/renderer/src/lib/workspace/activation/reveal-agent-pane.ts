@@ -14,6 +14,7 @@ import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-ag
 import { isStructuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { TerminalPaneRevealTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import { revealTerminalPane, revealTerminalPaneUntilShown } from './reveal-terminal-pane'
+import type { WaitForShownTerminalPaneOptions } from './shown-terminal-pane'
 import { activateAndRevealWorkspace } from './worktree-activation'
 import type { WorkspaceRevealOptions } from './worktree-activation-outcome'
 
@@ -26,16 +27,26 @@ export function revealAgentPane(
 }
 
 /** True only once the pane is on screen: a paired server can name a chat this window has yet to draw. */
-export async function revealAgentPaneUntilShown(pane: TerminalPaneRevealTarget): Promise<boolean> {
+export async function revealAgentPaneUntilShown(
+  pane: TerminalPaneRevealTarget,
+  options?: WaitForShownTerminalPaneOptions
+): Promise<boolean> {
+  const isExpired = (): boolean =>
+    options?.signal?.aborted === true ||
+    (options?.deadlineAtMs !== undefined && Date.now() >= options.deadlineAtMs)
+  if (isExpired()) {
+    return false
+  }
   const revealed = revealDrawnChat(pane)
   if (revealed !== null) {
     return revealed
   }
-  const shown = await revealTerminalPaneUntilShown(pane)
+  const shown = await revealTerminalPaneUntilShown(pane, options)
+  if (!shown || options?.signal?.aborted) {
+    return false
+  }
   // Drawn by now: activate it like any chat, which also tells its server.
-  return shown && isStructuredAgentSessionHostTabId(pane.tabId)
-    ? (revealDrawnChat(pane) ?? false)
-    : shown
+  return isStructuredAgentSessionHostTabId(pane.tabId) ? (revealDrawnChat(pane) ?? false) : shown
 }
 
 /** Null when this window draws no such chat. */

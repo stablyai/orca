@@ -1,6 +1,7 @@
 // The Items list while its first read is out: a section header and five rows drawn as quiet bars at the
 // real header's and rows' geometry (status dot, #number, title, age), so the first header and rows land where
 // the loaded list's do.
+import { useNativeChatDelayedFlag } from '@/components/native-chat/viewport/use-native-chat-delayed-flag'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 
@@ -11,17 +12,30 @@ const BAR = 'animate-pulse rounded bg-muted-foreground/15 motion-reduce:animate-
 /** Title widths per row, of the space the title gets, so the bars read as text rather than a grid. */
 const TITLE_WIDTHS = ['w-[78%]', 'w-[62%]', 'w-[85%]', 'w-[54%]', 'w-[70%]'] as const
 
+/** The skeleton's `delay-150`. */
+const LOADING_DELAY_MS = 150
+
+/** Keep mounted in every read state: screen readers often skip a live region that arrives with its text. */
+export function BotItemsLoadingStatus({ loading }: { loading: boolean }): React.JSX.Element {
+  const t = useTranslate()
+  const announced = useNativeChatDelayedFlag(loading, LOADING_DELAY_MS)
+  return (
+    <span role="status" className="sr-only">
+      {announced ? t('bots.items.loading', 'Loading items…') : null}
+    </span>
+  )
+}
+
+/** Bars only; `BotItemsLoadingStatus` speaks for them. */
 export function BotItemsLoading({
   afterAsks = false
 }: {
   /** Orca's asks already show Needs you above: the bars sit a section's gap below it, as their own group. */
   afterAsks?: boolean
 }): React.JSX.Element {
-  const t = useTranslate()
   return (
     <div
-      // Why: no aria-busy; on the live region itself it lets assistive tech hold back this label.
-      role="status"
+      aria-hidden
       className={cn(
         // Why: the list above stays mounted while loading, so the panel's gap-3.5 sits between it and these
         // bars. Empty, pulling up by that gap draws them where its first header lands; under the asks, by
@@ -31,14 +45,13 @@ export function BotItemsLoading({
         'flex flex-col gap-0.5 animate-in fade-in-0 fill-mode-backwards delay-150 motion-reduce:duration-0'
       )}
     >
-      <span className="sr-only">{t('bots.items.loading', 'Loading items…')}</span>
       {/* BotPanelSectionHeader's h-7 row; its title starts at pl-2. */}
-      <div aria-hidden className="flex h-7 items-center pl-2">
+      <div className="flex h-7 items-center pl-2">
         <span className={cn(BAR, 'h-2 w-16')} />
       </div>
       {TITLE_WIDTHS.map((width) => (
         // BotItemRow's geometry: px-2 py-1 around a 20 px line, the status slot w-4, then gap-2.
-        <div key={width} aria-hidden className="flex items-center gap-2 px-2 py-1">
+        <div key={width} className="flex items-center gap-2 px-2 py-1">
           <span className="flex h-5 w-4 shrink-0 items-center justify-center">
             <span className={cn(BAR, 'size-2 rounded-full')} />
           </span>

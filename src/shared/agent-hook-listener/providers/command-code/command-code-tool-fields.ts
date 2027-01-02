@@ -7,7 +7,7 @@ import {
   toolUpdate
 } from '../../tool-input-preview'
 import { extractToolResponseText } from '../../interactive-tool'
-import { readLastCommandCodeAssistantFromTranscript } from '../../command-code-transcript'
+import { readLastCommandCodeAssistantFromTranscript } from './command-code-transcript'
 
 export function extractCommandCodeToolFields(
   eventName: unknown,

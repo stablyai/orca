@@ -60,6 +60,8 @@ export function SessionHistorySettingsPane({
   const [error, setError] = useState<string | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [serverStates, setServerStates] = useState<Record<string, SessionSearchComputerState>>({})
+  // Order follows only rows that have been on screen, so a collapsed server's answer moves nothing.
+  const [orderStates, setOrderStates] = useState<Record<string, SessionSearchComputerState>>({})
   const { environments, detailsByEnvironmentId } = useRuntimeEnvironmentCatalog()
   // The catalog leaves WSL hosts out, but each keeps its own index that only it can turn on (#68299).
   const savedEnvironments = useAppStoreKey('runtimeEnvironments')
@@ -93,19 +95,22 @@ export function SessionHistorySettingsPane({
   const serverEntries = servers.map((environment) => ({
     id: environment.id,
     name: renames.get(toRuntimeExecutionHostId(environment.id)) ?? environment.name,
-    state: serverStates[environment.id] ?? 'checking',
+    state: orderStates[environment.id] ?? 'checking',
     environment
   }))
   const orderedServers = orderSessionSearchServers(serverEntries)
   const enableableServers = serverEntries.filter((entry) =>
-    isTurnOnableSessionSearchState(entry.state)
+    isTurnOnableSessionSearchState(serverStates[entry.id] ?? 'checking')
   )
 
   const handleServerState = useCallback(
-    (environmentId: string, state: SessionSearchComputerState) => {
-      setServerStates((current) =>
+    (environmentId: string, state: SessionSearchComputerState, collapsed: boolean) => {
+      const record = (current: Record<string, SessionSearchComputerState>) =>
         current[environmentId] === state ? current : { ...current, [environmentId]: state }
-      )
+      setServerStates(record)
+      if (!collapsed) {
+        setOrderStates(record)
+      }
     },
     []
   )
@@ -244,7 +249,7 @@ export function SessionHistorySettingsPane({
         }
         servers={orderedServers.map((entry) => ({
           id: entry.id,
-          node: (
+          render: (collapsed) => (
             <SessionHistoryServerRow
               environment={entry.environment}
               name={entry.name}
@@ -253,6 +258,7 @@ export function SessionHistorySettingsPane({
                 ? { connection: wslHostSessionSearchConnection(wslHostStatuses[entry.id], t) }
                 : {})}
               refresh={refresh}
+              collapsed={collapsed}
               onError={setError}
               onStateChange={handleServerState}
             />

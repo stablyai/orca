@@ -24,7 +24,14 @@ import {
   removeCustomAcpRegistryRuntime
 } from '../../../../acp/registry/custom-acp-registry-install'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
-import { defineMethod, notShared } from '../../core'
+import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../../core'
+import { isPairedDesktopPerson } from '../client-state/settings-write-access'
+
+function assertDesktopPersonAcpRegistryMutation(context: RpcContext): void {
+  if (context.plugin || (context.caller?.kind !== 'desktop' && !isPairedDesktopPerson(context))) {
+    throw new InvalidArgumentError('Manage custom ACP agents from the Orca desktop app.')
+  }
+}
 
 export const ACP_REGISTRY_METHODS = [
   defineMethod({
@@ -39,8 +46,9 @@ export const ACP_REGISTRY_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: AcpRegistryInstallParams,
-    handler: async (params, { runtime }): Promise<AcpRegistryInstallResult> => {
-      const { customCliAgents } = runtime.parts.host.requireStore().getSettings()
+    handler: async (params, context): Promise<AcpRegistryInstallResult> => {
+      assertDesktopPersonAcpRegistryMutation(context)
+      const { customCliAgents } = context.runtime.parts.host.requireStore().getSettings()
       const existingAgents = customAcpRegistryEntries().map((entry) => entry.config)
       return installCustomAcpRegistryAgent({
         registryId: params.registryId,
@@ -57,7 +65,8 @@ export const ACP_REGISTRY_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: AcpRegistryRemoveRuntimeParams,
-    handler: async (params): Promise<{ removed: true }> => {
+    handler: async (params, context): Promise<{ removed: true }> => {
+      assertDesktopPersonAcpRegistryMutation(context)
       await removeCustomAcpRegistryRuntime(getProfileUserDataPath(), params.registryId)
       return { removed: true }
     }
@@ -67,7 +76,9 @@ export const ACP_REGISTRY_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: AcpRegistryProbeParams,
-    handler: async (params): Promise<AcpRegistryProbeResult> =>
-      probeCustomAcpAgent(customAcpLaunchAtHome(params))
+    handler: async (params, context): Promise<AcpRegistryProbeResult> => {
+      assertDesktopPersonAcpRegistryMutation(context)
+      return probeCustomAcpAgent(customAcpLaunchAtHome(params))
+    }
   })
 ] as const

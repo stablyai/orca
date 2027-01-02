@@ -64,8 +64,8 @@ export const prTabStylesSheet = themedStyleSheet((colors) => ({
   actionRow: { flexDirection: 'row', gap: spacing.sm },
   // The dock's quiet choices (Merge when ready, Ready for review), as the next-step bar draws them.
   actionSecondary: {
-    height: 50,
-    borderRadius: radii.button,
+    height: 48,
+    borderRadius: radii.control,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

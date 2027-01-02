@@ -75,6 +75,7 @@ import { useThreadListCollapse } from './use-thread-list-collapse'
 import { useThreadListReveal } from './use-thread-list-reveal'
 import { useThreadListRows } from './use-thread-list-rows'
 import { useThreadFocus, useThreadListShortcuts } from './use-thread-list-shortcuts'
+import { useReportThreadsWorthGrouping } from '../status-tip/threads-worth-grouping'
 import { useThreadsViewTelemetry } from './use-threads-view-telemetry'
 import { useVisibleThreadReviews } from './use-visible-thread-reviews'
 
@@ -186,6 +187,7 @@ function Threads({
   const [snoozedScroller, setSnoozedScroller] = useState<HTMLDivElement | null>(null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
   const list = useListedThreads(view.threadGroupBy, view.projectName)
+  useReportThreadsWorthGrouping(visible === true && !view.workspaces, list.openThreadCount)
   const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace, offlinePlaces } =
     list
   const { rows, build, folded, frontKey, toggleMore } = useThreadListRows(list, view)

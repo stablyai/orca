@@ -64,13 +64,22 @@ export async function recordedStatusSender(
   if (mail.params.type !== 'status' || mail.messageId !== undefined) {
     return null
   }
+  const { bot, sessionId } = await senderBot(runtime, sender, callerSessionId)
+  return bot && isRecordedStatus(mail, sessionId) ? bot : null
+}
+
+/** The bot that sends, a worker's being the one that made it. */
+export async function senderBot(
+  runtime: OrcaRuntimeService,
+  sender: OrchestrationPartyIdentity,
+  callerSessionId: string | undefined
+) {
   // Which chat is a bot's is read from the session host, so it is up before the sender is placed.
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const sessionId =
     creatorSession(runtime.parts.orchestration.getOrchestrationDb(), sender).sessionId ??
     callerSessionId
-  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
-  return bot && isRecordedStatus(mail, sessionId) ? bot : null
+  return { bot: sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null, sessionId }
 }
 
 /** A recorded status takes no files: refused before any is claimed. */
