@@ -37,6 +37,8 @@ type PendingAnswer = { shown: string; at: number; send: object }
 type AnsweredPromptGuard = {
   beforeWrite?: (ptyId?: string) => void | Promise<void>
   afterWrite?: (ptyId: string) => void
+  /** Throws when the terminal asks something else than at `beforeWrite`'s last look; never awaits. */
+  confirmUnchanged?: (ptyId?: string) => void
   forget: () => void
 }
 
@@ -377,6 +379,14 @@ export function answeredPromptAssertion(
 
   let recordedPtyId: string | undefined
   let hasWritten = false
+  let lastLook: { ptyId: string; paneKeys: string[]; asked: string } | undefined
+  const readAsked = (ptyId: string, paneKeys: readonly string[]): string =>
+    JSON.stringify([
+      agents.askedPrompts.readQuestion(ptyId) ?? null,
+      paneKeys.flatMap((paneKey) =>
+        agents.getAgentStatusRowsForPane(paneKey).map((row) => row.interactivePrompt ?? null)
+      )
+    ])
   let pendingBeforeEdit: PendingAnswer | undefined
 
   /** The last key a question got, until the screen tells what came of it. */
@@ -419,7 +429,9 @@ export function answeredPromptAssertion(
       const paneKeys = ptyId ? [...records.collectAgentStatusPaneKeysForPty(ptyId)] : []
       const readRows = () =>
         paneKeys.flatMap((paneKey) => agents.getAgentStatusRowsForPane(paneKey))
+      lastLook = undefined
       if (!ptyId || (readRows().length === 0 && !agents.getPaneTerminalAgent(ptyId))) {
+        lastLook = ptyId ? { ptyId, paneKeys, asked: readAsked(ptyId, paneKeys) } : undefined
         return
       }
       if (screenQuestionSeen || lastAnswered.has(ptyId) || readRows().some(needsPerson)) {
@@ -463,6 +475,7 @@ export function answeredPromptAssertion(
       if (answersAnother || answersUnseen) {
         throw new Error('terminal_guard_not_writable')
       }
+      lastLook = { ptyId, paneKeys, asked: readAsked(ptyId, paneKeys) }
       const screen = answers ? screens.trustedScreens.read(ptyId) : null
       const shown = screen && readTerminalQuestionAndAnswers(screen.lines)
       const shownAnswers = shown && question ? shown.slice(question.length + 1) : ''
@@ -474,6 +487,15 @@ export function answeredPromptAssertion(
       if (shown && !focusesPreview) {
         recordedPtyId = ptyId
         lastAnswered.set(ptyId, { shown, at: Date.now(), send: params })
+      }
+    },
+    confirmUnchanged: (ptyId) => {
+      if (
+        lastLook &&
+        lastLook.ptyId === ptyId &&
+        readAsked(ptyId, lastLook.paneKeys) !== lastLook.asked
+      ) {
+        throw new Error('terminal_guard_not_writable')
       }
     },
     afterWrite: (ptyId) => {

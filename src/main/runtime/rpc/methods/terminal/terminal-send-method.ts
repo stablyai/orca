@@ -195,6 +195,8 @@ export const TERMINAL_SEND_METHODS = [
                 // The prompt guard can wait on screen catch-up, during which the agent may have left.
                 if (promptGuard?.beforeWrite) {
                   await assertChatAgentPresent?.()
+                  // That read awaited too: a question drawn meanwhile was never shown to the sender.
+                  promptGuard.confirmUnchanged?.(ptyId)
                 }
                 assertSequenceBinding?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
