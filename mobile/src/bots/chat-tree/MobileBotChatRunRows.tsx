@@ -15,18 +15,25 @@ import {
   type BotChatSearchHit
 } from '#shared/bots/chat-tree/bot-chat-tree-view'
 
+// Keep each section's expanded groups and their stable keys while search replaces the rows.
+export function useBotChatRunFolds() {
+  const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set())
+  const [keysOf] = useState(botChatRunKeys)
+  return { openRuns, setOpenRuns, keysOf }
+}
+
 export function MobileBotChatRunRows({
   hits,
+  folds: { openRuns, setOpenRuns, keysOf },
   renderHit
 }: {
   hits: readonly BotChatSearchHit[]
+  folds: ReturnType<typeof useBotChatRunFolds>
   renderHit: (hit: BotChatSearchHit, underNewerRun: boolean) => React.ReactNode
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set())
-  const [keysOf] = useState(botChatRunKeys)
   const keys = keysOf(hits)
   const rows = hits.map((hit) => {
     const { chat, olderRuns } = hit

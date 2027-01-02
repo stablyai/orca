@@ -28,6 +28,7 @@ import {
   botChatTreeSlice,
   botChatTreeStepIsPartial,
   nextFinishedStep,
+  type BotChatListView,
   type BotChatSearchHit,
   type BotChatTreeShown
 } from '#shared/bots/chat-tree/bot-chat-tree-view'
@@ -39,7 +40,7 @@ import {
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotChatAge } from '../items/MobileBotItemRow'
-import { MobileBotChatRunRows } from './MobileBotChatRunRows'
+import { MobileBotChatRunRows, useBotChatRunFolds } from './MobileBotChatRunRows'
 import { MobileBotChatMenu } from './MobileBotChatDelete'
 import { MobileBotWorkerRow, type TreeBot } from './MobileBotWorkerRow'
 
@@ -338,11 +339,33 @@ export function MobileBotChatTree({
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const [steps, setSteps] = useState(0)
+  const [closedSteps, setClosedSteps] = useState<number | null>(null)
+  const openFolds = useBotChatRunFolds()
+  const closedFolds = useBotChatRunFolds()
+  // Search includes closed chats even while their section is collapsed.
   const searchState = useBotChatSearch(search, chats, query)
+  const { open, closed } = useMemo(() => {
+    // The shared agent's "Your chats" is one list, including unsent messages.
+    if (heading) {
+      return { open: chats, closed: [] }
+    }
+    return {
+      open: chats.filter((chat) => !chat.closed),
+      closed: chats.filter((chat) => chat.closed)
+    }
+  }, [chats, heading])
   const view = useMemo(() => {
     const held = (chat: BotChatTreeChat) => Boolean(note?.(chat))
-    return botChatListView(chats, { steps, query, search: searchState, held })
-  }, [chats, steps, query, searchState, note])
+    return botChatListView(open, { steps, query, search: searchState, held })
+  }, [open, steps, query, searchState, note])
+  const closedView = useMemo(
+    () =>
+      closedSteps === null || searchState || !closed.length
+        ? null
+        : botChatListView(closed, { steps: closedSteps, query: '', search: null }),
+    [closed, closedSteps, searchState]
+  )
+  const closedLabel = t('bots.items.link.closed', 'Closed')
   const row = ({ chat, matches }: BotChatSearchHit, underNewerRun: boolean) => (
     <ChatGroup
       key={chat.chatId}
@@ -356,6 +379,37 @@ export function MobileBotChatTree({
       underNewerRun={underNewerRun}
     />
   )
+  // Keep the first render small, then advance four eight-row steps per tap in the Chats tab.
+  const pageSteps = heading ? 1 : 4
+  function pageLinks(page: BotChatListView, current: number, change: (next: number) => void) {
+    if (!page.older && !current) {
+      return null
+    }
+    return (
+      <View style={styles.links}>
+        {page.older > 0 ? (
+          <MobileBotTextButton
+            label={
+              page.older <= pageSteps * CHAT_TREE_CAPS.step || page.lastStep
+                ? t('bots.chats.older', 'Show {{count}} older', { count: page.older })
+                : heading
+                  ? t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
+                      count: page.older
+                    })
+                  : t('bots.items.view.showMore', 'Show more')
+            }
+            onPress={() => change(current + pageSteps)}
+          />
+        ) : null}
+        {current > 0 ? (
+          <MobileBotTextButton
+            label={t('bots.chats.showFewer', 'Show fewer')}
+            onPress={() => change(0)}
+          />
+        ) : null}
+      </View>
+    )
+  }
   if (searchState && !view.found.length) {
     if (view.noMatch) {
       return (
@@ -387,10 +441,10 @@ export function MobileBotChatTree({
             ? undefined
             : searchState
               ? view.found.length + view.moreMatches
-              : chats.length
+              : open.length
         }
       />
-      <MobileBotChatRunRows hits={view.found} renderHit={row} />
+      <MobileBotChatRunRows hits={view.found} folds={openFolds} renderHit={row} />
       {!searchState?.pending && view.moreMatches > 0 ? (
         <Text style={styles.note}>{botChatMoreMatchesNote(t, view.moreMatches)}</Text>
       ) : null}
@@ -402,27 +456,21 @@ export function MobileBotChatTree({
           )}
         </Text>
       ) : null}
-      {!searchState && (view.older > 0 || steps > 0) ? (
-        <View style={styles.links}>
-          {view.older > 0 ? (
-            <MobileBotTextButton
-              label={
-                view.lastStep
-                  ? t('bots.chats.older', 'Show {{count}} older', { count: view.older })
-                  : t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
-                      count: view.older
-                    })
-              }
-              onPress={() => setSteps(steps + 1)}
-            />
-          ) : null}
-          {steps > 0 ? (
-            <MobileBotTextButton
-              label={t('bots.chats.showFewer', 'Show fewer')}
-              onPress={() => setSteps(0)}
-            />
-          ) : null}
-        </View>
+      {!searchState ? pageLinks(view, steps, setSteps) : null}
+      {!searchState && closed.length > 0 ? (
+        <SectionHeader
+          title={closedLabel}
+          count={closed.length}
+          accessibilityLabel={`${closedLabel} ${closed.length}`}
+          expanded={closedSteps !== null}
+          onToggle={() => setClosedSteps(closedSteps === null ? 0 : null)}
+        />
+      ) : null}
+      {closedView && closedSteps !== null ? (
+        <>
+          <MobileBotChatRunRows hits={closedView.found} folds={closedFolds} renderHit={row} />
+          {pageLinks(closedView, closedSteps, setClosedSteps)}
+        </>
       ) : null}
     </View>
   )
