@@ -25,12 +25,12 @@ vi.mock('./schema/migrate', async (importOriginal) => {
   const actual = await importOriginal<typeof SchemaMigrate>()
   return {
     ...actual,
-    migrate(orchestration: OrchestrationDb): void {
+    migrate(db: Database.Database): void {
       const failure = migration.failures.shift()
       if (failure) {
         throw failure
       }
-      actual.migrate(orchestration)
+      actual.migrate(db)
     }
   }
 })

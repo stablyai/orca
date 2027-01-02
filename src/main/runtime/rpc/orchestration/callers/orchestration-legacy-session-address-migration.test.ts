@@ -85,7 +85,7 @@ describe('a database an earlier build wrote session:<id> addresses into', () => 
       sessionIds: [SESSION_X, SESSION_Y]
     }))
     seedEarlierBuildRows(h.db)
-    migrate(h.db)
+    migrate(h.db.db)
   })
 
   afterEach(() => {

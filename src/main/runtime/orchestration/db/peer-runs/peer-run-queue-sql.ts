@@ -1,5 +1,6 @@
 import type Database from '../../../../sqlite/sync-database'
 import { REMOTE_OWNED_WIRE_VERSION } from '#shared/orchestration/remote-owned-wire'
+import { storedSchemaSql } from '../schema/stored-schema-sql'
 
 /**
  * A Run here whose coordinator is a paired Orca, keyed by the conversation its queue goes home
@@ -53,9 +54,7 @@ export const RELAY_PAYLOAD_SQL = `CASE
   ELSE payload END`
 
 /** A peer-Run Dispatch as a `worker_state` item carries it, with its Task and Run. */
-const PEER_RUN_DISPATCH_STATE_VIEW_SQL = `
-DROP VIEW IF EXISTS peer_run_dispatch_state;
-CREATE VIEW peer_run_dispatch_state AS
+const PEER_RUN_DISPATCH_STATE_CREATE_SQL = `CREATE VIEW peer_run_dispatch_state AS
 SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS peer_run_id,
   json_object(
     'id', d.id, 'taskId', d.task_id, 'status', d.status, 'workerState', w.state,
@@ -68,7 +67,11 @@ SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS pee
 FROM dispatch_contexts d
 JOIN peer_runs pr ON pr.run_id = d.run_id
 JOIN tasks t ON t.id = d.task_id
-LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id;
+LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id`
+
+const PEER_RUN_DISPATCH_STATE_VIEW_SQL = `
+DROP VIEW IF EXISTS peer_run_dispatch_state;
+${PEER_RUN_DISPATCH_STATE_CREATE_SQL};
 `
 
 const SEQUENCE = `(SELECT last_sequence FROM federation_relay_sequences
@@ -179,56 +182,74 @@ const NOT_CORRECTING = (dispatchId: string) =>
 
 const trigger = (statements: string[]) => `BEGIN ${statements.join(';\n')}; END;`
 
+// Flush-left, stored as written, so a changed body differs from sqlite_master and is reinstalled.
+const PEER_RUN_QUEUE_TRIGGER_SQL: Record<string, string> = {
+  trg_peer_run_mail_insert: `CREATE TRIGGER trg_peer_run_mail_insert AFTER INSERT ON messages
+WHEN NEW.to_handle LIKE 'run:%' AND NEW.type <> 'heartbeat'
+${trigger(peerRunMailStatements('NEW'))}`,
+  trg_peer_run_mail_reroute: `CREATE TRIGGER trg_peer_run_mail_reroute AFTER UPDATE OF to_handle ON messages
+WHEN NEW.to_handle LIKE 'run:%' AND NEW.to_handle <> OLD.to_handle AND NEW.type <> 'heartbeat'
+${trigger(peerRunMailStatements('NEW'))}`,
+  trg_peer_run_mail_rewrite: `CREATE TRIGGER trg_peer_run_mail_rewrite AFTER UPDATE OF subject, body ON messages
+WHEN NEW.to_handle LIKE 'run:%' AND NEW.type <> 'heartbeat'
+${trigger([REWRITE_QUEUED_PEER_RUN_MAIL])}`,
+  trg_peer_run_dispatch_insert: `CREATE TRIGGER trg_peer_run_dispatch_insert AFTER INSERT ON dispatch_contexts
+${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL'))}`,
+  trg_peer_run_dispatch_status: `CREATE TRIGGER trg_peer_run_dispatch_status AFTER UPDATE OF status ON dispatch_contexts
+WHEN NEW.status <> OLD.status AND ${NOT_CORRECTING('NEW.id')}
+${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL'))}`,
+  trg_peer_run_dispatch_progress: `CREATE TRIGGER trg_peer_run_dispatch_progress
+AFTER UPDATE OF progress_note, progress_updated_at ON dispatch_contexts
+WHEN NEW.status = 'dispatched'
+  AND (NEW.progress_note IS NOT OLD.progress_note OR NEW.progress_updated_at IS NOT OLD.progress_updated_at)
+  AND EXISTS (SELECT 1 FROM peer_runs WHERE run_id = NEW.run_id AND state = 'open')
+${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL', true))}`,
+  trg_peer_run_worker_state: `CREATE TRIGGER trg_peer_run_worker_state AFTER UPDATE OF state ON worker_dispatches
+WHEN NEW.state <> OLD.state AND ${NOT_CORRECTING('NEW.dispatch_id')}
+${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}`,
+  trg_peer_run_task_status: `CREATE TRIGGER trg_peer_run_task_status AFTER UPDATE OF status ON tasks
+WHEN NEW.status <> OLD.status AND NOT EXISTS (
+  SELECT 1 FROM peer_run_corrections c CROSS JOIN dispatch_contexts d ON d.id = c.dispatch_id
+  WHERE d.task_id = NEW.id
+)
+${trigger(peerRunDispatchStateStatements(LATEST_TASK_DISPATCH('NEW.id'), false, 'NULL'))}`,
+  trg_peer_run_correction: `CREATE TRIGGER trg_peer_run_correction AFTER DELETE ON peer_run_corrections
+${trigger(peerRunDispatchStateStatements('OLD.dispatch_id', true, 'NULL'))}`
+}
+
 /**
  * Every final message of a peer Run's mailbox and every lifecycle change of its Dispatches, their
- * workers and their Tasks queue home in the transaction that made them. Rebuilt on every open.
+ * workers and their Tasks queue home in the transaction that made them. Rebuilt when a body differs.
  * The report owner's unobserved-prompt correction queues once, flagged, after all its writes.
  */
 export function createPeerRunQueueTriggers(db: Database.Database): void {
+  const expected: Record<string, string> = {
+    peer_run_dispatch_state: PEER_RUN_DISPATCH_STATE_CREATE_SQL,
+    ...PEER_RUN_QUEUE_TRIGGER_SQL
+  }
+  const names = Object.keys(expected)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sqlite_master SELECT returns exact name and sql columns.
+  const rows = db
+    .prepare(
+      `SELECT name, sql FROM sqlite_master WHERE type IN ('trigger', 'view') AND name IN (${names
+        .map(() => '?')
+        .join(',')})`
+    )
+    .all(...names) as { name: string; sql: string | null }[]
+  const stored = new Map(rows.map((row) => [row.name, row.sql]))
+  if (
+    names.every((name) => storedSchemaSql(stored.get(name)) === storedSchemaSql(expected[name]))
+  ) {
+    return
+  }
   db.exec('BEGIN IMMEDIATE')
   try {
     db.exec(`
       ${PEER_RUN_DISPATCH_STATE_VIEW_SQL}
-      DROP TRIGGER IF EXISTS trg_peer_run_mail_insert;
-      DROP TRIGGER IF EXISTS trg_peer_run_mail_reroute;
-      DROP TRIGGER IF EXISTS trg_peer_run_mail_rewrite;
-      DROP TRIGGER IF EXISTS trg_peer_run_dispatch_insert;
-      DROP TRIGGER IF EXISTS trg_peer_run_dispatch_status;
-      DROP TRIGGER IF EXISTS trg_peer_run_dispatch_progress;
-      DROP TRIGGER IF EXISTS trg_peer_run_worker_state;
-      DROP TRIGGER IF EXISTS trg_peer_run_task_status;
-      DROP TRIGGER IF EXISTS trg_peer_run_correction;
-      CREATE TRIGGER trg_peer_run_mail_insert AFTER INSERT ON messages
-      WHEN NEW.to_handle LIKE 'run:%' AND NEW.type <> 'heartbeat'
-      ${trigger(peerRunMailStatements('NEW'))}
-      CREATE TRIGGER trg_peer_run_mail_reroute AFTER UPDATE OF to_handle ON messages
-      WHEN NEW.to_handle LIKE 'run:%' AND NEW.to_handle <> OLD.to_handle AND NEW.type <> 'heartbeat'
-      ${trigger(peerRunMailStatements('NEW'))}
-      CREATE TRIGGER trg_peer_run_mail_rewrite AFTER UPDATE OF subject, body ON messages
-      WHEN NEW.to_handle LIKE 'run:%' AND NEW.type <> 'heartbeat'
-      ${trigger([REWRITE_QUEUED_PEER_RUN_MAIL])}
-      CREATE TRIGGER trg_peer_run_dispatch_insert AFTER INSERT ON dispatch_contexts
-      ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL'))}
-      CREATE TRIGGER trg_peer_run_dispatch_status AFTER UPDATE OF status ON dispatch_contexts
-      WHEN NEW.status <> OLD.status AND ${NOT_CORRECTING('NEW.id')}
-      ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL'))}
-      CREATE TRIGGER trg_peer_run_dispatch_progress
-      AFTER UPDATE OF progress_note, progress_updated_at ON dispatch_contexts
-      WHEN NEW.status = 'dispatched'
-        AND (NEW.progress_note IS NOT OLD.progress_note OR NEW.progress_updated_at IS NOT OLD.progress_updated_at)
-        AND EXISTS (SELECT 1 FROM peer_runs WHERE run_id = NEW.run_id AND state = 'open')
-      ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL', true))}
-      CREATE TRIGGER trg_peer_run_worker_state AFTER UPDATE OF state ON worker_dispatches
-      WHEN NEW.state <> OLD.state AND ${NOT_CORRECTING('NEW.dispatch_id')}
-      ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
-      CREATE TRIGGER trg_peer_run_task_status AFTER UPDATE OF status ON tasks
-      WHEN NEW.status <> OLD.status AND NOT EXISTS (
-        SELECT 1 FROM peer_run_corrections c CROSS JOIN dispatch_contexts d ON d.id = c.dispatch_id
-        WHERE d.task_id = NEW.id
-      )
-      ${trigger(peerRunDispatchStateStatements(LATEST_TASK_DISPATCH('NEW.id'), false, 'NULL'))}
-      CREATE TRIGGER trg_peer_run_correction AFTER DELETE ON peer_run_corrections
-      ${trigger(peerRunDispatchStateStatements('OLD.dispatch_id', true, 'NULL'))}
+      ${Object.keys(PEER_RUN_QUEUE_TRIGGER_SQL)
+        .map((name) => `DROP TRIGGER IF EXISTS ${name};`)
+        .join('\n')}
+      ${Object.values(PEER_RUN_QUEUE_TRIGGER_SQL).join(';\n')};
     `)
     db.exec('COMMIT')
   } catch (error) {

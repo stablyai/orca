@@ -1,3 +1,4 @@
+import type Database from '../../../../sqlite/sync-database'
 import { OrchestrationStore } from '../orchestration-store'
 import type {
   LegacyAdoptionRow,
@@ -21,14 +22,30 @@ type LegacyPrincipalCommit = {
   processIncarnation?: string
 }
 
+/** Readable by a bare connection: schema preparation runs pre-v21 migrations without an OrchestrationDb. */
+export function getLegacyAdoption(db: Database.Database): LegacyAdoptionRow | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
+  return db
+    .prepare(`SELECT ${LEGACY_ADOPTION_COLUMN_LIST} FROM legacy_adoptions WHERE source_run_id = ?`)
+    .get(LEGACY_RUN_ID) as LegacyAdoptionRow | undefined
+}
+
+export function getLegacyCoordinatorPrincipal(
+  db: Database.Database,
+  runId: string
+): LegacyCompatibilityPrincipalRow | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: legacy_compatibility_principals columns match LegacyCompatibilityPrincipalRow.
+  return db
+    .prepare(
+      `SELECT * FROM legacy_compatibility_principals
+       WHERE run_id = ? AND role = 'coordinator'`
+    )
+    .get(runId) as LegacyCompatibilityPrincipalRow | undefined
+}
+
 export class LegacyPrincipalStore extends OrchestrationStore {
   getLegacyAdoption(): LegacyAdoptionRow | undefined {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
-    return this.db
-      .prepare(
-        `SELECT ${LEGACY_ADOPTION_COLUMN_LIST} FROM legacy_adoptions WHERE source_run_id = ?`
-      )
-      .get(LEGACY_RUN_ID) as LegacyAdoptionRow | undefined
+    return getLegacyAdoption(this.db)
   }
 
   commitLegacyCompatibilityPrincipal(params: LegacyPrincipalCommit): {
@@ -173,11 +190,6 @@ export class LegacyPrincipalStore extends OrchestrationStore {
   }
 
   getLegacyCoordinatorPrincipal(runId: string): LegacyCompatibilityPrincipalRow | undefined {
-    return this.db
-      .prepare(
-        `SELECT * FROM legacy_compatibility_principals
-       WHERE run_id = ? AND role = 'coordinator'`
-      )
-      .get(runId) as LegacyCompatibilityPrincipalRow | undefined
+    return getLegacyCoordinatorPrincipal(this.db, runId)
   }
 }

@@ -5,7 +5,7 @@ import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '#shared/orchestrat
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
 import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { hasLifecycleRejectionMarker } from '../lifecycle-rejection-marker'
-import type { OrchestrationDb } from '../orchestration-db'
+import { getLegacyAdoption } from '../legacy/legacy-compatibility-principals'
 
 export function migrateLegacyContractStorage(db: Database.Database): void {
   if (!hasColumn(db, 'dispatch_contexts', 'contract_version')) {
@@ -115,11 +115,10 @@ export function classifyLegacyMessageContracts(
   }
 }
 
-export function migrateLegacySchedulerLossProvenance(orchestration: OrchestrationDb): void {
-  const { db } = orchestration
+export function migrateLegacySchedulerLossProvenance(db: Database.Database): void {
   ensureLegacySchedulerLossColumn(db)
   adoptLegacyRunIfNeeded(db)
-  const adoption = orchestration.legacyPrincipals.getLegacyAdoption()
+  const adoption = getLegacyAdoption(db)
   if (adoption) {
     classifyLegacyMessageContracts(db, adoption.adopted_run_id, true)
   }

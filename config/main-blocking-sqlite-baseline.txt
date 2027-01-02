@@ -162,7 +162,7 @@
 34 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
 2 src/main/runtime/orchestration/db/orchestration-connection.ts # moved from orchestration-db.ts
 6 src/main/runtime/orchestration/db/orchestration-state-probe.ts
-4 src/main/runtime/orchestration/db/peer-runs/peer-run-queue-sql.ts
+6 src/main/runtime/orchestration/db/peer-runs/peer-run-queue-sql.ts # one sqlite_master read keeps unchanged peer-run trigger/view bodies in place
 20 src/main/runtime/orchestration/db/peer-runs/peer-run-store.ts
 6 src/main/runtime/orchestration/db/peer-runs/peer-worker-report-queries.ts
 2 src/main/runtime/orchestration/db/questions/question-states-read.ts
@@ -185,14 +185,14 @@
 8 src/main/runtime/orchestration/db/runs/legacy-coordinator-mail-takeover.ts
 10 src/main/runtime/orchestration/db/runs/run-binding.ts
 7 src/main/runtime/orchestration/db/runs/run-coordinator-handover.ts
-13 src/main/runtime/orchestration/db/runs/run-coordinator-mail-routing.ts
+15 src/main/runtime/orchestration/db/runs/run-coordinator-mail-routing.ts # sqlite_master read keeps unchanged coordinator triggers in place
 6 src/main/runtime/orchestration/db/runs/run-delivery.ts
 29 src/main/runtime/orchestration/db/runs/run-store.ts # moved from run-lookup.ts and run-create.ts
 18 src/main/runtime/orchestration/db/schema/adopt-legacy-run.ts
-10 src/main/runtime/orchestration/db/schema/backfill-legacy-question-threads.ts
+10 src/main/runtime/orchestration/db/schema/backfill-legacy-question-threads.ts # legacy adoption/coordinator lookups use shared helpers
 15 src/main/runtime/orchestration/db/schema/create-tables.ts
 4 src/main/runtime/orchestration/db/schema/ensure-runtime-schema-indexes.ts # one-shot post-migration column check and runtime index/trigger install moved out of orchestration-db.ts at database open
-13 src/main/runtime/orchestration/db/schema/migrate-legacy-contract-storage.ts
+13 src/main/runtime/orchestration/db/schema/migrate-legacy-contract-storage.ts # legacy adoption lookup uses the shared helper
 2 src/main/runtime/orchestration/db/schema/migrate-mailbox-pointer-enter-v33.ts
 2 src/main/runtime/orchestration/db/schema/migrate-role-mailbox-delivery-v34.ts
 22 src/main/runtime/orchestration/db/schema/migrate-v13-v30.ts
@@ -222,6 +222,7 @@
 1 src/main/runtime/orchestration/db/schema/migrate-v58.ts
 9 src/main/runtime/orchestration/db/schema/migrate.ts
 15 src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew.ts
+2 src/main/runtime/orchestration/db/schema/prepare-orchestration-schema.ts # user_version and schema_version fingerprint pragmas on open
 19 src/main/runtime/orchestration/db/schema/schema-column-probes.ts
 15 src/main/runtime/orchestration/db/schema/structured-worker-orca-session-backfill.ts
 22 src/main/runtime/orchestration/db/schema/worker-dock-schema.ts
@@ -259,7 +260,8 @@
 10 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-attempt.ts
 16 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-request.ts
 8 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release.ts
-24 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-resource-store.ts
+4 src/main/runtime/orchestration/db/worker-terminal/backfill-worker-terminal-resources.ts # moved from worker-terminal-resource-store.ts for one-shot v23 schema migration
+20 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-resource-store.ts # -4: backfillWorkerTerminalResources moved beside the schema migration
 6 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-retain.ts
 7 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-still-owned-listing.ts
 12 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-transfer.ts

@@ -3,6 +3,7 @@ import type Database from '../../../../sqlite/sync-database'
 import { currentRunCoordinatorSessionAddressSql } from './run-coordinator-orca-session'
 import { orcaSessionAddressSql, orcaSessionIdOfAddressSql } from '../orca-session-address-sql'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
+import { storedSchemaSql } from '../schema/stored-schema-sql'
 
 /** Mail to an active Dispatch assignee's address in the same Run is that worker's, not coordinator mail. */
 export function activeDispatchOwnsAddressSql(runIdSql: string, addressSql: string): string {
@@ -60,14 +61,9 @@ export function runOwnsDirectMessageSql(messageSql: string): string {
 const CURRENT_COORDINATOR_SESSION_ADDRESS_SQL = currentRunCoordinatorSessionAddressSql('runs')
 const NEW_COORDINATOR_SESSION_ADDRESS_SQL = currentRunCoordinatorSessionAddressSql('NEW')
 
-/** Cache both coordinator addresses; rebuild triggers on open for prefix skew, after migration supplies session-id columns. */
-export function createRunCoordinatorAddressTriggers(db: Database.Database): void {
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    db.exec(`
-      DROP TRIGGER IF EXISTS trg_runs_remember_coordinator_insert;
-      DROP TRIGGER IF EXISTS trg_runs_remember_coordinator_update;
-      CREATE TRIGGER trg_runs_remember_coordinator_insert
+// Stored as written, so a changed body differs from sqlite_master and is reinstalled.
+const RUN_COORDINATOR_ADDRESS_TRIGGER_SQL: Record<string, string> = {
+  trg_runs_remember_coordinator_insert: `CREATE TRIGGER trg_runs_remember_coordinator_insert
       AFTER INSERT ON runs
       WHEN NEW.legacy = 0
       BEGIN
@@ -76,8 +72,8 @@ export function createRunCoordinatorAddressTriggers(db: Database.Database): void
         INSERT OR IGNORE INTO run_coordinator_handles (run_id, terminal_handle)
         SELECT NEW.id, ${NEW_COORDINATOR_SESSION_ADDRESS_SQL}
         WHERE ${NEW_COORDINATOR_SESSION_ADDRESS_SQL} IS NOT NULL;
-      END;
-      CREATE TRIGGER trg_runs_remember_coordinator_update
+      END`,
+  trg_runs_remember_coordinator_update: `CREATE TRIGGER trg_runs_remember_coordinator_update
       AFTER UPDATE OF coordinator_handle, coordinator_orca_session_id,
         coordinator_orca_session_id_generation ON runs
       WHEN NEW.legacy = 0
@@ -87,7 +83,36 @@ export function createRunCoordinatorAddressTriggers(db: Database.Database): void
         INSERT OR IGNORE INTO run_coordinator_handles (run_id, terminal_handle)
         SELECT NEW.id, ${NEW_COORDINATOR_SESSION_ADDRESS_SQL}
         WHERE ${NEW_COORDINATOR_SESSION_ADDRESS_SQL} IS NOT NULL;
-      END;
+      END`
+}
+
+function triggersAreCurrent(db: Database.Database, expected: Record<string, string>): boolean {
+  const names = Object.keys(expected)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sqlite_master SELECT returns exact name and sql columns.
+  const rows = db
+    .prepare(
+      `SELECT name, sql FROM sqlite_master WHERE type IN ('trigger', 'view') AND name IN (${names
+        .map(() => '?')
+        .join(',')})`
+    )
+    .all(...names) as { name: string; sql: string | null }[]
+  const stored = new Map(rows.map((row) => [row.name, row.sql]))
+  return names.every(
+    (name) => storedSchemaSql(stored.get(name)) === storedSchemaSql(expected[name])
+  )
+}
+
+/** Cache both coordinator addresses; rebuild triggers on open for prefix skew, after migration supplies session-id columns. */
+export function createRunCoordinatorAddressTriggers(db: Database.Database): void {
+  if (triggersAreCurrent(db, RUN_COORDINATOR_ADDRESS_TRIGGER_SQL)) {
+    return
+  }
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    db.exec(`
+      DROP TRIGGER IF EXISTS trg_runs_remember_coordinator_insert;
+      DROP TRIGGER IF EXISTS trg_runs_remember_coordinator_update;
+      ${Object.values(RUN_COORDINATOR_ADDRESS_TRIGGER_SQL).join(';\n')};
     `)
     db.exec('COMMIT')
   } catch (error) {
@@ -108,12 +133,8 @@ export function rememberCurrentRunCoordinatorHandles(db: Database.Database): voi
   `)
 }
 
-export function createCoordinatorMailRoutingTrigger(db: Database.Database): void {
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    db.exec(`
-      DROP TRIGGER IF EXISTS trg_messages_route_coordinator_mail;
-      CREATE TRIGGER trg_messages_route_coordinator_mail
+// Stored as written, so a changed body differs from sqlite_master and is reinstalled.
+const COORDINATOR_MAIL_ROUTING_TRIGGER_SQL = `CREATE TRIGGER trg_messages_route_coordinator_mail
       AFTER INSERT ON messages
       WHEN NEW.read = 0 AND NEW.delivery_contract = 'current_delivery'
         AND EXISTS (
@@ -124,7 +145,21 @@ export function createCoordinatorMailRoutingTrigger(db: Database.Database): void
         AND NOT ${activeDispatchOwnsAddressSql('NEW.run_id', 'NEW.to_handle')}
       BEGIN
         UPDATE messages SET to_handle = 'run:' || NEW.run_id WHERE sequence = NEW.sequence;
-      END;
+      END`
+
+export function createCoordinatorMailRoutingTrigger(db: Database.Database): void {
+  if (
+    triggersAreCurrent(db, {
+      trg_messages_route_coordinator_mail: COORDINATOR_MAIL_ROUTING_TRIGGER_SQL
+    })
+  ) {
+    return
+  }
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    db.exec(`
+      DROP TRIGGER IF EXISTS trg_messages_route_coordinator_mail;
+      ${COORDINATOR_MAIL_ROUTING_TRIGGER_SQL};
     `)
     db.exec('COMMIT')
   } catch (error) {

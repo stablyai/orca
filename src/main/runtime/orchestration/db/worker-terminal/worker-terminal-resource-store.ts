@@ -15,51 +15,6 @@ import { workerTerminalProcessBootId } from '../../terminal-authority/release/wo
 import { CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL } from './worker-terminal-resource-selection'
 
 export class WorkerTerminalStore extends OrchestrationStore {
-  // Pre-v23 input and reuse cannot be proven; historical terminals remain external.
-
-  // Historical renderer input and reuse cannot be proven, so pre-v23 terminals stay external.
-  backfillWorkerTerminalResources(): void {
-    const rows = this.db
-      .prepare(
-        `SELECT w.dispatch_id, w.worktree_id, w.agent_terminal_handle,
-              d.assignee_pane_key, d.process_incarnation
-         FROM worker_dispatches w
-         JOIN dispatch_contexts d ON d.id = w.dispatch_id
-        WHERE w.agent_terminal_handle IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM federated_dispatches f WHERE f.dispatch_id = w.dispatch_id)
-          AND NOT EXISTS (
-            SELECT 1 FROM worker_terminal_resources r WHERE r.owner_dispatch_id = w.dispatch_id
-          )`
-      )
-      .all() as {
-      dispatch_id: string
-      worktree_id: string | null
-      agent_terminal_handle: string
-      assignee_pane_key: string | null
-      process_incarnation: string | null
-    }[]
-    const insert = this.db.prepare(
-      `INSERT INTO worker_terminal_resources (
-       id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle,
-       pane_key, process_incarnation, ownership_state, release_state, retained_reason
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    for (const row of rows) {
-      insert.run(
-        generateId('wtr'),
-        row.dispatch_id,
-        row.dispatch_id,
-        row.worktree_id,
-        row.agent_terminal_handle,
-        row.assignee_pane_key,
-        row.process_incarnation,
-        'external',
-        'retained',
-        'legacy_ambiguous'
-      )
-    }
-  }
-
   // No transaction: composes inside worker-start's authority transaction.
   createWorkerTerminalResourceStatement(params: {
     dispatchId: string

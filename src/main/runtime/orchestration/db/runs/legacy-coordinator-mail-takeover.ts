@@ -1,4 +1,5 @@
 import { OrchestrationStore } from '../orchestration-store'
+import type Database from '../../../../sqlite/sync-database'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
 
@@ -43,17 +44,18 @@ export const LEGACY_COORDINATOR_MAIL_HANDLES_SQL = `WITH pairs AS (
        SELECT p.from_handle AS handle FROM pairs p
        WHERE ${legacyDispatchAddressSql('p.to_handle', 'p.run_id')}`
 
-export class LegacyCoordinatorMailStore extends OrchestrationStore {
-  promoteLegacyCoordinatorMailForTakeover(
-    runId: string,
-    retainedCoordinatorHandle: string | null
-  ): void {
-    if (!retainedCoordinatorHandle) {
-      return
-    }
-    const result = this.db
-      .prepare(
-        `UPDATE messages
+/** Moves legacy direct mail addressed to a revoked coordinator back to its own Run. */
+export function promoteLegacyCoordinatorMailForTakeover(
+  db: Database.Database,
+  runId: string,
+  retainedCoordinatorHandle: string | null
+): boolean {
+  if (!retainedCoordinatorHandle) {
+    return false
+  }
+  const result = db
+    .prepare(
+      `UPDATE messages
        SET to_handle = ?, delivery_contract = 'current_delivery',
            read = 0, delivered_at = NULL
        WHERE run_id = ? AND delivery_contract = 'legacy_direct'
@@ -86,9 +88,17 @@ export class LegacyCoordinatorMailStore extends OrchestrationStore {
              )}
            )
          )`
-      )
-      .run(`run:${runId}`, runId, retainedCoordinatorHandle, retainedCoordinatorHandle)
-    if (result.changes > 0) {
+    )
+    .run(`run:${runId}`, runId, retainedCoordinatorHandle, retainedCoordinatorHandle)
+  return result.changes > 0
+}
+
+export class LegacyCoordinatorMailStore extends OrchestrationStore {
+  promoteLegacyCoordinatorMailForTakeover(
+    runId: string,
+    retainedCoordinatorHandle: string | null
+  ): void {
+    if (promoteLegacyCoordinatorMailForTakeover(this.db, runId, retainedCoordinatorHandle)) {
       resetRunMailboxAudienceCache(this.orchestration, `run:${runId}`)
     }
   }

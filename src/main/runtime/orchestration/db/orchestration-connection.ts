@@ -2,6 +2,10 @@ import Database from '../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { createRemoteWorkerStatusNotices } from './remote-worker-status-notices'
+import {
+  ORCHESTRATION_DB_OPTIMIZE_PRAGMAS_SQL,
+  ORCHESTRATION_DB_SESSION_PRAGMAS_SQL
+} from './orchestration-db-pragmas'
 import { CrewChanges } from '../crew/crew-changes'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import type { WorkerDockSourcePresence } from './worker-dock-source-presence'
@@ -67,22 +71,9 @@ export abstract class OrchestrationConnection {
 
   protected connect(dbPath: string): void {
     this.db = new Database(dbPath, { timeout: 5000 })
-    // First, so opening beside another connection's checkpoint waits rather than failing.
-    // auto_vacuum before WAL and any table so a new file returns free pages in bounded steps.
-    // Truncate WAL back to 8 MiB after checkpoint; temp_store=MEMORY avoids temp-dir failures (#38123).
-    // Keep hot B-tree pages resident (32 MiB); avoid mmap_size which conflicts with Windows quit-time
-    // file truncation (ERROR_USER_MAPPED_FILE) and POSIX external-connection truncation (SIGBUS).
-    this.db.exec(`
-      PRAGMA busy_timeout = 5000;
-      PRAGMA auto_vacuum = INCREMENTAL;
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
-      PRAGMA journal_size_limit = 8388608;
-      PRAGMA temp_store = MEMORY;
-      PRAGMA cache_size = -32768;
-      PRAGMA analysis_limit = 400;
-      PRAGMA optimize = 0x10002;
-    `)
+    this.db.exec(
+      `${ORCHESTRATION_DB_SESSION_PRAGMAS_SQL}\n${ORCHESTRATION_DB_OPTIMIZE_PRAGMAS_SQL}`
+    )
   }
 
   protected installNotices(): void {

@@ -1,9 +1,13 @@
 import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
+import type Database from '../../../../sqlite/sync-database'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
-import type { OrchestrationDb } from '../orchestration-db'
+import {
+  getLegacyAdoption,
+  getLegacyCoordinatorPrincipal
+} from '../legacy/legacy-compatibility-principals'
+import { promoteLegacyCoordinatorMailForTakeover } from '../runs/legacy-coordinator-mail-takeover'
 
-export function backfillLegacyQuestionThreads(orchestration: OrchestrationDb): void {
-  const { db } = orchestration
+export function backfillLegacyQuestionThreads(db: Database.Database): void {
   const messages = db
     .prepare(
       `SELECT id, run_id, from_handle, to_handle, payload, created_at, sequence
@@ -97,12 +101,13 @@ export function backfillLegacyQuestionThreads(orchestration: OrchestrationDb): v
       answer?.created_at ?? null
     )
   }
-  const adoption = orchestration.legacyPrincipals.getLegacyAdoption()
+  const adoption = getLegacyAdoption(db)
   const coordinator = adoption
-    ? orchestration.legacyPrincipals.getLegacyCoordinatorPrincipal(adoption.adopted_run_id)
+    ? getLegacyCoordinatorPrincipal(db, adoption.adopted_run_id)
     : undefined
   if (adoption && coordinator?.status === 'revoked') {
-    orchestration.legacyCoordinatorMail.promoteLegacyCoordinatorMailForTakeover(
+    promoteLegacyCoordinatorMailForTakeover(
+      db,
       adoption.adopted_run_id,
       coordinator.terminal_handle
     )

@@ -1,9 +1,12 @@
 import { access } from 'node:fs/promises'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import type { OrchestrationDb } from './orchestration-db'
+import type { OrchestrationDb, OrchestrationDbOptions } from './orchestration-db'
 import { orchestrationDbFile } from './orchestration-db-file'
 
-type OrchestrationDbClass = new (dbPath: (string & {}) | ':memory:') => OrchestrationDb
+type OrchestrationDbClass = new (
+  dbPath: (string & {}) | ':memory:',
+  options?: OrchestrationDbOptions
+) => OrchestrationDb
 
 let loadedClass: OrchestrationDbClass | null = null
 let loading: Promise<OrchestrationDbClass> | null = null
@@ -29,12 +32,15 @@ export function orchestrationDbClassLoaded(): boolean {
 }
 
 /** A path that did not await the load gets a refusal it can retry. */
-export function constructOrchestrationDb(dbPath: string): OrchestrationDb {
+export function constructOrchestrationDb(
+  dbPath: string,
+  options?: OrchestrationDbOptions
+): OrchestrationDb {
   if (!loadedClass) {
     void loadOrchestrationDbClass().catch(() => undefined)
     throw new Error('The orchestration database is still loading. Try again.')
   }
-  return new loadedClass(dbPath)
+  return new loadedClass(dbPath, options)
 }
 
 /** For sync hooks that may create the database: runs now, or once its code has loaded. */

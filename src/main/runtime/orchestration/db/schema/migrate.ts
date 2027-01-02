@@ -2,7 +2,7 @@ import { createMailboxDeliveryIndexesIfPossible } from './schema-column-probes'
 import { resolveOrchestrationMigrationStartVersion } from './orchestration-schema-version-skew'
 import { DROP_CACHE_REVISION_TRIGGERS_SQL } from '../cache-revisions/orchestration-cache-revision-schema'
 import { SCHEMA_VERSION } from '../contract-constants'
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
 import { applySchemaMigrationsV13ToV30 } from './migrate-v13-v30'
 import { applySchemaMigrationsV2ToV12 } from './migrate-v2-v12'
 import { migrateMailboxPointerEnterV33 } from './migrate-mailbox-pointer-enter-v33'
@@ -33,8 +33,7 @@ import { migrateV58 } from './migrate-v58'
 import { DROP_REMOVED_WORK_TRIGGERS_SQL } from '../reset/removed-orchestration-work-store'
 
 // CREATE TABLE IF NOT EXISTS won't alter existing tables; migrate atomically before bumping user_version.
-export function migrate(orchestration: OrchestrationDb): void {
-  const { db } = orchestration
+export function migrate(db: Database.Database): void {
   const storedVersion = Number(db.pragma('user_version', { simple: true }))
   const current = resolveOrchestrationMigrationStartVersion(db, storedVersion, SCHEMA_VERSION)
   if (current >= SCHEMA_VERSION) {
@@ -50,7 +49,7 @@ export function migrate(orchestration: OrchestrationDb): void {
     db.exec(DROP_REMOVED_WORK_TRIGGERS_SQL)
     db.exec(DROP_CACHE_REVISION_TRIGGERS_SQL)
     applySchemaMigrationsV2ToV12(db, current)
-    applySchemaMigrationsV13ToV30(orchestration, current)
+    applySchemaMigrationsV13ToV30(db, current)
     migrateMailboxPointerEnterV33(db, current)
     migrateRoleMailboxDeliveryV34(db, current)
     migrateV35(db, current)

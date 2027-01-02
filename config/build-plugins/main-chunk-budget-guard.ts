@@ -141,6 +141,7 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   'foreign-sqlite-reader-entry': 1600 * 1024,
   'journal-sql-worker-entry': 2650 * 1024,
   'journal-sql-reader-entry': 2600 * 1024,
+  'orchestration-schema-prep-entry': 2600 * 1024,
   // Own node-cli-profile-startup chunk keeps unrelated CLI startup code out (~2,170 KiB closure).
   'orca-profiles/profile-index-store': 2400 * 1024
 }
