@@ -24,6 +24,7 @@ import {
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
 } from '../../../workspaces/removal/registered-local-worktree-preflight'
+import { readMountPoints } from '../../../filesystem/undeletable-folder'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -93,8 +94,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
-  /** Refuses a checkout other than the one the person was shown. */
-  assertShown: () => Promise<void>
   keepCompanionChanges?: boolean
   keepUncommittedChanges?: boolean
   deleteBranch: boolean
@@ -137,7 +136,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   let archiveHookRan = false
   let archiveHookSkipped: ArchiveHookSkipped | undefined
   const hostId = getRepoExecutionHostId(repo)
-  const assertCompanionsClean = (): Promise<void> =>
+  const assertCompanionsClean = (
+    beforeArchive = false,
+    mounts?: Promise<string[]>
+  ): Promise<void> =>
     assertStoredWorktreeCompanionsClean(
       args.store,
       args.target.id,
@@ -145,7 +147,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       args.force,
       hostId,
       args.allowUnverifiedPtyStop,
-      args.keepCompanionChanges
+      { checkForcedChanges: args.keepCompanionChanges, beforeArchive, mounts }
     )
   const isCheckoutMissing = async (): Promise<boolean> =>
     (await nativeWindowsMarkerMissing(canonicalPath, localOptions)) ||
@@ -159,10 +161,14 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   }
   // A phone's refusal must not come only after the archive script has run; what the script writes may go.
   if (args.keepUncommittedChanges && !(await isCheckoutMissing())) {
-    await assertNoUnshownChanges(unshownCheck, args.allowFailedArchiveHook)
+    await assertNoUnshownChanges(
+      unshownCheck,
+      args.allowFailedArchiveHook,
+      args.runHooks && Boolean(hooks?.scripts.archive)
+    )
   }
   if (args.keepCompanionChanges && args.runHooks && hooks?.scripts.archive) {
-    await assertCompanionsClean()
+    await assertCompanionsClean(true)
   }
   if (archiveUnreadable && args.runHooks && !(await isCheckoutMissing())) {
     assertArchiveApproved(args.approvedArchiveHash)
@@ -200,7 +206,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     archiveHookSkipped = { reason: 'checkout-only' }
   }
 
-  await assertCompanionsClean()
+  const mounts = readMountPoints()
+  await assertCompanionsClean(false, mounts)
   const linkedPaths =
     archiveHookRan || archiveHookOverride
       ? await getWorktreeSharedLinkPathsAsync(repo, 'remove')
@@ -220,9 +227,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     hasLocalOptions: args.hasLocalOptions,
     checkoutGuard: args.target.checkoutGuard,
     linkedPaths,
+    mounts,
     prelistedWorktrees: reuse ? args.prelistedWorktrees : undefined,
-    canSkipLocked: !archiveHookRan && !archiveHookOverride,
-    beforeUnlockCheck: archiveHookRan || archiveHookOverride ? args.assertShown : undefined
+    canSkipLocked: !archiveHookRan && !archiveHookOverride
   })
   assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
   const acceptedFields = {
@@ -270,7 +277,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 
   const background = removesInBackground(canonicalPath, localOptions)
   const prepare = async (): Promise<RemoveWorktreeResult> => {
-    const gate = await args.acquireWatcherRemoval(canonicalPath)
+    const gate = prepared.restoreLinksOnRefusal(await args.acquireWatcherRemoval(canonicalPath))
     let accepted = false
     try {
       await prepared.verifyUnlocked()

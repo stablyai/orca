@@ -12,6 +12,7 @@ import {
 import { isClaudePluginToolUseId } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-tool-events'
 import { foldMainAgentWithRowChildWork } from '#shared/agent-hook-listener/state/agent-hook-row-child-work-fold'
 import type { RemoteAgentInterruptDispatch } from '#shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import {
   type AgentInterruptInferenceRequest,
@@ -61,8 +62,8 @@ export class InterruptInference {
     this.terminalInterrupts = new ClaudeTerminalInterruptTracker(
       (paneKey) => {
         const row = this.state.lastStatusByPaneKey.get(paneKey)
-        // Remote evidence is adjudicated by the relay that owns its input and live output.
-        return row?.connectionId ? undefined : row
+        // Windows owns the terminal evidence even when WSL relays the hooks.
+        return isLocalHookConnectionId(row?.connectionId) ? row : undefined
       },
       (row) => {
         if (!isServerRow(row)) {
@@ -250,8 +251,8 @@ export class InterruptInference {
   settleClaudePromptBlocked(row: EnrichedAgentHookEventPayload): void {
     if (
       this.host.claimedRunRestedWithoutResult(row.paneKey) &&
-      // Relayed interrupts are adjudicated on the relay, which sees the input this host does not.
-      !row.connectionId &&
+      // Only the terminal owner can rule out an interrupt before settling a blocked prompt.
+      isLocalHookConnectionId(row.connectionId) &&
       this.state.lastStatusByPaneKey.get(row.paneKey) === row &&
       row.payload.agentType === 'claude' &&
       row.payload.mainAgent?.state === 'working' &&

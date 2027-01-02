@@ -4,31 +4,84 @@ import { findNameNodeAtCursor } from './lexical-name-scope'
 /** Function parameters and locals are not visible past these, not even in a nested `fn`. */
 const ITEM_TYPE = /(?:_item|_definition|_declaration)$/
 
-/** The parameter or local variable that the plain name at the 1-based cursor means or declares. */
-export function findRustLocalDeclaration(
+/** Resolve Self::Item only in the trait that declares it. `#[cfg]` can declare it there more than once. */
+function findTraitTypes(user: Node, name: string): Node[] {
+  const path = user.parent
+  if (path?.type !== 'scoped_type_identifier' || path.childForFieldName('path')?.text !== 'Self') {
+    return []
+  }
+  let body = path.parent
+  while (body && body.type !== 'declaration_list') {
+    body = body.parent
+  }
+  if (body?.parent?.type !== 'trait_item') {
+    return []
+  }
+  const declared = body.namedChildren.flatMap((member) => {
+    const isType = /^(?:associated_type|type_item)$/.test(member?.type ?? '')
+    const declaredName = isType ? member?.childForFieldName('name') : null
+    return declaredName && isNamed(declaredName, name) ? [declaredName] : []
+  })
+  // The definition query already lists `type Item = u8;`, and hover needs it from there.
+  return declared.some(({ parent }) => parent?.type === 'associated_type') ? declared : []
+}
+
+/** The local declarations that the name at the 1-based cursor can refer to. */
+export function findRustLocalDeclarations(
   tree: Tree,
   symbolName: string,
   lineNumber: number,
   column: number
-): Node | null {
+): Node[] {
   const user =
     findNameNodeAtCursor(tree, symbolName, lineNumber, column) ??
     findNameNodeAtCursor(tree, `r#${symbolName}`, lineNumber, column)
+  if (user?.type === 'type_identifier') {
+    return findTraitTypes(user, symbolName)
+  }
   if (!user || !/^(?:shorthand_field_)?identifier$/.test(user.type) || !isPlainName(user)) {
-    return null
+    return []
   }
   for (let node = user; node.parent; node = node.parent) {
     const { parent } = node
     const declared = findVisibleNames(parent, node, symbolName)
     if (declared.length > 0) {
-      return declared.find(({ id }) => id === user.id) ?? declared[0]
+      return [declared.find(({ id }) => id === user.id) ?? declared[0]]
     }
     const isItem = ITEM_TYPE.test(parent.type) && parent.type !== 'let_declaration'
     if (isItem || (parent.type === 'block' && declaresItem(parent, symbolName))) {
-      return null
+      return []
     }
   }
-  return null
+  return []
+}
+
+/** In `use crate::a::{b::sum as total}`, `sum` names what `total` imports, even if another import binds `sum`. */
+export function findRustAliasedUse(
+  user: Node,
+  importNodes: readonly Node[]
+): { symbolName: string; importStatementsText: string } | undefined {
+  const path = user.parent?.childForFieldName('name')?.equals(user) ? user.parent : user
+  const clause = path.nextSibling?.type === 'as' ? path.parent : null
+  const alias = clause?.type === 'use_as_clause' ? clause.childForFieldName('alias')?.text : null
+  const statement = importNodes.find(
+    ({ startIndex, endIndex }) =>
+      clause && startIndex <= clause.startIndex && endIndex >= clause.endIndex
+  )
+  // `self` and `super` in an inline module do not start at the file's own path.
+  if (!alias || alias === '_' || statement?.parent?.type !== 'source_file') {
+    return undefined
+  }
+  const importStatementsText = importNodes
+    // `mod run;` is not what `use other::start as run;` imports.
+    .filter(
+      (node) =>
+        node === statement ||
+        (node.type === 'mod_item' && !isNamed(node.childForFieldName('name'), alias))
+    )
+    .map((node) => node.text)
+    .join('\n')
+  return { symbolName: alias, importStatementsText }
 }
 
 /** `r#opts` and `opts` are the same name. */

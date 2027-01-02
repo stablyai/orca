@@ -1,3 +1,4 @@
+import type { ReceivedChat } from '../forks/chat-move-file-check'
 import { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
 import type { JournalForkPreparationInput } from '../forks/journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
@@ -18,6 +19,11 @@ import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
 import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { JournalSqlStoredRecords } from '../chat-reads/journal-sql-database-read'
+import {
+  JournalRunOnlyChatsCache,
+  journalRunOnlyInvalidationTarget
+} from '../chat-reads/journal-run-only-chats-cache'
+import type { JournalRunOnlyChat } from '../chat-reads/journal-sql-run-only-chats'
 
 type InstalledRecords = LoadedAgentSessionStoreState &
   Pick<JournalSqlStoredRecords, 'deletedChats' | 'hasSavedChats'>
@@ -37,6 +43,7 @@ export class JournalSqlDatabase {
   isSessionActive = (sessionId: string): boolean => this.activity.isSessionActive(sessionId)
   private readonly maintenance: JournalSqlBackgroundMaintenance
   private readonly sessions = new Map<string, Promise<unknown>>()
+  private readonly runOnlyChats = new JournalRunOnlyChatsCache()
   readonly sending = new JournalSqlSendingChats((sessionId) => this.writer.promote(sessionId))
   private closing: Promise<void> | undefined
   private closed = false
@@ -73,6 +80,12 @@ export class JournalSqlDatabase {
       this.readOnly ? null : stateDirectory
     )
     writer.isBusy = () => this.activity.active || this.sending.active || this.maintenance.active
+    writer.onMutationSettled = (command) => {
+      const target = command === null ? null : journalRunOnlyInvalidationTarget(command)
+      if (target !== undefined) {
+        this.runOnlyChats.invalidate(target)
+      }
+    }
   }
 
   static async open(
@@ -144,6 +157,8 @@ export class JournalSqlDatabase {
     )
   }
 
+  checkReceivedChat = (chat: ReceivedChat): Promise<void> => this.readers.checkReceivedChat(chat)
+
   loadRecords = (): Promise<LoadedAgentSessionStoreState> => this.observeRecords(this.readOnly)
 
   /** One installation transaction owns both invalidation and the rows exposed to this host. */
@@ -206,6 +221,21 @@ export class JournalSqlDatabase {
       throw new Error('journal reader returned no epoch')
     }
     return result.epoch
+  }
+
+  async readRunOnlyChats(sessionIds: readonly string[]): Promise<Map<string, JournalRunOnlyChat>> {
+    this.assertOpen()
+    if (sessionIds.length === 0) {
+      return new Map()
+    }
+    const readFresh = async (ids: readonly string[]) => {
+      const result = await this.readers.database({ kind: 'run-only-chats', sessionIds: ids })
+      if (result.kind !== 'run-only-chats') {
+        throw new Error('journal reader returned no run-only chats')
+      }
+      return new Map(result.chats)
+    }
+    return this.readOnly ? readFresh(sessionIds) : this.runOnlyChats.read(sessionIds, readFresh)
   }
 
   /** In the chat's lane: a fork install moves the physical epoch that later opens must target. */
@@ -346,6 +376,7 @@ export class JournalSqlDatabase {
 
   private async finishClose(): Promise<void> {
     this.closed = true
+    this.runOnlyChats.invalidate(null)
     this.maintenance.stop()
     await Promise.allSettled(this.sessions.values())
     await this.conversions.close()

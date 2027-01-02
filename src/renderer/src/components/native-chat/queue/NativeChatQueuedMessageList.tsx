@@ -2,6 +2,8 @@ import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
 import { QueuedMessagesBlockedReason } from './NativeChatQueuedMessageRowTools'
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import {
@@ -58,6 +60,7 @@ export function NativeChatQueuedMessageList({
   editAttachTo?: QueuedEditAttachTarget
 }): React.JSX.Element {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
   const blocked = useContext(QueuedMessagesBlockedReason) !== null
   const regionRef = useRef<HTMLDivElement>(null)
   const queueRef = useRef<HTMLDivElement>(null)
@@ -129,12 +132,23 @@ export function NativeChatQueuedMessageList({
   // The first attention card that states a failure: an unconfirmed one has no caption and must not hide a later Retry.
   const attentionCaption = listShown
     ? null
-    : (cards
-        .filter(queuedMessageCardNeedsAttention)
-        .map((card) =>
-          queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
-        )
-        .find((caption) => caption !== null) ?? null)
+    : recomputeOn(
+        [agentsVersion],
+        () =>
+          cards
+            .filter(queuedMessageCardNeedsAttention)
+            .map((card) =>
+              queuedMessageCardCaption(
+                card,
+                agentName,
+                statedFailures,
+                t,
+                controller.isWorking,
+                controller.executionHostId
+              )
+            )
+            .find((caption) => caption !== null) ?? null
+      )
   const newestIsPersons = newest !== undefined && !newest.from
   const shownIds = useRef<ReadonlySet<string> | null>(null)
   // Before paint, so the new card never shows a frame before the scroll.
@@ -292,6 +306,7 @@ export function NativeChatQueuedMessageList({
                       card={card}
                       drag={drag}
                       chatWorktreeId={chatWorktreeId}
+                      executionHostId={controller.executionHostId}
                       agentName={agentName}
                       statedFailures={statedFailures}
                       showsSteerShortcut={card === steerableHead}

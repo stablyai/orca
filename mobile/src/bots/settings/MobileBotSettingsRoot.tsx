@@ -31,7 +31,7 @@ import { SettingsNote, SettingsSection as Section } from '../../settings/setting
 import type { SheetBot } from '../core/bot-sheet-operations'
 import type { ConnectorPage } from '../connectors/connector-pages'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
@@ -47,6 +47,7 @@ export type SettingsRootPage =
   | 'soul'
   | 'memory'
   | 'who-can-ask'
+  | 'people'
   | 'tools'
   | 'skills'
   | 'original'
@@ -150,7 +151,7 @@ export function MobileBotSettingsRoot(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { bot } = props
-  const agent = botAgentLabel(bot.agent)
+  const agent = useBotAgentLabel(bot.agent)
   const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const state = bot.paused
     ? t('bots.settings.paused', 'Paused')

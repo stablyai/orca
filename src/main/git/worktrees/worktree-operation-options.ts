@@ -13,6 +13,8 @@ export type AddWorktreeResult = {
   localBaseRefRefresh?: LocalBaseRefRefreshResult
   localBaseRefUpdateSuggestion?: LocalBaseRefUpdateSuggestion
   upstreamWarning?: string
+  /** The files are checked out, but a Git hook failed. */
+  checkoutHookWarning?: string
 }
 
 export type SparseWorktreeCreateError = Error & {
@@ -57,7 +59,7 @@ export type AddWorktreeOptions = GitWorktreeExecOptions & {
   noCheckoutGitConfig?: readonly string[]
   /** Recheck the directory reserved by an archive restore before Git writes or rolls it back. */
   verifyCheckoutRoot?: () => Promise<void>
-  /** The caller saw the target path absent and claimed it, so a failed `-b` add may remove its checkout. */
+  /** The caller saw the target path absent and claimed it, so a checkout found there after a timeout is its own. */
   pathProvenAbsent?: boolean
   /** Require a remote-tracking start point; set its upstream after creation when Git permits it. */
   trackRemoteBranch?: boolean

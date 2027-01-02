@@ -1,3 +1,4 @@
+import { withInputOffer } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { dispatchClaudeCommand } from './turns/claude-structured-command-dispatch'
 import { isKillDeliveredExitReceipt } from './lifecycle/claude-kill-delivered-exit-receipt'
 import * as mcpSkills from './mcp-skills/claude-mcp-skill-session'
@@ -163,8 +164,9 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   bindPromptItemId = (sessionId: string, journalItemId: string, promptKey: string): void =>
     this.sessions.get(sessionId)?.prompts.bindJournalItemId(journalItemId, promptKey)
 
-  dispatch: StructuredAgentSessionAdapter['dispatch'] = (input) =>
+  dispatch: StructuredAgentSessionAdapter['dispatch'] = withInputOffer((input) =>
     dispatchClaudeMessage(this.session(input.sessionId), input, this.deps)
+  )
 
   forkForRewind = claudeForkForRewind
   copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (
@@ -179,7 +181,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   nameProviderConversation: StructuredAgentSessionAdapter['nameProviderConversation'] = (input) =>
     this.naming?.accept(input)
   compact: NonNullable<StructuredAgentSessionAdapter['compact']> = (input) =>
-    dispatchClaudeCommand(this.session(input.sessionId), input.command)
+    dispatchClaudeCommand(this.session(input.sessionId), input, this.deps.requestTimeoutMs)
 
   cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = (request) =>
     cancelClaudeStructuredTurn({
@@ -221,20 +223,23 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   holdsDispatch = (sessionId: string): boolean => claudeHoldsDispatch(this.sessions.get(sessionId))
   requiresModelTransitionRestart = claudeOptions.claudeModelTransitionRestart(this.sessions)
   permissionModeRequiresAcquisition = keptPermission.requiresAcquisition(this.sessions)
-  newerCliInstalled = async (sessionId: string): Promise<boolean> => {
+  newerCliInstalled: NonNullable<StructuredAgentSessionAdapter['newerCliInstalled']> = async (
+    { sessionId },
+    saved
+  ) => {
     const session = this.sessions.get(sessionId)
-    return (
-      !session ||
-      !this.deps.newerCli ||
-      this.deps.newerCli.check({
-        sessionId,
-        generation: session.acquisitionGeneration,
-        version: session.translator?.cliVersion ?? null,
-        cwd: session.initialization.cwd
-      })
-    )
+    const cwd = session?.initialization.cwd ?? saved.cwd
+    return cwd && this.deps.newerCli
+      ? this.deps.newerCli.check({
+          sessionId,
+          generation: session?.acquisitionGeneration,
+          version: session?.translator?.cliVersion ?? saved.version ?? null,
+          cwd
+        })
+      : 'unknown'
   }
   noteCliUpdated = (): void => this.deps.newerCli?.noteUpdated()
+  pendingReplay = keptPermission.pendingReplay(this.sessions)
   keptLaunchOutgrown = keptPermission.launchOutgrown(this.sessions)
   applyPermissionMode = keptPermission.applyLive(this.sessions, () => this.deps.requestTimeoutMs)
   permissionPickedWhileStarting = keptPermission.pickedWhileStarting(this.sessions)

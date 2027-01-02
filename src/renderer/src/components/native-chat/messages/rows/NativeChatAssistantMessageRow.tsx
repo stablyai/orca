@@ -60,7 +60,7 @@ export function NativeChatAssistantMessageRow({
   const {
     message,
     activeTurnIsWorking,
-    trailingRun,
+    trailingProse,
     continuesTurn = false,
     endsResponse,
     latestResponse = true,
@@ -74,7 +74,7 @@ export function NativeChatAssistantMessageRow({
   const isAgentProse = isNativeChatAgentProse(message)
   // The same words slot construction chooses the turn's action holder by; Copy needs them.
   const words = nativeChatAgentRowWords(message, t)
-  const streaming = messageIsStreaming(message, activeTurnIsWorking, trailingRun)
+  const streaming = messageIsStreaming(message, activeTurnIsWorking, trailingProse)
   const inBotChat = useNativeChatBotAnswers()
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const quiet =

@@ -23,6 +23,7 @@ export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   pageForms: 'browserPasswords:guest:pageForms',
   /** Provisional capture: the user typed into a credential form. */
   typed: 'browserPasswords:guest:typed',
+  navigationInput: 'browserPasswords:guest:navigationInput',
   /** A submit signal (submit event, Enter, or a click on a submit-like button). */
   submitted: 'browserPasswords:guest:submitted',
   retryNavigation: 'browserPasswords:guest:retryNavigation',
@@ -164,6 +165,10 @@ export type BrowserPasswordSavePrompt = {
   origin: string
   username: string
   mode: BrowserPasswordSavePromptMode
+  /** True when the username was guessed rather than read from the page, so it stays editable. */
+  usernameEditable?: boolean
+  /** Exact-origin saved usernames when editable, so the prompt shows Update vs Save accurately. */
+  savedUsernames?: string[]
 }
 
 export type BrowserPasswordSavePromptAction = 'save' | 'never' | 'dismiss'

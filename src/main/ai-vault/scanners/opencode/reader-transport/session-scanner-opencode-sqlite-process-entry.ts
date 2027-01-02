@@ -1,5 +1,6 @@
 import { isMainThread, parentPort } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
+import { clearOpenCodeSqliteDiscoveryCache } from './session-scanner-opencode-sqlite-discovery-cache'
 import { handleOpenCodeSqliteRequest } from './session-scanner-opencode-sqlite-dispatch'
 import type { OpenCodeSqliteWorkerRequest } from './session-scanner-opencode-sqlite-worker-protocol'
 import {
@@ -125,7 +126,8 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       'cygwin',
       'netbsd'
     ].includes(value.platform) &&
-    (!('fullFirstUserPrompt' in value) || typeof value.fullFirstUserPrompt === 'boolean')
+    isOptional(value, 'fullFirstUserPrompt', 'boolean') &&
+    isOptional(value, 'keepOrcaContext', 'boolean')
   )
 }
 
@@ -134,6 +136,7 @@ if (!isMainThread) {
   if (!port) {
     throw new Error('Missing OpenCode SQLite process worker port.')
   }
+  port.on('close', clearOpenCodeSqliteDiscoveryCache)
   port.on('message', (request: OpenCodeSqliteWorkerRequest) => {
     void handleOpenCodeSqliteRequest(request).then((response) => {
       try {

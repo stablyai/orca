@@ -2,6 +2,7 @@ import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { FolderWorkspaceDeleteOptions } from '@/store/repos/repo-state'
+import { dismissDeleteWorktreeFailureToast } from './delete-worktree-toast'
 import { blockRemovalForUnsavedFilesInAnyWindow } from './removal-unsaved-files'
 import { getExecutionHostIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -57,6 +58,9 @@ export function deleteFolderWorkspaceUnlessUnsaved(
         ...(options?.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
         ...(options?.deletingGroupId ? { deletingGroupId: options.deletingGroupId } : {})
       })
+      if (deleted) {
+        dismissDeleteWorktreeFailureToast({ id: workspaceKey, executionHostId: ownerHostId })
+      }
       const current = getState()
       if (
         deleted &&

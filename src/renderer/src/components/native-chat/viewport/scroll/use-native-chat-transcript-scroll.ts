@@ -20,7 +20,6 @@ import type {
   NativeChatTranscriptScrollOptions
 } from './native-chat-transcript-scroll-types'
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
-import { holdNativeChatFreeSpace } from './native-chat-held-free-space'
 import { nextKeyedTranscriptState } from '../keyed-transcript-state'
 
 export function useNativeChatTranscriptScroll({
@@ -46,9 +45,16 @@ export function useNativeChatTranscriptScroll({
 }: NativeChatTranscriptScrollOptions): NativeChatTranscriptScroll {
   const [showJumpState, setShowJumpState] = useState({ key: transcriptKey, value: false })
   const showJump = showJumpState.key === transcriptKey ? showJumpState.value : false
+  const requestedJumpRef = useRef(showJumpState)
   const setShowJump = useCallback(
-    (shown: boolean) =>
-      setShowJumpState((previous) => nextKeyedTranscriptState(previous, transcriptKey, shown)),
+    (shown: boolean) => {
+      const next = nextKeyedTranscriptState(requestedJumpRef.current, transcriptKey, shown)
+      // Scroll events land every frame, and even an unchanged set makes React render the list again.
+      if (next !== requestedJumpRef.current) {
+        requestedJumpRef.current = next
+        setShowJumpState(next)
+      }
+    },
     [transcriptKey]
   )
   const followingRef = useRef(true)
@@ -67,7 +73,6 @@ export function useNativeChatTranscriptScroll({
 
   const syncScrollState = useCallback(
     (knownGeometry?: ScrollGeometry): ScrollGeometry | null => {
-      holdNativeChatFreeSpace(scrollRef.current, contentRef.current, followingRef.current)
       if (followingRef.current) {
         detachedScrollTopRef.current = null
         setShowJump(false)
@@ -82,7 +87,7 @@ export function useNativeChatTranscriptScroll({
       setShowJump(shouldShowJumpToLatest(false, geometry))
       return geometry
     },
-    [contentRef, scrollRef, setShowJump]
+    [scrollRef, setShowJump]
   )
 
   const holdPlace = useCallback(() => {
@@ -120,7 +125,6 @@ export function useNativeChatTranscriptScroll({
 
   const followTo = useCallback(
     (offset?: number) => {
-      holdNativeChatFreeSpace(scrollRef.current, contentRef.current, true)
       if (
         !isVisibleRef.current ||
         !hasMeasurableViewport(scrollRef.current) ||
@@ -135,7 +139,6 @@ export function useNativeChatTranscriptScroll({
       return true
     },
     [
-      contentRef,
       clearForwardedScroll,
       deferPinIfForwarding,
       performApplicationScroll,

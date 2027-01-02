@@ -334,7 +334,7 @@ export function useListedThreads(
     (thread: SidebarThread) => inWorkspaceOf(presentLatest(thread), thread),
     [presentLatest]
   )
-  const active = useMemo(() => {
+  const { active, openThreadCount } = useMemo(() => {
     const active: SidebarThread[] = []
     const add = (row: SidebarThread) => {
       const thread = placed(row)
@@ -343,9 +343,10 @@ export function useListedThreads(
       }
     }
     threads.forEach(add)
+    const openThreadCount = active.length
     awake.forEach(add)
     terminals.forEach(add)
-    return active
+    return { active, openThreadCount }
   }, [threads, awake, terminals, placed, shown])
   const shownArchived = useMemo(() => archived.map(placed).filter(shown), [archived, placed, shown])
   const scopeSnoozes = useMemo(() => createSnoozeScope(placed, shown), [placed, shown])
@@ -495,6 +496,7 @@ export function useListedThreads(
     present,
     records,
     active,
+    openThreadCount,
     snoozed: shownSnoozed,
     archived: shownArchived,
     workspaces: listedWorkspaces,

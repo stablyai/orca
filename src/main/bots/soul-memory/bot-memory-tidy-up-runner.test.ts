@@ -58,6 +58,7 @@ function rig(count: number) {
   let peak = 0
   const deps: BotTidyUpRunnerDeps = {
     bots: () => bots,
+    allBots: () => bots,
     store: {
       get: (botId) => states.get(botId) ?? EMPTY_BOT_LOOK,
       update: (botId, change) => {

@@ -11,6 +11,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { listBrowserCookieImportSourceSites } from '@/lib/browser/cookies/browser-cookie-source-sites'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import type { BrowserCookieSourceSite } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
 import { MAX_COOKIE_IMPORT_SITES } from '../../../../../shared/browser/cookies/cookie-import-sites'
 
@@ -96,10 +101,13 @@ export function BrowserCookieImportSitePicker({
   ])
 
   const chosen = useMemo(() => new Set(scope.mode === 'chosen' ? scope.sites : []), [scope])
-  const needle = query.trim().toLowerCase()
+  const searchWords = toSearchWords(query)
   const matching =
     list.status === 'ready'
-      ? list.sites.filter((entry) => !needle || entry.site.includes(needle))
+      ? list.sites.filter((entry) => {
+          const site = foldSearchText(entry.site)
+          return searchWords.every((word) => includesComposedSearchText(site, word))
+        })
       : []
   const firstRows = matching.slice(0, MAX_LISTED_SITES)
   // A tick past the row limit stays listed, so every chosen site can be seen and unticked.

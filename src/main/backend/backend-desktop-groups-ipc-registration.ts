@@ -150,6 +150,7 @@ export function createBackendBunRuntime(publish: PublishBunRuntime) {
   void ready.promise.catch(() => {})
   let gate: Promise<void> | undefined
   return {
+    macosLoginSessionWatch: process.platform === 'darwin' && process.type === 'utility',
     beforeDaemonSpawn() {
       gate ??= hasDaemonRuntimeCandidate().then((present) => (present ? ready.promise : undefined))
       return gate

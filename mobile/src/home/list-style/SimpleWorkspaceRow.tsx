@@ -22,7 +22,9 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useTitleLine } from '../../theme/use-title-line'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentListTitle } from '../../agents/agent-list-row-text'
-import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
+import { mobileAgentHostKey, useMobileAgentHostScope } from '../../agents/mobile-agent-host-context'
+import { formatMobileAgentTypeLabel } from '../../agents/mobile-tui-agents'
+import { useMobileRegisteredAgentLabelsVersion } from '../../agents/use-mobile-tui-agent-label'
 import { emptyChatAgents } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { WorktreeUnsavedName } from '../../worktree/row-presentation/WorktreeUnsavedName'
@@ -95,6 +97,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   status: WorktreeStatus | null
   /** The computer, named only when the list spans more than one. */
   computer: string | null
+  /** Moves the content, not the row's fills or swipe, in under a nested project heading. */
+  indent?: number
   /** Its project heading already names the project. */
   hideProject?: boolean
   /** Children that need the user, for the parent's children line. */
@@ -144,13 +148,19 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
       ...(emptyChatAgents(item) ?? [])
     ])
   ]
+  const contextHost = useMobileAgentHostScope()
+  const agentHost = mobileAgentHostKey(
+    props.computerId ?? contextHost,
+    view.hostContextHostId ?? item.hostId
+  )
+  useMobileRegisteredAgentLabelsVersion(agentHost)
   const latest = agents[0]
-  const latestTitle = latest ? agentListTitle(latest) : null
+  const latestTitle = latest ? agentListTitle(latest, agentHost) : null
   const session =
     props.showChat &&
     latestTitle &&
     latestTitle !== name &&
-    latestTitle !== formatAgentTypeLabel(latest?.agentType ?? null)
+    latestTitle !== formatMobileAgentTypeLabel(latest?.agentType ?? null, agentHost)
       ? latestTitle
       : null
   const failed = status === 'failed'
@@ -177,6 +187,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
     </>
   )
   const depth = Math.min(Math.max(0, view.lineageDepth ?? 0), MAX_LINEAGE_STEPS)
+  const indent = props.indent ?? 0
   const childCount = view.lineageChildCount ?? 0
   const childLabel =
     childCount === 1
@@ -250,10 +261,12 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
       {(guardPress, guardDragRelease) => (
         <View style={[styles.cell, props.onBase && styles.cellOnBase, active && styles.cellActive]}>
           {beside ? <LitRow /> : null}
-          {depth > 0 ? <LineageRail depth={depth} fades={props.lastChild === true} /> : null}
+          {depth > 0 ? (
+            <LineageRail depth={depth} indent={indent} fades={props.lastChild === true} />
+          ) : null}
           {childCount > 0 && onToggleLineage && !view.lineageCollapsed ? (
             // Open children hang off a line that starts just under this row's state.
-            <LineageRail depth={depth + 1} fades={false} top={RAIL_PARENT_TOP} />
+            <LineageRail depth={depth + 1} indent={indent} fades={false} top={RAIL_PARENT_TOP} />
           ) : null}
           <AgentAgedPressable
             accessibilityRole="button"
@@ -270,7 +283,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
             delayLongPress={400}
             style={({ pressed }) => [
               styles.row,
-              depth > 0 && { paddingLeft: spacing.lg + depth * LINEAGE_STEP },
+              { paddingLeft: spacing.lg + indent + depth * LINEAGE_STEP },
               view.dimmed && styles.dimmed,
               pressed && styles.pressed
             ]}
@@ -315,7 +328,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                         ]}
                       >
                         <View style={styles.toned}>
-                          <MobileAgentIcon agentId={agentType} size={14} />
+                          <MobileAgentIcon agentId={agentType} hostId={agentHost} size={14} />
                         </View>
                       </View>
                     ))}
@@ -365,7 +378,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
               onPress={guardDragRelease(() => onToggleLineage({ row: item, view }))}
               style={({ pressed }) => [
                 styles.children,
-                { paddingLeft: spacing.lg + (depth + 1) * LINEAGE_STEP },
+                { paddingLeft: spacing.lg + indent + (depth + 1) * LINEAGE_STEP },
                 pressed && styles.childrenPressed
               ]}
             >
@@ -406,7 +419,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.md,
-    paddingLeft: spacing.lg,
     paddingRight: spacing.lg
   },
   pressed: { backgroundColor: colors.translucentFill },

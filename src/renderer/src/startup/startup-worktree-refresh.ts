@@ -1,5 +1,6 @@
 import type { StartupActions } from '../app-shell/startup/startup-actions-selector'
 import { useAppStore } from '../store'
+import { appStoreActions } from '../store/actions'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { showKnownLocalWorktrees } from '../store/slices/worktrees/listing/known-local-worktree-fetch'
 import { purgeHydratedWorktrees } from '../store/slices/worktrees/listing/hydrated-worktree-purge'
@@ -20,6 +21,12 @@ type WorktreeRefreshActions = Pick<
 
 export function finishStartupWorktreeHydration(results: readonly WorktreeRefreshResult[]): void {
   purgeHydratedWorktrees(useAppStore.setState, useAppStore.getState, results)
+}
+
+// Module-level: this outlives startup, and a closure made there would keep every scan result.
+function reloadAllHostCatalogs(): void {
+  void appStoreActions.fetchReposForAllHosts()
+  void appStoreActions.fetchFolderWorkspacesForAllHosts({ withGroups: true })
 }
 
 export async function refreshStartupWorktrees(
@@ -95,10 +102,7 @@ export async function refreshStartupWorktrees(
   }
   if (!isCancelled()) {
     // A paired machine that vouches for its WSL hosts only after this load lists them then.
-    watchRelayVouchingMachines(() => {
-      void actions.fetchReposForAllHosts()
-      void actions.fetchFolderWorkspacesForAllHosts({ withGroups: true })
-    })
+    watchRelayVouchingMachines(reloadAllHostCatalogs)
     // Lineage decorates rows; it must not keep discovery feedback pending.
     // One lineage list per store: the focused store's full list, every other store's cross-machine links.
     void actions

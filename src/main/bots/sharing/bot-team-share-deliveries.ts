@@ -12,7 +12,10 @@ import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { ConnectorDelivery } from '#shared/connectors/connector-cloud-contract'
 import type { Bot } from '#shared/bot-types'
 import * as z from 'zod'
-import { shareOfferPath, type ConnectorShareOfferRequest } from '#shared/connector-share-contract'
+import {
+  shareOfferPath,
+  type ConnectorShareOfferRequest
+} from '#shared/connectors/connector-share-contract'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import {
   sealBotTeamShareOffer,
@@ -36,13 +39,13 @@ type ShareAccept = Extract<ConnectorDelivery, { kind: 'share_accept' }>
 
 /** Rewrites the invite as the account; false once it was removed or is another email's. */
 export async function resolveBotShareInvite(
-  bots: SharedBotsEditor,
+  bots: SharedBotsEditor & { shareRoles: Pick<BotShareRoles, 'teamOf'> },
   delivery: ShareResolved,
   endDevices: BotShareAcceptDeps['revokeDevices']
 ): Promise<boolean> {
   const bot = bots.list().find((entry) => entry.id === delivery.botId)
   const shares = bot?.shares ?? []
-  const next = bot ? withBotShareResolved(shares, delivery) : null
+  const next = bot ? withBotShareResolved(shares, delivery, bots.shareRoles.teamOf(bot.id)) : null
   if (!bot || next === null) {
     return false
   }
@@ -53,7 +56,11 @@ export async function resolveBotShareInvite(
   let endsTeamShare = false
   // Applied again to the list as saved, so a removal that landed meanwhile wins.
   await bots.update(bot.id, (saved) => {
-    const latest = withBotShareResolved(saved.shares ?? [], delivery)
+    const latest = withBotShareResolved(
+      saved.shares ?? [],
+      delivery,
+      bots.shareRoles.teamOf(bot.id)
+    )
     resolved = latest !== null
     endsTeamShare =
       latest !== null &&

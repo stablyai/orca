@@ -15,6 +15,8 @@ import type {
 } from '../../shared/orca-profiles/orca-profiles'
 import { loadCloudSessionOnMiss } from './cloud-session/profile-cloud-session-owner'
 import { getProfileUserDataPath } from './profile-storage-paths'
+import { loadOrCreateHostInstallationId } from '../runtime/hosts/platform-probe/host-descriptor'
+import type { ServerSignInMoveContext } from './orca-cloud-server-sign-in-requests'
 import {
   connectCurrentOrcaProfile,
   createCloudLinkedOrcaProfile,
@@ -69,7 +71,29 @@ export type AccountBoundLinks = {
   refusal: (nextUserId: string, profileUserId: string | null) => string | null
   /** The accounts the links belong to and the bots that hold them, for a page that warns before a move. */
   holders?: (profileUserId: string | null) => { ownerUserIds: string[]; botNames: string[] }
+  /** What the sign-in page needs to offer them to a team's admin, and what follows from a yes: until each is
+   *  given to the new account, it rests. The answer is called as that sign-in is over. */
+  takeOver?: {
+    bots: () => { id: string; name: string }[]
+    /** Whose Google accounts are connected here, as far as it can tell. */
+    google: (ownerEmail: string | undefined) => Promise<'theirs' | 'some' | undefined>
+    begin: (
+      old: {
+        accountId: string
+        name: string
+        orgId: string
+        orgName?: string | undefined
+        to: string
+      },
+      named: readonly string[]
+    ) => Promise<(isSignedIn: boolean) => Promise<void>>
+  }
 }
+
+// Orca Cloud's limits on these fields; the page names five bots at most.
+const MOVE_CONTEXT_MAX_OWNERS = 8
+const MOVE_CONTEXT_MAX_BOT_NAMES = 5
+const MOVE_CONTEXT_MAX_BOTS = 64
 
 /** One Orca account per host; Electron-free so desktop and orcad share it. */
 export class OrcaAccountService {
@@ -123,11 +147,81 @@ export class OrcaAccountService {
     return { previous, links: links && links.ownerUserIds.length > 0 ? links : null }
   }
 
+  /** For the sign-in page: the account this host was on, and whose its bots are. */
+  async signInMove(): Promise<ServerSignInMoveContext | undefined> {
+    const { previous, links } = this.signInContext()
+    if (!previous && !links) {
+      return undefined
+    }
+    const bots = this.accountBoundLinks?.takeOver?.bots() ?? []
+    const machineId =
+      // Every bot here would go: none the page doesn't name.
+      links?.ownerUserIds.length === 1 && bots.length > 0 && bots.length <= MOVE_CONTEXT_MAX_BOTS
+        ? await loadOrCreateHostInstallationId(this.userDataPath()).catch(() => null)
+        : null
+    const google = machineId
+      ? await this.accountBoundLinks?.takeOver?.google(previous?.email)
+      : undefined
+    return {
+      ...(previous ? { previousUserId: previous.userId, previousEmail: previous.email } : {}),
+      ...(links
+        ? {
+            linkOwnerUserIds: links.ownerUserIds.slice(0, MOVE_CONTEXT_MAX_OWNERS),
+            linkedBotNames: links.botNames.slice(0, MOVE_CONTEXT_MAX_BOT_NAMES)
+          }
+        : {}),
+      ...(machineId
+        ? {
+            takeOver: {
+              machineId,
+              bots,
+              ...(google ? { google } : {})
+            }
+          }
+        : {})
+    }
+  }
+
+  /** For one sign-in: with a yes to the bots here, they rest before its account is saved, and `over` ends that.
+   *  The cloud then gives them only to somebody whose Orca acts for that team. */
+  private takingOver() {
+    let end: ((isSignedIn: boolean) => Promise<void>) | undefined
+    let orgId: string | undefined
+    const beforeCommit: CloudSessionCommitGuards['beforeCommit'] = async (
+      { cloud, organizations, takeOver },
+      profileId
+    ) => {
+      const links = this.accountBoundLinks
+      // Another profile's bots may be here by now; `mayCommit` then refuses.
+      const isItsProfile = links?.profileId() === profileId
+      if (takeOver && takeOver.ownerId !== cloud.userId && isItsProfile) {
+        const { ownerId: accountId, owner: name, botIds } = takeOver
+        orgId = takeOver.orgId
+        const orgName = organizations?.find((org) => org.orgId === takeOver.orgId)?.name
+        const old = { accountId, name, orgId, orgName, to: cloud.userId }
+        end = await links.takeOver?.begin(old, botIds)
+      }
+    }
+    const over = async (result: ConnectCurrentOrcaProfileResult) => {
+      const isSignedIn = result.status === 'connected'
+      const failed = (error: unknown) =>
+        console.warn('[orca-account] A hand-over of bots is not ready yet:', error)
+      if (isSignedIn && orgId && this.getAuthStatus().cloud?.activeOrgId !== orgId) {
+        await this.selectOrg(orgId).catch(failed)
+      }
+      await end?.(isSignedIn).catch(failed)
+      return orgId ? { ...result, auth: this.getAuthStatus() } : result
+    }
+    return { guards: { mayCommit: this.mayCommit, beforeCommit }, over }
+  }
+
   async connect(): Promise<ConnectCurrentOrcaProfileResult> {
+    const { guards, over } = this.takingOver()
     const result = await connectCurrentOrcaProfile(
       this.userDataPath(),
       this.openBrowser,
-      this.mayCommit
+      guards,
+      async () => (this.signInContext().links ? await this.signInMove() : undefined)
     )
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
@@ -135,7 +229,7 @@ export class OrcaAccountService {
     } else if (result.status === 'failed') {
       console.warn('[orca-account] Sign-in failed:', result.error)
     }
-    return result
+    return await over(result)
   }
 
   /** Finishes a sign-in whose browser leg ran on another device. */
@@ -147,15 +241,16 @@ export class OrcaAccountService {
       'signal' | 'requireSealedStorage' | 'expectedLinkEpoch'
     > = {}
   ): Promise<ConnectCurrentOrcaProfileResult> {
+    const taking = this.takingOver()
     const result = await signInCurrentOrcaProfileWithCode(this.userDataPath(), config, code, {
       ...guards,
-      mayCommit: this.mayCommit
+      ...taking.guards
     })
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
     }
-    return result
+    return await taking.over(result)
   }
 
   async createCloudLinked(

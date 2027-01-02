@@ -1,5 +1,6 @@
 /** Before first activation, rule out hand-started orcad/headless owners of the data root. Live, unreadable or unexpected PID records defer to avoid concurrent owners. */
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { ORCAD_LOCK_FRESH_MS } from '../../orcad/instance-lock/orcad-lock-clone-machine'
 import { PRIMARY_RUNTIME_METADATA_FILE } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { selectOrcadSlotRuntimeCommand } from '../install/orcad-remote-runtime'
@@ -33,6 +34,21 @@ export function buildPosixOwnerAdmissionProbeScript(
     `const readHostBootId=()=>{try{return fs.readFileSync(${bootIdPath},"utf8").trim()||null;}catch{return null;}};`,
     'const hostMachineId=readHostMachineId();',
     'const hostBootId=readHostBootId();',
+    // The same check as `orcadLockPidWasReused`; any doubt reads as "the owner lives".
+    'const pidWasReused=(pid,record,refreshedAt)=>{try{',
+    'if(typeof record.linuxStartTicks!=="string"||!/^\\d+$/.test(record.linuxStartTicks)||typeof record.startedAtMs!=="number"||typeof record.acquiredAt!=="string"||fs.readlinkSync("/proc/self/ns/pid")!==`pid:${record.linuxPidNs}`)return false;',
+    'let timeNs=null;try{timeNs=fs.readlinkSync("/proc/self/ns/time");}catch(error){if(error?.code!=="ENOENT")return false;}',
+    'if(timeNs!==null&&fs.readlinkSync(`/proc/${pid}/ns/time`)!==timeNs)return false;',
+    'const stat=fs.readFileSync(`/proc/${pid}/stat`,"utf8");',
+    'const ticks=stat.slice(stat.lastIndexOf(")")+1).trim().split(/\\s+/)[19];',
+    'const bootAt=Number(/^btime (\\d+)$/m.exec(fs.readFileSync("/proc/stat","utf8"))[1])*1000;',
+    'const startedAt=(value)=>bootAt+Number(value)*10;',
+    'const seenAt=Math.max(refreshedAt,Date.parse(record.acquiredAt));',
+    // Equal unless the clock was set since, and then the lock's age means nothing.
+    'return /^\\d+$/.test(ticks)&&ticks!==record.linuxStartTicks&&Math.abs(startedAt(record.linuxStartTicks)-record.startedAtMs)<=1500&&',
+    `startedAt(ticks)>seenAt+1500&&Date.now()-seenAt>${ORCAD_LOCK_FRESH_MS};`,
+    '}catch{return false;}};',
+    'let gone=null;',
     'function probe(owner){let fd;',
     'try{const noFollow=fs.constants.O_NOFOLLOW;',
     'if(typeof noFollow!=="number")return invalid(owner);',
@@ -52,7 +68,10 @@ export function buildPosixOwnerAdmissionProbeScript(
     'if(recMachine&&hostMachineId){',
     'if(recMachine!==hostMachineId)return invalid(owner);',
     'if(typeof record?.bootId==="string"&&record.bootId&&hostBootId&&hostBootId!==record.bootId)return null;',
+    'if(hostBootId&&record?.bootId===hostBootId&&pidWasReused(pid,record,after.mtimeMs)){gone=record;return null;}',
     '}',
+    // The runtime file of the same dead server holds no start time of its own.
+    'if(gone?.pid===pid&&pidWasReused(pid,gone,after.mtimeMs))return null;',
     'const rawStart=typeof record?.acquiredAt==="string"&&record.acquiredAt?record.acquiredAt:(typeof record?.startedAt==="string"?record.startedAt:"");',
     'const startToken=rawStart&&!/\\s/.test(rawStart)?` ${rawStart}`:"";',
     'try{process.kill(pid,0);return `LIVE ${owner.name} ${pid}${startToken}`;}',
