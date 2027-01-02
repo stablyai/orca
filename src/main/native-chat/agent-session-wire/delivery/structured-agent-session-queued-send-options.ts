@@ -2,6 +2,7 @@ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-s
 import { queuedCardTurnOptions } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { withChatModel } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import {
+  canRequeue,
   retryFollowsChatModel,
   type QueuedMessageRow
 } from '../../agent-session-journal/queued-messages/queued-message-table'
@@ -9,8 +10,8 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 
 /** A manual Send's options: a pick's own, filtered for its agent, when Send switches to it;
- *  otherwise the card's turn options, as the queue reads them. A returned card's Retry takes the
- *  session's model and effort. */
+ *  otherwise the card's turn options, as the queue reads them. A Retry takes the session's
+ *  model and effort. */
 export function queuedSendOptions(
   context: StructuredAgentSessionMutationContext,
   record: AgentSessionRecord | null,
@@ -28,7 +29,7 @@ export function queuedSendOptions(
   // Main's one reader for a card's turn options (#56454), as claim and steer use it.
   const base = queuedCardTurnOptions(row, picksApply, record ?? undefined)
   const session = record?.options
-  const followsSession = row.state === 'returned' && retryFollowsChatModel(row, session?.model)
+  const followsSession = canRequeue(row) && retryFollowsChatModel(row, session?.model)
   if (!followsSession) {
     return base
   }

@@ -11,8 +11,10 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
+  hostTestMessage,
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
+import { openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
 import { liveInputNotDelivered } from '../../providers/structured-agent-session-dispatch-input'
 import { publishedQueue } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
@@ -291,4 +293,83 @@ it("sends limit-held mail once on the staged agent, never past an open task or t
     options: { model: 'gpt-6.2-sol' }
   })
   expect(await card(current, messageId)).toMatchObject({ state: 'dispatched' })
+})
+
+const oldModel = { model: 'claude-opus-4-8' }
+const chatModel = { model: 'claude-opus-5-5' }
+const codexPick = { agent: 'codex' as const, options: { model: 'gpt-6.2-sol' } }
+it.each([
+  {
+    name: 'retries a failed waiting card on the chat model',
+    holdReason: 'send_failed',
+    saved: chatModel,
+    sent: { provider: 'claude', options: chatModel }
+  },
+  {
+    name: 'retries a failed waiting card with its own pick on the chat model',
+    holdReason: 'send_failed',
+    saved: chatModel,
+    targetSelection: { agent: 'claude' as const, options: oldModel },
+    sent: { provider: 'claude', options: chatModel }
+  },
+  {
+    name: 'retries a failed waiting card on its own model when the chat has none',
+    holdReason: 'send_failed',
+    saved: {},
+    sent: { provider: 'claude', options: oldModel }
+  },
+  {
+    name: 'retries a failed waiting card on the staged agent',
+    holdReason: 'send_failed',
+    saved: chatModel,
+    staged: codexPick,
+    sent: { provider: 'codex', options: codexPick.options }
+  },
+  {
+    name: 'sends an ordinary waiting card now on its own model and agent',
+    holdReason: undefined,
+    saved: chatModel,
+    staged: codexPick,
+    sent: { provider: 'claude', options: oldModel }
+  }
+])('$name while idle', async ({ holdReason, saved, staged, targetSelection, sent }) => {
+  const current = await createQueuedMessageTestRig({
+    agent: 'claude',
+    hostDeps: {
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome: async () => codexHome
+    }
+  })
+  rig = current
+  const end = await openBatchTurn(current)
+  await current.journal().queuedMessages.insert({
+    messageId: 'card',
+    body: hostTestMessage('card'),
+    holdReason,
+    unattended: false,
+    deliveryMode: 'queue',
+    options: oldModel,
+    optionsAgent: 'claude',
+    ...(targetSelection ? { targetSelection } : {})
+  })
+  // A failed turn pauses the queue, so the ordinary card also waits for the press.
+  await end('failure')
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: 1,
+    options: saved,
+    now: NOW
+  })
+  if (staged) {
+    expect(await stageTarget(current, staged)).toMatchObject({ ok: true })
+  }
+  const before = current.dispatch.mock.calls.length
+
+  expect(await current.sendNow('card')).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  const handoff = await current.handoff('card')
+  expect(handoff?.options).toEqual(sent.options)
+  // The pick recorded with the send names the same model.
+  expect(handoff?.targetSelection?.options ?? sent.options).toEqual(sent.options)
+  expect(current.store.getRecord(SESSION)?.provider).toBe(sent.provider)
 })

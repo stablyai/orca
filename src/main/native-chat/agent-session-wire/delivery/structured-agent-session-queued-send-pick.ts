@@ -178,13 +178,13 @@ export async function queuedCardFit(
   options?: Record<string, string>
   targetSelection?: QueuedMessageRow['targetSelection']
 }> {
-  const returned = row.state === 'returned'
+  const retries = canRequeue(row)
   const options = queuedSendOptions(context, record, row, picksOtherAgent, picksApply)
   const pick = picksApply ? row.targetSelection : undefined
   const targetSelection =
-    returned && !picksOtherAgent && pick && options ? { ...pick, options } : pick
+    retries && !picksOtherAgent && pick && options ? { ...pick, options } : pick
   const sent = { options, targetSelection }
-  const sentRow = returned
+  const sentRow = retries
     ? { ...row, ...(options && { options }), ...(targetSelection && { targetSelection }) }
     : row
   const child = context.sessions.get(sessionId)?.child
@@ -193,7 +193,7 @@ export async function queuedCardFit(
     (await codexSteerNeedsNewTurn(record, options, child, async () => work, context.deps.adapter))
   if (needsNewTurn) {
     const joinedOptions =
-      !returned && record && child
+      !retries && record && child
         ? codexRunningTurnOptions(captureCodexSteeringInputs(context.deps, record, child), options)
         : null
     const joins =

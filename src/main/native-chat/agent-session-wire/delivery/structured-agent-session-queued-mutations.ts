@@ -151,9 +151,8 @@ export async function sendQueuedStructuredAgentMessage(
         (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
       const staged = picksApply ? record.stagedTargetSelection : undefined
       const switched = staged ? { ...row, targetSelection: staged } : row
-      // A returned card's Retry follows the staged switch.
-      let sent =
-        row.state === 'returned' || (hold === 'working' && canRequeue(row)) ? switched : row
+      // A Retry follows the staged switch.
+      let sent = canRequeue(row) ? switched : row
       // A usage limit blocks only what would go to the limited provider.
       const limited = queuedPick.queuedCardPicksOtherAgent(record, sent, picksApply)
         ? null
