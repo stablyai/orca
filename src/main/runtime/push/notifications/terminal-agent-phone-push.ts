@@ -221,8 +221,8 @@ export class TerminalAgentPhonePush {
 
   private send(news: PaneNews, windowTells = this.deps.hasWindow()): void {
     const { source, worktreeId, paneKey, row, workspaceExecutionHostId } = news
-    // This end belongs to a turn already told.
-    if (row?.attentionTurnAt !== undefined) {
+    // This end belongs to a turn already told; a helper's question is still news.
+    if (row?.state === 'done' && row.attentionTurnAt !== undefined) {
       return
     }
     const liveTitle = this.deps.readTerminalTitle(paneKey)
