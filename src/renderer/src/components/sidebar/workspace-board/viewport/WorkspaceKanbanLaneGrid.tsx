@@ -8,12 +8,8 @@ import React, {
   useState
 } from 'react'
 import { useVirtualizer, type Range } from '@tanstack/react-virtual'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition,
-  Worktree
-} from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceStatus, WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 import type { WorkspaceKanbanLaneView } from '../search/workspace-kanban-search'
 import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual-range'
 import WorkspaceKanbanStatusLane from './WorkspaceKanbanStatusLane'
@@ -47,7 +43,7 @@ type WorkspaceKanbanLaneGridProps = {
     event: React.MouseEvent<HTMLElement>,
     worktree: Worktree
   ) => readonly Worktree[]
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: WorkspaceStatus) => void
+  onAssignWorkspaceStatus?: (worktreeKeys: readonly string[], status: WorkspaceStatus) => void
   onCreateWorktree: (statusId: string) => void
   onColumnResizeStart: (event: React.PointerEvent<HTMLElement>) => void
   onColumnResizeKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void

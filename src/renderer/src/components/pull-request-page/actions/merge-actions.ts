@@ -1,23 +1,27 @@
 import { toast } from 'sonner'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { runPullRequestStateUpdate } from '@/components/github/github-work-item-edit-mutations'
-import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
+import {
+  notifyRemotePullRequestChange,
+  requestPullRequestAutoMerge,
+  requestPullRequestMerge
+} from '@/components/github/pull-request-merge-requests'
 import {
   getPullRequestMergeConfirmationTitle,
   getPullRequestMergeMethodLabel,
+  getPullRequestQueuedMessage,
   getPullRequestStateConfirmationTitle
 } from '@/components/github/pull-request-confirmation-copy'
-import type { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { translate } from '@/i18n/i18n'
 import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
+import { failedRereadMessage } from '@/components/github-item-dialog/load-item-details/failed-details-reread'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export async function changePullRequestState(args: {
@@ -39,6 +43,7 @@ export async function changePullRequestState(args: {
   }) => Promise<boolean>
   setStatePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   if (!args.canMutateState || args.statePending) {
@@ -79,7 +84,7 @@ export async function changePullRequestState(args: {
       prRepo: args.prRepo,
       updates: { state: args.nextState }
     })
-    toast.success(
+    args.announce(
       args.nextState === 'closed'
         ? translate('auto.components.PullRequestPage.7aa3b5f706', 'Pull request closed')
         : translate('auto.components.PullRequestPage.710e47aa06', 'Pull request reopened')
@@ -108,6 +113,7 @@ export async function changePullRequestState(args: {
 
 export async function mergePullRequest(args: {
   mergeDisabled: boolean
+  rereadFailed: () => boolean
   method: GitHubPRMergeMethod
   item: GitHubWorkItem
   /** The PR head the page shows; the host refuses the merge if GitHub's head moved past it. */
@@ -124,9 +130,10 @@ export async function mergePullRequest(args: {
   }) => Promise<boolean>
   setMergePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
-  if (args.mergeDisabled) {
+  if (args.mergeDisabled || args.rereadFailed()) {
     return
   }
   const label = getPullRequestMergeMethodLabel(args.method)
@@ -141,49 +148,30 @@ export async function mergePullRequest(args: {
   if (!confirmed) {
     return
   }
+  if (args.rereadFailed()) {
+    toast.error(failedRereadMessage())
+    return
+  }
+  const address = { ...args, target: args.mergeTarget }
   args.setMergePending(true)
   try {
-    const result =
-      args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
-            args.mergeTarget,
-            'github.mergePR',
-            {
-              repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
-              prNumber: args.item.number,
-              method: args.method,
-              prRepo: args.prRepo,
-              expectedHeadSha: args.expectedHeadSha
-            },
-            { timeoutMs: 30_000 }
-          )
-        : await window.api.gh.mergePR({
-            repoPath: args.repoPath ?? '',
-            repoId: args.repoId ?? undefined,
-            sourceContext: args.sourceContext,
-            prNumber: args.item.number,
-            method: args.method,
-            prRepo: args.prRepo,
-            expectedHeadSha: args.expectedHeadSha
-          })
+    const result = await requestPullRequestMerge(address, {
+      method: args.method,
+      expectedHeadSha: args.expectedHeadSha
+    })
     if (!result.ok) {
       toast.error(codeHostErrorText(result))
       return
     }
-    args.applyStatePatch('merged')
-    if (args.mergeTarget.kind === 'environment') {
-      notifyWorkItemDetailsMutation(
-        {
-          repoPath: args.repoPath ?? '',
-          repoId: args.item.repoId,
-          sourceContext: args.sourceContext,
-          type: 'pr',
-          number: args.item.number
-        },
-        { local: false }
-      )
+    if (!result.queued) {
+      args.applyStatePatch('merged')
     }
-    toast.success(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
+    notifyRemotePullRequestChange(address)
+    if (result.queued) {
+      toast.success(getPullRequestQueuedMessage())
+    } else {
+      args.announce(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
+    }
   } catch (err) {
     toast.error(
       readIpcErrorDetail(err) ??
@@ -198,6 +186,7 @@ export async function mergePullRequest(args: {
 
 export async function setPullRequestAutoMerge(args: {
   canMergeWithRepoContext: boolean
+  rereadFailed: () => boolean
   mergePresentation: GitHubPRMergeStatePresentation
   item: GitHubWorkItem
   repoPath: string | null
@@ -213,47 +202,21 @@ export async function setPullRequestAutoMerge(args: {
     return
   }
   const enabled = args.mergePresentation.autoMergeAction.kind === 'enable'
+  if (enabled && args.rereadFailed()) {
+    return
+  }
+  const address = { ...args, target: args.mergeTarget }
   args.setMergePending(true)
   try {
-    const result =
-      args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
-            args.mergeTarget,
-            'github.setPRAutoMerge',
-            {
-              repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
-              prNumber: args.item.number,
-              enabled,
-              method: enabled ? args.mergeMethods.defaultMethod : undefined,
-              prRepo: args.prRepo
-            },
-            { timeoutMs: 30_000 }
-          )
-        : await window.api.gh.setPRAutoMerge({
-            repoPath: args.repoPath ?? '',
-            repoId: args.repoId ?? undefined,
-            sourceContext: args.sourceContext,
-            prNumber: args.item.number,
-            enabled,
-            method: enabled ? args.mergeMethods.defaultMethod : undefined,
-            prRepo: args.prRepo
-          })
+    const result = await requestPullRequestAutoMerge(address, {
+      enabled,
+      method: enabled ? args.mergeMethods.defaultMethod : undefined
+    })
     if (!result.ok) {
       toast.error(codeHostErrorText(result))
       return
     }
-    if (args.mergeTarget.kind === 'environment') {
-      notifyWorkItemDetailsMutation(
-        {
-          repoPath: args.repoPath ?? '',
-          repoId: args.item.repoId,
-          sourceContext: args.sourceContext,
-          type: 'pr',
-          number: args.item.number
-        },
-        { local: false }
-      )
-    }
+    notifyRemotePullRequestChange(address)
     toast.success(
       enabled
         ? translate('auto.components.PullRequestPage.5edbe7eefa', 'Auto-merge enabled')

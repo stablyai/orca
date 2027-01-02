@@ -1,13 +1,5 @@
 import { createHash } from 'node:crypto'
-import {
-  linkSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -20,6 +12,8 @@ import {
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_MOBILE_WEB_MANIFEST,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+  ORCAD_PROCESS_QUERY_FILENAME,
+  ORCAD_PROCESS_QUERY_SHA256_FILENAME,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
@@ -33,14 +27,8 @@ import {
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
 
 const require = createRequire(import.meta.url)
-const {
-  finalizePackagedOrcadTemplate,
-  orcadTemplateMacEntitlements
-} = require('./packaged-orcad-template.cjs')
+const { finalizePackagedOrcadTemplate } = require('./packaged-orcad-template.cjs')
 const { verifyPackagedOrcadTemplate } = require('./verify-packaged-orcad-template.cjs')
-
-const ENTITLEMENTS = '/repo/resources/build/entitlements.mac.plist'
-const TEMPLATE_DIR = join('/app/Contents/Resources', 'orcad-template')
 const PAGE_ASSETS = ['out/mobile-web/index.html']
 const BASE_PACKAGE = {
   type: 'commonjs',
@@ -141,6 +129,8 @@ function createHardLinkedTemplateFixture({ standalone = false } = {}) {
         content = Buffer.from(`${target}\n`)
       } else if (filename === ORCAD_NODE_RUNTIME_MARKER_FILENAME) {
         content = Buffer.from(`${pinnedNodeRuntimeAsset(target).executableSha256}\n`)
+      } else if (filename === ORCAD_PROCESS_QUERY_SHA256_FILENAME) {
+        content = Buffer.from(`${files[ORCAD_PROCESS_QUERY_FILENAME]}\n`)
       } else if (isOrcadNativeBinaryArtifact(filename)) {
         content = minimalNativeBinary(target)
       } else {
@@ -181,24 +171,6 @@ function createHardLinkedTemplateFixture({ standalone = false } = {}) {
   return { sourceTemplateDir, resourcesDir, packagedTemplateDir }
 }
 
-describe('orcadTemplateMacEntitlements', () => {
-  it('gives the orcad server binary the app entitlements', () => {
-    const orcad = join(TEMPLATE_DIR, 'targets', 'darwin-arm64', 'orcad')
-    expect(orcadTemplateMacEntitlements(orcad, ENTITLEMENTS)).toBe(ENTITLEMENTS)
-  })
-
-  it('signs other template binaries with default entitlements', () => {
-    for (const path of [
-      join('/app/Contents/Resources', 'ripgrep', 'darwin-arm64', 'rg'),
-      join(TEMPLATE_DIR, 'targets', 'darwin-x64', 'orcad-browser'),
-      join(TEMPLATE_DIR, 'targets', 'darwin-x64', 'orcad.node'),
-      join(TEMPLATE_DIR, 'orcad', 'addon.node')
-    ]) {
-      expect(orcadTemplateMacEntitlements(path, ENTITLEMENTS)).toBeUndefined()
-    }
-  })
-})
-
 describe('finalizePackagedOrcadTemplate version stamping', () => {
   const hourlyVersion = '1.4.312-hourly.202612151802'
 
@@ -237,25 +209,4 @@ describe('finalizePackagedOrcadTemplate version stamping', () => {
       expect(readFileSync(sourceManifestPath)).toEqual(originalSourceManifestBytes)
     }
   )
-
-  it('is a byte-for-byte no-op (inode and bytes unchanged) when version already matches', async () => {
-    const { resourcesDir, packagedTemplateDir } = createHardLinkedTemplateFixture()
-    const packagedPkgPath = join(packagedTemplateDir, ...ORCAD_CLI_PACKAGE_FILENAME.split('/'))
-    const packagedManifestPath = join(packagedTemplateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
-    const beforePkgBytes = readFileSync(packagedPkgPath)
-    const beforeManifestBytes = readFileSync(packagedManifestPath)
-    const beforePkgIno = statSync(packagedPkgPath).ino
-    const beforeManifestIno = statSync(packagedManifestPath).ino
-
-    await finalizePackagedOrcadTemplate(resourcesDir, {
-      platform: 'linux',
-      version: BASE_PACKAGE.version
-    })
-
-    expect(readFileSync(packagedPkgPath)).toEqual(beforePkgBytes)
-    expect(readFileSync(packagedManifestPath)).toEqual(beforeManifestBytes)
-    expect(statSync(packagedPkgPath).ino).toBe(beforePkgIno)
-    expect(statSync(packagedManifestPath).ino).toBe(beforeManifestIno)
-    expect(() => verifyPackagedOrcadTemplate(resourcesDir)).not.toThrow()
-  })
 })

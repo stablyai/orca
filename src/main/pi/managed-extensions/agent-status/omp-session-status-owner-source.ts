@@ -1,4 +1,4 @@
-import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import type { PiAgentKind } from '#shared/agent-launch/catalog/pi-agent-kind'
 
 // OMP task sessions and Pi subagents load the same extension in-process with their own SessionManager.
 export function getOmpSessionOwnerHandlerSourceLines(kind: PiAgentKind, managed = true): string[] {
@@ -20,7 +20,8 @@ export function getOmpSessionOwnerHandlerSourceLines(kind: PiAgentKind, managed 
     '    const current = sessionProvenance(ctx)',
     '    if (!current) return true',
     '    // Child transcripts cannot become the pane resume root, even when their callbacks arrive first.',
-    '    if (omp && current.parent) return false',
+    '    // A forked lead names a parent too, so only OMP naming it the main agent lets it through.',
+    '    if (omp && current.parent && ctx?.agent?.kind !== "main") return false',
     '    // Keep ownership through module reload and shutdown while child sessions drain.',
     "    const key = Symbol.for('orca.omp.status-session-owners')",
     '    let owners = Reflect.get(globalThis, key)',

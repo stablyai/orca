@@ -1,4 +1,4 @@
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 
 type BotUiKey =
   | 'hideBotCreatedWorkspaces'
@@ -6,6 +6,7 @@ type BotUiKey =
   | 'botSidebarFolders'
   | 'botsVisibleHostIds'
   | 'botChatFolds'
+  | 'botGroupItemsEverywhere'
   | 'botItemActivityMarks'
   | 'activityMarkSeeds'
 type BotUiState = { [K in BotUiKey]: PersistedUIState[K] }
@@ -18,6 +19,7 @@ export function pinnedBotUiState(local: PersistedUIState): BotUiState {
     botSidebarFolders: local.botSidebarFolders,
     botsVisibleHostIds: local.botsVisibleHostIds,
     botChatFolds: local.botChatFolds,
+    botGroupItemsEverywhere: local.botGroupItemsEverywhere,
     botItemActivityMarks: local.botItemActivityMarks,
     activityMarkSeeds: local.activityMarkSeeds
   }

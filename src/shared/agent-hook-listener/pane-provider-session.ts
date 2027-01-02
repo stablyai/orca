@@ -1,4 +1,6 @@
 import type { AgentHookSource } from './transport/agent-hook-relay'
+import { statusHarnessOf } from '../agent-status/contracts/agent-status-types'
+import { isSameAgentProcess } from '../agent-status/process/agent-process-presence'
 import {
   readAntigravityLiveModel,
   readHookLiveProviderSettings
@@ -284,12 +286,30 @@ export function readHookSessionContext<T extends AgentHookEventPayload>(
   }
 }
 
+function keepsAntigravityPreviousRoot(
+  incoming: AgentHookEventPayload,
+  previous: AgentHookEventPayload,
+  incomingSession: string | undefined
+): boolean {
+  const previousSession = previous.providerSession?.id
+  if (incomingSession && previousSession) {
+    return incomingSession === previousSession
+  }
+  const prevProc = previous.agentPresence?.process
+  const nextProc = incoming.agentPresence?.process
+  return (
+    previous.agentPresence?.ended !== true &&
+    (!prevProc || !nextProc || isSameAgentProcess(prevProc, nextProc))
+  )
+}
+
 export function retainHookRootContext(
   incoming: AgentHookEventPayload,
   previous: AgentHookEventPayload | undefined,
   fromHook: boolean,
   sameTerminalOwner: boolean,
-  returningProviderSession: AgentProviderSessionMetadata | undefined
+  returningProviderSession: AgentProviderSessionMetadata | undefined,
+  incomingSession?: string
 ): AgentHookEventPayload {
   const previousRoot =
     previous &&
@@ -297,7 +317,9 @@ export function retainHookRootContext(
     ((incoming.payload.agentType === 'codex' && incoming.toolAgentId) ||
       (fromHook &&
         ['copilot', 'hermes', 'antigravity', 'droid'].includes(incoming.payload.agentType ?? '') &&
-        sameTerminalOwner))
+        sameTerminalOwner &&
+        (incoming.payload.agentType !== 'antigravity' ||
+          keepsAntigravityPreviousRoot(incoming, previous, incomingSession))))
       ? previous
       : undefined
   const providerSession =
@@ -306,16 +328,17 @@ export function retainHookRootContext(
   const modelSource =
     incoming.payload.agentType === 'codex'
       ? previousRoot
-      : incoming.payload.agentType === 'claude' &&
+      : statusHarnessOf(incoming.payload) === 'claude' &&
           sameTerminalOwner &&
-          previous?.payload.agentType === 'claude'
+          previous?.payload.agentType === incoming.payload.agentType
         ? previous
         : undefined
   const model = incoming.payload.model ? undefined : modelSource?.payload.model
+  const launchToken = previousRoot?.providerSession ? previousRoot.launchToken : undefined
   return providerSession || model
     ? {
         ...incoming,
-        ...(providerSession ? { providerSession } : {}),
+        ...(providerSession ? { providerSession, launchToken } : {}),
         payload: model ? { ...incoming.payload, model } : incoming.payload
       }
     : incoming

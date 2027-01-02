@@ -17,10 +17,10 @@ import {
  */
 // Clients exchange right after their first sign-in. A code that has worked as a plain token for
 // longer may already be in use by several older clients, so it is never retired after that.
-export const TICKET_EXCHANGE_WINDOW_MS = 10 * 60_000
+const TICKET_EXCHANGE_WINDOW_MS = 10 * 60_000
 
 /** Within the pairing window: first sighting known and recent. Unknown means it already served as a token. */
-export function isWithinTicketWindow(row: DeviceEntry, at: number): boolean {
+function isWithinTicketWindow(row: DeviceEntry, at: number): boolean {
   return (
     row.ticketFirstSeenAt !== undefined && at - row.ticketFirstSeenAt <= TICKET_EXCHANGE_WINDOW_MS
   )

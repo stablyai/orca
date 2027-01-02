@@ -4,25 +4,25 @@ import {
   subscribeStoreWithStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
-import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
-import type { BotChangeScope } from '../../../shared/bots/bot-change-scope'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   readAnsweredRelayedWslMachines,
   readRelayedWslHosts,
   subscribeRelayedWslHosts
-} from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import type { RelayedWslHostView } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslHostView } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
   hostInvalidatedByRepair,
   listRelayedWslBotHosts,
   relayedWslHostPairing
-} from './bot-host-listing-relayed'
-import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+} from './bots/hosts/bot-host-listing-relayed'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -40,11 +40,11 @@ import {
   retainKeptBotHostLists,
   setKeptBotHomesReader
 } from './bot-host-kept-lists'
-import { keptBotHomes } from './bot-host-kept-homes'
+import { keptBotHomes } from './bots/hosts/bot-host-kept-homes'
 import { retainListedBotGroupHosts } from './bot-group-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
 import { advanceBotHostGeneration, noteBotHostCameBack } from './bot-host-link-read'
-import type { SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { sharedBotPlaceholder } from './shared-bot-placeholder'
 import {
   readSharedBotHosts,
@@ -57,7 +57,7 @@ type BotHostListingStoreState = Pick<
   'runtimeEnvironments' | 'runtimeEnvironmentCatalogHydrated' | 'folderWorkspaces'
 >
 
-export type BotHostListingInput = BotHostListingStoreState & {
+type BotHostListingInput = BotHostListingStoreState & {
   runtimeStatusByEnvironmentId: RuntimeStatuses
   /** Agents other people shared with this account: listed live while their relay link is. */
   sharedBotHosts?: readonly SharedBotHostView[]
@@ -81,7 +81,7 @@ type HostRead = {
  * whose status isn't known yet keeps what it had. In a paired web window this app's own runtime is
  * the server, so only the server is listed.
  */
-export function computeBotHostListing(
+function computeBotHostListing(
   input: BotHostListingInput,
   previous: HostRead,
   { webClient }: { webClient: boolean }
@@ -113,7 +113,7 @@ export function computeBotHostListing(
   for (const shared of sharedBotHosts) {
     hosts.push({
       hostId: toRuntimeExecutionHostId(shared.environmentId),
-      state: shared.link === 'live' ? 'live' : shared.accepting ? 'connecting' : 'offline',
+      state: sharedBotHostState(shared),
       placeholder: sharedBotPlaceholder(shared)
     })
   }
@@ -122,6 +122,13 @@ export function computeBotHostListing(
 
 const NO_DROPPED_HOSTS: ReadonlySet<ExecutionHostId> = new Set()
 let lastMachinePairings: ReadonlyMap<string, string> = new Map()
+
+function sharedBotHostState(shared: SharedBotHostView): BotHostState {
+  if (shared.link === 'live') {
+    return 'live'
+  }
+  return shared.hostFull ? 'full' : shared.accepting ? 'connecting' : 'offline'
+}
 
 /**
  * Keeps the bot hosts in step with the app store. A server that comes back, or is newly listed,

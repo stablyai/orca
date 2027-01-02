@@ -9,6 +9,7 @@ import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import type { ChatHostRuntime } from '../../../runtime/session-tabs/chat/structured-chat-host-contract'
 import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'
 
 type AgentSpawnArgs = {
@@ -32,7 +33,7 @@ type AgentSpawnArgs = {
  */
 export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   args: Args,
-  runtime: { ensureStructuredAgentSessionHost(): Promise<void> } | undefined
+  runtime: ChatHostRuntime | undefined
 ): Promise<Args> {
   const { launchAgent, command } = args
   if (
@@ -82,7 +83,7 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
           }
     await assertLegacyAiVaultResumeCommandAllowed(
       decided.command,
-      () => runtime?.ensureStructuredAgentSessionHost() ?? Promise.resolve(),
+      () => runtime?.parts.chatHost.ensureStructuredAgentSessionHost() ?? Promise.resolve(),
       scope
     )
   }

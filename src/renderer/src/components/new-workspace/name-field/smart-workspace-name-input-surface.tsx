@@ -1,11 +1,12 @@
+import { flushSync } from 'react-dom'
 import React from 'react'
-import { ExternalLink, X } from 'lucide-react'
+import { ExternalLink, GitBranch, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorkspaceEmojiPickerButton } from '@/components/workspace-emoji/WorkspaceEmojiPickerButton'
-import { isBlockingJiraUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-source-results'
-import { isBlockingLinearUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
+import { isBlockingJiraUrlIntent } from '#shared/new-workspace/smart-workspace-source-results'
+import { isBlockingLinearUrlIntent } from '#shared/new-workspace/smart-workspace-linear-intent'
 import { handleSmartWorkspaceNameKeyDown } from './smart-workspace-name-keyboard'
 import { isComposerFieldToFieldFocus } from './smart-workspace-source-popover-focus'
 import { cn } from '@/lib/class-names'
@@ -14,6 +15,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { SelectionIcon } from '../source-search/smart-workspace-source-row-content'
 import type { SmartWorkspaceNameFieldController } from './use-smart-workspace-name-field-controller'
 
+// oxlint-disable-next-line max-lines-per-function -- one input whose handlers share the field controller.
 export function renderSmartWorkspaceNameInput(
   controller: SmartWorkspaceNameFieldController,
   t: Translate = translate
@@ -39,7 +41,7 @@ export function renderSmartWorkspaceNameInput(
     setEmojiCursor,
     applyEmojiReplacement,
     completeEmojiShortcode,
-    onValueChange,
+    handleInputValueChange,
     jiraSource,
     placeholder,
     jiraStatusId,
@@ -50,6 +52,34 @@ export function renderSmartWorkspaceNameInput(
   } = controller
   // Emoji only make sense where the user types a name, not a search query.
   const showEmojiPickerButton = mode === 'smart' || mode === 'text'
+  const searching = showSearchSpinner && mode !== 'text'
+  const FieldIcon = searching ? ActiveInputIcon : controller.startPage ? GitBranch : ActiveInputIcon
+
+  const clearOnPage = (): void => {
+    // A kept name has its field to go back to.
+    flushSync(() => {
+      onClearSelectedSource()
+      controller.startPage?.onCleared()
+    })
+    if (localInputRef.current) {
+      localInputRef.current.focus({ preventScroll: true })
+    } else {
+      onPlainEnter?.()
+    }
+  }
+
+  const clearSelectedSource = (): void => {
+    if (controller.startPage) {
+      clearOnPage()
+      return
+    }
+    onClearSelectedSource()
+    cancelLocalInputFocusFrame()
+    localInputFocusFrameRef.current = requestAnimationFrame(() => {
+      localInputFocusFrameRef.current = null
+      localInputRef.current?.focus({ preventScroll: true })
+    })
+  }
 
   if (selectedSource) {
     return (
@@ -70,12 +100,7 @@ export function renderSmartWorkspaceNameInput(
             !event.altKey
           ) {
             event.preventDefault()
-            onClearSelectedSource()
-            cancelLocalInputFocusFrame()
-            localInputFocusFrameRef.current = requestAnimationFrame(() => {
-              localInputFocusFrameRef.current = null
-              localInputRef.current?.focus({ preventScroll: true })
-            })
+            clearSelectedSource()
             return
           }
           if (
@@ -141,7 +166,7 @@ export function renderSmartWorkspaceNameInput(
               variant="ghost"
               size="icon-xs"
               tabIndex={-1}
-              onClick={onClearSelectedSource}
+              onClick={clearSelectedSource}
               className="size-6 shrink-0 rounded-sm text-muted-foreground hover:text-foreground"
               aria-label={t(
                 'auto.components.new.workspace.SmartWorkspaceNameField.7199ff19c7',
@@ -161,10 +186,10 @@ export function renderSmartWorkspaceNameInput(
 
   return (
     <>
-      <ActiveInputIcon
+      <FieldIcon
         className={cn(
           'pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground',
-          showSearchSpinner && mode !== 'text' && 'animate-spin'
+          searching && 'animate-spin'
         )}
       />
       <Input
@@ -188,7 +213,7 @@ export function renderSmartWorkspaceNameInput(
           }
           // A pending emoji caret frame would otherwise yank the caret back mid-typing.
           cancelLocalInputFocusFrame()
-          onValueChange(nextValue)
+          handleInputValueChange(nextValue)
           setEmojiCursor(nextCursor)
           openSourcePopover()
         }}
@@ -202,7 +227,7 @@ export function renderSmartWorkspaceNameInput(
             return
           }
           event.preventDefault()
-          onValueChange(pasted)
+          handleInputValueChange(pasted, true)
           openSourcePopover()
         }}
         onFocus={(event) => {
@@ -215,18 +240,37 @@ export function renderSmartWorkspaceNameInput(
         }}
         onBlur={nameInputFocusRing.onBlur}
         onKeyDown={(event) => handleSmartWorkspaceNameKeyDown(event, controller)}
-        placeholder={placeholder}
+        placeholder={controller.startPage ? undefined : placeholder}
+        aria-placeholder={controller.startPage ? placeholder : undefined}
         disabled={disabled}
         aria-busy={(jiraSource.intent && jiraSource.loading) || unresolvedLinearUrlIntent}
         aria-describedby={
           jiraSource.intent ? jiraStatusId : unresolvedLinearUrlIntent ? linearStatusId : undefined
         }
         adornment={showEmojiPickerButton ? 'trailing' : 'none'}
-        className="h-9 bg-background pl-8 text-sm"
+        inset="leadingIcon"
+        variant="search"
       />
-      {showEmojiPickerButton ? (
+      {controller.startPage && value === '' ? (
+        // A focused input cuts its own placeholder mid-letter, and the page opens focused here.
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute inset-y-0 right-8.25 left-8.25 flex items-center text-[13px] text-muted-foreground',
+            disabled && 'opacity-50'
+          )}
+        >
+          <span className="truncate">{placeholder}</span>
+        </span>
+      ) : null}
+      {showEmojiPickerButton && !(controller.startPage && disabled) ? (
         <WorkspaceEmojiPickerButton
-          className="absolute top-1/2 right-1.5 -translate-y-1/2"
+          className={cn(
+            'absolute top-1/2 right-1.5 -translate-y-1/2',
+            // The page's quiet first line shows it once the line is in use.
+            controller.startPage &&
+              'can-hover:opacity-0 group-focus-within/name:opacity-100 group-hover/name:opacity-100 data-[state=open]:opacity-100'
+          )}
           disabled={disabled}
           skipTabStop
           inputRef={localInputRef}

@@ -1,13 +1,10 @@
-import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isRecord } from '#shared/validation/record'
 export const LAST_VISITED_WORKTREE_STORAGE_KEY = 'orca:last-visited-worktree'
 
 export type LastVisitedWorktreeRecord = {
   hostId: string
   worktreeId: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 // Resume turns this record into navigation; reject incomplete history before it can form an invalid route.
@@ -35,11 +32,9 @@ export function readLastVisitedWorktreeRecord(
   }
 }
 
-export function readLastVisitedWorktreeRepoId(raw: string | null, hostId: string): string | null {
-  const record = readLastVisitedWorktreeRecord(raw)
-  if (!record || record.hostId !== hostId) {
-    return null
-  }
-  const repoId = getRepoIdFromWorktreeId(record.worktreeId).trim()
+export function readLastVisitedWorktreeRepoId(
+  visited: Pick<LastVisitedWorktreeRecord, 'worktreeId'> | null
+): string | null {
+  const repoId = visited ? getRepoIdFromWorktreeId(visited.worktreeId).trim() : ''
   return repoId || null
 }

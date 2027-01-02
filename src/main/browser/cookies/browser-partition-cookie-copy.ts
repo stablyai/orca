@@ -7,8 +7,8 @@ import { session, type Session } from 'electron'
 import {
   emptyWslMoveBrowserCookieCopyCounts,
   type WslMoveBrowserCookieCopyCounts
-} from '../../../shared/wsl-move/wsl-move-browser-cookie-copy'
-import { isValidCdpCookie, type CdpCookie } from './browser-cdp-cookie'
+} from '#shared/wsl-move/wsl-move-browser-cookie-copy'
+import { hasUnnameablePartition, isValidCdpCookie, type CdpCookie } from './browser-cdp-cookie'
 import {
   cdpCookieScopeKey,
   identityFromCdpCookie,
@@ -25,7 +25,7 @@ import { readJsonCookiePartition } from './sources/browser-cookie-source-partiti
 import { isBrowserRoutePartition } from '../routing/partitions/browser-route-identity'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 
-export type BrowserPartitionCookieCopyPlan = {
+type BrowserPartitionCookieCopyPlan = {
   writes: CookieClearIdentity[]
   /** Skip and reject counts; the copy adds the write results. */
   counts: WslMoveBrowserCookieCopyCounts
@@ -63,7 +63,7 @@ export function planBrowserPartitionCookieCopy(
       counts.skippedSourceBound += 1
       continue
     }
-    if (cookie.partitionKeyOpaque === true) {
+    if (hasUnnameablePartition(cookie)) {
       counts.skippedOpaquePartition += 1
       continue
     }
@@ -142,7 +142,7 @@ export async function copyBrowserPartitionCookies(
 }
 
 /** Writes the cookies `destinationSession` does not already hold, keeping each one's partition key. */
-export async function mergeCdpCookiesIntoSession(
+async function mergeCdpCookiesIntoSession(
   cookies: readonly CdpCookie[],
   destinationSession: Session,
   options: { sameJar?: boolean } = {}
@@ -184,7 +184,7 @@ function cookieKey(cookie: CdpCookie): string | null {
   if (!scope) {
     return null
   }
-  if (cookie.partitionKeyOpaque === true) {
+  if (hasUnnameablePartition(cookie)) {
     return null
   }
   const partition = readJsonCookiePartition(cookie.partitionKey, cookie.partitionKeyOpaque)

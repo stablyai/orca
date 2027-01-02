@@ -9,8 +9,7 @@ import {
 import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,11 +18,15 @@ import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
 import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-open'
+import { useSendTaskToBotRequest } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
+import { PluginSetupMount } from '@/components/bots/plugin-chat/PluginSetupMount'
+import { AccountLinkMount } from '@/components/bots/connectors/AccountLinkMount'
+import { TeamsSetupMount } from '@/components/bots/teams/TeamsSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
-import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
-import { LazyBotNowProbe } from '@/components/bots/LazyBotNowProbe'
+import { SharedBotPendingPage } from '@/components/bots/sharing/SharedBotPendingPage'
+import { LazyBotNowProbe } from '@/components/bots/needs-you/LazyBotNowProbe'
 import {
   clampRightSidebarPanelWidth,
   computeMaxRightSidebarPanelWidth,
@@ -40,11 +43,16 @@ import {
   RightSidebarPanelLoadingState
 } from '@/components/right-sidebar/RightSidebarPanelLoadingState'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
-import { useGitHubInstallMountWanted } from '@/lib/bot-github-install-presence'
+import { useGitHubInstallMountWanted } from '@/lib/bots/connectors/bot-github-install-presence'
 
 const HandToBotFlow = lazy(() =>
   import('../components/bots/hand-to-bot/HandToBotFlow').then((module) => ({
     default: module.HandToBotFlow
+  }))
+)
+const SendTaskToBotFlow = lazy(() =>
+  import('../components/bots/send-to-bot/SendTaskToBotFlow').then((module) => ({
+    default: module.SendTaskToBotFlow
   }))
 )
 const BotTemplatesDialog = lazy(() => import('../components/bots/templates/BotTemplatesDialog'))
@@ -86,6 +94,15 @@ function HandToBotMount(): React.JSX.Element | null {
   ) : null
 }
 
+function SendTaskToBotMount(): React.JSX.Element | null {
+  const request = useSendTaskToBotRequest()
+  return request ? (
+    <Suspense fallback={null}>
+      <SendTaskToBotFlow key={request.key} request={request} />
+    </Suspense>
+  ) : null
+}
+
 /** Share the exact eager pending page and loading cue with fixtures so cold shared-bot opens never cover the page with a blank layer. */
 export function SharedBotPendingPageHost(): React.JSX.Element | null {
   return <SharedBotPendingPage />
@@ -95,7 +112,7 @@ export function SharedBotPendingPageHost(): React.JSX.Element | null {
  * Eager lightweight right-sidebar chrome shown while the full RightSidebar chunk resolves:
  * keeps header drag region, close button, resize handle, and panel-specific loading state interactive.
  */
-export function RightSidebarLoadingFallback({
+function RightSidebarLoadingFallback({
   layout,
   onResizingChange,
   onRetry
@@ -108,13 +125,9 @@ export function RightSidebarLoadingFallback({
   const savedWidth = useAppStoreKey('rightSidebarWidth')
   const bot = useRightSidebarActivityBot(true)
   const items = useRightSidebarActivityItems({ rightSidebarOpen: true, bot })
-  const { effectiveTab } = useRightSidebarTabSelection(items)
+  const { effectiveTab, awaitsWorkspace } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
-  const creatingWorktree = useAppStoreFields(
-    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations'],
-    selectWorktreeCreationSurfaceShown
-  )
-  const panel = pendingBot ? 'bot-chats' : creatingWorktree ? null : effectiveTab
+  const panel = pendingBot ? 'bot-chats' : awaitsWorkspace ? null : effectiveTab
   const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
   const isFolderWorkspace = items.activeFolderWorkspaceKey !== null
   useEffect(() => {
@@ -297,9 +310,13 @@ export const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Elemen
       <BotShareReceiveMount />
       <BotTemplatesMount />
       <HandToBotMount />
+      <SendTaskToBotMount />
       <SlackSetupMount />
       <DiscordSetupMount />
+      <TeamsSetupMount />
+      <AccountLinkMount />
       <TelegramSetupMount />
+      <PluginSetupMount />
       <GitHubInstallMountGate />
     </>
   )

@@ -1,7 +1,5 @@
-import type { ConnectorDeliveryResult } from '../../shared/connectors/connector-cloud-contract'
-
-/** Thrown by a handler that can't tell yet: its delivery isn't answered, so the cloud hands it out again. */
-export class DeliverAgainError extends Error {}
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
+import type { ConnectorDeliveryResult } from '#shared/connectors/connector-cloud-contract'
 
 /** What such a delivery settles with here; never sent. */
 export const DELIVER_AGAIN: ConnectorDeliveryResult = { outcome: 'refused', reason: 'try_again' }

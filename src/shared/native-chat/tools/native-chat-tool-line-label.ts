@@ -1,10 +1,10 @@
-import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
 import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { extractString } from '../../text/trimmed-string'
 import { nativeChatCommandLanguage } from './native-chat-command-language'
 import { isNativeChatFileCountPath } from './native-chat-edit-patch-files'
+import { describeLatestToolCall } from './native-chat-tool-activity'
 import { nativeChatToolCategory } from './native-chat-tool-icon'
 import { nativeChatCommandRow } from './native-chat-command-row'
 import { nativeChatPlainCommandInput, nativeChatToolInputText } from './native-chat-tool-input-text'
@@ -17,9 +17,10 @@ import {
 } from './native-chat-subagent-tool-rows'
 import { isCodexCollabToolRowName } from '../../agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../native-chat-types'
+import { isPlainRecord } from '../../validation/plain-record'
 
 /** Shared desktop/mobile tool verbs; desktop translates the English record. */
-export const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
+const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
   running: 'Running',
   ran: 'Ran',
   reading: 'Reading',
@@ -105,7 +106,7 @@ function currentPlanStep(input: Record<string, unknown>): string | null {
   if (Array.isArray(steps)) {
     let firstUnfinished: string | null = null
     for (const entry of steps) {
-      if (!isRecord(entry)) {
+      if (!isPlainRecord(entry)) {
         continue
       }
       const status = entry.status
@@ -194,8 +195,25 @@ const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
   ...ANTIGRAVITY_SUBAGENT_ROWS
 ])
 
-// Claude's WebFetch and Antigravity's read_url_content fetch one URL rather than search.
-const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'read_url_content'])
+function antigravityTaskRow(call: NativeChatToolCallBlock): NativeChatTaskRow | undefined {
+  return nativeChatToolCategory(call.name, call.mcpIdentity) === 'mcpToolCall'
+    ? undefined
+    : ANTIGRAVITY_TASK_ROWS.get(call.name.trim().toLowerCase())
+}
+
+/** `describeLatestToolCall`, with a task tool's target in place of its JSON input. */
+export function describeLiveToolCall(
+  call: NativeChatToolCallBlock
+): ReturnType<typeof describeLatestToolCall> {
+  if (!antigravityTaskRow(call)) {
+    return describeLatestToolCall(call)
+  }
+  const { target } = nativeChatToolLineLabel(call)
+  return { label: target ? `${call.name} ${target}` : call.name, command: null }
+}
+
+// Claude's WebFetch, Grok/Copilot's web_fetch, and Antigravity's read_url_content fetch one URL.
+const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'web_fetch', 'read_url_content'])
 
 /** What a tool row says: the verb for its category and state, and the target it names. */
 export function nativeChatToolLineLabel(
@@ -204,10 +222,7 @@ export function nativeChatToolLineLabel(
 ): NativeChatToolLineLabel {
   const category = nativeChatToolCategory(call.name, call.mcpIdentity)
   const command = category === 'unknown'
-  const taskRow =
-    category === 'mcpToolCall'
-      ? undefined
-      : ANTIGRAVITY_TASK_ROWS.get(call.name.trim().toLowerCase())
+  const taskRow = antigravityTaskRow(call)
   const running = call.state === 'running'
   const completed =
     call.state !== 'failed' &&
@@ -217,9 +232,9 @@ export function nativeChatToolLineLabel(
 
   if (taskRow) {
     const input = normalizeToolInput(call.input)
-    const verbs = (isRecord(input) && taskRow.verbs?.(input)) || taskRow
+    const verbs = (isPlainRecord(input) && taskRow.verbs?.(input)) || taskRow
     const verb = running ? verbs.running : completed ? verbs.completed : null
-    const taskTarget = isRecord(input) ? taskRow.target(input) : null
+    const taskTarget = isPlainRecord(input) ? taskRow.target(input) : null
     if (taskTarget !== null) {
       const target = taskTarget ? clipAtWord(taskTarget, MAX_TOOL_PREVIEW_LENGTH) : ''
       return {
@@ -254,13 +269,13 @@ export function nativeChatToolLineLabel(
   const input = normalizeToolInput(call.input)
   const display = createNormalizedToolInputDisplay(input)
   const phase = { running, completed, failed }
-  let described = false
   let fullCommand: string | null = null
   let commandDetail: string | null = null
   let commandLanguage: string | null = null
   let verb: NativeChatToolRowVerb | null = null
   const quiet = category === 'subAgentActivity' || isCodexCollabToolRowName(call.name)
   let target = withoutSerializedInput(display.label, input, quiet)
+  let described = command && target !== '' && target !== display.label
   let title = display.filePath ?? target
   // Only reads/edits target files; Codex Diff’s N files summary names no openable path.
   const filePath =

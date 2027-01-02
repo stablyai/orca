@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { usageLimitResetsAt } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { usageLimitResetsAt } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpDialectNotification, AcpTurnEnding } from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'

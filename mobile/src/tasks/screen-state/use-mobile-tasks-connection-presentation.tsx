@@ -1,15 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import type { TaskWorkspacesModel } from '../task-workspaces/use-task-workspaces'
+import type { ProjectBoard } from '../project-board/use-project-board'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../theme/themed-styles'
-import {
-  composerInputStylesSheet,
-  groupFieldStylesSheet
-} from '../../components/composer-input/composer-input-styles'
+import { groupFieldStylesSheet } from '../../components/composer-input/composer-input-styles'
 import { stylesSheet } from '../mobile-tasks-legacy-styles'
-import { classifyConnection } from '../../transport/connection/connection-health'
+import { useHostScreenConnection } from '../../transport/connection/client-context-connection-metrics'
 import { taskProject } from '../repositories/mobile-tasks-repository-presentation'
 import {
   itemEntries,
@@ -132,35 +130,28 @@ function nextGithubListSyncState(
   return null
 }
 
-export function useMobileTasksConnectionPresentation(model: TaskWorkspacesModel) {
+export function useMobileTasksConnectionPresentation(
+  model: TaskWorkspacesModel,
+  board: Pick<
+    ProjectBoard,
+    'appliedGithubProjectSearch' | 'githubProjectSearch' | 'githubProjectTable'
+  >
+) {
+  const { appliedGithubProjectSearch, githubProjectSearch, githubProjectTable } = board
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const {
-    appliedGithubProjectSearch,
     connState,
+    connectionInputs,
     githubKind,
     githubMode,
-    githubProjectSearch,
-    lastConnectedAt,
     provider,
     query,
-    reconnectAttempts,
-    relayRecovery,
     taskState,
     tasksView
   } = model
-  const headerVerdict = classifyConnection(
-    {
-      state: connState,
-      reconnectAttempts,
-      lastConnectedAt,
-      ...relayRecovery
-    },
-    t
-  )
   const isGithubProjectSearch = provider === 'github' && githubMode === 'project'
   // What the tab lists by itself is a filter, not a search, so only words added to it count as one.
   const baseQuery = provider === 'github' ? taskBaseQuery(githubKind, taskState) : ''
@@ -294,34 +285,50 @@ export function useMobileTasksConnectionPresentation(model: TaskWorkspacesModel)
     tasksView === 'board'
       ? model.loading || (connState === 'connected' && !model.taskListSettled && !error)
       : githubListPending ||
-        (connState === 'connected' && !model.taskListSettled && !model.error) ||
+        (connState === 'connected' &&
+          // The list settled before a drop says nothing of the one still to be read after it.
+          (!model.taskListSettled || !model.taskStateHydrated) &&
+          !model.error) ||
         (connState === 'connected' && !model.streamsSettled)
   const loading = tasksView === 'board' ? pendingRead : listed === 0 && pendingRead
   const revalidating =
     model.revalidating ||
     (tasksView !== 'board' && listed > 0 && (githubListPending || model.streamsReading))
   // Before Tasks is ready (connecting, offline, or waiting on its first read), the last list stays up, read-only.
-  // A failed first read on a live connection shows its error and Retry instead.
   const showsKeptRows =
     !model.tasksSupported &&
     !model.tasksUnsupported &&
-    !isGithubProjectSearch &&
-    !(connState === 'connected' && error) &&
-    listed > 0
+    (isGithubProjectSearch ? githubProjectTable !== null : listed > 0)
+  // Repos on another server can still read GitHub without the computer's own `gh`.
+  const githubReadFailed =
+    tasksView === 'board'
+      ? model.provider === 'github' && model.error !== ''
+      : model.listsGitHub
+        ? model.error !== '' && model.githubListFailed
+        : model.githubStreamFailed
+  const githubNeedsSetup = model.githubMissing && githubReadFailed
+  const { verdict: headerVerdict, waiting: waitingForHost } = useHostScreenConnection(
+    connState,
+    connectionInputs,
+    t,
+    showsKeptRows || model.tasksUnsupported ? undefined : model.hostId
+  )
   return {
     ...model,
     colors,
-    composerInputStyles,
     groupFieldStyles,
     styles,
     t,
     headerVerdict,
+    waitingForHost,
     baseQuery,
     displayedEntries,
     keptOtherEntries,
     steadyBaseEntries,
     emptyLabel,
     error,
+    githubListPending,
+    githubNeedsSetup,
     githubCanRetryPage: !githubListPending && model.githubCanRetryPage,
     githubCanShowPagination: !githubListPending && model.githubCanShowPagination,
     githubSourceErrors: githubListPending ? EMPTY_SOURCE_ERRORS : model.githubSourceErrors,

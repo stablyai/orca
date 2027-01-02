@@ -1,12 +1,12 @@
 import { StringDecoder } from 'node:string_decoder'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type { SshConnectionManager } from '../connection/ssh-connection-manager'
 import type { SshExecOptions } from '../connection/ssh-exec-options'
 import { powerShellCommand } from '../remote-exec/ssh-remote-powershell'
-import { quotePowerShellLiteral as powerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
-import type { FilesystemPathFlavor } from '../../../shared/file-access/filesystem-path-flavor'
-import { sortDirEntries } from '../../../shared/file-listing/file-name-sort'
-import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+import { quotePowerShellLiteral as powerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
+import { sortDirEntries } from '#shared/file-listing/file-name-sort'
+import { buildPosixStdoutFence } from '#shared/shell/launch/posix-stdout-fence'
 
 type RemoteDirEntry = {
   name: string
@@ -75,10 +75,13 @@ function browseWithPosixShell(
   conn: SshBrowseConnection,
   dirPath: string
 ): Promise<RemoteBrowseResult> {
+  const dir = shellEscape(dirPath)
+  // dash words every failed cd the same, so ls reports a missing folder apart from a locked one.
+  const reportMissing = `{ [ -e ${dir} ] || command ls -d ${dir} >/dev/null; }`
   // Bypass ls aliases and propagate listing failure; test -d follows valid directory symlinks unlike ls -p.
   return runBrowseCommand(
     conn,
-    `cd ${shellEscape(dirPath)} && pwd && ${POSIX_LIST_WITH_DIR_MARKERS}`,
+    `${reportMissing} && cd ${dir} && pwd && ${POSIX_LIST_WITH_DIR_MARKERS}`,
     'posix'
   )
 }
@@ -199,46 +202,12 @@ async function runBrowseCommand(
       stdout += stdoutDecoder.end()
       stderr += stderrDecoder.end()
       stdout = fence?.readStdout(stdout) ?? stdout
-      // Missing exit status is unknown, never successful empty directory.
-      if (exitCode !== 0) {
-        const msg =
-          stderr.trim() ||
-          (exitCode === null
-            ? 'Remote listing failed (channel closed without exit status)'
-            : `Remote listing failed (exit ${exitCode})`)
-        rejectOnce(new RemoteBrowseError(msg, exitCode))
+      const failure = listingFailure(exitCode, stdout, stderr)
+      if (failure) {
+        rejectOnce(failure)
         return
       }
-      if (stderr.trim() && !stdout.trim()) {
-        rejectOnce(new Error(stderr.trim()))
-        return
-      }
-
-      // Split Windows CRLF so carriage returns cannot corrupt names or directory suffix checks.
-      const lines = stdout.trim().split(/\r?\n/)
-      if (lines.length === 0) {
-        rejectOnce(new Error('Empty response from remote'))
-        return
-      }
-
-      const resolvedPath = lines[0]
-      const entries: RemoteDirEntry[] = []
-
-      for (let i = 1; i < lines.length; i++) {
-        const line = lines[i]
-        if (!line || line === './' || line === '../') {
-          continue
-        }
-        if (line.endsWith('/')) {
-          entries.push({ name: line.slice(0, -1), isDirectory: true })
-        } else {
-          entries.push({ name: line, isDirectory: false })
-        }
-      }
-
-      sortDirEntries(entries)
-
-      resolveOnce({ entries, resolvedPath, pathFlavor })
+      resolveOnce(parseListing(stdout, pathFlavor))
     }
 
     channel.on('data', onStdoutData)
@@ -253,6 +222,39 @@ async function runBrowseCommand(
       timeout.unref()
     }
   })
+}
+
+/** Why a closed listing command gave no usable answer; null when stdout is the listing. */
+function listingFailure(exitCode: number | null, stdout: string, stderr: string): Error | null {
+  const message = stderr.trim()
+  // Missing exit status is unknown, never successful empty directory.
+  if (exitCode !== 0) {
+    return new RemoteBrowseError(
+      message ||
+        (exitCode === null
+          ? 'Remote listing failed (channel closed without exit status)'
+          : `Remote listing failed (exit ${exitCode})`),
+      exitCode
+    )
+  }
+  return message && !stdout.trim() ? new Error(message) : null
+}
+
+/** The first line is the folder's resolved path, then one name per line; a folder's name ends in a slash. */
+function parseListing(stdout: string, pathFlavor: FilesystemPathFlavor): RemoteBrowseResult {
+  // Split Windows CRLF so carriage returns cannot corrupt names or directory suffix checks.
+  const lines = stdout.trim().split(/\r?\n/)
+  const entries: RemoteDirEntry[] = []
+  for (let index = 1; index < lines.length; index += 1) {
+    const name = lines[index]
+    if (!name || name === './' || name === '../') {
+      continue
+    }
+    const isDirectory = name.endsWith('/')
+    entries.push({ name: isDirectory ? name.slice(0, -1) : name, isDirectory })
+  }
+  sortDirEntries(entries)
+  return { entries, resolvedPath: lines[0], pathFlavor }
 }
 
 // PowerShell-not-found means the Windows fallback never ran.

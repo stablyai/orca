@@ -1,4 +1,4 @@
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from '../../key-input/terminal-key-definitions'
@@ -17,8 +17,8 @@ export function sendPhoneDockShortcut(
   key: TerminalAccessoryKey,
   {
     dockKeys,
-    prepareAccessoryPress
-  }: Pick<MobileSessionController, 'dockKeys' | 'prepareAccessoryPress'>
+    accessorySelection: { prepareAccessoryPress }
+  }: Pick<MobileSessionGroups, 'accessorySelection' | 'dockKeys'>
 ): void {
   dockKeys.takeModifiers()
   void prepareAccessoryPress(createTerminalLiveAccessoryInput(key)).tap()

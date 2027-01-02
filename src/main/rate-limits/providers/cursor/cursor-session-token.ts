@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const jwtPayloadSchema = lazyZodSchema(() =>
   z.object({ sub: z.unknown(), exp: z.unknown() }).partial()

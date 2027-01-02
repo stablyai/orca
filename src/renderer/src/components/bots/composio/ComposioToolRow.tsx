@@ -2,13 +2,13 @@
 // Underneath it is one of the bot's own tools, the session's MCP server.
 import React, { useState } from 'react'
 import { BotToolLogo } from '../apps/BotToolLogo'
-import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
+import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { ComposioCatalog } from './ComposioCatalog'
 import { ComposioKeyControl } from './ComposioKeyControl'
-import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
+import { COMPOSIO_PAGES } from '#shared/composio/composio-apps'
 import { Button } from '@/components/ui/button'
 import {
   checkComposioLimit,
@@ -22,7 +22,7 @@ const NAME = (): string => translate('bots.composio.toolName', 'Composio apps')
 export function ComposioToolRow({ bot }: { bot: Bot }): React.JSX.Element | null {
   const t = useTranslate()
   const view = useComposioBot(bot)
-  const [browse] = useState(() => takeComposioBrowseRequest(bot.id))
+  const [browse] = useState(() => takeComposioBrowseRequest(bot))
   const [checking, setChecking] = useState(false)
   if (!view.status) {
     return null
@@ -35,6 +35,11 @@ export function ComposioToolRow({ bot }: { bot: Bot }): React.JSX.Element | null
   ).size
   const custody = t('bots.composio.custody', 'Your app sign-ins are held by Composio.')
   const ready = key === 'ok'
+  // The key serves every bot on the owner's computer, so only the owner sets it.
+  const shared = bot.shareViewer !== undefined
+  if (shared && !ready) {
+    return null
+  }
   return (
     <BotConnectorRowFrame
       icon={null}
@@ -91,7 +96,7 @@ export function ComposioToolRow({ bot }: { bot: Bot }): React.JSX.Element | null
       widePanel
     >
       <div className="flex flex-col gap-2 pt-3">
-        <ComposioKeyControl hostId={bot.hostId} />
+        {shared ? null : <ComposioKeyControl hostId={bot.hostId} />}
         {limit?.retryAt === null ? (
           <p className="text-xs text-muted-foreground">
             {t('bots.composio.planLimitDetail', 'Composio stops calls until a new month or plan.')}{' '}

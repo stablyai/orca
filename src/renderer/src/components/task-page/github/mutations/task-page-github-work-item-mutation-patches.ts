@@ -1,11 +1,11 @@
-import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { TaskPageGitHubCloseAction } from '../issue-status/task-page-github-status-actions'
-import { taskPageGitHubListOpKey } from './task-page-github-work-item-mutation-keys'
+import { taskPageGitHubListOpKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type {
   PendingListOp,
   TaskPageGitHubListFamily
-} from './task-page-github-work-item-registry-types'
+} from '@/store/github/task-records/task-page-github-work-item-registry-types'
 
 export type TaskPageGitHubMutationIntent =
   | { type: 'setState'; state: 'open' | 'closed'; closeAction?: TaskPageGitHubCloseAction }
@@ -15,7 +15,7 @@ export type TaskPageGitHubMutationIntent =
   | { type: 'merge' }
   | { type: 'setAutoMerge'; enabled: boolean }
 
-export type TaskPageGitHubWholeFieldPatch = {
+type TaskPageGitHubWholeFieldPatch = {
   kind: 'whole'
   opKey: string
   previous: Partial<GitHubWorkItem>
@@ -24,7 +24,7 @@ export type TaskPageGitHubWholeFieldPatch = {
   families: string[]
 }
 
-export type TaskPageGitHubListFieldPatch = {
+type TaskPageGitHubListFieldPatch = {
   kind: 'list'
   opKey: string
   family: TaskPageGitHubListFamily
@@ -34,7 +34,7 @@ export type TaskPageGitHubListFieldPatch = {
   families: string[]
 }
 
-export type TaskPageGitHubBuiltPatch = TaskPageGitHubWholeFieldPatch | TaskPageGitHubListFieldPatch
+type TaskPageGitHubBuiltPatch = TaskPageGitHubWholeFieldPatch | TaskPageGitHubListFieldPatch
 
 function freezeUsers(users: readonly GitHubAssignableUser[]): GitHubAssignableUser[] {
   return users.map((user) => ({
@@ -82,18 +82,6 @@ export function loginSetOfUsers(users: readonly GitHubAssignableUser[] | undefin
     }
   }
   return set
-}
-
-export function loginSetsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const login of a) {
-    if (!b.has(login)) {
-      return false
-    }
-  }
-  return true
 }
 
 function findUser(

@@ -1,19 +1,23 @@
 // BrowserWindow options shared by every full desktop window: main and the secondary windows.
 
 import type { BrowserWindowConstructorOptions } from 'electron'
-import { formatBrowserClientHostIdArgument } from '../../shared/browser/client-hosting/browser-client-host-id-argument'
-import { formatHiddenWindowFramePumpArgument } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
+import { formatBrowserClientHostIdArgument } from '#shared/browser/client-hosting/browser-client-host-id-argument'
+import { formatHiddenWindowFramePumpArgument } from '#shared/app-lifecycle/windows/hidden-window-frame-pump'
 import {
   formatWindowMaterialArgument,
   type WindowMaterial
-} from '../../shared/app-lifecycle/windows/window-material'
+} from '#shared/app-lifecycle/windows/window-material'
 import {
   formatWindowKeyArgument,
   formatWindowKindArgument,
   type PreloadWindowKind
-} from '../../shared/window-ownership/window-identity-arguments'
+} from '#shared/window-ownership/window-identity-arguments'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { getBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
+import { mainProcessState as state } from '../startup/main-process-state'
+import { isTelemetryEnabled, telemetrySettings } from '../telemetry/client'
+import { isHealthSampled } from '../telemetry/event-sampling'
 import {
   TITLEBAR_CSS_CENTER,
   TRAFFIC_LIGHT_RADIUS,
@@ -61,9 +65,14 @@ export function fullWindowPreloadArguments(
     formatWindowKeyArgument(windowKey),
     formatWindowKindArgument(kind),
     ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
+    // Backend mode opens windows before settings arrive in main; pass the flag and let the backend sample.
+    ...((isDesktopCoreOwnerBackend() && !state.isServeMode) ||
+    (isTelemetryEnabled() && isHealthSampled(telemetrySettings()?.installId))
+      ? ['--orca-health-sample']
+      : []),
     ...(hasNativeTitleBarOverlay ? ['--orca-title-bar-overlay'] : []),
     ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
     ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
-    ...sharedPreloadWindowArguments()
+    ...sharedPreloadWindowArguments(true)
   ]
 }

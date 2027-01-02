@@ -1,6 +1,9 @@
 import { restorePersistedStructuredLaunchState } from '@/lib/agent-session/launch/structured-agent-session-launch-reload'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { getStructuredAgentSessionLaunchSelection } from '../../../lib/agent-session/launch/structured-agent-session-launch-options'
+import {
+  getStructuredAgentSessionLaunchSelection,
+  type StructuredLaunchSelection
+} from '../../../lib/agent-session/launch/structured-agent-session-launch-options'
 import {
   useStructuredAgentSessionLaunchFailure,
   useStructuredAgentSessionLaunchLifecycle
@@ -11,6 +14,7 @@ import {
 } from '@/lib/agent-session/launch/structured-agent-session-launch-state-store'
 import {
   structuredAgentSessionLaunchHasRetainedInput,
+  structuredAgentSessionLaunchRestored,
   getStructuredAgentSessionLaunchResumes
 } from '@/lib/agent-session/launch/structured-agent-session-launch-input'
 import {
@@ -25,11 +29,15 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 
 export type StructuredAgentSessionLaunchView = {
   kind: 'new' | 'resume'
+  /** Launched before a restart or reload, so a new chat may already hold a conversation. */
+  restored?: true
   /** Agent this launch view was created for. */
   agent?: string
   /** The encoded selection the launch seeded, shown until the host names the model. */
   seedOptions?: Readonly<Record<string, string>>
   explicitOptions?: Readonly<Record<string, string>>
+  /** The model choice kept for the picker and legacy sends after launch cleanup. */
+  publishedPick?: Readonly<Record<string, string>>
   /** Where the chat runs; its own config may replace the listed default. */
   worktree?: string
   /** Its paired server has not said what create seeds yet; picks wait for it. */
@@ -42,7 +50,9 @@ function useLaunchView(
   launching: boolean
 ): StructuredAgentSessionLaunchView | undefined {
   const owner = useMemo(() => {
-    let snapshot = getStructuredAgentSessionLaunchSelection(sessionId)
+    type Snapshot = StructuredLaunchSelection &
+      Pick<StructuredAgentSessionLaunchView, 'publishedPick'>
+    let snapshot: Snapshot | null = getStructuredAgentSessionLaunchSelection(sessionId)
     const read = () => {
       const current = getStructuredAgentSessionLaunchSelection(sessionId)
       if (current) {
@@ -51,6 +61,7 @@ function useLaunchView(
         snapshot = {
           ...(snapshot.agent ? { agent: snapshot.agent } : {}),
           seed: snapshot.seed,
+          ...(snapshot.explicit?.model ? { publishedPick: snapshot.explicit } : {}),
           seedPending: true
         }
       }
@@ -67,22 +78,18 @@ function useLaunchView(
     }
   }, [sessionId])
   const selection = useSyncExternalStore(owner.subscribe, owner.read, () => null)
-  const [intent, setIntent] = useState<{
+  const readIntent = (): {
     sessionId: string
     kind: StructuredAgentSessionLaunchView['kind'] | null
-  }>(() => ({
+    restored: boolean
+  } => ({
     sessionId,
-    kind: launching ? (getStructuredAgentSessionLaunchResumes(sessionId) ? 'resume' : 'new') : null
-  }))
+    kind: launching ? (getStructuredAgentSessionLaunchResumes(sessionId) ? 'resume' : 'new') : null,
+    restored: launching && structuredAgentSessionLaunchRestored(sessionId)
+  })
+  const [intent, setIntent] = useState(readIntent)
   if (intent.sessionId !== sessionId) {
-    setIntent({
-      sessionId,
-      kind: launching
-        ? getStructuredAgentSessionLaunchResumes(sessionId)
-          ? 'resume'
-          : 'new'
-        : null
-    })
+    setIntent(readIntent())
   }
   const seedPending = launching && (!selection || selection.seedPending === true)
   return useMemo(
@@ -90,14 +97,16 @@ function useLaunchView(
       intent.kind
         ? {
             kind: intent.kind,
+            ...(intent.restored ? { restored: true as const } : {}),
             ...(selection?.agent ? { agent: selection.agent } : {}),
             ...(selection?.seed ? { seedOptions: selection.seed } : {}),
             ...(seedPending ? { seedPending: true as const } : {}),
             ...(selection?.explicit ? { explicitOptions: selection.explicit } : {}),
+            ...(selection?.publishedPick ? { publishedPick: selection.publishedPick } : {}),
             ...(worktreeId ? { worktree: toRuntimeWorktreeSelector(worktreeId) } : {})
           }
         : undefined,
-    [intent.kind, selection?.agent, selection?.seed, selection?.explicit, seedPending, worktreeId]
+    [intent.kind, intent.restored, selection, seedPending, worktreeId]
   )
 }
 
@@ -125,13 +134,32 @@ export function useNativeChatProvisionalLaunch(
       text: string,
       requiresSession: boolean,
       send: () => boolean | 'queued'
-    ): boolean | 'queued' => {
+    ): boolean | 'queued' | Promise<boolean> => {
       if (starting) {
-        // Attachments and skills are prepared against the live chat, so only plain text waits for it.
-        return (
+        if (!worktreeId) {
+          return false
+        }
+        if (
           !requiresSession &&
-          !!worktreeId &&
-          sendMessageToStartingStructuredAgentSession(worktreeId, sessionId, text) !== null
+          sendMessageToStartingStructuredAgentSession(worktreeId, sessionId, text)
+        ) {
+          return true
+        }
+        const state = getStructuredLaunchStateBySessionId(sessionId)
+        if (!state || state.intent.worktreeId !== worktreeId) {
+          return false
+        }
+        // Upload only after publication and after the opening prompt releases its send slot.
+        const { callers, promise } = state
+        return Promise.all([promise, Promise.all(callers.promptDeliveryResults)]).then(
+          ([receipt, results]) =>
+            receipt.sessionId === sessionId &&
+            !state.cancelled &&
+            state.callers === callers &&
+            callers.outcome === 'published' &&
+            results.every((result) => result.delivered) &&
+            send() !== false,
+          () => false
         )
       }
       if (lifecycle !== 'failed' || !worktreeId) {

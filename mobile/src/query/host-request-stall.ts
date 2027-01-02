@@ -3,6 +3,7 @@ import { hostStatusProbe } from '../transport/connection/host-status-probe-opera
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const PROBE_MS = 5_000
 const TIMEOUT_MS = 3_000
@@ -157,6 +158,10 @@ function trackerFor(client: StallClient) {
   return { base, t }
 }
 
+/** How many reads this computer still has to answer. */
+export const openHostRequests = (client: StallClient): number =>
+  trackers.get(baseOf(client))?.active.size ?? 0
+
 /** Tracks an in-flight read promise while returning the original promise to preserve delivery marks. */
 export function trackHostRequest<T>(client: StallClient, promise: Promise<T>): Promise<T> {
   if (trackedPromises.has(promise)) {
@@ -198,7 +203,6 @@ export function trackHostRequest<T>(client: StallClient, promise: Promise<T>): P
   return promise
 }
 
-const noopSub = () => () => {}
 const alwaysFalse = () => false
 
 export function useHostRequestStalled(
@@ -207,7 +211,8 @@ export function useHostRequestStalled(
 ): boolean {
   const t = client && connState === 'connected' ? trackerFor(client).t : null
   const sub = useCallback(
-    (l: () => void) => (t ? (t.listeners.add(l), () => t.listeners.delete(l)) : noopSub()),
+    (l: () => void) =>
+      t ? (t.listeners.add(l), () => t.listeners.delete(l)) : subscribeToNothing(),
     [t]
   )
   return useSyncExternalStore(sub, () => t?.stalled ?? false, alwaysFalse)

@@ -126,7 +126,10 @@ export const ConnectorAskerSchema = z.object({
   // Orca's own lines for the agent on where it was asked (GitHub: the branch, how to post there),
   // which the chat doesn't show. Only to a machine that lists askerNote; any other reads it in text.
   note: z.string().min(1).max(CONNECTOR_LIMITS.maxAskerNoteLength).optional(),
-  viaAccount: ViaAccountSchema
+  viaAccount: ViaAccountSchema,
+  // Never beside viaAccount: the Orca account of a person added by hand under Who can ask, whose login
+  // is linked to it and whom the bot is shared with too. Never the owner's; an older machine drops it.
+  sharedAccount: ViaAccountSchema
 })
 
 // A hook's call comes only in a webhook conversation, from the hook its rule names; no other event
@@ -233,7 +236,9 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
       kind: z.literal('answer'),
       promptId: OpaqueIdSchema,
       optionId: OpaqueIdSchema.optional(),
-      text: z.string().min(1).max(CONNECTOR_LIMITS.maxAnswerTextChars).optional()
+      text: z.string().min(1).max(CONNECTOR_LIMITS.maxAnswerTextChars).optional(),
+      asker: ConnectorAskerSchema.optional(),
+      askedAt: AskedAt
     })
     .refine((answer) => (answer.optionId === undefined) !== (answer.text === undefined)),
   z.object({
@@ -274,6 +279,16 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     ...DeliveryBase,
     kind: z.literal('pr_event'),
     event: PrEventSchema
+  }),
+  // Sent only to a machine that lists files.offered: somebody accepted a file its bot offered. The machine
+  // PUTs the bytes to url with the ticket as its bearer credential, or DELETEs there when the file is gone.
+  // Without url and ticket they declined, and the machine forgets the file.
+  z.object({
+    ...DeliveryBase,
+    kind: z.literal('file_wanted'),
+    offerId: OpaqueIdSchema,
+    url: z.string().url().max(2_048).optional(),
+    ticket: z.string().min(1).max(8_192).optional()
   }),
   // Sent only to a machine that lists bots.shares, on the share's conversation (share-messages.ts).
   z

@@ -1,9 +1,14 @@
+import {
+  admitStructuredAgentSessionInput,
+  StructuredAgentSessionInputNotAdmitted,
+  type StructuredAgentSessionAdmitFreshInput
+} from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { liveInputNotDelivered } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import {
   agentSessionFailureFact,
   type SubmissionRejectionFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
@@ -17,6 +22,7 @@ type Submission = {
   frame?: JsonlRpcRecord
   bytes: number
   accepted: boolean
+  writeStarted?: true
   /** Rows Pi sent while running this prompt's command, before its reply; they follow its opener. */
   held: ProviderTimelineEvent[]
   retries: number
@@ -26,6 +32,7 @@ type Submission = {
 }
 type DeliveryDeps = {
   send: (frame: JsonlRpcRecord) => Promise<void>
+  rootExited?: () => boolean
   accepted: (id: string, at: number, held: readonly ProviderTimelineEvent[]) => void
   commandOnly: () => void
   rejectedAfterAcceptance: (fact: SubmissionRejectionFact) => void
@@ -41,6 +48,10 @@ function piRejection(fact: SubmissionRejectionFact): AgentSessionDispatchOutcome
     state: 'rejected',
     ...agentSessionFailureWords(fact, { agentName: 'Pi', surface: 'rejection' })
   }
+}
+
+export function piExitedBeforeDispatch(): AgentSessionDispatchOutcome {
+  return piRejection(agentSessionFailureFact('providerExited', { neverReachedAgent: true }))
 }
 
 export class PiRpcPromptDelivery {
@@ -62,7 +73,10 @@ export class PiRpcPromptDelivery {
     id: string,
     at: number,
     frame: JsonlRpcRecord,
-    before?: (() => Promise<void>) & { canWrite?: () => boolean }
+    before?: (() => Promise<void>) & {
+      canWrite?: () => boolean
+      admit?: StructuredAgentSessionAdmitFreshInput
+    }
   ): Promise<AgentSessionDispatchOutcome> {
     if (this.ended) {
       throw new Error('Pi prompt queue unavailable')
@@ -95,21 +109,31 @@ export class PiRpcPromptDelivery {
     this.heldBytes += bytes
     try {
       await before?.()
-      if (this.ended) {
-        throw new Error('Pi ended before writing the prompt')
+      if (this.ended || this.deps.rootExited?.()) {
+        this.remove(submission)
+        return piExitedBeforeDispatch()
       }
       if (canWrite && !canWrite()) {
         this.remove(submission)
         return liveInputNotDelivered()
       }
-      this.deps.beforeWrite?.()
-      this.acknowledgements.push(submission)
-      this.waiting.push(submission)
-      await this.deps.send(frame)
+      await admitStructuredAgentSessionInput(before?.admit, () => {
+        if (this.ended || this.deps.rootExited?.() || canWrite?.() === false) {
+          throw new StructuredAgentSessionInputNotAdmitted(liveInputNotDelivered())
+        }
+        this.deps.beforeWrite?.()
+        submission.writeStarted = true
+        this.acknowledgements.push(submission)
+        this.waiting.push(submission)
+        return this.deps.send(frame)
+      })
       return { state: 'admitted' }
-    } catch {
+    } catch (error) {
       this.remove(submission)
       this.deps.refused?.(submission.held)
+      if (error instanceof StructuredAgentSessionInputNotAdmitted) {
+        throw error
+      }
       return { state: 'unknown', reason: 'Pi prompt write did not settle' }
     }
   }
@@ -148,7 +172,7 @@ export class PiRpcPromptDelivery {
         this.removeWaiting(submission)
         const timer = setTimeout(() => {
           this.retries.delete(timer)
-          if (this.ended) {
+          if (this.ended || this.deps.rootExited?.()) {
             return
           }
           const frame = submission.frame
@@ -216,6 +240,8 @@ export class PiRpcPromptDelivery {
             neverReachedAgent: true
           })
         )
+      } else if (!submission.writeStarted) {
+        this.deps.settled(submission.id, piExitedBeforeDispatch())
       } else if (!submission.accepted) {
         this.deps.settled(submission.id, {
           state: 'unknown',

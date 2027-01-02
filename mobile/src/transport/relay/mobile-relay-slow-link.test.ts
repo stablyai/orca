@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto'
 import nacl from 'tweetnacl'
 import type { WebSocket as NodeWebSocket } from 'ws'
+import { encodeMobileWebBundlePackFrame } from '@orca/test-host/shared/mobile-web-bundle/pack-stream-protocol'
 import type { RpcBinarySendOptions } from '@orca/test-host/main/runtime/rpc/transports/rpc-binary-sender'
 import { E2EEChannel } from '@orca/test-host/main/runtime/rpc/mobile/e2ee/e2ee-channel'
 import { connectMobileRelayRpcSession } from '@orca/test-mobile/transport/relay/mobile-relay-rpc-session'
@@ -15,6 +16,7 @@ const RELAY_HOST_ID = 'AbCdEf0123_-xyZ9'
 const PACKET_BYTES = 1400
 // Text on the wire is base64 of incompressible bytes, so compression can't change what a reply weighs.
 const BUNDLE_WINDOW_BYTES = 48 * 1024
+const PACK_FRAME_BYTES = 128 * 1024
 
 /** Rates and delay may be changed while a session runs. */
 type SimulatedLinkOptions = {
@@ -226,6 +228,8 @@ const open: Link[] = []
 
 beforeEach(() => {
   vi.useFakeTimers()
+  // Off unless the host's rollout flag or this says otherwise.
+  vi.stubEnv('ORCA_DISABLE_MOBILE_PACED_FRAMES', '0')
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
 
@@ -271,6 +275,30 @@ async function subscribe(link: Link): Promise<void> {
   await subscribed
 }
 
+/** A bundle as the host streams it: a frame more whenever the last has left its queue. */
+async function streamPack(link: Link, frames: number): Promise<number[]> {
+  await subscribe(link)
+  const received: number[] = []
+  const stop = link.session.subscribe('mobileWeb.bundle.packStream', { streamId: 1 }, () => {}, {
+    onPackStreamFrame: (frame) => received.push(frame.seq)
+  })
+  let seq = 0
+  const pump = setInterval(() => {
+    while (seq < frames) {
+      const payload = randomBytes(PACK_FRAME_BYTES)
+      const frame = encodeMobileWebBundlePackFrame({ streamId: 1, seq, payload })
+      const options = { dropWhenBacklogged: true, method: 'mobileWeb.bundle.packStream' }
+      if (link.host.pushBinary(frame, options) !== true) {
+        return
+      }
+      seq += 1
+    }
+    clearInterval(pump)
+  }, 10)
+  open.push({ ...link, close: () => (clearInterval(pump), stop()) })
+  return received
+}
+
 async function waitFor(link: Link, method: string): Promise<number> {
   const askedAt = Date.now()
   await link.session.sendRequest(method, {}, NO_TIMEOUT)
@@ -311,6 +339,23 @@ it('answers probes and ordinary replies within 2 s while a download fills a 5 KB
   expect(Math.max(...(await Promise.all(waits)))).toBeLessThan(2_000)
 })
 
+it('streams a bundle over a 20 KB/s link without holding up replies or screen frames', async () => {
+  const link = await connect({ bytesPerSecond: 20_000, roundTripMs: 500 })
+  const received = await streamPack(link, 10)
+  const waits: Promise<number>[] = []
+  let screens = 0
+  for (let round = 0; round < 20; round++) {
+    await vi.advanceTimersByTimeAsync(2_000)
+    waits.push(waitFor(link, 'status.get'), waitFor(link, 'terminal.list'))
+    const screen = new Uint8Array(4_000).fill(0x62)
+    screens += link.host.pushBinary(screen, { dropWhenBacklogged: true }) === true ? 1 : 0
+  }
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(Math.max(...(await Promise.all(waits)))).toBeLessThan(2_000)
+  expect(screens).toBeGreaterThan(15)
+  expect(received).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+})
+
 it('downloads as fast as an unpaced host on a 10 MB/s link with a 300 ms round trip', async () => {
   const download = async (link: Link): Promise<number> => {
     const elapsed = readWindows(link, 80)
@@ -324,9 +369,10 @@ it('downloads as fast as an unpaced host on a 10 MB/s link with a 300 ms round t
 })
 
 it.each([
-  ['a phone that declares no paced frames', { hideCapability: 'transport.paced-frames.v1' }, ''],
+  ['a phone that declares no paced frames', { hideCapability: 'transport.paced-frames.v1' }, '0'],
   ['a host that sends none', {}, '1'],
-  ['both sides pacing', {}, '']
+  ['a host nobody turned it on for', {}, ''],
+  ['both sides pacing', {}, '0']
 ])('delivers interleaved large replies whole with %s', async (_name, options, disabled) => {
   vi.stubEnv('ORCA_DISABLE_MOBILE_PACED_FRAMES', disabled)
   const link = await connect({ bytesPerSecond: 200_000, roundTripMs: 300, ...options })

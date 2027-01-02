@@ -4,7 +4,7 @@ import {
   ORCHESTRATION_SETUP_STATE_EVENT,
   isOrchestrationSetupEnabled,
   isOrchestrationSetupDismissed
-} from '@/components/orchestration/setup/orchestration-setup-state'
+} from '@/lib/skills/orchestration-setup-state'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 
 type FloatingTerminalOrchestrationVisibilityInput = Pick<
@@ -29,13 +29,12 @@ export function useFloatingTerminalOrchestrationVisibility({
     try {
       const status = await window.api.cli.getInstallStatus()
       if (mountedRef.current) {
-        const cliRegistrationUnavailable =
-          status?.state === 'unsupported' && status.unsupportedReason === 'launch_mode_unavailable'
-        setShowOrchestrationSetup(!cliRegistrationUnavailable && !isOrcaCliAvailableOnPath(status))
+        setShowOrchestrationSetup(status.supported && !isOrcaCliAvailableOnPath(status))
       }
     } catch {
+      // A failed check does not mean the CLI is missing.
       if (mountedRef.current) {
-        setShowOrchestrationSetup(true)
+        setShowOrchestrationSetup(false)
       }
     }
   }, [mountedRef, setShowOrchestrationSetup])

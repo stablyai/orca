@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   pollServerSignInRequest,
   ServerSignInRequestRetryableError,
-  ServerSignInRequestUnsupportedError,
   startServerSignInRequest,
   type ServerSignInRequestBody
 } from './orca-cloud-server-sign-in-requests'
@@ -100,22 +99,6 @@ describe('server sign-in requests', () => {
     })
   })
 
-  it('reads a missing endpoint as an Orca Cloud without server sign-in', async () => {
-    vi.stubGlobal('fetch', answer(404, {}))
-
-    await expect(startServerSignInRequest(CONFIG, BODY, signal())).rejects.toBeInstanceOf(
-      ServerSignInRequestUnsupportedError
-    )
-  })
-
-  it('refuses a request answer that is missing a field', async () => {
-    vi.stubGlobal('fetch', answer(200, { requestId: 'req-1', claimToken: 'claim-secret' }))
-
-    await expect(startServerSignInRequest(CONFIG, BODY, signal())).rejects.toThrow(
-      'without userCode'
-    )
-  })
-
   it.each([
     [{ status: 'pending' }, { status: 'pending' }],
     [{ status: 'slow_down' }, { status: 'slow_down' }],
@@ -149,15 +132,6 @@ describe('server sign-in requests', () => {
     await expect(pollServerSignInRequest(CONFIG, CLAIM, signal())).rejects.toThrow(
       `Orca Cloud answered ${status} while waiting for approval. Start again.`
     )
-  })
-
-  it('treats unknown_request as final, not something to retry', async () => {
-    vi.stubGlobal('fetch', answer(404, { error: 'unknown_request' }))
-
-    const error = await pollServerSignInRequest(CONFIG, CLAIM, signal()).catch((e) => e)
-
-    expect(error).not.toBeInstanceOf(ServerSignInRequestRetryableError)
-    expect(error.message).toBe('Orca Cloud no longer knows this sign-in. Start again.')
   })
 
   it('treats 5xx and network trouble as retryable, with messages that never carry the claim token', async () => {

@@ -1,13 +1,18 @@
+import { snapshotCodexViewedImage } from '../items/codex-viewed-image-snapshot'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
-import type { CodexAcquisitionWindow } from './codex-structured-acquisition-window'
+import type {
+  CodexAcquisitionEvent,
+  CodexAcquisitionWindow
+} from './codex-structured-acquisition-window'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import { CODEX_RECEIPT_TIMED_METHODS } from '../session-lifecycle/codex-structured-session-state'
 import {
   codexThreadIsActive,
-  readCodexThreadId
+  readCodexThreadId,
+  readCodexTurnId
 } from '../../app-server/codex-structured-thread-facts'
 
 /** Stamp provider receipt before pre-publication buffering or retry. */
@@ -20,7 +25,7 @@ export function codexAcquisitionNotificationHandler(input: {
   deliver: (
     acquisition: CodexAcquisitionWindow,
     sessionId: string,
-    event: () => unknown,
+    event: CodexAcquisitionEvent,
     retainedBytes?: number
   ) => void
   now: () => number
@@ -50,18 +55,37 @@ export function codexAcquisitionNotificationHandler(input: {
         input.acquisition.appliedSettings.observe(settings)
       }
     }
+    const preparation =
+      // A replayed view happened earlier, so its file may hold another picture by now.
+      observedAt === undefined || replayedAtReceipt
+        ? null
+        : snapshotCodexViewedImage(input.sessionId, method, params, observedAt)
     input.deliver(
       input.acquisition,
       input.sessionId,
-      () =>
-        input.notificationRetries.handle(
-          input.sessionId,
-          method,
-          params,
-          observedAt,
-          dispatchSequenceAtReceipt,
-          replayedAtReceipt
-        ),
+      (unopened) => {
+        if (!unopened) {
+          return input.notificationRetries.handle(
+            input.sessionId,
+            method,
+            params,
+            observedAt,
+            dispatchSequenceAtReceipt,
+            replayedAtReceipt,
+            preparation
+          )
+        }
+        // The next open reads turns back from Codex's own history, in order.
+        return readCodexTurnId(params)
+          ? undefined
+          : unopened.handle({
+              type: 'notification',
+              sessionId: input.sessionId,
+              threadId: threadId ?? input.primaryThreadId() ?? '',
+              method,
+              params
+            })
+      },
       Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )
   }

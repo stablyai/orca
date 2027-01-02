@@ -4,9 +4,9 @@ import type {
   RuntimeTerminalRead,
   RuntimeTerminalShow,
   RuntimeTerminalSplit
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalSend } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 
 export type AgentTeamsTmuxCompatRequest = {
   teamId: string

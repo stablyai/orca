@@ -1,24 +1,23 @@
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { BrowserPageStateWriter } from '../describe-page/browser-page-types'
-import '../../../../../shared/orca-profiles/constants'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
-import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import { joinFrameDrawnServerTab, type FrameDrawnServerTab } from './frame-drawn-server-browser-tab'
 import { adoptHostPage } from './remote-browser-host-page-adoption'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
-import * as pending from './remote-browser-initial-open'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
+import * as pending from '@/lib/browser/navigation/remote-browser-initial-open'
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserOperationTokens
-} from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-tokens'
 
 export type RemoteBrowserRpcCall = typeof callRuntimeRpc
 
 export type RemoteBrowserPageHandle = { environmentId: string; remotePageId: string }
 
-export type RemoteBrowserTabInfoAdmission = {
+type RemoteBrowserTabInfoAdmission = {
   isCurrent: () => boolean
   apply: (tab: BrowserTabInfo, onApplied?: (tab: BrowserTabInfo) => void) => boolean
 }
@@ -169,7 +168,7 @@ export class RemoteBrowserPageSession {
     if (!this.deps.tokens.isCurrent(token) || !token.remotePageId) {
       return null
     }
-    const shown = await this.deps.callRpc<{ tab: BrowserTabInfo }>(
+    const shown = await this.deps.callRpc(
       { kind: 'environment', environmentId: token.environmentId },
       'browser.tabShow',
       { worktree: this.deps.getWorktreeSelector(), page: token.remotePageId },
@@ -295,7 +294,7 @@ export class RemoteBrowserPageSession {
       currentUrl === ORCA_BROWSER_BLANK_URL ? 'about:blank' : currentUrl || 'about:blank'
     const openingUrl = navigating ? '' : initialUrl
     return pending.trackRemoteBrowserInitialOpen(token.tabId, openingUrl, async () => {
-      const { browserPageId } = await callRpc<{ browserPageId: string }>(
+      const { browserPageId } = await callRpc(
         target,
         'browser.tabCreate',
         {

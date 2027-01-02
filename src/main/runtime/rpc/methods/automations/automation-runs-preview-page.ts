@@ -1,11 +1,11 @@
 import type {
   AutomationRunsPage,
   ReadonlyAutomationRun
-} from '../../../../../shared/automations/history/automation-run'
-import { automationRunCursor } from '../../../../../shared/automations/history/automation-run-cursor'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/automations/history/automation-run'
+import { automationRunCursor } from '#shared/automations/history/automation-run-cursor'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
-export const AUTOMATION_RUN_OUTPUT_PREVIEW_CHARS = 8_000
+const AUTOMATION_RUN_OUTPUT_PREVIEW_CHARS = 8_000
 
 function previewAutomationRun(run: ReadonlyAutomationRun): ReadonlyAutomationRun {
   const snapshot = run.outputSnapshot
@@ -29,9 +29,12 @@ function jsonBytes(value: unknown): number {
 /** Preview rows, keeping those whose exact `{ runs, nextCursor }` reply fits `maxBytes`; the cursor resumes at the cut. */
 export function previewAutomationRunsPage(
   page: AutomationRunsPage,
-  maxBytes: number
+  maxBytes: number,
+  omitOutput = false
 ): AutomationRunsPage {
-  const runs = page.runs.map(previewAutomationRun)
+  const runs = page.runs.map((run) =>
+    omitOutput && run.outputSnapshot ? { ...run, outputSnapshot: null } : previewAutomationRun(run)
+  )
   let rowBytes = 0
   for (let count = 0; count < runs.length; count += 1) {
     rowBytes += jsonBytes(runs[count]) + (count > 0 ? 1 : 0)

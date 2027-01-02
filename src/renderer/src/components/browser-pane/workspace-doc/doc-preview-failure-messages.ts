@@ -1,7 +1,7 @@
 import type {
   DocPreviewFileFailure,
   DocPreviewFileFailureReason
-} from '../../../../../shared/document-preview/doc-preview-scheme'
+} from '#shared/document-preview/doc-preview-scheme'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -23,7 +23,7 @@ export function docPreviewFailureDetail(
 }
 
 /** Keep rendered documents visible when only an asset fails; reserve the failure panel for the entry document. */
-export function docPreviewAssetNotice(
+function docPreviewAssetNotice(
   failures: DocPreviewFileFailure[],
   t: Translate = translate
 ): string | null {
@@ -60,7 +60,7 @@ export function docPreviewAssetNotice(
 }
 
 /** Use constant chrome text so document-controlled filenames and repeat counts cannot spam the refusal notice. */
-export function docPreviewDownloadBlockedNotice(t: Translate = translate): string {
+function docPreviewDownloadBlockedNotice(t: Translate = translate): string {
   return t(
     'auto.components.editor.HtmlDocPreview.downloadBlockedNotice',
     'Downloads are disabled in document previews.'
@@ -68,16 +68,12 @@ export function docPreviewDownloadBlockedNotice(t: Translate = translate): strin
 }
 
 export function docPreviewNotices(
-  isUnavailable: boolean,
   downloadBlocked: boolean,
   assetFailures: DocPreviewFileFailure[],
   t?: Translate
 ): string[] {
-  // Nothing rendered on an unavailable preview, so a notice strip would be a footnote on a blank page.
-  return isUnavailable
-    ? []
-    : [
-        downloadBlocked ? docPreviewDownloadBlockedNotice(t) : null,
-        docPreviewAssetNotice(assetFailures, t)
-      ].filter((notice): notice is string => notice !== null)
+  return [
+    downloadBlocked ? docPreviewDownloadBlockedNotice(t) : null,
+    docPreviewAssetNotice(assetFailures, t)
+  ].filter((notice): notice is string => notice !== null)
 }

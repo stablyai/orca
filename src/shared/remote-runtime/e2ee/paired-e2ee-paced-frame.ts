@@ -9,14 +9,10 @@ import { REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES } from '../remote-runtim
  */
 export const PACED_FRAMES_CLIENT_CAPABILITY = 'transport.paced-frames.v1' as const
 
-/** Field rollback without a release: the host stops sending parts. */
-export function pacedFramesDisabled(): boolean {
-  return typeof process !== 'undefined' && process.env?.ORCA_DISABLE_MOBILE_PACED_FRAMES === '1'
-}
-
-// Reserved on every paired channel: no other binary frame may start with 0x70 or 0x71.
-const PART_KIND = 0x70
-const RECEIPT_KIND = 0x71
+// Clear of every other binary frame's leading byte: compressed (0x7a), terminal (0x74), bundle pack (0x70),
+// tunnel (0x6e), channel (0x6d), lane (0x6c), image (0x6a), download copy (0x64) and screencast (0x62).
+const PART_KIND = 0x76
+const RECEIPT_KIND = 0x77
 const PART_HEADER_BYTES = 6
 const RECEIPT_BYTES = 5
 const FLAG_FINAL = 1

@@ -1,16 +1,17 @@
-// An offer card's answer, kept on its bot as on the desktop: Not now (which tells the bot Dismiss) or
+// An offer card's answer, kept on its bot as on the desktop: Not now or
 // the card's own action, claimed on the host first so a second device or press sends nothing.
 import { useContext, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
+import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   answerBotOffer,
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswer
-} from '../../../../../../src/shared/bots/bot-offer-answers'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
-import { botUpdate } from '../../../../bots/bot-sheet-operations'
-import { publishHostBot, useHostBotById } from '../../../../bots/host-bot-store'
+} from '#shared/bots/requests/bot-offer-answers'
+import type { ConnectorOfferSource } from '#shared/bots/connectors/bot-connector-offer-sources'
+import { botCardErrorText } from '../../../../bots/core/bot-failure-message'
+import { botUpdate } from '../../../../bots/core/bot-sheet-operations'
+import { publishHostBot, useHostBotById } from '../../../../bots/core/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { isRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
@@ -21,7 +22,7 @@ import {
 } from './mobile-bot-card-host'
 import { botOfferAnswerSend } from './mobile-bot-card-operations'
 
-export type MobileBotOfferAnswer = {
+type MobileBotOfferAnswer = {
   /** The bot is read, so its answers are known; until then the card's actions wait. */
   ready: boolean
   dismissed: boolean
@@ -34,7 +35,11 @@ export type MobileBotOfferAnswer = {
   send: (text: string, chosen: readonly string[]) => void
 }
 
-export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBotOfferAnswer {
+export function useMobileBotOfferAnswer(
+  botId: string,
+  cardId: string,
+  connector?: ConnectorOfferSource
+): MobileBotOfferAnswer {
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   const queryClient = useQueryClient()
@@ -55,7 +60,12 @@ export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBo
     const cardAnswer = takesCardAnswers
       ? async (line: string, sessionId: string) =>
           botOfferAnswerSend.interpret(
-            await botOfferAnswerSend.request(client, { botId, sessionId, text: line })
+            await botOfferAnswerSend.request(client, {
+              botId,
+              sessionId,
+              text: line,
+              dismissedConnector: update.dismissed ? connector : undefined
+            })
           ).sent
       : null
     void answerBotOffer(update, {
@@ -74,7 +84,7 @@ export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBo
           setError(t('chat.botCards.offer.notSent', "Couldn't send that to the bot. Try again."))
         }
       })
-      .catch((caught: unknown) => setError(errorMessage(caught)))
+      .catch((caught: unknown) => setError(botCardErrorText(caught)))
   }
   return {
     ready: bot !== null && host?.client != null,

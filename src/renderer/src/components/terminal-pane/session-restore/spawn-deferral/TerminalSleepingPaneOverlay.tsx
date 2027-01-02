@@ -2,10 +2,12 @@ import { Moon, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { PaneSleepReason } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 
-function sleepingReasonDetail(reason: SpawnDeferralReason, t: Translate = translate): string {
+function sleepingReasonDetail(reason: PaneSleepReason, t: Translate = translate): string | null {
   switch (reason) {
+    case 'workspace_slept':
+      return null
     case 'paused':
       return t(
         'auto.components.terminal.pane.TerminalSleepingPaneOverlay.pausedDetail',
@@ -35,12 +37,13 @@ export function TerminalSleepingPaneOverlay({
   onResume,
   onResumeAutomaticRestores
 }: {
-  reason: SpawnDeferralReason
+  reason: PaneSleepReason
   onResume: () => void
   /** Present only when the host can clear its pause. */
   onResumeAutomaticRestores?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const detail = sleepingReasonDetail(reason, t)
   return (
     <div
       className="absolute inset-0 z-40 flex cursor-pointer items-center justify-center bg-background/70 p-2"
@@ -59,7 +62,7 @@ export function TerminalSleepingPaneOverlay({
             <div className="text-sm font-medium text-foreground">
               {t('terminal.sleep.title', 'Terminal sleeping')}
             </div>
-            <div className="text-xs text-muted-foreground">{sleepingReasonDetail(reason, t)}</div>
+            {detail ? <div className="text-xs text-muted-foreground">{detail}</div> : null}
           </div>
         </div>
         <div className="flex flex-wrap justify-end gap-1.5">

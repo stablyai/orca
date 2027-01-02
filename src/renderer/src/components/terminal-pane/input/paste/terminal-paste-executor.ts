@@ -1,9 +1,8 @@
-import { yieldToEventLoop as yieldToEventLoopTask } from '../../../../../../shared/concurrency/event-loop-yield'
-import './terminal-bracketed-paste'
+import { yieldToEventLoop as yieldToEventLoopTask } from '#shared/concurrency/event-loop-yield'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START
-} from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { iterateTerminalPastePlanChunks } from './terminal-paste-chunks'
 import { createRedactedPasteExecutionDiagnostic } from './terminal-paste-diagnostics'
 import {
@@ -11,7 +10,7 @@ import {
   TERMINAL_REMOTE_PASTE_OPERATION_TIMEOUT_MS
 } from './terminal-paste-limits'
 import { runTerminalPasteOperationWithTimeout } from './terminal-paste-operation-timeout'
-import { runTerminalPtyInputTransaction } from './terminal-pty-input-transaction'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import type {
@@ -26,7 +25,12 @@ type ExecuteTerminalPastePlanArgs = {
   writePty?: (data: string, signal?: AbortSignal) => boolean | Promise<boolean>
   writePtyBatch?: (chunks: readonly string[], signal?: AbortSignal) => boolean | Promise<boolean>
   isTargetCurrent?: () => boolean
+  /** True when a starting shell's queue took the paste. */
+  hold?: () => boolean
+  /** Read when the chunks go out: the shell can become ready after the plan was made. */
+  isPasteMode?: () => boolean
   canContinue?: () => boolean
+  isHoldingInput?: () => boolean
   yieldToEventLoop?: () => Promise<void>
   operationTimeoutMs?: number
   now?: () => number
@@ -48,7 +52,10 @@ async function executeTerminalPastePlanNow(
     writePty,
     writePtyBatch,
     isTargetCurrent,
+    hold,
+    isPasteMode,
     canContinue,
+    isHoldingInput,
     yieldToEventLoop = yieldToEventLoopTask,
     operationTimeoutMs = getTerminalPasteOperationTimeoutMs(plan),
     now = defaultNow
@@ -64,6 +71,9 @@ async function executeTerminalPastePlanNow(
 
   if (plan.mode === 'reject') {
     return finish('rejected', 0, plan.rejectReason ?? 'paste-rejected')
+  }
+  if (hold?.()) {
+    return finish('pasted', 0)
   }
   if (isTargetCurrent && !isTargetCurrent()) {
     return finish('cancelled', 0, 'stale-target')
@@ -99,7 +109,8 @@ async function executeTerminalPastePlanNow(
     }
     try {
       const closeResult = await runTerminalPasteOperationWithTimeout(
-        (signal) => writePty(BRACKETED_PASTE_END, signal),
+        // Why no signal: a hold outlasting this wait replays later keys, which need the close first.
+        () => writePty(BRACKETED_PASTE_END),
         operationTimeoutMs
       )
       if (closeResult.timedOut) {
@@ -115,12 +126,14 @@ async function executeTerminalPastePlanNow(
   }
 
   const writeChunks = async (): Promise<ChunkedPasteOutcome> => {
-    const chunks = iterateTerminalPastePlanChunks(plan)
+    const bracketed =
+      plan.bracketed || (!plan.windowsInputRecordNewline && isPasteMode?.() === true)
+    const chunks = iterateTerminalPastePlanChunks({ ...plan, bracketed })
     for (const chunk of chunks) {
       if (isTargetCurrent && !isTargetCurrent()) {
         return { status: 'cancelled', reason: 'stale-target' }
       }
-      if (canContinue && !canContinue()) {
+      if ((canContinue && !canContinue()) || isHoldingInput?.()) {
         return { status: 'cancelled', reason: 'target-disconnected' }
       }
       if (
@@ -191,7 +204,7 @@ type ChunkedPasteOutcome = {
   reason?: TerminalPasteExecutionReason
 }
 
-export function getTerminalPasteOperationTimeoutMs(plan: TerminalPastePlan): number {
+function getTerminalPasteOperationTimeoutMs(plan: TerminalPastePlan): number {
   // Allow remote acknowledged-write backpressure without loosening local paste timeout budgets.
   return plan.target.runtime.kind === 'remote-runtime'
     ? TERMINAL_REMOTE_PASTE_OPERATION_TIMEOUT_MS

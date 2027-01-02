@@ -13,7 +13,7 @@ import {
   revealActivationDeferredTabs,
   takeAllPendingBackgroundTerminalWorktreeMounts,
   takePendingBackgroundTerminalWorktreeMount
-} from './background-terminal-worktree-mount'
+} from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import type { StartupTerminalTabHold } from './startup-terminal-tab-hold'
 import type { TerminalPrewarmStage } from '../worktree-prewarm/terminal-worktree-prewarm'
 import {

@@ -1,10 +1,8 @@
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
 import process from 'node:process'
-import {
-  decodeStructuredValue,
-  encodeStructuredValue
-} from '../../shared/runtime/structured-json-codec'
+import { decodeStructuredValue, encodeStructuredValue } from '#shared/runtime/structured-json-codec'
+import { errorMessage } from '#shared/errors/error-message'
 import type { BackendNativePort } from './backend-message-port'
 
 type BackendIpcEnvelope =
@@ -111,29 +109,34 @@ function createVirtualNativePort(
   }
 }
 
-/** Child-side `process.parentPort` adapter over Node/Bun `child_process` IPC. */
-export function createBackendChildIpcParent(): BackendParentChannel | undefined {
-  if (typeof process.send !== 'function') {
+type ChildTransport = {
+  readonly connected: boolean
+  send?(message: object): void
+  on(event: 'message', listener: (message: unknown) => void): void
+  on(event: 'disconnect', listener: () => void): void
+}
+
+export function createBackendChildIpcParent(
+  transport: ChildTransport = process
+): BackendParentChannel | undefined {
+  if (typeof transport.send !== 'function') {
     return undefined
   }
   const emitter = new EventEmitter()
   const ports = new Map<number, ReturnType<typeof createVirtualNativePort>>()
   const sendEnvelope = (envelope: BackendIpcEnvelope): void => {
-    if (process.connected && typeof process.send === 'function') {
+    if (transport.connected && typeof transport.send === 'function') {
       try {
-        process.send(encodeEnvelope(envelope))
+        transport.send(encodeEnvelope(envelope))
       } catch (error) {
-        if (process.connected) {
-          console.warn(
-            '[backend-ipc-port] failed to send child IPC envelope:',
-            error instanceof Error ? error.message : String(error)
-          )
+        if (transport.connected) {
+          console.warn('[backend-ipc-port] failed to send child IPC envelope:', errorMessage(error))
         }
       }
     }
   }
 
-  process.on('message', (raw: unknown) => {
+  transport.on('message', (raw: unknown) => {
     if (!isBackendIpcEnvelope(raw)) {
       return
     }
@@ -157,7 +160,7 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
     }
   })
 
-  process.on('disconnect', () => {
+  transport.on('disconnect', () => {
     for (const entry of ports.values()) {
       entry.closeRemote()
     }
@@ -173,10 +176,27 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
   }
 }
 
+type BackendIpcChild = Pick<
+  ChildProcess,
+  'pid' | 'exitCode' | 'signalCode' | 'stdout' | 'stderr' | 'connected'
+> &
+  Pick<EventEmitter, 'on' | 'once'> & {
+    readonly launchThread?: 'worker' | 'main'
+    readonly creationMs?: number
+    send(message: object): void
+    kill(): boolean
+  }
+
 /** Parent-side `UtilityProcess`-compatible bridge over a spawned `orca-runtime` IPC child. */
-export function createBackendParentIpcBridge(child: ChildProcess): {
+export function createBackendParentIpcBridge(
+  child: BackendIpcChild,
+  creationMs?: number
+): {
   readonly pid: number | undefined
+  readonly launchThread: 'worker' | 'main'
+  readonly creationMs: number | undefined
   readonly rawExitCode: number | null
+  readonly rawExitSignal: NodeJS.Signals | null
   readonly stdout: ChildProcess['stdout']
   readonly stderr: ChildProcess['stderr']
   postMessage(message: unknown, transfer?: BackendNativePort[]): void
@@ -196,10 +216,7 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
         child.send(encodeEnvelope(envelope))
       } catch (error) {
         if (child.connected) {
-          console.warn(
-            '[backend-ipc-port] failed to send IPC envelope:',
-            error instanceof Error ? error.message : String(error)
-          )
+          console.warn('[backend-ipc-port] failed to send IPC envelope:', errorMessage(error))
         }
       }
     }
@@ -248,8 +265,17 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
     get pid() {
       return child.pid
     },
+    get launchThread() {
+      return child.launchThread ?? 'main'
+    },
+    get creationMs() {
+      return child.creationMs ?? creationMs
+    },
     get rawExitCode() {
       return child.exitCode
+    },
+    get rawExitSignal() {
+      return child.signalCode
     },
     get stdout() {
       return child.stdout

@@ -1,16 +1,18 @@
 import {
   canHidePoppedOut,
-  isProjectWindow,
-  isSingleWorkspaceWindow
+  isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
-import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { findOnScreenActiveWorktreeOption } from '../navigation/mounted-row-reveal'
 import {
   getElementScrollBounds,
   getRevealTargetBounds
 } from '../navigation/worktree-sidebar-reveal'
-import { clearSidebarFilters, selectSidebarFilterState } from './sidebar-filter-actions'
+import {
+  clearSidebarFilters,
+  selectSidebarFilterState
+} from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 
 // Why: the reveal also scrolls the outer sidebar viewport, so a row the user scrolled past
 // (e.g. down to Bots on a short sidebar) must not pull that viewport back.
@@ -64,7 +66,7 @@ export function clearSidebarFiltersKeepingActiveRow(): void {
   keepActiveRowInView(true, () => {
     const state = useAppStore.getState()
     clearSidebarFilters(selectSidebarFilterState(state), state, {
-      ignoreProjectAndHost: isProjectWindow() || isSingleWorkspaceWindow(),
+      ignoreProjectAndHost: isSecondaryAppWindow(),
       ignorePoppedOut: !canHidePoppedOut()
     })
   })

@@ -6,7 +6,7 @@
 import {
   isPersonWorkspaceKey,
   physicalWorkspaceOf
-} from '../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 
 // `toWireWorkspaceId`'s mapping (person-workspace-target.ts), kept free of the runtime's imports.
 const toWireWorkspaceId = physicalWorkspaceOf

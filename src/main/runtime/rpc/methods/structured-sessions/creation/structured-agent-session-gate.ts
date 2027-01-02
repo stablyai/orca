@@ -2,7 +2,7 @@
 // except rename, which also admits rename-only clients (requireRenameStructuredHost).
 // Legacy tab restore may still install the host for fallback rows; that never admits agentSession calls.
 
-import { assertBotGroupSessionAccess } from '../../../../../bots/bot-group-session-access'
+import { assertBotGroupSessionAccess } from '../../../../../bots/groups/bot-group-session-access'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -51,7 +51,7 @@ export function requireStructuredCreateSupportAdmission(
   if (
     !explicitChat &&
     createSupportFollowsHostSetting(ctx) &&
-    !isStructuredNativeChatDefaultFor(ctx.runtime, agent ?? '')
+    !isStructuredNativeChatDefaultFor(ctx.runtime.parts.host, agent ?? '')
   ) {
     throw agentSessionRefusalError('structured_agent_session_unsupported', {
       reason: 'clientCapabilityMissing'
@@ -73,7 +73,7 @@ export function requireStructuredSessionHost(
     assertBotGroupSessionAccess(ctx.runtime, sessionId)
   }
   const host = requireStructuredHost(ctx)
-  requireStructuredAgentAudience(ctx, host.sessionAgent(sessionId) ?? '')
+  requireStructuredAgentAudience(ctx, host.reads.sessionAgent(sessionId) ?? '')
   return host
 }
 
@@ -89,7 +89,7 @@ export function installedStructuredSessionHost(
   if (!host) {
     return null
   }
-  requireStructuredAgentAudience(ctx, host.sessionAgent(sessionId) ?? '')
+  requireStructuredAgentAudience(ctx, host.reads.sessionAgent(sessionId) ?? '')
   return host
 }
 
@@ -126,7 +126,7 @@ export async function ensureStructuredHostInstalled(
   if (getStructuredAgentSessionHost()) {
     return
   }
-  await ctx.runtime.ensureStructuredAgentSessionHost()
+  await ctx.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
 }
 
 /** The host for a read, built first when this process has none: the read RPCs share this one. */
@@ -155,7 +155,7 @@ export async function requireRenameStructuredHost(
   }
   assertBotGroupSessionAccess(ctx.runtime, sessionId)
   if (!getStructuredAgentSessionHost()) {
-    await ctx.runtime.ensureStructuredAgentSessionHost()
+    await ctx.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
   return requireHostOrRefusal()
 }
@@ -186,5 +186,13 @@ export function structuredCallerFor(ctx: RpcContext): StructuredAgentSessionCall
       ctx.caller?.kind === 'paired-device'
         ? rpcCallerOperationKey(ctx.caller)
         : ctx.clientId?.trim() || `trusted-local:${ctx.clientKind ?? 'runtime'}`
+  }
+}
+
+/** A message picked for another agent switches the chat to it, so this client must use it too. */
+export function structuredSendCallerFor(ctx: RpcContext): StructuredAgentSessionCaller {
+  return {
+    ...structuredCallerFor(ctx),
+    readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent)
   }
 }

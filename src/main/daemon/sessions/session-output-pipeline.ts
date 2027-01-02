@@ -4,10 +4,10 @@ import { SessionOutputPlane } from './session-output-plane'
 import { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import { release } from 'node:os'
 import type { SessionOptions } from './session-options'
-import { windowsPtyForOwnerBackend } from '../../../shared/terminal/pty/native-process/xterm-conpty-options'
-import { createWslGuestRootObserver } from '../../../shared/shell/wsl/wsl-guest-root-marker'
-import { agentSuppressesOscColorQueryReplies } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
+import { windowsPtyForOwnerBackend } from '#shared/terminal/pty/native-process/xterm-conpty-options'
+import { createWslGuestRootObserver } from '#shared/shell/wsl/wsl-guest-root-marker'
+import { agentSuppressesOscColorQueryReplies } from '#shared/agent-launch/catalog/tui-agent-config'
+import { PtyStartupIngress } from '#shared/terminal/pty/ingress/pty-startup-ingress'
 
 /** Couple barrier emissions and snapshot ownership so neither can lag the output plane. */
 export function createSessionOutputPipeline(
@@ -33,7 +33,8 @@ export function createSessionOutputPipeline(
   const recoveryBarrier = new TerminalShellRecoveryBarrier({
     confirmShellForeground: async () => (await subprocess.confirmShellForeground?.()) ?? false,
     release: (emission) => output.emit(emission),
-    isAlive
+    isAlive,
+    shellMarkHistoryUnknown: opts.shellMarkHistoryUnknown
   })
   barrier = recoveryBarrier
   const startupIngress = new PtyStartupIngress({

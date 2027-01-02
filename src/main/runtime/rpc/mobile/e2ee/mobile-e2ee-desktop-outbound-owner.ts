@@ -1,6 +1,8 @@
 import type { WebSocket } from 'ws'
 import type {
   WsOutboundBackpressureQueue,
+  WsOutboundEnqueueOptions,
+  WsOutboundEnqueueResult,
   WsOutboundQueuePriority
 } from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
 import {
@@ -64,7 +66,8 @@ const HIGH_PRIORITY_MOBILE_E2EE_METHODS = new Set<string>([
 const BULK_MOBILE_E2EE_METHODS = new Set<string>([
   'mobileWeb.bundle.chunk',
   'mobileWeb.bundle.range',
-  'mobileWeb.bundle.brotliRange'
+  'mobileWeb.bundle.brotliRange',
+  'mobileWeb.bundle.packStream'
 ] satisfies readonly RpcMethodName[])
 
 function isHighPriorityMobileE2EEMethod(method: string): boolean {
@@ -78,6 +81,7 @@ export class MobileE2EEDesktopOutboundOwner {
   private legacyQueue: WsOutboundBackpressureQueue<string | Buffer> | null = null
   private v2Queue: WsOutboundBackpressureQueue<DesktopMobileE2EEV2OutboundItem> | null = null
   private deliveryWindow: MobileE2EEDeliveryWindow | null = null
+  private paced: boolean | null = null
   // Bytes each phone request's replies queued since the backlog was last empty; names an overflow's cause.
   private readonly backlogBytes = new Map<string, number>()
 
@@ -140,15 +144,15 @@ export class MobileE2EEDesktopOutboundOwner {
     this.v2Queue?.flush()
   }
 
-  // Relay only: a direct link has no hop hiding its backlog. Once on, it stays on so a started frame can finish.
+  // Relay only: a direct link has no hop hiding its backlog. Decided once, so a started frame can finish.
   private pacedWindow(): MobileE2EEDeliveryWindow | null {
     if (
-      !this.deliveryWindow &&
+      this.paced === null &&
       this.transport === 'relay' &&
-      this.clientCapabilities.current.includes(PACED_FRAMES_CLIENT_CAPABILITY) &&
-      pacedFramesEnabled()
+      this.clientCapabilities.current.includes(PACED_FRAMES_CLIENT_CAPABILITY)
     ) {
-      this.deliveryWindow = new MobileE2EEDeliveryWindow()
+      this.paced = pacedFramesEnabled()
+      this.deliveryWindow = this.paced ? new MobileE2EEDeliveryWindow() : null
     }
     return this.deliveryWindow
   }
@@ -176,8 +180,15 @@ export class MobileE2EEDesktopOutboundOwner {
       deliveryWindow: () => this.pacedWindow(),
       onOverflow: (evidence) => this.overflow(evidence.cap)
     })
+    // Other binary frames (terminal output, screencast, channels) stay on the normal lane.
+    const priority: WsOutboundQueuePriority =
+      plain.kind === 'text' && isHighPriorityMobileE2EEMethod(method)
+        ? 'high'
+        : BULK_MOBILE_E2EE_METHODS.has(method) && this.pacedWindow()
+          ? 'bulk'
+          : 'normal'
     // Drop backlogged frames before running synchronous gzip compression.
-    if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(plainBytes)) {
+    if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(plainBytes, priority)) {
       return 'backlogged'
     }
     const itemWithBytes: DesktopMobileE2EEV2OutboundItem =
@@ -190,17 +201,18 @@ export class MobileE2EEDesktopOutboundOwner {
       this.onClose({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
       return false
     }
-    if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(bytes)) {
+    if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(bytes, priority)) {
       return 'backlogged'
     }
-    // Binary frames (terminal output, screencast, channels) stay on the normal lane.
-    const priority: WsOutboundQueuePriority =
-      plain.kind === 'text' && isHighPriorityMobileE2EEMethod(method)
-        ? 'high'
-        : plain.kind === 'text' && this.pacedWindow() && BULK_MOBILE_E2EE_METHODS.has(method)
-          ? 'bulk'
-          : 'normal'
     return this.enqueue(this.v2Queue, item, bytes, method, priority)
+  }
+
+  /** A frame a share's lane already sealed: sent as it is, and in its lane's own order. */
+  enqueueLaneFrame(
+    plaintext: Uint8Array,
+    options: WsOutboundEnqueueOptions
+  ): WsOutboundEnqueueResult | null {
+    return this.v2Queue?.enqueueCancelable({ kind: 'binary', plaintext }, options) ?? null
   }
 
   private enqueue<T>(

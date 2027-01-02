@@ -4,10 +4,10 @@ import { readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import process from 'node:process'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
-import { ORCAD_REMOTE_DIRNAME } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { ORCAD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { ORCAD_REMOTE_DIRNAME } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { ORCAD_NODE_RUNTIME_IDENTITY } from '#shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   ORCAD_INSTALL_MODEL,
   remoteInstallVersionDirRegex
@@ -17,7 +17,7 @@ import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { canonicalPath } from '../../filesystem/nearest-existing-realpath'
 import { detectNativeHostAbi } from '../native-runtime/native-host-abi'
 
-export const ORCAD_STARTUP_QUALIFIED_FILENAME = '.orcad-startup-qualified'
+const ORCAD_STARTUP_QUALIFIED_FILENAME = '.orcad-startup-qualified'
 const ARTIFACT_STAT_CONCURRENCY = 16
 
 // Launch environment that changes how Node, its native modules, PTY host selection, or temp files behave.

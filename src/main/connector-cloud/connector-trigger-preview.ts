@@ -1,4 +1,4 @@
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { omittedTriggers } from './connector-hello'
 import { readActiveProfileCloud } from '../orca-profiles/profile-index-store'
 import { displayText } from './connector-places'
@@ -33,6 +33,7 @@ export async function previewTriggerOmissions(
       triggers: () => triggers,
       bots: () => previewBots?.(cloud?.userId ?? null) ?? bots ?? []
     },
-    features
+    features,
+    cloud?.userId ?? null
   )
 }

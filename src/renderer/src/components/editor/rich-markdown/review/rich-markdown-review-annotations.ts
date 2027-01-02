@@ -1,9 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { Editor } from '@tiptap/react'
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { RichMarkdownAnnotationHighlightRange } from './rich-markdown-annotation-highlight'
 import {
   getRichMarkdownLineRangeFromBlocks,
+  getRichMarkdownRangeBounds,
   getRichMarkdownRangeStart
 } from './rich-markdown-range-bounds'
 import type { RichMarkdownReviewNotePosition } from './rich-markdown-review-note-layout'
@@ -11,6 +12,8 @@ import { findRichMarkdownSelectedTextRanges } from './rich-markdown-review-text-
 import { getRichMarkdownSelectionVisibleText } from './rich-markdown-visible-text-map'
 import {
   getRichMarkdownCommentBlocks,
+  getRichMarkdownSerializedCommentBlocks,
+  mayCountSerializedLines,
   type RichMarkdownCommentBlock
 } from './rich-markdown-comment-blocks'
 
@@ -19,7 +22,7 @@ const RICH_MARKDOWN_ANNOTATION_EDGE_PADDING_PX = 8
 const RICH_MARKDOWN_ANNOTATION_SELECTION_GAP_PX = 8
 const RICH_MARKDOWN_ANNOTATION_POPOVER_MIN_HEIGHT_PX = 220
 
-export type RichMarkdownComposerState = {
+type RichMarkdownComposerState = {
   lineNumber: number
   startLine?: number
 }
@@ -30,6 +33,10 @@ export type RichMarkdownAnnotationTarget = RichMarkdownComposerState & {
   selectedText: string
   top: number
   buttonTop: number
+  /** Text a box that comes back after its view left starts with. */
+  body?: string
+  /** That text was being typed when the view left, so the box takes the keyboard back. */
+  inUse?: boolean
 }
 
 export function clampRichMarkdownAnnotationTarget(
@@ -74,28 +81,33 @@ export function getRichMarkdownAnnotationHighlightRanges(
 
 export function getRichMarkdownAnnotationHighlightRangesForComment(
   editor: Editor,
-  comment: DiffComment,
+  comment: Pick<DiffComment, 'countsFileLines' | 'lineNumber' | 'selectedText' | 'startLine'>,
   markdownSourceLineOffset: number,
   prebuiltBlocks?: readonly RichMarkdownCommentBlock[]
 ): RichMarkdownAnnotationHighlightRange[] {
-  const blocks = prebuiltBlocks ?? getRichMarkdownCommentBlocks(editor)
   const selectedText = comment.selectedText?.trim()
   if (!selectedText) {
     return []
   }
   const bodyLineNumber = Math.max(1, comment.lineNumber - markdownSourceLineOffset)
-  const block = blocks.find(
-    (candidate) => candidate.startLine <= bodyLineNumber && bodyLineNumber <= candidate.endLine
-  )
-  if (block) {
-    const blockRanges = findRichMarkdownSelectedTextRanges({
-      editor,
-      selectedText,
-      from: block.from,
-      to: block.to
-    })
-    if (blockRanges.length > 0) {
-      return blockRanges
+  const readFileBlocks = () => prebuiltBlocks ?? getRichMarkdownCommentBlocks(editor)
+  const readSerializedBlocks = () => getRichMarkdownSerializedCommentBlocks(editor)
+  for (const readBlocks of mayCountSerializedLines(comment)
+    ? [readSerializedBlocks, readFileBlocks]
+    : [readFileBlocks]) {
+    const block = readBlocks().find(
+      (candidate) => candidate.startLine <= bodyLineNumber && bodyLineNumber <= candidate.endLine
+    )
+    if (block) {
+      const blockRanges = findRichMarkdownSelectedTextRanges({
+        editor,
+        selectedText,
+        from: block.from,
+        to: block.to
+      })
+      if (blockRanges.length > 0) {
+        return blockRanges
+      }
     }
   }
   return findRichMarkdownSelectedTextRanges({ editor, selectedText })
@@ -194,7 +206,7 @@ function getCurrentRichMarkdownSelectionRect(root: HTMLElement): DOMRect | null 
   return Array.from(range.getClientRects()).find((candidate) => candidate.width > 0) ?? null
 }
 
-export function getRichMarkdownAnnotationButtonTop(
+function getRichMarkdownAnnotationButtonTop(
   selectionBottomInRoot: number,
   rootHeight: number
 ): number {
@@ -224,20 +236,60 @@ export function getRichMarkdownAnnotationTarget(
   const rootRect = root.getBoundingClientRect()
   // Clamp the add-note button to the visible shell when long selections extend below it.
   const buttonTop = getRichMarkdownAnnotationButtonTop(rect.bottom - rootRect.top, rootRect.height)
-  const popoverTop = Math.max(
-    RICH_MARKDOWN_ANNOTATION_EDGE_PADDING_PX,
-    Math.min(
-      // Why: the draft sits in the rail beside the text, so align it with the selection's first line.
-      rect.top - rootRect.top,
-      rootRect.height - RICH_MARKDOWN_ANNOTATION_POPOVER_MIN_HEIGHT_PX
-    )
-  )
   return {
     ...getRichMarkdownSelectionRange(editor),
     from: editor.state.selection.from,
     to: editor.state.selection.to,
     selectedText,
-    top: popoverTop,
+    top: getRichMarkdownAnnotationPopoverTop(rect.top - rootRect.top, rootRect.height),
     buttonTop
   }
+}
+
+function getRichMarkdownAnnotationPopoverTop(
+  selectionTopInRoot: number,
+  rootHeight: number
+): number {
+  return Math.max(
+    RICH_MARKDOWN_ANNOTATION_EDGE_PADDING_PX,
+    Math.min(
+      // Why: the draft sits in the rail beside the text, so align it with the selection's first line.
+      selectionTopInRoot,
+      rootHeight - RICH_MARKDOWN_ANNOTATION_POPOVER_MIN_HEIGHT_PX
+    )
+  )
+}
+
+/** Where a kept note reopens: on its selected text while that is still here, else the start of the block at its line. */
+export function getRichMarkdownAnnotationTargetForAnchor(
+  editor: Editor,
+  root: HTMLElement,
+  anchor: Pick<RichMarkdownAnnotationTarget, 'lineNumber' | 'selectedText' | 'startLine'>
+): RichMarkdownAnnotationTarget {
+  const blocks = getRichMarkdownCommentBlocks(editor)
+  const bounds = getRichMarkdownRangeBounds(
+    getRichMarkdownAnnotationHighlightRangesForComment(
+      editor,
+      { ...anchor, countsFileLines: true },
+      0,
+      blocks
+    )
+  )
+  const block = blocks.find((candidate) => candidate.endLine >= anchor.lineNumber) ?? blocks.at(-1)!
+  const from = bounds?.from ?? block.from
+  const to = bounds?.to ?? block.from
+  const lines = getRichMarkdownLineRangeFromBlocks(
+    blocks.filter((candidate) => candidate.from <= to && from <= candidate.to)
+  ) ?? { lineNumber: block.endLine }
+  let top = RICH_MARKDOWN_ANNOTATION_EDGE_PADDING_PX
+  try {
+    const rootRect = root.getBoundingClientRect()
+    top = getRichMarkdownAnnotationPopoverTop(
+      editor.view.coordsAtPos(from).top - rootRect.top,
+      rootRect.height
+    )
+  } catch {
+    // A view without layout keeps the box at the top of the rail.
+  }
+  return { ...lines, from, to, selectedText: anchor.selectedText, top, buttonTop: top }
 }

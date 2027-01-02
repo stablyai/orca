@@ -1,3 +1,5 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import {
   useCallback,
   useLayoutEffect,
@@ -7,27 +9,27 @@ import {
   useSyncExternalStore
 } from 'react'
 import { toast } from 'sonner'
-import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { getDefaultSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { getDefaultSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   HostChatNamingUpdateSchema,
   hostChatNamingUpdateFromSourceControlAiPatch,
   readHostChatNamingSettings,
   sourceControlAiSettingsFromHostChatNaming,
   type HostChatNamingSettings
-} from '../../../../../shared/settings/host-chat-naming-settings'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/settings/host-chat-naming-settings'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '#shared/errors/error-message'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   getRuntimeEnvironmentRevision,
   onRuntimeEnvironmentRevisionsPublished
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { HOST_SETTINGS_TIMEOUT_MS, type HostSettings } from '../host-scope/host-settings-read'
+import { HOST_SETTINGS_TIMEOUT_MS } from '../host-scope/host-settings-read'
 import { useServerSettingValue } from '../host-scope/use-host-setting'
 
-export type RemoteChatNamingSnapshot = {
+type RemoteChatNamingSnapshot = {
   chatNaming: HostChatNamingSettings
   defaultTuiAgent: TuiAgent | 'blank' | null
   disabledTuiAgents: TuiAgent[]
@@ -214,7 +216,7 @@ export function useRemoteHostChatNaming(args: {
           throw new Error(message)
         }
         try {
-          const result = await callRuntimeRpc<HostSettings>(
+          const result = await callRuntimeRpc(
             { kind: 'environment', environmentId: targetEnvId },
             'settings.update',
             { chatNaming: validated.data },
@@ -282,10 +284,13 @@ export function useRemoteHostChatNaming(args: {
         return
       }
       try {
-        const result = await callRuntimeRpc<HostSettings>(
+        const result = await callRuntimeRpc<RpcResultByMethod['settings.update']>(
           { kind: 'environment', environmentId: targetEnvId },
           'settings.update',
-          { chatNaming: discoveryUpdate },
+          { chatNaming: discoveryUpdate } satisfies RpcSendParamsExcept<
+            'settings.update',
+            'chatNaming'
+          >,
           {
             timeoutMs: HOST_SETTINGS_TIMEOUT_MS,
             expectedEnvironmentPairingRevision: targetRevision

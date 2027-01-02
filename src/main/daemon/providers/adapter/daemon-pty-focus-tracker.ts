@@ -7,7 +7,7 @@ type SessionFocusState = {
   inFlight: number
 }
 
-export type DaemonFocusEpochToken = {
+type DaemonFocusEpochToken = {
   readonly connectionEpoch: number
   readonly sessionEpoch: number
   readonly state: SessionFocusState

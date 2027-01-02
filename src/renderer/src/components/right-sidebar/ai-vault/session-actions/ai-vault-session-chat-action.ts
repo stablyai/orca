@@ -1,11 +1,11 @@
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSearchHit } from '#shared/ai-vault/search/ai-vault-search-types'
 import type { AiVaultOriginalPaneTarget } from './ai-vault-original-pane'
 import { canResumeAiVaultSearchHit } from '../search/ai-vault-search-session'
 import {
   aiVaultSessionRowResumeGating,
   type AiVaultSessionResumeState
-} from './ai-vault-session-resume'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 import type { AiVaultResumeInChatEligibility } from './ai-vault-session-resume-in-chat'
 import {
   resolveAiVaultSessionSurfaceSwitchTargets,

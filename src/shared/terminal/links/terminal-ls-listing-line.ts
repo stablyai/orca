@@ -1,13 +1,14 @@
 import type { DetectedTerminalFileLinkRange } from './terminal-file-link-detection-ranges'
 
-export type LsListingMarkStatus = 'allow-extensionless' | 'allow-known' | 'reject'
+type LsListingMarkStatus = 'allow-extensionless' | 'allow-known' | 'reject'
 
 // Matches `ls -l` / `eza -l` mode prefixes; capture file type and 9-char permission bits.
 const LS_LONG_LISTING_PREFIX =
   /^ *(?:\d+(?:[.,]\d+)?[A-Za-z]{0,3} +){0,2}([-.dlbcpsD])([r-][w-][xsStT-][r-][w-][xsStT-][r-][w-][xsStT-])[.+@]?\s/
 const LS_SIZE_TOKEN = String.raw`\d+(?:[.,\u00a0]\d+)*[A-Za-z]{0,3}`
-const LS_MONTH_TOKEN = String.raw`(?:\p{L}[\p{L}\p{M}]*\.?|\d{1,2}[月월])`
-const LS_DAY_TOKEN = String.raw`(?:3[01]|[12]\d|0?[1-9])[.,日일]?`
+// Escape non-ASCII code points so the bundled chunk stays 1-byte Latin-1 in V8.
+const LS_MONTH_TOKEN = '(?:\\p{L}[\\p{L}\\p{M}]*\\.?|\\d{1,2}[\\u6708\\uc6d4])'
+const LS_DAY_TOKEN = '(?:3[01]|[12]\\d|0?[1-9])[.,\\u65e5\\uc77c]?'
 const LS_HM_TOKEN = String.raw`(?:[01]?\d|2[0-3]):[0-5]\d(?:[AP]M)?`
 const LS_HMS_TOKEN = String.raw`(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d(?:[AP]M)?`
 const LS_YEAR_TOKEN = String.raw`(?:19|2[01])\d{2}`
@@ -17,7 +18,7 @@ const LS_DOT_MONTH = String.raw`(?:1[0-2]|0?[1-9])`
 const LS_DOT_DAY = String.raw`(?:3[01]|[12]\d|0?[1-9])`
 const LS_ISO_TIME_SUFFIX = String.raw`(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:[.,]\d+)?(?:Z|[ \t]*[+-]\d{2}:?\d{2})?)?)?`
 const LS_TIME_OR_YEAR = String.raw`(?:${LS_HMS_TOKEN}(?:[ \t]+${LS_YEAR_TOKEN})?|${LS_HM_TOKEN}|${LS_YEAR_TOKEN})`
-const LS_TIMESTAMP = String.raw`(?:\d{4}-${LS_ISO_MONTH_DAY}${LS_ISO_TIME_SUFFIX}|\d{4}/${LS_SLASH_MONTH_DAY}${LS_ISO_TIME_SUFFIX}|${LS_ISO_MONTH_DAY}[ \t]+(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?|\d{4}[年년][ \t]*\d{1,2}[月월][ \t]*\d{1,2}[日일](?:[ \t]+${LS_HMS_TOKEN}|[ \t]+${LS_HM_TOKEN})?|\d{4}\.[ \t]*${LS_DOT_MONTH}\.[ \t]*${LS_DOT_DAY}\.?(?:[ \t]+${LS_HMS_TOKEN}|[ \t]+${LS_HM_TOKEN})?|${LS_DOT_DAY}\.[ \t]*${LS_DOT_MONTH}\.[ \t]*${LS_YEAR_TOKEN}\.?(?:[ \t]+${LS_HMS_TOKEN}|[ \t]+${LS_HM_TOKEN})?|${LS_MONTH_TOKEN}[ \t]+${LS_DAY_TOKEN}[ \t]+${LS_TIME_OR_YEAR}|${LS_DAY_TOKEN}[ \t]+${LS_MONTH_TOKEN}[ \t]+${LS_TIME_OR_YEAR})`
+const LS_TIMESTAMP = `(?:\\d{4}-${LS_ISO_MONTH_DAY}${LS_ISO_TIME_SUFFIX}|\\d{4}/${LS_SLASH_MONTH_DAY}${LS_ISO_TIME_SUFFIX}|${LS_ISO_MONTH_DAY}[ \\t]+(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?|\\d{4}[\\u5e74\\ub144][ \\t]*\\d{1,2}[\\u6708\\uc6d4][ \\t]*\\d{1,2}[\\u65e5\\uc77c](?:[ \\t]+${LS_HMS_TOKEN}|[ \\t]+${LS_HM_TOKEN})?|\\d{4}\\.[ \\t]*${LS_DOT_MONTH}\\.[ \\t]*${LS_DOT_DAY}\\.?(?:[ \\t]+${LS_HMS_TOKEN}|[ \\t]+${LS_HM_TOKEN})?|${LS_DOT_DAY}\\.[ \\t]*${LS_DOT_MONTH}\\.[ \\t]*${LS_YEAR_TOKEN}\\.?(?:[ \\t]+${LS_HMS_TOKEN}|[ \\t]+${LS_HM_TOKEN})?|${LS_MONTH_TOKEN}[ \\t]+${LS_DAY_TOKEN}[ \\t]+${LS_TIME_OR_YEAR}|${LS_DAY_TOKEN}[ \\t]+${LS_MONTH_TOKEN}[ \\t]+${LS_TIME_OR_YEAR})`
 // GNU ls adds an alignment space after timestamps when any sibling is quoted, or pads shorter iso dates.
 // Standard `ls -l`: links, 0-5 owner/group/author/flags/context columns, size, then timestamp.
 const LS_LONG_LISTING_HEADER_REGEX = new RegExp(
@@ -31,7 +32,7 @@ const EZA_LONG_LISTING_HEADER_REGEX = new RegExp(
   'uy'
 )
 const LS_MODE_TOKEN_PATTERN = /^[-.dlbcpsD][r-][w-][xsStT-][r-][w-][xsStT-][r-][w-][xsStT-][.+@]?$/
-const LS_COLUMN_ENTRY_BODY = /^\.?[\p{L}\p{N}_$@][\p{L}\p{N}\p{M}._+$,~@-]*$/u
+const LS_COLUMN_ENTRY_BODY = /^\.*[\p{L}\p{N}_$@][\p{L}\p{N}\p{M}._+$,~@-]*$/u
 const LS_CLASSIFIER_MARKS = new Set(['/', '*', '@', '=', '|'])
 const TRAILING_FILENAME_CHAR = /[\p{L}\p{N}\p{M}]$/u
 

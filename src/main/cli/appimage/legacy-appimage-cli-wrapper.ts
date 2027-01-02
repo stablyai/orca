@@ -1,4 +1,4 @@
-import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shell-argument-quoting'
 
 const APPIMAGE_CLI_SCRIPT = [
   '(async()=>{',
@@ -22,7 +22,7 @@ export function extractLegacyAppImageCliWrapperTarget(content: string): string |
     : null
 }
 
-export function buildLegacyAppImageCliWrapper(appImagePath: string): string {
+function buildLegacyAppImageCliWrapper(appImagePath: string): string {
   return `#!/usr/bin/env bash
 set -euo pipefail
 APPIMAGE=${quotePosixShellDoubleQuotedApostrophe(appImagePath)}

@@ -1,24 +1,27 @@
 // Determine whether child work or owed wake-ups block an in-chat harness switch.
 
-import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import { agentSessionLeaseOwnerVerdict } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { agentSessionRunLaunchFence } from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionChildOwesWakeUp } from '../recovery/structured-agent-session-outgrown-child'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 
 type ProviderSwitchStoreContext = {
-  deps: Pick<StructuredAgentSessionMutationContext['deps'], 'store'>
+  deps: Pick<StructuredAgentSessionMutationContext['deps'], 'store' | 'agents'>
 }
 type ProviderSwitchChildWorkContext = Pick<StructuredAgentSessionMutationContext, 'readChildWork'> &
   ProviderSwitchStoreContext
 
-/** An exited agent cannot run the wake-up turn its settled child work waits for. */
+/** An exited agent, or one that never wakes itself, cannot run the turn its settled child work waits for. */
 export function wakeUpChildWork(
   context: ProviderSwitchChildWorkContext,
   sessionId: string,
   session: StructuredAgentSessionHostSession
 ): AgentChildWorkView[] | undefined {
+  if (context.deps.agents.definition(session.params.provider)?.wakesOnBackgroundExit === 'none') {
+    return undefined
+  }
   const record = session.child === null ? context.deps.store.getRecord(sessionId) : null
   return record && agentSessionLeaseOwnerVerdict(record.lease) === 'exited'
     ? undefined
@@ -39,7 +42,7 @@ async function liveChildSpent(
     fence: child.fence,
     launchFence: agentSessionRunLaunchFence(context.deps.store.getRecord(sessionId), child.fence)
   })
-  return session.child === child && !child.close && (facts.usageLimited || facts.signedOut)
+  return session.child === child && !child.close && (!!facts.limitedTurn || facts.signedOut)
 }
 
 export async function childWorkOpenForProviderSwitch(

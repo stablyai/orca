@@ -1,6 +1,6 @@
-import { isRecord } from '../../../../agent-status/child-work/agent-status-child-work-value-guards'
 import { runsOrcaOrchestrationWait } from '../../../../cli/orca-cli-invocations'
 import { readClaudeSubagentNameOrDescription } from '../lifecycle/claude-subagent-label'
+import { isPlainRecord } from '../../../../validation/plain-record'
 
 /** Main-agent background tasks keyed by launch/notification task ID. Notifications can arrive a turn after task end and an empty Stop; owed work keeps the pane active (#23942). Captures: __fixtures__/claude-task-notification-hooks.jsonl. */
 export type ClaudeLaunchedBackgroundTasks = Map<string, ClaudeLaunchedBackgroundTask>
@@ -46,7 +46,9 @@ export function readClaudeBackgroundTaskLaunch(
   const agentId =
     response.isAsync === true && typeof response.agentId === 'string' ? response.agentId.trim() : ''
   if (agentId.length > 0) {
-    const label = isRecord(toolInput) ? readClaudeSubagentNameOrDescription(toolInput) : undefined
+    const label = isPlainRecord(toolInput)
+      ? readClaudeSubagentNameOrDescription(toolInput)
+      : undefined
     return { id: agentId, kind: 'agent', label }
   }
   // Why: a Monitor is launched as `taskId` but listed and notified exactly like a shell.
@@ -56,7 +58,7 @@ export function readClaudeBackgroundTaskLaunch(
   if (shellId.length === 0) {
     return null
   }
-  const command = isRecord(toolInput) ? toolInput.command : undefined
+  const command = isPlainRecord(toolInput) ? toolInput.command : undefined
   return {
     id: shellId,
     kind: 'shell',

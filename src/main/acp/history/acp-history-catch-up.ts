@@ -1,6 +1,7 @@
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { withSavedToolCallEnd } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalLifecycleIdentityMutationInput } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import { isHistoricalProviderTimelineItem } from '../../native-chat/agent-session-timeline/provider-timeline-history'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -29,7 +30,7 @@ import {
 } from './acp-history-journal-view'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 
-export type AcpHistoryCatchUpInput = AcpHistoryScope & {
+type AcpHistoryCatchUpInput = AcpHistoryScope & {
   frames: readonly AcpLoadHistoryFrame[]
   sink: StructuredAgentSessionEventSink
   assertCurrent: () => void
@@ -40,7 +41,7 @@ export type AcpHistoryCatchUpInput = AcpHistoryScope & {
 
 /** Optional history work owns no sends; one checked runner settlement lands all changed bodies. */
 export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<void> {
-  let candidates: AcpHistoryCandidate[] = []
+  let candidates: AcpHistoryCandidate[] | undefined
   await runHistoryCatchUp({
     agentName: acpAgentName(input.agent),
     scope: 'acp-history-catch-up',
@@ -50,10 +51,10 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
     signal: input.signal,
     timeoutMs: input.timeoutMs ?? 30_000,
     ...(input.logger ? { logger: input.logger } : {}),
-    readView: (history) => readAcpHistoryJournal(input, history, candidates),
+    readView: (history) => readAcpHistoryJournal(input, history, candidates ?? []),
     prepare: async ({ view, history, check, yieldTurn }) => {
       // Derive source keys once without saved facts, then capture before any saved read or yield.
-      candidates = acpHistoryTurns(input.frames, input.identity, check)
+      candidates ??= acpHistoryTurns(input.frames, input.identity, check)
         .filter((turn): turn is AcpIdentifiedHistoryTurn => turn.turn !== null)
         .map((source) => ({
           source,
@@ -164,7 +165,10 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
           }
         } else if (!saved) {
           writes.push({ key, entry: { mutation } })
-        } else if (JSON.stringify(saved.body) !== JSON.stringify(mutation.body)) {
+        } else if (
+          JSON.stringify(saved.body) !==
+          JSON.stringify(withSavedToolCallEnd(saved.body, mutation.body))
+        ) {
           writes.push({
             key,
             entry: { mutation, expected: { canonicalItemId: key, revision: saved.revision } }

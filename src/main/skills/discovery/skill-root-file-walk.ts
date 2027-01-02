@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import {
   isClaudeSyncScratchDirectory,
+  isCodexPluginStagingEntryName,
   isSkillStagingEntryName
 } from '../filesystem/skill-transaction-staging-names'
 import { createDirectoryReadAhead, type WalkOrder } from './skill-directory-read-ahead'
@@ -27,13 +28,32 @@ export type SkillFileWalkOptions = {
   stopAtSkillDirectories?: boolean
   /** Reject with SkillRootUnreadableError when the root fails to list for any reason but absence. */
   rejectUnreadableRoot?: boolean
+  /** Another path to a skill folder this walk already listed; its SKILL.md is not returned again. */
+  onRepeatedSkillFolder?: (dirPath: string, listedDirPath: string) => void
 }
 
-function entersDirectory(name: string, options: SkillFileWalkOptions): boolean {
+export const CODEX_PLUGIN_CACHE_ROOT = /[\\/]\.codex[\\/]plugins[\\/]cache[\\/]?$/iu
+
+/** Codex stages as `cache/<marketplace>/.plugin-install-XXXXXX`; deeper names belong to real plugins. */
+function isCodexPluginStagingDirectory(name: string, rootPath: string, dirPath: string): boolean {
+  return (
+    isCodexPluginStagingEntryName(name) &&
+    CODEX_PLUGIN_CACHE_ROOT.test(rootPath) &&
+    !relative(rootPath, dirPath).includes(sep)
+  )
+}
+
+function entersDirectory(
+  name: string,
+  rootPath: string,
+  dirPath: string,
+  options: SkillFileWalkOptions
+): boolean {
   return (
     name !== SKILL_FILE_NAME &&
     !isSkillStagingEntryName(name) &&
     !isClaudeSyncScratchDirectory(name) &&
+    !isCodexPluginStagingDirectory(name, rootPath, dirPath) &&
     !(options.skipHiddenDirectories && name.startsWith('.'))
   )
 }
@@ -55,7 +75,7 @@ function enteredChildIndexes(
   }
   const indexes: number[] = []
   for (const [index, entry] of entries.entries()) {
-    if (!entry.isDirectory() || !entersDirectory(entry.name, options)) {
+    if (!entry.isDirectory() || !entersDirectory(entry.name, rootPath, dirPath, options)) {
       continue
     }
     // Directory entry names add one segment, so siblings share the depth verdict.
@@ -75,7 +95,7 @@ export async function findSkillFiles(
   options: SkillFileWalkOptions = {}
 ): Promise<string[]> {
   const out: string[] = []
-  const visitedDirectoryPaths = new Set<string>()
+  const visitedDirectoryPaths = new Map<string, string>()
   const readAhead = createDirectoryReadAhead({
     signal,
     rejectUnreadableRoot: options.rejectUnreadableRoot,
@@ -86,11 +106,16 @@ export async function findSkillFiles(
     // Reject on abort; a cached truncated listing would falsely report skills removed.
     signal?.throwIfAborted()
     const { resolvedPath: resolvedDirPath, entries } = await readAhead.claim(dirPath, order)
-    if (resolvedDirPath === null || visitedDirectoryPaths.has(resolvedDirPath)) {
+    const listedDirPath =
+      resolvedDirPath === null ? undefined : visitedDirectoryPaths.get(resolvedDirPath)
+    if (resolvedDirPath === null || listedDirPath !== undefined) {
       readAhead.drop(dirPath)
+      if (listedDirPath !== undefined && entries && holdsSkillFile(entries)) {
+        options.onRepeatedSkillFolder?.(dirPath, listedDirPath)
+      }
       return
     }
-    visitedDirectoryPaths.add(resolvedDirPath)
+    visitedDirectoryPaths.set(resolvedDirPath, dirPath)
     if (!entries) {
       return
     }
@@ -128,7 +153,7 @@ export async function findSkillFiles(
       if (
         !leaf &&
         entry.isSymbolicLink() &&
-        entersDirectory(entry.name, options) &&
+        entersDirectory(entry.name, rootPath, dirPath, options) &&
         isWithinDepth(rootPath, entryPath, maxDepth)
       ) {
         // Follow provider directory links but guard realpaths against cycles.

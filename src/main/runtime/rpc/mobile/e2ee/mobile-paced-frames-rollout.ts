@@ -1,17 +1,14 @@
-import { pacedFramesDisabled } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-paced-frame'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   latestRolloutConfig,
   loadCachedRolloutConfig,
-  resolveRolloutFlag
+  resolveRolloutFlag,
+  rolloutInstallId
 } from '../../../../updater/rollout/rollout-flags'
 
 let savedFlagsRead = false
 
-/** Settles even when the file is missing or unreadable, so pacing can't stay off for want of it. */
+/** Settles even when the file is missing or unreadable. */
 export async function loadPacedFramesRollout(): Promise<void> {
   if (hasAppEnvironment()) {
     await loadCachedRolloutConfig()
@@ -19,21 +16,26 @@ export async function loadPacedFramesRollout(): Promise<void> {
   }
 }
 
+/** One host's own choice, over the flag: '1' never sends parts, '0' always does. */
+function pacedFramesOverride(): boolean | null {
+  const disable = process.env.ORCA_DISABLE_MOBILE_PACED_FRAMES
+  return disable === '1' ? false : disable === '0' ? true : null
+}
+
 /**
- * Only the desktop app receives the rollout block; a headless host has the environment variable.
- * False until the saved block is read: a session can start pacing late, but once started can't stop.
+ * Null until the saved flags are read. Only the desktop app receives the rollout block, so a headless
+ * host stays off unless its environment variable says otherwise.
  */
-export function pacedFramesEnabled(): boolean {
-  if (pacedFramesDisabled()) {
-    return false
+export function pacedFramesEnabled(): boolean | null {
+  const override = pacedFramesOverride()
+  if (override !== null || !hasAppEnvironment()) {
+    return override ?? false
   }
-  return (
-    !hasAppEnvironment() ||
-    (savedFlagsRead &&
-      resolveRolloutFlag('mobile-paced-frames', {
+  return savedFlagsRead
+    ? resolveRolloutFlag('mobile-paced-frames', {
         config: latestRolloutConfig(),
         appVersion: getAppEnvironment().getVersion(),
-        installId: null
-      }))
-  )
+        installId: rolloutInstallId()
+      })
+    : null
 }

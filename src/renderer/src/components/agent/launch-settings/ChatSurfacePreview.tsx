@@ -6,7 +6,7 @@ import {
   CHAT_DEMO_MODEL,
   getChatDemoCopy
 } from '@/components/feature-tips/chat-ui-here-feature-tip-demo'
-import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { nativeChatToolRowVerb } from '@/components/native-chat/tools/lines/native-chat-tool-line-label'
 import { getTabRootStateClasses } from '@/components/tab-bar/strip/drop-indicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -67,7 +67,7 @@ export function ChatSurfacePreview(): JSX.Element {
       >
         <div className="flex min-h-0 flex-1 flex-col justify-center gap-[7px] overflow-hidden px-3 pt-2">
           <div className="flex justify-end">
-            <span className="max-w-[80%] truncate rounded-[10px] border border-chat-user-border bg-chat-user-surface px-[9px] py-1">
+            <span className="max-w-[80%] truncate rounded-[10px] border border-transparent bg-chat-user-surface px-[9px] py-1">
               {copy.prompt}
             </span>
           </div>

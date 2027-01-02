@@ -1,84 +1,20 @@
-import { build } from 'esbuild'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript-api'
-import { createWorkspaceSourceResolver } from '../../workspace/source-exports/workspace-source-exports.mjs'
-import { listTrackedFiles, readTrackedSources } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
+import {
+  listWorkingTreeFiles,
+  readTrackedSourcesConcurrently
+} from '../ratchet-baseline/ratchet-baseline.mjs'
+import { openTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 import { unwrap } from '../module-requests/static-module-specifiers.mjs'
 import {
   isMainBlockingSource,
   MAIN_BLOCKING_WORKER_ENTRIES
 } from './main-blocking-source-paths.mjs'
+import { collectImportGraph, importScanKey } from './repo-import-graph.mjs'
 
-const EXTERNAL = [
-  'electron',
-  'node-pty',
-  '@parcel/watcher',
-  'better-sqlite3',
-  'keytar',
-  'fsevents',
-  'cpu-features'
-]
 const EVENT_LOOP_SOURCE_ROOTS = ['src/main', 'src/shared', 'src/preload']
-
-const externalNativeAddons = {
-  name: 'external-native-addons',
-  setup(pluginBuild) {
-    pluginBuild.onResolve({ filter: /\.node$|\?[\w&]+$/ }, (args) => ({
-      path: args.path,
-      external: true
-    }))
-  }
-}
-
-/** Repo-relative file -> repo-relative files it imports, for every scanned source in one bundle pass. */
-export async function collectImportGraph(root, files) {
-  const workspace = createWorkspaceSourceResolver(root)
-  const result = await build({
-    stdin: {
-      contents: files
-        .map(
-          (file, index) => `export * as m${index} from ${JSON.stringify(path.resolve(root, file))}`
-        )
-        .join('\n'),
-      resolveDir: root,
-      loader: 'ts',
-      sourcefile: 'main-blocking-import-graph-entry.ts'
-    },
-    bundle: true,
-    write: false,
-    outdir: path.join(root, 'main-blocking-import-graph-metafile-only'),
-    platform: 'node',
-    target: 'node20',
-    format: 'esm',
-    external: EXTERNAL,
-    packages: 'external',
-    metafile: true,
-    absWorkingDir: root,
-    logLevel: 'silent',
-    plugins: [
-      externalNativeAddons,
-      {
-        name: 'main-blocking-workspace-sources',
-        setup(pluginBuild) {
-          pluginBuild.onResolve({ filter: /^@orca\// }, ({ path: specifier }) => {
-            const source = workspace.resolve(specifier)
-            return source ? { path: source.path } : undefined
-          })
-        }
-      }
-    ]
-  })
-  const relative = (file) => path.relative(root, path.resolve(root, file)).split(path.sep).join('/')
-  const graph = new Map()
-  for (const [file, info] of Object.entries(result.metafile.inputs)) {
-    graph.set(
-      relative(file),
-      (info.imports ?? []).filter((edge) => !edge.external).map((edge) => relative(edge.path))
-    )
-  }
-  return graph
-}
 
 // esbuild does not follow `createRequire(...)('./x')`; without the edge a main-loaded module could look worker-only.
 const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs']
@@ -105,17 +41,16 @@ function createRequireTargets(file, contents, sources) {
       (isCreateRequire(node.expression) ||
         (ts.isIdentifier(node.expression) && loaders.has(node.expression.text))) &&
       node.arguments[0] &&
-      ts.isStringLiteralLike(node.arguments[0]) &&
-      node.arguments[0].text.startsWith('.')
+      ts.isStringLiteralLike(node.arguments[0])
     ) {
-      const base = path.posix.normalize(
-        path.posix.join(path.posix.dirname(file), node.arguments[0].text)
-      )
-      const resolved = [
-        base,
-        ...RESOLVE_EXTENSIONS.map((ext) => `${base}${ext}`),
-        ...RESOLVE_EXTENSIONS.map((ext) => `${base}/index${ext}`)
-      ].find((candidate) => sources.has(candidate))
+      const base = sourceImportPath(file, node.arguments[0].text)
+      const resolved =
+        base !== null &&
+        [
+          base,
+          ...RESOLVE_EXTENSIONS.map((ext) => `${base}${ext}`),
+          ...RESOLVE_EXTENSIONS.map((ext) => `${base}/index${ext}`)
+        ].find((candidate) => sources.has(candidate))
       if (resolved) {
         targets.push(resolved)
       }
@@ -130,7 +65,7 @@ function createRequireTargets(file, contents, sources) {
 export function eventLoopEntryFiles(root) {
   // Fixtures lack build config; a renamed main entry must not disable root validation in the real repo.
   const realRepo =
-    listTrackedFiles(root, ['config/build-plugins/main-build-entry-points.ts']).length > 0
+    listWorkingTreeFiles(root, ['config/build-plugins/main-build-entry-points.ts']).length > 0
   const read = (file) => {
     try {
       return readFileSync(path.join(root, file), 'utf8')
@@ -163,14 +98,17 @@ export function eventLoopEntryFiles(root) {
     ts.isArrayLiteralExpression(cliList) &&
     cliList.elements.every(ts.isStringLiteral)
   const cli = validCli ? cliList.elements.map((element) => `src/main/${element.text}.ts`) : []
-  const preload = listTrackedFiles(root, ['src/preload']).filter(
-    (file) => file.split('/').length === 3 && isMainBlockingSource(file)
+  const preload = listWorkingTreeFiles(root, ['src/preload']).filter(
+    (file) =>
+      file.split('/').length === 3 &&
+      isMainBlockingSource(file) &&
+      existsSync(path.join(root, file))
   )
   const entries = [...built, ...cli, 'src/main/index.ts', 'src/main/orcad/main.ts', ...preload]
   if (realRepo) {
-    const tracked = new Set(listTrackedFiles(root, entries))
+    const listed = new Set(listWorkingTreeFiles(root, entries))
     const missing = entries.filter(
-      (file) => !tracked.has(file) || !existsSync(path.join(root, file))
+      (file) => !listed.has(file) || !existsSync(path.join(root, file))
     )
     // Every non-template resolve() in the entry list must be a literal we read, or a root went missing.
     const resolveCalls = (builtSource.match(/resolve\(\s*(?!`)/g) ?? []).length
@@ -219,39 +157,80 @@ export function workerOnlyFiles(graph, files, eventLoopEntries = []) {
   return new Set(files.filter((file) => underWorker.has(file) && !guarded.has(file)))
 }
 
-/** Tracked event-loop sources under `pathspecs`: main-blocking sources minus worker-only modules. */
-export async function readEventLoopSources(root, pathspecs = EVENT_LOOP_SOURCE_ROOTS) {
-  const sources = readTrackedSources(root, EVENT_LOOP_SOURCE_ROOTS, isMainBlockingSource)
-  // Worker entries themselves are not main-blocking sources, but the graph must start from them.
-  const entries = new Set(listTrackedFiles(root, Object.keys(MAIN_BLOCKING_WORKER_ENTRIES)))
-  const graph = await collectImportGraph(root, [...sources.keys(), ...entries])
-  for (const [file, contents] of sources) {
-    if (contents.includes('createRequire')) {
-      graph.set(file, [
-        ...(graph.get(file) ?? []),
-        ...createRequireTargets(file, contents, sources)
-      ])
+async function graphInputs(root) {
+  const snapshot = openTreeSnapshot(root)
+  let sources
+  if (snapshot) {
+    const files = new Set(
+      listWorkingTreeFiles(root, EVENT_LOOP_SOURCE_ROOTS).filter(isMainBlockingSource)
+    )
+    if (files.values().every(snapshot.has)) {
+      return { files, entries: snapshot.entries }
+    }
+    // Keep a single view even when a new source isn't in the snapshot.
+    sources = snapshot.read(files)
+  } else {
+    sources = await readTrackedSourcesConcurrently(
+      root,
+      EVENT_LOOP_SOURCE_ROOTS,
+      isMainBlockingSource
+    )
+  }
+  return {
+    files: new Set(sources.keys()),
+    *entries(paths) {
+      for (const file of paths) {
+        yield [file, sources.get(file)]
+      }
     }
   }
-  const workerOnly = workerOnlyFiles(graph, [...sources.keys()], eventLoopEntryFiles(root))
-  const inPathspecs = (file) =>
-    pathspecs.some((spec) => file === spec || file.startsWith(`${spec}/`))
-  return new Map([...sources].filter(([file]) => inPathspecs(file) && !workerOnly.has(file)))
 }
 
-const parsedSourceCache = new WeakMap()
+/** Repeatable event-loop inputs, so a cached count needs no full source map. */
+export async function eventLoopInputs(root, pathspecs = EVENT_LOOP_SOURCE_ROOTS) {
+  const { files, entries } = await graphInputs(root)
+  // Worker entries themselves are not main-blocking sources, but the graph must start from them.
+  const workers = new Set(listWorkingTreeFiles(root, Object.keys(MAIN_BLOCKING_WORKER_ENTRIES)))
+  const keys = new Map()
+  const requires = new Map()
+  const graph = await collectImportGraph(root, [...files, ...workers], {
+    sources: entries(files),
+    onSource(file, text, key) {
+      if (!files.has(file)) {
+        return
+      }
+      if (key) {
+        keys.set(file, key)
+      }
+      if (text.includes('createRequire')) {
+        requires.set(file, text)
+      }
+    }
+  })
+  for (const [file, contents] of requires) {
+    graph.set(file, [...(graph.get(file) ?? []), ...createRequireTargets(file, contents, files)])
+  }
+  const workerOnly = workerOnlyFiles(graph, [...files], eventLoopEntryFiles(root))
+  const inPathspecs = (file) =>
+    pathspecs.some((spec) => file === spec || file.startsWith(`${spec}/`))
+  const guarded = [...files].filter((file) => inPathspecs(file) && !workerOnly.has(file))
+  return {
+    read: () => new Map(entries(guarded)),
+    *fingerprints() {
+      // The scanner can skip files with their own tsconfig, or be disabled entirely.
+      const missing = guarded.filter((file) => !keys.has(file))
+      if (missing.length) {
+        for (const [file, text] of entries(missing)) {
+          keys.set(file, importScanKey(file, text))
+        }
+      }
+      for (const file of guarded) {
+        yield [file, keys.get(file)]
+      }
+    }
+  }
+}
 
-/** Lazily parses each file in a `sources` Map at most once so multi-pass ratchets share ASTs. */
-export function getParsedEventLoopSource(sources, file, contents) {
-  let byFile = parsedSourceCache.get(sources)
-  if (!byFile) {
-    byFile = new Map()
-    parsedSourceCache.set(sources, byFile)
-  }
-  let parsed = byFile.get(file)
-  if (!parsed) {
-    parsed = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true)
-    byFile.set(file, parsed)
-  }
-  return parsed
+export async function readEventLoopSources(root, pathspecs) {
+  return (await eventLoopInputs(root, pathspecs)).read()
 }

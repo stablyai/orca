@@ -1,4 +1,4 @@
-import type { PluginLockfile } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import type { PluginLockfile } from '#shared/plugins/installation/plugin-install-lockfile'
 import type { Store } from '../../persistence/loading-store/store'
 import { isBundledPluginKey } from '../bootstrap/plugin-bundled-bootstrap'
 import { getPluginsDataDir, getUserPluginsDir } from '../discovery/plugin-discovery'
@@ -18,7 +18,7 @@ type UninstallingPluginService = Pick<
   readonly options: Pick<PluginService['options'], 'userDataPath' | 'bundledPluginRoot'>
 }
 
-export function canRemoveInstalledPlugin(
+function canRemoveInstalledPlugin(
   pluginService: Pick<PluginService, 'getDiscovered'>,
   pluginKey: string,
   lock?: PluginLockfile

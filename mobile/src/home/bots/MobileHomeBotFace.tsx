@@ -1,7 +1,7 @@
-import { BotFace, type BotFaceState } from '../../bots/BotFace'
+import { BotFace, type BotFaceState } from '../../bots/avatars/BotFace'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
-import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
+import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { HomeBotRow } from './home-bot-row-views'
 

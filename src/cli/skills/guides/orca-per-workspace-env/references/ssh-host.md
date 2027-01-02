@@ -86,13 +86,20 @@ ssh_opts=(-p "$ssh_port" -o BatchMode=yes -o StrictHostKeyChecking=yes)
 [ -n "$jump_host" ] && ssh_opts+=(-J "$jump_host")
 [ -n "$proxy_command" ] && ssh_opts+=(-o "ProxyCommand=$proxy_command")
 
-# 1. ensure the repo is present and at the right commit on the host (NO orca serve here).
+# 1. ensure the repo is present and its remote refs are fresh on the host (NO orca serve here).
 #    printf %q quotes every value for the remote shell, so a space or quote in a path or
 #    ref cannot break out of the command.
 remote_sync='set -euo pipefail
   export GIT_TERMINAL_PROMPT=0
-  [ -d "$project_root/.git" ] || git clone "$repo_url" "$project_root"
-  cd "$project_root" && git fetch origin "$repo_ref" && git checkout -B "$repo_ref" FETCH_HEAD'
+  if [ -d "$project_root/.git" ]; then
+    cd "$project_root"
+    git fetch origin "$repo_ref"
+  else
+    git clone "$repo_url" "$project_root"
+    cd "$project_root"
+    git fetch origin "$repo_ref"
+    git checkout -B "$repo_ref" FETCH_HEAD
+  fi'
 ssh "${ssh_opts[@]}" "$ssh_target" "$(printf \
   'project_root=%q repo_url=%q repo_ref=%q bash -lc %q' \
   "$project_root" "$repo_url" "$repo_ref" "$remote_sync")" >&2

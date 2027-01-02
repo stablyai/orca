@@ -115,6 +115,19 @@ export function countTerminalScrollInputSequences(bytes: string): number | null 
   return countSequences(bytes, isScrollSequence)
 }
 
+/** A WebView scroll message repeats one wheel or cursor report. Never classify a mixed pointer gesture as scroll. */
+export function terminalGestureInputKind(bytes: string): 'scroll-up' | 'scroll-down' | 'gesture' {
+  if (countTerminalScrollInputSequences(bytes) == null) {
+    return 'gesture'
+  }
+  return bytes.startsWith(`${ESC}[<64;`) ||
+    bytes.startsWith(`${ESC}[M\x60`) ||
+    bytes.startsWith(`${ESC}[A`) ||
+    bytes.startsWith(`${ESC}OA`)
+    ? 'scroll-up'
+    : 'scroll-down'
+}
+
 /** The newest `count` reports of scroll-only bytes. */
 export function takeLastTerminalScrollSequences(bytes: string, count: number): string {
   const starts: number[] = []

@@ -1,15 +1,12 @@
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type {
-  GitStatusEntry,
-  GitStagingArea
-} from '../../../../../../shared/git/status/git-status-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry, GitStagingArea } from '#shared/git/status/git-status-types'
 import {
   buildGitStatusSourceControlTree,
   buildSourceControlTree,
   compactSourceControlTree,
   flattenSourceControlTree,
   type SourceControlTreeNode
-} from '../../../../../../shared/source-control/listing/source-control-tree'
+} from '#shared/source-control/listing/source-control-tree'
 import {
   getCombinedDiffFileTreeSectionKey,
   isGitStatusEntry,
@@ -38,7 +35,7 @@ export type CombinedDiffTreeGroup = {
   roots: CombinedDiffTreeNode[]
 }
 
-export type CombinedDiffTreeVisibility = {
+type CombinedDiffTreeVisibility = {
   rows: CombinedDiffTreeNode[]
   visibleFileCount: number
   visibleFileCounts: ReadonlyMap<string, number>
@@ -77,7 +74,7 @@ export function buildCombinedDiffBranchTreeRoots(
   return roots as CombinedDiffTreeNode[]
 }
 
-export function flattenCombinedDiffTreeRoots(
+function flattenCombinedDiffTreeRoots(
   roots: readonly CombinedDiffTreeNode[],
   collapsedDirectoryKeys: ReadonlySet<string>
 ): CombinedDiffTreeNode[] {
@@ -88,7 +85,7 @@ export function flattenCombinedDiffTreeRoots(
 }
 
 /** Overlay viewed state in linear time on the sorted tree, avoiding path rebuilds and sorting. */
-export function getViewedCombinedDiffTreeVisibility({
+function getViewedCombinedDiffTreeVisibility({
   roots,
   collapsedDirectoryKeys,
   mode,

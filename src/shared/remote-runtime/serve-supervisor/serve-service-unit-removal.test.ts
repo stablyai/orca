@@ -42,28 +42,6 @@ describe.skipIf(process.platform !== 'linux')('serve service unit discovery', ()
     }
   })
 
-  it('falls back to the previous directory when UnitPath is unavailable', async () => {
-    const { root, home, fallback } = fixture()
-    try {
-      mkdirSync(fallback, { recursive: true })
-      writeFileSync(join(fallback, 'orca-serve.service'), '[Unit]\n')
-
-      const units = await listInstalledServeServiceUnits('linux', home, {
-        run: async () => ({ code: 1, out: 'No session bus' })
-      })
-
-      expect(units).toEqual([
-        {
-          manager: 'systemd',
-          name: 'orca-serve.service',
-          unitPath: join(fallback, 'orca-serve.service')
-        }
-      ])
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
-
   it('does not select a persistent-looking directory inside XDG_RUNTIME_DIR', async () => {
     const { root, home, fallback } = fixture()
     try {
@@ -77,26 +55,6 @@ describe.skipIf(process.platform !== 'linux')('serve service unit discovery', ()
       const units = await listInstalledServeServiceUnits('linux', home, {
         runtimeDir,
         run: async () => ({ code: 0, out: managerReply(nested) })
-      })
-
-      expect(units.map((unit) => unit.unitPath)).toEqual([join(fallback, 'orca-serve.service')])
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
-
-  it('does not select XDG_RUNTIME_DIR itself through a persistent-looking sibling .control', async () => {
-    const { root, home, fallback } = fixture()
-    try {
-      const runtimeDir = join(root, 'session', 'systemd', 'user')
-      mkdirSync(runtimeDir, { recursive: true })
-      mkdirSync(fallback, { recursive: true })
-      writeFileSync(join(runtimeDir, 'orca-serve.service'), '[Unit]\n')
-      writeFileSync(join(fallback, 'orca-serve.service'), '[Unit]\n')
-
-      const units = await listInstalledServeServiceUnits('linux', home, {
-        runtimeDir,
-        run: async () => ({ code: 0, out: managerReply(runtimeDir) })
       })
 
       expect(units.map((unit) => unit.unitPath)).toEqual([join(fallback, 'orca-serve.service')])

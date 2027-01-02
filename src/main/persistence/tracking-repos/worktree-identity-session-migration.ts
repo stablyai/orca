@@ -1,19 +1,107 @@
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserWorktreeRefMatches,
   remapBrowserWorktreeRef
-} from '../../../shared/browser/workspaces/browser-page-doc-location'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/browser/workspaces/browser-page-doc-location'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+} from '#shared/worktree/host-qualified-identity'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { moveMarkdownPreviewOwner } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { repointRowArrays, repointRowRecord } from './worktree-identity-row-repoint'
+
+/** Known collision: source overwrites existing target on partial/repeated moves; no revision proves which is newer. */
+function moveOwnerKeys<T>(
+  record: Record<string, T> | undefined,
+  keyPairs: readonly (readonly [string, string])[],
+  mapValue: (value: T) => T = (value) => value
+): Record<string, T> | undefined {
+  let moved: Record<string, T> | undefined
+  for (const [oldKey, newKey] of keyPairs) {
+    if (!record || !(oldKey in record)) {
+      continue
+    }
+    moved ??= { ...record }
+    moved[newKey] = mapValue(record[oldKey])
+    delete moved[oldKey]
+  }
+  return moved
+}
+
+function moveBrowserPages(
+  pagesByWorkspace: WorkspaceSessionState['browserPagesByWorkspace'],
+  oldWorktreeId: string,
+  withNewBrowserWorktreeId: (page: BrowserPage) => BrowserPage
+): WorkspaceSessionState['browserPagesByWorkspace'] {
+  if (!pagesByWorkspace) {
+    return undefined
+  }
+  let changed = false
+  const moved = { ...pagesByWorkspace }
+  for (const [workspaceId, pages] of Object.entries(moved)) {
+    if (!pages.some((page) => browserWorktreeRefMatches(page, oldWorktreeId))) {
+      continue
+    }
+    moved[workspaceId] = pages.map(withNewBrowserWorktreeId)
+    changed = true
+  }
+  return changed ? moved : undefined
+}
+
+/** A preview's id names its document's owner, whichever workspace shows it. */
+function movePreviewTabs(
+  unifiedTabs: NonNullable<WorkspaceSessionState['unifiedTabs']>,
+  withNewPreviewOwner: (fileId: string) => string
+): WorkspaceSessionState['unifiedTabs'] {
+  const movedPreviews = Object.entries(unifiedTabs).filter(([, tabs]) =>
+    tabs.some((tab) => withNewPreviewOwner(tab.entityId) !== tab.entityId)
+  )
+  if (movedPreviews.length === 0) {
+    return undefined
+  }
+  return {
+    ...unifiedTabs,
+    ...Object.fromEntries(
+      movedPreviews.map(([key, tabs]) => [
+        key,
+        tabs.map((tab) => ({ ...tab, entityId: withNewPreviewOwner(tab.entityId) }))
+      ])
+    )
+  }
+}
+
+function moveRecency(
+  recency: WorkspaceSessionState['lastVisitedAtByWorktreeId'],
+  oldWorktreeId: string,
+  newWorktreeId: string
+): WorkspaceSessionState['lastVisitedAtByWorktreeId'] {
+  if (!recency) {
+    return undefined
+  }
+  const moved = { ...recency }
+  let changed = false
+  for (const [key, value] of Object.entries(recency)) {
+    const rawId = isWorktreeHostIdentity(key) ? getWorktreeIdFromHostIdentity(key) : key
+    if (rawId !== oldWorktreeId) {
+      continue
+    }
+    const nextKey = isWorktreeHostIdentity(key)
+      ? `${key.slice(0, key.length - rawId.length)}${newWorktreeId}`
+      : newWorktreeId
+    // Partial migrations can retain both IDs; max prevents recency regression.
+    const existing = moved[nextKey]
+    moved[nextKey] = existing === undefined ? value : Math.max(existing, value)
+    delete moved[key]
+    changed = true
+  }
+  return changed ? moved : undefined
+}
 
 /** A new session with the worktree moved, or null; published sessions are never edited. */
 export function migrateWorkspaceSessionWorktreeIdentity(
@@ -40,26 +128,14 @@ export function migrateWorkspaceSessionWorktreeIdentity(
       edit()[field] = moved
     }
   }
-  /** Known collision: source overwrites existing target on partial/repeated moves; no revision proves which is newer. */
+  const keyPairs: readonly (readonly [string, string])[] = [
+    [oldWorktreeId, newWorktreeId],
+    [oldWorkspaceKey, newWorkspaceKey]
+  ]
   const moveSessionKey = <T>(
     record: Record<string, T> | undefined,
-    mapValue: (value: T) => T = (value) => value
-  ): Record<string, T> | undefined => {
-    let moved: Record<string, T> | undefined
-    const pairs: [string, string][] = [
-      [oldWorktreeId, newWorktreeId],
-      [oldWorkspaceKey, newWorkspaceKey]
-    ]
-    for (const [oldKey, newKey] of pairs) {
-      if (!record || !(oldKey in record)) {
-        continue
-      }
-      moved ??= { ...record }
-      moved[newKey] = mapValue(record[oldKey])
-      delete moved[oldKey]
-    }
-    return moved
-  }
+    mapValue?: (value: T) => T
+  ): Record<string, T> | undefined => moveOwnerKeys(record, keyPairs, mapValue)
 
   setField(
     'tabsByWorktree',
@@ -76,20 +152,10 @@ export function migrateWorkspaceSessionWorktreeIdentity(
       workspaces.map(withNewBrowserWorktreeId)
     )
   )
-  if (session.browserPagesByWorkspace) {
-    let pagesChanged = false
-    const nextPagesByWorkspace = { ...session.browserPagesByWorkspace }
-    for (const [workspaceId, pages] of Object.entries(nextPagesByWorkspace)) {
-      if (!pages.some((page) => browserWorktreeRefMatches(page, oldWorktreeId))) {
-        continue
-      }
-      nextPagesByWorkspace[workspaceId] = pages.map(withNewBrowserWorktreeId)
-      pagesChanged = true
-    }
-    if (pagesChanged) {
-      setField('browserPagesByWorkspace', nextPagesByWorkspace)
-    }
-  }
+  setField(
+    'browserPagesByWorkspace',
+    moveBrowserPages(session.browserPagesByWorkspace, oldWorktreeId, withNewBrowserWorktreeId)
+  )
   // Rehydration requires workspaceId to match its map key; rekeying alone would strand pages.
   setField(
     'clientHostedBrowserPagesByWorktree',
@@ -106,33 +172,31 @@ export function migrateWorkspaceSessionWorktreeIdentity(
     'unifiedTabs',
     moveSessionKey(session.unifiedTabs, (tabs) => tabs.map(withNewWorktreeId))
   )
+  const withNewPreviewOwner = (fileId: string): string =>
+    moveMarkdownPreviewOwner(fileId, oldWorktreeId, newWorktreeId)
+  const movedPreviews = movePreviewTabs((next ?? session).unifiedTabs ?? {}, withNewPreviewOwner)
+  if (movedPreviews) {
+    setField('unifiedTabs', movedPreviews)
+    setField(
+      'activeFileIdByWorktree',
+      Object.fromEntries(
+        Object.entries((next ?? session).activeFileIdByWorktree ?? {}).map(([key, fileId]) => [
+          key,
+          fileId && withNewPreviewOwner(fileId)
+        ])
+      )
+    )
+  }
   setField(
     'tabGroups',
     moveSessionKey(session.tabGroups, (groups) => groups.map(withNewWorktreeId))
   )
   setField('tabGroupLayouts', moveSessionKey(session.tabGroupLayouts))
   setField('activeGroupIdByWorktree', moveSessionKey(session.activeGroupIdByWorktree))
-  if (session.lastVisitedAtByWorktreeId) {
-    const nextRecency = { ...session.lastVisitedAtByWorktreeId }
-    let recencyChanged = false
-    for (const [key, value] of Object.entries(session.lastVisitedAtByWorktreeId)) {
-      const rawId = isWorktreeHostIdentity(key) ? getWorktreeIdFromHostIdentity(key) : key
-      if (rawId !== oldWorktreeId) {
-        continue
-      }
-      const nextKey = isWorktreeHostIdentity(key)
-        ? `${key.slice(0, key.length - rawId.length)}${newWorktreeId}`
-        : newWorktreeId
-      // Partial migrations can retain both IDs; max prevents recency regression.
-      const existing = nextRecency[nextKey]
-      nextRecency[nextKey] = existing === undefined ? value : Math.max(existing, value)
-      delete nextRecency[key]
-      recencyChanged = true
-    }
-    if (recencyChanged) {
-      setField('lastVisitedAtByWorktreeId', nextRecency)
-    }
-  }
+  setField(
+    'lastVisitedAtByWorktreeId',
+    moveRecency(session.lastVisitedAtByWorktreeId, oldWorktreeId, newWorktreeId)
+  )
   setField(
     'defaultTerminalTabsAppliedByWorktreeId',
     moveSessionKey(session.defaultTerminalTabsAppliedByWorktreeId)
@@ -155,53 +219,41 @@ export function migrateWorkspaceSessionWorktreeIdentity(
     }
   }
   // Pane/tab/environment-keyed rows still carry worktree IDs in values; explicit typed fields retain census coverage.
-  const nextSleeping = repointRowRecord(
-    session.sleepingAgentSessionsByPaneKey,
-    oldWorktreeId,
-    newWorktreeId
+  setField(
+    'sleepingAgentSessionsByPaneKey',
+    repointRowRecord(session.sleepingAgentSessionsByPaneKey, oldWorktreeId, newWorktreeId) ??
+      undefined
   )
-  if (nextSleeping) {
-    setField('sleepingAgentSessionsByPaneKey', nextSleeping)
-  }
-  const nextSurfaceTombstones = repointRowRecord(
-    session.terminalSurfaceTombstonesByPaneKey,
-    oldWorktreeId,
-    newWorktreeId
+  setField(
+    'terminalSurfaceTombstonesByPaneKey',
+    repointRowRecord(session.terminalSurfaceTombstonesByPaneKey, oldWorktreeId, newWorktreeId) ??
+      undefined
   )
-  if (nextSurfaceTombstones) {
-    setField('terminalSurfaceTombstonesByPaneKey', nextSurfaceTombstones)
-  }
-  const nextClosedTombstones = repointRowRecord(
-    session.closedTerminalTabTombstonesByTabId,
-    oldWorktreeId,
-    newWorktreeId
+  setField(
+    'closedTerminalTabTombstonesByTabId',
+    repointRowRecord(session.closedTerminalTabTombstonesByTabId, oldWorktreeId, newWorktreeId) ??
+      undefined
   )
-  if (nextClosedTombstones) {
-    setField('closedTerminalTabTombstonesByTabId', nextClosedTombstones)
-  }
-  const nextClosedPanes = repointRowRecord(
-    session.closedTerminalPanesByPaneKey,
-    oldWorktreeId,
-    newWorktreeId
+  setField(
+    'closedTerminalPanesByPaneKey',
+    repointRowRecord(session.closedTerminalPanesByPaneKey, oldWorktreeId, newWorktreeId) ??
+      undefined
   )
-  if (nextClosedPanes) {
-    setField('closedTerminalPanesByPaneKey', nextClosedPanes)
-  }
-  const nextCloseIntents = repointRowArrays(
-    session.clientHostedBrowserCloseIntentsByEnvironment,
-    oldWorktreeId,
-    newWorktreeId
+  setField(
+    'clientHostedBrowserCloseIntentsByEnvironment',
+    repointRowArrays(
+      session.clientHostedBrowserCloseIntentsByEnvironment,
+      oldWorktreeId,
+      newWorktreeId
+    ) ?? undefined
   )
-  if (nextCloseIntents) {
-    setField('clientHostedBrowserCloseIntentsByEnvironment', nextCloseIntents)
-  }
-  const nextPairedTabCloseIntents = repointRowArrays(
-    session.pairedTerminalTabCloseIntentsByEnvironment,
-    oldWorktreeId,
-    newWorktreeId
+  setField(
+    'pairedTerminalTabCloseIntentsByEnvironment',
+    repointRowArrays(
+      session.pairedTerminalTabCloseIntentsByEnvironment,
+      oldWorktreeId,
+      newWorktreeId
+    ) ?? undefined
   )
-  if (nextPairedTabCloseIntents) {
-    setField('pairedTerminalTabCloseIntentsByEnvironment', nextPairedTabCloseIntents)
-  }
   return next
 }

@@ -19,12 +19,20 @@ export function MarkdownPreviewSearchBar({
   viewport: MarkdownPreviewViewport
 }): React.JSX.Element {
   const t = useTranslate()
-  const { rootRef, setSearchInputElement, query, setQuery, matchCount, activeMatchIndex } =
-    foundation
+  const { setSearchInputElement, query, setQuery, matchCount, activeMatchIndex } = foundation
   const { moveToMatch, closeSearch } = viewport
 
   return (
-    <div className="markdown-preview-search" onKeyDown={(event) => event.stopPropagation()}>
+    <div
+      className="markdown-preview-search"
+      onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          closeSearch()
+        }
+      }}
+    >
       <div className="markdown-preview-search-field">
         <Input
           ref={setSearchInputElement}
@@ -39,12 +47,6 @@ export function MarkdownPreviewSearchBar({
             if (event.key === 'Enter') {
               event.preventDefault()
               moveToMatch(1)
-              return
-            }
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              closeSearch()
-              rootRef.current?.focus()
             }
           }}
           placeholder={t('auto.components.editor.MarkdownPreview.517aea303b', 'Find in preview')}
@@ -55,7 +57,7 @@ export function MarkdownPreviewSearchBar({
           )}
         />
       </div>
-      <div className="markdown-preview-search-status">
+      <div className="markdown-preview-search-status min-w-16 text-right">
         {searchFailed
           ? t('editor.markdownPreview.searchFailed', 'Search could not finish. Try again.')
           : searchPending

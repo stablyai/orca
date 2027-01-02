@@ -9,6 +9,7 @@ import {
   type AgentStatusLegacyAdmissionMode
 } from '../agent-status/transport/agent-status-legacy-adapter'
 import type { AgentStatusLegacyIngressCaller } from '../agent-status/transport/agent-status-legacy-ingress-manifest'
+import type { ClaudeRunningNonAgentTask } from './providers/claude/background-tasks/claude-background-task-inventory'
 import type { ClaudeLaunchedBackgroundTasks } from './providers/claude/background-tasks/claude-owed-task-notifications'
 import type { ClaudeSubagentRoster } from './providers/claude/lifecycle/claude-subagent-roster'
 import type { ClaudeToolRequest } from './claude-tool-request-identity'
@@ -70,7 +71,7 @@ export type HookListenerState = {
   claudeUnconfirmedRestoredStatusPaneKeys: Set<string>
   /** Panes whose latest authoritative Claude task inventory still has running non-agent work. */
   /** Panes whose main agent has running non-agent background tasks, with what each runs. */
-  claudeRunningNonAgentTasksByPaneKey: Map<string, readonly string[]>
+  claudeRunningNonAgentTasksByPaneKey: Map<string, readonly ClaudeRunningNonAgentTask[]>
   /** Panes whose latest authoritative Claude cron inventory still has a scheduled job. */
   claudeActiveSessionCronPaneKeys: Set<string>
   /** Background tasks each pane's main agent launched, and which of them still owe it a notification. */
@@ -81,7 +82,7 @@ export type HookListenerState = {
   claudePromptTurnsByPaneKey: Map<string, ClaudePromptTurns>
   /** Lead session_id changes retire replaced-conversation claims even without SessionStart (/clear/relaunch/resume). */
   claudeSessionOwnerByPaneKey: Map<string, string>
-  /** Paired Claude SessionEnd(reason=clear) / SessionStart(source=clear) correlation per pane. */
+  /** Paired Claude SessionEnd(reason) / SessionStart(source) correlation per pane, for clear and resume. */
   claudeClearSessionByPaneKey: Map<string, ClaudeClearSessionState>
   /** Execution-host evidence attempts for processes acquiring a pane, by pane and process identity. */
   hookRootAttempts: Map<string, HookRootAttempt>

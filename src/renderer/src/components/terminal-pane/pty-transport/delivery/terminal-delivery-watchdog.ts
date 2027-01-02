@@ -1,10 +1,10 @@
 /** Invoke can survive dead main → renderer push delivery; ACK probes use that same dead push channel, so detect and pull-restore through invoke. Skip IPC while output flows or no PTY expects delivery. */
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
-import type { PtyRendererDeliveryHealthReply } from '../../../../../../shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
-import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import type { PtyRendererDeliveryHealthReply } from '#shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
+import { redactPtyIdForDiagnostics } from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { deliverPulledPtyModelRestoreMarkers } from './pty-model-restore-channel'
 import { getProcessedPtyCharTotals } from './terminal-pty-ack-gate'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 
 const WATCHDOG_INTERVAL_MS = 15_000
 // Two silent ticks distinguish a wedge from one probe racing in-transit output.
@@ -21,7 +21,7 @@ type TerminalDeliveryWatchdogConfig = {
 type TerminalDeliveryWatchdogDeps = {
   /** Detach and re-subscribe the dispatcher's push-channel listeners. */
   reattachPushListeners: () => void
-  /** True while any PTY handler or eager buffer expects push delivery. */
+  /** True while any PTY handler expects push delivery. */
   hasAttachedPtys: () => boolean
 }
 

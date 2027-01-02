@@ -10,7 +10,7 @@ const userData = vi.hoisted(() => ({ dir: '' }))
 vi.mock('../../../../persistence/loading-store/user-data-path', () => ({
   getCanonicalUserDataPath: () => userData.dir
 }))
-vi.mock('../../../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   hasAppEnvironment: () => true,
   getAppEnvironment: () => ({ getVersion: () => '1.4.0' })
 }))
@@ -74,25 +74,34 @@ it('sends no parts to a phone that signs in before a saved off switch is read', 
 
 it.each([
   ['missing', null],
-  ['corrupt', '{"mobile-paced']
-])('starts sending parts once a %s flag file has been tried', async (_name, text) => {
+  ['corrupt', '{"mobile-paced'],
+  ['silent', '{}']
+])('sends no parts with a %s flag file', async (_name, text) => {
   if (text !== null) {
     writeFileSync(join(userData.dir, 'rollout-flags.json'), text)
   }
-  const phone = await connectPhone()
-  phone.reply()
   await savedFlagsRead()
-  phone.reply()
-  expect(phone.sent).toEqual(['whole', 'part'])
-})
-
-it('sends no parts to a phone that connects after the served block turns them off', async () => {
-  await savedFlagsRead()
-  const rollout = await import('../../../../updater/rollout/rollout-flags')
-  await rollout.recordRolloutPayload({
-    rollout: { version: 1, flags: { 'mobile-paced-frames': { state: 'off' } } }
-  })
   const phone = await connectPhone()
   phone.reply()
   expect(phone.sent).toEqual(['whole'])
+})
+
+it('sends parts only to phones that connect while the served block turns them on', async () => {
+  await savedFlagsRead()
+  const rollout = await import('../../../../updater/rollout/rollout-flags')
+  const serve = (state: string): Promise<void> =>
+    rollout.recordRolloutPayload({
+      rollout: { version: 1, flags: { 'mobile-paced-frames': { state } } }
+    })
+  await serve('on')
+  const phone = await connectPhone()
+  phone.reply()
+  await serve('off')
+  const later = await connectPhone()
+  phone.reply()
+  later.reply()
+  await serve('on')
+  later.reply()
+  expect(phone.sent).toEqual(['part', 'whole'])
+  expect(later.sent).toEqual(['whole', 'whole'])
 })

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 /** Feed's last settled shape on this phone: counts and Active row heights only, never names or content. */
 export const FEED_PREVIEW_LAYOUT_KEY = 'orca:feedPreviewLayout:v1'
@@ -18,9 +19,17 @@ export type FeedPreviewLayout = {
   active?: FeedActiveLayout
   /** Needs you and Working together, as tall as they last settled. */
   agentsHeight?: number
+  /** Bots listed under the Bots tab's Needs you, counted to one past its preview. */
+  botsAsking?: number
 }
 type Field = keyof FeedPreviewLayout
-const FIELDS: readonly Field[] = ['botsTotal', 'computerCount', 'active', 'agentsHeight']
+const FIELDS: readonly Field[] = [
+  'botsTotal',
+  'computerCount',
+  'active',
+  'agentsHeight',
+  'botsAsking'
+]
 
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0
@@ -63,11 +72,13 @@ export function decodeFeedPreviewLayout(raw: string | null): FeedPreviewLayout {
   const computerCount: unknown = Reflect.get(parsed, 'computerCount')
   const active = decodeActive(Reflect.get(parsed, 'active'))
   const agentsHeight: unknown = Reflect.get(parsed, 'agentsHeight')
+  const botsAsking: unknown = Reflect.get(parsed, 'botsAsking')
   return {
     ...(isCount(botsTotal) ? { botsTotal } : {}),
     ...(isCount(computerCount) ? { computerCount } : {}),
     ...(active ? { active } : {}),
-    ...(isPositive(agentsHeight) ? { agentsHeight } : {})
+    ...(isPositive(agentsHeight) ? { agentsHeight } : {}),
+    ...(isCount(botsAsking) ? { botsAsking } : {})
   }
 }
 
@@ -79,18 +90,13 @@ let persisted: string | null | undefined
 // A failed boot read looks like an empty one, so the first unpair this launch always removes the key.
 let removedOnce = false
 let writeChain: Promise<void> = Promise.resolve()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 export function getFeedPreviewLayout(): FeedPreviewLayout {
   return layout
 }
 
-export function subscribeFeedPreviewLayout(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeFeedPreviewLayout = listeners.subscribe
 
 function persist(): void {
   const next = FIELDS.some((field) => layout[field] !== undefined) ? JSON.stringify(layout) : null
@@ -124,9 +130,7 @@ export function seedFeedPreviewLayout(read: Promise<string | null>): void {
       } else {
         persisted = raw
       }
-      for (const listener of listeners) {
-        listener()
-      }
+      listeners.notify()
     },
     () => undefined
   )

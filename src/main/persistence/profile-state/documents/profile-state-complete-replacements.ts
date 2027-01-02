@@ -2,7 +2,7 @@ import type { ProfileStateDomainReplacement } from '../../loading-store/profile-
 import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
 import { isEmptyProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import type { openProfileStateDatabase } from '../database/profile-state-database'
-import { isRecord, parseProfileStateRoot } from './profile-state-document-validation'
+import { parseProfileStateRoot } from './profile-state-document-validation'
 import {
   prepareProfileStateDomainMutation,
   validateProfileStateDomainTransaction
@@ -11,15 +11,16 @@ import {
   prepareProfileStateDomainPatches,
   type ProfileStateDomainPatch
 } from './profile-state-domain-patches'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Validates every patch's domain and shape; an empty one only marks its domain present, so only
  *  changed ones apply, and their operations are parsed once, by the transaction. */
-export function changedSessionPatches(
+function changedSessionPatches(
   patches: readonly ProfileStateDomainPatch[]
 ): ProfileStateDomainPatch[] {
   prepareProfileStateDomainPatches(
     patches.map((patch: unknown) =>
-      isRecord(patch) && Array.isArray(patch.operations) ? { ...patch, operations: [] } : patch
+      isPlainRecord(patch) && Array.isArray(patch.operations) ? { ...patch, operations: [] } : patch
     )
   )
   return patches.filter(({ operations }) => operations.length > 0)
@@ -47,7 +48,7 @@ export function splitProfileStatePayload(payload: Buffer): ProfileStateDomainRep
     return { domain, payload: domainPayload }
   })
 }
-export function buildCompleteDocumentReplacements(
+function buildCompleteDocumentReplacements(
   db: ReturnType<typeof openProfileStateDatabase>['db'],
   replacements: readonly ProfileStateDomainReplacement[],
   /** Present domains sent as patches rather than whole payloads. */

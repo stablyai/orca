@@ -1,7 +1,6 @@
-export type RestartContinuationOutcome = {
-  sessionId: string
-  outcome: 'continued' | 'pending' | 'unknown' | 'refused'
-}
+import type { AgentSessionRestartContinued } from '#shared/agent-session/lifecycle/resume/agent-session-restart-offer'
+
+export type RestartContinuationOutcome = AgentSessionRestartContinued
 
 /** Only the host's own outcome settles a chat; a missing failure record is no proof it continued. */
 export function restartContinuationHistory(

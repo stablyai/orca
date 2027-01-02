@@ -1,5 +1,5 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { FileText, Trash2 } from 'lucide-react'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
 import { Button } from '@/components/ui/button'
@@ -18,23 +18,29 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { FooterKey } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import { FooterKeyHint } from '@/components/ui/footer-key-hint'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { returnFocusFromBody, typingFocusTarget } from '@/components/languages/focus-return'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { requestBrowserFocus } from '../host-guest/input/browser-focus'
-import type { BrowserPageDocLocation } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
-import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
-import type { RemovedBrowserHistory } from '@/store/slices/browser/browser-slice-contract'
-import type { BrowserAddressBarSuggestion } from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
+import { getWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
+import type { BrowserPageDocLocation } from '#shared/browser/workspaces/browser-workspace-types'
+import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
+import { formatKeybinding } from '#shared/keybindings/formatting'
+import type { RemovedBrowserHistory } from '#shared/workspace-session/browser-history-edit'
+import {
+  listBrowserHistoryRecents,
+  type BrowserAddressBarSuggestion
+} from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
 import BrowserHistoryRowRemoveButton from './BrowserHistoryRowRemoveButton'
 import { isRemoveRowShortcut, useRemoveHistoryRow } from './browser-history-row-removal'
 import {
   browserHistoryClearSince,
   browserHistoryRowKey,
+  filterBrowserHistoryRows,
   groupBrowserHistoryRowsByDay,
-  listBrowserHistoryRows,
   type BrowserHistoryClearRange
 } from './browser-history-view-rows'
 import { appStoreActions } from '@/store/actions'
@@ -122,30 +128,56 @@ function BrowserHistoryDialogContent({
   const [cleared, setCleared] = useState<RemovedBrowserHistory | null>(null)
   const deferredQuery = useDeferredValue(query)
   const [now] = useState(() => Date.now())
-  const rows = useMemo(
-    () => listBrowserHistoryRows(browserUrlHistory, workspaceDocHistory, deferredQuery),
-    [browserUrlHistory, workspaceDocHistory, deferredQuery]
+  const recents = useMemo(
+    () => listBrowserHistoryRecents(browserUrlHistory, workspaceDocHistory),
+    [browserUrlHistory, workspaceDocHistory]
   )
-  const visibleRows = useMemo(() => rows.slice(0, visibleLimit), [rows, visibleLimit])
+  const rows = useMemo(
+    () => filterBrowserHistoryRows(recents, deferredQuery),
+    [recents, deferredQuery]
+  )
+  const visibleRows = useReusedArrayIdentity(
+    useMemo(() => rows.slice(0, visibleLimit), [rows, visibleLimit])
+  )
   const remainingCount = rows.length - visibleRows.length
   const days = useMemo(() => groupBrowserHistoryRowsByDay(visibleRows), [visibleRows])
-  const { dateFormat, timeFormat } = getHistoryFormats(intlLocale)
+  const { dateFormat, timeFormat } = useMemo(() => getHistoryFormats(intlLocale), [intlLocale])
+  const [opener] = useState(typingFocusTarget)
+  // The address bar selects all of its text on focus, so the next key would replace a half-typed address.
+  const [openerSelection] = useState(() =>
+    // Number fields have no selection to keep.
+    opener instanceof HTMLInputElement && opener.selectionStart !== null
+      ? ([
+          opener.selectionStart,
+          opener.selectionEnd,
+          opener.selectionDirection ?? undefined
+        ] as const)
+      : null
+  )
   const openedRowRef = useRef(false)
-  const close = (): void => setBrowserHistoryPageId(null)
+  const close = useCallback(() => setBrowserHistoryPageId(null), [setBrowserHistoryPageId])
 
-  const openRow = (row: BrowserAddressBarSuggestion): void => {
-    openedRowRef.current = true
-    close()
-    if (row.docLocation && onOpenWorkspaceDoc) {
-      onOpenWorkspaceDoc(row.docLocation)
-    } else {
-      onNavigate(row.url)
-    }
-  }
+  const openRow = useCallback(
+    (row: BrowserAddressBarSuggestion): void => {
+      openedRowRef.current = true
+      close()
+      if (row.docLocation && onOpenWorkspaceDoc) {
+        onOpenWorkspaceDoc(row.docLocation)
+      } else {
+        onNavigate(row.url)
+      }
+    },
+    [close, onNavigate, onOpenWorkspaceDoc]
+  )
 
   const clear = (range: BrowserHistoryClearRange): void => {
     const removed = clearBrowserHistory(browserHistoryClearSince(range))
-    if (removed.browserUrlHistory.length === 0 && removed.workspaceDocHistory.length === 0) {
+    // A range can have matches only in another window.
+    if (
+      removed.browserUrlHistory.length === 0 &&
+      removed.workspaceDocHistory.length === 0 &&
+      getWindowOwnershipSnapshot().claims.length === 0
+    ) {
       return
     }
     setCleared(removed)
@@ -158,7 +190,15 @@ function BrowserHistoryDialogContent({
       onOpenChange={(next) => !next && close()}
       shouldFilter={false}
       onCloseAutoFocus={(event) => {
-        if (!openedRowRef.current) {
+        if (!openedRowRef.current && opener) {
+          returnFocusFromBody(opener)
+          if (
+            openerSelection &&
+            opener instanceof HTMLInputElement &&
+            document.activeElement === opener
+          ) {
+            opener.setSelectionRange(...openerSelection)
+          }
           return
         }
         // Request page focus after dialog teardown so its focus trap cannot pull it back.
@@ -310,11 +350,13 @@ function BrowserHistoryDialogContent({
           </DropdownMenu>
         )}
         <div className="flex items-center gap-2">
-          <FooterKey>{t('browser.history.enterKey', 'Enter')}</FooterKey>
+          <FooterKeyHint>{t('browser.history.enterKey', 'Enter')}</FooterKeyHint>
           <span>{t('browser.history.open', 'Open')}</span>
-          <FooterKey>{formatKeybinding('Shift+Delete', getShortcutPlatform()).join(' ')}</FooterKey>
+          <FooterKeyHint>
+            {formatKeybinding('Shift+Delete', getShortcutPlatform()).join(' ')}
+          </FooterKeyHint>
           <span>{t('browser.history.removeShort', 'Remove')}</span>
-          <FooterKey>{t('browser.history.escKey', 'Esc')}</FooterKey>
+          <FooterKeyHint>{t('browser.history.escKey', 'Esc')}</FooterKeyHint>
           <span>{t('browser.history.close', 'Close')}</span>
         </div>
       </div>

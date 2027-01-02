@@ -50,7 +50,8 @@ const collapsibleContentVariants = cva('', {
       none: '',
       fade: 'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-150 motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none',
       // Grows and shrinks with its content, so what follows moves with it instead of jumping.
-      height: 'collapsible-height-content'
+      height: 'collapsible-height-content',
+      collapse: 'collapsible-height-content orca-collapse-content data-[state=open]:flow-root'
     }
   },
   defaultVariants: { animation: 'none' }

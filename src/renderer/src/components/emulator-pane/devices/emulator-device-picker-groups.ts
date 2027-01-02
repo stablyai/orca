@@ -1,5 +1,5 @@
 import { simulatorRuntimeLabel } from '@/lib/simulator/launch/simulator-runtime-label'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 
 export function groupEmulatorDevices(devices: SimulatorDeviceRow[], selected: string | null) {
   const used: SimulatorDeviceRow[] = []

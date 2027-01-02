@@ -1,7 +1,7 @@
 import type { Dirent } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { openDirectory } from '../../../../shared/open-directory'
+import { openDirectory } from '#shared/open-directory'
 
 // MSBuild writes bin/ and obj/ beside the project file; elsewhere a bin/ can hold hand-written files.
 const PROJECT_OUTPUT_DIRECTORY_NAMES: ReadonlySet<string> = new Set(['bin', 'obj'])

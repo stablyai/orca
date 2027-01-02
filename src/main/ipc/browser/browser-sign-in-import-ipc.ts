@@ -4,8 +4,8 @@ import {
   BROWSER_SIGN_IN_IMPORT_OFFER_RESPOND_CHANNEL,
   type BrowserSignInImportOfferAction,
   type BrowserSignInImportOfferChangedEvent
-} from '../../../shared/browser/cookies/browser-sign-in-import-offer'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+} from '#shared/browser/cookies/browser-sign-in-import-offer'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   browserSignInImportOffersLoaded,
   setBrowserSignInImportEnabledSource
