@@ -8,7 +8,7 @@ import type {
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -43,7 +43,6 @@ type LinearScopeTeamSelectionInput = {
 }
 
 export const LINEAR_SCOPE_TEAM_FILTER_QUERY_MAX_BYTES = 2 * 1024
-const SEARCH_WORD_SEPARATOR = /\s+/
 
 function isLinearScopeTeamFilterQueryTooLarge(
   query: string,
@@ -64,20 +63,15 @@ export function filterLinearScopeTeams(
   if (!trimmed) {
     return teams
   }
-  const words = [...new Set(foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR))]
-    .filter(Boolean)
-    .map(toComposedSearchQuery)
-  if (words.length === 0) {
-    return teams
-  }
+  const searchWords = toSearchWords(trimmed)
   return teams.filter((team) => {
     const workspaceName =
       team.workspaceName ??
       (team.workspaceId ? workspaceById.get(team.workspaceId)?.organizationName : '')
-    const fields = [team.name, team.key, workspaceName]
-      .filter((value): value is string => Boolean(value))
-      .map((value) => foldSearchText(value))
-    return words.every((word) => fields.some((field) => includesComposedSearchText(field, word)))
+    const fields = [team.name, team.key, workspaceName ?? ''].map((value) => foldSearchText(value))
+    return searchWords.every((word) =>
+      fields.some((field) => includesComposedSearchText(field, word))
+    )
   })
 }
 

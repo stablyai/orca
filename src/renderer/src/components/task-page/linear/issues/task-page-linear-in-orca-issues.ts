@@ -20,7 +20,7 @@ import {
 import { normalizeLinearIdentifier } from '../../../../lib/work-items/linear/linear-issue-workspace-attachment'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import { linearIssueKey } from './task-page-linear-cache-selectors'
@@ -183,8 +183,6 @@ export function filterLinearIssuesForInOrcaWorkspace(
   })
 }
 
-const SEARCH_WORD_SEPARATOR = /\s+/
-
 export function filterLinearIssuesBySearchQuery(
   issues: readonly LinearIssue[],
   query: string
@@ -193,21 +191,21 @@ export function filterLinearIssuesBySearchQuery(
   if (!trimmed) {
     return [...issues]
   }
-  const words = [...new Set(foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR))]
-    .filter(Boolean)
-    .map(toComposedSearchQuery)
-  if (words.length === 0) {
-    return [...issues]
-  }
+  const searchWords = toSearchWords(trimmed)
   const intent = parseLinearIssueUrlIntent(trimmed)
   return issues.filter((issue) => {
     if (intent && isLinearIssueUrlResolutionMatch(intent, issue)) {
       return true
     }
-    const fields = [issue.identifier, issue.title, issue.team.name, issue.assignee?.displayName]
-      .filter((value): value is string => Boolean(value))
-      .map((value) => foldSearchText(value))
-    return words.every((word) => fields.some((field) => includesComposedSearchText(field, word)))
+    const fields = [
+      issue.identifier,
+      issue.title,
+      issue.team.name,
+      issue.assignee?.displayName ?? ''
+    ].map((value) => foldSearchText(value))
+    return searchWords.every((word) =>
+      fields.some((field) => includesComposedSearchText(field, word))
+    )
   })
 }
 
