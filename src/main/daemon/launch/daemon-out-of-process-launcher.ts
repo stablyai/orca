@@ -115,7 +115,7 @@ export function createOutOfProcessLauncher(
         })
         const resolveGeneration = () =>
           generationLaunch.resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion })
-        let generation = resolveGeneration()
+        let generation = await resolveGeneration()
         const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
         // Bind before the spawn: serve unpacks the copy only after its daemon starts.
         setRunningAppImageGenerationRoot(generation?.generationRoot)
@@ -235,10 +235,15 @@ export function createOutOfProcessLauncher(
             generation.fallback === 'no-extracted-copy'
           ) {
             if (await waitForAppImageCopyPreExtraction()) {
-              generation = resolveGeneration()
+              generation = await resolveGeneration()
             } else {
               trackAppImageCopyMissing(getAppImageCopyProblem())
             }
+          }
+          if (!generation || 'fallback' in generation) {
+            const ownCopy = { entryPath, appVersion }
+            generation =
+              (await generationLaunch.resolveRunningCopyDaemonLaunch(ownCopy)) ?? generation
           }
           return generation && 'launch' in generation ? generation.launch : null
         }
@@ -340,7 +345,7 @@ export function createOutOfProcessLauncher(
         }
         await guard.settle()
         if (await crashes?.beforeSpawn(movedAside ? null : initialOwner)) {
-          generation = resolveGeneration()
+          generation = await resolveGeneration()
         }
 
         noteStage('launch')
