@@ -3199,7 +3199,7 @@
       "modeAuto": "Install",
       "modeOffDescription": "No background checks. Check manually anytime.",
       "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
-      "modeAutoDescription": "Downloads eligible updates and installs them when you restart Orca.",
+      "modeAutoDescription": "Downloads eligible updates. Click \"Restart to Update\" to install them.",
       "teamDisabled": "Disabled by your team",
       "teamRequired": "Required by your team"
     },

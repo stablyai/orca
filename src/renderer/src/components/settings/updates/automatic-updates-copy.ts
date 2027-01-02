@@ -44,7 +44,7 @@ export function getAutomaticUpdateModeDescription(
     case 'auto':
       return t(
         'settings.automaticUpdates.modeAutoDescription',
-        'Downloads eligible updates and installs them when you restart Orca.'
+        'Downloads eligible updates. Click "Restart to Update" to install them.'
       )
   }
 }
