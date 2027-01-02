@@ -8835,7 +8835,8 @@
         "expandAnsweredAsk": "Mostrar pregunta respondida: {{summary}}",
         "expandPreviousAsk": "Mostrar pregunta anterior: {{summary}}",
         "anotherAgent": "Otro agente",
-        "you": "Tú"
+        "you": "Tú",
+        "waitingOn": "En espera de"
       },
       "comment": {
         "offline": "{{host}} está sin conexión. Tu comentario se conserva; «Comentar» volverá a funcionar cuando vuelva.",
@@ -9002,6 +9003,14 @@
         "compacting": "Compactando el chat…",
         "starting": "Iniciando…",
         "attention": "Te espera en el chat"
+      },
+      "now": {
+        "workerRunning": "{{title}} está en ejecución",
+        "workersRunning": "{{total}} workers en ejecución",
+        "checksRunning": "Esperando los checks de #{{number}}",
+        "checksFailed": "Fallaron los checks de #{{number}}",
+        "notMerged": "#{{number}} aún no se ha fusionado",
+        "nothing": "No hay nada en ejecución"
       }
     },
     "wish": {

@@ -8631,7 +8631,8 @@
         "expandAnsweredAsk": "回答済みの質問を表示：{{summary}}",
         "expandPreviousAsk": "前の質問を表示：{{summary}}",
         "anotherAgent": "別の Agent",
-        "you": "あなた"
+        "you": "あなた",
+        "waitingOn": "待機対象"
       },
       "comment": {
         "offline": "{{host}} はオフラインです。コメントは保持され、オンラインに戻ると「コメント」を再び使えます。",
@@ -8795,6 +8796,14 @@
         "compacting": "チャットを圧縮中…",
         "starting": "起動中…",
         "attention": "チャットであなたの対応を待っています"
+      },
+      "now": {
+        "workerRunning": "{{title}} を実行中",
+        "workersRunning": "{{total}} 件のワーカーを実行中",
+        "checksRunning": "#{{number}} のチェックを待っています",
+        "checksFailed": "#{{number}} のチェックに失敗しました",
+        "notMerged": "#{{number}} はまだマージされていません",
+        "nothing": "実行中のものはありません"
       }
     },
     "wish": {

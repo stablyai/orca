@@ -396,9 +396,6 @@ export function MobileBotItemPage({
               <ListGroup>
                 <ListRow
                   title={t('bots.items.field.status', 'Status')}
-                  {...(item.status === 'waiting' && item.wait
-                    ? { subtitle: item.wait.text, subtitleLines: 0 }
-                    : {})}
                   accessory={
                     <View style={styles.value}>
                       <MobileBotItemStatusIcon
@@ -474,6 +471,7 @@ export function MobileBotItemPage({
                     sent={sent}
                     answeredThisVisit={answered.ids}
                     asking={askOpen || answeringEarlier}
+                    online={online}
                     hasEarlier={view.hasEarlier}
                     earlierFailed={view.earlierFailed}
                     onLoadEarlier={view.loadEarlier}

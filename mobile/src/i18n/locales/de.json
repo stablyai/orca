@@ -8642,7 +8642,8 @@
         "expandAnsweredAsk": "Beantwortete Frage anzeigen: {{summary}}",
         "expandPreviousAsk": "Vorherige Frage anzeigen: {{summary}}",
         "anotherAgent": "Ein anderer Agent",
-        "you": "Du"
+        "you": "Du",
+        "waitingOn": "Wartet auf"
       },
       "comment": {
         "offline": "{{host}} ist offline. Dein Kommentar bleibt erhalten; „Kommentieren“ geht wieder, sobald der Host zurück ist.",
@@ -8805,6 +8806,14 @@
         "compacting": "Komprimiert den Chat…",
         "starting": "Startet…",
         "attention": "Wartet im Chat auf dich"
+      },
+      "now": {
+        "workerRunning": "{{title}} läuft",
+        "workersRunning": "{{total}} Worker laufen",
+        "checksRunning": "Wartet auf Checks für #{{number}}",
+        "checksFailed": "Checks für #{{number}} fehlgeschlagen",
+        "notMerged": "#{{number}} ist noch nicht gemergt",
+        "nothing": "Gerade läuft nichts"
       }
     },
     "wish": {

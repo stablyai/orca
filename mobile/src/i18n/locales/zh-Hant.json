@@ -8605,7 +8605,8 @@
         "expandAnsweredAsk": "顯示已回答的問題：{{summary}}",
         "expandPreviousAsk": "顯示先前的問題：{{summary}}",
         "anotherAgent": "另一個代理程式",
-        "you": "你"
+        "you": "你",
+        "waitingOn": "等待的事項"
       },
       "comment": {
         "offline": "{{host}} 已離線。你的留言會保留，恢復連線後即可再次留言。",
@@ -8769,6 +8770,14 @@
         "compacting": "正在壓縮聊天…",
         "starting": "正在啟動…",
         "attention": "在聊天中等你回覆"
+      },
+      "now": {
+        "workerRunning": "{{title}} 正在執行",
+        "workersRunning": "{{total}} 個工作者正在執行",
+        "checksRunning": "正在等待 #{{number}} 的檢查",
+        "checksFailed": "#{{number}} 的檢查失敗",
+        "notMerged": "#{{number}} 尚未合併",
+        "nothing": "沒有正在執行的工作"
       }
     },
     "wish": {

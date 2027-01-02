@@ -34078,6 +34078,14 @@
         "compacting": "チャットを圧縮中…",
         "starting": "起動中…",
         "attention": "チャットであなたの対応を待っています"
+      },
+      "now": {
+        "workerRunning": "{{title}} を実行中",
+        "workersRunning": "{{total}} 件のワーカーを実行中",
+        "checksRunning": "#{{number}} のチェックを待っています",
+        "checksFailed": "#{{number}} のチェックに失敗しました",
+        "notMerged": "#{{number}} はまだマージされていません",
+        "nothing": "実行中のものはありません"
       }
     },
     "search": {

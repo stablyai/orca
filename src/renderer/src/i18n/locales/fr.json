@@ -34398,6 +34398,14 @@
         "compacting": "Compacte le chat…",
         "starting": "Démarre…",
         "attention": "Vous attend dans le chat"
+      },
+      "now": {
+        "workerRunning": "{{title}} est en cours",
+        "workersRunning": "{{total}} workers en cours",
+        "checksRunning": "En attente des vérifications de #{{number}}",
+        "checksFailed": "Échec des vérifications de #{{number}}",
+        "notMerged": "#{{number}} n’est pas encore fusionnée",
+        "nothing": "Rien en cours"
       }
     },
     "search": {

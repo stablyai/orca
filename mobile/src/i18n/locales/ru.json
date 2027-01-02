@@ -8712,7 +8712,8 @@
         "expandAnsweredAsk": "Показать отвеченный вопрос: {{summary}}",
         "expandPreviousAsk": "Показать предыдущий вопрос: {{summary}}",
         "anotherAgent": "Другой агент",
-        "you": "Вы"
+        "you": "Вы",
+        "waitingOn": "Ожидает"
       },
       "comment": {
         "replyingTo": "Ответ на:",
@@ -8972,6 +8973,14 @@
         "compacting": "Сжимает чат…",
         "starting": "Запускается…",
         "attention": "Ждёт вас в чате"
+      },
+      "now": {
+        "workerRunning": "Выполняется: {{title}}",
+        "workersRunning": "Работают воркеры: {{total}}",
+        "checksRunning": "Ожидает проверок #{{number}}",
+        "checksFailed": "Проверки #{{number}} не пройдены",
+        "notMerged": "#{{number}} ещё не слит",
+        "nothing": "Ничего не выполняется"
       }
     },
     "wish": {

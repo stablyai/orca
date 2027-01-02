@@ -80,7 +80,7 @@ export async function botIdleItemsNote(
   }
   const now = [next.stop, ...said]
   return {
-    text: `[Orca: Item ${next.number} ${next.title} is ${next.status} with no live worker or wake-up linked.]`,
+    text: `[Orca: Item ${next.number} ${next.title} is ${next.status} with no live worker or wake-up linked.${next.status === 'In progress' ? ' If something else moves it on, set it to Waiting and say what.' : ''}]`,
     idleKey: savedKey(now),
     given: () => remember(now),
     unsay: () => {

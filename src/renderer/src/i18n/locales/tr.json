@@ -33239,6 +33239,14 @@
         "compacting": "Sohbeti sıkıştırıyor…",
         "starting": "Başlatılıyor…",
         "attention": "Sohbette sizi bekliyor"
+      },
+      "now": {
+        "workerRunning": "{{title}} çalışıyor",
+        "workersRunning": "{{total}} worker çalışıyor",
+        "checksRunning": "#{{number}} için kontroller bekleniyor",
+        "checksFailed": "#{{number}} için kontroller başarısız oldu",
+        "notMerged": "#{{number}} henüz birleştirilmedi",
+        "nothing": "Çalışan bir şey yok"
       }
     },
     "hover": {

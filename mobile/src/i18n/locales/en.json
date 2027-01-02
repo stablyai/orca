@@ -8040,7 +8040,8 @@
         "mayHaveArrived": "May have arrived.",
         "replyingTo": "Replying to: {{question}}. Go to the question",
         "you": "You",
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "waitingOn": "Waiting on"
       },
       "comment": {
         "offline": "{{host}} is offline. Your comment is kept; Comment works again when it’s back.",
@@ -8203,6 +8204,14 @@
         "compacting": "Compacting the chat…",
         "starting": "Starting up…",
         "attention": "Waiting for you in the chat"
+      },
+      "now": {
+        "workerRunning": "{{title}} is running",
+        "workersRunning": "{{total}} workers are running",
+        "checksRunning": "Waiting for checks on #{{number}}",
+        "checksFailed": "Checks failed on #{{number}}",
+        "notMerged": "#{{number}} isn't merged yet",
+        "nothing": "Nothing running"
       }
     },
     "wish": {
