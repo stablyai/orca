@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { IntroCardFrame } from '@/components/sidebar/unified-intro/IntroCardFrame'
+import { IntroCardFrame } from '@/components/ui/IntroCardFrame'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'

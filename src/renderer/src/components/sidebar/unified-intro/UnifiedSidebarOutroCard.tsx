@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { IntroCardFrame } from './IntroCardFrame'
+import { IntroCardFrame } from '@/components/ui/IntroCardFrame'
 import { closeOutro, openUnifiedSidebarSetting } from './launcher-intro'
 
 const HEADING_ID = 'unified-sidebar-outro-heading'

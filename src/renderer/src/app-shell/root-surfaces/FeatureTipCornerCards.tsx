@@ -14,20 +14,24 @@ import {
   trackChatUiFeatureTipShown,
   trackCmdJPaletteFeatureTipShown,
   trackOrcaCliFeatureTipShown
-} from './feature-tip-telemetry'
+} from '@/components/feature-tips/feature-tip-telemetry'
 
 const ChatUiHereCornerCard = lazy(() =>
-  import('./ChatUiHereCornerCard').then((module) => ({ default: module.ChatUiHereCornerCard }))
+  import('@/components/feature-tips/ChatUiHereCornerCard').then((module) => ({
+    default: module.ChatUiHereCornerCard
+  }))
 )
 const FeatureTipCornerCard = lazy(() =>
-  import('./FeatureTipCornerCard').then((module) => ({ default: module.FeatureTipCornerCard }))
+  import('@/components/feature-tips/FeatureTipCornerCard').then((module) => ({
+    default: module.FeatureTipCornerCard
+  }))
 )
 
 function trackShown(id: FeatureTipId): void {
-  if (!isFirstShowing(id)) {
-    return
-  }
   if (id !== 'chat-ui-here') {
+    if (!isFirstShowing(id)) {
+      return
+    }
     trackPromoCard(id, 'shown')
   }
   if (id === 'orca-cli') {
@@ -36,8 +40,7 @@ function trackShown(id: FeatureTipId): void {
     trackCmdJPaletteFeatureTipShown('app_open')
   } else if (id === 'chat-ui-here') {
     const { chatUiLaunchTipVariant, settings } = useAppStore.getState()
-    if (chatUiLaunchTipVariant) {
-      trackChatUiFeatureTipExposure(chatUiLaunchTipVariant, settings)
+    if (chatUiLaunchTipVariant && trackChatUiFeatureTipExposure(chatUiLaunchTipVariant, settings)) {
       trackChatUiFeatureTipShown(chatUiLaunchTipVariant)
     }
   }

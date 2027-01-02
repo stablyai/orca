@@ -12,7 +12,7 @@ import type { FeatureTipId } from '#shared/feature-education/feature-tips'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'
 import { ClaudeThemeSyncOfferHost } from '../../components/terminal-pane/provider-notices/claude-theme-sync/ClaudeThemeSyncOfferCard'
-import { FeatureTipCornerCards } from '../../components/feature-tips/FeatureTipCornerCards'
+import { FeatureTipCornerCards } from './FeatureTipCornerCards'
 import { LanguagePackDiscoveryHost } from '../../components/languages/LanguagePackDiscoveryHost'
 import { AppRailIntroHost } from '../../components/app-rail/intro/AppRailIntroHost'
 import { BotWorkIntroHost } from '../../components/bot-work-intro/BotWorkIntroHost'
@@ -136,7 +136,7 @@ export function AppNotificationCards({
   const railIntroOpen = useAppStoreKey('appRailIntroStage', (stage) => stage === 'intro')
   const railIntro = mainWindow ? (
     <OverlayBoundary boundaryId="overlay.app-rail-intro" resetKey={activeView}>
-      <AppRailIntroHost nudgesAllowed={nudgesAllowed} />
+      <AppRailIntroHost nudgesAllowed={nudgesAllowed && !isPairedWebClientWindow()} />
     </OverlayBoundary>
   ) : null
 

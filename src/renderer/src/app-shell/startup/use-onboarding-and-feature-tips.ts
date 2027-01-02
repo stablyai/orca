@@ -16,7 +16,6 @@ import { useBotsEnabled, useHasBot } from '../../lib/bot-catalog'
 import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
-import { isFirstShowing } from '@/lib/notifications/corner-card-turns'
 import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'
 
 export type OnboardingGate = ReturnType<typeof useOnboardingAndFeatureTips>
@@ -168,9 +167,7 @@ export function useOnboardingAndFeatureTips() {
   useEffect(() => {
     if (chatUiTipUnwanted && chatUiLaunchTipVariant) {
       // Choosing Chat UI on the card leads here too, and was counted when it showed.
-      if (isFirstShowing('chat-ui-here')) {
-        trackChatUiFeatureTipExposure(chatUiLaunchTipVariant, useAppStore.getState().settings)
-      }
+      trackChatUiFeatureTipExposure(chatUiLaunchTipVariant, useAppStore.getState().settings)
       // Kept from coming back if they later return to the terminal.
       actions.markFeatureTipsSeen(['chat-ui-here'])
     }

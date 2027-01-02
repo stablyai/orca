@@ -1,5 +1,5 @@
 import { ArrowRight, Lightbulb, Sparkles } from 'lucide-react'
-import { IntroCardFrame } from '@/components/sidebar/unified-intro/IntroCardFrame'
+import { IntroCardFrame } from '@/components/ui/IntroCardFrame'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'

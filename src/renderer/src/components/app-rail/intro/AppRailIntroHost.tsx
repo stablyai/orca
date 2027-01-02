@@ -6,7 +6,6 @@ import {
   useAppStoreKey
 } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store/index'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { isAppRailIntroAudience } from './app-rail-intro-audience'
@@ -42,7 +41,7 @@ export function AppRailIntroHost({
     setHadRail(true)
   }
   const due = useAppStoreFieldsWhen(
-    nudgesAllowed && !hadRail && !isWebClientLocation() && !isPairedWebClientWindow(),
+    nudgesAllowed && !hadRail && !isWebClientLocation(),
     [
       'activeContextualTourId',
       'activeModal',
