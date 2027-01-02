@@ -14,7 +14,7 @@ import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../to
 import type { BotToolsHome } from '../tools/bot-tools-host'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
-import { lostBotToolLogin, requireLostLoginSignIn } from './bot-tool-lost-login'
+import { lostBotToolLogin, lostLoginSignInKey } from './bot-tool-lost-login'
 import { BotToolSignInError, discoveryOptions, type BotToolOAuthKey } from './bot-tool-oauth'
 import {
   botToolSignInProgress,
@@ -106,12 +106,7 @@ export async function ownedSignInKey(
     // Nothing is stored until it finishes, so an open sign-in is known only by its progress.
     return botToolSignInProgress(key).state === 'idle' ? null : key
   }
-  const envelope = reader.envelope(server.credential)
-  if (envelope === undefined) {
-    return null
-  }
-  await requireLostLoginSignIn(server.url, starting.signal)
-  return { ...key, lost: { url: server.url, envelope } }
+  return lostLoginSignInKey(key, server, reader, starting.signal)
 }
 
 /** The host's words for a failure, for the CLI and any client that shows the host's message. */

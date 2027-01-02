@@ -15,7 +15,7 @@ import {
 import { forgetBotToolCredentialsAsync } from '../tools/bot-tool-credentials-async'
 import { writeToolsFile } from '../tool-relay/bot-tool-relay.test-fixtures'
 import { mcpServerSignInKey } from '../../mcp-servers/mcp-host-list-sign-in'
-import { listMcpServers } from '../../mcp-servers/mcp-host-list'
+import { listMcpServers, readHostEntries } from '../../mcp-servers/mcp-host-list'
 import { _resetLostBotToolLoginsForTests } from './bot-tool-lost-login'
 import { FakeApp } from './bot-tool-oauth-fake-app.test-support'
 import { setBotToolOAuthDeps } from './bot-tool-oauth'
@@ -242,6 +242,75 @@ it.each(['a key saved', 'a removal'])('ends the open sign-in on %s', async (how)
   }
   await expect(finish(app, view)).rejects.toMatchObject({ code: 'no-tool' })
   expect(app.hitsTo('/token')).toEqual([])
+})
+
+const startingKey = {
+  'bot tool': (folder: string) => ownedSignInKey(folder, 'tool-0', {}),
+  'MCP server': async (folder: string) => {
+    const [entry] = (await readHostEntries(folder)).entries
+    return mcpServerSignInKey(entry!.id, folder, {})
+  }
+}
+const KINDS = ['bot tool', 'MCP server'] as const
+
+/** Runs `work` once, before the app's next answer reaches the sign-in asking it. */
+function duringDiscovery(work: () => Promise<unknown>): void {
+  let pending: typeof work | null = work
+  setBotToolOAuthDeps({
+    fetch: async (input, init) => {
+      const run = pending
+      pending = null
+      await run?.()
+      return fetch(input, init)
+    }
+  })
+}
+
+it.each(
+  KINDS.flatMap((kind) => [
+    { kind, how: 'removed', left: null },
+    { kind, how: 'moved', left: '/other' }
+  ])
+)('opens no sign-in to the $kind $how while its app is asked', async ({ kind, left }) => {
+  const { app, folder, bytes } = await folderWithLostLogin()
+  const before = bytes()
+  duringDiscovery(async () => writeToolsFile(folder, left ? { [ID]: `${app.base}${left}` } : {}))
+  await expect(startingKey[kind](folder)).resolves.toBeNull()
+  expect(bytes()).toBe(before)
+  expect(app.hitsTo('/token')).toEqual([])
+})
+
+it.each(KINDS)('keeps a newer login to the %s finished while its app is asked', async (kind) => {
+  const { app, folder, bytes } = await folderWithLostLogin()
+  let newer = ''
+  duringDiscovery(async () => {
+    await finish(app, await startSignIn(folder))
+    newer = bytes()
+  })
+  await expect(startingKey[kind](folder)).resolves.toBeNull()
+  expect(newer).not.toBe('')
+  expect(bytes()).toBe(newer)
+  expect(readBotToolOAuth(folder, ID)?.grant).toBe(1)
+  expect(app.hitsTo('/register')).toHaveLength(1)
+})
+
+it('keeps a newer login that opens here, finished after an older sign-in began', async () => {
+  const { app, folder, bytes } = await folderWithLostLogin()
+  const key = (await ownedSignInKey(folder, 'tool-0', {}))!
+  const begin = () => beginBotToolSignIn(key, { redirectUri: 'http://127.0.0.1:50000/callback' })
+  const older = await begin()
+  const newest = await begin()
+  await newest.completeFromCallback(approved(app, newest.authorizationUrl))
+  const newer = bytes()
+  await expect(
+    older.completeFromCallback(approved(app, older.authorizationUrl))
+  ).rejects.toMatchObject({ code: 'superseded' })
+  await expect(startBotToolSignInAttempt('me', key, 'paste')).rejects.toMatchObject({
+    code: 'superseded'
+  })
+  expect(bytes()).toBe(newer)
+  expect(readBotToolOAuth(folder, ID)?.grant).toBe(1)
+  expect(app.hitsTo('/register')).toHaveLength(2)
 })
 
 it('opens no sign-in over a login in a form this version can’t read', async () => {

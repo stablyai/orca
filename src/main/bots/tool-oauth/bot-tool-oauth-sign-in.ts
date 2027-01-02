@@ -28,10 +28,10 @@ import {
   extra,
   fetchFor,
   inTransaction,
-  lostSignInToStart,
   now,
   sameClient,
   sameIssuer,
+  signInToStart,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { revokeTokens } from './bot-tool-oauth-revoke'
@@ -159,7 +159,7 @@ export async function beginBotToolSignIn(
   key: BotToolOAuthKey,
   { redirectUri, signal }: { redirectUri: string; signal?: AbortSignal }
 ): Promise<BotToolSignInAttempt> {
-  const entry = readBotToolOAuth(key.folder, key.credentialId) ?? lostSignInToStart(key)
+  const entry = signInToStart(key, readBotToolOAuth(key.folder, key.credentialId))
   if (!entry) {
     throw new BotToolSignInError('no-tool')
   }
@@ -299,6 +299,7 @@ function makeAttempt(
             !current ||
             controller.signal.aborted ||
             seen.removed ||
+            (key.lost && stored) ||
             current.grant !== entry.grant
           ) {
             return undefined

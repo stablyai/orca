@@ -28,9 +28,21 @@ export type BotToolOAuthKey = {
   lost?: { url: string; envelope: string | null }
 }
 
-/** The signed-out sign-in a new one starts from when the saved login is lost; null for any other. */
-export function lostSignInToStart({ lost }: BotToolOAuthKey): BotToolOAuthEntry | null {
-  return lost ? { url: lost.url, grant: 0, revision: 0, record: { resource: lost.url } } : null
+/**
+ * The sign-in a new one starts from: `stored`, or a signed-out one when the saved login is lost. Throws
+ * when a lost login's entry opens after all: it is another sign-in's, never this one's to replace.
+ */
+export function signInToStart(
+  { lost }: BotToolOAuthKey,
+  stored: BotToolOAuthEntry | null
+): BotToolOAuthEntry | null {
+  if (!lost) {
+    return stored
+  }
+  if (stored) {
+    throw new BotToolSignInError('superseded')
+  }
+  return { url: lost.url, grant: 0, revision: 0, record: { resource: lost.url } }
 }
 
 /** A usable access token and the sign-in it belongs to. */

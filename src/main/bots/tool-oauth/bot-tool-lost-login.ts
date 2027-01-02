@@ -6,10 +6,21 @@ import type { BotToolProblem, BotToolServer } from '#shared/bot-tools'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
-import type { BotToolCredentialsReader } from '../tools/bot-tool-credentials'
+import {
+  botToolCredentialsTransaction,
+  type BotToolCredentialsReader
+} from '../tools/bot-tool-credentials'
+import { readBotToolCredentialsReader } from '../tools/bot-tool-credentials-async'
+import { botToolUrlOf } from '../tools/bot-tools-path'
 import { announceBotToolSignInChanged } from '../tools/bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
-import { BotToolSignInError, discoveryOptions, now, requireSignInKeyring } from './bot-tool-oauth'
+import {
+  BotToolSignInError,
+  discoveryOptions,
+  now,
+  requireSignInKeyring,
+  type BotToolOAuthKey
+} from './bot-tool-oauth'
 import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
 
 type BotToolLostLogin = 'missing' | 'unreadable'
@@ -197,6 +208,33 @@ export async function requireLostLoginSignIn(url: string, signal?: AbortSignal):
       ? new BotToolSignInError('unavailable', need.privateOrigin)
       : new BotToolSignInError('unsupported')
   }
+}
+
+/**
+ * The key a sign-in over `server`'s lost login starts from, once its server offers one. Null when the
+ * entry is in a form this version can't read, or the tool or its entry changed while the server was asked.
+ */
+export async function lostLoginSignInKey(
+  key: BotToolOAuthKey,
+  server: Extract<BotToolServer, { url: string }>,
+  reader: BotToolCredentialsReader,
+  signal?: AbortSignal
+): Promise<BotToolOAuthKey | null> {
+  const { folder, credentialId } = key
+  const envelope = reader.envelope(credentialId)
+  // A finished sign-in never replaces a form this version can't read, so none starts.
+  if (envelope === undefined) {
+    return null
+  }
+  await requireLostLoginSignIn(server.url, signal)
+  const isStillLost = await botToolCredentialsTransaction(folder, async () => {
+    if ((await botToolUrlOf(folder, credentialId)) !== server.url) {
+      return false
+    }
+    const current = await readBotToolCredentialsReader(folder)
+    return lostBotToolLogin(current, server) !== null && current.envelope(credentialId) === envelope
+  })
+  return isStillLost ? { ...key, lost: { url: server.url, envelope } } : null
 }
 
 /** Test-only: forget every server's answer. */

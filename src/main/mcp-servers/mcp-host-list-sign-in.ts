@@ -8,7 +8,7 @@ import {
   type BotToolSignInChangeMeta
 } from '../bots/tools/bot-tool-sign-in-changed'
 import type { BotToolOAuthKey } from '../bots/tool-oauth/bot-tool-oauth'
-import { lostBotToolLogin, requireLostLoginSignIn } from '../bots/tool-oauth/bot-tool-lost-login'
+import { lostBotToolLogin, lostLoginSignInKey } from '../bots/tool-oauth/bot-tool-lost-login'
 import { signOutBotTool } from '../bots/tool-oauth/bot-tool-oauth-revoke'
 import { entryById, storedView } from './mcp-host-list'
 import { mcpHostListFolder } from './mcp-host-list-folder'
@@ -41,13 +41,7 @@ export async function mcpServerSignInKey(
   if (!starting || !lostBotToolLogin(stored, server)) {
     return null
   }
-  const envelope = stored.envelope(credentialId)
-  // A finished sign-in never replaces a form this version can't read, so none starts.
-  if (envelope === undefined) {
-    return null
-  }
-  await requireLostLoginSignIn(server.url, starting.signal)
-  return { ...key, lost: { url: server.url, envelope } }
+  return lostLoginSignInKey(key, server, stored, starting.signal)
 }
 
 /** Signs Orca out of the server: its tokens are revoked, and its row reads signed out, ready to sign in again. */
