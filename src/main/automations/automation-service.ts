@@ -273,7 +273,8 @@ export class AutomationService {
       run,
       claudeChatTurn: result.claudeChatTurn,
       claudeUsage: this.opts.claudeUsage ?? null,
-      codexUsage: this.opts.codexUsage ?? null
+      codexUsage: this.opts.codexUsage ?? null,
+      changedAgent: result.changedAgent
     })
   }
 

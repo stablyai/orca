@@ -49,7 +49,7 @@ export async function watchAndDeliverBotRun({
       signal.throwIfAborted()
     }
     const outcome = runsIn === 'chat' ? await turns.next(send, true) : await turns.next(send)
-    const { claudeChatTurn, ...ended } = outcome
+    const { claudeChatTurn, changedAgent, ...ended } = outcome
     signal?.throwIfAborted()
     // A run that timed out before its prompt landed has already failed; nothing posts for it.
     if (isOpen && !isOpen()) {
@@ -84,7 +84,7 @@ export async function watchAndDeliverBotRun({
     if (completionSucceeded && !ended.followedLimit && claudeChatTurn) {
       return { ...delivered, claudeChatTurn }
     }
-    return delivered
+    return changedAgent ? { ...delivered, changedAgent } : delivered
   } finally {
     signal?.removeEventListener('abort', onAbort)
     // Only a conversation the run started is its own to release.

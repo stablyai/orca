@@ -38,10 +38,11 @@ export function failedAttempt(
   return attempt.count >= FALLBACK_MAX_ATTEMPTS ? 'none' : 'waiting'
 }
 
-/** 'moved': the move for that turn was sent as `clientMessageId` and runs on its agent. 'due': a
+/** 'moved': the move for that turn was sent as `clientMessageId` and runs on its agent, `sameAgent`
+ *  when only the model is known to have changed. 'due': a
  *  move may still come, or its agent switch is still pending. 'none': no move comes for that turn. */
 export type UsageLimitFallbackMoveOf =
-  | { kind: 'moved'; clientMessageId: string }
+  | { kind: 'moved'; clientMessageId: string; sameAgent?: true }
   | { kind: 'due' }
   | { kind: 'none' }
 
@@ -136,7 +137,7 @@ export async function usageLimitFallbackMoveOf(
   const sent = moves.sentFor(id, turnItemId)
   const sentState = sent ? await sentMoveState(args, sent) : undefined
   if (sent && sentState === 'switched') {
-    return { kind: 'moved', clientMessageId: sent.clientMessageId }
+    return { kind: 'moved', clientMessageId: sent.clientMessageId, sameAgent: sent.sameAgent }
   }
   if (sentState === 'pending') {
     return { kind: 'due' }
@@ -159,7 +160,11 @@ export async function usageLimitFallbackMoveOf(
   if (sentSince && sentSince.clientMessageId !== sent?.clientMessageId) {
     const state = await sentMoveState(args, sentSince)
     return state === 'switched'
-      ? { kind: 'moved', clientMessageId: sentSince.clientMessageId }
+      ? {
+          kind: 'moved',
+          clientMessageId: sentSince.clientMessageId,
+          sameAgent: sentSince.sameAgent
+        }
       : { kind: 'due' }
   }
   const cut = raw === 'unreadable' || raw?.signedOut ? null : args.activeCut(id, raw)
