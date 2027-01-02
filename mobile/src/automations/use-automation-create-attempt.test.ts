@@ -403,18 +403,19 @@ describe('useAutomationCreateAttempt regressions', () => {
       }
     }
 
-    // Subcase C: refused A -> lost-reply B (saved on host) -> restart -> retry C -> catalog lists B -> C is preserved.
+    // Subcase C: multi-field 3-send history A=(N1,P1) undelivered -> B=(N1,P2) saved -> C=(N2,P1) retried -> keeps both N2 and P1 over B.
     vi.resetModules()
     {
       const backing = new Map<string, string | null>()
       const hostId = 'sta-44218-intermediate-host'
       const creationKey = 'key-intermediate'
       seedNewDraft(backing, hostId, {
-        prompt: 'Prompt C',
+        name: 'Name 2',
+        prompt: 'Prompt 1',
         sent: {
           creationKey,
-          form: makeDraft({ prompt: 'Prompt B' }),
-          firstForm: makeDraft({ prompt: 'Prompt A' }),
+          form: makeDraft({ name: 'Name 1', prompt: 'Prompt 2' }),
+          firstForm: makeDraft({ name: 'Name 1', prompt: 'Prompt 1' }),
           untouched: UNTOUCHED
         }
       })
@@ -425,16 +426,17 @@ describe('useAutomationCreateAttempt regressions', () => {
             makeRpcClient(async () => {
               throw markRpcDeliveryUnknown(new Error('lost reply'))
             }),
-            makeDraft({ prompt: 'Prompt C' }),
+            makeDraft({ name: 'Name 2', prompt: 'Prompt 1' }),
             UNTOUCHED,
             TARGETS,
             [AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY],
             () => true
           )
         ).rejects.toThrow()
-        await m.update({ rows: [makeRow(creationKey, { prompt: 'Prompt B' })] })
+        await m.update({ rows: [makeRow(creationKey, { name: 'Name 1', prompt: 'Prompt 2' })] })
         expect(m.reconciled).toHaveLength(1)
-        expect(m.reconciled[0]?.initialDraft?.prompt).toBe('Prompt C')
+        expect(m.reconciled[0]?.initialDraft?.name).toBe('Name 2')
+        expect(m.reconciled[0]?.initialDraft?.prompt).toBe('Prompt 1')
       } finally {
         await m.unmount()
       }

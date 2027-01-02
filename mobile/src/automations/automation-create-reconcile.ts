@@ -97,36 +97,44 @@ export function editsSinceSent(
   saved: AutomationDraft
 ): Partial<AutomationDraft> {
   const savedEntries = new Map(Object.entries(saved))
-  let sentEntries = new Map(Object.entries(sent))
-  // Saved although an earlier send's answer was lost or refused, that earlier send is what the computer has.
-  for (const prior of priors) {
-    const priorEntries = Object.entries(prior)
-    if (
-      priorEntries.some(([key, value]) => {
-        if (key === 'targetEdited' || key === 'setupDecisionEdited') {
-          return false
-        }
-        const priorValue = normalizedEntry(key, value)
-        const sentValue = normalizedEntry(key, sentEntries.get(key))
-        const savedValue = normalizedEntry(key, savedEntries.get(key))
-        return priorValue !== sentValue && priorValue === savedValue
-      })
-    ) {
-      sentEntries = new Map(priorEntries)
-      break
+  const matchScore = (candidate: AutomationDraft): number => {
+    let matches = 0
+    for (const [key, value] of Object.entries(candidate)) {
+      if (key === 'targetEdited' || key === 'setupDecisionEdited') {
+        continue
+      }
+      if (normalizedEntry(key, value) === normalizedEntry(key, savedEntries.get(key))) {
+        matches += 1
+      }
+    }
+    return matches
+  }
+  // Pick the sent form(s) closest to what the computer saved; on a tie, keep disputed local edits.
+  let bestScore = -1
+  let best: AutomationDraft[] = []
+  for (const candidate of [sent, ...priors]) {
+    const score = matchScore(candidate)
+    if (score > bestScore) {
+      bestScore = score
+      best = [candidate]
+    } else if (score === bestScore) {
+      best.push(candidate)
     }
   }
-  if (current.name.trim() === saved.name) {
-    // Saved without the spaces around it, which are no edit.
-    sentEntries.set('name', current.name)
-  }
+  const bestMaps = best.map((candidate) => new Map(Object.entries(candidate)))
   return Object.fromEntries(
-    Object.entries(current).filter(
-      ([key, value]) =>
-        key !== 'targetEdited' &&
-        key !== 'setupDecisionEdited' &&
-        value !== sentEntries.get(key) &&
-        value !== savedEntries.get(key)
-    )
+    Object.entries(current).filter(([key, value]) => {
+      if (key === 'targetEdited' || key === 'setupDecisionEdited') {
+        return false
+      }
+      if (key === 'name' && typeof value === 'string' && value.trim() === saved.name) {
+        // Saved without the spaces around it, which are no edit.
+        return false
+      }
+      if (value === savedEntries.get(key)) {
+        return false
+      }
+      return !bestMaps.every((entries) => entries.get(key) === value)
+    })
   )
 }
