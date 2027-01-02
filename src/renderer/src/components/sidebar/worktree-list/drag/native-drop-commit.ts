@@ -67,7 +67,8 @@ export function commitWorktreeNativeDrop(
       groups: ctx.getWorktreeDragUnitGroups(),
       sourceGroupKey: session.sourceGroupKey,
       dropIndex: drop.dropIndex
-    })
+    }),
+    retainedParentIdentities: dropPoint?.retainedParentIdentities
   })
   ctx.clearReorderedWorktreeParents({
     draggedIds: session.draggedIds,

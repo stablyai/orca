@@ -128,7 +128,8 @@ export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
           groups: ctx.getWorktreeDragUnitGroups(),
           sourceGroupKey: drag.sourceGroupKey,
           dropIndex: drop.dropIndex
-        })
+        }),
+        retainedParentIdentities: dropPoint?.retainedParentIdentities
       })
       ctx.clearReorderedWorktreeParents({
         draggedIds: drag.draggedIds,

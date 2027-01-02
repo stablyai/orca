@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type React from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
@@ -27,7 +28,6 @@ import {
   hasSidebarDragDropTarget,
   hostScopedDragGroupKey
 } from './groups'
-import type { WorktreeItemRow } from '../listing/renderable-rows'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
 import {
   composeWorktreeHostIdentity,
@@ -55,6 +55,63 @@ function getCachedWorktreeDragGroups(rows: HostSectionRow[]) {
   return cached
 }
 
+type WorktreeLineageDragInputRow =
+  | {
+      type: 'item'
+      rowKey: string
+      sectionKey: string
+      worktree: { id: string; hostId?: ExecutionHostId }
+      depth: number
+    }
+  | { type: Exclude<HostSectionRow['type'], 'item'> }
+
+/** Visible lineage rows for drag expansion, preferring the source drag group when scoped. */
+export function getWorktreeLineageDragRows(args: {
+  rows: readonly WorktreeLineageDragInputRow[]
+  groupKeyByRowKey: ReadonlyMap<string, string>
+  sourceGroupKey?: string
+  byHostIdentity?: boolean
+}): { worktreeId: string; depth: number }[] {
+  const { rows, groupKeyByRowKey, sourceGroupKey, byHostIdentity = false } = args
+  const sourceIdentities = sourceGroupKey !== undefined ? new Set<string>() : undefined
+  if (sourceIdentities) {
+    for (const row of rows) {
+      if (row.type === 'item' && groupKeyByRowKey.get(row.rowKey) === sourceGroupKey) {
+        sourceIdentities.add(getWorktreeHostIdentity(row.worktree))
+      }
+    }
+  }
+  let naturalKeys: Set<string> | undefined
+  const lineageRows: { worktreeId: string; depth: number }[] = []
+  const pushBarrier = (): void => {
+    if (lineageRows.length > 0 && lineageRows.at(-1)!.worktreeId !== '') {
+      lineageRows.push({ worktreeId: '', depth: 0 })
+    }
+  }
+  for (const row of rows) {
+    if (row.type !== 'item') {
+      pushBarrier()
+      continue
+    }
+    const identity = getWorktreeHostIdentity(row.worktree)
+    const outsideSource =
+      sourceGroupKey === undefined || groupKeyByRowKey.get(row.rowKey) !== sourceGroupKey
+    if (
+      outsideSource &&
+      (sourceIdentities?.has(identity) ||
+        (row.sectionKey === PINNED_GROUP_KEY &&
+          (naturalKeys ??= getNaturalWorktreeKeys(rows)).has(identity)))
+    ) {
+      if (row.depth === 0) {
+        pushBarrier()
+      }
+      continue
+    }
+    lineageRows.push({ worktreeId: byHostIdentity ? identity : row.worktree.id, depth: row.depth })
+  }
+  return lineageRows
+}
+
 export type WorktreeDragSession = ReturnType<typeof useWorktreeDragSession>
 
 export function useWorktreeDragSession(args: {
@@ -63,7 +120,7 @@ export function useWorktreeDragSession(args: {
   geometry: WorktreeRowGeometry
 }) {
   const { rows, scrollRef, geometry } = args
-  const { getRects, getUnits } = geometry
+  const { getRects, getUnits, groupKeyByRowKey } = geometry
   const worktreeDragSessionRef = useRef<WorktreeSidebarDragSession | null>(null)
   // Units follow the dragged card; drop commits read them before the session clears.
   const getWorktreeDragUnitGroups = useCallback(
@@ -74,52 +131,27 @@ export function useWorktreeDragSession(args: {
   const statusDropAnchorsRef = useRef<Map<string, WorktreeSidebarDropAnchor>>(new Map())
 
   const getWorktreeDragGroupsCb = useCallback(() => getCachedWorktreeDragGroups(rows), [rows])
-  const getWorktreeLineageDragRows = useCallback(() => {
-    let naturalDragWorktreeKeys: Set<string> | undefined
-    const lineageRows: {
-      worktreeId: string
-      hostId: WorktreeItemRow['worktree']['hostId']
-      depth: number
-    }[] = []
-    for (const row of rows) {
-      if (row.type !== 'item') {
-        continue
-      }
-      if (row.sectionKey === PINNED_GROUP_KEY) {
-        if (!naturalDragWorktreeKeys) {
-          naturalDragWorktreeKeys = getNaturalWorktreeKeys(rows)
-        }
-        if (naturalDragWorktreeKeys.has(getWorktreeHostIdentity(row.worktree))) {
-          continue
-        }
-      }
-      lineageRows.push({
-        worktreeId: row.worktree.id,
-        hostId: row.worktree.hostId,
-        depth: row.depth
-      })
-    }
-    return lineageRows
-  }, [rows])
+  const getLineageDragRows = useCallback(
+    (sourceGroupKey?: string, byHostIdentity = false) =>
+      getWorktreeLineageDragRows({ rows, groupKeyByRowKey, sourceGroupKey, byHostIdentity }),
+    [groupKeyByRowKey, rows]
+  )
   const getReorderDraggedIds = useCallback(
     (draggedIds: readonly string[]) =>
-      expandDraggedWorktreeIdsForVisibleLineage(getWorktreeLineageDragRows(), draggedIds),
-    [getWorktreeLineageDragRows]
+      expandDraggedWorktreeIdsForVisibleLineage(getLineageDragRows(), draggedIds),
+    [getLineageDragRows]
   )
   // Why by identity: by id, a dragged twin would also pull in its other-host copy's children.
   const getReorderDraggedCopies = useCallback(
-    (copies: DraggedWorktreeCopies): DraggedWorktreeCopies =>
+    (copies: DraggedWorktreeCopies, sourceGroupKey?: string): DraggedWorktreeCopies =>
       expandDraggedWorktreeIdsForVisibleLineage(
-        getWorktreeLineageDragRows().map((row) => ({
-          worktreeId: composeWorktreeHostIdentity(row.hostId, row.worktreeId),
-          depth: row.depth
-        })),
+        getLineageDragRows(sourceGroupKey, true),
         copies.map((copy) => composeWorktreeHostIdentity(copy.hostId, copy.id))
       ).map((identity) => ({
         id: getWorktreeIdFromHostIdentity(identity),
         hostId: getExecutionHostIdFromWorktreeHostIdentity(identity)
       })),
-    [getWorktreeLineageDragRows]
+    [getLineageDragRows]
   )
   const getReorderUnitDraggedKeys = useCallback(
     (sourceGroupKey: string, reorderDraggedKeys: readonly string[], draggingWorktreeId: string) => {
@@ -135,7 +167,6 @@ export function useWorktreeDragSession(args: {
     },
     [getUnits]
   )
-  const { groupKeyByRowKey } = geometry
   const refreshWorktreeDragSession = useCallback((): boolean => {
     const session = worktreeDragSessionRef.current
     const container = scrollRef.current
@@ -177,7 +208,7 @@ export function useWorktreeDragSession(args: {
         return null
       }
       const containerRect = container.getBoundingClientRect()
-      return computeWorktreeSidebarDropPreview({
+      const preview = computeWorktreeSidebarDropPreview({
         pointerY: dropArgs.pointerY,
         containerTop: containerRect.top,
         scrollTop: container.scrollTop,
@@ -190,6 +221,7 @@ export function useWorktreeDragSession(args: {
         grab: dropArgs.grab,
         anchor: dropArgs.anchor
       })
+      return preview ? { ...preview, dropGroupKey: dropArgs.groupKey } : null
     },
     [scrollRef, getUnits]
   )

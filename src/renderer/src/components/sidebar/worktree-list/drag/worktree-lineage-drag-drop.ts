@@ -104,14 +104,18 @@ type PickedCopy = Pick<Worktree, 'id' | 'hostId'>
 // Use the parent the user sees, including a previous drop the host hasn't confirmed yet.
 export function getReorderUnnestRows(args: {
   pickedCopies: readonly PickedCopy[]
-  sourceGroupIdentities: readonly string[]
+  parentByWorktreeId?: ReadonlyMap<string, string>
   folderParentOf: (identity: string) => string | undefined
   workspaceParentOf: (identity: string) => string | undefined
   keepsParent: (parentIdentity: string) => boolean
 }): PickedCopy[] {
+  const { parentByWorktreeId } = args
+  if (!parentByWorktreeId?.size) {
+    return []
+  }
   return args.pickedCopies.filter((copy) => {
     const identity = getWorktreeHostIdentity(copy)
-    if (!args.sourceGroupIdentities.includes(identity)) {
+    if (!parentByWorktreeId.has(identity)) {
       return false
     }
     const parent = args.folderParentOf(identity) ?? args.workspaceParentOf(identity)
