@@ -188,6 +188,7 @@ describe('KittyPlaceholderImages', () => {
     slot.writeFireAndForget('\x1b[24;1H\n\n')
     // A view painted from the suspended screen still gets the scroll itself.
     expect(slot.saveImages(100)[1].cursorPlacements.normal[0]).toContain('R=5,L=3')
+    slot.writeFireAndForget('\x1b_Gm=1;FF')
     const state = buildOutputPlaneHandoverState({
       checkpoint: slot.exportCheckpoint(),
       images: slot.exportImages(),
@@ -204,7 +205,7 @@ describe('KittyPlaceholderImages', () => {
       initialImages: handed.images,
       ...slotOptions
     })
-    successor.writeFireAndForget('\x1b_Gm=0;EEEE\x1b\\')
+    successor.writeFireAndForget('FF\x1b\\\x1b_Gm=0;EEEE\x1b\\')
     const { images, write } = createTerminal()
     await write(successor.getSnapshot()!.snapshotAnsi)
     images.restore(successor.saveImages())
@@ -214,7 +215,7 @@ describe('KittyPlaceholderImages', () => {
       '\x1b_Ga=p,U=1,q=2,i=7,p=2,c=9,r=4\x1b\\',
       '\x1b_Ga=t,i=9,f=100,q=2,m=0;CCCC\x1b\\',
       '\x1b_Ga=p,C=1,R=3,L=3,q=2,i=9,c=10,r=4\x1b\\',
-      '\x1b_Ga=t,i=3,f=100,q=2,m=0;DDDDEEEE\x1b\\',
+      '\x1b_Ga=t,i=3,f=100,q=2,m=0;DDDDFFFFEEEE\x1b\\',
       '\x1b_Ga=p,U=1,q=2,i=3\x1b\\'
     ])
   })

@@ -313,12 +313,12 @@ export class SessionEmulatorSlot {
     }
     const { emulator, recoveredFromFailure } = rehydrateOrFallbackEmulator(
       this.state.checkpoint,
-      this.recreateOptions
+      this.recreateOptions,
+      (restored) => this.images.resume(restored)
     )
     if (recoveredFromFailure) {
       this.currentDelayMs = null
     }
-    this.images.resume(emulator)
     this.state = { kind: 'resident', emulator }
     this.lastActivityAt = Date.now()
     this.activitySinceArm = false
