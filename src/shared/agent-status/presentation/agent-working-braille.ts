@@ -1,9 +1,9 @@
 const BRAILLE_FRAMES = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 export const BOX = 12
-const DOT = 2
-const CORNER = 0.4
-const COLUMNS = [3, 7]
-const ROW_PITCH = 10 / 3
+const DOT = 2.8
+const CORNER = 0.55
+const COLUMNS = [2.2, 7]
+const ROW_PITCH = 4
 const TOP = (BOX - (2 * ROW_PITCH + DOT)) / 2
 // Folded: one long row wastes most of its GPU raster tiles. Cells sit a box apart, so a step moves whole pixels at 1x.
 export const GRID_COLUMNS = 5

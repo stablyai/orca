@@ -7,20 +7,31 @@ import {
   MAX_BROWSER_PASSWORD_CAPTURE_LENGTH,
   USERNAME_PICKER_PREFIX,
   type BrowserPasswordGuestCapture,
-  type BrowserPasswordGuestPageForms
+  type BrowserPasswordGuestPageForms,
+  type BrowserPasswordGuestSubmitted
 } from '#shared/browser/passwords/browser-passwords-types'
-import { readBrowserPasswordSubmitted } from '#shared/browser/passwords/browser-password-guest-payloads'
+import {
+  BROWSER_PASSWORD_RETRACTION_MS,
+  samePasswordInput,
+  webEndpoint
+} from '#shared/browser/passwords/browser-password-same-form'
+import {
+  readBrowserPasswordCapture,
+  readBrowserPasswordSubmitted
+} from '#shared/browser/passwords/browser-password-guest-payloads'
 import { createBrowserPasswordElementTokens } from './browser-password-element-tokens'
 import {
   applyBrowserPasswordFill,
   isBrowserPasswordFillRequest
 } from './browser-password-field-fill'
+import { credentialFieldKind } from './browser-password-field-rules'
 import { createBrowserPasswordFocusTracker } from './browser-password-focus-tracker'
 import {
   createBrowserPasswordFormScanner,
   fieldRoleOf,
   formRootOf,
   inputFromEvent,
+  type BrowserPasswordFormRoot,
   type DomPasswordField,
   type ScannedPasswordForm
 } from './browser-password-form-scan'
@@ -57,6 +68,165 @@ function enableReportsPageForms(payload: unknown): boolean {
   )
 }
 
+type LoginEdits = {
+  submittedLogin?: {
+    root: WeakRef<BrowserPasswordFormRoot>
+    at: number
+    action: string | null
+    usernameFieldName: string | null
+    passwordFieldName: string | null
+  }
+  invalidated?: boolean
+  unsubmitted?: {
+    field: WeakRef<HTMLInputElement>
+    reportedRoot?: WeakRef<BrowserPasswordFormRoot>
+    retry: boolean
+  }
+  forms: WeakMap<HTMLFormElement, WeakRef<HTMLInputElement>>
+}
+
+function recordSubmission(
+  edits: LoginEdits,
+  form: ScannedPasswordForm,
+  payload: BrowserPasswordGuestSubmitted
+): boolean {
+  if (!readBrowserPasswordSubmitted(payload)) {
+    edits.invalidated = true
+    return false
+  }
+  if (payload.password || payload.newPassword) {
+    edits.submittedLogin = {
+      root: new WeakRef(form.root),
+      at: performance.now(),
+      action: webEndpoint(payload.action),
+      usernameFieldName: payload.usernameFieldName,
+      passwordFieldName: payload.passwordFieldName
+    }
+    edits.invalidated = false
+    edits.unsubmitted = undefined
+  }
+  if (form.root instanceof HTMLFormElement) {
+    edits.forms.delete(form.root)
+  }
+  return true
+}
+
+function recordEdit(
+  edits: LoginEdits,
+  input: HTMLInputElement,
+  capture: BrowserPasswordGuestCapture | null
+): void {
+  const last = edits.submittedLogin
+  if (!capture?.password && !capture?.newPassword) {
+    if (last && input.type === 'password' && credentialFieldKind(input) === 'credential') {
+      edits.invalidated = true
+    }
+    return
+  }
+  const reported = !!readBrowserPasswordCapture(capture)
+  const root = last?.root.deref()
+  // Only a still-mounted form has a stable identity. Formless inputs all share the document.
+  const retry =
+    !!last &&
+    reported &&
+    (root instanceof HTMLFormElement && root.isConnected
+      ? root === formRootOf(input)
+      : last.action === webEndpoint(capture.action) &&
+        last.usernameFieldName === capture.usernameFieldName &&
+        last.passwordFieldName === capture.passwordFieldName)
+  const expired = last && reported && performance.now() - last.at >= BROWSER_PASSWORD_RETRACTION_MS
+  if (expired) {
+    edits.submittedLogin = undefined
+  }
+  if (reported && (!last || retry || expired)) {
+    edits.invalidated = false
+  }
+  edits.unsubmitted = {
+    field: new WeakRef(input),
+    reportedRoot: reported ? new WeakRef(input.form ?? input.ownerDocument) : undefined,
+    retry
+  }
+}
+
+function departureInput(
+  event: NavigateEvent,
+  pending: BrowserPasswordGuestCapture | undefined,
+  typedInput: HTMLInputElement | null,
+  edits: LoginEdits
+) {
+  const source = event.sourceElement
+  const root =
+    source instanceof HTMLButtonElement || source instanceof HTMLInputElement ? source.form : source
+  const native = root instanceof HTMLFormElement ? edits.forms.get(root)?.deref() : null
+  const { unsubmitted } = edits
+  const previous = unsubmitted?.field.deref() ?? null
+  const reported = unsubmitted?.reportedRoot ? previous : undefined
+  const input = native ?? (pending ? (typedInput ?? (reported ? null : previous)) : null)
+  const sameForm = native && unsubmitted?.reportedRoot?.deref() === root
+  return { source, native, input, reported, sameForm }
+}
+
+function reportOnDeparture(
+  port: BrowserPasswordGuestPort,
+  event: NavigateEvent,
+  pending: BrowserPasswordGuestCapture | undefined,
+  typedInput: HTMLInputElement | null,
+  edits: LoginEdits,
+  readEdit: (input: HTMLInputElement | null) => {
+    capture: BrowserPasswordGuestCapture | null
+    hasForm: boolean
+  }
+): void {
+  const { unsubmitted, submittedLogin } = edits
+  const { source, native, input, reported, sameForm } = departureInput(
+    event,
+    pending,
+    typedInput,
+    edits
+  )
+  const { capture, hasForm } = readEdit(input)
+  // A form with only a verification code can complete the preceding login.
+  if (!hasForm && native && !edits.invalidated && credentialFieldKind(native) === 'verification') {
+    return
+  }
+  const newerInput = native && native === typedInput && !!capture
+  const name =
+    native && (!sameForm || newerInput) && capture?.kind === 'username-only'
+      ? capture.username
+      : null
+  const username = name && name.length <= MAX_BROWSER_PASSWORD_CAPTURE_LENGTH ? name : null
+  const changed =
+    pending &&
+    input &&
+    (input === typedInput || input !== reported) &&
+    (capture
+      ? !samePasswordInput(pending, capture)
+      : input.type === 'password' && credentialFieldKind(input) === 'credential')
+  const unrelated =
+    !pending &&
+    (native
+      ? (unsubmitted && !sameForm) || ((submittedLogin || unsubmitted) && newerInput)
+      : unsubmitted && submittedLogin && (source || !unsubmitted.retry))
+  if (!name && !changed && !unrelated && !edits.invalidated) {
+    return
+  }
+  const action = edits.invalidated ? null : webEndpoint(capture?.action)
+  // A later listener may cancel the navigation or handle it in the same document.
+  const entry = window.navigation.currentEntry
+  const onLeave = (leaving: BeforeUnloadEvent): void => {
+    if (leaving.isTrusted && window.navigation.currentEntry === entry) {
+      port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.navigationInput, { username, action })
+    }
+  }
+  const once = { once: true, signal: event.signal }
+  window.addEventListener('beforeunload', onLeave, { ...once, capture: true })
+  window.navigation.addEventListener(
+    'currententrychange',
+    () => window.removeEventListener('beforeunload', onLeave, true),
+    once
+  )
+}
+
 function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean): RunningDetector {
   // Why only these values: page script can write any DOM value; only trusted input or our own fill is the user's.
   const trackedValues = new WeakMap<HTMLInputElement, string>()
@@ -76,6 +246,14 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     newPassword: trackedValueOf(form.parsed.newPassword)
   })
 
+  const edits: LoginEdits = { forms: new WeakMap() }
+  const readEdit = (input: HTMLInputElement | null) => {
+    const form = input?.isConnected ? scanner.scanFormOf(input) : null
+    return {
+      capture: input && form && fieldRoleOf(form, input) ? captureOf(form) : null,
+      hasForm: !!form
+    }
+  }
   let typedTimer: ReturnType<typeof setTimeout> | null = null
   let typedInput: HTMLInputElement | null = null
   const flushTyped = (): void => {
@@ -83,11 +261,13 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
       clearTimeout(typedTimer)
       typedTimer = null
     }
-    const input = typedInput
+    const { capture } = readEdit(typedInput)
+    if (typedInput) {
+      recordEdit(edits, typedInput, capture)
+    }
     typedInput = null
-    const form = input?.isConnected ? scanner.scanFormOf(input) : null
-    if (input && form && fieldRoleOf(form, input)) {
-      port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.typed, captureOf(form))
+    if (capture) {
+      port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.typed, capture)
     }
   }
   const onInput = (event: Event): void => {
@@ -105,7 +285,13 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
         matches: false
       })
     }
+    if (trackedValues.get(input) !== input.value && submits.editedSubmission(input)) {
+      edits.invalidated = true
+    }
     trackedValues.set(input, input.value)
+    if (input.form && typedInput !== input) {
+      edits.forms.set(input.form, new WeakRef(input))
+    }
     if (typedInput && typedInput !== input && formRootOf(typedInput) !== formRootOf(input)) {
       flushTyped()
     }
@@ -121,8 +307,11 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     port,
     scanner,
     captureOf,
+    reportNavigationInput: (event, pending) =>
+      reportOnDeparture(port, event, pending, typedInput, edits, readEdit),
     onSubmitted(form, payload) {
-      if (picker && payload.username && readBrowserPasswordSubmitted(payload)) {
+      const accepted = recordSubmission(edits, form, payload)
+      if (picker && accepted && payload.username) {
         const input = form.parsed.username?.element
         if (input && picker.fields.has(input)) {
           picker.fields = new WeakSet([input])

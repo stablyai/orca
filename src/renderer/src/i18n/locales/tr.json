@@ -148,6 +148,7 @@
     },
     "loadingActivity": "Etkinlik yükleniyor…",
     "loadingBots": "Bots yükleniyor…",
+    "loadingThreads": "İleti dizileri yükleniyor…",
     "createProject": {
       "errors": {
         "nameEmpty": "Ad boş olamaz",
@@ -16896,6 +16897,8 @@
         "PluginContributionActionPanel": {
           "open": "Paneli aç",
           "openName": "Paneli aç: {{value0}}",
+          "openPage": "Sayfayı aç",
+          "openPageName": "Sayfayı aç: {{value0}}",
           "needsWorkspace": "Açık bir çalışma alanı gerekir"
         },
         "PluginContributionActionSyntax": {
@@ -16945,7 +16948,7 @@
           "typeIconTheme": "Dosya simgesi teması",
           "typeSyntax": "Söz dizimi vurgulama",
           "typeInstructions": "Ajan talimatları",
-          "typePanel": "Kenar çubuğu paneli",
+          "typePanel": "Panel",
           "typeWorker": "Arka plan kodu",
           "adds": "Orca'ya ekledikleri",
           "replaces": "{{value0}} için kısayolunuzun yerini alır",
@@ -16957,6 +16960,7 @@
           "retry": "Tekrar dene",
           "customEditor": "Düzenleyici",
           "panel": "Kenar çubuğu paneli",
+          "page": "Tam sayfa",
           "recipe": "Makine tarifi",
           "mcpServer": "MCP sunucusu",
           "chatApp": "Sohbet uygulaması",
@@ -23093,6 +23097,7 @@
       "ZoomOverlay": {
         "uiZoom": "Arayüz Yakınlaştırması",
         "editorZoom": "Düzenleyici Yakınlaştırması",
+        "chatZoom": "Sohbet Yakınlaştırması",
         "terminalZoom": "Terminal Yakınlaştırması"
       },
       "issueCopy": {
@@ -23773,11 +23778,12 @@
         "startNoAnswerStep": "Aşırı yük altında olup olmadığını kontrol edin, ardından mesajınızı tekrar gönderin.",
         "startNoAnswerHint": "Linux’ta kullanıcı hizmeti (systemd) yanıt vermiyor olabilir.",
         "startServiceRestarted": "Bu sohbet başlarken Orca’nın arka plan hizmeti yeniden başlatıldı.",
+        "startModelProviderMissing": "{{agent}} bu sohbetin model sağlayıcısını bulamıyor. Onu config.toml dosyasına geri ekleyin veya yeni bir sohbet başlatın.",
         "startServerLog": "Sunucu günlüğünde daha fazla bilgi var: o bilgisayardaki Orca veri klasöründe logs/orcad.trace.ndjson.",
         "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
         "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex CLI oturumunun klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
         "autoPermissionUnavailable": "{{agent}}, bu bilgisayarda veya hesapta Benim yerime onayla seçeneğini sunmuyor. Başka bir izin seçin, ardından mesajınızı yeniden deneyin.",
-        "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
+        "conversationOpenElsewhere": "Bu sohbet başka bir uygulamada, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
         "conversationHeldByOrcaServer": "Orca'nın kendi Codex sunucusu bu konuşmayı hâlâ tutuyor. Diğer Codex sohbetlerinizi kapatın, yaklaşık iki dakika bekleyip yeniden deneyin.",
         "sessionSignInChanged": "Oturum açma ayarı değiştiği için bu sohbet yeni bir Antigravity görüşmesinde devam ediyor.",
         "sessionModels": "Antigravity’deki mevcut modeller önceki görüşmeyle eşleşmediği için bu sohbet yeni bir görüşmede devam ediyor.",
@@ -25006,6 +25012,7 @@
       "botRequest": {
         "notSentTo": "Gönderilmeyen:",
         "asked": "Soru yöneltilen:",
+        "answered": "yanıtladı",
         "handedTo": "Devredilen:",
         "paused": "{{bot}} duraklatıldı.",
         "botsOff": "Botlar kapalı.",
@@ -25233,7 +25240,7 @@
       "fork": {
         "action": "Bu yanıttan çatalla",
         "lockedAction": "Sohbeti çatalla",
-        "lockedHint": "Ya da sohbeti son yanıttan itibaren çatallayın ve mesajınızı yeni sohbette gönderin.",
+        "lockedHint": "Bu sohbet başka bir uygulamada, terminalde veya sohbette açık. Orada kapatın veya çatallayın.",
         "hostUnsupported": "Bu ana makinede eski bir Orca sürümü çalışıyor. Ana makinedeki Orca’yı güncelleyip tekrar deneyin.",
         "pending": "Bu sohbet çatallanıyor…",
         "checking": "Bu sohbetin çatallanıp çatallanamayacağı kontrol ediliyor…",
@@ -25678,7 +25685,7 @@
         "notConnected": "Bağlı değildi",
         "pairedComputer": "Eşleştirilmiş bilgisayar",
         "waitingForYou": "Sizi bekliyor",
-        "waitingOn": "{{computer}} üzerinde onay bekleniyor"
+        "waitingForApproval": "Onay bekleniyor"
       },
       "googleOffer": {
         "useAccount": "Google için {{email}} hesabını kullanın.",
@@ -29414,8 +29421,19 @@
       "switch": "Değiştir",
       "usageOnly": "Yalnızca kullanım",
       "openBrowser": "Tarayıcıyı aç",
-      "approveAccess": "Erişimi onayladığınızda Orca hesabı ekler.",
-      "googleCode": "Google kodunu girin"
+      "approveAccess": "Erişimi onayladığınızda Orca hesabı ekler."
+    },
+    "googleSignIn": {
+      "title": "Antigravity'de oturum aç",
+      "openDetail": "Google ile oturum açın, ardından size verilen kodu yapıştırın.",
+      "continue": "Google ile devam et",
+      "opening": "Google açılıyor…",
+      "pasteTitle": "Kodunuzu yapıştırın",
+      "pasteDetail": "Oturum açtığınızda Google kodu gösterir.",
+      "verifyDetail": "Antigravity kodunuzu kontrol ediyor.",
+      "openAgain": "Google'ı yeniden aç",
+      "failedTitle": "Oturum açma tamamlanmadı",
+      "retry": "Yeniden dene"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -33895,6 +33913,8 @@
       "openFileFailed": "{{name}} klasörü açılamadı.",
       "accountChecking": "Kontrol ediliyor…",
       "noHome": "{{name}} botunun kişilik ve bellek dosyaları buradan açılamıyor. Bu dosyalar {{path}} konumundaki klasöründe tutulur.",
+      "noHomeShared": "{{name}} botunun kişilik ve bellek dosyaları buradan açılamıyor.",
+      "notYours": "{{name}} botunun ayarlarını değiştiremezsiniz.",
       "unreadOffline": "{{host}} yeniden bağlandığında {{file}} açılır.",
       "tidyUpShort": {
         "day": "Her gün",
@@ -35199,6 +35219,7 @@
         "expired": "Kodun süresi doldu.",
         "denied": "Oturum açma GitHub’da iptal edildi.",
         "failed": "GitHub’a ulaşılamadı.",
+        "notSaved": "Orca hesabı kaydedemedi.",
         "open": "GitHub’ı açın",
         "newCode": "Yeni kod alın",
         "copyCode": "Kodu kopyalayın",
@@ -36520,7 +36541,8 @@
       "everyone": "{{name}} kullanan herkes",
       "note": "Tamamını okuyabilir ve yazabilirler.",
       "share": "Sohbeti paylaş",
-      "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi"
+      "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi",
+      "ended": "“{{title}}” artık sizinle paylaşılmıyor."
     }
   },
   "plugins": {
@@ -36981,6 +37003,12 @@
       "workerOwed": "Bir orkestrasyon hâlâ bu sohbeti bekliyor",
       "home": "Yönetilen bir ajanın ana sohbeti silinemez"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Eklenti sayfaları",
+    "more": "Diğer eklenti sayfaları",
+    "moveOutOfMore": "“Diğer” menüsünün dışına taşı",
+    "description": "{{name}} eklentisinin sayfası"
   },
   "activityBar": {
     "moveUp": "Yukarı taşı",

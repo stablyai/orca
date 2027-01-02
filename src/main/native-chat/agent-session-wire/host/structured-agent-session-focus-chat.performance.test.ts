@@ -1,3 +1,4 @@
+import { standInDispatch } from './testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 // Guards PR #69798: focusing a warm idle Claude chat must not issue record-store or journal reads.
 import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -83,7 +84,7 @@ async function seedWarmIdleClaudeChat(size: number, io: ReturnType<typeof countI
       }),
       closeSession: async () => true,
       releaseAcquisition: async () => true,
-      dispatch: async () => acceptedDispatch(),
+      dispatch: standInDispatch(async () => acceptedDispatch()),
       cancelTurn: async () => ({ cancelled: true }),
       answerPrompt: async ({ commit }) => commit(),
       setOption: async () => undefined

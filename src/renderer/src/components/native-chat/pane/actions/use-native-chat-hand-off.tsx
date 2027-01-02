@@ -83,7 +83,7 @@ function handOffSource({
 export function useNativeChatHandOff({
   pane,
   directory,
-  messages,
+  readMessages,
   epoch,
   focusComposer
 }: {
@@ -92,7 +92,7 @@ export function useNativeChatHandOff({
     'tabId' | 'groupId' | 'sessionId' | 'target' | 'agent' | 'isVisible'
   >
   directory: NativeChatFileLinkContext | null
-  messages: readonly NativeChatMessage[]
+  readMessages: () => readonly NativeChatMessage[]
   epoch: string | null
   focusComposer: () => void
 }): NativeChatHandOff {
@@ -152,6 +152,7 @@ export function useNativeChatHandOff({
     }
     active.current = current
     setAttempt(current)
+    const messages = readMessages()
     const context = await readHandOffContext(
       pane.target,
       { sessionId: pane.sessionId, workspaceId: directory.worktreeId, epoch },
@@ -213,7 +214,7 @@ export function useNativeChatHandOff({
     pane.target,
     chatTab,
     chatNaming,
-    messages
+    readMessages
   ])
   const open = useCallback(() => {
     void prepare()

@@ -54,6 +54,8 @@ export type BotWorkWorkspaceReadOptions = {
   /** Only resolve full workspace metadata when the workspace can still contribute an open/draft PR
    *  (local disk deletion checks still run so gone worktrees close). */
   openPrOnly?: boolean
+  /** Resolve local PRs from `.git`/`HEAD` directly without spawning `git worktree list`. */
+  prOnly?: boolean
 }
 
 export type BotWorkRecordDeps = {

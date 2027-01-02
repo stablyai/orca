@@ -12,7 +12,7 @@ import {
   type ConnectorReplyStamp
 } from '#shared/agent-session/journal/journal-connector-reply-turn'
 import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
-import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'

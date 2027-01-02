@@ -6307,14 +6307,17 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 
 .orca-diff-comment-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px 12px;
   min-width: 0;
 }
 
 .orca-diff-comment-meta-group {
   display: flex;
+  flex: 1 1 64px;
+  max-width: max-content;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;

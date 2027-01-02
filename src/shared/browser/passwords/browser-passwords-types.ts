@@ -23,6 +23,7 @@ export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   pageForms: 'browserPasswords:guest:pageForms',
   /** Provisional capture: the user typed into a credential form. */
   typed: 'browserPasswords:guest:typed',
+  navigationInput: 'browserPasswords:guest:navigationInput',
   /** A submit signal (submit event, Enter, or a click on a submit-like button). */
   submitted: 'browserPasswords:guest:submitted',
   retryNavigation: 'browserPasswords:guest:retryNavigation',
