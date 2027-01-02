@@ -15,6 +15,7 @@ import {
 } from '../document/rich-markdown-source-transport'
 import { renderRichMarkdownDocLinkHtml } from './rich-markdown-doc-link-dom'
 import { canHoldDocLink, DOC_LINK_PATTERN } from './rich-markdown-doc-link-scan'
+import { isInOpenCode } from '../schema/rich-markdown-emphasis-shortcuts'
 
 const docLinkDissolveKey = new PluginKey('docLinkDissolve')
 const docLinkAutoConvertKey = new PluginKey('docLinkAutoConvert')
@@ -48,7 +49,7 @@ function buildPreviewDecorations(state: EditorState, storage: DocLinkStorage): D
       const from = pos + match.index
       const to = from + match[0].length
       // Decorate only the match under the cursor; others soon become atoms and would briefly flicker.
-      if (cursor <= from || cursor > to) {
+      if (cursor <= from || cursor > to || isInOpenCode(state.doc, from)) {
         continue
       }
       const resolved = resolveAgainstIndex(link.target, index)
@@ -240,9 +241,12 @@ export function createMarkdownDocLink(transport: RichMarkdownSourceTransport) {
 
         new Plugin({
           key: docLinkAutoConvertKey,
-          appendTransaction(_transactions, _oldState, newState) {
+          appendTransaction(transactions, _oldState, newState) {
             const { tr } = newState
             const cursor = newState.selection.from
+            const cursorBlock = newState.selection.$from.parent
+            // Paste rules turn backticks into code after this runs.
+            const isPasteOrDrop = transactions.some((transaction) => transaction.getMeta('uiEvent'))
             let modified = false
 
             newState.doc.descendants((node, pos, parent) => {
@@ -263,6 +267,11 @@ export function createMarkdownDocLink(transport: RichMarkdownSourceTransport) {
 
                 // Keep cursor-owned link text editable; preview decorations provide resolution feedback until the cursor leaves.
                 if (cursor > from && cursor <= to) {
+                  continue
+                }
+
+                // Brackets in code are text, and the code can still close.
+                if ((parent === cursorBlock || isPasteOrDrop) && isInOpenCode(newState.doc, from)) {
                   continue
                 }
 
