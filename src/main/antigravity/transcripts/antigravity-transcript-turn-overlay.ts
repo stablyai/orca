@@ -188,6 +188,24 @@ function assistantText(steps: readonly DecodedAntigravityStep[]): AntigravityAss
   }
 }
 
+export function finalizeTranscriptTurn(
+  user: DecodedAntigravityStep | null,
+  steps: readonly DecodedAntigravityStep[]
+): AntigravityTranscriptTurn {
+  const kept = steps.filter((step) => !step.discarded)
+  const lastReply = steps.findLastIndex((step) => !step.discarded && step.fullText)
+  const replaced = steps.filter((step, index) => step.discarded && index < lastReply)
+  return {
+    user,
+    steps,
+    assistants: kept,
+    ...assistantText(steps),
+    ...(kept.length < steps.length
+      ? { discards: { steps: replaced, keptText: assistantText(kept) } }
+      : {})
+  }
+}
+
 export function materializeTranscriptTurns(
   overlay: TranscriptReadOverlay
 ): AntigravityTranscriptTurn[] {
@@ -202,17 +220,7 @@ export function materializeTranscriptTurns(
       continue
     }
     if (!turn.finalized) {
-      const kept = turn.assistants.filter((step) => !step.discarded)
-      const lastReply = turn.assistants.findLastIndex((step) => !step.discarded && step.fullText)
-      const replaced = turn.assistants.filter((step, index) => step.discarded && index < lastReply)
-      turn.finalized = {
-        user: turn.user,
-        assistants: kept,
-        ...assistantText(turn.assistants),
-        ...(kept.length < turn.assistants.length
-          ? { discards: { steps: replaced, keptText: assistantText(kept) } }
-          : {})
-      }
+      turn.finalized = finalizeTranscriptTurn(turn.user, turn.assistants)
     }
     if (!turn.user && turn.finalized.discards && turn.finalized.assistants.length === 0) {
       continue
@@ -221,28 +229,4 @@ export function materializeTranscriptTurns(
     turns.push({ ...turn.finalized, assistants: [...turn.finalized.assistants] })
   }
   return turns
-}
-
-/** The turns as chats saved before image-only prompts were read hold them: their replies joined the turn before. */
-export function foldImageOnlyTranscriptTurns(
-  turns: readonly AntigravityTranscriptTurn[]
-): AntigravityTranscriptTurn[] {
-  const folded: AntigravityTranscriptTurn[] = []
-  const joined = new Set<AntigravityTranscriptTurn>()
-  for (const turn of turns) {
-    const imageOnly = turn.user?.fullText === ''
-    const previous = folded.at(-1)
-    if (imageOnly && previous) {
-      previous.assistants.push(...turn.assistants)
-      joined.add(previous)
-    } else if (!imageOnly || turn.assistants.length > 0) {
-      folded.push({
-        ...turn,
-        user: imageOnly ? null : turn.user,
-        assistants: [...turn.assistants]
-      })
-    }
-  }
-  joined.forEach((turn) => Object.assign(turn, assistantText(turn.assistants)))
-  return folded
 }

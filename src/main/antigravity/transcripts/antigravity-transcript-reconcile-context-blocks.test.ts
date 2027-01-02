@@ -77,6 +77,24 @@ const seedTurn = (
     turnIndex
   })
 
+const seedImportedSteps = async (
+  live: Awaited<ReturnType<Harness['openForWrite']>>,
+  steps: readonly (readonly [step: number, role: 'user' | 'assistant', text: string])[]
+) => {
+  for (const [step, role, text] of steps) {
+    await live.appendItem(
+      {
+        provider: 'legacy',
+        agent: 'antigravity',
+        sessionId: TEST_PROVIDER_SESSION_ID,
+        recordId: `step:${step}`
+      },
+      { kind: 'message', role, blocks: [{ type: 'text', text }] },
+      { fence: 0, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  }
+}
+
 it('preserves pre-#60026 glued Orca context turns, strips prefixes on import, and stays aligned with raw native prompts', async () => {
   const sessionId = 'session-60491-glued-and-import-cleanup'
   const harness = await setupAntigravityReconcileHarness(sessionId)
@@ -364,22 +382,11 @@ it('keeps native turns of a chat imported before image-only prompts were read', 
   const sessionId = 'session-102922-imported-without-image'
   const harness = await setupAntigravityReconcileHarness(sessionId)
   const live = await harness.openForWrite()
-  for (const [step, role, text] of [
+  await seedImportedSteps(live, [
     [0, 'user', 'Inspect the layout'],
     [1, 'assistant', 'Layout looks clean.'],
     [3, 'assistant', 'Reviewed screenshot.']
-  ] as const) {
-    await live.appendItem(
-      {
-        provider: 'legacy',
-        agent: 'antigravity',
-        sessionId: TEST_PROVIDER_SESSION_ID,
-        recordId: `step:${step}`
-      },
-      { kind: 'message', role, blocks: [{ type: 'text', text }] },
-      { fence: 0, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-  }
+  ])
   await seedTurn(live, sessionId, 2, 'Apply the patch', 'Patch applied.', 'edit_file')
   await seedTurn(live, sessionId, 3, 'Verify the patch', 'Patch looks good.', 'read_file')
   const cursorBefore = live.cursor()
@@ -492,4 +499,78 @@ it('keeps native turns of a chat that starts with an image and missed a turn mad
   ])
   const reopened = await harness.openAtRest()
   expect(reopened.journal.cursor()).toEqual(cursorBefore)
+})
+
+it('keeps a native image turn when an earlier outside image is missing from the chat', async () => {
+  const sessionId = 'session-102922-missing-and-held-image'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const imagePath = join(harness.root, 'shot.jpg')
+  const live = await harness.openForWrite()
+  await seedImportedSteps(live, [
+    [0, 'user', 'Inspect the layout'],
+    [1, 'assistant', 'Layout looks clean.'],
+    [3, 'assistant', 'Outside image reply.']
+  ])
+  await seedTurn(live, sessionId, 2, 'Apply the patch', 'Patch applied.', 'edit_file')
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'op-3',
+    prompt: attachmentPrompt(imagePath),
+    reply: 'Reviewed screenshot.',
+    turnIndex: 3
+  })
+  const cursorBefore = live.cursor()
+  await live.close()
+
+  await harness.writeTranscript([
+    userLine(0, 'Inspect the layout'),
+    replyLine(1, 'Layout looks clean.'),
+    imageOnlyUserLine(2, join(harness.root, 'outside.jpg')),
+    replyLine(3, 'Outside image reply.'),
+    userLine(4, 'Apply the patch'),
+    replyLine(5, 'Patch applied.'),
+    imageOnlyUserLine(6, imagePath),
+    replyLine(7, 'Reviewed screenshot.')
+  ])
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(cursorBefore)
+})
+
+it('removes a discarded draft from the reply to an image the chat does not hold', async () => {
+  const sessionId = 'session-102922-draft-after-missing-image'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const live = await harness.openForWrite()
+  await seedImportedSteps(live, [
+    [0, 'user', 'Inspect the layout'],
+    [1, 'assistant', 'Layout looks clean.'],
+    [3, 'assistant', 'Draft'],
+    [5, 'assistant', 'Final']
+  ])
+  await seedTurn(live, sessionId, 2, 'Apply the patch', 'Patch applied.', 'edit_file')
+  await live.close()
+
+  await harness.writeTranscript([
+    userLine(0, 'Inspect the layout'),
+    replyLine(1, 'Layout looks clean.'),
+    imageOnlyUserLine(2, join(harness.root, 'shot.jpg')),
+    JSON.stringify({ ...JSON.parse(replyLine(3, 'Draft')), status: 'ERROR' }),
+    JSON.stringify({
+      step_index: 4,
+      source: 'SYSTEM',
+      type: 'ERROR_MESSAGE',
+      status: 'DONE',
+      created_at: at(4),
+      error: 'A response attempt was discarded because its output exceeded the token limit'
+    }),
+    replyLine(5, 'Final'),
+    userLine(6, 'Apply the patch'),
+    replyLine(7, 'Patch applied.')
+  ])
+  const reopened = await harness.openAtRest()
+  const replies = (await harness.readItems(reopened.journal)).flatMap((item) =>
+    item.body.kind === 'message' && item.body.role === 'assistant'
+      ? item.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+      : []
+  )
+  expect(replies).toEqual(['Layout looks clean.', 'Final', 'Patch applied.'])
 })

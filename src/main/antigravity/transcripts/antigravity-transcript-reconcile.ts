@@ -16,6 +16,7 @@ import {
   storeReconcileCooldown,
   storeReconcileSuccess
 } from './antigravity-transcript-reconcile-cache'
+import { matchAntigravityImageOnlyTurns } from './antigravity-transcript-image-only-turns'
 import { planDiscardedAntigravitySteps } from './antigravity-transcript-discarded-steps'
 import { planAntigravityReconcileBatches } from './antigravity-transcript-reconcile-plan'
 import {
@@ -23,9 +24,6 @@ import {
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
 import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
-import { matchAntigravityTranscript } from './antigravity-transcript-steers'
-import { antigravityRewindIsConfirmed } from './antigravity-transcript-turn-matching'
-import { foldImageOnlyTranscriptTurns } from './antigravity-transcript-turn-overlay'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
 // The host's at-rest scheduler holds the read permit and keeps one flight per chat.
@@ -208,25 +206,10 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        let transcriptTurns = read.turns
-        let matched = matchAntigravityTranscript(baseline.journalTurns, transcriptTurns)
-        if (
-          matched.matchedPrefix < matched.journalTurns.length &&
-          read.turns.some((turn) => turn.user?.fullText === '')
-        ) {
-          // A chat saved without its image-only prompts must not look rewound.
-          const foldedTurns = foldImageOnlyTranscriptTurns(read.turns)
-          const folded = matchAntigravityTranscript(baseline.journalTurns, foldedTurns)
-          const unmatched = (match: typeof matched) =>
-            match.journalTurns.length - match.matchedPrefix
-          if (
-            unmatched(folded) < unmatched(matched) ||
-            !antigravityRewindIsConfirmed(folded.journalTurns, foldedTurns, folded.matchedPrefix)
-          ) {
-            transcriptTurns = foldedTurns
-            matched = folded
-          }
-        }
+        const { transcriptTurns, matched } = matchAntigravityImageOnlyTurns(
+          baseline.journalTurns,
+          read.turns
+        )
         if (matched.alignmentBudgetExceeded) {
           cacheOutcome = 'cooldown'
           warn('alignment-budget-exceeded')
