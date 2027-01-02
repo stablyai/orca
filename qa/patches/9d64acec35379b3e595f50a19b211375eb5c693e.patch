@@ -1,0 +1,2258 @@
+diff --git a/docs/site/content/docs/telemetry.mdx b/docs/site/content/docs/telemetry.mdx
+index 44963c82185..192c2a1a285 100644
+--- a/docs/site/content/docs/telemetry.mdx
++++ b/docs/site/content/docs/telemetry.mdx
+@@ -38,6 +38,7 @@ The categories include:
+ - **Usage-limit continuation** — for a random 10% of these events, when a chat with automatic continuation enabled reaches its saved reset time, whether continuation was sent (with a coarse delay bucket), remained held after 10 minutes (with a fixed reason code), or ended first, plus the provider and whether the chat belongs to a bot. Never chat contents, IDs, account names, or paths.
+ - **Automatic account switching** — for the same 10% of installs across app restarts, Orca records chat usage limits, automatic switch attempts and continuation results, including for workers that run in chat, together with the sample rate. Terminal events, including terminal workers, and changes to the automatic switching setting are collected without this sampling. These events exclude account names and chat content.
+ - **Workers and automations** — in desktop builds, sampled daily UTC summaries of agent mail backlog and question handoffs, worker run outcomes by completion status and failure stage (plus on Windows, counts of bound Claude terminal workers that fetched their brief or failed readiness or input), and retained automation run outcomes by surface, status, and fixed failure code. Only bounded counts and fixed categories are recorded — never message content, task text, prompts, identifiers, or paths.
++- **Claude login on Windows** — in the app-open event, one fixed word for whether Claude keeps a login in Windows Credential Manager and whether Orca could read it. Never the login, account names, or paths.
+ - **Account sign-in** — when you add or sign in again to a saved Claude, Codex, or Antigravity account in the desktop app, one event recording the provider, whether it was a new account or re-authentication (Antigravity sign-ins from the chat strip, for a live account on a paired desktop, or retried from another window may count as a new account), the sign-in method (browser, copied link, device code, or pasted code), whether it ran locally or in WSL, and a fixed outcome (succeeded, closed early, cancelled, replaced, timed out, refused, or error). For Antigravity, the event also records a fixed reason code for errors and refusals and whether Orca answered a prompt offering just one plan. Not counted: OpenCode, Devin, sign-ins run in a terminal (`orca account add`), sign-ins handled by a standalone server, and attempts interrupted by quitting Orca. Never account names, emails, IDs, paths, or error text.
+ - **Activation and active days** — once per install profile, that a first prompt or message to an agent was observed (which agent kind and which surface: an Orca send, chat, the phone, or a prompt seen by agent hooks), and at most once per UTC day, that you took an explicit action such as launching an agent, sending a message, creating a workspace, or typing in a terminal (only which kind of action came first). Whether the profile was new when this was first recorded is included. Never the prompt, message, or anything typed.
+ - **Pane header buttons** — each time you press “Hand Off to Agent” in a pane's header, and each time you show or hide a header button from its right-click menu: which button, whether it is now shown, and whether the pane was in the terminal or Chat UI. Never the agent, chat, or workspace.
+diff --git a/package.json b/package.json
+index 02b7e669192..302f7ca0a75 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "orca",
+-  "version": "1.4.214",
++  "version": "1.4.341",
+   "description": "Next-gen IDE for parallel agentic development",
+   "homepage": "https://github.com/stablyai/orca",
+   "author": "stablyai",
+diff --git a/src/main/claude-accounts/runtime-auth/claude-login-renewal-due.ts b/src/main/claude-accounts/runtime-auth/claude-login-renewal-due.ts
+index 2e1171be06b..7bc0bddf1f6 100644
+--- a/src/main/claude-accounts/runtime-auth/claude-login-renewal-due.ts
++++ b/src/main/claude-accounts/runtime-auth/claude-login-renewal-due.ts
+@@ -130,6 +130,7 @@ export async function checkClaudeLogin(
+   const check = readClaudeOAuthCredentials({
+     credentialsFileConfigDir: configDir ?? path.join(home, '.claude'),
+     keychainConfigDir,
++    launchEnv: async () => env,
+     forRenewalCheck: true
+   })
+     .finally(release)
+@@ -139,9 +140,10 @@ export async function checkClaudeLogin(
+         accessTokenExpiresAt,
+         refreshTokenExpiresAt,
+         mcpOAuthServers = [],
+-        unavailable
++        unavailable,
++        renewalUnknown
+       }): ClaudeLoginCheck => {
+-        if (loginRevision !== revision) {
++        if (loginRevision !== revision || renewalUnknown) {
+           return { due: true }
+         }
+         const checkedAt = now ?? Date.now()
+diff --git a/src/main/claude-accounts/runtime-auth/claude-windows-credentials.test.ts b/src/main/claude-accounts/runtime-auth/claude-windows-credentials.test.ts
+new file mode 100644
+index 00000000000..58e4333faa4
+--- /dev/null
++++ b/src/main/claude-accounts/runtime-auth/claude-windows-credentials.test.ts
+@@ -0,0 +1,160 @@
++import type * as FsPromises from 'node:fs/promises'
++import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
++import { tmpdir } from 'node:os'
++import path from 'node:path'
++import { afterEach, beforeEach, expect, it, vi } from 'vitest'
++import {
++  resetWindowsSecurityLoadForTests,
++  setWindowsSecurityForTests
++} from '#shared/secure-storage/windows-security-addon'
++import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
++import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
++import { CredentialChangeWatcher } from '../../rate-limits/service/credential-change-fingerprint'
++import { claudeKeychainService } from './keychain'
++import { claudeLoginRenewalDue } from './claude-login-renewal-due'
++
++vi.mock('node:fs/promises', async (original) => {
++  const fs = await original<typeof FsPromises>()
++  return { ...fs, stat: vi.fn(fs.stat) }
++})
++
++const NOW = 1_800_000_000_000
++const HOUR = 3_600_000
++let dir: string
++let entry: string
++let store: Map<string, string>
++let reads: number
++let refuse: number | undefined
++
++const login = (token: string, expiresIn = HOUR, mcpToken = '') =>
++  JSON.stringify({
++    claudeAiOauth: { accessToken: token, refreshToken: 'r', expiresAt: NOW + expiresIn },
++    ...(mcpToken
++      ? { mcpOAuth: { s: { serverName: 's', serverUrl: 'https://s.test', accessToken: mcpToken } } }
++      : {})
++  })
++const saveFile = (contents: string) => writeFile(path.join(dir, '.credentials.json'), contents)
++const turnSwitch = (on: boolean) =>
++  writeFile(
++    path.join(dir, '.claude.json'),
++    JSON.stringify({ cachedGrowthBookFeatures: { tengu_windows_credman: on } })
++  )
++const read = () =>
++  readClaudeOAuthCredentials({ credentialsFileConfigDir: dir, keychainConfigDir: dir })
++const helperHeldBack = () => claudeLoginRenewalDue({ CLAUDE_CONFIG_DIR: dir })
++
++beforeEach(async () => {
++  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
++  dir = await mkdtemp(path.join(tmpdir(), 'orca-claude-entry-'))
++  entry = `${claudeKeychainService(dir)}/claude-code-user`
++  store = new Map()
++  reads = 0
++  refuse = undefined
++  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
++  setWindowsSecurityForTests({
++    ...createFakeWindowsSecurity(),
++    readGenericCredential: (target) => {
++      reads += 1
++      if (refuse) {
++        throw Object.assign(new Error('CredReadW failed'), { win32Code: refuse })
++      }
++      const text = store.get(target)
++      return text === undefined ? null : Buffer.from(text)
++    }
++  })
++})
++afterEach(async () => {
++  vi.useRealTimers()
++  vi.restoreAllMocks()
++  resetWindowsSecurityLoadForTests()
++  await rm(dir, { recursive: true, force: true })
++})
++
++it('reads only the file, without a native call, while the switch is off', async () => {
++  await turnSwitch(false)
++  store.set(entry, login('left-behind'))
++  expect(await read()).toEqual({ token: null, hasRefreshableCredentials: false, source: 'none' })
++  await saveFile(login('file'))
++  expect(await read()).toMatchObject({ token: 'file', source: 'credentials-file' })
++  expect(reads).toBe(0)
++})
++
++it('prefers an expired entry to a newer file, holds helpers for it, and uses the file without one', async () => {
++  await turnSwitch(true)
++  await saveFile(login('file', 5 * HOUR))
++  expect(await read()).toMatchObject({ token: 'file' })
++  store.set(entry, login('entry', -HOUR))
++  expect(await read()).toMatchObject({ token: 'entry' })
++  expect(await helperHeldBack()).toBe(true)
++})
++
++it('joins the base64 pieces of a large login and treats one with a missing piece as unknown', async () => {
++  await turnSwitch(true)
++  const large = (mcpToken: string) => login('entry', HOUR, mcpToken)
++  const text = Buffer.from(large('é'.repeat((3426 - large('x').length + 1) >> 1))).toString(
++    'base64'
++  )
++  const list = `{"n":2,"l":${text.length}}`
++  expect(list).toBe('{"n":2,"l":4568}')
++  store.set(`${entry}#m`, list)
++  store.set(`${entry}#0`, text.slice(0, 2400))
++  store.set(`${entry}#1`, text.slice(2400))
++  expect(await read()).toMatchObject({ token: 'entry', mcpOAuthServers: [{ name: 's' }] })
++  expect(await helperHeldBack()).toBe(false)
++
++  await saveFile(login('old', -HOUR))
++  store.delete(`${entry}#1`)
++  expect(await read()).toMatchObject({ token: null, unavailable: true })
++})
++
++it('uses only the file, as with the switch off, when Windows refuses the store', async () => {
++  await turnSwitch(true)
++  refuse = 5
++  expect(await read()).toEqual({ token: null, hasRefreshableCredentials: false, source: 'none' })
++  expect(await helperHeldBack()).toBe(false)
++  await saveFile(login('file'))
++  const fromFile = await read()
++  expect(fromFile).toMatchObject({ token: 'file', source: 'credentials-file' })
++  expect(fromFile.unavailable).toBeUndefined()
++})
++
++it('never calls a login it could not read this time signed out, and holds helpers for it', async () => {
++  await turnSwitch(true)
++  refuse = 1450
++  expect(await read()).toMatchObject({ token: null, unavailable: true })
++  expect(await helperHeldBack()).toBe(true)
++  setWindowsSecurityForTests(null)
++  expect(await read()).toMatchObject({ token: null, unavailable: true })
++  expect(await helperHeldBack()).toBe(true)
++})
++
++it('keeps to the entry while Claude replaces its state file', async () => {
++  await turnSwitch(true)
++  store.set(entry, login('entry'))
++  expect(await read()).toMatchObject({ token: 'entry' })
++  const real = vi.mocked(stat).getMockImplementation()!
++  let missed = false
++  vi.mocked(stat).mockImplementation(async (file, options) => {
++    if (!missed && file === path.join(dir, '.claude.json')) {
++      missed = true
++      throw Object.assign(new Error('missing'), { code: 'ENOENT' })
++    }
++    return real(file, options)
++  })
++  expect(await read()).toMatchObject({ token: 'entry' })
++  expect(missed).toBe(true)
++  vi.mocked(stat).mockImplementation(real)
++})
++
++it('stops watching for a changed login when the usage read is stopped and the folder hangs', async () => {
++  const real = vi.mocked(stat).getMockImplementation()!
++  vi.mocked(stat).mockImplementation(() => new Promise(() => {}))
++  const stop = new AbortController()
++  const watched = new CredentialChangeWatcher().watchHost('claude', 'host', dir, stop.signal, {
++    credentialsFileConfigDir: dir,
++    keychainConfigDir: dir
++  })
++  stop.abort()
++  await watched
++  vi.mocked(stat).mockImplementation(real)
++})
+diff --git a/src/main/claude-accounts/runtime-auth/claude-windows-credentials.ts b/src/main/claude-accounts/runtime-auth/claude-windows-credentials.ts
+new file mode 100644
+index 00000000000..a25d8601842
+--- /dev/null
++++ b/src/main/claude-accounts/runtime-auth/claude-windows-credentials.ts
+@@ -0,0 +1,254 @@
++import { createHash } from 'node:crypto'
++import { stat } from 'node:fs/promises'
++import { homedir } from 'node:os'
++import path from 'node:path'
++import { setTimeout as delay } from 'node:timers/promises'
++import { BoundedMap } from '#shared/collections/bounded-map'
++import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
++import { isWslUncPath } from '#shared/file-access/wsl-paths'
++import {
++  loadWindowsSecurityAsync,
++  type WindowsSecurityAddon
++} from '#shared/secure-storage/windows-security-addon'
++import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
++import { asPlainRecord } from '#shared/validation/plain-record'
++import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
++import { claudeManagedSettingsFile } from '../../claude/configuration/claude-managed-settings-file'
++import { fileStatSignature } from '../../filesystem/file-stat-signature'
++import { readUserClaudeConfigDirAsSet } from '../profiles/claude-profile-paths'
++import { readClaudeStateObjectAsync } from '../sign-in/claude-state-login'
++import { claudeKeychainService } from './keychain'
++
++const SWITCH = 'tengu_windows_credman'
++const FORCE_SWITCH = 'CLAUDE_CODE_FORCE_WINDOWS_CREDMAN'
++const ENTRY_USER = 'claude-code-user'
++const MAX_PIECES = 256
++const PIECE_CHARS = 2400
++const REWRITE_RETRY_DELAYS_MS = [25, 50]
++const ERROR_NOT_FOUND = 1168
++// Access denied, no logon session, service unavailable.
++const REFUSED_BY_WINDOWS = new Set([5, 1312, 1722])
++
++export type ClaudeWindowsLoginLocation = {
++  /** Where Claude keeps `.credentials.json`; defaults to `~/.claude`. */
++  credentialsFileConfigDir?: string
++  /** CLAUDE_CONFIG_DIR as Claude gets it; unset for the computer's own login. */
++  keychainConfigDir?: string
++  /** The environment Claude starts with; this process's own when unset. */
++  launchEnv?: () => Promise<NodeJS.ProcessEnv | null>
++}
++
++export type ClaudeWindowsEntry =
++  /** Claude keeps this login in the file. */
++  | { kind: 'off' }
++  | { kind: 'found'; contents: string }
++  | { kind: 'none' }
++  /** Windows refuses the store to Claude too, which then uses the file, as with the switch off. */
++  | { kind: 'refused' }
++  /** Claude's switch could not be read. */
++  | { kind: 'unknown' }
++  /** Only Orca can't open the store. */
++  | { kind: 'unavailable' }
++  /** An entry exists but does not read as a login, as while Claude rewrites its pieces. */
++  | { kind: 'unreadable' }
++
++/** Reads one fact from a JSON file, once per revision; undefined when it was never readable. */
++function factFromFile<T>(
++  absent: T,
++  pick: (contents: Record<string, unknown>) => T
++): (file: string) => Promise<T | undefined> {
++  const facts = new BoundedMap<string, { signature: string; value: T }>({ maxEntries: 64 })
++  const missing = Symbol()
++  async function look(file: string): Promise<T | typeof missing | undefined> {
++    const known = facts.get(file)
++    let signature: string
++    try {
++      signature = fileStatSignature(await stat(file, { bigint: true }))
++    } catch (error) {
++      return isDefinitiveAbsence(error) ? missing : known?.value
++    }
++    if (known?.signature === signature) {
++      return known.value
++    }
++    const read = await readClaudeStateObjectAsync(file)
++    if (read.kind !== 'parsed') {
++      return read.kind === 'absent' ? missing : known?.value
++    }
++    // A file that does not parse may be one Claude is halfway through writing.
++    const value = read.value ? pick(read.value) : known ? known.value : absent
++    facts.set(file, { signature, value })
++    return value
++  }
++  return async (file) => {
++    let seen = await look(file)
++    // Replacing a file by rename can make it look missing for a moment.
++    for (const waitMs of facts.has(file) ? REWRITE_RETRY_DELAYS_MS : []) {
++      if (seen !== missing) {
++        break
++      }
++      await delay(waitMs)
++      seen = await look(file)
++    }
++    if (seen !== missing) {
++      return seen
++    }
++    facts.delete(file)
++    return absent
++  }
++}
++
++const forcedBySettings = factFromFile<string | null>(null, (settings) => {
++  const value = asPlainRecord(settings.env)?.[FORCE_SWITCH]
++  return typeof value === 'string' ? value : null
++})
++
++const switchedOnByClaude = factFromFile(false, (state) => {
++  const flags = asPlainRecord(state.cachedGrowthBookFeatures ?? state.cachedFeatureFlags)
++  return flags?.[SWITCH] === true
++})
++
++/** Whether Claude keeps this folder's login in Windows Credential Manager; undefined when unknown. */
++async function claudeUsesCredentialManager(
++  location: ClaudeWindowsLoginLocation,
++  configDir: string
++): Promise<boolean | undefined> {
++  const [user, managed, env] = await Promise.all([
++    forcedBySettings(path.join(configDir, 'settings.json')),
++    forcedBySettings(claudeManagedSettingsFile()),
++    location.launchEnv?.()
++  ])
++  if ((managed ?? user ?? readEnvironmentVariable(env ?? process.env, FORCE_SWITCH)) === '1') {
++    return true
++  }
++  const stateFile = await resolveClaudeGlobalConfigFileAsync({
++    env: { CLAUDE_CONFIG_DIR: location.keychainConfigDir && configDir },
++    homeDir: path.dirname(configDir),
++    style: path.sep === '\\' ? 'win32' : 'posix'
++  })
++  return switchedOnByClaude(stateFile)
++}
++
++type Credential = Pick<WindowsSecurityAddon, 'readGenericCredential'>
++
++function readText(addon: Credential, target: string): string | null {
++  try {
++    const bytes = addon.readGenericCredential(target)
++    return bytes && Buffer.from(bytes).toString('utf8')
++  } catch (error) {
++    if (error instanceof Error && 'win32Code' in error && error.win32Code === ERROR_NOT_FOUND) {
++      return null
++    }
++    throw error
++  }
++}
++
++/** A large login is base64 text cut into `#0`, `#1`…, listed in `#m`, which wins over a whole entry. */
++function readEntry(addon: Credential, target: string): string | null {
++  const list = () => pieceList(readText(addon, `${target}#m`))
++  let pieces = list()
++  if (!pieces) {
++    const whole = readText(addon, target)
++    // Claude writes the pieces before it removes the whole entry.
++    pieces = whole ? null : list()
++    if (!pieces) {
++      return whole || null
++    }
++  }
++  const text = Array.from(
++    { length: pieces.count },
++    (_, index) => readText(addon, `${target}#${index}`) ?? ''
++  ).join('')
++  if (text.length !== pieces.length) {
++    throw new Error('The saved Claude login is being rewritten.')
++  }
++  return Buffer.from(text, 'base64').toString('utf8')
++}
++
++function pieceList(text: string | null): { count: number; length: number } | null {
++  let list: Record<string, unknown> | null
++  try {
++    list = asPlainRecord(text && JSON.parse(text))
++  } catch {
++    return null
++  }
++  const { n: count, l: length } = list ?? {}
++  return typeof count === 'number' &&
++    typeof length === 'number' &&
++    Number.isInteger(count) &&
++    Number.isInteger(length) &&
++    count > 0 &&
++    count <= MAX_PIECES &&
++    length > 0 &&
++    length <= count * PIECE_CHARS
++    ? { count, length }
++    : null
++}
++
++/** Claude's login on this Windows computer when Claude keeps it in Credential Manager. Never writes. */
++export async function readClaudeWindowsEntry(
++  location: ClaudeWindowsLoginLocation = {}
++): Promise<ClaudeWindowsEntry> {
++  const configDir = location.credentialsFileConfigDir ?? path.join(homedir(), '.claude')
++  if (isWslUncPath(configDir)) {
++    return { kind: 'off' }
++  }
++  const on = await claudeUsesCredentialManager(location, configDir)
++  if (!on) {
++    return { kind: on === undefined ? 'unknown' : 'off' }
++  }
++  const security = await loadWindowsSecurityAsync()
++  if ('error' in security) {
++    return { kind: 'unavailable' }
++  }
++  const dir = location.keychainConfigDir
++  // Claude names the entry after the variable exactly as the person wrote it.
++  const asSet = dir && readUserClaudeConfigDirAsSet(process.env)
++  const targets = new Set(
++    [dir, asSet && path.resolve(asSet.trim()) === dir ? asSet : dir].map(
++      (spelling) => `${claudeKeychainService(spelling)}/${ENTRY_USER}`
++    )
++  )
++  for (let attempt = 0; ; attempt += 1) {
++    try {
++      for (const target of targets) {
++        const contents = readEntry(security.addon, target)
++        if (contents !== null) {
++          JSON.parse(contents)
++          return { kind: 'found', contents }
++        }
++      }
++      return { kind: 'none' }
++    } catch (error) {
++      if (
++        error instanceof Error &&
++        'win32Code' in error &&
++        typeof error.win32Code === 'number' &&
++        REFUSED_BY_WINDOWS.has(error.win32Code)
++      ) {
++        return { kind: 'refused' }
++      }
++      const waitMs = REWRITE_RETRY_DELAYS_MS[attempt]
++      if (waitMs === undefined) {
++        return { kind: 'unreadable' }
++      }
++      await delay(waitMs)
++    }
++  }
++}
++
++/** Changes with the saved entry, `missing` without one; undefined while only the file counts. */
++export async function claudeWindowsLoginFingerprint(
++  location: ClaudeWindowsLoginLocation
++): Promise<string | undefined> {
++  if (process.platform !== 'win32') {
++    return undefined
++  }
++  const entry = await readClaudeWindowsEntry(location)
++  if (entry.kind === 'found') {
++    return `entry:${createHash('sha256').update(entry.contents).digest('hex')}`
++  }
++  if (entry.kind === 'unreadable') {
++    return 'unreadable'
++  }
++  return entry.kind === 'none' ? 'missing' : undefined
++}
+diff --git a/src/main/claude-accounts/selection/claude-account-selection-sync.ts b/src/main/claude-accounts/selection/claude-account-selection-sync.ts
+index b7324b7576f..3ba534c2bf3 100644
+--- a/src/main/claude-accounts/selection/claude-account-selection-sync.ts
++++ b/src/main/claude-accounts/selection/claude-account-selection-sync.ts
+@@ -69,12 +69,14 @@ export function claudeSelectionApplier(
+ 
+ /** The read usage already makes for this account; an unreadable store is no answer. */
+ export async function accountHoldsNoLogin(home: string): Promise<boolean> {
+-  if ((await resolveLoginShellEnvironment()).CLAUDE_SECURESTORAGE_CONFIG_DIR !== undefined) {
++  const env = await resolveLoginShellEnvironment()
++  if (env.CLAUDE_SECURESTORAGE_CONFIG_DIR !== undefined) {
+     return false
+   }
+   const login = await readClaudeOAuthCredentials({
+     credentialsFileConfigDir: home,
+-    keychainConfigDir: home
++    keychainConfigDir: home,
++    launchEnv: async () => env
+   })
+   const now = Date.now()
+   const accessExpired =
+diff --git a/src/main/claude-accounts/selection/claude-system-default-sign-in.ts b/src/main/claude-accounts/selection/claude-system-default-sign-in.ts
+index 85796b950b9..7879d65673f 100644
+--- a/src/main/claude-accounts/selection/claude-system-default-sign-in.ts
++++ b/src/main/claude-accounts/selection/claude-system-default-sign-in.ts
+@@ -14,6 +14,7 @@ import { claudeUsesNonSubscriptionAuth } from '../../rate-limits/providers/claud
+ import { readClaudeSettingsFile } from '../../rate-limits/providers/claude/claude-settings-proxy'
+ import {
+   parseClaudeOAuthCredentialsJson,
++  readClaudeWindowsCredentials,
+   type ClaudeOAuthCredentialReadResult
+ } from '../../rate-limits/providers/claude/claude-oauth-credentials'
+ import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
+@@ -104,8 +105,13 @@ async function readCachedCredentialsFile(
+   return result
+ }
+ 
++const cachedLoginEnv = () => resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
++
++const systemConfigDir = () =>
++  getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env)
++
+ async function defaultIsNonSubscriptionAuth(configDir: string): Promise<boolean> {
+-  const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
++  const loginEnv = await cachedLoginEnv()
+   if (
+     readEnvValue(loginEnv, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim() ||
+     readEnvValue(process.env, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim()
+@@ -113,8 +119,7 @@ async function defaultIsNonSubscriptionAuth(configDir: string): Promise<boolean>
+     return true
+   }
+   // Match claudeUsesNonSubscriptionAuth: resolve global config from CLAUDE_CONFIG_DIR, not ~/.claude.
+-  const userDir = getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env)
+-  const stateFile = await claudeStateFileAsync(userDir)
++  const stateFile = await claudeStateFileAsync(systemConfigDir())
+   const [userSig, managedSig, stateSig] = await Promise.all([
+     optionalStatSignature(join(configDir, 'settings.json')),
+     optionalStatSignature(claudeManagedSettingsFile()),
+@@ -145,7 +150,7 @@ async function hasSettingsOAuthToken(configDir: string): Promise<boolean> {
+ }
+ 
+ async function defaultHasSecureStorageOverride(): Promise<boolean> {
+-  const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
++  const loginEnv = await cachedLoginEnv()
+   return hasClaudeSecureStorageOverride(loginEnv) || hasClaudeSecureStorageOverride(process.env)
+ }
+ 
+@@ -186,18 +191,35 @@ export async function readClaudeSystemDefaultSignInIssue(
+     return undefined
+   }
+ 
+-  let stats
+-  try {
+-    stats = await stat(credentialsPath, { bigint: true })
+-  } catch (error) {
+-    parsedCredentialsCache.delete(credentialsPath)
+-    if (!isDefinitiveAbsence(error) || (await isNonSubscriptionAuth(configDir))) {
+-      return undefined
++  const stored =
++    platform === 'win32'
++      ? await readClaudeWindowsCredentials({
++          credentialsFileConfigDir: configDir,
++          keychainConfigDir: systemConfigDir(),
++          launchEnv: cachedLoginEnv
++        })
++      : undefined
++  if (stored?.unavailable) {
++    return undefined
++  }
++  let creds: ClaudeOAuthCredentialReadResult | null
++  let changedAtMs = Infinity
++  if (stored?.source === 'windows-credential-manager') {
++    creds = stored
++  } else {
++    let stats
++    try {
++      stats = await stat(credentialsPath, { bigint: true })
++    } catch (error) {
++      parsedCredentialsCache.delete(credentialsPath)
++      if (!isDefinitiveAbsence(error) || (await isNonSubscriptionAuth(configDir))) {
++        return undefined
++      }
++      return systemDefaultEmail ? 'expired' : 'missing'
+     }
+-    return systemDefaultEmail ? 'expired' : 'missing'
++    creds = await readCachedCredentialsFile(credentialsPath, fileStatSignature(stats))
++    changedAtMs = Number(stats.mtimeNs / 1_000_000n)
+   }
+-
+-  const creds = await readCachedCredentialsFile(credentialsPath, fileStatSignature(stats))
+   if (!creds) {
+     return undefined
+   }
+@@ -220,9 +242,9 @@ export async function readClaudeSystemDefaultSignInIssue(
+       : 'missing'
+   }
+   // A catalog notSignedIn holds only while the credential file has not been rewritten since the failure.
++  // A Credential Manager entry has no such time, so it never counts as unchanged.
+   const failedAt = catalogNotSignedInAt(false)
+-  const fileMtimeMs = Number(stats.mtimeNs / 1_000_000n)
+-  if (failedAt !== null && fileMtimeMs <= failedAt) {
++  if (failedAt !== null && changedAtMs <= failedAt) {
+     if (await isNonSubscriptionAuth(configDir)) {
+       return undefined
+     }
+diff --git a/src/main/claude-accounts/sign-in/claude-login-credentials-check.ts b/src/main/claude-accounts/sign-in/claude-login-credentials-check.ts
+index 18182592720..8c79e0178ae 100644
+--- a/src/main/claude-accounts/sign-in/claude-login-credentials-check.ts
++++ b/src/main/claude-accounts/sign-in/claude-login-credentials-check.ts
+@@ -8,6 +8,7 @@ import { buildConfiguredProxyEnv, type NetworkProxySettings } from '#shared/netw
+ import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+ import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+ import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
++import { readClaudeWindowsEntry } from '../runtime-auth/claude-windows-credentials'
+ import { claudeStateLogin, type ClaudeFolderLogin } from './claude-account-folder'
+ 
+ export type ClaudeCommandConfig = {
+@@ -62,6 +63,23 @@ async function readFileSnapshotAsync(filePath: string): Promise<FileSnapshot> {
+   }
+ }
+ 
++/** The login where Claude keeps it: Windows Credential Manager or `.credentials.json`. */
++async function readCredentialsSnapshot(configDir: string): Promise<FileSnapshot> {
++  if (process.platform === 'win32') {
++    const entry = await readClaudeWindowsEntry({
++      credentialsFileConfigDir: configDir,
++      keychainConfigDir: configDir
++    })
++    if (entry.kind === 'found') {
++      return { kind: 'present', contents: entry.contents }
++    }
++    if (entry.kind === 'unreadable' || entry.kind === 'unavailable') {
++      return { kind: 'unreadable', error: new Error('The saved Claude login could not be read.') }
++    }
++  }
++  return readFileSnapshotAsync(join(configDir, '.credentials.json'))
++}
++
+ function parseLoginFromStateContents(contents: string): ClaudeFolderLogin | null {
+   try {
+     const parsed: unknown = parseJsonWithoutByteOrderMark(contents)
+@@ -93,7 +111,7 @@ export async function captureClaudeLoginBaseline(
+   })
+   const [state, credentials] = await Promise.all([
+     readFileSnapshotAsync(stateFile),
+-    readFileSnapshotAsync(join(configDirPath, '.credentials.json'))
++    readCredentialsSnapshot(configDirPath)
+   ])
+   return {
+     stateFile,
+@@ -132,7 +150,7 @@ export async function checkClaudeInteractiveLoginCredentials(
+   ) {
+     return { kind: 'valid' }
+   }
+-  const currentCredentials = await readFileSnapshotAsync(join(configDirPath, '.credentials.json'))
++  const currentCredentials = await readCredentialsSnapshot(configDirPath)
+   const credentialsChanged =
+     stateFile !== baseline.stateFile ||
+     currentCredentials.kind === 'unreadable' ||
+diff --git a/src/main/claude/model-catalog/claude-model-catalog-inputs.ts b/src/main/claude/model-catalog/claude-model-catalog-inputs.ts
+index ab364510e60..89d5028aac9 100644
+--- a/src/main/claude/model-catalog/claude-model-catalog-inputs.ts
++++ b/src/main/claude/model-catalog/claude-model-catalog-inputs.ts
+@@ -1,5 +1,8 @@
++import { createHash } from 'node:crypto'
+ import { stat } from 'node:fs/promises'
+ import { join } from 'node:path'
++import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
++import { claudeWindowsLoginFingerprint } from '../../claude-accounts/runtime-auth/claude-windows-credentials'
+ import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+ 
+ export async function claudeModelCatalogInputStamp(
+@@ -52,5 +55,10 @@ export async function claudeModelCatalogInputStamp(
+     input.onSettings?.('')
+   }
+   settings.forEach((text) => input.onSettings?.(text ?? ''))
+-  return stamp
++  const login = await claudeWindowsLoginFingerprint({
++    credentialsFileConfigDir: input.configDir,
++    keychainConfigDir: readEnvironmentVariable(input.env, 'CLAUDE_CONFIG_DIR'),
++    launchEnv: async () => input.env
++  })
++  return login ? createHash('sha256').update(`${stamp}\0${login}`).digest('hex') : stamp
+ }
+diff --git a/src/main/native-chat/chat-deletion/orca-chat-delete.ts b/src/main/native-chat/chat-deletion/orca-chat-delete.ts
+index ffe676ed2ce..ab29edc403e 100644
+--- a/src/main/native-chat/chat-deletion/orca-chat-delete.ts
++++ b/src/main/native-chat/chat-deletion/orca-chat-delete.ts
+@@ -36,6 +36,7 @@ import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/cli
+ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
+ import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
+ import {
++  closeDeletedChatEndedRelays,
+   dropListedProviderRelay,
+   keptProviderRelay
+ } from '../../provider-relay/app-provider-relays'
+@@ -284,6 +285,7 @@ function retireDeletedChat(
+     dropListedProviderRelay(record.sessionId)
+     dropMcpAppModelContext(record.sessionId)
+   }
++  void closeDeletedChatEndedRelays(records.map((record) => record.sessionId)).catch(() => {})
+   // Remove Orca-owned per-chat files sequentially in the background to bound filesystem concurrency.
+   void (async () => {
+     for (const record of records) {
+diff --git a/src/main/provider-relay/app-provider-relays.ts b/src/main/provider-relay/app-provider-relays.ts
+index 3d07ecb6bd8..1b963b4e9aa 100644
+--- a/src/main/provider-relay/app-provider-relays.ts
++++ b/src/main/provider-relay/app-provider-relays.ts
+@@ -5,6 +5,7 @@ import { connectedRelayClient } from './provider-relay-connected-client'
+ import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
+ import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
+ export {
++  closeDeletedChatEndedRelays,
+   dropListedProviderRelay,
+   stopListedDedicatedProviderRelay
+ } from './provider-relay-chat-drop'
+diff --git a/src/main/provider-relay/provider-relay-chat-drop.test.ts b/src/main/provider-relay/provider-relay-chat-drop.test.ts
+index 3977046f1e5..c89f4027ac4 100644
+--- a/src/main/provider-relay/provider-relay-chat-drop.test.ts
++++ b/src/main/provider-relay/provider-relay-chat-drop.test.ts
+@@ -4,7 +4,10 @@ import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-
+ import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
+ import { ProviderRelayError } from '../daemon/protocol/provider-relay-error'
+ import { providerRelayChannel } from './provider-relay-channel'
+-import { stopListedDedicatedProviderRelay } from './provider-relay-chat-drop'
++import {
++  closeDeletedChatEndedRelays,
++  stopListedDedicatedProviderRelay
++} from './provider-relay-chat-drop'
+ import {
+   forgetListedProviderRelayChat,
+   keptProviderRelay,
+@@ -214,3 +217,23 @@ describe('stopListedDedicatedProviderRelay', () => {
+     expect(relays.has(info.relayId)).toBe(true)
+   })
+ })
++
++it('closes only ended agents of the deleted chat on a daemon that lists every chat', async () => {
++  const { client, relays, closeCalls } = fakeDaemonClient()
++  const ended = { code: 0, signal: null }
++  const add = (chatKey: string, relayId: string, fields: Partial<ProviderRelayInfo>) =>
++    relays.set(relayId, { ...liveRelayInfo(chatKey, relayId), ...fields })
++  add('deleted', 'ended-unread', { exit: ended, nextSeq: 3 })
++  add('deleted', 'running', {})
++  add('deleted', 'read-by-another-app', { exit: ended, attached: true })
++  add('kept', 'other-chat-unread', { exit: ended, nextSeq: 3 })
++  installProviderRelayRoute({
++    current: async () => client,
++    all: async () => [client],
++    appVersion: '0.0.0',
++    idleStopMs: () => null
++  })
++
++  await closeDeletedChatEndedRelays(['deleted'])
++  expect(closeCalls).toEqual(['ended-unread'])
++})
+diff --git a/src/main/provider-relay/provider-relay-chat-drop.ts b/src/main/provider-relay/provider-relay-chat-drop.ts
+index c398959747f..8bfc25b1164 100644
+--- a/src/main/provider-relay/provider-relay-chat-drop.ts
++++ b/src/main/provider-relay/provider-relay-chat-drop.ts
+@@ -4,9 +4,12 @@ import {
+   keptProviderRelay,
+   keptProviderRelayUnread
+ } from './provider-relay-launch-inventory'
++import { providerRelayChannel } from './provider-relay-channel'
++import { providerRelayRoute } from './provider-relay-route'
+ import { providerRelayRunGate } from './provider-relay-run-liveness'
+ import { forgetKeptSharedToolChat } from '../runtime/agent-session/environment/shared-tool-process-callers'
+ import {
++  providerRelayAgentShared,
+   sharedProviderRelayChatDropped,
+   sharedProviderRelayDropped
+ } from './provider-relay-shared-agents'
+@@ -104,3 +107,34 @@ export function dropListedProviderRelay(chatKey: string, keepUnread = false): vo
+     }
+   }
+ }
++
++/** Ended agents of a deleted chat's earlier runs: no record names them, but unread output keeps their daemon up. */
++export async function closeDeletedChatEndedRelays(chatKeys: readonly string[]): Promise<void> {
++  const clients = (await providerRelayRoute()?.all()) ?? []
++  await Promise.allSettled(
++    clients.map(async (client) => {
++      const identity = client.isConnected() ? client.getDaemonIdentity() : null
++      if (!identity?.providerRelay) {
++        return
++      }
++      const channel = providerRelayChannel(client)
++      const reply = await channel.listChats(chatKeys)
++      if (reply.daemonInstance !== identity.launchNonce) {
++        return
++      }
++      const ended = reply.relays.filter(
++        (info) =>
++          chatKeys.includes(info.chatKey) &&
++          info.exit !== null &&
++          !info.attached &&
++          !providerRelayAgentShared(info.agent)
++      )
++      for (const info of ended) {
++        if (channel.daemonInstance !== identity.launchNonce) {
++          return
++        }
++        await channel.close(info.relayId).catch(() => {})
++      }
++    })
++  )
++}
+diff --git a/src/main/providers/accounts/next-account-sign-in.ts b/src/main/providers/accounts/next-account-sign-in.ts
+index 32afb27ed7d..fa5f42b028a 100644
+--- a/src/main/providers/accounts/next-account-sign-in.ts
++++ b/src/main/providers/accounts/next-account-sign-in.ts
+@@ -126,6 +126,7 @@ export function claudeRecoveryLogin(
+         credentialsFileConfigDir: home,
+         keychainConfigDir: login ? home : systemKeychainHome,
+         unsuffixedKeychainFallback: !login,
++        launchEnv: async () => launchEnv,
+         // Also reports a store that could not be read beside a lapsed login.
+         forRenewalCheck: true
+       }).then((credential) => {
+diff --git a/src/main/rate-limits/providers/claude/claude-active-usage-fetch.ts b/src/main/rate-limits/providers/claude/claude-active-usage-fetch.ts
+index 49120e82c17..b7b4af37870 100644
+--- a/src/main/rate-limits/providers/claude/claude-active-usage-fetch.ts
++++ b/src/main/rate-limits/providers/claude/claude-active-usage-fetch.ts
+@@ -28,6 +28,8 @@ import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
+ import * as A from './claude-usage-admission'
+ import * as H from './claude-usage-holds'
+ 
++const cachedLoginEnv = () => resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
++
+ /** Usage observes the account; only a user-started Claude process may refresh its login. */
+ export async function fetchActiveClaudeRateLimits(
+   options?: ClaudeRateLimitFetchOptions
+@@ -87,7 +89,7 @@ async function readActiveClaudeRateLimits(
+   }
+   const credentials = await A.readClaudeCredentialsShared(
+     JSON.stringify(credOpts ?? null),
+-    (s) => readClaudeOAuthCredentials(credOpts, s),
++    (s) => readClaudeOAuthCredentials({ ...credOpts, launchEnv: cachedLoginEnv }, s),
+     options?.signal
+   )
+   if (!credentials || options?.signal?.aborted) {
+@@ -106,7 +108,7 @@ async function readActiveClaudeRateLimits(
+     metadata.authProvenance === 'system'
+   ) {
+     if (options?.authPreparation?.runtime !== 'wsl') {
+-      const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
++      const loginEnv = await cachedLoginEnv()
+       if (
+         loginEnv?.CLAUDE_CODE_OAUTH_TOKEN?.trim() ||
+         process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()
+diff --git a/src/main/rate-limits/providers/claude/claude-oauth-credentials.ts b/src/main/rate-limits/providers/claude/claude-oauth-credentials.ts
+index c8ac7ae822c..654448760c5 100644
+--- a/src/main/rate-limits/providers/claude/claude-oauth-credentials.ts
++++ b/src/main/rate-limits/providers/claude/claude-oauth-credentials.ts
+@@ -8,6 +8,10 @@ import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-orde
+ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+ import { waitForClaudeKeychainRead } from '../../../claude-accounts/runtime-auth/keychain-approval-reads'
+ import { readActiveClaudeKeychainCredentialsStrict } from '../../../claude-accounts/runtime-auth/keychain'
++import {
++  readClaudeWindowsEntry,
++  type ClaudeWindowsLoginLocation
++} from '../../../claude-accounts/runtime-auth/claude-windows-credentials'
+ import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
+ import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
+ 
+@@ -15,6 +19,7 @@ export type ClaudeOAuthCredentialSource =
+   | 'scoped-keychain'
+   | 'legacy-keychain'
+   | 'credentials-file'
++  | 'windows-credential-manager'
+   | 'none'
+ /** Non-secret identity of an MCP server Claude Code holds OAuth tokens for. */
+ export type ClaudeMcpOAuthEntry = {
+@@ -41,10 +46,10 @@ export type ClaudeOAuthCredentialReadResult = {
+   source: ClaudeOAuthCredentialSource
+   keychainUnavailable?: boolean
+   unavailable?: boolean
++  /** A login may exist where it could not be read, so a helper run could renew it unseen. */
++  renewalUnknown?: boolean
+ }
+-type ClaudeOAuthCredentialReadOptions = {
+-  credentialsFileConfigDir?: string
+-  keychainConfigDir?: string
++type ClaudeOAuthCredentialReadOptions = ClaudeWindowsLoginLocation & {
+   forRenewalCheck?: boolean
+   /** System Default only: a managed profile never reads another login's item. */
+   unsuffixedKeychainFallback?: boolean
+@@ -193,10 +198,65 @@ async function readClaudeKeychainCredentials(
+     legacy
+   return options.forRenewalCheck && scoped.unavailable ? { ...found, unavailable: true } : found
+ }
++async function readClaudeCredentialsFile(
++  options: ClaudeOAuthCredentialReadOptions | undefined,
++  signal: AbortSignal | undefined
++): Promise<ClaudeOAuthCredentialReadResult> {
++  return parseClaudeOAuthCredentialsJson(
++    await readFile(
++      path.join(
++        options?.credentialsFileConfigDir ?? path.join(homedir(), '.claude'),
++        '.credentials.json'
++      ),
++      { encoding: 'utf8', signal }
++    ),
++    'credentials-file'
++  )
++}
++/** The login where Claude looks for it on Windows; undefined while Claude keeps it in the file only. */
++export async function readClaudeWindowsCredentials(
++  options?: ClaudeOAuthCredentialReadOptions,
++  signal?: AbortSignal
++): Promise<ClaudeOAuthCredentialReadResult | undefined> {
++  const none = emptyClaudeOAuthCredentialReadResult()
++  let entry = await readClaudeWindowsEntry(options)
++  if (entry.kind === 'off' || entry.kind === 'refused') {
++    return undefined
++  }
++  let file = none
++  if (entry.kind !== 'found' && entry.kind !== 'unreadable') {
++    file = await readClaudeCredentialsFile(options, signal).catch((error) =>
++      isDefinitiveAbsence(error) ? none : { ...none, unavailable: true }
++    )
++    if (entry.kind === 'none' && file.source === 'none') {
++      // Claude removes the file only after it saved the entry.
++      entry = await readClaudeWindowsEntry(options)
++    }
++  }
++  if (entry.kind === 'found') {
++    const login = parseClaudeOAuthCredentialsJson(entry.contents, 'windows-credential-manager')
++    return login.unavailable ? { ...login, renewalUnknown: true } : login
++  }
++  if (entry.kind === 'none' || entry.kind === 'off' || entry.kind === 'refused') {
++    return file
++  }
++  const holdsLogin = Boolean(file.token || file.hasRefreshableCredentials)
++  return {
++    ...file,
++    unavailable: true,
++    ...(holdsLogin ? {} : { renewalUnknown: true })
++  }
++}
+ export async function readClaudeOAuthCredentials(
+   options?: ClaudeOAuthCredentialReadOptions,
+   signal?: AbortSignal
+ ): Promise<ClaudeOAuthCredentialReadResult> {
++  if (process.platform === 'win32') {
++    const stored = await readClaudeWindowsCredentials(options, signal)
++    if (stored) {
++      return stored
++    }
++  }
+   const keychain =
+     process.platform === 'darwin'
+       ? await waitForClaudeKeychainRead((signal) =>
+@@ -209,16 +269,7 @@ export async function readClaudeOAuthCredentials(
+     return keychain
+   }
+   try {
+-    const file = parseClaudeOAuthCredentialsJson(
+-      await readFile(
+-        path.join(
+-          options?.credentialsFileConfigDir ?? path.join(homedir(), '.claude'),
+-          '.credentials.json'
+-        ),
+-        { encoding: 'utf8', signal }
+-      ),
+-      'credentials-file'
+-    )
++    const file = await readClaudeCredentialsFile(options, signal)
+     let result = file
+     if (keychain.token) {
+       const fileFresher =
+diff --git a/src/main/rate-limits/service/claude-usage-account.ts b/src/main/rate-limits/service/claude-usage-account.ts
+index 16ecf7bac41..2c3b102a611 100644
+--- a/src/main/rate-limits/service/claude-usage-account.ts
++++ b/src/main/rate-limits/service/claude-usage-account.ts
+@@ -9,8 +9,11 @@ import {
+   onClaudeSavedLoginUseChanged,
+   withoutEndlessClaudeWait
+ } from '../../claude-accounts/runtime-auth/claude-saved-login-use'
++import type { ClaudeWindowsLoginLocation } from '../../claude-accounts/runtime-auth/claude-windows-credentials'
+ import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
+ import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
++import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
++import { resolveClaudeOAuthCredentialReadOptions } from '../providers/claude/claude-oauth-credentials'
+ import {
+   claudeOAuthUsageDisabledResult,
+   isClaudeNonSubscriptionUsage
+@@ -251,6 +254,21 @@ export class ClaudeUsageAccount {
+     return this.login ? this.login.configDir : authPreparation?.configDir
+   }
+ 
++  /** Where the watched login is kept, named by its source: the usage read's own location. */
++  watchedLogin(authPreparation?: ClaudeRuntimeAuthPreparation): ClaudeWindowsLoginLocation {
++    const location = resolveClaudeOAuthCredentialReadOptions(authPreparation, () =>
++      getClaudeProfileRouter()?.userConfigDir()
++    )
++    return {
++      ...location,
++      // An account that needs a new sign-in has no launch environment, but its folder still names it.
++      ...(authPreparation?.provenance.startsWith('profile:')
++        ? { keychainConfigDir: authPreparation.configDir }
++        : {}),
++      launchEnv: () => resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
++    }
++  }
++
+   rememberReadingSource(
+     target: NormalizedClaudeAccountSelectionTarget,
+     home: string | null | undefined,
+diff --git a/src/main/rate-limits/service/claude-usage-cycle.ts b/src/main/rate-limits/service/claude-usage-cycle.ts
+index 32349cfde9a..9796415f9c5 100644
+--- a/src/main/rate-limits/service/claude-usage-cycle.ts
++++ b/src/main/rate-limits/service/claude-usage-cycle.ts
+@@ -71,7 +71,13 @@ export class ClaudeUsageCycle {
+       readings.update({ ...previousState, claude: startClaude })
+     }
+     const watchDir = this.deps.claude.watchedConfigDir(claudeAuthPreparation)
+-    await credentialWatcher.watchHost('claude', claudeTarget.runtime, watchDir, claudeSignal)
++    await credentialWatcher.watchHost(
++      'claude',
++      claudeTarget.runtime,
++      watchDir,
++      claudeSignal,
++      this.deps.claude.watchedLogin(claudeAuthPreparation)
++    )
+     if (isAborted()) {
+       return
+     }
+diff --git a/src/main/rate-limits/service/credential-change-fingerprint.ts b/src/main/rate-limits/service/credential-change-fingerprint.ts
+index 74d72598f80..07b01dd6772 100644
+--- a/src/main/rate-limits/service/credential-change-fingerprint.ts
++++ b/src/main/rate-limits/service/credential-change-fingerprint.ts
+@@ -5,12 +5,19 @@ import {
+   hostCredentialWatchPaths,
+   type CredentialWatchedProvider
+ } from './credential-watch-paths'
++import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
++import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
++import {
++  claudeWindowsLoginFingerprint,
++  type ClaudeWindowsLoginLocation
++} from '../../claude-accounts/runtime-auth/claude-windows-credentials'
+ import { observeClaudeCredentialChange } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
+ 
+ export type { CredentialWatchedProvider }
+ 
+ type CredentialFingerprintEntry = {
+   paths: readonly string[]
++  claudeLogin?: ClaudeWindowsLoginLocation
+   fingerprint: string
+   token: number
+ }
+@@ -106,6 +113,33 @@ export function readCredentialPathsFingerprint(
+   })
+ }
+ 
++const pendingClaudeEntries = new Map<string, Promise<string | undefined>>()
++
++/** The entry Claude keeps the login in, or the file where that is the login; undefined with neither. */
++async function readLoginFingerprint(
++  { paths, claudeLogin }: Pick<CredentialFingerprintEntry, 'paths' | 'claudeLogin'>,
++  signal?: AbortSignal
++): Promise<string | undefined> {
++  let entry: string | undefined
++  if (claudeLogin && process.platform === 'win32') {
++    // One limit covers the entry and the file.
++    const limit = AbortSignal.timeout(CREDENTIAL_STAT_TIMEOUT_MS)
++    signal = signal ? AbortSignal.any([signal, limit]) : limit
++    const { credentialsFileConfigDir, keychainConfigDir } = claudeLogin
++    const key = JSON.stringify([credentialsFileConfigDir, keychainConfigDir])
++    entry = await waitForPromiseWithSignal(
++      dedupeInFlightRun(pendingClaudeEntries, key, () =>
++        claudeWindowsLoginFingerprint(claudeLogin)
++      ),
++      signal
++    ).catch(() => 'unreadable')
++  }
++  if (paths.length === 0 || (entry && entry !== 'missing')) {
++    return entry
++  }
++  return readCredentialPathsFingerprint(paths, signal)
++}
++
+ type FullCycleWatchTarget = { gated: boolean; runtime: 'host' | 'wsl'; signal: AbortSignal }
+ 
+ type CredentialRefreshArgs = {
+@@ -139,29 +173,35 @@ export class CredentialChangeWatcher {
+     provider: CredentialWatchedProvider,
+     runtime: 'host' | 'wsl',
+     homeOrConfigDir: string | null | undefined,
+-    signal?: AbortSignal
++    signal?: AbortSignal,
++    claudeLogin?: ClaudeWindowsLoginLocation
+   ): Promise<void> {
+     if (runtime !== 'host') {
+       this.clear(provider)
+       return Promise.resolve()
+     }
+-    return this.capture(provider, hostCredentialWatchPaths(provider, homeOrConfigDir), signal)
++    const paths = hostCredentialWatchPaths(provider, homeOrConfigDir)
++    return this.capture(provider, paths, signal, claudeLogin)
+   }
+ 
+   async watchFullCycleHost(
+-    claude: FullCycleWatchTarget & { configDir: string | null | undefined },
++    claude: FullCycleWatchTarget & {
++      configDir: string | null | undefined
++      login: ClaudeWindowsLoginLocation
++    },
+     codex: FullCycleWatchTarget & { homePath: string | null },
+     signal: AbortSignal
+   ): Promise<boolean> {
+     const watch = (
+       provider: 'claude' | 'codex',
+       target: FullCycleWatchTarget,
+-      dir: string | null | undefined
++      dir: string | null | undefined,
++      login?: ClaudeWindowsLoginLocation
+     ) =>
+       !target.gated &&
+-      this.watchHost(provider, target.runtime, dir, AbortSignal.any([signal, target.signal]))
++      this.watchHost(provider, target.runtime, dir, AbortSignal.any([signal, target.signal]), login)
+     await Promise.all([
+-      watch('claude', claude, claude.configDir),
++      watch('claude', claude, claude.configDir, claude.login),
+       watch('codex', codex, codex.homePath)
+     ])
+     return signal.aborted
+@@ -170,19 +210,24 @@ export class CredentialChangeWatcher {
+   async capture(
+     provider: CredentialWatchedProvider,
+     paths: readonly string[],
+-    signal?: AbortSignal
++    signal?: AbortSignal,
++    claudeLogin?: ClaudeWindowsLoginLocation
+   ): Promise<void> {
+-    if (paths.length === 0) {
++    if (paths.length === 0 && !claudeLogin) {
+       this.clear(provider)
+       return
+     }
+     const token = this.nextToken(provider)
+-    const fingerprint = await readCredentialPathsFingerprint(paths, signal)
++    const fingerprint = await readLoginFingerprint({ paths, claudeLogin }, signal)
+     if (signal?.aborted || this.tokens.get(provider) !== token || fingerprint === 'unreadable') {
+       return
+     }
++    if (fingerprint === undefined) {
++      this.clear(provider)
++      return
++    }
+     observeClaudeCredentialChange(provider, this.entries.get(provider)?.fingerprint, fingerprint)
+-    this.entries.set(provider, { paths, fingerprint, token })
++    this.entries.set(provider, { paths, claudeLogin, fingerprint, token })
+   }
+ 
+   async refreshAndDispatch(args: CredentialRefreshArgs): Promise<void> {
+@@ -234,9 +279,10 @@ export class CredentialChangeWatcher {
+           if (!entry) {
+             return
+           }
+-          const current = await readCredentialPathsFingerprint(entry.paths)
++          const current = await readLoginFingerprint(entry)
+           if (
+             this.entries.get(provider) !== entry ||
++            current === undefined ||
+             current === entry.fingerprint ||
+             current === 'missing' ||
+             current === 'unreadable'
+diff --git a/src/main/rate-limits/service/service-claude-weekly-usage.test.ts b/src/main/rate-limits/service/service-claude-weekly-usage.test.ts
+index f27a263f8bd..8cb638bdd3f 100644
+--- a/src/main/rate-limits/service/service-claude-weekly-usage.test.ts
++++ b/src/main/rate-limits/service/service-claude-weekly-usage.test.ts
+@@ -1,4 +1,6 @@
++import { createHash } from 'node:crypto'
+ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
++import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+ import { tmpdir } from 'node:os'
+ import { join } from 'node:path'
+ import { expect, it, onTestFinished, vi } from 'vitest'
+@@ -13,6 +15,11 @@ import {
+   buildUsageReadingSeriesKey,
+   LOCAL_USAGE_READINGS_HOST_ID
+ } from '#shared/agent-usage/rate-limits/usage-readings-types'
++import {
++  resetWindowsSecurityLoadForTests,
++  setWindowsSecurityForTests
++} from '#shared/secure-storage/windows-security-addon'
++import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
+ import { resolveInactiveClaudeAccounts } from '../inactive-claude-accounts'
+ import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
+ import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
+@@ -28,6 +35,10 @@ vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
+ vi.mock('../providers/claude/claude-managed-account-usage', () => ({
+   fetchInactiveClaudeAccountUsage: vi.fn()
+ }))
++vi.mock('../../shell-environment/login-shell-environment', async (original) => ({
++  ...(await original<object>()),
++  resolveLoginShellEnvironment: async () => ({})
++}))
+ vi.mock('../../minimax/minimax-cookie-store', () => ({
+   hasMiniMaxSessionCookie: async () => false
+ }))
+@@ -120,6 +131,64 @@ it('keeps a small live lead for five minutes from the change even across repeats
+   expect(await used()).toBe(99)
+ })
+ 
++it.each([
++  ['the computer’s own login', 'system', 'Claude Code-credentials/claude-code-user'],
++  ['an account that needs a new sign-in', 'profile:unavailable', undefined]
++])(
++  'reads usage again when %s changes in Windows Credential Manager',
++  async (_, provenance, own) => {
++    const home = await mkdtemp(join(tmpdir(), 'orca-claude-watch-'))
++    const configDir = join(home, '.claude')
++    await mkdir(configDir)
++    const state = JSON.stringify({ cachedGrowthBookFeatures: { tengu_windows_credman: true } })
++    await writeFile(join(own ? home : configDir, '.claude.json'), state)
++    const suffix = createHash('sha256').update(configDir).digest('hex').slice(0, 8)
++    const target = own ?? `Claude Code-credentials-${suffix}/claude-code-user`
++    let entry = '{"claudeAiOauth":{"accessToken":"old"}}'
++    vi.useFakeTimers({ toFake: ['Date'], now: START })
++    vi.stubEnv('CLAUDE_CONFIG_DIR', undefined)
++    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
++    setWindowsSecurityForTests({
++      ...createFakeWindowsSecurity(),
++      readGenericCredential: (name) => (name === target ? Buffer.from(entry) : null)
++    })
++    const service = new RateLimitService()
++    onTestFinished(async () => {
++      service.stop()
++      vi.useRealTimers()
++      vi.unstubAllEnvs()
++      vi.restoreAllMocks()
++      resetWindowsSecurityLoadForTests()
++      await rm(home, { recursive: true, force: true })
++    })
++    service.setProviderUsagePolicyResolver((provider) =>
++      provider === 'claude' ? 'enabled' : 'disabled'
++    )
++    service.setClaudeAuthPreparationResolver(async () => ({
++      configDir,
++      envPatch: {},
++      provenance,
++      ...(own ? {} : { usageError: 'Sign in again.' })
++    }))
++    const fetched = vi.mocked(fetchActiveClaudeRateLimits)
++    fetched.mockReset().mockImplementation(async () => ({
++      provider: 'claude',
++      session: null,
++      weekly: null,
++      updatedAt: START,
++      error: 'Claude usage updates the next time Claude runs.',
++      status: 'error',
++      usageMetadata: { failureKind: 'stale-token', authProvenance: provenance }
++    }))
++    await service.refresh(['claude'])
++    await service.refreshIfStale()
++    expect(fetched).toHaveBeenCalledTimes(1)
++    entry = '{"claudeAiOauth":{"accessToken":"new"}}'
++    await service.refreshIfStale()
++    expect(fetched).toHaveBeenCalledTimes(2)
++  }
++)
++
+ it('keeps only spent dated future Claude windows past the stale threshold', () => {
+   vi.useFakeTimers()
+   vi.setSystemTime(START)
+diff --git a/src/main/rate-limits/service/service-full-cycle-preparation.ts b/src/main/rate-limits/service/service-full-cycle-preparation.ts
+index 1e960c34ebf..c76563508c0 100644
+--- a/src/main/rate-limits/service/service-full-cycle-preparation.ts
++++ b/src/main/rate-limits/service/service-full-cycle-preparation.ts
+@@ -229,6 +229,7 @@ export class FullCyclePreparation {
+       gated: claudeFetchGated,
+       runtime: claudeTarget.runtime,
+       configDir: this.deps.claude.watchedConfigDir(claudeAuthPreparation),
++      login: this.deps.claude.watchedLogin(claudeAuthPreparation),
+       signal: providerSignals.claude
+     }
+     const codexWatch = {
+diff --git a/src/main/runtime/terminal/layout/phone-terminal-departures.ts b/src/main/runtime/terminal/layout/phone-terminal-departures.ts
+index 953eceb7d4a..06ceb6faf81 100644
+--- a/src/main/runtime/terminal/layout/phone-terminal-departures.ts
++++ b/src/main/runtime/terminal/layout/phone-terminal-departures.ts
+@@ -189,19 +189,35 @@ export class PhoneTerminalDepartures {
+   }
+ 
+   disconnect(clientId: string): void {
+-    const { records, phones, phoneFits, layouts, drivers, remoteDesktops, displayModes } =
+-      this.parts
+-    // The fallback loop below restores these in place of their cancelled timers.
+-    const cancelledRestorePtyIds = new Set<string>()
++    const cancelledRestorePtyIds = this.cancelRestoreTimers(clientId)
++    this.endSoftLeaves(clientId)
++    const { stillViewedPtyIds, vacated } = this.removeSubscriber(clientId)
++    for (const { ptyId, baseline } of vacated) {
++      this.settleVacated(ptyId, baseline)
++    }
++    for (const ptyId of stillViewedPtyIds) {
++      this.handOverDriver(ptyId, clientId)
++    }
++    this.restoreUnviewedFits(clientId, cancelledRestorePtyIds)
++  }
++
++  /** The terminals returned still need the restore their timer would have done. */
++  private cancelRestoreTimers(clientId: string): Set<string> {
++    const { phones } = this.parts
++    const cancelledPtyIds = new Set<string>()
+     for (const [ptyId, entry] of phones.restoreTimers) {
+       if (entry.clientId === clientId) {
+         clearTimeout(entry.timer)
+         phones.restoreTimers.delete(ptyId)
+-        cancelledRestorePtyIds.add(ptyId)
++        cancelledPtyIds.add(ptyId)
+       }
+     }
++    return cancelledPtyIds
++  }
+ 
+-    // A real disconnect ends soft-leave grace immediately; current layout kind, not the old mode flag, decides restoration.
++  // A real disconnect ends soft-leave grace immediately; current layout kind, not the old mode flag, decides restoration.
++  private endSoftLeaves(clientId: string): void {
++    const { phones, drivers } = this.parts
+     for (const [ptyId, soft] of phones.softLeavers) {
+       if (soft.clientId !== clientId) {
+         continue
+@@ -220,10 +236,16 @@ export class PhoneTerminalDepartures {
+       // The soft-leaver's snapshot baseline is a hint; missing values fall through.
+       this.settleVacated(ptyId, soft.record)
+     }
++  }
+ 
+-    // Restore only after the last mobile subscriber leaves; surviving peers keep the floor.
+-    const ptysWithSurvivingPeers: string[] = []
+-    const ptysToRestore: { ptyId: string; baseline: RestoreBaseline }[] = []
++  /** Splits the terminals it viewed: another phone still views them, or none does (`vacated`). */
++  private removeSubscriber(clientId: string): {
++    stillViewedPtyIds: string[]
++    vacated: { ptyId: string; baseline: RestoreBaseline }[]
++  } {
++    const { phones } = this.parts
++    const stillViewedPtyIds: string[] = []
++    const vacated: { ptyId: string; baseline: RestoreBaseline }[] = []
+     for (const [ptyId, inner] of phones.subscribers) {
+       const subscriber = inner.get(clientId)
+       if (!subscriber) {
+@@ -241,48 +263,48 @@ export class PhoneTerminalDepartures {
+         if (survivor) {
+           survivor.reportFocusLost ??= subscriber.reportFocusLost
+         }
+-        ptysWithSurvivingPeers.push(ptyId)
++        stillViewedPtyIds.push(ptyId)
+       } else {
+         phones.subscribers.delete(ptyId)
+-        ptysToRestore.push({ ptyId, baseline })
++        vacated.push({ ptyId, baseline })
+         subscriber.reportFocusLost?.()
+       }
+     }
+-    for (const { ptyId, baseline } of ptysToRestore) {
+-      this.settleVacated(ptyId, baseline)
+-    }
++    return { stillViewedPtyIds, vacated }
++  }
+ 
+-    // If the driver left, elect the most recent surviving actor.
+-    for (const ptyId of ptysWithSurvivingPeers) {
+-      const driver = drivers.get(ptyId)
+-      if (driver.kind !== 'mobile' || driver.clientId !== clientId) {
+-        continue
+-      }
+-      const inner = phones.subscribers.get(ptyId)
+-      const next = inner ? pickMostRecentActor(inner) : null
+-      if (!next) {
+-        continue
+-      }
+-      drivers.set(ptyId, { kind: 'mobile', clientId: next.clientId })
++  /** If the driver left, its most recently active peer drives, at that phone's size. */
++  private handOverDriver(ptyId: string, leavingClientId: string): void {
++    const { phones, layouts, drivers, displayModes } = this.parts
++    const driver = drivers.get(ptyId)
++    if (driver.kind !== 'mobile' || driver.clientId !== leavingClientId) {
++      return
++    }
++    const inner = phones.subscribers.get(ptyId)
++    const next = inner ? pickMostRecentActor(inner) : null
++    if (!next) {
++      return
++    }
++    drivers.set(ptyId, { kind: 'mobile', clientId: next.clientId })
+ 
+-      const mode = displayModes.get(ptyId)
+-      if (mode === 'desktop') {
+-        continue
+-      }
+-      const nextSub = inner!.get(next.clientId)
+-      const nextViewport = nextSub?.viewport
+-      if (!nextViewport) {
+-        continue
+-      }
+-      void layouts.enqueue(ptyId, {
+-        kind: 'phone',
+-        cols: nextViewport.cols,
+-        rows: nextViewport.rows,
+-        ownerClientId: next.clientId
+-      })
++    if (displayModes.get(ptyId) === 'desktop') {
++      return
+     }
++    const nextViewport = inner!.get(next.clientId)?.viewport
++    if (!nextViewport) {
++      return
++    }
++    void layouts.enqueue(ptyId, {
++      kind: 'phone',
++      cols: nextViewport.cols,
++      rows: nextViewport.rows,
++      ownerClientId: next.clientId
++    })
++  }
+ 
+-    // Older resizeForClient callers have no subscriber record; their override names the owner and records.rendererSizes holds pre-fit dimensions.
++  // Older resizeForClient callers have no subscriber record; their override names the owner and records.rendererSizes holds pre-fit dimensions.
++  private restoreUnviewedFits(clientId: string, cancelledRestorePtyIds: Set<string>): void {
++    const { records, phones, phoneFits, layouts, remoteDesktops } = this.parts
+     for (const [ptyId, override] of records.fitOverrides) {
+       if (override.clientId !== clientId && !cancelledRestorePtyIds.has(ptyId)) {
+         continue
+@@ -290,8 +312,7 @@ export class PhoneTerminalDepartures {
+       if (phones.subscribers.has(ptyId)) {
+         continue
+       }
+-      const cur = records.layouts.get(ptyId)
+-      if (cur?.kind !== 'phone') {
++      if (records.layouts.get(ptyId)?.kind !== 'phone') {
+         continue
+       }
+       // Legacy clients honor the same indefinite-hold preference.
+diff --git a/src/main/runtime/terminal/layout/terminal-layouts.ts b/src/main/runtime/terminal/layout/terminal-layouts.ts
+index 6d528c34de5..ecd85e28d6c 100644
+--- a/src/main/runtime/terminal/layout/terminal-layouts.ts
++++ b/src/main/runtime/terminal/layout/terminal-layouts.ts
+@@ -5,7 +5,7 @@ import type { PhoneFitMemory } from './phone-fit-memory'
+ import type { PhoneViewers } from './phone-viewers'
+ import { TerminalLayoutQueue } from './terminal-layout-queue'
+ import type { ApplyLayoutResult, PtyLayoutState, PtyLayoutTarget } from './terminal-layout-state'
+-import type { TerminalSizeEvents } from './terminal-size-events'
++import type { TerminalFitEvent, TerminalSizeEvents } from './terminal-size-events'
+ import type { TerminalSizeHost } from './terminal-size-host'
+ import type { TerminalSizeRecords } from './terminal-size-records'
+ 
+@@ -17,6 +17,12 @@ type TerminalLayoutParts = {
+   events: TerminalSizeEvents
+ }
+ 
++const FIT_MODES: Record<PtyLayoutTarget['kind'], TerminalFitEvent['mode']> = {
++  phone: 'mobile-fit',
++  'remote-desktop': 'remote-desktop-fit',
++  desktop: 'desktop-fit'
++}
++
+ /** Changes a terminal's size, one change at a time, and tells everyone showing it. */
+ export class TerminalLayouts {
+   private readonly queue = new TerminalLayoutQueue({
+@@ -74,7 +80,7 @@ export class TerminalLayouts {
+ 
+   // Alone writes layout, fit overrides and PTY resize, except dead-PTY cleanup deletes.
+   private async apply(ptyId: string, target: PtyLayoutTarget): Promise<ApplyLayoutResult> {
+-    const { records, phones, phoneFits, events } = this.parts
++    const { records, phoneFits, events } = this.parts
+     // Why: re-check pty-exit at the head of the slot — the queue may have
+     // accepted this target before onPtyExit ran.
+     if (!records.acceptsLayout(ptyId)) {
+@@ -96,49 +102,16 @@ export class TerminalLayouts {
+     // Tentative writes — the resize is the point of no return.
+     records.layouts.set(ptyId, next)
+     if (target.kind === 'phone') {
+-      // Take cols and rows from one subscriber baseline atomically.
+-      const baseline = (() => {
+-        const inner = phones.subscribers.get(ptyId)
+-        if (!inner) {
+-          return null
+-        }
+-        return pickEarliestRestoreTarget(inner)
+-      })()
+-      records.fitOverrides.set(ptyId, {
+-        mode: 'mobile-fit',
+-        cols: target.cols,
+-        rows: target.rows,
+-        previousCols: baseline?.previousCols ?? null,
+-        previousRows: baseline?.previousRows ?? null,
+-        updatedAt: next.appliedAt,
+-        clientId: target.ownerClientId
+-      })
++      this.holdPhoneFit(ptyId, target, next.appliedAt)
+     } else {
+       records.fitOverrides.delete(ptyId)
+     }
+ 
+     if (dimsChanged) {
+-      let ok = false
+-      try {
+-        const r = this.host.resizePty(ptyId, target.cols, target.rows)
+-        ok = r ?? true
+-      } catch (err) {
+-        console.error('[layout] ptyController.resize threw', { ptyId, err })
+-        ok = false
+-      }
+-      if (!ok) {
+-        // Roll back to pre-call snapshot. seq is NOT bumped on the wire
+-        // because we never emit below.
+-        if (prev) {
+-          records.layouts.set(ptyId, prev)
+-        } else {
+-          records.layouts.delete(ptyId)
+-        }
+-        if (prevFitOverride) {
+-          records.fitOverrides.set(ptyId, prevFitOverride)
+-        } else {
+-          records.fitOverrides.delete(ptyId)
+-        }
++      if (!this.resizePty(ptyId, target)) {
++        // seq is NOT bumped on the wire because we never emit below.
++        putBack(records.layouts, ptyId, prev)
++        putBack(records.fitOverrides, ptyId, prevFitOverride)
+         return { ok: false, reason: 'resize-failed' }
+       }
+       this.host.resizeHeadlessTerminal(ptyId, target.cols, target.rows)
+@@ -157,39 +130,7 @@ export class TerminalLayouts {
+       overrideChanged ||
+       (dimsChanged && target.kind === 'phone')
+     ) {
+-      // Arm cascade suppression before desktop-fit notifications can provoke collateral renderer resizes.
+-      // Only the window hears of, and remeasures on, a fit of a terminal it shows.
+-      const windowShows = this.host.windowShows(ptyId)
+-      if (target.kind === 'desktop') {
+-        records.rendererSizes.delete(ptyId)
+-        if (windowShows) {
+-          records.suppressResizesForMs(DESKTOP_FIT_RESIZE_SUPPRESSION_MS)
+-        }
+-      }
+-      if (windowShows) {
+-        this.host
+-          .getNotifier()
+-          ?.terminalFitOverrideChanged(
+-            ptyId,
+-            target.kind === 'phone'
+-              ? 'mobile-fit'
+-              : target.kind === 'remote-desktop'
+-                ? 'remote-desktop-fit'
+-                : 'desktop-fit',
+-            target.cols,
+-            target.rows
+-          )
+-      }
+-      events.notifyFit(
+-        ptyId,
+-        target.kind === 'phone'
+-          ? 'mobile-fit'
+-          : target.kind === 'remote-desktop'
+-            ? 'remote-desktop-fit'
+-            : 'desktop-fit',
+-        target.cols,
+-        target.rows
+-      )
++      this.announceFit(ptyId, target)
+     }
+ 
+     // Mobile-facing event always fires (phone clients need to re-fit on
+@@ -205,6 +146,52 @@ export class TerminalLayouts {
+     return { ok: true, state: next }
+   }
+ 
++  private holdPhoneFit(
++    ptyId: string,
++    target: Extract<PtyLayoutTarget, { kind: 'phone' }>,
++    updatedAt: number
++  ): void {
++    const { records, phones } = this.parts
++    // Take cols and rows from one subscriber baseline atomically.
++    const inner = phones.subscribers.get(ptyId)
++    const baseline = inner ? pickEarliestRestoreTarget(inner) : null
++    records.fitOverrides.set(ptyId, {
++      mode: 'mobile-fit',
++      cols: target.cols,
++      rows: target.rows,
++      previousCols: baseline?.previousCols ?? null,
++      previousRows: baseline?.previousRows ?? null,
++      updatedAt,
++      clientId: target.ownerClientId
++    })
++  }
++
++  private resizePty(ptyId: string, { cols, rows }: PtyLayoutTarget): boolean {
++    try {
++      return this.host.resizePty(ptyId, cols, rows) ?? true
++    } catch (err) {
++      console.error('[layout] ptyController.resize threw', { ptyId, err })
++      return false
++    }
++  }
++
++  private announceFit(ptyId: string, { kind, cols, rows }: PtyLayoutTarget): void {
++    const { records, events } = this.parts
++    // Only the window hears of, and remeasures on, a fit of a terminal it shows.
++    const windowShows = this.host.windowShows(ptyId)
++    if (kind === 'desktop') {
++      records.rendererSizes.delete(ptyId)
++      if (windowShows) {
++        // Arm cascade suppression before the notification can provoke collateral renderer resizes.
++        records.suppressResizesForMs(DESKTOP_FIT_RESIZE_SUPPRESSION_MS)
++      }
++    }
++    if (windowShows) {
++      this.host.getNotifier()?.terminalFitOverrideChanged(ptyId, FIT_MODES[kind], cols, rows)
++    }
++    events.notifyFit(ptyId, FIT_MODES[kind], cols, rows)
++  }
++
+   // Successful take-back clears any remaining held-fit banner.
+   releaseHeldFit(ptyId: string): void {
+     const { records, events } = this.parts
+@@ -228,3 +215,11 @@ export class TerminalLayouts {
+     })
+   }
+ }
++
++function putBack<T>(map: Map<string, T>, ptyId: string, previous: T | null): void {
++  if (previous) {
++    map.set(ptyId, previous)
++  } else {
++    map.delete(ptyId)
++  }
++}
+diff --git a/src/main/telemetry/claude-windows-login-props.ts b/src/main/telemetry/claude-windows-login-props.ts
+new file mode 100644
+index 00000000000..f92ebf5ff73
+--- /dev/null
++++ b/src/main/telemetry/claude-windows-login-props.ts
+@@ -0,0 +1,56 @@
++import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
++import { readUserClaudeConfigDir } from '../claude-accounts/profiles/claude-profile-paths'
++import {
++  readClaudeWindowsEntry,
++  type ClaudeWindowsEntry
++} from '../claude-accounts/runtime-auth/claude-windows-credentials'
++import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
++import type { ClaudeWindowsLoginStore } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
++
++const READ_TIMEOUT_MS = 2_000
++
++const STORE = {
++  off: 'off',
++  none: 'on_no_entry',
++  found: 'on_entry',
++  refused: 'on_refused',
++  unavailable: 'on_store_unavailable',
++  unreadable: 'on_unreadable',
++  unknown: 'switch_unknown'
++} as const satisfies Record<ClaudeWindowsEntry['kind'], ClaudeWindowsLoginStore>
++
++// The most telling state wins, so one failing saved account shows beside healthy ones.
++const BY_WEIGHT: readonly ClaudeWindowsLoginStore[] = [
++  'on_unreadable',
++  'on_store_unavailable',
++  'on_refused',
++  'on_entry',
++  'on_no_entry',
++  'switch_unknown',
++  'off'
++]
++
++async function readStore(): Promise<ClaudeWindowsLoginStore | undefined> {
++  const router = getClaudeProfileRouter()
++  const systemDir = router?.userConfigDir() ?? readUserClaudeConfigDir(process.env)
++  const dirs = [systemDir, ...((await router?.accountHomesAsync()) ?? [])]
++  const stores = await Promise.all(
++    dirs.map(
++      async (dir) =>
++        STORE[
++          (await readClaudeWindowsEntry({ credentialsFileConfigDir: dir, keychainConfigDir: dir }))
++            .kind
++        ]
++    )
++  )
++  return BY_WEIGHT.find((store) => stores.includes(store))
++}
++
++/** Whether Claude keeps a login on this computer in Windows Credential Manager, as one fixed word. */
++export function readClaudeWindowsLoginStore(): Promise<ClaudeWindowsLoginStore | undefined> {
++  return withTimeout(
++    readStore().catch(() => undefined),
++    READ_TIMEOUT_MS,
++    undefined
++  )
++}
+diff --git a/src/main/telemetry/signing-provider.ts b/src/main/telemetry/signing-provider.ts
+index ec7e03f7ac7..c8b356af2a3 100644
+--- a/src/main/telemetry/signing-provider.ts
++++ b/src/main/telemetry/signing-provider.ts
+@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises'
+ import { join } from 'node:path'
+ import type { PostHog } from 'posthog-node'
+ import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
++import type { ClaudeWindowsLoginStore } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
++import { readClaudeWindowsLoginStore } from './claude-windows-login-props'
+ import { appOpenedSettingProps } from './app-opened-setting-props'
+ import {
+   readLinuxAppOpenedProps,
+@@ -56,16 +58,13 @@ export function readWindowsSigningProvider(options?: {
+   return memoizedRead
+ }
+ 
+-/** Strips renderer-supplied signing_provider off Windows so callers cannot spoof it. */
++/** Strips renderer-supplied Windows facts off Windows so callers cannot spoof them. */
+ export function stripNonWindowsSigningProvider(
+   props: Readonly<Record<string, unknown>>,
+   platform: NodeJS.Platform = process.platform
+ ): Record<string, unknown> {
+-  if (platform === 'win32' || !('signing_provider' in props)) {
+-    return { ...props }
+-  }
+-  const { signing_provider: _ignored, ...rest } = props
+-  return rest
++  const { signing_provider: _signing, claude_windows_login_store: _login, ...rest } = props
++  return platform === 'win32' ? { ...props } : rest
+ }
+ 
+ export function mergeAppOpenedProps(
+@@ -82,12 +81,17 @@ export function mergeAppOpenedProps(
+ 
+ type AppOpenedPlatformProps = Partial<LinuxAppOpenedProps> & {
+   signing_provider?: WindowsSigningProvider
++  claude_windows_login_store?: ClaudeWindowsLoginStore
+ }
+ 
+ function withAppOpenedPlatformProps(emit: (extra: AppOpenedPlatformProps) => void): void {
+   if (process.platform === 'win32') {
+-    void readWindowsSigningProvider().then((provider) =>
+-      emit(provider ? { signing_provider: provider } : {})
++    void Promise.all([readWindowsSigningProvider(), readClaudeWindowsLoginStore()]).then(
++      ([provider, store]) =>
++        emit({
++          ...(provider ? { signing_provider: provider } : {}),
++          ...(store ? { claude_windows_login_store: store } : {})
++        })
+     )
+     return
+   }
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/lifecycle/hibernated-pane-wake.ts b/src/renderer/src/components/terminal-pane/pty-connection/lifecycle/hibernated-pane-wake.ts
+index 2c6166be1e1..5e07af2e71e 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/lifecycle/hibernated-pane-wake.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/lifecycle/hibernated-pane-wake.ts
+@@ -64,6 +64,15 @@ function isRemoteAttachOrRecoveryActive(
+   return phase === 'connecting' || phase === 'recovering' || phase === 'backoff'
+ }
+ 
++/** False when this wake already reached the conversation through another pane. */
++function claimProviderSession(claimed: Set<string> | undefined, claimKey: string): boolean {
++  if (claimed?.has(claimKey)) {
++    return false
++  }
++  claimed?.add(claimKey)
++  return true
++}
++
+ export type HibernatedWakeTarget = {
+   ptyId: string | null
+   record: SleepingAgentSessionRecord
+@@ -127,10 +136,9 @@ export function installHibernatedPaneWake(session: HibernatedPaneWakeSession): v
+       !state.terminalPaneStartsByPaneKey[session.cacheKey]
+     // Main may have already woken this pane for mobile: attach first, never resume a second agent.
+     if (!session.transport.isConnected() && layoutPtyId && (listedLive || mainRanPaneSince)) {
+-      if (claimedProviderSessions?.has(claimKey)) {
++      if (!claimProviderSession(claimedProviderSessions, claimKey)) {
+         return null
+       }
+-      claimedProviderSessions?.add(claimKey)
+       session.hibernatedWakeTarget = null
+       session.pendingHibernatedWakeTarget = null
+       releaseHiddenAgentResumeHold(session)
+@@ -165,11 +173,10 @@ export function installHibernatedPaneWake(session: HibernatedPaneWakeSession): v
+     if (!session.wakeHibernatedAgentPane) {
+       return null
+     }
+-    if (claimedProviderSessions?.has(claimKey)) {
++    // Claim synchronously before spawn because one wake visits multiple aliases of the same provider session.
++    if (!claimProviderSession(claimedProviderSessions, claimKey)) {
+       return null
+     }
+-    // Claim synchronously before spawn because one wake visits multiple aliases of the same provider session.
+-    claimedProviderSessions?.add(claimKey)
+     const host = session.executionHostId
+     const explicit = wakes.takeSleepingAgentWakeRequest(currentRecord, true, host)
+     session.hibernatedWakeTarget = null
+@@ -197,11 +204,7 @@ export function installHibernatedPaneWake(session: HibernatedPaneWakeSession): v
+ type WakePaneKeySession = PaneSessionBase &
+   Pick<ConnectPanePtySession, 'hibernatedWakeTarget' | 'getSleepingRecordForPane'>
+ 
+-function wakePaneKeyMatchesSession(
+-  session: WakePaneKeySession,
+-  paneKey: string,
+-  state?: ReturnType<typeof useAppStore.getState>
+-): boolean {
++function wakePaneKeyMatchesSession(session: WakePaneKeySession, paneKey: string): boolean {
+   if (paneKey === session.cacheKey) {
+     return true
+   }
+@@ -213,7 +216,7 @@ function wakePaneKeyMatchesSession(
+   if (!directNumeric && !singlePaneFallback) {
+     return false
+   }
+-  const currentState = state ?? useAppStore.getState()
++  const currentState = useAppStore.getState()
+   const requestedRecord = currentState.sleepingAgentSessionsByPaneKey[paneKey]
+   if (!requestedRecord) {
+     return directNumeric
+@@ -239,6 +242,31 @@ type ArmedPaneWakeSession = WakePaneKeySession &
+     | 'startFreshSpawn'
+   >
+ 
++/** Joins a spawn or remote attach that is under way, or retries one the host deferred. Undefined when there is neither. */
++function joinPendingPaneStart(
++  session: ArmedPaneWakeSession,
++  claimKey: string,
++  claimedProviderSessions: Set<string> | undefined,
++  skipDeferredRetry: boolean | undefined
++): string | null | undefined {
++  const inFlight =
++    pendingSpawnByPaneKey.has(session.pendingSpawnKey) || isRemoteAttachOrRecoveryActive(session)
++  const deferred = session.deferredSpawn !== null && !session.transport.isConnected()
++  if (!inFlight && !deferred) {
++    return undefined
++  }
++  if (!claimProviderSession(claimedProviderSessions, claimKey)) {
++    return null
++  }
++  if (inFlight) {
++    session.hiddenAgentResumeReleased = true
++  } else if (!skipDeferredRetry) {
++    session.hiddenAgentResumeReleased = true
++    void runRequestedPaneWake(session, session.resumeDeferredSpawn)
++  }
++  return claimKey
++}
++
+ /** Mobile and targeted wakes reach a pane hidden on the desktop: consume only a hibernation wake, never size or foreground reads. */
+ export function wakeHibernatedPaneIfArmed(
+   session: ArmedPaneWakeSession,
+@@ -249,88 +277,66 @@ export function wakeHibernatedPaneIfArmed(
+   if (paneKey && !wakePaneKeyMatchesSession(session, paneKey)) {
+     return null
+   }
+-  if (session.hibernatedWakeInFlightClaimKey) {
+-    if (claimedProviderSessions?.has(session.hibernatedWakeInFlightClaimKey)) {
+-      return null
+-    }
+-    claimedProviderSessions?.add(session.hibernatedWakeInFlightClaimKey)
+-    return session.hibernatedWakeInFlightClaimKey
+-  }
+-  const hadArmedTarget = session.hibernatedWakeTarget !== null
+-  const consumedClaimKey = session.consumeHibernatedAgentWake(
+-    claimedProviderSessions,
+-    !skipDeferredRetry
+-  )
+-  if (consumedClaimKey) {
+-    return consumedClaimKey
++  const wakingClaimKey = session.hibernatedWakeInFlightClaimKey
++  if (wakingClaimKey) {
++    return claimProviderSession(claimedProviderSessions, wakingClaimKey) ? wakingClaimKey : null
+   }
+   // A rejected armed target (identity mismatch or already claimed) is terminal for this wake.
+-  if (hadArmedTarget) {
+-    return null
++  if (session.hibernatedWakeTarget) {
++    return session.consumeHibernatedAgentWake(claimedProviderSessions, !skipDeferredRetry)
+   }
+-  // Latch mid-kill mobile wakes only for the exact suppressed PTY, never unrelated stale/manual records.
++
+   const state = useAppStore.getState()
+   const recordEntry = session.getSleepingRecordForPane(state)
+   const currentPtyId = session.transport.getPtyId()
+-  // A wake aimed at this mounted pane resumes it from its slept-agent record, whatever armed it:
+-  // a remount or an earlier wake leaves no exit-time target, and no mount will come.
+   if (
+-    paneKey &&
+-    wakePaneKeyMatchesSession(session, paneKey, state) &&
+-    recordEntry &&
+-    !isWorkspaceSleepRecord(recordEntry.record) &&
+-    !session.disposed &&
+-    session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport
++    !recordEntry ||
++    session.disposed ||
++    session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport
+   ) {
+-    const claimKey = getProviderSessionClaimKey(recordEntry.record)
+-    const inFlight =
+-      pendingSpawnByPaneKey.has(session.pendingSpawnKey) || isRemoteAttachOrRecoveryActive(session)
+-    const deferred = session.deferredSpawn !== null && !session.transport.isConnected()
+-    // Join an in-flight spawn/remote-attach without duplicating it; retry a deferred pane only for targeted wakes.
+-    if (inFlight || deferred) {
+-      if (claimedProviderSessions?.has(claimKey)) {
+-        return null
+-      }
+-      claimedProviderSessions?.add(claimKey)
+-      if (inFlight) {
+-        session.hiddenAgentResumeReleased = true
+-      } else if (!skipDeferredRetry) {
+-        session.hiddenAgentResumeReleased = true
+-        void runRequestedPaneWake(session, session.resumeDeferredSpawn)
+-      }
+-      return claimKey
++    return null
++  }
++  const { record } = recordEntry
++
++  // A wake aimed at this mounted pane resumes it from its slept-agent record, whatever armed it:
++  // a remount or an earlier wake leaves no exit-time target, and no mount will come.
++  if (paneKey && !isWorkspaceSleepRecord(record)) {
++    const joinedClaimKey = joinPendingPaneStart(
++      session,
++      getProviderSessionClaimKey(record),
++      claimedProviderSessions,
++      skipDeferredRetry
++    )
++    if (joinedClaimKey !== undefined) {
++      return joinedClaimKey
+     }
+     if (
+-      resumesSleptAgentRecord(recordEntry.record) &&
++      resumesSleptAgentRecord(record) &&
+       !session.transport.isConnected() &&
+-      session.wakeHibernatedAgentPane &&
+-      session.hibernatedWakeTarget === null
++      session.wakeHibernatedAgentPane
+     ) {
+-      session.hibernatedWakeTarget = { ptyId: currentPtyId ?? '', record: recordEntry.record }
++      session.hibernatedWakeTarget = { ptyId: currentPtyId ?? '', record }
+       return session.consumeHibernatedAgentWake(claimedProviderSessions, !skipDeferredRetry)
+     }
+   }
+-  if (
+-    recordEntry &&
+-    noteArmsHibernatedPaneWake(recordEntry.record) &&
++
++  // Latch mid-kill mobile wakes only for the exact suppressed PTY, never unrelated stale/manual records.
++  const killUnderWay =
++    noteArmsHibernatedPaneWake(record) &&
+     currentPtyId !== null &&
+     state.suppressedPtyExitIds[currentPtyId] === true &&
+-    !session.disposed &&
+-    session.hibernatedWakeTarget === null &&
+-    session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
+     session.transport.getPtyId() === currentPtyId
+-  ) {
+-    const claimKey = getProviderSessionClaimKey(recordEntry.record)
+-    if (claimedProviderSessions?.has(claimKey)) {
+-      return null
+-    }
+-    claimedProviderSessions?.add(claimKey)
+-    // A delete can start and fail before the suppressed PTY exit arrives.
+-    if (!skipDeferredRetry) {
+-      wakes.requestPaneWake(recordEntry.record, recordEntry.paneKey, session.executionHostId)
+-    }
+-    session.pendingHibernatedWakeTarget = { ptyId: currentPtyId, record: recordEntry.record }
+-    return claimKey
++  if (!killUnderWay) {
++    return null
++  }
++  const claimKey = getProviderSessionClaimKey(record)
++  if (!claimProviderSession(claimedProviderSessions, claimKey)) {
++    return null
++  }
++  // A delete can start and fail before the suppressed PTY exit arrives.
++  if (!skipDeferredRetry) {
++    wakes.requestPaneWake(record, recordEntry.paneKey, session.executionHostId)
+   }
+-  return null
++  session.pendingHibernatedWakeTarget = { ptyId: currentPtyId, record }
++  return claimKey
+ }
+diff --git a/src/renderer/src/components/terminal/provider-snapshots/terminal-provider-snapshot-capability.ts b/src/renderer/src/components/terminal/provider-snapshots/terminal-provider-snapshot-capability.ts
+index 3ab6e0970c7..e9293f2bcca 100644
+--- a/src/renderer/src/components/terminal/provider-snapshots/terminal-provider-snapshot-capability.ts
++++ b/src/renderer/src/components/terminal/provider-snapshots/terminal-provider-snapshot-capability.ts
+@@ -16,6 +16,7 @@ export const UNKNOWN_CAPABILITY_MAX_ATTEMPTS = 8
+ // Unknown stays mounted but re-askable; permanent settlement would prevent force-parking even after daemon recovery.
+ const SETTLED_UNKNOWN_REASK_MS = 5 * 60_000
+ const CAPABILITY_RESOLUTION_TIMEOUT_MS = 1_000
++const CAPABILITY_BATCH_SIZE = 512
+ let lastSynchronizedLivePtyIds: readonly string[] | null = null
+ let lastSynchronizedLivePtyIdSet: ReadonlySet<string> = new Set()
+ let capabilityEpoch = 0
+@@ -52,6 +53,11 @@ function backOffUnknownCapability(ptyId: string, nowMs: number): void {
+   )
+ }
+ 
++function forgetUnknownCapabilityRetry(ptyId: string): void {
++  unknownCapabilityRetryAtByPtyId.delete(ptyId)
++  unknownCapabilityAttemptsByPtyId.delete(ptyId)
++}
++
+ function unknownCapabilityRetryDelayMs(nowMs: number): number | null {
+   return earliestUnknownCapabilityRetryAtMs === Number.POSITIVE_INFINITY
+     ? null
+@@ -75,114 +81,112 @@ export async function resolveSnapshotCapabilityBatch(
+   }
+ }
+ 
+-async function synchronizeTerminalProviderSnapshotCapabilities(
+-  livePtyIds: readonly string[],
+-  resolveCapabilities?: SnapshotCapabilityResolver,
+-  observedAtMs?: number
+-): Promise<number | null> {
+-  if (
+-    livePtyIds === lastSynchronizedLivePtyIds &&
+-    earliestUnknownCapabilityRetryAtMs === Number.POSITIVE_INFINITY
+-  ) {
+-    return null
+-  }
+-  const nowMs = observedAtMs ?? Date.now()
+-  if (livePtyIds === lastSynchronizedLivePtyIds && nowMs < earliestUnknownCapabilityRetryAtMs) {
+-    return unknownCapabilityRetryDelayMs(nowMs)
++function publishChangedCapabilities(changedPtyIds: ReadonlySet<string>): void {
++  if (changedPtyIds.size > 0) {
++    publishTerminalProviderCapabilityChange(changedPtyIds)
+   }
+-  const generation = ++synchronizationGeneration
+-  lastSynchronizedLivePtyIds = livePtyIds
+-  const live = new Set(livePtyIds.filter((id) => id.length > 0))
+-  lastSynchronizedLivePtyIdSet = live
+-  let capabilityChanged = false
++}
++
++/** Forgets what is known about closed terminals; returns those that had an authoritative snapshot. */
++function forgetClosedPtys(live: ReadonlySet<string>): Set<string> {
+   const changedPtyIds = new Set<string>()
+-  for (const cachedId of authoritativeSnapshotByPtyId.keys()) {
++  for (const [cachedId, authoritative] of authoritativeSnapshotByPtyId) {
+     if (!live.has(cachedId)) {
+-      if (authoritativeSnapshotByPtyId.get(cachedId) === true) {
++      if (authoritative) {
+         changedPtyIds.add(cachedId)
+       }
+-      capabilityChanged ||= authoritativeSnapshotByPtyId.get(cachedId) === true
+       authoritativeSnapshotByPtyId.delete(cachedId)
+     }
+   }
+   pruneTerminalProviderGoneSessions(live)
+   for (const pendingId of unknownCapabilityRetryAtByPtyId.keys()) {
+     if (!live.has(pendingId) || authoritativeSnapshotByPtyId.has(pendingId)) {
+-      unknownCapabilityRetryAtByPtyId.delete(pendingId)
+-      unknownCapabilityAttemptsByPtyId.delete(pendingId)
++      forgetUnknownCapabilityRetry(pendingId)
+     }
+   }
++  return changedPtyIds
++}
+ 
+-  const missing = [...live].filter(
+-    (id) =>
+-      !authoritativeSnapshotByPtyId.has(id) &&
+-      (unknownCapabilityRetryAtByPtyId.get(id) ?? 0) <= nowMs
++function capabilityIsDue(ptyId: string, nowMs: number): boolean {
++  return (
++    !authoritativeSnapshotByPtyId.has(ptyId) &&
++    (unknownCapabilityRetryAtByPtyId.get(ptyId) ?? 0) <= nowMs
+   )
+-  const resolve = resolveCapabilities ?? window.api.pty.getAuthoritativeBufferSnapshotCapabilities
+-  if (!resolve) {
+-    for (const id of missing) {
++}
++
++/** Stores one batch of answers and adds each id whose support changed to `changedPtyIds`. */
++function recordCapabilityAnswers(
++  batch: readonly string[],
++  answers: readonly SnapshotCapability[],
++  nowMs: number,
++  changedPtyIds: Set<string>
++): void {
++  const answerById = new Map(answers.map((entry) => [entry.id, entry.authoritative]))
++  for (const id of batch) {
++    const authoritative = answerById.get(id)
++    if (typeof authoritative !== 'boolean') {
+       backOffUnknownCapability(id, nowMs)
++      continue
+     }
+-    refreshEarliestUnknownCapabilityRetry()
+-    if (capabilityChanged) {
+-      publishTerminalProviderCapabilityChange(changedPtyIds)
++    if (terminalProviderHasAuthoritativeSnapshot(id) !== authoritative) {
++      changedPtyIds.add(id)
+     }
++    settleCapabilityAnswer(id, authoritative)
++  }
++}
++
++/** Asks for every due terminal; resolves to the delay until the next retry, or null when none is waiting. */
++async function synchronizeTerminalProviderSnapshotCapabilities(
++  livePtyIds: readonly string[],
++  resolveCapabilities?: SnapshotCapabilityResolver
++): Promise<number | null> {
++  const nowMs = Date.now()
++  if (livePtyIds === lastSynchronizedLivePtyIds && nowMs < earliestUnknownCapabilityRetryAtMs) {
++    return unknownCapabilityRetryDelayMs(nowMs)
++  }
++  const generation = ++synchronizationGeneration
++  lastSynchronizedLivePtyIds = livePtyIds
++  const live = new Set(livePtyIds.filter((id) => id.length > 0))
++  lastSynchronizedLivePtyIdSet = live
++  const changedPtyIds = forgetClosedPtys(live)
++
++  const due = [...live].filter((id) => capabilityIsDue(id, nowMs))
++  const resolve = resolveCapabilities ?? window.api.pty.getAuthoritativeBufferSnapshotCapabilities
++  if (!resolve) {
++    due.forEach((id) => backOffUnknownCapability(id, nowMs))
++    refreshEarliestUnknownCapabilityRetry()
++    publishChangedCapabilities(changedPtyIds)
+     return unknownCapabilityRetryDelayMs(nowMs)
+   }
+-  for (let offset = 0; offset < missing.length; offset += 512) {
+-    const batch = missing.slice(offset, offset + 512)
+-    let resolved: SnapshotCapability[] | null
++  for (let offset = 0; offset < due.length; offset += CAPABILITY_BATCH_SIZE) {
++    const batch = due.slice(offset, offset + CAPABILITY_BATCH_SIZE)
++    let answers: SnapshotCapability[] | null = null
++    let requestFailed = false
+     try {
+-      resolved = await resolveSnapshotCapabilityBatch(resolve, batch)
++      answers = await resolveSnapshotCapabilityBatch(resolve, batch)
+     } catch {
+-      if (generation !== synchronizationGeneration) {
+-        // Return zero to preserve a superseded caller’s retry chain; the winning startup pass ignores its return value.
+-        if (capabilityChanged) {
+-          publishTerminalProviderCapabilityChange(changedPtyIds)
+-        }
+-        return 0
+-      }
+-      // Unknown capability retains panes; back off startup failures instead of caching false support.
+-      for (const id of batch) {
+-        backOffUnknownCapability(id, nowMs)
+-      }
+-      continue
++      requestFailed = true
+     }
+     if (generation !== synchronizationGeneration) {
+-      // Supersession must preserve the caller’s timer chain for later slow re-asks.
+-      if (capabilityChanged) {
+-        publishTerminalProviderCapabilityChange(changedPtyIds)
+-      }
++      publishChangedCapabilities(changedPtyIds)
++      // Zero keeps a superseded caller's retry chain alive; the winning startup pass ignores it.
+       return 0
+     }
+-    if (!resolved) {
+-      for (const id of missing.slice(offset)) {
+-        backOffUnknownCapability(id, nowMs)
+-      }
+-      break
++    if (answers) {
++      recordCapabilityAnswers(batch, answers, nowMs, changedPtyIds)
++      continue
+     }
+-    const resolvedById = new Map(resolved.map((entry) => [entry.id, entry.authoritative]))
+-    for (const id of batch) {
+-      const authoritative = resolvedById.get(id)
+-      if (typeof authoritative === 'boolean') {
+-        if ((authoritativeSnapshotByPtyId.get(id) === true) !== (authoritative === true)) {
+-          changedPtyIds.add(id)
+-        }
+-        capabilityChanged ||=
+-          (authoritativeSnapshotByPtyId.get(id) === true) !== (authoritative === true)
+-        authoritativeSnapshotByPtyId.set(id, authoritative)
+-        unknownCapabilityRetryAtByPtyId.delete(id)
+-        unknownCapabilityAttemptsByPtyId.delete(id)
+-      } else {
+-        backOffUnknownCapability(id, nowMs)
+-      }
++    // Unknown support keeps panes mounted, so back off instead of caching "no".
++    const unanswered = requestFailed ? batch : due.slice(offset)
++    unanswered.forEach((id) => backOffUnknownCapability(id, nowMs))
++    // A timed-out provider would time out on every further batch too.
++    if (!requestFailed) {
++      break
+     }
+   }
+   refreshEarliestUnknownCapabilityRetry()
+-  if (capabilityChanged) {
+-    publishTerminalProviderCapabilityChange(changedPtyIds)
+-  }
+-  return unknownCapabilityRetryDelayMs(observedAtMs === undefined ? Date.now() : nowMs)
++  publishChangedCapabilities(changedPtyIds)
++  return unknownCapabilityRetryDelayMs(Date.now())
+ }
+ 
+ export async function refreshTerminalProviderSnapshotCapabilities(
+@@ -190,21 +194,16 @@ export async function refreshTerminalProviderSnapshotCapabilities(
+   resolveCapabilities?: SnapshotCapabilityResolver
+ ): Promise<number | null> {
+   lastSynchronizedLivePtyIds = null
+-  let capabilityChanged = false
+   const changedPtyIds = new Set<string>()
+   for (const id of livePtyIds) {
+-    if (authoritativeSnapshotByPtyId.get(id) === true) {
++    if (terminalProviderHasAuthoritativeSnapshot(id)) {
+       changedPtyIds.add(id)
+     }
+-    capabilityChanged ||= authoritativeSnapshotByPtyId.get(id) === true
+     authoritativeSnapshotByPtyId.delete(id)
+-    unknownCapabilityRetryAtByPtyId.delete(id)
+-    unknownCapabilityAttemptsByPtyId.delete(id)
++    forgetUnknownCapabilityRetry(id)
+   }
+   refreshEarliestUnknownCapabilityRetry()
+-  if (capabilityChanged) {
+-    publishTerminalProviderCapabilityChange(changedPtyIds)
+-  }
++  publishChangedCapabilities(changedPtyIds)
+   return synchronizeTerminalProviderSnapshotCapabilities(livePtyIds, resolveCapabilities)
+ }
+ 
+@@ -251,8 +250,7 @@ export function settleUnansweredRevivedCapability(ptyIds: Iterable<string>): voi
+ // An answer ends any unknown retry for the id; a stale deadline would keep the inventory loop waking for nothing.
+ function settleCapabilityAnswer(ptyId: string, authoritative: boolean): void {
+   authoritativeSnapshotByPtyId.set(ptyId, authoritative)
+-  unknownCapabilityRetryAtByPtyId.delete(ptyId)
+-  unknownCapabilityAttemptsByPtyId.delete(ptyId)
++  forgetUnknownCapabilityRetry(ptyId)
+ }
+ 
+ export function capabilityStillAwaited(ptyId: string): boolean {
+diff --git a/src/shared/telemetry/schemas/telemetry-app-event-schemas.ts b/src/shared/telemetry/schemas/telemetry-app-event-schemas.ts
+index 3adf17fc92a..6c652ebf2c2 100644
+--- a/src/shared/telemetry/schemas/telemetry-app-event-schemas.ts
++++ b/src/shared/telemetry/schemas/telemetry-app-event-schemas.ts
+@@ -82,6 +82,17 @@ const LINUX_DISTRO_IDS = [
+ export type LinuxDistroId = (typeof LINUX_DISTRO_IDS)[number]
+ const linuxDistroIdSchema = lazyZodSchema(() => z.enum(LINUX_DISTRO_IDS))
+ 
++const CLAUDE_WINDOWS_LOGIN_STORES = [
++  'off',
++  'on_no_entry',
++  'on_entry',
++  'on_refused',
++  'on_store_unavailable',
++  'on_unreadable',
++  'switch_unknown'
++] as const
++export type ClaudeWindowsLoginStore = (typeof CLAUDE_WINDOWS_LOGIN_STORES)[number]
++
+ const activityBarPositionSchema = lazyZodSchema(() => z.enum(['top', 'side']))
+ 
+ export const activityBarPositionChangedSchema = lazyZodSchema(() =>
+@@ -117,6 +128,8 @@ export const appOpenedSchema = lazyZodSchema(() =>
+         .array(z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS))
+         .optional(),
+       signing_provider: signingProviderSchema.optional(),
++      // Windows only: whether Claude keeps a login in Credential Manager, and whether Orca could read it.
++      claude_windows_login_store: z.enum(CLAUDE_WINDOWS_LOGIN_STORES).optional(),
+       linux_package_type: linuxPackageTypeSchema.optional(),
+       linux_distro_id: linuxDistroIdSchema.optional(),
+       linux_repo_configured: z.boolean().optional(),

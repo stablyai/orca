@@ -1,1 +1,1 @@
-[{"name":"share50","sha":"6f957c9eb02c635bca1a5ee98af7aa252eea899d","tree":"36c49f4bf2f76d9c1d353a51f247c54c8b1d6fe2","serverOnly":true,"rounds":["fix-stuck","fix-down-stuck","fix-plain","fix-plain-329","fix-down-free","fix-3u"]}]
+[{"name":"share50","sha":"9a70c2e5e5357610fdb68943f17f06ec007bed42","tree":"9d64acec35379b3e595f50a19b211375eb5c693e","serverOnly":true,"rounds":["del-two","del-busy"]}]
