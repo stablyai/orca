@@ -164,9 +164,7 @@ function defaultText(property: Property): { multiline?: true; initialValue?: str
     const initialValue = String(value)
     return parseNumberField(property, initialValue) === undefined ? {} : { initialValue }
   }
-  return typeof value === 'string' && dateFieldSchema(property)?.safeParse(value).success !== false
-    ? { multiline: true, initialValue: value }
-    : {}
+  return typeof value === 'string' ? { multiline: true, initialValue: value } : {}
 }
 
 /** The card shows a few fields. An MCP server reads the answer as data, so a form with a field
