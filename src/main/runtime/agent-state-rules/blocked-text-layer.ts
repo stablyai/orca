@@ -1,4 +1,11 @@
 import { escapeRegex } from '#shared/text/regex-escaping'
+import {
+  CHINESE_TRUST_CHOICE_RE,
+  CHINESE_TRUST_EXIT_RE,
+  CHINESE_TRUST_EXIT_SENTINEL,
+  CHINESE_TRUST_QUESTION_RE,
+  findActiveChineseTrustExit
+} from '../terminal/wait/qoder-terminal-readiness'
 import { findStartupDialogBlockedSignals } from '../terminal/wait/startup-dialog-blocked-signals'
 import { startOfLastNonBlankLines } from '../terminal/wait/terminal-wait-tail-window'
 import { compiledFromActiveAgentStateRules } from './active-agent-state-rules'
@@ -18,13 +25,13 @@ const BUILT_IN_SENTINEL_RE =
   /update available|new\s*vibe\s*release|choose working directory to|codex just got an upgrade|available\s*\u00B7|esc\s*skip|enter\s*(?:confirm|continue)\s*\u00B7|enter\/esc\s*(?:continue|confirm)|hooks need review|do you trust|trust this|trust folder only|trusted workspace|\u4f60\u4fe1\u4efb\u6b64\u6587\u4ef6\u5939|press enter to (?:confirm|continue|view|insert)|press t to trust|new\s*mcp\s*servers?\s*found|custom\s*api\s*key|bypass\s*permissions\s*mode|external\s*claude\.md|turn\s*on\s*code\s*mode|permission required|requires permission|allow once|allow always/
 
 /** Cheap negative test; identity remains stable until rules change for caller caches. */
-export const terminalWaitBlockedSentinelRe = compiledFromActiveAgentStateRules(
-  () =>
-    new RegExp(
-      [BUILT_IN_SENTINEL_RE.source, ...blockedAnchorLiterals().map(escapeRegex)].join('|'),
-      'i'
-    )
-)
+export const terminalWaitBlockedSentinelRe = compiledFromActiveAgentStateRules(() => {
+  const anchors = blockedAnchorLiterals().map(escapeRegex)
+  return new RegExp(
+    [BUILT_IN_SENTINEL_RE.source, CHINESE_TRUST_EXIT_SENTINEL, ...anchors].join('|'),
+    'im'
+  )
+})
 
 // Restrict to the screen bottom: answered dialogs and quoted prompts remain in scrollback.
 // Twelve lines cover 4–8-line Codex dialogs plus wrapped commands/hooks.
@@ -33,7 +40,7 @@ const LIVE_PROMPT_TAIL_LINES = 12
 /** `wholeText` scans every line: a grid holds only what is painted, and a tall dialog's keyword sits above the window. */
 export function findTerminalWaitBlockedSignal(
   fullTail: string,
-  options: { wholeText?: boolean } = {}
+  options: { wholeText?: boolean; ignoreChineseTrust?: boolean } = {}
 ): BlockedTextSignal | null {
   const windowStart = options.wholeText
     ? 0
@@ -42,7 +49,7 @@ export function findTerminalWaitBlockedSignal(
   if (!terminalWaitBlockedSentinelRe().test(normalized)) {
     return null
   }
-  const signal = findBlockedSignalInLiveWindow(normalized)
+  const signal = findBlockedSignalInLiveWindow(normalized, options.ignoreChineseTrust)
   // Convert the live-window index to full-tail coordinates for ready-header comparison.
   return signal === null ? null : { ...signal, index: signal.index + windowStart }
 }
@@ -59,7 +66,10 @@ export function isSettledAfter(normalized: string, readyIndex: number | null): b
   return isUnblockedAfter(normalized, readyIndex) && !showsHoldAnchor(normalized)
 }
 
-function findBlockedSignalInLiveWindow(normalized: string): BlockedTextSignal | null {
+function findBlockedSignalInLiveWindow(
+  normalized: string,
+  ignoreChineseTrust = false
+): BlockedTextSignal | null {
   const candidates = findStartupDialogBlockedSignals(normalized)
   const trustIndex = Math.max(
     normalized.lastIndexOf('do you trust'),
@@ -85,13 +95,19 @@ function findBlockedSignalInLiveWindow(normalized: string): BlockedTextSignal | 
   ) {
     candidates.push({ reason: 'agent-trust-workspace', index: codeBuddyTrustIndex })
   }
-  // Qoder's Chinese folder-trust dialog; a reply quoting only its question is not the dialog.
-  const qoderChineseTrustIndex = normalized.lastIndexOf('你信任此文件夹')
-  if (
-    qoderChineseTrustIndex !== -1 &&
-    normalized.includes('不信任并退出', qoderChineseTrustIndex)
-  ) {
-    candidates.push({ reason: 'agent-trust-workspace', index: qoderChineseTrustIndex })
+  // Qoder's Chinese folder-trust dialog; require an active exit and never pair across an earlier menu.
+  const exit = ignoreChineseTrust ? -1 : findActiveChineseTrustExit(normalized)
+  if (exit !== -1) {
+    const prefix = normalized.slice(0, exit)
+    const prevExit = [...prefix.matchAll(CHINESE_TRUST_EXIT_RE)].at(-1)
+    const menuStart = prevExit ? prevExit.index + prevExit[0].length : 0
+    const menuHead = prefix.slice(menuStart)
+    const anchor =
+      [...menuHead.matchAll(CHINESE_TRUST_QUESTION_RE)].at(-1) ??
+      [...menuHead.matchAll(CHINESE_TRUST_CHOICE_RE)].at(-1)
+    if (anchor) {
+      candidates.push({ reason: 'agent-trust-workspace', index: menuStart + anchor.index })
+    }
   }
   const interactivePromptIndex = Math.max(
     normalized.lastIndexOf('press enter to confirm'),
