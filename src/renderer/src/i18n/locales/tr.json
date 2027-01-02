@@ -36585,7 +36585,8 @@
         "title": "{{name}} botu {{computer}} bilgisayarına taşınsın mı?",
         "confirm": "Taşı",
         "hostTools": "Botun {{computer}} üzerinden kullandığı araçlar orada kalır.",
-        "unchecked": "Orca her şeyi kontrol edemedi, bu yüzden {{computer}} üzerinde eksik bir şey olabilir."
+        "unchecked": "Orca her şeyi kontrol edemedi, bu yüzden {{computer}} üzerinde eksik bir şey olabilir.",
+        "comesAlongGoogle": "{{name}} botunun sohbetleri, belleği, otomasyonları ve Google oturumunun bir kopyası da birlikte taşınır."
       }
     },
     "wish": {
