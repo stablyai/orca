@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Keyboard, ScrollView, Text, View } from 'react-native'
+import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
@@ -17,6 +17,7 @@ import {
   toggleAskOption
 } from '#shared/native-chat/input/questions/native-chat-ask-card-rules'
 import { useResponsiveLayout } from '../../../../layout/responsive-layout'
+import { pressedStyle } from '../../../../theme/mobile-theme'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -25,7 +26,8 @@ import {
   MobileNativeChatPromptCardSend,
   MobileNativeChatPromptCardTitle
 } from './MobileNativeChatPromptCardTitle'
-import { MobileSegmentedControl } from '../../../../components/controls/MobileSegmentedControl'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
+import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
 import { ListGroup } from '../../../../components/list/ListGroup'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
 import {
@@ -112,6 +114,7 @@ export function MobileNativeChatAsk({
   const questionKey = questionKeys?.[index] ?? String(index)
   const { scrollRef, inputRef, revealReply, scrollProps, questionPin } =
     useMobileNativeChatReplyScroll(askDictation?.activeQuestionKey === questionKey)
+  const wasRead = useReadBeforePress(questionKey)
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
@@ -210,7 +213,13 @@ export function MobileNativeChatAsk({
   const answerCount = (s = selections) => prompt.questions.filter((_, i) => isAnswered(i, s)).length
 
   const submit = async (sel: number[][]): Promise<void> => {
-    if (answerCount(sel) === 0 || busy() || offline || askFiles?.uploadingAnywhere()) {
+    if (
+      !wasRead() ||
+      answerCount(sel) === 0 ||
+      busy() ||
+      offline ||
+      askFiles?.uploadingAnywhere()
+    ) {
       return
     }
     setBusyControl('confirm')
@@ -239,7 +248,7 @@ export function MobileNativeChatAsk({
   }
 
   const cancel = async (control: 'confirm' | 'cancel'): Promise<void> => {
-    if (!hold.requestOut() && onCancel) {
+    if (!hold.requestOut() && onCancel && wasRead()) {
       setBusyControl(control)
       triggerSelection()
       await hold.cancel(async () => {
@@ -293,21 +302,35 @@ export function MobileNativeChatAsk({
 
   const tabs =
     total > 1 ? (
-      <MobileSegmentedControl
-        tabs
-        scrollWhenCrowded
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
         style={[styles.tabs, isLandscapePhone && styles.tabsInScroll]}
-        disabled={submitting || micLive}
-        selected={String(index)}
-        onSelect={(step) => showStep(() => Number(step))}
-        segments={prompt.questions.map((qq, i) => ({
-          value: String(i),
-          label: qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 }),
-          trailing: isAnswered(i) ? (
-            <Check size={12} color={colors.statusGreen} strokeWidth={3} />
-          ) : undefined
-        }))}
-      />
+        contentContainerStyle={styles.tabsContent}
+        keyboardShouldPersistTaps="always"
+        accessibilityRole="tablist"
+      >
+        {prompt.questions.map((qq, i) => (
+          <Pressable
+            // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Questions are positional: selections are index-addressed and a prompt never reorders them.
+            key={i}
+            style={({ pressed }) => [
+              styles.tab,
+              i === index && styles.tabActive,
+              pressed && pressedStyle
+            ]}
+            disabled={submitting || micLive}
+            accessibilityRole="tab"
+            aria-selected={i === index}
+            onPress={() => showStep(() => i)}
+          >
+            <Text style={[styles.tabText, i === index && styles.tabTextActive]} numberOfLines={1}>
+              {qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 })}
+            </Text>
+            {isAnswered(i) ? <Check size={11} color={colors.statusGreen} strokeWidth={3} /> : null}
+          </Pressable>
+        ))}
+      </ScrollView>
     ) : null
   return (
     <View style={styles.card}>
@@ -378,7 +401,7 @@ export function MobileNativeChatAsk({
         {askFiles?.strip(submitting)}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <ReadFirst style={styles.footer}>
         <View style={styles.footerStart}>
           <MobileNativeChatPromptCardNotNow
             // Folding writes nothing; a card that can't fold declines instead.
@@ -413,7 +436,7 @@ export function MobileNativeChatAsk({
           skips={skips}
           alone={!(onCancel || collapse)}
         />
-      </View>
+      </ReadFirst>
       <MobileNativeChatOptionPreviewSheet
         options={q.options}
         viewedIndex={viewedOption}

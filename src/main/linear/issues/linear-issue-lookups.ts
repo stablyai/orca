@@ -232,7 +232,7 @@ export async function searchIssues(
     result.status === 'fulfilled' ? result.value : []
   )
   const failure = results.find((result) => result.status === 'rejected')
-  if (failure?.status === 'rejected' && results.every((result) => result.status === 'rejected')) {
+  if (failure && successful.length === 0) {
     if (isIntegrationCredentialDecryptionError(failure.reason)) {
       throw failure.reason
     }

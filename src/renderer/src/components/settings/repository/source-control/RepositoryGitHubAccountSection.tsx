@@ -7,6 +7,7 @@ import { Button } from '../../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
@@ -157,7 +158,11 @@ export function RepositoryGitHubAccountSection({
         )
         return
       }
-      const echoed = useAppStore.getState().repos.find((entry) => entry.id === repo.id)?.ghAccount
+      // Why: another host may register the same repo id with its own binding.
+      const hostId = getRepoExecutionHostId(repo)
+      const echoed = useAppStore
+        .getState()
+        .repos.find((entry) => repoMatchesHostIdentity(entry, repo.id, hostId))?.ghAccount
       if (!isGhAccountBindingEnforced(resolved, echoed)) {
         setNotEnforced(true)
       }

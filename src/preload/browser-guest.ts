@@ -38,6 +38,14 @@ const electron: {
 const { contextBridge, ipcRenderer } = electron
 installNativeChatVisualGuestTheme(ipcRenderer, electron.webFrame)
 
+if (location.origin === 'https://github.com') {
+  // Remove once electron/electron#56405 (size container in content-visibility: auto crashes) is fixed; slot keeps closed <details> closed.
+  electron.webFrame.insertCSS(
+    '*:not([hidden], slot), *::before, *::after { content-visibility: visible !important; }',
+    { cssOrigin: 'user' }
+  )
+}
+
 // Subframe window.close() is already inert; preserve the frame's own implementation.
 if (process.isMainFrame) {
   subscribeToMacShortcutLayout(ipcRenderer, setMacShortcutLayout)

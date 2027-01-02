@@ -232,6 +232,9 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           cleanupUnbound()
           return null
         }
+        if (connectResult?.exitedBeforeAttach) {
+          session.deps.onPaneStartedRef?.current?.(session.pane.id)
+        }
         // Not after a reattach above: it ran no launch command, so it proves no resume.
         if (sweptRecord && connectResult?.agentResumeRefused !== 'unverifiable') {
           retireSleepRecordInMain(sweptRecord)

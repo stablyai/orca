@@ -125,6 +125,8 @@ export class ClaudeMcpSkills {
   private readonly offeredServers = new Map<string, string>()
   private readonly requestedStdioServers = new Set<string>()
   private readonly checkedServers = new Set<string>()
+  // Editing the plugin on disk does not change a running Claude connection's authentication.
+  private readonly pluginHelperServers = new Set<string>()
 
   hasCheckedServer = (server: string): boolean => this.checkedServers.has(server)
   clearCheckedServer(server: string): void {
@@ -191,7 +193,7 @@ export class ClaudeMcpSkills {
     const oauth = oauthMetadata.status === 'fulfilled' ? oauthMetadata.value : undefined
     const plan = oauth?.planType
     const usesClaudeManagedOAuth = createClaudeManagedOAuthMatcher(oauth?.mcpOAuthServers)
-    const usesHeadersHelper = createHeadersHelperCheck(sources.launch)
+    const usesHeadersHelper = createHeadersHelperCheck(sources.launch, this.pluginHelperServers)
     const policy =
       settings.status === 'fulfilled' && account.status === 'fulfilled'
         ? mcpSkillsPolicy(settings.value, account.value, plan)

@@ -1,0 +1,282 @@
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as z from 'zod'
+import type { Bot } from '#shared/bot-types'
+import type { BotTeam } from '#shared/bots/sharing/bot-share-role'
+import type { BotAccountShare, BotShare } from '#shared/bots/sharing/bot-team-shares'
+import {
+  UNREADABLE_ANSWER,
+  type ConnectorResult
+} from '../../connector-cloud/connector-cloud-request'
+import { runWithActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
+import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { BotShareRoles } from '../team-share/bot-share-roles'
+import { teamBotEvent } from './team-bot-changes'
+import { TeamBotReports } from './team-bot-reports'
+
+const OWNER = 'usr_maya'
+const TEAM: BotTeam = {
+  key: 'k1',
+  orgId: 'org_acme',
+  teamName: 'Acme',
+  ownerId: OWNER,
+  readAt: Date.now(),
+  people: [{ accountId: 'usr_cleo', role: 'member' }]
+}
+const cleo: BotAccountShare = {
+  kind: 'account',
+  shareId: 'by-hand',
+  accountId: 'usr_cleo',
+  email: 'cleo@example.test',
+  level: 'member',
+  addedAt: 1
+}
+const joined: BotAccountShare = { ...cleo, acceptedAt: 2 }
+const invite: BotShare = {
+  kind: 'invite',
+  shareId: 'by-hand',
+  email: 'cleo@example.test',
+  level: 'member',
+  addedAt: 1
+}
+const fromTeam: BotAccountShare = { ...cleo, shareId: 'team-k1-usr_cleo', level: undefined }
+
+const as = <T>(teammate: string | undefined, run: () => T): T =>
+  runWithActiveRpcCaller(DESKTOP_RPC_CALLER, run, undefined, undefined, false, undefined, teammate)
+
+let dir: string
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'team-bot-reports-'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const Sent = z.object({
+  orgId: z.string(),
+  bot: z.object({ id: z.string(), name: z.string() }),
+  events: z.array(z.record(z.string(), z.unknown()))
+})
+const TAKEN: ConnectorResult<undefined> = { ok: true, value: undefined }
+
+function serve(options: { on?: boolean; answer?: ConnectorResult<undefined> } = {}) {
+  const sent: z.infer<typeof Sent>[] = []
+  const taken: typeof sent = []
+  const state = {
+    account: OWNER,
+    answer: options.answer ?? TAKEN,
+    refuse: (_events: Record<string, unknown>[]) => false
+  }
+  const reports = new TeamBotReports({
+    file: () => join(dir, 'team-bot-reports.json'),
+    on: () => options.on ?? true,
+    cloud: () => ({
+      signedInAccount: () => state.account,
+      call: async (_path: string, body: unknown) => {
+        const request = Sent.parse(body)
+        sent.push(request)
+        if (state.refuse(request.events)) {
+          return { ...UNREADABLE_ANSWER, status: 400, error: 'invalid_request' }
+        }
+        taken.push(request)
+        return state.answer
+      }
+    })
+  })
+  let bots: Pick<Bot, 'id' | 'name' | 'shares'>[] = [{ id: 'bot-1', name: 'Scout', shares: [] }]
+  const roles = new BotShareRoles({
+    file: () => join(dir, 'bot-share-roles.json'),
+    bots: () => bots,
+    changed: () => {},
+    account: () => state.account,
+    reports
+  })
+  const save = (before: BotShare[], after: BotShare[]) => roles.sharesSaved('bot-1', before, after)
+  const lines = async () => {
+    await reports.send()
+    return sent
+      .splice(0)
+      .flatMap(({ events }) => events)
+      .map(({ id: _id, at: _at, ...line }) => line)
+  }
+  return {
+    reports,
+    roles,
+    sent,
+    taken,
+    state,
+    save,
+    lines,
+    shared: (shares: BotShare[]) => (bots = [{ id: 'bot-1', name: 'Scout', shares }]),
+    gone: () => (bots = [])
+  }
+}
+
+const on = () => new Map([['bot-1', TEAM]])
+const off = () => new Map([['bot-1', null]])
+
+describe('what a team’s audit log is told of its bots', () => {
+  it('names who made each change, and never the owner for what another person did', async () => {
+    const host = serve()
+    await as(undefined, () => host.roles.saveTeams(on()))
+    await host.lines()
+
+    as('usr_admin', () => host.save([], [invite]))
+    host.save([invite], [cleo])
+    host.save([cleo], [joined])
+    as(undefined, () => host.save([joined], [{ ...joined, level: 'admin' }]))
+    as('usr_admin', () => host.save([joined], []))
+    host.save([cleo], [{ ...cleo, declinedAt: 2 }])
+    expect(await host.lines()).toEqual([
+      { action: 'access_given', actor: 'usr_admin', byEmail: true, level: 'member' },
+      { action: 'access_accepted', actor: 'usr_cleo' },
+      { action: 'level_changed', actor: OWNER, person: 'usr_cleo', level: 'admin' },
+      { action: 'access_removed', actor: 'usr_admin', person: 'usr_cleo' },
+      { action: 'access_declined', actor: 'usr_cleo' }
+    ])
+
+    // Nor for who is signed in on the owner's computer now.
+    host.state.account = 'usr_other'
+    as(undefined, () => host.save([joined], []))
+    host.state.account = OWNER
+    expect(await host.lines()).toEqual([
+      { action: 'access_removed', actor: 'usr_other', person: 'usr_cleo' }
+    ])
+
+    // Also where a call once started what now runs by itself.
+    as(undefined, () => host.save([], [fromTeam]))
+    as(undefined, () => host.save([fromTeam], []))
+    as(undefined, () => host.save([{ ...fromTeam, acceptedAt: 2 }], []))
+    expect(await host.lines()).toEqual([{ action: 'access_ended', actor: 'usr_cleo' }])
+  })
+
+  it('tells of nothing but a team’s bot, and last that it is the team’s no more', async () => {
+    const host = serve()
+    as(undefined, () => host.save([], [cleo]))
+    host.shared([joined, { ...cleo, shareId: 'other', accountId: 'usr_ben', declinedAt: 1 }])
+    await as(undefined, () => host.roles.saveTeams(on()))
+    host.gone()
+    await as(undefined, () =>
+      host.roles.saveTeams(off(), undefined, { id: 'bot-1', name: 'Scout' })
+    )
+    as(undefined, () => host.save([cleo], []))
+    await host.reports.send()
+    expect(host.sent.map(({ orgId, bot }) => [orgId, bot])).toEqual(
+      host.sent.map(() => ['org_acme', { id: 'bot-1', name: 'Scout' }])
+    )
+    expect(await host.lines()).toEqual([
+      { action: 'shared_with_team', actor: OWNER, count: 1 },
+      { action: 'unshared_with_team', actor: OWNER }
+    ])
+  })
+
+  it('names the owner who left, where the sharing ended by itself', async () => {
+    const host = serve()
+    await host.roles.saveTeams(new Map([['bot-1', { ...TEAM, notOnItSince: 1 }]]))
+    await host.lines()
+    await host.roles.saveTeams(off())
+    expect(await host.lines()).toEqual([{ action: 'unshared_with_team', actor: OWNER }])
+  })
+
+  it('keeps a line over a restart until the server has it, as the same line', async () => {
+    const offline = serve({ answer: UNREADABLE_ANSWER })
+    await as(undefined, () => offline.roles.saveTeams(on()))
+    await vi.waitFor(() =>
+      expect(readFileSync(join(dir, 'team-bot-reports.json'), 'utf8')).toContain('shared_with_team')
+    )
+    await offline.reports.send()
+    offline.reports.stop()
+    const again = serve()
+    again.state.account = 'usr_other'
+    expect(await again.lines()).toEqual([])
+    again.state.account = OWNER
+    await again.reports.send()
+    expect(again.sent[0]?.events).toEqual(offline.sent[0]?.events)
+    await again.reports.send()
+    expect(again.sent).toHaveLength(1)
+  })
+
+  it('gives up after 30 days, and says how many lines were lost', async () => {
+    const host = serve({ answer: UNREADABLE_ANSWER })
+    await as(undefined, () => host.roles.saveTeams(on()))
+    as(undefined, () => host.save([], [invite]))
+    await host.lines()
+    host.state.answer = TAKEN
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 24 * 60 * 60 * 1000)
+    expect(await host.lines()).toEqual([{ action: 'entries_lost', count: 2 }])
+    vi.restoreAllMocks()
+  })
+
+  it('tells that somebody who had it through the team is a Member by hand now', async () => {
+    const host = serve()
+    await as(undefined, () => host.roles.saveTeams(on()))
+    await host.lines()
+    as(undefined, () => host.save([fromTeam], [{ ...fromTeam, level: 'member' }]))
+    expect(await host.lines()).toEqual([
+      { action: 'access_given', actor: OWNER, person: 'usr_cleo', level: 'member' }
+    ])
+  })
+
+  it('gives up a line that can’t be read alone, and counts it', async () => {
+    const line = (event: object) => ({
+      account: OWNER,
+      orgId: 'org_acme',
+      bot: { id: 'bot-1', name: 'Scout' },
+      event: { id: randomUUID(), at: Date.now(), action: 'access_given', actor: OWNER, ...event }
+    })
+    const lines = [line({}), line({ actor: 'maya' }), line({}), line({ level: 'admin' }), 'junk']
+    writeFileSync(join(dir, 'team-bot-reports.json'), JSON.stringify({ v: 1, lines }))
+    const host = serve()
+    // Nor does a server that refuses all for one that it alone can't read.
+    host.state.refuse = (events) => events.some(({ level }) => level === 'admin')
+    await host.reports.send()
+    const taken = host.taken.flatMap(({ events }) => events)
+    expect(taken.map(({ action, count }) => [action, count])).toEqual([
+      ['access_given', undefined],
+      ['entries_lost', 1],
+      ['access_given', undefined],
+      ['entries_lost', 1]
+    ])
+  })
+
+  it('never keeps more than its limit, also in what a quit saves', async () => {
+    const host = serve({ answer: UNREADABLE_ANSWER })
+    const add = (from: number) =>
+      host.reports.add(
+        Array.from({ length: 900 }, (_, at) => ({
+          account: OWNER,
+          orgId: 'org_acme',
+          bot: { id: `bot-${(from + at) % 7}`, name: `Scout ${from + at}` },
+          event: teamBotEvent({ action: 'access_given' }, Date.now())
+        }))
+      )
+    add(0)
+    add(900)
+    await host.reports.settled()
+    host.reports.stop()
+    const file: unknown = JSON.parse(readFileSync(join(dir, 'team-bot-reports.json'), 'utf8'))
+    const counts = z
+      .object({ lines: z.array(z.object({ event: z.object({ count: z.number().optional() }) })) })
+      .parse(file)
+      .lines.map(({ event }) => event.count ?? 0)
+    expect([counts.length, counts.filter(Boolean).length]).toEqual([1_000, 7])
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(1_800 - 993)
+  })
+
+  it('says nothing of a bot that only moved to this computer', async () => {
+    const host = serve()
+    await as(undefined, () => host.roles.saveTeams(on(), 'bot-1'))
+    expect(await host.lines()).toEqual([])
+  })
+
+  it('makes nothing while team bots are off', async () => {
+    const host = serve({ on: false })
+    await as(undefined, () => host.roles.saveTeams(on()))
+    as(undefined, () => host.save([], [cleo]))
+    expect(await host.lines()).toEqual([])
+  })
+})

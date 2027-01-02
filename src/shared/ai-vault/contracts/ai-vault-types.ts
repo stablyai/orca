@@ -1,4 +1,5 @@
 import type { AiVaultScanIssueText } from '../scanning/ai-vault-scan-issue-copy'
+import type { AiVaultSessionMovedTo } from './ai-vault-session-moved-to'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { AgentSessionAccountHome } from '../../agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ExecutionHostId, ExecutionHostScope } from '../../execution-host/execution-host'
@@ -140,6 +141,10 @@ export type AiVaultSession = {
   cwd: string | null
   /** Host-proven spellings of `cwd` for matching scopes and resume targets; launch paths remain separate. */
   cwdAliases?: string[]
+  /** Claude only: the folder it last ran in, when that isn't `cwd`. */
+  latestCwd?: string
+  /** Where the workspace that held `cwd` moved, as the host answered at a start or for a search hit; null when the chat can't simply go on there. Never in a listing. */
+  movedTo?: AiVaultSessionMovedTo | null
   branch: string | null
   model: string | null
   filePath: string

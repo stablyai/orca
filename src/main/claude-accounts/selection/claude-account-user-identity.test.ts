@@ -86,6 +86,21 @@ const writeLogin = (home: string, emailAddress: string, accountUuid?: string, or
   )
 }
 
+const writeExpiredLogin = (home: string, emailAddress: string) => {
+  writeLogin(home, emailAddress)
+  writeFileSync(
+    join(home, '.credentials.json'),
+    JSON.stringify({
+      claudeAiOauth: {
+        accessToken: 'expired-access',
+        refreshToken: 'expired-refresh',
+        expiresAt: 1,
+        refreshTokenExpiresAt: 1
+      }
+    })
+  )
+}
+
 async function namedStart() {
   const rig = await setup()
   cleanups.push(rig.dispose)
@@ -303,6 +318,14 @@ it('keeps the observed System default when a legacy login appears mid-listing', 
     systemDefaultEmail: 'new@example.test',
     systemDefaultOrganizationUuid: 'new-org'
   })
+})
+
+it('refuses to select a managed account whose access and refresh logins both expired', async () => {
+  const { service, home, settings } = savedAccounts([{}])
+  writeExpiredLogin(home('0'), 'a@example.test')
+
+  await expect(service.selectAccount('0')).rejects.toThrow(/sign in/i)
+  expect(settings().activeClaudeManagedAccountId).toBeNull()
 })
 
 it('writes nothing on listing and never hands the user ID to a list or a window', () => {

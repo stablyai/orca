@@ -266,7 +266,7 @@ export function useHostScreenController({
     () =>
       summarizeActiveWorkspaceFilters(
         state.view.filters,
-        uniqueRepos.map((repo) => repo.id),
+        uniqueRepos,
         hiddenProjects.isProjectHidden
       ),
     [state.view.filters, uniqueRepos, hiddenProjects]

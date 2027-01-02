@@ -41,7 +41,7 @@ export type DocPreviewFileFailure = {
 }
 
 /** Omit page-authored download paths from app chrome; a forged entry-document path could otherwise hide the page behind its error panel. */
-export type DocPreviewDownloadBlocked = {
+type DocPreviewDownloadBlocked = {
   grantId: string
   reason: 'download-blocked'
 }
@@ -61,7 +61,7 @@ export type DocPreviewFailure =
   | DocPreviewDownloadBlocked
   | DocPreviewNetworkBlocked
 
-export const DOC_PREVIEW_GRANT_ID_PATTERN = /^[0-9a-f]{32}$/
+const DOC_PREVIEW_GRANT_ID_PATTERN = /^[0-9a-f]{32}$/
 
 export function isDocPreviewGrantId(value: string): boolean {
   return DOC_PREVIEW_GRANT_ID_PATTERN.test(value)
@@ -89,7 +89,7 @@ export function hasUnsafeDocPreviewSegment(segments: string[]): boolean {
   )
 }
 
-export type DocPreviewUrlTarget = {
+type DocPreviewUrlTarget = {
   grantId: string
   /** Slash-joined, percent-decoded path segments; never leading-slashed. */
   relativePath: string

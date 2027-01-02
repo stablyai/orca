@@ -293,13 +293,13 @@ function TabBarItemRow({
           agentTypeToIconAgent(nativeChat.agent) ??
           (nativeChat.agent && nativeChat.agent !== 'unknown' ? nativeChat.agent : null)
         }
-        isExpanded={false}
+        isExpanded={isExpanded}
         onActivate={actions.activateAgentSession}
-        onToggleExpand={() => {}}
+        onToggleExpand={actions.togglePaneExpand}
         canSplitTerminal={false}
         nativeChat={nativeChat}
-        // A tab the user named does not show the generated name, so neither does its failure.
-        namingFailure={customLabel || chatNaming.userNamed ? null : namingFailure}
+        // A legacy tab alias hides the host name, so hide its naming failure too; host renames clear failures on the host.
+        namingFailure={customLabel ? null : namingFailure}
         fork={fork}
         closable={!isBotChat}
         canPin={!ruledSideChat}

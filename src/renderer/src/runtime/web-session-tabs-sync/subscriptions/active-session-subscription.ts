@@ -49,7 +49,7 @@ import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remot
 import type { SessionTabsSnapshotHandler } from '../visibility-resume/visibility-resume-types'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
 import * as streamEvents from './session-tabs-stream-events'
-import { holdWhileRelayedHostAsleep } from './relayed-host-held-subscription'
+import { holdWhileHostRefuses } from './refusing-host-held-subscription'
 
 type Ref<T> = { current: T }
 
@@ -67,6 +67,14 @@ export type ActiveSubscriptionArgs = {
 export type ActiveSessionTabsSubscription = WindowVisibilitySubscriptionParking & {
   /** The worktree became selected again while its stream stayed warm. */
   reconsiderSelected: () => void
+}
+
+function openStream(
+  streamed: streamEvents.SessionTabsStreamWorkspace,
+  ...subscription: Parameters<typeof subscribeRuntimeEnvironment>
+): ReturnType<typeof subscribeRuntimeEnvironment> {
+  streamEvents.noteSessionTabsStreamStarted(streamed)
+  return subscribeRuntimeEnvironment(...subscription)
 }
 
 export function installActiveSessionTabsSubscription({
@@ -214,10 +222,12 @@ export function installActiveSessionTabsSubscription({
     return settle
   }
 
+  const streamed = { environmentId, worktreeId: activeWorktreeId }
   const parking = installWindowVisibilitySubscriptionParking([
-    holdWhileRelayedHostAsleep(environmentId, {
+    holdWhileHostRefuses(environmentId, {
       subscribe: (isCurrent, { ended }) =>
-        subscribeRuntimeEnvironment(
+        openStream(
+          streamed,
           {
             selector: environmentId,
             method: 'session.tabs.subscribe',
@@ -238,10 +248,9 @@ export function installActiveSessionTabsSubscription({
                 console.warn('[web-session-tabs-sync] subscription failed:', response.error.message)
                 ended()
                 if (streamEvents.isSessionTabsAccessRefusal(response.error)) {
-                  streamEvents.noteSessionTabsStreamRefused({
-                    environmentId,
-                    worktreeId: activeWorktreeId
-                  })
+                  streamEvents.noteSessionTabsStreamRefused(streamed)
+                } else {
+                  streamEvents.noteSessionTabsStreamFailed(streamed)
                 }
                 return
               }
@@ -285,6 +294,7 @@ export function installActiveSessionTabsSubscription({
             onError: (error) => {
               if (isCurrent()) {
                 console.warn('[web-session-tabs-sync] subscription error:', error.message)
+                streamEvents.noteSessionTabsStreamFailed(streamed)
               }
             },
             onClose: () => {
@@ -294,7 +304,10 @@ export function installActiveSessionTabsSubscription({
             }
           }
         ),
-      onSubscribeError: streamEvents.warnSessionTabsSubscribeFailed,
+      onSubscribeError: (error) => {
+        streamEvents.warnSessionTabsSubscribeFailed(error)
+        streamEvents.noteSessionTabsStreamFailed(streamed)
+      },
       onUnsubscribeError: streamEvents.warnSessionTabsUnsubscribeFailed
     })
   ])

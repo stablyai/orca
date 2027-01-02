@@ -24,6 +24,8 @@ export type WorktreeCatalogWitness = {
 
 export type WorktreeCatalogObservation = {
   readonly outcome: WorktreeCatalogOutcome
+  /** Resolved canonical path for `repo.path` when rows lack a direct match (symlink or casing alias). */
+  readonly selectedCheckoutCanonicalPath?: string
   /** Scan start: verification never moves it, so the full-list ceiling cannot slide. */
   readonly startedAt: number
   /** Scan end: freshness windows run from here, so a scan slower than the window still yields usable rows. */
@@ -159,6 +161,12 @@ const headsPatchedListeners = new Set<(repoId: string) => void>()
 export function onWorktreeCatalogHeadsPatched(listener: (repoId: string) => void): () => void {
   headsPatchedListeners.add(listener)
   return () => headsPatchedListeners.delete(listener)
+}
+
+export function notifyWorktreeCatalogHeadsPatched(repoId: string): void {
+  for (const listener of headsPatchedListeners) {
+    listener(repoId)
+  }
 }
 
 export function patchMatchingCatalogEntries<

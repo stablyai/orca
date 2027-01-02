@@ -141,6 +141,7 @@ export function WorkspaceDeleteConfirmSheet(props: {
           ) : null}
         </>
       }
+      detailsId={`${loss.kind}\n${line}\n${detail}`}
       confirmLabel={isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete')}
       confirmInSheet={{ ready: loss.kind !== 'checking', busy: false }}
       destructive

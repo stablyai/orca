@@ -51,6 +51,7 @@ export type MobileReviewDiffInput = {
   filePath: string
   oldPath: string | null
   deleted: boolean
+  changedSinceStaged: boolean
   // Worktree diffs move with the files, so they are kept for the state status last gave this one.
   contentId: string | null
   baseRef: string | null
@@ -158,6 +159,7 @@ export function mobileReviewDiffInput(
     filePath: item.filePath,
     oldPath: item.oldPath ?? null,
     deleted: item.status === 'deleted',
+    changedSinceStaged: item.changedSinceStaged,
     contentId: item.scope === 'unstaged' || item.scope === 'staged' ? item.diffIdentity : null,
     baseRef: summary?.baseRef ?? null,
     baseOid: summary?.baseOid ?? null,
@@ -215,6 +217,7 @@ export async function loadMobileDiffReviewDiff(
     }
     if (
       !input.deleted &&
+      !input.changedSinceStaged &&
       result.modifiedDeleted !== true &&
       (input.scope === 'unstaged' || input.scope === 'staged')
     ) {

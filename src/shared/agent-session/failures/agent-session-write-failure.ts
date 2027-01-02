@@ -117,7 +117,7 @@ const DURABLE_FACT_KEYS: Partial<Record<AgentSessionWireRefusalCode, readonly st
   structured_agent_session_unsupported: ['agentInstallation']
 } satisfies { [C in keyof DurableRefusalFacts]: readonly (keyof DurableRefusalFacts[C])[] }
 
-export type AgentSessionWriteRefusalDetails<C extends AgentSessionWireRefusalCode> = {
+type AgentSessionWriteRefusalDetails<C extends AgentSessionWireRefusalCode> = {
   reason?: AgentSessionRefusalReason<C>
 } & (C extends keyof DurableRefusalFacts ? DurableRefusalFacts[C] : Record<never, never>)
 

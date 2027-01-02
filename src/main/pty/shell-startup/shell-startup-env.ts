@@ -461,7 +461,7 @@ export function stripTrailingComment(value: string): string {
   return value
 }
 
-export const SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES = 256
+const SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES = 256
 const cache = new Map<string, string | undefined>()
 
 /** Discover exported overlay sources before GUI-launched Orca's PTY rc files overwrite the overlay.
@@ -534,7 +534,7 @@ function readStartupFilesEnvVar(
   return lastMatch
 }
 
-export type ShellStartupEnvSource = {
+type ShellStartupEnvSource = {
   HOME?: string | undefined
   SHELL?: string | undefined
   XDG_CONFIG_HOME?: string | undefined

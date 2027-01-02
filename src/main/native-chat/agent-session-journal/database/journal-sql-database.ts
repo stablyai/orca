@@ -1,3 +1,4 @@
+import type { ReceivedChat } from '../forks/chat-move-file-check'
 import { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
 import type { JournalForkPreparationInput } from '../forks/journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
@@ -52,7 +53,7 @@ export class JournalSqlDatabase {
       journalDatabasePath(stateDirectory),
       options.readerPath,
       (cache) => {
-        if (!this.readOnly && !this.closed && !this.activity.isSessionActive(cache.sessionId)) {
+        if (!this.readOnly && !this.closed) {
           void this.writer.maintain({ kind: 'outline-cache', cache }).catch((error: unknown) => {
             if (!this.closed) {
               options.onMaintenanceError(error, cache.sessionId)
@@ -143,6 +144,8 @@ export class JournalSqlDatabase {
       signal
     )
   }
+
+  checkReceivedChat = (chat: ReceivedChat): Promise<void> => this.readers.checkReceivedChat(chat)
 
   loadRecords = (): Promise<LoadedAgentSessionStoreState> => this.observeRecords(this.readOnly)
 

@@ -162,6 +162,10 @@ export function useQuickCreationExecution(
         prompt: quickDraftPrompt ?? quickPrompt,
         promptDelivery
       })
+      if (ephemeralVmRecipe) {
+        // The picker has no VM host yet. Keep the user's choice across provisioning and retries.
+        ephemeralVmRecipe.preferChat = options?.preferChat
+      }
 
       const { prepareQuickComposerStartup } = await loadQuickStartupPlan()
       const quickStartup = await prepareQuickComposerStartup({

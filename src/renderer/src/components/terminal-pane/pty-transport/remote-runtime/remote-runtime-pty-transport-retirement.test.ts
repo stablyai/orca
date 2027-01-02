@@ -10,10 +10,11 @@ import {
   TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY
 } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, assert, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   createRemoteRuntimeTransportMocks,
+  installFakeServerPaneHost,
   readyHostSessionInventoryResponse
 } from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
@@ -197,6 +198,33 @@ it('still lets a newer open wake the host after the create it replaced fails', a
   answers['terminal.resolvePane']!.resolve(fail('terminal_not_found'))
   await vi.waitFor(() => expect(calls.length).toBeGreaterThan(2))
   expect(calls.slice(2).filter(([, wakes]) => !wakes)).toEqual([])
+})
+
+it('leaves a sleeping host pane asleep when its mirror is destroyed between polls', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  const { transport } = await createPane(host.id, true, 'web-terminal-host-tab-1')
+  const { host: serverPane } = installFakeServerPaneHost(bridge, () => callbacks)
+  serverPane.slept = true
+  const answer = bridge.runtimeCall.getMockImplementation()
+  assert.isDefined(answer)
+  let listed = false
+  bridge.runtimeCall.mockImplementation(async (request) => {
+    if (!listed && request.method === 'session.tabs.activate') {
+      return { ok: false, error: { code: 'tab_not_found', message: 'tab_not_found' } }
+    }
+    listed ||= request.method === 'session.tabs.list'
+    return answer(request)
+  })
+
+  const connecting = transport.connect({ url: '', callbacks: {} })
+  await vi.advanceTimersByTimeAsync(200)
+  expect(listed).toBe(true)
+  transport.destroy?.()
+  await vi.advanceTimersByTimeAsync(300)
+  await connecting
+
+  expect(serverPane.slept).toBe(true)
 })
 
 it('keeps a live split open when separate stale host listings show only its sibling', async () => {

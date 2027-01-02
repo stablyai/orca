@@ -27,14 +27,23 @@ const placesItself = () => true
 function keepBoxInSight(column: HTMLElement): () => void {
   let awaited: ReturnType<typeof setTimeout> | undefined
   let readAt = column.firstElementChild?.scrollTop ?? 0
-  const show = () => {
+  const look = () => {
     const [field, list] = [document.activeElement, column.firstElementChild]
     if (field === null || !list?.contains(field) || !isTextField(field)) {
-      return
+      return null
     }
     const box = field.closest(MESSAGE_BOX) ?? field
-    const { above, under } = roomAround(box, list)
-    // What runs on under a glass bar is out of sight.
+    return { box, list, ...roomAround(box, list) }
+  }
+  /** Where the box was when last looked at. */
+  let seen: ReturnType<typeof look> = null
+  const show = () => {
+    const now = look()
+    if (now === null) {
+      return
+    }
+    const { box, list, above, under } = now
+    // What runs on under a bar is out of sight.
     const top = Number.parseFloat(getComputedStyle(list).scrollPaddingTop) || 0
     const fits = box.clientHeight + ROOM_UNDER_BOX <= list.clientHeight - top
     const room = fits ? ROOM_UNDER_BOX : -BOX_PADDING
@@ -54,7 +63,19 @@ function keepBoxInSight(column: HTMLElement): () => void {
     stopWaiting()
     fit()
   }
-  const growth = new ResizeObserver(() => awaited === undefined && show())
+  const growth = new ResizeObserver((grown) => {
+    const now = look()
+    // Something new over the box, such as a warning, moved it while it was in sight.
+    const pushed =
+      now !== null &&
+      seen !== null &&
+      Math.abs(now.above - seen.above) >= 1 &&
+      Math.min(seen.above, seen.under) > -now.box.clientHeight
+    if (awaited === undefined && (pushed || grown.some(({ target }) => isTextField(target)))) {
+      show()
+    }
+    seen = look()
+  })
   const onFocus = ({ target }: FocusEvent) => {
     const list = column.firstElementChild
     if (!list || !(target instanceof Element) || !isTextField(target)) {
@@ -76,9 +97,13 @@ function keepBoxInSight(column: HTMLElement): () => void {
     }
     growth.disconnect()
     growth.observe(target)
+    if (list.firstElementChild) {
+      growth.observe(list.firstElementChild)
+    }
   }
   const onScroll = () => {
     readAt = column.firstElementChild?.scrollTop ?? 0
+    seen = look()
   }
   column.addEventListener('scroll', onScroll, { capture: true, passive: true })
   column.addEventListener('focusin', onFocus)

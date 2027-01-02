@@ -17,6 +17,7 @@ import {
   type NativeChatSignInButton,
   type NativeChatSignInNoticeView
 } from './native-chat-sign-in-notice'
+import { NativeChatNoticeLine } from '../composer/controls/NativeChatNoticeLine'
 import { NativeChatNoticeCard } from '../messages/notices/NativeChatNoticeCard'
 import {
   NativeChatDetailsDisclosure,
@@ -25,45 +26,41 @@ import {
 import { nativeChatNoticeTitle } from '../messages/notices/native-chat-notice-words'
 import { useNativeChatFailedTurnSetup } from './use-native-chat-failed-turn-setup'
 
-const TEXT = 'min-w-0 flex-1 select-text py-px leading-5 [overflow-wrap:anywhere]'
-
 /** One line: what's wrong and the one button that fixes it; once signed in, what to do next. */
 export function NativeChatSignInRow({
   view,
   sentence,
   surface,
+  controls,
   className
 }: {
   view: NativeChatSignInNoticeView
   sentence: string
   /** The composer's notice is a card; a transcript row is a plain line in the chat's colors. */
   surface: 'composer' | 'transcript'
+  controls?: React.ReactNode
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const Icon = view.signedIn ? CircleCheck : AlertCircle
   return (
-    <div className={cn('flex min-w-0 items-center gap-2 text-xs', className)}>
-      <Icon
-        aria-hidden
-        className={cn(
-          'size-3.5 shrink-0',
-          view.signedIn ? 'text-status-success' : 'text-status-warning-foreground'
-        )}
-      />
-      <p
-        className={cn(
-          TEXT,
-          surface === 'composer' ? 'text-foreground' : 'text-chat-foreground-faint'
-        )}
-      >
-        {view.steps ??
-          (view.signedIn
-            ? t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.')
-            : sentence)}
-      </p>
-      {view.button && !view.signedIn ? <SignInButton button={view.button} /> : null}
-    </div>
+    <NativeChatNoticeLine
+      className={className}
+      icon={
+        <Icon
+          className={view.signedIn ? 'text-status-success' : 'text-status-warning-foreground'}
+        />
+      }
+      textClassName={surface === 'composer' ? 'text-foreground' : 'text-chat-foreground-faint'}
+      text={
+        view.steps ??
+        (view.signedIn
+          ? t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.')
+          : sentence)
+      }
+      action={view.button && !view.signedIn ? <SignInButton button={view.button} /> : null}
+      controls={controls}
+    />
   )
 }
 
@@ -170,18 +167,19 @@ export function NativeChatTranscriptSignInNotice({
           surface="transcript"
         />
       ) : (
-        <div className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint">
-          <AlertCircle aria-hidden className="size-3.5 shrink-0" />
-          <p className={TEXT}>
-            {sent
+        <NativeChatNoticeLine
+          className="text-chat-foreground-faint"
+          icon={<AlertCircle />}
+          text={
+            sent
               ? t(
                   'components.native-chat.signInNotice.notSent',
                   "Not sent: {{agent}} isn't signed in.",
                   { agent }
                 )
-              : nativeChatNotSignedInSentence(agent, t)}
-          </p>
-        </div>
+              : nativeChatNotSignedInSentence(agent, t)
+          }
+        />
       )}
       {details ? (
         <NativeChatDetailsDisclosure
