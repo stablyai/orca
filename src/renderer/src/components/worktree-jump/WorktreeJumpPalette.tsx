@@ -3,6 +3,7 @@ import { loadLazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createWorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { PALETTE_CLOSE_LINGER_MS } from './worktree-jump-palette-model'
+import { HostMessageSearch } from './results/use-palette-message-search'
 import { WorktreeJumpPaletteSurface } from './worktree-jump-palette-surface'
 import {
   useWorktreeJumpPaletteController,
@@ -22,17 +23,24 @@ const waitForSettings = createPaletteSettingsLoader(() =>
 
 const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
   openSession,
+  includesSettings,
   paintReady,
   settingsStatus,
   settingsUnavailable,
   setSettingsState
 }: Pick<
   WorktreeJumpPaletteController,
-  'openSession' | 'settingsStatus' | 'settingsUnavailable' | 'setSettingsState'
+  'openSession' | 'includesSettings' | 'settingsStatus' | 'settingsUnavailable' | 'setSettingsState'
 > & {
   paintReady: boolean
 }) {
   const [PaletteSettings, setPaletteSettings] = useState<typeof WorktreeJumpPaletteSettings>()
+  // Give the compositor a frame to present Jump before building an unused catalog.
+  const needsCatalog = includesSettings || settingsStatus === 'ready'
+  const { resultsReady: idleReady } = useResultsReadyAfterOpeningPaint(
+    !!openSession && paintReady && !needsCatalog
+  )
+  const catalogReady = paintReady && (needsCatalog || idleReady)
   useLayoutEffect(() => {
     if (!openSession || settingsStatus !== 'loading' || PaletteSettings) {
       return
@@ -58,7 +66,7 @@ const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
     })
     return () => controller.abort()
   }, [openSession, settingsUnavailable, setSettingsState, PaletteSettings])
-  return openSession && paintReady && PaletteSettings ? (
+  return openSession && catalogReady && PaletteSettings ? (
     <PaletteSettings onSections={setSettingsState} />
   ) : null
 })
@@ -110,11 +118,15 @@ function WorktreeJumpPaletteContent({
     <>
       <PaletteSettingsLoader
         openSession={controller.openSession}
+        includesSettings={controller.includesSettings}
         settingsUnavailable={controller.settingsUnavailable}
         paintReady={paintReady}
         settingsStatus={controller.settingsStatus}
         setSettingsState={controller.setSettingsState}
       />
+      {controller.messageSearch.searches.map(({ key, ...search }) => (
+        <HostMessageSearch key={key} {...search} />
+      ))}
       <WorktreeJumpPaletteSurface controller={controller} revealResultsNow={revealResultsNow} />
     </>
   )

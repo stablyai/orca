@@ -15,7 +15,7 @@ import { useKimiBalance } from '../../../status-bar/usage/use-kimi-balance'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Switch } from '../../../ui/switch'
-import { canRefreshKimi } from '../../../../../../shared/agent-usage/kimi-api'
+import { canRefreshKimi } from '#shared/agent-usage/kimi-api'
 import { AccountProvider } from '../account-provider'
 
 export function KimiAccountsSection() {

@@ -1,18 +1,18 @@
 import { readFileSync, rmSync, statSync } from 'node:fs'
-import { parseLinuxProcessState } from '../../../shared/linux-process-state'
+import { parseLinuxProcessState } from '#shared/linux-process-state'
 
 export function xvfbSocketPath(displayNumber: number): string {
   return `/tmp/.X11-unix/X${displayNumber}`
 }
 
-export function xDisplayLockPath(displayNumber: number): string {
+function xDisplayLockPath(displayNumber: number): string {
   return `/tmp/.X${displayNumber}-lock`
 }
 
 // Sockets outlive X servers; lock PID proves liveness. Callers distinguish missing external locks from torn managed teardown.
-export type DisplayLockProbe = 'alive' | 'dead' | 'missing'
+type DisplayLockProbe = 'alive' | 'dead' | 'missing'
 
-export function probeDisplayLock(displayNumber: number): DisplayLockProbe {
+function probeDisplayLock(displayNumber: number): DisplayLockProbe {
   let pid: number
   try {
     pid = Number.parseInt(readFileSync(xDisplayLockPath(displayNumber), 'utf8').trim(), 10)
@@ -59,7 +59,7 @@ export function isManagedDisplayServerAlive(displayNumber: number): boolean {
   return probeDisplayLock(displayNumber) === 'alive'
 }
 
-export type DisplayOwnership = 'free' | 'mine' | 'foreign'
+type DisplayOwnership = 'free' | 'mine' | 'foreign'
 
 /** Never adopt/remove another account's display or sticky-/tmp leftovers; its owner can stop it independently. */
 export function displayOwnership(displayNumber: number): DisplayOwnership {

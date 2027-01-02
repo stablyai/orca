@@ -3,7 +3,7 @@
 // loaded rows; a transcript now looks up only the mail folded since its last read.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { foldBotRequestMail, useBotRequestFoldedMail } from './bot-request-folded-mail'
 
 afterEach(() => {

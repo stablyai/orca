@@ -1,10 +1,5 @@
 import type { LinearIssueData } from './linear-issue-read'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import {
-  rowLessSourceTarget,
-  type RowLessSource
-} from '@/runtime/hosts/selection/default-creation-host'
 import type { CacheEntry } from '../../github/cache/cache-model'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type {
@@ -16,32 +11,16 @@ import type {
 } from '../../../../../shared/linear/workspace-types'
 import type { LinearIssueAttributeFilter } from '../../../../../shared/linear/issue-attribute-filter'
 import { linearIssueAttributeFilterSignature } from '../../../../../shared/linear/issue-attribute-filter'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export const CACHE_TTL = 60_000 // 60s — same as GitHub work-items revalidation TTL
 export const TEAM_CACHE_TTL = 10 * 60_000 // Teams change rarely and block visible Linear rows.
-export const MAX_CACHE_ENTRIES = 150
 
 export function isFresh<T>(
   entry: CacheEntry<T> | undefined,
   ttl = CACHE_TTL
 ): entry is CacheEntry<T> {
   return entry !== undefined && Date.now() - entry.fetchedAt < ttl
-}
-
-export function evictStaleEntries<T>(
-  cache: Record<string, CacheEntry<T>>,
-  maxEntries = MAX_CACHE_ENTRIES
-): Record<string, CacheEntry<T>> {
-  const keys = Object.keys(cache)
-  if (keys.length <= maxEntries) {
-    return cache
-  }
-  const sorted = keys.sort((a, b) => (cache[a]?.fetchedAt ?? 0) - (cache[b]?.fetchedAt ?? 0))
-  const pruned: Record<string, CacheEntry<T>> = {}
-  for (const key of sorted.slice(sorted.length - maxEntries)) {
-    pruned[key] = cache[key]
-  }
-  return pruned
 }
 
 export function withoutLinearAccountWorkspaces(
@@ -58,62 +37,44 @@ export function withoutLinearAccountWorkspaces(
   }
   const active =
     workspaces.find((workspace) => workspace.id === previous.activeWorkspaceId) ?? workspaces[0]
+  const selected =
+    workspaces.find((workspace) => workspace.id === previous.selectedWorkspaceId) ?? active
+  const isAll = previous.selectedWorkspaceId === 'all'
   return {
     ...previous,
     connected: workspaces.length > 0,
     workspaces,
     viewer: active ?? null,
     activeWorkspaceId: active?.id ?? null,
-    selectedWorkspaceId:
-      previous.selectedWorkspaceId === 'all'
-        ? 'all'
-        : workspaces.some((workspace) => workspace.id === previous.selectedWorkspaceId)
-          ? previous.selectedWorkspaceId
-          : (active?.id ?? null)
+    selectedWorkspaceId: isAll ? 'all' : (selected?.id ?? null),
+    credentialError: (isAll ? workspaces.find((workspace) => workspace.credentialError) : selected)
+      ?.credentialError
   }
 }
 
 export function looksLikeAuthError(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : String(error)
+  const msg = errorMessage(error)
   return /authenticat|unauthorized|401/i.test(msg)
 }
 
-export function linearHandlerRejectedWorkspaces(
-  error: unknown,
-  workspaceId: string | null | undefined,
-  source: RowLessSource
-): string[] {
-  if (!workspaceId || workspaceId === 'all' || !looksLikeAuthError(error)) {
-    return []
-  }
-  // Transport authentication can fail before the Linear handler ever runs.
-  return rowLessSourceTarget(source).kind === 'local' ||
-    (error instanceof RuntimeRpcCallError && error.code === 'runtime_error')
-    ? [workspaceId]
-    : []
-}
-
-export function linearReadAccountRejections(
+/** Whether an issue read shows that the saved account status may be out of date. */
+export function linearIssueReadOutdatesStatus(
   data: LinearIssueData | undefined,
   error: unknown,
   workspaceId: string | null | undefined,
-  status: LinearConnectionStatus,
-  source: RowLessSource
-): readonly string[] | null {
+  status: LinearConnectionStatus
+): boolean {
   const failures =
     error === undefined && data && !Array.isArray(data) && 'errors' in data
       ? data.errors
       : undefined
-  const rejected = failures
-    ? failures.filter((failure) => failure.type === 'auth').map((failure) => failure.workspaceId)
-    : linearHandlerRejectedWorkspaces(error, workspaceId, source)
   const failure = error ?? failures?.[0]?.message
-  return rejected.length ||
+  return (
+    failures?.some(({ type }) => type === 'auth') === true ||
     isIntegrationCredentialDecryptionError(failure) ||
     looksLikeAuthError(failure) ||
     (error === undefined && shouldRefreshStatusAfterRead(workspaceId, status))
-    ? rejected
-    : null
+  )
 }
 
 export function workspaceErrorType(error: unknown): LinearWorkspaceError['type'] {
@@ -134,10 +95,6 @@ export function workspaceErrorType(error: unknown): LinearWorkspaceError['type']
   return 'unknown'
 }
 
-export function workspaceErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 export function getSelectedWorkspaceId(
   status: LinearConnectionStatus,
   options?: { workspaceId?: LinearWorkspaceSelection | null }
@@ -151,19 +108,22 @@ export function getSelectedWorkspaceId(
 export function linearSearchCacheKey(
   workspaceId: LinearWorkspaceSelection | null | undefined,
   query: string,
-  limit: number
+  limit: number,
+  teamIds?: readonly string[]
 ): string {
-  return `${workspaceId ?? 'default'}::search::${query}::${limit}`
+  const key = `${workspaceId ?? 'default'}::search::${query}::${limit}`
+  return teamIds ? `${key}::${teamIds.join()}` : key
 }
 
 export function linearListCacheKey(
   workspaceId: LinearWorkspaceSelection | null | undefined,
   filter: 'assigned' | 'created' | 'all' | 'completed',
   limit: number,
-  attributeFilter?: LinearIssueAttributeFilter | null
+  attributeFilter?: LinearIssueAttributeFilter | null,
+  teamIds?: readonly string[]
 ): string {
   const attributeSignature = linearIssueAttributeFilterSignature(attributeFilter)
-  return `${workspaceId ?? 'default'}::list::${filter}::${limit}::${attributeSignature}`
+  return `${workspaceId ?? 'default'}::list::${filter}::${limit}::${teamIds?.join() ?? ''}::${attributeSignature}`
 }
 
 export function linearTeamsCacheKey(
@@ -180,7 +140,8 @@ function linearWorkspaceSignature(workspace: LinearWorkspace): string {
     workspace.organizationUrlKey ?? '',
     workspace.displayName,
     workspace.email ?? '',
-    workspace.credentialRevision ?? 0
+    workspace.credentialRevision ?? 0,
+    workspace.credentialError ?? ''
   ].join('\u001f')
 }
 
@@ -209,7 +170,11 @@ export function shouldRefreshStatusAfterRead(
   status: LinearConnectionStatus
 ): boolean {
   // All-workspace success can hide individual decrypt failures or clear visible credential errors; recheck per-scope evidence.
-  return workspaceId === 'all' || status.credentialError !== undefined
+  return (
+    workspaceId === 'all' ||
+    status.credentialError !== undefined ||
+    status.workspaces?.find(({ id }) => id === workspaceId)?.credentialError !== undefined
+  )
 }
 
 export function linearCollectionCacheKey(
@@ -237,7 +202,7 @@ export function collectionWithWorkspaceError<T>(
       {
         workspaceId,
         type: workspaceErrorType(error),
-        message: workspaceErrorMessage(error) || 'Linear request failed.'
+        message: errorMessage(error) || 'Linear request failed.'
       }
     ]
   }

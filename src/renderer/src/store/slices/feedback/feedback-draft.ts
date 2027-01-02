@@ -2,7 +2,7 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 
 /** Keep text feedback in session memory across sidebar/dialog unmount and failed submits (#22466); clear on delivery/restart. Images remain dialog-owned because unmount must revoke object URLs/blob buffers. */
-export type FeedbackDraft = {
+type FeedbackDraft = {
   feedback: string
   submitAnonymously: boolean
 }

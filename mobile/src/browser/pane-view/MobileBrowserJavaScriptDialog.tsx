@@ -1,14 +1,13 @@
 import { useState } from 'react'
-import { Text } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { useReadBeforePress } from '../../components/bottom-drawer/second-tap-guard'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
+import { SettingsNote } from '../../settings/settings-screen-frame'
 import type { BrowserDialogState } from '../screencast/mobile-browser-stream-events'
 import { useLastShownData } from '../../query/use-last-shown-data'
 import { mobileBrowserSiteName } from './mobile-browser-page-prompt-copy'
-import { mobileBrowserPaneStylesSheet as stylesSheet } from './mobile-browser-pane-styles'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 type DialogMethod = 'browser.dialogDismiss' | 'browser.dialogAccept'
 
@@ -23,7 +22,6 @@ export function MobileBrowserJavaScriptDialog({
   dialog: BrowserDialogState | null
   sendDialogCommand: (method: DialogMethod, promptText?: string) => Promise<void>
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // Kept through the sheet's close, after the host has let the page go.
   const shown = useLastShownData(dialog ?? undefined, null)
@@ -67,7 +65,8 @@ export function MobileBrowserJavaScriptDialog({
       dismissible={false}
       title={title}
       message={shown.message}
-      details={shown.error ? <Text style={styles.dialogError}>{shown.error}</Text> : null}
+      details={shown.error ? <SettingsNote error>{shown.error}</SettingsNote> : null}
+      detailsId={String(shown.occurrence)}
       confirmLabel={t('common.ok', 'OK')}
       cancelLabel={shown.dialogType === 'alert' ? null : undefined}
       onConfirm={() => accept()}
@@ -91,6 +90,8 @@ function JavaScriptPromptContent({
   const t = useMobileTranslation()
   // Null until typed: an untouched answer is left to the host, which knows the default even when it doesn't send one.
   const [typedText, setTypedText] = useState<string | null>(null)
+  // Return answers too, and the next prompt takes the field at once.
+  const wasRead = useReadBeforePress()
   return (
     <TextInputSheetContent
       title={title}
@@ -99,10 +100,15 @@ function JavaScriptPromptContent({
       onChangeText={setTypedText}
       submitLabel={t('common.ok', 'OK')}
       allowEmpty
+      readFirst
       selectTextOnFocus
       error={dialog.error}
       busy={dialog.pending !== undefined}
-      onSubmit={() => onAccept(typedText ?? undefined)}
+      onSubmit={() => {
+        if (wasRead()) {
+          onAccept(typedText ?? undefined)
+        }
+      }}
       onCancel={onCancel}
     />
   )

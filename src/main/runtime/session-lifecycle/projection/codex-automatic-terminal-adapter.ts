@@ -2,16 +2,16 @@ import {
   offHostLimitRecorder,
   type CooldownStore
 } from '../../terminal/recovery/terminal-usage-limit-cooldown'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
-import { warmTerminalPaneAccounts } from '../../terminal/identity/terminal-pane-account-registry'
+import { warmTerminalPaneAccounts } from '../../../pty/pane/terminal-pane-account-registry'
 import { detectCodexTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
 import { readCodexThreadGoalStatusFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type {
@@ -22,7 +22,7 @@ import { hostSelectionId } from '../../../providers/accounts/host-account-mutati
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import { liveSnapshotGuards, type AutomaticTerminalRuntime } from './automatic-terminal-adapters'
-import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import { readAgentPaneForeground, paneMoveForeground } from './agent-pane-foreground-read'
 
 type CodexSettings = Parameters<typeof isCodexHistorySharedAcrossAccounts>[0] &
   Parameters<typeof hostSelectionId>[1]
@@ -47,7 +47,8 @@ function isCodexResumePausedGoalPickerVisible(lines: readonly string[] | null): 
 }
 
 export function createCodexAutomaticTerminalAdapter(
-  rt: CodexAutomaticTerminalRuntime
+  rt: CodexAutomaticTerminalRuntime,
+  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
 ): AutomaticSwitchTerminalAdapter {
   const codexPaneOf = (pty: RuntimePtyWorktreeRecord): AutomaticSwitchTerminalPane | null => {
     const paneKey = rt.paneOfPty(pty).paneKey
@@ -75,7 +76,7 @@ export function createCodexAutomaticTerminalAdapter(
       return isCodexHistorySharedAcrossAccounts(settings())
     },
     limit: detectCodexTerminalUsageLimit,
-    noteOffHostLimit: offHostLimitRecorder(rt.store, 'codex'),
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'codex', hasRecoveredAfter),
     hostAccount: () => hostSelectionId('codex', settings()),
     paneForKey: (paneKey: string) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
@@ -130,17 +131,21 @@ export function createCodexAutomaticTerminalAdapter(
         return persisted.accountId
       }
       if (persisted?.hasRecord) {
-        return undefined
+        // CODEX_HOME is fixed when the terminal starts, so /new keeps its account.
+        return persisted.sameTerminal?.accountId
       }
       const record = rt.codexPaneAccount(pane.pty.ptyId)
       return record?.selectionKey === 'host' ? record.accountId : undefined
     },
-    paneStillMoves: async (pane) => {
+    paneStillMoves: async (pane, move) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const current = pty?.connected ? codexPaneOf(pty) : null
       return (
         Boolean(current && pane.session && current.session?.id === pane.session.id) &&
-        (await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'codex')) === true
+        paneMoveForeground(
+          await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'codex', move),
+          move
+        )
       )
     }
   }

@@ -1,5 +1,10 @@
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
-import { foldToolMessages, type NativeChatToolFoldKind } from '../../tools/native-chat-tool-fold'
+import {
+  foldedToolEnd,
+  foldToolMessages,
+  nativeChatTurnsMayJoin,
+  type NativeChatToolFoldKinds
+} from '../../tools/native-chat-tool-fold'
 import {
   orphanRowId,
   type NativeChatOrphanOrigin
@@ -12,20 +17,34 @@ export type NativeChatFoldUnit = {
   orphans: readonly NativeChatOrphanOrigin[]
 }
 
-export type NativeChatFoldUnitFinish = (rows: NativeChatMessage[]) => NativeChatMessage[]
+type NativeChatFoldUnitFinish = (rows: NativeChatMessage[]) => NativeChatMessage[]
 
+/** The first `settled` rows are one unchanged group, so only the rows after them are placed. */
 export function groupNativeChatFoldUnitMembers(
   grouped: readonly NativeChatMessage[],
-  kinds: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>
+  kinds: NativeChatToolFoldKinds,
+  settled = 0
 ): NativeChatMessage[][] {
   const members: NativeChatMessage[][] = []
   let active = false
-  for (const source of grouped) {
+  let headTurn: string | undefined
+  for (let index = 0; index < grouped.length; index += 1) {
+    const source = grouped[index]!
+    if (index > 0 && index < settled) {
+      members[0]!.push(source)
+      continue
+    }
     const kind = kinds.get(source)!
-    if (active && (kind === 'tool' || kind === 'sidecar' || kind === 'pass')) {
+    const turn = source.turnItemId
+    if (
+      active &&
+      (kind === 'pass' ||
+        ((kind === 'tool' || kind === 'sidecar') && nativeChatTurnsMayJoin(headTurn, turn)))
+    ) {
       members.at(-1)!.push(source)
     } else {
       members.push([source])
+      headTurn = turn
       active = source.role === 'assistant' && kind !== 'orphan'
     }
   }
@@ -35,7 +54,7 @@ export function groupNativeChatFoldUnitMembers(
 export function buildNativeChatFoldUnit(
   sources: readonly NativeChatMessage[],
   ids: ReadonlySet<string>,
-  kinds: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  kinds: NativeChatToolFoldKinds,
   before: NativeChatFoldUnit | undefined,
   finish: NativeChatFoldUnitFinish
 ): NativeChatFoldUnit {
@@ -61,7 +80,7 @@ export function buildNativeChatFoldUnit(
 
 export function buildNativeChatFoldUnits(
   grouped: readonly NativeChatMessage[],
-  kinds: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  kinds: NativeChatToolFoldKinds,
   previous: ReadonlyMap<string, NativeChatFoldUnit>,
   finish: NativeChatFoldUnitFinish,
   ids: ReadonlySet<string> = new Set(grouped.map((row) => row.id))
@@ -119,7 +138,7 @@ function onlyChangedSource(
 function substituteProse(
   before: NativeChatFoldUnit,
   sources: readonly NativeChatMessage[],
-  kinds: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>
+  kinds: NativeChatToolFoldKinds
 ): NativeChatMessage[] | null {
   if (onlyChangedSource(before, sources) !== 0) {
     return null
@@ -148,10 +167,26 @@ function substituteProse(
     )
   const replacement: NativeChatMessage = {
     ...next,
+    completedAt: foldedUnitEnd(sources, kinds),
     blocks: [...next.blocks, ...target.blocks.slice(old.blocks.length)],
     ...(contribution ? { foldedJournalPosition: contribution.journalPosition } : {})
   }
   return before.rows.map((row) => (row === target ? replacement : row))
+}
+
+/** The end a full fold leaves on the head. */
+function foldedUnitEnd(
+  sources: readonly NativeChatMessage[],
+  kinds: NativeChatToolFoldKinds
+): number | undefined {
+  let end = sources[0]!.completedAt
+  for (let index = 1; index < sources.length; index += 1) {
+    const source = sources[index]!
+    if (kinds.get(source) === 'tool') {
+      end = foldedToolEnd(end, source)
+    }
+  }
+  return end
 }
 
 /** Pairing reads only tool block order, types and call ids. */
@@ -177,7 +212,7 @@ function sameToolShape(
 function substituteTool(
   before: NativeChatFoldUnit,
   sources: readonly NativeChatMessage[],
-  kinds: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>
+  kinds: NativeChatToolFoldKinds
 ): NativeChatMessage[] | null {
   const changed = onlyChangedSource(before, sources)
   if (!changed || before.orphans.length > 0) {
@@ -216,6 +251,7 @@ function substituteTool(
   }
   const replacement: NativeChatMessage = {
     ...target,
+    completedAt: foldedUnitEnd(sources, kinds),
     blocks: [
       ...target.blocks.slice(0, offset),
       ...next.blocks,

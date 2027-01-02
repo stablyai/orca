@@ -8,19 +8,23 @@ import { NativeChatPendingIcon } from './NativeChatPendingIcon'
 import {
   queueBatchBlockText,
   type AgentSessionQueueBatchBlock
-} from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
 
 export function NativeChatQueueHeader({
   foldRef,
   count,
   attentionCaption,
   pause,
+  limit,
+  limitHeld,
   queuePending,
+  clearable,
   clearCapable,
   expanded,
   listId,
   onToggle,
   onClearAll,
+  resumeHeld,
   onResume,
   sendAll
 }: {
@@ -28,12 +32,20 @@ export function NativeChatQueueHeader({
   count: number
   attentionCaption: string | null
   pause: { reason: string } | null
+  /** The chat's usage-limit card is showing: what the queue waits for, in place of a pause. */
+  limit: 'autoResumes' | 'waits' | 'ready' | null
+  /** Its reset is still ahead, so Resume would be refused. */
+  limitHeld: boolean
   queuePending: QueuedMessagesPendingAction | null
+  /** Held here, with something Clear all takes. */
+  clearable: boolean
   clearCapable: boolean
   expanded: boolean
   listId: string
   onToggle: () => void
   onClearAll: () => void
+  /** The chat's bot is paused, so it takes no turn. */
+  resumeHeld: boolean
   onResume: () => void
   sendAll?: { block: AgentSessionQueueBatchBlock | undefined; onPress: () => void }
 }): React.JSX.Element {
@@ -43,23 +55,43 @@ export function NativeChatQueueHeader({
   const batchPending = queuePending === 'sendAll'
   const batchReason =
     sendAll?.block && !batchPending ? queueBatchBlockText(sendAll.block, t) : undefined
-  const state = pause
-    ? t('components.native-chat.queuedMessages.paused', 'Paused')
-    : t('components.native-chat.queuedMessages.queued', 'Queued')
-  // Rows already show how many are queued; only a collapsed list needs the count.
+  const queued = t('components.native-chat.queuedMessages.queued', 'Queued')
   const hiddenCount = t('components.native-chat.queuedMessages.queuedCount', '{{count}} queued', {
     count,
     defaultValue_one: '{{count}} queued'
   })
+  const state = pause
+    ? t('components.native-chat.queuedMessages.paused', 'Paused')
+    : count > 1
+      ? `${queued} • ${count}`
+      : queued
+  const detail =
+    limit === 'autoResumes'
+      ? t('components.native-chat.queuedMessages.autoResumes', 'auto-resumes')
+      : limit === 'waits'
+        ? t('components.native-chat.queuedMessages.waitsForLimit', 'waits for limit')
+        : pause?.reason === 'stopped'
+          ? t('components.native-chat.queuedMessages.pausedStopped', 'stopped')
+          : pause?.reason === 'failed'
+            ? t('components.native-chat.queuedMessages.pausedFailed', 'failed')
+            : null
+  const resumes = pause !== null && !limitHeld
+  const clearLabel = t('components.native-chat.queuedMessages.clearAll', 'Clear all')
   return (
     <div data-native-chat-dock-pinned>
       <div
-        className={cn('flex items-center gap-1 px-1.5', sendAll ? 'min-h-8 flex-wrap py-1' : 'h-8')}
+        className={cn(
+          'flex select-none items-center gap-1 px-1.5',
+          sendAll ? 'min-h-8 flex-wrap py-1' : 'h-8'
+        )}
       >
         {count === 0 ? (
           // Only agent mail is waiting, drawn in the transcript: nothing to fold here.
-          <span className="flex h-6 min-w-0 flex-1 items-center px-1.5 font-medium text-foreground">
-            <span className="truncate">{state}</span>
+          <span className="flex h-6 min-w-0 flex-1 items-center px-1.5">
+            <span className="truncate">
+              <span className="font-medium text-foreground">{state}</span>
+              {detail ? ` · ${detail}` : null}
+            </span>
           </span>
         ) : (
           <button
@@ -74,10 +106,17 @@ export function NativeChatQueueHeader({
             onClick={onToggle}
           >
             <span className="min-w-0 truncate">
-              {pause && !expanded ? <span>{state} · </span> : null}
               <span className="font-medium text-foreground group-hover/queue-header:text-accent-foreground">
-                {expanded ? state : hiddenCount}
+                {state}
               </span>
+              {detail ? ` · ${detail}` : null}
+              {pause && !expanded ? (
+                <>
+                  <span className="@max-[22rem]:hidden">{` · ${hiddenCount}`}</span>
+                  {/* Beside Resume in a narrow chat, only the number fits. */}
+                  <span className="@min-[22rem]:hidden">{` · ${count}`}</span>
+                </>
+              ) : null}
             </span>
             {expanded ? (
               <ChevronUp className="size-3 shrink-0" aria-hidden />
@@ -108,34 +147,36 @@ export function NativeChatQueueHeader({
             {t('components.native-chat.queuedMessages.sendAll', 'Send all')}
           </Button>
         ) : null}
-        {pause ? (
-          <>
-            {/* Each greys during the other: a Resume would send the cards a Clear is deleting. */}
-            <Button
-              type="button"
-              variant="chat-tool"
-              size="xs"
-              disabled={!clearCapable || queuePending !== null}
-              onClick={onClearAll}
-            >
-              <NativeChatPendingIcon pending={queuePending === 'clear'} className="size-3">
-                <Trash2 className="size-3" />
-              </NativeChatPendingIcon>
-              {t('components.native-chat.queuedMessages.clearAll', 'Clear all')}
-            </Button>
-            <Button
-              type="button"
-              variant="default"
-              size="xs"
-              disabled={queuePending !== null}
-              onClick={onResume}
-            >
-              <NativeChatPendingIcon pending={queuePending === 'resume'} className="size-3">
-                <Play className="size-3" />
-              </NativeChatPendingIcon>
-              {t('components.native-chat.queuedMessages.resume', 'Resume')}
-            </Button>
-          </>
+        {clearable ? (
+          // Each greys during the other: a Resume would send the cards a Clear is deleting.
+          <Button
+            type="button"
+            variant="chat-tool"
+            size="xs"
+            disabled={!clearCapable || queuePending !== null}
+            title={clearLabel}
+            onClick={onClearAll}
+          >
+            <NativeChatPendingIcon pending={queuePending === 'clear'} className="size-3">
+              <Trash2 className="size-3" />
+            </NativeChatPendingIcon>
+            {/* On one line with Resume in a narrow chat, only the icon, so the reason and count fit. */}
+            <span className={cn(resumes && !sendAll && '@max-[22rem]:sr-only')}>{clearLabel}</span>
+          </Button>
+        ) : null}
+        {resumes ? (
+          <Button
+            type="button"
+            variant="default"
+            size="xs"
+            disabled={resumeHeld || queuePending !== null}
+            onClick={onResume}
+          >
+            <NativeChatPendingIcon pending={queuePending === 'resume'} className="size-3">
+              <Play className="size-3" />
+            </NativeChatPendingIcon>
+            {t('components.native-chat.queuedMessages.resume', 'Resume')}
+          </Button>
         ) : null}
       </div>
       {batchReason ? (

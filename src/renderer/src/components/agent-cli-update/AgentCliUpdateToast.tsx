@@ -13,6 +13,7 @@ export function AgentCliUpdateToast({
   total,
   settled,
   failed,
+  retryable = failed,
   canUpdate,
   items,
   listOpen,
@@ -27,6 +28,8 @@ export function AgentCliUpdateToast({
   total: number
   settled: number
   failed: number
+  /** Failed CLIs Retry would start again; fewer than `failed` when Orca can only explain some. */
+  retryable?: number
   /** Whether Update has CLIs to start; an offer of hand-updated CLIs only has none. */
   canUpdate: boolean
   /** Called only while the list is open. */
@@ -113,9 +116,9 @@ export function AgentCliUpdateToast({
             <Button type="button" size="sm" onClick={onUpdate}>
               {t('agentCliUpdate.toastUpdate', 'Update {{total}}', { total })}
             </Button>
-          ) : view === 'failed' ? (
+          ) : view === 'failed' && retryable > 0 ? (
             <Button type="button" size="sm" onClick={onRetry}>
-              {t('agentCliUpdate.toastRetry', 'Retry {{failed}}', { failed })}
+              {t('agentCliUpdate.toastRetry', 'Retry {{failed}}', { failed: retryable })}
             </Button>
           ) : null}
         </div>

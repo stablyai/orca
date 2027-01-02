@@ -45,6 +45,9 @@ function createNativeChatMessageTimeFormatter(
     month: 'short',
     day: 'numeric'
   })
+  /** Always names the day: "Dec 15, 2:15 PM". */
+  const formatDated = (date: Date, now = new Date()): string =>
+    date.getFullYear() === now.getFullYear() ? dateTime.format(date) : dateTimeWithYear.format(date)
 
   return {
     /** `yesterday` wraps the time in the UI language's "Yesterday {{time}}"; without it, yesterday shows its date. */
@@ -55,10 +58,9 @@ function createNativeChatMessageTimeFormatter(
       if (yesterday && isDayBefore(date, now)) {
         return yesterday(time.format(date))
       }
-      return date.getFullYear() === now.getFullYear()
-        ? dateTime.format(date)
-        : dateTimeWithYear.format(date)
+      return formatDated(date, now)
     },
+    formatDated,
     /** For a narrow column: today's time, else only the day, with `yesterday` as its word. */
     formatCompact(date: Date, now = new Date(), yesterday?: string): string {
       if (date.toDateString() === now.toDateString()) {
@@ -68,6 +70,25 @@ function createNativeChatMessageTimeFormatter(
         return yesterday
       }
       return date.getFullYear() === now.getFullYear() ? day.format(date) : dayWithYear.format(date)
+    },
+    /** "10:30 – 11:08 AM", with `today` or `yesterday` wrapping it, else with its dates. */
+    formatRange(
+      from: Date,
+      to: Date,
+      now: Date,
+      today: (time: string) => string,
+      yesterday: (time: string) => string
+    ): string {
+      const sameDay = from.toDateString() === to.toDateString()
+      const range = (format: Intl.DateTimeFormat): string =>
+        to.getTime() - from.getTime() < 60_000 ? format.format(from) : format.formatRange(from, to)
+      if (sameDay && from.toDateString() === now.toDateString()) {
+        return today(range(time))
+      }
+      if (sameDay && isDayBefore(from, now)) {
+        return yesterday(range(time))
+      }
+      return range(from.getFullYear() === now.getFullYear() ? dateTime : dateTimeWithYear)
     },
     formatFull(date: Date): string {
       return full.format(date)

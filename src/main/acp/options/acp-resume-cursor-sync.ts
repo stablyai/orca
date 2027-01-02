@@ -40,14 +40,17 @@ export function assertAcpOpenModelList(
   options: Pick<AcpStructuredOptions, 'read'>
 ): void {
   if (!kept && spec.dialect.needsModelList && options.read().models.length === 0) {
+    // A fresh agy usually lists them (#79101).
+    const replayOnce = spec.agent === 'antigravity' ? 'acp-empty-model-list' : undefined
     throw new AgentSessionStartFailure(
       new Error(`${spec.agent} listed no models`),
-      'never',
+      replayOnce ? 'safe' : 'never',
       agentSessionFailureFact('startFailed', {
         detail: spec.dialect.emptyModelListMessage
           ? providerDiagnostic(spec.dialect.emptyModelListMessage, 'person')
           : undefined
-      })
+      }),
+      replayOnce
     )
   }
 }
@@ -57,7 +60,11 @@ export async function completeAcpHandshakeLink(
     launch: AcpStructuredLaunch
     connection: AcpStructuredConnection
     options: AcpStructuredOptions
-    acquire: { fence: number; options?: Readonly<Record<string, string>> }
+    acquire: {
+      fence: number
+      startedFor?: string | undefined
+      options?: Readonly<Record<string, string>>
+    }
     deps: Pick<
       AcpStructuredSessionAdapterDeps,
       'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'
@@ -82,16 +89,20 @@ export async function completeAcpHandshakeLink(
   }
   const write = (key: 'model' | 'effort', value: string) =>
     applyAcpSessionOption({ spec, connection, options }, { key, value }, bound)
-  const restoredModel = !kept
+  const offered = !kept
     ? started.kind === 'new'
-      ? ((backend && takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
+      ? ((takeover ? await restoreReplacementModel(input, backend, write) : undefined) ??
         (await applyAcpConfiguredModel(input, started.response.models?.availableModels, bound)))
       : backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
     : undefined
-  if (started.kind !== 'new' && restoredModel && options.concreteModelId() !== restoredModel) {
-    await write('model', restoredModel)
-    if (options.concreteModelId() !== restoredModel) {
-      throw new Error(`${spec.agent} did not restore the saved model ${restoredModel}`)
+  let restoredModel = offered
+  if (started.kind !== 'new' && offered) {
+    if (!options.runningModelId(offered)) {
+      await write('model', offered)
+    }
+    restoredModel = options.runningModelId(offered)
+    if (!restoredModel) {
+      throw new Error(`${spec.agent} did not restore the saved model ${offered}`)
     }
   }
   return buildAcpHandshakeLink({

@@ -5,8 +5,8 @@ import {
   compareOrcadStateSnapshotCommand,
   orcadSnapshotIsUnchanged
 } from '../host-state/orcad-state-snapshot'
-import { ORCAD_RECOVERY_CHANGED_STATE_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { ORCAD_RECOVERY_CHANGED_STATE_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { errorMessage } from '#shared/errors/error-message'
 import { withOrcadActivationLock } from './orcad-activation-lock'
 import { withRolledBackVersion, type OrcadActivationRecord } from './orcad-activation-record'
 import {
@@ -21,7 +21,7 @@ import {
 import { orcadSnapshotPath } from './orcad-incumbent-recovery'
 import type { OrcadSlotOptions } from './orcad-recovery-slot'
 
-export type OrcadUnchangedStateRollback =
+type OrcadUnchangedStateRollback =
   | { outcome: 'rolled-back'; record: OrcadActivationRecord }
   /** `retry` marks a refusal another run or a later boot may clear by itself. */
   | { outcome: 'refused'; code: string; retry: boolean; reason: string }

@@ -1,9 +1,9 @@
-import type { GitHubProjectOwnerType } from '../../../shared/github/projects/project-types'
-import { githubProjectHost } from '../../../shared/github/projects/project-identity'
+import type { GitHubProjectOwnerType } from '#shared/github/projects/project-types'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
 
-export const PROJECT_VIEW_OWNER_CACHE_MAX_ENTRIES = 512
+const PROJECT_VIEW_OWNER_CACHE_MAX_ENTRIES = 512
 
-function rememberProjectViewCacheEntry<K, V>(
+export function rememberProjectViewCacheEntry<K, V>(
   cache: Map<K, V>,
   key: K,
   value: V,
@@ -22,7 +22,7 @@ function rememberProjectViewCacheEntry<K, V>(
   }
 }
 
-function getProjectViewCacheEntry<K, V>(cache: Map<K, V>, key: K): V | undefined {
+export function getProjectViewCacheEntry<K, V>(cache: Map<K, V>, key: K): V | undefined {
   if (!cache.has(key)) {
     return undefined
   }

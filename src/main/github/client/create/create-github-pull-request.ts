@@ -1,13 +1,13 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
-} from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
-} from '../../../../shared/source-control/hosted-review/hosted-review-refs'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 import {
@@ -21,8 +21,9 @@ import {
 } from '../../../source-control/hosted-review-git-options'
 import { getOriginGitHubApiRepository } from '../../repositories/github-api-repository-remote-probe'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
+import { readHostedReviewTemplate } from '../../../source-control/pull-request-template'
 import { classifyCreatePRError, parseCreatePRPayload } from './create-pr-error-classification'
-import { findOpenPRByHeadBase, readPullRequestTemplate } from './pull-request-template'
+import { findOpenPRByHeadBase } from './pull-request-template'
 
 export async function createGitHubPullRequest(
   repoPath: string,
@@ -88,7 +89,7 @@ export async function createGitHubPullRequest(
       try {
         const body =
           input.useTemplate && !input.body?.trim()
-            ? await readPullRequestTemplate(repoPath, connectionId)
+            ? await readHostedReviewTemplate(repoPath, connectionId, 'github')
             : (input.body ?? '')
         const createArgs = [
           'pr',

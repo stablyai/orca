@@ -1,16 +1,19 @@
 import {
   NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
   type NativeChatUsageLimitCut
-} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
 import {
   switchFreeIdentity,
   type HostUsageLimitCut,
-  type SwitchReset
+  type SwitchReset,
+  type UsageLimitHoldCut
 } from './structured-agent-session-usage-limit-chain'
+import type { AccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import { failedContinueFence } from '../../../providers/accounts/automatic-switch-onward'
 import {
   isAccountHoldSchedulable,
   withMovedCutReset
@@ -47,7 +50,7 @@ export function noteAccountMove(
     now: number
     savedMove: UsageLimitSavedAccountMove | null
     selected?: string
-    group: string
+    group: string | AccountQuotaDemand
     targetHold?: AutomaticSwitchAdapter['targetHold']
     label: (account: string) => UsageLimitAccountLabel | undefined
   }
@@ -101,20 +104,22 @@ export function accountSwitchRoom(
   providers: ReadonlyMap<string, string>,
   scopes: ReadonlyMap<string, UsageLimitAccountScope | undefined>,
   relaunched: UsageLimitRelaunchedCuts,
-  now: number
+  now: number,
+  demands?: ReadonlyMap<string, AccountQuotaDemand>
 ): void {
   relaunched.askForRoom({
     id,
     cut,
     provider: providers.get(id),
     scope: scopes.get(id),
-    now
+    now,
+    demand: demands?.get(id)
   })
 }
 
 export function accountMoveSchedule(
   moved: UsageLimitAccountMove | undefined,
-  limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
+  limited: UsageLimitHoldCut,
   now: number
 ) {
   const movedCut = moved?.cut === switchFreeIdentity(limited)
@@ -141,7 +146,13 @@ export function accountMoveSchedule(
       ? { limitedAccount: moved.label, limitedAccountMethod: moved.method }
       : {}
 
-  return { cut, movedCut, blocked, outOfQuota }
+  return {
+    cut,
+    movedCut,
+    blocked,
+    outOfQuota:
+      blocked !== undefined && !moved?.renewed ? { ...outOfQuota, spentHost: true } : outOfQuota
+  }
 }
 
 export function untrackedAccountVerdict(
@@ -182,7 +193,7 @@ export function isMoveSchedulable(
   return (
     Number.isFinite(resetsAt) &&
     resetsAt >= moved.at &&
-    now - resetsAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+    now - Math.max(cut.resetsAt, resetsAt) <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
   )
 }
 
@@ -213,7 +224,7 @@ export function timedQuota(
   ) {
     return cut
   }
-  const failed = usageLimitCutLaunch(record.launchedAccount, failure.fence).accountId
+  const failed = usageLimitCutLaunch(record, failure.fence).accountId
   const adapter = auto.automaticSwitchAdapters?.get(record.provider)
   if (
     !failed ||
@@ -227,6 +238,7 @@ export function timedQuota(
   }
   return {
     turnItemId: failure.turnItemId,
+    replyTurnItemId: cut.turnItemId,
     turnEndedAt: failure.at,
     fence: failure.fence,
     resetsAt: failure.resetsAt,
@@ -250,8 +262,10 @@ export function followMove(
     return false
   }
   const source = usageLimitCutLaunch(
-    record.launchedAccount,
-    cut.signedOut?.fence ?? cut.fence
+    record,
+    cut.signedOut?.cause === 'model-unavailable'
+      ? failedContinueFence(record, cut)
+      : (cut.signedOut?.fence ?? cut.fence)
   ).accountId
   const adapter = deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   return (

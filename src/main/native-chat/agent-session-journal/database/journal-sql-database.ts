@@ -1,23 +1,24 @@
-import { JournalSqlForkCopy } from '../journal-sql-fork-copy'
-import type { JournalForkPreparationInput } from '../journal-fork-preparation'
+import type { ReceivedChat } from '../forks/chat-move-file-check'
+import { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
+import type { JournalForkPreparationInput } from '../forks/journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
-import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { LoadedAgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { JournalSqlOwner } from '../journal-sql-owner'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
-import { JournalSqlConversions } from '../journal-sql-conversions'
-import { JournalSqlActivity, JournalSqlSendingChats } from '../journal-sql-activity'
-import { createJournalSqlMaintenance } from '../journal-sql-maintenance-owner'
-import type { JournalSqlBackgroundMaintenance } from '../journal-sql-background-maintenance'
-import type { JournalOpenRecovery, JournalWriterCommand } from '../journal-writer-command'
-import type { JournalWriterCommit } from '../journal-writer-changes'
+import { JournalSqlConversions } from '../conversion/journal-sql-conversions'
+import { JournalSqlActivity, JournalSqlSendingChats } from '../maintenance/journal-sql-activity'
+import { createJournalSqlMaintenance } from '../maintenance/journal-sql-maintenance-owner'
+import type { JournalSqlBackgroundMaintenance } from '../maintenance/journal-sql-background-maintenance'
+import type { JournalOpenRecovery, JournalWriterCommand } from '../writing/journal-writer-command'
+import type { JournalWriterCommit } from '../writing/journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from '../journal-writer-effects'
 import type { CommandReceiptScope } from '../writing/command-receipt-schema'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
 import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
-import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
+import type { JournalSqlStoredRecords } from '../chat-reads/journal-sql-database-read'
 
 type InstalledRecords = LoadedAgentSessionStoreState &
   Pick<JournalSqlStoredRecords, 'deletedChats' | 'hasSavedChats'>
@@ -52,7 +53,7 @@ export class JournalSqlDatabase {
       journalDatabasePath(stateDirectory),
       options.readerPath,
       (cache) => {
-        if (!this.readOnly && !this.closed && !this.activity.isSessionActive(cache.sessionId)) {
+        if (!this.readOnly && !this.closed) {
           void this.writer.maintain({ kind: 'outline-cache', cache }).catch((error: unknown) => {
             if (!this.closed) {
               options.onMaintenanceError(error, cache.sessionId)
@@ -144,6 +145,8 @@ export class JournalSqlDatabase {
     )
   }
 
+  checkReceivedChat = (chat: ReceivedChat): Promise<void> => this.readers.checkReceivedChat(chat)
+
   loadRecords = (): Promise<LoadedAgentSessionStoreState> => this.observeRecords(this.readOnly)
 
   /** One installation transaction owns both invalidation and the rows exposed to this host. */
@@ -220,19 +223,26 @@ export class JournalSqlDatabase {
   }
 
   openSession(
-    identity: AgentSessionJournalIdentity,
+    { sessionId, workspaceId, agent }: AgentSessionJournalIdentity,
     savedAt = Date.now(),
-    recover?: JournalOpenRecovery
+    recover?: JournalOpenRecovery | 'locked',
+    signal?: AbortSignal
   ) {
-    return this.serialize(identity.sessionId, async () => {
+    signal?.throwIfAborted()
+    return this.serialize(sessionId, async () => {
+      signal?.throwIfAborted()
       assertJournalChatReadable(this.readOnly)
-      let epoch = await this.conversions.ensure(identity.sessionId)
+      if (recover === 'locked') {
+        return this.openSnapshot(sessionId)
+      }
+      let epoch = await this.conversions.ensure(sessionId)
       if (epoch === null) {
+        signal?.throwIfAborted()
         const founded = await this.writer.maintain({
           kind: 'import-finish',
           header: {
-            sessionId: identity.sessionId,
-            workspaceId: identity.workspaceId,
+            sessionId,
+            workspaceId,
             epoch: randomUUID(),
             head: {
               lastSequence: 0,
@@ -250,30 +260,38 @@ export class JournalSqlDatabase {
           throw new Error('founded journal has no physical epoch')
         }
         epoch = founded
-        this.conversions.rememberReady(identity.sessionId, epoch)
+        this.conversions.rememberReady(sessionId, epoch)
       }
-      const target = { sessionId: identity.sessionId, epoch, ownerToken: randomUUID() }
+      signal?.throwIfAborted()
+      const target = { sessionId, epoch, ownerToken: randomUUID() }
       try {
-        return {
-          target,
-          commit: await this.writer.write({ target, operation: { kind: 'open', recover }, savedAt })
-        }
+        const operation = { kind: 'open' as const, recover, agent }
+        return { target, commit: await this.writer.write({ target, operation, savedAt }) }
       } catch (error) {
         if (!this.writer.recordsPending) {
           throw error
         }
       }
-      const head = await this.readers.point({
-        sessionId: identity.sessionId,
-        operation: { kind: 'metadata' }
-      })
-      if (head.kind !== 'metadata') {
-        throw new Error('journal reader returned no opening head')
-      }
-      const { cursor, queueRevision, queueWaitingCount, physicalCursor: value } = head
-      const empty = { inputChanged: false, items: [], keys: [], inputKeys: [], effects: [] }
-      return { target, commit: { cursor, queueRevision, queueWaitingCount, value, ...empty } }
+      return this.openSnapshot(sessionId, target.ownerToken)
     })
+  }
+
+  private async openSnapshot(sessionId: string, ownerToken = randomUUID()) {
+    const head = await this.readers.point({ sessionId, operation: { kind: 'metadata' } })
+    if (head.kind !== 'metadata') {
+      throw new Error('journal reader returned no opening head')
+    }
+    const { cursor, queueRevision, queueWaitingCount, physicalCursor: value } = head
+    const empty = { inputChanged: false, items: [], keys: [], inputKeys: [], effects: [] }
+    const target = { sessionId, epoch: value.epoch, ownerToken }
+    const commit: JournalWriterCommit = {
+      cursor,
+      queueRevision,
+      queueWaitingCount,
+      value,
+      ...empty
+    }
+    return { target, commit }
   }
 
   /** In the chat's lane after any conversion. Its epoch stays remembered as ready, so a conversion

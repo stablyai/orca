@@ -2,6 +2,7 @@
 
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '../../worktree/id'
+import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { paneKeyOf, type WorkspaceLayout } from '../workspace-layout-model'
 import { CARRIED_SESSION_FIELDS, FACT_SESSION_FIELDS } from './workspace-layout-beside'
@@ -70,9 +71,7 @@ export function storedShareRefs(
     if (remoteSessionId) {
       refs.add(`pty:${remoteSessionId}`)
     }
-    for (const leafId of collectLayoutLeafIdsInOrder(layout.root ?? null)) {
-      refs.add(leafShareRef(leafId))
-    }
+    addPaneRefs(refs, layout.root)
     for (const ptyId of Object.values(layout.ptyIdsByLeafId ?? {})) {
       if (ptyId) {
         refs.add(`pty:${ptyId}`)
@@ -100,9 +99,7 @@ export function legacyStoredShareRefs(
     }
     const layout = session.terminalLayoutsByTabId?.[row.id]
     if (layout) {
-      for (const leafId of collectLayoutLeafIdsInOrder(layout.root ?? null)) {
-        refs.add(leafShareRef(leafId))
-      }
+      addPaneRefs(refs, layout.root)
       for (const ptyId of Object.values(layout.ptyIdsByLeafId ?? {})) {
         if (ptyId) {
           refs.add(`pty:${ptyId}`)
@@ -113,14 +110,25 @@ export function legacyStoredShareRefs(
   return { refs, worktreeId }
 }
 
-/** A loaded workspace's pane ids, minted ones included: a later workspace's repeat of one is reminted. */
-export function loadedShareRefs(workspace: WorkspaceLayout): string[] {
-  return [
-    worktreeShareRef(workspace.worktreeId),
-    ...workspace.tabs.flatMap((tab) =>
-      tab.kind === 'terminal' ? collectLayoutLeafIdsInOrder(tab.panes.root).map(leafShareRef) : []
-    )
-  ]
+function addPaneRefs(refs: Set<string>, root: TerminalPaneLayoutNode | null | undefined): void {
+  if (root?.type === 'leaf') {
+    refs.add(leafShareRef(root.leafId))
+  } else if (root) {
+    for (const leafId of collectLayoutLeafIdsInOrder(root)) {
+      refs.add(leafShareRef(leafId))
+    }
+  }
+}
+
+/** Include newly minted panes in the fresh set for this load, before publishing it to the index. */
+export function addLoadedShareRefs(workspace: WorkspaceLayout, refs: Set<string>): Set<string> {
+  refs.add(worktreeShareRef(workspace.worktreeId))
+  for (const tab of workspace.tabs) {
+    if (tab.kind === 'terminal') {
+      addPaneRefs(refs, tab.panes.root)
+    }
+  }
+  return refs
 }
 
 /** Raw row and pane ids a share ref names, for clearing a reloaded workspace's beside entries. */

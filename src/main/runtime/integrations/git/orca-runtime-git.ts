@@ -21,6 +21,7 @@ function lazyInstance<T>(factory: () => Promise<T>): () => Promise<T> {
 export class RuntimeGitCommands {
   readonly getRuntimeGitStatus: RuntimeGitStatusCommands['getRuntimeGitStatus']
   readonly getRuntimeGitSubmoduleStatus: RuntimeGitStatusCommands['getRuntimeGitSubmoduleStatus']
+  readonly runRuntimeGitUserAct: RuntimeGitStatusCommands['runRuntimeGitUserAct']
   readonly checkRuntimeGitIgnoredPaths: RuntimeGitStatusCommands['checkRuntimeGitIgnoredPaths']
   readonly getRuntimeGitRefs: RuntimeGitStatusCommands['getRuntimeGitRefs']
   readonly getRuntimeGitHistory: RuntimeGitStatusCommands['getRuntimeGitHistory']
@@ -48,6 +49,7 @@ export class RuntimeGitCommands {
   readonly syncRuntimeLocalBaseBranch: RuntimeGitSyncCommands['syncRuntimeLocalBaseBranch']
   readonly undoRuntimeLocalBaseBranchSync: RuntimeGitSyncCommands['undoRuntimeLocalBaseBranchSync']
   readonly readRuntimeLocalBaseBranchSyncStatus: RuntimeGitSyncCommands['readRuntimeLocalBaseBranchSyncStatus']
+  readonly retryRuntimeStaleBase: RuntimeGitSyncCommands['retryRuntimeStaleBase']
   readonly pullRuntimeGit: RuntimeGitSyncCommands['pullRuntimeGit']
   readonly fastForwardRuntimeGit: RuntimeGitSyncCommands['fastForwardRuntimeGit']
   readonly rebaseRuntimeGitFromBase: RuntimeGitSyncCommands['rebaseRuntimeGitFromBase']
@@ -102,6 +104,8 @@ export class RuntimeGitCommands {
     this.getRuntimeGitStatus = async (...args) => (await getStatus()).getRuntimeGitStatus(...args)
     this.getRuntimeGitSubmoduleStatus = async (...args) =>
       (await getStatus()).getRuntimeGitSubmoduleStatus(...args)
+    this.runRuntimeGitUserAct = async <T>(selector: string, act: () => Promise<T>) =>
+      (await getStatus()).runRuntimeGitUserAct(selector, act)
     this.checkRuntimeGitIgnoredPaths = async (...args) =>
       (await getStatus()).checkRuntimeGitIgnoredPaths(...args)
     this.getRuntimeGitRefs = async (...args) => (await getStatus()).getRuntimeGitRefs(...args)
@@ -151,6 +155,7 @@ export class RuntimeGitCommands {
       (await getSync()).undoRuntimeLocalBaseBranchSync(...args)
     this.readRuntimeLocalBaseBranchSyncStatus = async (...args) =>
       (await getSync()).readRuntimeLocalBaseBranchSyncStatus(...args)
+    this.retryRuntimeStaleBase = async (...args) => (await getSync()).retryRuntimeStaleBase(...args)
     this.pullRuntimeGit = async (...args) => (await getSync()).pullRuntimeGit(...args)
     this.fastForwardRuntimeGit = async (...args) => (await getSync()).fastForwardRuntimeGit(...args)
     this.rebaseRuntimeGitFromBase = async (...args) =>

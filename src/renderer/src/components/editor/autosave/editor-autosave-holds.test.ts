@@ -4,9 +4,9 @@ import { createEditorStore, stubEditorWindow } from './editor-autosave-controlle
 import {
   createAutoSaveHolds,
   editorFileHoldKey,
-  editorPathHoldKey,
   pathMutationHoldKeys
 } from './editor-autosave-holds'
+import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 
 const wslRoot = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
 
@@ -21,7 +21,7 @@ describe('pathMutationHoldKeys', () => {
     { name: 'a native name with a colon', root: '/home/u/repo', gitPath: 'docs/a:b.md' }
   ])('holds the physical file of $name for views in other workspaces', ({ root, gitPath }) => {
     const state = createEditorStore().getState()
-    const physicalKey = editorPathHoldKey(
+    const physicalKey = editorPhysicalFileKey(
       state,
       { worktreeId: 'wt-1' },
       joinGitFilePath(root, gitPath)

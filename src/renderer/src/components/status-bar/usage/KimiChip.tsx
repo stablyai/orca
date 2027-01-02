@@ -2,15 +2,15 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNow } from '@/lib/window-activity/use-now'
 import { renderKimiBalanceTemplate } from './usage-format-template'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
-import type { KimiBalance } from '../../../../../shared/agent-usage/kimi-api'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatCurrencyAmount } from '#shared/agent-usage/display/currency-format'
+import type { KimiBalance } from '#shared/agent-usage/kimi-api'
 
-export function money(value: number, t: Translate) {
+export function money(value: number, t: Translate, locale: string) {
   if (value !== 0 && Math.abs(value) < 0.01) {
     return (value < 0 ? '−' : '') + t('kimiApi.subcent', '< ¥0.01')
   }
-  return formatCurrencyAmount(value, 'CNY')
+  return formatCurrencyAmount(value, 'CNY', locale)
 }
 
 export function useStale(balance?: KimiBalance | null) {
@@ -27,17 +27,18 @@ export function KimiChip({ balance, footer = false }: { balance: KimiBalance; fo
   const template = useAppStoreKey('statusBarUsageFormat')?.template
   const stale = useStale(balance)
   const t = useTranslate()
+  const locale = useIntlLocale()
   const { entry } = balance
   const amount = stale
     ? entry
       ? t('kimiApi.stale', 'Stale')
       : '!'
     : entry
-      ? money(entry.total, t)
+      ? money(entry.total, t, locale)
       : '—'
   const formatted =
     footer && !stale && template?.includes('{balance}')
-      ? renderKimiBalanceTemplate(template, amount, t)
+      ? renderKimiBalanceTemplate(template, amount, t, locale)
       : amount
   return (
     <span

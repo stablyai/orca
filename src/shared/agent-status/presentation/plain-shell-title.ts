@@ -1,18 +1,28 @@
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
-import { isShellProcess, titleShowsNoAgent } from '../process/shell-process-detection'
+import {
+  isShellProcess,
+  MSYS_PROMPT_TITLE_RE,
+  titleShowsNoAgent
+} from '../process/shell-process-detection'
 
 const DEFAULT_TERMINAL_TITLE_RE = /^terminal(?: \d+)?$/i
 const LEADING_SHELL_SPINNER_RE =
   /^(?:[\u2733\u2726\u23F2\u25C7\u270B\u25B2\u2800-\u28FF\u25D0-\u25D3]+\s*|\*\s+)/
 
+function isHomeRelativeDirectoryTitle(trimmed: string): boolean {
+  return /(?:^|[\s:])~\//.test(trimmed) && !MSYS_PROMPT_TITLE_RE.test(trimmed)
+}
+
+function isLoginShellTitle(trimmed: string): boolean {
+  return trimmed.length > 1 && trimmed.startsWith('-') && isShellProcess(trimmed.slice(1))
+}
+
 export function isBareShellTitle(value: string): boolean {
   const trimmed = value.trim()
-  if (!trimmed) {
-    return false
-  }
-  const withoutLoginDash = trimmed.startsWith('-') ? trimmed.slice(1) : trimmed
   return (
-    isShellProcess(trimmed) || (withoutLoginDash.length > 0 && isShellProcess(withoutLoginDash))
+    trimmed.length > 0 &&
+    !isHomeRelativeDirectoryTitle(trimmed) &&
+    (isShellProcess(trimmed) || isLoginShellTitle(trimmed))
   )
 }
 
@@ -25,9 +35,9 @@ export function isNonMeaningfulTerminalTitle(
     return true
   }
   return (
-    isBareShellTitle(trimmed) ||
+    DEFAULT_TERMINAL_TITLE_RE.test(trimmed) ||
     titleShowsNoAgent(trimmed, defaultTitle) ||
-    DEFAULT_TERMINAL_TITLE_RE.test(trimmed)
+    isLoginShellTitle(trimmed)
   )
 }
 
@@ -44,6 +54,9 @@ export function resolveMeaningfulShellOscTitle(
   strippedOscTitle: string,
   defaultTitle: string | undefined
 ): string | null {
+  if (isHomeRelativeDirectoryTitle(strippedOscTitle)) {
+    return strippedOscTitle === defaultTitle ? null : strippedOscTitle
+  }
   if (!strippedOscTitle || isNonMeaningfulTerminalTitle(strippedOscTitle, defaultTitle)) {
     return null
   }

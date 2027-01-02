@@ -1,27 +1,36 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type {
   ProjectSecretConnectorsConfig,
   ProjectSecretDeclaration
-} from '../../../shared/project/project-config-types'
+} from '#shared/project/project-config-types'
 import {
   summarizeSecretBinding,
   type HostProjectSecretBinding,
   type HostSecretBindingValue,
   type ProjectSecretBindingSummary,
-  type ProjectSecretCheckEntry
-} from '../../../shared/project/secrets/project-secret-types'
-import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
+  type ProjectSecretCheckEntry,
+  type ProjectSecretReadinessResult
+} from '#shared/project/secrets/project-secret-types'
+import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
-import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
+import { foldLegacyRemoteBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,
   writePrivateSecretStoreFile
 } from './project-secret-sealing'
+
+type ProjectSecretRead = {
+  projectId: string
+  declarations: readonly ProjectSecretDeclaration[]
+  connectors?: ProjectSecretConnectorsConfig
+  fresh?: boolean
+}
 
 type PersistedSecretBindingsFile = {
   version: 1
@@ -76,6 +85,7 @@ function emptyFile(): PersistedSecretBindingsFile {
  * All literal secrets are sealed via the host SecretStore and never cross IPC/RPC. */
 export class HostProjectSecretBindingStore {
   private readonly resolver: ProjectSecretResolver
+  private publishing: readonly string[] = []
   private writeQueue: Promise<void> = Promise.resolve()
 
   private runSerializedWrite<T>(task: () => Promise<T>): Promise<T> {
@@ -100,7 +110,7 @@ export class HostProjectSecretBindingStore {
     return this.filePath ?? path.join(getProfileUserDataPath(), BINDINGS_FILE_NAME)
   }
 
-  private async readFile(): Promise<PersistedSecretBindingsFile> {
+  private async readFile(forWrite = false): Promise<PersistedSecretBindingsFile> {
     try {
       const raw = await fs.readFile(this.getFilePath(), 'utf8')
       const parsed: unknown = JSON.parse(raw)
@@ -116,19 +126,31 @@ export class HostProjectSecretBindingStore {
         )
         return {
           version: 1,
-          bindings: foldBitbucketSshBindings(bindings),
+          bindings: foldLegacyRemoteBindings(bindings),
           sealedBlobs:
             record.sealedBlobs && typeof record.sealedBlobs === 'object' ? record.sealedBlobs : {}
         }
       }
-    } catch {
-      // Missing or unreadable file starts empty.
+    } catch (error) {
+      // A write replaces the whole file, so starting one from a failed read would erase every binding.
+      if (forWrite && !isDefinitiveAbsence(error)) {
+        throw new Error(`Could not read ${BINDINGS_FILE_NAME}, so no secrets were changed.`, {
+          cause: error
+        })
+      }
     }
     return emptyFile()
   }
 
-  private async writeFile(data: PersistedSecretBindingsFile): Promise<void> {
-    await writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2))
+  private async writeFile(data: PersistedSecretBindingsFile, ...ids: string[]): Promise<void> {
+    // The rename can be visible while the serialized writer is still syncing the directory.
+    this.publishing = ids
+    try {
+      await writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2))
+    } finally {
+      this.publishing = []
+      ids.forEach((id) => this.resolver.invalidate(id))
+    }
   }
 
   async listSummaries(projectId: string): Promise<ProjectSecretBindingSummary[]> {
@@ -155,7 +177,7 @@ export class HostProjectSecretBindingStore {
           throw new Error('1Password connector is disconnected for this project')
         }
       }
-      const data = await this.readFile()
+      const data = await this.readFile(true)
       const existing = data.bindings.find(
         (entry) => entry.projectId === input.projectId && entry.name === name
       )
@@ -214,15 +236,14 @@ export class HostProjectSecretBindingStore {
         ),
         nextBinding
       ]
-      await this.writeFile(data)
-      this.resolver.invalidate(input.projectId)
+      await this.writeFile(data, input.projectId)
       return summarizeSecretBinding(nextBinding)
     })
   }
 
   deleteBinding(projectId: string, name: string): Promise<boolean> {
     return this.runSerializedWrite(async () => {
-      const data = await this.readFile()
+      const data = await this.readFile(true)
       const taken = takeBindingWithShadows(data.bindings, projectId, name)
       if (taken.removed.length === 0) {
         return false
@@ -233,25 +254,19 @@ export class HostProjectSecretBindingStore {
         }
       }
       data.bindings = taken.kept
-      await this.writeFile(data)
-      this.resolver.invalidate(projectId)
-      this.resolver.invalidate(taken.foldedProjectId)
+      await this.writeFile(data, projectId, taken.foldedProjectId)
       return true
     })
   }
 
+  bindingGeneration(projectId: string): string | undefined {
+    return this.publishing.includes(projectId) ? undefined : this.resolver.generationFor(projectId)
+  }
+
   /** Resolve secret values on the executing host. Never send the returned env across IPC. */
-  async resolveEnv(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    connectors?: ProjectSecretConnectorsConfig
-    stage?: 'build' | 'runtime' | 'all'
-    fresh?: boolean
-  }): Promise<{
-    ready: boolean
-    resolvedEnv: Record<string, string>
-    entries: ProjectSecretCheckEntry[]
-  }> {
+  async resolveEnv(
+    args: ProjectSecretRead & { stage?: 'build' | 'runtime' | 'all' }
+  ): Promise<ProjectSecretReadinessResult> {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
     }
@@ -307,12 +322,7 @@ export class HostProjectSecretBindingStore {
   }
 
   /** Check secret readiness fail-closed; strips plaintext resolvedEnv before crossing IPC. */
-  async checkReadiness(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    connectors?: ProjectSecretConnectorsConfig
-    fresh?: boolean
-  }): Promise<ProjectSecretsReadinessSummary> {
+  async checkReadiness(args: ProjectSecretRead): Promise<ProjectSecretsReadinessSummary> {
     const result = await this.resolveEnv({ ...args, stage: 'all' })
     const protectionGap = hasSecretStore()
       ? getSecretStore().describeProtectionGap()

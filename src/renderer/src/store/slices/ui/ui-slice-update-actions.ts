@@ -1,16 +1,18 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { reconcileRetainedUpdateTarget } from './retained-update-target'
 import {
   DEFAULT_BROWSER_PAGE_ZOOM_LEVEL,
   normalizeBrowserPageZoomLevel
 } from '../../../../../shared/browser/site-settings/browser-page-zoom'
+import { isDismissibleUpdateError } from '#shared/updater/dismissible-update-error'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
 import { DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT } from '../../../../../shared/browser/devtools/browser-devtools-dock'
 import {
   DEFAULT_BROWSER_EXTENSION_SIDE_PANEL_WIDTH,
   normalizeBrowserExtensionSidePanelWidth
 } from '../../../../../shared/browser/extensions/browser-extension-side-panel-types'
-export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+import type { AppStoreGet, AppStoreSet } from '../../types'
+export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     updateStatus: { state: 'idle' },
     retainedUpdateTarget: null,
@@ -96,7 +98,14 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
       void window.api.ui.set({ releaseChannelOverride: channel }).catch(console.error)
       set({ releaseChannelOverride: channel })
     },
-    dismissUpdate: (versionOverride?: string) =>
+    dismissUpdate: (versionOverride?: string) => {
+      const { updateStatus, setUpdateStatus } = get()
+      if (isDismissibleUpdateError(updateStatus)) {
+        // An error is not an offer, so neither a version nor a nudge counts as dismissed.
+        setUpdateStatus({ state: 'idle' })
+        void window.api.updater.dismissAvailableUpdate().catch(console.error)
+        return
+      }
       set((s) => {
         // Why: the 'error' variant has no version field, so the card passes it via versionOverride.
         const dismissedUpdateVersion =
@@ -112,7 +121,8 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
           void window.api.updater.dismissNudge().catch(console.error)
         }
         return { dismissedUpdateVersion, updateUserInitiatedCycle: false }
-      }),
+      })
+    },
     updateCardCollapsed: false,
     setUpdateCardCollapsed: (collapsed) => set({ updateCardCollapsed: collapsed }),
     updateReassuranceSeen: false,

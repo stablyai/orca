@@ -1,3 +1,7 @@
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+import { jiraInlineCode, remarkJiraTableCode } from '#shared/jira/jira-table-code'
+import { escapeTablePipes } from './adf-markdown-table'
+
 type AdfNode = Record<string, unknown>
 type AdfMark = { type: string; attrs?: Record<string, unknown> }
 
@@ -20,44 +24,59 @@ type MdNode = {
 
 type MarkdownParser = (markdown: string) => MdNode
 type ConversionContext = {
-  definitions: Map<string, string>
+  definitions: Map<string, MdNode>
   source: string
+  linkedDefinitions: Set<MdNode>
   retainedDefinitions: Set<string>
 }
 
 // ADF only allows these block types inside list items and blockquotes.
 const CONTAINER_BLOCKS = new Set(['paragraph', 'list', 'code'])
 
-let parserLoad: Promise<MarkdownParser> | null = null
-
 // Load the grammar only when a Cloud submission needs an ADF document.
-function loadMarkdownParser(): Promise<MarkdownParser> {
-  parserLoad ??= Promise.all([
+const loadMarkdownParser = memoizeSuccessfulLoad((): Promise<MarkdownParser> =>
+  Promise.all([
     import('unified'),
     import('remark-parse'),
-    import('../../shared/comment-markdown-parse-plugins')
-  ])
-    .then(([{ unified }, { default: remarkParse }, { commentMarkdownParsePlugins }]) => {
-      const processor = unified().use(remarkParse).use(commentMarkdownParsePlugins)
-      return (markdown: string): MdNode => processor.runSync(processor.parse(markdown), markdown)
-    })
-    .catch((error: unknown) => {
-      parserLoad = null
-      throw error
-    })
-  return parserLoad
-}
+    import('#shared/comment-markdown-parse-plugins')
+  ]).then(([{ unified }, { default: remarkParse }, { commentMarkdownParsePlugins }]) => {
+    const processor = unified()
+      .use(remarkParse)
+      .use(commentMarkdownParsePlugins)
+      .use(remarkJiraTableCode)
+    return (markdown: string): MdNode => processor.runSync(processor.parse(markdown), markdown)
+  })
+)
 
 function sourceText(node: MdNode, context: ConversionContext): string {
-  retainReferenceDefinitions(node, context)
   const start = node.position?.start.offset
   const end = node.position?.end.offset
+  let cursor = start
+  let text = ''
+  const retain = (part: MdNode, inTable = false): void => {
+    if ((part.type === 'linkReference' || part.type === 'imageReference') && part.identifier) {
+      context.retainedDefinitions.add(part.identifier)
+    }
+    // A nested table is saved as Markdown text. Restore its code spans in place of Jira tags.
+    if (part.type === 'inlineCode' && part.value !== undefined) {
+      const from = part.position?.start.offset
+      const to = part.position?.end.offset
+      if (from !== undefined && to !== undefined && context.source[from] === '<') {
+        text += context.source.slice(cursor, from)
+        text += inTable
+          ? escapeTablePipes(jiraInlineCode(part.value.replaceAll('|', '\\|')))
+          : jiraInlineCode(part.value)
+        cursor = to
+      }
+    }
+    part.children?.forEach((child) => retain(child, inTable || part.type === 'table'))
+  }
+  retain(node)
   if (start === undefined || end === undefined) {
     return node.value ?? ''
   }
   const indent = (node.position?.start.column ?? 1) - 1
-  return context.source
-    .slice(start, end)
+  return (text + context.source.slice(cursor, end))
     .split('\n')
     .map((line, index) =>
       index > 0 && /^[ >]*$/.test(line.slice(0, indent)) ? line.slice(indent) : line
@@ -65,36 +84,50 @@ function sourceText(node: MdNode, context: ConversionContext): string {
     .join('\n')
 }
 
-function retainReferenceDefinitions(node: MdNode, context: ConversionContext): void {
-  if ((node.type === 'linkReference' || node.type === 'imageReference') && node.identifier) {
-    context.retainedDefinitions.add(node.identifier)
-  }
-  node.children?.forEach((child) => retainReferenceDefinitions(child, context))
+/** A rendered link already shows it; any other definition is text the user typed. */
+function isShownAsLink(node: MdNode, context: ConversionContext): boolean {
+  return (
+    context.linkedDefinitions.has(node) && !context.retainedDefinitions.has(node.identifier ?? '')
+  )
 }
 
-function retainedDefinitionBlocks(node: MdNode, context: ConversionContext): AdfNode[] {
-  if (node.type === 'definition' && context.retainedDefinitions.has(node.identifier ?? '')) {
-    return [paragraph(textNodes(sourceText(node, context), []))]
-  }
-  return (node.children ?? []).flatMap((child) => retainedDefinitionBlocks(child, context))
-}
-
-function collectDefinitions(node: MdNode, definitions: Map<string, string>): void {
+function collectDefinitions(node: MdNode, definitions: Map<string, MdNode>): void {
   if (
     node.type === 'definition' &&
     node.identifier &&
     node.url &&
     !definitions.has(node.identifier)
   ) {
-    definitions.set(node.identifier, node.url)
+    definitions.set(node.identifier, node)
   }
   for (const child of node.children ?? []) {
     collectDefinitions(child, definitions)
   }
 }
 
+// Script-capable or relative destinations keep their label as plain text.
+const SAFE_LINK_PATTERN = /^(?:https?:\/\/|mailto:)/i
+
+/** Where a link or image may lead, from its own address or its definition; null when it must stay text. */
+function safeDestination(node: MdNode, context: ConversionContext): string | null {
+  const definition =
+    node.url === undefined ? context.definitions.get(node.identifier ?? '') : undefined
+  const url = node.url ?? definition?.url
+  if (!url || !SAFE_LINK_PATTERN.test(url)) {
+    return null
+  }
+  if (definition) {
+    context.linkedDefinitions.add(definition)
+  }
+  return url
+}
+
 function withMark(marks: AdfMark[], mark: AdfMark): AdfMark[] {
   return marks.some((existing) => existing.type === mark.type) ? marks : [...marks, mark]
+}
+
+function withLink(marks: AdfMark[], url: string): AdfMark[] {
+  return withMark(marks, { type: 'link', attrs: { href: url } })
 }
 
 function textNodes(text: string, marks: AdfMark[]): AdfNode[] {
@@ -114,12 +147,29 @@ function textNodes(text: string, marks: AdfMark[]): AdfNode[] {
   return nodes
 }
 
+/** Markdown that Jira has no form for, shown as it was typed. */
+function typedText(node: MdNode, context: ConversionContext, marks: AdfMark[] = []): AdfNode[] {
+  return textNodes(sourceText(node, context), marks)
+}
+
 function inlineNodes(
   nodes: MdNode[] | undefined,
   marks: AdfMark[],
   context: ConversionContext
 ): AdfNode[] {
   return (nodes ?? []).flatMap((node) => inlineNode(node, marks, context))
+}
+
+function linkNodes(
+  node: MdNode,
+  url: string,
+  marks: AdfMark[],
+  context: ConversionContext
+): AdfNode[] {
+  const linkedMarks = withLink(marks, url)
+  const label = inlineNodes(node.children, linkedMarks, context)
+  // An empty label would otherwise drop the destination.
+  return label.length > 0 ? label : textNodes(url, linkedMarks)
 }
 
 function inlineNode(node: MdNode, marks: AdfMark[], context: ConversionContext): AdfNode[] {
@@ -129,7 +179,7 @@ function inlineNode(node: MdNode, marks: AdfMark[], context: ConversionContext):
     case 'html':
       return /^<br\s*\/?>$/i.test(node.value ?? '')
         ? [{ type: 'hardBreak' }]
-        : textNodes(sourceText(node, context), marks)
+        : typedText(node, context, marks)
     case 'inlineCode':
       // ADF lets `code` combine only with `link`.
       return textNodes((node.value ?? '').replace(/\n/g, ' '), [
@@ -145,38 +195,24 @@ function inlineNode(node: MdNode, marks: AdfMark[], context: ConversionContext):
     case 'delete':
       return inlineNodes(node.children, withMark(marks, { type: 'strike' }), context)
     case 'link':
-      return node.url && SAFE_LINK_PATTERN.test(node.url)
-        ? inlineNodes(node.children, linkMarks(marks, node.url), context)
-        : textNodes(sourceText(node, context), marks)
     case 'linkReference': {
-      const url = context.definitions.get(node.identifier ?? '')
-      return url && SAFE_LINK_PATTERN.test(url)
-        ? inlineNodes(node.children, linkMarks(marks, url), context)
-        : textNodes(sourceText(node, context), marks)
+      const url = safeDestination(node, context)
+      return url ? linkNodes(node, url, marks, context) : typedText(node, context, marks)
     }
     case 'image':
     case 'imageReference': {
-      const url = node.url ?? context.definitions.get(node.identifier ?? '')
-      return url && SAFE_LINK_PATTERN.test(url)
-        ? textNodes(node.alt || url, linkMarks(marks, url))
-        : textNodes(sourceText(node, context), marks)
+      const url = safeDestination(node, context)
+      return url
+        ? textNodes(node.alt || url, withLink(marks, url))
+        : typedText(node, context, marks)
     }
     case 'footnoteReference':
-      return textNodes(sourceText(node, context), marks)
+      return typedText(node, context, marks)
     default:
       return node.children
         ? inlineNodes(node.children, marks, context)
         : textNodes(node.value ?? '', marks)
   }
-}
-
-// Script-capable or relative destinations keep their label as plain text.
-const SAFE_LINK_PATTERN = /^(?:https?:\/\/|mailto:)/i
-
-function linkMarks(marks: AdfMark[], url: string | undefined): AdfMark[] {
-  return url && SAFE_LINK_PATTERN.test(url)
-    ? withMark(marks, { type: 'link', attrs: { href: url } })
-    : marks
 }
 
 function paragraph(content: AdfNode[]): AdfNode {
@@ -187,7 +223,7 @@ function containerBlocks(nodes: MdNode[] | undefined, context: ConversionContext
   const blocks = (nodes ?? []).flatMap((node) =>
     CONTAINER_BLOCKS.has(node.type)
       ? blockNode(node, context)
-      : [paragraph(textNodes(sourceText(node, context), []))]
+      : [paragraph(typedText(node, context))]
   )
   return blocks.length ? blocks : [paragraph([])]
 }
@@ -272,10 +308,9 @@ function blockNode(node: MdNode, context: ConversionContext): AdfNode[] {
     case 'table':
       return [tableNode(node, context)]
     case 'definition':
-      return []
     case 'html':
     case 'footnoteDefinition':
-      return [paragraph(textNodes(sourceText(node, context), []))]
+      return [paragraph(typedText(node, context))]
     default:
       return node.children
         ? blockNodes(node.children, context)
@@ -286,19 +321,22 @@ function blockNode(node: MdNode, context: ConversionContext): AdfNode[] {
 }
 
 /** Converts Markdown typed in Orca into the ADF document Jira Cloud (REST v3) stores. */
-export async function markdownToAdf(markdown: string): Promise<AdfNode> {
+export async function markdownToAdf(input: string): Promise<AdfNode> {
+  const markdown = input.replace(/\r\n?/g, '\n')
   const parse = await loadMarkdownParser()
   const root = parse(markdown)
   const context: ConversionContext = {
     definitions: new Map(),
     source: markdown,
+    linkedDefinitions: new Set(),
     retainedDefinitions: new Set()
   }
   collectDefinitions(root, context.definitions)
-  const content = blockNodes(root.children, context)
+  const blocks = (root.children ?? []).map((node) => ({ node, content: blockNode(node, context) }))
   return {
     type: 'doc',
     version: 1,
-    content: [...content, ...retainedDefinitionBlocks(root, context)]
+    // Links can precede or follow their definition, so this is known only now.
+    content: blocks.flatMap(({ node, content }) => (isShownAsLink(node, context) ? [] : content))
   }
 }

@@ -1,3 +1,5 @@
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { backgroundWaitReportDeps } from './worker-background-wait-rows'
 import {
   ChatWorkerUsageLimitStalls,
@@ -11,25 +13,44 @@ export function hostWorkerTurnStopDeps(
   deps: () => WorkerTurnStopReportDeps
 ): Pick<
   WorkerTurnStopReportDeps,
-  'chatWaitsOnBackground' | 'backgroundStopRequestedSince' | 'usageLimitStall'
+  | 'chatWaitsOnBackground'
+  | 'chatRunsInTurnBackgroundCommand'
+  | 'chatSleepingUntil'
+  | 'backgroundStopRequestedSince'
+  | 'usageLimitStall'
 > {
-  return { ...backgroundWaitReportDeps(), usageLimitStall: usageLimitStallTimers(deps) }
-}
-
-function unrefTimer(run: () => unknown, delayMs: number): { cancel: () => void } {
-  const timer = setTimeout(run, delayMs)
-  timer.unref?.()
-  return { cancel: () => clearTimeout(timer) }
+  const background = backgroundWaitReportDeps()
+  const helperCommand = (id: string) =>
+    getStructuredAgentSessionHost()?.reads.helperBackgroundCommand(id)
+  return {
+    ...background,
+    chatRunsInTurnBackgroundCommand: (id) =>
+      background.chatRunsInTurnBackgroundCommand?.(id) === true ||
+      helperCommand(id)?.running === true,
+    chatSleepingUntil: (id) => {
+      const sleep = getStructuredAgentSessionHost()?.reads.sleepingUntil(id)
+      const commandEnd =
+        background.chatRunsInTurnBackgroundCommand?.(id) === true
+          ? undefined
+          : helperCommand(id)?.endedAt
+      return sleep === undefined
+        ? commandEnd
+        : commandEnd === undefined
+          ? sleep
+          : Math.max(sleep, commandEnd)
+    },
+    usageLimitStall: usageLimitStallTimers(deps)
+  }
 }
 
 /** This process's stall timers; `deps` is read once, at the first arm. */
-export function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): UsageLimitStallTimers {
+function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): UsageLimitStallTimers {
   const startedAt = Date.now()
   let stalls: ChatWorkerUsageLimitStalls | undefined
   const get = () =>
     (stalls ??= new ChatWorkerUsageLimitStalls({
       ...deps(),
-      setTimer: unrefTimer,
+      setTimer: startUnrefTimeout,
       now: Date.now,
       startedAt
     }))

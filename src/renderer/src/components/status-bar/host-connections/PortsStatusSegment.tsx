@@ -1,4 +1,4 @@
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { Plug, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -11,22 +11,39 @@ import {
 } from '@/lib/workspace-ports/workspace-port-host-availability'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
+import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import {
   formatRelayedWslHostLabel,
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
 import {
   getExternalWorkspacePorts,
   getWorkspacePortGroups
 } from '@/lib/workspace-ports/workspace-port-groups'
 import { SelectedTextCopyMenu } from '@/components/clipboard/SelectedTextCopyMenu'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
-import { PortRow, WorkspaceGroupRows } from './ports-status-popover-rows'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { PortRowSkeleton, WorkspaceGroupRowsSkeleton } from './ports-status-popover-row-skeletons'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+
+// Port rows carry the open/kill/browser actions; they load on the trigger's hover, focus or press, not at startup.
+const loadPortRows = () => import('./ports-status-popover-rows')
+const WorkspaceGroupRows = lazyWithPreload(
+  () => loadPortRows().then((module) => ({ default: module.WorkspaceGroupRows })),
+  { reloadKey: 'ports-status-popover-rows', canRecover: () => false }
+)
+const PortRow = lazyWithPreload(
+  () => loadPortRows().then((module) => ({ default: module.PortRow })),
+  { reloadKey: 'ports-status-popover-rows', canRecover: () => false }
+)
+const preloadPortRows = (): void => {
+  WorkspaceGroupRows.preload()
+  PortRow.preload()
+}
 
 export const PortsStatusSegment = React.memo(function PortsStatusSegment(): React.JSX.Element {
   const t = useTranslate()
@@ -34,7 +51,10 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
     'workspacePortScan',
     (workspacePortScan) => workspacePortScan?.result ?? null
   )
-  const refreshing = useAppStoreKey('workspacePortScanRefreshing')
+  const refreshing = useAppStoreKey(
+    'workspacePortScanRefreshCountsByKey',
+    (counts) => Object.keys(counts).length > 0
+  )
   const [open, setOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
@@ -127,6 +147,10 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
             <button
               type="button"
               {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+              onPointerEnter={preloadPortRows}
+              onPointerDown={preloadPortRows}
+              onTouchStart={preloadPortRows}
+              onFocus={preloadPortRows}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-accent/70"
               aria-label={t(
                 'auto.components.status.bar.PortsStatusSegment.portsAria',
@@ -205,15 +229,23 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
             ) : (
               <div className="max-h-[28rem] overflow-y-auto scrollbar-sleek">
                 {workspaceGroups.length > 0 ? (
-                  workspaceGroups.map((group) => (
-                    <WorkspaceGroupRows
-                      key={group.key}
-                      group={group}
-                      hostLabel={
-                        multiHost ? hostLabel(group.runtimeTarget, group.scanKey) : undefined
-                      }
-                    />
-                  ))
+                  <RecoverableRenderErrorBoundary
+                    boundaryId="status-bar.ports-workspace-rows"
+                    surface="overlay"
+                    compact
+                  >
+                    {workspaceGroups.map((group) => (
+                      <WorkspaceGroupRows.WithFallback
+                        key={group.key}
+                        recoveryEnabled={false}
+                        fallback={<WorkspaceGroupRowsSkeleton group={group} />}
+                        group={group}
+                        hostLabel={
+                          multiHost ? hostLabel(group.runtimeTarget, group.scanKey) : undefined
+                        }
+                      />
+                    ))}
+                  </RecoverableRenderErrorBoundary>
                 ) : (
                   <div className="px-3 py-4 text-center text-xs text-muted-foreground">
                     {refreshing || openScanPending
@@ -256,14 +288,22 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
                   {externalOpen && (
                     <div className="px-1 pb-1">
                       {externalPorts.length > 0 ? (
-                        externalPorts.map(({ key, scanKey, port, runtimeTarget }) => (
-                          <PortRow
-                            key={key}
-                            port={port}
-                            runtimeTarget={runtimeTarget}
-                            hostLabel={multiHost ? hostLabel(runtimeTarget, scanKey) : undefined}
-                          />
-                        ))
+                        <RecoverableRenderErrorBoundary
+                          boundaryId="status-bar.ports-external-rows"
+                          surface="overlay"
+                          compact
+                        >
+                          {externalPorts.map(({ key, scanKey, port, runtimeTarget }) => (
+                            <PortRow.WithFallback
+                              key={key}
+                              recoveryEnabled={false}
+                              fallback={<PortRowSkeleton port={port} />}
+                              port={port}
+                              runtimeTarget={runtimeTarget}
+                              hostLabel={multiHost ? hostLabel(runtimeTarget, scanKey) : undefined}
+                            />
+                          ))}
+                        </RecoverableRenderErrorBoundary>
                       ) : (
                         <div className="px-2 py-2 text-xs text-muted-foreground">
                           {t(

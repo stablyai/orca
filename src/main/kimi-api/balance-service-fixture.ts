@@ -19,7 +19,7 @@ export function setup(fetch: MainHttpClient['fetch']) {
       stored = next ? { key: next, automatic, hidden } : null
     }
   }
-  const changed = vi.fn()
+  const changed = vi.fn<() => void>()
   const restart = () => createBalanceService(vault, { fetch, proxySession: () => null }, changed)
   return {
     service: restart(),

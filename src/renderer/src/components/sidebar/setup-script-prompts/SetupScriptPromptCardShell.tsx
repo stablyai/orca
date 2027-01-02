@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useSubmitAttempt } from '@/components/ui/field-error'
+import { useEffect, useState } from 'react'
 import { RepoBadgeMark } from '@/components/repo/RepoBadgeLabel'
+import { setSetupScriptPromptVisible } from './setup-script-prompt-visibility'
 import {
   ConfigureOnlyAction,
   DetectedSetupPreview,
@@ -51,7 +53,14 @@ export function SetupScriptPromptCardShell({
   const t = useTranslate()
   const [reviewOpen, setReviewOpen] = useState(false)
   const showDetected = !isInspectionError && !sharedSetupIgnored && detectedSetupPreview !== null
+  const missingSetup =
+    showDetected && detectedSetupPreview.editable && !detectedSetupPreview.setup.trim()
+  const [attempted, setAttempted] = useSubmitAttempt(missingSetup)
   const isImport = showDetected && !detectedSetupPreview.editable
+  useEffect(() => {
+    setSetupScriptPromptVisible(true)
+    return () => setSetupScriptPromptVisible(false)
+  }, [])
   return (
     <div
       data-setup-script-prompt-layer=""
@@ -86,6 +95,7 @@ export function SetupScriptPromptCardShell({
 
         {showDetected && detectedSetupPreview.editable ? (
           <DetectedSetupPreview
+            invalid={attempted && missingSetup}
             setup={detectedSetupPreview.setup}
             onSetupChange={onSetupDraftChange}
             provenance={candidateProvenance}
@@ -99,7 +109,13 @@ export function SetupScriptPromptCardShell({
         ) : detectedSetupPreview && isPackageManagerSuggestion ? (
           <PackageManagerActions
             isSaving={isImporting}
-            onSave={onImport}
+            onSave={() => {
+              if (missingSetup) {
+                setAttempted(true)
+                return
+              }
+              onImport()
+            }}
             onConfigure={onConfigure}
           />
         ) : detectedSetupPreview ? (

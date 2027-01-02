@@ -13,7 +13,7 @@ import {
 import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
+import type { AntigravityAccountVault } from '../../antigravity/accounts/native-account-store'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import {
   hasSwitchDestination,
@@ -25,7 +25,11 @@ import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-des
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<
     AutomaticAccountSwitchSettings,
-    'automaticAccountSwitching' | 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+    | 'automaticAccountSwitching'
+    | 'automaticAccountSwitchingByProvider'
+    | 'accountCooldowns'
+    | 'accountFallbackCooldowns'
+    | 'automaticAccountSwitchHandledCuts'
   > &
   Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts'>>
 
@@ -47,10 +51,10 @@ export function sameAutomaticSwitchSettings(
     return true
   }
   const shared =
-    latest.automaticAccountSwitching === before.automaticAccountSwitching &&
     automaticAccountSwitchAfter(latest, provider) ===
       automaticAccountSwitchAfter(before, provider) &&
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
+    latest.accountFallbackCooldowns?.[provider] === before.accountFallbackCooldowns?.[provider] &&
     latest.automaticAccountSwitchHandledCuts?.[provider] ===
       before.automaticAccountSwitchHandledCuts?.[provider] &&
     samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
@@ -83,55 +87,43 @@ export function recordHandledSwitchCuts(
   }
 }
 
-export function restoreAutomaticSwitchStatePatch(
-  latest: Pick<
-    AutomaticAccountSwitchSettings,
-    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-  >,
-  before: Pick<
-    AutomaticAccountSwitchSettings,
-    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-  >,
-  recorded: Pick<
-    AutomaticAccountSwitchSettings,
-    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-  >,
-  provider: AutomaticAccountSwitchProvider
-): Pick<
+type SwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
-  'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-> | null {
+  'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
+>
+
+export function restoreAutomaticSwitchStatePatch(
+  latest: SwitchStatePatch,
+  before: SwitchStatePatch,
+  recorded: SwitchStatePatch,
+  p: AutomaticAccountSwitchProvider
+): SwitchStatePatch | null {
+  const restore = restoreAutomaticAccountSwitchProviderMap
   if (
-    latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider] ||
-    latest.automaticAccountSwitchHandledCuts?.[provider] !==
-      recorded.automaticAccountSwitchHandledCuts?.[provider]
+    latest.automaticAccountSwitchHandledCuts?.[p] !==
+    recorded.automaticAccountSwitchHandledCuts?.[p]
   ) {
     return null
   }
-  return {
-    accountCooldowns: restoreAutomaticAccountSwitchProviderMap(
-      latest.accountCooldowns,
-      provider,
-      before.accountCooldowns?.[provider]
-    ),
-    automaticAccountSwitchHandledCuts: restoreAutomaticAccountSwitchProviderMap(
+  const patch: SwitchStatePatch = {
+    automaticAccountSwitchHandledCuts: restore(
       latest.automaticAccountSwitchHandledCuts,
-      provider,
-      before.automaticAccountSwitchHandledCuts?.[provider]
+      p,
+      before.automaticAccountSwitchHandledCuts?.[p]
     )
   }
-}
-
-export async function persistRejectedSwitchAccounts(
-  rejected: readonly { id: string; signedOutAt: number }[] | undefined,
-  markSignedOut: ((accountId: string, signedOutAt: number) => Promise<void> | void) | undefined
-): Promise<void> {
-  if (!rejected?.length || !markSignedOut) {
-    return
+  if (latest.accountCooldowns?.[p] === recorded.accountCooldowns?.[p]) {
+    patch.accountCooldowns = restore(latest.accountCooldowns, p, before.accountCooldowns?.[p])
+    const fb = recorded.accountFallbackCooldowns?.[p]
+    if (fb !== undefined && latest.accountFallbackCooldowns?.[p] === fb) {
+      patch.accountFallbackCooldowns = restore(
+        latest.accountFallbackCooldowns,
+        p,
+        before.accountFallbackCooldowns?.[p]
+      )
+    }
   }
-  for (const entry of rejected) {
-    await markSignedOut(entry.id, entry.signedOutAt)
-  }
+  return patch
 }
 
 export const translateAutomaticSwitchText = (
@@ -198,7 +190,7 @@ export function automaticAccountSwitchReasonText(
     case 'no-other-account':
       return translate(
         'accounts.automaticSwitchReason.noOtherAccount',
-        "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
+        "{{agent}} is out of usage. Orca couldn't find another saved {{agent}} account to switch to.",
         { agent }
       )
     case 'all-cooling-down':
@@ -234,18 +226,15 @@ export function automaticAccountSwitchReasonText(
   }
 }
 
+// Desktops and phones read this exact English (readAutomaticSwitchMove) and show their own words.
 export function automaticAccountSwitchOnwardMovedText(from: string, to: string): string {
-  return translate(
-    'accounts.automaticSwitchReason.onwardMoved',
-    "{{from}} isn't signed in. Switched to {{to}}.",
-    { from, to }
-  )
+  return `${from} isn't signed in. Switched to ${to}.`
 }
 
 export function automaticAccountSwitchOnwardStoppedText(from: string, agent: string): string {
   return translate(
     'accounts.automaticSwitchReason.onwardStopped',
-    "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue.",
+    '{{from}} is signed out, and no other {{agent}} account is ready. Sign in to {{from}} to continue.',
     { from, agent }
   )
 }

@@ -2,16 +2,22 @@
 // and account (and, for a phone, the computer that asked for it), with a fresh Relay invite on it. An
 // invite lives ten minutes, so a repeat ask after it lapsed mints another on the same row, never a
 // second row.
-import type { BotTeamShareOffer } from '../../../../../shared/bots/bot-team-share-seal'
-import { isDevicePublicKeyB64 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
+import type { BotTeamShareOffer } from '#shared/bots/sharing/bot-team-share-seal'
+import { isDevicePublicKeyB64 } from '#shared/remote-runtime/pairing/device-key-proof'
+import { sameRelayAccount } from '../../../mobile-cloud-relay/authentication/same-relay-account'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { MobileRelayPairingProvider } from '../runtime-rpc-pairing-types'
+import type { AccountPhone } from './device-entry'
 import type { BotShareDevice, BotShareDeviceStore, BotShareGrant } from './bot-share-device-store'
 
 /** `devicePublicKey`: the device's Ed25519 key, which it signs in to Relay and this host with.
+ *  `accountPhone`: a phone's own sign-in accepted, as its pass proves it, with no computer behind it.
+ *  `acceptedShareId`: the share that was accepted.
  *  `phone`: the teammate's computer that asked for a phone's key, and the share it is under. */
-export type BotShareOfferAsk = BotShareGrant & {
+type BotShareOfferAsk = BotShareGrant & {
   devicePublicKey: string
+  acceptedShareId?: string
+  accountPhone?: AccountPhone
   phone?: { parentDeviceId: string; shareId: string }
 }
 
@@ -40,16 +46,27 @@ export async function bindBotShareDevice(
     throw new Error('invalid_device_key')
   }
   return await store.findOrAdd(
-    (row) =>
-      row.parentDeviceId === ask.phone?.parentDeviceId &&
-      row.devicePublicKeyB64 === ask.devicePublicKey &&
-      row.botId === ask.botId &&
-      row.accountId === ask.accountId,
+    (row) => {
+      if (row.devicePublicKeyB64 !== ask.devicePublicKey) {
+        return false
+      }
+      // One key never has two kinds of rights.
+      if ((row.accountPhone === undefined) !== (ask.accountPhone === undefined)) {
+        throw new Error('device_key_in_use')
+      }
+      return (
+        row.parentDeviceId === ask.phone?.parentDeviceId &&
+        row.botId === ask.botId &&
+        row.accountId === ask.accountId
+      )
+    },
     {
       botId: ask.botId,
       accountId: ask.accountId,
-      scope: ask.phone ? 'mobile' : 'runtime',
+      scope: ask.phone || ask.accountPhone ? 'mobile' : 'runtime',
+      ...(ask.accountPhone ? { accountPhone: ask.accountPhone } : {}),
       devicePublicKeyB64: ask.devicePublicKey,
+      ...(ask.acceptedShareId ? { acceptedShareId: ask.acceptedShareId } : {}),
       ...ask.phone
     }
   )
@@ -91,6 +108,6 @@ function holdsResumeCredential(device: BotShareDevice, minted: RelayDeviceBindin
     current !== undefined &&
     current.inviteExpiresAt === undefined &&
     current.relayHostId === minted.relayHostId &&
-    current.ownerIdentityKey === minted.ownerIdentityKey
+    sameRelayAccount(current.ownerIdentityKey, minted.ownerIdentityKey)
   )
 }

@@ -6,7 +6,7 @@ import {
 
 export const PROFILE_STATE_WRITER_SLOW_WARNING_MS = 30_000
 
-export type ProfileStateWriterSlowWarningOptions = {
+type ProfileStateWriterSlowWarningOptions = {
   warningMs: number
   phase: ProfileStateWriterSlowPhase
   request: ProfileStateWriterDiagnosticRequest

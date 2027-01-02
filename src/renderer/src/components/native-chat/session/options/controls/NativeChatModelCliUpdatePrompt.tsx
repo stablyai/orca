@@ -6,59 +6,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { agentCliProductName } from '@/components/agent-cli-update/agent-cli-product-name'
 import { copyAgentCliUpdateCommand } from '@/components/status-bar/updates/AgentCliUpdateList'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { compareAppVersions } from '../../../../../../../shared/app-lifecycle/identity/app-version'
-import type { AgentCliModelRequirement } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
-import type { SessionOptionsCliUpdate } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionsCliUpdate } from '#shared/native-chat/input/native-chat-session-options'
 import {
-  nativeChatModelSearchMatcher,
-  nativeChatModelSearchText
-} from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-search'
+  modelCliSwitchTarget,
+  modelCliUpdateAction,
+  type ResolvedModelCliUpdatePrompt
+} from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
 
 const COPIED_MS = 1200
-
-export type ResolvedModelCliUpdatePrompt = {
-  kind: 'update' | 'channel-lag'
-  models: readonly AgentCliModelRequirement[]
-  requiredVersion: string
-  channelLatestVersion?: string
-  switchCommand?: string
-}
-
-/** Resolves unlisted required model(s) matching `query` for the in-list section, or null when none match. */
-export function resolveModelCliUpdatePrompt(
-  cliUpdate: SessionOptionsCliUpdate | undefined,
-  listedIds: ReadonlySet<string>,
-  query: string
-): ResolvedModelCliUpdatePrompt | null {
-  if (!cliUpdate) {
-    return null
-  }
-  const match = nativeChatModelSearchMatcher(query)
-  const pick = (list: readonly AgentCliModelRequirement[]) =>
-    list.filter(
-      (m) => !listedIds.has(m.id) && (!match || match(nativeChatModelSearchText([m.id, m.name])))
-    )
-  const max = (list: readonly AgentCliModelRequirement[]) =>
-    list.reduce(
-      (a, b) => (compareAppVersions(b.minVersion, a) > 0 ? b.minVersion : a),
-      list[0].minVersion
-    )
-  const reachable = pick(cliUpdate.models)
-  if (reachable.length > 0) {
-    return { kind: 'update', models: reachable, requiredVersion: max(reachable) }
-  }
-  const lag = cliUpdate.channelLag
-  const lagged = lag ? pick(lag.models) : []
-  return lag && lagged.length > 0
-    ? {
-        kind: 'channel-lag',
-        models: lagged,
-        requiredVersion: max(lagged),
-        channelLatestVersion: lag.channelLatestVersion,
-        ...(lag.switchCommand ? { switchCommand: lag.switchCommand } : {})
-      }
-    : null
-}
 
 /** Quiet in-list section at the top of a model list: one single-line header + muted non-selectable model rows. */
 export function NativeChatModelCliUpdatePrompt(props: {
@@ -76,11 +31,12 @@ export function NativeChatModelCliUpdatePrompt(props: {
   const lag = match.kind === 'channel-lag'
   const version = match.requiredVersion
   const manual = !lag && !cliUpdate.runnable ? cliUpdate.manual : null
-  const copyCmd = lag ? match.switchCommand : manual && 'command' in manual ? manual.command : null
-  const openUrl = manual && 'url' in manual ? manual.url : null
+  const action = modelCliUpdateAction(match, cliUpdate)
+  const copyCmd = action?.kind === 'copy' ? action.command : null
+  const openUrl = action?.kind === 'open' ? action.url : null
   const failed = cliUpdate.phase === 'failed'
   const running = cliUpdate.phase === 'running'
-  const runnable = !copyCmd && !openUrl && !lag && cliUpdate.runnable
+  const runnable = action?.kind === 'run'
   useEffect(() => {
     copyGen.current += 1
     setCopied(false)
@@ -110,11 +66,10 @@ export function NativeChatModelCliUpdatePrompt(props: {
     }
   }
 
-  const switchTarget = match.switchCommand?.trim().split(/\s+/).at(-1) ?? ''
   const heading = lag
     ? match.switchCommand
       ? t('agentCliUpdate.modelSectionSwitchTarget', 'Switch to {{target}}', {
-          target: switchTarget
+          target: modelCliSwitchTarget(match.switchCommand)
         })
       : t(
           'agentCliUpdate.modelSectionChannelLag',
@@ -205,6 +160,11 @@ export function NativeChatModelCliUpdatePrompt(props: {
           </span>
         ) : null}
       </div>
+      {manual && 'message' in manual ? (
+        <p className={`pb-1 text-xs text-muted-foreground ${isSwitcher ? 'px-2.5' : 'px-2'}`}>
+          {manual.message}
+        </p>
+      ) : null}
       {match.models.map((model) => (
         <div
           key={model.id}

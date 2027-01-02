@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { canPollKimi, canRefreshKimi } from '../../shared/agent-usage/kimi-api'
+import { canPollKimi, canRefreshKimi } from '#shared/agent-usage/kimi-api'
 import {
   changeKey,
   manualRefresh,

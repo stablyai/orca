@@ -1,6 +1,6 @@
 import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../../src/shared/window-ownership/window-claims'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 
 export type OwnershipSnapshot = {
   readonly claims: readonly {
@@ -176,7 +176,7 @@ function findOwnershipViolations(
 
   for (const snap of snapshots) {
     if (snap.windowKind === 'tab') {
-      // J6: a tab window only draws the single workspace whose groups it claims.
+      // A tab window only draws the single workspace whose groups it claims.
       if (snap.drawnWorkspaces.length > 1) {
         violations.push(
           `tab window "${snap.windowKey}" draws multiple workspaces: ${snap.drawnWorkspaces.join(', ')}`

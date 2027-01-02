@@ -12,6 +12,7 @@ import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-descendant-exit-verification'
 import type { CodexSharedServerSpec } from './codex-shared-server-key'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
+import { CodexSharedServerLeaseSet } from './codex-shared-server-lease-set'
 import type { CodexLeaseRelease, CodexSharedLeaseHost } from './codex-shared-lease-host'
 import { CodexSharedServerBacklog } from './codex-shared-server-backlog'
 import { CodexSharedServerKeep } from './codex-shared-server-keep'
@@ -31,9 +32,11 @@ const NO_OWNER_ERROR_CODE = -32000
 /** One Codex app-server many chats lease; each chat's threads route to that chat alone. */
 export class CodexSharedServer implements CodexSharedLeaseHost {
   readonly startedAt = Date.now()
-  readonly leases = new Set<CodexSharedServerLease>()
+  readonly leases = new CodexSharedServerLeaseSet<CodexSharedServerLease>()
   /** Not offered to new chats; stops once its last chat leaves. */
   draining = false
+  /** In-memory auth is stale (notSignedIn or reauth); sibling leases recycle before their next turn. */
+  authRetired = false
   initializeResult: unknown
   private hasExited = false
   private reaping: Promise<void> | null = null
@@ -65,12 +68,20 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     connect: typeof spawnCodexAppServerConnection = spawnCodexAppServerConnection,
     readonly sweep?: CodexSharedServerProcessSweep,
     /** Run under the terminal daemon (a kept one's relay and chats, when it is reattached). */
-    readonly relayed?: CodexSharedServerRelayed
+    readonly relayed?: CodexSharedServerRelayed,
+    wrapRelayed?: (
+      open: typeof spawnCodexAppServerConnection
+    ) => typeof spawnCodexAppServerConnection
   ) {
-    const opener = relayed
+    const relayedOpener = relayed
       ? spawnRelayedCodexAppServerConnection(
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
+      : null
+    const opener = relayedOpener
+      ? wrapRelayed
+        ? wrapRelayed(relayedOpener)
+        : relayedOpener
       : connect
     this.ready = startCodexSharedServer(this, opener, relayed)
   }
@@ -147,12 +158,17 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
    *  unsubscribes the threads no later chat claimed. A turn that won't end keeps the chat on the
    *  server (its threads still routed to it) so a later close can try again; the server is
    *  stopped for proof only when no other chat is on it. */
-  release(lease: CodexSharedServerLease): Promise<CodexLeaseRelease> {
+  release(
+    lease: CodexSharedServerLease,
+    quietOnly?: () => void,
+    current?: () => boolean,
+    moving?: boolean
+  ): Promise<CodexLeaseRelease> {
     // Every caller (a close racing a failure's cleanup) waits on the one cleanup and its proof.
     let releasing = this.releases.get(lease)
     if (!releasing) {
       releasing = this.leases.has(lease)
-        ? this.releaseLease(lease)
+        ? this.releaseLease(lease, quietOnly, current, moving)
         : Promise.resolve({
             writerStopped: true,
             workloadGone: this.workloadVerdict() === 'exited'
@@ -162,7 +178,12 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     return releasing
   }
 
-  private async releaseLease(lease: CodexSharedServerLease): Promise<CodexLeaseRelease> {
+  private async releaseLease(
+    lease: CodexSharedServerLease,
+    quietOnly?: () => void,
+    current?: () => boolean,
+    moving?: boolean
+  ): Promise<CodexLeaseRelease> {
     let done = (): void => {}
     const released = new Promise<void>((resolve) => {
       done = resolve
@@ -179,7 +200,10 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
         this,
         () => this.stopIfAlone(lease),
         () => this.reapedVerdict(),
-        lease
+        lease,
+        quietOnly,
+        current,
+        moving
       )
       return result
     } finally {

@@ -7,8 +7,8 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import type { KimiBalance } from '../../../../../shared/agent-usage/kimi-api'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { KimiBalance } from '#shared/agent-usage/kimi-api'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { ProviderDirectory } from '../../settings/accounts/account-provider'
 import { KimiAccountsSection } from '../../settings/accounts/usage/KimiAccountsSection'
 import { useKimiRefresh } from './use-kimi-refresh'
@@ -70,7 +70,7 @@ function Footer() {
   const controller = useStatusBarController(false)
   return controller ? (
     <div className="flex items-center p-2">
-      <StatusBarUsageArea controller={controller} />
+      <StatusBarUsageArea view={controller} menu={controller} />
     </div>
   ) : null
 }
@@ -94,7 +94,11 @@ const directory = {
   all: true,
   searchingSettings: false,
   reveal: noop,
-  controls: () => null
+  settings: () => null,
+  add: () => null,
+  signInNew: () => ({ start: noop, disabled: true }),
+  signIn: () => null,
+  revealAddition: noop
 }
 export const accounts = defineFixture({
   width: 640,

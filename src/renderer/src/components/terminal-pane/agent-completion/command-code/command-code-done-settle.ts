@@ -1,7 +1,7 @@
 /** Own settle deadlines across park/reveal so remounts cannot strand working rows or complete early; current pane owners retain row writes. */
 
 // Use the same settle window mounted or parked so park/reveal cannot change completion timing.
-export const COMMAND_CODE_OUTPUT_DONE_SETTLE_MS = 1500
+const COMMAND_CODE_OUTPUT_DONE_SETTLE_MS = 1500
 
 type CommandCodeDoneSettleExecutor = (normalizedPrompt: string) => void
 

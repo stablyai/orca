@@ -1,4 +1,4 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { getWorkItemRepo, type WorkItemRepoRef } from '@/lib/work-items/work-item-repo-row'
 
 type RepoBackedProjectDialogState = {
@@ -37,6 +37,14 @@ function shouldCloseFallbackDialog(args: {
   const selectedMatchCount = matches.filter((match) => args.selectedRepoIds.has(match.id)).length
   const unselectedMatchCount = matches.length - selectedMatchCount
   return selectedMatchCount > 0 || unselectedMatchCount > 0
+}
+
+/** `owner/repo` for the dialog to name beside its number when Tasks lists more than one repo. */
+export function projectDialogRepoLabel(
+  origin: { owner: string; repo: string },
+  selectedRepoIds: ReadonlySet<string>
+): string | null {
+  return selectedRepoIds.size > 1 ? `${origin.owner}/${origin.repo}` : null
 }
 
 /** The open dialog and the repo row its item came from, or neither once that row is gone. */

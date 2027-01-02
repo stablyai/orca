@@ -33,7 +33,7 @@ const BROWSER_PANE_SEARCH_ENTRY_INDEX = {
   sshWorkspaceRouting: 9
 } as const
 
-export type BrowserPaneSearchEntryKey = keyof typeof BROWSER_PANE_SEARCH_ENTRY_INDEX
+type BrowserPaneSearchEntryKey = keyof typeof BROWSER_PANE_SEARCH_ENTRY_INDEX
 
 export function getBrowserPaneSettingKeywords(
   key: BrowserPaneSearchEntryKey,
@@ -42,11 +42,17 @@ export function getBrowserPaneSettingKeywords(
   return getCachedBrowserPaneSearchEntries(platform)[BROWSER_PANE_SEARCH_ENTRY_INDEX[key]]?.keywords
 }
 
-export const getBrowserPaneCombinedSearchEntries = createLocalizedCatalog(
+export const getRemoteBrowserPaneSearchEntries = createLocalizedCatalog(
   (): SettingsSearchEntry[] => [
     ...getBrowserUsePaneSearchEntries(),
     ...getCachedBrowserPaneSearchEntries(),
-    getBrowserMemorySaverSearchEntry(),
+    getBrowserMemorySaverSearchEntry()
+  ]
+)
+
+export const getBrowserPaneCombinedSearchEntries = createLocalizedCatalog(
+  (): SettingsSearchEntry[] => [
+    ...getRemoteBrowserPaneSearchEntries(),
     getBrowserPasswordsSearchEntry(),
     getBrowserExtensionsSearchEntry()
   ]

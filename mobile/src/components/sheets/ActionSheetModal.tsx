@@ -29,6 +29,8 @@ export type ActionSheetAction = {
   loading?: boolean
   skipAutoClose?: boolean
   closeBeforePress?: boolean
+  /** A menu's row, once the finger has stayed on it: reads what its screen opens on. */
+  readAhead?: () => void
   onPress: () => void
 }
 
@@ -36,6 +38,8 @@ type Props = {
   visible: boolean
   /** Text, or Text-compatible nodes such as a marked name. */
   title?: ReactNode
+  /** How many lines an uncentred title may take; one unless said. */
+  titleLines?: number
   /** What a screen reader hears for a title that is not plain text. */
   titleAccessibilityLabel?: string
   message?: string
@@ -52,6 +56,7 @@ type Props = {
   /** A centred Cancel row in its own group, for a question that must offer a way out. */
   cancelLabel?: string
   onClose: () => void
+  onDismissChange?: (dismissing: boolean) => void
   /** Runs once the sheet has slid away, after any closeBeforePress action. */
   onAfterClose?: () => void
 }
@@ -68,6 +73,7 @@ function iconForAction(label: string, destructive?: boolean, icon?: LucideIcon):
 
 type ContentProps = {
   title?: ReactNode
+  titleLines?: number
   titleAccessibilityLabel?: string
   message?: string
   headerIcon?: ReactNode
@@ -84,6 +90,7 @@ type ContentProps = {
 
 export function ActionSheetContent({
   title,
+  titleLines = 1,
   titleAccessibilityLabel,
   message,
   headerIcon,
@@ -148,7 +155,7 @@ export function ActionSheetContent({
             {title ? (
               <Text
                 style={styles.title}
-                numberOfLines={1}
+                numberOfLines={titleLines}
                 accessibilityLabel={titleAccessibilityLabel}
               >
                 {title}
@@ -237,6 +244,7 @@ function groupActions(
 export function ActionSheetModal({
   visible,
   title,
+  titleLines,
   titleAccessibilityLabel,
   message,
   headerIcon,
@@ -246,6 +254,7 @@ export function ActionSheetModal({
   actions,
   cancelLabel,
   onClose,
+  onDismissChange,
   onAfterClose
 }: Props) {
   const pendingActionRef = useRef<(() => void) | null>(null)
@@ -264,6 +273,7 @@ export function ActionSheetModal({
     <BottomDrawer
       visible={visible}
       onClose={onClose}
+      onDismissChange={onDismissChange}
       onAfterClose={() => {
         // Wait for iOS sheet window to unmount before presenting another native modal.
         const pendingAction = pendingActionRef.current
@@ -275,6 +285,7 @@ export function ActionSheetModal({
     >
       <ActionSheetContent
         title={title}
+        titleLines={titleLines}
         titleAccessibilityLabel={titleAccessibilityLabel}
         message={message}
         headerIcon={headerIcon}

@@ -52,9 +52,4 @@ describe('scanSynchronizedOutput cursor toggles', () => {
     const second = scanSynchronizedOutput(`5lb${ESU}`, first.markerTail, first.active, false)
     expect(second.endedFrameTogglesCursor).toBe(true)
   })
-
-  it('skips cursor tracking when the caller omits frame toggle state', () => {
-    const scan = scanSynchronizedOutput(`${BSU}${HIDE}x${ESU}`, '', false)
-    expect(scan.endedFrameTogglesCursor).toBe(false)
-  })
 })

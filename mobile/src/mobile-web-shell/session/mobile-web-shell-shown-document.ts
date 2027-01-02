@@ -40,12 +40,12 @@ export function onDocumentGates(
   compat: MobileWebBundleCompatManifest,
   reenter: Reenter
 ): MobileWebShellStep {
-  const verdict = gateVerdict(gates)
+  const verdict = gateVerdict(gates, compat)
   if (verdict.kind === 'wall') {
     return step(session, { gates, state: { kind: 'wall', verdict: verdict.verdict } })
   }
-  if (verdict.kind === 'status-unreadable' && !session.verdicted) {
-    // A page that never talked shows the status failure an entry would, instead of waiting on a verdict that may never come.
+  if (verdict.kind === 'status-unreadable' && !gates.statusRetrying && !session.verdicted) {
+    // An undecodable reply ends the probe, so there is no retry to wait for.
     return reenter(session, gates)
   }
   if (verdict.kind !== 'open') {
@@ -60,7 +60,7 @@ export function onDocumentGates(
           { kind: 'read-manifest' }
         ])
   }
-  // A page that may have talked walls instead of reloading under the user (design 3.11).
+  // A page that may have talked walls instead of reloading under the user.
   if (session.verdicted) {
     return step(session, { gates, state: { kind: 'wall', verdict: wall } })
   }

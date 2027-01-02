@@ -62,8 +62,7 @@ function parseCronNumber(
   return parsed
 }
 
-export function parseCronField(args: {
-  value: string
+type CronField = {
   min: number
   max: number
   field: string
@@ -72,8 +71,45 @@ export function parseCronField(args: {
   // Bound by distinct values after aliases: weekday 0–7 holds seven days, so */8 is oversized.
   distinctValueCount?: number
   strictInput: boolean
-}): Set<number> {
-  const { strictInput } = args
+}
+
+function parseCronStep(stepPart: string | undefined, field: CronField): number {
+  const step = stepPart === undefined ? 1 : parseCronInteger(stepPart, field.strictInput)
+  if (!Number.isInteger(step) || step < 1) {
+    throw new Error(`Invalid cron ${field.field}.`)
+  }
+  const domainSize = field.distinctValueCount ?? field.max - field.min + 1
+  if (field.strictInput && step > domainSize) {
+    throw new Error(`Cron ${field.field} step must be between 1 and ${domainSize}.`)
+  }
+  return step
+}
+
+/** The first and last value as written, before the field's own limits are checked. */
+function parseCronRange(rangePart: string, hasStep: boolean, args: CronField): [number, number] {
+  if (rangePart === '*') {
+    return [args.min, args.max]
+  }
+  const names = args.names ?? null
+  if (!rangePart.includes('-')) {
+    const start = parseCronNumber(rangePart, names, args.field, args.strictInput)
+    // `N/step` is the open-ended `N-max/step` sequence; a bare `N` is only itself.
+    return [start, hasStep ? args.max : start]
+  }
+  const rangeParts = rangePart.split('-')
+  if (rangeParts.length !== 2 || !rangeParts[0] || !rangeParts[1]) {
+    throw new Error(`Invalid cron ${args.field}.`)
+  }
+  const [startPart, endPart] = rangeParts
+  const start = parseCronNumber(startPart, names, args.field, args.strictInput)
+  const end = parseCronNumber(endPart, names, args.field, args.strictInput)
+  // A named SUN end means 7 only when the range would otherwise run backwards; a literal 0 stays 0.
+  const isNamedSundayEnd =
+    start > end && end === args.normalize?.(args.max) && args.names?.[endPart.toUpperCase()] === end
+  return [start, isNamedSundayEnd ? args.max : end]
+}
+
+export function parseCronField(args: CronField & { value: string }): Set<number> {
   const result = new Set<number>()
   for (const rawPart of args.value.split(',')) {
     const part = rawPart.trim()
@@ -88,34 +124,8 @@ export function parseCronField(args: {
     if (!rangePart) {
       throw new Error(`Invalid cron ${args.field}.`)
     }
-    const step = stepPart === undefined ? 1 : parseCronInteger(stepPart, strictInput)
-    if (!Number.isInteger(step) || step < 1) {
-      throw new Error(`Invalid cron ${args.field}.`)
-    }
-    const domainSize = args.distinctValueCount ?? args.max - args.min + 1
-    if (strictInput && step > domainSize) {
-      throw new Error(`Cron ${args.field} step must be between 1 and ${domainSize}.`)
-    }
-
-    let start: number
-    let end: number
-    if (rangePart === '*') {
-      start = args.min
-      end = args.max
-    } else if (rangePart.includes('-')) {
-      const rangeParts = rangePart.split('-')
-      if (rangeParts.length !== 2 || !rangeParts[0] || !rangeParts[1]) {
-        throw new Error(`Invalid cron ${args.field}.`)
-      }
-      const [startPart, endPart] = rangeParts
-      start = parseCronNumber(startPart, args.names ?? null, args.field, strictInput)
-      end = parseCronNumber(endPart, args.names ?? null, args.field, strictInput)
-    } else {
-      start = parseCronNumber(rangePart, args.names ?? null, args.field, strictInput)
-      // `N/step` is the open-ended `N-max/step` sequence; a bare `N` is only itself.
-      end = stepPart === undefined ? start : args.max
-    }
-
+    const step = parseCronStep(stepPart, args)
+    const [start, end] = parseCronRange(rangePart, stepPart !== undefined, args)
     const normalizedStart = args.normalize?.(start) ?? start
     const normalizedEnd = args.normalize?.(end) ?? end
     if (
@@ -139,6 +149,10 @@ export function parseCronField(args: {
     throw new Error(`Invalid cron ${args.field}.`)
   }
   return result
+}
+
+export function hasNeighboringCronHours(hours: Set<number>): boolean {
+  return [...hours].some((hour) => hours.has((hour + 1) % 24))
 }
 
 // Follow vixie/robfig star restriction, including */2, over ambiguous crontab prose; treating it as restricted flips AND to OR and fires ~8x more.

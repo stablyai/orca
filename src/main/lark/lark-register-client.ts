@@ -2,12 +2,13 @@
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import {
+  LARK_APP_ID_PATTERN,
   LARK_CALLBACKS,
   LARK_SETUP_TENANT_SCOPES,
   LARK_TENANT_EVENTS,
   larkEndpoints,
   type LarkRegion
-} from '../../shared/connector-bot-lark-contract'
+} from '#shared/connector-bot-lark-contract'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 
@@ -23,7 +24,10 @@ export type LarkRegistrationSession = {
   verificationUriComplete: string
   intervalSec: number
   expiresAt: number
+  /** Where the person is. */
   region: LarkRegion
+  /** Whose accounts server knows the code: Feishu's, until it says that the person is on Lark. */
+  pollRegion: LarkRegion
 }
 
 export type LarkRegistrationPollResult =
@@ -55,9 +59,7 @@ function accountsBaseUrl(region: LarkRegion, options?: LarkRegisterOptions): str
 }
 
 function parseTenantBrand(raw: LarkRawRecord): LarkRegion | null {
-  const brand = (
-    asLarkString(asLarkRecord(raw.user_info)?.tenant_brand) ?? asLarkString(raw.tenant_brand)
-  )?.toLowerCase()
+  const brand = asLarkString(asLarkRecord(raw.user_info)?.tenant_brand)?.toLowerCase()
   return brand === 'feishu' || brand === 'lark' ? brand : null
 }
 
@@ -75,6 +77,7 @@ async function postRegistrationForm(
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(params).toString(),
+      redirect: 'error',
       signal: controller.signal
     })
     let parsed: LarkRawRecord | null = null
@@ -102,10 +105,16 @@ async function encodeLarkAddons(addons: {
 
 async function buildLarkRegistrationUrl(
   rawUrl: string,
-  input: { botName: string; botDesc?: string },
+  input: { region: LarkRegion; botName: string; botDesc?: string },
   userCode?: string
 ): Promise<string> {
-  const url = new URL(rawUrl)
+  let url = new URL(rawUrl)
+  if (input.region === 'lark') {
+    const { pathname, search } = url
+    url = new URL(larkEndpoints('lark').openApiBaseUrl)
+    url.pathname = pathname
+    url.search = search
+  }
   if (userCode) {
     url.searchParams.set('user_code', userCode)
   }
@@ -125,6 +134,8 @@ async function buildLarkRegistrationUrl(
   return url.toString()
 }
 
+/** A code always comes from Feishu's accounts server, as in Lark's own SDK and CLI. Lark's page calls
+ *  one from Lark's server expired. */
 export async function beginLarkRegistration(
   input: {
     region: LarkRegion
@@ -135,18 +146,18 @@ export async function beginLarkRegistration(
 ): Promise<LarkRegistrationSession> {
   // Best-effort init probe per RFC 8628 registration flow; proceeds directly to begin even if skipped.
   try {
-    await postRegistrationForm(input.region, { action: 'init' }, options)
+    await postRegistrationForm('feishu', { action: 'init' }, options)
   } catch {
     // Let begin surface any real network/platform error.
   }
 
   const { status, body } = await postRegistrationForm(
-    input.region,
+    'feishu',
     {
       action: 'begin',
       archetype: 'PersonalAgent',
       auth_method: 'client_secret',
-      request_user_info: 'open_id'
+      request_user_info: input.region === 'lark' ? 'open_id tenant_brand' : 'open_id'
     },
     options
   )
@@ -183,15 +194,14 @@ export async function beginLarkRegistration(
     verificationUriComplete,
     intervalSec,
     expiresAt: now + expiresInSec * 1_000,
-    region: input.region
+    region: input.region,
+    pollRegion: 'feishu'
   }
 }
 
 export async function pollLarkRegistration(
   session: LarkRegistrationSession,
-  options?: LarkRegisterOptions & {
-    onStatusChange?: (status: 'domain_switched', nextRegion: LarkRegion) => void
-  }
+  options?: LarkRegisterOptions
 ): Promise<LarkRegistrationPollResult> {
   const result = await pollLarkRegistrationOnce(session, options)
   const region =
@@ -210,22 +220,22 @@ export async function pollLarkRegistration(
 
 async function pollLarkRegistrationOnce(
   session: LarkRegistrationSession,
-  options?: LarkRegisterOptions & {
-    onStatusChange?: (status: 'domain_switched', nextRegion: LarkRegion) => void
-  }
+  options?: LarkRegisterOptions
 ): Promise<LarkRegistrationPollResult> {
-  if ((options?.now ?? Date.now)() >= session.expiresAt) {
+  const isExpired = (): boolean => (options?.now ?? Date.now)() >= session.expiresAt
+  if (isExpired()) {
     return { status: 'expired' }
   }
 
   const { status, body } = await postRegistrationForm(
-    session.region,
+    session.pollRegion,
     { action: 'poll', device_code: session.deviceCode },
     options
   )
 
   const earlyError = asLarkString(body.error)
-  if (earlyError === 'expired_token') {
+  // Also after the answer: by then the window offers a new code.
+  if (earlyError === 'expired_token' || isExpired()) {
     return { status: 'expired' }
   }
   if (earlyError === 'access_denied') {
@@ -234,6 +244,7 @@ async function pollLarkRegistrationOnce(
       message: asLarkString(body.error_description) ?? asLarkString(body.msg)
     }
   }
+  const errorDesc = asLarkString(body.error_description) ?? asLarkString(body.msg)
   const detectedBrand = parseTenantBrand(body)
   const clientId = asLarkString(body.client_id)
   const clientSecret = asLarkString(body.client_secret)
@@ -242,45 +253,36 @@ async function pollLarkRegistrationOnce(
   const ownerName = asLarkString(userInfo?.name)
   const tenantName = asLarkString(userInfo?.tenant_name) ?? asLarkString(body.tenant_name)
 
-  if (detectedBrand && detectedBrand !== session.region) {
-    options?.onStatusChange?.('domain_switched', detectedBrand)
-    if (clientId && clientSecret) {
-      return {
-        status: 'completed',
-        clientId,
-        clientSecret,
-        region: detectedBrand,
-        ownerOpenId,
-        ownerName,
-        tenantName
-      }
-    }
-    return {
-      status: 'domain_switched',
-      region: detectedBrand,
-      nextIntervalSec: session.intervalSec
-    }
+  const isWaiting = earlyError === 'authorization_pending' || earlyError === 'slow_down'
+  const code = asLarkNumber(body.code) ?? 0
+  if (!isWaiting && (earlyError || status >= 400 || code !== 0)) {
+    const error = earlyError ?? (status >= 400 ? `http_${status}` : `code_${code}`)
+    return { status: 'error', error, message: errorDesc }
   }
-
-  if (status < 400 && clientId && clientSecret) {
+  if (detectedBrand === 'lark' && session.pollRegion === 'feishu') {
+    // Lark's server has the login: one that comes with this answer is not used.
+    return { status: 'domain_switched', region: 'lark', nextIntervalSec: session.intervalSec }
+  }
+  if (!isWaiting && clientId && clientSecret) {
+    const region = detectedBrand ?? session.region
+    // The app secret goes to the server of this region next, so it has to be the one that answered.
+    if (region !== session.pollRegion) {
+      return { status: 'error', error: 'region_unclear' }
+    }
+    if (!LARK_APP_ID_PATTERN.test(clientId)) {
+      return { status: 'error', error: 'invalid_credentials' }
+    }
     return {
       status: 'completed',
       clientId,
       clientSecret,
-      region: detectedBrand ?? session.region,
+      region,
       ownerOpenId,
       ownerName,
       tenantName
     }
   }
-
-  const errorCode = asLarkString(body.error)
-  const errorDesc = asLarkString(body.error_description) ?? asLarkString(body.msg)
-  if (errorCode === 'authorization_pending') {
-    return { status: 'pending', region: session.region, nextIntervalSec: session.intervalSec }
-  }
-  if (errorCode === 'slow_down') {
-    return { status: 'pending', region: session.region, nextIntervalSec: session.intervalSec + 5 }
-  }
-  return { status: 'error', error: errorCode ?? `http_${status}`, message: errorDesc }
+  // Also an answer that says nothing yet, as Lark's own tools take it.
+  const nextIntervalSec = session.intervalSec + (earlyError === 'slow_down' ? 5 : 0)
+  return { status: 'pending', region: session.region, nextIntervalSec }
 }

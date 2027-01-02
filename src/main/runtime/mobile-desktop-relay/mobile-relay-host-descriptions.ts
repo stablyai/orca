@@ -57,17 +57,23 @@ export function describeRelayHostListing(
     if (!identity) {
       return []
     }
-    const answer = lastVerifiedRuntimeStatus(listing.statusByEnvironmentId.get(host.environmentId))
+    const statusEntry = listing.statusByEnvironmentId.get(host.environmentId)
+    const answer = lastVerifiedRuntimeStatus(statusEntry)
+    // Only a currently verified status proves which process serves the store; an unverified
+    // snapshot's runtimeId may belong to a restarted process (#71906).
+    const liveRuntimeId = statusEntry?.status?.runtimeId
     return [
       {
         hostId: host.hostId,
         environmentId: host.environmentId,
         identity: { pairingRevision: identity.pairingRevision, runtimeId: identity.runtimeId },
         label: host.label,
-        health: host.health,
+        health: legacyRelayHostHealth(host.health),
         relay: relayVerdict(host.health, answer),
+        ...(host.blockedReason ? { blockedReason: host.blockedReason } : {}),
+        ...(host.vmState ? { vmState: host.vmState } : {}),
         ...(host.installationId ? { installationId: host.installationId } : {}),
-        ...(answer?.runtimeId ? { runtimeId: answer.runtimeId } : {}),
+        ...(liveRuntimeId ? { runtimeId: liveRuntimeId } : {}),
         ...(identity.stoppedOnDesktop ? { stoppedOnDesktop: true as const } : {}),
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
@@ -106,12 +112,14 @@ export function toMobileRelayHost({
   label,
   health,
   relay,
+  blockedReason,
   stoppedOnDesktop,
   unavailableOnDesktop,
   installationId,
   runtimeId,
   rowChanges,
   managedOverSsh,
+  vmState,
   wsl
 }: DescribedRelayHost): MobileRelayHost {
   return {
@@ -119,14 +127,30 @@ export function toMobileRelayHost({
     label,
     health,
     relay,
+    ...(blockedReason ? { blockedReason } : {}),
     ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
     ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
     ...(installationId ? { installationId } : {}),
     ...(runtimeId ? { runtimeId } : {}),
     ...(rowChanges ? { rowChanges } : {}),
+    sleepAwareEmptyChats: true,
     ...(managedOverSsh ? { managedOverSsh } : {}),
+    ...(vmState ? { vmState } : {}),
     ...(wsl ? { wsl } : {})
   }
+}
+
+// Shipped phones only recognize the 6 legacy health arms and catch unknown arms as 'error'; carry VM states in `vmState`.
+function legacyRelayHostHealth(
+  health: MobileRelayHost['health']
+): Exclude<MobileRelayHost['health'], 'provisioning' | 'suspended' | 'waking'> {
+  if (health === 'suspended') {
+    return 'disconnected'
+  }
+  if (health === 'waking' || health === 'provisioning') {
+    return 'connecting'
+  }
+  return health
 }
 
 function publishesRowChanges(answer: RuntimeStatus | null): boolean {

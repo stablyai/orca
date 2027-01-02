@@ -2,12 +2,12 @@ import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import type { HostProfile } from '../host-catalog/host-profile'
 import type { RpcClientContextValue } from '../transport/connection/rpc-client-context-contract'
+import { mergeConnectionHistory } from './connection/connection-log-buffer'
 import { connectionLogStore } from './connection/persisted-connection-log-store'
 import {
   readConnectionDiagnosticsSnapshot,
   readHydratedConnectionLog
 } from './connection-diagnostics-screen-data'
-import { getReportableConnectionIncidentId } from './connection-diagnostics-analysis'
 import {
   buildConnectionDiagnosticsReport,
   formatConnectionLogHistory
@@ -20,7 +20,7 @@ import {
   readMobileRelayCredentialBundle,
   type MobileRelayCredentialBundle
 } from '../host-credentials/mobile-relay-credential-bundle'
-import { withTimeout } from '../../../src/shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 const relayCredentialReads = new Map<string, Promise<MobileRelayCredentialBundle | null>>()
 
@@ -60,8 +60,7 @@ export function createNativeDiagnosticsOperations(
         return {
           report: `Orca Mobile connection diagnostics\nApp: Orca Mobile ${appVersion} · ${platform}\nNo paired hosts.\n\n${formatConnectionLogHistory(appEntries)}`,
           appVersion,
-          platform,
-          incidentId: null
+          platform
         }
       }
       const snapshot = await readConnectionDiagnosticsSnapshot(context, connectionLogStore, host.id)
@@ -79,21 +78,14 @@ export function createNativeDiagnosticsOperations(
             versionConnectedAt !== null && snapshot.lastConnectedAt === versionConnectedAt
               ? liveDesktopAppVersion
               : null,
-          entries: [...snapshot.entries, ...appEntries].sort((a, b) => a.ts - b.ts),
+          entries: mergeConnectionHistory(snapshot.entries, appEntries),
           activePath: snapshot.activePath,
           pendingPath: snapshot.pendingPath,
           bridgeProtocolVersion: BRIDGE_PROTOCOL_VERSION,
           relayCredential
         }),
         appVersion,
-        platform,
-        incidentId: getReportableConnectionIncidentId({
-          endpoint: host.endpoint,
-          state: snapshot.state,
-          activePath: snapshot.activePath,
-          pendingPath: snapshot.pendingPath,
-          entries: snapshot.entries
-        })
+        platform
       }
     },
     submit: submitConnectionDiagnostics

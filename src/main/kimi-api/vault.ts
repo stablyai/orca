@@ -1,5 +1,5 @@
 import { readFile, rm, stat } from 'node:fs/promises'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { getSecretStore } from '#shared/secure-storage/secret-store'
 import {
   hardenCredentialFile,
   inCredentialFileOrder,

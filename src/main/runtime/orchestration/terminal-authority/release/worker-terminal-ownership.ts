@@ -1,4 +1,8 @@
-import type { FederatedDispatchRow, WorkerDispatchState } from '../../db/orchestration-records'
+import type {
+  DispatchStatus,
+  FederatedDispatchRow,
+  WorkerDispatchState
+} from '../../db/orchestration-records'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 
 export type WorkerTerminalOwnershipState =
@@ -94,6 +98,12 @@ export const WORKER_SETTLED_STATES: readonly WorkerDispatchState[] = [
   'stopped',
   'abandoned'
 ]
+export const WORKER_SETTLED_STATE_SET: ReadonlySet<string> = new Set(WORKER_SETTLED_STATES)
+export const SETTLED_DISPATCH_CONTEXT_STATUSES: ReadonlySet<string> = new Set<DispatchStatus>([
+  'completed',
+  'failed',
+  'circuit_broken'
+])
 
 export const WORKER_RELEASABLE_STATES: readonly WorkerDispatchState[] = ['succeeded', 'failed']
 
@@ -130,7 +140,7 @@ export function deriveWorkerTerminalListState(params: {
     : 'active'
 }
 
-export type WorkerTerminalReleaseDecision =
+type WorkerTerminalReleaseDecision =
   | { action: 'already_released' }
   | { action: 'retained'; reason: WorkerTerminalRetainedReason }
   | { action: 'proceed' }
@@ -157,6 +167,24 @@ export function decideWorkerTerminalRelease(
         ? { action: 'retained', reason: 'user_kept' }
         : { action: 'proceed' }
   }
+}
+
+export type SeenWorkerTerminal = Pick<
+  WorkerTerminalResourceRow,
+  'owner_dispatch_id' | 'host_scope' | 'release_state' | 'retained_reason'
+>
+
+/** Whether the row still reads as the caller saw it before its awaited proof. */
+export function isWorkerTerminalAsSeen(
+  resource: SeenWorkerTerminal,
+  seen: SeenWorkerTerminal
+): boolean {
+  return (
+    resource.owner_dispatch_id === seen.owner_dispatch_id &&
+    resource.host_scope === seen.host_scope &&
+    resource.release_state === seen.release_state &&
+    resource.retained_reason === seen.retained_reason
+  )
 }
 
 export function isUserKeptWorkerTerminal(

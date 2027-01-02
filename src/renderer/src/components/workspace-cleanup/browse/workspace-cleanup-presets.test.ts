@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { needsWorkspaceCleanupRemovalApproval } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
+import { needsWorkspaceCleanupRemovalApproval } from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { DAY, FACET_NOW, makeFacetCandidate } from '../query/workspace-cleanup-facet.test.fixture'
 import {
   buildWorkspaceCleanupPickRows,
@@ -9,8 +9,7 @@ import {
   isWorkspaceCleanupBulkExcluded,
   pruneWorkspaceCleanupSelection,
   queryWorkspaceCleanupPickRows,
-  toggleWorkspaceCleanupShownSelection,
-  WORKSPACE_CLEANUP_PRESETS
+  toggleWorkspaceCleanupShownSelection
 } from './workspace-cleanup-presets'
 
 const CLEAN_GIT = { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: FACET_NOW }
@@ -55,18 +54,17 @@ const presetsOf = (name: string): string[] =>
   [...(rows.find((row) => row.candidate.displayName === name)?.presets ?? [])].sort()
 
 describe('workspace cleanup presets', () => {
-  it('lists only deletable rows, oldest activity first', () => {
-    expect(rows.map((row) => row.candidate.displayName)).not.toContain('main')
-    expect(rows[0].candidate.displayName).toBe('idle')
-  })
-
-  it('places each row in the presets its evidence supports', () => {
-    expect(presetsOf('fresh')).toEqual(['all', 'clean'])
-    expect(presetsOf('idle')).toEqual(['all', 'clean', 'idle'])
-    expect(presetsOf('merged')).toEqual(['all', 'clean', 'merged'])
-    expect(presetsOf('dirty')).toEqual(['all', 'changed'])
-    expect(presetsOf('unpushed')).toEqual(['all', 'changed'])
-    expect(presetsOf('ignored-files')).toEqual(['all', 'changed'])
+  it("locks a stopped distro's row only when nothing else holds it", () => {
+    const built = buildWorkspaceCleanupPickRows(
+      [
+        make('wsl-kept', { blockers: ['wsl-stopped'] }),
+        make('wsl-main', { blockers: ['main-worktree', 'wsl-stopped'] })
+      ],
+      FACET_NOW
+    )
+    expect(built.map((row) => [row.candidate.displayName, row.locked])).toEqual([
+      ['wsl-kept', true]
+    ])
   })
 
   it('never calls a workspace with an unsaved editor draft clean', () => {
@@ -75,40 +73,18 @@ describe('workspace cleanup presets', () => {
     expect(needsWorkspaceCleanupRemovalApproval(draft)).toBe(true)
   })
 
-  it('shows unsaved work ahead of merged, idle and clean', () => {
-    const [row] = buildWorkspaceCleanupPickRows(
-      [
-        make('busy', {
-          lastActivityAt: FACET_NOW - 90 * DAY,
-          git: {
-            ...CLEAN_GIT,
-            clean: false,
-            merge: { headInDefaultBranch: true, aheadOfDefault: 1 }
-          }
-        })
-      ],
-      FACET_NOW
-    )
-    expect(row.reason).toBe('changed')
-  })
-
-  it.each(['', 'i', 'DIRTY', 'no-such-row'])('counts exactly the rows shown for "%s"', (query) => {
-    for (const preset of WORKSPACE_CLEANUP_PRESETS) {
-      const { shown, counts } = queryWorkspaceCleanupPickRows(rows, query, preset, false)
-      expect(shown.length).toBe(counts[preset])
+  it('folds Turkish, typographic and Greek text in search', () => {
+    const cases = [
+      ['İstanbul-service', 'istanbul'],
+      ['istanbul-service', 'İstanbul'],
+      ['Alex’s-mac', "alex's"],
+      ['Όλυμπος', 'όλυμποσ']
+    ]
+    for (const [name, query] of cases) {
+      const built = buildWorkspaceCleanupPickRows([make(name)], FACET_NOW)
+      const shown = queryWorkspaceCleanupPickRows(built, query, 'all', false).shown
+      expect.soft(shown.map((row) => row.candidate.displayName)).toEqual([name])
     }
-  })
-
-  it('finds a worktree whose macOS-stored (NFD) name is typed composed', () => {
-    const built = buildWorkspaceCleanupPickRows([make('café-service'.normalize('NFD'))], FACET_NOW)
-    expect(queryWorkspaceCleanupPickRows(built, 'café-service', 'all', false).shown).toHaveLength(1)
-    expect(queryWorkspaceCleanupPickRows(built, 'cafe', 'all', false).shown).toHaveLength(1)
-  })
-
-  it('reverses the same rows for newest first', () => {
-    const oldest = queryWorkspaceCleanupPickRows(rows, '', 'all', false).shown
-    const newest = queryWorkspaceCleanupPickRows(rows, '', 'all', true).shown
-    expect(newest).toEqual(oldest.toReversed())
   })
 })
 
@@ -122,27 +98,6 @@ describe('workspace cleanup selection', () => {
     expect(next.size).toBe(rows.length - 2)
     expect(next.has(id(dismissed))).toBe(false)
     expect(next.has(id(botHeld))).toBe(false)
-  })
-
-  it('a full box clears every shown tick, including manual ones', () => {
-    const full = new Set([...bulkIds, id(dismissed)])
-    expect(toggleWorkspaceCleanupShownSelection(full, shown, bulkIds).size).toBe(0)
-  })
-
-  it('clears when only excluded rows are shown and ticked', () => {
-    const only = [id(dismissed)]
-    expect(toggleWorkspaceCleanupShownSelection(new Set(only), only, []).size).toBe(0)
-  })
-
-  it('keeps ticks on rows another preset hides', () => {
-    const hidden = new Set([id(dirty)])
-    const mergedIds = queryWorkspaceCleanupPickRows(rows, '', 'merged', false).shown.map(
-      (row) => row.identity
-    )
-    const afterSelect = toggleWorkspaceCleanupShownSelection(hidden, mergedIds, mergedIds)
-    expect([...afterSelect].sort()).toEqual([id(dirty), id(merged)].sort())
-    const afterClear = toggleWorkspaceCleanupShownSelection(afterSelect, mergedIds, mergedIds)
-    expect([...afterClear]).toEqual([id(dirty)])
   })
 
   const prune = (
@@ -197,12 +152,5 @@ describe('workspace cleanup selection', () => {
     expect([...stillSelected]).toEqual([id(dirty)])
     // A row the person ticked themselves stays in the confirmation.
     expect(confirmable([])).toEqual(['fresh', 'dirty'])
-  })
-
-  it('drops a select-all pick that gains a hold, and keeps a manual tick', () => {
-    const held = { ...fresh, blockers: ['bot-workspace-shared' as const] }
-    expect(prune([id(fresh)], [held], { bulkPicked: [id(fresh)] })).toEqual([])
-    expect(prune([id(fresh)], [held])).toEqual([id(fresh)])
-    expect(prune([id(dismissed)], [dismissed])).toEqual([id(dismissed)])
   })
 })

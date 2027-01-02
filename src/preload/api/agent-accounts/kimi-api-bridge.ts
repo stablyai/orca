@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron'
-import type { KimiDesktopApi } from '../../../shared/agent-usage/kimi-api'
+import type { KimiDesktopApi } from '#shared/agent-usage/kimi-api'
 
 export const kimiApi: KimiDesktopApi = {
   read: (mode) => ipcRenderer.invoke('kimiApi:read', mode),

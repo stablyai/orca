@@ -4,8 +4,12 @@
     "strict": true,
     "paths": {
       "@/*": ["./src/*"],
+      "#shared/*": ["../src/shared/*"],
       "@noble/hashes/*": ["./node_modules/@noble/hashes/*"],
+      "entities/lib/decode.js": ["./node_modules/entities/lib/esm/decode"],
       "smol-toml": ["./node_modules/smol-toml"],
+      "@tiptap/core": ["./node_modules/@tiptap/core"],
+      "@tiptap/pm/*": ["./node_modules/@tiptap/pm/*"],
       "tweetnacl": ["./node_modules/tweetnacl"],
       "ws": ["./node_modules/@types/ws"],
       "zod": ["./node_modules/zod"],

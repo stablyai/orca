@@ -1,3 +1,4 @@
+import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import React, { useRef, useState } from 'react'
 import { ExternalLink, Github } from 'lucide-react'
 import { toast } from 'sonner'
@@ -13,14 +14,14 @@ import {
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { GitHubViewer } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubViewer } from '#shared/github/pull-requests/pull-request-types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   extractImageFilesFromDataTransfer,
   hasAttachableFeedbackImage
 } from '@/components/sidebar/sidebar-feedback/feedback-image-attachments'
-import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
-import { FEEDBACK_PAYLOAD_TOO_LARGE_STATUS } from '../../../../../shared/feedback/feedback-image-limits'
+import { stripClientEnvironmentFooter } from '#shared/feedback/client-environment-info'
+import { FEEDBACK_PAYLOAD_TOO_LARGE_STATUS } from '#shared/feedback/feedback-image-limits'
 import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import { SidebarFeedbackImageAttachments } from './SidebarFeedbackImageAttachments'
 import { useSidebarFeedbackEnvironmentPrefill } from './use-sidebar-feedback-environment-prefill'
@@ -48,6 +49,7 @@ type SubmitIdentity = {
 type SidebarFeedbackDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 function getSubmitIdentity(viewer: GitHubViewer | null, anonymous: boolean): SubmitIdentity {
@@ -66,11 +68,15 @@ function getSubmitIdentity(viewer: GitHubViewer | null, anonymous: boolean): Sub
 
 export function SidebarFeedbackDialog({
   open,
-  onOpenChange
+  onOpenChange,
+  onCloseAutoFocus
 }: SidebarFeedbackDialogProps): React.JSX.Element {
   const t = useTranslate()
   // Store drafts survive sidebar collapse, which unmounts this dialog.
   const feedback = useAppStoreKey('feedbackDraft', (s) => s.feedback)
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const userText = stripClientEnvironmentFooter(feedback).trim()
+  const feedbackError = useFieldError(attempted && !userText)
   const submitAnonymously = useAppStoreKey('feedbackDraft', (s) => s.submitAnonymously)
   const { setFeedbackDraft, clearFeedbackDraft } = appStoreActions
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -148,14 +154,9 @@ export function SidebarFeedbackDialog({
       return
     }
     const trimmed = feedback.trim()
-    const userText = stripClientEnvironmentFooter(feedback).trim()
     if (!trimmed || !userText) {
-      toast.warning(
-        t(
-          'auto.components.sidebar.SidebarFeedbackDialog.a2fd890d9e',
-          'Please enter feedback before submitting.'
-        )
-      )
+      setAttempted(true)
+      feedbackTextareaRef.current?.focus()
       return
     }
     // Reuse the updater's last result; never block sending on a fresh network check.
@@ -255,6 +256,7 @@ export function SidebarFeedbackDialog({
           event.preventDefault()
           feedbackTextareaRef.current?.focus()
         }}
+        onCloseAutoFocus={onCloseAutoFocus}
         // Handle image paste across the dialog even without a textarea caret.
         onPaste={(event) => {
           const pasted = extractImageFilesFromDataTransfer(event.clipboardData)
@@ -336,6 +338,7 @@ export function SidebarFeedbackDialog({
 
         <textarea
           ref={feedbackTextareaRef}
+          {...feedbackError.props}
           value={feedback}
           onChange={(event) => setFeedbackDraft({ feedback: event.target.value })}
           placeholder={t(
@@ -347,9 +350,10 @@ export function SidebarFeedbackDialog({
             'Send Feedback'
           )}
           rows={7}
-          className="min-h-32 w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="aria-invalid:border-destructive aria-invalid:ring-destructive/20 min-h-32 w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         />
 
+        {feedbackError.hint}
         <SidebarFeedbackImageAttachments
           images={images}
           pendingCount={pendingImageReadCount}
@@ -406,11 +410,7 @@ export function SidebarFeedbackDialog({
           </Button>
           <Button
             onClick={() => void handleSubmit()}
-            disabled={
-              isSubmitting ||
-              pendingImageReadCount > 0 ||
-              stripClientEnvironmentFooter(feedback).trim() === ''
-            }
+            disabled={isSubmitting || pendingImageReadCount > 0}
           >
             {isSubmitting
               ? t('auto.components.sidebar.SidebarFeedbackDialog.69969ba364', 'Sending…')

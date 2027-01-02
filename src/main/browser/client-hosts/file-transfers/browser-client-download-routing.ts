@@ -1,10 +1,14 @@
-import type { BrowserDownloadFinishedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserDownloadFinishedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
+
+export class BrowserClientDownloadCommitUnconfirmed extends Error {}
+export class BrowserClientDownloadCanceled extends Error {}
 
 export type BrowserClientDownloadRoute = {
   transferId: string
   browserPageId: string
   /** Temp file main hands to Chromium; never the user's Downloads folder. */
   stagingPath: string
+  readonly confirming?: boolean
   complete(
     filename: string
   ): Promise<NonNullable<BrowserDownloadFinishedEvent['remoteDestination']>>
@@ -33,7 +37,7 @@ export type BrowserClientDownloadRouter = {
   route(input: BrowserClientDownloadRouteInput): BrowserClientDownloadRouteOutcome
 }
 
-export type BrowserClientDownloadDecision =
+type BrowserClientDownloadDecision =
   | { kind: 'remote'; route: BrowserClientDownloadRoute }
   /** Ordinary guest or a legacy host without the file channel. */
   | { kind: 'local' }
@@ -94,11 +98,6 @@ export function setBrowserClientRouteWebContentsProbe(
   probe: ((webContentsId: number) => boolean) | null
 ): void {
   isClientRouteWebContents = probe
-}
-
-export function resetBrowserClientDownloadRouting(): void {
-  routersByEnvironmentId.clear()
-  isClientRouteWebContents = null
 }
 
 export function routeBrowserClientDownload(

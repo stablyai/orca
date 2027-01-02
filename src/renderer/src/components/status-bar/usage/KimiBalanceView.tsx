@@ -1,7 +1,7 @@
 import { useKimiRefresh } from './use-kimi-refresh'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import { ProviderDetailsMenu } from './ProviderDetailsMenu'
 import { UsageRow } from './UsageRosterPanel'
 import { UsageRefreshButton } from './UsageRefreshButton'
@@ -13,7 +13,7 @@ import { money, useStale } from './KimiChip'
 import { RefreshCw } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
-import type { KimiBalance } from '../../../../../shared/agent-usage/kimi-api'
+import type { KimiBalance } from '#shared/agent-usage/kimi-api'
 
 /** Local presentation only. The Kimi logo is shared with Code, never the refresh action or the usage store. */
 export function useKimiPresentation(balance?: KimiBalance | null): ProviderRateLimits {
@@ -48,6 +48,7 @@ export function KimiMenu({
   display: UsagePercentageDisplay
 }) {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const name = t('kimiApi.title', 'Kimi API')
   const view = useKimiPresentation(balance)
   const now = useNow(60_000, true)
@@ -56,7 +57,7 @@ export function KimiMenu({
   const statusLabel = balance.entry
     ? stale
       ? t('kimiApi.stale', 'Stale')
-      : money(balance.entry.total, t)
+      : money(balance.entry.total, t, locale)
     : balance.error || manual.error
       ? '!'
       : '—'
@@ -93,7 +94,7 @@ export function KimiMenu({
               />
               {balance.entry && balance.entry.toppedUp < 0 && (
                 <p className="text-xs text-destructive">
-                  {t('kimiApi.cashDebt', 'Cash debt')} {money(balance.entry.toppedUp, t)}
+                  {t('kimiApi.cashDebt', 'Cash debt')} {money(balance.entry.toppedUp, t, locale)}
                 </p>
               )}
             </>
@@ -184,7 +185,7 @@ export function KimiBalanceDetails({
           {entry ? (
             <>
               {stale ? t('kimiApi.last', 'Last balance') : t('kimiApi.available', 'Available')}{' '}
-              {money(entry.total, t)}
+              {money(entry.total, t, locale)}
             </>
           ) : (
             '—'
@@ -202,10 +203,10 @@ export function KimiBalanceDetails({
           <div className="flex flex-wrap gap-x-3 text-muted-foreground">
             <span className={entry.toppedUp < 0 ? 'text-destructive' : undefined}>
               {entry.toppedUp < 0 ? t('kimiApi.cashDebt', 'Cash debt') : t('kimiApi.cash', 'Cash')}{' '}
-              {money(entry.toppedUp, t)}
+              {money(entry.toppedUp, t, locale)}
             </span>
             <span>
-              {t('kimiApi.vouchers', 'Vouchers')} {money(entry.granted, t)}
+              {t('kimiApi.vouchers', 'Vouchers')} {money(entry.granted, t, locale)}
             </span>
             {entry.total === 0 && !stale && (
               <span className="text-destructive">{t('kimiApi.zero', 'No funds')}</span>

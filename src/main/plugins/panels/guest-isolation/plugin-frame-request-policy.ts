@@ -1,7 +1,7 @@
 import {
   isPluginFrameOriginUrl,
   pluginFrameOrigin
-} from '../../../../shared/plugins/frames/plugin-frame-guest'
+} from '#shared/plugins/frames/plugin-frame-guest'
 
 /**
  * Electron-free decisions for a plugin's guest session. The session, not CSP, is the network

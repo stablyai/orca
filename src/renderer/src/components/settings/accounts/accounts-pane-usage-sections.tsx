@@ -1,6 +1,6 @@
 import { getKimiSearch, isKimiApiVisible } from './accounts-kimi-api-search'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { matchesSettingsSearch } from '../search/settings-search'
@@ -15,6 +15,8 @@ import {
 } from './accounts-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
+import { MistralVibeAccountsSection } from './providers/MistralVibeAccountsSection'
+import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { KimiAccountsSection } from './usage/KimiAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
@@ -38,7 +40,10 @@ export function renderAccountsUsageSections(options: {
     hostLabel: string
     rateLimits: RateLimitState | null
     loaded: boolean
-    onRefreshed: (provider: 'cursor' | 'copilot', next: RateLimitState | null) => void
+    onRefreshed: (
+      provider: 'cursor' | 'copilot' | 'mistral-vibe',
+      next: RateLimitState | null
+    ) => void
   } | null
   usageCredentialHost: UsageCredentialHost
   /** Whether the remote label is the environment's real name, not the prose fallback. */
@@ -113,7 +118,10 @@ export function renderAccountsUsageSections(options: {
         />
       ) : null
     ) : null,
-
+    (readsOwnerGrokCursor || remoteCliUsage?.rateLimits?.mistralVibe) &&
+    matchesSettingsSearch(searchQuery, getAccountsMistralVibeSearchEntries()) ? (
+      <MistralVibeAccountsSection key={`mistral-vibe:${accountOwnerKey}`} remote={remoteCliUsage} />
+    ) : null,
     matchesSettingsSearch(
       searchQuery,
       getAccountsZcodePlanSearchEntries({

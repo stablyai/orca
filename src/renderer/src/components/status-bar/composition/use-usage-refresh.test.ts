@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { emptyKimiBalance } from '../../../../../shared/agent-usage/kimi-api'
+import { emptyKimiBalance } from '#shared/agent-usage/kimi-api'
 import { useUsageRefresh } from './use-usage-refresh'
 
 afterEach(() => {

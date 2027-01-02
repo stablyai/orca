@@ -41,3 +41,21 @@ export function parentsFirst(spawns: KeptCodexSpawn[], primaryThreadId: string):
   }
   return ordered
 }
+
+export function pendingHelpers(
+  threadId: string,
+  primary: string,
+  parentOf: ReadonlyMap<string, string>
+) {
+  const lineage = [threadId]
+  let at = parentOf.get(threadId)
+  while (at && at !== primary && !lineage.includes(at)) {
+    lineage.push(at)
+    at = parentOf.get(at)
+  }
+  const children = [...parentOf].flatMap(([id, parent]) => (parent === threadId ? [id] : []))
+  if ([...lineage, ...children].some((id) => id.length > 1_024)) {
+    throw new Error('too-large')
+  }
+  return { lineage, children }
+}

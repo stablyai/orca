@@ -1,7 +1,7 @@
 import type React from 'react'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
 import { cn } from '@/lib/class-names'
-import { useRepoMarkAppearance, type RepoMarkRepo } from './RepoMark'
+import { isBareRepoMark, useRepoMarkAppearance, type RepoMarkRepo } from './RepoMark'
 
 /** A project's mark and name on Activity surfaces, resolved like the project header's RepoMark. */
 export function ProjectChip({
@@ -19,10 +19,10 @@ export function ProjectChip({
       )}
     >
       {/* Why: emoji glyphs scale with font size (0.9em), so pin it to fit the 12px icon box. */}
-      <span className="inline-flex size-3 shrink-0 items-center justify-center text-2xs">
+      <span className="inline-flex size-3 shrink-0 items-center justify-center text-2xs text-muted-foreground">
         <RepoIconGlyph
           repoIcon={appearance.icon}
-          color={appearance.color}
+          color={isBareRepoMark(appearance) ? undefined : appearance.color}
           className="size-full"
           iconClassName="size-3"
         />

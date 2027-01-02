@@ -1,10 +1,16 @@
-import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import type { NativeChatBackgroundTaskBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatBackgroundTaskRun } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-background-task-run'
+import { useRef, useState } from 'react'
+import {
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  View
+} from 'react-native'
+import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
+import { nativeChatBackgroundTaskRun } from '#shared/native-chat/transcript/turns/native-chat-background-task-run'
 import { ChevronRight, CircleAlert } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { pressedStyle, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
@@ -12,7 +18,8 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileBackgroundTaskSay } from '../../input/tasks/mobile-background-task-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { BackgroundTaskKindIcon } from '../../input/tasks/MobileNativeChatBackgroundTasks'
+import { BackgroundTaskKindIcon } from '../../input/tasks/BackgroundTaskKindIcon'
+import { useMobileNativeChatOpenLiveSheet } from '../../input/live-rail/mobile-native-chat-live-sheet-context'
 import {
   chatMetaType,
   chatRowType,
@@ -21,11 +28,10 @@ import {
   TURN_LINE_HEIGHT,
   scaledTranscriptGlyphSize
 } from './mobile-native-chat-message-styles'
-import { MobileNativeChatElapsed } from './MobileNativeChatElapsed'
 import {
-  mobileNativeChatLooksLikeCommand,
-  mobileNativeChatTidyCommand
-} from '../tool-results/mobile-native-chat-step-words'
+  nativeChatLooksLikeCommand,
+  nativeChatTidyCommand
+} from '#shared/native-chat/tools/native-chat-tidy-command'
 import { EVENT_GLYPH_SIZE } from './MobileNativeChatEventRow'
 
 export function MobileNativeChatBackgroundTaskRun({
@@ -39,13 +45,14 @@ export function MobileNativeChatBackgroundTaskRun({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
+  const list = useRef<ScrollViewInstance>(null)
   const row = nativeChatBackgroundTaskRun(block, mobileBackgroundTaskSay(t))
   const meta = chatMetaType(fontScale)
   const working = row.dotState === 'working'
   const failed = row.dotState === 'failed'
   // The task's name, or for want of one its command cut to what it runs, in the code face.
-  const command = mobileNativeChatLooksLikeCommand(row.label)
-  const label = command ? mobileNativeChatTidyCommand(row.label) : row.label
+  const command = nativeChatLooksLikeCommand(row.label)
+  const label = command ? nativeChatTidyCommand(row.label) : row.label
   const fullCommand = command && row.label.trim() !== label.trim() ? row.label : null
   // Only a failure says more than its line inline; any outcome, output, or path opens in its sheet.
   const failure = failed ? (row.commandOutputLastLine ?? row.sentence) : null
@@ -55,27 +62,26 @@ export function MobileNativeChatBackgroundTaskRun({
     row.output !== null ||
     fullCommand !== null
   const glyphSize = scaledTranscriptGlyphSize(fontScale, EVENT_GLYPH_SIZE)
+  // Still running: it lives in the rail above the composer, and its row opens the rail's sheet.
+  const openLive = useMobileNativeChatOpenLiveSheet()
+  const opensLive = working && openLive !== null
+  const opens = opensLive || hasDetail
   const sheetSubtitle = row.status
     ? row.status.charAt(0).toLocaleUpperCase() + row.status.slice(1)
     : undefined
   return (
     <View testID="background-task-run">
       <Pressable
-        style={({ pressed }) => [styles.header, hasDetail && pressed && pressedStyle]}
-        onPress={hasDetail ? () => setSheet('open') : undefined}
-        disabled={!hasDetail}
-        accessibilityRole={hasDetail ? 'button' : undefined}
+        style={({ pressed }) => [styles.header, opens && pressed && pressedStyle]}
+        onPress={opensLive ? openLive : hasDetail ? () => setSheet('open') : undefined}
+        disabled={!opens}
+        accessibilityRole={opens ? 'button' : undefined}
         accessibilityHint={
-          hasDetail ? t('chat.nativeChatToolLine.opensDetails', 'Opens its details') : undefined
+          opens ? t('chat.nativeChatToolLine.opensDetails', 'Opens its details') : undefined
         }
       >
         <View style={styles.glyphSlot}>
-          {working ? (
-            <LoadingSpinner
-              size={scaledTranscriptGlyphSize(fontScale, 14)}
-              color={colors.textMuted}
-            />
-          ) : failed ? (
+          {failed ? (
             <CircleAlert size={glyphSize} color={colors.statusRed} strokeWidth={2} />
           ) : (
             // Faint for every kind, as on desktop: a settled monitor must not look live.
@@ -87,7 +93,7 @@ export function MobileNativeChatBackgroundTaskRun({
           )}
         </View>
         <Text
-          selectable={!hasDetail && INLINE_TEXT_SELECTION}
+          selectable={!opens && INLINE_TEXT_SELECTION}
           style={[styles.label, chatRowType(fontScale), command && styles.command]}
           numberOfLines={1}
         >
@@ -95,19 +101,13 @@ export function MobileNativeChatBackgroundTaskRun({
         </Text>
         <View style={styles.trailing}>
           <Text
-            selectable={!hasDetail && INLINE_TEXT_SELECTION}
+            selectable={!opens && INLINE_TEXT_SELECTION}
             style={[styles.status, meta, failed && styles.failed]}
             numberOfLines={1}
           >
             {failed ? t('chat.eventRow.failedValue', 'failed') : row.status}
-            {working && block.startedAt !== undefined ? (
-              <>
-                {' · '}
-                <MobileNativeChatElapsed startedAt={block.startedAt} settledAt={null} counting />
-              </>
-            ) : null}
           </Text>
-          {hasDetail ? (
+          {opens ? (
             <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
           ) : null}
         </View>
@@ -128,7 +128,11 @@ export function MobileNativeChatBackgroundTaskRun({
           onAfterClose={() => setSheet((current) => (current === 'closing' ? 'closed' : current))}
         >
           <SheetHeader title={label} subtitle={sheetSubtitle} onClose={() => setSheet('closing')} />
-          <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
+          <ScrollView
+            ref={list}
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetBody}
+          >
             {fullCommand ? (
               <>
                 <Text style={[styles.sheetSection, chatRowType(fontScale)]}>
@@ -184,9 +188,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
   },
+  // A step like any other: the agent's words are the only black text in a turn.
   label: {
     flexShrink: 1,
-    color: colors.textPrimary
+    color: colors.textSecondary
   },
   command: {
     fontFamily: typography.monoFamily,

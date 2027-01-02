@@ -9,14 +9,14 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import {
   BOT_SHARE_RECEIVE_ERRORS,
   type BotShareReview
-} from '../../../../../shared/bots/bot-share-received'
+} from '../../../../../shared/bots/sharing/bot-share-received'
 import { reviewBotShare } from './bot-share-rpc'
-import type { BotAgentSetup } from '../BotAgentLaunchPicker'
-import type { BotPermissionIntent } from '../use-bot-agent-setup'
-import type { NewBotPicture } from '../use-new-bot-picture'
+import type { BotAgentSetup } from '../chats/BotAgentLaunchPicker'
+import type { BotPermissionIntent } from '../settings-view/use-bot-agent-setup'
+import type { NewBotPicture } from '../avatars/use-new-bot-picture'
 
 const RECEIVE_CODES = ['updated', 'stopped', 'expired'] as const
-export type BotShareMoved = (typeof RECEIVE_CODES)[number]
+type BotShareMoved = (typeof RECEIVE_CODES)[number]
 
 /** A reviewed link, made into a bot by New bot. */
 export type NewBotShareSource = {
@@ -75,7 +75,7 @@ function sharedBotSetup(
 
 /** Makes the reviewed bot on `hostId`; null once `onMoved` has sent the owner back to the review.
  *  Without `avatar`, Create writes the shared picture itself. */
-export async function createBotFromShare(
+async function createBotFromShare(
   source: NewBotShareSource,
   hostId: ExecutionHostId,
   params: BotCreateParams

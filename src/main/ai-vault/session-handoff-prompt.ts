@@ -1,14 +1,14 @@
 import {
   buildAgentSessionContinuationPrompt,
   resolveAgentSessionContinuationTranscriptPath
-} from '../../shared/agent-session/conversation-context/agent-session-continuation'
-import type { AiVaultSessionHandoffPrompts } from '../../shared/ai-vault/contracts/ai-vault-session-handoff'
+} from '#shared/agent-session/conversation-context/agent-session-continuation'
+import type { AiVaultSessionHandoffPrompts } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
 import {
   prepareAiVaultSessionContinuation,
   type AiVaultContinuationSession
-} from '../../shared/ai-vault/resume/ai-vault-session-continuation'
+} from '#shared/ai-vault/resume/ai-vault-session-continuation'
 import { writeAiVaultSessionHandoffSnapshot } from './session-handoff-snapshot'
-import { isCursorAcpSessionRow } from '../../shared/ai-vault/session-display/cursor-acp-session-path'
+import { isCursorAcpSessionRow } from '#shared/ai-vault/session-display/cursor-acp-session-path'
 
 /** Desktop's History hand-off prompt for a client that shows the row but should not carry the builder. */
 export async function prepareAiVaultSessionHandoffPrompts(

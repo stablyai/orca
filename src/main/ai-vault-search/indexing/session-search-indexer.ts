@@ -17,7 +17,7 @@ import type { SessionSearchStateCounts } from '../storage/session-search-store-t
 import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
 import type { SessionSearchDegradedRoot } from '../discovery/session-search-degraded-roots'
 import { SessionSearchWorkLoop } from './session-search-work-loop'
-import { AntigravityWorkspaceSearchCache } from './session-search-antigravity-cwd-backfill'
+import { AntigravityWorkspaceSearchCache } from './session-search-antigravity-workspace-cache'
 import { SessionDiscoveryStatCache } from '../../ai-vault/discovery/session-discovery-stat-cache'
 
 // Files untouched this long reuse their indexed stat until a scheduled sweep or a directory change.
@@ -26,7 +26,11 @@ const SESSION_SEARCH_QUIET_FILE_MS = 24 * 60 * 60_000
 // Duplicate indexers would register competing consumers and fence each other’s writes.
 const liveIndexerPaths = new Set<string>()
 
-export type { SessionSearchIndexPhase, SessionSearchIndexStatus }
+type SessionSearchPassRun = {
+  settled: Promise<void>
+  /** Undefined until settled; null means complete, Error means failed or incomplete. */
+  error: Error | null | undefined
+}
 
 /** Reconfigure by closing and constructing anew; persisted file rows determine which reads are owed. */
 export class SessionSearchIndexer {
@@ -62,6 +66,7 @@ export class SessionSearchIndexer {
   private closed = false
   private passing = false
   private runningFull = false
+  private activePass: SessionSearchPassRun | null = null
   private initialRecentPass = false
   private initialCatchupResolve: (() => void) | null = null
   private readonly initialCatchupPromise: Promise<void>
@@ -139,11 +144,11 @@ export class SessionSearchIndexer {
     if (!this.started) {
       throw new Error('SessionSearchIndexer.reconcile: start() first')
     }
-    if (options.joinInFlightFull && options.full === true && this.runningFull) {
-      return this.loop.settled
+    if (options.joinInFlightFull && options.full === true && this.runningFull && this.activePass) {
+      return this.awaitReconcile(this.activePass)
     }
     this.sweepNext ||= options.full === true
-    return this.tick()
+    return this.awaitReconcile(this.queuePass())
   }
 
   generation(): number {
@@ -233,17 +238,43 @@ export class SessionSearchIndexer {
   }
 
   private tick(): Promise<void> {
-    return this.loop.queue(
-      (signal) => this.pass(signal),
-      () => void this.tick()
-    )
+    return this.queuePass().settled
   }
 
-  private async pass(signal: AbortSignal): Promise<void> {
+  private queuePass(): SessionSearchPassRun {
+    const run: SessionSearchPassRun = { settled: this.loop.settled, error: undefined }
+    run.settled = this.loop.queue(
+      async (signal) => {
+        try {
+          await this.pass(signal, run)
+        } catch (error) {
+          run.error = error instanceof Error ? error : new Error(String(error))
+          throw error
+        } finally {
+          if (this.activePass === run) {
+            this.activePass = null
+          }
+        }
+      },
+      () => void this.tick()
+    )
+    return run
+  }
+
+  private async awaitReconcile(run: SessionSearchPassRun): Promise<void> {
+    await run.settled
+    if (run.error === null) {
+      return
+    }
+    throw run.error ?? new Error('SessionSearchIndexer.reconcile: indexing pass did not complete')
+  }
+
+  private async pass(signal: AbortSignal, run: SessionSearchPassRun): Promise<void> {
     // Refresh the cutoff each pass so purged transcripts cannot immediately be re-indexed.
     this.store.setRetentionCutoffMs(this.cutoffMs())
     const scheduled = this.sweepNext
     const full = scheduled || this.drainNext
+    this.activePass = run
     // Consume the flags before awaiting so requests arriving during this pass survive.
     this.sweepNext = false
     this.drainNext = false
@@ -303,6 +334,13 @@ export class SessionSearchIndexer {
         }
       }
       this.store.shrinkMemory?.()
+      if (result.outOfTime) {
+        run.error = new Error(
+          'SessionSearchIndexer.reconcile: passDeadlineMs expired with unread work'
+        )
+      } else if (!signal.aborted && !this.closed && this.store.acceptingReads !== false) {
+        run.error = null
+      }
       settled = true
       if (this.initialRecentPass) {
         this.initialRecentPass = false

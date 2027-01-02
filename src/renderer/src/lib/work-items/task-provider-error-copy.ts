@@ -22,6 +22,11 @@ const COPY: Record<TaskProviderErrorCode, () => string> = {
   'linear.projectCreateFailed': () =>
     translate('taskProviders.errors.linear.projectCreateFailed', 'Linear project create failed'),
   'linear.noApiKey': () => translate('taskProviders.errors.linear.noApiKey', 'No API key stored.'),
+  'linear.changedWhileTested': () =>
+    translate(
+      'taskProviders.errors.linear.changedWhileTested',
+      'This Linear connection changed while it was being tested.'
+    ),
   'linear.workspaceAuthExpired': () =>
     translate(
       'taskProviders.errors.linear.workspaceAuthExpired',
@@ -193,7 +198,7 @@ export function taskProviderErrorText(error: unknown, errorCode?: unknown, t?: T
     : Object.hasOwn(LEGACY_CODES, message)
       ? LEGACY_CODES[message]
       : undefined
-  return code === undefined ? raw : COPY[code]()
+  return code === undefined ? message : COPY[code]()
 }
 
 export function taskProviderErrorMessage(result: { error?: unknown; errorCode?: unknown }): string {

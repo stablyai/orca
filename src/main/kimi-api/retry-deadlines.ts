@@ -1,4 +1,4 @@
-import type { KimiBalance } from '../../shared/agent-usage/kimi-api'
+import type { KimiBalance } from '#shared/agent-usage/kimi-api'
 
 /** A late response can extend the deadline for its own key, even after replacement. */
 export function createRetryDeadlines() {

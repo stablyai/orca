@@ -6,7 +6,7 @@ import {
   type KimiBalance,
   type KimiRefreshArgs,
   type KimiRefreshResult
-} from '../../shared/agent-usage/kimi-api'
+} from '#shared/agent-usage/kimi-api'
 import type { MainHttpClient } from '../network/http-client'
 import { startBalanceRequest, type PendingBalanceRequest } from './balance-request'
 import { createRetryDeadlines } from './retry-deadlines'

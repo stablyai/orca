@@ -1,5 +1,7 @@
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { RetiredMacPrimary } from '../../executable-host/macos/macos-retired-primary'
+import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import type { DaemonProcessHandle, DaemonSpawner } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 
 export class LocalPtyProviderChangedError extends Error {
@@ -11,9 +13,12 @@ export class LocalPtyProviderChangedError extends Error {
 
 export type RestartOptions = {
   elevated?: boolean
+  onBeforeDaemonStart?: () => void
   relayOnly?: boolean
   expectedDaemonPid?: number
   confirmedDaemon?: DaemonEndpointIdentity
+  /** Confirmed while silent: if it answers now, the user is asked again. */
+  onlyIfSilent?: boolean
   confirmedRelay?: DaemonEndpointIdentity
   confirmedRetired?: readonly RetiredMacPrimary[]
   /** A retired daemon may already have left; only a different live owner aborts. */
@@ -21,7 +26,13 @@ export type RestartOptions = {
 }
 
 export type RestartDaemonResult =
-  | { status: 'restarted' | 'stale' | 'partial'; killedCount: number; adopted?: never }
+  | {
+      status: 'restarted' | 'stale' | 'partial'
+      killedCount: number
+      adopted?: never
+      /** Older macOS terminal services left running with their terminals. */
+      preserved?: readonly RetiredMacPrimary[]
+    }
   | {
       status: 'confirmation-required'
       killedCount: number
@@ -58,6 +69,7 @@ function sameRequest(left: RestartOptions, right: RestartOptions): boolean {
   return (
     left.relayOnly === right.relayOnly &&
     left.elevated === right.elevated &&
+    left.onlyIfSilent === right.onlyIfSilent &&
     left.expectedDaemonPid === right.expectedDaemonPid &&
     !!left.endpointMayBeGone === !!right.endpointMayBeGone &&
     sameRetiredMacPrimaries(left.confirmedRetired, right.confirmedRetired) &&
@@ -100,4 +112,27 @@ export function runCoalescedDaemonRestart(
   })
   restartInFlight = { options, result }
   return result
+}
+
+/** Wait for any concurrent spawner start and abort restart if a newly launched daemon differs from expectedOwner. */
+export async function assertRestartSpawnerOwner(
+  spawner: Pick<DaemonSpawner, 'waitForIdleStart' | 'getHandle'>,
+  expectedOwner: DaemonEndpointIdentity,
+  baselineHandle: DaemonProcessHandle | null,
+  assertActive: () => void
+): Promise<void> {
+  await spawner.waitForIdleStart()
+  assertActive()
+  const handle = spawner.getHandle()
+  if (!handle || handle === baselineHandle) {
+    return
+  }
+  const ownerChanged = handle.observedIdentity
+    ? !sameEndpointIdentity(handle.observedIdentity, expectedOwner)
+    : Boolean(handle.launchNonce && handle.launchNonce !== expectedOwner.launchNonce)
+  if (ownerChanged) {
+    throw new DaemonEndpointOwnershipError(
+      'Terminal restart found a different daemon than expected'
+    )
+  }
 }

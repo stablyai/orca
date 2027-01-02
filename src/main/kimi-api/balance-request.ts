@@ -1,12 +1,12 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import {
   canPollKimi,
   type KimiBalance,
   type KimiRefreshArgs,
   type KimiRefreshResult
-} from '../../shared/agent-usage/kimi-api'
-import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
+} from '#shared/agent-usage/kimi-api'
+import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import type { MainHttpClient } from '../network/http-client'
 import { parseUsageRetryAfterMs } from '../rate-limits/providers/usage-retry-after'
 

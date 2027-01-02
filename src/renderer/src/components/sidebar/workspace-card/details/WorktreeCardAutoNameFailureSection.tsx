@@ -16,7 +16,11 @@ export function WorktreeCardAutoNameFailureSection({
   const tryAgain = t('auto.components.sidebar.AutoRenameFailedDialog.tryAgain', 'Try again')
   const dismiss = t('auto.components.sidebar.AutoNameFailed.dismiss', 'Dismiss')
   return (
-    <section className="flex items-start gap-2" data-worktree-card-auto-name-failure="">
+    <section
+      data-worktree-detail-row=""
+      className="flex items-start gap-2"
+      data-worktree-card-auto-name-failure=""
+    >
       <span
         className={retrying ? 'mt-0.5 text-muted-foreground' : 'mt-0.5 text-destructive'}
         aria-hidden
@@ -36,7 +40,10 @@ export function WorktreeCardAutoNameFailureSection({
         {retrying ? null : <div className="leading-snug text-muted-foreground">{reason}</div>}
       </div>
       {canRetry || canDismiss ? (
-        <div className="-mr-1 -mt-0.5 flex shrink-0 items-center gap-0.5">
+        <div
+          data-worktree-detail-actions={retrying || dismissing ? undefined : 'row'}
+          className="-mr-1 -mt-0.5 flex shrink-0 items-center gap-0.5"
+        >
           {canRetry ? (
             <AutoNameAction
               label={tryAgain}

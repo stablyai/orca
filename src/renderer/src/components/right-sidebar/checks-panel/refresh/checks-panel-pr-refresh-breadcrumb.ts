@@ -1,14 +1,11 @@
-import '@/diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from '../../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import {
   getGitHubPRRefreshStateExpiryAt,
   type PRRefreshState
 } from '@/store/github/refresh/pr-refresh-state'
-import type {
-  CrashReportBreadcrumbData,
-  CrashReportDetailValue
-} from '../../../../../../shared/crash-reporting/crash-reporting'
-import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { compactBreadcrumbData } from '@/diagnostics/crash-reporting/crash-breadcrumb-data'
 
 type ChecksPanelPRRefreshBreadcrumbEvent = 'start' | 'done' | 'stale_cleared'
 
@@ -44,7 +41,7 @@ export function recordChecksPanelPRRefreshBreadcrumb(
   )
 }
 
-export function buildChecksPanelPRRefreshBreadcrumbData(
+function buildChecksPanelPRRefreshBreadcrumbData(
   args: ChecksPanelPRRefreshBreadcrumbArgs
 ): CrashReportBreadcrumbData {
   const now = args.now ?? Date.now()
@@ -75,20 +72,6 @@ export function buildChecksPanelPRRefreshBreadcrumbData(
 function getRefreshExpiresInMs(state: PRRefreshState | null, now: number): number | undefined {
   const expiryAt = getGitHubPRRefreshStateExpiryAt(state ?? undefined)
   return expiryAt === null ? undefined : Math.max(0, expiryAt - now)
-}
-
-function compactBreadcrumbData(
-  data: Record<string, CrashReportDetailValue | undefined>
-): CrashReportBreadcrumbData {
-  const compacted: CrashReportBreadcrumbData = {}
-  for (const [key, value] of Object.entries(data)) {
-    if (typeof value === 'string' || typeof value === 'boolean' || value === null) {
-      compacted[key] = value
-    } else if (typeof value === 'number' && Number.isFinite(value)) {
-      compacted[key] = value
-    }
-  }
-  return compacted
 }
 
 function hashString(value: string): string {

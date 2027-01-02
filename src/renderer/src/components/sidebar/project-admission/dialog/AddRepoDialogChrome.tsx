@@ -7,6 +7,7 @@ import { AddRepoStepIndicator } from './AddRepoStepIndicator'
 export function AddRepoDialogChrome({
   children,
   hideBack = false,
+  hasUnsavedDraft = false,
   isAdding,
   isCloning,
   isOpen,
@@ -17,6 +18,7 @@ export function AddRepoDialogChrome({
 }: {
   children: ReactNode
   hideBack?: boolean
+  hasUnsavedDraft?: boolean
   isAdding: boolean
   isCloning: boolean
   isOpen: boolean
@@ -43,7 +45,18 @@ export function AddRepoDialogChrome({
         }}
         onCloseAutoFocus={onCloseAutoFocus}
         // Closing the dialog aborts the clone; require an explicit close while it runs.
-        onInteractOutside={preventOutsideDismissWhenDirty(() => isCloning)}
+        data-unsaved-draft={isCloning || hasUnsavedDraft || undefined}
+        onEscapeKeyDown={(event) => {
+          // The folder filter handles its own Escape; a key still held after it returns must not close the form.
+          if (
+            event.repeat ||
+            (event.target instanceof Element &&
+              event.target.closest('[data-remote-file-browser-filter]'))
+          ) {
+            event.preventDefault()
+          }
+        }}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => isCloning || hasUnsavedDraft)}
         className={`min-w-0 overflow-hidden sm:max-w-lg [&>*]:min-w-0 ${
           step === 'nested' ? 'max-h-[calc(100vh-2rem)] grid-rows-[auto_auto_minmax(0,1fr)]' : ''
         }`}

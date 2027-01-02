@@ -2,24 +2,24 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
 import type {
   ResolvedWorkspaceParent,
   WorktreeLineageInput,
   WorktreeLineageResolution
 } from './runtime-worktree-lineage-resolution'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { botOwnerOf } from '../../../bots/bot-workspace-place'
+import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import { workerCreatedLineage } from './runtime-worker-created-lineage'
 
-export type BotCaller = {
+type BotCaller = {
   home?: ResolvedWorkspaceParent
   replaces?: WorkspaceKey
   botOwner?: WorkspaceBotOwner
 }
 
-export type BotActorLookupDeps = {
+type BotActorLookupDeps = {
   getStore(): RuntimeStore | null
   readStoreInstallationId(): Promise<string | undefined>
   groupHomeMemberBot?: (
@@ -76,7 +76,7 @@ export async function resolveBotOwnerForActorWorkspace(
   const folderKey =
     scope?.type === 'folder' ? folderWorkspaceKey(scope.folderWorkspaceId) : undefined
   if (folderKey) {
-    const directBot = (store?.getBots?.() ?? []).find(
+    const directBot = (store?.getBots() ?? []).find(
       (bot) => folderWorkspaceKey(bot.folderWorkspaceId) === folderKey
     )
     const member = directBot

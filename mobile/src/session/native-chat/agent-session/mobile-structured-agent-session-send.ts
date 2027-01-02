@@ -1,16 +1,13 @@
-import type { AgentSessionSendResult } from '../../../../../src/shared/agent-session/agent-session-wire'
-import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSkillRef } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionSendControlFields,
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment,
   type StructuredAgentSessionTargetSelection
-} from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { StructuredAgentId } from '../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { structuredAgentSessionBlocksTooLarge } from '../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
-import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-copy'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { structuredAgentSessionBlocksTooLarge } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileNativeChatSendOutcome } from '../composer/delivery/mobile-native-chat-send'
 import {
@@ -18,6 +15,7 @@ import {
   timeoutForDeadline
 } from './mobile-structured-agent-session-rpc'
 import { mobileStructuredSendDelivery } from '../composer/delivery/mobile-structured-send-delivery'
+import { reportMobileMessageTooLong } from '../composer/delivery/mobile-message-too-long'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
 import { translate } from '../../../i18n/mobile-i18n'
 
@@ -32,6 +30,8 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   skills?: readonly AgentJournalSkillRef[]
   /** Sent only when the host advertises `agent-session.queued-messages.v2`. */
   delivery?: 'queue-if-active'
+  /** Sent only when the host advertises `agent-session.send-behind-turn.v1`. */
+  writtenBehindTurn?: true
   /** Sent only when the host advertises `agent-session.send-selection.v1`. */
   selection?: Readonly<Record<string, string>>
   /** Sent only when the host advertises `agent-session.send-options.v1`. */
@@ -46,6 +46,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   clientMessageId: string
   onError: MobileNativeChatSendErrorReporter
   onAccepted?: (cursor: AgentJournalCursor | undefined) => void
+  onSettledRefusal?: () => void
   /** The chat's computer's shared update line, for a refusal only an update fixes. */
   hostUpdate?: string
 }): Promise<MobileNativeChatSendOutcome> {
@@ -57,13 +58,12 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   const body = structuredAgentSessionSendBody(input.text, input.attachments, input.skills)
   // The host refuses it unexplained, so say why here and keep the draft.
   if (structuredAgentSessionBlocksTooLarge(body.blocks)) {
-    input.onError(
-      mobileAgentSessionWriteNoticeText(AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS, translate)
-    )
+    reportMobileMessageTooLong(input.onError)
+    input.onSettledRefusal?.()
     return 'rejected'
   }
   // Use one operation id per Send action so separate taps cannot replay each other.
-  const result = await requestStructuredAgentSessionMutation<AgentSessionSendResult>({
+  const result = await requestStructuredAgentSessionMutation({
     client: input.client,
     method: 'agentSession.send',
     fingerprintMethod: 'agentSession.send',
@@ -73,6 +73,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
       body,
       ...agentSessionSendControlFields({
         delivery: input.delivery,
+        writtenBehindTurn: input.writtenBehindTurn,
         options: input.options,
         selection: input.selection,
         optionsAgent: input.optionsAgent,
@@ -90,6 +91,9 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   }
   if (outcome.outcome === 'accepted' && result.status === 'accepted') {
     input.onAccepted?.(result.cursor)
+  }
+  if (outcome.settledRefusal) {
+    input.onSettledRefusal?.()
   }
   return outcome.outcome
 }

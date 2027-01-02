@@ -4,17 +4,20 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ConnectorReplyJournal } from '../../../../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
+import { ConnectorPromptCards } from '../../../../external-conversations/connector-prompt-cards'
 import type { EndedChatTurn } from '../../../../external-conversations/external-conversation-ended-turn'
 import type { ConversationWatchListener } from '../../../../external-conversations/external-conversation-events'
 import type { LinkedConversation } from '../../../../external-conversations/external-conversation-links'
 import { resolveOriginTurnEnd } from '../../../../external-conversations/external-conversation-origin-turn-end'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
+import { LocalTurnReplyQueue } from '../../../../external-conversations/local-turn-reply-queue'
 import { createIMessageBridge } from '../../../../imessage/imessage-bridge'
+import { larkRequests } from '../../../../lark/lark-own-answers'
 import { LarkBridge } from '../../../../lark/lark-bridge'
 import { larkConversationExternalId } from '../../../../lark/lark-message-text'
 import type { LarkRestClient } from '../../../../lark/lark-rest-client'
@@ -29,7 +32,7 @@ import {
   readOwedJournalConnectorReplies
 } from '../../../../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { JournalSqlConnectorReplies } from '../../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
-import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import Database from '../../../../sqlite/sync-database'
 import { FakeTelegramServer } from '../../../../telegram/__tests__/fake-telegram-server'
@@ -61,6 +64,7 @@ type Rig = {
 let dir: string
 let db: Database
 let journal: ConnectorReplyJournal
+let running = 'turn-1'
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orca-local-reply-'))
@@ -76,7 +80,8 @@ beforeEach(() => {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply reads only the journal's reply outbox
   setStructuredAgentSessionHost({
-    deps: { store: { connectorReplies: () => journal } }
+    publishedWork: () => ({ activeTurn: { turnId: running } }),
+    deps: { store: { connectorReplies: () => journal, getConversation: () => null } }
   } as never)
 })
 
@@ -86,30 +91,38 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-function watchingSeam(linked: boolean) {
+function watchingSeam(linked: boolean, onSaved?: () => void) {
   const listeners = new Set<ConversationWatchListener>()
+  const queue = new LocalTurnReplyQueue({ journal: () => journal, onSaved })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridges here call only watch and linkedChat
   const seam = {
     signal: new AbortController().signal,
     watch: (_host: unknown, listener: ConversationWatchListener) => {
       listeners.add(listener)
-      return () => listeners.delete(listener)
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size === 0) {
+          queue.dispose()
+        }
+      }
     },
     linkedChat: () => (linked ? { worktreeId: 'w', sessionId: CHAT } : null)
   } as unknown as ExternalConversationSeam
   const endTurn = (key: Rig['key'], text: string) => {
+    const event = {
+      kind: 'turn-ended' as const,
+      conversation: key,
+      paneKey: PANE,
+      worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
+      turnId: 1,
+      stopReason: null,
+      lastAssistantMessage: text,
+      at: NOW,
+      origin: 'delivery' as const
+    }
+    const outboxed = queue.enqueue(event)
     for (const listener of listeners) {
-      listener({
-        kind: 'turn-ended',
-        conversation: key,
-        paneKey: PANE,
-        worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
-        turnId: 1,
-        stopReason: null,
-        lastAssistantMessage: text,
-        at: NOW,
-        origin: 'delivery'
-      })
+      listener(outboxed ? { ...event, stateOnly: true as const } : event)
     }
   }
   return { seam, endTurn }
@@ -124,7 +137,8 @@ async function telegramRig(): Promise<Rig> {
   const client = new TelegramBotApiClient({ token, apiBaseUrl: server.baseUrl })
   const online = { value: false }
   const key = { source: 'telegram' as const, externalId: 'telegram:820202:500002:dm' }
-  const { seam, endTurn } = watchingSeam(true)
+  let wake: (() => void) | undefined
+  const { seam, endTurn } = watchingSeam(true, () => wake?.())
   const bridge = new TelegramBridge({
     seam: () => seam,
     host: () => ({}),
@@ -134,6 +148,7 @@ async function telegramRig(): Promise<Rig> {
     getBotForTelegramId: () => null,
     replyJournal: () => journal
   })
+  wake = () => void bridge.drainReplies()
   bridge.startWatching()
   return {
     key,
@@ -166,7 +181,8 @@ async function larkRig(): Promise<Rig> {
   } as unknown as LarkRestClient
   const online = { value: false }
   const key = { source: 'lark' as const, externalId: larkConversationExternalId(app, 'oc_wren') }
-  const { seam, endTurn } = watchingSeam(true)
+  let wake: (() => void) | undefined
+  const { seam, endTurn } = watchingSeam(true, () => wake?.())
   const store = new LarkStateStore(':memory:')
   const bridge = new LarkBridge({
     seam: () => seam,
@@ -176,10 +192,11 @@ async function larkRig(): Promise<Rig> {
     getClient: () => (online.value ? client : null),
     listConnectedAppIds: () => [app],
     getBotNameForApp: () => 'Wren',
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no inbound message reaches the router here
-    getRouter: () => ({}) as LarkRouter,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no inbound message reaches the router here; stopping clears its cards
+    getRouter: () => ({ promptCards: new ConnectorPromptCards(() => '') }) as unknown as LarkRouter,
     replyJournal: () => journal
   })
+  wake = () => void bridge.drainReplies()
   bridge.startWatching()
   return {
     key,
@@ -213,7 +230,13 @@ async function imessageRig(): Promise<Rig> {
       pause: null
     },
     {
-      bot: () => ({ id: BOT.id, name: 'Wren', agent: 'claude', members: [], paused: false }),
+      bot: () => ({
+        id: BOT.id,
+        name: 'Wren',
+        agent: 'claude',
+        members: [],
+        paused: !online.value
+      }),
       host: () => ({}),
       seam,
       journal: () => journal,
@@ -257,7 +280,8 @@ async function restart(): Promise<{ handler: ReplyHandler; stop: () => void }> {
     await import('../../../../native-chat/agent-session-wire/host/structured-agent-session-registry')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply reads only the journal's reply outbox
   registry.setStructuredAgentSessionHost({
-    deps: { store: { connectorReplies: () => journal } }
+    publishedWork: () => ({ activeTurn: { turnId: running } }),
+    deps: { store: { connectorReplies: () => journal, getConversation: () => null } }
   } as never)
   const { CONNECTOR_METHODS: methods } = await import('./connector')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply's handler, as above.
@@ -273,9 +297,9 @@ function reply(
   handler: ReplyHandler = replyHandler,
   sessionId = CHAT
 ) {
-  const runtime = {
-    bots: { enabled: () => true, list: () => [BOT] },
+  const bots = {
     getExternalConversationSeam: () => ({
+      turnAnswerDeliveryId: () => undefined,
       replyTarget: () => ({
         key: rig.key,
         turnId: 1,
@@ -285,10 +309,44 @@ function reply(
       })
     }),
     getConnectorCloud: () => null,
+    records: { enabled: () => true, list: () => [BOT] },
     ...rig.drainers
   }
-  return handler({ sessionId, replyId, text }, { runtime })
+  return handler({ sessionId, replyId, text }, { runtime: { parts: { bots } } })
 }
+
+it.each([
+  ['its chat’s work, also one named by its pane', 'turn-1', ['om_asked']],
+  ['nobody’s once another turn runs', 'turn-2', []]
+])('counts a Feishu/Lark reply as %s', async (_, next, counts) => {
+  const rig = await larkRig()
+  const target = {
+    key: rig.key,
+    turnId: 9,
+    sessionId: CHAT,
+    worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
+    bot: { kind: 'bot', botId: BOT.id }
+  }
+  const bots = {
+    getExternalConversationSeam: () => ({
+      turnAnswerDeliveryId: (_chats: unknown, id: string) => (id === CHAT ? 'om_asked' : undefined),
+      replyTarget: () => target
+    }),
+    records: { enabled: () => true, list: () => [BOT] },
+    ...rig.drainers
+  }
+  running = 'turn-1'
+  queueMicrotask(() => {
+    running = next
+  })
+  await replyHandler(
+    { paneKey: PANE, replyId: '6a4d0c9e-6a35-4c57-9b0e-2b8f0c0a7d11', text: 'Counting.' },
+    { runtime: { parts: { bots } } }
+  )
+  const fill = { answerDeliveryId: 'report:1', turnStartedAt: 9 }
+  expect(larkRequests({ conversation: rig.key, fill }, ['report:1'])).toEqual(counts)
+  await rig.close()
+})
 
 function backgroundFollowupWords(
   key: Rig['key'],
@@ -474,24 +532,6 @@ it('save rejects while a background follow-up turn ends: final message still pos
     await vi.waitFor(() => expect(rig.posts()).toEqual([expect.stringContaining('final answer')]))
   } finally {
     journal.enqueueFilled = enqueue
-    await rig.close()
-  }
-})
-
-it('happy path background follow-up: queued reply suppresses trailing prose so nothing posts twice', async () => {
-  const sessionId = '77777777-7777-4777-8777-777777777773'
-  const paneKey = chatPaneKey(sessionId)
-  const rig = await telegramRig()
-  try {
-    await expect(
-      reply(rig, 'reply-bg-happy', 'halfway there', replyHandler, sessionId)
-    ).resolves.toEqual({ status: 'queued', place: 'the telegram chat', local: true })
-    expect(connectorPostAttempts.tried(paneKey, 'reply-bg-happy')).toBe(true)
-    expect(backgroundFollowupWords(rig.key, sessionId, 'trailing prose', 1, TURN_END)).toBeNull()
-    rig.online.value = true
-    await rig.settle()
-    expect(rig.posts()).toEqual([expect.stringContaining('halfway there')])
-  } finally {
     await rig.close()
   }
 })

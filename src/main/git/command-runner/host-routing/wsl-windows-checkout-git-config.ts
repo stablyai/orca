@@ -2,7 +2,7 @@ import { win32 } from 'node:path'
 import {
   findGitSubcommandIndex,
   isWslDirectGitReadCommand
-} from '../../../../shared/git/commands/git-command-classification'
+} from '#shared/git/commands/git-command-classification'
 
 /** autocrlf normalizes CRLF; minimal stat avoids drvfs rehashes from Windows index metadata (Git >=2.25). */
 export const WINDOWS_CHECKOUT_GIT_CONFIG_ARGS: readonly string[] = [
@@ -13,10 +13,7 @@ export const WINDOWS_CHECKOUT_GIT_CONFIG_ARGS: readonly string[] = [
 ]
 
 /** Normalize staged bytes to LF without writing CRLF until checkout ownership is proven. */
-export const UNPROVEN_CHECKOUT_WRITE_GIT_CONFIG_ARGS: readonly string[] = [
-  '-c',
-  'core.autocrlf=input'
-]
+const UNPROVEN_CHECKOUT_WRITE_GIT_CONFIG_ARGS: readonly string[] = ['-c', 'core.autocrlf=input']
 
 // New WSL checkouts have guest gitdir pointers; writing CRLF would leave files permanently modified.
 const OTHER_CHECKOUT_SUBCOMMANDS = new Set(['clone', 'worktree'])
@@ -30,9 +27,9 @@ export const LINE_ENDING_SAMPLE_LIMIT = 200
 // Bound scanned entries too: few matching text files would otherwise traverse the entire drvfs tree.
 export const LINE_ENDING_SCAN_LIMIT = 10 * LINE_ENDING_SAMPLE_LIMIT
 // Smaller samples cannot establish checkout ownership.
-export const LINE_ENDING_MIN_EVIDENCE = 5
+const LINE_ENDING_MIN_EVIDENCE = 5
 // Re-cloning at the same path can change the answer.
-export const WSL_WINDOWS_CHECKOUT_TTL_MS = 10 * 60_000
+const WSL_WINDOWS_CHECKOUT_TTL_MS = 10 * 60_000
 const CACHE_LIMIT = 256
 
 export type HostAutocrlfAnswer = 'true' | 'other' | 'not-repo'
@@ -139,7 +136,7 @@ export function classifyLineEndingSample(
 }
 
 /** Reads can use host autocrlf immediately; writes need fresh CRLF evidence before changing checkout bytes. */
-export function windowsCheckoutGitConfigArgs(
+function windowsCheckoutGitConfigArgs(
   args: readonly string[],
   state: Readonly<CheckoutState> | undefined,
   now: number
@@ -156,14 +153,6 @@ export function windowsCheckoutGitConfigArgs(
   return state.sample?.value === 'windows' && isFresh(state.sample, now)
     ? WINDOWS_CHECKOUT_GIT_CONFIG_ARGS
     : UNPROVEN_CHECKOUT_WRITE_GIT_CONFIG_ARGS
-}
-
-export function usesWindowsCheckoutGitConfig(
-  args: readonly string[],
-  state: Readonly<CheckoutState> | undefined,
-  now: number
-): boolean {
-  return windowsCheckoutGitConfigArgs(args, state, now) === WINDOWS_CHECKOUT_GIT_CONFIG_ARGS
 }
 
 export function withWslWindowsCheckoutGitConfig(

@@ -1,15 +1,17 @@
 import { ensureElectronProxyFromEnvironment } from '../network/proxy-settings'
 import { getMainHttpClient } from '../network/http-client'
 import { withSpan } from '../observability/tracer'
-import type { JiraAuthType, JiraSite } from '../../shared/jira/jira-types'
+import type { JiraAuthType, JiraSite } from '#shared/jira/jira-types'
 import { isJiraGatewayBaseUrl } from './gateway-base-url'
-import { JiraApiError, toJiraApiError } from './jira-api-error'
+import { isAuthError, JiraApiError, toJiraApiError } from './jira-api-error'
+import { recordAccessVerdict } from './site-credential-store'
 
 export { JiraApiError } from './jira-api-error'
 import {
   readFetchResponseBytesWithinLimit,
   readFetchResponseJsonWithinLimit
-} from '../../shared/network/fetch-response-body'
+} from '#shared/network/fetch-response-body'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Electron's Chrome UA triggers Atlassian XSRF rejection on token-authenticated writes; no-check does not bypass it.
 const JIRA_API_USER_AGENT = 'Orca'
@@ -97,7 +99,7 @@ export async function jiraFetch(
         }).catch((error) => {
           span.addEvent('jira.proxySetupFailed', {
             errorName: error instanceof Error ? error.name : typeof error,
-            errorMessage: error instanceof Error ? error.message : String(error)
+            errorMessage: errorMessage(error)
           })
         })
         // Desktop Chromium follows proxy/session state and VPN changes; headless hosts supply Node fetch.
@@ -107,10 +109,7 @@ export async function jiraFetch(
           'jira.transportErrorName',
           error instanceof Error ? error.name : typeof error
         )
-        span.setAttribute(
-          'jira.transportErrorMessage',
-          error instanceof Error ? error.message : String(error)
-        )
+        span.setAttribute('jira.transportErrorMessage', errorMessage(error))
         const cause = describeErrorCause(error)
         if (cause) {
           span.setAttribute('jira.transportErrorCause', cause)
@@ -149,6 +148,16 @@ export async function requestWithCredentials(
   return response.json()
 }
 
+// One refused request does not prove the token is dead, so a refusal is only noted, never deletes it.
+async function noteAccessVerdict(client: JiraClientForSite, accepted: boolean): Promise<void> {
+  const { id, email, authType } = client.site
+  await recordAccessVerdict(
+    id,
+    (token) => authHeader(email, token, authType) === client.authorization,
+    accepted
+  )
+}
+
 export async function jiraRequest<T>(
   client: JiraClientForSite,
   path: string,
@@ -167,15 +176,24 @@ export async function jiraRequest<T>(
     ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? { redirect: 'error' as const } : {})
   })
   if (!response.ok) {
-    throw await toJiraApiError(response, url, maxResponseBytes)
+    const error = await toJiraApiError(response, url, maxResponseBytes)
+    // An aborted read may have lost the body that tells a scope mismatch apart.
+    if (isAuthError(error) && !init?.signal?.aborted) {
+      await noteAccessVerdict(client, false)
+    }
+    throw error
   }
-  if (response.status === 204) {
-    return null as T
+  const body =
+    response.status === 204
+      ? (null as T)
+      : maxResponseBytes !== undefined
+        ? await readFetchResponseJsonWithinLimit<T>(response, maxResponseBytes)
+        : ((await response.json()) as T)
+  // Jira Cloud can answer a rejected login as an anonymous 200.
+  if (response.headers.get('X-Seraph-LoginReason') !== 'AUTHENTICATED_FAILED') {
+    await noteAccessVerdict(client, true)
   }
-  if (maxResponseBytes !== undefined) {
-    return readFetchResponseJsonWithinLimit<T>(response, maxResponseBytes)
-  }
-  return (await response.json()) as T
+  return body
 }
 
 function resolveBinaryRequestUrl(site: JiraSite, pathOrUrl: string): URL {

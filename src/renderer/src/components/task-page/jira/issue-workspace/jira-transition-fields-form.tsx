@@ -1,3 +1,4 @@
+import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -11,44 +12,60 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import {
   buildResolutionFieldValue,
   classifyTransitionRequirements,
   transitionAllowedValueKey,
   transitionAllowedValueLabel
-} from '../../../../../../shared/jira/jira-transition-fields'
-import type { JiraIssueUpdate, JiraTransition } from '../../../../../../shared/jira/jira-types'
+} from '#shared/jira/jira-transition-fields'
+import type { JiraIssueUpdate, JiraTransition } from '#shared/jira/jira-types'
 
 type Props = {
   transition: JiraTransition
+  issueScope: string | null
   pending: boolean
   onBack: () => void
-  onSubmit: (updates: JiraIssueUpdate) => Promise<void>
+  onSubmit: (updates: JiraIssueUpdate) => Promise<boolean>
 }
 
 export function JiraTransitionFieldsForm({
   transition,
+  issueScope,
   pending,
   onBack,
   onSubmit
 }: Props): React.JSX.Element | null {
   const t = useTranslate()
   const [resolution, setResolution] = useState('')
-  const [comment, setComment] = useState('')
+  const {
+    body: comment,
+    setBody: setComment,
+    send
+  } = useUnsentReviewText(`jira\0${issueScope}\0transition\0${transition.id}`)
   const requirement = classifyTransitionRequirements(transition)
+  const [attempted, setAttempted] = useState(false)
+  const commentState = getCommentBodySubmitState(comment)
+  const resolutionField = useFieldError(attempted && !resolution)
+  const commentField = useFieldError(
+    attempted &&
+      commentState.status !== 'ready' &&
+      (commentState.status === 'empty' ||
+        t('jira.transitions.leadingWhitespace', 'Remove leading whitespace from the comment.'))
+  )
   if (requirement.kind !== 'form') {
     return null
   }
   const resolutionValue = requirement.resolution
     ? buildResolutionFieldValue(requirement.resolution, resolution)
     : null
-  const commentState = getCommentBodySubmitState(comment)
   const canSubmit =
     (!requirement.resolution || resolutionValue !== null) &&
     (!requirement.commentRequired || commentState.status === 'ready')
 
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
+    setAttempted(true)
     if (pending || !canSubmit || requirement.kind !== 'form') {
       return
     }
@@ -59,7 +76,7 @@ export function JiraTransitionFieldsForm({
     if (requirement.commentRequired && commentState.status === 'ready') {
       updates.transitionComment = commentState.body
     }
-    await onSubmit(updates)
+    await send(() => onSubmit(updates))
   }
 
   return (
@@ -69,7 +86,12 @@ export function JiraTransitionFieldsForm({
         <div className="space-y-2">
           <Label htmlFor="jira-transition-resolution">{requirement.resolution.name}</Label>
           <Select value={resolution} onValueChange={setResolution} disabled={pending}>
-            <SelectTrigger id="jira-transition-resolution" className="w-full" autoFocus>
+            <SelectTrigger
+              {...resolutionField.props}
+              id="jira-transition-resolution"
+              className="w-full"
+              autoFocus
+            >
               <SelectValue
                 placeholder={t('jira.transitions.chooseResolution', 'Choose a resolution')}
               />
@@ -87,6 +109,7 @@ export function JiraTransitionFieldsForm({
                 ))}
             </SelectContent>
           </Select>
+          {resolutionField.hint}
         </div>
       ) : null}
       {requirement.commentRequired ? (
@@ -99,17 +122,19 @@ export function JiraTransitionFieldsForm({
             autoFocus={!requirement.resolution}
             value={comment}
             onChange={(event) => setComment(event.target.value)}
-            required
+            aria-required
+            {...commentField.props}
             disabled={pending}
             rows={3}
           />
+          {commentField.hint}
         </div>
       ) : null}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onBack} disabled={pending}>
           {t('jira.transitions.back', 'Back')}
         </Button>
-        <Button type="submit" size="sm" disabled={pending || !canSubmit}>
+        <Button type="submit" size="sm" disabled={pending}>
           {t('jira.transitions.apply', 'Change status')}
         </Button>
       </div>

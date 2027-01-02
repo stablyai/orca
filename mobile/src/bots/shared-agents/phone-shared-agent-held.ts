@@ -3,23 +3,23 @@
 // read of that share's held messages; a refused one can be sent again.
 import nacl from 'tweetnacl'
 import { z } from 'zod'
-import { sealBotTeamShareHeldMessage } from '../../../../src/shared/bots/bot-team-share-seal'
+import { sealBotTeamShareHeldMessage } from '#shared/bots/sharing/bot-team-share-seal'
 import {
   sendsHeldTo,
   sharedBotHoldsSends,
   sharedBotHeldChat,
   sharedBotHeldChatId,
   type SharedBotHeldChat
-} from '../../../../src/shared/bots/shared-bot-held-routing'
+} from '#shared/bots/shared-with-me/shared-bot-held-routing'
 import {
   newSharedBotChatId,
   type SharedBotHeldState,
   type SharedBotHeldView
-} from '../../../../src/shared/bots/shared-bot-hosts'
-import type { RpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
-import { MAX_HELD_MESSAGE_CHARS } from '../../../../src/shared/connector-share-contract'
-import type { SharedHostLink } from '../../../../src/shared/remote-runtime/relay/client/shared-host-relay-link'
-import { SendParams } from '../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { RpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
+import { MAX_HELD_MESSAGE_CHARS } from '#shared/connectors/connector-share-contract'
+import type { SharedHostLink } from '#shared/remote-runtime/relay/client/shared-host-relay-link'
+import { SendParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { phoneSharedAgentCloud } from './phone-shared-agent-cloud'
@@ -31,7 +31,7 @@ import type {
 } from './phone-shared-agent-store'
 
 // Orca Cloud's requestWaitMs: a held message not delivered by then is dropped.
-export const HELD_WAIT_MS = 24 * 60 * 60 * 1000
+const HELD_WAIT_MS = 24 * 60 * 60 * 1000
 
 /** `unshared`: Orca Cloud knows no such share for this credential any more (revoked). */
 export type HoldResult = 'held' | 'too-large' | 'unshared' | 'failed'

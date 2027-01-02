@@ -11,7 +11,7 @@ export function attemptHereRetriedOnServer(
   db: OrchestrationDb,
   retryOf: string | undefined
 ): DispatchContextRow | undefined {
-  const prior = retryOf ? db.getDispatchContextById(retryOf) : undefined
+  const prior = retryOf ? db.dispatches.getDispatchContextById(retryOf) : undefined
   if (prior?.origin_ref) {
     throw new OrchestrationError(
       'invalid_argument',

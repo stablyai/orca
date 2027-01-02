@@ -1,5 +1,10 @@
 import { ArrowUpCircle, RefreshCw, RotateCcw, ServerOff, Trash2, Wrench } from 'lucide-react'
-import type { OrcadManagedRuntimeStatus } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  orcadManagedStatusOffersUpdate,
+  type OrcadManagedRuntimeStatus
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { isSshUserDisconnectedMessage } from '#shared/remote-runtime/ssh/ssh-user-disconnect-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
@@ -11,11 +16,13 @@ import {
   migrationPhaseLabel,
   recoveryLabel,
   terminalCensusLabel
-} from './managed-server-copy'
+} from '@/runtime/hosts/updates/managed-server-copy'
+import { useLostCommitMessagesLabel } from '../../../sidebar/host-lifecycle/use-lost-commit-messages-label'
+import { useServerUnsavedTextsLabel } from '../../../sidebar/host-lifecycle/use-server-unsaved-texts-label'
 import type { ManagedServerLifecycle } from './use-managed-server-lifecycle'
 
 // Unloaded status means unknown; only loaded evidence can claim Not running.
-export function managedServerVersionLabel(
+function managedServerVersionLabel(
   status: OrcadManagedRuntimeStatus | null,
   statusError: string | null,
   t: Translate = translate
@@ -30,6 +37,13 @@ export function managedServerVersionLabel(
   return statusError
     ? t('auto.components.settings.managedServers.row.statusUnknown', 'Status unknown')
     : t('auto.components.settings.managedServers.row.checking', 'Checking…')
+}
+
+/** The status read's failure; a host the user disconnected has none. */
+export function getManagedServerStatusProblem({
+  statusError
+}: Pick<ManagedServerLifecycle, 'statusError'>): string | null {
+  return statusError && !isSshUserDisconnectedMessage(statusError) ? statusError : null
 }
 
 export function getManagedServerSummary(
@@ -62,6 +76,7 @@ export function ManagedServerDetailLines({
 }): React.JSX.Element {
   const t = useTranslate()
   const { status, statusError, recovery } = lifecycle
+  const statusProblem = getManagedServerStatusProblem(lifecycle)
   return (
     <div className="space-y-0.5 text-xs text-muted-foreground">
       <p>
@@ -73,7 +88,7 @@ export function ManagedServerDetailLines({
           }
         )}
       </p>
-      {statusError ? <p className="text-destructive">{statusError}</p> : null}
+      {statusProblem ? <p className="text-destructive">{statusProblem}</p> : null}
       {status ? (
         <>
           <p>{terminalCensusLabel(status.terminals, t)}</p>
@@ -86,7 +101,7 @@ export function ManagedServerDetailLines({
             </p>
           ) : null}
           {status.deferredUpdate ? (
-            <p>
+            <p className="wrap-anywhere">
               {t(
                 'auto.components.settings.managedServers.row.deferredVersion',
                 'Update to {{version}} deferred.',
@@ -109,19 +124,17 @@ export function managedServerHasPrimaryAction(lifecycle: ManagedServerLifecycle)
   )
 }
 
-// SSH-managed hosts are excluded from Update all, so healthy outdated rows expose Update inline.
+// The updates dialog offers the same Update through orcadManagedStatusOffersUpdate.
 export function managedServerHasUpdateAction(lifecycle: ManagedServerLifecycle): boolean {
-  const { status, statusError, recovery } = lifecycle
+  const { status, statusError } = lifecycle
   return (
-    recovery === null &&
     statusError === null &&
     status !== null &&
-    status.migration === null &&
     !lifecycle.confirmingForceUpdate &&
     !lifecycle.confirmingStop &&
     !lifecycle.confirmingForget &&
     !lifecycle.confirmingRestore &&
-    Boolean(status.availableUpdate || status.deferredUpdate)
+    orcadManagedStatusOffersUpdate(status)
   )
 }
 
@@ -183,6 +196,7 @@ export function ConfirmStrip({
   keepLabel,
   disabled,
   tone = 'destructive',
+  removedServerId,
   onConfirm,
   onKeep
 }: {
@@ -191,12 +205,19 @@ export function ConfirmStrip({
   keepLabel: string
   disabled: boolean
   tone?: 'destructive' | 'default'
+  /** Set when confirming removes this server, and with it the unsaved texts of its files. */
+  removedServerId?: string
   onConfirm: () => void
   onKeep: () => void
 }): React.JSX.Element {
+  const unsavedTexts = useServerUnsavedTextsLabel(removedServerId)
+  const commitMessages = useLostCommitMessagesLabel(
+    removedServerId ? toRuntimeExecutionHostId(removedServerId) : null
+  )
+  const text = [message, unsavedTexts, commitMessages].filter(Boolean).join(' ')
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
-      {message ? <p className="min-w-0 flex-1 text-xs text-muted-foreground">{message}</p> : null}
+      {text ? <p className="min-w-0 flex-1 text-xs text-muted-foreground">{text}</p> : null}
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <Button type="button" size="xs" variant="ghost" onClick={onKeep}>
           {keepLabel}
@@ -234,10 +255,12 @@ export function managedServerHasConfirmation(
 
 export function ManagedServerConfirmations({
   lifecycle,
-  forgettable
+  forgettable,
+  environmentId
 }: {
   lifecycle: ManagedServerLifecycle
   forgettable: boolean
+  environmentId: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { recovery, busy, run } = lifecycle
@@ -246,7 +269,7 @@ export function ManagedServerConfirmations({
   if (forceUpdate) {
     return (
       <ConfirmStrip
-        message={forceUpdateMessage(t, forceUpdate.uncounted === true)}
+        message={forceUpdateMessage(t, forceUpdate)}
         confirmLabel={t(
           'auto.components.settings.managedServers.row.updateAnyway',
           'Update anyway'
@@ -272,6 +295,7 @@ export function ManagedServerConfirmations({
         )}
         keepLabel={t('auto.components.settings.managedServers.row.keep', 'Keep running')}
         disabled={disabled}
+        removedServerId={environmentId}
         onConfirm={() => {
           lifecycle.setConfirmingStop(false)
           void run('stop')
@@ -294,6 +318,7 @@ export function ManagedServerConfirmations({
         )}
         keepLabel={t('auto.components.settings.managedServers.row.keepLinked', 'Keep linked')}
         disabled={disabled}
+        removedServerId={environmentId}
         onConfirm={() => {
           lifecycle.setConfirmingForget(false)
           void run('forget')

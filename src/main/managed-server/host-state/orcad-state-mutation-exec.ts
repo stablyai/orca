@@ -12,8 +12,7 @@ import {
 import { isOrcadFenceLost, OrcadFenceLostError } from '../activation/orcad-activation-fence-scope'
 
 // Let the host deadline kill workload before client observation times out.
-export const ORCAD_STATE_MUTATION_CLIENT_TIMEOUT_MS =
-  (ORCAD_STATE_MUTATION_DEADLINE_SECONDS + 60) * 1000
+const ORCAD_STATE_MUTATION_CLIENT_TIMEOUT_MS = (ORCAD_STATE_MUTATION_DEADLINE_SECONDS + 60) * 1000
 
 function unconfirmed(error: Error): Error & { sshChannelCloseConfirmed: false } {
   return Object.assign(error, { sshChannelCloseConfirmed: false as const })

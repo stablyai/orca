@@ -1,10 +1,8 @@
 import { Reply } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  startNativeChatReply,
-  type NativeChatReplySource
-} from '../../composer/reply/native-chat-reply-context'
+import { startNativeChatReply } from '../../composer/reply/native-chat-reply-context'
+import type { NativeChatReplySource } from '@/store/native-chat/replies/native-chat-reply-target'
 
 /** Reply in a row's action bar: the next message from this chat's message box answers this one. */
 export function NativeChatReplyAction({

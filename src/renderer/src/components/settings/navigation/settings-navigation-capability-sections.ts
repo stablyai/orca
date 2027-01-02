@@ -38,7 +38,8 @@ export function buildCapabilitySettingsSections(
     mcpServersAvailable = false,
     promptCacheTimerEnabled = false,
     showZcodeCliSetup = !isWebClient,
-    showKimiApi
+    showKimiApi,
+    showAutomaticAccountSwitching
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -88,7 +89,8 @@ export function buildCapabilitySettingsSections(
       icon: UserCog,
       searchEntries: getAccountsPaneSearchEntries({
         includeZcodeCliSetup: showZcodeCliSetup,
-        includeKimiApi: showKimiApi
+        includeKimiApi: showKimiApi,
+        includeAutomaticSwitching: showAutomaticAccountSwitching
       }),
       group: 'capabilities'
     },
@@ -156,7 +158,10 @@ export function buildSetupSettingsSections(
     isWebClient,
     defaultWorktreeHostAvailable = false,
     showUpdateDelay = true,
-    showRemoteServerUpdates = false
+    showSettingsFile = false,
+    showRemoteServerUpdates = false,
+    showUpdatesHeading = true,
+    selfUpdatingServerLabel
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -212,9 +217,12 @@ export function buildSetupSettingsSections(
       searchEntries: getGeneralPaneSearchEntries({
         includeProjectRuntime: isLocalWindowsHost,
         includeDefaultWorktreeHost: defaultWorktreeHostAvailable,
-        includeAutomaticUpdates: showDesktopOnlySettings,
+        includeAppUpdates: showDesktopOnlySettings,
         includeUpdateDelay: showUpdateDelay,
-        includeRemoteServerUpdates: showRemoteServerUpdates
+        includeSettingsFile: showSettingsFile,
+        includeRemoteServerUpdates: showRemoteServerUpdates,
+        includeUpdatesHeading: showUpdatesHeading,
+        selfUpdatingServerLabel
       }),
       group: 'interface'
     },

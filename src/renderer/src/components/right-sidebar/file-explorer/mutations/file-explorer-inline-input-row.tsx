@@ -1,3 +1,4 @@
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import React, { useCallback, useRef } from 'react'
 import { File } from 'lucide-react'
 import { FolderIcon } from '@/components/icons/FileTypeIcon'
@@ -6,7 +7,8 @@ import {
   useImeEnterGestureOwnership
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
-import type { TreeNode } from '../tree/file-explorer-types'
+import { fileExplorerIndent } from '../tree/file-explorer-indent'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export type InlineInput = {
   parentPath: string
@@ -14,6 +16,7 @@ export type InlineInput = {
   depth: number
   existingName?: string
   existingPath?: string
+  existingIsDirectory?: boolean
   operationOwner?: TreeNode['operationOwner']
 }
 
@@ -98,7 +101,9 @@ export function InlineInputRow({
         }
         el.focus()
         if (inlineInput.type === 'rename' && inlineInput.existingName) {
-          const dotIndex = inlineInput.existingName.lastIndexOf('.')
+          const dotIndex = inlineInput.existingIsDirectory
+            ? -1
+            : inlineInput.existingName.lastIndexOf('.')
           if (dotIndex > 0) {
             el.setSelectionRange(0, dotIndex)
           } else {
@@ -112,7 +117,13 @@ export function InlineInputRow({
         }, 200)
       })
     },
-    [clearInlineInputTimers, imeEnter, inlineInput.existingName, inlineInput.type]
+    [
+      clearInlineInputTimers,
+      imeEnter,
+      inlineInput.existingIsDirectory,
+      inlineInput.existingName,
+      inlineInput.type
+    ]
   )
 
   const clearBlurTimeout = useCallback(() => {
@@ -137,7 +148,7 @@ export function InlineInputRow({
   return (
     <div
       className="flex items-center w-full h-[26px] px-2 gap-1"
-      style={{ paddingLeft: `${depth * 16 + 8}px` }}
+      style={{ paddingLeft: fileExplorerIndent(depth) }}
     >
       <span className="size-3 shrink-0" />
       {inlineInput.type === 'folder' ? (
@@ -176,16 +187,19 @@ export function InlineInputRow({
         onFocus={clearBlurTimeout}
         onBlur={(e) => {
           imeEnter.reset()
-          // Refocus only during menu-close grace; afterward commit on blur, since relatedTarget cannot distinguish Radix cleanup from row clicks.
-          if (!focusSettled.current) {
-            scheduleInputRefocus()
-            return
-          }
-          const value = e.currentTarget.value
-          blurTimeout.current = setTimeout(() => {
-            blurTimeout.current = null
-            submit(value)
-          }, 150)
+          const field = e.currentTarget
+          runOnFieldLeave(field, () => {
+            // Refocus only during menu-close grace; afterward commit on blur, since relatedTarget cannot distinguish Radix cleanup from row clicks.
+            if (!focusSettled.current) {
+              scheduleInputRefocus()
+              return
+            }
+            const { value } = field
+            blurTimeout.current = setTimeout(() => {
+              blurTimeout.current = null
+              submit(value)
+            }, 150)
+          })
         }}
       />
     </div>

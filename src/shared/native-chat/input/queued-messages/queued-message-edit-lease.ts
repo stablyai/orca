@@ -4,11 +4,15 @@ import type {
 } from '../../../agent-session/requests/agent-session-queued-message-wire'
 
 /** A quarter of the host's two-minute lease. */
-export const QUEUED_EDIT_LEASE_RENEW_MS = 30_000
+const QUEUED_EDIT_LEASE_RENEW_MS = 30_000
+
+/** Work already started, or a removal to run only if the host still has the text the edit began on. */
+export type QueuedEditLeaseEnding = Promise<unknown> | (() => Promise<unknown>)
 
 export type QueuedEditLease = {
   acquired: Promise<AgentSessionQueuedMessageEditHoldResult>
-  end: () => void
+  /** Lets the queue have the message again, once `after` has settled. */
+  end: (after?: QueuedEditLeaseEnding) => void
 }
 
 export type QueuedEditLeaseLoss = {
@@ -66,15 +70,23 @@ export function startQueuedEditLease(args: {
     chain = chain.then(() => (ended ? undefined : call(action))).then(keepAlive, failed)
   }
   void acquired.then(keepAlive, failed)
+  const removeUnchanged = async (remove: () => Promise<unknown>): Promise<void> => {
+    // Only `acquire` compares the text; `renew` does not.
+    if ((await call('acquire')).status === 'held') {
+      await remove()
+    }
+  }
   const lease: QueuedEditLease = {
     acquired,
-    end: () => {
+    end: (after) => {
       if (ended) {
         return
       }
       ended = true
       clearTimeout(timer)
       chain = chain
+        .then(() => (typeof after === 'function' ? removeUnchanged(after) : after))
+        .catch(() => undefined)
         .then(() => call('release'))
         .catch((error: unknown) => {
           console.warn('[queued-message-edit] edit hold release failed', error)

@@ -1,13 +1,14 @@
 import type {
   RemoteServerUpdateRestartImpact,
   RemoteServerUpdaterSnapshot
-} from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
 import {
   downloadRemoteServerUpdate,
   installRemoteServerUpdate,
   type RemoteServerUpdateStageTransport
-} from '../../../../../src/shared/remote-runtime/host-updates/remote-server-update-stages'
-import type { RemoteServerUpdateEntry } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-update-entry'
+} from '#shared/remote-runtime/host-updates/remote-server-update-stages'
+import { pollRemoteServerUpdater } from '#shared/remote-runtime/host-updates/remote-server-updater-polling'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-entry'
 import type { HostClientAcquisition } from '../../../transport/connection/host-client-acquisition-registry'
 import type { RpcClientContextValue } from '../../../transport/connection/rpc-client-context-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -17,7 +18,7 @@ import {
   restartImpactShown,
   startImpactRead
 } from './host-orca-restart-impact'
-import { claimSnapshotRead, sameSnapshot, startSnapshotRead } from './host-orca-update-snapshot'
+import { claimSnapshotRead, snapshotChange, startSnapshotRead } from './host-orca-update-snapshot'
 import { runHostOrcaUpdateRecheck } from './host-orca-update-recheck'
 import {
   connectedClient,
@@ -65,11 +66,10 @@ function showSnapshot(
     return
   }
   // Reopening Edit computer on an unchanged computer publishes nothing.
-  write(
-    hostId,
-    (update) => (sameSnapshot(update.snapshot, snapshot) ? update : { ...update, snapshot }),
-    owner
-  )
+  const change = snapshotChange(read(hostId).snapshot, snapshot)
+  if (change) {
+    write(hostId, (update) => ({ ...update, snapshot }), owner, change === 'steps')
+  }
 }
 
 function ownerOf(hostId: string): HostOrcaUpdateOwner {
@@ -84,7 +84,8 @@ function ownerOf(hostId: string): HostOrcaUpdateOwner {
 function write(
   hostId: string,
   next: (update: HostOrcaUpdate) => HostOrcaUpdate,
-  owner: HostOrcaUpdateOwner = ownerOf(hostId)
+  owner: HostOrcaUpdateOwner = ownerOf(hostId),
+  keyOnly = false
 ): void {
   if (owners.get(hostId) !== owner) {
     return
@@ -93,7 +94,7 @@ function write(
   const updated = next(current)
   if (updated !== current) {
     hosts.set(hostId, updated)
-    listeners.notify([hostId])
+    listeners.notify([hostId], keyOnly)
   }
 }
 
@@ -110,6 +111,49 @@ export async function readHostOrcaUpdate(client: RpcClient, hostId: string): Pro
   } catch {
     // An older host or a dropped read keeps the last answer; the row then shows the version alone.
     return false
+  }
+}
+
+/** Asks a server with no window to look for an update, as Edit computer opens: up to 1.4.328 nothing
+ *  else does. A desktop checks by itself, and a check there would also show on its screen. */
+export async function checkHostOrcaUpdate(
+  connections: RpcClientContextValue,
+  hostId: string
+): Promise<void> {
+  const { snapshot, entry, busy } = read(hostId)
+  const status = snapshot?.status
+  // A failed check is worth repeating; a failed download or install is a result to keep.
+  const checkable =
+    status?.state === 'idle' ||
+    status?.state === 'not-available' ||
+    (status?.state === 'error' && !status.failurePhase)
+  if (
+    busy ||
+    entry ||
+    !snapshot?.support.automatic ||
+    snapshot.support.installMode !== 'supervised-headless-serve' ||
+    !checkable
+  ) {
+    return
+  }
+  const owner = ownerOf(hostId)
+  const transport = stageTransport(connections, hostId, () => owners.get(hostId) === owner)
+  try {
+    const first = await transport.check(hostId, {})
+    const checked =
+      first.status.state === 'checking'
+        ? await pollRemoteServerUpdater(
+            hostId,
+            transport,
+            PHONE_UPDATE_TIMING,
+            (next) => next.status.state !== 'checking',
+            () => {}
+          )
+        : first
+    // Numbered now, not when asked: a visit in between may have read "checking" and must not outrank the answer.
+    showSnapshot(hostId, owner, startSnapshotRead(owner), checked)
+  } catch {
+    // Nobody asked for this check, so a failed one shows nothing.
   }
 }
 
@@ -225,18 +269,18 @@ function showImpact(
   )
 }
 
-/** Restarts the computer onto its downloaded update, only after the confirm; or waits again for one. */
+/** Restarts the computer onto its downloaded update, only after the confirm; or waits again for one.
+ *  `accepted` is the list the user agreed to; a sheet reopened meanwhile may refresh the shown one. */
 export async function restartHostOrcaUpdate(
   connections: RpcClientContextValue,
-  hostId: string
+  hostId: string,
+  accepted: HostOrcaRestartImpact | null = read(hostId).impact
 ): Promise<void> {
   const owner = ownerOf(hostId)
   const { entry } = read(hostId)
   if (!entry || (entry.phase !== 'downloaded' && !entry.install)) {
     return
   }
-  // The list the user accepted with this tap; a sheet reopened meanwhile may refresh the shown one.
-  const accepted = read(hostId).impact
   const updated = await runStage(connections, hostId, async (transport) => {
     if (!entry.install) {
       // Anything that would now stop and wasn't on the confirm is shown first, never restarted over.
@@ -343,19 +387,4 @@ export const subscribeHostOrcaUpdate = listeners.subscribeKey
 /** One followed update by key, as last written. */
 export function readHostOrcaUpdateState(key: string): HostOrcaUpdate {
   return read(key)
-}
-
-/** What opening an update sheet starts: a fresh restart list, or straight to it when already downloaded. */
-export function prepareHostOrcaUpdateSheet(
-  connections: RpcClientContextValue,
-  key: string,
-  name: string
-): void {
-  const { entry, snapshot } = read(key)
-  // The confirm names what's running now, not when the download finished.
-  if (entry?.phase === 'downloaded') {
-    void refreshHostOrcaRestartImpact(connections, key)
-  } else if (!entry && snapshot?.status.state === 'downloaded') {
-    void downloadHostOrcaUpdate(connections, key, name)
-  }
 }

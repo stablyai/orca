@@ -37,6 +37,10 @@ export class ProviderRelay {
   stdoutEnded = false
   /** Orca stopped this agent (a chat's close, idle stop, lost output, shutdown), not its own exit. */
   closeRequested = false
+  waitForLogin = true
+  private stoppingClaude = false
+  /** A client asked for a close, even one that found the agent already ended. */
+  clientClosed = false
   private disposed = false
   private readonly stdoutPipe: ProviderRelayStdoutPipe
   private exitAnnounced = false
@@ -57,7 +61,8 @@ export class ProviderRelay {
     this.chatKey = options.chatKey
     this.idleStopPolicy = ProviderRelayIdleStop.forRelay(this, options, () => this.spool.unacked())
     this.input = new ProviderRelayInput(options.managed.child.stdin)
-    this.pending.toAgent = (line) => this.attachment === null && this.input.writeLine(line)
+    this.pending.toAgent = (line) =>
+      !this.stoppingClaude && this.attachment === null && this.input.writeLine(line)
     this.spool = new ProviderRelaySpool({
       path: options.spoolPath,
       deliver: (record) => this.deliver(record),
@@ -85,7 +90,7 @@ export class ProviderRelay {
     })
     options.managed.child.stdin.on('error', ignoreProviderTransportError)
     options.managed.onExit((exit) => {
-      this.exitStatus = providerRelayExit(exit, this.failure, this.stoppedBy)
+      this.exitStatus = providerRelayExit(exit, this.failure, this.stoppedBy, this.closeRequested)
       this.pending.clear()
       this.idleStopPolicy.disarm()
       // A processless or lost-outcome exit may never end stdout; it has nothing more to say.
@@ -140,6 +145,10 @@ export class ProviderRelay {
     stream: ProviderRelayStream,
     fromSeq: number
   ): Promise<ProviderRelayAttachResult> {
+    void (this.closeRequested && (await this.closeState.waitForClose()))
+    if (stream.socket.destroyed || (this.stoppingClaude && this.live)) {
+      throw new Error('Relay attach stream closed')
+    }
     // Clamped before any wait: output arriving during the attach must stay above the cursor.
     const cursor = Math.min(fromSeq, this.spool.nextSeq - 1)
     this.idleStopPolicy.disarm()
@@ -208,7 +217,14 @@ export class ProviderRelay {
     return detached
   }
 
+  captureBeforeDelete(): Promise<void> | undefined {
+    return this.options.tree?.capture()
+  }
+
   write(chunk: string): void {
+    if (this.stoppingClaude) {
+      throw new Error('Claude is closing')
+    }
     const data = this.input.take(chunk)
     const answered = this.pending.observeClientData(data)
     // A request stays owed until its answer has reached the agent; a failed write keeps it.
@@ -232,6 +248,15 @@ export class ProviderRelay {
   close(grace?: 'brief') {
     // A close of an agent that already exited (a chat reopened or deleted afterwards) stops nothing.
     this.closeRequested ||= this.live
+    const child = this.options.managed.child
+    if (this.live && this.waitForLogin && child.waitForClaudeRefresh && !this.stoppingClaude) {
+      this.stoppingClaude = true
+      void child.waitForClaudeRefresh(() => {
+        this.input.writeLine(
+          '{"type":"control_request","request_id":"orca-login-save","request":{"subtype":"interrupt"}}\n'
+        )
+      })
+    }
     this.input.flush()
     return this.closeState.close(this.live, this.options.managed, this.options.tree, grace)
   }
@@ -246,6 +271,7 @@ export class ProviderRelay {
       this.disposed ||
       this.attachment === null ||
       (this.exitAnnounced && this.exitSentTo === this.attachment)
+    this.spool.beginCloseDrain()
     return this.stdoutPipe.drainForClose(ready, waitMs)
   }
 

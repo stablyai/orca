@@ -1,6 +1,6 @@
 import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionObservedWork } from '../../observations/structured-agent-session-observed-work'
 import type { StructuredAgentSessionWorkFrameReader } from '../../observations/structured-agent-session-status-reader'
 import type {
@@ -11,8 +11,8 @@ import type { CurrentRequestsSubscriber } from '../../observations/agent-session
 import type { ForkMarker } from '../history/agent-session-fork-marker'
 import type { HistoryReader } from '../history/agent-session-history-page-bounds'
 import type { AgentSessionHistoryScope } from '../history/agent-session-history-page'
-import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
 import type { SubscriberHostWork, SubscriberLiveRow } from './agent-session-subscriber-live-text'
 
 export type AgentSessionSubscribeInput = {
@@ -49,7 +49,7 @@ export type AgentSessionSubscribeInput = {
   projectBackgroundTasks?: SubscriberFieldState['projectBackgroundTasks']
 }
 
-export type AgentSessionSubscriberEmit = (event: AgentSessionSubscribeEvent) => void
+type AgentSessionSubscriberEmit = (event: AgentSessionSubscribeEvent) => void
 export type Subscriber = {
   id: string
   emit: AgentSessionSubscriberEmit
@@ -94,6 +94,7 @@ export type AgentSessionSubscribersHooks = SubscriberFieldHooks & {
     journal: AgentSessionJournal,
     renewActivity?: boolean
   ) => void
+  onQueueWake?: (sessionId: string) => void
   readCurrentWork?: (
     sessionId: string,
     journal: AgentSessionJournal

@@ -1,9 +1,9 @@
 // A graph sync keeps a pane's record when it would rebuild it field for field, so unchanged panes allocate nothing.
 
-import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeSyncedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { buildSyncedLeafRecord, type SyncLeafRecordInput } from './sync-leaf-record'
-import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../persistence/terminal-topology/layout-cache-oracle-gate'
 import {
   verifyLeafKeyCache,
   verifyLeafRecordReuse
@@ -21,6 +21,7 @@ type CarriedTailField =
   | 'tailRedrawCursor'
   | 'tailTruncated'
   | 'tailLinesTotal'
+  | 'tailCutLineNumbers'
   | 'waitBlockedAt'
   | 'lastAgentStatus'
   | 'lastAgentStatusObservedLive'
@@ -47,6 +48,7 @@ const VALUE_DEFAULT_TAIL_FIELDS = [
   'tailPendingAnsi',
   'tailTruncated',
   'tailLinesTotal',
+  'tailCutLineNumbers',
   'lastAgentStatusObservedLive'
 ] as const satisfies readonly CarriedTailField[]
 
@@ -159,7 +161,7 @@ export class LeafRecordReuse {
     return leaf.ptyId === null && existing?.ptyId === null && this.builtFrom.get(existing) === leaf
   }
 
-  /** The leaf's record for this sync: kept when a rebuild would match it; with the switch off, always built. */
+  /** The leaf's record for this sync: kept when a rebuild would match it. */
   record(leafKey: string, input: SyncLeafRecordInput): RuntimeLeafRecord {
     const { existing, ptyId, leaf } = input
     if (

@@ -1,10 +1,10 @@
 // Persist headless browser tabs/pages like window-owned tabs; restart lists saved tabs but restores pages only on first use.
 
-import type { BrowserPage } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { BLANK_BROWSER_TAB_STATE } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { BLANK_BROWSER_TAB_STATE } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 import { applySingleWorkspaceBrowserLayout } from './serve-browser-single-workspace-layout'
 
 export type ServeBrowserPageState = {
@@ -33,7 +33,8 @@ export function findSavedBrowserPage(
 export function withOpenedServeBrowserTab(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
-  page: ServeBrowserPageState & { profileId?: string; groupId?: string }
+  page: ServeBrowserPageState & { profileId?: string; groupId?: string },
+  equalizeGroupSplits: boolean
 ): WorkspaceSessionState | null {
   if (findSavedBrowserPage(session, page.worktreeId, page.pageId)) {
     return null
@@ -60,7 +61,8 @@ export function withOpenedServeBrowserTab(
         [page.worktreeId]: { ...facts.browserTabs[page.worktreeId], [page.pageId]: state }
       }
     }),
-    (pages) => ({ ...pages, [page.pageId]: [savedPage] })
+    (pages) => ({ ...pages, [page.pageId]: [savedPage] }),
+    { equalizeGroupSplits }
   )
 }
 
@@ -136,15 +138,30 @@ export function withoutServeBrowserPage(
   }
 }
 
-/** The partition without a closed tab's page records; null when it holds none. */
+/** The partition without a closed tab's page records (or a single closed page record); null when absent. */
 export function withoutServeBrowserPages(
   session: WorkspaceSessionState,
-  browserTabId: string
+  browserTabId: string,
+  pageId?: string
 ): WorkspaceSessionState | null {
-  if (!session.browserPagesByWorkspace?.[browserTabId]) {
+  const pagesByWorkspace = session.browserPagesByWorkspace
+  const existing = pagesByWorkspace?.[browserTabId]
+  if (!pagesByWorkspace || !existing) {
     return null
   }
-  const { [browserTabId]: _closed, ...pages } = session.browserPagesByWorkspace
+  if (pageId) {
+    const kept = existing.filter((entry) => entry.id !== pageId)
+    if (kept.length === existing.length) {
+      return null
+    }
+    if (kept.length > 0) {
+      return {
+        ...session,
+        browserPagesByWorkspace: { ...pagesByWorkspace, [browserTabId]: kept }
+      }
+    }
+  }
+  const { [browserTabId]: _closed, ...pages } = pagesByWorkspace
   return { ...session, browserPagesByWorkspace: pages }
 }
 
@@ -249,7 +266,8 @@ export function withClosedServeBrowserTab(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   worktreeId: string,
-  pageId: string
+  pageId: string,
+  equalizeGroupSplits: boolean
 ): WorkspaceSessionState | null {
   const saved = findSavedBrowserPage(session, worktreeId, pageId)
   if (!saved) {
@@ -274,6 +292,7 @@ export function withClosedServeBrowserTab(
       }
       const { [saved.tabId]: _closed, ...rest } = pages
       return rest
-    }
+    },
+    { equalizeGroupSplits }
   )
 }

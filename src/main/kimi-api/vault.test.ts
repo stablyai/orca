@@ -9,7 +9,7 @@ import {
   setSecretStore,
   _resetSecretStoreForTests,
   type SecretStore
-} from '../../shared/secure-storage/secret-store'
+} from '#shared/secure-storage/secret-store'
 import { createKimiVault } from './vault'
 
 vi.mock('node:fs/promises', async (importOriginal) => {

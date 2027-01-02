@@ -4,8 +4,9 @@ import { pathToFileURL } from 'node:url'
 import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
 import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-stack-policy'
 import { getAppIconPath } from './desktop-integration/app-icon'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
-import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../browser/hub/browser-hub-loader'
+import { flushStartedBrowserSessionCookiesBeforeExit } from '../browser/loaded-browser-singletons'
+import { resolveWindowMaterial } from '#shared/app-lifecycle/windows/window-material'
 import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overlay'
@@ -18,6 +19,7 @@ import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profil
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
+import { installContextMenuWindowActivation } from './activation/context-menu-window-activation'
 import { installMainWindowCloseLifecycle } from './main-window/main-window-close-lifecycle'
 import type {
   CreateMainWindowOptions,
@@ -30,8 +32,8 @@ import { installMainWindowSwipeNavigation } from './main-window/main-window-swip
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import { shouldPumpHiddenWindowFrames } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { shouldPumpHiddenWindowFrames } from '#shared/app-lifecycle/windows/hidden-window-frame-pump'
 import {
   forceRepaint,
   installMacosVisibilityRepaint,
@@ -109,11 +111,13 @@ export function createMainWindow(
   const settings = nativeSettings?.getSettings()
   // Frame style is fixed at creation; toggling tiling mode takes effect on the next window.
   const linuxTilingWindowMode = settings?.linuxTilingWindowMode === true
-  browserManager.setDictationShortcutForwardingPredicate(() => {
-    const voice = nativeSettings?.getSettings().voice
-    // Chromium drops a page's key releases after a press cancelled here, so Hold can't see its release; the page keeps the key then.
-    return voice?.enabled === true && voice.dictationMode !== 'hold'
-  })
+  const cancelDictationForwarding = whenBrowserHubLoaded(({ browserManager }) =>
+    browserManager.setDictationShortcutForwardingPredicate(() => {
+      const voice = nativeSettings?.getSettings().voice
+      // Chromium drops a page's key releases after a press cancelled here, so Hold can't see its release; the page keeps the key then.
+      return voice?.enabled === true && voice.dictationMode !== 'hold'
+    })
+  )
   const windowMaterial = resolveWindowMaterial(
     settings,
     { platform: process.platform, osRelease: release() },
@@ -177,6 +181,7 @@ export function createMainWindow(
     })
     mainWindow.on('session-end', (event) => {
       markSystemSessionEnding()
+      opts?.onSystemSessionEnding?.()
       // Record positive OS shutdown evidence; task-kill and shutdown tree deaths otherwise look identical.
       recordDurableCrashBreadcrumb(
         'system_session_end',
@@ -194,9 +199,7 @@ export function createMainWindow(
       // Windows emits no before-quit or will-quit for an OS shutdown or logoff, so flush open windows here.
       appWindowList.freezeAndFlushForQuit()
       opts?.onSessionEnd?.()
-      void import('../browser/cookies/session-restore/browser-session-cookie-save-now')
-        .then(({ flushBrowserSessionCookiesBeforeExit }) => flushBrowserSessionCookiesBeforeExit())
-        .catch(() => {})
+      void flushStartedBrowserSessionCookiesBeforeExit().catch(() => {})
       // Windows emits no will-quit for an OS shutdown or logoff, so its teardown never records it.
       recordAgentSessionRuntimeEnd('quit')
     })
@@ -229,6 +232,7 @@ export function createMainWindow(
   })
   installMainWindowWebviewSecurity(mainWindow)
   installWebviewHtmlFullscreenEscape(mainWindow)
+  installContextMenuWindowActivation(mainWindow)
   installNativeUnloadCoordinator(mainWindow, opts?.onBeforeReload)
   const activity = installMainWindowActivityRelay(mainWindow, initiallyShown)
   if (pumpHiddenFrames) {
@@ -257,7 +261,8 @@ export function createMainWindow(
     // Only clear app-wide badge and dictation forwarding when no other full window remains open.
     if (!hasFullTrustWindow()) {
       setUnreadDockBadgeCount(0)
-      browserManager.setDictationShortcutForwardingPredicate(null)
+      cancelDictationForwarding()
+      getLoadedBrowserHub()?.browserManager.setDictationShortcutForwardingPredicate(null)
     }
     closeDashboardPopout()
     closeWorkspaceSpaceWindow()

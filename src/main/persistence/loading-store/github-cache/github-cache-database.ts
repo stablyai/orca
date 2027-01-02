@@ -1,11 +1,12 @@
 import { dirname, join } from 'node:path'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   KeyedJsonRowCache,
   type KeyedJsonRow
 } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import type { KeyedJsonRowCacheOptions } from '../../../sqlite/row-cache/keyed-json-row-plan'
 import { getGithubCacheFile } from '../user-data-path'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type GitHubCache = PersistedState['githubCache']
 type GitHubCacheKind = keyof GitHubCache
@@ -19,7 +20,7 @@ export const GITHUB_CACHE_BARRIER_BUSY_TIMEOUT_MS = 500
 const GITHUB_CACHE_SCHEMA_VERSION = 2
 const KINDS: readonly GitHubCacheKind[] = ['pr', 'issue']
 
-export function getGithubCacheDatabaseFile(dataFile: string): string {
+function getGithubCacheDatabaseFile(dataFile: string): string {
   return join(dirname(dataFile), 'orca-github-cache.db')
 }
 
@@ -41,7 +42,7 @@ export function openGitHubCacheRows(
   })
 }
 
-export type StoredGitHubCache = {
+type StoredGitHubCache = {
   /** What to hydrate, or null when nothing can be hydrated now. */
   cache: GitHubCache | null
   /** `cache` came from an older build's sidecar, so it must be saved as rows. */
@@ -113,13 +114,9 @@ export function githubCacheRowsOf(cache: GitHubCache): KeyedJsonRow[] {
 /** The shape check the sidecar reader always applied; unusable sidecars are rejected. */
 function parseGitHubCacheSidecar(text: string): GitHubCache | null {
   const parsed: unknown = JSON.parse(text)
-  if (!isRecord(parsed) || !isRecord(parsed.pr) || !isRecord(parsed.issue)) {
+  if (!isPlainRecord(parsed) || !isPlainRecord(parsed.pr) || !isPlainRecord(parsed.issue)) {
     return null
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same shape check the sidecar reader always applied; entries stay opaque cache payloads.
   return parsed as GitHubCache
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

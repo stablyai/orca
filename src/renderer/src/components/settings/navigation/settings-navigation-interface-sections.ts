@@ -1,4 +1,5 @@
 import { getAppearancePaneSearchEntries } from '@/components/settings/appearance/appearance-search'
+import { getLeftSidebarAppearanceEntry } from '@/components/settings/appearance/appearance-sidebar-search'
 import { getWorktreeCardStyleEntry } from '@/components/settings/appearance/appearance-worktree-card-style-search'
 import { getChatAppearanceSearchEntries } from '@/components/settings/appearance/chat/chat-appearance-search'
 import { getChatBehaviorSearchEntries } from '@/components/settings/chat/chat-behavior-search'
@@ -24,11 +25,13 @@ export function buildInterfaceSettingsSections(
     isWebClient,
     hostQueuesMessages,
     typedChatPermissions,
+    showPromptHistory,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
     showPluginIconTheme,
     worktreeCardStyleInSettings,
+    sidebarAppearanceInSettings,
     floatingWorkspaceShortcutsActive,
     workspaceBoardAvailable = true,
     showLocalNotifications = !isWebClient
@@ -48,13 +51,13 @@ export function buildInterfaceSettingsSections(
       searchEntries: [
         ...getAppearancePaneSearchEntries({
           showDesktopThemeImports: showDesktopOnlySettings,
-          showSystemTray: showDesktopOnlySettings && !isMac,
           showMenuBarIcon: showDesktopOnlySettings && isMac,
           showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
           showWorkspaceCardLayout,
           showPluginIconTheme
         }),
-        ...(worktreeCardStyleInSettings ? [getWorktreeCardStyleEntry()] : [])
+        ...(worktreeCardStyleInSettings ? [getWorktreeCardStyleEntry()] : []),
+        ...(sidebarAppearanceInSettings ? [getLeftSidebarAppearanceEntry()] : [])
       ],
       group: 'interface'
     },
@@ -69,7 +72,9 @@ export function buildInterfaceSettingsSections(
         ...getChatAppearanceSearchEntries(t),
         ...getChatTurnActivitySearchEntries(t),
         ...getChatBehaviorSearchEntries(t).filter(
-          (entry) => hostQueuesMessages || entry.targetSectionId !== 'chat-queue-follow-ups'
+          (entry) =>
+            (hostQueuesMessages || entry.targetSectionId !== 'chat-queue-follow-ups') &&
+            (showPromptHistory || entry.targetSectionId !== 'chat-prompt-history')
         ),
         ...(showDesktopOnlySettings
           ? [getChatNamingSearchEntry(), getChatInlineVisualsSearchEntry()]

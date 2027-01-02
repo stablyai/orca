@@ -1,11 +1,7 @@
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useEffect, useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import {
-  canPollKimi,
-  type KimiBalance,
-  type KimiDesktopApi
-} from '../../../../../shared/agent-usage/kimi-api'
+import { canPollKimi, type KimiBalance, type KimiDesktopApi } from '#shared/agent-usage/kimi-api'
 
 /** The web bridge fabricates callable proxies for missing properties. Check membership first. */
 export function getLocalKimiApi() {

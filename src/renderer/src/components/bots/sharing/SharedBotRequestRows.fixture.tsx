@@ -1,9 +1,9 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { SharedBotRequestView } from '../../../../../shared/bots/shared-bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { SharedBotRequestView } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { Bot } from '#shared/bot-types'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { BotRow } from '../BotRow'
+import { BotRow } from '../sidebar/rows/BotRow'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { SharedBotRequestList, SharedBotRequestRow } from './SharedBotRequestRows'
 
@@ -67,6 +67,15 @@ export const dialog = defineFixture({
   interact: (frame) => rows(frame)[0]?.click()
 })
 
+/** The same through the team, whose Members get chats alone. */
+export const teamDialog = defineFixture({
+  width: 340,
+  render: () => (
+    <Sidebar requests={[{ ...BUILDER, shareId: 'team-builder', ownerName: 'Maya Torres' }]} />
+  ),
+  interact: (frame) => rows(frame)[0]?.click()
+})
+
 const AGENT: Bot = {
   id: 'windows',
   name: 'windows agent 2',
@@ -105,7 +114,7 @@ function AgentList({ folded }: { folded: boolean }): React.JSX.Element {
         fold={{
           folded,
           total: 2,
-          counts: { permission: 0, working: 0, failed: 0 },
+          counts: { permission: 0, working: 0 },
           onToggle: () => {}
         }}
       />

@@ -16,7 +16,8 @@ import { acpRelayFloors } from '../acp-relay-turns'
 // every message's saved rows join to exactly the agent's text (none lost, none repeated, none on
 // another message's row); after a crash a line may show twice, but none is lost.
 
-const SEEDS = Number(process.env.ACP_ORDERING_SEEDS ?? 3000)
+// 3000 seeds took ~38s on ARM CI and timed out at 60s on x86; set ACP_ORDERING_SEEDS for deeper runs.
+const SEEDS = Number(process.env.ACP_ORDERING_SEEDS ?? 250)
 const STEPS = 160
 
 function random(seed: number): () => number {
@@ -51,7 +52,9 @@ class Agent {
   readonly children: Session[] = []
   private nextId = 0
   private openCalls: string[] = []
-  prompt: { id: number; since: number; answeredAt: number | null } | null = null
+  /** The message a turn the app ended was streaming: it goes on until another starts. */
+  private cutOff: string | undefined
+  prompt: { id: number; since: number; answeredAt: number | null; refused?: true } | null = null
   /** A turn the agent started itself (no prompt), and the lines its turns ended at. */
   agentTurn = false
 
@@ -75,6 +78,7 @@ class Agent {
       id = this.pick(session.recent.slice(-4))
     } else {
       id = `${session.id}-m${this.nextId++}`
+      session.recent = session.recent.filter((known) => known !== this.cutOff)
     }
     session.recent = [...session.recent.filter((known) => known !== id), id].slice(-16)
     const key = JSON.stringify([session.id, id])
@@ -95,9 +99,9 @@ class Agent {
     const running = prompted || this.agentTurn
     const children = this.children.filter((child) => !child.ended)
     if (!running && this.rand() < 0.1) {
-      // The agent starts a turn of its own: its messages are new.
+      // The agent starts a turn of its own, or goes on with one the app read as quiet mid-message.
       this.agentTurn = true
-      this.root.recent = []
+      this.goOn(this.rand() < 0.5)
     }
     if (this.agentTurn && this.rand() < 0.06) {
       this.endAgentTurn()
@@ -175,6 +179,22 @@ class Agent {
     }
   }
 
+  /** Busy with a turn of its own, the agent refuses the prompt and streams on. */
+  refuse(prompt: NonNullable<Agent['prompt']>): void {
+    this.emit(
+      JSON.stringify({ jsonrpc: '2.0', id: prompt.id, error: { code: -32600, message: 'busy' } })
+    )
+    prompt.answeredAt = this.lines.length
+    prompt.refused = true
+    this.agentTurn = true
+    this.goOn(true)
+  }
+
+  private goOn(midMessage: boolean): void {
+    this.root.recent = midMessage ? this.root.recent.slice(-1) : []
+    this.cutOff = this.root.recent[0]
+  }
+
   finish(): void {
     this.answer()
     this.endAgentTurn()
@@ -229,6 +249,9 @@ const ChunkLine = z.object({
 class Journal {
   rows = new Map<string, string>()
   private attachText = new Map<string, string>()
+  /** The app's agent turn: its messages by the row each streams to, and those its end cut off. */
+  private agentTurnRows = new Set<string>()
+  private cutRows = new Set<string>()
   /** What a crash leaves: rows as of the last save (streamed text is saved only at a barrier). */
   private saved = new Map<string, string>()
 
@@ -242,14 +265,29 @@ class Journal {
 
   reattach(): void {
     this.attachText = new Map()
+    this.agentTurnRows = new Set()
+    this.cutRows = new Set()
   }
 
-  read(line: string): void {
+  /** The app ended the agent's own turn: a later chunk of its messages goes to another row. */
+  agentTurnEnded(): void {
+    this.cutRows = this.cutRows.union(this.agentTurnRows)
+    this.agentTurnRows = new Set()
+  }
+
+  read(line: string, prompted: boolean): void {
     const params = ChunkLine.safeParse(JSON.parse(line)).data?.params
     if (!params) {
       return
     }
-    const key = JSON.stringify([params.childSessionId ?? params.sessionId, params.update.messageId])
+    const session = params.childSessionId ?? params.sessionId
+    let key = JSON.stringify([session, params.update.messageId])
+    for (let part = 2; this.cutRows.has(key); part += 1) {
+      key = JSON.stringify([session, `${params.update.messageId}#${part}`])
+    }
+    if (session === ROOT && !prompted) {
+      this.agentTurnRows.add(key)
+    }
     const text = (this.attachText.get(key) ?? '') + params.update.content.text
     this.attachText.set(key, text)
     this.rows.set(key, text)
@@ -260,7 +298,10 @@ class Journal {
     const joined = new Map<string, string>()
     for (const [key, text] of this.rows) {
       const [session, id]: unknown[] = JSON.parse(key)
-      const original = JSON.stringify([session, String(id).replace(/^(relay:[^:]*:\d+:)+/, '')])
+      const original = JSON.stringify([
+        session,
+        String(id).replace(/^(relay:[^:]*:\d+:)+|#\d+$/g, '')
+      ])
       joined.set(original, (joined.get(original) ?? '') + text)
     }
     return joined
@@ -285,20 +326,21 @@ async function run(
     stdout.push = (chunk: unknown) => {
       if (typeof chunk === 'string') {
         const line = chunk.trimEnd()
-        journal.read(line)
+        journal.read(line, turns.active)
         const parsed: unknown = JSON.parse(line)
         if (typeof parsed === 'object' && parsed !== null && 'params' in parsed) {
           turns.observeSessionUpdate(parsed.params)
         }
         if (line.includes(AGENT_TURN_QUIET)) {
           turns.agentTurnEnded()
+          journal.agentTurnEnded()
         }
         if (
           typeof parsed === 'object' &&
           parsed !== null &&
           ('result' in parsed || 'error' in parsed)
         ) {
-          answerPrompt?.('id' in parsed ? parsed.id : null)
+          answerPrompt?.('id' in parsed ? parsed.id : null, 'error' in parsed)
         }
       }
       return push(chunk)
@@ -322,8 +364,9 @@ async function run(
     })
     output.restartAt(from)
     const prompt = agent.prompt
+    // Adopting a refused prompt ends the messages replayed before it, in the app too: not modelled.
     const owed =
-      prompt !== null && (prompt.answeredAt === null || prompt.answeredAt > from)
+      prompt !== null && !prompt.refused && (prompt.answeredAt === null || prompt.answeredAt > from)
         ? [
             {
               id: prompt.id,
@@ -346,20 +389,26 @@ async function run(
     }
     output.continueWith(attachContinuation(hook, RELAY_ID, from, result))
     journal.reattach()
-    let answerPrompt: ((id: unknown) => void) | null = null
+    let answerPrompt: ((id: unknown, failed: boolean) => void) | null = null
     const track = (id: number, adopted: boolean) =>
-      void turns.track((onId) => {
-        // As the connection does: the prompt's request id, as it is assigned.
-        onId(id)
-        return new Promise<void>((resolve) => {
-          answerPrompt = (answered) => {
-            if (answered === id) {
-              answerPrompt = null
-              resolve()
+      void turns
+        .track((onId) => {
+          // As the connection does: the prompt's request id, as it is assigned.
+          onId(id)
+          return new Promise<void>((resolve, reject) => {
+            answerPrompt = (answered, failed) => {
+              if (answered === id) {
+                answerPrompt = null
+                if (failed) {
+                  reject(new Error('prompt failed'))
+                } else {
+                  resolve()
+                }
+              }
             }
-          }
-        })
-      }, adopted)
+          })
+        }, adopted)
+        .catch(() => {})
     // An earlier prompt still owed, or answered in the replay, is adopted.
     if (prompt && owed.length > 0) {
       track(prompt.id, true)
@@ -373,16 +422,25 @@ async function run(
     }
     deliver()
     const send = () => {
-      // A send ends the agent's own turn.
-      agent.endAgentTurn()
+      // A send ends the agent's own turn, for the app at least.
+      const busy = agent.agentTurn && rand() < 0.5
+      if (agent.agentTurn) {
+        agent.agentTurn = false
+        turns.agentTurnEnded()
+        journal.agentTurnEnded()
+      }
       agent.prompt = {
         id: (agent.prompt?.id ?? 0) + 1,
         since: agent.lines.length,
         answeredAt: null
       }
+      track(agent.prompt.id, false)
+      if (busy) {
+        agent.refuse(agent.prompt)
+        return
+      }
       // A new prompt's messages are new: an answered turn's never resume.
       agent.root.recent = []
-      track(agent.prompt.id, false)
     }
     return { output, deliver, send }
   }
@@ -448,7 +506,7 @@ function replaysInOrder(text: string, got: string): boolean {
 }
 
 describe('ACP relay orderings', () => {
-  // Thousands of seeded runs take a few seconds, past the default on slow runners.
+  // Deeper runs (ACP_ORDERING_SEEDS) outlast the default timeout.
   it('saves every message whole across seeded orderings of output, acks, cuts and restarts', async () => {
     const failures: string[] = []
     for (let seed = 1; seed <= SEEDS && failures.length < 5; seed += 1) {

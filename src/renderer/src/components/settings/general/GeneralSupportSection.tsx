@@ -1,9 +1,13 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { ExternalLink, Loader2, Star } from 'lucide-react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { matchesSettingsSearch } from '../search/settings-search'
+import { getGeneralSupportSearchEntries } from './general-support-search'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
 const ORCA_GITHUB_URL = 'https://github.com/stablyai/orca'
@@ -15,11 +19,16 @@ type SupportState =
   | 'opening-github'
   | 'starring'
   | 'starred'
-  | 'hidden'
+  | 'already-starred'
 
-/** The About group's quiet Star action, on the header's right edge. */
+/** The Updates group's quiet Star action, on the header's right edge. */
 export function GeneralSupportStarAction(): React.JSX.Element | null {
   const t = useTranslate()
+  const searchingForSupport = useAppStoreKey(
+    'settingsSearchInputQuery',
+    (query) =>
+      Boolean(query.trim()) && matchesSettingsSearch(query, getGeneralSupportSearchEntries())
+  )
   const mountedRef = useMountedRef()
   // Keep gh-derived state local; nothing renders until the starred check returns.
   const [starState, setStarState] = useState<SupportState>('loading')
@@ -33,7 +42,7 @@ export function GeneralSupportStarAction(): React.JSX.Element | null {
       if (result === null) {
         setStarState('web-fallback')
       } else {
-        setStarState(result ? 'starred' : 'not-starred')
+        setStarState(result ? 'already-starred' : 'not-starred')
       }
     })
     return () => {
@@ -44,7 +53,7 @@ export function GeneralSupportStarAction(): React.JSX.Element | null {
   const handleStarClick = async (): Promise<void> => {
     if (starState === 'web-fallback') {
       setStarState('opening-github')
-      await window.api.shell.openUrl(ORCA_GITHUB_URL)
+      await openSystemHttpLink(ORCA_GITHUB_URL)
       if (mountedRef.current) {
         setStarState('web-fallback')
       }
@@ -68,10 +77,10 @@ export function GeneralSupportStarAction(): React.JSX.Element | null {
     await window.api.starNag.complete()
   }
 
-  if (starState === 'loading' || starState === 'hidden') {
+  if (starState === 'loading' || (starState === 'already-starred' && !searchingForSupport)) {
     return null
   }
-  if (starState === 'starred') {
+  if (starState === 'starred' || starState === 'already-starred') {
     return (
       <span
         role="status"

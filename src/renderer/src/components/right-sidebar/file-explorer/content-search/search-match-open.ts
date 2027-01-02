@@ -1,9 +1,8 @@
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
+import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
-import type {
-  SearchFileResult,
-  SearchMatch
-} from '../../../../../../shared/file-search/code-search-types'
+import type { SearchFileResult, SearchMatch } from '#shared/file-search/code-search-types'
 
 const pendingReveals = new WeakMap<React.RefObject<number | null>, object>()
 
@@ -31,16 +30,7 @@ export function openMatchResult(params: {
     options: { suppressActiveRuntimeFallback: boolean; requireSelectionForResult: boolean }
   ) => string | Promise<string | undefined>
   setMarkdownViewMode: (fileId: string, mode: 'source') => void
-  setPendingEditorReveal: (
-    reveal: {
-      filePath: string
-      fileId?: string
-      line: number
-      column: number
-      matchLength: number
-      lfPosition: true
-    } | null
-  ) => void
+  setPendingEditorReveal: (reveal: PendingEditorReveal | null) => void
   revealRafRef: React.RefObject<number | null>
   revealInnerRafRef: React.RefObject<number | null>
 }): void {
@@ -79,8 +69,7 @@ export function openMatchResult(params: {
   setPendingEditorReveal(null)
 
   const reveal = (fileId: string) => {
-    if (language === 'markdown') {
-      // Why: rich Markdown has no line-based reveal consumer; the match line must mount Monaco.
+    if (lineRevealNeedsSourceView(fileResult.filePath, language)) {
       setMarkdownViewMode(fileId, 'source')
     }
     // Wait two frames for tab and Monaco focus and layout, matching terminal-link navigation.
@@ -92,7 +81,8 @@ export function openMatchResult(params: {
           line: match.line,
           column: match.column,
           matchLength: match.matchLength,
-          lfPosition: true
+          lfPosition: true,
+          diskMatch: { match, fileMatches: fileResult.matches }
         })
         cancelRevealFrame(revealRafRef)
         cancelRevealFrame(revealInnerRafRef)

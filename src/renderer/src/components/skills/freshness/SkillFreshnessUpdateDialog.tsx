@@ -3,8 +3,8 @@ import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from 'lucide-react'
 import type {
   BundledSkillOutcome,
   BundledSkillPlan
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
-import { summarizeBundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-summary'
+} from '#shared/skills/bundled/bundled-skill-plan'
+import { summarizeBundledSkillPlan } from '#shared/skills/bundled/bundled-skill-summary'
 import { useSkillFreshness } from '@/hooks/skills/freshness/useSkillFreshness'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { bundledSkillTargetKey } from '@/lib/skills/runtime/bundled-skill-target'
@@ -22,7 +22,7 @@ import {
 import type { SkillRowPhase } from './SkillUpdateRow'
 import { SkillUpdateRows } from './SkillUpdateRows'
 import { SummaryHeadline } from './skill-freshness-summary-headline'
-import { updateActionLabel, updatedSkillsLabel } from './skill-plan-op-copy'
+import { updateActionLabel, updatedSkillsLabel } from '@/lib/skills/presentation/skill-plan-op-copy'
 import {
   acknowledgeLatestSkillUpdateRun,
   acknowledgeSkillUpdateRun,
@@ -36,7 +36,10 @@ import {
   subscribeSkillFreshnessUpdateDialog
 } from './skill-freshness-update-dialog'
 import { useReviewedSkillPlan } from './use-reviewed-skill-plan'
-import { skillBackupLocation, useSkillBackupHost } from './skill-backup-location'
+import {
+  skillBackupLocation,
+  useSkillBackupHost
+} from '@/lib/skills/presentation/skill-backup-location'
 
 function RunHeadline({ run }: { run: SkillUpdateRun }): React.JSX.Element | null {
   const t = useTranslate()

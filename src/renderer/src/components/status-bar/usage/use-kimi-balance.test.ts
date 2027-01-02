@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { KimiBalance } from '../../../../../shared/agent-usage/kimi-api'
+import type { KimiBalance } from '#shared/agent-usage/kimi-api'
 import { useKimiBalance } from './use-kimi-balance'
 
 const unavailable: KimiBalance = {

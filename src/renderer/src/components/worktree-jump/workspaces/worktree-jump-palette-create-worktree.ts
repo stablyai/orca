@@ -1,13 +1,13 @@
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
-import { pickerRepos } from '../../../../../shared/project/catalog/hidden-projects'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import { pickerRepos } from '#shared/project/catalog/hidden-projects'
 import { worktreeMatchesGitHubNumber } from '@/lib/work-items/github/github-work-item-workspace-attachment'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
 import {
   parseGitHubIssueOrPRLink,
   parseGitHubIssueOrPRNumber
-} from '../../../../../shared/github/repositories/links'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+} from '#shared/github/repositories/links'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { WorktreeJumpPaletteCreateWorktreeInput } from './worktree-jump-palette-create-worktree-input'
 import { lookupGitHubWorkItemForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
@@ -15,8 +15,8 @@ import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { queueWorkspaceActivationTerminalFocus } from '@/lib/workspace/activation/workspace-activation-terminal-focus'
 import { useAppStore } from '@/store/index'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
 import { buildLinearIssueComposerData } from '@/lib/work-items/linear/linear-linked-work-item'
 import {
   CREATE_WORKTREE_ITEM_ID,
@@ -36,6 +36,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
   linearIssueUrlIntent,
   linearLookupRef,
   openModal,
+  pendingShortcodes,
   prefetchCreateWorkspaceBaseForComposer,
   preserveCreateLookupOnCloseRef,
   recordFeatureInteraction,
@@ -237,7 +238,8 @@ export function createWorktreeJumpPaletteWorktreeHandler({
         repoPath: repo.path,
         repoId: repo.id,
         sourceContext,
-        number: ghNumber
+        number: ghNumber,
+        wakeWslDistro: true
       })
         .catch(() => null)
         .then((item) => {
@@ -267,6 +269,10 @@ export function createWorktreeJumpPaletteWorktreeHandler({
         })
       return
     }
-    openComposer(trimmed ? { prefilledName: trimmed } : {})
+    openComposer(
+      trimmed
+        ? { prefilledName: trimmed, prefilledNameShortcodes: pendingShortcodes.carryTo(trimmed) }
+        : { startsWorkspace: true }
+    )
   }
 }

@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   resolveFolderWorkspaceHost,
   type FolderHostCatalog
-} from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { listServerRows } from '../catalog/orcad-server-catalog-rows'
 import type { CatalogRequestOptions } from '../catalog/orcad-migration-request'
 import type { OrcadServerRepository } from './orcad-server-repositories'
