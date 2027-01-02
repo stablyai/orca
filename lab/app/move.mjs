@@ -48,13 +48,24 @@ const text = (f) => {
   }
 }
 const log = () => text(`${d.OUT}/app-${d.app.n}.log`)
+// A lazy unmount leaves a path inside the lost root, such as /resources/bin/x.
+const place = (pid) => {
+  const exe = sh(`readlink /proc/${pid}/exe`, false),
+    m = /^.*?\/\.mount_[^/]+/.exec(exe)
+  const state = m
+    ? text('/proc/self/mountinfo').includes(m[0])
+      ? 'mount there'
+      : 'MOUNT GONE'
+    : fs.existsSync(exe)
+      ? 'on disk'
+      : 'FILE GONE'
+  return `${exe.replace(d.HOME, '~')} [${state}]`
+}
 const who = () => {
   const x = d.daemon()
   return [
-    ...x.list.map((p) => `${p.pid} ${p.exe.replace(d.HOME, '~')}`),
-    ...x.hosts.map(
-      (p) => `host ${p.pid} ${sh(`readlink /proc/${p.pid}/exe`, false).replace(d.HOME, '~')}`
-    )
+    ...x.list.map((p) => `${p.pid} ${place(p.pid)}`),
+    ...x.hosts.map((p) => `host ${p.pid} ${place(p.pid)}`)
   ]
 }
 const fresh = async () => {
@@ -135,6 +146,9 @@ while (Date.now() < end) {
     r.is = who()
     r.same = d.pids().startsWith(shells) || d.pids() === shells
     r.ticks = d.tick() - a
+    r.fatal = k.root(
+      "dmesg --time-format iso | grep -a 'fatal signal' | tail -3; ls /tmp/cores"
+    ).out
     r.ok =
       r.said.some((l) => /ompleted/.test(l)) &&
       !r.said.some((l) => /Keeping|skipped|FAILED/.test(l))
@@ -152,7 +166,9 @@ while (Date.now() < end) {
       )
       fs.writeFileSync(
         `${at}/journal.txt`,
-        k.root('journalctl --since -3min --no-pager | tail -400; dmesg | tail -60').out
+        k.root(
+          'journalctl --since -3min --no-pager | tail -400; dmesg --time-format iso | tail -80'
+        ).out
       )
       await d.shot(`bad-${n}`)
     }

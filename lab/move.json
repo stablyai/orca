@@ -6,7 +6,7 @@
     "copy": "ready",
     "slow": "",
     "nocopy": "0 1",
-    "minutes": 35
+    "minutes": 25
   },
   {
     "name": "322-323-328-first-nocopy",
@@ -15,7 +15,7 @@
     "copy": "ready",
     "slow": "",
     "nocopy": "0",
-    "minutes": 35
+    "minutes": 25
   },
   {
     "name": "328-329-nocopy",
@@ -24,7 +24,7 @@
     "copy": "ready",
     "slow": "",
     "nocopy": "0 1",
-    "minutes": 35
+    "minutes": 25
   },
   {
     "name": "329-rc-nocopy",
@@ -33,6 +33,6 @@
     "copy": "ready",
     "slow": "",
     "nocopy": "0 1",
-    "minutes": 35
+    "minutes": 25
   }
 ]
