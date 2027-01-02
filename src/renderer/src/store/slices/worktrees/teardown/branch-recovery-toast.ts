@@ -17,23 +17,16 @@ export type BranchRecoveryScope = Pick<
 
 /** Sonner closes a notice when its button is clicked; this one keeps the commit ID on screen until it is copied. */
 export function copyCommitIdAction(toastId: string, head: string): Action {
-  let copying = false
   return {
     label: translate('workspaceDeletion.copyCommitId', 'Copy commit ID'),
     onClick: async (event) => {
       event.preventDefault()
-      if (copying) {
-        return
-      }
-      copying = true
       const copied = await copyClipboardText({
         text: head,
         failureMessage: translate('browser.grabToast.copyFailed', "Couldn't copy")
       })
       if (copied) {
         toast.dismiss(toastId)
-      } else {
-        copying = false
       }
     }
   }
