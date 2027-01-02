@@ -191,7 +191,7 @@ export async function sendQueuedMessageCard(args: {
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
   mutate: StructuredAgentSessionMutate | null
-}): Promise<void> {
+}): Promise<boolean> {
   const { messageId } = args
   // Bind Send to the visible draft before waiting for a pending send to settle.
   const body =
@@ -202,11 +202,17 @@ export async function sendQueuedMessageCard(args: {
       ? { expectedBodyFingerprint: agentSessionSendBodyFingerprint(args.sessionId, body) }
       : {}
   if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) === 'queued') {
-    await args.mutate?.('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
-      messageId,
-      ...reviewed
-    })
+    const result = await args.mutate?.(
+      'agentSession.queuedMessageSend',
+      'agentSession.queuedMessageSend',
+      {
+        messageId,
+        ...reviewed
+      }
+    )
+    return Boolean(result && 'submission' in result)
   }
+  return false
 }
 
 export async function deleteQueuedMessageCard(args: {

@@ -7,7 +7,7 @@ import { NativeChatNewRowsAnnouncement } from './viewport/new-rows/NativeChatNew
 import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-rows-marker'
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
-import { useCallback, useMemo, useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsTurnDiffSummary } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
@@ -65,9 +65,8 @@ import {
   useNativeChatNavigation,
   useNativeChatNavigationRequest
 } from './viewport/navigation/use-native-chat-transcript-navigation'
-import type { ReaderGesture } from './viewport/scroll/native-chat-autoscroll'
 import {
-  handleHistoryScrollIntent,
+  useNativeChatHistoryScrollInput,
   useNativeChatReaderScrollInput
 } from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
@@ -263,8 +262,8 @@ export function NativeChatMessageList({
   const transcriptScroll = useNativeChatTranscriptScroll({
     scrollRef,
     contentRef,
-    // While streaming, the resize observer follows measured growth before paint. Pinning each estimate can block on the compositor.
-    itemCount: displayWorking && typeof ResizeObserver !== 'undefined' ? undefined : slots.length,
+    // Let one observer follow the combined effect of dock and row changes across turn boundaries.
+    itemCount: typeof ResizeObserver !== 'undefined' ? undefined : slots.length,
     // Newest or older rows landing is one step, even while the agent works.
     landing: `${session.readCurrent}:${saved[0]?.id}`,
     isWorking: displayWorking,
@@ -358,14 +357,13 @@ export function NativeChatMessageList({
   })
   const { askForOlder } = historyRetention
   const { onTopScrollIntent } = olderHistory
-  const onReaderScroll = useCallback(
-    (gesture?: ReaderGesture): boolean => {
-      navigation.beginNavigation()
-      transcriptScroll.recordReaderScroll()
-      return handleHistoryScrollIntent(gesture, scrollRef.current, askForOlder, onTopScrollIntent)
-    },
-    [navigation, transcriptScroll, askForOlder, onTopScrollIntent]
-  )
+  const onReaderScroll = useNativeChatHistoryScrollInput({
+    navigation,
+    transcriptScroll,
+    scrollRef,
+    askForOlder,
+    onTopScrollIntent
+  })
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
     onTakeScroll: transcriptWindow.cancelAlign,
@@ -375,6 +373,7 @@ export function NativeChatMessageList({
     scrollMessageToTop
   })
   useNativeChatMessageListHandle(ref, {
+    readerNavigationToken: transcriptScroll.readerNavigationToken,
     readerAtEnd,
     navigation,
     scrollToBottom,

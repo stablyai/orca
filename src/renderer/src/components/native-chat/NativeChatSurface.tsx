@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import {
@@ -8,6 +8,7 @@ import {
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from './appearance/native-chat-appearance-style'
 import { NativeChatFindBar } from './viewport/find/NativeChatFindBar'
 import {
+  NativeChatCancelFindLanding,
   NativeChatFindFoldContext,
   NativeChatFindQueryContext,
   nativeChatFindQuery
@@ -47,6 +48,21 @@ export function NativeChatSurface({
     linkActionRequest,
     closeLinkActions
   } = surface
+  const cancelFindLanding = useRef<(() => void) | null>(null)
+  const findLanding = useMemo(
+    () => ({
+      cancel: () => cancelFindLanding.current?.(),
+      register: (cancel: () => void) => {
+        cancelFindLanding.current = cancel
+        return () => {
+          if (cancelFindLanding.current === cancel) {
+            cancelFindLanding.current = null
+          }
+        }
+      }
+    }),
+    []
+  )
   const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
   return (
     <div
@@ -75,7 +91,11 @@ export function NativeChatSurface({
         <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
           <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
             <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>
-              <NativeChatFindFoldContext value={findFoldMode}>{children}</NativeChatFindFoldContext>
+              <NativeChatFindFoldContext value={findFoldMode}>
+                <NativeChatCancelFindLanding value={findLanding}>
+                  {children}
+                </NativeChatCancelFindLanding>
+              </NativeChatFindFoldContext>
             </NativeChatFindQueryContext>
           </NativeChatSessionHistoryScopeContext.Provider>
         </NativeChatLinkProviders>

@@ -302,11 +302,9 @@
   padding-bottom: 0;
 }
 
+/* A notice separates the cards but must not change the width of the queued messages. */
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row]):has(
-    + :is(
-      [data-native-chat-composer-scope]:not([data-composer-has-notices]),
-      [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
-    )
+    + :is([data-native-chat-composer-scope], [data-native-chat-composer-dock-sibling]:not([hidden]))
   )
   [data-native-chat-composer-tray-column] {
   padding-inline: 0.5rem;

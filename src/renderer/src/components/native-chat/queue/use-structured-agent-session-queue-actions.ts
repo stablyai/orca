@@ -61,11 +61,12 @@ export function useStructuredAgentSessionQueueBatch(
     () => joinsTurn && unconfirmedSendAwaitsHost(sending ?? [], stableMessages, submissions),
     [joinsTurn, sending, stableMessages, submissions]
   )
+  // Local pending actions disable Send all without inserting a transient agent warning.
   const batchBlock = queueBatchClientBlock({
     stopping: args.stopping,
     prompt: args.hasPendingPrompt,
     editing,
-    working: (args.sendsWait && !joinsTurn) || busy || unconfirmed,
+    working: (args.sendsWait && !joinsTurn) || unconfirmed,
     unavailable:
       !batchCurrent ||
       !args.enabled ||
@@ -113,7 +114,7 @@ export function useStructuredAgentSessionQueueBatch(
       return outcome.kind === 'done'
     })
   }, [admit, batchAttempt, batchOffer, busy, capturePresentation, run])
-  return batchOffer ? { block: batchOffer.block, send: sendAll } : undefined
+  return batchOffer ? { block: batchOffer.block, ...(busy && { busy }), send: sendAll } : undefined
 }
 
 export function useQueuedMessageIds(messages: readonly AgentSessionQueuedMessage[] | null) {

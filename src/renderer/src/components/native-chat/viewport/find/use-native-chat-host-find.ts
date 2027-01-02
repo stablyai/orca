@@ -2,6 +2,7 @@ import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-befo
 import {
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -21,7 +22,8 @@ import {
 } from '@/lib/window-activity/window-park-visibility'
 import {
   NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE,
-  NATIVE_CHAT_FIND_FOLD_ATTRIBUTE
+  NATIVE_CHAT_FIND_FOLD_ATTRIBUTE,
+  NativeChatCancelFindLanding
 } from './native-chat-find-query'
 import { useLiveJournalItems } from '../../session/structured/read/streamed-reply-hold'
 import type { NativeChatFind } from './use-native-chat-find'
@@ -184,6 +186,20 @@ export function useNativeChatHostFind({
     landingRef.current = null
   }
 
+  const cancelFind = useContext(NativeChatCancelFindLanding)
+  useLayoutEffect(() => {
+    if (!cancelFind || !active) {
+      return
+    }
+    return cancelFind.register(() => {
+      // Still count results, but a pending first hit must not replace the reader's new page.
+      searchedQueryRef.current = query
+      stepRef.current?.abort()
+      dropLanding()
+      setHostActive(null)
+    })
+  }, [active, cancelFind, query])
+
   // A hit is selected once its row draws: loaded rows scroll in, others replace the window first.
   const settleLanding = (matches: readonly Range[], allMatches: readonly Range[]): void => {
     const landing = landingRef.current
@@ -327,7 +343,11 @@ export function useNativeChatHostFind({
           if (!fresh && drawnMatchesRef.current.length === 0) {
             const first = await search({ query, anchor: range?.from, firstOnly: true }, signal)
             signal.throwIfAborted()
-            if (first.match && drawnMatchesRef.current.length === 0) {
+            if (
+              first.match &&
+              searchedQueryRef.current !== query &&
+              drawnMatchesRef.current.length === 0
+            ) {
               setHostAvailable?.(true)
               landRef.current(first.match, query)
             }

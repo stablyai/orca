@@ -1,39 +1,51 @@
 import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
-import { hasAskAnswer } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { nativeChatScrollsToLatestOnSend } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { nativeChatSlotCopyText } from './native-chat-message-copy-text'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatInteractiveSend } from '../../session/terminal/send/use-native-chat-interactive-send'
 import type { NativeChatReplyBot } from '../../composer/reply/native-chat-reply-context'
 
-/** Answers and approval choices reveal at the press; Stop and dismissing a prompt do not. */
+/** Only verified answers and choices can move the transcript. */
 export function useNativeChatInteractiveSendReveal(
   { sendAnswer, sendRaw, sendChoice, cancelPending, cancelAsk, cancel }: NativeChatInteractiveSend,
   targetPtyId: string | null,
-  revealLatest: () => void
+  captureRevealLatest: () => () => void
 ): NativeChatInteractiveSend {
   return useMemo<NativeChatInteractiveSend>(
     () => ({
-      // Only actual writes reveal; missing PTYs and empty answers write nothing.
       sendAnswer: (prompt, selections, onDeliverySettled) => {
-        if (targetPtyId && hasAskAnswer(prompt, selections)) {
-          revealLatest()
-        }
-        return sendAnswer(prompt, selections, onDeliverySettled)
+        const reveal = targetPtyId && captureRevealLatest()
+        return sendAnswer(prompt, selections, (delivered) => {
+          onDeliverySettled?.(delivered)
+          if (delivered === true && reveal) {
+            reveal()
+          }
+        })
       },
       sendRaw,
-      sendChoice: (raw, requireStartupDialog) => {
-        if (targetPtyId) {
-          revealLatest()
+      sendChoice: async (raw, requireStartupDialog) => {
+        const reveal = targetPtyId && captureRevealLatest()
+        const sent = await sendChoice(raw, requireStartupDialog)
+        if (sent && reveal) {
+          reveal()
         }
-        return sendChoice(raw, requireStartupDialog)
+        return sent
       },
       cancelPending,
       cancelAsk,
       cancel
     }),
-    [cancel, cancelAsk, cancelPending, revealLatest, sendAnswer, sendRaw, sendChoice, targetPtyId]
+    [
+      cancel,
+      cancelAsk,
+      cancelPending,
+      captureRevealLatest,
+      sendAnswer,
+      sendRaw,
+      sendChoice,
+      targetPtyId
+    ]
   )
 }
 
@@ -41,6 +53,7 @@ export type NativeChatMessageListHandle = {
   /** After the reader's own send, follow the latest; with that setting off, only for a reader at the end. */
   revealLatest: (readerWasAtEnd?: boolean) => void
   readerAtEnd: () => boolean
+  navigationToken: () => symbol
   /** Bring a find match into view, clear of the find bar; the reader stops following the latest. */
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
   /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
@@ -58,15 +71,17 @@ export function useNativeChatRevealLatest(): {
   captureRevealLatest: () => () => void
 } {
   const messageListRef = useRef<NativeChatMessageListHandle>(null)
-  const pendingRevealRef = useRef<{ readerWasAtEnd?: boolean } | null>(null)
-  const reveal = useCallback((readerWasAtEnd?: boolean) => {
+  const pendingRevealRef = useRef<{ readerWasAtEnd?: boolean; token?: symbol } | null>(null)
+  const reveal = useCallback((readerWasAtEnd?: boolean, token?: symbol) => {
     const messageList = messageListRef.current
     if (!messageList) {
-      pendingRevealRef.current = { readerWasAtEnd }
+      pendingRevealRef.current = { readerWasAtEnd, token }
       return
     }
     try {
-      messageList.revealLatest(readerWasAtEnd)
+      if (token === undefined || token === messageList.navigationToken()) {
+        messageList.revealLatest(readerWasAtEnd)
+      }
     } catch (error) {
       // Navigation never stops the send that asked for it.
       console.error('Could not reveal the submitted chat content', error)
@@ -77,7 +92,7 @@ export function useNativeChatRevealLatest(): {
     const pending = pendingRevealRef.current
     pendingRevealRef.current = null
     if (pending) {
-      reveal(pending.readerWasAtEnd)
+      reveal(pending.readerWasAtEnd, pending.token)
     }
     return () => {
       pendingRevealRef.current = null
@@ -86,8 +101,14 @@ export function useNativeChatRevealLatest(): {
   const revealLatest = useCallback(() => reveal(), [reveal])
   // A reveal that waits for the host reads the reader at the press, before the send's echo moves the end.
   const captureRevealLatest = useCallback(() => {
-    const readerWasAtEnd = messageListRef.current?.readerAtEnd()
-    return () => reveal(readerWasAtEnd)
+    const list = messageListRef.current
+    // No mounted reader means there is no navigation token to guard a delayed reveal.
+    if (!list) {
+      return () => {}
+    }
+    const readerWasAtEnd = list.readerAtEnd()
+    const token = list.navigationToken()
+    return () => reveal(readerWasAtEnd, token)
   }, [reveal])
   return { messageListRef, revealLatest, captureRevealLatest }
 }
@@ -97,15 +118,18 @@ export function useNativeChatMessageListHandle(
   ref: React.Ref<NativeChatMessageListHandle> | undefined,
   {
     readerAtEnd,
+    readerNavigationToken,
     navigation,
     scrollToBottom,
     onSent,
     revealFindMatch,
     slots
   }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
+    readerNavigationToken: () => symbol
     /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
     navigation: {
       beginNavigation: () => void
+      navigationToken: () => symbol
       revealItem: NativeChatMessageListHandle['revealFindRow']
       returnToLive?: () => void
     }
@@ -116,13 +140,20 @@ export function useNativeChatMessageListHandle(
   }
 ): void {
   const { beginNavigation, revealItem, returnToLive } = navigation
+  const navigationToken = useCombinedNavigationToken(
+    navigation.navigationToken,
+    readerNavigationToken
+  )
   const revealLatest = useCallback(
     (readerWasAtEnd = readerAtEnd()) => {
-      returnToLive?.()
       onSent()
-      if (!nativeChatScrollsToLatestOnSend(useAppStore.getState().settings) && !readerWasAtEnd) {
+      if (
+        !nativeChatScrollsToLatestOnSend(useAppStore.getState().settings) &&
+        (!readerWasAtEnd || returnToLive)
+      ) {
         return
       }
+      returnToLive?.()
       beginNavigation()
       scrollToBottom('send')
     },
@@ -132,11 +163,24 @@ export function useNativeChatMessageListHandle(
     ref,
     () => ({
       revealLatest,
+      navigationToken,
       readerAtEnd,
       revealFindMatch,
       revealFindRow: revealItem,
       messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
+    [navigationToken, readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
   )
+}
+
+function useCombinedNavigationToken(navigation: () => symbol, reader: () => symbol): () => symbol {
+  const last = useRef<{ navigation?: symbol; reader?: symbol; token: symbol }>({ token: Symbol() })
+  return useCallback(() => {
+    const currentNavigation = navigation()
+    const currentReader = reader()
+    if (last.current.navigation !== currentNavigation || last.current.reader !== currentReader) {
+      last.current = { navigation: currentNavigation, reader: currentReader, token: Symbol() }
+    }
+    return last.current.token
+  }, [navigation, reader])
 }

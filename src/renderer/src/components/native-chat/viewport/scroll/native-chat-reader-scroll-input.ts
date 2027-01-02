@@ -164,7 +164,15 @@ type ReaderScrollCallbacks = {
 
 type NativeChatReaderScrollInputHandlers = Pick<
   React.HTMLAttributes<HTMLDivElement>,
-  'onWheel' | 'onTouchMove' | 'onKeyDown' | 'onPointerDown' | 'onClick' | 'tabIndex' | 'role'
+  | 'onWheel'
+  | 'onTouchStart'
+  | 'onTouchEnd'
+  | 'onTouchMove'
+  | 'onKeyDown'
+  | 'onPointerDown'
+  | 'onClick'
+  | 'tabIndex'
+  | 'role'
 >
 
 /** Invalidate pending navigation on input, and detach only when the transcript can move away. */
@@ -174,6 +182,7 @@ function nativeChatReaderScrollInputHandlers({
   onLeaveEnd,
   onScrollGesture
 }: ReaderScrollCallbacks): NativeChatReaderScrollInputHandlers {
+  let touchY: number | undefined
   const report = (gesture: ReaderGesture, event: React.SyntheticEvent<HTMLDivElement>): void => {
     const transcript = event.currentTarget
     if (gestureReachesTranscript(event.target, transcript, readerGestureDirection(gesture))) {
@@ -231,10 +240,19 @@ function nativeChatReaderScrollInputHandlers({
       }
       report({ kind: 'wheel', deltaY: event.deltaY, zoom: event.ctrlKey }, event)
     },
-    // A drag has no direction to check against nested scrollers, so it always ends pending navigation.
+    onTouchStart: (event) => {
+      touchY = event.touches[0]?.clientY
+    },
+    onTouchEnd: () => {
+      touchY = undefined
+    },
     onTouchMove: (event) => {
-      onReaderScroll({ kind: 'touch-drag' })
-      report({ kind: 'touch-drag' }, event)
+      const next = event.touches[0]?.clientY
+      const deltaY = touchY === undefined || next === undefined ? 0 : touchY - next
+      touchY = next
+      const gesture = { kind: 'touch-drag', deltaY } as const
+      onReaderScroll(gesture)
+      report(gesture, event)
     },
     onKeyDown: (event) => {
       onReaderAct?.(event)
@@ -358,4 +376,42 @@ export function useNativeChatReaderScrollInput(
     [onLeaveEnd, onReaderScroll, onTakeScroll, scrollMessageToTop, scrollRef]
   )
   return { scrollerProps, forwardedGesture, revealFindMatch }
+}
+
+export function useNativeChatHistoryScrollInput({
+  navigation,
+  transcriptScroll,
+  scrollRef,
+  askForOlder,
+  onTopScrollIntent
+}: {
+  navigation: { beginNavigation: (fromFind: boolean) => void }
+  transcriptScroll: NativeChatTranscriptScroll
+  scrollRef: React.RefObject<HTMLElement | null>
+  askForOlder: () => void
+  onTopScrollIntent: () => boolean
+}): (gesture?: ReaderGesture) => boolean {
+  return useCallback(
+    (gesture?: ReaderGesture): boolean => {
+      navigation.beginNavigation(gesture === undefined)
+      transcriptScroll.recordReaderScroll()
+      const handled = handleHistoryScrollIntent(
+        gesture,
+        scrollRef.current,
+        askForOlder,
+        onTopScrollIntent
+      )
+      if (
+        gesture &&
+        readerGestureDirection(gesture) === 1 &&
+        !transcriptScroll.isFollowingEnd() &&
+        transcriptScroll.readerAtEnd()
+      ) {
+        // A downward gesture after a clamp may have no pixels left to scroll.
+        transcriptScroll.scrollToBottom()
+      }
+      return handled
+    },
+    [navigation, transcriptScroll, scrollRef, askForOlder, onTopScrollIntent]
+  )
 }

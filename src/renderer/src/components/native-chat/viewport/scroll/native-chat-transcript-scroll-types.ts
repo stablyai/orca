@@ -24,7 +24,7 @@ export type NativeChatTranscriptScrollOptions = {
   reconcileReaderScroll: (isTakingOver: boolean) => void
   onLeaveEnd?: () => void
   onReturnToEnd?: (reason?: 'send') => void
-  /** A turn toggle or shrinking content, not the reader's own movement, brought back the end. */
+  /** A turn toggle brought back the end. */
   onToggleResumesFollowing?: () => void
   /** Identifies the transcript shown; changing it resets scroll/follow refs for the incoming chat. */
   transcriptKey?: string
@@ -35,7 +35,7 @@ export type NativeChatTranscriptScroll = {
   recordReaderScroll: () => void
   onScroll: UIEventHandler<HTMLDivElement>
   scrollToBottom: (reason?: 'send') => void
-  /** Following, or close enough to the end that Jump to latest stays hidden. */
+  /** Following, or within rounding tolerance of the end. */
   readerAtEnd: () => boolean
   /** Re-pin to the end if currently following (e.g., after a windowed slot remount transiently clamps). */
   repinIfFollowing: () => void
@@ -45,5 +45,6 @@ export type NativeChatTranscriptScroll = {
   /** Stops following without browsing older history; the result follows again if the end is still there. */
   holdPlace: () => () => void
   isFollowingEnd: () => boolean
+  readerNavigationToken: () => symbol
   forwardedGesture: (gesture: ReaderGesture) => void
 }

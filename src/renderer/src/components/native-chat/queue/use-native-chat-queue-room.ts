@@ -30,7 +30,9 @@ export function useNativeChatQueueRoom(
         dock?.querySelectorAll(NATIVE_CHAT_DOCK_ITEM_SELECTOR) ?? []
       ).some((item) => item.matches(`${QUESTION_SELECTOR}:not([hidden])`))
       const unit = unitRef.current?.getBoundingClientRect().height ?? 0
-      const short = unit > 0 && root.clientHeight < unit * SHORT_PANE_UNITS
+      // Leave one row of headroom before expanding again during a split resize.
+      const threshold = SHORT_PANE_UNITS + (lastCap === SHORT_PANE_ROWS ? 6 : 0)
+      const short = unit > 0 && root.clientHeight < unit * threshold
       const cap = short
         ? SHORT_PANE_ROWS
         : questionOpen

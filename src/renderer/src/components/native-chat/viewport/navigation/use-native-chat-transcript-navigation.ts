@@ -1,6 +1,10 @@
 // One navigation at a time — a rail pick or a diff reveal — pinned until it lands; rail picks and a subagent view's history page through one cancellable history loop.
 
-import { useCallback, useEffect } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from 'react'
+import {
+  NativeChatCancelFindLanding,
+  NativeChatFindQueryContext
+} from '../find/native-chat-find-query'
 import { latestAgentSessionContextClearSequence } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -190,10 +194,11 @@ export function useNativeChatNavigation({
     loadEarlier
   })
   const { start: startHistoryJump, abort: abortHistoryJump } = historyJump
-  const beginNavigation = useCallback(() => {
-    abortHistoryJump()
-    cancelRailJump()
-  }, [abortHistoryJump, cancelRailJump])
+  const { beginNavigation, navigationToken } = useNativeChatNavigationVisit(
+    transcriptKey,
+    abortHistoryJump,
+    cancelRailJump
+  )
   // Abort paging navigation before any new jump so late history cannot pull the reader back.
   const selectRailItem = useCallback(
     (item: Pick<NativeChatRailItem, 'id' | 'slotIndex'>) => {
@@ -231,6 +236,7 @@ export function useNativeChatNavigation({
     )
   }
   const isRestoring = useNativeChatReadingPosition({
+    navigationToken,
     positionKey: transcriptKey,
     isVisible,
     ready: readPhase === 'ready',
@@ -241,13 +247,26 @@ export function useNativeChatNavigation({
     sequenceAt: (index) => sequenceOfSlot(slots[index]),
     waitingSequenceAt: (index) => sequenceOfSlot(waitingSlots[index]),
     jumpTo: ({ messageId, offset, sequence }, settled, budget) =>
-      startHistoryJump({ kind: 'item', id: messageId, offset, sequence, budget }, settled),
+      startHistoryJump(
+        { kind: 'item', id: messageId, offset, sequence, budget, unfold: true },
+        settled
+      ),
     onGiveUp: (budget) => {
       if (subagentId === null) {
-        releaseHistory()
-        scrollToBottom()
-        if (budget.pages === 0) {
+        // Honor the page bound without snapping an older reader back to the live tail.
+        const oldest = nativeChatSlotKeyAt(slots, 0)
+        if (budget.pages === 0 && oldest) {
+          readerLeavesEnd()
+          issue({
+            kind: 'rail',
+            messageId: oldest,
+            requestId: nextRequestId(),
+            fromLink: true,
+            offset: 0
+          })
           offerManualPaging?.('fill-only')
+        } else if (readerAtEnd()) {
+          releaseHistory()
         }
         return
       }
@@ -278,7 +297,7 @@ export function useNativeChatNavigation({
   // A Find hit's loaded row; older history pages from the live tail, never from an older window.
   const revealItem = useCallback(
     (id: string, onFailed?: () => void) => {
-      beginNavigation()
+      beginNavigation(true)
       readerLeavesEnd()
       startHistoryJump({ kind: 'item', id, budget: { pages: 0 }, unfold: true }, (result) => {
         if (result !== 'landed') {
@@ -314,6 +333,7 @@ export function useNativeChatNavigation({
   })
   return {
     beginNavigation,
+    navigationToken,
     selectRailItem,
     revealDiff,
     revealItem,
@@ -321,4 +341,32 @@ export function useNativeChatNavigation({
     returnToLive,
     pendingRailId: historyJump.pending?.kind === 'rail' ? historyJump.pending.id : null
   }
+}
+
+function useNativeChatNavigationVisit(
+  transcriptKey: string,
+  abortHistoryJump: () => void,
+  cancelRailJump: () => void
+) {
+  const cancelFind = useContext(NativeChatCancelFindLanding)
+  const query = useContext(NativeChatFindQueryContext)
+  const visit = useRef({ transcriptKey, query, token: Symbol() })
+  const navigationToken = useCallback(() => visit.current.token, [])
+  useLayoutEffect(() => {
+    if (visit.current.transcriptKey !== transcriptKey || visit.current.query !== query) {
+      visit.current = { transcriptKey, query, token: Symbol() }
+    }
+  }, [transcriptKey, query])
+  const beginNavigation = useCallback(
+    (fromFind = false) => {
+      visit.current.token = Symbol()
+      if (!fromFind) {
+        cancelFind?.cancel()
+      }
+      abortHistoryJump()
+      cancelRailJump()
+    },
+    [abortHistoryJump, cancelFind, cancelRailJump]
+  )
+  return { beginNavigation, navigationToken }
 }

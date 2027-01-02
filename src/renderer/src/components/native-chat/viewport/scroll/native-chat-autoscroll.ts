@@ -76,6 +76,16 @@ export function nextFollowingEnd(intent: FollowIntent): boolean {
     }
     return true
   }
+  // The browser also scrolls when a taller viewport or shorter page clamps the offset.
+  const { previous, geometry } = intent
+  if (
+    previous &&
+    (geometry.clientHeight !== previous.clientHeight ||
+      geometry.scrollHeight < previous.scrollHeight ||
+      geometry.scrollTop <= previous.scrollTop)
+  ) {
+    return false
+  }
   if (distanceFromBottom(intent.geometry) > intent.previousDistanceFromEnd) {
     return false
   }
@@ -85,7 +95,7 @@ export function nextFollowingEnd(intent: FollowIntent): boolean {
 /** A reader input that can move the transcript, reduced to what decides following. */
 export type ReaderGesture =
   | { kind: 'wheel'; deltaY: number; zoom: boolean }
-  | { kind: 'touch-drag' }
+  | { kind: 'touch-drag'; deltaY?: number }
   | { kind: 'scrollbar-press' }
   | { kind: 'content-press' }
   | { kind: 'key'; key: string; shift?: boolean }
@@ -104,6 +114,9 @@ export function isModifiedScrollKey(
 export function readerGestureDirection(gesture: ReaderGesture): -1 | 0 | 1 {
   if (gesture.kind === 'wheel') {
     return gesture.zoom || gesture.deltaY === 0 ? 0 : gesture.deltaY < 0 ? -1 : 1
+  }
+  if (gesture.kind === 'touch-drag') {
+    return !gesture.deltaY ? 0 : gesture.deltaY < 0 ? -1 : 1
   }
   if (gesture.kind === 'key') {
     if (gesture.key === ' ') {

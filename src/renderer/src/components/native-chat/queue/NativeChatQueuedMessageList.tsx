@@ -1,6 +1,15 @@
 import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
 import { QueuedMessagesBlockedReason } from './NativeChatQueuedMessageRowTools'
-import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
@@ -135,21 +144,15 @@ export function NativeChatQueuedMessageList({
           queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
         )
         .find((caption) => caption !== null) ?? null)
-  const newestIsPersons = newest !== undefined && !newest.from
-  const shownIds = useRef<ReadonlySet<string> | null>(null)
-  // Before paint, so the new card never shows a frame before the scroll.
-  useLayoutEffect(() => {
-    const appended =
-      shownIds.current !== null &&
-      shownIds.current.size > 0 &&
-      newest !== undefined &&
-      !shownIds.current.has(newest.messageId)
-    shownIds.current = new Set(cards.map((card) => card.messageId))
-    // The list opens on the next card to send; a card the person just queued is shown instead.
-    if (appended && newestIsPersons && listRef.current) {
-      listRef.current.scrollTop = listRef.current.scrollHeight
-    }
-  }, [cards, newest, newestIsPersons])
+  const onQueueScroll = useNativeChatQueueReading(
+    listRef,
+    moreRef,
+    cards,
+    newest,
+    listShown,
+    listFocused,
+    setListFocused
+  )
   // A folded list has no box to observe, so its changes ask the dock to re-fit.
   useLayoutEffect(() => {
     if (regionRef.current) {
@@ -250,7 +253,11 @@ export function NativeChatQueuedMessageList({
             onResume={() => refocusAfter(controller.resume())}
             sendAll={
               sendAll && !usageLimitHoldsCard(limitHeld, cards[0])
-                ? { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
+                ? {
+                    block: sendAll.block,
+                    busy: sendAll.busy,
+                    onPress: () => refocusAfter(sendAll.send())
+                  }
                 : undefined
             }
           />
@@ -263,6 +270,7 @@ export function NativeChatQueuedMessageList({
             >
               <ul
                 ref={listRef}
+                onScroll={onQueueScroll}
                 id={listId}
                 // On touch, keep a control's hold while a row tap reveals its tools.
                 onFocus={(event) => {
@@ -372,4 +380,66 @@ export function NativeChatQueuedMessageList({
       </Collapse>
     </div>
   )
+}
+
+function useNativeChatQueueReading(
+  listRef: React.RefObject<HTMLUListElement | null>,
+  moreRef: React.RefObject<HTMLButtonElement | null>,
+  cards: StructuredAgentSessionQueuedMessagesController['cards'],
+  newest: StructuredAgentSessionQueuedMessagesController['cards'][number] | undefined,
+  listShown: boolean,
+  listFocused: boolean,
+  setListFocused: (focused: boolean) => void
+) {
+  const hasCards = cards.length > 0
+  const newestIsPersons = newest !== undefined && !newest.from
+  const readingQueue = useRef(false)
+  const shownIds = useRef<ReadonlySet<string> | null>(null)
+  // Before paint, so the new card never shows a frame before the scroll.
+  useLayoutEffect(() => {
+    const appended =
+      shownIds.current !== null &&
+      shownIds.current.size > 0 &&
+      newest !== undefined &&
+      !shownIds.current.has(newest.messageId)
+    shownIds.current = new Set(cards.map((card) => card.messageId))
+    const list = listRef.current
+    const focused =
+      listFocused &&
+      Boolean(
+        list?.contains(document.activeElement) || moreRef.current?.contains(document.activeElement)
+      )
+    if (listFocused && !focused) {
+      setListFocused(false)
+    }
+    if (
+      !listShown ||
+      !cards.length ||
+      (!appended && list && list.scrollHeight <= list.clientHeight + 1)
+    ) {
+      readingQueue.current = false
+    }
+    if (appended && newestIsPersons && listRef.current && !readingQueue.current && !focused) {
+      listRef.current.scrollTop = listRef.current.scrollHeight
+    }
+  }, [cards, newest, newestIsPersons, listFocused, listShown, listRef, moreRef, setListFocused])
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list || !listShown || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    let height = list.clientHeight
+    const observer = new ResizeObserver(() => {
+      if (height !== list.clientHeight && list.scrollHeight <= list.clientHeight + 1) {
+        readingQueue.current = false
+      }
+      height = list.clientHeight
+    })
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [listShown, listRef, hasCards])
+  return useCallback(({ currentTarget }: React.UIEvent<HTMLUListElement>) => {
+    readingQueue.current =
+      currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop > 1
+  }, [])
 }
