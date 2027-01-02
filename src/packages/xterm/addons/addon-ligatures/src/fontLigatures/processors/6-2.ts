@@ -14,7 +14,12 @@ import { processInputPosition, processLookaheadPosition, processBacktrackPositio
  * @param lookups List of lookup tables
  * @param tableIndex Index of this table in the overall lookup
  */
-export default function buildTree(table: ChainingContextualSubstitutionTable.IFormat2, lookups: Lookup[], tableIndex: number): ILookupTree {
+export default function buildTree(
+  table: ChainingContextualSubstitutionTable.IFormat2,
+  lookups: Lookup[],
+  tableIndex: number,
+  numGlyphs = 0
+): ILookupTree {
   const results: ILookupTree[] = [];
 
   const firstGlyphs = listGlyphsByIndex(table.coverage);
@@ -50,7 +55,7 @@ export default function buildTree(table: ChainingContextualSubstitutionTable.IFo
 
         for (const [index, classNum] of subTable.input.entries()) {
           currentEntries = processInputPosition(
-            listClassGlyphs(table.inputClassDef, classNum),
+            listClassGlyphs(table.inputClassDef, classNum, numGlyphs),
             index + 1,
             currentEntries,
             subTable.lookupRecords,
@@ -60,14 +65,14 @@ export default function buildTree(table: ChainingContextualSubstitutionTable.IFo
 
         for (const classNum of subTable.lookahead) {
           currentEntries = processLookaheadPosition(
-            listClassGlyphs(table.lookaheadClassDef, classNum),
+            listClassGlyphs(table.lookaheadClassDef, classNum, numGlyphs),
             currentEntries
           );
         }
 
         for (const classNum of subTable.backtrack) {
           currentEntries = processBacktrackPosition(
-            listClassGlyphs(table.backtrackClassDef, classNum),
+            listClassGlyphs(table.backtrackClassDef, classNum, numGlyphs),
             currentEntries
           );
         }
@@ -75,7 +80,7 @@ export default function buildTree(table: ChainingContextualSubstitutionTable.IFo
         // When we get to the end, all of the entries we've accumulated
         // should have a lookup defined
         for (const { entry, substitutions } of currentEntries) {
-          entry.lookup = {
+          entry.lookup ??= {
             substitutions,
             index: tableIndex,
             subIndex,

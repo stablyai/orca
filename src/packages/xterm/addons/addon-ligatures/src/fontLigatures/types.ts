@@ -71,6 +71,7 @@ export interface ILookupResult {
   substitutions: (number | null)[];
   length: number;
   index: number;
+  subtableIndex?: number;
   subIndex: number;
   contextRange: [number, number];
 }

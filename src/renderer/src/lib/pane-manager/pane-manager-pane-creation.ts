@@ -59,6 +59,7 @@ export function createInitialManagedPane(
   host.root.appendChild(pane.container)
   openTerminal(pane, {
     ligatures: host.options.terminalLigaturesEnabled?.(),
+    ligaturesUseFontGsub: host.options.terminalLigaturesUseFontGsub?.(),
     inlineImages: host.options.terminalInlineImagesEnabled?.()
   })
   host.setActivePaneId(pane.id)

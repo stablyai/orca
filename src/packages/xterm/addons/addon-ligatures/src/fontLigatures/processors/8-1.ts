@@ -1,7 +1,7 @@
 import { IReverseChainingContextualSingleSubstitutionTable } from '../tables';
 import { ILookupTree, ILookupTreeEntry } from '../types';
 
-import { listGlyphsByIndex } from './coverage';
+import { listGlyphsByIndex, listIndividualGlyphsByIndex } from './coverage';
 import { processLookaheadPosition, processBacktrackPosition, IEntryMeta } from './helper';
 
 /**
@@ -17,18 +17,11 @@ export default function buildTree(table: IReverseChainingContextualSingleSubstit
     range: []
   };
 
-  const glyphs = listGlyphsByIndex(table.coverage);
+  const glyphs = listIndividualGlyphsByIndex(table.coverage);
 
   for (const { glyphId, index } of glyphs) {
     const initialEntry: ILookupTreeEntry = {};
-    if (Array.isArray(glyphId)) {
-      result.range.push({
-        entry: initialEntry,
-        range: glyphId
-      });
-    } else {
-      result.individual[glyphId] = initialEntry;
-    }
+    result.individual[glyphId] = initialEntry;
 
     let currentEntries: IEntryMeta[] = [{
       entry: initialEntry,

@@ -65,8 +65,14 @@ export interface IReverseChainingContextualSingleSubstitutionTable {
   substitutes: number[];
 }
 
-export type ClassDefTable = ClassDefTable.IFormat2;
+export type ClassDefTable = ClassDefTable.IFormat1 | ClassDefTable.IFormat2;
 export namespace ClassDefTable {
+  export interface IFormat1 {
+    format: 1;
+    startGlyph: number;
+    classes: number[];
+  }
+
   export interface IFormat2 {
     format: 2;
     ranges: {
@@ -90,7 +96,13 @@ export interface IChainSubClassRuleTable {
   lookupRecords: ISubstitutionLookupRecord[];
 }
 
-export type Lookup = Lookup.IType1 | Lookup.IType6 | Lookup.IType8;
+export interface ILigatureSubtable {
+  substFormat: 1;
+  coverage: CoverageTable;
+  ligatureSets: ({ ligGlyph: number; components: number[] }[] | null)[];
+}
+
+export type Lookup = Lookup.IType1 | Lookup.IType4 | Lookup.IType6 | Lookup.IType7 | Lookup.IType8;
 export namespace Lookup {
   export interface IType1 {
     lookupType: 1;
@@ -98,10 +110,22 @@ export namespace Lookup {
     subtables: SubstitutionTable[];
   }
 
+  export interface IType4 {
+    lookupType: 4;
+    lookupFlag: number;
+    subtables: ILigatureSubtable[];
+  }
+
   export interface IType6 {
     lookupType: 6;
     lookupFlag: number;
     subtables: ChainingContextualSubstitutionTable[];
+  }
+
+  export interface IType7 {
+    lookupType: 7;
+    lookupFlag: number;
+    subtables: { extension?: Lookup }[];
   }
 
   export interface IType8 {

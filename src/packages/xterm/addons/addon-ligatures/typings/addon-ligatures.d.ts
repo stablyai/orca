@@ -11,6 +11,11 @@
 import { Terminal, ITerminalAddon } from '@xterm/xterm';
 
 declare module '@xterm/addon-ligatures' {
+  export function parseFontFamilies(family: string): string[];
+  export function loadBuffer(buffer: ArrayBuffer): {
+    findLigatureRanges(text: string): [number, number][];
+  } | null;
+
   /**
    * An xterm.js addon that enables web links.
    */

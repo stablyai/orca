@@ -101,7 +101,7 @@ export default async function load(fontFamily: string, cacheSize: number): Promi
       if ('blob' in font) {
         const bytes = await font.blob();
         const buffer = await bytes.arrayBuffer();
-        return loadBuffer(buffer, { cacheSize });
+        return loadBuffer(buffer, { cacheSize }) ?? undefined;
       }
       return undefined;
     }

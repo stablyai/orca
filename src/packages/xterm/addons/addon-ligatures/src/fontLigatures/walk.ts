@@ -1,5 +1,17 @@
 import { IFlattenedLookupTree, ILookupResult } from './types';
 
+function isHigherPriority(candidate: ILookupResult, current: ILookupResult): boolean {
+  if (candidate.index !== current.index) {
+    return candidate.index < current.index;
+  }
+  const candidateSubtable = candidate.subtableIndex ?? 0;
+  const currentSubtable = current.subtableIndex ?? 0;
+  if (candidateSubtable !== currentSubtable) {
+    return candidateSubtable < currentSubtable;
+  }
+  return candidate.subIndex < current.subIndex;
+}
+
 export default function walkTree(tree: IFlattenedLookupTree, sequence: number[], startIndex: number, index: number): ILookupResult | undefined {
   const glyphId = sequence[index];
   const subtree = tree[glyphId];
@@ -13,12 +25,7 @@ export default function walkTree(tree: IFlattenedLookupTree, sequence: number[],
 
     if (
       (!lookup && reverseLookup) ||
-      (
-        reverseLookup && lookup && (
-          lookup.index > reverseLookup.index ||
-          (lookup.index === reverseLookup.index && lookup.subIndex > reverseLookup.subIndex)
-        )
-      )
+      (reverseLookup && lookup && isHigherPriority(reverseLookup, lookup))
     ) {
       lookup = reverseLookup;
     }
@@ -32,12 +39,7 @@ export default function walkTree(tree: IFlattenedLookupTree, sequence: number[],
 
   if (
     (!lookup && forwardLookup) ||
-    (
-      forwardLookup && lookup && (
-        lookup.index > forwardLookup.index ||
-        (lookup.index === forwardLookup.index && lookup.subIndex > forwardLookup.subIndex)
-      )
-    )
+    (forwardLookup && lookup && isHigherPriority(forwardLookup, lookup))
   ) {
     lookup = forwardLookup;
   }
@@ -51,7 +53,7 @@ function walkReverse(tree: IFlattenedLookupTree, sequence: number[], index: numb
   while (subtree) {
     if (
       (!lookup && subtree.lookup) ||
-      (subtree.lookup && lookup && lookup.index > subtree.lookup.index)
+      (subtree.lookup && lookup && isHigherPriority(subtree.lookup, lookup))
     ) {
       lookup = subtree.lookup;
     }

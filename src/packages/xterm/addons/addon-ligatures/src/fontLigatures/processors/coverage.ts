@@ -20,9 +20,31 @@ export default function getCoverageGlyphIndex(table: CoverageTable, glyphId: num
       const range = table.ranges
         .find(range => range.start <= glyphId && range.end >= glyphId);
       return range
-        ? range.index
+        ? range.index + glyphId - range.start
         : null;
   }
+}
+
+export function listIndividualGlyphsByIndex(table: CoverageTable | undefined): { glyphId: number, index: number }[] {
+  const results: { glyphId: number, index: number }[] = [];
+  if (!table) {
+    return results;
+  }
+  switch (table.format) {
+    case 1:
+      for (let i = 0; i < table.glyphs.length; i++) {
+        results.push({ glyphId: table.glyphs[i], index: i });
+      }
+      break;
+    case 2:
+      for (const range of table.ranges) {
+        for (let glyphId = range.start; glyphId <= range.end; glyphId++) {
+          results.push({ glyphId, index: range.index + glyphId - range.start });
+        }
+      }
+      break;
+  }
+  return results;
 }
 
 export function listGlyphsByIndex(table: CoverageTable): { glyphId: number | [number, number], index: number }[] {

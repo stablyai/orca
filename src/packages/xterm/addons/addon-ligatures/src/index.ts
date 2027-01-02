@@ -8,6 +8,9 @@ import { Font } from './fontLigatures/index';
 
 import load from './font';
 
+export { loadBuffer } from './fontLigatures/index';
+export { default as parseFontFamilies } from './parse';
+
 const enum LoadingState {
   UNLOADED,
   LOADING,

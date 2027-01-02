@@ -8,6 +8,9 @@ import type { LigaturesAddon as ILigaturesApi } from '@xterm/addon-ligatures';
 import { enableLigatures } from '.';
 import { ILigatureOptions } from './Types';
 
+export { loadBuffer } from './fontLigatures/index';
+export { default as parseFontFamilies } from './parse';
+
 export interface ITerminalAddon {
   activate(terminal: Terminal): void;
   dispose(): void;
