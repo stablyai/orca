@@ -34077,6 +34077,11 @@
         "compacting": "チャットを圧縮中…",
         "starting": "起動中…",
         "attention": "チャットであなたの対応を待っています"
+      },
+      "now": {
+        "checksRunning": "{{ref}} のチェックを待っています",
+        "checksFailed": "{{ref}} のチェックに失敗しました",
+        "notMerged": "{{ref}} はまだマージされていません"
       }
     },
     "search": {

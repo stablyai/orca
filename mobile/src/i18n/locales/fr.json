@@ -8844,7 +8844,8 @@
         "expandAnsweredAsk": "Afficher la question répondue : {{summary}}",
         "expandPreviousAsk": "Afficher la question précédente : {{summary}}",
         "anotherAgent": "Un autre agent",
-        "you": "Vous"
+        "you": "Vous",
+        "waitingOn": "Motif de l’attente"
       },
       "comment": {
         "offline": "{{host}} est hors ligne. Votre commentaire est conservé ; Commenter fonctionnera de nouveau à son retour.",
@@ -9011,6 +9012,11 @@
         "compacting": "Compacte le chat…",
         "starting": "Démarre…",
         "attention": "Vous attend dans le chat"
+      },
+      "now": {
+        "checksRunning": "En attente des vérifications de {{ref}}",
+        "checksFailed": "Échec des vérifications de {{ref}}",
+        "notMerged": "{{ref}} n’est pas encore fusionnée"
       }
     },
     "wish": {

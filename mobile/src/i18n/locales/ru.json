@@ -8724,7 +8724,8 @@
         "expandAnsweredAsk": "Показать отвеченный вопрос: {{summary}}",
         "expandPreviousAsk": "Показать предыдущий вопрос: {{summary}}",
         "anotherAgent": "Другой агент",
-        "you": "Вы"
+        "you": "Вы",
+        "waitingOn": "Ожидает"
       },
       "comment": {
         "replyingTo": "Ответ на:",
@@ -8981,6 +8982,11 @@
         "compacting": "Сжимает чат…",
         "starting": "Запускается…",
         "attention": "Ждёт вас в чате"
+      },
+      "now": {
+        "checksRunning": "Ожидает проверок {{ref}}",
+        "checksFailed": "Проверки {{ref}} не пройдены",
+        "notMerged": "{{ref}} ещё не слит"
       }
     },
     "wish": {

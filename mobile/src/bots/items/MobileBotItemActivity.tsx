@@ -34,6 +34,8 @@ import { MobileBotItemFoldedAskCard } from './MobileBotItemFoldedAskCard'
 import { MobileBotItemEventLine, MobileBotItemWorkerLine } from './MobileBotItemActivityEventLine'
 import { botItemUnansweredComment } from '../../../../src/shared/bots/items/bot-item-comment-wait'
 import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
+import { botItemPrLine, botItemPrRows } from '#shared/bots/items/bot-item-pr-line'
+import { MobileBotItemPrLine, MobileBotItemWaitLine } from './MobileBotItemLastLine'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemPendingComments } from './MobileBotItemPendingComments'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
@@ -103,8 +105,10 @@ export function MobileBotItemActivity({
   const unanswered = pending.shown.at(-1)?.event ?? botItemUnansweredComment(events)
   const [openedOn] = useState(unanswered?.id)
   const entries = botItemActivity(item, events)
-  // Its move shows as the Status row's subtitle while the item waits.
+  // Its move shows after the other entries while the item waits.
   const waitKey = botItemWaitEntryKey(item, entries)
+  const wait = item.status === 'waiting' ? item.wait : null
+  const prLine = botItemPrLine(item, botItemPrRows(item.links), t)
   const visibleEntries = waitKey ? entries.filter((entry) => entry.key !== waitKey) : entries
   const liveAsk = botItemLiveAskKey(visibleEntries)
   const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(
@@ -305,6 +309,7 @@ export function MobileBotItemActivity({
         />
       ) : null}
       {shownEntries.map(renderEntry)}
+      {wait ? <MobileBotItemWaitLine wait={wait} /> : null}
       <MobileBotItemPendingComments
         {...{ viewer, item, attachments, botAvatar, pending, sent }}
         quoteOf={(comment) => {
@@ -320,9 +325,11 @@ export function MobileBotItemActivity({
           comment={unanswered}
           botAvatar={botAvatar}
           held={unanswered.id !== openedOn}
+          room={!prLine}
         />
       ) : null}
-      {entries.length > 0 || pending.shown.length > 0 ? null : (
+      {prLine ? <MobileBotItemPrLine line={prLine} /> : null}
+      {entries.length > 0 || pending.shown.length > 0 || wait || prLine ? null : (
         <Text style={[styles.line, styles.none]}>
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </Text>

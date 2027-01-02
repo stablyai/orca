@@ -36,6 +36,7 @@ import { useBotItemOffline } from '../bot-item-offline-context'
 import { WorkerStateIcon } from '../../chat-tree/BotChatTreeWorkerRow'
 import { botItemWorkerState } from '../../../../../../shared/bots/items/bot-item-link-rows'
 import { BotItemWaitCard } from './BotItemWaitCard'
+import { BotItemPrLineRow } from './BotItemPrLineRow'
 import { BotItemCommentWaitCard } from './BotItemCommentWaitCard'
 import {
   botItemAnswerTo,
@@ -283,6 +284,7 @@ export function BotItemActivityList({
   const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
   const askId = item.waitingAsk ?? item.question?.eventId
   const wait = item.status === 'waiting' ? item.wait : null
+  const [prLineShown, setPrLineShown] = useState(false)
   const rows = shown.map((entry) => ({
     key: entry.key,
     estimate:
@@ -332,7 +334,7 @@ export function BotItemActivityList({
   const rail = (at: number): string =>
     cn(
       at > 0 && BOT_ITEM_RAIL_OVER,
-      (at < lastAt || waitShown) && BOT_ITEM_RAIL_UNDER,
+      (at < lastAt || waitShown || prLineShown) && BOT_ITEM_RAIL_UNDER,
       at === lastAt && unanswered && BOT_ITEM_RAIL_FADES
     )
   const activityRow = (entry: BotItemActivityEntry): React.JSX.Element => {
@@ -444,18 +446,22 @@ export function BotItemActivityList({
           )
         })}
         {unanswered ? (
-          <BotItemCommentWaitCard
-            key={unanswered.id}
-            bot={bot}
-            item={item}
-            comment={unanswered}
-            held={unanswered.id !== openedOn}
-            onShown={onWaitShown}
-          />
+          <div className={cn(prLineShown && BOT_ITEM_RAIL_UNDER)}>
+            <BotItemCommentWaitCard
+              key={unanswered.id}
+              bot={bot}
+              item={item}
+              comment={unanswered}
+              held={unanswered.id !== openedOn}
+              room={!prLineShown}
+              onShown={onWaitShown}
+            />
+          </div>
         ) : null}
+        <BotItemPrLineRow item={item} first={lastAt < 0} onShown={setPrLineShown} />
       </div>
       {/* Only an empty timeline says so: event and worker rows already show what is going on. */}
-      {shown.length > 0 || wait || pending?.shown.length ? null : (
+      {shown.length > 0 || wait || prLineShown || pending?.shown.length ? null : (
         <p className="pt-0.5 text-xs leading-[18px] text-muted-foreground">
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </p>

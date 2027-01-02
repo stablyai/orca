@@ -46,17 +46,27 @@ type AutomationsById = ReadonlyMap<string, ReturnType<BotItemAutomations>[number
 
 type CacheEntry<T> = { data: T; fetchedAt: number }
 
-/** A cache's entries by URL, indexed once per cache record instead of scanned per link: the host
- *  replaces a record on each write, so an index kept per record object stays current. */
-function urlIndex<T extends { url: string }>(key: (url: string) => string) {
+/** Each URL's newest entry, a merged one before any other, since merged can't change. Indexed once per
+ *  cache record instead of scanned per link: the host replaces a record on each write, so an index
+ *  kept per record object stays current. */
+function urlIndex<T extends { url: string; state: string }>(key: (url: string) => string) {
   const indexes = new WeakMap<object, Map<string, CacheEntry<T>>>()
   return (record: CacheRecord<T>): ReadonlyMap<string, CacheEntry<T>> => {
     let index = indexes.get(record)
     if (!index) {
       index = new Map()
       for (const entry of Object.values(record)) {
-        if (entry.data && !index.has(key(entry.data.url))) {
-          index.set(key(entry.data.url), { data: entry.data, fetchedAt: entry.fetchedAt })
+        if (!entry.data) {
+          continue
+        }
+        const url = key(entry.data.url)
+        const known = index.get(url)
+        if (
+          !known ||
+          (known.data.state !== 'merged' &&
+            (entry.data.state === 'merged' || entry.fetchedAt > known.fetchedAt))
+        ) {
+          index.set(url, { data: entry.data, fetchedAt: entry.fetchedAt })
         }
       }
       indexes.set(record, index)
@@ -67,6 +77,23 @@ function urlIndex<T extends { url: string }>(key: (url: string) => string) {
 
 const prsByUrl = urlIndex<PRInfo>((url) => url.toLowerCase())
 const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
+
+function cachedPr(
+  ref: string,
+  { data, fetchedAt }: CacheEntry<PRInfo>
+): Extract<BotItemPullRequest, { shown: true }> {
+  return {
+    shown: true,
+    ref,
+    number: data.number,
+    url: data.url,
+    state: data.state,
+    checks: data.checksStatus ?? null,
+    review: data.reviewDecision ?? null,
+    title: data.title,
+    checkedAt: fetchedAt
+  }
+}
 
 export class BotItemLinkJoin {
   get phases() {
@@ -171,19 +198,24 @@ export class BotItemLinkJoin {
         if (!pr) {
           return null
         }
+        const ref = botItemPrRefOfUrl(pr.url) ?? pr.url
+        const { worktreeId } = worker
         const cached = this.cacheEntryByUrl(pr.url)
-        return {
-          shown: true,
-          ref: botItemPrRefOfUrl(pr.url) ?? pr.url,
-          number: pr.number,
-          url: pr.url,
-          state: pr.state,
-          checks: pr.checks,
-          review: pr.review,
-          title: cached?.data.title ?? null,
-          checkedAt: cached?.fetchedAt ?? null,
-          worktreeId: worker.worktreeId
-        }
+        // The branch's own entry can be older than another entry of the same pull request.
+        return cached
+          ? { ...cachedPr(ref, cached), worktreeId }
+          : {
+              shown: true,
+              ref,
+              number: pr.number,
+              url: pr.url,
+              state: pr.state,
+              checks: pr.checks,
+              review: pr.review,
+              title: null,
+              checkedAt: null,
+              worktreeId
+            }
       },
       () => null
     )
@@ -197,19 +229,7 @@ export class BotItemLinkJoin {
   private explicitPr(ref: string): BotItemPullRequest | null {
     const url = botItemPrUrl(ref)
     const entry = url ? this.cacheEntryByUrl(url) : null
-    return entry
-      ? {
-          shown: true,
-          ref,
-          number: entry.data.number,
-          url: entry.data.url,
-          state: entry.data.state,
-          checks: entry.data.checksStatus ?? null,
-          review: entry.data.reviewDecision ?? null,
-          title: entry.data.title,
-          checkedAt: entry.fetchedAt
-        }
-      : null
+    return entry ? cachedPr(ref, entry) : null
   }
 
   /** A GitHub issue link's title and state, when the issue cache has read it. */

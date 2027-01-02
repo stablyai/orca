@@ -33641,6 +33641,11 @@
         "compacting": "正在压缩聊天…",
         "starting": "正在启动…",
         "attention": "在聊天中等你回复"
+      },
+      "now": {
+        "checksRunning": "正在等待 {{ref}} 的检查",
+        "checksFailed": "{{ref}} 的检查失败",
+        "notMerged": "{{ref}} 尚未合并"
       }
     },
     "usageLimit": {

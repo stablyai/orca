@@ -17,6 +17,7 @@ export function BotItemCommentWaitCard({
   item,
   comment,
   held,
+  room,
   onShown
 }: {
   bot: Bot
@@ -24,6 +25,8 @@ export function BotItemCommentWaitCard({
   comment: BotItemEvent
   /** The comment was sent in this view: the card's room is there with it, so nothing moves later. */
   held: boolean
+  /** Whether its room stays while it says nothing: not above another line, which would leave a hole. */
+  room: boolean
   /** Whether the card is there to see, each time that changes. */
   onShown: (commentId: string, shown: boolean) => void
 }): React.JSX.Element {
@@ -36,7 +39,7 @@ export function BotItemCommentWaitCard({
   useLayoutEffect(() => onShown(comment.id, waiting), [waiting, onShown, comment.id])
   return (
     <div role="status" ref={observeOffscreenAnimation} className={BOT_ITEM_RAIL_OVER}>
-      {held || lastText !== null ? (
+      {waiting || (room && (held || lastText !== null)) ? (
         // With nothing to say, one line's room stays.
         <div
           aria-hidden={!waiting}

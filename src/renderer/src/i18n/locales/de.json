@@ -33779,6 +33779,11 @@
         "compacting": "Komprimiert den Chat…",
         "starting": "Startet…",
         "attention": "Wartet im Chat auf dich"
+      },
+      "now": {
+        "checksRunning": "Wartet auf Checks für {{ref}}",
+        "checksFailed": "Checks für {{ref}} fehlgeschlagen",
+        "notMerged": "{{ref}} ist noch nicht gemergt"
       }
     },
     "search": {

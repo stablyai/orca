@@ -9079,7 +9079,8 @@
         "expandAnsweredAsk": "Yanıtlanan soruyu göster: {{summary}}",
         "expandPreviousAsk": "Önceki soruyu göster: {{summary}}",
         "anotherAgent": "Başka bir ajan",
-        "you": "Siz"
+        "you": "Siz",
+        "waitingOn": "Beklenen"
       },
       "comment": {
         "replyingTo": "Yanıtlanan:",
@@ -9320,6 +9321,11 @@
         "compacting": "Sohbeti sıkıştırıyor…",
         "starting": "Başlatılıyor…",
         "attention": "Sohbette sizi bekliyor"
+      },
+      "now": {
+        "checksRunning": "{{ref}} için kontroller bekleniyor",
+        "checksFailed": "{{ref}} için kontroller başarısız oldu",
+        "notMerged": "{{ref}} henüz birleştirilmedi"
       }
     },
     "needs": {

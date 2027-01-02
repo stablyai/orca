@@ -34685,6 +34685,11 @@
         "compacting": "Compactando el chat…",
         "starting": "Iniciando…",
         "attention": "Te espera en el chat"
+      },
+      "now": {
+        "checksRunning": "Esperando los checks de {{ref}}",
+        "checksFailed": "Fallaron los checks de {{ref}}",
+        "notMerged": "{{ref}} aún no se ha fusionado"
       }
     },
     "search": {

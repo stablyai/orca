@@ -8521,7 +8521,8 @@
         "expandAnsweredAsk": "显示已回答的问题：{{summary}}",
         "expandPreviousAsk": "显示上一个问题：{{summary}}",
         "anotherAgent": "另一个智能体",
-        "you": "你"
+        "you": "你",
+        "waitingOn": "正在等待"
       },
       "comment": {
         "offline": "{{host}} 已离线。你的评论已保留，它恢复连接后即可再次评论",
@@ -8684,6 +8685,11 @@
         "compacting": "正在压缩聊天…",
         "starting": "正在启动…",
         "attention": "在聊天中等你回复"
+      },
+      "now": {
+        "checksRunning": "正在等待 {{ref}} 的检查",
+        "checksFailed": "{{ref}} 的检查失败",
+        "notMerged": "{{ref}} 尚未合并"
       }
     },
     "wish": {

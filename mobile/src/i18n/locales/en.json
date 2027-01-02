@@ -8049,7 +8049,8 @@
         "mayHaveArrived": "May have arrived.",
         "replyingTo": "Replying to: {{question}}. Go to the question",
         "you": "You",
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "waitingOn": "Waiting on"
       },
       "comment": {
         "offline": "{{host}} is offline. Your comment is kept; Comment works again when it’s back.",
@@ -8212,6 +8213,11 @@
         "compacting": "Compacting the chat…",
         "starting": "Starting up…",
         "attention": "Waiting for you in the chat"
+      },
+      "now": {
+        "checksRunning": "Waiting for checks on {{ref}}",
+        "checksFailed": "Checks failed on {{ref}}",
+        "notMerged": "{{ref}} isn't merged yet"
       }
     },
     "wish": {

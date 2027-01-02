@@ -34360,6 +34360,11 @@
         "compacting": "Compactando o chat…",
         "starting": "Iniciando…",
         "attention": "Aguardando você no chat"
+      },
+      "now": {
+        "checksRunning": "Aguardando as verificações de {{ref}}",
+        "checksFailed": "As verificações de {{ref}} falharam",
+        "notMerged": "{{ref}} ainda não foi mesclado"
       }
     },
     "hover": {

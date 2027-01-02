@@ -34036,6 +34036,11 @@
         "compacting": "채팅 압축 중…",
         "starting": "시작 중…",
         "attention": "채팅에서 답변 대기 중"
+      },
+      "now": {
+        "checksRunning": "{{ref}} 체크 대기 중",
+        "checksFailed": "{{ref}} 체크 실패",
+        "notMerged": "{{ref}}은(는) 아직 병합되지 않았습니다"
       }
     },
     "search": {

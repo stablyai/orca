@@ -396,9 +396,6 @@ export function MobileBotItemPage({
               <ListGroup>
                 <ListRow
                   title={t('bots.items.field.status', 'Status')}
-                  {...(item.status === 'waiting' && item.wait
-                    ? { subtitle: item.wait.text, subtitleLines: 0 }
-                    : {})}
                   accessory={
                     <View style={styles.value}>
                       <MobileBotItemStatusIcon
@@ -462,6 +459,7 @@ export function MobileBotItemPage({
                     sent={sent}
                   />
                 }
+                wait={item.status === 'waiting' ? item.wait : null}
               >
                 <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
                   <MobileBotItemActivity

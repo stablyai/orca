@@ -9232,7 +9232,8 @@
         "expandAnsweredAsk": "답변한 질문 표시: {{summary}}",
         "expandPreviousAsk": "이전 질문 표시: {{summary}}",
         "anotherAgent": "다른 에이전트",
-        "you": "나"
+        "you": "나",
+        "waitingOn": "기다리는 대상"
       },
       "comment": {
         "offline": "{{host}}이(가) 오프라인입니다. 작성한 댓글은 유지되며, 다시 연결되면 댓글을 남길 수 있습니다.",
@@ -9395,6 +9396,11 @@
         "compacting": "채팅 압축 중…",
         "starting": "시작 중…",
         "attention": "채팅에서 답변 대기 중"
+      },
+      "now": {
+        "checksRunning": "{{ref}} 체크 대기 중",
+        "checksFailed": "{{ref}} 체크 실패",
+        "notMerged": "{{ref}}은(는) 아직 병합되지 않았습니다"
       }
     },
     "needs": {
