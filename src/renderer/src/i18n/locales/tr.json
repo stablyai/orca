@@ -38385,5 +38385,29 @@
     "back": "Geri",
     "next": "İleri",
     "gotIt": "Anladım"
+  },
+  "websites": {
+    "unpin": "Web sitesinin sabitlemesini kaldır",
+    "pinAction": "Web sitesi sabitle…",
+    "saveFailed": "Sabitlenmiş web siteleriniz kaydedilemedi. Yeniden deneyin.",
+    "pinTitle": "Web sitesi sabitle",
+    "pinDescription": "İstediğiniz siteyi her çalışma alanından tek tıklamayla erişilebilir tutun.",
+    "options": "Seçenekler",
+    "signedInAs": "Kullanılacak oturumların kaynağı",
+    "save": "Kaydet",
+    "pin": "Sabitle",
+    "signIn": {
+      "label": "Oturum açma yardımı",
+      "title": "{{name}} oturumunuz açık kalsın.",
+      "onPage": "Aşağıdaki sayfada bir kez oturum açın.",
+      "either": "Aşağıda bir kez oturum açın veya oturumunuzu başka bir tarayıcıdan içe aktarın.",
+      "import": "Oturumu içe aktar…",
+      "dismiss": "Oturum açma yardımını gizle"
+    },
+    "pinThisInstead": "Bunun yerine bu sayfayı sabitle",
+    "unpinned": "{{name}} sabitlemesi kaldırıldı",
+    "undo": "Geri al",
+    "openedInTab": "{{host}} bir tarayıcı sekmesinde açıldı",
+    "rename": "Yeniden adlandır"
   }
 }

@@ -39089,5 +39089,29 @@
     "back": "Atrás",
     "next": "Siguiente",
     "gotIt": "Entendido"
+  },
+  "websites": {
+    "unpin": "Desanclar sitio web",
+    "pinAction": "Fijar sitio web…",
+    "saveFailed": "No se pudieron guardar tus sitios web fijados. Inténtalo de nuevo.",
+    "pinTitle": "Fijar un sitio web",
+    "pinDescription": "Ten cualquier sitio a un clic, desde todos los espacios de trabajo.",
+    "options": "Opciones",
+    "signedInAs": "Usar inicios de sesión de",
+    "save": "Guardar",
+    "pin": "Fijar",
+    "signIn": {
+      "label": "Ayuda para iniciar sesión",
+      "title": "Mantén la sesión iniciada en {{name}}.",
+      "onPage": "Inicia sesión una vez en la página de abajo.",
+      "either": "Inicia sesión una vez abajo o importa tu inicio de sesión desde otro navegador.",
+      "import": "Importar inicio de sesión…",
+      "dismiss": "Ocultar ayuda de inicio de sesión"
+    },
+    "pinThisInstead": "Fijar esta página en su lugar",
+    "unpinned": "{{name}} desanclado",
+    "undo": "Deshacer",
+    "openedInTab": "Se abrió {{host}} en una pestaña del navegador",
+    "rename": "Renombrar"
   }
 }

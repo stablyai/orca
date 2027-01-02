@@ -38385,5 +38385,29 @@
     "back": "Zurück",
     "next": "Weiter",
     "gotIt": "Verstanden"
+  },
+  "websites": {
+    "unpin": "Anheftung der Website aufheben",
+    "pinAction": "Website anheften…",
+    "saveFailed": "Deine angehefteten Websites konnten nicht gespeichert werden. Versuche es erneut.",
+    "pinTitle": "Website anheften",
+    "pinDescription": "Halte beliebige Websites in jedem Arbeitsbereich nur einen Klick entfernt.",
+    "options": "Optionen",
+    "signedInAs": "Quelle der Anmeldungen",
+    "save": "Speichern",
+    "pin": "Anheften",
+    "signIn": {
+      "label": "Hilfe zur Anmeldung",
+      "title": "Bleib bei {{name}} angemeldet.",
+      "onPage": "Melde dich einmal auf der Seite unten an.",
+      "either": "Melde dich unten einmal an oder importiere deine Anmeldung aus einem anderen Browser.",
+      "import": "Anmeldung importieren…",
+      "dismiss": "Anmeldehilfe ausblenden"
+    },
+    "pinThisInstead": "Stattdessen diese Seite anheften",
+    "unpinned": "Anheftung von {{name}} aufgehoben",
+    "undo": "Rückgängig machen",
+    "openedInTab": "{{host}} in einem Browser-Tab geöffnet",
+    "rename": "Umbenennen"
   }
 }
