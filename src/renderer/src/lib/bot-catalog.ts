@@ -60,6 +60,7 @@ import {
   refreshBotHost,
   refreshBots
 } from './bot-host-refresh'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import {
   getRepoExecutionHostId,
@@ -349,17 +350,24 @@ export async function createBot(
   return stampBotHost(listedHostId, bot)
 }
 
+/** The bots with edits out: each as its host last confirmed it, held until its last edit ends. */
+const editedBots = new Map<string, { confirmed: Bot | undefined; out: number; failed: boolean }>()
+
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
-  const before = readHostBots(hostId).find((entry) => entry.id === target.id)
-  publish(
-    readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
-    ),
-    undefined,
-    hostId
-  )
+  const key = botHostKey(hostId, target.id)
+  const replaceBot = (replace: (bot: Bot) => Bot): void =>
+    publish(
+      readHostBots(hostId).map((entry) => (entry.id === target.id ? replace(entry) : entry)),
+      undefined,
+      hostId
+    )
+  const shown = readHostBots(hostId).find((entry) => entry.id === target.id)
+  replaceBot((entry) => applyBotUpdates(entry, updates))
+  const edits = editedBots.get(key) ?? { confirmed: shown, out: 0, failed: false }
+  edits.out += 1
+  editedBots.set(key, edits)
   markBotWorkSaves(target, updates, true)
   const endUpdate = beginBotHostUpdate(hostId)
   try {
@@ -367,23 +375,21 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       botId: target.id,
       updates
     })
-    return stampBotHost(hostId, bot)
+    edits.confirmed = stampBotHost(hostId, bot)
+    return edits.confirmed
   } catch (error) {
-    // The list isn't read again while its computer is away, so the refused answer would stay shown.
-    const refused = {
-      ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
-      ...(updates.questions !== undefined && { questions: before?.questions }),
-      ...(updates.paused !== undefined && before && { paused: before.paused })
-    }
-    publish(
-      readHostBots(hostId).map((entry) =>
-        entry.id === target.id ? { ...entry, ...refused } : entry
-      ),
-      undefined,
-      hostId
-    )
+    edits.failed = true
     throw error
   } finally {
+    edits.out -= 1
+    if (edits.out === 0) {
+      editedBots.delete(key)
+      const { confirmed, failed } = edits
+      // The list isn't read again while its computer is away, so what it never took would stay shown.
+      if (failed && confirmed) {
+        replaceBot(() => confirmed)
+      }
+    }
     markBotWorkSaves(target, updates, false)
     await endUpdate()
   }
