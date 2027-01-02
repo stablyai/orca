@@ -212,6 +212,13 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown('- ```\n  code\n  ```\n  text')).toContain('text')
   })
 
+  it('reads a toggle in a list the same from a CRLF file', () => {
+    const markdown =
+      '- \n  <details>\n  <summary>Title</summary>\n\n  - [ ] one\n  - [x] two\n\n  </details>'
+    expect(roundTripMarkdown(markdown.replaceAll('\n', '\r\n'))).toBe(roundTripMarkdown(markdown))
+    expect(roundTripMarkdown(markdown)).toContain('- [x] two')
+  })
+
   it('keeps a file with an unusual toggle in a list out of code mode', () => {
     const toggle = '- item\n  <details>\n  <summary>Title</summary>\n\n  Body\n\n  </details>'
     for (const markdown of [
