@@ -5,6 +5,8 @@ import { BotTemplatesToolbar, CATEGORY_ICONS } from './BotTemplatesToolbar'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 import { cn } from '@/lib/class-names'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
@@ -33,16 +35,31 @@ const DETAIL_COLUMN_MIN_WIDTH = 896
 /** Mounted only while `activeModal` is 'bot-templates', so search, scroll and the in-place detail start fresh. */
 export default function BotTemplatesDialog(): React.JSX.Element {
   const closeModal = appStoreActions.closeModal
+  const { markCancelled, focusProps } = useCancelledDialogFocus(typingFocusTarget)
   return (
-    <Dialog open onOpenChange={(next) => (next ? null : closeModal())}>
-      <BotTemplatesDialogContent onClose={closeModal} />
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) {
+          markCancelled()
+          closeModal()
+        }
+      }}
+    >
+      <BotTemplatesDialogContent onClose={closeModal} focusProps={focusProps} />
     </Dialog>
   )
 }
 
 type Creating = { template: BotTemplate | null; purpose?: string }
 
-function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.JSX.Element {
+function BotTemplatesDialogContent({
+  onClose,
+  focusProps
+}: {
+  onClose: () => void
+  focusProps: ReturnType<typeof useCancelledDialogFocus>['focusProps']
+}): React.JSX.Element {
   const t = useTranslate()
   const asked = useAppStoreKey('modalData', (modalData) =>
     typeof modalData.templateId === 'string' ? modalData.templateId : null
@@ -173,7 +190,9 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
         showCloseButton={false}
         aria-describedby={undefined}
         className="@container grid h-[min(780px,calc(100dvh-2rem))] w-[min(1080px,calc(100vw-2rem))] max-w-none grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-none"
+        onCloseAutoFocus={focusProps.onCloseAutoFocus}
         onOpenAutoFocus={(event) => {
+          focusProps.onOpenAutoFocus()
           event.preventDefault()
           searchRef.current?.focus()
           // Opened on a template (Cmd+J, or the last one shown): bring its row into view.
