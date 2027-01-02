@@ -256,7 +256,11 @@ export function structuredAgentSessionRideAlong(
         return
       }
       const key = compacted ? undefined : plan.instructionsKey
-      const botContextKeys = compacted ? undefined : plan.botContextKeys
+      const botContextKeys = compacted
+        ? plan.botContextKeys?.sharedLessons !== undefined
+          ? { sharedLessons: '?' }
+          : undefined
+        : plan.botContextKeys
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =
         (key !== undefined || botContextKeys !== undefined) && context !== null && writeReceipt

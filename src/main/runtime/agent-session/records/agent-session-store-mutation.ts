@@ -98,7 +98,9 @@ export function agentSessionStoreMutationKeys(mutation: AgentSessionStoreMutatio
       ? [mutation.record?.sessionId, mutation.wakeSessionId].filter(
           (id): id is string => id !== undefined
         )
-      : [mutation.kind === 'clear' ? mutation.clear.sessionId : mutation.sessionId]
+      : mutation.kind === 'fork-boundary'
+        ? [mutation.sessionId, mutation.forkedFrom.sessionId]
+        : [mutation.kind === 'clear' ? mutation.clear.sessionId : mutation.sessionId]
   return {
     recordIds: [...new Set(recordIds)],
     operationId: operation?.operationId,

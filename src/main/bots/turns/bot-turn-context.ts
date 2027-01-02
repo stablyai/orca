@@ -76,18 +76,20 @@ function buildTurnExtraContextKeys(
 
 function buildUncertainTurnUpdate(
   lists: ReturnType<typeof botTurnListsUpdate> | null,
-  lessonsNow: ReturnType<typeof sharedLessonsTurnUpdate>
+  lessonsNow: ReturnType<typeof sharedLessonsTurnUpdate>,
+  current: boolean
 ): { fields: Partial<Omit<Given, 'botId' | 'folder'>>; keys: AgentSessionBotContextKeys } | null {
-  if (!lists && !lessonsNow) {
+  const activeLists = current ? lists : null
+  if (!activeLists && !lessonsNow) {
     return null
   }
   return {
     fields: {
-      ...(lists ? { lists: lists.uncertain } : {}),
+      ...(activeLists ? { lists: activeLists.uncertain } : {}),
       ...(lessonsNow ? { sharedLessons: null } : {})
     },
     keys: {
-      ...(lists ? { recentChats: botListKey(lists.uncertain) } : {}),
+      ...(activeLists ? { recentChats: botListKey(activeLists.uncertain) } : {}),
       ...(lessonsNow ? { sharedLessons: '?' } : {})
     }
   }
@@ -250,6 +252,7 @@ export function createBotTurnContext(
       unanswered,
       buildTurnExtraContextKeys(lists, lessonsNow)
     )
+    const sameLaunch = () => given.get(sessionId)?.launchedHomeKeys === stored.launchedHomeKeys
     const isCurrent = () => {
       const current = given.get(sessionId)
       return (
@@ -283,7 +286,7 @@ export function createBotTurnContext(
       ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
       uncertain: () => {
         noteBotPromptUpdates(entry, home.carried)
-        const next = isCurrent() ? buildUncertainTurnUpdate(lists, lessonsNow) : null
+        const next = sameLaunch() ? buildUncertainTurnUpdate(lists, lessonsNow, isCurrent()) : null
         if (!next) {
           return undefined
         }
@@ -295,6 +298,9 @@ export function createBotTurnContext(
         carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered, lessonsNow))
         noteBotPromptUpdates(entry, home.carried)
         if (!isCurrent()) {
+          if (lessonsNow && sameLaunch()) {
+            update(sessionId, { sharedLessons: null })
+          }
           return
         }
         update(sessionId, {

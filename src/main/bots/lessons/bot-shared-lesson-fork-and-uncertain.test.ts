@@ -80,28 +80,27 @@ function makeStoreState(): AgentSessionStoreState {
 
 let forkOpSeq = 1
 
-function foundFork(
-  state: AgentSessionStoreState,
+function makeForkReserveRequest(
   sessionId: string,
   sourceSessionId: string,
   options: { portable?: boolean; adoptedNativeId?: string } = {}
 ) {
   const now = 1_700_000_002_000
   const operationId = `${now}-${String(forkOpSeq++).padStart(32, '0')}`
-  return commitAgentSessionFounding(state, {
+  return {
     sessionId,
     location: {
-      executionHostId: 'local',
+      executionHostId: 'local' as const,
       wslDistro: null,
       workspaceId: 'folder-bot-b',
-      workspaceKind: 'folder'
+      workspaceKind: 'folder' as const
     },
-    provider: 'claude',
+    provider: 'claude' as const,
     accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/user/.claude' },
     forkedFrom: {
       sessionId: sourceSessionId,
       itemId: 'item-1',
-      childBoundary: { kind: 'start' },
+      childBoundary: { kind: 'start' as const },
       ...(options.portable ? { portable: true as const } : {})
     },
     ...(options.adoptedNativeId
@@ -119,14 +118,26 @@ function foundFork(
     spawnToken: `spawn-${sessionId}`,
     claimKeyId: 'key-1',
     handoffOperationId: null,
-    probe: { outcome: 'pid-absent' },
+    probe: { outcome: 'pid-absent' as const },
     operation: {
       callerKey: 'caller-1',
       operationId,
       fingerprint: `fp-${sessionId}`
     },
     now
-  }).record
+  }
+}
+
+function foundFork(
+  state: AgentSessionStoreState,
+  sessionId: string,
+  sourceSessionId: string,
+  options: { portable?: boolean; adoptedNativeId?: string } = {}
+) {
+  return commitAgentSessionFounding(
+    state,
+    makeForkReserveRequest(sessionId, sourceSessionId, options)
+  ).record
 }
 
 describe('Shared lessons delivery across forked chats and uncertain sends', () => {
@@ -465,5 +476,193 @@ describe('Shared lessons delivery across forked chats and uncertain sends', () =
       'msg-ul4'
     )
     expect(clearAfterBoth?.text).toContain('no approved shared lessons')
+  })
+
+  it('marks shared-lessons state unknown when compaction races with an in-flight lesson send, while keeping non-lesson and relaunched sessions untouched', async () => {
+    const { tempDir, lessons, reader } = await createDeliveryRig(
+      cleanups,
+      'orca-lessons-compact-race-'
+    )
+    const l1 = await lessons.propose({
+      title: 'Handle compaction races',
+      whenToUse: 'Handling in-flight sends',
+      body: 'Mark state unknown when compaction races.',
+      sourceBotId: 'bot-a'
+    })
+
+    // Case 1: compaction during in-flight lesson send + accepted (given) + withdrawal -> emits clearing notice.
+    const ctxGiven = createBotTurnContext(NULL_HOME_FS)
+    ctxGiven.setSharedLessons?.(reader)
+    const sessGiven = makeLaunchRecord('orca_session_id:sess-cr-given')
+    await botSessionInstructions(
+      ctxGiven,
+      [TEST_BOT_RECORD],
+      sessGiven,
+      tempDir,
+      null,
+      NULL_HOME_FS,
+      reader
+    )
+    await lessons.approve({ lessonId: l1.id, targetBotIds: ['bot-b'] })
+    const inFlightGiven = await ctxGiven.plan(
+      sessGiven.sessionId,
+      userMessage('In flight before compaction'),
+      undefined,
+      'msg-cr1'
+    )
+    expect(inFlightGiven?.text).toContain(l1.id)
+    ctxGiven.compacted?.(sessGiven.sessionId)
+    inFlightGiven?.given({ instructionsRecorded: false })
+
+    // Still approved -> next turn resends the approved lesson catalog so post-compaction context has it.
+    const resendWhileApproved = await ctxGiven.plan(
+      sessGiven.sessionId,
+      userMessage('Still approved after compaction'),
+      undefined,
+      'msg-cr1b'
+    )
+    expect(resendWhileApproved?.text).toContain(l1.id)
+    // Now test the withdrawal path directly without committing resendWhileApproved:
+    await lessons.withdraw(l1.id)
+    const clearAfterGiven = await ctxGiven.plan(
+      sessGiven.sessionId,
+      userMessage('Withdrawn after compaction + given'),
+      undefined,
+      'msg-cr2'
+    )
+    expect(clearAfterGiven?.text).toContain('no approved shared lessons')
+    clearAfterGiven?.given({ instructionsRecorded: true })
+    expect(
+      await ctxGiven.plan(sessGiven.sessionId, userMessage('Quiet'), undefined, 'msg-cr3')
+    ).toBeNull()
+
+    // Case 2: compaction during in-flight lesson send + uncertain + withdrawal -> returns '?' and emits clearing notice.
+    const l2 = await lessons.propose({
+      title: 'Handle uncertain compaction race',
+      whenToUse: 'Uncertain sends during compaction',
+      body: 'Return unknown key on uncertain settle.',
+      sourceBotId: 'bot-a'
+    })
+    const ctxUnc = createBotTurnContext(NULL_HOME_FS)
+    ctxUnc.setSharedLessons?.(reader)
+    const sessUnc = makeLaunchRecord('orca_session_id:sess-cr-unc')
+    await botSessionInstructions(
+      ctxUnc,
+      [TEST_BOT_RECORD],
+      sessUnc,
+      tempDir,
+      null,
+      NULL_HOME_FS,
+      reader
+    )
+    await lessons.approve({ lessonId: l2.id, targetBotIds: ['bot-b'] })
+    const inFlightUnc = await ctxUnc.plan(
+      sessUnc.sessionId,
+      userMessage('In flight uncertain'),
+      undefined,
+      'msg-cru1'
+    )
+    ctxUnc.compacted?.(sessUnc.sessionId)
+    expect(inFlightUnc?.uncertain?.()).toEqual({ sharedLessons: '?' })
+
+    await lessons.withdraw(l2.id)
+    const clearAfterUnc = await ctxUnc.plan(
+      sessUnc.sessionId,
+      userMessage('Withdrawn after compaction + uncertain'),
+      undefined,
+      'msg-cru2'
+    )
+    expect(clearAfterUnc?.text).toContain('no approved shared lessons')
+    clearAfterUnc?.given({ instructionsRecorded: true })
+    expect(
+      await ctxUnc.plan(sessUnc.sessionId, userMessage('Quiet'), undefined, 'msg-cru3')
+    ).toBeNull()
+
+    // Case 3 (control): compaction during a non-lesson turn on empty-catalog session keeps zero overhead.
+    let recentLists: { chats: { text: string; key: string } } | null = {
+      chats: { text: '[Orca: chats]', key: 'k1' }
+    }
+    const ctxQuiet = createBotTurnContext(
+      NULL_HOME_FS,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      async () => recentLists
+    )
+    ctxQuiet.setSharedLessons?.(reader)
+    const sessQuiet = makeLaunchRecord('orca_session_id:sess-cr-quiet')
+    await botSessionInstructions(
+      ctxQuiet,
+      [TEST_BOT_RECORD],
+      sessQuiet,
+      tempDir,
+      null,
+      NULL_HOME_FS,
+      reader
+    )
+    const nonLessonPlan = await ctxQuiet.plan(
+      sessQuiet.sessionId,
+      userMessage('No lesson update'),
+      undefined,
+      'msg-crq1'
+    )
+    ctxQuiet.compacted?.(sessQuiet.sessionId)
+    expect(nonLessonPlan?.uncertain?.()).toBeUndefined()
+    nonLessonPlan?.given({ instructionsRecorded: false })
+    recentLists = null
+    const quietAfterCompact = await ctxQuiet.plan(
+      sessQuiet.sessionId,
+      userMessage('Still silent'),
+      undefined,
+      'msg-crq2'
+    )
+    expect(quietAfterCompact?.text ?? '').not.toContain('shared lessons')
+
+    // Case 4 (control): fresh non-resumed relaunch (/clear) is NOT polluted by a stale pre-clear lesson send.
+    const l3 = await lessons.propose({
+      title: 'Pre-clear lesson',
+      whenToUse: 'Before clear',
+      body: 'Should not pollute cleared chat.',
+      sourceBotId: 'bot-a'
+    })
+    await lessons.approve({ lessonId: l3.id, targetBotIds: ['bot-b'] })
+    const sessCleared = makeLaunchRecord('orca_session_id:sess-cr-cleared')
+    await botSessionInstructions(
+      ctxGiven,
+      [TEST_BOT_RECORD],
+      sessCleared,
+      tempDir,
+      null,
+      NULL_HOME_FS,
+      reader
+    )
+    await lessons.withdraw(l3.id)
+    const preClearPlan = await ctxGiven.plan(
+      sessCleared.sessionId,
+      userMessage('Pre-clear send'),
+      undefined,
+      'msg-crc1'
+    )
+    // Fresh non-resumed relaunch (e.g. /clear) with 0 lessons:
+    await botSessionInstructions(
+      ctxGiven,
+      [TEST_BOT_RECORD],
+      sessCleared,
+      tempDir,
+      null,
+      NULL_HOME_FS,
+      reader
+    )
+    expect(preClearPlan?.uncertain?.()).toBeUndefined()
+    preClearPlan?.given({ instructionsRecorded: false })
+    const postClearTurn = await ctxGiven.plan(
+      sessCleared.sessionId,
+      userMessage('Post-clear turn'),
+      undefined,
+      'msg-crc2'
+    )
+    expect(postClearTurn?.text ?? '').toBe('')
   })
 })

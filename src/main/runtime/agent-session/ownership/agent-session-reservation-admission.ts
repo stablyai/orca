@@ -181,7 +181,13 @@ export function applyAgentSessionReservation(
       throw agentSessionRefusalError('agent_session_checkpoint_stale', { reason: 'recordMissing' })
     }
     assertReservedTabUnheld(state, request, legacyIds)
-    return { record: createAgentSessionRecord(request, reservation), disposition: 'created' }
+    const inheritedSharedLessons =
+      request.forkedFrom !== undefined &&
+      state.records.get(request.forkedFrom.sessionId)?.botContextKeys?.sharedLessons !== undefined
+    return {
+      record: createAgentSessionRecord(request, reservation, inheritedSharedLessons),
+      disposition: 'created'
+    }
   }
   const existing = selected.record
   if (
@@ -252,12 +258,14 @@ export function assertAdoptedConversationUnowned(
 
 function createAgentSessionRecord(
   request: AgentSessionReserveRequest,
-  reservation: AgentSessionReservation
+  reservation: AgentSessionReservation,
+  inheritedSharedLessons = false
 ): AgentSessionRecord {
   return {
     ...agentSessionRecordIdentityFields(request, request.now),
     // Adopted head links must carry the first reservation's fence.
     providerHandleChain: request.adoptedHandleLink ? [request.adoptedHandleLink] : [],
+    ...(inheritedSharedLessons ? { botContextKeys: { sharedLessons: '?' } } : {}),
     lease: {
       sessionId: request.sessionId,
       runtimeKind: 'native',
