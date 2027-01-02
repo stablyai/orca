@@ -1,4 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
+import { RESOURCE_COMMAND_SPECS } from './resource'
 import { ACCOUNT_COMMAND_SPECS } from './account'
 import { AUTH_COMMAND_SPECS } from './auth'
 import { BROWSER_ADVANCED_COMMAND_SPECS } from './browser-advanced'
@@ -63,6 +64,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...REFERENCE_COMMAND_SPECS,
   ...ARTIFACT_COMMAND_SPECS,
   ...ACCOUNT_COMMAND_SPECS,
+  ...RESOURCE_COMMAND_SPECS,
   ...AUTH_COMMAND_SPECS,
   ...PROJECT_COMMAND_SPECS,
   ...FILE_COMMAND_SPECS,

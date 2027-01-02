@@ -1368,6 +1368,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'repo.show': CALLERS_11,
   'repo.sparsePresets': CALLERS_9,
   'repo.update': CALLERS_9,
+  'resource.status': CALLERS_0,
   'runtime.automaticWork.resume': CALLERS_0,
   'runtime.automaticWork.status': CALLERS_0,
   'runtime.clientCapabilities.update': CALLERS_30,

@@ -2,6 +2,7 @@ import { prefixRpcMethodGroup as group, type LazyRpcMethodGroup } from '../lazy-
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 
 export const LAZY_REPOSITORY_RPC_METHOD_GROUPS = [
+  group(['resource.'], async () => (await import('./resource')).RESOURCE_METHODS),
   group(['accounts.'], async () => {
     const [{ ACCOUNT_METHODS }, { ANTIGRAVITY_ACCOUNT_METHODS }, { USAGE_CREDENTIAL_METHODS }] =
       await Promise.all([
