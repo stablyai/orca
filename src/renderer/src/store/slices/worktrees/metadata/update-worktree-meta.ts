@@ -50,7 +50,7 @@ export function createUpdateWorktreeMeta(
 ): WorktreeSlice['updateWorktreeMeta'] {
   const update: WorktreeSlice['updateWorktreeMeta'] = async (worktreeId, updates, options) => {
     const shouldApply = options?.shouldApply
-    let existingWorktree = findKnownWorktreeById(get(), worktreeId, options?.executionHostId)
+    const existingWorktree = findKnownWorktreeById(get(), worktreeId, options?.executionHostId)
     const executionHostId =
       options?.executionHostId ??
       existingWorktree?.hostId ??
@@ -66,9 +66,9 @@ export function createUpdateWorktreeMeta(
     let linkedOnBranch = options?.reviewBranch
     if (!linkedOnBranch && existingWorktree && linksReviewByHand(existingWorktree, mutation)) {
       linkedOnBranch = await showCheckedOutBranch(get, existingWorktree, executionHostId)
-      existingWorktree = findKnownWorktreeById(get(), worktreeId, executionHostId)
     }
-    const lookup = linkedPullRequestLookup(get(), existingWorktree, mutation, {
+    const current = findKnownWorktreeById(get(), worktreeId, executionHostId)
+    const lookup = linkedPullRequestLookup(get(), current, mutation, {
       workspaceId: worktreeId,
       ...(executionHostId ? { hostId: executionHostId } : {})
     })
@@ -84,6 +84,10 @@ export function createUpdateWorktreeMeta(
     const worktree = get().getKnownWorktreeById(worktreeId, executionHostId)
     if (shouldApply && !shouldApply(worktree)) {
       return { ok: true }
+    }
+    // Another workspace can have taken this path during the reads above.
+    if (existingWorktree?.instanceId && worktree?.instanceId !== existingWorktree.instanceId) {
+      return noLongerAvailable(get, worktreeId)
     }
     const plan = planWorktreeMetaUpdate({
       worktree,
@@ -125,7 +129,8 @@ export function createUpdateWorktreeMeta(
         worktreeId,
         getWorkspaceReviewPersistenceUpdates(mutation, plan.updates),
         executionHostId ?? existingWorktree?.hostId,
-        worktree?.identity?.key
+        worktree?.identity?.key,
+        options?.reviewBranch
       )
       endRowWrite(rowWrite, true)
       if (showOnlyOnceSaved) {
@@ -137,14 +142,7 @@ export function createUpdateWorktreeMeta(
     } catch (err) {
       if (isRuntimeSelectorNotFoundError(err)) {
         endRowWrite(rowWrite, false)
-        void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
-        return {
-          ok: false,
-          error: translate(
-            'auto.store.slices.worktrees.c6cf133786',
-            'This workspace is no longer available.'
-          )
-        }
+        return noLongerAvailable(get, worktreeId)
       }
       console.error('Failed to update worktree meta:', err)
       // The refetch can fail too; it runs after the undo to show a write that landed despite an error.
@@ -173,6 +171,17 @@ export function createUpdateWorktreeMeta(
           ],
           () => update(worktreeId, updates, options)
         )
+}
+
+function noLongerAvailable(get: AppStoreGet, worktreeId: string) {
+  void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
+  return {
+    ok: false as const,
+    error: translate(
+      'auto.store.slices.worktrees.c6cf133786',
+      'This workspace is no longer available.'
+    )
+  }
 }
 
 type WorktreeMetaMutation = Parameters<WorktreeSlice['updateWorktreeMeta']>[1]

@@ -160,7 +160,8 @@ async function laggingWindow(name: string, before: Partial<Worktree> = {}, branc
   const id = `${repoId}::/repo1/${name}`
   let disk = detected(name, { branch: 'refs/heads/old', head: 'aaa', ...before })
   let checkedOut = branch
-  const scan = () => ({ ...disk, branch: `refs/heads/${checkedOut}`, head: checkedOut })
+  const scanOf = () => ({ branch: `refs/heads/${checkedOut}`, head: checkedOut })
+  const scan = () => ({ ...disk, ...scanOf() })
   const open = async () => {
     const view = windowWith(
       async () => [listing([disk])],
@@ -182,6 +183,12 @@ async function laggingWindow(name: string, before: Partial<Worktree> = {}, branc
     view,
     open,
     disk: () => disk,
+    /** Removes the workspace and makes another at its path, as the window then lists it. */
+    replace: () => {
+      checkedOut = 'old'
+      disk = { ...detected(name, theirs), ...scanOf() }
+      view.check([disk], view.rows())
+    },
     link: (updates: Edit[1], options: Edit[2] = {}) =>
       view.store
         .getState()
@@ -195,10 +202,12 @@ async function laggingWindow(name: string, before: Partial<Worktree> = {}, branc
     }
   }
 }
+type HostSave = Partial<Worktree> & { linkedOnBranch?: string }
 const settled = () => new Promise((resolve) => setImmediate(resolve))
 const headOn = (branch: string) => ({
   currentRef: { id: `refs/heads/${branch}`, name: branch, category: 'branches', revision: branch }
 })
+const theirs = { instanceId: 'second', comment: 'theirs', linkedPR: 9, reviewLinkBranch: 'old' }
 const oldReview = {
   linkedPR: 1,
   reviewLinkBranch: 'old',
@@ -281,27 +290,72 @@ it('leaves a created review with the branch it was created from', async () => {
   await vi.waitFor(() => expect(lag.disk().linkedGitLabMR).toBeNull())
 })
 
+it.each(['Git', 'the provider'])(
+  'saves nothing in a workspace made at the same path while %s was answering',
+  async (slow) => {
+    const lag = await laggingWindow(`lag-replaced-${slow}`, { instanceId: 'first' })
+    const pushTarget = { remoteName: 'origin', branchName: 'two' }
+    const resolvePrBase = async () => {
+      lag.replace()
+      return { pushTarget }
+    }
+    Object.assign(window.api.worktrees, { resolvePrBase })
+    if (slow === 'Git') {
+      lag.view.history.mockImplementation(async () => {
+        lag.replace()
+        return headOn('new')
+      })
+    }
+    const link = slow === 'Git' ? { linkedGitLabMR: 12 } : { linkedPR: 2 }
+    const result = await lag.link({ ...link, comment: 'mine' })
+    expect(result).toEqual({ ok: false, error: 'This workspace is no longer available.' })
+    await settled()
+    expect(lag.disk()).toMatchObject(theirs)
+    expect(lag.view.rows()?.[0]).toMatchObject(theirs)
+  }
+)
+
+it('saves a pull request found in terminal output for the branch it was confirmed on', async () => {
+  const lag = await laggingWindow('lag-terminal')
+  const slug = { owner: 'acme', repo: 'app' }
+  const url = 'https://github.com/acme/app/pull/7'
+  const pull = { type: 'pr', number: 7, url, branchName: 'old', headSha: 'aaa' }
+  Object.assign(window.api, { gh: { workItemByOwnerRepo: async () => pull } })
+  Object.assign(window.api.worktrees, { resolvePrBase: async () => ({ error: 'offline' }) })
+  lag.view.store.getState().observeTerminalGitHubPullRequestLink(lag.id, { slug, number: 7, url })
+  await vi.waitFor(() => expect(lag.disk()).toMatchObject({ linkedPR: 7, reviewLinkBranch: 'old' }))
+})
+
 // In the other order, the paired computer would end without the new link.
-it('clears the old review on a paired computer before it saves the new link', async () => {
+it.each([
+  ['clears the old review on a paired computer before it saves the new link', true],
+  ['leaves the branch to the paired computer when the window could not read it', false]
+])('%s', async (_case, windowReads) => {
   const id = `${repoId}::/repo1/paired`
   const hostId = 'runtime:paired' as const
-  const saves: unknown[] = []
   const status = {
     runtimeId: 'paired',
     runtimeProtocolVersion: 3,
     minCompatibleRuntimeClientVersion: 2,
     capabilities: RUNTIME_CAPABILITIES
   }
-  const call = async ({ method, params }: { method: string; params: unknown }) => {
+  const row = detected('paired', { hostId, branch: 'refs/heads/old', head: 'aaa', ...oldReview })
+  let saved = row
+  const call = async ({ method, params }: { method: string; params: HostSave }) => {
     if (method === 'worktree.set') {
-      saves.push(params)
+      // Like the real host: the branch named, else the one it has checked out.
+      const { linkedOnBranch = 'new', ...updates } = params
+      saved = { ...saved, ...normalizeWorkspaceAttachmentUpdate(saved, updates) }
+      saved.reviewLinkBranch = updates.linkedGitLabMR ? linkedOnBranch : undefined
+    }
+    if (method === 'git.history' && !windowReads) {
+      throw new Error('no answer')
     }
     const result = method === 'status.get' ? status : method === 'git.history' ? headOn('new') : {}
     return { id: '1', ok: true, _meta: { runtimeId: 'paired' }, result }
   }
   vi.stubGlobal('window', { ...globalThis.window, api: { runtimeEnvironments: { call } } })
   const store = createTestStore()
-  const row = detected('paired', { hostId, branch: 'refs/heads/old', head: 'aaa', ...oldReview })
   seedStore(store, {
     repos: [{ ...TEST_REPO, executionHostId: hostId }],
     worktreesByRepo: { [repoId]: [row] }
@@ -310,12 +364,10 @@ it('clears the old review on a paired computer before it saves the new link', as
     .getState()
     .updateWorktreeMeta(id, { linkedGitLabMR: 12 }, { suppressHostedReviewRefresh: true })
   await settled()
-  expect(saves[0]).toMatchObject({ linkedPR: null, pushTarget: null })
-  expect(saves[1]).toMatchObject({ linkedGitLabMR: 12, linkedOnBranch: 'new' })
+  expect(saved).toMatchObject({ linkedGitLabMR: 12, reviewLinkBranch: 'new' })
   expect(selectWorktreesByRepo(store.getState())[repoId]?.[0]).toMatchObject({
-    branch: 'refs/heads/new',
-    linkedGitLabMR: 12,
-    reviewLinkBranch: 'new'
+    branch: windowReads ? 'refs/heads/new' : 'refs/heads/old',
+    linkedGitLabMR: 12
   })
 })
 

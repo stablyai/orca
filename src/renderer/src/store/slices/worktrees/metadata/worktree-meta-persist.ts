@@ -92,19 +92,10 @@ export function isManualOrderPersistencePending(
 }
 
 export function persistWorktreeMeta(
-  target: RuntimeClientTarget,
-  worktreeId: string,
-  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
-  executionHostId?: ExecutionHostId,
-  identityKey?: string
+  ...args: Parameters<typeof persistWorktreeMetaUntracked>
 ): Promise<void> {
-  const operation = persistWorktreeMetaUntracked(
-    target,
-    worktreeId,
-    updates,
-    executionHostId,
-    identityKey
-  )
+  const [, worktreeId, updates, executionHostId] = args
+  const operation = persistWorktreeMetaUntracked(...args)
   if ('displayName' in updates) {
     trackPendingWorktreeMetaWrite(pendingDisplayNameWrites, operation, {
       worktreeId,
@@ -128,7 +119,8 @@ async function persistWorktreeMetaUntracked(
   worktreeId: string,
   updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
   executionHostId?: ExecutionHostId,
-  identityKey?: string
+  identityKey?: string,
+  reviewBranch?: string
 ): Promise<void> {
   if (target.kind === 'local') {
     await window.api.worktrees.updateMeta({
@@ -213,15 +205,14 @@ async function persistWorktreeMetaUntracked(
       compatibleUpdates = olderHostUpdates
     }
   }
-  const { reviewLinkBranch, ...wireUpdates } = encodeMetaClearsForRuntimeRpc(compatibleUpdates)
   await callRuntimeRpc<unknown>(
     target,
     'worktree.set',
     {
       worktree: identityKey ? `identity:${identityKey}` : toRuntimeWorktreeSelector(worktreeId),
-      ...wireUpdates,
-      // Older windows send a guess as `reviewLinkBranch`, so hosts ignore that key.
-      linkedOnBranch: reviewLinkBranch
+      ...encodeMetaClearsForRuntimeRpc(compatibleUpdates),
+      // Only a known branch: for a link made by hand the host reads its own.
+      linkedOnBranch: reviewBranch
     },
     { timeoutMs: 15_000 }
   )
