@@ -58,7 +58,7 @@ import { structuredAgentRuntimeMetadata } from '../../../../agent-session/instal
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { appendOrcaChatCard } from '../../../../orca-chat-card'
 import { defineMethod, sharedByBot, InvalidArgumentError } from '../../../core'
-import { notifyAfterToolWrite, refuseFromLook, targetBot } from './tools-target'
+import { notifyAfterToolWrite, refuseToolChange, targetBot } from './tools-target'
 import { problemsClient } from '../../problems-client'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
@@ -234,7 +234,7 @@ export const BOT_TOOLS_METHODS = [
     params: BotToolAdd,
     handler: (params, context): Promise<{ tool: BotOwnTool }> =>
       rememberClientWrite('bots.tools.add', params.clientWriteId, context, async () => {
-        refuseFromLook(params, context)
+        refuseToolChange(params, context)
         const bot = targetBot(params, context)
         const given =
           'config' in params
@@ -290,7 +290,7 @@ export const BOT_TOOLS_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolUpdate,
     handler: async (params, context) => {
-      refuseFromLook(params, context)
+      refuseToolChange(params, context)
       const bot = targetBot(params, context)
       const cli = await botToolsHome(context.runtime, bot)
       const server = await notifyAfterToolWrite(context, bot, () =>
@@ -306,7 +306,7 @@ export const BOT_TOOLS_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolTarget,
     handler: async (params, context) => {
-      refuseFromLook(params, context)
+      refuseToolChange(params, context)
       const bot = targetBot(params, context)
       const cli = await botToolsHome(context.runtime, bot)
       await notifyAfterToolWrite(context, bot, () => removeBotTool(cli, params.name))
@@ -320,7 +320,7 @@ export const BOT_TOOLS_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolTarget,
     handler: async (params, context) => {
-      refuseFromLook(params, context)
+      refuseToolChange(params, context)
       const bot = targetBot(params, context)
       const cli = () => botToolsHome(context.runtime, bot)
       const owned = await connectOwnedBotTool(botHomeFolder(bot), params.name, context)
@@ -333,7 +333,7 @@ export const BOT_TOOLS_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolFinishSignIn,
     handler: async (params, context) => {
-      refuseFromLook(params, context)
+      refuseToolChange(params, context)
       const bot = targetBot(params, context)
       const { name, address } = params
       if (!(await connectOwnedBotTool(botHomeFolder(bot), name, context, address))) {

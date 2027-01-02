@@ -2,6 +2,8 @@
 // sign-in for it is signed out unless another bot on the same account still uses it.
 import { access, rm } from 'node:fs/promises'
 import type { BotToolServer } from '#shared/bot-tools'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { assertBotHomePresent } from '../workspaces/bot-home'
 import { claudeUnmirrorArgs } from './bot-tools-claude'
 import { changeBotToolServers, readBotToolServers } from './bot-tools-file'
@@ -11,6 +13,16 @@ import {
   type BotToolsCli,
   type BotToolsHome
 } from './bot-tools-host'
+
+/** The CLI may still hold the sign-in of `tool`. */
+export class BotToolSignOutError extends Error {
+  constructor(
+    readonly tool: string,
+    cause?: unknown
+  ) {
+    super(`Signing out of the tool ${tool} failed.`, { cause })
+  }
+}
 
 /** Both CLIs keep one sign-in per account by name and URL, so another bot's same tool uses it too. */
 async function signInShared(cli: BotToolsCli, server: BotToolServer | undefined): Promise<boolean> {
@@ -41,21 +53,29 @@ async function signOut(
   const logOut = async (args: string[], cwd?: string) => {
     const ended = await runBotToolsCli(cli, ['mcp', 'logout', name, ...args], cwd).catch(
       (error: unknown) => {
-        if (mustSucceed) {
-          throw error
+        // What isn't installed can't use the sign-in either.
+        if (mustSucceed && !isFileMissing(error)) {
+          throw new BotToolSignOutError(name, error)
         }
       }
     )
-    // Codex also exits with 0 where nobody had signed in.
-    if (mustSucceed && (ended?.timedOut || (cli.agent === 'codex' && ended?.code !== 0))) {
-      throw new Error(`Signing out of the tool ${name} failed.`)
+    // Both exit with 0 where nobody had signed in. Claude no longer knows a tool it was signed out of before.
+    const isOut =
+      ended?.code === 0 || /No MCP server named/.test(`${ended?.stdout}${ended?.stderr}`)
+    if (mustSucceed && ended && (ended.timedOut || !isOut)) {
+      throw new BotToolSignOutError(name)
     }
   }
   if (cli.agent === 'claude') {
     if (
       await access(cli.signInFolder).then(
         () => true,
-        () => false
+        (error: unknown) => {
+          if (mustSucceed && !isFileMissing(error)) {
+            throw new BotToolSignOutError(name, error)
+          }
+          return false
+        }
       )
     ) {
       // Signing out while Claude still knows the server drops its stored token.
@@ -102,19 +122,19 @@ export async function forgetBotTools(
   mustSucceed = false
 ): Promise<void> {
   const all = servers ?? (await readBotToolServers(folder))
-  const needsCli = all.some((server) => 'url' in server && !server.credential)
-  // Without such a tool, one that isn't installed any more keeps nothing.
+  const byCli = all.filter((server) => 'url' in server && !server.credential)
   const cli = await home().catch((error: unknown) => {
-    if (mustSucceed && !needsCli) {
+    const isMissing = isAgentSessionPreSpawnError(error) && error.reason === 'cliMissing'
+    if (mustSucceed && (!byCli[0] || isMissing)) {
       return null
     }
-    throw error
+    throw mustSucceed && byCli[0] ? new BotToolSignOutError(byCli[0].name, error) : error
   })
   if (!cli) {
     return
   }
   for (const server of all) {
-    await signOut(cli, server.name, server, mustSucceed && needsCli)
+    await signOut(cli, server.name, server, mustSucceed && byCli.includes(server))
   }
   await rm(cli.signInFolder, { recursive: true, force: true })
 }
