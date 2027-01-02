@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toSearchWords
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import {
   AGENT_LIST_GROUP_BY_CHOICES,
   agentListProjects,
@@ -201,13 +201,8 @@ function ProjectChoices(props: {
   const computerOf = new Map(props.hosts.map((host) => [host.id, homeComputerTitle(host)]))
   const searchWords = toSearchWords(query)
   const shown = props.projects.filter(({ name, hostId, server }) => {
-    if (searchWords.length === 0) {
-      return true
-    }
-    const folded = foldSearchText(
-      [name, hostId ? computerOf.get(hostId) : null, server].filter(Boolean).join(' ')
-    )
-    return searchWords.every((word) => includesComposedSearchText(folded, word))
+    const text = foldSearchText(`${name}\n${computerOf.get(hostId ?? '') ?? ''}\n${server ?? ''}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
   })
   return (
     <>
