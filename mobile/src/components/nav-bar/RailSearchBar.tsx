@@ -15,7 +15,8 @@ export function RailSearchBar({
   const { leading, primary, bottomInset, onCoveredHeightChange, hidden = false } = props
   const [opened, setOpened] = useState(false)
   const searching = props.hasSearch ?? props.value.trim() !== ''
-  const shown = opened || searching
+  const focusRequested = opened || props.autoFocus === true
+  const shown = focusRequested || searching
   // Home's lists count on the bar for the room over the home indicator.
   const room = Math.max(bottomInset, useSafeAreaInsets().bottom, spacing.lg)
   useEffect(() => {
@@ -55,7 +56,7 @@ export function RailSearchBar({
           leading={undefined}
           primary={undefined}
           // A search already under way when the phone folds is not asked for again.
-          autoFocus={opened}
+          autoFocus={focusRequested}
           onClosed={() => setOpened(false)}
           // Open while it has the focus, so emptying it keeps it, and Search can call it back.
           onFocus={() => {

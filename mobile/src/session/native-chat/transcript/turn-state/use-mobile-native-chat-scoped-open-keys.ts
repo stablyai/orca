@@ -7,14 +7,17 @@ const MAX_EXPANDED_TURNS = 128
 
 export function useMobileNativeChatScopedOpenKeys(
   scopeKey: string
-): [ReadonlySet<string>, (key: string) => void] {
+): [keys: ReadonlySet<string>, toggle: (key: string) => void, open: (key: string) => void] {
   const [state, setState] = useState<{ scopeKey: string; keys: ReadonlySet<string> }>(() => ({
     scopeKey,
     keys: new Set()
   }))
-  const toggle = useCallback(
-    (key: string) => {
+  const change = useCallback(
+    (key: string, openOnly: boolean) => {
       setState((current) => {
+        if (openOnly && current.scopeKey === scopeKey && current.keys.has(key)) {
+          return current
+        }
         const next = new Set(current.scopeKey === scopeKey ? current.keys : [])
         if (!next.delete(key)) {
           if (next.size >= MAX_EXPANDED_TURNS) {
@@ -30,5 +33,7 @@ export function useMobileNativeChatScopedOpenKeys(
     },
     [scopeKey]
   )
-  return [state.scopeKey === scopeKey ? state.keys : EMPTY_TURN_IDS, toggle]
+  const toggle = useCallback((key: string) => change(key, false), [change])
+  const open = useCallback((key: string) => change(key, true), [change])
+  return [state.scopeKey === scopeKey ? state.keys : EMPTY_TURN_IDS, toggle, open]
 }

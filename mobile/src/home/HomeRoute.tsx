@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import { useFocusEffect, useIsFocused } from 'expo-router'
+import { useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { AppPageScreen } from '../mobile-web-shell/app-page/AppPageScreen'
 import { buildIsAtFault } from '../mobile-web-shell/app-page/use-page-recovery'
@@ -29,10 +29,10 @@ import { usePageHomeOnboarding } from './use-page-home-onboarding'
 const HOME_BEHIND_MS = 4_000
 
 // A quarter of the code a launch runs, for a screen the page usually draws instead.
-function BuiltInHome() {
+function BuiltInHome({ searchOnOpen = false }: { searchOnOpen?: boolean }) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the type is of the module it requires.
   const { MobileHomeScreen } = require('./MobileHomeScreen') as typeof BuiltInHomeModule
-  return <MobileHomeScreen />
+  return <MobileHomeScreen searchOnOpen={searchOnOpen} />
 }
 
 type Shown = { by: 'deciding' } | { by: 'app' } | ({ by: 'page' } & HomePage)
@@ -48,6 +48,12 @@ function createHomeWanted(): [Promise<void>, () => void] {
 
 /** Home, drawn by the newest page on the phone, or by the app's own copy when there is none or it fails. */
 export function HomeRoute() {
+  const { search } = useLocalSearchParams<{ search?: string }>()
+  // A workspace page only has access to one host. The app owns cross-computer search.
+  return search === '1' ? <BuiltInHome searchOnOpen /> : <HomeContent />
+}
+
+function HomeContent() {
   const [home, setHome] = useState<Shown>(HOME_PAGE_ENABLED ? { by: 'deciding' } : { by: 'app' })
   const hostIds = useNextHomePage()
   const [homeWanted, wantHome] = useState(createHomeWanted)[0]

@@ -1,10 +1,9 @@
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
-import { useMobileBotUpdateList } from './transcript/projection/use-mobile-bot-update-list'
+import { useMobileChatListNavigation } from './transcript/projection/use-mobile-bot-update-list'
 import { MobileBotFirstScreen, useMobileBotFirstScreen } from './MobileBotFirstScreen'
 import { useMobileBotQuestionAnswering } from './transcript/bot-questions/use-mobile-bot-question-answering'
 import { MobileBotCardContexts } from './transcript/bot-cards/MobileBotCardContexts'
 import type { MobileNativeChatViewProps } from './mobile-native-chat-view-props'
-import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mobile-native-chat-item-navigation'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
@@ -311,16 +310,11 @@ export function MobileNativeChatView({
     actionablePromptIds
   })
 
-  const { list } = useMobileBotUpdateList(turns, renderItem, {
+  const { list, itemJump, findBar } = useMobileChatListNavigation(turns, renderItem, {
     workerReceipts,
     workerDock,
     fontScale,
-    keyOf: rowKeys.keyOf,
-    itemNavigation
-  })
-  const itemJump = useMobileNativeChatItemNavigation({
     navigation: itemNavigation,
-    rows: list.rows,
     rowKeys,
     ready: status === 'ready',
     hasMore,
@@ -477,6 +471,7 @@ export function MobileNativeChatView({
   return (
     <MobileNativeChatOpenFileContext value={onOpenFile}>
       <GestureHandlerRootView style={styles.gestureRoot}>
+        {findBar}
         <MobileNativeChatRidingColumn
           testID="native-chat-view"
           style={styles.root}

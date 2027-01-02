@@ -3,6 +3,7 @@ package expo.modules.orcamobilewebshell
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
+import androidx.core.view.doOnPreDraw
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
@@ -52,6 +53,20 @@ internal class OrcaMobileWebShellView(
     // Why: Chromium reports an unpaused, never-attached WebView as visible, and a screen pushed under another never attaches.
     if (!isAttachedToWindow) document.pause()
     return document
+  }
+
+  // A native search screen owns Android focus until the stack exposes this WebView again.
+  fun restoreSearchFocus() {
+    val page = document?.webView ?: return
+    page.post {
+      page.doOnPreDraw {
+        if (document?.webView === page && bridgeEnabled && page.isShown) {
+          page.requestFocus()
+          page.evaluateJavascript("window.dispatchEvent(new Event('orca-search-return'))", null)
+        }
+      }
+      page.invalidate()
+    }
   }
 
   fun postBridgeMessage(json: String) {

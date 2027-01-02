@@ -2,6 +2,27 @@ import ExpoModulesCore
 import QuickLook
 import UIKit
 
+// Only a focused descendant, such as Home's native search field, puts this view in the responder chain.
+final class OrcaSearchShortcutView: ExpoView {
+  let onDismissSearch = EventDispatcher()
+
+  override var keyCommands: [UIKeyCommand]? {
+    let close = #selector(dismissSearch(_:))
+    let commands = [
+      UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: close),
+      UIKeyCommand(input: "k", modifierFlags: .command, action: close)
+    ]
+    for command in commands {
+      command.wantsPriorityOverSystemBehavior = true
+    }
+    return commands
+  }
+
+  @objc private func dismissSearch(_ command: UIKeyCommand) {
+    onDismissSearch()
+  }
+}
+
 public class OrcaMobileWebShellModule: Module {
   private var pdfPreview: MobileWebShellPdfPreview?
   private weak var activePreviewController: QLPreviewController?
@@ -145,9 +166,17 @@ public class OrcaMobileWebShellModule: Module {
         try view.postBridgeMessage(json, promise: promise)
       }
 
+      AsyncFunction("restoreSearchFocus") { (view: OrcaMobileWebShellView) in
+        view.restoreSearchFocus()
+      }
+
       OnViewDidUpdateProps { (view: OrcaMobileWebShellView) in
         view.propsDidUpdate()
       }
+    }
+
+    View(OrcaSearchShortcutView.self) {
+      Events("onDismissSearch")
     }
   }
 

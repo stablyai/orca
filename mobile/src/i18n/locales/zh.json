@@ -1718,6 +1718,13 @@
       "responseNotSentDisconnected": "回复未发送（已断开连接）",
       "responseUnconfirmed": "回复未确认——重试前请先查看聊天"
     },
+    "find": {
+      "title": "在聊天中查找",
+      "next": "下一条匹配的消息",
+      "previous": "上一条匹配的消息",
+      "earlier": "搜索更早的消息",
+      "none": "没有匹配的消息"
+    },
     "listHeader": {
       "earlierUnavailable": "无法加载更早的消息。",
       "loadEarlierFailed": "无法加载更早的消息",

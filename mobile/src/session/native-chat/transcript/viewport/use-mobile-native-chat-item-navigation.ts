@@ -7,6 +7,7 @@ import type { MobileNativeChatTailFollow } from './use-mobile-native-chat-tail-f
 
 export type MobileNativeChatItemJump = {
   rowKey: string
+  match?: string
   beforeScroll: () => void
   complete: () => void
 }

@@ -85,6 +85,7 @@ type MobileWebShellBridgeView = {
    * serves never said it takes one — the caller then leaves the key to the navigator.
    */
   readonly sendBack: () => boolean
+  readonly restoreSearchFocus: () => void
   /** Hands the mounted host one "Open Orca" connector return link. False with no host or an older page. */
   readonly sendConnectorReturn: (link: ConnectorLinkDeepLink) => boolean
 }
@@ -332,6 +333,12 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     ),
     viewProps: { ...dismissProps, onBridgeMessage },
     ...hostPublishers,
+    restoreSearchFocus: useCallback(() => {
+      const view = viewRef.current
+      if (view && view.sessionId === sessionId) {
+        void view.handle.restoreSearchFocus?.().catch(() => undefined)
+      }
+    }, [sessionId]),
     // Fenced on the session the way inbound frames are, and answering false rather than throwing
     // when there is no host: the caller is a hardware key handler, and a press it cannot forward
     // is one the navigator has to be left to answer.

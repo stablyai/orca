@@ -116,6 +116,7 @@
       "./plugins/android-optional-hardware-features.js",
       "./plugins/android-window-density.js",
       "./plugins/android-launch-link.js",
+      "./plugins/android-search-shortcuts.js",
       "./plugins/android-transport-job.js",
       "./plugins/android-websocket-writes.js",
       "./plugins/android-release-signing.js",

@@ -1731,6 +1731,13 @@
       "responseNotSentDisconnected": "Yanıt gönderilemedi (bağlantı kesildi)",
       "responseUnconfirmed": "Yanıt doğrulanamadı — yeniden denemeden önce sohbeti kontrol edin"
     },
+    "find": {
+      "title": "Sohbette ara",
+      "next": "Sonraki eşleşen mesaj",
+      "previous": "Önceki eşleşen mesaj",
+      "earlier": "Önceki mesajlarda ara",
+      "none": "Eşleşen mesaj yok"
+    },
     "listHeader": {
       "earlierUnavailable": "Önceki mesajlar yüklenemiyor.",
       "loadEarlierFailed": "Önceki mesajlar yüklenemedi",

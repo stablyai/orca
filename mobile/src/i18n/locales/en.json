@@ -5451,6 +5451,13 @@
       "responseNotSentDisconnected": "Response not sent (disconnected)",
       "responseUnconfirmed": "Response unconfirmed — check chat before retrying"
     },
+    "find": {
+      "title": "Find in chat",
+      "next": "Next matching message",
+      "previous": "Previous matching message",
+      "earlier": "Search earlier messages",
+      "none": "No matching messages"
+    },
     "listHeader": {
       "earlierUnavailable": "Earlier messages can't be loaded.",
       "loadEarlierFailed": "Couldn't load earlier messages",

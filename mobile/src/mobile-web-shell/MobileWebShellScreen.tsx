@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Alert, Linking, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
+import { useFocusEffect, useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import { OrcaMobileWebShellView } from '../../modules/orca-mobile-web-shell/src/index'
 import { parseMobileWebShellLoadState } from '../../modules/orca-mobile-web-shell/src/load-state'
 import { HostRouteNoticeBanner } from '../components/host-connection/HostRouteNoticeBanner'
@@ -217,6 +217,10 @@ export function MobileWebShellScreen({
     if (overlay) {
       return void router.replace(href)
     }
+    // Always create a return point above the chat, even if an earlier search is deeper in the stack.
+    if (href === '/?search=1') {
+      return void router.push(href)
+    }
     const launcherHostId = overlayPageRouteHostId(href)
     if (launcherHostId !== null) {
       // Unlike a screen already on the stack, below, a second launcher would open over the first.
@@ -290,6 +294,7 @@ export function MobileWebShellScreen({
     openPageRoute
   )
 
+  const searchOrigin = useRef<string | null>(null)
   const bridge = useMobileWebShellBridge({
     hostId,
     hostStatus,
@@ -355,6 +360,7 @@ export function MobileWebShellScreen({
     },
     onNavigate: (href, replace) => {
       notePageTap()
+      searchOrigin.current = href === '/?search=1' && navigation.isFocused() ? readySessionId : null
       openPageRoute(keepPairConfirmServerName(href), replace)
     },
     serveNativeVerb,
@@ -367,6 +373,22 @@ export function MobileWebShellScreen({
     // The stream survives dropped frames; keep a count because diagnostics print only once per host.
     onBinaryFramesDropped: reportDroppedBinaryFrames
   })
+  const restoreSearchFocus = bridge.restoreSearchFocus
+  useFocusEffect(
+    useCallback(() => {
+      const origin = searchOrigin.current
+      searchOrigin.current = null
+      if (!origin || origin !== readySessionId) {
+        return
+      }
+      const frame = requestAnimationFrame(() => {
+        if (navigation.isFocused()) {
+          restoreSearchFocus()
+        }
+      })
+      return () => cancelAnimationFrame(frame)
+    }, [navigation, readySessionId, restoreSearchFocus])
+  )
 
   // paneKey changes keep the session mounted; the host deduplicates routes and preserves in-flight frames.
   useShellPageStorageRefresh(refreshStorage, bridge.publishStorage)

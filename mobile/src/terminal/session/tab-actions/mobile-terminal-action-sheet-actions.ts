@@ -15,6 +15,7 @@ export function getMobileTerminalActionSheetActions<
   isTabChatView: (tabId: string) => boolean
   nativeChatTranscriptIsLocalReadable: boolean
   onToggleChat: (tabId: string) => void
+  findInChat: ActionSheetAction
   /** Resume in new chat, for a terminal whose conversation a chat can take over. */
   chatContinuationActions: ActionSheetAction[]
   isPhoneMode: (handle: string) => boolean
@@ -43,6 +44,7 @@ export function getMobileTerminalActionSheetActions<
   const onTerminal = (action: ActionSheetAction) => (readsChat ? [] : [action])
   return [
     ...chatToggle,
+    ...(readsChat ? [args.findInChat] : []),
     ...args.chatContinuationActions,
     ...onTerminal({
       id: 'toggleDisplayMode',

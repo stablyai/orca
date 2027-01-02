@@ -42,6 +42,8 @@ export type MobileNativeChatTurnDisclosureResult = {
   drawnRuns: ReadonlyMap<number, readonly NativeChatMessage[]>
   activeActivityText: string | null
   onToggleTurn: (turnKey: string) => void
+  openTurn: (turnKey: string) => void
+  openUserMessage: (messageId: string) => void
   resolveRow: (index: number, message: NativeChatMessage) => MobileNativeChatTurnRow
   listMessages: readonly NativeChatMessage[]
   waitingRows: readonly { item: NativeChatMessage; index: number }[]

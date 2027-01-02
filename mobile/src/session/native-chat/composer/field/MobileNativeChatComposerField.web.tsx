@@ -1,7 +1,7 @@
 import { Editor } from '@tiptap/core'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { TextInput, useWindowDimensions, type TextInputInstance } from 'react-native'
 import { groupMentionSeparators } from '../../../../../../src/shared/native-chat/input/composer/dom/group-mention-separators'
@@ -13,6 +13,7 @@ import {
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
 import { isAndroidUserAgent } from '../../../../platform/text-input/live-input-composing-range'
+import { RouteBackActiveContext, ScreenCoveredContext } from '../../../../navigation/route-shown'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatPasteText } from '../attachments/mobile-native-chat-composer-paste'
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
@@ -383,11 +384,37 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   })
 
   const offersSuggestion = props.onAcceptSuggestion !== undefined
+  const top = useContext(RouteBackActiveContext)
+  const covered = useContext(ScreenCoveredContext)
   useLayoutEffect(() => {
-    if (editor && offersSuggestion) {
-      clearUnfocusedCaret(editor.view.dom)
+    if (!editor || !offersSuggestion) {
+      return
     }
-  }, [editor, offersSuggestion])
+    const field = editor.view.dom
+    clearUnfocusedCaret(field)
+    if (!top || covered) {
+      return
+    }
+    // Dismissing the phone keyboard can leave focus on the page when a suggestion arrives.
+    // Focused editors already handle Tab locally. Leave other controls and dialogs alone.
+    const onPageTab = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Tab' ||
+        event.defaultPrevented ||
+        event.target !== document.body ||
+        document.activeElement !== document.body ||
+        document.querySelector('[aria-modal="true"], [role="menu"]') ||
+        field.closest('[inert], [aria-hidden="true"]') ||
+        !field.getClientRects().length ||
+        !editor.isEmpty
+      ) {
+        return
+      }
+      keyDown(editor.view, event)
+    }
+    document.addEventListener('keydown', onPageTab)
+    return () => document.removeEventListener('keydown', onPageTab)
+  }, [editor, offersSuggestion, top, covered])
   const hintColor =
     typeof placeholderTextColor === 'string' ? placeholderTextColor : colors.textMuted
   return (
@@ -399,7 +426,11 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         ...(offersSuggestion && promptSuggestionSwipeStyle)
       }}
     >
-      <div ref={mountRef} style={{ gridArea: '1 / 1', minWidth: 0 }} />
+      <div
+        data-chat-composer={props.mainComposer && top && !covered ? '' : undefined}
+        ref={mountRef}
+        style={{ gridArea: '1 / 1', minWidth: 0 }}
+      />
       {placeholder && !dictationPreview ? (
         <div
           aria-hidden
