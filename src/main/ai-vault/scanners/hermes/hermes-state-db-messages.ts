@@ -296,55 +296,22 @@ function bodyColumns(
 
 const SKILL_HEADER =
   /^\[IMPORTANT: The user has invoked the "([^"\n]+)" skill, indicating they want you to follow its instructions\. The full skill content is loaded below\.\]\n\n/
-// Hermes follows its directory path with this guidance. The path line alone
-// can also be an example pasted into the user's instruction.
 const SKILL_FOOTER = ']\nResolve any relative paths in this skill'
-const SKILL_INSTRUCTION =
+const SKILL_ASK =
   '\n\nThe user has provided the following instruction alongside the skill invocation: '
 
-// Hermes appends the user's instruction after the entire skill manual. A
-// clipped row can end in the manual, before even the first word of the ask.
-function skillCommand(db: SyncDatabase, row: MessageRow, textChars?: number): string | null {
-  const content = row.content
-  if (!content?.startsWith('[IMPORTANT:')) {
-    return null
-  }
-  const name = SKILL_HEADER.exec(content)?.[1]?.trim()
-  if (!name) {
-    return null
-  }
-  let tail = content
-  if (row.content_truncated || (textChars && content.length >= textChars)) {
-    const source = row.compressed_summary ? SUMMARY_TEXT : 'm.content'
-    // Start at the directory footer when present. A manual can quote the
-    // instruction marker and the real instruction can itself exceed the limit.
-    const limit = (textChars ?? PREVIEW_CONTENT_BYTES) + SKILL_INSTRUCTION.length
-    const result = db
-      .prepare(
-        `WITH skill AS (SELECT ${source} AS value FROM messages m WHERE m.id = ?),
-           payload AS MATERIALIZED (
-             SELECT substr(value, max(1, instr(value, ?))) AS body FROM skill
-           )
-         SELECT CASE WHEN instr(body, ?) > 0 THEN substr(body, instr(body, ?), ?) END AS tail FROM payload`
-      )
-      .get(row.id, SKILL_FOOTER, SKILL_INSTRUCTION, SKILL_INSTRUCTION, limit)
-    tail = typeof result?.tail === 'string' ? result.tail : ''
-  } else {
-    // Match the clipped read's boundary even when the manual fits in memory.
-    tail = content.slice(Math.max(0, content.indexOf(SKILL_FOOTER)))
-  }
-  // A manual may quote an example invocation before the real instruction.
-  const start = tail.lastIndexOf(SKILL_INSTRUCTION)
-  const ask =
-    start === -1
-      ? ''
-      : tail
-          .slice(start + SKILL_INSTRUCTION.length)
-          .split('\n\n[Runtime note:', 1)[0]
-          .trim()
-          .replace(/\s+/g, ' ')
-  const command = name.startsWith('/') ? name : `/${name}`
-  return ask ? `${command} ${ask}` : command
+// Hermes sends `/skill ask` as the whole manual with the ask last, past where a long row is cut.
+// The manual can quote the ask's marker, so look for it after the manual's footer.
+function readSkillAsk(db: SyncDatabase, row: MessageRow): string {
+  const ask = db
+    .prepare(
+      `WITH turn AS MATERIALIZED (
+         SELECT ${row.compressed_summary ? SUMMARY_TEXT : 'm.content'} AS value FROM messages m WHERE m.id = ?
+       ), tail AS MATERIALIZED (SELECT substr(value, instr(value, '${SKILL_FOOTER}')) AS value FROM turn)
+       SELECT substr(value, nullif(instr(value, '${SKILL_ASK}'), 0) + ${SKILL_ASK.length}, ?) AS ask FROM tail`
+    )
+    .get(row.id, row.content?.length ?? 0)?.ask
+  return typeof ask === 'string' ? ask.split('\n\n[Runtime note:', 1)[0] : ''
 }
 
 const BODY_BATCH = 200
@@ -386,8 +353,9 @@ export function* readMessageBodies(
         } else if (body.content?.startsWith(`${CONTINUE}\n`)) {
           body.content = body.content.slice(CONTINUE.length).replace(/^\n+/, '')
         }
-        if (body.typed_ask === null) {
-          body.content = skillCommand(db, body, options.textChars) ?? body.content
+        const skill = body.typed_ask === null && SKILL_HEADER.exec(body.content ?? '')
+        if (skill) {
+          body.content = `/${skill[1]} ${readSkillAsk(db, body)}`.trimEnd()
         }
       }
       if (body) {

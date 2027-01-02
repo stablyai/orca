@@ -347,7 +347,7 @@ describe('Hermes at-rest history refresh', () => {
     await chat.refresh()
     expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
       'Ready',
-      '/chart Summarize the trend [Skill directory: example]',
+      '/chart Summarize the trend\n[Skill directory: example]',
       '/chart',
       `Quoting: ${header}`,
       `${header}\n\nExample`
