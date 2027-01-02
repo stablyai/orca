@@ -31,7 +31,27 @@ afterEach(() => {
 
 const OLDER_HOST = ['agent.launch.v2', 'agent.launch.local-presentation.v1']
 
-it('sends an Antigravity effort outside the built-in list only to a host that checks it', async () => {
+it('preserves --effort none for Codex without raising model effort limits', () => {
+  const launch = (model: string, effort: string) =>
+    readCliAgentLaunch(
+      new Map([
+        ['surface', 'chat'],
+        ['model', model],
+        ['effort', effort]
+      ]),
+      'codex',
+      { createsWorktree: false }
+    ).sessionOptions
+
+  expect(launch('codex-provider:local/my-model', 'none')).toEqual({
+    model: 'codex-provider:local/my-model',
+    effort: 'none'
+  })
+  expect(launch('gpt-5.5', 'none')).toEqual({ model: 'gpt-5.5', effort: 'none' })
+  expect(() => launch('gpt-5.5', 'max')).toThrow('does not support effort max')
+})
+
+it('refuses launch efforts an older host can silently drop', async () => {
   const call = vi.fn(async () => ({
     result: {
       outcome: { kind: 'terminal', handle: 'term-1' },
@@ -41,6 +61,16 @@ it('sends an Antigravity effort outside the built-in list only to a host that ch
   }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callAgentLaunch uses only client.call.
   const client = { call } as unknown as RuntimeClient
+  const request = { target: { kind: 'existing', worktree: 'id:wt-1' } } as const
+  await expect(
+    callAgentLaunch(
+      client,
+      { agent: 'codex', sessionOptions: { model: 'gpt-6-astra', effort: 'none' } },
+      request,
+      OLDER_HOST
+    )
+  ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+
   const launch = (effort: string, capabilities: string[]) =>
     callAgentLaunch(
       client,
@@ -52,7 +82,7 @@ it('sends an Antigravity effort outside the built-in list only to a host that ch
         'antigravity',
         { createsWorktree: false }
       ),
-      { target: { kind: 'existing', worktree: 'id:wt-1' } },
+      request,
       capabilities
     )
 
