@@ -1,4 +1,3 @@
-import { snapshotCarriesNoImage } from '@/components/terminal-pane/snapshots/restored-snapshot-coverage'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { RESET_GRAPHIC_RENDITION } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
@@ -33,7 +32,11 @@ export function classifyParkRevealSnapshot(
     case 'snapshot': {
       const { snapshot } = result
       // Remote imageless success can precede hydration and must not erase local output; local main’s empty model is authoritative.
-      const carriesNoImage = isRemoteRuntimePtyId(ptyId) && snapshotCarriesNoImage(snapshot)
+      const carriesNoImage =
+        isRemoteRuntimePtyId(ptyId) &&
+        snapshot.alternateScreen !== true &&
+        snapshot.data === '' &&
+        !snapshot.scrollbackAnsi
       return carriesNoImage
         ? { kind: 'unverifiable', ledger: 'host' }
         : { kind: 'host-snapshot', snapshot }

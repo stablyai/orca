@@ -6,7 +6,6 @@ import {
   writeToTerminal
 } from '#shared/terminal/replay/testing/terminal-restore-parity-fixture'
 import { isTerminalOnAlternateScreen } from '@/lib/pane-manager/terminal-output/terminal-output-screen'
-import { classifyParkRevealSnapshot } from '@/components/terminal-pane/pty-connection/output-restore/park-reveal-snapshot-verdict'
 import { readTerminalMouseEncoding } from '#shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import { buildMainModelSnapshotReplayWrites } from './terminal-snapshot-replay-paint'
 
@@ -136,6 +135,29 @@ describe('real TUI shapes survive a replay', () => {
     }
   })
 
+  // A stale mode sends ESC[200~ to a program that reads it as text; a lost one runs each pasted line.
+  it.each([false, true])(
+    'takes bracketed paste from the host, not the pane (alternate screen: %s)',
+    async (alternate) => {
+      const model = createRendererParityTerminal({ cols: 20, rows: 4 })
+      const pane = new Terminal({ cols: 20, rows: 4, allowProposedApi: true })
+      try {
+        await writeToTerminal(model.terminal, `${alternate ? '\x1b[?1049h' : ''}cat`)
+        await writeToTerminal(pane, '\x1b[?2004h$ cat')
+
+        await replayInto(pane, model, false)
+        expect(pane.modes.bracketedPasteMode).toBe(false)
+
+        await writeToTerminal(model.terminal, '\x1b[?2004h')
+        await replayInto(pane, model, alternate)
+        expect(pane.modes.bracketedPasteMode).toBe(true)
+      } finally {
+        model.terminal.dispose()
+        pane.dispose()
+      }
+    }
+  )
+
   // ?1049h banks the cursor the shell resumes at; homing it first puts the next prompt over old output.
   it('returns the shell to its own row when the app exits after a replay', async () => {
     const model = createRendererParityTerminal({ cols: 20, rows: 6 })
@@ -228,19 +250,4 @@ describe('real TUI shapes survive a replay', () => {
       }
     }
   )
-})
-
-it('does not replace a parked remote screen with only a paste-mode reset', () => {
-  const snapshot = { data: '\x1b[?2004l', cols: 80, rows: 24 }
-  expect(classifyParkRevealSnapshot({ kind: 'snapshot', snapshot }, 'remote:pty')).toEqual({
-    kind: 'unverifiable',
-    ledger: 'host'
-  })
-  expect(classifyParkRevealSnapshot({ kind: 'snapshot', snapshot }, 'local').kind).toBe(
-    'host-snapshot'
-  )
-  const withHistory = { ...snapshot, scrollbackAnsi: 'retained' }
-  expect(
-    classifyParkRevealSnapshot({ kind: 'snapshot', snapshot: withHistory }, 'remote:pty').kind
-  ).toBe('host-snapshot')
 })

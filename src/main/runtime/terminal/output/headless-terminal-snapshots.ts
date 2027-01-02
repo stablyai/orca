@@ -1,5 +1,4 @@
 import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
-import { RESET_BRACKETED_PASTE } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalColorState } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
@@ -59,21 +58,11 @@ export class HeadlessTerminalSnapshots {
         state.rendererSeedSeq !== undefined
           ? state.rendererSeedEscapeTail
           : snapshot.pendingEscapeTailAnsi
-      // A live reattach can reuse an xterm with the opposite paste mode. Reassert the
-      // negotiated state after the frame, even if replay skips the normal-buffer prefix.
-      const image = snapshot.rehydrateSequences + snapshot.snapshotAnsi
-      const paste = snapshot.modes?.bracketedPaste
-      const pasteModeAnsi = paste === undefined ? '' : paste ? '\x1b[?2004h' : RESET_BRACKETED_PASTE
-      // A reset alone restores live input state but must not outrank a provider's retained image.
-      const data = image + pasteModeAnsi
-      // Width-mismatch replay writes frameRestoreAnsi instead of data; that frame enables paste but does not clear it.
-      const frameRestoreAnsi = snapshot.frameRestoreAnsi
-        ? snapshot.frameRestoreAnsi + pasteModeAnsi
-        : snapshot.frameRestoreAnsi
-      return image.length > 0 || opts.includeEmpty === true
+      const data = snapshot.rehydrateSequences + snapshot.snapshotAnsi
+      return data.length > 0 || opts.includeEmpty === true
         ? this.titles.preferForSnapshot(ptyId, {
             data,
-            frameRestoreAnsi,
+            frameRestoreAnsi: snapshot.frameRestoreAnsi,
             cols: snapshot.cols,
             rows: snapshot.rows,
             cwd: snapshot.cwd ?? this.terminalCwds.cwdOf(ptyId),

@@ -1,4 +1,3 @@
-import { RESET_BRACKETED_PASTE } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import {
   stripAnsiEscapeSequences,
   TERMINAL_CONTROL_CHARACTER_PATTERN
@@ -19,18 +18,5 @@ function hasPrintableContent(value: string | undefined): boolean {
   return (
     stripAnsiEscapeSequences(value).replace(TERMINAL_CONTROL_CHARACTER_PATTERN, '').trim().length >
     0
-  )
-}
-
-/** A paste reset can accompany a blank live model. It must not authorize clearing local history. */
-export function snapshotCarriesNoImage(snapshot: {
-  data: string
-  alternateScreen?: boolean
-  scrollbackAnsi?: string
-}): boolean {
-  return (
-    snapshot.alternateScreen !== true &&
-    (snapshot.data === '' || snapshot.data === RESET_BRACKETED_PASTE) &&
-    !snapshot.scrollbackAnsi
   )
 }

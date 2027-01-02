@@ -58,66 +58,6 @@ it('does not trust the surviving prompt when a write lost the rest of the screen
   }
 })
 
-it.each([true, false])(
-  'restores the live host paste mode on a reused terminal (enabled=%s)',
-  async (enabled) => {
-    const runtime = createRuntime()
-    const restored = new HeadlessEmulator(grid)
-    try {
-      await restored.write(enabled ? '\x1b[?2004l' : '\x1b[?2004h')
-      runtime.parts.ingestion.onPtyData(
-        'pty-paste',
-        enabled ? '\x1b[?2004hprompt' : '\x1b[?2004lprompt',
-        1
-      )
-      const snapshot = await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer('pty-paste')
-      assert(snapshot)
-      await restored.write(snapshot.data)
-      expect(restored.getSnapshot().modes.bracketedPaste).toBe(enabled)
-    } finally {
-      restored.dispose()
-      await runtime.parts.exits.onPtyExit('pty-paste', 0)
-    }
-  }
-)
-
-it('clears stale bracketed paste even when the host has no screen image', async () => {
-  const runtime = createRuntime()
-  const restored = new HeadlessEmulator(grid)
-  const id = 'pty-paste-blank'
-  try {
-    await restored.write('retained\x1b[?2004h')
-    runtime.parts.ingestion.onPtyData(id, '\x1b[?2004l', 1)
-    const snapshot = await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer(id)
-    assert(snapshot)
-    expect(snapshot.data).toBe('\x1b[?2004l')
-    expect(await runtime.parts.screens.serializeTerminalBuffer(id)).toBeNull()
-    await restored.write(snapshot.data)
-    expect(restored.getSnapshot().modes.bracketedPaste).toBe(false)
-    expect(restored.getVisibleLines()[0].trimEnd()).toBe('retained')
-  } finally {
-    restored.dispose()
-    await runtime.parts.exits.onPtyExit(id, 0)
-  }
-})
-
-it('restores disabled paste mode when replay skips the alternate frame', async () => {
-  const runtime = createRuntime()
-  const restored = new HeadlessEmulator(grid)
-  try {
-    await restored.write('\x1b[?2004h')
-    runtime.parts.ingestion.onPtyData('pty-paste-alt', '\x1b[?1049h\x1b[?2004lframe', 1)
-    const snapshot =
-      await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer('pty-paste-alt')
-    assert(snapshot?.frameRestoreAnsi)
-    await restored.write(snapshot.frameRestoreAnsi)
-    expect(restored.getSnapshot().modes.bracketedPaste).toBe(false)
-  } finally {
-    restored.dispose()
-    await runtime.parts.exits.onPtyExit('pty-paste-alt', 0)
-  }
-})
-
 it('restores a screen and live suffix without repainting a consumed escape continuation', async () => {
   const runtime = createRuntime()
   const continuation = '1002h\x1b[>4;2m'
