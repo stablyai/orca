@@ -44,7 +44,10 @@ function tellCopiesLeft(bot: Bot): () => void {
 
 const showCopiesLeft = (bot: Bot, agents: readonly string[] = []) =>
   agents.length > 0 &&
-  toast.info(`${bot.name}: ${copiesLeftText(translate, agents, botAgentNames)}`, { id: bot.id })
+  toast.info(
+    `${bot.name}: ${copiesLeftText(translate, agents, (names) => botAgentNames(names, bot.hostId))}`,
+    { id: bot.id }
+  )
 
 /** Deletes one bot as confirmed, and cleans up its home folder workspace. `unclear`: it may be gone. */
 export async function deleteConfirmedBot({
@@ -115,7 +118,7 @@ export function deleteQuestionText(
   { bot, plan, again }: BotToDelete
 ): string {
   if (plan) {
-    return botDeleteText(t, bot.name, plan, botAgentNames, again)
+    return botDeleteText(t, bot.name, plan, (names) => botAgentNames(names, bot.hostId), again)
   }
   const path =
     homeOf(bot)?.folderPath ??

@@ -10,6 +10,7 @@ import {
   type ConnectorBotTeamsSetupResponse
 } from '#shared/connector-bot-teams-contract'
 import { listsTeams, takesTeamsTeammateSetup } from '#shared/connector-cloud-features'
+import { outsideActiveRpcCall } from '../../../callers/active-call'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import {
   BotTeamsBot,
@@ -186,7 +187,10 @@ export const BOT_TEAMS_METHODS = [
           return state
         }
         const seen = state.value.companies
-        const saved = await recordTeams(context.runtime, botId, { seen, asked }, accountChanged)
+        // Whoever reads a state now is not who brought it about.
+        const saved = await outsideActiveRpcCall(() =>
+          recordTeams(context.runtime, botId, { seen, asked }, accountChanged)
+        )
         return saved
           ? viewedAnswer(
               { ok: true, value: { companies: savedOf(context.runtime, botId, seen) } },

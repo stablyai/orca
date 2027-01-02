@@ -41,6 +41,7 @@ export function installChatAppAccounts(
         await persistBotStore(store)
       },
       bot: (botId) => store.getBots().find((bot) => bot.id === botId),
+      turnsAway: (botId) => runtime.parts.bots.records.departures.turnsAway(botId),
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       journal: async () => {
