@@ -169,6 +169,8 @@ export type Worktree = {
   reviewLinkBranch?: string
   /** Path-derived worktree ids this worktree had before folder renames. */
   priorWorktreeIds?: string[]
+  /** Former checkout paths linked only for Agent Session History. */
+  linkedSessionPaths?: string[]
   workspaceStatus?: WorkspaceStatus
   diffComments?: DiffComment[]
   mobileDiffReview?: MobileDiffReviewState

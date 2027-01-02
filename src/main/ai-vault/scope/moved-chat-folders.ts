@@ -1,4 +1,5 @@
-/** Marks chats whose folder "Move to your Windows drive…" moved out of its distro. */
+/** Resolve a chat's current folder for both search commands and fresh launch requests. */
+import { linkedChatFolders } from './linked-chat-folders'
 import type { AiVaultSessionMovedTo } from '#shared/ai-vault/contracts/ai-vault-session-moved-to'
 import type {
   AiVaultChatFolderRequest,
@@ -79,6 +80,7 @@ export async function withMovedChatFolders<T extends ChatRow>(
   sourceOf: (row: T) => ChatSource,
   isFolder?: (path: string) => Promise<boolean>
 ): Promise<T[]> {
+  let linked: ReturnType<typeof linkedChatFolders> | null = null
   const checks = new Map<string, Promise<boolean>>()
   const inReach = (path: string): Promise<boolean> => {
     const check = checks.get(path) ?? isFolderInReach(path, isFolder)
@@ -87,7 +89,19 @@ export async function withMovedChatFolders<T extends ChatRow>(
   }
   return Promise.all(
     rows.map(async (row) => {
-      const movedTo = newFolderOf(row, sourceOf(row), moves)
+      const source = sourceOf(row)
+      let movedTo = newFolderOf(row, source, moves)
+      if (row.cwd && !isDistroChat(row.cwd, source.filePath)) {
+        if (linked === null) {
+          linked = linkedChatFolders()
+        }
+        const cwd = await linked?.(row.cwd)
+        if (cwd !== undefined) {
+          movedTo = cwd
+            ? movedFolder(row, source, { cwd, cwdInDistro: cwd }, process.platform)
+            : null
+        }
+      }
       return movedTo === undefined
         ? row
         : { ...row, movedTo: movedTo && (await inReach(movedTo.cwd)) ? movedTo : null }
@@ -100,12 +114,25 @@ export async function chatFolderNow(
   request: AiVaultChatFolderRequest
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const { agent, filePath, chatFolder } = request
+  const distro = isDistroChat(chatFolder.cwd, filePath)
   const [{ movedTo }] = await withMovedChatFolders<ChatRow>(
     [{ agent, ...chatFolder }],
-    await readChatFolderMoves(),
+    distro ? await readChatFolderMoves() : [],
     () => ({ filePath })
   )
+  // An explicit history link requires the old folder to be absent. Offering it would be unsafe.
+  if (!distro && aiVaultResumeUsesOldFolder({ agent, movedTo })) {
+    throw new Error(
+      movedTo
+        ? 'This agent cannot resume in a different folder.'
+        : 'Cannot confirm the linked workspace folder. Check both the original and current paths.'
+    )
+  }
   return { useRealCodexHome: false, chatFolder: movedTo === undefined ? {} : { movedTo } }
+}
+
+function isDistroChat(cwd: string, filePath?: string): boolean {
+  return Boolean(parseWslUncPath(cwd) || (filePath && parseWslUncPath(filePath)))
 }
 
 function newFolderOf(
@@ -144,9 +171,7 @@ function newFolderOf(
     if (!(lastActive < movedAt) && !isInNewFolder(row.latestCwd, folders)) {
       return null
     }
-    const folder = { cwd: to, cwdInDistro: toInDistro }
-    const resumeCommand = commandInNewFolder(row, source, folder)
-    return { ...folder, ...(resumeCommand ? { resumeCommand } : {}) }
+    return movedFolder(row, source, { cwd: to, cwdInDistro: toInDistro }, 'win32')
   }
   return undefined
 }
@@ -174,10 +199,21 @@ const isPlainInWindowsShells = (value: string): boolean =>
   /^[\p{L}\p{M}\p{N} _.\\/:()'@#+~[\]{}-]*$/u.test(value)
 
 /** Rebuilt, as the stored line is written for Windows also where the chat's agent runs in the distro. */
+function movedFolder(
+  row: ChatRow,
+  source: ChatSource,
+  folder: AiVaultSessionMovedTo,
+  platform: NodeJS.Platform
+): AiVaultSessionMovedTo {
+  const resumeCommand = commandInNewFolder(row, source, folder, platform)
+  return { ...folder, ...(resumeCommand ? { resumeCommand } : {}) }
+}
+
 function commandInNewFolder(
   row: ChatRow,
   { filePath, codexHome = null }: ChatSource,
-  to: { cwd: string; cwdInDistro: string }
+  to: AiVaultSessionMovedTo,
+  nativePlatform: NodeJS.Platform
 ): string | null {
   if (
     !row.agent ||
@@ -188,10 +224,13 @@ function commandInNewFolder(
     return null
   }
   const inDistro = Boolean(filePath && parseWslUncPath(filePath))
-  if (!inDistro && ![to.cwd, codexHome ?? '', row.sessionId].every(isPlainInWindowsShells)) {
+  const platform = inDistro ? 'linux' : nativePlatform
+  if (
+    platform === 'win32' &&
+    ![to.cwd, codexHome ?? '', row.sessionId].every(isPlainInWindowsShells)
+  ) {
     return null
   }
-  const platform = inDistro ? 'linux' : 'win32'
   const command = buildAiVaultResumeCommand({
     agent: row.agent,
     sessionId: row.sessionId,

@@ -23,7 +23,12 @@ export type AiVaultSessionOwnerWorkspace = Pick<
   Worktree,
   'id' | 'path' | 'repoId' | 'displayName'
 > &
-  Partial<Pick<Worktree, 'hostId' | 'isArchived' | 'priorWorktreeIds' | 'taskFolderRoot'>> & {
+  Partial<
+    Pick<
+      Worktree,
+      'hostId' | 'isArchived' | 'priorWorktreeIds' | 'linkedSessionPaths' | 'taskFolderRoot'
+    >
+  > & {
     /** Set when the folder also holds unrelated work, such as home: its sub-folders are not owned. */
     exactPathOnly?: boolean
   }

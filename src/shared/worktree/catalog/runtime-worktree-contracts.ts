@@ -91,6 +91,8 @@ export type RuntimeWorktreePsSummary = {
   repo: string
   path: string
   priorWorktreeIds?: string[]
+  linkedSessionPaths?: string[]
+  taskFolderRoot?: string
   branch: string
   isArchived: boolean
   isMainWorktree: boolean

@@ -268,8 +268,8 @@ export class FolderWorkspacePersistenceOperations {
     workspace.updatedAt = Date.now()
     this.operations.scheduleSave(['folderWorkspaces'], {
       ...folderWorkspaceWriteOptions(workspace, updates, { isUnread, isArchived, folderPath }),
-      // Folder updates never change id, projectGroupId, connectionId, or executionHostId.
-      preservesRoutingCatalog: true,
+      // A changed path can claim a linked history root, even if this folder moves away later.
+      preservesRoutingCatalog: folderPath === workspace.folderPath,
       background: setsOnly(BACKGROUND_WORKSPACE_FIELDS, updates)
     })
     return workspace

@@ -19,15 +19,25 @@ export function isFolderInReach(
   path: string,
   isFolder: (path: string) => Promise<boolean> = isDirectory
 ): Promise<boolean> {
+  return checkMovedPath(path, 'directory', isFolder)
+}
+
+// Different questions about one path (e.g. missing vs reachable) must not share an answer.
+export function checkMovedPath(
+  path: string,
+  kind: string,
+  probe: (path: string) => Promise<boolean>
+): Promise<boolean> {
+  const key = JSON.stringify([kind, path])
   const drive = win32.parse(path).root.toLowerCase()
   const checks = drives.get(drive) ?? { last: Promise.resolve(), waiting: new Map(), hangs: false }
   drives.set(drive, checks)
-  let check = checks.waiting.get(path)
+  let check = checks.waiting.get(key)
   if (!check) {
     check = checks.last
-      .then(() => (checks.hangs ? false : answerInTime(checks, path, isFolder)))
-      .finally(() => checks.waiting.delete(path))
-    checks.waiting.set(path, check)
+      .then(() => (checks.hangs ? false : answerInTime(checks, path, probe)))
+      .finally(() => checks.waiting.delete(key))
+    checks.waiting.set(key, check)
     checks.last = check
   }
   return withTimeout(check, FOLDER_CHECK_TIMEOUT_MS, false)

@@ -3,6 +3,7 @@ import { mobileChatShownName } from '../session/fork/mobile-fork-marked-name'
 import { CancelledError, useQueryClient } from '@tanstack/react-query'
 import { mobileStructuredSessionStatusFeed } from '../session/native-chat/agent-session/mobile-structured-session-status-feed'
 import type { AgentSessionConversationNames } from '#shared/agent-session/conversation-naming/agent-session-conversation-names'
+import { subscribeSharedClientEvents } from '../transport/connection/shared-client-events'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -12,6 +13,7 @@ import type {
   AiVaultScope,
   AiVaultSession
 } from '#shared/ai-vault/contracts/ai-vault-types'
+import { createAiVaultSessionWorktreeResolver } from '#shared/ai-vault/session-display/ai-vault-session-worktree'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { defineHostQuery, readHostQueryLive, useHostQuery } from '../query/host-query'
@@ -41,7 +43,10 @@ const noNames = () => EMPTY_NAMES
 const noRevision = () => 0
 
 /** A history row; `forked` when its host says the chat is a fork, so its title follows the mark. */
-export type MobileAgentHistorySession = AiVaultSession & { forked?: true }
+export type MobileAgentHistorySession = AiVaultSession & {
+  forked?: true
+  isCurrentWorktree?: boolean
+}
 
 export type AgentHistoryScreenState =
   | { kind: 'loading' }
@@ -215,12 +220,30 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
 
   const reloadScope = useCallback(() => {
     // Cached rows may cover fewer paths than the reload finds; stale ones are read again once it lands.
+    const queryKey = ['orca', hostId, agentHistoryStorage.family, target]
+    // An older scan finishing after invalidation would make the old paths look fresh again.
+    void queryClient.cancelQueries({ queryKey })
     void queryClient.invalidateQueries({
-      queryKey: ['orca', hostId, agentHistoryStorage.family, target],
-      refetchType: 'none'
+      queryKey,
+      refetchType: scope === 'all' ? 'active' : 'none'
     })
     reloadWorkspaceContext()
-  }, [hostId, queryClient, reloadWorkspaceContext, target])
+  }, [hostId, queryClient, reloadWorkspaceContext, scope, target])
+
+  useEffect(() => {
+    if (!client) {
+      return
+    }
+    return subscribeSharedClientEvents(client, (event) => {
+      if (
+        event.type === 'worktreesChanged' ||
+        event.type === 'reposChanged' ||
+        (event.type === 'ready' && 'replayed' in event)
+      ) {
+        reloadScope()
+      }
+    })
+  }, [client, reloadScope])
 
   const onRefresh = useCallback(async () => {
     if (!client || connState !== 'connected') {
@@ -272,6 +295,17 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     [canScan, connState, forceReconnect, hostId, refetch, reloadScope]
   )
 
+  // The section heading and each row's accessibility text share the same workspace decision.
+  const resolveOwner = useMemo(
+    () =>
+      activeWorktree?.linkedSessionPaths?.length
+        ? createAiVaultSessionWorktreeResolver({
+            repos: [],
+            worktrees: worktrees.map((row) => ({ ...row, id: row.worktreeId }))
+          })
+        : null,
+    [activeWorktree, worktrees]
+  )
   const screenState = useMemo((): AgentHistoryScreenState => {
     if (read?.kind === 'unsupported') {
       return read
@@ -281,9 +315,12 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
         const id = session.structuredSession?.sessionId
         const note = id ? names.get(id) : undefined
         const title = note ? mobileChatShownName(names, note, session.agent) : null
-        return title || note?.forkedFrom
+        return title || note?.forkedFrom || resolveOwner
           ? {
               ...session,
+              ...(resolveOwner
+                ? { isCurrentWorktree: resolveOwner(session)?.worktreeId === worktreeId }
+                : {}),
               ...(title ? { title } : {}),
               ...(note?.forkedFrom ? { forked: true } : {})
             }
@@ -318,7 +355,18 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
       case 'empty-loading':
         return { kind: 'loading' }
     }
-  }, [read, names, error, isFetching, connState, canScan, worktreesLoaded, t])
+  }, [
+    read,
+    names,
+    error,
+    isFetching,
+    connState,
+    canScan,
+    worktreesLoaded,
+    t,
+    resolveOwner,
+    worktreeId
+  ])
 
   // Until worktree.ps names this workspace, the cached rows' own scope stands in for the live one.
   const shownScan = !(worktreesLoaded && canScan) && read?.kind === 'ready' ? read : liveScan

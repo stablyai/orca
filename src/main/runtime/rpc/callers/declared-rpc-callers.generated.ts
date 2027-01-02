@@ -1611,6 +1611,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'worktree.detectedList': CALLERS_8,
   'worktree.forceDeleteBranch': CALLERS_9,
   'worktree.lineageList': CALLERS_5,
+  'worktree.linkHistory': CALLERS_0,
   'worktree.list': CALLERS_5,
   'worktree.listRetiredNames': CALLERS_9,
   'worktree.persistSortOrder': CALLERS_0,
