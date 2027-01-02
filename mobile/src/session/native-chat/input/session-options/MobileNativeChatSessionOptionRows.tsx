@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ShieldAlert, type LucideIcon } from 'lucide-react-native'
+import { ChevronDown, ShieldAlert, Zap, type LucideIcon } from 'lucide-react-native'
 import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { COMPOSER_CONTROL_SIZE } from '../../../../components/composer-input/composer-input-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -51,6 +51,7 @@ export function SessionOptionLockCaption(): React.JSX.Element {
 /** One target for the chat's options: the model's name (or a value), with Full access's shield. */
 export function ModelPill({
   primary,
+  speed,
   warning,
   icon: Icon,
   leading,
@@ -60,6 +61,7 @@ export function ModelPill({
   onPress
 }: {
   primary: string
+  speed?: 'fast' | 'ultrafast'
   warning: boolean
   icon?: LucideIcon
   /** Shown before the label, unlike `icon`, which replaces it. */
@@ -74,25 +76,32 @@ export function ModelPill({
   const colors = useMobileColors()
   // A held pick's clock never hides the full-access warning.
   const PillIcon = Icon ?? (warning ? ShieldAlert : leading)
+  const speedColor = disabled ? colors.textMuted : colors.textSecondary
+  const bolt = speed && <Zap size={14} color={speedColor} fill={speedColor} />
   return (
     <Pressable
       accessibilityLabel={accessibleName}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      style={({ pressed }) => [styles.pill, pressed && !disabled && styles.pressed]}
+      style={({ pressed }) => [
+        styles.pill,
+        speed && Boolean(leadingElement || PillIcon) && styles.compactPill,
+        pressed && !disabled && styles.pressed
+      ]}
       onPress={onPress}
       disabled={disabled}
       hitSlop={6}
     >
       {leadingElement ? (
-        <>
+        <View style={styles.leading}>
           {warning && !Icon ? (
             <ShieldAlert size={15} color={colors.statusAmber} strokeWidth={2.2} />
           ) : null}
           {leadingElement}
-        </>
+        </View>
       ) : PillIcon ? (
         <PillIcon
+          style={styles.pillIcon}
           size={15}
           color={warning ? colors.statusAmber : disabled ? colors.textMuted : colors.textSecondary}
           strokeWidth={2.2}
@@ -107,7 +116,13 @@ export function ModelPill({
           {primary}
         </Text>
       ) : null}
-      <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} />
+      {bolt ? (
+        <View style={styles.speed}>
+          {bolt}
+          {speed === 'ultrafast' ? bolt : null}
+        </View>
+      ) : null}
+      <ChevronDown style={styles.pillIcon} size={14} color={colors.textMuted} strokeWidth={2.2} />
     </Pressable>
   )
 }
@@ -370,6 +385,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingRight: 10,
     borderRadius: radii.pill,
     backgroundColor: colors.composerControl
+  },
+  pillIcon: { flexShrink: 0 },
+  compactPill: {
+    paddingLeft: spacing.sm,
+    paddingRight: spacing.sm,
+    gap: spacing.xxs
+  },
+  leading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs
+  },
+  speed: {
+    flexDirection: 'row'
   },
   pillText: {
     flexShrink: 1,

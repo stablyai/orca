@@ -224,7 +224,11 @@ function PickersBody(
   const deferredPermission = permission ? mobileDeferredPermissionSummary(permission, t) : null
   const permissionDeferred = deferredPermission?.full
   const permissionReported = mobileReportedPermissionAccessibleValue(permission, t)
-  const { primary, accessibleName: pillAccessibleName } = resolvePickerPillCopy(
+  const {
+    primary,
+    speed,
+    accessibleName: pillAccessibleName
+  } = resolvePickerPillCopy(
     v,
     pickerData?.targetModelLabel,
     permissionColor,
@@ -277,6 +281,7 @@ function PickersBody(
     <View style={styles.pillSlot}>
       <ModelPill
         primary={primary}
+        speed={speed}
         warning={permissionColor !== undefined}
         icon={permissionIcon}
         leading={controller.heldPick ? Clock : undefined}

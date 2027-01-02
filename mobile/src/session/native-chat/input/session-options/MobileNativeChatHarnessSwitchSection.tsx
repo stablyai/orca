@@ -13,6 +13,8 @@ import {
   type NativeChatSessionOptionSay
 } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sortNativeChatSessionOptions } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-snapshot'
+import { speedButtonTiers } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-speed-tiers'
+import { isFastServiceTier } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import {
@@ -116,6 +118,28 @@ export function resolvePickerLists(
   }
 }
 
+function codexSpeed(options: readonly SessionOptionDescriptor[]): 'fast' | 'ultrafast' | undefined {
+  const speed =
+    options.find((d) => d.id === 'serviceTier') ?? options.find((d) => d.id === 'fastMode')
+  if (!speed || speed.valueSource === 'unknown' || speed.action) {
+    return undefined
+  }
+  const { kind } = speed
+  if (kind.type === 'boolean') {
+    return speed.id === 'fastMode' && kind.currentValue ? 'fast' : undefined
+  }
+  const tier = speedButtonTiers(speed)?.tiers.find((choice) => choice.value === kind.currentValue)
+  if (!tier) {
+    return undefined
+  }
+  if (isFastServiceTier(tier)) {
+    return 'fast'
+  }
+  return tier.value.toLowerCase() === 'ultrafast' || tier.label.toLowerCase() === 'ultrafast'
+    ? 'ultrafast'
+    : undefined
+}
+
 export function resolvePickerPillCopy(
   v: ReturnType<typeof resolvePickerLists>,
   targetModelLabel: string | undefined,
@@ -124,7 +148,8 @@ export function resolvePickerPillCopy(
   permissionReported: string | undefined,
   say: NativeChatSessionOptionSay,
   t: Translate
-): { primary: string; accessibleName: string } {
+) {
+  const speed = v.model && v.selectedAgent === 'codex' ? codexSpeed(v.options) : undefined
   const {
     switchingTarget,
     pendingSwitch,
@@ -153,11 +178,13 @@ export function resolvePickerPillCopy(
         : t('chat.harnessSwitch.pendingNextTurn', 'Switches to {{agent}} for your next message', {
             agent
           })
+    const label = speed ? `${baseLabel}, ${nativeChatOptionValuesLabel(v.options, say)}` : baseLabel
     return {
+      speed,
       primary: mobileModelPillName(targetModel, primary),
       accessibleName: permissionColor
-        ? `${baseLabel}, ${permissionDeferred ?? permissionReported ?? t('components.native-chat.composer.permissionFullAccess', 'Full access')}`
-        : baseLabel
+        ? `${label}, ${permissionDeferred ?? permissionReported ?? t('components.native-chat.composer.permissionFullAccess', 'Full access')}`
+        : label
     }
   }
   const primary = liveModel
@@ -174,6 +201,7 @@ export function resolvePickerPillCopy(
     .filter(Boolean)
     .join(' ')
   return {
+    speed,
     primary: mobileModelPillName(liveModel, primary),
     accessibleName: liveModel
       ? permissionColor && !modelPermission
