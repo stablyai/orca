@@ -26,6 +26,7 @@ import { canNavigateWorktreeHistory } from '@/app-shell/chrome/titlebar-worktree
 import { registerUnmountedWorkspaceCycleShortcutListener } from './unmounted-workspace-cycle-shortcut'
 import { moveActiveTabToNewWindow } from '@/lib/workspace/ownership/move-active-tab-to-new-window'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { registerBotNumberShortcuts } from '@/components/bots/bot-number-shortcuts'
 
 export function toggleQuickCommandsMenuFromShortcut(): void {
   window.dispatchEvent(new CustomEvent(TOGGLE_QUICK_COMMANDS_MENU_EVENT))
@@ -163,4 +164,5 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
       store.setStatusBarVisible(!store.statusBarVisible)
     })
   )
+  registerBotNumberShortcuts(unsubs)
 }
