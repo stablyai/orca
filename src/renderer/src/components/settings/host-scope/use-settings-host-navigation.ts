@@ -3,11 +3,14 @@ import type { SettingsNavigationTarget } from '@/components/settings/navigation/
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** A chat-scoped account view lasts only for this Settings visit. */
-export function useSettingsHostNavigation(target: SettingsNavigationTarget | null) {
+export function useSettingsHostNavigation(
+  target: SettingsNavigationTarget | null,
+  initialChoice: RuntimeClientTarget | null = null
+) {
   const [visit, setVisit] = useState<{
     choice: RuntimeClientTarget | null
     nativeAccounts: boolean
-  }>({ choice: null, nativeAccounts: false })
+  }>({ choice: initialChoice, nativeAccounts: false })
   const consumeSettingsNavigation = useCallback((next: SettingsNavigationTarget) => {
     setVisit((previous) => ({
       choice: next.hostScope ?? previous.choice,
