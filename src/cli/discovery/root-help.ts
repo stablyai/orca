@@ -89,6 +89,11 @@ export const ROOT_HELP_GROUP_ROWS: LabeledRow[] = [
   { label: 'linear', section: 'Linear', summary: 'Read and write Linear issues for agents' },
   { label: 'jira', section: 'Jira', summary: 'Read and write Jira issues for agents' },
   {
+    label: 'azure-devops pr',
+    section: 'Azure DevOps',
+    summary: 'Read Azure DevOps pull requests for review'
+  },
+  {
     label: 'browser',
     section: 'Browser Automation',
     summary: "Drive Orca's embedded browser; see `orca browser --help`"

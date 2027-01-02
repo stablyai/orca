@@ -34,6 +34,22 @@
       ]
     },
     {
+      "name": "orca-azure-devops-pr",
+      "sourcePath": "skills/orca-azure-devops-pr",
+      "packageDigest": "9682296dfd3dafa118e75ebd7982d039af749b60887c691cbd375d495ef4cecf",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3449,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "61736d7dda1718009b1cb007c44be15f186dcd5b6754d9c9b1aa24244e2513b0",
+          "textNormalizedSha256": "61736d7dda1718009b1cb007c44be15f186dcd5b6754d9c9b1aa24244e2513b0",
+          "identitySha256": "61736d7dda1718009b1cb007c44be15f186dcd5b6754d9c9b1aa24244e2513b0"
+        }
+      ]
+    },
+    {
       "name": "orca-cli",
       "sourcePath": "skills/orca-cli",
       "packageDigest": "9f7b937bff7fe2a1190e7177dec23792368508d4345454d34e7e23729cc19e7f",
