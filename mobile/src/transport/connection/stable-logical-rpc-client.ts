@@ -157,6 +157,7 @@ export function createStableLogicalRpcClient(
     getReconnectAttempt: () => connectionPath.reconnectAttempt(activeSession.getReconnectAttempt()),
     getLastConnectedAt: () => activeSession.getLastConnectedAt(),
     getLastInboundAt: () => activeSession.getLastInboundAt?.() ?? null,
+    getLastBulkPartAt: () => activeSession.getLastBulkPartAt?.() ?? null,
     getTranscriptHashB64: () => activeSession.getTranscriptHashB64?.() ?? null,
     isDeviceKeyAuthenticated: () => activeSession.isDeviceKeyAuthenticated?.() ?? false,
     getAuthenticatedDeviceKeyId: () => activeSession.getAuthenticatedDeviceKeyId?.() ?? null,

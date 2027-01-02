@@ -187,6 +187,11 @@ export function useSidebarResize<T extends HTMLElement>({
       if (!dragRef.current) {
         return
       }
+      // The mouseup can land outside the window (OS chrome, another monitor), so release on a buttonless move.
+      if ((event.buttons & 1) === 0) {
+        stopResize()
+        return
+      }
 
       const nextWidth = getNextSidebarResizeWidth({
         clientX: axis === 'y' ? event.clientY : event.clientX,
@@ -211,7 +216,7 @@ export function useSidebarResize<T extends HTMLElement>({
         onDraftWidthChange?.(draftWidthRef.current)
       })
     },
-    [applyRenderedWidth, axis, deltaSign, maxWidth, minWidth, onDraftWidthChange]
+    [applyRenderedWidth, axis, deltaSign, maxWidth, minWidth, onDraftWidthChange, stopResize]
   )
 
   // Stable listeners read the latest handlers, so a re-render mid-drag neither tears the gesture down nor leaves it on stale props.

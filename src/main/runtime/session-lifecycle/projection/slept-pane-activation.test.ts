@@ -283,7 +283,10 @@ describe('terminal_agent_wake_outcome telemetry', () => {
   })
 
   async function sleptPaneWithRecord(
-    fields?: Pick<SleepingAgentSessionRecord, 'agent' | 'providerSession' | 'prompt'>
+    fields?: Pick<
+      SleepingAgentSessionRecord,
+      'agent' | 'providerSession' | 'prompt' | 'launchConfig'
+    >
   ) {
     const server = await headlessServerWithOnePane()
     await server.runtime.parts.stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
@@ -325,11 +328,47 @@ describe('terminal_agent_wake_outcome telemetry', () => {
     expect(wakeEvents()[0]?.properties).toMatchObject({
       result: 'resumed',
       agent_kind: 'claude-code',
+      saved_settings: 'none',
       sample_rate: 0.1
     })
     expect(wakeEvents()[0]?.properties).not.toHaveProperty('prompt')
     expect(wakeEvents()[0]?.properties).not.toHaveProperty('paneKey')
   })
+
+  it.each([
+    [
+      'full',
+      {
+        agentCommand: 'custom-opencode',
+        agentArgs: '--model opus',
+        agentEnv: { RAV_NOTE: 'kept', ORCA_DATA_ACCOUNT_ID: 'acc-1' }
+      }
+    ],
+    ['account_only', { agentArgs: '', agentEnv: { ORCA_DATA_ACCOUNT_ID: 'acc-1' } }],
+    ['none', undefined]
+  ] as const)(
+    'reports saved_settings=%s without leaking launch config content',
+    async (expected, launchConfig) => {
+      const server = await sleptPaneWithRecord({
+        agent: 'opencode',
+        providerSession: { key: 'session_id', id: `conv-settings-${expected}` },
+        prompt: 'secret prompt',
+        ...(launchConfig ? { launchConfig } : {})
+      })
+      await server.activate('user')
+
+      expect(wakeEvents()).toHaveLength(1)
+      expect(wakeEvents()[0]?.properties).toMatchObject({
+        result: 'resumed',
+        agent_kind: 'opencode',
+        saved_settings: expected,
+        sample_rate: 0.1
+      })
+      expect(JSON.stringify(wakeEvents()[0]?.properties)).not.toContain('custom-opencode')
+      expect(JSON.stringify(wakeEvents()[0]?.properties)).not.toContain('RAV_NOTE')
+      expect(JSON.stringify(wakeEvents()[0]?.properties)).not.toContain('acc-1')
+    }
+  )
 
   it('counts a slept agent refused as ended by the person as shell_agent_ended', async () => {
     const server = await sleptPaneWithRecord({

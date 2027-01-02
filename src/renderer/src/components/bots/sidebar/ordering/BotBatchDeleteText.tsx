@@ -8,6 +8,7 @@ import { agentCopiesText } from '#shared/bots/deletion/bot-delete-copy'
 import type { Bot } from '#shared/bot-types'
 import { joinSentences } from '#shared/text/sentence-joining'
 import { botAgentLabel } from '../../core/bot-presentation'
+import { botDeleteComputerLine, BotDeleteComputerRow } from '../../core/BotDeleteComputer'
 import { deleteQuestionText, type BotToDelete } from '../../core/use-delete-bot'
 
 type Translate = ReturnType<typeof useTranslate>
@@ -130,12 +131,14 @@ export function BotBatchDeleteText({
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const hostIds = new Set(asked.map(({ bot }) => bot.hostId))
-  const singleHostId = hostIds.size === 1 ? asked[0]?.bot.hostId : undefined
+  const byHost = Map.groupBy(asked, ({ bot }) => bot.hostId)
+  const singleHostId = byHost.size === 1 ? asked[0]?.bot.hostId : undefined
   const { revision, statuses } = useHostAgentCatalogRevision(singleHostId)
-  const names = asked.map(({ bot }) => bot.name)
-  // Only the text for one bot has its name, and not for one on an older Orca.
-  const named = asked.length === 1 && asked[0].plan !== null
+  const namesOf = (some: readonly BotToDelete[]) =>
+    namesText(
+      t,
+      some.map(({ bot }) => bot.name)
+    )
   const bodyText = recomputeOn([revision, statuses], () => {
     const agentLabels = [
       ...new Set(
@@ -157,8 +160,21 @@ export function BotBatchDeleteText({
   return (
     <DialogDescription asChild>
       <div className="space-y-2 break-words">
+        {/* Up to the title's own gap. */}
+        {botDeleteComputerLine(
+          asked.map(({ bot }) => bot),
+          '-mt-2.5 pb-1'
+        )}
         {soFar ? <p>{deletedSoFarText(t, soFar)}</p> : null}
-        {named ? null : <p>{namesText(t, names)}</p>}
+        {byHost.size > 1 ? (
+          <div className="grid grid-cols-[auto_1fr] gap-x-1.5">
+            {[...byHost].map(([hostId, bots]) => (
+              <BotDeleteComputerRow key={hostId} hostId={hostId} names={namesOf(bots)} />
+            ))}
+          </div>
+        ) : asked.length > 1 ? (
+          <p>{namesOf(asked)}</p>
+        ) : null}
         <p>{bodyText}</p>
       </div>
     </DialogDescription>

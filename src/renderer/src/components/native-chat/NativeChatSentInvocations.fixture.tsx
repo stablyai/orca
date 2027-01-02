@@ -60,6 +60,7 @@ export const slash = sent('claude', [
   '/submit-pr',
   '/compact keep the API decisions',
   'Fix the typo, then /submit-pr, and run /work-pets:create-pet.',
+  '改完错别字再/submit-pr，然后用/work-pets:create-pet做一个。',
   '/usr/local/bin is missing, so is src/submit-pr and `/submit-pr`',
   'Use /compact later, see /tmp and $PATH'
 ])

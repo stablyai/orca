@@ -23,6 +23,8 @@ export { BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL }
 export const BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL = 'system:suspend' as const
 export const BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL = 'system:unlock' as const
 export const BACKEND_DRIVE_MOUNTED_NOTIFY_CHANNEL = 'system:driveMounted' as const
+/** The `mobile-paced-frames` rollout entry, which only main polls. */
+export const BACKEND_PACED_FRAMES_NOTIFY_CHANNEL = 'mobile:pacedFrames' as const
 export const BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL = 'system:resume' as const
 
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
@@ -38,6 +40,7 @@ export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
   BACKEND_DRIVE_MOUNTED_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
+  BACKEND_PACED_FRAMES_NOTIFY_CHANNEL,
   ...BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
 ] as const
 

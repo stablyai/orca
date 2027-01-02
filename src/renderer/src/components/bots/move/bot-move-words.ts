@@ -151,6 +151,17 @@ export function botMoveStayedText(
           file: detail ?? 'SOUL.md'
         })
       )
+    case 'unreadable':
+      return known(
+        t(
+          'bots.move.stopped.unreadable',
+          '{{name}} couldn’t move. Orca can’t read the file {{file}}.',
+          {
+            name,
+            file: detail ?? ''
+          }
+        )
+      )
     case 'size':
       return known(
         t('bots.move.stopped.size', '{{name}} couldn’t move: its folder is larger than 200 MB.', {
@@ -164,7 +175,7 @@ export function botMoveStayedText(
           '{{name}} couldn’t move: update Orca on {{computer}} first.',
           {
             name,
-            computer: paired
+            computer: detail === 'target' ? run.targetLabel : paired
           }
         )
       )

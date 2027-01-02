@@ -14,7 +14,7 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { hostedReviewBaseLabel } from '#shared/source-control/hosted-review/hosted-review-refs'
 import { PullRequestBranchName } from './pull-request-branch-name'
@@ -64,9 +64,12 @@ export function PullRequestBaseBranchPicker({
   const [open, setOpen] = useState(false)
   const baseLabel = hostedReviewBaseLabel(base)
   const query = baseQuery.trim()
-  const searchQuery = toComposedSearchQuery(foldSearchText(query))
+  const searchWords = toSearchWords(query)
   const knownBranches = [...listBranches([repoDefaultBase, base])]
-    .filter(([label]) => includesComposedSearchText(foldSearchText(label), searchQuery))
+    .filter(([label]) => {
+      const foldedLabel = foldSearchText(label)
+      return searchWords.every((word) => includesComposedSearchText(foldedLabel, word))
+    })
     .map(([, ref]) => ref)
   const branches = [...listBranches([...knownBranches, ...baseResults])]
   const canUseQuery = !baseSearchPending && !branches.some(([label]) => label === query)
