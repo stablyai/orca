@@ -1,0 +1,147 @@
+name: scratch win first terminal build
+on:
+  push:
+    branches: [nwparker/scratch-win-first-terminal-build]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scratch-win-first-terminal-build-${{ github.sha }}
+  cancel-in-progress: false
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      jobs: ${{ steps.p.outputs.jobs }}
+      build: ${{ steps.p.outputs.build }}
+      from: ${{ steps.p.outputs.from }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: p
+        run: |
+          for k in jobs build from; do echo "$k=$(jq -c "if .$k|type==\"string\" then \"\" + .$k else .$k end" lab/win/run.json | sed 's/^"\(.*\)"$/\1/')" >> "$GITHUB_OUTPUT"; done
+  build:
+    needs: plan
+    if: needs.plan.outputs.from == ''
+    name: build ${{ matrix.what }}
+    runs-on: windows-2022
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ${{ fromJSON(needs.plan.outputs.build) }}
+    env:
+      JOBS: max
+      NODE_OPTIONS: --max-old-space-size=4096
+      ORCA_WIN_HOURLY: '1'
+      ORCA_HOURLY_BUILD_VERSION: ${{ matrix.what == 'fix' && '1.4.330-hourly.202701020501' || '1.4.330-hourly.202701020500' }}
+      REF: ${{ matrix.what == 'fix' && '292b86717340' || 'aaf38e69eb0a' }}
+    steps:
+      - shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 50
+          persist-credentials: false
+      - shell: bash
+        run: |
+          git checkout --force --detach "$REF"
+          git log -1 --format='%H %s'
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - uses: ./.github/actions/prepare-dev-windows-rust
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then pnpm rebuild bun; fi
+          pnpm run --if-present build:packages
+      - uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+          persist-native-cache: 'false'
+      - uses: ./.github/actions/install-mobile-dependencies
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+      - run: pnpm build:release
+      - name: Package, unsigned, never published
+        shell: bash
+        env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-win32-x64.exe
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+        run: |
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+          sha256sum dist/orca-windows-setup.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.what }}
+          path: dist/orca-windows-setup.exe
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+  run:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && (needs.plan.outputs.from != '' || needs.build.result != 'skipped')
+    name: ${{ matrix.trial && 'trial ' || '' }}${{ matrix.cases }} ${{ matrix.round }} defender ${{ matrix.defender }}
+    runs-on: windows-2025
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    env:
+      TRIAL: ${{ matrix.trial }}
+      ROUND: ${{ matrix.round }}
+      DEFENDER: ${{ matrix.defender }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: lab
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - shell: powershell
+        run: ./lab/win/defender.ps1 -Mode ${{ matrix.defender }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: installer-*
+          path: C:\wd3\in
+          run-id: ${{ needs.plan.outputs.from || github.run_id }}
+          github-token: ${{ github.token }}
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /c/wd3/tool; ls -R /c/wd3/in
+          echo 'SETUP=C:\wd3\in\installer-${{ matrix.setup }}\orca-windows-setup.exe' >> "$GITHUB_ENV"
+          echo 'SETUP_MAIN=C:\wd3\in\installer-main\orca-windows-setup.exe' >> "$GITHUB_ENV"
+          cp lab/win/* /c/wd3/tool/
+          cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
+      - name: Test
+        shell: bash
+        working-directory: C:\wd3\tool
+        run: node win.mjs ${{ matrix.cases }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.trial && 'trial-' || '' }}${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}
+          path: C:\wd3\out
+          if-no-files-found: ignore

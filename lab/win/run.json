@@ -1,0 +1,33 @@
+{
+ "build": [
+  "fix",
+  "main"
+ ],
+ "from": "",
+ "jobs": [
+  {
+   "cases": "fixfirst",
+   "round": 1,
+   "defender": "on",
+   "trial": "1",
+   "tag": "fixfirst",
+   "setup": "fix"
+  },
+  {
+   "cases": "fixfirst",
+   "round": 1,
+   "defender": "off",
+   "trial": "1",
+   "tag": "fixfirst",
+   "setup": "fix"
+  },
+  {
+   "cases": "warm",
+   "round": 1,
+   "defender": "on",
+   "trial": "1",
+   "tag": "warm",
+   "setup": "fix"
+  }
+ ]
+}
