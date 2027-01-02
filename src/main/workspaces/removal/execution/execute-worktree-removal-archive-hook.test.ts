@@ -7,6 +7,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   readlink,
   realpath,
   rename,
@@ -223,16 +224,13 @@ describe.skipIf(process.platform === 'win32')(
         const [one, two] = await setupFixture('scripts: {}\n', ['one', 'two'])
         const share = join(one, 'share')
         await mkdir(share)
-        const { readdirWithFileTypes, readUtf8File } = await vi.importActual<typeof transparentFs>(
-          '../../../filesystem/asar-transparent-fs'
-        )
         vi.mocked(transparentFs.readUtf8File).mockImplementation((path) =>
           path === '/proc/self/mountinfo'
             ? Promise.resolve(`36 21 0:50 / ${share} rw - fuse.sshfs host rw`)
-            : readUtf8File(path)
+            : readFile(path, 'utf8')
         )
         vi.mocked(transparentFs.readdirWithFileTypes).mockImplementation((path) =>
-          path === share ? new Promise(() => {}) : readdirWithFileTypes(path)
+          path === share ? new Promise(() => {}) : readdir(path, { withFileTypes: true })
         )
         const queued = (wt: string) =>
           runSerializedWorktreeRemovalAcceptance(repo.path, () => finishWt(wt, { force: true }))

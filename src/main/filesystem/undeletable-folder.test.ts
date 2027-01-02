@@ -58,7 +58,7 @@ describe.skipIf(process.platform === 'win32')('ensureCheckoutDeletable', () => {
         stdout,
         stderr: '',
         timedOut: false
-      } as Awaited<ReturnType<typeof processHost.runProcess>>)
+      })
     }
 
     list(mountPoint)
