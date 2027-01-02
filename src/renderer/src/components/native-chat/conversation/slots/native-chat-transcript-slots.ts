@@ -137,6 +137,8 @@ export type NativeChatMessageSlot = {
   /** Pull requests this row's turn opened, drawn after it. */
   openedPullRequests?: readonly NativeChatOpenedPullRequest[]
   estimatedHeight: number
+  /** An automation result the reader chose to see without a click. */
+  opensResult?: boolean
   /** Members of an unbroken work run, with message as its head. */
   workRun?: readonly NativeChatMessage[]
   /** Image inspections sharing a single preview strip, in journal order. */
@@ -334,6 +336,7 @@ export function buildNativeChatTranscript(
         drawsMessage: drawsRow,
         turnFolds: turnKey !== undefined && foldableTurnKeys.has(turnKey),
         ...(webhookSetupCard && { webhookSetupCard }),
+        ...(input.opensAutomationResult?.(message) && { opensResult: true }),
         ...(keptFailures.has(index) && { keptFailure: true }),
         ...(turnKey !== undefined && automationTurns.has(turnKey) && { inAutomationTurn: true }),
         ...(turnKey !== undefined && actingTurns.has(turnKey) && { inActingTurn: true }),

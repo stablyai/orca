@@ -23486,6 +23486,7 @@
         "noGoal": "Codex 在此聊天中没有可更改的目标，请使用 /goal 加上目标内容来设定"
       },
       "automationResult": {
+        "expandByDefault": "默认显示此自动化任务的结果预览",
         "openRun": "打开运行",
         "notRead": "{{name}} 尚未读取此结果，它会随你的下一条消息一起发送",
         "read": "{{name}} 已随你的下一条消息读取此结果",

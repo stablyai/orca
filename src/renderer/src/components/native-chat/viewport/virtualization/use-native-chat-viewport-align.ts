@@ -90,11 +90,14 @@ export function useNativeChatViewportAlign({
   /** `end` brings the row's end to the viewport's bottom instead, for the newest of a run. */
   /** `inset` lands that many pixels into the row, for a reader returning mid-message. */
   alignToViewportTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
+  /** The same by index, for a row not drawn yet; `drawnAbove` leaves that room over it. */
+  alignIndex: (index: number, edge: NativeChatAlignEdge, drawnAbove: number) => void
   isAlignPending: () => boolean
   /** Another write, or the reader, took the scroll. */
   endAlign: () => void
-  /** Whether the view is still the jump's: settling, or resting where it landed. */
-  isAlignHeld: () => boolean
+  /** The latest jump, a new object each, until the reader or another write takes the scroll. Growth
+   *  inside its row can move the view off its target, which ends the hold but not this. */
+  latestJump: () => object | null
   /**
    * Whether a resize of the row at this index moves the held row: itself if end-aligned, or any
    * above it, visible or not. The row is held by key, so rows inserted or removed before it
@@ -106,15 +109,18 @@ export function useNativeChatViewportAlign({
 } {
   /** The row or offset `alignToViewportTop` scrolled to, until something else takes the scroll. */
   const alignRef = useRef<HeldAlign | null>(null)
-  useLayoutEffect(() => {
-    alignRef.current = null
-  }, [transcriptKey])
+  const latestJumpRef = useRef<HeldAlign | null>(null)
+  const hold = useCallback((held: HeldAlign | null) => {
+    alignRef.current = held
+    latestJumpRef.current = held
+  }, [])
+  useLayoutEffect(() => hold(null), [hold, transcriptKey])
 
   const releaseIndexTarget = useCallback(() => {
-    alignRef.current = null
+    hold(null)
     // Only that: a position noted here would make the list take the scroll event for old news and draw no rows.
     virtualizer.cancelScroll()
-  }, [virtualizer])
+  }, [hold, virtualizer])
 
   // Read actual geometry; stale scroll marks/end events can precede the jump’s first frame.
   const isOnTarget = useCallback(
@@ -154,6 +160,32 @@ export function useNativeChatViewportAlign({
     jumpToRow(virtualizer, held.index, held.edge)
   }, [isOnTarget, isVisible, itemKeys, releaseIndexTarget, scrollRef, virtualizer])
 
+  const holdRow = useCallback(
+    (index: number, edge: NativeChatAlignEdge, drawnAbove: number) => {
+      // Target the row's index so measurements can correct its landing offset. Only these jumps
+      // align by index, so the scroll padding lands just this row by what it draws.
+      if (virtualizer.options.scrollPaddingStart !== drawnAbove) {
+        virtualizer.setOptions({
+          ...virtualizer.options,
+          scrollPaddingStart: drawnAbove
+        })
+        holdJumpDrawnAbove(drawnAbove)
+      }
+      hold({ index, aimed: index, edge, key: String(virtualizer.options.getItemKey(index)) })
+    },
+    [hold, holdJumpDrawnAbove, virtualizer]
+  )
+
+  const alignIndex = useCallback(
+    (index: number, edge: NativeChatAlignEdge, drawnAbove: number) => {
+      finishReaderTakeover()
+      holdRow(index, edge, drawnAbove)
+      // Not `jumpToRow`: it notes the position, so the list would draw no rows there.
+      virtualizer.scrollToIndex(index, { align: edge, behavior: 'auto' })
+    },
+    [finishReaderTakeover, holdRow, virtualizer]
+  )
+
   const alignToViewportTop = useCallback(
     (element: HTMLElement, edge: NativeChatAlignEdge = 'start', inset = 0) => {
       const container = scrollRef.current
@@ -166,21 +198,7 @@ export function useNativeChatViewportAlign({
       const drawnAbove = edge === 'start' ? nativeChatRowDrawnAbove(element) - inset : 0
       // Use the virtualizer to replace its pending jump reconciliation instead of racing it.
       if (virtualizer.scrollElement && !Number.isNaN(index)) {
-        // Target the row's index so measurements can correct its landing offset. Only these jumps
-        // align by index, so the scroll padding lands just this row by what it draws.
-        if (virtualizer.options.scrollPaddingStart !== drawnAbove) {
-          virtualizer.setOptions({
-            ...virtualizer.options,
-            scrollPaddingStart: drawnAbove
-          })
-          holdJumpDrawnAbove(drawnAbove)
-        }
-        alignRef.current = {
-          index,
-          aimed: index,
-          edge,
-          key: String(virtualizer.options.getItemKey(index))
-        }
+        holdRow(index, edge, drawnAbove)
         jumpToRow(virtualizer, index, edge)
         return
       }
@@ -191,7 +209,7 @@ export function useNativeChatViewportAlign({
       const start = offset - drawnAbove
       const top =
         edge === 'end' ? Math.max(0, start + element.offsetHeight - container.clientHeight) : start
-      alignRef.current = { offset: top }
+      hold({ offset: top })
       if (virtualizer.scrollElement) {
         virtualizer.scrollToOffset(top, { align: 'start', behavior: 'auto' })
         return
@@ -203,7 +221,7 @@ export function useNativeChatViewportAlign({
       }
       container.scrollTo({ top, behavior: 'auto' })
     },
-    [finishReaderTakeover, holdJumpDrawnAbove, programmaticScrollMarks, scrollRef, virtualizer]
+    [finishReaderTakeover, hold, holdRow, programmaticScrollMarks, scrollRef, virtualizer]
   )
 
   const isAlignPending = useCallback(() => {
@@ -219,10 +237,8 @@ export function useNativeChatViewportAlign({
     return alignRef.current !== null
   }, [isOnTarget, scrollRef, virtualizer])
 
-  const endAlign = useCallback(() => {
-    alignRef.current = null
-  }, [])
-  const isAlignHeld = useCallback(() => alignRef.current !== null, [])
+  const endAlign = useCallback(() => hold(null), [hold])
+  const latestJump = useCallback(() => latestJumpRef.current, [])
   const pinsGrowthAbove = useCallback(
     (index: number) => {
       const held = alignRef.current
@@ -237,9 +253,10 @@ export function useNativeChatViewportAlign({
 
   return {
     alignToViewportTop,
+    alignIndex,
     isAlignPending,
     endAlign,
-    isAlignHeld,
+    latestJump,
     pinsGrowthAbove,
     releaseIndexTarget
   }

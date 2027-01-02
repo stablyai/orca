@@ -217,6 +217,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatLinkPreviews?: boolean
   /** Spellcheck and autocorrect (system text replacement) in the chat composer; absent means on. */
   nativeChatComposerSpellcheck?: boolean
+  /** Host and automation ID pairs whose delivered result cards open by default. */
+  nativeChatExpandedAutomationResults?: string[]
   /** Keep the last prompts sent from the start page so they can be used again; absent means on. */
   nativeChatPromptHistory?: boolean
   /** A card under a chat turn that opened a pull request; absent means on. */

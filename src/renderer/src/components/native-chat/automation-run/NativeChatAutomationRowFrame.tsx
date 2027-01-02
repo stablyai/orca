@@ -26,6 +26,9 @@ export function NativeChatAutomationRowFrame({
   action,
   toggleRef,
   clampDetails,
+  detailsFullKey,
+  detailsTail,
+  detailsOpenByDefault,
   children
 }: {
   mark: AutomationRowMark
@@ -42,6 +45,9 @@ export function NativeChatAutomationRowFrame({
   action?: ReactNode
   toggleRef?: Ref<HTMLButtonElement>
   clampDetails?: boolean
+  detailsFullKey?: string
+  detailsTail?: ReactNode
+  detailsOpenByDefault?: boolean
   children: ReactNode
 }): React.JSX.Element {
   const after = status ? [status] : []
@@ -59,6 +65,9 @@ export function NativeChatAutomationRowFrame({
       onOpenChange={onToggle}
       buttonRef={toggleRef}
       clampDetails={clampDetails}
+      detailsFullKey={detailsFullKey}
+      detailsTail={detailsTail}
+      detailsOpenByDefault={detailsOpenByDefault}
       details={children}
     >
       <span className="flex min-w-0 items-center">

@@ -24959,6 +24959,7 @@
         "noGoal": "此聊天中 Codex 沒有可變更的目標。請輸入 /goal 並接上目標內容來設定。"
       },
       "automationResult": {
+        "expandByDefault": "預設顯示此自動化工作的結果預覽",
         "openRun": "開啟執行紀錄",
         "notRead": "{{name}} 尚未讀取此內容，將隨你的下一則訊息一併送出。",
         "read": "{{name}} 已隨你的下一則訊息讀取此內容。",

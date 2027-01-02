@@ -168,9 +168,10 @@ export function useNativeChatTranscriptWindow({
 
   const {
     alignToViewportTop,
+    alignIndex,
     isAlignPending,
     endAlign,
-    isAlignHeld,
+    latestJump,
     pinsGrowthAbove,
     releaseIndexTarget
   } = useNativeChatViewportAlign({
@@ -297,15 +298,17 @@ export function useNativeChatTranscriptWindow({
 
   // Release the virtualizer’s held jump target so later measurements cannot undo reader movement.
   const cancelAlign = useCallback(() => {
-    if (isAlignHeld()) {
+    if (latestJump()) {
       reconcileReaderScroll(true)
     }
-  }, [isAlignHeld, reconcileReaderScroll])
+  }, [latestJump, reconcileReaderScroll])
   const restoreFindAnchor = useNativeChatRestoreFindAnchor({
     slots: keySlots,
     scrollRef,
     virtualizer,
     alignToViewportTop,
+    alignIndex,
+    latestJump,
     restoreScrollOffset
   })
 

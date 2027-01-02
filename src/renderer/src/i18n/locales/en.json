@@ -24977,6 +24977,7 @@
         "noGoal": "Codex has no goal to change in this chat. Set one with /goal followed by the objective."
       },
       "automationResult": {
+        "expandByDefault": "Show a preview of this automation's results by default",
         "openRun": "Open run",
         "notRead": "{{name}} hasn't read this yet. It goes with your next message.",
         "read": "{{name}} read this with your next message.",

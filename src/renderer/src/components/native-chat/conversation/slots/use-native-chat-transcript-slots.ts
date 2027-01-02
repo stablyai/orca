@@ -29,6 +29,13 @@ import { useNativeChatFoldedCutTurn } from './use-native-chat-folded-cut-turn'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { nativeChatNoticeBlock } from '#shared/native-chat/transcript/notices/native-chat-notice'
+import {
+  automationExpansionKey,
+  automationResultPages,
+  useExpandedAutomationResults
+} from '../../automation-run/automation-expansion-setting'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useResolvedAskMessageIds } from '../../bot-items/bot-item-live-read'
 import { useBotRequestFoldedMail } from '../../bot-request-folded-mail'
@@ -179,6 +186,23 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
   const botChat = useNativeChatInBotChat()
   const chatBot = useBotForChat(botChat ? visualOwner : null)
   const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
+  const expandedResults = useExpandedAutomationResults()
+  const resultHostId = getRuntimeTargetHostId(visualOwner?.target ?? { kind: 'local' })
+  const hasVisualOwner = visualOwner !== null
+  const opensAutomationResult = useMemo(
+    () =>
+      expandedResults?.length
+        ? (message: NativeChatMessage) => {
+            const note = nativeChatNoticeBlock(message.blocks)?.automationResult
+            return (
+              note !== undefined &&
+              (automationResultPages(note, hasVisualOwner) ?? note.result) !== '' &&
+              expandedResults.includes(automationExpansionKey(resultHostId, note.automationId))
+            )
+          }
+        : undefined,
+    [expandedResults, hasVisualOwner, resultHostId]
+  )
   const { findActive } = useContext(NativeChatToolRunWindowContext)
   const unfoldedForFind = useDeferredValue(botChat && findActive, false)
   const imageSources = visualOwner
@@ -346,6 +370,7 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
       foldedRequestMail,
       resolvedAskMessageIds,
       timedRows: botChat ? timedRows : undefined,
+      opensAutomationResult,
       showsMcpApp
     }),
     [
@@ -357,6 +382,7 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
       foldedRequestMail,
       resolvedAskMessageIds,
       timedRows,
+      opensAutomationResult,
       leavingTurns,
       turnWatch,
       usageLimitNoticeDraws,

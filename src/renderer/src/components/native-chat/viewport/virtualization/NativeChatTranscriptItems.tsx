@@ -27,6 +27,7 @@ import {
 import { NativeChatImageGallery } from '../../media/images/gallery/NativeChatImageGallery'
 import type { NativeChatNavigationRequest } from '../navigation/use-native-chat-transcript-navigation'
 import { NativeChatFindLayoutAnchor } from '../find/NativeChatFindLayoutAnchor'
+import { useExpandedAutomationResults } from '../../automation-run/automation-expansion-setting'
 
 /** Mounted rows own their height; only unloaded gaps use cached measurements. */
 export function NativeChatTranscriptItems({
@@ -69,6 +70,7 @@ export function NativeChatTranscriptItems({
     [context, placed]
   )
   const { railJump, revealIndex } = navigationRequest ?? {}
+  const resultChoice = useExpandedAutomationResults()
   const transcript = useRef<HTMLDivElement>(null)
   const setTranscript = useCallback(
     (node: HTMLDivElement | null) => {
@@ -84,6 +86,7 @@ export function NativeChatTranscriptItems({
           <NativeChatImageGallery loadedMessageIds={loadedMessageIds}>
             <NativeChatFindLayoutAnchor
               unfolded={window.unfoldedForFind}
+              resultChoice={resultChoice}
               transcript={transcript}
               isFollowingEnd={isFollowingEnd}
               restore={window.restoreFindAnchor}
