@@ -1,3 +1,4 @@
+import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { workspaceRootGroupId } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
@@ -165,6 +166,21 @@ export function patchTab(
   const tabs = tabsByWorktree[worktreeId] ?? []
   return commitUnifiedTabBuckets(tabsByWorktree, [
     [worktreeId, tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t))]
+  ])
+}
+
+/** The mark is this window's own note about a tab, no part of the layout its owner keeps. */
+export function withoutServerMark(
+  tabsByWorktree: Record<string, Tab[]>,
+  worktreeId: string,
+  tabId: string
+): { unifiedTabsByWorktree: Record<string, Tab[]> } {
+  const tabs = tabsByWorktree[worktreeId] ?? []
+  return commitUnifiedTabBuckets(tabsByWorktree, [
+    [
+      worktreeId,
+      tabs.map((tab) => (tab.id === tabId ? omitStoredFields(tab, ['serverEntityId']) : tab))
+    ]
   ])
 }
 

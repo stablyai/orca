@@ -150,7 +150,6 @@ export type TerminalState = {
   >
   cacheTimerByKey: Record<string, number | null>
   lastTerminalInputAtByPaneKey: Record<string, number>
-  deferredSshReconnectTargets: string[]
   deferredSshSessionIdsByTabId: Record<string, string>
 }
 export type TerminalSlice = TerminalState & TerminalActions & PairedTerminalTabCloseIntentSlice

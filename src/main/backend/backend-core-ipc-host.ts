@@ -1,6 +1,7 @@
 import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { EventEmitter } from 'node:events'
+import { lookupWindowRelayChannel } from '#shared/backend/backend-window-relay-channels'
 import { BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS } from '#shared/backend/backend-native-chat-ipc-channels'
 import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '#shared/backend/backend-notebook-ipc-channels'
 import {
@@ -179,6 +180,7 @@ const ALLOWED_CORE_IPC_NOTIFY_CHANNELS = new Set<string>(BACKEND_CORE_IPC_NOTIFY
 export type BackendCoreIpcHost = {
   readonly registrar: AgentHookIpcRegistrar & RendererReplySource
   windowSenders: BackendSyntheticSenderRegistry
+  reportMissingHandlers(): void
   invoke(
     params: BackendRuntimeCoreIpcInvokeParams,
     signal: AbortSignal,
@@ -281,6 +283,22 @@ export function createBackendCoreIpcHost(options?: {
       }
     },
     windowSenders,
+    reportMissingHandlers() {
+      if (process.env.ORCA_E2E_CHECK_BACKEND_IPC !== '1' || !process.versions.electron) {
+        return
+      }
+      for (const [allowed, registered] of [
+        [ALLOWED_CORE_IPC_CHANNELS, handlers],
+        [ALLOWED_CORE_IPC_NOTIFY_CHANNELS, onListeners]
+      ] as const) {
+        for (const channel of allowed) {
+          // Window replies register listeners only while a renderer request is pending.
+          if (!registered.has(channel) && lookupWindowRelayChannel(channel)?.kind !== 'notify') {
+            console.error(`Backend core IPC handler is not registered: ${channel}`)
+          }
+        }
+      }
+    },
     async invoke(params, signal, owner, ports): Promise<unknown> {
       if (disposed) {
         throw new Error('Backend core IPC host is disposed.')

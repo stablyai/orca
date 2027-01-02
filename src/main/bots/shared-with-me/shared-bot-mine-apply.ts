@@ -78,7 +78,7 @@ export function applySharedBotMine(
     order.add(share.shareId)
     const existing = changed.get(share.shareId) ?? store.get(share.shareId)
     const entry = existing ?? newSharedBotHostEntry(share)
-    const { hostKey: _hostKey, ...rest } = entry
+    const { hostKey: _hostKey, botPurpose: _botPurpose, ...rest } = entry
     const offer = pinnedSharedBotOffer(entry, share)
     const hostKey = sharedBotHostKey({ offer, hostKey: share.hostKey })
     const next: SharedBotHostEntry = {
@@ -86,6 +86,7 @@ export function applySharedBotMine(
       ...(account === null ? {} : { account }),
       botName: share.botName,
       ownerName: share.ownerName,
+      ...(share.botPurpose ? { botPurpose: share.botPurpose } : {}),
       ...(hostKey ? { hostKey } : {}),
       ...(offer ? { offer } : {}),
       held: held.settle(entry.held, read)

@@ -3,6 +3,7 @@ import { removeManagedOrcadEnvironment } from '#shared/remote-runtime/host-store
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { closeOrcadManagedTunnel } from '../../lifecycle/orcad-managed-tunnel'
+import { answeringManagedOrcadServer } from '../../lifecycle/orcad-managed-tunnel-identity'
 import {
   abortOrcadMigrationCutover,
   type OrcadMigrationAbortResult,
@@ -36,7 +37,8 @@ export async function abandonOrcadConversion(args: {
     await releaseUndeployedMigrationFence({ ...args, isDestinationRegistered: isRegistered })
     return 'none'
   }
-  const context = { ...args, destination: args.destinationFor(environment) }
+  const destination = args.destinationFor(await answeringManagedOrcadServer(environment))
+  const context = { ...args, destination }
   return abortOrcadMigrationCutover(context, cutover.migrationId, async (aborted) => {
     await closeOrcadManagedTunnel(environment.id).catch(() => undefined)
     await removeManagedOrcadEnvironment(args.userDataPath, environment.id)

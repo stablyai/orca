@@ -48,7 +48,7 @@ async function resolveLatestStableTagName(signal?: AbortSignal): Promise<string 
   return raceWithAbort(load, signal)
 }
 
-export type LatestStableReleaseTagResult = {
+type LatestStableReleaseTagResult = {
   tag: string | null
   /** The latest stable tag, held because it would downgrade the daemon protocol. */
   daemonProtocolHeldTag?: string

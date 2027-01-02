@@ -54,7 +54,7 @@ function ensureFailureMarkerChecked(
 }
 
 /** Lazily checks a per-version failure marker when live rollout flips on mid-session after a zero-I/O boot. */
-export function verifyFailureMarkerBeforeLiveEnable(options: {
+function verifyFailureMarkerBeforeLiveEnable(options: {
   state: EarlyBunAotSafetyState
   userDataPath: string
   appVersion: string

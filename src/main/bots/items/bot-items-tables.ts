@@ -144,6 +144,9 @@ export function assertBotItemAttach(
   links: readonly BotItemLinkInput[],
   startedBy: (dispatchId: string) => string | null
 ): void {
+  if (links.some((link) => link.kind === 'item' && link.ref === String(item.number))) {
+    throw new BotItemError('invalid_argument', `Item ${item.number} can't wait for itself.`)
+  }
   if (actor.kind === 'bot' && actor.botId !== item.ownerBotId) {
     const other = links.find(
       (link) => link.kind === 'dispatch' && startedBy(link.ref) !== actor.botId

@@ -11,6 +11,7 @@ import type { AgentActivityOrchestrationResult } from '#shared/rpc-contract/agen
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
+import { agentsSeenBy, botShareSeesChat } from './bot-share-chats'
 import { chatWorkspaceOf } from './teammate-client-events'
 import {
   openTracker,
@@ -74,12 +75,13 @@ function teammateWorkspaceListsOf(set: AgentWorkspaceSet) {
   }
 }
 
-/** The host's worker nesting for the panes and chats in the agent's workspaces; null for anyone but a
+/** The host's worker nesting for the panes and chats they see in the agent's workspaces; null for anyone but a
  *  workspace teammate. It names no revision: those workspaces can change while the nesting doesn't. */
 export async function teammateAgentOrchestration(
   context: Pick<RpcContext, 'callerScope' | 'runtime'>
 ): Promise<AgentActivityOrchestrationResult | null> {
   const { catalog, crew, records } = context.runtime.parts
+  const sees = agentsSeenBy(context) ?? (() => true)
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const revision = catalog.worktreeCatalog.revision()
     const lists = await teammateWorkspaceLists(context)
@@ -95,7 +97,7 @@ export async function teammateAgentOrchestration(
       const workspaceId = sessionId
         ? chatWorkspaceOf(sessionId)
         : records.getTerminalWorktreeIdForPaneKey(paneKey)
-      return !!workspaceId && lists.has(toWireWorkspaceId(workspaceId))
+      return !!workspaceId && lists.has(toWireWorkspaceId(workspaceId)) && sees(paneKey)
     }
     const answer = crew.readAgentOrchestrationSince()
     if (!answer.unchanged) {
@@ -170,14 +172,16 @@ export async function openTeammateTabStream(
   }
 }
 
-/** A chat status stream's filter for a workspace teammate: chats in the agent's workspaces. */
+/** A chat status stream's filter for a workspace teammate: the chats they see in the agent's workspaces. */
 export async function openTeammateChatFilter(
   context: Pick<RpcContext, 'callerScope' | 'runtime' | 'signal'>
 ) {
   const tracker = await openTracker(context)
   return tracker
     ? {
-        listed: (sessionId: string) => tracker.has(chatWorkspaceOf(sessionId)),
+        listed: (sessionId: string) =>
+          tracker.has(chatWorkspaceOf(sessionId)) &&
+          botShareSeesChat(context.runtime, tracker.scope, sessionId),
         after: (work: () => void) => tracker.after(work),
         dispose: () => tracker.dispose()
       }

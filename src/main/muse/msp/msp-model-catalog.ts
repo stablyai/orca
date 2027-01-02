@@ -29,6 +29,7 @@ import {
   type AtRestCommandScan
 } from '../../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
+import type { SpawnTrackedTarget } from '../../provider-process/provider-child'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { StdioMspConnection, type MspConnection } from './msp-connection'
 import { checkMuseMspVersion, resolveMuseMspInvocation } from './msp-launch'
@@ -112,7 +113,8 @@ async function openEphemeralMuseServe(
     cwd: string
     env: Record<string, string>
   },
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  holdTimeout?: (target: SpawnTrackedTarget) => void
 ): Promise<MspConnection> {
   const procLaunch: ProviderProcessLaunch = {
     command: launch.command,
@@ -123,13 +125,15 @@ async function openEphemeralMuseServe(
   const connection = deps.openConnection
     ? deps.openConnection(procLaunch)
     : new StdioMspConnection(procLaunch)
+  holdTimeout?.(connection)
   try {
     signal?.throwIfAborted()
     await connection.initialize({
       experimentalApi: false,
       userInputDialogs: false,
       requestedCapabilities: [],
-      timeoutMs: PROBE_TIMEOUT_MS
+      timeoutMs: PROBE_TIMEOUT_MS,
+      ...(signal ? { signal } : {})
     })
     return connection
   } catch (error) {
@@ -276,7 +280,8 @@ export class MuseMspAtRestCommandCatalog extends AtRestCommandCatalog {
               connection = await openEphemeralMuseServe(
                 deps,
                 { command, prefixArgs, cwd, env },
-                signal
+                signal,
+                (target) => demand.holdTimeout(target)
               )
               const raw = await connection.request(
                 'skill/list',

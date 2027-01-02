@@ -1,4 +1,5 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import {
   isEditableTarget,
   isFileSearchInputTarget,
@@ -17,6 +18,10 @@ export function createPluginsSettingsShortcutHandler(
         !isNativeChatPromptTarget(target ?? null) &&
         !isFileSearchInputTarget(target ?? null))
     ) {
+      return false
+    }
+    // Why: a modal covers the window, so the shortcut must not navigate behind it.
+    if (isModalBackdropShown()) {
       return false
     }
     return claim()

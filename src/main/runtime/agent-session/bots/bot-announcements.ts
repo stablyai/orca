@@ -4,11 +4,19 @@ import { ProjectBoundBotMcpScopes } from '../../../bots/tools/project-bound-bot-
 import type { BotChangeScope, BotNeedsYouCounts } from '#shared/bots/core/bot-change-scope'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
 
+/** Whom a chat was shared with just now, and who no longer has it. */
+export type BotChatShareChange = {
+  botId: string
+  gained: readonly string[]
+  lost: readonly string[]
+}
+
 /** Tells windows, clients and this host's own readers that a bot changed. */
 export class BotAnnouncements {
   readonly notices: BotChangeNotices
   readonly projectBoundMcpScopes: ProjectBoundBotMcpScopes
   private readonly writeListeners = new Set<() => void>()
+  private readonly chatShareListeners = new Set<(change: BotChatShareChange) => void>()
 
   constructor(
     private readonly deps: RuntimeBotsDeps,
@@ -42,6 +50,16 @@ export class BotAnnouncements {
     }
     this.writeListeners.forEach((listener) => listener())
     this.notices.changed({ kinds: ['bot'] })
+  }
+
+  onChatSharesChanged(listener: (change: BotChatShareChange) => void): () => void {
+    this.chatShareListeners.add(listener)
+    return () => this.chatShareListeners.delete(listener)
+  }
+
+  chatSharesChanged(change: BotChatShareChange): void {
+    this.chatShareListeners.forEach((listener) => listener(change))
+    this.notices.changed({ botIds: [change.botId], kinds: ['chats'] })
   }
 
   emit(scope: BotChangeScope): void {
