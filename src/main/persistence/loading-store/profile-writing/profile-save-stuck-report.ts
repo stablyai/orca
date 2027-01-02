@@ -81,8 +81,10 @@ export function noteProfileSaveFailure(
   runtime: Pick<StoreRuntimeState, 'admission' | 'changes'>,
   error: unknown
 ): void {
+  // Not isClosed: maintenance still attempts a real save.
   if (
-    !runtime.admission.isClosed &&
+    !runtime.admission.writesFrozen &&
+    !runtime.admission.quitFlushStarted &&
     runtime.changes.recordSaveFailure(performance.now(), PROFILE_STATE_WRITER_SLOW_WARNING_MS)
   ) {
     reportProfileSaveStuck(() => classifyProfileSaveStuckReason(error))

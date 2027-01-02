@@ -155,7 +155,7 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const PROFILE_SAVE_STUCK_REASONS = [
+const PROFILE_SAVE_STUCK_REASONS = [
   'corrupt_document',
   'revision_conflict',
   'disk_full',

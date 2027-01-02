@@ -243,7 +243,10 @@ describe('persistent profile state write worker', () => {
         monoNow = 130_000
         await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
         monoNow = 160_000
-        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        // Maintenance attempts a real save, so its failure counts too.
+        await expect(store.beginProfileMaintenance()).rejects.toMatchObject({
+          code: 'corrupt-document'
+        })
         expect(stuckEvents().map((m) => m.properties.reason)).toEqual([
           'corrupt_document',
           'corrupt_document'
