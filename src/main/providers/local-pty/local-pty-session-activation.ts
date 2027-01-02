@@ -1,3 +1,4 @@
+import { isClaudeCloudLaunch } from '#shared/agent-launch/startup/claude-cloud-command'
 import { recordOpenCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import { ptyForegroundGroupReader } from '../../pty/process-retirement/pty-master-foreground-observation'
 import { createGitBashConsoleCapacityDetector } from '../../../shared/terminal/pty/lifecycle/git-bash-console-capacity'
@@ -249,7 +250,7 @@ export function activateLocalPtySession(args: {
       command:
         windowsAttemptStartupCommand(plan.windowsFallbackAttempts, plan.shellPath) ?? spawn.command,
       shellPath: plan.shellPath,
-      orcaBuiltLine: spawn.launchAgent !== undefined,
+      orcaBuiltLine: spawn.launchAgent !== undefined || isClaudeCloudLaunch(spawn.env),
       userWroteCommand: spawn.userWroteCommand
     })
     const notice = startupStagingFailureNotice(staging)

@@ -4,6 +4,7 @@ import {
 } from '../../shell/launch/powershell-native-argument'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { AGENT_PROMPT_FLAGS } from '../catalog/agent-prompt-flags'
+import { CLAUDE_CLOUD_START_FLAG } from './claude-cloud-command'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import { unwrapAgentCommandSlice } from './agent-command-setup-prefix'
 import { freshOmpPowerShellCallSlice } from './omp-fresh-launch'
@@ -39,6 +40,9 @@ function endsWithPrompt(tokens: readonly string[], launchAgent: TuiAgent): boole
     // `opencode run` takes its message after `--`.
     return marker === AGENT_PROMPT_FLAGS[mode] || (mode === 'flag-prompt' && marker === '--')
   }
+  if (launchAgent === 'claude' && tokens.at(-1)?.startsWith(CLAUDE_CLOUD_START_FLAG)) {
+    return true
+  }
   // Pi and Droid prompts have no marker.
   return (
     !config.argvPromptSeparator ||
@@ -60,7 +64,10 @@ function quotePromptLiteral(prompt: string): string | null {
     return null
   }
   const trailingBackslashes = /(?<!\\)\\+$/.exec(prompt)?.[0] ?? ''
-  return quotePowerShellNativeArgument(`${quotedBy51 ? '' : ' '}${prompt}${trailingBackslashes}`)
+  // A space before the flag would make it part of a prompt.
+  const flag = prompt.startsWith(CLAUDE_CLOUD_START_FLAG) ? CLAUDE_CLOUD_START_FLAG : ''
+  const text = quotedBy51 ? prompt : `${flag} ${prompt.slice(flag.length)}`
+  return quotePowerShellNativeArgument(`${text}${trailingBackslashes}`)
 }
 
 /** Windows PowerShell 5.1 passes `"` to native programs unescaped, which splits an agent's prompt (#61481).

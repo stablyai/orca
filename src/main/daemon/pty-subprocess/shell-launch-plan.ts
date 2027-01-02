@@ -1,3 +1,4 @@
+import { isClaudeCloudLaunch } from '#shared/agent-launch/startup/claude-cloud-command'
 import { win32 as pathWin32 } from 'node:path'
 import {
   isWindowsGitBashShellPath,
@@ -102,7 +103,7 @@ export function createPtyShellLaunchPlan(
       defaultCwd: resolveSafePtyDefaultCwd(),
       wslContext: resolvedWslContext,
       startupCommand: opts.command,
-      launchAgent: opts.launchAgent,
+      launchAgent: opts.launchAgent ?? (isClaudeCloudLaunch(opts.env) ? 'claude' : undefined),
       resolveOptions: { env }
     })
     const primaryAttempt = windowsFallbackAttempts[0]

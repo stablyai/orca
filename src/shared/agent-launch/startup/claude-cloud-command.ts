@@ -5,6 +5,19 @@ export type ClaudeCloudRequest =
   /** Without an id, Claude lists this repository's cloud sessions to pick from. */
   | { kind: 'resume'; sessionId?: string }
 
+/** Marks a tab's startup line as one Orca quoted, as `launchAgent` does for an agent launch. A cloud
+ *  start records no agent launch, because a replay would start a second cloud session. */
+const CLAUDE_CLOUD_LAUNCH_ENV = 'ORCA_CLAUDE_CLOUD_LAUNCH'
+export const CLAUDE_CLOUD_START_FLAG = '--cloud='
+
+export function withClaudeCloudLaunchMark(env?: Record<string, string>): Record<string, string> {
+  return { ...env, [CLAUDE_CLOUD_LAUNCH_ENV]: '1' }
+}
+
+export function isClaudeCloudLaunch(env: Record<string, string> | undefined): boolean {
+  return env?.[CLAUDE_CLOUD_LAUNCH_ENV] === '1'
+}
+
 const SESSION_REFERENCE = /^(?:https:\/\/claude\.ai\/code\/)?(session_[A-Za-z0-9]+)(?:[/?#]\S*)?$/
 
 /** Claude reads `--cloud=<session id or link>` as "attach", which most accounts refuse, so resume it here instead. */
@@ -28,7 +41,7 @@ export function withClaudeCloudArg(
   shell: AgentStartupShell
 ): string {
   if (request.kind === 'start') {
-    return `${command} ${quoteStartupArg(`--cloud=${typeableGoal(request.goal, shell)}`, shell)}`
+    return `${command} ${quoteStartupArg(`${CLAUDE_CLOUD_START_FLAG}${typeableGoal(request.goal, shell)}`, shell)}`
   }
   return request.sessionId
     ? `${command} --teleport ${quoteStartupArg(request.sessionId, shell)}`

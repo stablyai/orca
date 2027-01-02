@@ -17,6 +17,7 @@ import {
 } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
 import {
   withClaudeCloudArg,
+  withClaudeCloudLaunchMark,
   type ClaudeCloudRequest
 } from '#shared/agent-launch/startup/claude-cloud-command'
 import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
@@ -41,7 +42,7 @@ type ClaudeCloudLaunchOutcome = 'launched' | 'failed' | { unconfirmed: string }
 function planClaudeCloudCommand(
   request: ClaudeCloudRequest,
   host: LaunchTarget & { settings: AgentStartupSettings }
-): { command: string; env?: Record<string, string> } | null {
+): { command: string; env: Record<string, string> } | null {
   const inputs = resolveAgentStartupPlanInputs({
     agent: 'claude',
     ...host,
@@ -56,7 +57,7 @@ function planClaudeCloudCommand(
         request,
         resolveStartupShell(host.platform, inputs.shell)
       ),
-      ...(plan.env ? { env: plan.env } : {})
+      env: withClaudeCloudLaunchMark(plan.env)
     }
   )
 }
