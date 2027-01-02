@@ -54,10 +54,9 @@ export function renderListItem(
           child,
           previous
         )
-        // A table starts with a blank line, which ends a bullet that has no text yet.
-        const endsBullet =
-          !isOrdered && index === 1 && child.type === 'table' && !previous?.content?.length
-        return endsBullet ? markdown.trimStart() : markdown
+        // A table starts with a blank line, which ends a list item that has no text yet.
+        const endsItem = index === 1 && child.type === 'table' && !previous?.content?.length
+        return endsItem ? markdown.trimStart() : markdown
       }
     },
     `${marker}${checkbox}`,
