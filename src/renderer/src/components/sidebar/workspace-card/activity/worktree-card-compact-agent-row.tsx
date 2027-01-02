@@ -51,7 +51,8 @@ export function getCompactAgentStatus(
   now: number,
   lastAssistantMessageOverride?: string,
   presentation: ProgramStatusPresentation = resolveRowProgramStatus(agent).presentation,
-  t?: Translate
+  t?: Translate,
+  retrying?: Parameters<typeof compactAgentStatusLine>[0]['labels']['retrying']
 ): string | null {
   const tr = t ?? translate
   return compactAgentStatusLine({
@@ -62,6 +63,7 @@ export function getCompactAgentStatus(
     labels: {
       stopping: tr('components.native-chat.status.stopping', 'Stopping…'),
       monitoring: agentStateLabel('monitoring', tr),
+      retrying,
       noUpdate: (entry, at) => agentNoUpdateText(entry, at, tr)
     },
     ...(lastAssistantMessageOverride !== undefined
@@ -376,7 +378,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     <div
       draggable={false}
       className={cn(
-        'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
+        // Why: a 1em line box lets truncate's overflow clip crop the top of CJK glyphs; 15px leaves ink headroom inside the 24px row.
+        'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-3.75',
         'text-muted-foreground worktree-agent-row-hover',
         hasChildDisclosure && 'worktree-agent-lineage-parent-row',
         isLineageChild && 'worktree-agent-lineage-child-row',

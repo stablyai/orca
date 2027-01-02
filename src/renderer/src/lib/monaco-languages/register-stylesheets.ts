@@ -35,6 +35,48 @@ const cssValue: Monaco.languages.IMonarchLanguageRule[] = [
   { include: '@rulevalue' }
 ]
 
+// Monaco's SCSS knows `@warn` and `@debug` but not `@error`, so `size: "` in a message opened a string.
+function withErrorMessages(language: MonarchLanguage): MonarchLanguage {
+  const error = /[@]error(?![\w-])/
+  return {
+    ...language,
+    tokenizer: {
+      ...language.tokenizer,
+      selector: [
+        [error, { token: 'keyword', next: '@errorMessage' }],
+        ...language.tokenizer.selector
+      ],
+      // Monaco already reads strings here.
+      functionbody: [[error, 'keyword'], ...language.tokenizer.functionbody],
+      errorMessage: [
+        // A `#{` in a string can close on a later line, as in `)}";`.
+        [
+          /^\s*\)*\}(?:(?:\\.|#\{[^{}]*\}|[^"{};@\\])*"|(?:\\.|#\{[^{}]*\}|[^'{};@\\])*')(?=\s*(?:[;+)}]|\/[/*]|$))/,
+          'string'
+        ],
+        // The `;` is not written yet: only a line that can go on the message stays in it.
+        [
+          /^(?!\s*(?:[);]|\/\/|(?:\+\s*)?(?:["'(]|(?:[\w-]+\.)?\$(?![^\s"']*\s*:)|\w[\w.-]*\(|[\d.]+\s*$|$)))/,
+          { token: '', next: '@pop' }
+        ],
+        // `#{}` in a string can hold quotes of its own. An unclosed quote ends with its line.
+        [
+          /~?(["'])(?:\\.|#\{(?:[^"'{}]|\{(?:[^"'{}]|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*\}|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')*\}|(?!\1|#\{)[^\\])*(?:\1|(?:#\{.*|\\)?$)/,
+          'string'
+        ],
+        [/url\((?=[^(]*\))/, { token: 'meta', next: '@urldeclaration' }],
+        // No state of their own, so an unclosed `(` also ends with the message.
+        ['@identifier\\(', 'meta'],
+        [/[()]/, 'delimiter.parenthesis'],
+        [/\{/, { token: 'delimiter.curly', switchTo: '@selectorbody' }],
+        // Monaco looks for the unit of a number on the next line too.
+        [/(?:\d*\.)?\d+(?:[eE][-+]?\d+)?$/, 'number'],
+        { include: '@declarationbody' }
+      ]
+    }
+  }
+}
+
 // Monaco's Less ends a value at the `//` or `;` of an unquoted URL, which hides the closing `)`.
 function withUnquotedUrls(language: MonarchLanguage): MonarchLanguage {
   return {
@@ -62,7 +104,7 @@ export function registerStylesheetLanguages(monaco: {
   monaco.languages.registerTokensProviderFactory('scss', {
     create: async () => {
       const { language } = await import('monaco-editor/esm/vs/basic-languages/scss/scss.js')
-      return withValuesOnNextLine(language, 'selectorbody', cssValue)
+      return withValuesOnNextLine(withErrorMessages(language), 'selectorbody', cssValue)
     }
   })
   monaco.languages.registerTokensProviderFactory('less', {

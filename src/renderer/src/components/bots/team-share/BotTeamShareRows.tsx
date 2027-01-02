@@ -246,7 +246,7 @@ export function TeamSharePersonRow({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    ) : (
+    ) : isTeamShareId(person.key) ? null : (
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

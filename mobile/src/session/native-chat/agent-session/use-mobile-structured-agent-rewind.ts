@@ -26,7 +26,7 @@ import type { useMobileStructuredAgentOptions } from '../input/session-options/u
 import type { MobileStructuredAgentSessionArgs } from './mobile-structured-agent-session-contract'
 import type { MobileStructuredBackgroundTasks } from '../input/tasks/use-mobile-structured-background-tasks'
 import type { MobileStructuredSendsOut } from '../composer/delivery/use-mobile-structured-stop-offer'
-import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { useMobileTuiAgentLabel } from '../../../agents/use-mobile-tui-agent-label'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 
@@ -95,7 +95,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
   const { sourceIdentity } = args
   const { connected } = args
   const enabled = args.enabled && connected
-  const agentName = args.agent ? (tuiAgentDisplayName(args.agent) ?? args.agent) : undefined
+  const agentName = useMobileTuiAgentLabel(args.agent)
   const { rewindSupport, rewindBlockedReason } = args.options
   const forwarded = useRouteRelaysCapability(AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY)
   const filesForwarded = useRouteRelaysCapability(AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY)

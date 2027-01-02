@@ -169,6 +169,7 @@ export function MobileSharedAgentChat() {
                   inputLockReason={sharedAgentChatInputLock(page.live, view.holds)}
                   sendErrorMessage={chat.sendError.message}
                   onClearSendError={chat.sendError.clear}
+                  failedSend={chat.sendError}
                   sendSurfaceId={chat.scopeKey ?? ''}
                   sessionId={sessionId}
                   getSendCompletionGeneration={chat.getSendCompletionGeneration}
@@ -180,7 +181,9 @@ export function MobileSharedAgentChat() {
                     page.live
                       ? null
                       : {
-                          ...(view.holds ? { holdsSends: true as const } : {}),
+                          ...(view.holds
+                            ? { holdsSends: true as const, tellsSends: true as const }
+                            : {}),
                           text: sharedAgentOfflineText(t, view)
                         }
                   }

@@ -76,30 +76,135 @@ type CommitDropdownItems = {
   commitSync: DropdownItem
 }
 
+/** Why nothing can be committed yet, in words; null and undefined when something can. */
+type CommitBlocker = { title: string | null; status: string | undefined }
+
+function isBranchStatusPending(ctx: DropdownActionContext): boolean {
+  return ctx.upstreamLoading || ctx.publishBlockedByPRLoading || ctx.publishBlockedByMergedPR
+}
+
+/** The reasons that outrank every other one, in both compound titles. */
+function pendingBranchTitle(ctx: DropdownActionContext, copy: CommitDropdownCopy): string | null {
+  if (ctx.upstreamLoading) {
+    return copy.checkingBranchStatus
+  }
+  if (ctx.publishBlockedByPRLoading) {
+    return copy.checkingPrStatus
+  }
+  return ctx.publishBlockedByMergedPR ? copy.prAlreadyMerged : null
+}
+
+// Match Push: without upstream, Commit & Push requires a known open-review head.
+function pushesToReviewHead(ctx: DropdownActionContext): boolean {
+  return !ctx.hasUpstream && ctx.hasOpenHostedReview && ctx.canPushLinkedReviewWithoutUpstream
+}
+
+function commitPushTitle(
+  ctx: DropdownActionContext,
+  copy: CommitDropdownCopy,
+  commitBlockedTitle: string | null
+): string {
+  const pendingTitle = pendingBranchTitle(ctx, copy)
+  if (pendingTitle !== null) {
+    return pendingTitle
+  }
+  if (ctx.publishBlockedByDetachedHead) {
+    return copy.checkOutBranchToPush
+  }
+  if (ctx.pushBlockedByOpenHostedReviewTarget) {
+    return copy.linkedReviewTargetUnavailable
+  }
+  if (!ctx.hasUpstream && !pushesToReviewHead(ctx)) {
+    return copy.publishBranchFirstToPush
+  }
+  if (commitBlockedTitle !== null) {
+    return commitBlockedTitle
+  }
+  if (ctx.shouldForcePushWithLease) {
+    return copy.commitAndForcePush
+  }
+  return ctx.behind > 0 ? copy.commitAndTryPush : copy.commitAndPush
+}
+
+function commitSyncTitle(
+  ctx: DropdownActionContext,
+  copy: CommitDropdownCopy,
+  commitBlockedTitle: string | null
+): string {
+  const pendingTitle = pendingBranchTitle(ctx, copy)
+  if (pendingTitle !== null) {
+    return pendingTitle
+  }
+  if (ctx.publishBlockedByDetachedHead) {
+    return copy.checkOutBranchToSync
+  }
+  if (!ctx.hasUpstream) {
+    // Point to the existing Publish Branch primary instead of naming a nonexistent compound action.
+    return copy.publishBranchFirstToSync
+  }
+  if (commitBlockedTitle !== null) {
+    return commitBlockedTitle
+  }
+  return ctx.shouldForcePushWithLease ? copy.useCommitAndForcePush : copy.commitThenPullPush
+}
+
+function commitPushItem(
+  ctx: DropdownActionContext,
+  copy: CommitDropdownCopy,
+  commitBlocker: CommitBlocker,
+  branchBlockedStatus: string | undefined
+): DropdownItem {
+  const title = commitPushTitle(ctx, copy, commitBlocker.title)
+  const blockedStatus = pushesToReviewHead(ctx)
+    ? commitBlocker.status
+    : (branchBlockedStatus ?? commitBlocker.status)
+  return {
+    kind: 'commit_push',
+    label: ctx.shouldForcePushWithLease ? copy.commitForcePush : copy.commitPush,
+    title,
+    status: isBranchStatusPending(ctx) ? undefined : blockedStatus,
+    disabled:
+      ctx.globalBusy ||
+      isBranchStatusPending(ctx) ||
+      (!ctx.hasUpstream && !pushesToReviewHead(ctx)) ||
+      ctx.publishBlockedByDetachedHead ||
+      ctx.commitDisabledReason !== null
+  }
+}
+
+function commitSyncItem(
+  ctx: DropdownActionContext,
+  copy: CommitDropdownCopy,
+  commitBlocker: CommitBlocker,
+  branchBlockedStatus: string | undefined
+): DropdownItem {
+  const title = commitSyncTitle(ctx, copy, commitBlocker.title)
+  return {
+    kind: 'commit_sync',
+    label: copy.commitSync,
+    title,
+    status: isBranchStatusPending(ctx) ? undefined : (branchBlockedStatus ?? commitBlocker.status),
+    disabled:
+      ctx.globalBusy ||
+      ctx.upstreamLoading ||
+      !ctx.hasUpstream ||
+      ctx.publishBlockedByDetachedHead ||
+      ctx.shouldForcePushWithLease ||
+      ctx.commitDisabledReason !== null
+  }
+}
+
 export function buildCommitDropdownItems(
   ctx: DropdownActionContext,
   copy: CommitDropdownCopy = ENGLISH_COMMIT_DROPDOWN_COPY
 ): CommitDropdownItems {
-  const {
-    globalBusy,
-    upstreamLoading,
-    hasUpstream,
-    hasOpenHostedReview,
-    canPushLinkedReviewWithoutUpstream,
-    pushBlockedByOpenHostedReviewTarget,
-    publishBlockedByMergedPR,
-    publishBlockedByPRLoading,
-    publishBlockedByDetachedHead,
-    behind,
-    shouldForcePushWithLease,
-    commitDisabledReason,
-    canCommit
-  } = ctx
-  const commitDisabledTitle =
-    commitDisabledReason === null ? null : copy.commitDisabledReason(commitDisabledReason)
-  const commitDisabledStatus =
-    commitDisabledReason === null ? undefined : copy.commitDisabledStatus(commitDisabledReason)
-  // Branch blockers outrank commit blockers, matching the title ladders below.
+  const { upstreamLoading, hasUpstream, publishBlockedByDetachedHead, commitDisabledReason } = ctx
+  const commitBlocker: CommitBlocker = {
+    title: commitDisabledReason === null ? null : copy.commitDisabledReason(commitDisabledReason),
+    status:
+      commitDisabledReason === null ? undefined : copy.commitDisabledStatus(commitDisabledReason)
+  }
+  // Branch blockers outrank commit blockers, matching the titles above.
   const branchBlockedStatus = publishBlockedByDetachedHead
     ? copy.statusNoBranch
     : !upstreamLoading && !hasUpstream
@@ -109,89 +214,12 @@ export function buildCommitDropdownItems(
   const commit: DropdownItem = {
     kind: 'commit',
     label: copy.commit,
-    title: commitDisabledTitle ?? copy.commitStagedChanges,
-    status: commitDisabledStatus,
-    disabled: !canCommit
+    title: commitBlocker.title ?? copy.commitStagedChanges,
+    status: commitBlocker.status,
+    disabled: !ctx.canCommit
   }
-
   // Committing changes divergence, so compound labels must omit pre-commit counts.
-  const commitPushTitle = upstreamLoading
-    ? copy.checkingBranchStatus
-    : publishBlockedByPRLoading
-      ? copy.checkingPrStatus
-      : publishBlockedByMergedPR
-        ? copy.prAlreadyMerged
-        : publishBlockedByDetachedHead
-          ? copy.checkOutBranchToPush
-          : pushBlockedByOpenHostedReviewTarget
-            ? copy.linkedReviewTargetUnavailable
-            : !hasUpstream && !(hasOpenHostedReview && canPushLinkedReviewWithoutUpstream)
-              ? copy.publishBranchFirstToPush
-              : (commitDisabledTitle ??
-                (shouldForcePushWithLease
-                  ? copy.commitAndForcePush
-                  : behind > 0
-                    ? copy.commitAndTryPush
-                    : copy.commitAndPush))
-  const commitPush: DropdownItem = {
-    kind: 'commit_push',
-    label: shouldForcePushWithLease ? copy.commitForcePush : copy.commitPush,
-    title: commitPushTitle,
-    status:
-      upstreamLoading || publishBlockedByPRLoading || publishBlockedByMergedPR
-        ? undefined
-        : !hasUpstream && hasOpenHostedReview && canPushLinkedReviewWithoutUpstream
-          ? commitDisabledStatus
-          : (branchBlockedStatus ?? commitDisabledStatus),
-    // Match Push: without upstream, Commit & Push requires a known open-review head.
-    disabled:
-      globalBusy ||
-      upstreamLoading ||
-      (!hasUpstream && !(hasOpenHostedReview && canPushLinkedReviewWithoutUpstream)) ||
-      publishBlockedByDetachedHead ||
-      publishBlockedByPRLoading ||
-      publishBlockedByMergedPR ||
-      commitDisabledReason !== null
-  }
-
-  const commitSyncTitle = ((): string => {
-    if (upstreamLoading) {
-      return copy.checkingBranchStatus
-    }
-    if (publishBlockedByPRLoading) {
-      return copy.checkingPrStatus
-    }
-    if (publishBlockedByMergedPR) {
-      return copy.prAlreadyMerged
-    }
-    if (publishBlockedByDetachedHead) {
-      return copy.checkOutBranchToSync
-    }
-    if (!hasUpstream) {
-      // Point to the existing Publish Branch primary instead of naming a nonexistent compound action.
-      return copy.publishBranchFirstToSync
-    }
-    if (shouldForcePushWithLease) {
-      return commitDisabledTitle ?? copy.useCommitAndForcePush
-    }
-    return commitDisabledTitle ?? copy.commitThenPullPush
-  })()
-  const commitSync: DropdownItem = {
-    kind: 'commit_sync',
-    label: copy.commitSync,
-    title: commitSyncTitle,
-    status:
-      upstreamLoading || publishBlockedByPRLoading || publishBlockedByMergedPR
-        ? undefined
-        : (branchBlockedStatus ?? commitDisabledStatus),
-    disabled:
-      globalBusy ||
-      upstreamLoading ||
-      !hasUpstream ||
-      publishBlockedByDetachedHead ||
-      shouldForcePushWithLease ||
-      commitDisabledReason !== null
-  }
-
+  const commitPush = commitPushItem(ctx, copy, commitBlocker, branchBlockedStatus)
+  const commitSync = commitSyncItem(ctx, copy, commitBlocker, branchBlockedStatus)
   return { commit, commitPush, commitSync }
 }

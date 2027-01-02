@@ -11,7 +11,7 @@ import type {
   AutomationBotRunsIn,
   AutomationBotTarget
 } from '../../shared/automations/automation-definition'
-import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import {
   botAutomationSetup,
   chatRunAgentSetupRefusal
@@ -20,13 +20,14 @@ import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalNonNegativeIntegerFlag,
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getPromptFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { resolveBotAgentId } from '../bots/bot-agent-id'
 import { findBot } from '../bots/bot-client'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag } from './automation-handler-flags'
@@ -64,10 +65,10 @@ const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
 export function getBotAgentSetupEdit(
   flags: Map<string, string | boolean>
 ): BotAgentSetupEdit | undefined {
-  // An empty --agent must fail: a dropped override silently runs the automation on the bot's own agent.
-  const agent = getPresentStringFlag(flags, 'agent')
-  const model = getOptionalStringFlag(flags, 'model')
-  const effort = getOptionalStringFlag(flags, 'effort')
+  // Blank --agent/--model/--effort must fail instead of falling back to the bot's default.
+  const agent = getPresentNonBlankStringFlag(flags, 'agent')
+  const model = getPresentNonBlankStringFlag(flags, 'model')
+  const effort = getPresentNonBlankStringFlag(flags, 'effort')
   if (agent === undefined && model === undefined && effort === undefined) {
     return undefined
   }
@@ -80,17 +81,18 @@ export function getBotAgentSetupEdit(
     }
     return { kind: 'clear' }
   }
-  if (agent !== undefined) {
-    const rawAgent: string = agent
-    if (!isBotAgent(agent)) {
-      const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === rawAgent)
-      throw new RuntimeClientError(
-        'invalid_argument',
-        `Bots can't run on ${rawAgent}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
-      )
-    }
-  }
   return { kind: 'set', ...(agent ? { agent } : {}), model, effort }
+}
+
+/** The edit with a custom ACP agent's name as its ID. */
+export async function resolveBotAgentSetupEdit(
+  client: HandlerContext['client'],
+  flags: Map<string, string | boolean>
+): Promise<BotAgentSetupEdit | undefined> {
+  const edit = getBotAgentSetupEdit(flags)
+  return edit?.kind === 'set' && edit.agent
+    ? { ...edit, agent: await resolveBotAgentId(client, edit.agent) }
+    : edit
 }
 
 /** The target with an agent edit applied; one that continues a chat keeps that chat's agent. */
@@ -183,7 +185,7 @@ export async function getBotTargetFlags(
   once?: AutomationOnce
 ): Promise<{ bot: Bot; target: AutomationBotTarget } | null> {
   const selector = getPresentStringFlag(flags, 'bot')
-  const agentEdit = getBotAgentSetupEdit(flags)
+  const agentEdit = await resolveBotAgentSetupEdit(client, flags)
   if (!selector) {
     // Only a bot's automations start on events.
     if (flags.has('runs-in') || flags.has('results-to') || flags.has('on') || once) {

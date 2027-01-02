@@ -32,6 +32,8 @@ type SignIn = { id?: string; isOpen: () => boolean; end: () => unknown; ownerCon
 /** Without a read of the team for this long, the people who have the bot through it wait. */
 export const TEAM_UNREAD_PAUSE_MS = 60 * 60 * 1000
 const READ_AGAIN_MS = 60 * 1000
+/** "Not on that team" ends the sharing only when it still stands after this long. */
+export const NOT_ON_TEAM_ENDS_MS = 60 * 60 * 1000
 
 function withChanges(
   teams: ReadonlyMap<string, BotTeam>,
@@ -116,10 +118,15 @@ export class BotShareRoles {
     return this.teams().get(botId)
   }
 
+  /** Whether the bot is a team's. Not known counts as one. */
+  onTeam(botId: string): boolean {
+    return !this.readable() || this.teamOf(botId) !== undefined
+  }
+
   /** Whether Telegram, Lark and plugin apps are its owner's to set up: on a team, and while the file
    *  can't be read, when any bot may be on one. */
   onlyOwnerConnects(botId: string): boolean {
-    return !this.readable() || this.teamOf(botId) !== undefined
+    return this.onTeam(botId)
   }
 
   /** False while the file can't be read: whether a share still has its team is not known. */
@@ -146,6 +153,18 @@ export class BotShareRoles {
         team.notOnItSince !== undefined ||
         Math.abs(now - team.readAt) > TEAM_UNREAD_PAUSE_MS)
     )
+  }
+
+  /** The team its owner is known to have left, and when the sharing ends for it; absent when its people
+   *  wait for anything else. */
+  ownerLeft(botId: string): { team: string; endsInMs: number } | undefined {
+    const team = this.teamOf(botId)
+    const account = this.deps.account?.()
+    if (team?.notOnItSince === undefined || (account && account !== team.ownerId)) {
+      return undefined
+    }
+    const endsInMs = Math.max(0, team.notOnItSince + NOT_ON_TEAM_ENDS_MS - this.now())
+    return { team: team.teamName, endsInMs }
   }
 
   /** Turns "Everyone on the team" on for bots, updates it, or with null turns it off. A switch counts

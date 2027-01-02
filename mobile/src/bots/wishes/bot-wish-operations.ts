@@ -68,7 +68,7 @@ const wishSay = bindDeferredRpcOperation(
 )
 
 /** Decided or taken back meanwhile, or not this person's to decide any more. */
-const isGone = (reply: RpcResponse): boolean =>
+export const isBotWishGone = (reply: RpcResponse): boolean =>
   !reply.ok && (reply.error.code === 'not_found' || reply.error.code === 'forbidden')
 
 /** The bot's requests nobody has decided, each as its page has it, in `last` when it can't be read now; null
@@ -82,13 +82,13 @@ export async function readBotWishes(
     const reply = await wishList.request(client, { botId })
     const read = readHostMethodReply(reply, wishList.interpret)
     if (read.kind !== 'answered') {
-      return read.kind === 'unavailable' || isGone(reply) ? [] : null
+      return read.kind === 'unavailable' || isBotWishGone(reply) ? [] : null
     }
     const pages = await Promise.all(
       read.value.map(async ({ id }) => {
         try {
           const shown = await wishShow.request(client, { botId, id })
-          return isGone(shown) ? undefined : wishShow.interpret(shown)
+          return isBotWishGone(shown) ? undefined : wishShow.interpret(shown)
         } catch {
           return last.find((page) => page.id === id)
         }

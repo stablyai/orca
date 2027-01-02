@@ -114,7 +114,9 @@ export function buildCombinedDiffSections({
       return {
         ...existing,
         ...metadata,
-        ...(existing.diffResult ? {} : { loadOnDemand, loading: !loadOnDemand })
+        ...(existing.diffResult
+          ? { unreadSinceReopen: true }
+          : { loadOnDemand, loading: !loadOnDemand })
       }
     }
     return {

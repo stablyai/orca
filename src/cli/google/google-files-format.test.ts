@@ -81,6 +81,19 @@ it('keeps the next-rows line whole, so a tab name cannot close the fence or forg
   ).toContain('cannot be printed safely')
 })
 
+it('rejects an overflowing number before a Sheets write can skip the cell as null', async () => {
+  const client = new RuntimeClient(tmpdir(), 1_000, null, null)
+  vi.spyOn(client, 'call').mockRejectedValue(new Error('unexpected Sheets write'))
+  const flags = new Map([
+    ['ref', 'sheet-1'],
+    ['range', 'A1'],
+    ['values', '[[1e309,7]]']
+  ])
+  await expect(
+    GOOGLE_FILES_HANDLERS['sheets write']({ flags, client, cwd: tmpdir(), json: true })
+  ).rejects.toMatchObject({ code: 'invalid_argument' })
+})
+
 it('sends an unquoted long ID with its exact digits, so upsert cannot match another row', async () => {
   const client = new RuntimeClient(tmpdir(), 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('sent'))

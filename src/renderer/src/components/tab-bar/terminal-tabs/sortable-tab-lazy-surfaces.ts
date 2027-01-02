@@ -1,6 +1,6 @@
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithLocalRetry, lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
-export const LazySortableTabContextMenu = lazyWithRetry(
+export const LazySortableTabContextMenu = lazyWithLocalRetry(
   () => import('./SortableTabContextMenu').then((m) => ({ default: m.SortableTabContextMenu })),
   { reloadKey: 'sortable-tab-context-menu' }
 )

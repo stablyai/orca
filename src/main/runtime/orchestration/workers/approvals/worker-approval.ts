@@ -46,12 +46,17 @@ export function redactWorkerApprovalSummary(
   return redactApprovalSummaryFields(summary).summary
 }
 
+/** What the relayed card shows as detail: a prompt with no detail or reason may say what it asks only in its description. */
+function relayedApprovalDetail(item: AgentJournalApprovalItem): string | null {
+  return item.detail ?? (item.decisionReason ? null : (item.description ?? null))
+}
+
 /** True when capability masking on this chat prompt collapsed text across a line break. */
 export function chatApprovalRedactedAcrossLines(item: AgentJournalApprovalItem): boolean {
   return redactApprovalSummaryFields({
     title: item.displayName ? `Allow ${item.displayName}?` : item.title,
     ...(item.toolName ? { tool: item.toolName } : {}),
-    detail: item.detail,
+    detail: relayedApprovalDetail(item),
     reason: item.decisionReason ?? null
   }).wrapped
 }
@@ -168,7 +173,8 @@ export function workerApprovalPayload(input: {
   outcome?: WorkerApprovalOutcome
 }): WorkerApprovalPayload {
   const { item, outcome } = input
-  const detailMask = item.detail === null ? null : replaceWrappedDispatchCapabilities(item.detail)
+  const rawDetail = relayedApprovalDetail(item)
+  const detailMask = rawDetail === null ? null : replaceWrappedDispatchCapabilities(rawDetail)
   const detail = detailMask ? ellipsizeCodeUnits(detailMask.value, SUMMARY_DETAIL_MAX_CHARS) : null
   const rawTitle = item.displayName ? `Allow ${item.displayName}?` : item.title
   const titleMask = replaceWrappedDispatchCapabilities(rawTitle)

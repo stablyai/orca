@@ -1,17 +1,19 @@
 // A shared agent's People tab, built like Connectors: who has access, each opening their own workspace
 // here, and who was asked; your row brings your own tabs back. Unshared, it offers the Share dialog.
-// A teammate sees the same people by name and opens their workspaces as the owner does; asking and
-// removing people is the owner's alone.
+// A teammate sees the same people by name and opens their workspaces as the owner does, a team's Member
+// the names alone; asking and removing people is the owner's alone.
 import { useMemo, useState } from 'react'
-import { ArrowRight, Search, Share2, Trash2 } from 'lucide-react'
+import { Search, Share2, Trash2 } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { formatUiRelativeTime } from '@/i18n/relative-time-format'
+import { useNow } from '@/lib/window-activity/use-now'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
-import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
+import { botAccountDisplayName, botHome, botHomeStartedAt } from '#shared/bots/chats/bot-home-of'
 import { botChatPeople } from '#shared/bots/chats/bot-chat-people'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
@@ -30,9 +32,9 @@ import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
-import { teamAccessNow } from '#shared/bots/sharing/bot-team-everyone'
-import type { BotTeamEveryoneRow } from '../team-share/use-bot-team-everyone'
 import {
+  nameWithEmail,
+  teamAccessLabel,
   teamSharePersonName,
   teamSharePersonWaiting,
   type TeamSharePerson
@@ -43,6 +45,7 @@ import {
   useCanViewOwner,
   useCanViewTeammates,
   endTeammateView,
+  seesOthersWorkspaces,
   viewTeammateWorkspace
 } from '@/runtime/teammate-view/teammate-view-owner'
 import { useTeammateTabChanges } from '@/runtime/teammate-view/teammate-tab-changes'
@@ -73,18 +76,20 @@ export default function BotPeoplePanel(): React.JSX.Element | null {
   )
 }
 
-/** When each person's chats were last active, by account; the owner's (no person) by
- *  OWNER_VIEW_ACCOUNT. */
+/** When each person's own chats were last active, by account; the owner's (no person) by
+ *  OWNER_VIEW_ACCOUNT. A viewer's tabs and chats in someone's workspace are the viewer's, so they
+ *  never read as that person's. A team's Member reads none, though an older host still sends them. */
 function useLastActive(bot: Bot): ReadonlyMap<string, number> {
   const tree = useBotOwnChatTree(bot)
+  const seesOthers = seesOthersWorkspaces(bot)
   return useMemo(() => {
     const lastActive = new Map<string, number>()
-    for (const chat of tree.chats) {
+    for (const chat of seesOthers ? tree.chats : []) {
       const id = chat.person?.accountId ?? OWNER_VIEW_ACCOUNT
       lastActive.set(id, Math.max(lastActive.get(id) ?? 0, chat.lastActiveAt))
     }
     return lastActive
-  }, [tree.chats])
+  }, [tree.chats, seesOthers])
 }
 
 function teammateOf(
@@ -220,6 +225,12 @@ function PeopleList({
   manage: PeopleManage | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const now = useNow(60_000)
+  const lastChat = (at: number): string =>
+    t('bots.people.lastChat', 'Last chat {{when}}', {
+      when: formatUiRelativeTime(Math.min(0, at - now), intlLocale, now)
+    })
   const [query, setQuery] = useState('')
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const ownerKey = owner
@@ -229,12 +240,16 @@ function PeopleList({
         accountId: OWNER_VIEW_ACCOUNT
       })
     : null
-  const ownerOpens = useCanViewOwner(bot) && ownerKey !== null
+  const opensOthers = seesOthersWorkspaces(bot)
+  const ownerOpens = useCanViewOwner(bot) && ownerKey !== null && opensOthers
   // The owner's list is watched as anyone's is, where his host lets them open it.
-  const changes = useTeammateTabChanges(
+  const fresh = useTeammateTabChanges(
     useMemo(
-      () => [...teammates.map(({ key }) => key), ...(ownerOpens && ownerKey ? [ownerKey] : [])],
-      [teammates, ownerOpens, ownerKey]
+      () =>
+        opensOthers
+          ? [...teammates.map(({ key }) => key), ...(ownerOpens && ownerKey ? [ownerKey] : [])]
+          : [],
+      [teammates, opensOthers, ownerOpens, ownerKey]
     ),
     botTarget(bot)
   )
@@ -252,6 +267,28 @@ function PeopleList({
       </div>
     )
   }
+  const sameName = (name: string): string => foldSearchText(name.trim().replace(/\s+/g, ' '))
+  const shownNames = [
+    you.name,
+    ...(owner ? [owner.name] : []),
+    ...teammates.map(({ name }) => name),
+    ...waiting.map(teamSharePersonName)
+  ].map(sameName)
+  /** Tells two people of one name apart; anyone else's is left to the Share dialog and the search. */
+  const emailOfNamesake = (name: string, email: string): string =>
+    sameName(name) !== sameName(email) &&
+    shownNames.filter((other) => other === sameName(name)).length > 1
+      ? email
+      : ''
+  /** Only the owner's copy says for sure who never opened the bot. */
+  const activityOf = ({ accountId, lastActiveAt }: Teammate): string =>
+    lastActiveAt > 0
+      ? lastChat(lastActiveAt)
+      : manage &&
+          botHome(bot, { accountId }) === null &&
+          botHomeStartedAt(bot, { accountId }) === undefined
+        ? t('bots.people.notOpened', 'Hasn’t opened {{name}} yet', { name: bot.name })
+        : ''
   const showOwn = (): void =>
     endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'pick-self')
   // A hidden field filters nothing: removing someone can hide it with a query still typed.
@@ -261,19 +298,15 @@ function PeopleList({
   const matches = (...names: string[]): boolean =>
     needle.lower.length === 0 ||
     names.some((name) => includesComposedSearchText(foldSearchText(name), needle))
-  // Their last tab change, as their host stamps it; an older host's lists show their last chat.
-  const changedAt = (person: Teammate): number =>
-    changes.changedAt.get(person.key) ?? person.lastActiveAt
   const shown = teammates
     .filter((person) => matches(person.name, person.email))
-    .sort((a, b) => changedAt(b) - changedAt(a))
+    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   const waitingShown = waiting.filter((person) =>
     matches(teamSharePersonName(person), person.email)
   )
   const youShown = matches(youLabel, you.searchName)
   const ownerLabel = t('bots.teamShare.owner', 'Owner')
   const ownerShown = owner !== null && matches(owner.name, ownerLabel)
-  const viewTabs = t('bots.people.viewTabs', 'View tabs')
   return (
     <div className="scrollbar-sleek @container/connectors-panel flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-3">
       <section className="flex flex-col gap-0.5">
@@ -302,7 +335,7 @@ function PeopleList({
             <PersonRow
               rowKey="you"
               name={you.name}
-              description={you.name === you.description ? null : you.description}
+              description={[you.name === you.description ? '' : you.description]}
               selected={viewed === undefined}
               onOpen={showOwn}
               actions={[]}
@@ -312,27 +345,18 @@ function PeopleList({
             <PersonRow
               rowKey="owner"
               name={owner.name}
-              description={owner.name === ownerLabel ? null : ownerLabel}
+              description={[
+                owner.name === ownerLabel ? '' : ownerLabel,
+                owner.lastActiveAt > 0 ? lastChat(owner.lastActiveAt) : ''
+              ]}
               selected={viewed === ownerKey}
-              fresh={ownerKey !== null && changes.fresh.has(ownerKey)}
-              changedAt={(ownerKey && changes.changedAt.get(ownerKey)) || owner.lastActiveAt}
+              fresh={ownerKey !== null && fresh.has(ownerKey)}
               onOpen={
                 ownerOpens
                   ? () => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'people-row')
                   : null
               }
-              actions={
-                ownerOpens
-                  ? [
-                      {
-                        key: 'view',
-                        label: viewTabs,
-                        icon: <ArrowRight />,
-                        onSelect: () => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'row-menu')
-                      }
-                    ]
-                  : []
-              }
+              actions={[]}
             />
           ) : null}
           {shown.map((person) => (
@@ -340,27 +364,18 @@ function PeopleList({
               key={person.accountId}
               rowKey={person.accountId}
               name={person.name}
-              description={
-                [
-                  teamAccessLabel(person.shareId, everyone, t),
-                  person.name === person.email ? '' : person.email
-                ]
-                  .filter(Boolean)
-                  .join(' · ') || null
-              }
+              description={[activityOf(person), teamAccessLabel(person.shareId, everyone, t)]}
+              email={emailOfNamesake(person.name, person.email)}
               selected={viewed === person.key}
-              fresh={changes.fresh.has(person.key)}
-              changedAt={changedAt(person)}
-              onOpen={() => viewTeammateWorkspace(bot, person.accountId, 'people-row')}
-              actions={[
-                {
-                  key: 'view',
-                  label: viewTabs,
-                  icon: <ArrowRight />,
-                  onSelect: () => viewTeammateWorkspace(bot, person.accountId, 'row-menu')
-                },
-                // The team gives it to them: nothing to take away here.
-                ...(manage && person.shareId && !(everyone && isTeamShareId(person.shareId))
+              fresh={fresh.has(person.key)}
+              onOpen={
+                opensOthers
+                  ? () => viewTeammateWorkspace(bot, person.accountId, 'people-row')
+                  : null
+              }
+              actions={
+                // The team gives it to them, also while it can't be read: nothing to take away here.
+                manage && person.shareId && !isTeamShareId(person.shareId)
                   ? [
                       {
                         key: 'remove',
@@ -370,17 +385,25 @@ function PeopleList({
                         onSelect: () =>
                           void manage.list.removal.confirmAndRemove({
                             shareId: person.shareId!,
-                            name: person.name
+                            name: nameWithEmail(
+                              person.name,
+                              emailOfNamesake(person.name, person.email)
+                            )
                           })
                       }
                     ]
-                  : [])
-              ]}
+                  : []
+              }
             />
           ))}
           {manage
             ? waitingShown.map((person) => (
-                <WaitingPersonRow key={person.key} person={person} list={manage.list} />
+                <WaitingPersonRow
+                  key={person.key}
+                  person={person}
+                  email={emailOfNamesake(teamSharePersonName(person), person.email)}
+                  list={manage.list}
+                />
               ))
             : null}
           {!youShown && !ownerShown && shown.length === 0 && waitingShown.length === 0 ? (
@@ -393,23 +416,6 @@ function PeopleList({
       {manage?.dialog}
     </div>
   )
-}
-
-/** With the team's switch on, who only uses the bot and who has all of it; else everybody has all. */
-function teamAccessLabel(
-  shareId: string | undefined,
-  everyone: BotTeamEveryoneRow | null | undefined,
-  t: ReturnType<typeof useTranslate>
-): string {
-  if (!shareId || !everyone?.on) {
-    return ''
-  }
-  const access = teamAccessNow(everyone, shareId)
-  return access === 'member'
-    ? t('bots.teamShare.member', 'Member')
-    : access === 'full'
-      ? t('bots.teamShare.fullAccess', 'Full access')
-      : ''
 }
 
 /** Built like the Connectors tab's empty state: marks, one line, one button. */

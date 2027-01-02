@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
 // Remote GitHub fan-out needs a longer idle window; Enter still commits immediately.
-export const GITHUB_TASK_SEARCH_IDLE_MS = 750
+const GITHUB_TASK_SEARCH_IDLE_MS = 750
 
 type GitHubTaskSearchCommitOptions = {
   enabled: boolean

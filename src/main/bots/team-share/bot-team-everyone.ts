@@ -5,6 +5,7 @@ import type { Bot } from '#shared/bot-types'
 import { isTeamShareId, teamShareIdPrefix, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import type { BotController } from '../core/bot-controller'
+import { NOT_ON_TEAM_ENDS_MS } from './bot-share-roles'
 import { TeamLists, type SeenTeam, type TeamListRead } from './team-list-read'
 import { offeredTeamShares, teamInOrder } from './team-offers'
 
@@ -13,8 +14,6 @@ const READ_EVERY_MS = 5 * 60 * 1000
 /** Windows opened one after another share a read this new. */
 const WINDOW_GAP_MS = 60 * 1000
 const TICK_MS = 60 * 1000
-/** "Not on that team" ends the sharing only when it still stands after this long. */
-export const NOT_ON_TEAM_ENDS_MS = 60 * 60 * 1000
 
 export type BotTeamEveryoneDeps = {
   records: Pick<BotController, 'list' | 'update' | 'shareRoles'>

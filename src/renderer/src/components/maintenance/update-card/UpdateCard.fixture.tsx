@@ -1,7 +1,8 @@
 import type { KeepChangesSnapshot } from '#shared/updater/keep-changes-update'
 import type { UpdateStatus } from '#shared/updater/update-status-types'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { NotificationCardStack } from '../../notifications/NotificationCardStack'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { waitForCard } from '@/component-fixtures/wait-for-card'
+import { NotificationCardStack } from '@/components/notifications/NotificationCardStack'
 import { UpdateCard } from './UpdateCard'
 
 const card = (updateStatus: UpdateStatus, keepChangesUpdate: KeepChangesSnapshot | null = null) =>
@@ -15,6 +16,7 @@ const card = (updateStatus: UpdateStatus, keepChangesUpdate: KeepChangesSnapshot
       dismissedUpdateVersion: null,
       updateReassuranceSeen: true
     },
+    interact: waitForCard,
     render: () => (
       <div className="h-[868px]">
         <NotificationCardStack>

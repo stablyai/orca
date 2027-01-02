@@ -98,6 +98,13 @@ export class AgentSessionRecordForgets {
     return inJournalLanes(forget.sessionIds)
   }
 
+  /** Saves what these chats' copies still owe, nothing by default. */
+  noteCopies = (owing: readonly DeletedChat[], copiesOwed?: DeletedChat['copiesOwed']) =>
+    this.transactions.command({
+      kind: 'deleted-chats',
+      chats: owing.map((chat) => ({ ...chat, copiesOwed }))
+    })
+
   private async commitChatForget({
     conversations,
     ...forget

@@ -7,7 +7,6 @@ import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { agentCliUpdateBusy } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import { Card } from '../../ui/card'
-import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
@@ -16,6 +15,7 @@ import { UpdateCardStateContent } from './UpdateCardStateContent'
 import { buildUpdateCardErrorModel } from './update-card-error-model'
 import { getUpdateCardAriaLabel, isUpdateCardVisible } from './update-card-visibility'
 import { appStoreActions } from '@/store/actions'
+import { useOrcaUpdateHold } from '@/lib/notifications/corner-card-turns'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const isLocalAgentCliBusy = (agentCliUpdates: AppState['agentCliUpdates']): boolean => {
@@ -163,10 +163,10 @@ export function UpdateCard(): React.JSX.Element | null {
     [clearAnimationTimers]
   )
   const cachedVersion = versionRef.current
-  if (
-    // KeepChangesUpdateCard shows the rest of that update.
-    (keepingChanges && status.state === 'available') ||
-    !isUpdateCardVisible({
+  // KeepChangesUpdateCard shows the rest of that update.
+  const visible =
+    !(keepingChanges && status.state === 'available') &&
+    isUpdateCardVisible({
       status,
       dismissedVersion,
       cachedVersion,
@@ -174,7 +174,8 @@ export function UpdateCard(): React.JSX.Element | null {
       autoDismissed,
       collapsed
     })
-  ) {
+  useOrcaUpdateHold(visible)
+  if (!visible) {
     return null
   }
 
@@ -328,29 +329,7 @@ export function UpdateCard(): React.JSX.Element | null {
     ((status.state === 'available' && !status.externallyManaged && !status.selfBuilt) ||
       status.state === 'downloading')
   return (
-    <div ref={cardRootRef} className="flex flex-col gap-3">
-      {showReassurance && (
-        <Card size="notice" className={`relative ${animationClass}`}>
-          <NoticeCloseButton
-            label={t('auto.components.UpdateCard.7274ef6e59', 'Dismiss tip')}
-            onClick={markReassuranceSeen}
-          />
-          <div className="p-3">
-            <p className="text-xs text-muted-foreground">
-              {/* Chats are kept through an update only where the terminal host keeps their agents. */}
-              {isWindowsUserAgent()
-                ? t(
-                    'auto.components.UpdateCard.b1d867f4fb',
-                    "Your terminal sessions won't be interrupted during the update."
-                  )
-                : t(
-                    'auto.components.UpdateCard.2d6c3703a9',
-                    "Your terminal sessions and most chats won't be interrupted during the update."
-                  )}
-            </p>
-          </div>
-        </Card>
-      )}
+    <div ref={cardRootRef}>
       <Card
         size="notice"
         role="complementary"
@@ -361,6 +340,20 @@ export function UpdateCard(): React.JSX.Element | null {
         className={`relative ${animationClass}`}
       >
         {cardContent}
+        {showReassurance && (
+          <p className="border-t border-(--notice-border) px-3.5 py-2.5 text-xs text-muted-foreground">
+            {/* Chats are kept through an update only where the terminal host keeps their agents. */}
+            {isWindowsUserAgent()
+              ? t(
+                  'auto.components.UpdateCard.b1d867f4fb',
+                  "Your terminal sessions won't be interrupted during the update."
+                )
+              : t(
+                  'auto.components.UpdateCard.2d6c3703a9',
+                  "Your terminal sessions and most chats won't be interrupted during the update."
+                )}
+          </p>
+        )}
       </Card>
     </div>
   )

@@ -81,6 +81,9 @@ function closedLines(lines: readonly BotWishTextChangeLine[]): readonly BotWishT
   )
 }
 
+// What was typed to the bot, by request, until its host has it: an Undo or a failed send draws the card anew.
+const unsentWords = new Map<string, string>()
+
 const capitalized = (text: string): string => text.charAt(0).toLocaleUpperCase() + text.slice(1)
 
 export function MobileBotWishCard({
@@ -105,6 +108,7 @@ export function MobileBotWishCard({
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const [writing, setWriting] = useState(false)
+  const [unsent] = useState(() => unsentWords.get(wish.id) ?? '')
   const card = useMemo(() => botWishCard(wish, botName, t), [wish, botName, t])
   const texts = useMemo(
     () =>
@@ -112,7 +116,7 @@ export function MobileBotWishCard({
     [card]
   )
   const rests = botWishRests(wish)
-  const { askedBy, status, fit, today } = wish
+  const { askedBy, status, today } = wish
   const title = capitalized(wish.title)
   const about = today || rests ? botWishListTitle(wish, t) : botWishFileName(wish.file, t)
   const context =
@@ -131,6 +135,7 @@ export function MobileBotWishCard({
       }
       try {
         await answerBotWish(client, wish, picked)
+        unsentWords.delete(wish.id)
       } catch (error) {
         // Refused, its text or its answer is a newer one.
         reread()
@@ -156,9 +161,7 @@ export function MobileBotWishCard({
       onPress={undefined}
     >
       <View style={styles.context}>
-        {shown && fit !== 'fits' && !today ? (
-          <Text style={styles.text}>{card.sentence}</Text>
-        ) : null}
+        {shown && !today ? <Text style={styles.text}>{card.sentence}</Text> : null}
         {shown && texts.length > 0 ? (
           <View style={[markdown.codeBlock, styles.change]}>
             {texts.map(({ caption, lines, closed }) => (
@@ -188,6 +191,7 @@ export function MobileBotWishCard({
       ) : null}
       <TextInputModal
         visible={writing}
+        defaultValue={unsent}
         submitBlocked={disabled}
         title={t('bots.wish.write', 'Answer {{name}}', { name: botName })}
         subtitle={title}
@@ -195,6 +199,7 @@ export function MobileBotWishCard({
         onCancel={() => setWriting(false)}
         onSubmit={(words) => {
           setWriting(false)
+          unsentWords.set(wish.id, words)
           send(words, { words })
         }}
       />

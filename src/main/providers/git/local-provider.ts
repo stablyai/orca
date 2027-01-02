@@ -139,9 +139,10 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     },
     bulkUnstageFiles: (worktreePath, filePaths) =>
       bulkUnstageFiles(worktreePath, filePaths, interactive),
-    discardChanges: (worktreePath, filePath) => discardChanges(worktreePath, filePath, interactive),
-    bulkDiscardChanges: (worktreePath, filePaths) =>
-      bulkDiscardChanges(worktreePath, filePaths, interactive),
+    discardChanges: (worktreePath, filePath, otherProjects) =>
+      discardChanges(worktreePath, filePath, interactive, otherProjects),
+    bulkDiscardChanges: (worktreePath, filePaths, otherProjects) =>
+      bulkDiscardChanges(worktreePath, filePaths, interactive, otherProjects),
     discardStagedChanges: (worktreePath, filePaths) =>
       discardStagedChanges(worktreePath, filePaths, interactive),
     detectConflictOperation: (worktreePath) => detectConflictOperation(worktreePath, base),

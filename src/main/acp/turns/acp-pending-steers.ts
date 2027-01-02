@@ -81,6 +81,8 @@ export class AcpPendingSteers {
       launchPromptSteer?: (send: AcpTurnSend) => void
       /** Remaining ms to defer a promptRequired cancel while the active turn still has live work. */
       liveWorkWaitMs?: () => number
+      /** The prompt only waits for input, so mail may cancel it. */
+      waitsForInput?: () => boolean
       onSettled: () => void
     }
   ) {}
@@ -94,7 +96,7 @@ export class AcpPendingSteers {
     const mode =
       this.deps.dialect?.promptSteers === true
         ? 'wait'
-        : this.cancelsToSteer(send)
+        : this.cancelsToSteer(send, steer)
           ? 'cancel'
           : steer
     this.queue.push({ send, mode })
@@ -105,7 +107,16 @@ export class AcpPendingSteers {
     }
   }
 
-  private cancelsToSteer(send: AcpTurnSend): boolean {
+  private cancelsToSteer(send: AcpTurnSend, mode: AcpSteerMode): boolean {
+    if (
+      mode === 'mail' &&
+      send.automaticRelease &&
+      this.deps.dialect?.inputWait &&
+      !this.turns.waitsForInput?.()
+    ) {
+      // The wait ended while this mail was prepared; only a person may cut working turns.
+      return false
+    }
     return !this.deps.steering && !this.deps.steeringUnconfirmed && !send.steerCommand
   }
 
@@ -152,7 +163,7 @@ export class AcpPendingSteers {
         } while (steer && this.turns.canPromptSteer?.())
         return
       }
-      if (next.mode !== 'wait' && this.cancelsToSteer(next.send)) {
+      if (next.mode !== 'wait' && this.cancelsToSteer(next.send, next.mode)) {
         next.mode = 'cancel'
       }
       if (next.mode === 'cancel') {

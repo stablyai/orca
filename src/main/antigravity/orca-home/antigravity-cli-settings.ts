@@ -23,7 +23,7 @@ const ALLOWED_BOOLEAN_FLAGS = new Map<string, string>([
   ['disable_telemetry', '--disable-telemetry']
 ])
 
-export type AntigravityCliUserSettings = {
+type AntigravityCliUserSettings = {
   toolPermission?: string
   model?: string
   agentViewOnStart?: boolean
@@ -65,7 +65,7 @@ async function readBoundedFile(filePath: string): Promise<string | null> {
   }
 }
 
-export async function readAntigravityCliSettings(
+async function readAntigravityCliSettings(
   homePath: string
 ): Promise<AntigravityCliUserSettings | null> {
   const text = await readBoundedFile(join(homePath, '.gemini', 'antigravity-cli', 'settings.json'))
