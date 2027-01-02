@@ -26,7 +26,7 @@ export function createProjectUpdateActions(
   get: AppStoreGet
 ): Pick<RepoSlice, 'updateProject'> {
   return {
-    updateProject: async (projectId, updates, hostId) => {
+    updateProject: async (projectId, updates, hostId, configHostIds) => {
       try {
         // Why: the caller names the host whose project row it edits; focus never picks it.
         const target = getProjectSetupRuntimeTarget(hostId)
@@ -79,16 +79,16 @@ export function createProjectUpdateActions(
         // Mirror portable project config (e.g. secretConnectors, secretDeclarations) to other paired non-SSH hosts.
         if (updates.config) {
           const primaryHostId = hostId ?? LOCAL_EXECUTION_HOST_ID
-          const siblingHostIds = new Set(
+          const projectHostIds =
+            configHostIds ??
             get()
-              .projectHostSetups.filter((setup) => {
-                if (setup.projectId !== projectId || setup.hostId === primaryHostId) {
-                  return false
-                }
-                const kind = parseExecutionHostId(setup.hostId)?.kind
-                return kind === 'runtime' || kind === 'local'
-              })
+              .projectHostSetups.filter((setup) => setup.projectId === projectId)
               .map((setup) => setup.hostId)
+          const siblingHostIds = new Set(
+            projectHostIds.filter((id) => {
+              const kind = parseExecutionHostId(id)?.kind
+              return id !== primaryHostId && (kind === 'runtime' || kind === 'local')
+            })
           )
           if (siblingHostIds.size > 0) {
             const siblingList = [...siblingHostIds]

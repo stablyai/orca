@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { errorMessage } from '#shared/errors/error-message'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
+import type { Project } from '#shared/project/project-types'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
@@ -13,6 +13,7 @@ import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runti
 import { useAppStore } from '@/store'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { HostNamesInText, hostNameSlot } from '../../host-scope/HostNamesInText'
+import { selectProjectSecretHostIds } from './project-secret-hosts'
 
 export type ProjectSecretComputer = {
   id: ExecutionHostId
@@ -89,18 +90,20 @@ export async function removeProjectSecret({
   name,
   computers,
   pickedId,
-  updateProject
+  hostId,
+  isCurrent
 }: {
   t: Translate
   confirm: ConfirmationDialogContextValue
   project: Project
   name: string
   computers: readonly ProjectSecretComputer[]
+  /** The one of `computers` the page shows. */
   pickedId: ExecutionHostId
-  updateProject: (
-    projectId: string,
-    updates: ProjectUpdateArgs['updates']
-  ) => void | Promise<unknown>
+  /** The project's picked computer, which saves the list; differs from `pickedId` only over SSH. */
+  hostId: ExecutionHostId
+  /** Whether the page still shows this project on this computer. */
+  isCurrent: () => boolean
 }): Promise<boolean> {
   const removeFailed = (): boolean => {
     toast.error(
@@ -111,11 +114,11 @@ export async function removeProjectSecret({
     return false
   }
   const offline = computers.filter(isOffline)
+  const reached = computers.filter((computer) => !offline.includes(computer))
   // The picked computer saves the list first, so nothing can be removed without it.
-  if (offline.some(({ id }) => id === pickedId)) {
+  if (!reached.some(({ id }) => id === pickedId)) {
     return removeFailed()
   }
-  const reached = computers.filter((computer) => !offline.includes(computer))
   const confirmed = await confirm({
     title: t('settings.project.secrets.removeTitle', 'Remove {{name}}?', { name }),
     description: <RemovalComputers t={t} reached={reached} offline={offline} />,
@@ -126,18 +129,27 @@ export async function removeProjectSecret({
   if (!confirmed) {
     return false
   }
+  const state = useAppStore.getState()
+  const config = state.projects.find((entry) => entry.id === project.id)?.config
+  const declarations = config?.secretDeclarations ?? []
+  const hostIds = selectProjectSecretHostIds(state, project.id)
+  // The answer only covers what the question named.
+  if (
+    !isCurrent() ||
+    !declarations.some((d) => d.name === name) ||
+    hostIds.length !== computers.length ||
+    computers.some((c) => !hostIds.includes(c.id) || isOffline(c) !== offline.includes(c))
+  ) {
+    return removeFailed()
+  }
   try {
-    const latestConfig =
-      useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config ??
-      project.config
-    const existing = latestConfig?.secretDeclarations ?? []
-    const updated = await updateProject(project.id, {
-      config: {
-        ...latestConfig,
-        secretDeclarations: existing.filter((d) => d.name !== name)
-      }
-    })
-    if (updated === false) {
+    const updated = await state.updateProject(
+      project.id,
+      { config: { ...config, secretDeclarations: declarations.filter((d) => d.name !== name) } },
+      hostId,
+      reached.map(({ id }) => id)
+    )
+    if (!updated) {
       return removeFailed()
     }
     const results = await Promise.allSettled(

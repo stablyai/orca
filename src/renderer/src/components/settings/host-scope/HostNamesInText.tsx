@@ -17,7 +17,7 @@ export function HostNamesInText({
 }): React.JSX.Element {
   return (
     <>
-      {text.split(/(\S*\s*\uE000\d+\uE000)/).map((part) => {
+      {text.split(/([^\s\uE000]*\s*\uE000\d+\uE000)/).map((part) => {
         const [words, index] = part.split(SLOT)
         if (index === undefined) {
           return part

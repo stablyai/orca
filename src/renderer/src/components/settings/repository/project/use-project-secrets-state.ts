@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   Project,
   ProjectConfig,
@@ -18,7 +14,10 @@ import { useAppStore } from '@/store/index'
 import { useShallow } from '@/store/shallow'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import {
+  isRuntimeHostKnownUnreachable,
+  knownUnreachableRuntimeHostError
+} from '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
   EXECUTION_HOST_LABEL_FIELDS,
   selectExecutionHostDisplayLabel
@@ -34,6 +33,7 @@ import {
 } from '@/lib/project-secrets/project-secret-host-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { selectProjectSecretHostIds } from './project-secret-hosts'
 import { toastFailedSecretWrite } from './failed-secret-write-toast'
 import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
 import type { ProjectSecretComputer } from './remove-project-secret'
@@ -53,7 +53,6 @@ export function useProjectSecretsState(
   pickedHostId: ExecutionHostId
 ) {
   const t = useTranslate()
-  const projectHostSetups = useAppStoreKey('projectHostSetups')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const [listed, setListed] = useState<ProjectSecretBindingSummary[] | 'loading' | 'unavailable'>(
     'loading'
@@ -70,15 +69,10 @@ export function useProjectSecretsState(
   const checkingReadiness = readinessState.key === connectorsKey && readinessState.checking
   const [unsupportedHostId, setUnsupportedHostId] = useState<ExecutionHostId | null>(null)
 
-  const hostIds = useMemo<ExecutionHostId[]>(() => {
-    const ids = new Set(
-      projectHostSetups
-        .filter((setup) => setup.projectId === project?.id)
-        .map((setup) => setup.hostId)
-        .filter((id) => parseExecutionHostId(id)?.kind !== 'ssh')
-    )
-    return ids.size > 0 ? [...ids] : [LOCAL_EXECUTION_HOST_ID]
-  }, [project?.id, projectHostSetups])
+  const hostIds = useAppStoreFields(
+    ['repos', 'projects', 'projectHostSetups'],
+    useShallow((state) => selectProjectSecretHostIds(state, project?.id))
+  )
   const hostLabels = useAppStoreFields(
     EXECUTION_HOST_LABEL_FIELDS,
     useShallow((state) => hostIds.map((id) => selectExecutionHostDisplayLabel(state, id, { t })))
@@ -107,11 +101,11 @@ export function useProjectSecretsState(
     [hostIds, hostLabels, runtimeEnvironments, t]
   )
 
-  const activeTarget =
-    bindingTargets.find((entry) => entry.id === pickedHostId) ?? bindingTargets[0]
-  const activeHostId = activeTarget?.id ?? LOCAL_EXECUTION_HOST_ID
-  const activeHostLabel =
-    activeTarget?.label ?? t('settings.project.secrets.localHost', 'This device')
+  // An SSH machine keeps no secrets, so the page shows the project's first other computer.
+  const activeHostId =
+    parseExecutionHostId(pickedHostId)?.kind === 'ssh' ? hostIds[0]! : pickedHostId
+  const activeTarget = bindingTargets.find((entry) => entry.id === activeHostId)
+  const activeHostLabel = activeTarget?.label ?? activeHostId
   const activeHost = parseExecutionHostId(activeHostId)
   const offline = useRuntimeHostStatusSelector(
     activeHost?.kind === 'runtime' ? activeHost.environmentId : null,
@@ -158,6 +152,11 @@ export function useProjectSecretsState(
       return
     }
     const seq = ++bindingsSeqRef.current
+    if (offline) {
+      setListed('loading')
+      setCheckError(knownUnreachableRuntimeHostError('project.listSecretBindings').message)
+      return
+    }
     try {
       const list = await listProjectSecretBindings(project.id, activeHostId)
       if (bindingsSeqRef.current !== seq) {
@@ -180,12 +179,11 @@ export function useProjectSecretsState(
       setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
       setCheckError(readIpcErrorDetail(error) ?? String(error))
     }
-  }, [project, activeHostId, owner])
+  }, [project, activeHostId, owner, offline])
 
-  // `offline` reads again once the computer is back.
   useEffect(() => {
     void loadBindings()
-  }, [loadBindings, offline])
+  }, [loadBindings])
 
   // Invalidate any in-flight readiness check whenever secret connector enablement/config changes.
   useEffect(() => {
@@ -332,11 +330,13 @@ export function useProjectSecretsState(
     )
   }
 
-  const valuesState: SecretValuesState = offline
-    ? 'offline'
-    : typeof listed === 'string'
-      ? listed
-      : 'known'
+  const valuesState: SecretValuesState = !activeTarget
+    ? 'unavailable'
+    : offline
+      ? 'offline'
+      : typeof listed === 'string'
+        ? listed
+        : 'known'
 
   return {
     bindingTargets,
@@ -351,6 +351,7 @@ export function useProjectSecretsState(
     checkingReadiness,
     checkError,
     hostUnsupported,
+    isCurrent: () => currentOwner.current === owner,
     clearValueOnActiveHost,
     noteRemoved,
     saveBinding,

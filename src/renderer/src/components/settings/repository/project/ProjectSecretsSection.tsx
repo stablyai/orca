@@ -96,7 +96,8 @@ export function ProjectSecretsSection({
       name,
       computers: state.bindingTargets,
       pickedId: state.activeHostId,
-      updateProject
+      hostId,
+      isCurrent: state.isCurrent
     })
     if (removed) {
       state.noteRemoved(name)
