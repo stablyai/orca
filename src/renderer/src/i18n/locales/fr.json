@@ -39127,6 +39127,28 @@
     "limit": "Vous pouvez épingler jusqu’à {{count}} sites web. Désépinglez-en d’abord un.",
     "iconUpload": "Importer une image…",
     "iconCustom": "Votre image",
-    "iconFailed": "Impossible d’utiliser cette image. Essayez avec un fichier PNG, JPEG, WebP, SVG ou ICO de 10 Mo maximum."
+    "iconFailed": "Impossible d’utiliser cette image. Essayez avec un fichier PNG, JPEG, WebP, SVG ou ICO de 10 Mo maximum.",
+    "unpin": "Désépingler le site web",
+    "pinAction": "Épingler un site web…",
+    "saveFailed": "Impossible d’enregistrer vos sites web épinglés. Réessayez.",
+    "pinTitle": "Épingler un site web",
+    "pinDescription": "Gardez n’importe quel site à portée de clic, depuis tous les espaces de travail.",
+    "options": "Options",
+    "signedInAs": "Utiliser les connexions de",
+    "save": "Enregistrer",
+    "pin": "Épingler",
+    "signIn": {
+      "label": "Aide à la connexion",
+      "title": "Restez connecté à {{name}}.",
+      "onPage": "Connectez-vous une fois sur la page ci-dessous.",
+      "either": "Connectez-vous une fois ci-dessous ou importez votre connexion depuis un autre navigateur.",
+      "import": "Importer la connexion…",
+      "dismiss": "Masquer l’aide à la connexion"
+    },
+    "pinThisInstead": "Épingler plutôt cette page",
+    "unpinned": "{{name}} désépinglé",
+    "undo": "Annuler",
+    "openedInTab": "{{host}} ouvert dans un onglet du navigateur",
+    "rename": "Renommer"
   }
 }
