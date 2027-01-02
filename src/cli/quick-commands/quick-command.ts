@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import type {
   TerminalQuickCommand,
   TerminalQuickCommandAction,
@@ -15,18 +14,24 @@ import {
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { printResult } from '../output/command-result-output'
-import {
-  getOptionalStringFlag,
-  getRequiredNonBlankStringFlag,
-  getRequiredStringFlag
-} from '../arguments/flags'
+import { readTextOrFileFlag, refuseWhitespaceOnlyText } from '../arguments/command-body-input'
+import { getOptionalStringFlag, getRequiredNonBlankStringFlag } from '../arguments/flags'
 
-function resolveScopeFlag(
-  flags: Map<string, string | boolean>,
+async function resolveRepoId(ctx: HandlerContext, selector: string): Promise<string> {
+  const response = await ctx.client.call('repo.show', { repo: selector })
+  const repoId = response.result?.repo?.id
+  if (!repoId) {
+    throw new RuntimeClientError('not_found', `Repository not found: ${selector}`)
+  }
+  return repoId
+}
+
+async function resolveScopeFlag(
+  ctx: HandlerContext,
   fallback?: TerminalQuickCommandScope
-): TerminalQuickCommandScope {
-  const rawScope = getOptionalStringFlag(flags, 'scope')
-  const rawRepo = getOptionalStringFlag(flags, 'repo')?.trim()
+): Promise<TerminalQuickCommandScope> {
+  const rawScope = getOptionalStringFlag(ctx.flags, 'scope')
+  const rawRepo = getOptionalStringFlag(ctx.flags, 'repo')?.trim()
   if (rawScope !== undefined && rawScope !== 'global' && rawScope !== 'repo') {
     throw new RuntimeClientError('invalid_argument', '--scope must be global or repo')
   }
@@ -40,9 +45,13 @@ function resolveScopeFlag(
     }
     return { type: 'global' }
   }
-  const repoId = rawRepo ?? (fallback?.type === 'repo' ? fallback.repoId : undefined)
+  const repoId = rawRepo
+    ? await resolveRepoId(ctx, rawRepo)
+    : fallback?.type === 'repo'
+      ? fallback.repoId
+      : undefined
   if (!repoId) {
-    throw new RuntimeClientError('invalid_argument', '--repo <repoId> is required for --scope repo')
+    throw new RuntimeClientError('invalid_argument', '--repo <selector> is required for --scope repo')
   }
   return { type: 'repo', repoId }
 }
@@ -68,37 +77,16 @@ function resolveAppendEnterFlag(
   return defaultValue
 }
 
-function resolveCommandTextFlag(
-  flags: Map<string, string | boolean>,
+async function resolveCommandTextFlag(
+  ctx: HandlerContext,
   required: boolean
-): string | undefined {
-  const hasCommand = flags.has('command')
-  const hasFile = flags.has('command-file')
-  if (hasCommand && hasFile) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Pass either --command or --command-file, not both'
-    )
+): Promise<string | undefined> {
+  refuseWhitespaceOnlyText(ctx.flags, 'command')
+  const text = await readTextOrFileFlag(ctx.flags, ctx.cwd, 'command', required)
+  if (text !== undefined && !text.trim()) {
+    throw new RuntimeClientError('invalid_argument', 'Missing --command or --command-file')
   }
-  if (hasFile) {
-    const filePath = getRequiredNonBlankStringFlag(flags, 'command-file')
-    try {
-      return readFileSync(filePath, 'utf8')
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      throw new RuntimeClientError('invalid_argument', `Failed to read --command-file: ${message}`)
-    }
-  }
-  if (hasCommand) {
-    return getRequiredStringFlag(flags, 'command')
-  }
-  if (required) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Missing required --command or --command-file'
-    )
-  }
-  return undefined
+  return text
 }
 
 function formatQuickCommand(command: TerminalQuickCommand): string {
@@ -109,9 +97,8 @@ function formatQuickCommand(command: TerminalQuickCommand): string {
   return `${command.id}\t${command.label}\t[${scopeLabel}]\t${action}\t${body}`
 }
 
-async function fetchQuickCommands(ctx: HandlerContext): Promise<TerminalQuickCommand[]> {
-  const response = await ctx.client.call('settings.getTerminalQuickCommands')
-  return response.result?.terminalQuickCommands ?? []
+async function fetchQuickCommandsResponse(ctx: HandlerContext) {
+  return ctx.client.call('settings.getTerminalQuickCommands')
 }
 
 function findQuickCommandById(
@@ -131,8 +118,10 @@ export const QUICK_COMMAND_HANDLERS: Record<string, CommandHandler> = {
     if (rawScope !== undefined && rawScope !== 'global' && rawScope !== 'repo') {
       throw new RuntimeClientError('invalid_argument', '--scope must be global or repo')
     }
-    const repoFilter = getOptionalStringFlag(ctx.flags, 'repo')?.trim()
-    const commands = await fetchQuickCommands(ctx)
+    const rawRepoFilter = getOptionalStringFlag(ctx.flags, 'repo')?.trim()
+    const repoFilter = rawRepoFilter ? await resolveRepoId(ctx, rawRepoFilter) : undefined
+    const response = await fetchQuickCommandsResponse(ctx)
+    const commands = response.result?.terminalQuickCommands ?? []
     const filtered = commands.filter((command) => {
       const scope = getTerminalQuickCommandScope(command)
       if (rawScope && scope.type !== rawScope) {
@@ -144,8 +133,8 @@ export const QUICK_COMMAND_HANDLERS: Record<string, CommandHandler> = {
       return true
     })
     printResult(
-      ctx,
-      { quickCommands: filtered },
+      { ...response, result: { quickCommands: filtered } },
+      ctx.json,
       () =>
         filtered.length === 0
           ? 'No Quick Commands found.'
@@ -155,9 +144,14 @@ export const QUICK_COMMAND_HANDLERS: Record<string, CommandHandler> = {
 
   'quick-command show': async (ctx) => {
     const id = getRequiredNonBlankStringFlag(ctx.flags, 'id')
-    const commands = await fetchQuickCommands(ctx)
+    const response = await fetchQuickCommandsResponse(ctx)
+    const commands = response.result?.terminalQuickCommands ?? []
     const command = findQuickCommandById(commands, id)
-    printResult(ctx, { quickCommand: command }, () => formatQuickCommand(command))
+    printResult(
+      { ...response, result: { quickCommand: command } },
+      ctx.json,
+      () => formatQuickCommand(command)
+    )
   },
 
   'quick-command add': async (ctx) => {
@@ -170,8 +164,8 @@ export const QUICK_COMMAND_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const action: TerminalQuickCommandAction = rawAction
-    const scope = resolveScopeFlag(ctx.flags)
-    const body = resolveCommandTextFlag(ctx.flags, true)!
+    const scope = await resolveScopeFlag(ctx)
+    const body = (await resolveCommandTextFlag(ctx, true))!
     const id = `qc-${randomUUID().slice(0, 8)}`
 
     let command: TerminalQuickCommand
@@ -200,12 +194,17 @@ export const QUICK_COMMAND_HANDLERS: Record<string, CommandHandler> = {
     })
     const saved =
       response.result?.terminalQuickCommands.find((item) => item.id === id) ?? command
-    printResult(ctx, { quickCommand: saved }, () => `Added Quick Command ${saved.id}: ${saved.label}`)
+    printResult(
+      { ...response, result: { quickCommand: saved } },
+      ctx.json,
+      () => `Added Quick Command ${saved.id}: ${saved.label}`
+    )
   },
 
   'quick-command edit': async (ctx) => {
     const id = getRequiredNonBlankStringFlag(ctx.flags, 'id')
-    const commands = await fetchQuickCommands(ctx)
+    const listResponse = await fetchQuickCommandsResponse(ctx)
+    const commands = listResponse.result?.terminalQuickCommands ?? []
     const existing = findQuickCommandById(commands, id)
 
     const label = ctx.flags.has('label')
@@ -213,9 +212,9 @@ export const QUICK_COMMAND_HANDLERS: Record<string, CommandHandler> = {
       : existing.label
     const scope =
       ctx.flags.has('scope') || ctx.flags.has('repo')
-        ? resolveScopeFlag(ctx.flags, getTerminalQuickCommandScope(existing))
+        ? await resolveScopeFlag(ctx, getTerminalQuickCommandScope(existing))
         : getTerminalQuickCommandScope(existing)
-    const nextBody = resolveCommandTextFlag(ctx.flags, false)
+    const nextBody = await resolveCommandTextFlag(ctx, false)
 
     let updated: TerminalQuickCommand
     if (isTerminalAgentQuickCommand(existing)) {
@@ -249,19 +248,24 @@ export const QUICK_COMMAND_HANDLERS: Record<string, CommandHandler> = {
     const saved =
       response.result?.terminalQuickCommands.find((item) => item.id === id) ?? updated
     printResult(
-      ctx,
-      { quickCommand: saved },
+      { ...response, result: { quickCommand: saved } },
+      ctx.json,
       () => `Updated Quick Command ${saved.id}: ${saved.label}`
     )
   },
 
   'quick-command rm': async (ctx) => {
     const id = getRequiredNonBlankStringFlag(ctx.flags, 'id')
-    const commands = await fetchQuickCommands(ctx)
+    const listResponse = await fetchQuickCommandsResponse(ctx)
+    const commands = listResponse.result?.terminalQuickCommands ?? []
     findQuickCommandById(commands, id)
-    await ctx.client.call('settings.updateTerminalQuickCommands', {
+    const response = await ctx.client.call('settings.updateTerminalQuickCommands', {
       mutation: { type: 'delete', id }
     })
-    printResult(ctx, { deleted: true, id }, () => `Removed Quick Command ${id}`)
+    printResult(
+      { ...response, result: { deleted: true, id } },
+      ctx.json,
+      () => `Removed Quick Command ${id}`
+    )
   }
 }

@@ -10,19 +10,24 @@ function createMockContext(
 ): { ctx: HandlerContext; getCommands: () => TerminalQuickCommand[] } {
   let commands = [...initial]
   const client = {
-    call: vi.fn(async (method: string, params?: { mutation?: unknown }) => {
+    call: vi.fn(async (method: string, params?: { mutation?: unknown; repo?: string }) => {
+      if (method === 'repo.show') {
+        const selector = params?.repo ?? ''
+        return { ok: true, id: 1, result: { repo: { id: selector } } }
+      }
       if (method === 'settings.getTerminalQuickCommands') {
-        return { result: { terminalQuickCommands: commands } }
+        return { ok: true, id: 1, result: { terminalQuickCommands: commands } }
       }
       if (method === 'settings.updateTerminalQuickCommands') {
         const mutation = params?.mutation as Parameters<typeof applyTerminalQuickCommandMutation>[1]
         commands = applyTerminalQuickCommandMutation(commands, mutation)
-        return { result: { terminalQuickCommands: commands } }
+        return { ok: true, id: 1, result: { terminalQuickCommands: commands } }
       }
       throw new Error(`Unexpected RPC call: ${method}`)
     })
   }
   const ctx = {
+    cwd: process.cwd(),
     flags: new Map(Object.entries(flags)),
     json: true,
     client
@@ -31,10 +36,10 @@ function createMockContext(
 }
 
 describe('quick-command CLI handlers', () => {
-  const stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+  const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
 
   afterEach(() => {
-    stdoutSpy.mockClear()
+    logSpy.mockClear()
   })
 
   const sample: TerminalQuickCommand[] = [
@@ -59,25 +64,29 @@ describe('quick-command CLI handlers', () => {
   it('lists all quick commands and filters by scope and repo', async () => {
     const all = createMockContext(sample)
     await QUICK_COMMAND_HANDLERS['quick-command list'](all.ctx)
-    const allOutput = JSON.parse(String(stdoutSpy.mock.calls.at(-1)?.[0]))
-    expect(allOutput.quickCommands).toHaveLength(2)
+    const allOutput = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]))
+    expect(allOutput.result.quickCommands).toHaveLength(2)
 
     const globalOnly = createMockContext(sample, { scope: 'global' })
     await QUICK_COMMAND_HANDLERS['quick-command list'](globalOnly.ctx)
-    const globalOutput = JSON.parse(String(stdoutSpy.mock.calls.at(-1)?.[0]))
-    expect(globalOutput.quickCommands.map((c: TerminalQuickCommand) => c.id)).toEqual(['qc-1'])
+    const globalOutput = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]))
+    expect(globalOutput.result.quickCommands.map((c: TerminalQuickCommand) => c.id)).toEqual([
+      'qc-1'
+    ])
 
     const repoOnly = createMockContext(sample, { repo: 'repo-a' })
     await QUICK_COMMAND_HANDLERS['quick-command list'](repoOnly.ctx)
-    const repoOutput = JSON.parse(String(stdoutSpy.mock.calls.at(-1)?.[0]))
-    expect(repoOutput.quickCommands.map((c: TerminalQuickCommand) => c.id)).toEqual(['qc-2'])
+    const repoOutput = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]))
+    expect(repoOutput.result.quickCommands.map((c: TerminalQuickCommand) => c.id)).toEqual([
+      'qc-2'
+    ])
   })
 
   it('shows a quick command by id and rejects unknown ids', async () => {
     const { ctx } = createMockContext(sample, { id: 'qc-2' })
     await QUICK_COMMAND_HANDLERS['quick-command show'](ctx)
-    const output = JSON.parse(String(stdoutSpy.mock.calls.at(-1)?.[0]))
-    expect(output.quickCommand.label).toBe('Build')
+    const output = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]))
+    expect(output.result.quickCommand.label).toBe('Build')
 
     const missing = createMockContext(sample, { id: 'qc-missing' })
     await expect(QUICK_COMMAND_HANDLERS['quick-command show'](missing.ctx)).rejects.toThrow(

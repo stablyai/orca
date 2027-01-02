@@ -5,7 +5,7 @@ export const QUICK_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['quick-command', 'list'],
     summary: 'List saved terminal Quick Commands',
-    usage: 'orca quick-command list [--scope global|repo] [--repo <repoId>] [--json]',
+    usage: 'orca quick-command list [--scope global|repo] [--repo <selector>] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'scope', 'repo'],
     examples: [
       'orca quick-command list',
@@ -25,7 +25,8 @@ export const QUICK_COMMAND_SPECS: CommandSpec[] = [
     path: ['quick-command', 'add'],
     summary: 'Create a new saved Quick Command',
     usage:
-      'orca quick-command add --label <name> (--command <cmd> | --command-file <path>) [--action terminal-command|agent-prompt] [--agent <agent>] [--scope global|repo] [--repo <repoId>] [--append-enter | --no-append-enter] [--json]',
+      'orca quick-command add --label <name> (--command <cmd> | --command-file <path|->) [--action terminal-command|agent-prompt] [--agent <agent>] [--scope global|repo] [--repo <selector>] [--append-enter | --no-append-enter] [--json]',
+    booleanFlags: ['append-enter', 'no-append-enter'],
     allowedFlags: [
       ...LOCAL_COMMAND_FLAGS,
       'label',
@@ -47,7 +48,8 @@ export const QUICK_COMMAND_SPECS: CommandSpec[] = [
     path: ['quick-command', 'edit'],
     summary: 'Update an existing saved Quick Command in place',
     usage:
-      'orca quick-command edit <id> [--label <name>] [--command <cmd> | --command-file <path>] [--scope global|repo] [--repo <repoId>] [--append-enter | --no-append-enter] [--json]',
+      'orca quick-command edit <id> [--label <name>] [--command <cmd> | --command-file <path|->) [--scope global|repo] [--repo <selector>] [--append-enter | --no-append-enter] [--json]',
+    booleanFlags: ['append-enter', 'no-append-enter'],
     allowedFlags: [
       ...LOCAL_COMMAND_FLAGS,
       'id',
