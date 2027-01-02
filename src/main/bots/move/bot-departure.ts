@@ -9,6 +9,8 @@ import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-con
 import { stepBotMove } from './bot-move-server'
 
 const ASK_AGAIN_MS = 3_000
+/** Longer than the cloud takes to hand out again what was turned away. */
+const COMES_AGAIN_MS = 60_000
 
 type Ended = 'here' | 'gone'
 
@@ -20,6 +22,7 @@ export function botDepartures(
 ) {
   const lanes = new Map<string, Promise<void>>()
   const calledOff = new Map<string, Promise<Ended>>()
+  const turnedAwayAt = new Map<string, number>()
   const store = () => requireBotStore(deps().getStore())
   const rowOf = (botId: string) => store().parts.bots.getBotOfferRow('botDeparture', botId)
   /** The steps of one bot's move, one at a time. */
@@ -66,6 +69,7 @@ export function botDepartures(
   const stay = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
     await deps().unlockDepartedChats?.(move)
     await save(botId, undefined)
+    deps().releaseHeldMail?.(botId)
     return 'here'
   }
   /** Tried again at every start until it worked. */
@@ -148,10 +152,23 @@ export function botDepartures(
   return {
     /** The bots that are being moved and are not decided. */
     leaving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
+    /** Whether a message that comes in for this bot isn't taken now, as the bot is being moved or went. The
+     *  caller confirms nothing, so it comes again. It ends the move, which waits until the bot has answered. */
+    turnsAway: (botId: string): boolean => {
+      const row = deps().getStore()?.parts.bots.getBotOfferRow('botDeparture', botId)
+      if (row && row.state !== 'gone') {
+        turnedAwayAt.set(botId, Date.now())
+        void callOff(botId)
+      }
+      return row !== undefined
+    },
     lock: (move: BotMoveIdentity) =>
       inLane(move.botId, async () => {
         if (rowOf(move.botId)) {
           throw new Error('bot_move_changed')
+        }
+        if (Date.now() - (turnedAwayAt.get(move.botId) ?? 0) < COMES_AGAIN_MS) {
+          throw new Error('bot_move_busy')
         }
         // One without an account, or whose cloud knows no moves, could never be opened or called off.
         const cloud = deps().connectorCloud?.()

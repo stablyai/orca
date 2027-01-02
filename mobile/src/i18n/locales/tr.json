@@ -1180,7 +1180,9 @@
     },
     "selectionQuote": {
       "action": "Alıntıla",
-      "hint": "Seçili metni mesaja alıntı olarak ekler"
+      "hint": "Seçili metni mesaja alıntı olarak ekler",
+      "reply": "Yanıtla",
+      "replyHint": "Seçili metni mesajda alıntılar ve klavyeyi açar"
     },
     "messageTime": {
       "today": "Bugün {{time}}",
