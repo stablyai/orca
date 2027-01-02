@@ -1,4 +1,4 @@
-import { Plus, SquarePen } from 'lucide-react'
+import { GitBranchPlus, Plus, SquarePen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,6 +30,7 @@ export function UnifiedNewButton({
     'settings',
     (settings) => !isSecondaryAppWindow() && startsNewWorkspaceByDefault(settings)
   )
+  const HeadingIcon = threadListOnly ? Plus : GitBranchPlus
   const startsWorkspace = inHeading ? !threadListOnly : defaultStartsWorkspace
   // Only advertise Cmd+N when this button's default matches what Cmd+N opens.
   const showShortcut = startsWorkspace === defaultStartsWorkspace
@@ -58,7 +59,7 @@ export function UnifiedNewButton({
           }
         >
           {inHeading ? (
-            <Plus className="size-3.5" />
+            <HeadingIcon className="size-3.5" />
           ) : (
             <SquarePen className="size-3.5" strokeWidth={1.75} />
           )}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderPlus, Plus } from 'lucide-react'
+import { FolderPlus, GitBranchPlus } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -110,7 +110,7 @@ function NewWorkspaceButton({
           }}
           onClick={handleCreateWorkspace}
         >
-          <Plus className="size-3.5" strokeWidth={2.25} />
+          <GitBranchPlus className="size-3.5" strokeWidth={2.25} />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
@@ -190,13 +190,11 @@ export function SidebarHeaderActions({
       data-sidebar-actions-open={actionsPinned || undefined}
     >
       {createInSearchRow && !inboxShowing && !hideAddProject && !agentsViewActive ? (
-        <div className={cn('flex shrink-0 items-center', reveal)}>
-          <AddProjectButton
-            preserveWorkspaceBoardOpen
-            compactIcon
-            onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-          />
-        </div>
+        <AddProjectButton
+          preserveWorkspaceBoardOpen
+          compactIcon
+          onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
+        />
       ) : null}
       <div
         ref={activityOptionsTarget}
@@ -218,27 +216,21 @@ export function SidebarHeaderActions({
         )}
       </div>
       {createInSearchRow && !inboxShowing ? <UnifiedNewButton inHeading /> : null}
-      {inboxShowing ? null : (
-        <>
-          {createInSearchRow || hideAddProject || agentsViewActive ? null : (
-            <div className={cn('flex shrink-0 items-center', reveal)}>
-              <AddProjectButton
-                preserveWorkspaceBoardOpen
-                onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-              />
-            </div>
+      {inboxShowing || createInSearchRow ? null : (
+        <div className="relative -mr-2 flex shrink-0 items-center gap-0.5 bg-worktree-sidebar pr-2">
+          {hideAddProject || agentsViewActive ? null : (
+            <AddProjectButton
+              preserveWorkspaceBoardOpen
+              onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
+            />
           )}
-          {createInSearchRow ? null : (
-            <div className="relative -mr-2 flex shrink-0 items-center gap-0.5 bg-worktree-sidebar pr-2">
-              {activityBell}
-              <NewWorkspaceButton
-                preserveWorkspaceBoardOpen
-                projectScoped={projectScoped}
-                windowScoped={windowScoped}
-              />
-            </div>
-          )}
-        </>
+          {activityBell}
+          <NewWorkspaceButton
+            preserveWorkspaceBoardOpen
+            projectScoped={projectScoped}
+            windowScoped={windowScoped}
+          />
+        </div>
       )}
     </div>
   )
