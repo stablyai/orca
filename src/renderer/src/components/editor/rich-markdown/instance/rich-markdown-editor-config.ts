@@ -1,4 +1,3 @@
-import { markdownNoteOwnsFocus } from '@/components/diff-comments/markdown-note-focus'
 import type { EditorDiscardGeneration } from '../../save/flush/editor-discard-epoch'
 import { handleRichMarkdownViewportReveal } from '../viewport/rich-markdown-viewport'
 import { restoreRichMarkdownSelection } from '../viewport/rich-markdown-selection-restore'
@@ -97,6 +96,7 @@ export type EditorConfigParams = {
   openAnnotationPopoverRef: MutableRefObject<(requireLiveSelection?: boolean) => boolean>
   syncAnnotationTarget: (editor: Editor) => void
   clearAnnotationTarget: () => void
+  interruptedNote?: () => string | undefined
   scrollRichMarkdownReviewNoteCardIntoView: (commentId: string) => void
   setIsEditingLink: Dispatch<SetStateAction<boolean>>
   setLinkBubble: Dispatch<SetStateAction<LinkBubbleState | null>>
@@ -278,7 +278,9 @@ export function createRichMarkdownEditorConfig(
     onCreate: ({ editor: nextEditor }) => {
       const current = readParams()
       current.cancelAutoFocusRef.current?.()
-      if (markdownNoteOwnsFocus(current.rootRef.current)) {
+      const note = current.interruptedNote?.()
+      if (note && current.autoFocusOwnerRef.current) {
+        current.scrollRichMarkdownReviewNoteCardIntoView(note)
         return
       }
       const active = document.activeElement

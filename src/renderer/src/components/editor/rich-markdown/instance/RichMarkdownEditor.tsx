@@ -1,9 +1,9 @@
-import { useMarkdownNoteFocus } from '@/components/diff-comments/markdown-note-focus'
 import { useEditorAutoFocusOwnerRef } from '../../commands/editor-command-owner-context'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useFileOwnerRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
 import { useEditorState, type Editor } from '@tiptap/react'
+import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useLocalImagePick } from '../images/useLocalImagePick'
 import { useRichMarkdownSearch } from '../search/useRichMarkdownSearch'
@@ -42,7 +42,11 @@ import {
 import type { RichMarkdownEditorProps } from './rich-markdown-editor-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { diffCommentOwnerKey } from '@/store/slices/diff-comments/diff-comment-owner'
+import { hasInterruptedNoteEdit } from '../../../diff-comments/note-edit-focus'
+import {
+  diffCommentEditKey,
+  diffCommentOwnerKey
+} from '@/store/slices/diff-comments/diff-comment-owner'
 
 export default function RichMarkdownEditor({
   fileId,
@@ -115,6 +119,8 @@ export default function RichMarkdownEditor({
   const editorRef = useRef<Editor | null>(null)
   const cancelAutoFocusRef = useRef<(() => void) | null>(null)
   const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()
+  // An explicit open can consume its request before Tiptap's delayed onCreate.
+  const [focusRequest] = useState(() => useAppStore.getState().pendingEditorFocusRequest)
   // Load repairs emit onUpdate; suppress them so initialization cannot mark untouched files dirty.
   const isInitializingRef = useRef(true)
   // Ignore maintenance transactions from reloads, repairs and image refreshes so split panes cannot dirty shared content without user edits.
@@ -145,13 +151,6 @@ export default function RichMarkdownEditor({
     worktreeId,
     worktreeRoot
   })
-  useMarkdownNoteFocus(
-    rootRef,
-    viewStateId,
-    review.canAnnotateRichMarkdown && !pendingAnchor ? commentOwner : null,
-    review.markdownComments,
-    review.setReviewRailOpen
-  )
   const openAnnotationPopoverRef = useRef(review.openAnnotationPopover)
   const { tableOfContentsItems, navigateToTableOfContentsItem } = useRichMarkdownTableOfContents(
     showTableOfContents,
@@ -237,6 +236,13 @@ export default function RichMarkdownEditor({
     openAnnotationPopoverRef,
     syncAnnotationTarget: review.syncAnnotationTarget,
     clearAnnotationTarget: review.clearAnnotationTarget,
+    interruptedNote: () =>
+      pendingAnchor ||
+      (focusRequest?.viewStateId === viewStateId && focusRequest.expiresAt > Date.now())
+        ? undefined
+        : review.markdownComments.find((c) =>
+            hasInterruptedNoteEdit(diffCommentEditKey(commentOwner, c.id), viewStateId)
+          )?.id,
     scrollRichMarkdownReviewNoteCardIntoView: review.scrollRichMarkdownReviewNoteCardIntoView,
     setIsEditingLink,
     setLinkBubble,

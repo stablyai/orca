@@ -1,7 +1,3 @@
-import {
-  focusReturningNote,
-  trackMarkdownEditBox
-} from '@/components/diff-comments/markdown-note-focus'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { CornerDownLeft, Pencil, Trash } from 'lucide-react'
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -82,8 +78,8 @@ export function DiffCommentCard({
   const cardRef = useRef<HTMLDivElement | null>(null)
   useActiveEditorTransientDraft(editing, cardRef)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-  const startedEditRef = useRef(startedEdit)
   const savedBodyRef = useRef(body)
+  const startedEditRef = useRef(startedEdit)
   const wasEditingRef = useRef(false)
   const restoringEditRef = useRef(edited)
   const observesRenderedSize = observeRenderedSize === true && onContentResize !== undefined
@@ -100,10 +96,9 @@ export function DiffCommentCard({
     }
     restoringEditRef.current = false
     fitNoteField(el)
-    focusReturningNote(el, editKey)
-    const caret = takeInterruptedNoteEditCaret(editKey)
-    if (caret && document.activeElement === document.body) {
-      el.focus({ preventScroll: true })
+    const caret = takeInterruptedNoteEditCaret(editKey, el)
+    if (caret) {
+      el.focus({ preventScroll: !el.closest('.rich-markdown-review-note-card') })
       el.setSelectionRange(...caret)
     }
   }, [editKey])
@@ -134,6 +129,15 @@ export function DiffCommentCard({
     // Initial Monaco estimates miss narrow-pane wrapping; observe actual card height in both diff layouts.
     const observer = new ResizeObserver(() => {
       settleRestoredEdit()
+      // A zone still hidden at first layout must not take focus later during a scroll.
+      const box = textareaRef.current
+      if (
+        restoringEditRef.current &&
+        box?.closest('[data-editor-monaco-surface]') &&
+        !box.closest('.monaco-diff-editor')
+      ) {
+        takeInterruptedNoteEditCaret(editKey, box)
+      }
       refitNoteField(textareaRef.current)
       notifyResize()
     })
@@ -144,12 +148,12 @@ export function DiffCommentCard({
         cancelAnimationFrame(frameId)
       }
     }
-  }, [observesRenderedSize, settleRestoredEdit])
+  }, [editKey, observesRenderedSize, settleRestoredEdit])
 
   useLayoutEffect(() => {
     startedEditRef.current = startedEdit
     savedBodyRef.current = body
-  }, [body, startedEdit])
+  }, [startedEdit, body])
 
   // Measure the newly edited textarea before paint so its view zone cannot jump on the next frame.
   useLayoutEffect(() => {
@@ -175,12 +179,11 @@ export function DiffCommentCard({
       settleRestoredEdit()
     }
     onContentResizeRef.current?.()
-    const leftWithView = trackMarkdownEditBox(el, editKey, () => savedBodyRef.current)
     const stopTracking = trackNoteEditFocus(el, editKey)
     return () => {
       stopTracking()
       // Saved, cancelled or unchanged: no edit is left to come back to.
-      if (leftWithView() || !hasUnsentReviewText(editKey)) {
+      if (!hasUnsentReviewText(editKey) || el.value.trim() === savedBodyRef.current.trim()) {
         takeInterruptedNoteEditCaret(editKey)
       }
     }

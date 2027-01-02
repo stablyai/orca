@@ -1,4 +1,3 @@
-import { useMarkdownNoteFocus } from '@/components/diff-comments/markdown-note-focus'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   diffCommentOwnerKey,
@@ -197,12 +196,6 @@ export function useMonacoMarkdownAnnotations(params: {
     shouldShowMarkdownAnnotationsRef.current = shouldShowMarkdownAnnotations
   }, [shouldShowMarkdownAnnotations])
 
-  const edit = useMarkdownNoteFocus(
-    editorContainerRef,
-    params.viewStateKey,
-    shouldShowMarkdownAnnotations ? commentOwner : null,
-    markdownComments
-  )
   const pendingScrollForThisEditor = useMemo(() => {
     if (!shouldShowMarkdownAnnotations || !scrollToDiffCommentId) {
       return null
@@ -250,10 +243,8 @@ export function useMonacoMarkdownAnnotations(params: {
           commentOwner ? updateDiffComment(commentOwner, id, body) : Promise.resolve(false)
       : undefined,
     formatCommentPrompt: formatMarkdownCommentPrompt,
-    pendingScrollCommentId: pendingScrollForThisEditor ?? edit.scrollTo,
-    onPendingScrollConsumed: pendingScrollForThisEditor
-      ? () => setScrollToDiffCommentId(null)
-      : edit.scrolled
+    pendingScrollCommentId: pendingScrollForThisEditor,
+    onPendingScrollConsumed: () => setScrollToDiffCommentId(null)
   })
 
   const openPopover = useEffectEvent(() => commentPopover)

@@ -1,4 +1,3 @@
-import { markdownNoteOwnsFocus } from '@/components/diff-comments/markdown-note-focus'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { OnMount } from '@monaco-editor/react'
 import { useAppStore } from '@/store/index'
@@ -272,11 +271,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
           canFocus
         )
       } else {
-        restoreMonacoViewState(
-          editorInstance,
-          viewStateKey,
-          () => canFocus() && !markdownNoteOwnsFocus(editorContainerRef.current)
-        )
+        restoreMonacoViewState(editorInstance, viewStateKey, canFocus)
       }
     },
     [
