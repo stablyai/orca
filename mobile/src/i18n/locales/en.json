@@ -96,8 +96,12 @@
     },
     "nativeChatText": {
       "heading": "Text",
-      "footer": "Pinch to resize text in chat.",
+      "footer": "Text size is also in each chat’s menu.",
       "size": "Text size",
+      "smaller": "Smaller text",
+      "larger": "Larger text",
+      "sizeReset": "Reset",
+      "sizeEverywhere": "Applies to all your chats.",
       "sizeDefault": "Default",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} points",
@@ -3850,7 +3854,10 @@
       "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
       "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
       "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent.",
-      "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
+      "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+      "promptAnswerInvalidDate": "\"{{field}}\" needs a valid date (YYYY-MM-DD).",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).",
+      "promptAnswerInvalidValue": "\"{{field}}\" isn't a valid answer."
     },
     "writeNotice": {
       "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -3939,7 +3946,8 @@
       "chatNotFound": "Orca can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
       "tryAgain": "Try again.",
-      "requestLimit": "Orca hit a request limit."
+      "requestLimit": "Orca hit a request limit.",
+      "promptAnswerInvalid": "This answer isn't valid."
     },
     "workerAutoClose": {
       "changeFailed": "Couldn't change auto-close. Try again.",
@@ -4693,6 +4701,7 @@
       "weeklyHasReset": "{{agent}}'s weekly limit has reset",
       "weeklyModelHasReset": "{{agent}}'s weekly model limit has reset",
       "creditsHasReset": "{{agent}}'s extra usage limit has reset",
+      "canContinueNow": "{{agent}} can continue now",
       "limitHasReset": "{{agent}}'s limit has reset",
       "metaResets": "Resets {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -7113,7 +7122,8 @@
         "issueClosed": "When an issue is closed",
         "deployFinished": "When a deployment finishes",
         "securityAlert": "On a security alert",
-        "workflowFinished": "When a workflow run finishes"
+        "workflowFinished": "When a workflow run finishes",
+        "releasePublished": "When a release is published"
       },
       "linear": {
         "assigned": "When assigned in Linear",
@@ -7988,16 +7998,21 @@
       },
       "tab": "Items",
       "field": {
-        "doneMeansLower": "done means",
-        "description": "description",
-        "title": "title",
         "status": "Status",
         "chat": "Chat",
         "doneMeans": "Done means",
         "snoozed": "Snoozed"
       },
       "activity": {
-        "changed": "changed {{field}}",
+        "edited": "edited this item",
+        "titleChanged": "changed the title",
+        "renamed": "renamed this to {{value}}",
+        "descriptionSet": "set the description to {{value}}",
+        "descriptionChanged": "changed the description",
+        "descriptionRemoved": "removed the description",
+        "doneMeansSet": "set done means to {{value}}",
+        "doneMeansChanged": "changed done means",
+        "doneMeansRemoved": "removed done means",
         "closed": "marked this done",
         "canceled": "canceled this",
         "reopened": "reopened this",
@@ -8311,6 +8326,7 @@
       "reachSlack": "Post in Slack as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
+      "reachGitHubAsBots": "Work on GitHub as orca-bots",
       "reachGoogleEmail": "Read and send your email",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDrive": "Use your Drive files",

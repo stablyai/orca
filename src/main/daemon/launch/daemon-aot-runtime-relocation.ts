@@ -5,11 +5,13 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import process from 'node:process'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
+  APPIMAGE_DAEMON_HELPER,
   resolveDaemonJitRuntimePath,
   resolveDesktopBunAotRuntimePath,
   resolveStagedHelperBunAotRuntimePath
 } from '#shared/runtime/desktop-bun-aot-runtime'
 import { resolveOrcaInternalChildName } from '#shared/runtime/orcad-internal-child'
+import { installedDaemonHelper } from '../../bun-runtime/installed-daemon-helper'
 import { getDaemonHostRootDir } from '../executable-host/windows/daemon-host-relocation'
 
 let cachedBundledHash: { path: string; size: number; mtimeMs: number; sha256: string } | null = null
@@ -68,13 +70,21 @@ async function resolveBundledSourceSha256(
 export const MAC_BUN_DAEMON_MEMORY_ENV = { BUN_OPTIONS: '--smol' } as const
 
 /** The daemon-only runtime holds only `daemon-entry`, so the provider relay never uses it. */
-export function resolveTerminalDaemonJitRuntimePath(forkEntryPath: string): string | null {
+export function resolveTerminalDaemonJitRuntimePath(
+  forkEntryPath: string,
+  isAppImageCopy = false
+): string | null {
   // Packaged Macs run it only as a checked copy under launchd; this fork is their last resort.
   if (process.platform === 'darwin' && getAppEnvironment().isPackaged()) {
     return null
   }
+  const helper = installedDaemonHelper()
+  // An AppImage's mount goes away with its window, so only the copy may run Bun.
+  if ((helper === APPIMAGE_DAEMON_HELPER) !== isAppImageCopy) {
+    return null
+  }
   return resolveOrcaInternalChildName(forkEntryPath) === 'daemon-entry'
-    ? resolveDaemonJitRuntimePath()
+    ? resolveDaemonJitRuntimePath(process.env, helper)
     : null
 }
 

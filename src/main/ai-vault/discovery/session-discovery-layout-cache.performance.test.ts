@@ -687,4 +687,165 @@ describe('session discovery quiet directory layout cache', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  it('reuses quiet unindexed Codex twins with zero file stats or committed lookups', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: PASS_NOW_MS })
+    const io = countIo()
+    const quietDate = new Date(QUIET_FILE_MS)
+    const dayNames = ['01', '02', '03', '04'] as const
+    try {
+      await expectIoAtScale(
+        async (size) => {
+          const root = await mkdtemp(join(tmpdir(), 'orca-codex-twins-layout-perf-'))
+          const monthDir = join(root, '2026', '05')
+          const committed = new Map<string, SessionCommittedStat>()
+          let committedLookups = 0
+          for (const [dayIndex, day] of dayNames.entries()) {
+            const dayDir = join(monthDir, day)
+            await mkdir(dayDir, { recursive: true })
+            for (let i = 0; i < size; i += 1) {
+              const stem = `rollout-2026-05-${day}-${i}`
+              const jsonlPath = join(dayDir, `${stem}.jsonl`)
+              const twinPath = join(dayDir, `${stem}.jsonl.zst`)
+              const fileDate = new Date(QUIET_FILE_MS + (dayIndex * size + i) * 100)
+              await writeFile(jsonlPath, '{"type":"session_meta"}\n')
+              await writeFile(twinPath, 'zst-compressed-twin')
+              await utimes(jsonlPath, fileDate, fileDate)
+              await utimes(twinPath, fileDate, fileDate)
+              // Only the preferred .jsonl is indexed; compressed twins stay unindexed.
+              await recordCommittedStat(committed, jsonlPath)
+            }
+            await utimes(dayDir, quietDate, quietDate)
+          }
+          await utimes(monthDir, quietDate, quietDate)
+          await utimes(dirname(monthDir), quietDate, quietDate)
+          await utimes(root, quietDate, quietDate)
+
+          const statCache = new SessionDiscoveryStatCache((path) => {
+            committedLookups += 1
+            return committed.get(path)
+          })
+          statCache.beginPass(QUIET_CUTOFF_MS, false)
+          const initial = await discoverFiles({
+            rootDir: root,
+            limit: 12,
+            agent: 'codex',
+            issues: [],
+            extensions: ['.jsonl', '.zst'],
+            statCache
+          })
+          statCache.endPass()
+          expect(initial.files).toHaveLength(12)
+          committedLookups = 0
+          return { root, statCache, readLookups: () => committedLookups }
+        },
+        async ({ root, statCache, readLookups }) => {
+          statCache.beginPass(QUIET_CUTOFF_MS, true)
+          const discovery = await discoverFiles({
+            rootDir: root,
+            limit: 12,
+            agent: 'codex',
+            issues: [],
+            extensions: ['.jsonl', '.zst'],
+            statCache
+          })
+          statCache.endPass()
+          expect(discovery.files).toHaveLength(12)
+          expect(readLookups()).toBe(0)
+        },
+        {
+          n: 10,
+          // 1 stat(root) + 1 lstat(2026) + 1 lstat(05) + 4 lstat(days); 0 file stats.
+          ceiling: { fs: 7, rpc: 0, sql: 0 },
+          io,
+          cleanup: ({ root }) => rm(root, { recursive: true, force: true })
+        }
+      )
+    } finally {
+      io.restore()
+    }
+  })
+
+  it('tracks deferred active writes, quiet promotion, and aborted stat updates', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: PASS_NOW_MS })
+    const root = await mkdtemp(join(tmpdir(), 'orca-layout-stat-transitions-'))
+    const quietDate = new Date(QUIET_FILE_MS)
+    const activeMs = QUIET_CUTOFF_MS + 60_000
+    const activeDate = new Date(activeMs)
+    try {
+      const bucket = join(root, '-Users-dev-transitions')
+      await mkdir(bucket, { recursive: true })
+      const deferredFile = join(bucket, 'deferred.jsonl')
+      await writeFile(deferredFile, '{"v":1}\n')
+      await utimes(deferredFile, quietDate, quietDate)
+      const committed = new Map<string, SessionCommittedStat>()
+      await recordCommittedStat(committed, deferredFile)
+
+      // In-place active write while committed row still holds the older quiet stat.
+      const activeBody = '{"v":1}\n{"v":2,"active":true}\n'
+      await writeFile(deferredFile, activeBody)
+      await utimes(deferredFile, activeDate, activeDate)
+      await utimes(bucket, quietDate, quietDate)
+      await utimes(root, quietDate, quietDate)
+
+      let committedLookups = 0
+      const statCache = new SessionDiscoveryStatCache((path) => {
+        committedLookups += 1
+        return committed.get(path)
+      })
+      const runPass = async (cutoffMs: number, reuse: boolean, commit = true) => {
+        statCache.beginPass(cutoffMs, reuse)
+        const result = await discoverFiles({
+          rootDir: root,
+          limit: 10,
+          agent: 'claude',
+          issues: [],
+          extensions: ['.jsonl'],
+          directoryPredicate: isClaudeProjectBucketDirectory,
+          statCache
+        })
+        if (commit) {
+          statCache.endPass()
+        }
+        return result
+      }
+
+      expect((await runPass(QUIET_CUTOFF_MS, false)).files[0]?.sizeBytes).toBe(
+        Buffer.byteLength(activeBody)
+      )
+
+      // Must still restat deferredFile rather than reusing the stale committed row.
+      const appendedLine = '{"v":3}\n'
+      const appendedBytes = Buffer.byteLength(activeBody) + Buffer.byteLength(appendedLine)
+      await appendFile(deferredFile, appendedLine)
+      await utimes(deferredFile, activeDate, activeDate)
+      committedLookups = 0
+      expect((await runPass(QUIET_CUTOFF_MS, true)).files[0]?.sizeBytes).toBe(appendedBytes)
+      expect(committedLookups).toBe(0)
+
+      // Observing a newly quiet file without endPass() must not commit its transition.
+      const laterCutoff = activeMs + 60_000
+      await runPass(laterCutoff, true, false)
+
+      const io = countIo()
+      try {
+        const beforeUncommitted = io.read()
+        expect((await runPass(laterCutoff, true)).files[0]?.sizeBytes).toBe(appendedBytes)
+        expect(io.delta(beforeUncommitted)).toEqual({ fs: 3, rpc: 0, sql: 0 })
+
+        const beforeReused = io.read()
+        expect((await runPass(laterCutoff, true)).files[0]?.sizeBytes).toBe(appendedBytes)
+        expect(io.delta(beforeReused)).toEqual({ fs: 2, rpc: 0, sql: 0 })
+        expect(committedLookups).toBe(0)
+
+        const beforeCutoffBack = io.read()
+        await runPass(activeMs - 1_000, true)
+        expect(io.delta(beforeCutoffBack)).toEqual({ fs: 3, rpc: 0, sql: 0 })
+      } finally {
+        io.restore()
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
 })

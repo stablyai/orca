@@ -1,5 +1,5 @@
 // One event in an item's Activity as its card: the sentence, its actor first, heads it (each locale's
-// words are written around the actor); a status note and an edit's before and after go in its body.
+// words are written around the actor); a status note goes in its body, an edit's old text opens under it.
 // Orca's own events stay one muted line on the rail, with no card.
 import { useContext, useState } from 'react'
 import {
@@ -22,6 +22,7 @@ import {
   isSameBotItemActorAssignee
 } from '#shared/bots/items/bot-item-schema'
 import { BOT_ITEM_STATUSES, type BotItem, type BotItemEvent } from '#shared/bots/items/bot-items'
+import { botItemEditLines, type BotItemEditLine } from '#shared/bots/items/bot-item-edit-lines'
 import { botItemActorName, showsBotItemSenderHeader } from '#shared/bots/items/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '#shared/automations/item-wait-events'
 import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from '../BotItemAssigneeMenu'
@@ -48,50 +49,45 @@ function statusWord(value: unknown, t: Translate): string {
   return status ? botItemStatusName(status, t) : str(value)
 }
 
-function fieldName(field: string, t: Translate): string {
-  return field === 'doneMeans'
-    ? t('bots.items.field.doneMeans', 'Done means')
-    : field === 'description'
-      ? t('bots.items.field.description', 'description')
-      : t('bots.items.field.title', 'title')
-}
-
-function Diff({ from, to }: { from: string; to: string }): React.JSX.Element {
-  return (
-    <span className="mt-0.5 mb-1.5 ml-4 flex flex-col gap-px border-l-2 border-border pl-2 whitespace-pre-wrap">
-      {from ? <del className="text-muted-foreground">{from}</del> : null}
-      {to ? <span className="text-foreground">{to}</span> : null}
-    </span>
-  )
-}
-
-function FieldChange({ field, change }: { field: string; change: unknown }): React.JSX.Element {
-  const t = useTranslate()
+function EditLine({ by, line }: { by: React.ReactNode; line: BotItemEditLine }): React.JSX.Element {
   const [open, setOpen] = useState(false)
-  const label = fieldName(field, t)
-  const diff: { from?: unknown; to?: unknown } =
-    typeof change === 'object' && change !== null ? change : {}
+  const sentence = (
+    <>
+      {by} {line.lead}
+      {line.value ? (
+        <b className={cn(BOT_ITEM_ACTOR, 'whitespace-pre-wrap')}>{line.value}</b>
+      ) : null}
+      {line.tail}
+    </>
+  )
+  if (!line.before && !line.after) {
+    return <div>{sentence}</div>
+  }
   return (
     <div>
       <Button
         type="button"
-        variant="link-quiet"
+        variant="link-quiet-muted"
         size="inlineInherit"
         aria-expanded={open}
-        aria-label={t('bots.items.activity.changed', 'changed {{field}}', { field: label })}
-        className="flex min-h-6 max-w-full text-left whitespace-normal"
+        className="inline max-w-full text-left whitespace-normal"
         onClick={() => setOpen(!open)}
       >
-        <BotFoldChevron open={open} className="size-3" />
-        <span className="first-letter:uppercase">{label}</span>
+        {sentence}
+        {/* Keeps the arrow with the last word. */}
+        <span className="whitespace-nowrap">
+          {'\u00a0'}
+          <BotFoldChevron open={open} className="inline size-3 align-[-1px]" />
+        </span>
       </Button>
-      {open ? <Diff from={str(diff.from)} to={str(diff.to)} /> : null}
+      {open ? (
+        <span className="mt-1 flex flex-col gap-px border-l-2 border-border pl-2 whitespace-pre-wrap">
+          {line.before ? <del className="text-muted-foreground">{line.before}</del> : null}
+          {line.after ? <span className="text-foreground">{line.after}</span> : null}
+        </span>
+      ) : null}
     </div>
   )
-}
-
-function editedFields(data: BotItemEvent['data']): [string, unknown][] {
-  return Object.entries(typeof data.fields === 'object' && data.fields !== null ? data.fields : {})
 }
 
 function assigneeLabel(
@@ -143,12 +139,11 @@ function EventBody({
       return <>{str(data.text)}</>
     case 'edited':
       return (
-        <>
-          {showsBotItemSenderHeader(event.actor) ? null : by}
-          {editedFields(data).map(([field, change]) => (
-            <FieldChange key={field} field={field} change={change} />
+        <div className="flex flex-col gap-1">
+          {botItemEditLines(data, t).map((line) => (
+            <EditLine key={line.field} by={by} line={line} />
           ))}
-        </>
+        </div>
       )
     case 'status': {
       const closed = (value: unknown) => value === 'done' || value === 'canceled'
@@ -337,10 +332,11 @@ export function BotItemEventCard({
   const name =
     otherBotName(event, item, botNames) ?? botItemActorName(event, item, t, bot, viewerAccountId)
   const orca = !showsBotItemSenderHeader(event.actor)
+  const face = <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />
   const card = {
-    avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,
+    // An edit opens under its sentence, so the face stays on the first line.
+    avatar: event.kind === 'edited' ? <span className="self-start">{face}</span> : face,
     name,
-    tag: event.kind === 'edited' ? <Pencil aria-hidden className="size-3" /> : null,
     at: event.at,
     quiet: true
   }
@@ -348,11 +344,7 @@ export function BotItemEventCard({
   if (orca) {
     return <OrcaEventRow event={event} sentence={sentence} />
   }
-  if (
-    event.kind === 'edited' ||
-    event.kind === 'wait_ended' ||
-    (event.kind === 'unsnoozed' && event.data.early)
-  ) {
+  if (event.kind === 'wait_ended' || (event.kind === 'unsnoozed' && event.data.early)) {
     return (
       <BotItemActivityCard {...card}>
         <div className={BOT_ITEM_EVENT_BODY}>{sentence}</div>

@@ -114,7 +114,7 @@ async function setupWiredBotChat(options?: {
       ),
       undefined,
       undefined,
-      memoryRecord,
+      { memory: memoryRecord },
       undefined,
       options?.lists ?? (async () => ({ chats: RECENT_DIGEST })),
       undefined,

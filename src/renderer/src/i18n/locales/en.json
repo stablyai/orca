@@ -7377,8 +7377,8 @@
             "b4cdd9314e": "Clear Screen",
             "resetTerminal": "Reset Terminal",
             "8c17d6786d": "Close Pane",
-            "copyTerminalId": "Copy Terminal ID",
-            "2cf85a6a55": "Copy Pane ID",
+            "copyTerminalId": "Terminal ID",
+            "2cf85a6a55": "Pane ID",
             "06c2b0f043": "Equalize Panes",
             "98bccf4fa2": "Split Pane Down",
             "20e565d865": "Split Pane Right",
@@ -7790,9 +7790,7 @@
             "cb3eadefd2": "Blue",
             "20baa43c05": "None",
             "60f958ec75": "Pin Tab",
-            "417722e9c2": "Unpin Tab",
-            "splitTerminalRight": "Split Pane Right",
-            "splitTerminalDown": "Split Pane Down"
+            "417722e9c2": "Unpin Tab"
           },
           "TabBar": {
             "b1a132357f": "New tab",
@@ -7895,13 +7893,10 @@
             "left": "Left",
             "down": "Down",
             "up": "Up",
-            "moveToPaneColumn": "Move Tab to Split"
+            "moveToPaneColumn": "Split"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Close tab"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Split terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Unread agent completion"
@@ -11832,11 +11827,6 @@
           "prAutoRefreshHintOff": "Updates when you push or click Refresh.",
           "prAutoRefreshUnsupportedHost": "Update Orca on {{host}} to change this",
           "prAutoRefreshUnknownHost": "the selected server"
-        },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Arms the bold-glitch capture gestures on this machine: {{samplingShortcut}} starts a sampling burst; {{captureShortcut}} captures pane evidence to disk.",
-          "b09f24a51d": "Terminal render diagnostics",
-          "f2c81d904a": "Hidden experimental settings"
         },
         "InputPane": {
           "db15068196": "Uses the Linux selection clipboard or a private buffer elsewhere. On by default on Linux and macOS.",
@@ -23821,7 +23811,10 @@
         "runCommandWhenDone": "Run /{{command}} when it's done.",
         "commandAfterAnswer": "Answer the agent's question or approval, then run /{{command}}.",
         "attachmentsExpired": "{{names}} expired.",
-        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
+        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+        "promptAnswerInvalidDate": "\"{{field}}\" needs a valid date (YYYY-MM-DD).",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).",
+        "promptAnswerInvalidValue": "\"{{field}}\" isn't a valid answer."
       },
       "writeNotice": {
         "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -23909,7 +23902,8 @@
         "compactAfterSending": "Your earlier message is still being sent. Run /compact once it has gone.",
         "pendingWork": "Wait for pending work and messages to finish before using this command.",
         "reattachFiles": "Remove them and attach them again.",
-        "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat."
+        "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat.",
+        "promptAnswerInvalid": "This answer isn't valid."
       },
       "taskList": {
         "title": "Tasks",
@@ -25694,7 +25688,8 @@
             "issue_closed": "Issue closed",
             "deploy_finished": "Deploy finished",
             "security_alert": "Security alert",
-            "workflow_finished": "Workflow run finished"
+            "workflow_finished": "Workflow run finished",
+            "release_published": "Release published"
           },
           "slack": {
             "mentioned": "Mention",
@@ -26040,8 +26035,7 @@
       },
       "needsYou": {
         "tag": "Needs you",
-        "answered": "Answered",
-        "count": "Needs you · {{count}}"
+        "answered": "Answered"
       },
       "botFold": {
         "count": "{{count}} updates",
@@ -26223,7 +26217,6 @@
           "regenerateTitleFailed": "Couldn't regenerate tab title"
         },
         "BrowserTab": {
-          "moveToSplit": "Move to split",
           "closeOthers": "Close others",
           "muteTab": "Mute",
           "unmuteTab": "Unmute"
@@ -26511,11 +26504,11 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "Copy Session ID",
+        "copySessionId": "Session ID",
         "copySessionIdSuccess": "Session ID copied",
         "copySessionIdError": "Unable to copy session ID",
         "copySessionIdUnavailable": "No session ID to copy",
-        "copyOrcaSessionId": "Copy Orca Session ID",
+        "copyOrcaSessionId": "Orca Session ID",
         "orcaSessionIdTooltip": "Orca's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca.",
         "orcaSessionIdCopied": "Orca session ID copied",
         "orcaSessionIdCopyFailed": "Unable to copy Orca session ID",
@@ -28904,7 +28897,10 @@
       "copyUploadedPaths": "Copy paths",
       "copyUploadedPathsFailed": "Could not copy uploaded paths.",
       "skippedControlPaths": "This Windows terminal skipped paths containing control characters.",
-      "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal."
+      "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal.",
+      "skippedSymlinkOnlyFolders_one": "Skipped {{count}} folder.",
+      "skippedSymlinkOnlyFolders_other": "Skipped {{count}} folders.",
+      "skippedSymlinkOnlyFoldersDescription": "Only symbolic links were found inside."
     },
     "manualRecoveryBanner": {
       "title": "This terminal stopped responding",
@@ -33108,6 +33104,7 @@
       "worksAs": {
         "account": "Works as @{{name}}, from gh on {{host}}.",
         "app": "Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.",
+        "appHere": "Works as orca-bots. Run <code>gh auth login</code> to work as you.",
         "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
         "copy": "Copy {{text}}",
         "thisComputer": "this computer",
@@ -33174,6 +33171,7 @@
         "githubDeployFinished": "When a deployment finishes",
         "githubSecurityAlert": "On a security alert",
         "githubWorkflowFinished": "When a workflow run finishes",
+        "githubReleasePublished": "When a release is published",
         "linearAssigned": "When assigned in Linear",
         "linearMentioned": "When mentioned in Linear",
         "linearIssueCreated": "When a Linear issue is created",
@@ -33299,7 +33297,8 @@
       "reachOwnName": "Work in {{service}} as {{name}}",
       "controlBriefAsApp": "They can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as {{account}}.",
-      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}"
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
+      "reachGitHubAsBots": "Work on GitHub as orca-bots"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",
@@ -35352,7 +35351,15 @@
     "items": {
       "activity": {
         "canceled": "canceled this",
-        "changed": "changed {{field}}",
+        "edited": "edited this item",
+        "titleChanged": "changed the title",
+        "renamed": "renamed this to {{value}}",
+        "descriptionSet": "set the description to {{value}}",
+        "descriptionChanged": "changed the description",
+        "descriptionRemoved": "removed the description",
+        "doneMeansSet": "set done means to {{value}}",
+        "doneMeansChanged": "changed done means",
+        "doneMeansRemoved": "removed done means",
         "closed": "marked this done",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Replying to: {{question}}. Go to the question",
@@ -35464,9 +35471,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "description",
         "doneMeans": "Done means",
-        "title": "title",
         "assignee": "Assignee"
       },
       "filter": {
@@ -35522,6 +35527,7 @@
           "prUpdate": "PR update",
           "githubIssue": "GitHub issue",
           "securityAlert": "security alert",
+          "release": "release",
           "githubEvent": "GitHub event",
           "slackReply": "Slack reply",
           "slackReaction": "Slack reaction",
@@ -36767,8 +36773,7 @@
       "notItsOwn": "Its folder stays, because something else may use it.",
       "changed": "Something changed, so {{name}} wasn't deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
-      "agentCopies_other": "{{agents}} keep their own copies of the chats.",
-      "copiesLeft": "Some chats may still be in {{agents}}."
+      "agentCopies_other": "{{agents}} keep their own copies of the chats."
     },
     "move": {
       "cancel": "Cancel move",
@@ -37674,8 +37679,8 @@
     "claimFailed": "Could not move floating terminal to this window."
   },
   "tabWindow": {
-    "moveToNewWindow": "Move to New Window",
-    "moveToWindow": "Move to Window",
+    "moveToNewWindow": "New Window",
+    "moveToWindow": "Window",
     "moveGroupToNewWindow": "Move Group to New Window",
     "moveGroupToWindow": "Move Group to Window",
     "busy": "This workspace is already moving between windows.",
@@ -38249,6 +38254,10 @@
     "pinnedProjects": "Pinned",
     "pinProject": "Pin project",
     "unpinProject": "Unpin project",
+    "manageProject": "Manage project",
+    "dropToPin": "Drop to pin",
+    "dropToUnpin": "Drop to unpin",
+    "dragToPin": "Drag to the front to pin",
     "projectOrFolder": "Project or folder",
     "clearProject": "Work without a project",
     "startFrom": "Start from",
@@ -38356,13 +38365,14 @@
     }
   },
   "tabMove": {
+    "moveTo": "Move to…",
     "busy": "This tab is still starting. Try again in a moment.",
     "stays": "This tab belongs to its workspace.",
     "unsaved": "Save this file before moving it to another window.",
     "alreadyOpen": "This file is already open in that workspace.",
     "failed": "Could not move the tab to that workspace.",
     "otherHost": "Tabs can only move between workspaces on the same host.",
-    "menuItem": "Move to Workspace"
+    "menuItem": "Workspace"
   },
   "pullRequestSidebar": {
     "changes": "Changes",
@@ -38401,5 +38411,12 @@
     "notLinked": "This {{review}} isn't linked to this workspace.",
     "openedAt": "Opened {{date}}",
     "refreshing": "Refreshing…"
+  },
+  "announcements": {
+    "dismiss": "Dismiss",
+    "open": "See what’s new",
+    "back": "Back",
+    "next": "Next",
+    "gotIt": "Got it"
   }
 }

@@ -1,9 +1,9 @@
 import { branchRefLabels, branchRefLabel } from '#shared/git/refs/branch-ref-label'
 import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { View, Text, Pressable } from 'react-native'
-import { TextField } from '../../components/composer-input/TextField'
-import { Search, Pencil } from 'lucide-react-native'
+import { Pencil } from 'lucide-react-native'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
@@ -12,8 +12,6 @@ import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 export function renderMobileTasksWorkspaceBaseBranchPicker(model: WorkspaceCreationSheetsModel) {
   const {
     clearWorkspaceBaseBranch,
-    colors,
-    composerInputStyles,
     form,
     selectWorkspaceBaseBranch,
     styles,
@@ -41,14 +39,10 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: WorkspaceCreat
           </Text>
         </View>
         <View style={styles.pickerStack}>
-          <TextField
+          <MobileSearchField
             value={form.baseBranchQuery}
             onChangeText={(baseBranchQuery) => updateForm({ baseBranchQuery })}
             placeholder={t('tasks.workspaceOptionPickers.searchBranches', 'Search branches')}
-            leading={<Search size={16} color={colors.textMuted} />}
-            style={composerInputStyles.filledField}
-            autoCapitalize="none"
-            autoCorrect={false}
           />
           <ListGroup>
             <ListRow

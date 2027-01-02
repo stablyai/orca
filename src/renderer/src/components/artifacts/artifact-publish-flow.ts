@@ -1,5 +1,9 @@
 import { toast } from 'sonner'
-import type { ArtifactPublishResult, ArtifactWriteRequest } from '#shared/artifacts/artifacts'
+import type {
+  ArtifactCloudOperation,
+  ArtifactPublishResult,
+  ArtifactWriteRequest
+} from '#shared/artifacts/artifacts'
 import {
   ARTIFACT_MAX_CONTENT_BYTES,
   ARTIFACT_MAX_REQUEST_BYTES,
@@ -20,7 +24,7 @@ import { copyArtifactLink } from './artifact-link-actions'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 
-let activeShares = 0
+let sharingHolders = 0
 let sharingTurnedOnForShare = false
 let pendingSharingRollback: Promise<void> | null = null
 /** Shared, so reopening the popover joins the sign-in already waiting in the browser. */
@@ -102,9 +106,8 @@ export async function publishArtifactFromSurface(
   }
 ): Promise<PublishedArtifact | null> {
   let uploadStarted = false
-  activeShares += 1
-  const rollbackAtStart = pendingSharingRollback
-  let shouldTurnOnSharing = turnOnSharing || rollbackAtStart !== null
+  const shouldTurnOnSharing =
+    turnOnSharing || sharingTurnedOnForShare || pendingSharingRollback !== null
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
@@ -119,19 +122,45 @@ export async function publishArtifactFromSurface(
     if (!(await ensureArtifactAccountConnected()) || isAbandoned() || teamBlocksSharing()) {
       return null
     }
-    await rollbackAtStart
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      uploadStarted = true
-      onUploadingChange(true)
-      if (shouldTurnOnSharing && useAppStore.getState().settings?.artifactSharingEnabled !== true) {
-        sharingTurnedOnForShare = true
-        await useAppStore.getState().updateSettingsOrThrow({ artifactSharingEnabled: true })
+      while (pendingSharingRollback) {
+        await pendingSharingRollback
       }
-      // Reserved after sign-in, whose own link may be copied; a copy made during the upload wins.
-      const clipboardIsOurs = beginAsyncClipboardCopy()
-      const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
+      if (isAbandoned() || teamBlocksSharing()) {
+        return null
+      }
+      let clipboardIsOurs: () => boolean
+      let result: ArtifactCloudOperation<ArtifactPublishResult>
+      sharingHolders += 1
+      try {
+        if (
+          shouldTurnOnSharing &&
+          useAppStore.getState().settings?.artifactSharingEnabled !== true
+        ) {
+          sharingTurnedOnForShare = true
+          await useAppStore.getState().updateSettingsOrThrow({ artifactSharingEnabled: true })
+          if (isAbandoned() || teamBlocksSharing()) {
+            return null
+          }
+        }
+        uploadStarted = true
+        onUploadingChange(true)
+        // Reserved after sign-in, whose own link may be copied; a copy made during the upload wins.
+        clipboardIsOurs = beginAsyncClipboardCopy()
+        result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
+        if (result.status === 'ok') {
+          sharingTurnedOnForShare = false
+        } else {
+          uploadStarted = false
+          onUploadingChange(false)
+        }
+      } finally {
+        sharingHolders -= 1
+        if (sharingHolders === 0) {
+          await turnSharingBackOff()
+        }
+      }
       if (result.status === 'ok') {
-        sharingTurnedOnForShare = false
         const { change, item } = result.value
         const { shareUrl } = item
         const copied =
@@ -151,12 +180,6 @@ export async function publishArtifactFromSurface(
           { description: result.message }
         )
         return null
-      }
-      onUploadingChange(false)
-      // Before the sign-in, which can wait for minutes or be walked away from.
-      if (activeShares === 1) {
-        shouldTurnOnSharing ||= sharingTurnedOnForShare
-        await turnSharingBackOff()
       }
       // A share left behind mid-upload must not open a browser sign-in on its own.
       const leftBehind = isAbandoned()
@@ -203,11 +226,6 @@ export async function publishArtifactFromSurface(
           ? { description: error.message }
           : undefined
     )
-  } finally {
-    activeShares -= 1
-    if (activeShares === 0) {
-      await turnSharingBackOff()
-    }
   }
   return null
 }

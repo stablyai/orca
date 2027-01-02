@@ -17,6 +17,10 @@ import {
   type ComposioPendingConnect
 } from '#shared/composio/composio-apps'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { composioAppName } from '#shared/composio/composio-curated-apps'
 import { ComposioAppLogo } from './ComposioAppLogo'
 import {
@@ -275,7 +279,11 @@ export function ComposioCatalog({
     connections.find((entry) => entry.app === slug && entry.status === 'active') ??
     connections.find((entry) => entry.app === slug)
   const pendingOf = (slug: string) => pending.find((entry) => entry.app === slug)
-  const matches = (name: string) => foldSearchText(name).includes(foldSearchText(search))
+  const searchWords = toSearchWords(search)
+  const matches = (name: string) => {
+    const folded = foldSearchText(name)
+    return searchWords.every((word) => includesComposedSearchText(folded, word))
+  }
   // One row per app the bot has signed in to, its working sign-in first.
   const signedIn = [...new Set(connections.map((entry) => entry.app))]
     .map((slug) => ({ slug, connection: connectionOf(slug) }))
@@ -376,6 +384,7 @@ export function ComposioCatalog({
       {filter === 'all' &&
       listing.status === 'ready' &&
       listing.page.apps.length === 0 &&
+      signedIn.length === 0 &&
       search ? (
         <p className="py-2 text-xs text-muted-foreground">
           {t('bots.composio.noMatch', 'Composio has no app named “{{query}}”.', {

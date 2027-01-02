@@ -54,11 +54,14 @@ async function quit(): Promise<void> {
   await saveProfile()
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-settings-file-'))
   testState.dir = join(root, 'profile')
   path = join(root, 'home', 'settings.json')
   mkdirSync(join(root, 'home'))
+  // A new profile writes its Chat start into the file, which these files leave out.
+  openProfile().updateSettings({ agentDefaultSurface: 'terminal' })
+  await saveProfile()
 })
 
 afterEach(async () => {
