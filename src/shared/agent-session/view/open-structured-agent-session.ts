@@ -25,6 +25,30 @@ export type {
 
 type Located = Awaited<ReturnType<StructuredSessionOpenDeps['locate']>>
 
+function readOpenErrorData(error: unknown): unknown {
+  if (error === null || typeof error !== 'object') {
+    return undefined
+  }
+  if ('data' in error && error.data !== undefined) {
+    return error.data
+  }
+  if ('details' in error && error.details !== undefined) {
+    return error.details
+  }
+  if (
+    'response' in error &&
+    error.response !== null &&
+    typeof error.response === 'object' &&
+    'error' in error.response &&
+    error.response.error !== null &&
+    typeof error.response.error === 'object' &&
+    'data' in error.response.error
+  ) {
+    return error.response.error.data
+  }
+  return undefined
+}
+
 /** Only explicit unsupported responses prove that a fallback cannot duplicate an applied operation. */
 export function structuredSessionOpenFailure(error: unknown): StructuredSessionOpenFailure {
   const code = error !== null && typeof error === 'object' && 'code' in error ? error.code : null
@@ -36,6 +60,17 @@ export function structuredSessionOpenFailure(error: unknown): StructuredSessionO
     code === 'runtime_compat_block'
   ) {
     return { reason: 'unsupported', beforeEffects: true, code }
+  }
+  if (code === 'checkout_identity_changed') {
+    const data = readOpenErrorData(error)
+    if (
+      data !== null &&
+      typeof data === 'object' &&
+      'effectsApplied' in data &&
+      data.effectsApplied === false
+    ) {
+      return { reason: 'checkout-changed', beforeEffects: true, code }
+    }
   }
   if (code === 'agent_session_workspace_removed') {
     const details = openFailure.readStructuredSessionWorkspaceRemovedDetails(
@@ -174,9 +209,12 @@ export async function openStructuredAgentSession(
   if (!current()) {
     return { kind: 'superseded' }
   }
+  const fallbackOnForbidden = deps.fallbackOnForbidden !== false
   const resolved = await resolveStructuredSessionOpenSource(
     source,
-    source.kind === 'sender' && deps.open ? openingOrLocating(deps.open, deps.locate) : deps.locate
+    source.kind === 'sender' && deps.open
+      ? openingOrLocating(deps.open, deps.locate, fallbackOnForbidden)
+      : deps.locate
   )
   if (!current()) {
     return { kind: 'superseded' }
@@ -189,7 +227,7 @@ export async function openStructuredAgentSession(
       source.kind === 'sender' &&
       resolved.kind === 'failed' &&
       (isMethodMissing(resolved.failure, HOSTS_BEFORE.v1_4_246) ||
-        resolved.failure.code === 'forbidden')
+        (fallbackOnForbidden && resolved.failure.code === 'forbidden'))
     ) {
       const root = source.party.orcaSessionId
       if (root) {
@@ -286,7 +324,8 @@ export async function openStructuredAgentSession(
 /** Older hosts refuse the opening call, so they keep answering the plain lookup. */
 function openingOrLocating(
   open: NonNullable<StructuredSessionOpenDeps['open']>,
-  locate: StructuredSessionOpenDeps['locate']
+  locate: StructuredSessionOpenDeps['locate'],
+  fallbackOnForbidden = true
 ): StructuredSessionOpenDeps['locate'] {
   return async (address, messageIds) => {
     let opened: Located
@@ -296,7 +335,8 @@ function openingOrLocating(
       opened = structuredSessionOpenFailure(error)
     }
     return 'reason' in opened &&
-      (isMethodMissing(opened, HOSTS_BEFORE.v1_4_248) || opened.code === 'forbidden')
+      (isMethodMissing(opened, HOSTS_BEFORE.v1_4_248) ||
+        (fallbackOnForbidden && opened.code === 'forbidden'))
       ? locate(address, messageIds)
       : opened
   }

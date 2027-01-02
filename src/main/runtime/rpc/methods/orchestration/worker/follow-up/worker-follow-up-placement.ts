@@ -21,6 +21,7 @@ import type {
   RetainedWorkerTerminal
 } from '../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import type { RunningStructuredSession } from '../../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import type { ExpectedCheckoutIdentity } from '../../../../../orchestration/workers/checkout-identity'
 import type { MobileTerminals } from '../../../../../terminal/launch/mobile-terminals-contract'
 
 /** What a follow-up continues, and for a closed worker how it comes back once the follow-up holds its Dispatch. */
@@ -72,13 +73,15 @@ export async function reopenWorkerTerminal(
   worktreeId: string,
   session: WorkerResumeSession & { workerDispatchId?: string },
   dispatchId: string,
-  launchPreferences?: AgentLaunchPreferences
+  launchPreferences?: AgentLaunchPreferences,
+  expectedCheckout?: ExpectedCheckoutIdentity
 ): Promise<ReopenedWorker | null> {
   const resumed = await mobileTerminals.resumeAgentSessionInWorkspace(worktreeId, {
     ...session,
     // Why null: without its own note the worker resumes unrecorded, never with another pane's.
     launchConfig: session.launchConfig ?? null,
     ...(launchPreferences ? { launchPreferences } : {}),
+    ...(expectedCheckout ? { expectedCheckout } : {}),
     // A retry of this follow-up reconciles the pane it may have started.
     mutationId: dispatchId
   })
@@ -102,6 +105,12 @@ export async function reopenWorkerTerminal(
       throw new OrchestrationError(
         'worker_unreachable',
         "The worker's conversation is open somewhere Orca cannot reach; nothing was sent."
+      )
+    case 'checkout_identity_changed':
+      throw new OrchestrationError(
+        'checkout_identity_changed',
+        'The worker checkout changed before reopening; nothing was started.',
+        { effectsApplied: false }
       )
     case 'no_resume_command':
       // Refused before anything spawned, so a fresh agent cannot duplicate it.

@@ -267,6 +267,7 @@ export function createWorkerTerminalBinder(args: {
     db: OrchestrationDb
     dispatchId: string
     worktreeId: string
+    worktreeInstanceId?: string | null
     terminalHandle: string
     setup: WorkerSetupReceipt
     effects: WorkerEffect[]
@@ -286,7 +287,8 @@ export function createWorkerTerminalBinder(args: {
   reusedProcess?: AgentPromptExpectedBinding
   briefOnResume?: true
 }): () => void {
-  const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
+  const { db, dispatchId, worktreeId, worktreeInstanceId, terminalHandle, setup, effects } =
+    args.setupStage
   let bound = false
   return () => {
     if (bound) {
@@ -303,6 +305,7 @@ export function createWorkerTerminalBinder(args: {
         handle: terminalHandle,
         ...(args.authority ?? requireWorkerAuthority(args.runtime, terminalHandle)),
         worktreeId,
+        worktreeInstanceId: worktreeInstanceId ?? null,
         effects,
         setupState: setup.state,
         // A restart from here can interrupt a typed brief or an argv pointer's first fetch.

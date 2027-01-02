@@ -21,12 +21,18 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { RuntimeMobileTerminalCommands } from '../../terminal/launch/mobile-terminal-startup'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import {
+  CheckoutIdentityChangedError,
+  verifyCheckoutIdentity,
+  type ExpectedCheckoutIdentity
+} from '../../orchestration/workers/checkout-identity'
 import { WslHostWindowsOnlyAgentError } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 
 type AgentSessionResumeRefusal =
   | 'window_owns_wake'
   | 'held_elsewhere'
   | 'no_resume_command'
+  | 'checkout_identity_changed'
   | 'aborted'
   | 'create_failed'
   | 'windows_only_cli'
@@ -42,7 +48,10 @@ type CreateTerminal = MobileTerminals['createRuntimeOwnedMobileSessionTerminal']
 type WorkspaceAgentSessionResumeHost = {
   readonly claims: Pick<AgentSessionResumeClaims, 'claim'>
   /** Resolved as an act of the user's, who asked for the resume. */
-  resolveLaunchScope(worktreeSelector: string): Promise<TerminalWorkspaceLaunchScope>
+  resolveLaunchScope(
+    worktreeSelector: string,
+    options?: { materializePushTarget?: boolean }
+  ): Promise<TerminalWorkspaceLaunchScope>
   isLiveInAnotherPane(session: ResumedAgentSession, paneKey: string): Promise<boolean>
   getSession(worktreeId: string): WorkspaceSessionState | null | undefined
   isPaneOwnedRecord(record: SleepingAgentSessionRecord): boolean
@@ -72,6 +81,8 @@ export class WorkspaceAgentSessionResume {
       launchConfig?: SleepingAgentLaunchConfig | null
       /** Explicit launch model/effort to apply on resume (e.g. worker follow-up). */
       launchPreferences?: AgentLaunchPreferences
+      /** Refuse before spawning if the resolved checkout no longer matches this durable identity. */
+      expectedCheckout?: ExpectedCheckoutIdentity
       workerDispatchId?: string
       signal?: AbortSignal
     }
@@ -104,6 +115,9 @@ export class WorkspaceAgentSessionResume {
       onPtyCreated: claim.bind
     }).catch((error: unknown): AgentSessionResumeResult => {
       failure = error
+      if (error instanceof CheckoutIdentityChangedError) {
+        return { ok: false, reason: 'checkout_identity_changed' }
+      }
       return {
         ok: false,
         reason: !dispatched && request.signal?.aborted ? 'aborted' : 'create_failed',
@@ -111,7 +125,8 @@ export class WorkspaceAgentSessionResume {
       }
     })
     if (!result.ok) {
-      claim.settleFailure(dispatched, failure)
+      // CheckoutIdentityChangedError is thrown only before provider spawn, so release the hold.
+      claim.settleFailure(dispatched && !(failure instanceof CheckoutIdentityChangedError), failure)
     }
     return result
   }
@@ -124,6 +139,7 @@ export class WorkspaceAgentSessionResume {
       mutationId: string
       launchConfig?: SleepingAgentLaunchConfig | null
       launchPreferences?: AgentLaunchPreferences
+      expectedCheckout?: ExpectedCheckoutIdentity
       workerDispatchId?: string
       signal?: AbortSignal
     },
@@ -144,13 +160,26 @@ export class WorkspaceAgentSessionResume {
     }
     let workspace
     try {
-      workspace = await this.host.resolveLaunchScope(`id:${worktreeId}`)
+      // Pre-check only: push-target materialization runs during createTerminal after final identity checks.
+      workspace = await this.host.resolveLaunchScope(`id:${worktreeId}`, {
+        materializePushTarget: false
+      })
     } catch {
       return refuse('no_resume_command')
     }
     // Provider session ids name transcripts only on their reporting execution host.
     if (getConnectionExecutionHostId(workspace.connectionId) !== request.captureHostId) {
       return refuse('no_resume_command')
+    }
+    if (
+      request.expectedCheckout &&
+      verifyCheckoutIdentity({
+        recordedInstanceId: request.expectedCheckout.recordedInstanceId,
+        recordedCreatedAt: request.expectedCheckout.recordedCreatedAt,
+        workspace
+      }) !== 'exact'
+    ) {
+      return refuse('checkout_identity_changed')
     }
     // Retries reconcile this request's pane instead of spawning another.
     const ownPaneKey = makePaneKey(create.identity.tabId, create.identity.leafId)
@@ -218,6 +247,7 @@ export class WorkspaceAgentSessionResume {
       spawnIntent: 'user-resume',
       identity: create.identity,
       createMutation: { clientIdentity: 'agent-session-resume', id: request.mutationId },
+      ...(request.expectedCheckout ? { expectedCheckout: request.expectedCheckout } : {}),
       onPtySpawnDispatched: create.onPtySpawnDispatched,
       onPtyCreated: create.onPtyCreated,
       signal: request.signal

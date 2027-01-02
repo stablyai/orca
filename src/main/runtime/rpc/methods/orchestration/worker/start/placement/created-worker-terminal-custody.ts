@@ -6,7 +6,13 @@ import { requireWorkerAuthority } from './worker-placement-topology'
  * Dispatch authority still waits for readiness; reused caller panes and structured sessions have no custody gap. */
 export function recordCreatedWorkerTerminalCustody(
   runtime: OrcaRuntimeService,
-  stage: { db: OrchestrationDb; dispatchId: string; worktreeId: string; terminalHandle: string },
+  stage: {
+    db: OrchestrationDb
+    dispatchId: string
+    worktreeId: string
+    worktreeInstanceId?: string | null
+    terminalHandle: string
+  },
   created: boolean
 ): void {
   if (!created) {
@@ -19,6 +25,7 @@ export function recordCreatedWorkerTerminalCustody(
     paneKey: authority.paneKey,
     processIncarnation: authority.processIncarnation,
     worktreeId: stage.worktreeId,
+    worktreeInstanceId: stage.worktreeInstanceId ?? null,
     hostScope: authority.hostScope ?? null
   })
 }

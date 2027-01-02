@@ -15,6 +15,7 @@ export function recordCreatedFederatedTerminalCustody(
     db: OrchestrationDb
     dispatchId: string
     worktreeId: string
+    worktreeInstanceId?: string | null
     terminalHandle: string
     terminalCreation?: Pick<RuntimeTerminalCreate, 'ptyId' | 'incarnationId'>
   },
@@ -40,6 +41,7 @@ export function recordCreatedFederatedTerminalCustody(
     paneKey: authority.paneKey,
     processIncarnation: authority.processIncarnation,
     worktreeId: stage.worktreeId,
+    worktreeInstanceId: stage.worktreeInstanceId ?? null,
     hostScope: authority.hostScope ?? null
   })
 }
@@ -50,6 +52,7 @@ export function prepareFederatedAttachmentAuthority(args: {
   dispatchId: string
   terminalHandle: string
   worktreeId: string
+  worktreeInstanceId?: string | null
   setup: WorkerSetupReceipt
   effects: FederationEffect[]
   reusesTerminal: boolean
@@ -61,6 +64,7 @@ export function prepareFederatedAttachmentAuthority(args: {
     paneKey: authority.paneKey,
     processIncarnation: authority.processIncarnation,
     worktreeId: args.worktreeId,
+    worktreeInstanceId: args.worktreeInstanceId ?? null,
     terminalHandle,
     setupState: args.setup.state,
     effects: args.effects,

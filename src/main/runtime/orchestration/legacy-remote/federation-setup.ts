@@ -13,6 +13,7 @@ type FederationSetupStageArgs = {
   db: OrchestrationDb
   dispatchId: string
   worktreeId: string
+  worktreeInstanceId?: string | null
   terminalHandle: string
   terminalCreation?: Pick<RuntimeTerminalCreate, 'ptyId' | 'incarnationId'>
   setup: WorkerSetupReceipt

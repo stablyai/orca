@@ -17,6 +17,10 @@ import {
   getHeadlessMobileSessionGroupId
 } from '../surface/mobile-session-layout-projection'
 import { placeCreatedSessionTab } from '#shared/workspace-layout/tab-groups/session-tab-placement'
+import {
+  CheckoutIdentityChangedError,
+  verifyCheckoutIdentity
+} from '../../orchestration/workers/checkout-identity'
 import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create-options'
 import type {
   OwnedMobileTerminalsHost,
@@ -59,8 +63,20 @@ export class OwnedMobileTerminals {
     const { home, holder } = holderOfTabList(worktreeId)
     const workspace = await this.host.resolveLaunchScope(`id:${home}`, undefined, {
       wslUserAct: opts.wslUserAct === true,
-      reopensPane: opts.reopensPane
+      reopensPane: opts.reopensPane,
+      materializePushTarget: false,
+      ...(opts.expectedCheckout ? { expectedCheckout: opts.expectedCheckout } : {})
     })
+    if (
+      opts.expectedCheckout &&
+      verifyCheckoutIdentity({
+        recordedInstanceId: opts.expectedCheckout.recordedInstanceId,
+        recordedCreatedAt: opts.expectedCheckout.recordedCreatedAt,
+        workspace
+      }) !== 'exact'
+    ) {
+      throw new CheckoutIdentityChangedError()
+    }
     const cwd = resolveTerminalStartupCwd(workspace.path, opts.cwd)
     // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals
     // still call pty.spawn. A teammate's id names their own workspace on any host (a new session).
@@ -140,7 +156,8 @@ export class OwnedMobileTerminals {
         signal: opts.signal,
         ...(opts.refuseSleptWorktree ? { refuseSleptWorktree: true } : {}),
         ...(opts.resumesSleepingRecord ? { resumesSleepingRecord: true } : {}),
-        ...(opts.reopensPane ? { reopensPane: true } : {})
+        ...(opts.reopensPane ? { reopensPane: true } : {}),
+        ...(opts.expectedCheckout ? { expectedCheckout: opts.expectedCheckout } : {})
       })
     const terminal = await (opts.createMutation
       ? this.host.dedupeCreate(

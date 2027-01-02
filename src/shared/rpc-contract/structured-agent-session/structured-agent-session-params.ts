@@ -53,7 +53,8 @@ export const RevealParams = lazyZodSchema(() =>
         bestEffort: z.literal(true).optional()
       })
       .optional(),
-    navigation: z.literal('caller').optional()
+    navigation: z.literal('caller').optional(),
+    expectedWorktreeInstanceId: z.string().min(1).max(256).optional()
   }).strict()
 )
 

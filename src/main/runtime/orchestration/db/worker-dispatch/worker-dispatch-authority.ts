@@ -13,6 +13,7 @@ export class WorkerAuthorityStore extends OrchestrationStore {
     processIncarnation: string | null
     launchTokenHash?: string
     worktreeId: string
+    worktreeInstanceId?: string | null
     effects: unknown[]
     setupState: string
     hostScope?: string | null
@@ -144,6 +145,7 @@ export class WorkerAuthorityStore extends OrchestrationStore {
             this.orchestration.workerTerminals.createWorkerTerminalResourceStatement({
               dispatchId: params.dispatchId,
               worktreeId: params.worktreeId,
+              worktreeInstanceId: params.worktreeInstanceId ?? null,
               terminalHandle: params.handle,
               paneKey: params.paneKey,
               processIncarnation: params.processIncarnation,
@@ -181,6 +183,7 @@ export class WorkerAuthorityStore extends OrchestrationStore {
               this.orchestration.workerTerminals.createWorkerTerminalResourceStatement({
                 dispatchId: params.dispatchId,
                 worktreeId: params.worktreeId,
+                worktreeInstanceId: params.worktreeInstanceId ?? null,
                 terminalHandle: params.handle,
                 paneKey: params.paneKey,
                 processIncarnation: params.processIncarnation,
@@ -211,6 +214,7 @@ export class WorkerAuthorityStore extends OrchestrationStore {
     paneKey: string
     processIncarnation: string
     worktreeId: string
+    worktreeInstanceId?: string | null
     hostScope?: string | null
   }): void {
     this.db.exec('BEGIN IMMEDIATE')
@@ -228,6 +232,7 @@ export class WorkerAuthorityStore extends OrchestrationStore {
         this.orchestration.workerTerminals.createWorkerTerminalResourceStatement({
           dispatchId: params.dispatchId,
           worktreeId: params.worktreeId,
+          worktreeInstanceId: params.worktreeInstanceId ?? null,
           terminalHandle: params.handle,
           paneKey: params.paneKey,
           processIncarnation: params.processIncarnation,

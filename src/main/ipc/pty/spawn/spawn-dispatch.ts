@@ -18,21 +18,33 @@ export async function dispatchPtySpawn<State extends PtySpawnOperationState>(
     args,
     deps: { runtime }
   } = ctx
+  const spawnTarget = spawnWorktreeTarget(
+    args.worktreeId && physicalWorkspaceOf(args.worktreeId),
+    args.connectionId
+  )
   ctx.releaseWorktreeSpawn = runtime
-    ? await runtime.parts.ptyHost.acquireWorktreeTerminalSpawn(
-        spawnWorktreeTarget(
-          args.worktreeId && physicalWorkspaceOf(args.worktreeId),
-          args.connectionId
-        ),
-        {
-          refuseSleptWorktree: args.refuseSleptWorktree,
-          list: listOfPty(args),
-          reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
-          requireAttachOnly: () => {
-            ctx.spawnOptions = { ...ctx.spawnOptions, attachOnly: true }
-          }
+    ? await runtime.parts.ptyHost.acquireWorktreeTerminalSpawn(spawnTarget, {
+        refuseSleptWorktree: args.refuseSleptWorktree,
+        ...(args.expectedCheckout
+          ? {
+              expectedCheckout: args.expectedCheckout,
+              resolveExpectedCheckoutWorkspace: () =>
+                spawnTarget
+                  ? runtime.parts.catalog
+                      .showManagedTerminalWorkspace(`id:${spawnTarget.id}`, spawnTarget.hostId)
+                      .catch(() => null)
+                  : Promise.resolve(null),
+              onExpectedCheckoutConfirmed: (instanceId) => {
+                ctx.confirmedCheckoutInstanceId = instanceId
+              }
+            }
+          : {}),
+        list: listOfPty(args),
+        reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
+        requireAttachOnly: () => {
+          ctx.spawnOptions = { ...ctx.spawnOptions, attachOnly: true }
         }
-      )
+      })
     : undefined
   const facts = adapter.facts()
   const { sessionId } = facts

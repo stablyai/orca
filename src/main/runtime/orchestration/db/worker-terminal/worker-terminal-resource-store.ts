@@ -64,6 +64,7 @@ export class WorkerTerminalStore extends OrchestrationStore {
   createWorkerTerminalResourceStatement(params: {
     dispatchId: string
     worktreeId: string | null
+    worktreeInstanceId?: string | null
     terminalHandle: string
     paneKey: string | null
     processIncarnation: string | null
@@ -77,16 +78,17 @@ export class WorkerTerminalStore extends OrchestrationStore {
       this.db
         .prepare(
           `INSERT INTO worker_terminal_resources (
-         id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle,
+         id, origin_dispatch_id, owner_dispatch_id, worktree_id, worktree_instance_id, terminal_handle,
          pane_key, process_incarnation, process_boot_id, endpoint_id, endpoint_incarnation, host_scope,
          ownership_state, release_state, retained_reason
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_requested', ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_requested', ?)`
         )
         .run(
           id,
           params.dispatchId,
           params.dispatchId,
           params.worktreeId,
+          params.worktreeInstanceId ?? null,
           params.terminalHandle,
           params.paneKey,
           params.processIncarnation,
@@ -270,25 +272,46 @@ export class WorkerTerminalStore extends OrchestrationStore {
   }
 
   /** The pane moved to another workspace; where the worker was created stays on its dispatch. */
-  refileWorkerTerminalResources(params: { paneKey: string; worktreeId: string }): number {
+  refileWorkerTerminalResources(params: {
+    paneKey: string
+    worktreeId: string
+    worktreeInstanceId?: string | null
+  }): number {
     return this.notifyCrewAfter('refileWorkerTerminalResources', params, () =>
-      this.refilePaneResources(params.paneKey, params.paneKey, params.worktreeId)
+      this.refilePaneResources(
+        params.paneKey,
+        params.paneKey,
+        params.worktreeId,
+        params.worktreeInstanceId
+      )
     )
   }
 
   private refilePaneResources(
     fromPaneKey: string,
     toPaneKey: string,
-    worktreeId: string | null
+    worktreeId: string | null,
+    worktreeInstanceId?: string | null
   ): number {
+    // Only workspace moves touch worktree_instance_id; pane-only rekeys preserve it.
+    const updateInstance = worktreeId !== null && worktreeInstanceId !== undefined
     return Number(
       this.db
         .prepare(
           `UPDATE worker_terminal_resources
-          SET pane_key = ?, worktree_id = COALESCE(?, worktree_id), updated_at = datetime('now')
+          SET pane_key = ?,
+              worktree_id = COALESCE(?, worktree_id),
+              worktree_instance_id = CASE WHEN ? THEN ? ELSE worktree_instance_id END,
+              updated_at = datetime('now')
         WHERE pane_key = ? AND release_state != 'released'`
         )
-        .run(toPaneKey, worktreeId, fromPaneKey).changes
+        .run(
+          toPaneKey,
+          worktreeId,
+          updateInstance ? 1 : 0,
+          updateInstance ? worktreeInstanceId : null,
+          fromPaneKey
+        ).changes
     )
   }
 }
