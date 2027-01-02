@@ -8885,6 +8885,7 @@
       "reachSlack": "以 {{name}} 的身分在 Slack 中傳送訊息",
       "reachGitHub": "以你的身分在 GitHub 上留言、審查和推送",
       "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送",
+      "reachGitHubAsBots": "以 orca-bots 的身分在 GitHub 上工作",
       "reachGoogleEmail": "讀取和傳送你的郵件",
       "reachGoogleCalendar": "使用你的日曆",
       "reachGoogleDrive": "使用你的雲端硬碟檔案",
@@ -9571,7 +9572,8 @@
         "issueClosed": "當議題關閉時",
         "deployFinished": "當部署完成時",
         "securityAlert": "收到安全性警示時",
-        "workflowFinished": "當工作流程執行完成時"
+        "workflowFinished": "當工作流程執行完成時",
+        "releasePublished": "發布新版本時"
       },
       "linear": {
         "assigned": "當在 Linear 被指派時",

@@ -10,19 +10,35 @@ export const BotMoveStart = lazyZodSchema(() =>
     botId: z.uuid(),
     from: z.string().min(1).nullable(),
     to: z.string().min(1).nullable(),
+    /** The paired computer that the person confirmed. Another one behind the same pairing gets nothing. */
+    installationId: z.uuid(),
     sourceLabel: ChatMoveLockParams.shape.label,
     targetLabel: ChatMoveLockParams.shape.label
   })
 )
 export type BotMoveStart = z.infer<typeof BotMoveStart>
-export const BotMoveCancel = lazyZodSchema(() => z.strictObject({ botId: z.uuid() }))
+/** Calls a move off, or puts away what one ended with. */
+export const BotMoveCancel = lazyZodSchema(() => z.strictObject({ run: z.uuid() }))
 
 export const BotMoveProgress = lazyZodSchema(() =>
   z.union([
-    /** 'works' and 'asks': it waits for the bot, or for the person's answer to it. 'ending': called off, and
-     *  only the cloud can say whether that came in time. */
+    /** It waits: 'works' for the bot, 'asks' for the person's answer to it, 'message' until what came in for it
+     *  can't come again, 'paused' until the bot may read its mail, 'offline' for the other computer, 'cloud' for
+     *  Orca Cloud. 'ending': called off, and only the cloud can say whether that came in time. */
     z.strictObject({
-      phase: z.enum(['copying', 'works', 'asks', 'moving', 'ending']),
+      phase: z.enum([
+        'copying',
+        'works',
+        'asks',
+        'message',
+        'paused',
+        'offline',
+        'cloud',
+        'moving',
+        'ending',
+        // Nobody here knows who has it. Both computers and the cloud are asked until one does.
+        'unknown'
+      ]),
       /** How often it began. More than once when something came in for the bot meanwhile. */
       tries: z.number().int().positive()
     }),
@@ -32,9 +48,9 @@ export const BotMoveProgress = lazyZodSchema(() =>
       leftOut: z.array(z.string()),
       left: BotMoveLeft.nullish()
     }),
-    /** The old computer could not be heard. Both end the move by themselves once they reach the cloud. */
-    z.strictObject({ result: z.literal('unknown') }),
-    /** The bot is on the old computer as before. `detail`: what was said no with, or what is in the way. */
+    /** The bot is on the old computer as before, and only the person can remove why. `detail`: what was said no
+     *  with, or what is in the way; for 'disk' and 'signed-out', 'source' or 'target'; for 'absent', the file
+     *  that is missing in the bot's home; for 'not-installed', the agent that the new computer lacks. */
     z.strictObject({
       result: z.literal('stayed'),
       reason: chatMoveReason,
@@ -43,3 +59,11 @@ export const BotMoveProgress = lazyZodSchema(() =>
   ])
 )
 export type BotMoveProgress = z.infer<typeof BotMoveProgress>
+
+/** A move as every window of its desktop shows it, until the bot is there with everything, or a person put away
+ *  what it ended with. */
+export type BotMoveRun = BotMoveStart & {
+  /** Each start is another run. */
+  run: string
+  progress: BotMoveProgress
+}

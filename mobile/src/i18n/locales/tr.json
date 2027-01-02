@@ -7710,6 +7710,7 @@
       "reachSlack": "Slack'te {{name}} olarak mesaj gönderme",
       "reachGitHub": "GitHub’da sizin adınıza yorum yapma, değişiklikleri inceleme ve kod gönderme",
       "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
+      "reachGitHubAsBots": "GitHub’da orca-bots olarak çalışma",
       "reachGoogleEmail": "E-postalarınızı okuma ve sizin adınıza e-posta gönderme",
       "reachGoogleCalendar": "Takviminizi kullanma",
       "reachGoogleDrive": "Drive dosyalarınızı kullanma",
@@ -10273,7 +10274,8 @@
         "issueClosed": "Bir sorun kapatıldığında",
         "deployFinished": "Dağıtım tamamlandığında",
         "securityAlert": "Güvenlik uyarısı geldiğinde",
-        "workflowFinished": "İş akışının çalışması sona erdiğinde"
+        "workflowFinished": "İş akışının çalışması sona erdiğinde",
+        "releasePublished": "Bir sürüm yayımlandığında"
       },
       "linear": {
         "assigned": "Linear’da size görev atandığında",

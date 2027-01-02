@@ -77,7 +77,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<
     ConnectorGitHubInstallations,
-    'track' | 'ids' | 'firstAnswer' | 'appUser'
+    'track' | 'ids' | 'firstAnswer' | 'appUser' | 'latest'
   > | null = null
   /** Null until Telegram is configured or its setup starts. */
   telegramHost: TelegramHostService | null = null
@@ -171,7 +171,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     )
     this.workspaces = new BotWorkspaces(deps, this.records, () => this.botChatTreeIndex)
     this.botGroupHomeIds = this.workspaces.groupHomeIds
-    this.connectorCloud = new ConnectorCloudLink(() => commands().automationController)
+    this.connectorCloud = new ConnectorCloudLink(
+      () => commands().automationController,
+      async () => (await this.connectorGitHubInstallations?.latest()) ?? null
+    )
     this.questions = new AgentQuestionChecks(deps)
     this.externalConversations = deferredExternalConversations(host.store, host.service)
     this.markBotThreadSeen = this.externalConversations.threadSeen

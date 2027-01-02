@@ -24191,7 +24191,8 @@
             "issue_closed": "이슈 닫힘",
             "deploy_finished": "배포 완료",
             "security_alert": "보안 경고",
-            "workflow_finished": "워크플로 실행 완료"
+            "workflow_finished": "워크플로 실행 완료",
+            "release_published": "릴리스 게시됨"
           },
           "slack": {
             "mentioned": "멘션",
@@ -32675,6 +32676,7 @@
       "worksAs": {
         "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
         "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 <code>gh auth login</code>을 실행하세요.",
+        "appHere": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 <code>gh auth login</code>을 실행하세요.",
         "appNoGh": "orca-bots 계정으로 작업합니다. PR을 열려면 {{host}}에 gh가 필요합니다.",
         "copy": "{{text}} 복사",
         "thisComputer": "이 컴퓨터",
@@ -33935,6 +33937,7 @@
           "prReview": "PR 리뷰",
           "prUpdate": "PR 업데이트",
           "securityAlert": "보안 경고",
+          "release": "릴리스",
           "slackReaction": "Slack 리액션",
           "slackReply": "Slack 답글",
           "webhook": "웹훅"
@@ -34498,6 +34501,7 @@
         "githubDeployFinished": "배포가 끝날 때",
         "githubSecurityAlert": "보안 알림이 올 때",
         "githubWorkflowFinished": "워크플로 실행이 끝날 때",
+        "githubReleasePublished": "릴리스가 게시될 때",
         "linearAssigned": "Linear에서 할당될 때",
         "linearMentioned": "Linear에서 멘션될 때",
         "linearIssueCreated": "Linear 이슈가 생성될 때",
@@ -34623,7 +34627,8 @@
       "reachOwnName": "{{service}}에서 {{name}}(으)로 작업",
       "controlBriefAsApp": "이들은 GitHub에서 {{name}}에게 {{account}} 계정으로 작업을 맡길 수 있습니다.",
       "controlBriefIfAddedAsApp": "추가하는 사람은 누구나 GitHub에서 {{name}}에게 {{account}} 계정으로 작업을 맡길 수 있습니다.",
-      "reachGitHubAs": "GitHub에서 {{account}} 계정으로 댓글 작성, 리뷰 및 푸시"
+      "reachGitHubAs": "GitHub에서 {{account}} 계정으로 댓글 작성, 리뷰 및 푸시",
+      "reachGitHubAsBots": "GitHub에서 orca-bots 계정으로 작업"
     },
     "accessRequest": {
       "toast": "{{person}}님이 {{name}}에 대한 접근 권한을 요청했습니다",

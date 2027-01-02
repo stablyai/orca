@@ -25480,7 +25480,8 @@
             "issue_closed": "Issue geschlossen",
             "deploy_finished": "Bereitstellung abgeschlossen",
             "security_alert": "Sicherheitswarnung",
-            "workflow_finished": "Workflow-Ausführung abgeschlossen"
+            "workflow_finished": "Workflow-Ausführung abgeschlossen",
+            "release_published": "Release veröffentlicht"
           },
           "slack": {
             "mentioned": "Erwähnung",
@@ -32523,6 +32524,7 @@
       "worksAs": {
         "account": "Arbeitet als @{{name}}, über gh auf {{host}}.",
         "app": "Arbeitet als orca-bots. Führe <code>gh auth login</code> auf {{host}} aus, um als du selbst zu arbeiten.",
+        "appHere": "Arbeitet als orca-bots. Führe <code>gh auth login</code> aus, um als du selbst zu arbeiten.",
         "appNoGh": "Arbeitet als orca-bots. Um Pull Requests zu öffnen, wird gh auf {{host}} benötigt.",
         "copy": "{{text}} kopieren",
         "thisComputer": "diesem Computer",
@@ -33678,6 +33680,7 @@
           "prReview": "PR-Review",
           "prUpdate": "PR-Aktualisierung",
           "securityAlert": "Sicherheitswarnung",
+          "release": "Release",
           "slackReaction": "Slack-Reaktion",
           "slackReply": "Slack-Antwort",
           "webhook": "Webhook"
@@ -34252,6 +34255,7 @@
         "githubDeployFinished": "Wenn eine Bereitstellung abgeschlossen ist",
         "githubSecurityAlert": "Bei einer Sicherheitswarnung",
         "githubWorkflowFinished": "Wenn eine Workflow-Ausführung abgeschlossen ist",
+        "githubReleasePublished": "Wenn ein Release veröffentlicht wird",
         "linearAssigned": "Wenn dir in Linear etwas zugewiesen wird",
         "linearMentioned": "Wenn du in Linear erwähnt wirst",
         "linearIssueCreated": "Wenn ein Linear-Issue erstellt wird",
@@ -34377,7 +34381,8 @@
       "reachOwnName": "Als {{name}} in {{service}} arbeiten",
       "controlBriefAsApp": "Sie können {{name}} auf GitHub als {{account}} arbeiten lassen.",
       "controlBriefIfAddedAsApp": "Alle, die du hinzufügst, können {{name}} auf GitHub als {{account}} arbeiten lassen.",
-      "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen"
+      "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen",
+      "reachGitHubAsBots": "Auf GitHub als orca-bots arbeiten"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",

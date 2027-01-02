@@ -25477,7 +25477,8 @@
             "issue_closed": "議題已關閉",
             "deploy_finished": "部署完成",
             "security_alert": "安全性警示",
-            "workflow_finished": "工作流程執行完成"
+            "workflow_finished": "工作流程執行完成",
+            "release_published": "版本已發布"
           },
           "slack": {
             "mentioned": "提及",
@@ -32566,6 +32567,7 @@
       "worksAs": {
         "account": "以 @{{name}} 的身分工作，來自 {{host}} 上的 gh。",
         "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
+        "appHere": "以 orca-bots 的身分工作。執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
         "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
         "copy": "複製 {{text}}",
         "thisComputer": "這台電腦",
@@ -33721,6 +33723,7 @@
           "prReview": "PR 審查",
           "prUpdate": "PR 更新",
           "securityAlert": "安全性警示",
+          "release": "版本發布",
           "slackReaction": "Slack 表情符號回應",
           "slackReply": "Slack 回覆",
           "webhook": "Webhook"
@@ -34257,6 +34260,7 @@
         "githubDeployFinished": "當部署完成時",
         "githubSecurityAlert": "收到安全性警示時",
         "githubWorkflowFinished": "當工作流程執行完成時",
+        "githubReleasePublished": "發布新版本時",
         "linearAssigned": "當在 Linear 被指派時",
         "linearMentioned": "當在 Linear 被提及時",
         "linearIssueCreated": "當建立 Linear 議題時",
@@ -34382,7 +34386,8 @@
       "reachOwnName": "以 {{name}} 身分在 {{service}} 工作",
       "controlBriefAsApp": "對方可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
       "controlBriefIfAddedAsApp": "你新增的任何人都可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
-      "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送"
+      "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送",
+      "reachGitHubAsBots": "以 orca-bots 的身分在 GitHub 上工作"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",

@@ -9458,6 +9458,7 @@
       "reachSlack": "Slack에서 {{name}}(으)로 게시",
       "reachGitHub": "나를 대신해 GitHub에서 댓글 작성, 리뷰 및 푸시",
       "reachGitHubAs": "GitHub에서 {{account}} 계정으로 댓글 작성, 리뷰 및 푸시",
+      "reachGitHubAsBots": "GitHub에서 orca-bots 계정으로 작업",
       "reachGoogleEmail": "내 이메일 읽기 및 보내기",
       "reachGoogleCalendar": "내 캘린더 사용",
       "reachGoogleDrive": "내 Drive 파일 사용",
@@ -10004,7 +10005,8 @@
         "issueClosed": "이슈가 닫힐 때",
         "deployFinished": "배포가 끝날 때",
         "securityAlert": "보안 알림이 올 때",
-        "workflowFinished": "워크플로 실행이 끝날 때"
+        "workflowFinished": "워크플로 실행이 끝날 때",
+        "releasePublished": "릴리스가 게시될 때"
       },
       "linear": {
         "assigned": "Linear에서 할당될 때",

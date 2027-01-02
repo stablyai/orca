@@ -2,6 +2,7 @@ import { resolveOrchestrationParty } from '../../orchestration/addressing/orches
 import { roleMailboxesOf } from '../../orchestration/addressing/role-mailbox-reader'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { orchestrationDbClassLoading } from '../../orchestration/db/orchestration-db-class'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
@@ -303,7 +304,7 @@ async function checkTarget(
 ): Promise<ChatMoveCheckReply> {
   const { parts } = ctx.runtime
   const { installationId } = params
-  const { agent, projects, permissionMode } = params
+  const { agent, projects, permissionMode, botMove } = params
   requireStructuredAgentAudience(ctx, agent)
   const match = await moveTargetRepo(ctx, projects, signal)
   if (match.reason) {
@@ -314,7 +315,12 @@ async function checkTarget(
     ? await withMoveGit(repo.path, (git) => readHeldCommits(git, params.commits), signal)
     : []
   const definition = host.deps.agents.definition(agent)
-  if (!definition || !(await structuredAgentChatProgramInstalled(agent, parts.host))) {
+  const canInstall = botMove
+    ? parts.chatHost
+        .getStructuredAgentSessionCreateSupport(`id:${FLOATING_TERMINAL_WORKTREE_ID}`, agent)
+        .then(({ supported }) => supported)
+    : structuredAgentChatProgramInstalled(agent, parts.host)
+  if (!definition || !(await canInstall)) {
     return { reason: 'not-installed' }
   }
   signal.throwIfAborted()
@@ -325,13 +331,14 @@ async function checkTarget(
       catalog.read({ agent, workspacePath: repo?.path, waitForListing: true, progress: false }),
       signal
     ))
-  if (listing?.unavailable) {
+  if (listing?.unavailable && !botMove) {
     return { reason: listing.unavailable.reason === 'notSignedIn' ? 'signed-out' : 'not-installed' }
   }
   let options = filterSupportedSwitchOptions(host.deps.agents, agent, params.options)
   const modelChanged = Boolean(
     options?.model &&
     listing &&
+    !listing.unavailable &&
     listing.origin !== 'unknown' &&
     !listedModelDescribing(listing.models, undefined, options.model)
   )
@@ -379,12 +386,12 @@ export async function checkBothHosts(
     return { reason: 'invalid' }
   }
   const { agent, options, projects, commits, permissionMode } = source
-  const targetParams = { agent, options, projects, commits, permissionMode }
+  const targetParams = { agent, options, projects, commits, permissionMode, botMove }
   const target = params.to
     ? await readCheck(id, { ...targetParams, installationId: remote }, signal)
     : await hostCheck(ctx, { ...targetParams, installationId: local }, signal)
   if ('reason' in target) {
-    return target
+    return target.reason === 'not-installed' && botMove ? { reason: target.reason, agent } : target
   }
   if (target.side !== 'target') {
     return { reason: 'invalid' }
