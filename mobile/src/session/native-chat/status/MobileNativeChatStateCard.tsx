@@ -12,7 +12,7 @@ import { MobileNativeChatQueueAbovePromptContext } from '../lower-region/mobile-
 import { useNativeChatFontScale } from '../preferences/native-chat-text-settings'
 import { chatRowType } from '../transcript/messages/mobile-native-chat-message-styles'
 
-type MobileNativeChatStateCardAction = {
+export type MobileNativeChatStateCardAction = {
   label: string
   onPress: () => void
   disabled?: boolean

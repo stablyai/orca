@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { StructuredAgentSessionCommandRefusalCause } from '#shared/agent-session/view/structured-agent-session-composer'
+import type { NativeChatFollowUpBehavior } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { triggerError } from '../../../../platform/haptics/haptics'
 
 // Keep command-refusal causes only while the chat still shows the work that caused them.
@@ -21,7 +22,14 @@ export type MobileNativeChatCommandRefusalCauses = Readonly<
 const NATIVE_CHAT_SEND_ERROR_HOLD_MS = 4000
 const NATIVE_CHAT_SEND_ERROR_TOAST_MS = 1600
 
+/** A message the box got back: what the box held, and whether it was to queue or steer. */
+type MobileNativeChatUnsentMessage = { box: string; sentAs: NativeChatFollowUpBehavior | null }
+
 export type MobileNativeChatFailedSend = {
+  /** Its error stays while the box still holds it. */
+  unsent: MobileNativeChatUnsentMessage | null
+  keepUnsent: (message: MobileNativeChatUnsentMessage) => void
+  clear: () => void
   /** Holds the error while another state has the card it shows in. */
   cover: (covered: boolean) => void
 }
@@ -38,7 +46,12 @@ export function useMobileNativeChatSendError(args: {
   bannerMountedRef: MutableRefObject<boolean>
 } & MobileNativeChatFailedSend {
   const [error, setError] = useState<
-    ({ scopeKey: string | null; message: string } & MobileNativeChatSendErrorDetails) | null
+    | ({
+        scopeKey: string | null
+        message: string
+        unsent?: MobileNativeChatUnsentMessage
+      } & MobileNativeChatSendErrorDetails)
+    | null
   >(null)
   if (error && error.scopeKey !== args.scopeKey) {
     setError(null)
@@ -75,7 +88,7 @@ export function useMobileNativeChatSendError(args: {
     [scopeKey]
   )
   useEffect(() => {
-    if (!error || covered) {
+    if (!error || error.unsent || covered) {
       return
     }
     const timer = setTimeout(() => setError(null), NATIVE_CHAT_SEND_ERROR_HOLD_MS)
@@ -88,6 +101,14 @@ export function useMobileNativeChatSendError(args: {
     },
     []
   )
+  const keepUnsent = useCallback(
+    (unsent: MobileNativeChatUnsentMessage) => {
+      if (liveScopeRef.current === scopeKey) {
+        setError((current) => current && { ...current, unsent })
+      }
+    },
+    [scopeKey]
+  )
   const keepWhile = (causes: MobileNativeChatCommandRefusalCauses | null) => {
     // Drop ended causes permanently; their later recurrence does not revive this refusal.
     const refusedWhile = visibleError?.refusedWhile
@@ -97,6 +118,8 @@ export function useMobileNativeChatSendError(args: {
   }
   return {
     message: visibleError?.message ?? null,
+    unsent: visibleError?.unsent ?? null,
+    keepUnsent,
     show,
     clear,
     keepWhile,

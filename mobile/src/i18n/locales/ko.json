@@ -1960,6 +1960,12 @@
       "download": "한 번만 {{size}}MB를 다운로드합니다. 이 채팅을 실행하는 컴퓨터의 {{agent}} 채팅이 함께 사용합니다.",
       "downloadNoSize": "한 번만 다운로드합니다. 이 채팅을 실행하는 컴퓨터의 {{agent}} 채팅이 함께 사용합니다.",
       "downloadShort": "{{size}}MB 다운로드"
+    },
+    "stateCard": {
+      "paused": "재개할 때까지 {{bot}}은(는) 메시지를 받지 않습니다.",
+      "unpaired": "{{host}}이(가) 이 휴대폰을 더 이상 받지 않습니다.",
+      "savedAt": "{{time}} 기준 채팅입니다",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4735,7 +4741,9 @@
       "itemsNeedYou": "항목, {{count}}개 확인 필요",
       "quickCommands": "빠른 명령",
       "items": "항목",
-      "tabsAndFiles": "탭 및 파일"
+      "tabsAndFiles": "탭 및 파일",
+      "notPaired": "페어링 안 됨",
+      "limitReached": "한도 도달"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "에이전트 기록",
