@@ -18,6 +18,7 @@ import {
 } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { probeAgentSessionProcessIdentity } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { readEchoedAgentSessionSpawnToken } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
+import { providerOwnerPidAbsent } from '../provider-process/provider-process-row-read'
 
 /** Require the same death evidence for a relayed run's daemon or agent as for a lease owner. */
 export async function provenGone(identity: AgentSessionProcessIdentity, readToken: boolean) {
@@ -332,7 +333,8 @@ export async function processesProvenGone(
   asker: Parameters<typeof agentProvenGone>[0],
   placement: Extract<AgentSessionRunPlacement, { kind: 'relayed' }>,
   deadlineMs: number,
-  requireTreeCloseProof: boolean
+  requireTreeCloseProof: boolean,
+  recoverOrphanedRelays?: () => Promise<boolean>
 ): Promise<'daemon-and-agent-gone' | 'agent-gone' | 'unproven'> {
   const { daemon, agent } = placement
   // A live daemon normally decides alone; without subtree-proof requirements, proving a pooled
@@ -350,16 +352,31 @@ export async function processesProvenGone(
   ) {
     return 'unproven'
   }
+  const deadlineAt = performance.now() + deadlineMs
+  const serverKey = placement.workload
+    ? `server:${agent.hostId}:${agent.pid}:${agent.processStartTimeMs ?? ''}`
+    : null
   // Never probe spawnToken on a shared server: its env does not hold each chat's token.
-  const gone = placement.workload
-    ? await withTimeout(
-        processProvenGone(
-          `server:${agent.hostId}:${agent.pid}:${agent.processStartTimeMs ?? ''}`,
-          agent
-        ),
-        deadlineMs,
-        false
-      )
-    : await agentProvenGone(asker, agent, deadlineMs)
+  const probeAgent = (remainingMs: number): Promise<boolean> =>
+    serverKey
+      ? withTimeout(processProvenGone(serverKey, agent), remainingMs, false)
+      : agentProvenGone(asker, agent, remainingMs)
+  let gone = await probeAgent(deadlineMs)
+  if (!gone && daemonGone && recoverOrphanedRelays && (!asker || asker.current())) {
+    const priorServerProof = serverKey ? processProofs.get(serverKey) : undefined
+    const swept = await withTimeout(
+      recoverOrphanedRelays().catch(() => false),
+      Math.max(0, deadlineAt - performance.now()),
+      false
+    )
+    const pidAbsent =
+      Number.isSafeInteger(agent.pid) && agent.pid >= 2 && providerOwnerPidAbsent(agent.pid)
+    if ((swept || pidAbsent) && (!asker || asker.current())) {
+      if (serverKey && priorServerProof && processProofs.get(serverKey) === priorServerProof) {
+        processProofs.delete(serverKey)
+      }
+      gone = await probeAgent(Math.max(250, deadlineAt - performance.now()))
+    }
+  }
   return gone ? (daemonGone ? 'daemon-and-agent-gone' : 'agent-gone') : 'unproven'
 }

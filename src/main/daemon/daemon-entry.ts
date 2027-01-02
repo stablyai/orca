@@ -55,6 +55,7 @@ import { holdWindowsParentProcess } from '../windows/windows-host-job'
 import { isWindowsProcessTableAvailable } from '../windows/windows-process-table'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
+import { recoverOrphanedProviderRelaysOnStartup } from './provider-relay/provider-relay-directory'
 import { setDaemonProcessName } from './daemon-process-name'
 import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
 
@@ -343,6 +344,7 @@ async function main(): Promise<void> {
     daemonRun = startRun()
   }
   reportDaemonReady(readyIdentity, daemonLog)
+  void recoverOrphanedProviderRelaysOnStartup(runtimeDir, bootId, log)
   // Node's only counts crashes, so nobody waits for it. On macOS launchd reports how a daemon ended.
   if (!isBun && process.platform !== 'darwin') {
     daemonRun = startRun()

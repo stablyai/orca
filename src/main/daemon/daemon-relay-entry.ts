@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { readCurrentProcessMacSystemResolverHealth } from './health/macos-system-resolver-health'
@@ -22,6 +23,7 @@ import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-sessio
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { uncaughtExceptionLogDetails } from './pty-subprocess/daemon-native-pty-exception'
 import { DaemonRelayServer } from './server/daemon-relay-server'
+import { recoverOrphanedProviderRelaysOnStartup } from './provider-relay/provider-relay-directory'
 import { errorMessage } from '#shared/errors/error-message'
 
 function canHostProviderSpawn(): boolean {
@@ -178,6 +180,9 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
   deathWatch?.start()
 
   reportDaemonReady(readyIdentity, daemonLog)
+  void recoverOrphanedProviderRelaysOnStartup(dirname(tokenPath), bootId, (event, details) =>
+    daemonLog.log(event, details)
+  )
 }
 
 // Tests and build-orcad.mjs load checks import this module without starting a daemon.

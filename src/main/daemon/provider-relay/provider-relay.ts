@@ -15,10 +15,16 @@ import { ProviderRelaySpool } from './provider-relay-spool'
 import { ProviderRelayAttachment, type ProviderRelayStream } from './provider-relay-attachment'
 import { ProviderRelayInput } from './provider-relay-input'
 import { ignoreProviderTransportError } from '../../provider-process/provider-child'
+import {
+  PROVIDER_GROUP_REAP_TIMEOUT_MS,
+  PROVIDER_SUPERVISOR_REAP_NOW_SIGNAL
+} from '../../provider-process/provider-process-supervisor'
+import { waitAtMost } from './provider-relay-bounded-wait'
 import { ProviderRelayIdleStop } from './provider-relay-idle-stop'
 import { ProviderRelayStdoutPipe, RELAY_CLOSE_DRAIN_MAX_BYTES } from './provider-relay-stdout-pipe'
 
 const RELAY_TAKEN_OVER = 'Relay attach superseded by a detach or another attach'
+const SHUTDOWN_TERM_GRACE_MS = 1_000
 
 /** One daemon-owned agent: its stdout spool, unanswered requests, and the one client attached. */
 export class ProviderRelay {
@@ -302,6 +308,35 @@ export class ProviderRelay {
     void (this.live && this.close().catch(() => {}))
     this.options.managed.detachStderr?.()
     await Promise.all([this.spool.dispose(), this.stdoutPipe.dispose()])
+  }
+
+  /** Stops live POSIX supervised agents within shutdown budget; Windows/unsupervised use dispose(). */
+  async disposeForShutdown(termGraceMs = SHUTDOWN_TERM_GRACE_MS): Promise<void> {
+    if (!this.live || !this.options.managed.supervised) {
+      return this.dispose()
+    }
+    this.disposed = true
+    this.waitForLogin = false
+    this.closeRequested = true
+    this.idleStopPolicy.disarm()
+    this.release()
+    this.stdoutPipe.notifyState()
+    this.options.managed.detachStderr?.()
+    const stopLive = async (): Promise<void> => {
+      const child = this.options.managed.child
+      try {
+        child.stdin.end()
+      } catch {
+        // A broken stdin pipe still requires process-group termination.
+      }
+      child.kill('SIGTERM')
+      await waitAtMost(this.options.managed.exitPromise, termGraceMs)
+      if (this.live) {
+        child.kill(PROVIDER_SUPERVISOR_REAP_NOW_SIGNAL)
+        await waitAtMost(this.options.managed.exitPromise, PROVIDER_GROUP_REAP_TIMEOUT_MS)
+      }
+    }
+    await Promise.all([stopLive(), this.spool.dispose(), this.stdoutPipe.dispose()])
   }
 
   /** Output was lost, so the agent is ended with the reason rather than left to a chat that waits forever. */

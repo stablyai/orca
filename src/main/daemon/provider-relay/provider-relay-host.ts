@@ -323,7 +323,10 @@ export class ProviderRelayHost {
     const relays = [...this.relays.values()]
     this.relays.clear()
     this.byChat.clear()
-    await this.windowsJobs.dispose(Promise.all(relays.map((r) => r.dispose())), DISPOSE_WAIT_MS)
+    await this.windowsJobs.dispose(
+      Promise.all(relays.map((r) => r.disposeForShutdown())),
+      DISPOSE_WAIT_MS
+    )
   }
 
   private requireRelay(relayId: unknown): ProviderRelay {

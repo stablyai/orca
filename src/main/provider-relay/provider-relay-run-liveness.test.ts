@@ -198,4 +198,156 @@ describe('targeted provider relay liveness lookup', () => {
       vi.doUnmock('../runtime/agent-session/ownership/agent-session-spawn-token-readback')
     }
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'recovers dead-daemon orphaned relays, keeps observe read-only, and invalidates pooled proofs',
+    async () => {
+      const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+      const absentDaemonPid = await deadPid()
+      const spawnedPids: (number | undefined)[] = []
+      const spawnChild = async () => {
+        const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], {
+          detached: true,
+          stdio: 'ignore',
+          env: { ...process.env, ORCA_AGENT_SESSION_SPAWN_TOKEN: '' }
+        })
+        await once(child, 'spawn')
+        spawnedPids.push(child.pid)
+        return child
+      }
+      const killChild = (pid: number | undefined): void => {
+        if (!pid) {
+          return
+        }
+        try {
+          process.kill(-pid, 'SIGKILL')
+        } catch {
+          // Already reaped.
+        }
+      }
+
+      vi.resetModules()
+      try {
+        const relays = await import('./app-provider-relays')
+        relays.registerReattachableProviderRelayAgent(AGENT, { provider: PROVIDER })
+        const client = makeFakeClient({
+          instance: 'daemon-other-live',
+          startedAtMs,
+          onRelayList: () => ({ relays: [] })
+        })
+        let onRecover: () => Promise<boolean> = async () => false
+        const recoverSpy = vi.fn(() => onRecover())
+        relays.installProviderRelayRoute({
+          current: async () => client,
+          all: async () => [client],
+          appVersion: '1.4.326',
+          idleStopMs: () => null,
+          recoverOrphanedRelays: recoverSpy
+        })
+
+        const makeRecord = (
+          chatKey: string,
+          agentPid: number,
+          agentStartMs: number,
+          options: { daemonPid?: number; workload?: string } = {}
+        ) => ({
+          sessionId: chatKey,
+          provider: PROVIDER,
+          location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+          lastRunPlacement: {
+            fence: 1,
+            kind: 'relayed' as const,
+            daemon: {
+              instance: options.daemonPid ? 'daemon-live-unreachable' : 'daemon-dead-orphan',
+              pid: options.daemonPid ?? absentDaemonPid,
+              startedAtMs
+            },
+            relayId: `r-${chatKey}`,
+            ...(options.workload ? { workload: options.workload } : {}),
+            agent: {
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              pid: agentPid,
+              processStartTimeMs: agentStartMs,
+              spawnToken: 'orphan-test-spawn-token'
+            }
+          }
+        })
+
+        // 1. Dead daemon + live orphan: sweep kills orphan and first check resolves gone.
+        const orphan1 = await spawnChild()
+        const orphan1Start = (await readProcessStartTimeMs(orphan1.pid!)) ?? startedAtMs
+        onRecover = async () => {
+          killChild(orphan1.pid)
+          await once(orphan1, 'exit')
+          return true
+        }
+        const orphan1Rec = makeRecord('chat-orphan-1', orphan1.pid!, orphan1Start)
+        expect(await relays.providerRelayRunLiveness(orphan1Rec, { fresh: true })).toBe('gone')
+        expect(recoverSpy).toHaveBeenCalledTimes(1)
+
+        // 2. Cross-process/timeout reap: recover returns false, but PID absence still re-probes.
+        const orphan2 = await spawnChild()
+        const orphan2Start = (await readProcessStartTimeMs(orphan2.pid!)) ?? startedAtMs
+        onRecover = async () => {
+          killChild(orphan2.pid)
+          await once(orphan2, 'exit')
+          return false
+        }
+        const orphan2Rec = makeRecord('chat-orphan-2', orphan2.pid!, orphan2Start)
+        expect(await relays.providerRelayRunLiveness(orphan2Rec, { fresh: true })).toBe('gone')
+
+        // 3. observe: true is read-only, live daemon skips sweep, un-reaped PID stays unknown.
+        const liveAgent = await spawnChild()
+        const liveStart = (await readProcessStartTimeMs(liveAgent.pid!)) ?? startedAtMs
+        recoverSpy.mockClear()
+        onRecover = async () => false
+        const obsRec = makeRecord('chat-observe-only', liveAgent.pid!, liveStart)
+        expect(await relays.providerRelayRunLiveness(obsRec, { fresh: true, observe: true })).toBe(
+          'unknown'
+        )
+        expect(recoverSpy).not.toHaveBeenCalled()
+        const liveDaemonRec = makeRecord('chat-live-daemon', liveAgent.pid!, liveStart, {
+          daemonPid: process.pid
+        })
+        expect(await relays.providerRelayRunLiveness(liveDaemonRec, { fresh: true })).toBe(
+          'unknown'
+        )
+        expect(recoverSpy).not.toHaveBeenCalled()
+        const unmatchedRec = makeRecord('chat-unmatched-live', liveAgent.pid!, liveStart)
+        expect(await relays.providerRelayRunLiveness(unmatchedRec, { fresh: true })).toBe('unknown')
+        expect(recoverSpy).toHaveBeenCalledTimes(1)
+        killChild(liveAgent.pid)
+        await once(liveAgent, 'exit')
+
+        // 4. Pooled server: concurrent chats clear the pre-sweep negative cache and recover.
+        const pooledServer = await spawnChild()
+        const pooledStart = (await readProcessStartTimeMs(pooledServer.pid!)) ?? startedAtMs
+        let sharedSweep: Promise<boolean> | null = null
+        onRecover = () => {
+          sharedSweep ??= (async () => {
+            killChild(pooledServer.pid)
+            await once(pooledServer, 'exit')
+            return true
+          })()
+          return sharedSweep
+        }
+        const pooledA = makeRecord('chat-pooled-a', pooledServer.pid!, pooledStart, {
+          workload: 'lease-pooled'
+        })
+        const pooledB = makeRecord('chat-pooled-b', pooledServer.pid!, pooledStart, {
+          workload: 'lease-pooled'
+        })
+        expect(
+          await Promise.all([
+            relays.providerRelayRunLiveness(pooledA, { fresh: true }),
+            relays.providerRelayRunLiveness(pooledB, { fresh: true })
+          ])
+        ).toEqual(['gone', 'gone'])
+      } finally {
+        for (const pid of spawnedPids) {
+          killChild(pid)
+        }
+      }
+    }
+  )
 })
