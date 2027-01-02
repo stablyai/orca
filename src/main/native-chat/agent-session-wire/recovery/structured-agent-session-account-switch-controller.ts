@@ -71,7 +71,7 @@ export function createAccountSwitchController(
     isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
     attributionCurrent: (id: string) => boolean,
     scopedSessionIds?: ReadonlySet<string>,
-    spentHost?: (id: string, cut: HostUsageLimitCut) => boolean
+    spentHost?: (id: string, cut: HostUsageLimitCut) => boolean | 'missing-model'
   ) => {
     const active = verdicts.active
     const fallback = () =>
@@ -180,15 +180,13 @@ export function createAccountSwitchController(
             if (current === 'defer') {
               deferredKeys.add(switchVerdictCutKey(candidate.id, candidate.cut))
             }
-            if (
-              current === true &&
-              spentHost?.(candidate.id, candidate.cut) &&
-              attributionCurrent(candidate.id)
-            ) {
+            const spent = current === true && spentHost?.(candidate.id, candidate.cut)
+            if (spent && spentHost && attributionCurrent(candidate.id)) {
               const selected = adapter.terminal?.hostAccount()
+              candidate.activeMissingModel = spent === 'missing-model'
               candidate.spentHost = () =>
                 adapter.terminal?.hostAccount() === selected &&
-                spentHost(candidate.id, candidate.cut)
+                Boolean(spentHost(candidate.id, candidate.cut))
             }
             return current === true
           })

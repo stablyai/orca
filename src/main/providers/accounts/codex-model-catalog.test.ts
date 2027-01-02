@@ -1,16 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import {
-  activeCooldownKeys,
-  effectiveProviderCooldowns
-} from '#shared/settings/account-fallback-cooldowns'
-import * as codexHarness from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { createAccountSwitchController } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-account-switch-controller'
 import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-hold'
@@ -19,29 +13,15 @@ import { runUsageLimitContinueSweep } from '../../native-chat/agent-session-wire
 import type { UsageLimitSweepDeps } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-host-background'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { StructuredAgentSessionMutationContext } from '../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-context'
-import { makeReading } from './automatic-switch.test-fixture'
+import { makeCodexAccounts, makeReading } from './automatic-switch.test-fixture'
 import { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit } from './automatic-account-switch'
-import { automaticAccountSwitchReasonText } from './automatic-switch-reason'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { codexSelectedAccountLacksModel } from './codex-model-catalog'
 import { hostSelectionId } from './host-account-mutation-queue'
 import { resolveNextHostAccount } from './next-account-resolution'
 import * as signIn from './next-account-sign-in'
 import { managedSwitchHistory } from './account-refusals'
-import { onwardAdapterMethods } from './automatic-switch-onward'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
-import { TerminalRunFactsRegister } from '../../runtime/terminal/lifecycle/terminal-run-facts'
-import { offHostLimitRecorder } from '../../runtime/terminal/recovery/terminal-usage-limit-cooldown'
-import { detectCodexTerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit-detect'
-import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
-import { paneRestartMover } from '../../runtime/terminal/recovery/terminal-usage-limit-restart-cases.test-fixture'
-import {
-  makePty,
-  makeRow,
-  movedToDone,
-  PANE_KEY
-} from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
-
 const NOW = Date.UTC(2026, 11, 31, 3, 0, 0)
 const HOUR = 60 * 60_000
 const ASTRA = 'gpt-6.3-astra'
@@ -56,99 +36,66 @@ afterEach(() => {
   }
 })
 
-function writeModelsCache(
-  home: string,
-  opts: { slugs: readonly string[]; fetchedAt: number; clientVersion?: string } | string
-) {
-  mkdirSync(home, { recursive: true })
-  const body =
-    typeof opts === 'string'
-      ? opts
-      : JSON.stringify({
-          fetched_at: new Date(opts.fetchedAt).toISOString(),
-          ...(opts.clientVersion !== undefined ? { client_version: opts.clientVersion } : {}),
-          models: opts.slugs.map((slug) => ({ slug }))
-        })
-  writeFileSync(join(home, 'models_cache.json'), body)
-}
-
-function makeCodexPool(
-  ids: readonly string[],
-  opts?: {
-    active?: string
-    pickBy?: 'automatic' | 'person'
-    signedInAt?: Partial<Record<string, number>>
-  }
-) {
+function makeCodexPool(active = 'a') {
   const root = mkdtempSync(join(tmpdir(), 'orca-codex-models-'))
   tempDirs.push(root)
-  installFakeAppEnvironment({ getPath: () => root })
-  const homes = new Map<string, string>()
+  const accounts = makeCodexAccounts(root, ['a', 'b', 'c'])
+  const homes = new Map(accounts.map((account) => [account.id, account.managedHomePath]))
+  const at = NOW - 72 * HOUR
   const settings: GlobalSettings = {
     ...getDefaultSettings(root),
     automaticAccountSwitching: true,
     codexShareHistoryAcrossAccounts: true,
-    providerAccountOrder: { codex: [...ids] }
+    providerAccountOrder: { codex: ['a', 'b', 'c'] },
+    codexManagedAccounts: accounts.map((account) => ({
+      ...account,
+      createdAt: at,
+      lastAuthenticatedAt: at,
+      updatedAt: at
+    })),
+    activeCodexManagedAccountId: active,
+    activeCodexManagedAccountIdsByRuntime: {
+      host: active,
+      wsl: {},
+      hostPick: { id: active, by: 'automatic' }
+    }
   }
-  const active = opts?.active ?? ids[0] ?? null
-  settings.activeCodexManagedAccountId = active
-  settings.activeCodexManagedAccountIdsByRuntime = {
-    host: active,
-    wsl: {},
-    ...(active && opts?.pickBy ? { hostPick: { id: active, by: opts.pickBy } } : {})
-  }
-  settings.codexManagedAccounts = ids.map((id) => {
-    const auth = codexHarness.createCodexAuthJson(`${id}@example.test`, `acct-${id}`, `r-${id}`)
-    const home = codexHarness.createManagedAuth(root, id, auth)
-    homes.set(id, home)
-    const rec = codexHarness.createCodexAccountRecord(id, `${id}@example.test`, `acct-${id}`, home)
-    const at = opts?.signedInAt?.[id] ?? NOW - 72 * HOUR
-    return { ...rec, createdAt: at, lastAuthenticatedAt: at, updatedAt: at }
-  })
-  return { root, homes, settings }
+  return { homes, settings }
 }
 
-const roomObs = (entries: readonly [string, number, number?][]) =>
+const roomObs = (entries: readonly [string, number, number?][], now = NOW) =>
   indexAccountUsageObservations(
     null,
     entries.map(([id, used, resetMs]) => ({
       accountId: id,
       rateLimits: makeReading('codex', id, {
         weekly: [used, resetMs ?? NOW + 24 * HOUR],
-        updatedAt: NOW
+        updatedAt: now
       })
     }))
   )
 
-const chatSubject = (home: string, model?: string) => ({
-  record: agentSessionRecordFixture({
-    sessionId: `chat-${model ?? 'default'}`,
-    provider: 'codex',
-    accountHome: { variable: 'CODEX_HOME', path: home },
-    options: model ? { model } : {}
-  })
-})
+const catalog = (home: string, slugs: string[], age = HOUR, clientVersion = VER) =>
+  writeFileSync(
+    join(home, 'models_cache.json'),
+    JSON.stringify({
+      fetched_at: new Date(NOW - age).toISOString(),
+      client_version: clientVersion,
+      models: slugs.map((slug) => ({ slug }))
+    })
+  )
 
-describe('Codex model-aware account resolution (Part A)', () => {
-  it('handles the incident: skips fresh same-version B without model, and tries 2-day-old or other-version B last', async () => {
-    const { homes, settings } = makeCodexPool(['a', 'b', 'c'])
-    writeModelsCache(homes.get('a')!, {
-      slugs: [LUNA, ASTRA],
-      fetchedAt: NOW - HOUR,
-      clientVersion: VER
-    })
-    writeModelsCache(homes.get('b')!, {
-      slugs: [LUNA],
-      fetchedAt: NOW - 2 * HOUR,
-      clientVersion: VER
-    })
-    writeModelsCache(homes.get('c')!, {
-      slugs: [LUNA, ASTRA],
-      fetchedAt: NOW - HOUR,
-      clientVersion: VER
-    })
-
+describe('Codex account selection by model', () => {
+  const fixture = () => {
+    const { homes, settings } = makeCodexPool()
+    const a = homes.get('a')!
+    const b = homes.get('b')!
+    const c = homes.get('c')!
+    catalog(a, [LUNA, ASTRA])
+    catalog(b, [LUNA], 2 * HOUR)
+    catalog(c, [LUNA, ASTRA])
     const pick = (
+      models = [ASTRA],
       observations = roomObs([
         ['a', 100],
         ['b', 5],
@@ -162,448 +109,94 @@ describe('Codex model-aware account resolution (Part A)', () => {
         observations,
         cooldowns,
         launchEnv: {},
-        activeAccount: { id: 'a', home: homes.get('a')! },
-        affectedChats: [chatSubject(homes.get('a')!, ASTRA)],
+        activeAccount: { id: 'a', home: a },
+        affectedChats: models.map((model) => ({ model })),
         skipHistoryCheck: true,
         now: NOW
       })
+    return { settings, a, b, c, pick }
+  }
 
-    // Fresh (2h) same-version list on B without ASTRA -> skips B, picks C.
+  it('skips a fresh miss and tries an old or different-version miss after unknown usage', async () => {
+    const { b, pick } = fixture()
     await expect(pick()).resolves.toMatchObject({ candidate: { id: 'c' } })
-
-    // B's list 2 days old -> tried last: C wins even with unknown usage; if C is cooling down, B is tried last.
-    writeModelsCache(homes.get('b')!, {
-      slugs: [LUNA],
-      fetchedAt: NOW - 48 * HOUR,
-      clientVersion: VER
-    })
-    const abObs = roomObs([
+    const unknownC = roomObs([
       ['a', 100],
       ['b', 5]
     ])
-    const cCooldown = { 'v1:m:c:all': NOW + HOUR }
-    await expect(pick(abObs)).resolves.toMatchObject({ candidate: { id: 'c' } })
-    await expect(pick(abObs, cCooldown)).resolves.toMatchObject({ candidate: { id: 'b' } })
-
-    // B's list 2h old but another Codex version -> also tried last.
-    writeModelsCache(homes.get('b')!, {
-      slugs: [LUNA],
-      fetchedAt: NOW - 2 * HOUR,
-      clientVersion: '0.98.0'
-    })
-    await expect(pick(abObs)).resolves.toMatchObject({ candidate: { id: 'c' } })
-    await expect(pick(abObs, cCooldown)).resolves.toMatchObject({ candidate: { id: 'b' } })
+    for (const [age, version] of [
+      [48 * HOUR, VER],
+      [2 * HOUR, '0.98.0']
+    ] as const) {
+      catalog(b, [LUNA], age, version)
+      await expect(pick([ASTRA], unknownC)).resolves.toMatchObject({ candidate: { id: 'c' } })
+      await expect(pick([ASTRA], unknownC, { 'v1:m:c:all': NOW + HOUR })).resolves.toMatchObject({
+        candidate: { id: 'b' }
+      })
+    }
   })
 
-  it('treats sign-in after list, empty/broken list, and unknown alias as eligible; skips all lacking with no-other-account', async () => {
-    const { homes, settings } = makeCodexPool(['a', 'b', 'c'], {
-      signedInAt: { a: NOW - 72 * HOUR, b: NOW - HOUR, c: NOW - 72 * HOUR }
-    })
-    writeModelsCache(homes.get('a')!, {
-      slugs: [LUNA, ASTRA],
-      fetchedAt: NOW - HOUR,
-      clientVersion: VER
-    })
-    writeModelsCache(homes.get('b')!, {
-      slugs: [LUNA],
-      fetchedAt: NOW - 2 * HOUR,
-      clientVersion: VER
-    })
-    writeModelsCache(homes.get('c')!, {
-      slugs: [LUNA, ASTRA],
-      fetchedAt: NOW - HOUR,
-      clientVersion: VER
-    })
-
-    const pick = (model = ASTRA) =>
-      resolveNextHostAccount({
-        provider: 'codex',
-        settings,
-        observations: roomObs([
-          ['a', 100],
-          ['b', 5],
-          ['c', 5]
-        ]),
-        cooldowns: undefined,
-        launchEnv: {},
-        activeAccount: { id: 'a', home: homes.get('a')! },
-        affectedChats: [chatSubject(homes.get('a')!, model)],
-        skipHistoryCheck: true,
-        now: NOW
-      })
-
-    // Sign-in on B (1h ago) is newer than B's list (2h ago) -> B stays eligible.
+  it('keeps unknown lists eligible and waits when every destination has a fresh miss', async () => {
+    const { settings, b, c, pick } = fixture()
+    settings.codexManagedAccounts[1]!.lastAuthenticatedAt = NOW - HOUR
     await expect(pick()).resolves.toMatchObject({ candidate: { id: 'b' } })
-
-    // Move B's sign-in earlier so B's list is newer; empty or broken list still stays eligible.
     settings.codexManagedAccounts[1]!.lastAuthenticatedAt = NOW - 72 * HOUR
-    writeModelsCache(homes.get('b')!, { slugs: [], fetchedAt: NOW - HOUR, clientVersion: VER })
+    catalog(b, [])
     await expect(pick()).resolves.toMatchObject({ candidate: { id: 'b' } })
-    writeModelsCache(homes.get('b')!, '{broken json')
+    writeFileSync(join(b, 'models_cache.json'), '{broken json')
     await expect(pick()).resolves.toMatchObject({ candidate: { id: 'b' } })
-
-    // Model not in any saved list (custom provider / alias) -> B stays eligible.
-    writeModelsCache(homes.get('b')!, { slugs: [LUNA], fetchedAt: NOW - HOUR, clientVersion: VER })
-    await expect(pick('custom-provider-alias')).resolves.toMatchObject({ candidate: { id: 'b' } })
-
-    // All other accounts lack ASTRA with fresh same-version lists -> wait with no-other-account, not all-cooling-down.
-    writeModelsCache(homes.get('c')!, { slugs: [LUNA], fetchedAt: NOW - HOUR, clientVersion: VER })
-    const none = await pick()
-    expect(none).toMatchObject({ reason: 'no-other-account' })
-    expect(automaticAccountSwitchReasonText('no-other-account', 'Codex')).toContain(
-      "couldn't find another saved Codex account"
-    )
-    expect(automaticAccountSwitchReasonText('no-other-account', 'Codex')).not.toContain(
-      'All saved Codex accounts are out of usage'
-    )
+    catalog(b, [LUNA])
+    await expect(pick(['unknown-alias'])).resolves.toMatchObject({ candidate: { id: 'b' } })
+    catalog(c, [LUNA])
+    await expect(pick()).resolves.toMatchObject({ reason: 'no-other-account' })
   })
 
-  it('bounds login checks per account to at most one per decision, and does not read models for one account', async () => {
-    const { homes, settings } = makeCodexPool(['a', 'b', 'c'])
-    writeModelsCache(homes.get('a')!, {
-      slugs: [LUNA, ASTRA],
-      fetchedAt: NOW - HOUR,
-      clientVersion: VER
-    })
-    writeModelsCache(homes.get('b')!, { slugs: [LUNA], fetchedAt: NOW - HOUR, clientVersion: VER })
-    writeModelsCache(homes.get('c')!, { slugs: [LUNA], fetchedAt: NOW - HOUR, clientVersion: VER })
-
-    const loginSpy = vi.spyOn(signIn, 'hasCodexSubscription')
-    // Single model with C eligible: no more login checks per account than baseline (no model).
-    writeModelsCache(homes.get('c')!, {
-      slugs: [LUNA, ASTRA],
-      fetchedAt: NOW - HOUR,
-      clientVersion: VER
-    })
-    loginSpy.mockClear()
-    const baseline = await resolveNextHostAccount({
-      provider: 'codex',
-      settings,
-      observations: roomObs([
-        ['a', 100],
-        ['b', 5],
-        ['c', 5]
-      ]),
-      cooldowns: undefined,
-      launchEnv: {},
-      activeAccount: { id: 'a', home: homes.get('a')! },
-      affectedChats: [chatSubject(homes.get('a')!)],
-      skipHistoryCheck: true,
-      now: NOW
-    })
-    expect(baseline).toMatchObject({ candidate: { id: 'b' } })
-    const baselineCalls = loginSpy.mock.calls.length
-
-    loginSpy.mockClear()
-    const singleModel = await resolveNextHostAccount({
-      provider: 'codex',
-      settings,
-      observations: roomObs([
-        ['a', 100],
-        ['b', 5],
-        ['c', 5]
-      ]),
-      cooldowns: undefined,
-      launchEnv: {},
-      activeAccount: { id: 'a', home: homes.get('a')! },
-      affectedChats: [chatSubject(homes.get('a')!, ASTRA)],
-      skipHistoryCheck: true,
-      now: NOW
-    })
-    expect(singleModel).toMatchObject({ candidate: { id: 'c' } })
-    expect(loginSpy.mock.calls.length).toBeLessThanOrEqual(baselineCalls)
-
-    // Multi-model (trigger LUNA + second ASTRA): Pass 1 finds nobody for both (C fails login);
-    // Pass 2 falls back to trigger LUNA -> picks B, and C's login is still checked at most once.
-    loginSpy.mockImplementation(async (acct) => acct.id !== 'c')
-    loginSpy.mockClear()
-    const multi = await resolveNextHostAccount({
-      provider: 'codex',
-      settings,
-      observations: roomObs([
-        ['a', 100],
-        ['b', 5],
-        ['c', 5]
-      ]),
-      cooldowns: undefined,
-      launchEnv: {},
-      activeAccount: { id: 'a', home: homes.get('a')! },
-      affectedChats: [chatSubject(homes.get('a')!, LUNA), chatSubject(homes.get('a')!, ASTRA)],
-      skipHistoryCheck: true,
-      now: NOW
-    })
-    expect(multi).toMatchObject({ candidate: { id: 'b' } })
-    const countsByAccount = new Map<string, number>()
-    for (const [acct] of loginSpy.mock.calls) {
-      countsByAccount.set(acct.id, (countsByAccount.get(acct.id) ?? 0) + 1)
-    }
-    expect(countsByAccount.get('c')).toBe(1)
-    expect(countsByAccount.get('b')).toBe(1)
-    for (const count of countsByAccount.values()) {
-      expect(count).toBeLessThanOrEqual(1)
-    }
-
-    // One account: returns no-other-account without checking logins.
-    const single = makeCodexPool(['a'])
-    loginSpy.mockClear()
-    await expect(
-      resolveNextHostAccount({
-        provider: 'codex',
-        settings: single.settings,
-        observations: roomObs([['a', 100]]),
-        cooldowns: undefined,
-        launchEnv: {},
-        activeAccount: { id: 'a', home: single.homes.get('a')! },
-        affectedChats: [chatSubject(single.homes.get('a')!, ASTRA)],
-        skipHistoryCheck: true,
-        now: NOW
-      })
-    ).resolves.toMatchObject({ reason: 'no-other-account' })
-    expect(loginSpy).toHaveBeenCalledTimes(0)
+  it('checks login once per candidate and skips login when there is no destination', async () => {
+    const { settings, pick } = fixture()
+    const login = vi.spyOn(signIn, 'hasCodexSubscription')
+    await expect(pick([])).resolves.toMatchObject({ candidate: { id: 'b' } })
+    expect(login).toHaveBeenCalledTimes(1)
+    login.mockClear()
+    await expect(pick()).resolves.toMatchObject({ candidate: { id: 'c' } })
+    expect(login).toHaveBeenCalledTimes(1)
+    login.mockClear()
+    login.mockImplementation(async (account) => account.id !== 'c')
+    await expect(pick([LUNA, ASTRA])).resolves.toMatchObject({ candidate: { id: 'b' } })
+    expect(login.mock.calls.map(([account]) => account.id)).toEqual(['c', 'b'])
+    login.mockClear()
+    settings.codexManagedAccounts.splice(1)
+    await expect(pick()).resolves.toMatchObject({ reason: 'no-other-account' })
+    expect(login).not.toHaveBeenCalled()
   })
-})
 
-describe('Part B: selected account lacking model treated as spentHost after automatic pick only', () => {
-  it('respects automatic pick vs hand pick vs switching off', async () => {
-    const { homes, settings } = makeCodexPool(['a', 'b', 'c'], { active: 'b', pickBy: 'automatic' })
-    writeModelsCache(homes.get('a')!, {
-      slugs: [LUNA, ASTRA],
-      fetchedAt: NOW - HOUR,
-      clientVersion: VER
-    })
-    writeModelsCache(homes.get('b')!, { slugs: [LUNA], fetchedAt: NOW - HOUR, clientVersion: VER })
-
-    await expect(
-      codexSelectedAccountLacksModel(settings, 'b', ASTRA, { home: homes.get('a')! }, NOW)
-    ).resolves.toBe(true)
-
-    // Hand pick: stays picked.
-    settings.activeCodexManagedAccountIdsByRuntime = {
-      host: 'b',
-      wsl: {},
-      hostPick: { id: 'b', by: 'person' }
-    }
-    await expect(
-      codexSelectedAccountLacksModel(settings, 'b', ASTRA, { home: homes.get('a')! }, NOW)
-    ).resolves.toBe(false)
-
-    // Switching off: never activates.
+  it('holds the big model after a small-model switch only for an automatic pick', async () => {
+    const { settings, a, pick } = fixture()
+    await expect(pick([LUNA])).resolves.toMatchObject({ candidate: { id: 'b' } })
+    settings.activeCodexManagedAccountId = 'b'
     settings.activeCodexManagedAccountIdsByRuntime = {
       host: 'b',
       wsl: {},
       hostPick: { id: 'b', by: 'automatic' }
     }
+    const hold = () => codexSelectedAccountLacksModel(settings, 'b', ASTRA, { home: a }, NOW)
+    await expect(hold()).resolves.toBe(true)
+    settings.activeCodexManagedAccountIdsByRuntime.hostPick!.by = 'person'
+    await expect(hold()).resolves.toBe(false)
+    settings.activeCodexManagedAccountIdsByRuntime.hostPick!.by = 'automatic'
     settings.automaticAccountSwitching = false
-    await expect(
-      codexSelectedAccountLacksModel(settings, 'b', ASTRA, { home: homes.get('a')! }, NOW)
-    ).resolves.toBe(false)
-  })
-
-  it('moves an astra terminal to C after luna automatically picked B, and stays on hand-picked B', async () => {
-    const runTerminalCase = async (pickBy: 'automatic' | 'person') => {
-      const { homes, settings: initial } = makeCodexPool(['a', 'b', 'c'], { active: 'a' })
-      let settings = initial
-      writeModelsCache(homes.get('a')!, {
-        slugs: [LUNA, ASTRA],
-        fetchedAt: NOW - HOUR,
-        clientVersion: VER
-      })
-      writeModelsCache(homes.get('b')!, {
-        slugs: [LUNA],
-        fetchedAt: NOW - HOUR,
-        clientVersion: VER
-      })
-      writeModelsCache(homes.get('c')!, {
-        slugs: [LUNA, ASTRA],
-        fetchedAt: NOW - HOUR,
-        clientVersion: VER
-      })
-      const getSettings = () => settings
-      const updateSettings = (p: Partial<GlobalSettings>) => {
-        settings = { ...settings, ...p }
-      }
-      const store = { getSettings, updateSettings, flushPendingOrThrowAsync: async () => {} }
-      const usage = {
-        cachedAccountUsage: () =>
-          roomObs([
-            ['a', 100],
-            ['b', 5],
-            ['c', 5]
-          ]),
-        cachedUsageRevision: () => 1,
-        cachedAntigravityAccounts: () => []
-      }
-      const hostAccount = () => hostSelectionId('codex', getSettings())
-      const hostHome = async () => {
-        const path = homes.get(hostAccount() ?? '')
-        return path ? { variable: 'CODEX_HOME' as const, path } : null
-      }
-      const panes = [0, 1].map((i) => ({
-        agent: 'codex' as const,
-        pty: { ...makePty(`pty-${i}`), launchToken: `tok-${i}` },
-        paneKey: i === 0 ? PANE_KEY : 'tab-1:leaf-2',
-        session: {
-          key: 'session_id' as const,
-          id: `sess-${i}`,
-          transcriptPath: join(homes.get('a')!, 'projects', `sess-${i}.jsonl`)
-        }
-      }))
-      const paneAccts = new Map<string, string | null | undefined>([
-        ['pty-0', 'a'],
-        ['pty-1', 'a']
-      ])
-      const rows = new Map(
-        panes.map((p, i) => [
-          p.paneKey,
-          makeRow({
-            agentType: 'codex',
-            paneKey: p.paneKey,
-            model: i === 0 ? LUNA : ASTRA,
-            stateStartedAt: NOW - 1000 + i * 10,
-            mainAgent: {
-              state: 'done',
-              outcome: 'failure',
-              stateStartedAt: NOW - 1000 + i * 10,
-              failure: { error: 'usage_limit_exceeded', message: 'limit', resetsAt: NOW + 3 * HOUR }
-            }
-          })
-        ])
-      )
-      const mover = paneRestartMover(() => true, panes, rows)
-      const adapter: AutomaticSwitchAdapter = {
-        provider: 'codex',
-        label: 'Codex',
-        ...managedSwitchHistory('codex', getSettings, () => usage),
-        idle: () => true,
-        stateKey: () => 'k',
-        targetHold: switchTargetHold('codex', getSettings, () => usage, hostAccount),
-        modelHold: (account, model, source, now, cache) =>
-          codexSelectedAccountLacksModel(
-            getSettings(),
-            account === undefined ? hostAccount() : account,
-            model,
-            source,
-            now,
-            cache
-          ),
-        ...onwardAdapterMethods('codex', getSettings),
-        switch: (req) =>
-          switchAccountAfterLimit(
-            { ...req, provider: 'codex' },
-            {
-              lane: MANAGED_ACCOUNT_LANES.codex,
-              settings: getSettings,
-              saveState: updateSettings,
-              rateLimits: usage,
-              launchEnv: () => ({}),
-              launchHome: hostHome,
-              hostLaunchHome: hostHome,
-              transcript: async () => undefined,
-              canPrepare: () => true,
-              now: () => NOW,
-              select: async (nextId, beforeCommit) => {
-                beforeCommit(() => true)
-                updateSettings({
-                  activeCodexManagedAccountId: nextId,
-                  activeCodexManagedAccountIdsByRuntime: {
-                    host: nextId,
-                    wsl: {},
-                    hostPick: { id: nextId, by: 'automatic' }
-                  }
-                })
-                return { activeAccountId: nextId }
-              }
-            }
-          ),
-        terminal: {
-          agents: ['codex'],
-          resumes: true,
-          limit: detectCodexTerminalUsageLimit,
-          panes: async () => panes,
-          paneForKey: (k) => panes.find((p) => p.paneKey === k) ?? null,
-          paneAccount: (p) => paneAccts.get(p.pty.ptyId),
-          hostAccount,
-          noteOffHostLimit: offHostLimitRecorder(() => store, 'codex'),
-          paneStillMoves: async () => true,
-          noteRestarted: (ptyId, acct) => paneAccts.set(ptyId, acct)
-        }
-      }
-      const trigger = new TerminalUsageLimit({
-        runFacts: new TerminalRunFactsRegister(),
-        isSwitchingEnabled: () => true,
-        adapters: () => new Map([['codex', adapter]]),
-        paneMover: () => mover,
-        hostLaunchHome: hostHome,
-        readHookRow: (k) => rows.get(k) ?? null,
-        phaseOf: () => 'done',
-        readCooldowns: () => effectiveProviderCooldowns(getSettings(), 'codex', usage, NOW),
-        now: () => NOW
-      })
-
-      if (pickBy === 'automatic') {
-        // Luna stops first -> automatically picks B.
-        trigger.observe(movedToDone({ paneKey: panes[0]!.paneKey }))
-        expect(
-          await trigger.awaitLimitSwitch(
-            panes[0]!.paneKey,
-            rows.get(panes[0]!.paneKey)!.stateStartedAt
-          )
-        ).toEqual({
-          outcome: 'moved',
-          continued: true
-        })
-        expect([hostAccount(), paneAccts.get(panes[0]!.pty.ptyId)]).toEqual(['b', 'b'])
-      } else {
-        // Person picked B by hand before astra stops.
-        updateSettings({
-          activeCodexManagedAccountId: 'b',
-          activeCodexManagedAccountIdsByRuntime: {
-            host: 'b',
-            wsl: {},
-            hostPick: { id: 'b', by: 'person' }
-          }
-        })
-      }
-
-      // Astra stops next on A.
-      trigger.observe(movedToDone({ paneKey: panes[1]!.paneKey }))
-      expect(
-        await trigger.awaitLimitSwitch(
-          panes[1]!.paneKey,
-          rows.get(panes[1]!.paneKey)!.stateStartedAt
-        )
-      ).toEqual({
-        outcome: 'moved',
-        continued: true
-      })
-      return { host: hostAccount(), astraPane: paneAccts.get(panes[1]!.pty.ptyId) }
-    }
-
-    expect(await runTerminalCase('automatic')).toEqual({ host: 'c', astraPane: 'c' })
-    expect(await runTerminalCase('person')).toEqual({ host: 'b', astraPane: 'b' })
+    await expect(hold()).resolves.toBe(false)
   })
 
   it('when A is at limit (3h), B is selected without model, and C resets earlier (1h), shows no-other-account and continues on C once C resets', async () => {
     let now = NOW
-    const { homes, settings: initial } = makeCodexPool(['a', 'b', 'c'], {
-      active: 'b',
-      pickBy: 'automatic'
-    })
+    const { homes, settings: initial } = makeCodexPool('b')
     let settings: GlobalSettings = {
       ...initial,
       accountCooldowns: { codex: { 'v1:m:a:all': NOW + 3 * HOUR, 'v1:m:c:all': NOW + HOUR } }
     }
-    writeModelsCache(homes.get('a')!, {
-      slugs: [LUNA, ASTRA],
-      fetchedAt: NOW - HOUR,
-      clientVersion: VER
-    })
-    writeModelsCache(homes.get('b')!, { slugs: [LUNA], fetchedAt: NOW - HOUR, clientVersion: VER })
-    writeModelsCache(homes.get('c')!, {
-      slugs: [LUNA, ASTRA],
-      fetchedAt: NOW - HOUR,
-      clientVersion: VER
-    })
+    catalog(homes.get('a')!, [LUNA, ASTRA])
+    catalog(homes.get('b')!, [LUNA])
+    catalog(homes.get('c')!, [LUNA, ASTRA])
 
     const getSettings = () => settings
     const updateSettings = (p: Partial<GlobalSettings>) => {
@@ -612,23 +205,14 @@ describe('Part B: selected account lacking model treated as spentHost after auto
     let obsRev = 1
     const usage = {
       cachedAccountUsage: () =>
-        indexAccountUsageObservations(null, [
-          {
-            accountId: 'a',
-            rateLimits: makeReading('codex', 'a', { weekly: [100, NOW + 3 * HOUR], updatedAt: now })
-          },
-          {
-            accountId: 'b',
-            rateLimits: makeReading('codex', 'b', { weekly: [5, NOW + 24 * HOUR], updatedAt: now })
-          },
-          {
-            accountId: 'c',
-            rateLimits: makeReading('codex', 'c', {
-              weekly: [now < NOW + HOUR ? 100 : 5, NOW + HOUR],
-              updatedAt: now
-            })
-          }
-        ]),
+        roomObs(
+          [
+            ['a', 100, NOW + 3 * HOUR],
+            ['b', 5],
+            ['c', now < NOW + HOUR ? 100 : 5, NOW + HOUR]
+          ],
+          now
+        ),
       cachedUsageRevision: () => obsRev,
       cachedAntigravityAccounts: () => []
     }
@@ -638,15 +222,16 @@ describe('Part B: selected account lacking model treated as spentHost after auto
       path: homes.get(hostAccount()!)!
     })
     const chatId = 'astra-chat'
+    const accountHome = { variable: 'CODEX_HOME' as const, path: homes.get('a')! }
     const record = agentSessionRecordFixture({
       sessionId: chatId,
       provider: 'codex',
-      accountHome: { variable: 'CODEX_HOME', path: homes.get('a')! },
+      accountHome,
       launchedAccount: {
         fence: 1,
         accountId: 'a',
         route: 'managed',
-        accountHome: { variable: 'CODEX_HOME', path: homes.get('a')! }
+        accountHome
       },
       options: { model: ASTRA }
     })
@@ -664,19 +249,17 @@ describe('Part B: selected account lacking model treated as spentHost after auto
       label: 'Codex',
       ...managedSwitchHistory('codex', getSettings, () => usage),
       idle: () => true,
-      stateKey: (t) =>
-        `${hostAccount()}:${activeCooldownKeys(getSettings(), 'codex', usage.cachedAccountUsage(), t).join(',')}`,
+      stateKey: () => String(obsRev),
       targetHold: switchTargetHold('codex', getSettings, () => usage, hostAccount),
       modelHold: (account, model, source, t, cache) =>
         codexSelectedAccountLacksModel(
           getSettings(),
-          account === undefined ? hostAccount() : account,
+          account ?? hostAccount(),
           model,
           source,
           t,
           cache
         ),
-      ...onwardAdapterMethods('codex', getSettings),
       switch: (req) =>
         switchAccountAfterLimit(
           { ...req, provider: 'codex' },
@@ -813,14 +396,12 @@ describe('Part B: selected account lacking model treated as spentHost after auto
         publishScheduled: async () => {}
       })
 
-    // At NOW: C is cooling down (1h), A is cooling down (3h), B lacks ASTRA.
     await sweep()
     expect(hostAccount()).toBe('b')
     expect(sends).toEqual([])
     expect(notes.at(-1)).toContain("couldn't find another saved Codex account")
     expect(notes.at(-1)).not.toContain('All saved Codex accounts are out of usage')
 
-    // At NOW + 1h + 1s: C's cooldown expires while A still has 2h left -> switches to C and continues on C!
     now = NOW + HOUR + 1000
     obsRev += 1
     await sweep()

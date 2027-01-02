@@ -68,12 +68,10 @@ export function noteAccountMove(
     at: savedMove?.limitedUntil ?? now,
     ...savedMove,
     account: selected,
-    ...(missingModel ? { missingModel: true } : {}),
+    missingModel,
     targetHold: missingModel
       ? () => null
-      : targetHold
-        ? (time) => targetHold(selected, group, time)
-        : undefined
+      : targetHold && ((time) => targetHold(selected, group, time))
   }
   const prior = moves.get(id)
   if (

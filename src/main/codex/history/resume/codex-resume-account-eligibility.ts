@@ -1,3 +1,4 @@
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { evaluatePayerDemand } from '#shared/agent-accounts/next-account-in-order'
@@ -31,7 +32,6 @@ export type CodexResumeBlockedSelectionInput = {
   transcriptPath: string
   activeHome: string
   sourceHome: string
-  sessionId?: string
   model?: string
 }
 
@@ -179,7 +179,7 @@ export function assertCrossHomeSharingAllowed(
 export async function resolveEligibleSelectedCodexTarget(args: {
   sourceHome: string
   transcriptPath: string
-  providerSession?: { id?: string; model?: string }
+  providerSession?: { id: string; model?: string }
   systemHomePath: string
   canAdvance: boolean
   systemResume?: CodexSystemResume
@@ -208,8 +208,12 @@ export async function resolveEligibleSelectedCodexTarget(args: {
       transcriptPath: args.transcriptPath,
       activeHome: targetHome,
       sourceHome: args.sourceHome,
-      ...(args.providerSession?.id ? { sessionId: args.providerSession.id } : {}),
-      ...(args.providerSession?.model ? { model: args.providerSession.model } : {})
+      model:
+        args.providerSession?.model ??
+        (args.providerSession &&
+          agentHookServer
+            .getProviderSessionSourceRowsForSessionId(args.providerSession.id)
+            .find((row) => row.agentType === 'codex' && row.model)?.model)
     })
     current = args.getSettings()
     selectedAccountCodexHome = args.resolveSelectedHome()
@@ -304,13 +308,7 @@ export async function runAdvanceBlockedCodexSelectionForResume(
         cooldowns: settings.accountCooldowns?.codex,
         launchEnv: { ...process.env, ...deps.structuredAgentLaunchEnv(settings) },
         activeAccount: { id: currentId, home: activeHome },
-        affectedChats: [
-          {
-            accountHome,
-            transcriptPath: input.transcriptPath,
-            ...(input.model ? { model: input.model } : {})
-          }
-        ],
+        affectedChats: [{ accountHome, transcriptPath: input.transcriptPath, model: input.model }],
         recordsRenewed: true,
         now,
         assertCurrent: () => {

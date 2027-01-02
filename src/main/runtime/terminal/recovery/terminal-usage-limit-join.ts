@@ -38,16 +38,6 @@ type SwitchArgs = Parameters<typeof runTerminalSwitch>[0]
 const isKnownHost = (agy: boolean, host: string | null) =>
   !agy || (!!host && host !== UNNAMED_LOGIN && !host.startsWith('auth:'))
 
-const isCodexHostMissingModel = async (
-  a: Pick<SwitchArgs, 'adapter' | 'account' | 'pane'> & { modelCache?: CodexModelCache },
-  host: string | null,
-  model: string | undefined,
-  now: number
-) =>
-  host !== a.account &&
-  Boolean(a.adapter.terminal?.resumes && !a.pane.cannotFollow) &&
-  Boolean(await a.adapter.modelHold?.(host, model, { accountId: a.account }, now, a.modelCache))
-
 const stripOnward = (
   res: AutomaticAccountSwitchResult | undefined
 ): AutomaticAccountSwitchResult | undefined =>
@@ -96,14 +86,21 @@ async function joinOrRunTerminalSwitch(
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = deps.now()
     const host = terminal.hostAccount()
-    const noModel = await isCodexHostMissingModel(args, host, codexModel, now)
     const spentHost =
       host !== account &&
       terminal.resumes &&
       !pane.cannotFollow &&
       (!agy || !!account) &&
       isKnownHost(agy, host) &&
-      (spent(host, now) || adapter.targetHold?.(host, limit.group, now) !== undefined || noModel)
+      (spent(host, now) ||
+        adapter.targetHold?.(host, limit.group, now) !== undefined ||
+        (await adapter.modelHold?.(
+          host,
+          codexModel,
+          { accountId: account },
+          now,
+          args.modelCache
+        )) === true)
     if (!spentHost && (host !== account || !needsSwitch(now))) {
       return { ok: true as const, value: undefined }
     }

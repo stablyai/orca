@@ -253,6 +253,7 @@ export async function switchAccountAfterLimit(
           skipHistoryCheck: true,
           recordsRenewed: true,
           codexModelCache,
+          activeMissingModel: trigger.activeMissingModel,
           now,
           assertCurrent
         })

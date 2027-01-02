@@ -154,17 +154,17 @@ export const pickAutomaticSwitchSkipReason = (flags: {
 }): AutomaticAccountSwitchSkipReason =>
   flags.historyBlocked
     ? 'history-cannot-move'
-    : flags.missingModel
-      ? 'no-other-account'
-      : flags.coolingDown
-        ? 'all-cooling-down'
-        : flags.couldNotCheck
-          ? 'could-not-check'
-          : flags.paused
-            ? 'all-paused'
-            : flags.notSignedIn
-              ? 'not-signed-in'
-              : 'no-other-account'
+    : flags.coolingDown || flags.missingModel
+      ? flags.missingModel
+        ? 'no-other-account'
+        : 'all-cooling-down'
+      : flags.couldNotCheck
+        ? 'could-not-check'
+        : flags.paused
+          ? 'all-paused'
+          : flags.notSignedIn
+            ? 'not-signed-in'
+            : 'no-other-account'
 
 export function otherHostAccountsSkipReason(
   accounts: readonly SwitchDestinationAccount[],

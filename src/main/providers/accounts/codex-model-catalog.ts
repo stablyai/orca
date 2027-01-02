@@ -1,113 +1,125 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import * as codec from '#shared/agent-accounts/account-cooldown-codec'
-import * as order from '#shared/agent-accounts/next-account-in-order'
 import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import { switchDestinationBlock } from '#shared/agent-accounts/switch-destination'
-import { agentSessionAccountHomePath } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { normalizeRuntimePathForComparison as norm } from '#shared/file-access/cross-platform-path'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
+import { isRecord } from '#shared/validation/record'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
-import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import type { RecoveryHistorySubject } from './account-recovery-history'
 import { automaticHostPick } from './host-account-mutation-queue'
+import type { resolveNextHostAccount } from './next-account-resolution'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
 
-export const CODEX_MODEL_LIST_FRESH_MS = 24 * 60 * 60_000
-export type CodexSavedModelList = {
-  fetchedAt: number
-  clientVersion?: string
-  slugs: ReadonlySet<string>
-}
-export type CodexModelCache = Map<string, Promise<CodexSavedModelList | null>>
-export type CodexModelEvalCtx = {
-  currentHome?: string
-  accounts: readonly CodexManagedAccount[]
-  models: readonly string[]
-  now: number
-  cache: CodexModelCache
-}
-
+const CODEX_MODEL_LIST_FRESH_MS = 24 * 60 * 60_000
+type Catalog = NonNullable<ReturnType<typeof parseCatalog>>
+export type CodexModelCache = Map<string, Promise<Catalog | null>>
 const EMPTY: ReadonlySet<string> = new Set()
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() || undefined : undefined)
-const valid = (l: CodexSavedModelList | null, now: number) => (l && l.fetchedAt <= now ? l : null)
 
-const parseCatalog = (raw: string): CodexSavedModelList | null => {
+function parseCatalog(raw: string) {
   const o: unknown = parseJsonWithoutByteOrderMark(raw)
-  const fetchedAt =
-    o && typeof o === 'object' && !Array.isArray(o) && 'fetched_at' in o
-      ? Date.parse(text(o.fetched_at) ?? '')
-      : Number.NaN
-  const models =
-    o && typeof o === 'object' && !Array.isArray(o) && 'models' in o && Array.isArray(o.models)
-      ? o.models
-      : null
-  if (!Number.isFinite(fetchedAt) || !models) {
+  if (!isRecord(o) || !Array.isArray(o.models)) {
     return null
   }
+  const fetchedAt = Date.parse(text(o.fetched_at) ?? '')
   const slugs = new Set(
-    models
-      .map((m) => (m && typeof m === 'object' && 'slug' in m ? text(m.slug) : undefined))
+    o.models
+      .map((m) => (isRecord(m) ? text(m.slug) : undefined))
       .filter((s): s is string => Boolean(s))
   )
-  // Codex empties models_cache.json when a login is rejected; treat empty as unknown.
-  if (!slugs.size) {
-    return null
-  }
-  const clientVersion =
-    o && typeof o === 'object' && 'client_version' in o ? text(o.client_version) : undefined
-  return { fetchedAt, ...(clientVersion ? { clientVersion } : {}), slugs }
+  // Codex empties models_cache.json when a login is rejected.
+  return Number.isFinite(fetchedAt) && slugs.size
+    ? { fetchedAt, clientVersion: text(o.client_version), slugs }
+    : null
 }
 
-export function readCodexSavedModelList(home: string, cache?: CodexModelCache) {
+async function readCatalog(home: string, cache: CodexModelCache, now: number) {
   const key = norm(home)
-  const hit = cache?.get(key)
-  if (hit) {
-    return hit
+  let pending = cache.get(key)
+  if (!pending) {
+    pending = readFile(join(home, 'models_cache.json'), 'utf8')
+      .then(parseCatalog)
+      .catch(() => null)
+    cache.set(key, pending)
   }
-  const p = readFile(join(home, 'models_cache.json'), 'utf8')
-    .then(parseCatalog)
-    .catch(() => null)
-  cache?.set(key, p)
-  return p
+  const list = await pending
+  return list && list.fetchedAt <= now ? list : null
 }
 
-export async function evaluateCodexAccountModels(
+async function missingModels(
   home: string,
   signedInAt: number,
-  { currentHome, accounts, models, now, cache }: CodexModelEvalCtx
-): Promise<'ok' | 'skip' | 'tryLast'> {
-  const list = models.length ? valid(await readCodexSavedModelList(home, cache), now) : null
-  const missing =
-    list && list.fetchedAt > signedInAt ? models.filter((m) => !list.slugs.has(m)) : []
-  if (!list || !missing.length) {
-    return 'ok'
+  models: readonly string[],
+  currentHome: string | undefined,
+  accounts: readonly CodexManagedAccount[],
+  now: number,
+  cache: CodexModelCache
+) {
+  const list = await readCatalog(home, cache, now)
+  if (!list || list.fetchedAt <= signedInAt) {
+    return
   }
-  const seen = new Set([norm(home)])
-  const homes = accounts
-    .filter((a) => switchDestinationBlock(a, EMPTY) !== 'other-runtime')
-    .map((a) => a.managedHomePath)
-  let known = false
-  for (const h of currentHome ? [currentHome, ...homes] : homes) {
-    if (seen.has(norm(h))) {
-      continue
+  const absent = models.filter((model) => !list.slugs.has(model))
+  if (!absent.length) {
+    return
+  }
+  const current = currentHome ? await readCatalog(currentHome, cache, now) : null
+  const known = new Set(current?.slugs)
+  for (const account of accounts) {
+    if (
+      norm(account.managedHomePath) !== norm(home) &&
+      switchDestinationBlock(account, EMPTY) !== 'other-runtime'
+    ) {
+      const other = await readCatalog(account.managedHomePath, cache, now)
+      other?.slugs.forEach((model) => known.add(model))
     }
-    seen.add(norm(h))
-    const other = valid(await readCodexSavedModelList(h, cache), now)
-    if (other && missing.some((m) => other.slugs.has(m))) {
-      known = true
-      break
+  }
+  return {
+    models: new Set(absent.filter((model) => known.has(model))),
+    fresh:
+      now - list.fetchedAt <= CODEX_MODEL_LIST_FRESH_MS &&
+      Boolean(current?.clientVersion && list.clientVersion === current.clientVersion)
+  }
+}
+
+const subjectModel = (subject: RecoveryHistorySubject) =>
+  text(subject.record?.options?.model ?? ('model' in subject ? subject.model : undefined))
+
+export function codexModelRanking(input: Parameters<typeof resolveNextHostAccount>[0]) {
+  const { provider, affectedChats, activeAccount, settings, now, codexModelCache } = input
+  if (provider !== 'codex') {
+    return
+  }
+  const models = [
+    ...new Set(affectedChats.map(subjectModel).filter((model) => model !== undefined))
+  ]
+  if (!models.length) {
+    return
+  }
+  const trigger = subjectModel(affectedChats[0])
+  const cache = codexModelCache ?? new Map()
+  const accounts = settings.codexManagedAccounts ?? []
+  return async (home: string, signedInAt: number, usage: 'room' | 'unknown') => {
+    const missing = await missingModels(
+      home,
+      signedInAt,
+      models,
+      activeAccount.home,
+      accounts,
+      now,
+      cache
+    )
+    const unknown = Number(usage === 'unknown')
+    if (!missing?.models.size) {
+      return unknown
     }
+    if (trigger && missing.models.has(trigger)) {
+      return missing.fresh ? -1 : 4
+    }
+    return 2 + unknown
   }
-  if (!known) {
-    return 'ok'
-  }
-  const cur = currentHome ? valid(await readCodexSavedModelList(currentHome, cache), now) : null
-  const sameVer = Boolean(cur?.clientVersion && list.clientVersion === cur.clientVersion)
-  return now - list.fetchedAt <= CODEX_MODEL_LIST_FRESH_MS && sameVer ? 'skip' : 'tryLast'
 }
 
 export async function codexSelectedAccountLacksModel(
@@ -120,65 +132,27 @@ export async function codexSelectedAccountLacksModel(
 ): Promise<boolean> {
   const model = text(rawModel)
   const accounts = settings.codexManagedAccounts ?? []
-  const sel =
-    model &&
-    id &&
-    isAutomaticSwitchingOn(settings, 'codex') &&
-    automaticHostPick('codex', settings) === id
-      ? accounts.find((a) => a.id === id)
-      : undefined
-  if (!model || !sel || switchDestinationBlock(sel, EMPTY) === 'other-runtime') {
+  const selected = accounts.find((account) => account.id === id)
+  if (
+    !model ||
+    !selected ||
+    !isAutomaticSwitchingOn(settings, 'codex') ||
+    automaticHostPick('codex', settings) !== id
+  ) {
     return false
   }
   const byId =
     src.accountId === null
       ? getSystemCodexHomePath()
       : accounts.find((a) => a.id === src.accountId)?.managedHomePath
-  const ctx = {
-    currentHome: src.home ?? byId,
+  const missing = await missingModels(
+    selected.managedHomePath,
+    selected.lastAuthenticatedAt,
+    [model],
+    src.home ?? byId,
     accounts,
-    models: [model],
     now,
-    cache: cache ?? new Map()
-  }
-  return (
-    (await evaluateCodexAccountModels(sel.managedHomePath, sel.lastAuthenticatedAt, ctx)) === 'skip'
+    cache ?? new Map()
   )
-}
-
-export async function activeCodexAccountLacksModel(
-  input: {
-    activeAccount: { id: string | null; home: string }
-    settings: { codexManagedAccounts?: readonly CodexManagedAccount[] }
-    observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
-    affectedChats: readonly RecoveryHistorySubject[]
-    now: number
-  },
-  demand: order.AccountQuotaDemand,
-  cd: codec.ProviderCooldownIndex,
-  codexCtx: CodexModelEvalCtx | undefined
-): Promise<boolean> {
-  const { activeAccount: a, settings, observations: obs, affectedChats, now } = input
-  const act = a.id ? settings.codexManagedAccounts?.find((x) => x.id === a.id) : undefined
-  if (!codexCtx || !act) {
-    return false
-  }
-  const r =
-    (obs && getObservedAccountUsage(obs, { accountId: a.id, runtime: 'host', wslDistro: null })) ??
-    null
-  const opts = {
-    payers: [codec.hostCooldownPayer('codex', a.id)],
-    cd,
-    auth: act,
-    staleMs: STALE_THRESHOLD_MS
-  }
-  if (order.evaluatePayerDemand(demand, r, now, opts).status === 'spent') {
-    return false
-  }
-  const f = affectedChats[0]
-  const src = f && agentSessionAccountHomePath(f.record ? f.record.accountHome : f.accountHome)
-  const ctx = { ...codexCtx, currentHome: src ?? a.home }
-  return (
-    (await evaluateCodexAccountModels(act.managedHomePath, act.lastAuthenticatedAt, ctx)) === 'skip'
-  )
+  return Boolean(missing?.fresh && missing.models.has(model))
 }

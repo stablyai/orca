@@ -86,17 +86,6 @@ export type HostAutomaticSwitchAdapterDeps = {
   terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
 }
 
-const withCodexResumeModel = <T extends { model?: string; sessionId?: string }>(input: T): T => ({
-  ...input,
-  model:
-    input.model ??
-    (input.sessionId
-      ? agentHookServer
-          .getProviderSessionSourceRowsForSessionId(input.sessionId)
-          .find((r) => r.agentType === 'codex' && r.model)?.model
-      : undefined)
-})
-
 export function createHostAutomaticSwitchAdapters(
   deps: HostAutomaticSwitchAdapterDeps
 ): ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> {
@@ -166,7 +155,7 @@ export function createHostAutomaticSwitchAdapters(
                 cache
               ),
             advanceBlockedSelectionForResume: (input) =>
-              runAdvanceBlockedCodexSelectionForResume(withCodexResumeModel(input), {
+              runAdvanceBlockedCodexSelectionForResume(input, {
                 getInFlight: () => inFlightSwitch,
                 setInFlight: (flight) => {
                   inFlightSwitch = flight

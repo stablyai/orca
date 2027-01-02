@@ -57,7 +57,6 @@ import type {
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
 import type { CodexModelCache } from '../../../providers/accounts/codex-model-catalog'
-import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 type AttributionHost = Pick<
   UsageLimitContinueDeps['host'],
   'launchAccountHome' | 'usageLimitAutoContinue' | 'adapter'
@@ -81,23 +80,6 @@ function savedAccountScope(
     earlyReading: (cut, now) => (cut.chain === 0 && now < cut.resetsAt ? read(id) : undefined)
   }
 }
-
-const codexMoveLacksModel = (
-  record: AgentSessionRecord,
-  adapter: AutomaticSwitchAdapter | null | undefined,
-  moved: boolean,
-  limited: Pick<HostUsageLimitCut, 'signedOut' | 'switchOnly'>,
-  src: { selected?: string; home?: string; accountId?: string | null },
-  now: number,
-  cache: CodexModelCache
-) =>
-  record.provider === 'codex' &&
-  moved &&
-  !limited.signedOut &&
-  !limited.switchOnly &&
-  adapter?.modelHold
-    ? adapter.modelHold(src.selected, record.options?.model, src, now, cache)
-    : Promise.resolve(false)
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
@@ -224,19 +206,24 @@ export class UsageLimitAccountHolds {
             auto?.savedAntigravityUsage
           )
         }
-        missingModel = await codexMoveLacksModel(
-          record,
-          adapter,
-          Boolean(movedTo) && !savedMove?.renewed,
-          limited,
-          {
+        if (
+          adapter?.modelHold &&
+          movedTo &&
+          !savedMove?.renewed &&
+          !limited.signedOut &&
+          !limited.switchOnly
+        ) {
+          missingModel = await adapter.modelHold(
             selected,
-            home: agentSessionAccountHomePath(hit.home ?? record.accountHome) ?? undefined,
-            accountId: hit.route === 'system' ? null : hitAccountId
-          },
-          now,
-          this.modelCache
-        )
+            record.options?.model,
+            {
+              home: agentSessionAccountHomePath(hit.home ?? record.accountHome) ?? undefined,
+              accountId: hit.route === 'system' ? null : hitAccountId
+            },
+            now,
+            this.modelCache
+          )
+        }
       }
     } catch {
       // No attributable account this pass: the cut's own reset and any hold already seen decide.
@@ -281,7 +268,8 @@ export class UsageLimitAccountHolds {
       !cut.signedOut &&
       !cut.switchOnly &&
       this.movesAccount(id, cut) &&
-      move?.targetHold?.(now) !== undefined
+      move?.targetHold?.(now) !== undefined &&
+      (move.missingModel ? 'missing-model' : true)
     )
   }
   moveBlocked = async (id: string, cut: HostUsageLimitCut) =>

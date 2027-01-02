@@ -46,11 +46,8 @@ import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
-import {
-  activeCodexAccountLacksModel,
-  evaluateCodexAccountModels,
-  type CodexModelCache
-} from './codex-model-catalog'
+
+import { codexModelRanking, type CodexModelCache } from './codex-model-catalog'
 
 export type AccountCandidateSettings = Partial<
   Pick<
@@ -95,14 +92,14 @@ type AccountAuthentication = { lastAuthenticatedAt: number }
 
 export const isFableModel = order.isFableModel
 
-const subjectModel = (e: RecoveryHistorySubject) =>
-  (e.record?.options?.model ?? ('model' in e ? e.model : undefined))?.trim() || undefined
-
-const recoveryDemand = (p: OrderedAccountProvider, chats: readonly RecoveryHistorySubject[]) =>
-  order.combineAccountQuotaDemands(
+const recoveryDemand = (p: OrderedAccountProvider, chats: readonly RecoveryHistorySubject[]) => {
+  const m = (e: RecoveryHistorySubject) =>
+    e.record?.options?.model ?? ('model' in e ? e.model : undefined)
+  return order.combineAccountQuotaDemands(
     p,
-    chats.map((e) => order.deriveAccountQuotaDemand({ provider: p, model: subjectModel(e) }))
+    chats.map((e) => order.deriveAccountQuotaDemand({ provider: p, model: m(e) }))
   )
+}
 type AR = AccountReading
 type AA = AccountAuthentication
 type MW = 'fableWeekly' | undefined
@@ -146,7 +143,11 @@ export type NextHostAccountResolution =
       cooldownRoom?: CooldownRoom
     }
 
-export type NextHostAccountInput = {
+/** First later saved signed-in account in order that can open history and is not cooling down.
+ *  Accounts whose fresh reading shows room go first; unknown ones only when none has room. A spent
+ *  window vetoes while fresh, or at any age until its known reset. A signed-out one vetoes until
+ *  the account signs in again. */
+export async function resolveNextHostAccount(input: {
   provider: OrderedAccountProvider
   settings: AccountCandidateSettings
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
@@ -158,95 +159,11 @@ export type NextHostAccountInput = {
   skipHistoryCheck?: boolean
   /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
   recordsRenewed?: boolean
-  /** Shared per-decision cache for Codex models_cache.json reads. */
   codexModelCache?: CodexModelCache
+  activeMissingModel?: boolean
   now: number
   assertCurrent?: () => void
-}
-
-type Shared = {
-  logins: Map<string, Promise<boolean | undefined>>
-  history?: Awaited<ReturnType<typeof readRecoveryHistory>>
-}
-type Login = { home: string; covered: boolean; checkLogin: LoginCheck }
-type Deferred = {
-  key: string
-  account: ClaudeManagedAccount | CodexManagedAccount
-  login: Login
-  latest: AccountReading
-  room?: boolean
-}
-
-function cachedCodexLogin(shared: Shared, acct: CodexManagedAccount, now: number) {
-  const hit = shared.logins.get(acct.id)
-  if (hit) {
-    return hit
-  }
-  const p = hasCodexSubscription(acct, now)
-  shared.logins.set(acct.id, p)
-  return p
-}
-
-async function pickDeferredCandidate(
-  unknown: readonly Deferred[],
-  tryLast: readonly Deferred[],
-  allowTryLast: boolean,
-  unread: Set<string>,
-  now: number,
-  admitEntry: (entry: Deferred) => Promise<NextHostAccountResolution | undefined>
-): Promise<NextHostAccountResolution | undefined> {
-  const list = allowTryLast
-    ? [...unknown, ...tryLast.filter((d) => d.room), ...tryLast.filter((d) => !d.room)]
-    : unknown
-  const fresh = (r: AccountReading) => r?.status === 'ok' && now - r.updatedAt <= STALE_THRESHOLD_MS
-  for (const [index, entry] of list.entries()) {
-    const picked = await admitEntry(entry)
-    if (picked && 'candidate' in picked) {
-      if (fresh(entry.latest)) {
-        return index >= unknown.length && unread.size ? { ...picked, unread } : picked
-      }
-      list.slice(index).forEach((d) => !fresh(d.latest) && unread.add(d.key))
-      return { ...picked, unread }
-    }
-    if (picked) {
-      return picked
-    }
-  }
-  return undefined
-}
-
-async function resolveWithModelPasses(
-  input: NextHostAccountInput,
-  runPass: typeof resolveNextHostAccount
-): Promise<NextHostAccountResolution> {
-  const all =
-    input.provider === 'codex'
-      ? [...new Set(input.affectedChats.map(subjectModel).filter((m): m is string => Boolean(m)))]
-      : []
-  const trig = all.length ? subjectModel(input.affectedChats[0]!) : undefined
-  const shared: Shared = { logins: new Map() }
-  if (all.length <= 1 && (!all.length || Boolean(trig))) {
-    return runPass(input, { models: all, allowTryLast: true, shared })
-  }
-  const base = { ...input, codexModelCache: input.codexModelCache ?? new Map() }
-  const first = await runPass(base, { models: all, allowTryLast: false, shared })
-  return 'candidate' in first || first.reason === 'history-cannot-move'
-    ? first
-    : runPass(base, { models: trig ? [trig] : [], allowTryLast: true, shared })
-}
-
-/** First later saved signed-in account in order that can open history and is not cooling down.
- *  Accounts whose fresh reading shows room go first; unknown ones only when none has room. A spent
- *  window vetoes while fresh, or at any age until its known reset. A signed-out one vetoes until
- *  the account signs in again. */
-export async function resolveNextHostAccount(
-  input: NextHostAccountInput,
-  passState?: { models: readonly string[]; allowTryLast: boolean; shared: Shared }
-): Promise<NextHostAccountResolution> {
-  if (!passState) {
-    return resolveWithModelPasses(input, resolveNextHostAccount)
-  }
-  const { models: codexModels, allowTryLast, shared } = passState
+}): Promise<NextHostAccountResolution> {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
@@ -259,6 +176,7 @@ export async function resolveNextHostAccount(
     return { reason: 'no-other-account' }
   }
   const paused = readPausedAccountIds(settings, provider)
+  let history: Awaited<ReturnType<typeof readRecoveryHistory>> | undefined
   let currentHome: string | undefined
   const sourceKey = hostCooldownAccountKey(
     provider,
@@ -277,23 +195,15 @@ export async function resolveNextHostAccount(
   const cooldownIndex = codec.indexProviderCooldowns(provider, effCd)
   const unread = new Set<string>()
   const coolingDown: CoolingDownCandidate[] = []
+  const names = settings.managedAccountDisplayNames
   const flags: Record<Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck'>, boolean> &
     Partial<Record<SkippedAccountCandidate['reason'], boolean>> = {
     historyBlocked: false,
-    missingModel: false,
+    missingModel: input.activeMissingModel ?? false,
     coolingDown: false,
     notSignedIn: false,
     paused: false
   }
-  const codexCtx = codexModels.length
-    ? {
-        currentHome: activeAccount.home,
-        accounts: settings.codexManagedAccounts ?? [],
-        models: codexModels,
-        now,
-        cache: input.codexModelCache ?? new Map()
-      }
-    : undefined
   const skipped: SkippedAccountCandidate[] = []
   const skip = (
     account: { id: string },
@@ -304,9 +214,16 @@ export async function resolveNextHostAccount(
     flags[reason] = true
   }
 
-  const names = settings.managedAccountDisplayNames
-  const unknown: Deferred[] = []
-  const tryLast: Deferred[] = []
+  type Login = { home: string; covered: boolean; checkLogin: LoginCheck }
+  const rankModels = codexModelRanking(input)
+  const deferred: {
+    key: string
+    account: (typeof candidates)[number]
+    login: Login
+    latest: AccountReading
+    rank: number
+    unknown: boolean
+  }[] = []
   const admit = async (
     account: (typeof candidates)[number],
     login: Login,
@@ -318,18 +235,14 @@ export async function resolveNextHostAccount(
       return undefined
     }
     if (!input.skipHistoryCheck) {
-      shared.history ??= await readRecoveryHistory(
-        provider,
-        input.affectedChats,
-        input.assertCurrent
-      )
-      if (shared.history === 'blocked') {
+      history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
+      if (history === 'blocked') {
         return { reason: 'history-cannot-move' }
       }
       const canOpen =
-        shared.history === 'reachable' ||
-        (typeof shared.history === 'object' &&
-          shared.history.projects === (await resolveHome(join(login.home, 'projects'))))
+        history === 'reachable' ||
+        (typeof history === 'object' &&
+          history.projects === (await resolveHome(join(login.home, 'projects'))))
       if (!canOpen) {
         skip(account, 'historyBlocked')
         return undefined
@@ -374,7 +287,7 @@ export async function resolveNextHostAccount(
       'managedHomePath' in account
         ? {
             home: account.managedHomePath,
-            checkLogin: () => cachedCodexLogin(shared, account, now),
+            checkLogin: () => hasCodexSubscription(account, now),
             covered: false
           }
         : await readClaudeLogin?.(account)
@@ -427,23 +340,22 @@ export async function resolveNextHostAccount(
       coolingDown.push({ payers, reading: usage === 'spent' ? latest : null })
       continue
     }
-    if (codexCtx) {
-      const cov = await evaluateCodexAccountModels(
-        login.home,
-        account.lastAuthenticatedAt,
-        codexCtx
-      )
-      if (cov === 'skip') {
-        skip(account, 'missingModel')
-        continue
-      }
-      if (cov === 'tryLast') {
-        tryLast.push({ key: candidateKey, account, login, latest, room: usage === 'room' })
-        continue
-      }
+    const rank = rankModels
+      ? await rankModels(login.home, account.lastAuthenticatedAt, usage)
+      : Number(usage === 'unknown')
+    if (rank < 0) {
+      skip(account, 'missingModel')
+      continue
     }
-    if (usage === 'unknown') {
-      unknown.push({ key: candidateKey, account, login, latest })
+    if (rank > 0) {
+      deferred.push({
+        key: candidateKey,
+        account,
+        login,
+        latest,
+        rank,
+        unknown: usage === 'unknown'
+      })
       continue
     }
     const picked = await admit(account, login, latest)
@@ -451,25 +363,23 @@ export async function resolveNextHostAccount(
       return picked
     }
   }
-  const deferredPick = await pickDeferredCandidate(
-    unknown,
-    tryLast,
-    allowTryLast,
-    unread,
-    now,
-    ({ account, login, latest }) => {
-      input.assertCurrent?.()
-      return admit(account, login, latest)
+  deferred.sort((a, b) => a.rank - b.rank)
+  for (const [index, { account, login, latest, unknown, rank }] of deferred.entries()) {
+    input.assertCurrent?.()
+    const picked = await admit(account, login, latest)
+    if (picked && 'candidate' in picked) {
+      if (!unknown) {
+        return rank === 4 && unread.size ? { ...picked, unread } : picked
+      }
+      if (latest?.status === 'ok' && now - latest.updatedAt <= STALE_THRESHOLD_MS) {
+        return picked
+      }
+      deferred.slice(index).forEach((entry) => entry.unknown && unread.add(entry.key))
+      return { ...picked, unread }
     }
-  )
-  if (deferredPick) {
-    return deferredPick
-  }
-  if (
-    !flags.missingModel &&
-    (await activeCodexAccountLacksModel(input, demand, cooldownIndex, codexCtx))
-  ) {
-    flags.missingModel = true
+    if (picked) {
+      return picked
+    }
   }
   const reason = pickAutomaticSwitchSkipReason(flags)
   const cooldownRoom =
