@@ -1650,6 +1650,10 @@
       "agentStatusHooks": {
         "wslDescription": "Affichez quand les agents travaillent, attendent ou ont terminé. Désactiver cette option arrête les hooks de statut d’Orca sur cet hôte WSL ; les entrées de hooks partagées avec le pont Windows restent en place."
       },
+      "codexAppVisibility": {
+        "title": "Masquer les chats Codex dans l’app ChatGPT",
+        "description": "Les nouveaux chats Codex n’apparaissent pas dans les listes de chats des apps Codex et ChatGPT, comme c’est déjà le cas pour ceux des bots et des workers. Nécessite Codex 0.169 ou version ultérieure."
+      },
       "codexHistorySharing": {
         "title": "Partager l'historique Codex entre les comptes",
         "description": "Reprenez les chats entre comptes Codex, y compris ~/.codex. Désactiver cette option conserve l’historique partagé.",
@@ -6897,8 +6901,8 @@
             "b4cdd9314e": "Effacer l'écran",
             "resetTerminal": "Réinitialiser le terminal",
             "8c17d6786d": "Fermer le volet",
-            "copyTerminalId": "Copier l'ID du terminal",
-            "2cf85a6a55": "Copier l'ID du volet",
+            "copyTerminalId": "ID du terminal",
+            "2cf85a6a55": "ID du volet",
             "06c2b0f043": "Égaliser les tailles des volets",
             "98bccf4fa2": "Scinder le volet vers le bas",
             "20e565d865": "Scinder le volet vers la droite",
@@ -7315,9 +7319,7 @@
             "cb3eadefd2": "Bleu",
             "20baa43c05": "Aucun",
             "60f958ec75": "Épingler l'onglet",
-            "417722e9c2": "Détacher l'onglet",
-            "splitTerminalRight": "Scinder le volet vers la droite",
-            "splitTerminalDown": "Scinder le volet vers le bas"
+            "417722e9c2": "Détacher l'onglet"
           },
           "TabBar": {
             "b1a132357f": "Nouvel onglet",
@@ -7420,13 +7422,10 @@
             "left": "Gauche",
             "down": "Bas",
             "up": "Haut",
-            "moveToPaneColumn": "Déplacer l'onglet vers la scission"
+            "moveToPaneColumn": "Scission"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Fermer l'onglet"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Scinder le terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Achèvement d'agent non lu"
@@ -12123,7 +12122,6 @@
           "c2ee313198": "Utilisez des machines existantes via SSH pour les fichiers, les terminaux, Git et les espaces de travail.",
           "7686cb5c36": "Connectez ce navigateur à un serveur Orca enregistré.",
           "8acf3f22e0": "Statistiques Orca, plus analyses de tokens Claude, Codex, OpenCode, Muse et utilisation d'abonnement Grok.",
-          "a737a4bb22": "Raccourcis clavier pour les actions courantes.",
           "23bf7a1ad4": "Raccourcis",
           "7210ac09c4": "Notifications natives du bureau pour l'activité des agents et les événements du terminal.",
           "9907545fa3": "Notifications",
@@ -12200,7 +12198,6 @@
           "progressComplete": "{{value0}}/{{value1}} terminé"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Statut",
           "8a1e78c14b": "Filtres d'état des raccourcis",
           "df8466f3fc": "Effacer la recherche de raccourcis",
           "f733c4b89f": "Rechercher une commande ou des touches",
@@ -12216,13 +12213,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "Terminal en priorité",
           "63308571d8": "Orca en priorité",
-          "c43c7ff5f9": "Priorité des raccourcis",
           "0f55c6f15c": "Choisissez qui gère un raccourci utilisé à la fois par Orca et le terminal.",
           "7d81bebd89": "Raccourcis du terminal"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "directement.",
-          "38e86e206a": "Personnalisez les raccourcis visuellement ou modifiez",
           "f0b35b0b2e": "Désactivé lorsqu'un terminal ou une TUI a le focus clavier.",
           "5c65d5db9d": "Terminal en priorité",
           "dfa8ff612f": "S'exécute également lorsqu'un terminal ou une TUI a le focus clavier.",
@@ -12231,9 +12225,7 @@
           "25b0004fbf": "Terminal actif",
           "781cb74d22": "S'exécute depuis les volets de terminal.",
           "cb02e00202": "Terminal",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "Le raccourci n'est plus disponible.",
-          "9a3a3ca03d": "Raccourcis clavier",
           "errors": {
             "disableFailed": "Échec de la désactivation du raccourci.",
             "launchFailed": "Impossible de lancer cet éditeur.",
@@ -23488,7 +23480,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} ne peut pas demander d’autorisation avant d’agir ; ce chat reste donc sur {{agent}} tant qu’il demande votre approbation.",
         "agentSwitchFailed": "Impossible de changer d’agent ; ce chat reste donc sur {{agent}}.",
         "permissionCheckUnavailable": "{{agent}} n’a pas pu vérifier les autorisations d’outils. Certaines actions n’ont pas été exécutées. Vous pouvez continuer dans ce chat.",
-        "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion."
+        "antigravityAuthUnreachable": "Antigravity n’a pas pu joindre Google pour vérifier votre connexion.",
+        "promptAnswerInvalidDate": "\"{{field}}\" nécessite une date valide (YYYY-MM-DD).",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" nécessite une date et une heure valides avec un décalage horaire (YYYY-MM-DDTHH:MM:SSZ).",
+        "promptAnswerInvalidValue": "\"{{field}}\" n'est pas une réponse valide."
       },
       "writeNotice": {
         "notDoneReadHistory": "L'historique de ce chat n'a pas pu être chargé.",
@@ -23576,7 +23571,8 @@
         "pickDropsApprovals": "Cet agent ne peut pas demander d’autorisation avant d’agir, et ce chat demande votre approbation ; il conserve donc son agent actuel.",
         "pickUnavailable": "Cet agent n’est pas disponible sur l’ordinateur qui exécute ce chat ; ce chat conserve donc son agent actuel. Installez-le là-bas ou choisissez un autre agent.",
         "workerTaskOpen": "Ce chat a encore une tâche de worker ouverte.",
-        "waitForWorkerTask": "Réessayez une fois cette tâche terminée."
+        "waitForWorkerTask": "Réessayez une fois cette tâche terminée.",
+        "promptAnswerInvalid": "Cette réponse n'est pas valide."
       },
       "composer": {
         "planMode": "Plan",
@@ -24919,7 +24915,11 @@
         "titleLimitHit": "Limite du compte atteinte",
         "titleModelLimitHit": "Limite de {{model}} atteinte",
         "titleUnnamedModelLimitHit": "Limite du modèle atteinte",
-        "titleIsBack": "{{agent}} est de nouveau disponible",
+        "titleSessionReset": "{{agent}} : limite de session réinitialisée",
+        "titleWeeklyReset": "{{agent}} : limite hebdomadaire réinitialisée",
+        "titleWeeklyModelReset": "{{agent}} : limite hebdomadaire du modèle réinitialisée",
+        "titleCreditsReset": "{{agent}} : limite d’utilisation supplémentaire réinitialisée",
+        "titleLimitReset": "{{agent}} : limite réinitialisée",
         "backAt": "De retour à {{time}}",
         "backOn": "De retour : {{time}}",
         "autoAt": "Auto à {{time}}",
@@ -25928,8 +25928,7 @@
         "BrowserTab": {
           "closeOthers": "Fermer les autres",
           "muteTab": "Couper le son",
-          "unmuteTab": "Réactiver le son",
-          "moveToSplit": "Déplacer vers la scission"
+          "unmuteTab": "Réactiver le son"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fermer les autres"
@@ -26365,11 +26364,11 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyId": "Copier l'ID",
-        "copySessionId": "Copier l'ID de session",
+        "copySessionId": "ID de session",
         "copySessionIdSuccess": "ID de session copié",
         "copySessionIdError": "Impossible de copier l'ID de session",
         "copySessionIdUnavailable": "Aucun ID de session à copier",
-        "copyOrcaSessionId": "Copier l'ID de session Orca",
+        "copyOrcaSessionId": "ID de session Orca",
         "orcaSessionIdTooltip": "L'ID qu'Orca attribue à cet agent, distinct de l'ID de session propre au CLI de l'agent. Les agents l'utilisent pour se désigner entre eux via Orca.",
         "orcaSessionIdCopied": "ID de session Orca copié",
         "orcaSessionIdCopyFailed": "Impossible de copier l'ID de session Orca"
@@ -26389,8 +26388,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Animer les changements de volets",
-        "animateSplitsDescription": "Redimensionne les volets en douceur quand vous les divisez, les agrandissez, les restaurez ou fermez un terminal.",
+        "animateSplits": "Animer les divisions de terminal",
+        "animateSplitsDescription": "Redimensionne les volets en douceur lorsque vous divisez ou fermez un terminal.",
         "equalizeSplits": "Égaliser les divisions de terminal",
         "equalizeSplitsDescription": "Répartit l’espace uniformément dans une ligne ou une colonne lorsque vous divisez ou fermez un volet.",
         "balance": "équilibrer",
@@ -26577,7 +26576,11 @@
         "bareGitHubReferencesCopy": "Ouvrez les issues et pull requests du projet. owner/repo#123 et les URL complètes restent toujours liés.",
         "bareGitHubReferencesSearchNumber": "numéro d'issue",
         "bareGitHubReferencesSearchAutolink": "lien automatique",
-        "bareGitHubReferencesSearchPreview": "aperçu"
+        "bareGitHubReferencesSearchPreview": "aperçu",
+        "promptHistoryTitle": "Historique des prompts",
+        "promptHistoryCopy": "Conserve sur cet appareil vos 50 derniers prompts de nouveaux chats. La désactivation les supprime.",
+        "promptHistorySearchRecent": "prompts récents",
+        "promptHistorySearchPrivacy": "confidentialité"
       },
       "voice": {
         "setupFailed": "Impossible de configurer la dictée.",
@@ -28501,6 +28504,11 @@
         "settingPath": "Paramètres › Expérimental › Barre latérale unifiée",
         "close": "Fermer",
         "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez."
+      },
+      "statusTip": {
+        "title": "Grouper les fils par statut",
+        "body": "Voyez d’un coup d’œil ce qui requiert votre attention et ce qui est terminé. Modifiez ce choix à tout moment dans Options des fils.",
+        "accept": "Grouper par statut"
       }
     },
     "agentElsewhere": "dans {{workspace}}"
@@ -37669,6 +37677,7 @@
     }
   },
   "languages": {
+    "officialPacks": "Packs de langue officiels",
     "orcaOfficial": "Orca · officiel",
     "search": "Rechercher des langues",
     "searchPlaceholder": "Rechercher des langues",
@@ -38390,8 +38399,8 @@
     "claimFailed": "Impossible de déplacer le terminal flottant vers cette fenêtre."
   },
   "tabWindow": {
-    "moveToNewWindow": "Déplacer vers une nouvelle fenêtre",
-    "moveToWindow": "Déplacer vers la fenêtre",
+    "moveToNewWindow": "Nouvelle fenêtre",
+    "moveToWindow": "Fenêtre",
     "moveGroupToNewWindow": "Déplacer le groupe vers une nouvelle fenêtre",
     "moveGroupToWindow": "Déplacer le groupe vers la fenêtre",
     "busy": "Cet espace de travail est déjà en cours de déplacement entre les fenêtres.",
@@ -38957,16 +38966,33 @@
       "copied": "Copié",
       "copySteps": "Copier les étapes",
       "notSent": "Orca sur {{host}} est mis à jour, mais votre tâche n’a pas été envoyée. Vérifiez les choix sous la tâche, puis envoyez-la."
+    },
+    "promptHistory": {
+      "clear": "Effacer l’historique des prompts",
+      "turnOff": "Désactiver l’historique des prompts",
+      "label": "Prompts récents",
+      "search": "Rechercher dans les prompts récents",
+      "noMatches": "Aucun prompt correspondant",
+      "copy": "Copier le prompt",
+      "remove": "Retirer de l’historique",
+      "cleared": "Historique des prompts effacé",
+      "undo": "Annuler",
+      "turnedOff": "L’historique des prompts est désactivé",
+      "turnedOffDetail": "Les prompts enregistrés ont été supprimés. Réactivez-le dans Paramètres > Chat et voix > Interface de chat.",
+      "options": "Options de l’historique des prompts",
+      "changeFailed": "Impossible de modifier l’historique des prompts",
+      "removed": "Prompt retiré de l’historique"
     }
   },
   "tabMove": {
+    "moveTo": "Déplacer vers…",
     "busy": "Cet onglet est encore en cours de démarrage. Réessayez dans un instant.",
     "stays": "Cet onglet appartient à son espace de travail.",
     "unsaved": "Enregistrez ce fichier avant de le déplacer vers une autre fenêtre.",
     "alreadyOpen": "Ce fichier est déjà ouvert dans cet espace de travail.",
     "failed": "Impossible de déplacer l’onglet vers cet espace de travail.",
     "otherHost": "Les onglets ne peuvent être déplacés qu’entre des espaces de travail du même hôte.",
-    "menuItem": "Déplacer vers un espace de travail"
+    "menuItem": "Espace de travail"
   },
   "pullRequestSidebar": {
     "changes": "Modifications",

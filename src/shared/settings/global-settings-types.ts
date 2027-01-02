@@ -219,6 +219,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatComposerSpellcheck?: boolean
   /** Host and automation ID pairs whose delivered result cards open by default. */
   nativeChatExpandedAutomationResults?: string[]
+  /** Keep the last prompts sent from the start page so they can be used again; absent means on. */
+  nativeChatPromptHistory?: boolean
   /** A card under a chat turn that opened a pull request; absent means on. */
   nativeChatOpenedPullRequests?: boolean
   /** Structured Codex/Claude chats inherit the login-shell env; off limits it to nativeChatShellEnvironmentVariables plus PATH/locale. */
@@ -383,6 +385,9 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Off keeps each Codex home's history to itself: Orca links no sessions between accounts or
    *  into ~/.codex, and removes nothing already linked (#24511). Absent means on (#10770). */
   codexShareHistoryAcrossAccounts?: boolean
+  /** On keeps every new Codex chat out of the Codex and ChatGPT apps' lists (#47717); bot chats
+   *  and chat workers stay out either way. Absent means off. */
+  codexHideChatsFromCodexApp?: boolean
   /** Custom CODEX_HOME for Codex session-history discovery (defaults to ~/.codex).
    *  History-only: does not change which account/config/hooks Orca uses. */
   codexSessionSourceHome?: {

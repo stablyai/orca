@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -460,6 +460,37 @@ describe('window list persistence and sequenced restore', () => {
     expect(readFileSync(file, 'utf-8')).toBe(`${initialDocument}\n`)
   })
 
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps the saved windows when the list cannot be read at launch',
+    async () => {
+      const file = windowListFilePath(profileDir)
+      const window = { bounds: null, display: null }
+      const saved = JSON.stringify({
+        version: PERSISTED_WINDOW_LIST_VERSION,
+        windows: [
+          { ...window, windowKey: 'main', kind: 'main' },
+          { ...window, windowKey: 'proj-1', kind: 'project' }
+        ]
+      })
+      writeFileSync(file, saved, 'utf-8')
+      chmodSync(file, 0o000)
+      coordinator = new AppWindowListCoordinator({ saveDebounceMs: 0, firstPaintFallbackMs: 0 })
+      await coordinator.initialize(profileDir)
+      registerFakeWindow({ kind: 'main', restore: 'window-list' })
+      registerFakeWindow({ kind: 'project', restore: 'window-list', windowKey: 'proj-2' })
+
+      coordinator.freezeAndFlushForQuit()
+      chmodSync(file, 0o600)
+      expect(readFileSync(file, 'utf-8')).toBe(saved)
+
+      coordinator.resumeAfterQuitAborted()
+      await vi.waitFor(async () => {
+        const persisted = await new WindowListPersistence(file).read()
+        expect(persisted.map(({ windowKey }) => windowKey)).toEqual(['main', 'proj-2', 'proj-1'])
+      })
+    }
+  )
+
   it('preserves the window list across macOS update restarts where windows close before before-quit, and resumes after an abort', async () => {
     const file = windowListFilePath(profileDir)
     coordinator = new AppWindowListCoordinator({
@@ -549,6 +580,40 @@ describe('window list persistence and sequenced restore', () => {
       expect(record?.maximized).toBe(true)
     }
   )
+
+  it('follows an already maximized window across displays without shrinking it', async () => {
+    const small = { x: 1920, y: 0, width: 1024, height: 700 }
+    screenState.displays = [
+      DISPLAY_PRIMARY,
+      { id: 2, bounds: small, workArea: small, scaleFactor: 1 }
+    ]
+    coordinator = new AppWindowListCoordinator({ yieldAfterPaint: () => Promise.resolve() })
+    await coordinator.initialize(profileDir)
+    const created = { x: 100, y: 80, width: 1300, height: 760 }
+    const window = registerFakeWindow({
+      kind: 'workspace',
+      restore: 'window-list',
+      windowKey: 'ws-followed',
+      bounds: created
+    })
+    window.maximized = true
+    window.emit('maximize')
+    const savedAfterMoveTo = async (bounds: typeof small): Promise<unknown> => {
+      window.bounds = { ...bounds }
+      window.emit('move')
+      coordinator?.freezeAndFlushForQuit()
+      coordinator?.resumeAfterQuitAborted()
+      const [record] = await new WindowListPersistence(windowListFilePath(profileDir)).read()
+      return { bounds: record?.bounds, display: record?.display?.id }
+    }
+
+    expect(await savedAfterMoveTo(small)).toEqual({ bounds: small, display: 2 })
+    const displays = screenState.displays
+    screenState.displays = [DISPLAY_PRIMARY]
+    expect(await savedAfterMoveTo(DISPLAY_PRIMARY.bounds)).toEqual({ bounds: small, display: 2 })
+    screenState.displays = displays
+    expect(await savedAfterMoveTo(DISPLAY_PRIMARY.bounds)).toEqual({ bounds: created, display: 1 })
+  })
 
   it('reopens a window wider than its new display on that display', async () => {
     const wide = { x: 0, y: 0, width: 3440, height: 1440 }

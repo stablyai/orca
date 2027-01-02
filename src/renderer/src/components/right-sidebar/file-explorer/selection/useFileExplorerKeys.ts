@@ -136,6 +136,12 @@ export function useFileExplorerKeys(opts: {
       return idx
     }
 
+    const getPageSize = (): number => {
+      const row = opts.containerRef.current?.querySelector<HTMLElement>('[data-file-explorer-row]')
+      const viewport = row?.closest('[data-slot="scroll-area-viewport"]')
+      return row && viewport ? Math.max(1, Math.floor(viewport.clientHeight / row.offsetHeight)) : 1
+    }
+
     const focusInExplorer = (): boolean => {
       const el = document.activeElement
       if (!el || !opts.containerRef.current) {
@@ -228,6 +234,7 @@ export function useFileExplorerKeys(opts: {
             isExpanded: isDirExpanded,
             canToggleDirectories: canToggleDirectoriesRef.current,
             findFocusedIndex,
+            getPageSize,
             handlers: {
               moveSelection: moveSelectionRef.current,
               toggleDir: toggleDirRef.current,
