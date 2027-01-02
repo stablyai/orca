@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react'
 import type { JiraConnectResult } from '../../../../../shared/rpc-contract/jira/jira-rpc-results'
 import {
   jiraConnectForTarget,
@@ -18,8 +19,13 @@ import type { LinearConnectionStatus } from '../../../../../shared/linear/worksp
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { JiraConnectDialogHost } from './jira-connect-dialog'
 import type { LinearApiKeyDialogHost } from './linear-api-key-dialog'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
+import type { PreflightCardStatuses } from '../source-control/source-control-preflight-card-status'
 import {
   linearStatusWithAccess,
+  NO_PICKED_HOST,
   type IntegrationCardConnection
 } from './integration-card-connection'
 import {
@@ -79,6 +85,12 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
   string
 > = {
   integration: 'linear',
+  refreshOnReconnect: true,
+  afterChange: (host) => {
+    if (useAppStore.getState().linearStatusContextKey?.startsWith(`${host}#`)) {
+      void appStoreActions.checkLinearConnection(true)
+    }
+  },
   notConnected: { connected: false, viewer: null },
   readStatus: linearStatusOfHost,
   connect: linearConnectForTarget,
@@ -117,6 +129,12 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
   string | undefined
 > = {
   integration: 'jira',
+  refreshOnReconnect: true,
+  afterChange: (host) => {
+    if (useAppStore.getState().jiraStatusContextKey?.startsWith(`${host}#`)) {
+      void appStoreActions.checkJiraConnection()
+    }
+  },
   notConnected: { connected: false, viewer: null },
   readStatus: jiraStatusForTarget,
   connect: jiraConnectForTarget,
@@ -169,7 +187,7 @@ function toPickedCardConnection<
 ): IntegrationCardConnection<Status, TestArg, DisconnectArg, DialogHost> {
   return {
     // A removed host closes its open dialog like a host switch does.
-    hostKey: hostScope.available ? host.hostKey : 'unavailable',
+    hostKey: hostScope.available ? host.pairingKey : 'unavailable',
     status: host.status,
     checking: host.checking,
     connected: host.unreachableNote === null && host.status.connected,
@@ -210,4 +228,20 @@ export function usePickedHostJiraConnection(
     supportsScopedTokens: !host.remote || host.status.supportsScopedTokens === true,
     connect: host.connect
   })
+}
+
+/** Access on the picked host; each is undefined while the app's own store answers for it. */
+type PickedIntegrationConnections = {
+  target: RuntimeClientTarget
+  linear?: ReturnType<typeof usePickedHostLinearConnection>
+  jira?: ReturnType<typeof usePickedHostJiraConnection>
+  preflight?: PreflightCardStatuses
+}
+
+export const PickedIntegrationConnectionsContext = createContext<PickedIntegrationConnections>({
+  target: NO_PICKED_HOST.target
+})
+
+export function usePickedIntegrationConnections(): PickedIntegrationConnections {
+  return useContext(PickedIntegrationConnectionsContext)
 }

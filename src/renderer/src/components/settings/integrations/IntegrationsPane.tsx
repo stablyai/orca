@@ -16,7 +16,7 @@ import { LinearIntegrationCard } from '../../integrations/task-trackers/linear-i
 import { IntegrationCardPresentationProvider } from '../../integrations/presentation/integration-card-presentation'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { usePickedIntegrationConnections } from './picked-integration-connections'
+import { usePickedIntegrationConnections } from '../../integrations/task-trackers/task-tracker-host-adapters'
 import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
@@ -93,10 +93,8 @@ export function IntegrationsPane({
   const directory = { expanded, setExpanded }
   const t = useTranslate()
   const { linear, jira, preflight } = usePickedIntegrationConnections()
-  const reviewCardProps = {
-    hostScope: isWebClientLocation() ? undefined : hostScope,
-    pickedPreflight: preflight
-  }
+  const cardHostScope = isWebClientLocation() ? undefined : hostScope
+  const reviewCardProps = { hostScope: cardHostScope, pickedPreflight: preflight }
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
@@ -133,10 +131,10 @@ export function IntegrationsPane({
           )}
         >
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.linear}>
-            <LinearIntegrationCard hostScope={hostScope} pickedConnection={linear} />
+            <LinearIntegrationCard hostScope={cardHostScope} pickedConnection={linear} />
           </ProviderRow>
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.jira}>
-            <JiraIntegrationCard hostScope={hostScope} pickedConnection={jira} />
+            <JiraIntegrationCard hostScope={cardHostScope} pickedConnection={jira} />
           </ProviderRow>
         </SettingsGroup>
       </div>

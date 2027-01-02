@@ -6,33 +6,24 @@ import {
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { LINEAR_AGENT_SKILL_NAMES } from '@/lib/skills/installation/agent-feature-skill-names'
-import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import {
   getProviderRuntimeContextKey,
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { hasUsableJiraAccess } from '#shared/jira/jira-site-access'
 import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
-import { usePickedIntegrationConnections } from '../integrations/picked-integration-connections'
+import type { PreflightCardStatuses } from '../../integrations/source-control/source-control-preflight-card-status'
+import { usePickedIntegrationConnections } from '../../integrations/task-trackers/task-tracker-host-adapters'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TaskProviderReadiness } from './task-source-setup-state'
 
 export function useTaskSourceProviderReadiness(
-  visibleProviders: readonly TaskProvider[]
+  visibleProviders: readonly TaskProvider[],
+  review: PreflightCardStatuses
 ): Record<TaskProvider, TaskProviderReadiness> {
   const settings = useAppStoreKey('settings')
-  const preflightStatus = useAppStoreKey('preflightStatus')
-  const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
-  const preflightStatusContextKey = useAppStoreKey('preflightStatusContextKey')
-  const preflightStatusError = useAppStoreKey('preflightStatusError')
-  const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
-  const expectedPreflightContextKey = useAppStore((s) =>
-    localPreflightContextKey(getLocalPreflightContext(s))
-  )
   const jiraStatus = useAppStoreKey('jiraStatus')
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
@@ -56,27 +47,10 @@ export function useTaskSourceProviderReadiness(
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
 
-  const preflightCurrent = preflightStatusContextKey === expectedPreflightContextKey
-  const pickedGh = picked.preflight?.statuses.ghStatus
-  const pickedGlab = picked.preflight?.statuses.glabStatus
-  const reviewChecking = picked.preflight
-    ? !picked.preflight.unavailable && pickedGh === 'checking'
-    : preflightStatusLoading || !preflightStatusChecked || !preflightCurrent
-  // Failed preflight retains stale status; reject it so Task Sources agrees with Integrations.
-  const reviewReadyForConnection = !reviewChecking && preflightStatusError === null
-  const reviewUnavailable = picked.preflight
-    ? picked.preflight.unavailable
-    : !reviewChecking && preflightStatusError !== null
-  const githubConnected = picked.preflight
-    ? !reviewUnavailable && pickedGh === 'connected'
-    : reviewReadyForConnection &&
-      preflightStatus?.gh?.installed === true &&
-      preflightStatus.gh.authenticated === true
-  const gitlabConnected = picked.preflight
-    ? !reviewUnavailable && pickedGlab === 'connected'
-    : reviewReadyForConnection &&
-      preflightStatus?.glab?.installed === true &&
-      preflightStatus.glab.authenticated === true
+  const reviewUnavailable = review.unavailable
+  const reviewChecking = !reviewUnavailable && review.statuses.ghStatus === 'checking'
+  const githubConnected = !reviewUnavailable && review.statuses.ghStatus === 'connected'
+  const gitlabConnected = !reviewUnavailable && review.statuses.glabStatus === 'connected'
   const jiraChecking = picked.jira
     ? picked.jira.checking
     : jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked

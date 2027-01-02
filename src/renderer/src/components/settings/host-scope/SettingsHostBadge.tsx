@@ -28,22 +28,26 @@ export function HostNameBadge({
   )
 }
 
-/** `text` with the computer's `name` in it as a badge; the word before it stays with the badge when the line wraps. */
-export function hostNameLine(text: string, name: string): React.JSX.Element {
-  const at = text.lastIndexOf(name)
-  if (at === -1) {
-    return <span>{text}</span>
-  }
-  const words = text.slice(0, at).trimEnd()
+// Stands in for the name while a sentence is translated: the sentence can contain the name itself.
+const HOST_NAME_PLACE = '\u0000'
+
+/** `line` with the computer's name as a badge; the word before it stays with the badge when the line wraps. */
+export function hostNameLine(
+  line: (host: string) => string,
+  name: string,
+  here = false
+): React.JSX.Element {
+  const [before, after] = line(HOST_NAME_PLACE).split(HOST_NAME_PLACE)
+  const words = before.trimEnd()
   const lastWord = words.lastIndexOf(' ') + 1
   return (
     <span>
       {words.slice(0, lastWord)}
       <span className="inline-flex max-w-full items-center gap-1">
         {words.slice(lastWord)}
-        <HostNameBadge name={name} title={name} />
+        <HostNameBadge name={name} title={name} here={here} />
       </span>
-      {text.slice(at + name.length)}
+      {after}
     </span>
   )
 }

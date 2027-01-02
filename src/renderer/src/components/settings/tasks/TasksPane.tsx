@@ -25,7 +25,10 @@ import {
   LINEAR_INTEGRATION_SECTION_ID
 } from '../../integrations/task-trackers/task-provider-integration-section-ids'
 import { getTasksPaneSearchKeywords } from './tasks-search'
-import { usePickedIntegrationConnections } from '../integrations/picked-integration-connections'
+import { usePickedIntegrationConnections } from '../../integrations/task-trackers/task-tracker-host-adapters'
+import { isSameHost } from '../../integrations/task-trackers/integration-card-connection'
+import { usePreflightCardStatuses } from '../../integrations/source-control/source-control-preflight-card-status'
+import { useActiveSkillDiscoveryRuntimeTarget } from '@/hooks/skills/discovery/use-active-skill-discovery-runtime-target'
 import { useTaskSourceProviderReadiness } from './use-task-source-provider-readiness'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -101,15 +104,16 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const checkJiraConnection = appStoreActions.checkJiraConnection
-  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
-  const { linear, jira, preflight } = usePickedIntegrationConnections()
-  const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders)
+  const { target, preflight } = usePickedIntegrationConnections()
+  const review = usePreflightCardStatuses('gh', preflight)
+  const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders, review)
+  const skillHost = useActiveSkillDiscoveryRuntimeTarget()
+  const skillIsOnPickedHost = skillHost !== null && isSameHost(skillHost, target)
 
   // Warn only about started-then-stalled setup; untouched providers are the default.
-  // The skill scan is the open project's machine, so on another picked host only its access counts as started.
-  const stalledVisible = getStalledVisibleTaskProviders(
-    linear ? TASK_PROVIDERS.filter((id) => readinessByProvider[id].connected) : TASK_PROVIDERS,
-    readinessByProvider
+  // A skill found on another computer is no started setup on the picked one.
+  const stalledVisible = getStalledVisibleTaskProviders(TASK_PROVIDERS, readinessByProvider).filter(
+    (provider) => readinessByProvider[provider].connected || skillIsOnPickedHost
   )
   // Claim sticky expansion through render state before passive effects; rechecks must preserve open install terminals without impure ref writes.
   const [previousAutoExpanded, setPreviousAutoExpanded] = useState<TaskProvider | null>(null)
@@ -207,7 +211,6 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
             >
               {provider === 'linear' ? (
                 <TaskSourceLinearSetup
-                  picked={linear}
                   connected={readiness.connected}
                   checking={readiness.checking}
                   visible={visible}
@@ -217,13 +220,12 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
                 />
               ) : provider === 'jira' ? (
                 <JiraSetupSteps
-                  picked={jira}
                   connected={readiness.connected}
                   checking={readiness.checking}
                   visible={visible}
                   canHide={canHide}
                   onToggleVisible={() => toggleProvider('jira')}
-                  onConnected={() => (jira ? undefined : void checkJiraConnection())}
+                  onConnected={() => void checkJiraConnection()}
                   onOpenIntegrations={() => openIntegrations(JIRA_INTEGRATION_SECTION_ID)}
                 />
               ) : (
@@ -232,18 +234,12 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
                   connected={readiness.connected}
                   checking={readiness.checking}
                   unavailable={readiness.unavailable}
-                  unavailableNote={preflight?.unreachableNote}
+                  unavailableNote={review.unreachableNote}
                   visible={visible}
                   canHide={canHide}
                   onToggleVisible={() => toggleProvider(provider)}
                   onOpenIntegrations={() => openIntegrations()}
-                  onRetryConnection={
-                    preflight
-                      ? preflight.canRecheck === false
-                        ? null
-                        : preflight.refresh
-                      : () => void refreshPreflightStatus({ force: true, wakeWslDistro: true })
-                  }
+                  onRetryConnection={review.canRecheck === false ? undefined : review.refresh}
                 />
               )}
             </TaskSourceProviderCard>

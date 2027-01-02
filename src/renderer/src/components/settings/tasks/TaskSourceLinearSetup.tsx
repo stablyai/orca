@@ -6,16 +6,13 @@ import { Button } from '@/components/ui/button'
 import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
-import type { PickedLinearConnection } from '../integrations/picked-integration-connections'
-import { TaskSourceStepRow } from './TaskSourceStepRow'
-import { TrackerAccessButton, useHostDialogOpen } from './TrackerAccessButton'
+import { usePickedIntegrationConnections } from '@/components/integrations/task-trackers/task-tracker-host-adapters'
+import { TaskSourceStepRow, TrackerAccessButton, useHostDialogOpen } from './TaskSourceStepRow'
 import { useLinearAgentSkillSetup } from '../../../hooks/skills/installation/use-linear-agent-skill-setup'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
 type TaskSourceLinearSetupProps = {
-  /** The picked host's own access; undefined while the default host owns it. */
-  picked?: PickedLinearConnection
   connected: boolean
   checking: boolean
   visible: boolean
@@ -25,7 +22,6 @@ type TaskSourceLinearSetupProps = {
 }
 
 export function TaskSourceLinearSetup({
-  picked,
   connected,
   checking,
   visible,
@@ -35,6 +31,7 @@ export function TaskSourceLinearSetup({
 }: TaskSourceLinearSetupProps): React.JSX.Element {
   const t = useTranslate()
   const checkLinearConnection = appStoreActions.checkLinearConnection
+  const { linear: picked } = usePickedIntegrationConnections()
   const recheck = picked ? picked.recheck : () => void checkLinearConnection(true)
   const [dialogOpen, setDialogOpen] = useHostDialogOpen(picked?.hostKey)
   const skillSetup = useLinearAgentSkillSetup()
@@ -56,14 +53,11 @@ export function TaskSourceLinearSetup({
           index={1}
           state={connectState}
           title={t('auto.components.settings.TaskSourceLinearSetup.connectTitle', 'Connect Linear')}
-          description={
-            picked?.unreachableNote ??
-            picked?.writeBlockedNote ??
-            t(
-              'auto.components.settings.TaskSourceLinearSetup.connectDescription',
-              'Add a personal API key to browse issues and start workspaces with ticket details.'
-            )
-          }
+          description={t(
+            'auto.components.settings.TaskSourceLinearSetup.connectDescription',
+            'Add a personal API key to browse issues and start workspaces with ticket details.'
+          )}
+          note={picked?.unreachableNote ?? picked?.writeBlockedNote}
           action={
             <TrackerAccessButton
               picked={picked}

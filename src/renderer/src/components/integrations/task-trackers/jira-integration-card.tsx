@@ -29,11 +29,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { hasUsableJiraAccess } from '#shared/jira/jira-site-access'
 import type { JiraConnectionStatus } from '#shared/jira/jira-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import {
-  isSameHost,
-  NO_PICKED_HOST,
-  type IntegrationCardConnection
-} from './integration-card-connection'
+import { NO_PICKED_HOST, type IntegrationCardConnection } from './integration-card-connection'
 import { usePickedHostJiraConnection } from './task-tracker-host-adapters'
 import { JIRA_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
@@ -59,17 +55,15 @@ export function JiraIntegrationCard({
   const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
-  // The default host's Jira access is the app's own (Tasks shows it), so picking that host
-  // changes it exactly as before; only another host needs its own reads and writes.
-  const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
+  // This computer's Jira access is the app's own (Tasks shows it). A server, the default one too,
+  // is read and changed by its own id and pairing.
+  const ownedByApp = !picked || (picked.kind === 'local' && defaultHost.kind === 'local')
   const ofDefault = useDefaultHostJiraConnection()
   const ofPicked = usePickedHostJiraConnection(
-    pickedIsDefault || pickedConnection ? NO_PICKED_HOST : hostScope
+    ownedByApp || pickedConnection ? NO_PICKED_HOST : hostScope
   )
   return (
-    <JiraIntegrationCardView
-      connection={pickedIsDefault ? ofDefault : (pickedConnection ?? ofPicked)}
-    />
+    <JiraIntegrationCardView connection={ownedByApp ? ofDefault : (pickedConnection ?? ofPicked)} />
   )
 }
 

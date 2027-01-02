@@ -1,20 +1,15 @@
 import { JiraConnectDialog } from '@/components/integrations/task-trackers/jira-connect-dialog'
-import type { PickedJiraConnection } from '../integrations/picked-integration-connections'
+import { usePickedIntegrationConnections } from '@/components/integrations/task-trackers/task-tracker-host-adapters'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
-import { TaskSourceStepRow } from './TaskSourceStepRow'
-import { TrackerAccessButton, useHostDialogOpen } from './TrackerAccessButton'
+import { TaskSourceStepRow, TrackerAccessButton, useHostDialogOpen } from './TaskSourceStepRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { getConnectStepState, type ConnectStepProps } from './task-source-setup-state'
 
 export function JiraSetupSteps(
-  props: ConnectStepProps & {
-    picked?: PickedJiraConnection
-    onConnected: () => void
-    onOpenIntegrations: () => void
-  }
+  props: ConnectStepProps & { onConnected: () => void; onOpenIntegrations: () => void }
 ): React.JSX.Element {
   const t = useTranslate()
-  const { picked } = props
+  const { jira: picked } = usePickedIntegrationConnections()
   const [dialogOpen, setDialogOpen] = useHostDialogOpen(picked?.hostKey)
 
   return (
@@ -24,14 +19,11 @@ export function JiraSetupSteps(
           index={1}
           state={getConnectStepState(props)}
           title={t('auto.components.settings.TasksPane.connectJiraTitle', 'Connect Jira')}
-          description={
-            picked?.unreachableNote ??
-            picked?.writeBlockedNote ??
-            t(
-              'auto.components.settings.TasksPane.connectJiraDescription',
-              'Add a Jira Cloud site or self-hosted instance with an API token or PAT.'
-            )
-          }
+          description={t(
+            'auto.components.settings.TasksPane.connectJiraDescription',
+            'Add a Jira Cloud site or self-hosted instance with an API token or PAT.'
+          )}
+          note={picked?.unreachableNote ?? picked?.writeBlockedNote}
           action={
             <TrackerAccessButton
               picked={picked}
@@ -57,7 +49,7 @@ export function JiraSetupSteps(
         host={picked?.dialogHost}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        onConnected={props.onConnected}
+        onConnected={picked ? undefined : props.onConnected}
       />
     </>
   )

@@ -118,9 +118,10 @@ export function JiraConnectDialog({
   const tokenError = useFieldError(attempted && !apiToken.trim())
   const credentialStorageCopy = host?.remote
     ? hostNameLine(
-        t('taskProviders.jira.hostTokenStorage', 'This token is stored on {{host}}', {
-          host: host.label
-        }),
+        (name) =>
+          t('taskProviders.jira.hostTokenStorage', 'This token is stored on {{host}}', {
+            host: name
+          }),
         host.label
       )
     : jiraCredentialStorageCopy(!host && remoteRuntime, t)

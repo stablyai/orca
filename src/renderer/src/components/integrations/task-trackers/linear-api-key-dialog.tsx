@@ -48,9 +48,10 @@ export function linearKeyStorageCopy(
 ): React.ReactNode {
   return host?.remote
     ? hostNameLine(
-        t('taskProviders.linear.hostKeyStorage', 'This key is stored on {{host}}', {
-          host: host.label
-        }),
+        (name) =>
+          t('taskProviders.linear.hostKeyStorage', 'This key is stored on {{host}}', {
+            host: name
+          }),
         host.label
       )
     : t(

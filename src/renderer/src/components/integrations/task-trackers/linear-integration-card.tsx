@@ -32,11 +32,7 @@ import { RecheckButton } from '../source-control/cli-source-control-integration-
 import { errorMessage } from '#shared/errors/error-message'
 import type { LinearConnectionStatus } from '#shared/linear/workspace-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import {
-  isSameHost,
-  NO_PICKED_HOST,
-  type IntegrationCardConnection
-} from './integration-card-connection'
+import { NO_PICKED_HOST, type IntegrationCardConnection } from './integration-card-connection'
 import { usePickedHostLinearConnection } from './task-tracker-host-adapters'
 import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
@@ -62,17 +58,17 @@ export function LinearIntegrationCard({
   const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
-  // The default host's Linear access is the app's own (Tasks shows it), so picking that host
-  // changes it exactly as before; only another host needs its own reads and writes.
-  const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
+  // This computer's Linear access is the app's own (Tasks shows it). A server, the default one too,
+  // is read and changed by its own id and pairing.
+  const ownedByApp = !picked || (picked.kind === 'local' && defaultHost.kind === 'local')
   const ofDefault = useDefaultHostLinearConnection()
   const ofPicked = usePickedHostLinearConnection(
-    pickedIsDefault || pickedConnection ? NO_PICKED_HOST : hostScope
+    ownedByApp || pickedConnection ? NO_PICKED_HOST : hostScope
   )
   // One view for both owners: crossing between them must not remount the card's other rows.
   return (
     <LinearIntegrationCardView
-      connection={pickedIsDefault ? ofDefault : (pickedConnection ?? ofPicked)}
+      connection={ownedByApp ? ofDefault : (pickedConnection ?? ofPicked)}
     />
   )
 }
