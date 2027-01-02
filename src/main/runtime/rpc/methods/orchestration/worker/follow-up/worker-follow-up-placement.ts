@@ -11,6 +11,7 @@ import {
   resolveStructuredWorkerIdentity,
   structuredWorkerSession
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { sessionTabPlaceCheck } from '../../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import type { WorkerFollowUpPlacement } from './worker-follow-up-choice'
 import {
   publishChatTabInBackground,
@@ -20,7 +21,10 @@ import type {
   RetainedWorkerAuthority,
   RetainedWorkerTerminal
 } from '../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
-import type { RunningStructuredSession } from '../../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  conversationRecordReader,
+  type RunningStructuredSession
+} from '../../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { MobileTerminals } from '../../../../../terminal/launch/mobile-terminals-contract'
 
 /** What a follow-up continues, and for a closed worker how it comes back once the follow-up holds its Dispatch. */
@@ -64,6 +68,8 @@ export type ReopenedWorker = {
   authority?: { paneKey: string; processIncarnation: string; hostScope: string }
   /** A reopened chat's saved model and effort, which its next turn runs on. */
   chatOptions?: Readonly<Record<string, string>>
+  /** A closed chat's tab, opened once the chat may have the task, so a start that fails opens none. */
+  openTab?: () => Promise<void>
 }
 
 /** Resume a closed terminal worker's conversation in a new background tab; never a shell. Null: start a fresh agent. */
@@ -166,9 +172,10 @@ export async function reopenWorkerChat(
     externalCustody ||
     (host.tabs.isSessionTabVisible(sessionId) &&
       host.deps.store.getRecord(sessionId)?.sleptAt === undefined)
-  await publishChatTabInBackground(runtime.parts.chats, host, sessionId)
+  const openTab = await showReopenedChat(runtime.parts.chats, host, sessionId)
   return {
     handle,
+    openTab,
     chat: true,
     userOpened,
     chatOptions: host.deps.store.getRecord(sessionId)?.options,
@@ -178,6 +185,27 @@ export async function reopenWorkerChat(
       hostScope: JSON.stringify(identity.hostScope)
     }
   }
+}
+
+/** Shows an open chat now; a closed one answers how to open it after its task is handed over. */
+async function showReopenedChat(
+  chats: ChatTabPublishing,
+  host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
+  sessionId: string
+): Promise<(() => Promise<void>) | undefined> {
+  const publish = () => publishChatTabInBackground(chats, host, sessionId)
+  if (
+    sessionTabPlaceCheck(conversationRecordReader(host.deps.store))(sessionId) !== 'closed' ||
+    chats.chatTabPersonOf(sessionId) === 'no-one'
+  ) {
+    await publish()
+    return undefined
+  }
+  // The chat has its task by then, so a tab that will not open must not fail the start.
+  return () =>
+    publish().catch((error: unknown) => {
+      console.warn('[orchestration] a reopened worker chat got no tab', sessionId, error)
+    })
 }
 
 /** Recheck the exact chat and its placement just before claiming the follow-up. */
@@ -222,8 +250,9 @@ export function prepareRetainedWorkerChat(
       hostScope: JSON.stringify(identity.hostScope)
     },
     publish: async () => {
-      await publishChatTabInBackground(chats, host, running.sessionId)
+      const openTab = await showReopenedChat(chats, host, running.sessionId)
       return {
+        openTab,
         handle: selected.handle,
         chat: true,
         userOpened: false,

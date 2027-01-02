@@ -29,7 +29,7 @@ export function chatAssigneeSessionId(
 type ChatAssigneeObservation =
   /** `session` is the conversation's live session: its `/clear` successor, if it has one. */
   | { status: 'live'; session: AgentSessionConversationView }
-  | { status: 'exited'; reason: string }
+  | { status: 'exited'; reason: string; session: AgentSessionConversationView }
   | { status: 'unverifiable'; reason: string }
 
 /** Idle chats remain live; only closed chats exited, while missing or remote records are unverifiable. */
@@ -62,7 +62,7 @@ export function observeChatAssignee(
     case 'ended':
       switch (reach.reason) {
         case 'closed':
-          return { status: 'exited', reason: 'The chat was closed.' }
+          return { status: 'exited', reason: 'The chat was closed.', session: reach.session }
         case 'worker-identity-lost':
           // Chats currently have no worker incarnation; unexpected observation still cannot prove exit.
           return {

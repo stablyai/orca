@@ -190,7 +190,7 @@ function failedWorkerStartReceipt(
     ...(warning ? { warning } : {}),
     ...(releasable
       ? {
-          recovery: `This start left a worker session open. Close it with: orca orchestration worker-release --dispatch ${args.dispatchId}`
+          recovery: `This start still holds a worker session. Release it with: orca orchestration worker-release --dispatch ${args.dispatchId}`
         }
       : {}),
     ...(unknown

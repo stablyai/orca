@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readAgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { sendChatTask } from '../../methods/orchestration/chat-task-delivery'
 import { syncCustomAcpAgents } from '../../../../acp/launch/custom-acp-launch-registry'
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { readAnswerSenderRelayReport } from '../../../orchestration/mailbox/senders/answer-sender-relay-report'
@@ -73,6 +74,7 @@ describe('follow-up custody for retained worker chats', () => {
   let visible: Set<string>
   let observedCustody: unknown[]
   let observedStages: unknown[]
+  let observedEvents: ('send' | 'publish')[]
   let deliveredTo: { sessionId: string; expectedRuntimeFence: number | null }[]
   let surfaces: Pick<StructuredAgentSessionHost, 'send'> & {
     tabs: Pick<StructuredAgentSessionHost['tabs'], 'isSessionTabVisible'>
@@ -88,7 +90,8 @@ describe('follow-up custody for retained worker chats', () => {
       .all(handle)
   }
 
-  function recordCustody() {
+  function recordCustody(event: 'send' | 'publish') {
+    observedEvents.push(event)
     observedCustody.push(custodyRows())
     observedStages.push(
       h.db.db
@@ -141,10 +144,46 @@ describe('follow-up custody for retained worker chats', () => {
     )
   }
 
+  /** A follow-up an earlier run of Orca left at `stage`. */
+  function cutFollowUp(stage: 'retained_chat_before_brief' | 'dispatch_input') {
+    const resource = h.db.workerTerminals.getWorkerTerminalResourceByOwner(owner.id)!
+    const { dispatch, task } = h.db.workerStarts.createStartingWorkerDispatch({
+      taskSpec: 'Interrupted continuation',
+      taskRunId: runId,
+      creator: { kind: 'session', orcaSessionId: SESSION_X },
+      maxDepth: 3,
+      startOptions: {},
+      runtimeEpoch: 'previous-runtime',
+      followUpOf: owner.id,
+      retainedChat: {
+        authority: {
+          resourceId: resource.id,
+          ownerDispatchId: owner.id,
+          handle,
+          paneKey,
+          processIncarnation,
+          hostScope
+        },
+        effects: [],
+        worktreeId: WORKSPACE_X
+      }
+    })
+    expect(h.db.workerDispatches.getWorkerDispatch(dispatch.id)).toMatchObject({
+      state: 'starting',
+      stage: 'retained_chat_before_brief',
+      agent_terminal_handle: handle
+    })
+    if (stage === 'dispatch_input') {
+      h.db.workerStages.recordWorkerStage({ dispatchId: dispatch.id, stage })
+    }
+    return { resource, dispatch, task }
+  }
+
   beforeEach(async () => {
     visible = new Set([SESSION_X])
     observedCustody = []
     observedStages = []
+    observedEvents = []
     deliveredTo = []
     h = createSessionCallerHarness(hostRef, () => ({
       present: true,
@@ -169,7 +208,7 @@ describe('follow-up custody for retained worker chats', () => {
       send: async (_caller, request) => {
         const { sessionId, expectedRuntimeFence, clientOperationId } = request.envelope
         deliveredTo.push({ sessionId, expectedRuntimeFence })
-        recordCustody()
+        recordCustody('send')
         return {
           ok: true,
           replayed: false,
@@ -195,7 +234,7 @@ describe('follow-up custody for retained worker chats', () => {
     })
     vi.spyOn(h.runtime.parts.chats, 'publishStructuredAgentSessionTab').mockImplementation(
       async (input) => {
-        recordCustody()
+        recordCustody('publish')
         visible.add(input.sessionId)
       }
     )
@@ -241,7 +280,9 @@ describe('follow-up custody for retained worker chats', () => {
     ]
     expect(custodyRows()).toEqual(expected)
     expect(observedCustody).toEqual([expected, expected])
-    expect(observedStages).toEqual(['retained_chat_before_brief', 'dispatch_input'])
+    expect(observedEvents).toEqual(['send', 'publish'])
+    expect(observedStages).toEqual(['dispatch_input', 'dispatch_input'])
+    expect(visible.has(SESSION_Y)).toBe(true)
     expect(h.db.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(owner.id)?.id).toBe(
       resource?.id
     )
@@ -295,36 +336,7 @@ describe('follow-up custody for retained worker chats', () => {
   ] as const)(
     'recovers a restart at %s with one coordinator report',
     async (stage, workerState, dispatchState, taskState, wording) => {
-      const resource = h.db.workerTerminals.getWorkerTerminalResourceByOwner(owner.id)!
-      const { dispatch, task } = h.db.workerStarts.createStartingWorkerDispatch({
-        taskSpec: 'Interrupted continuation',
-        taskRunId: runId,
-        creator: { kind: 'session', orcaSessionId: SESSION_X },
-        maxDepth: 3,
-        startOptions: {},
-        runtimeEpoch: 'previous-runtime',
-        followUpOf: owner.id,
-        retainedChat: {
-          authority: {
-            resourceId: resource.id,
-            ownerDispatchId: owner.id,
-            handle,
-            paneKey,
-            processIncarnation,
-            hostScope
-          },
-          effects: [],
-          worktreeId: WORKSPACE_X
-        }
-      })
-      expect(h.db.workerDispatches.getWorkerDispatch(dispatch.id)).toMatchObject({
-        state: 'starting',
-        stage: 'retained_chat_before_brief',
-        agent_terminal_handle: handle
-      })
-      if (stage === 'dispatch_input') {
-        h.db.workerStages.recordWorkerStage({ dispatchId: dispatch.id, stage })
-      }
+      const { resource, dispatch, task } = cutFollowUp(stage)
       await h.runtime.parts.workers.reportUnconfirmedWorkerStart(dispatch.id)
       await h.runtime.parts.workers.reportUnconfirmedWorkerStart(dispatch.id)
       expect(h.db.workerDispatches.getWorkerDispatch(dispatch.id)).toMatchObject({
@@ -343,8 +355,26 @@ describe('follow-up custody for retained worker chats', () => {
           .filter((mail) => mail.payload?.includes(dispatch.id))
       ).toEqual([expect.objectContaining({ body: expect.stringContaining(wording) })])
       expect(deliveredTo).toEqual([])
+      await vi.waitFor(() => expect(visible.has(SESSION_Y)).toBe(stage === 'dispatch_input'))
     }
   )
+
+  it('leaves the tab closed when a stop follows the restart before the tab opens', async () => {
+    const { dispatch } = cutFollowUp('dispatch_input')
+    const reading = Promise.withResolvers<void>()
+    const revealed = surfaces.reads.revealSession
+    const reveal = vi.fn(async (sessionId: string) => {
+      await reading.promise
+      return revealed(sessionId)
+    })
+    Object.assign(Reflect.get(hostRef.current!, 'reads'), { revealSession: reveal })
+    await h.runtime.parts.workers.reportUnconfirmedWorkerStart(dispatch.id)
+    await vi.waitFor(() => expect(reveal).toHaveBeenCalled())
+    h.db.workerStops.beginWorkerStop(dispatch.id, h.runtime.parts.host.getRuntimeId())
+    reading.resolve()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(visible.has(SESSION_Y)).toBe(false)
+  })
 
   it('reopens a closed custom ACP worker whose agent id reaches the 64-character limit', async () => {
     vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue(partialRuntimeStore())
@@ -412,5 +442,31 @@ describe('follow-up custody for retained worker chats', () => {
         ]
       })?.senders[0]?.agent
     ).toBeUndefined()
+  })
+
+  it('opens no tab when a closed retained worker refuses the task, and still refuses ordinary sends', async () => {
+    Object.assign(hostRef.current!, {
+      send: async () => ({
+        ok: false,
+        refusal: { code: 'session-unavailable', message: 'Sign in required' }
+      })
+    })
+    const receipt = resultOf(await send('Failing retry'))
+    expect(receipt).toMatchObject({ state: 'failed', delivery: 'reopened' })
+    expect(visible.has(SESSION_Y)).toBe(false)
+    expect(observedEvents).toEqual([])
+
+    const closedDispatch = h.db.dispatches.getDispatchContextById(owner.id)!
+    await expect(
+      sendChatTask({
+        db: h.db,
+        dispatch: closedDispatch,
+        from: { kind: 'agent', senders: [], orchestration: null },
+        preamble: 'ordinary send'
+      })
+    ).rejects.toMatchObject({
+      code: 'dispatch_preamble_undelivered',
+      message: expect.stringContaining('The chat was closed.')
+    })
   })
 })

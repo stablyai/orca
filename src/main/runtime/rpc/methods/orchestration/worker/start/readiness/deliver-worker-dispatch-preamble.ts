@@ -35,7 +35,11 @@ import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
-import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
+import {
+  isUnknownWorkerStartOutcome,
+  type createStructuredWorkerSessionForWorktree
+} from '../placement/worker-placement-topology'
+import { reportedWorkerOutcome } from '../worker-start-receipt'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
 
@@ -66,6 +70,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   wokenAgent?: string | null
   /** The caller's readiness budget; a structured worker's start counts against it. */
   readinessTimeoutMs?: number
+  /** Opens the closed chat this task reopens, once the chat may have the task. */
+  openTab?: () => Promise<void>
 }): Promise<{
   prompt?: RuntimeTerminalSend['prompt']
   structuredTurnStart?: WorkerTurnStartObservation
@@ -110,7 +116,23 @@ export async function deliverWorkerDispatchPreamble(args: {
       )
     }
     const from = workerTaskSource(args)
-    const delivery = await sendChatTask({ db: args.db, dispatch, from, preamble })
+    const delivery = await sendChatTask({
+      db: args.db,
+      dispatch,
+      from,
+      preamble,
+      reopens: args.openTab !== undefined
+    }).catch(async (error: unknown) => {
+      if (
+        isUnknownWorkerStartOutcome(error) ||
+        reportedWorkerOutcome(args.db.workerDispatches.getWorkerDispatch(args.dispatchId)) !==
+          undefined
+      ) {
+        await args.openTab?.()
+      }
+      throw error
+    })
+    await args.openTab?.()
     return { structuredTurnStart: chatTaskTurnStart(delivery) }
   }
   if (structuredSession) {

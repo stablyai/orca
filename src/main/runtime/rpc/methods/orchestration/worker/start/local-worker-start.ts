@@ -292,6 +292,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         reusedProcess,
         bindReusedTerminal: reusedProcess && bindTerminal,
         wokenAgent: slept?.agent,
+        openTab: placement.reopened?.openTab,
         ...carriedDelivery(),
         briefOnResume,
         setupReceipt,
