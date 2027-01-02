@@ -195,6 +195,19 @@ type ReconcileCall = {
   openExisting?: boolean
 }
 
+/** Mounts an automation's edit form as it opens on `listed`. */
+export async function mountEditForm(editKey: string, listed: AutomationDraft) {
+  const { useAutomationEditorDraft } = await import('./use-automation-editor-draft')
+  let form!: ReturnType<typeof useAutomationEditorDraft>
+  function Harness() {
+    form = useAutomationEditorDraft(editKey, () => listed, undefined)
+    return null
+  }
+  let renderer!: ReturnType<typeof create>
+  await act(async () => void (renderer = create(createElement(Harness))))
+  return { form: () => form, unmount: () => act(async () => renderer.unmount()) }
+}
+
 export async function mountAttempt(
   hostId: string,
   backing: Map<string, string | null>,

@@ -166,6 +166,14 @@ export function BotAutomationEditor(props: {
           setReadError(automationErrorMessage(failure, translate))
         }
       })
+    return () => reading.abort()
+  }, [client, automationId, expectedOwner, textKey, reload, changedAt])
+
+  useEffect(() => {
+    if (!client) {
+      return
+    }
+    const reading = new AbortController()
     void readBotAgentChoices(client, reading.signal).then(
       (choices) => {
         if (!reading.signal.aborted) {
@@ -175,7 +183,7 @@ export function BotAutomationEditor(props: {
       () => undefined
     )
     return () => reading.abort()
-  }, [client, automationId, expectedOwner, textKey, reload, changedAt])
+  }, [client, reload])
 
   const shownError = error ?? readError
   const listed = readError ? undefined : props.sheet?.listed

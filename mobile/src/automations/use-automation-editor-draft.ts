@@ -139,6 +139,8 @@ export function useAutomationEditorDraft(
       const before = new Map(Object.entries(original.current))
       // Later ones drop a field put back to its saved value, or a save would undo the computer's change.
       const kept = new Set(confirmed.current ? [] : chosen.current)
+      // A restored edit of the text alone must not hold on to the target it was typed next to.
+      const targetChosen = TARGET_FIELDS.some((field) => chosen.current.has(field))
       original.current = { ...form }
       confirmed.current = true
       lay((now) => {
@@ -146,7 +148,7 @@ export function useAutomationEditorDraft(
           ([field, value]) =>
             value !== before.get(field) ||
             kept.has(field) ||
-            (now.targetEdited && TARGET_FIELDS.includes(field))
+            (targetChosen && now.targetEdited && TARGET_FIELDS.includes(field))
         )
         return { ...form, ...Object.fromEntries(edits) }
       })

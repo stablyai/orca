@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 import {
@@ -13,11 +14,13 @@ import {
   SETUP_ID,
   TARGETS,
   UNTOUCHED,
+  bootSession,
   highEntropyText,
   makeDraft,
   makeRow,
   makeRpcClient,
   mountAttempt,
+  mountEditForm,
   readObjectField,
   readStringField,
   seedNewDraft,
@@ -30,6 +33,20 @@ afterEach(() => {
 })
 
 describe('automation editor draft shrink and trimmed reset regressions', () => {
+  it('a restored text edit does not put back the target the desktop has changed since', async () => {
+    const session = await bootSession(new Map<string, string | null>())
+    const editKey = session.automationEditorDraftKey('restored-text-host', undefined, 'auto-1')
+    session.saveAutomationEditorDraft(editKey, { prompt: 'Typed', targetEdited: true })
+    const listed = makeDraft({ prompt: 'Saved', workspaceMode: 'existing', workspaceId: 'w1' })
+    const { form, unmount } = await mountEditForm(editKey, listed)
+    try {
+      await act(async () => form().rebase({ ...listed, workspaceId: 'w2' }))
+      expect(form().draft).toMatchObject({ prompt: 'Typed', workspaceId: 'w2' })
+    } finally {
+      await unmount()
+    }
+  })
+
   it('STA-44453: refuses oversized edits without deleting the last saved draft or sent state, and resumes autosave once shortened', async () => {
     const huge = highEntropyText(650_000, 0xabcdef01)
     expect(encodeDeviceStoreValue({ prompt: huge }).length).toBeGreaterThan(

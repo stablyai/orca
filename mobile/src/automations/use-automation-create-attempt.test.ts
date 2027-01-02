@@ -23,6 +23,7 @@ import {
   makeRow,
   makeRpcClient,
   mountAttempt,
+  mountEditForm,
   readObjectField,
   readStringField,
   seedNewDraft,
@@ -508,21 +509,14 @@ describe('useAutomationCreateAttempt regressions', () => {
 
   it('a later rebase keeps edits and a picked target, and drops fields put back to the saved value', async () => {
     const session = await bootSession(new Map<string, string | null>())
-    const { useAutomationEditorDraft } = await import('./use-automation-editor-draft')
     const editKey = session.automationEditorDraftKey('later-rebase-host', undefined, 'auto-1')
     const saved = makeDraft({ prompt: 'Saved', rrule: '0 9 * * *' })
-    let form!: ReturnType<typeof useAutomationEditorDraft>
-    function Harness() {
-      form = useAutomationEditorDraft(editKey, () => saved, undefined)
-      return null
-    }
-    let renderer!: ReturnType<typeof create>
-    await act(async () => void (renderer = create(createElement(Harness))))
+    const { form, unmount } = await mountEditForm(editKey, saved)
     try {
-      await act(async () => form.rebase(saved))
+      await act(async () => form().rebase(saved))
       await act(async () => {
-        form.choose(['rrule', 'prompt', 'setupId', 'workspaceMode', 'workspaceId'])
-        form.setDraft((now) => ({
+        form().choose(['rrule', 'prompt', 'setupId', 'workspaceMode', 'workspaceId'])
+        form().setDraft((now) => ({
           ...now,
           prompt: 'Typed',
           workspaceId: 'picked',
@@ -530,16 +524,21 @@ describe('useAutomationCreateAttempt regressions', () => {
         }))
       })
       await act(async () =>
-        form.rebase({ ...saved, rrule: '0 18 * * *', workspaceMode: 'existing', workspaceId: 'w2' })
+        form().rebase({
+          ...saved,
+          rrule: '0 18 * * *',
+          workspaceMode: 'existing',
+          workspaceId: 'w2'
+        })
       )
-      expect(form.draft).toMatchObject({
+      expect(form().draft).toMatchObject({
         prompt: 'Typed',
         rrule: '0 18 * * *',
         workspaceMode: 'new_per_run',
         workspaceId: 'picked'
       })
     } finally {
-      await act(async () => renderer.unmount())
+      await unmount()
     }
   })
 
