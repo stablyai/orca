@@ -1,5 +1,6 @@
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
+import { prCommentsCacheSuffix } from '@/store/github/cache/cache-identity'
 import { useCallback } from 'react'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
@@ -24,7 +25,7 @@ export function useLinkedGitHubPullRequestRefresh({
   const { activeWorktree, activeWorktreeId, branch, repo } = workspace
   const { panelContextKey, panelContextKeyRef } = panel
   const { setChecks, setChecksError, setChecksLoading } = checksRead
-  const { setComments, setCommentsError, setCommentsLoading } = commentsRead
+  const { failCommentsRead, setComments, setCommentsError, setCommentsLoading } = commentsRead
   const { asyncResultKeyRef } = readTracking
   const {
     fetchHostedReviewForBranch,
@@ -32,11 +33,13 @@ export function useLinkedGitHubPullRequestRefresh({
     readPRComments: fetchPRComments,
     fetchPRForBranch
   } = appStoreActions
-  const { linkedAzureDevOpsPR, linkedBitbucketPR, linkedGiteaPR, linkedGitLabMR, prCacheKey } =
-    review
+  const { linkedAzureDevOpsPR, linkedBitbucketPR, linkedGiteaPR, linkedGitLabMR } = review
+  const { pr, prCacheKey, prNumber } = review
   const { isCurrentAsyncResult, stateRequestKey } = activeRead
   // Read outside the callback so its deps name exactly what it uses.
   const activeWorktreeHead = activeWorktree?.head ?? null
+  const currentCommentsSuffix =
+    prNumber !== null ? prCommentsCacheSuffix(prNumber, pr?.prRepo) : null
   return useCallback(
     async (linkedPRNumber: number): Promise<void> => {
       if (!repo || !branch) {
@@ -106,6 +109,10 @@ export function useLinkedGitHubPullRequestRefresh({
               return
             }
             asyncResultKeyRef.current = refreshedRequestKey
+            const preserveCurrentComments =
+              currentCommentsSuffix !== null &&
+              prCommentsCacheSuffix(refreshedPR.number, refreshedPR.prRepo) ===
+                currentCommentsSuffix
             await Promise.all([
               fetchPRChecks(
                 repo.path,
@@ -151,7 +158,12 @@ export function useLinkedGitHubPullRequestRefresh({
               })
                 .then(
                   (result) => {
-                    if (isCurrentAsyncResult(refreshedRequestKey)) {
+                    if (!isCurrentAsyncResult(refreshedRequestKey)) {
+                      return
+                    }
+                    if (result === null) {
+                      failCommentsRead({ preserveCurrent: preserveCurrentComments })
+                    } else {
                       setComments(result)
                     }
                   },
@@ -160,7 +172,10 @@ export function useLinkedGitHubPullRequestRefresh({
                       return
                     }
                     console.warn('Failed to fetch PR comments:', err)
-                    setComments(null)
+                    failCommentsRead({
+                      error: checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)),
+                      preserveCurrent: preserveCurrentComments
+                    })
                   }
                 )
                 .finally(() => {
@@ -212,6 +227,8 @@ export function useLinkedGitHubPullRequestRefresh({
       setChecks,
       setChecksError,
       panelContextKeyRef,
+      currentCommentsSuffix,
+      failCommentsRead,
       setComments,
       setCommentsError,
       stateRequestKey

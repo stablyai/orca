@@ -227,6 +227,7 @@ function seedRefresh(scenario: Scenario) {
     },
     commentsRead: {
       commentsLoadingGenerationRef: { current: 0 },
+      failCommentsRead: () => {},
       setComments: () => {},
       setCommentsLoading: () => {}
     },

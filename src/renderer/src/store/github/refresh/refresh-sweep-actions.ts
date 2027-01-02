@@ -9,16 +9,29 @@ import { pruneExpiredPRRefreshStates } from './pr-refresh-state'
 import { pruneExpiredPRRefreshStartedEntries } from '../pull-requests/pr-result-cache'
 import { settingsForGitHubRepoOwner } from '../work-items/work-item-routing'
 
+function expireCommentsCache(cache: AppState['commentsCache']): AppState['commentsCache'] {
+  const bounded = evictStaleEntries(cache)
+  let next: AppState['commentsCache'] | null = null
+  for (const [key, entry] of Object.entries(bounded)) {
+    if (entry.fetchedAt === 0) {
+      continue
+    }
+    next ??= { ...bounded }
+    next[key] = { ...entry, fetchedAt: 0 }
+  }
+  return next ?? bounded
+}
+
 export const createRefreshSweepActions = (
   set: AppStoreSet,
   get: AppStoreGet
 ): Pick<GitHubSlice, 'refreshAllGitHub' | 'refreshGitHubForWorktree'> => ({
   refreshAllGitHub: () => {
     pruneExpiredPRRefreshStartedEntries()
-    // Clear comments cache; evict stale entries to bound long-session growth across repos/branches.
+    // Mark comments cache stale; evict excess entries to bound long-session growth.
     set((s) => {
       const next = {
-        commentsCache: Object.keys(s.commentsCache).length === 0 ? s.commentsCache : {},
+        commentsCache: expireCommentsCache(s.commentsCache),
         prCache: evictStaleEntries(s.prCache),
         issueCache: evictStaleEntries(s.issueCache),
         checksCache: evictStaleEntries(s.checksCache),

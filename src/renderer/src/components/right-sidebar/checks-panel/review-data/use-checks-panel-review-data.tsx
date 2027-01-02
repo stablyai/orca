@@ -22,7 +22,7 @@ type ReviewDataGroups = Pick<
 export function useChecksPanelReviewData(groups: ReviewDataGroups) {
   const { workspace, commentsRead, readTracking, review, eligibility, activeRead } = groups
   const { branch, repo, activeWorktree } = workspace
-  const { commentsLoaded, setComments, setCommentsError, setCommentsLoading } = commentsRead
+  const { commentsLoaded, failCommentsRead, setComments, setCommentsLoading } = commentsRead
   const { gitLabProjectRefRef } = readTracking
   const { fetchPRCheckDetails, readPRComments: fetchPRComments } = appStoreActions
   const { activeGitLabReview, pr, prCacheKey, prNumber } = review
@@ -76,6 +76,9 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
         return
       }
       const readIdentityAtStart = commentsReadIdentityRef.current
+      const preserveCurrent =
+        (prNumberOverride == null || prNumberOverride === prNumber) &&
+        (prRepoOverride == null || prRepoOverride === pr?.prRepo)
       const cached =
         prNumberOverride == null && prRepoOverride == null && commentsCacheKeyRef.current
           ? useAppStore.getState().commentsCache[commentsCacheKeyRef.current]
@@ -112,7 +115,11 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
         if (!isCurrentAsyncResult(requestKey)) {
           return
         }
-        setComments(result)
+        if (result === null) {
+          failCommentsRead({ preserveCurrent })
+        } else {
+          setComments(result)
+        }
       } catch (err) {
         if (
           !isCurrentAsyncResult(
@@ -122,8 +129,10 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
           return
         }
         console.warn('Failed to fetch PR comments:', err)
-        setComments(null)
-        setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
+        failCommentsRead({
+          error: checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)),
+          preserveCurrent
+        })
       } finally {
         if (
           loadingGeneration !== null &&
@@ -146,7 +155,7 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
       isCurrentAsyncResult,
       setCommentsLoading,
       setComments,
-      setCommentsError
+      failCommentsRead
     ]
   )
 
@@ -257,7 +266,7 @@ function useGitHubPRCommentsEffects(
 ): void {
   const { branch, repo } = workspace
   const { isPanelVisible } = panel
-  const { setComments, setCommentsError, setCommentsLoading } = commentsRead
+  const { failCommentsRead, setComments, setCommentsLoading } = commentsRead
   const { activeGitLabReview, pr, prCacheKey, prNumber } = review
   const { isGitHubPRCacheTarget } = eligibility
   const { isCurrentAsyncResult } = activeRead
@@ -311,14 +320,19 @@ function useGitHubPRCommentsEffects(
     }).then(
       (result) => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
-          setComments(result)
+          if (result === null) {
+            failCommentsRead()
+          } else {
+            setComments(result)
+          }
           clearLoading()
         }
       },
       (err: unknown) => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
-          setComments(null)
-          setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
+          failCommentsRead({
+            error: checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo))
+          })
           clearLoading()
         }
       }
@@ -340,7 +354,7 @@ function useGitHubPRCommentsEffects(
     fetchPRComments,
     isCurrentAsyncResult,
     setComments,
-    setCommentsError,
+    failCommentsRead,
     setCommentsLoading,
     commentsCacheKeyRef,
     commentsLoadedRef,
