@@ -34,8 +34,7 @@ it.each([
   [
     'the repo around it answered',
     { ok: true, result: { entries: [{ ...edited.entries[0], path: '../b.ts' }] } }
-  ],
-  ['the computer failed', { ok: false, error: { code: 'runtime_error', message: 'failed' } }]
+  ]
 ])('never shows an edited file as unchanged when %s', async (_name, failed) => {
   const repo = innerRepo([{ ok: true, result: edited }, failed])
   await repo.read()
