@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../../validation/plain-record'
+import { pluginWorkspaceContextSchema } from '../../workers/plugin-host-api-workspace-context'
 import {
   getPluginHostMethodSpec,
   pluginFrameMethodsFor,
@@ -134,7 +136,7 @@ export function createMockHost(
   }
 
   async function check(method: string, params: unknown, surface: Surface): Promise<unknown> {
-    const spec = getPluginHostMethodSpec(method)
+    const spec = getPluginHostMethodSpec(method, surface)
     if (!spec) {
       return refuse('unknown_method', `${method} does not exist in this Orca`)
     }
@@ -175,7 +177,7 @@ export function createMockHost(
       }
       throw error
     }
-    const spec = getPluginHostMethodSpec(method)
+    const spec = getPluginHostMethodSpec(method, surface)
     if (!spec) {
       throw hostError('unknown_method', method)
     }
@@ -194,12 +196,18 @@ export function createMockHost(
       : Object.hasOwn(DEFAULT_RESULTS, method)
         ? DEFAULT_RESULTS[method]
         : OK
+    // Capture the opt-in before a configured callback can change its argument.
+    const resultSchema =
+      method === 'workspace.readContext' &&
+      !(isPlainRecord(checkedParams) && checkedParams.includePath === true)
+        ? pluginWorkspaceContextSchema
+        : spec.result
     const value = builtIn
       ? await data.answer(method, checkedParams)
       : isResultFunction(configured)
         ? await configured(checkedParams)
         : configured
-    const parsedResult = spec.result.safeParse(value)
+    const parsedResult = resultSchema.safeParse(value)
     if (!parsedResult.success) {
       // The test's mock is wrong, not the plugin: fail loudly instead of rejecting the call.
       throw new TypeError(
@@ -212,7 +220,10 @@ export function createMockHost(
   }
 
   const surfaceOf = (surface: Surface): MockHostSurface => ({
-    api: { major: PLUGIN_HOST_API_MAJOR, minor: pluginHostApiMinorFor(surfaceMethods[surface]) },
+    api: {
+      major: PLUGIN_HOST_API_MAJOR,
+      minor: pluginHostApiMinorFor(surfaceMethods[surface], surface)
+    },
     call(method, params) {
       calls.push({ method, params })
       const result = answer(method, params, surface)
