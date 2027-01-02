@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { HostedReviewLabel } from '#shared/rpc-contract/source-control/hosted-review-params'
-import { labelRules } from './pull-request-label-edits'
+import { gitLabLabelRules, labelRules } from './pull-request-label-edits'
 import { propertyEditsFor } from './pull-request-property-edits'
 
 const label = (name: string): HostedReviewLabel => ({ name, color: 'ededed' })
 
 let reviews = 0
 
-function editsFor(...names: string[]) {
+const editsFor = (...names: string[]) => editsWith(labelRules, ...names)
+
+function editsWith(rules: typeof labelRules, ...names: string[]) {
   const writes: {
     changes: { add: string[]; remove: string[] }
     land: () => Promise<void>
@@ -18,7 +20,7 @@ function editsFor(...names: string[]) {
   const retries: ((() => void) | null)[] = []
   const reviewKey = `review-${++reviews}`
   const openRow = () => {
-    const edits = propertyEditsFor(reviewKey, names.map(label), labelRules, {
+    const edits = propertyEditsFor(reviewKey, names.map(label), rules, {
       save: (changes) =>
         new Promise<void>((resolve, reject) => {
           writes.push({
@@ -70,13 +72,47 @@ describe('PullRequestPropertyEdits', () => {
     expect(shown()).toEqual([])
 
     retries[1]?.()
-    expect(writes[2].changes).toEqual({ add: ['ui'], remove: [] })
+    expect(writes[2].changes).toEqual({ add: ['ui'], remove: ['docs'] })
     await writes[2].refuse()
     // The refused save had landed after all.
     edits.rebase([label('ui')])
     retries[2]?.()
     expect(writes).toHaveLength(3)
     expect(shown()).toEqual(['ui'])
+  })
+
+  it('still sends an unpick when the pick before it failed but may have landed', async () => {
+    const { edits, writes, shown } = editsFor()
+    edits.toggle(label('docs'))
+    edits.toggle(label('docs'))
+    await writes[0].refuse()
+    expect(writes[1]?.changes).toEqual({ add: [], remove: ['docs'] })
+    await writes[1].land()
+    edits.rebase([])
+    expect(shown()).toEqual([])
+    expect(writes).toHaveLength(2)
+  })
+
+  it('leaves newer picks alone when an older Retry is clicked', async () => {
+    const { edits, writes, retries, shown } = editsFor()
+    edits.toggle(label('docs'))
+    await writes[0].refuse()
+    edits.toggle(label('docs'))
+    await writes[1].land()
+    edits.toggle(label('docs'))
+    await writes[2].land()
+    retries[0]?.()
+    expect(shown()).toEqual([])
+    expect(writes).toHaveLength(3)
+
+    const scoped = editsWith(gitLabLabelRules)
+    scoped.edits.toggle(label('priority::low'))
+    await scoped.writes[0].refuse()
+    scoped.edits.toggle(label('priority::high'))
+    await scoped.writes[1].land()
+    scoped.retries[0]?.()
+    expect(scoped.shown()).toEqual(['priority::high'])
+    expect(scoped.writes).toHaveLength(2)
   })
 
   it('keeps one writer when the row leaves and returns during a save', async () => {
@@ -98,7 +134,8 @@ describe('PullRequestPropertyEdits', () => {
       ['bug', 'enhancement', 'blocked']
     ])
     expect(writes).toHaveLength(2)
-    // Nothing is on screen or unsaved, so the review's edits were let go.
+    // Once a read has both labels and nothing is on screen or unsaved, the edits are let go.
+    edits.rebase(['bug', 'enhancement', 'blocked'].map(label))
     expect(openRow().edits).not.toBe(edits)
   })
 

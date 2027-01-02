@@ -137,10 +137,10 @@ export function PullRequestPropertyPicker<T>({
       },
       (error: unknown) => {
         if (thisLoad === latestLoad.current) {
-          setChoices({
-            status: 'error',
-            message: readIpcErrorDetail(error) ?? copy.loadFailed
-          })
+          const message = readIpcErrorDetail(error) ?? copy.loadFailed
+          setChoices((current) =>
+            current.status === 'loaded' ? current : { status: 'error', message }
+          )
         }
       }
     )
@@ -161,6 +161,8 @@ export function PullRequestPropertyPicker<T>({
             type="button"
             variant="ghost-muted-disclosure"
             size="icon-xs"
+            // Its padding lines the icon up with the values, and it fits beside a long one.
+            className="-ml-1"
             aria-label={copy.edit}
             aria-busy={saving || undefined}
           >

@@ -129,6 +129,14 @@ async function pickThenClose(frame: HTMLElement): Promise<void> {
   await settle()
 }
 
+// The list was read once; opening it again fails to read a newer one.
+async function reopenWhenReadsFail(frame: HTMLElement): Promise<void> {
+  await openPicker(frame)
+  stubProvider({ choices: 'fails' })
+  await openPicker(frame)
+  await openPicker(frame)
+}
+
 // A toast sits in the window's corner, outside the picture, so it moves into the frame.
 async function pickRefused(frame: HTMLElement): Promise<void> {
   toast.dismiss()
@@ -212,4 +220,5 @@ export const gitlab350 = pickerAt(350, GITLAB)
 export const gitlab500 = pickerAt(500, GITLAB)
 export const pickerLoading = pickerAt(350, { choices: 'pending' })
 export const pickerFailed = pickerAt(350, { choices: 'fails' })
+export const pickerReadAgainFailed = pickerAt(350, {}, reopenWhenReadsFail)
 export const pickerEmpty = pickerAt(350, { ...NONE, choices: 'none' })

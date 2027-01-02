@@ -2,16 +2,20 @@ import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-c
 
 export type PropertyChanges<T> = { add: T[]; remove: T[] }
 
-type PropertyChange<T> = { item: T; on: boolean }
+/** What a pick settles: one label or reviewer, or all of them where only one can be on. */
+type Pick = { slot: string }
+type PropertyChange<T> = { item: T; on: boolean; pick: Pick }
 type PropertyChangeMap<T> = ReadonlyMap<string, PropertyChange<T>>
 
 /** How one kind of property, such as labels or reviewers, turns on and off. */
 export type PropertyRules<T> = {
   keyOf: (item: T) => string
   isOn: (item: T) => boolean
+  /** Shared by items that replace each other; its own key otherwise. */
+  slotOf?: (item: T) => string
   /** The item once turned on or off; null when it leaves the review. */
   turn: (item: T, on: boolean) => T | null
-  /** Edits on screen or unsaved, by review, so two rows for one review never write at once. */
+  /** By review, while on screen, unsaved or newer than the last read, so two rows never write at once. */
   inUse: Map<string, PullRequestPropertyEdits<T>>
 }
 
@@ -20,6 +24,9 @@ type PropertyEditsSnapshot<T> = {
   items: readonly T[]
   saving: boolean
 }
+
+/** The newest pick for each slot of each review. A Retry can be clicked long after, so it checks this. */
+const newestPicks = new Map<string, Pick>()
 
 export type PropertyEditsOwner<T> = {
   save: (changes: PropertyChanges<T>) => Promise<void>
@@ -59,16 +66,21 @@ export function propertyEditsFor<T>(
 class PullRequestPropertyEdits<T> {
   private sending: PropertyChangeMap<T> = new Map()
   private waiting: PropertyChangeMap<T> = new Map()
+  /** Items whose failed save may have landed after all. Only a new read or a save can tell. */
+  private readonly unsure = new Set<string>()
   private readonly listeners = new Set<() => void>()
   private snapshot: PropertyEditsSnapshot<T>
+  /** The last read, plus the saves that landed since. */
+  private saved: readonly T[]
 
   constructor(
     private readonly reviewKey: string,
-    private saved: readonly T[],
+    private loaded: readonly T[],
     private readonly rules: PropertyRules<T>,
     private owner: PropertyEditsOwner<T>
   ) {
-    this.snapshot = { items: saved, saving: false }
+    this.saved = loaded
+    this.snapshot = { items: loaded, saving: false }
   }
 
   readonly getSnapshot = (): PropertyEditsSnapshot<T> => this.snapshot
@@ -88,31 +100,39 @@ class PullRequestPropertyEdits<T> {
   }
 
   /** A newer read from the provider; unsaved picks stay on top of it. */
-  rebase(saved: readonly T[]): void {
-    this.saved = saved
+  rebase(loaded: readonly T[]): void {
+    // A row that returns can bring the same read again, which knows nothing of saves since.
+    if (loaded === this.loaded) {
+      return
+    }
+    this.loaded = loaded
+    this.saved = loaded
+    this.unsure.clear()
     this.publish()
   }
 
   /** `only` turns every other item off in the same save. */
   toggle(item: T, only = false): void {
-    const { keyOf, isOn } = this.rules
+    const { keyOf, isOn, slotOf = keyOf } = this.rules
     const key = keyOf(item)
+    const pick = { slot: JSON.stringify([this.reviewKey, only ? null : slotOf(item)]) }
+    newestPicks.set(pick.slot, pick)
     const current = this.snapshot.items
     const on = !current.some((other) => keyOf(other) === key && isOn(other))
     // Includes saved items a save under way is turning off, in case it is refused.
     const others = only && on ? [...this.saved, ...current].filter(isOn) : []
     this.waiting = new Map([
       ...this.waiting,
-      ...others.map((other) => [keyOf(other), { item: other, on: false }] as const),
-      [key, { item, on }]
+      ...others.map((other) => [keyOf(other), { item: other, on: false, pick }] as const),
+      [key, { item, on, pick }]
     ])
     this.sendNext()
   }
 
-  /** Sends refused picks again, except where a newer pick for the same item is on its way. */
+  /** Sends refused picks again, except those a newer pick has replaced. */
   private resend(refused: PropertyChangeMap<T>): void {
-    const older = [...refused].filter(([key]) => !this.sending.has(key))
-    this.waiting = new Map([...older, ...this.waiting])
+    const newest = [...refused].filter(([, { pick }]) => newestPicks.get(pick.slot) === pick)
+    this.waiting = new Map([...this.waiting, ...newest])
     this.sendNext()
   }
 
@@ -135,6 +155,7 @@ class PullRequestPropertyEdits<T> {
       (failure: unknown) => ({ failure })
     )
     this.sending = new Map()
+    changes.forEach((_, key) => (outcome ? this.unsure.add(key) : this.unsure.delete(key)))
     if (!outcome) {
       this.saved = this.apply(this.saved, changes)
       this.owner.onSaved([...this.saved])
@@ -149,7 +170,8 @@ class PullRequestPropertyEdits<T> {
 
   private keepWhileInUse(): void {
     const { inUse } = this.rules
-    if (this.listeners.size + this.sending.size + this.waiting.size > 0) {
+    const newerThanRead = this.saved !== this.loaded
+    if (this.listeners.size + this.sending.size + this.waiting.size > 0 || newerThanRead) {
       inUse.set(this.reviewKey, this)
     } else if (inUse.get(this.reviewKey) === this) {
       inUse.delete(this.reviewKey)
@@ -174,9 +196,11 @@ class PullRequestPropertyEdits<T> {
     return [...next.values()].filter((item) => item !== null)
   }
 
-  /** Changes that `items` doesn't already reflect. */
+  /** Changes that `items` doesn't already reflect, or might not. */
   private missingFrom(items: readonly T[], changes: PropertyChangeMap<T>): PropertyChangeMap<T> {
     const on = new Set(items.filter(this.rules.isOn).map(this.rules.keyOf))
-    return new Map([...changes].filter(([key, change]) => on.has(key) !== change.on))
+    return new Map(
+      [...changes].filter(([key, change]) => this.unsure.has(key) || on.has(key) !== change.on)
+    )
   }
 }
