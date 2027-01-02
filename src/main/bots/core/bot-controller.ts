@@ -473,6 +473,11 @@ export class BotController {
           await this.deps.filesystem.removeTree(folderPath)
         }
         store.removeBot(bot)
+        const mark = store.parts.bots.getBotOfferRow('botMark', bot.id)
+        if (mark) {
+          // The cloud keeps a bot that ever moved until it hears that a person deleted it.
+          store.parts.bots.saveBotOfferRow('botMark', bot.id, { ...mark, deleted: true })
+        }
       })
       this.specialties.delete(bot.id)
       this.avatarUploads.forget(bot.id)
