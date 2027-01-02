@@ -76,6 +76,10 @@ export const useBotMoveRun = (bot: BotRef | null, watched: boolean): BotMoveRun 
     watched && bot ? runs.find((run) => isRunOf(run, bot)) : undefined
   )
 
+/** Whether this bot is on its way from the computer named. Never where no computer takes bots. */
+export const isBotLeaving = (bot: BotRef): boolean =>
+  runs.some((run) => 'phase' in run.progress && isRunOf(run, bot))
+
 /** Resolves once the bot has moved or stays. It goes on when this window closes. */
 export async function runBotMove(
   params: BotMoveStart

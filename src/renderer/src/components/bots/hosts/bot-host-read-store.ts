@@ -2,6 +2,7 @@
 // that bot. Ordinary reads serialize and may supersede a stalled automatic retry.
 import { documentHidden } from '@/lib/bot-visibility-listener'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { isBotLeaving } from '../move/bot-move-runs'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { reuseEqualJson } from '#shared/reuse-equal-json'
@@ -227,8 +228,9 @@ export function createBotHostRead<T>(
       }
       // A failed read of only more fails just that ask (its caller says so); the list stands.
       const onlyMore = (!ask.whole && ask.parts.length === 0) || error instanceof BotReadMoreFailed
-      // A bot that was deleted or moved away leaves the list in a moment.
+      // A bot that has just moved away leaves the list in a moment.
       const isGone =
+        isBotLeaving(entry.bot) &&
         error instanceof RuntimeRpcCallError &&
         [error.code, error.message].includes('bot_not_found')
       if (!onlyMore && !isGone && live() && entry.failure !== 'failed') {

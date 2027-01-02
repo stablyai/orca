@@ -85,7 +85,8 @@ export function useMobileSessionBot(
   const botMoved = useLeaveMovedBot(
     { hostId, worktreeId },
     mayBeBotHome ? hostBotsKey(hostId, executionHost) : null,
-    visibleTabs
+    visibleTabs,
+    itemsInFront
   )
   const routeBot = useRouteBot({
     client,
