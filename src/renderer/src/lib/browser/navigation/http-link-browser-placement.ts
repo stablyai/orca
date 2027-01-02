@@ -67,13 +67,15 @@ export function openLocalHttpLinkTab(
   url: string,
   placement = resolveHttpLinkBrowserPlacement(state, worktreeId),
   activate = !isHttpLinkBackgroundOpen(state)
-): void {
+): string | null {
   const tab = state.createBrowserTab(worktreeId, url, { activate, ...placement })
+  const pageId = tab?.activePageId ?? null
   if (!activate) {
-    return
+    return pageId
   }
   showWorkspaceTabs(state, worktreeId)
-  focusHttpLinkPage(tab?.activePageId)
+  focusHttpLinkPage(pageId)
+  return pageId
 }
 
 /** Keyboard focus follows a link's tab, so Cmd/Ctrl+W closes the link rather than its source. */

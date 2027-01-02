@@ -29,6 +29,7 @@ export type OpenHttpLinkOptions = {
   sourceOwner?: HttpLinkSourceOwner
   linkContext?: BrowserLinkOpenContext
   onBrowserOpenComplete?: (result: HttpLinkBrowserCompletion) => void
+  onOpenComplete?: (opened: boolean) => void
 }
 
 export type HttpLinkBrowserCompletion = { pageId: string | null; background: boolean }

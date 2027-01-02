@@ -34,10 +34,10 @@ function isEscapeModifierClick(event: AppHttpLinkClick | undefined): boolean {
   )
 }
 
-/** Opens a web link from Orca's own UI per the link setting, in the given or active workspace. */
-export function openAppHttpLink(
+function openAppHttpLinkInternal(
   url: string,
-  options: OpenAppHttpLinkOptions = {}
+  options: OpenAppHttpLinkOptions,
+  onOpenComplete?: (opened: boolean) => void
 ): HttpLinkDestination {
   // Like the system-browser bridge, ignore anything that is not a web link.
   if (!/^https?:\/\//i.test(url)) {
@@ -49,11 +49,13 @@ export function openAppHttpLink(
     state && hostWorktreeId
       ? resolveBrowserHost(state, hostWorktreeId, options.localSource === true)
       : null
+  const completion = onOpenComplete ? { onOpenComplete } : {}
   if (options.destination === 'system') {
     return openOwnedHttpLink(url, {
       worktreeId: host?.worktreeId ?? null,
       sourceOwner: host?.owner ?? LOCAL_OWNER,
-      forceSystemBrowser: true
+      forceSystemBrowser: true,
+      ...completion
     })
   }
   if (options.destination === 'orca') {
@@ -62,7 +64,8 @@ export function openAppHttpLink(
       sourceOwner: host?.owner ?? LOCAL_OWNER,
       allowRemoteInApp: Boolean(host),
       forceInApp: Boolean(host),
-      forceSystemBrowser: !host
+      forceSystemBrowser: !host,
+      ...completion
     })
   }
   return openOwnedHttpLink(url, {
@@ -70,7 +73,28 @@ export function openAppHttpLink(
     sourceOwner: host?.owner ?? LOCAL_OWNER,
     allowRemoteInApp: true,
     modifierHeld: isEscapeModifierClick(options.event),
-    ...(options.forceInApp ? { forceInApp: true } : {})
+    ...(options.forceInApp ? { forceInApp: true } : {}),
+    ...completion
+  })
+}
+
+/** Opens a web link from Orca's own UI per the link setting, in the given or active workspace. */
+export function openAppHttpLink(
+  url: string,
+  options: OpenAppHttpLinkOptions = {}
+): HttpLinkDestination {
+  return openAppHttpLinkInternal(url, options)
+}
+
+/** Opens a web link from Orca's own UI and resolves to whether the browser launch succeeded. */
+export function openAppHttpLinkReportingOutcome(
+  url: string,
+  options: OpenAppHttpLinkOptions = {}
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (openAppHttpLinkInternal(url, options, resolve) === 'none') {
+      resolve(false)
+    }
   })
 }
 

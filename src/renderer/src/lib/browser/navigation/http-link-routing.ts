@@ -173,10 +173,12 @@ function executeHttpLink(
   remoteRuntimeActive: boolean
 ): HttpLinkDestination {
   if (opts.linkContext?.isCurrentRequest?.() === false) {
+    opts.onOpenComplete?.(false)
     return 'none'
   }
   const { worktreeId, allowRemoteInApp, forceSystemBrowser, forceInApp, sourceOwner } = opts
   if (sourceOwner?.kind === 'unknown') {
+    opts.onOpenComplete?.(false)
     return 'none'
   }
   const state = storeAccessor?.()
@@ -241,10 +243,12 @@ function executeHttpLink(
         opening,
         reveal,
         !foreground && isHttpLinkBackgroundOpen(state),
-        opts.onBrowserOpenComplete
+        opts.onBrowserOpenComplete,
+        opts.onOpenComplete
       )
       return 'orca-browser'
     }
+    opts.onOpenComplete?.(false)
     return 'none'
   }
 
@@ -254,6 +258,7 @@ function executeHttpLink(
     const openLocal = (chosenUrl: string): void => {
       if (opts.linkContext?.isCurrentRequest?.() === false) {
         reveal.dispose()
+        opts.onOpenComplete?.(false)
         return
       }
       if (workspaceHttpLinkBrowserOpener) {
@@ -270,7 +275,8 @@ function executeHttpLink(
           opening,
           reveal,
           opts.onBrowserOpenComplete ? isHttpLinkBackgroundOpen(state) : false,
-          opts.onBrowserOpenComplete
+          opts.onBrowserOpenComplete,
+          opts.onOpenComplete
         )
         return
       }
@@ -279,7 +285,8 @@ function executeHttpLink(
       if (activate && !isFloatingWorkspaceId(worktreeId)) {
         reselectWorkspaceKeepingHost(state, worktreeId)
       }
-      openLocalHttpLinkTab(getState(), worktreeId, chosenUrl, undefined, activate)
+      const pageId = openLocalHttpLinkTab(getState(), worktreeId, chosenUrl, undefined, activate)
+      opts.onOpenComplete?.(Boolean(pageId))
     }
     const localhostRoute = localhostLabelRouteForHttpLink(url, state, sourceOwner)
     if (localhostRoute) {
@@ -294,11 +301,20 @@ function executeHttpLink(
   if (localhostRoute) {
     void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
       if (opts.linkContext?.isCurrentRequest?.() !== false) {
-        void openSystemHttpLink(labeledUrl)
+        void openSystemHttpLinkReportingOutcome(labeledUrl).then((opened) =>
+          opts.onOpenComplete?.(opened)
+        )
+      } else {
+        opts.onOpenComplete?.(false)
       }
     })
   } else {
-    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
+    void openOwnedSystemHttpLink(
+      url,
+      effectiveSourceOwner,
+      worktreeId,
+      openSystemHttpLinkReportingOutcome
+    ).then((opened) => opts.onOpenComplete?.(opened))
   }
   return 'system-browser'
 }

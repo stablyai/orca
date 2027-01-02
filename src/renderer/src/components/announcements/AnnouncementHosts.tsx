@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
 import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { useUnifiedIntroShowing } from '@/components/sidebar/unified-intro/launcher-intro'
 import { useSetupScriptPromptShowing } from '@/components/sidebar/setup-script-prompts/setup-script-prompt-visibility'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useMountedRef } from '@/hooks/useMountedRef'
+import { openAppHttpLinkReportingOutcome } from '@/lib/browser/navigation/app-http-link-open'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { trackPromoCard, useTrackPromoCardShown } from '@/lib/notifications/promo-card-telemetry'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { RemoteAnnouncement } from '#shared/announcements/remote-announcement'
 import { AnnouncementCard } from './AnnouncementCard'
 import { AnnouncementDialog } from './AnnouncementDialog'
@@ -36,9 +38,18 @@ function Announcement({
   dismiss: () => void
 }): React.JSX.Element {
   const [reading, setReading] = useState(false)
+  const mountedRef = useMountedRef()
+  const openingRef = useRef(false)
   const { action, demos } = announcement
   const corner = announcement.design === 'corner'
-  const turn = useCornerCardTurn('announcement', corner)
+  const setupPromptShowing = useSetupScriptPromptShowing()
+  const setupPromptVisible = useAppStoreFieldsWhen(
+    corner && setupPromptShowing,
+    ['sidebarOpen', 'settings', 'appRailIntroStage', 'activeView'],
+    selectWorkspaceListShown,
+    false
+  )
+  const turn = useCornerCardTurn('announcement', corner && !setupPromptVisible)
   useTrackPromoCardShown('announcement', turn)
   const showingCorner = turn || (corner && reading)
   useEffect(
@@ -52,15 +63,33 @@ function Announcement({
     dismiss()
   }
   const follow = (): void => {
-    if (action && openAppHttpLink(action.url) !== 'none') {
-      dismiss()
+    if (!action || openingRef.current) {
+      return
     }
+    openingRef.current = true
+    const acceptFromCard = corner && !reading
+    // Why: an in-app link would leave Settings and drop its unsaved draft; the system browser keeps the page as is.
+    const destination = useAppStore.getState().activeView === 'settings' ? 'system' : undefined
+    void openAppHttpLinkReportingOutcome(action.url, destination ? { destination } : undefined)
+      .catch(() => false)
+      .then((opened) => {
+        if (!mountedRef.current || !opened) {
+          return
+        }
+        if (acceptFromCard) {
+          trackPromoCard('announcement', 'accepted')
+        }
+        dismiss()
+      })
+      .finally(() => {
+        openingRef.current = false
+      })
   }
   const open = (): void => {
-    if (corner) {
-      trackPromoCard('announcement', 'accepted')
-    }
     if (!corner || demos || !action) {
+      if (corner) {
+        trackPromoCard('announcement', 'accepted')
+      }
       setReading(true)
     } else {
       follow()
@@ -69,7 +98,8 @@ function Announcement({
   const card = <AnnouncementCard announcement={announcement} onOpen={open} onClose={close} />
   return (
     <>
-      {corner ? turn ? card : null : <SidebarAnnouncement>{card}</SidebarAnnouncement>}
+      {corner && turn && card}
+      {!corner && !setupPromptShowing && <SidebarAnnouncement>{card}</SidebarAnnouncement>}
       {reading && (
         <AnnouncementDialog
           announcement={announcement}
@@ -89,7 +119,6 @@ function SidebarAnnouncement({
   children: React.ReactNode
 }): React.JSX.Element | null {
   const introShowing = useUnifiedIntroShowing()
-  const setupPromptShowing = useSetupScriptPromptShowing()
   const shown = useAppStoreFields(
     [
       'sidebarOpen',
@@ -106,7 +135,7 @@ function SidebarAnnouncement({
       state.appRailIntroStage !== 'preview' &&
       !sidebarPreviewActive(state.settings?.sidebarSectionsIntro)
   )
-  return shown && !introShowing && !setupPromptShowing
+  return shown && !introShowing
     ? createPortal(<FloatingAnnouncement>{children}</FloatingAnnouncement>, document.body)
     : null
 }
