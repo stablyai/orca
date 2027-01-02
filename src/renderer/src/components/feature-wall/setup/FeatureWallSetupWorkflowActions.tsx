@@ -22,7 +22,7 @@ import {
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
-import { HostNameBadge } from '../../settings/host-scope/SettingsHostBadge'
+import { HostNameBadge } from '@/components/settings/host-scope/SettingsHostBadge'
 import { getRepositoryLocalCommandsSectionId } from '../../settings/repository/repository-settings-targets'
 import { prepareSetupGuideWorkspaceTour } from '../../contextual-tours/workspace-creation-tour-handoff'
 import { translate } from '@/i18n/i18n'

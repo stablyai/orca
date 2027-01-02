@@ -39,6 +39,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getLocalizedFeatureWallSetupChecklistCopy } from './feature-wall-setup-checklist-localized-copy'
 import { appStoreActions } from '@/store/actions'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import type { PreflightCardStatuses } from '@/components/integrations/source-control/source-control-preflight-card-status'
 
 type FeatureWallSetupChecklistLayout = 'modal' | 'embedded'
 
@@ -52,6 +53,8 @@ type FeatureWallSetupChecklistProps = {
   layout?: FeatureWallSetupChecklistLayout
   /** Settings > Setup guide shows the default host; Getting started owns its own Host menu. */
   hostScope?: SettingsHostScope
+  /** The reading the step's tick used, so its cards cannot disagree with it. */
+  pickedPreflight?: PreflightCardStatuses
 }
 
 function SetupStepRow(props: {
@@ -161,7 +164,7 @@ function SelectedStepAction(props: FeatureWallSetupChecklistProps): React.JSX.El
     return <BrowserAction done={activeDone} />
   }
   if (activeStep.id === 'task-sources') {
-    return <TaskSourcesAction hostScope={props.hostScope} />
+    return <TaskSourcesAction hostScope={props.hostScope} pickedPreflight={props.pickedPreflight} />
   }
   if (activeStep.id === 'agent-capabilities') {
     return (
@@ -270,7 +273,10 @@ function NotificationAction(): React.JSX.Element {
   )
 }
 
-function TaskSourcesAction({ hostScope }: { hostScope?: SettingsHostScope }): React.JSX.Element {
+function TaskSourcesAction({
+  hostScope,
+  pickedPreflight
+}: Pick<FeatureWallSetupChecklistProps, 'hostScope' | 'pickedPreflight'>): React.JSX.Element {
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const checkJiraConnection = appStoreActions.checkJiraConnection
   const checkLinearConnection = appStoreActions.checkLinearConnection
@@ -293,7 +299,11 @@ function TaskSourcesAction({ hostScope }: { hostScope?: SettingsHostScope }): Re
 
   return (
     <div className="space-y-5">
-      <ConnectIntegrationsList hostScope={hostScope} defaultHost={defaultHost} />
+      <ConnectIntegrationsList
+        hostScope={hostScope}
+        pickedPreflight={pickedPreflight}
+        defaultHost={defaultHost}
+      />
     </div>
   )
 }

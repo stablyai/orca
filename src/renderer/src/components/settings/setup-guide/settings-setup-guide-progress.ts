@@ -5,6 +5,7 @@ import {
   type FeatureWallSetupStepId
 } from '#shared/feature-education/explore/feature-wall-setup-steps'
 import { useSetupGuideProgress } from '../../setup-guide/use-setup-guide-progress'
+import type { PreflightCardStatuses } from '@/components/integrations/source-control/source-control-preflight-card-status'
 
 export type SettingsSetupGuideProgress = {
   ready: boolean
@@ -31,8 +32,10 @@ function getSettingsSetupGuideProgress(progress: {
   }
 }
 
-export function useSettingsSetupGuideProgress(): SettingsSetupGuideProgress {
-  const fullProgress = useSetupGuideProgress(true, false, false)
+export function useSettingsSetupGuideProgress(
+  pickedPreflight: PreflightCardStatuses | undefined
+): SettingsSetupGuideProgress {
+  const fullProgress = useSetupGuideProgress(true, false, false, pickedPreflight)
 
   return useMemo(() => getSettingsSetupGuideProgress(fullProgress), [fullProgress])
 }

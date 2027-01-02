@@ -78,7 +78,10 @@ export function renderSetupGuideSettingsSection(
       bodyClassName="overflow-hidden"
     >
       {view.isSectionMounted('setup-guide') ? (
-        <SettingsSetupGuidePane hostScope={model.defaultHostScope} />
+        <SettingsSetupGuidePane
+          hostScope={model.defaultHostScope}
+          pickedPreflight={model.defaultHostPreflight}
+        />
       ) : null}
     </SettingsSection>
   )

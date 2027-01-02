@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { Trans } from 'react-i18next'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
@@ -146,10 +146,13 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 // Recommend review before tasks without gating either; completion follows real provider status.
 export function ConnectIntegrationsList({
   hostScope: providedHostScope,
+  pickedPreflight: providedPreflight,
   defaultHost = LOCAL_TARGET
 }: {
   /** Provided by Settings > Setup guide, which shows the default host and no Host menu. */
   hostScope?: SettingsHostScope
+  /** The page's own reading of `hostScope`, shared with the step's tick. */
+  pickedPreflight?: PreflightCardStatuses
   /** Seeds the Getting started Host menu when no page scope is passed. */
   defaultHost?: RuntimeClientTarget
 } = {}): React.JSX.Element {
@@ -184,9 +187,21 @@ export function ConnectIntegrationsList({
     shouldShowSettingsHostScopePicker(activeHostScope, runtimeEnvironments)
   const cardHostScope = isWebClient ? undefined : activeHostScope
   const usesStorePreflight = useIntegrationProviderStatusRefresh(activeHostScope, cardHostScope)
-  const pickedPreflight = usePickedPreflightCardStatuses(
-    usesStorePreflight ? undefined : cardHostScope
+  const ownPreflight = usePickedPreflightCardStatuses(
+    usesStorePreflight || providedPreflight ? undefined : cardHostScope
   )
+  const pickedPreflight = providedPreflight ?? ownPreflight
+  const reaskSignedOut = useEffectEvent(() => {
+    const statuses = providedPreflight?.statuses
+    if (
+      providedPreflight?.unavailable ||
+      (statuses && statuses.ghStatus !== 'connected' && statuses.glabStatus !== 'connected')
+    ) {
+      providedPreflight?.refresh()
+    }
+  })
+  // The page outlives this step, so reopening it has to notice a sign-in made elsewhere.
+  useEffect(() => reaskSignedOut(), [])
   const reviewCardProps = { hostScope: cardHostScope, pickedPreflight }
   const defaultStatus = useIntegrationConnectionStatus()
   const pickedIsDefault =
