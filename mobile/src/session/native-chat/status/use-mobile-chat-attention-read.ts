@@ -48,43 +48,6 @@ export function useMobileChatAttentionReadState(args: {
   )
 }
 
-/** Calls once when the mark shows above what covers the list's end: on glass, rows run on under the composer. */
-function onEndMarkSeen(endMark: Element, onSeen: () => void): () => void {
-  const list = endMark.closest<HTMLElement>('[data-chat-end-anchored]')
-  let covered = -1
-  let observer: IntersectionObserver | null = null
-  const watch = (): void => {
-    const now = Number.parseFloat(list?.style.paddingBottom ?? '') || 0
-    if (now === covered) {
-      return
-    }
-    covered = now
-    observer?.disconnect()
-    observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.at(-1)?.isIntersecting) {
-          stop()
-          onSeen()
-        }
-      },
-      // A pixel to spare, as the resting end meets the composer's edge.
-      covered > 1 ? { root: list, rootMargin: `0px 0px ${1 - covered}px 0px` } : undefined
-    )
-    observer.observe(endMark)
-  }
-  // The composer's height is the list's own padding, so its growing shows as a resize.
-  const resized = list && typeof ResizeObserver === 'function' ? new ResizeObserver(watch) : null
-  const stop = (): void => {
-    observer?.disconnect()
-    resized?.disconnect()
-  }
-  watch()
-  if (list) {
-    resized?.observe(list)
-  }
-  return stop
-}
-
 /** Tells the host this chat was read, once per settled turn or prompt as the desktop does.
  *  `endMark` sits after the transcript's last row; a parked reader, who has it off screen, has not seen it. */
 export function useMobileChatAttentionRead(
@@ -97,9 +60,15 @@ export function useMobileChatAttentionRead(
     if (observationKey === null || !(typeof Element === 'function' && endMark instanceof Element)) {
       return
     }
-    const stop = onEndMarkSeen(endMark, () => setSeen(observationKey))
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.at(-1)?.isIntersecting) {
+        observer.disconnect()
+        setSeen(observationKey)
+      }
+    })
+    observer.observe(endMark)
     return () => {
-      stop()
+      observer.disconnect()
       setSeen(null)
     }
   }, [endMark, observationKey])

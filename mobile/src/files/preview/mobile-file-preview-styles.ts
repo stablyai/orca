@@ -62,6 +62,9 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: layout.screenInset,
     paddingTop: spacing.xs
   },
+  modeSwitch: {
+    backgroundColor: colors.bgPanel
+  },
   truncatedNote: {
     marginBottom: spacing.md,
     color: colors.textSecondary,

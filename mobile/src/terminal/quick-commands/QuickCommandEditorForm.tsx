@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { View } from 'react-native'
-import { spacing } from '../../theme/mobile-theme'
+import { View, Text, Pressable } from 'react-native'
+import { concentricRadius, radii, spacing } from '../../theme/mobile-theme'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { MessageBox } from '../../components/composer-input/MessageBox'
-import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SettingsNote } from '../../settings/settings-screen-frame'
@@ -34,6 +33,44 @@ type Props = {
   /** Offers Delete for a saved command; it asks first. */
   onDelete?: () => void
   deleteDisabled: boolean
+}
+
+function ToggleGroup<T extends string>({
+  options,
+  value,
+  onChange
+}: {
+  options: { value: T; label: string; disabled?: boolean }[]
+  value: T
+  onChange: (value: T) => void
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={styles.toggleGroup}>
+      {options.map((option) => {
+        const selected = value === option.value
+        return (
+          <Pressable
+            key={option.value}
+            disabled={option.disabled}
+            style={({ pressed }) => [
+              styles.toggleItem,
+              selected && styles.toggleItemSelected,
+              option.disabled && styles.toggleItemDisabled,
+              pressed && !selected && styles.pressed
+            ]}
+            onPress={() => onChange(option.value)}
+            accessibilityRole="button"
+            accessibilityState={{ selected, disabled: option.disabled === true }}
+          >
+            <Text style={[styles.toggleText, selected && styles.toggleTextSelected]}>
+              {option.label}
+            </Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
 }
 
 // The editor's body; Cancel and Save live in the sheet's header.
@@ -74,9 +111,8 @@ export function QuickCommandEditorForm({
       />
 
       <SectionHeader title={t('session.quickCommandEditorForm.action', 'Action')} />
-      <MobileSegmentedControl
-        fill
-        segments={[
+      <ToggleGroup
+        options={[
           {
             value: 'terminal-command',
             label: t('session.quickCommandEditorForm.terminalCommand', 'Terminal Command')
@@ -86,8 +122,8 @@ export function QuickCommandEditorForm({
             label: t('session.quickCommandEditorForm.agentPrompt', 'Agent Prompt')
           }
         ]}
-        selected={draft.action}
-        onSelect={(action) => onChange({ action })}
+        value={draft.action}
+        onChange={(action) => onChange({ action })}
       />
 
       {isAgent ? (
@@ -206,24 +242,20 @@ export function QuickCommandEditorForm({
               />
             </ListGroup>
           ) : null}
-          <MobileSegmentedControl
-            fill
-            segments={[
+          <ToggleGroup
+            options={[
               {
-                value: 'global' as const,
+                value: 'global',
                 label: t('session.quickCommandEditorForm.globalScope', 'Global')
               },
-              ...(repoId === null
-                ? []
-                : [
-                    {
-                      value: 'repo' as const,
-                      label: t('session.quickCommandEditorForm.projectScope', 'Project')
-                    }
-                  ])
+              {
+                value: 'repo',
+                label: t('session.quickCommandEditorForm.projectScope', 'Project'),
+                disabled: repoId === null
+              }
             ]}
-            selected={draft.scope.type}
-            onSelect={(scopeType) =>
+            value={draft.scope.type}
+            onChange={(scopeType) =>
               onChange({
                 scope:
                   scopeType === 'repo' && repoId ? { type: 'repo', repoId } : { type: 'global' }
@@ -250,6 +282,21 @@ export function QuickCommandEditorForm({
 const stylesSheet = themedStyleSheet((colors) => ({
   form: { paddingBottom: spacing.sm },
   pressed: { backgroundColor: colors.translucentFill },
+  toggleGroup: { flexDirection: 'row', gap: spacing.sm },
+  toggleItem: {
+    flex: 1,
+    height: 40,
+    borderRadius: concentricRadius(radii.control, 2),
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.sheetGroup,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  toggleItemSelected: { backgroundColor: colors.translucentFill, borderColor: colors.textMuted },
+  toggleItemDisabled: { opacity: 0.4 },
+  toggleText: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
+  toggleTextSelected: { color: colors.textPrimary },
   advancedGroup: { marginBottom: spacing.sm },
   // A row on its own follows what is above it the way a section follows another.
   loneGroup: { marginTop: spacing.lg }

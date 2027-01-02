@@ -19,7 +19,6 @@ export function MobileNativeChatPageScroll({
     <ScrollView
       ref={ref}
       {...props}
-      {...END_ANCHORED}
       style={pageScroll.endAnchored}
       contentContainerStyle={pageScroll.content}
     >
@@ -27,9 +26,6 @@ export function MobileNativeChatPageScroll({
     </ScrollView>
   )
 }
-
-// Names the scroller for the layer that runs it on under the composer.
-const END_ANCHORED = { dataSet: { chatEndAnchored: '' } }
 
 // RN Web passes it through to CSS; ViewStyle doesn't name it.
 type EndAnchored = ViewStyle & { overflowAnchor: 'none' }
