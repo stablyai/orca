@@ -564,6 +564,7 @@
       "sendSteerQueued": "Enviar el siguiente ahora",
       "sendQueueHint": "Se ejecuta después del turno actual",
       "sendSteerHint": "Entra en lo que el agente está haciendo ahora",
+      "spaceToAcceptSuggestion": "Espacio para aceptar",
       "promptSuggestionHint": "Desliza a la derecha para aceptar la sugerencia",
       "acceptPromptSuggestion": "Aceptar sugerencia",
       "draftNotSaved": "No se pudo guardar el borrador. Puede perderse si cierras la app."

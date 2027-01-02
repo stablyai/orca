@@ -508,6 +508,7 @@
       "sendSteerQueued": "Sıradakini yönlendir",
       "sendQueueHint": "Geçerli tur bittikten sonra çalışır",
       "sendSteerHint": "Ajanın şu anda yaptığı işe katılır",
+      "spaceToAcceptSuggestion": "Kabul etmek için boşluk",
       "promptSuggestionHint": "Öneriyi kabul etmek için sağa kaydırın",
       "acceptPromptSuggestion": "Öneriyi kabul et",
       "draftNotSaved": "Taslak kaydedilemedi. Uygulamayı kapatırsanız kaybolabilir."

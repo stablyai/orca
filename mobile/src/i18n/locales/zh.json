@@ -483,6 +483,7 @@
       "sendSteerQueued": "立即发送下一条",
       "sendQueueHint": "在当前回合结束后运行",
       "sendSteerHint": "加入智能体当前正在进行的工作",
+      "spaceToAcceptSuggestion": "按空格键接受",
       "promptSuggestionHint": "向右滑动以接受建议",
       "acceptPromptSuggestion": "接受建议",
       "draftNotSaved": "无法保存草稿。如果关闭应用，草稿可能会丢失。"

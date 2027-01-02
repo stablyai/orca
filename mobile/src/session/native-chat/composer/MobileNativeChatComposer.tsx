@@ -385,7 +385,7 @@ export function MobileNativeChatComposer({
                   dictation.readSelection(menu.dictationAnchor(e))
                   menu.onSelectionChange(e.nativeEvent.selection)
                 }}
-                editable={editable}
+                {...{ editable, focused }}
               />
             </Animated.View>
             <View

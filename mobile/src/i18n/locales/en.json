@@ -4197,6 +4197,7 @@
       "sendSteerQueued": "Steer queued",
       "sendQueueHint": "Runs after the current turn",
       "sendSteerHint": "Goes into what the agent is doing now",
+      "spaceToAcceptSuggestion": "Space to accept",
       "promptSuggestionHint": "Swipe right to accept suggestion",
       "acceptPromptSuggestion": "Accept suggestion",
       "draftNotSaved": "Draft couldn't be saved. It may be lost if you close the app."

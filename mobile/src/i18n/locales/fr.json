@@ -564,6 +564,7 @@
       "sendSteerQueued": "Envoyer le suivant",
       "sendQueueHint": "S’exécute après le tour en cours",
       "sendSteerHint": "S’ajoute à ce que l’agent fait en ce moment",
+      "spaceToAcceptSuggestion": "Espace pour accepter",
       "promptSuggestionHint": "Balayez vers la droite pour accepter la suggestion",
       "acceptPromptSuggestion": "Accepter la suggestion",
       "draftNotSaved": "Impossible d’enregistrer le brouillon. Il risque d’être perdu si vous fermez l’app."

@@ -4,9 +4,11 @@ import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-ha
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatComposerField } from './MobileNativeChatComposerField'
+import { isSpaceKeyText } from './mobile-native-chat-composer-field-key'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { MobileNativeChatComposerPillPlaceholder as PillPlaceholder } from './MobileNativeChatComposerPillPlaceholder'
 import { MobileNativeChatPromptSuggestionGhost } from './MobileNativeChatPromptSuggestionGhost'
+import { MobileNativeChatSpaceToAcceptHint } from './MobileNativeChatSpaceToAcceptHint'
 import { useMobileNativeChatPromptSuggestionSwipe } from './use-mobile-native-chat-prompt-suggestion-swipe'
 
 type Props = Omit<
@@ -20,6 +22,7 @@ type Props = Omit<
   | 'onAcceptSuggestion'
 > & {
   collapsed: boolean
+  focused: boolean
   fieldPlaceholder: string
   promptSuggestion: string | null | undefined
   onAcceptSuggestion: (suggestion: string) => void
@@ -28,9 +31,11 @@ type Props = Omit<
 // Keeps one stable tree so suggestions arriving or clearing never remount the TextInput.
 export function MobileNativeChatComposerPromptSuggestionSurface({
   collapsed,
+  focused,
   fieldPlaceholder,
   promptSuggestion: rawPromptSuggestion,
   onAcceptSuggestion,
+  onChangeText,
   dictationPreview,
   ...fieldProps
 }: Props) {
@@ -49,6 +54,9 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
     setMeasuredHeight(undefined)
   }
   const ghostHeight = !collapsed && showsGhost ? measuredHeight : undefined
+  const [spaceHintHeight, setSpaceHintHeight] = useState(0)
+  const showsSpaceHint = focused && ghostHeight !== undefined
+  const [surfaceHeight, setSurfaceHeight] = useState(0)
 
   const onMeasureHeight = useCallback((height: number) => {
     if (height > 0) {
@@ -61,6 +69,14 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
       onAcceptSuggestion(promptSuggestion)
     }
   }, [onAcceptSuggestion, promptSuggestion])
+
+  const changeText = (text: string): void => {
+    if (showsGhost && isSpaceKeyText(text)) {
+      acceptCurrent()
+      return
+    }
+    onChangeText?.(text)
+  }
 
   const swipe = useMobileNativeChatPromptSuggestionSwipe({
     suggestion: promptSuggestion,
@@ -77,13 +93,17 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
         userSelect="auto"
         enableContextMenu
       >
-        <View style={styles.surface}>
+        <View
+          style={styles.surface}
+          onLayout={(event) => setSurfaceHeight(Math.ceil(event.nativeEvent.layout.height))}
+        >
           <MobileNativeChatComposerField
             {...fieldProps}
+            onChangeText={changeText}
             dictationPreview={dictationPreview}
             // The pill or ghost overlay draws its own prompt; an empty field sizes to its placeholder.
             placeholder={collapsed || showsGhost ? undefined : fieldPlaceholder}
-            minHeight={ghostHeight}
+            minHeight={showsSpaceHint ? ghostHeight + spaceHintHeight : ghostHeight}
             onAcceptSuggestion={showsGhost ? acceptCurrent : undefined}
             accessibilityLabel={
               showsGhost ? promptSuggestion : collapsed ? fieldPlaceholder : undefined
@@ -109,6 +129,13 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
               hintStyle={swipe.hintStyle}
               onAccept={acceptCurrent}
               onMeasureHeight={onMeasureHeight}
+            />
+          ) : null}
+          {showsSpaceHint ? (
+            <MobileNativeChatSpaceToAcceptHint
+              top={ghostHeight}
+              fits={surfaceHeight >= ghostHeight + spaceHintHeight}
+              onMeasureHeight={setSpaceHintHeight}
             />
           ) : null}
           {showsPillPlaceholder ? <PillPlaceholder text={fieldPlaceholder} /> : null}

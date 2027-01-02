@@ -554,6 +554,7 @@
       "sendSteerQueued": "次を今すぐ送信",
       "sendQueueHint": "現在のターンの後に実行します",
       "sendSteerHint": "Agent が今行っている作業に加えます",
+      "spaceToAcceptSuggestion": "スペースで確定",
       "promptSuggestionHint": "右にスワイプして提案を確定",
       "acceptPromptSuggestion": "提案を確定",
       "draftNotSaved": "下書きを保存できませんでした。アプリを閉じると失われる可能性があります。"

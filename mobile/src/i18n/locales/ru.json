@@ -493,6 +493,7 @@
       "sendSteerQueued": "Направить следующее",
       "sendQueueHint": "Выполнится после текущего хода",
       "sendSteerHint": "Попадёт в то, что агент делает сейчас",
+      "spaceToAcceptSuggestion": "Пробел, чтобы принять",
       "promptSuggestionHint": "Смахните вправо, чтобы принять подсказку",
       "acceptPromptSuggestion": "Принять подсказку",
       "draftNotSaved": "Не удалось сохранить черновик. Он может потеряться, если закрыть приложение."
