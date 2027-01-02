@@ -195,17 +195,6 @@ describe('a saved dictation provider key', () => {
     }
   }
 
-  /** An unordered action ends before this many file reads do; an ordered one is still waiting. */
-  async function endedOrQueued(action: Promise<void>): Promise<void> {
-    let ended = false
-    void action.then(() => (ended = true))
-    const { readOpenAiCompatibleSpeechProvider } =
-      await import('../speech/openai-compatible-speech-provider-store')
-    for (let reads = 0; !ended && reads < 50; reads += 1) {
-      await readOpenAiCompatibleSpeechProvider()
-    }
-  }
-
   beforeEach(() => {
     homeState.dir = mkdtempSync(join(tmpdir(), 'orca-key-store-'))
     setSecretStore({
@@ -291,36 +280,115 @@ describe('a saved dictation provider key', () => {
 
     verify.mockClear()
     await save({ ...blankEdit, baseUrl: 'https://two.example/v1' })
-    expect(JSON.stringify(verify.mock.calls)).not.toContain('made-up-key')
+    expect(verify).toHaveBeenCalledTimes(1)
+    expect(verify.mock.calls[0]?.[0]).toBe('https://two.example/v1/audio/transcriptions')
+    expect(new Headers(verify.mock.calls[0]?.[1]?.headers).has('authorization')).toBe(false)
     expect(onDisk()).toBe(sealed({ ...blankEdit, baseUrl: 'https://two.example/v1' }))
   })
 
-  it('is not put back over a newer key typed in another window', async () => {
-    const { save, verify, read } = await setup()
-    const answer = Promise.withResolvers<Response>()
-    verify.mockReturnValueOnce(answer.promise)
-    const first = save(blankEdit)
-    await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1))
-    const typed = { ...saved, model: 'three', apiKey: 'newer-key' }
-    const second = save(typed)
-    await endedOrQueued(second)
-    answer.resolve(new Response(null, { status: 400 }))
-    await Promise.all([first, second])
-    expect(await read()).toEqual(typed)
+  it('refuses a blank edit when the key is already in memory and the key store locks', async () => {
+    const { save, verify, read, onDisk } = await setup()
+    expect(await read()).toEqual(saved)
+    const before = onDisk()
+    const available = vi.spyOn(getSecretStore(), 'isEncryptionAvailable').mockReturnValue(false)
+    expect(await read()).toEqual(saved)
+
+    await expect(save(blankEdit)).rejects.toThrow('key store is unavailable')
+    expect(verify).not.toHaveBeenCalled()
+    expect(onDisk()).toBe(before)
+    expect(await read()).toEqual(saved)
+
+    available.mockReturnValue(true)
+    await save(blankEdit)
+    expect(await read()).toEqual({ ...blankEdit, apiKey: 'made-up-key' })
   })
 
-  it('does not come back when it is removed during a save', async () => {
-    const { save, verify, clear, read } = await setup()
-    const answer = Promise.withResolvers<Response>()
-    verify.mockReturnValueOnce(answer.promise)
-    const saving = save(blankEdit)
-    await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1))
-    const clearing = clear()
-    await endedOrQueued(clearing)
-    answer.resolve(new Response(null, { status: 400 }))
-    await Promise.all([saving, clearing])
-    expect(await read()).toBeNull()
-  })
+  it.each([
+    [
+      'normal mode',
+      (lock: () => void) => {
+        const available = vi.spyOn(getSecretStore(), 'isEncryptionAvailable')
+        return {
+          lock: () => {
+            available.mockReturnValue(false)
+            lock()
+          },
+          unlock: () => {
+            available.mockReturnValue(true)
+          }
+        }
+      }
+    ],
+    [
+      'backend mode',
+      (lock: () => void) => {
+        let ready = true
+        setSecretStore({
+          ...getSecretStore(),
+          isEncryptionAvailable: () => ready,
+          refreshStatus: async () => ({ encryptionAvailable: ready, electronSyncAvailable: ready })
+        })
+        return {
+          lock: () => {
+            ready = false
+            lock()
+          },
+          unlock: () => {
+            ready = true
+          }
+        }
+      }
+    ]
+  ])(
+    'refuses to write a kept sealed key in plaintext when the key store locks during verification (%s)',
+    async (_mode, makeLock) => {
+      const { save, verify, onDisk } = await setup()
+      const before = onDisk()
+      let lockedDuringVerify = false
+      const controls = makeLock(() => {
+        lockedDuringVerify = true
+      })
+      verify.mockImplementationOnce(async () => {
+        controls.lock()
+        return new Response(null, { status: 400 })
+      })
+
+      await expect(save(blankEdit)).rejects.toThrow('key store is unavailable')
+      expect(lockedDuringVerify).toBe(true)
+      expect(onDisk()).toBe(before)
+
+      controls.unlock()
+      await save(blankEdit)
+      expect(onDisk()).toBe(sealed({ ...blankEdit, apiKey: 'made-up-key' }))
+    }
+  )
+
+  it.each([
+    ['missing address', { model: 'one', apiKey: 'made-up-key' }],
+    ['null address', { baseUrl: null, model: 'one', apiKey: 'made-up-key' }],
+    ['wrong address', { baseUrl: 'not-a-url', model: 'one', apiKey: 'made-up-key' }],
+    ['wrong model type', { baseUrl: saved.baseUrl, model: 123, apiKey: 'made-up-key' }],
+    ['wrong key type', { baseUrl: saved.baseUrl, model: 'one', apiKey: 123 }]
+  ])(
+    'refuses a blank edit on an invalid saved record (%s), while typing a key or removing works',
+    async (_kind, malformed) => {
+      const { save, verify, path, onDisk, clear, read } = await setup()
+      const badEnvelope = sealed(malformed)
+      writeFileSync(path, badEnvelope)
+
+      await expect(save(blankEdit)).rejects.toThrow(/could not be decrypted/)
+      expect(verify).not.toHaveBeenCalled()
+      expect(onDisk()).toBe(badEnvelope)
+
+      const repaired = { ...saved, model: 'two', apiKey: 'replacement-key' }
+      await save(repaired)
+      expect(onDisk()).toBe(sealed(repaired))
+
+      writeFileSync(path, badEnvelope)
+      await clear()
+      expect(await read()).toBeNull()
+    }
+  )
 
   it('survives a save that stops before the new file is in place', async () => {
     const { save, path, onDisk } = await setup()

@@ -1,5 +1,4 @@
 import { ApiKeyFileUnreadableError } from '../credentials/api-key-file-unreadable-error'
-import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { z } from 'zod'
 import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
@@ -10,10 +9,7 @@ import type {
   OpenAiCompatibleSpeechProvider,
   OpenAiCompatibleSpeechProviderSummary
 } from '../../shared/speech/speech-types'
-import {
-  isSameOpenAiCompatibleEndpoint,
-  openAiCompatibleTranscriptionUrl
-} from '../../shared/speech/openai-compatible-endpoint'
+import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
 
 // URL, model and key are sealed together so a key can never be sent to a host it wasn't saved for.
 const store = createEncryptedApiKeyFileStore({
@@ -24,14 +20,8 @@ const store = createEncryptedApiKeyFileStore({
 })
 
 export const hasOpenAiCompatibleSpeechProvider = store.has
-export const clearOpenAiCompatibleSpeechProvider = (): Promise<void> =>
-  inOpenAiCompatibleSpeechProviderOrder(store.clear)
+export const clearOpenAiCompatibleSpeechProvider = store.clear
 export const openAiCompatibleSpeechProviderEnvelopeFile = store.envelopeFile
-
-/** An edit holds its turn through the network check, so it can't put an older key back over a newer one. */
-export function inOpenAiCompatibleSpeechProviderOrder<T>(run: () => Promise<T>): Promise<T> {
-  return inCredentialFileOrder(`${store.envelopeFile().path}.mutation`, run)
-}
 
 const providerSchema = lazyZodSchema(
   () =>
@@ -39,6 +29,15 @@ const providerSchema = lazyZodSchema(
       baseUrl: z.string().catch(''),
       model: z.string().catch(''),
       apiKey: z.string().catch('')
+    }) satisfies z.ZodType<OpenAiCompatibleSpeechProvider>
+)
+
+const strictProviderSchema = lazyZodSchema(
+  () =>
+    z.object({
+      baseUrl: z.string(),
+      model: z.string(),
+      apiKey: z.string()
     }) satisfies z.ZodType<OpenAiCompatibleSpeechProvider>
 )
 
@@ -81,30 +80,50 @@ export async function summarizeOpenAiCompatibleSpeechProvider(): Promise<OpenAiC
 }
 
 /** A blank key keeps the saved one only while the base URL reaches the same endpoint. */
-export async function resolveOpenAiCompatibleSpeechProviderInput(
+export async function resolveOpenAiCompatibleSpeechProviderForSave(
   input: OpenAiCompatibleSpeechProvider,
   liveAvailable?: boolean
-): Promise<OpenAiCompatibleSpeechProvider> {
+): Promise<{ provider: OpenAiCompatibleSpeechProvider; requireSealed: boolean }> {
   const baseUrl = input.baseUrl.trim()
   const model = input.model.trim()
   openAiCompatibleTranscriptionUrl(baseUrl)
   if (!model) {
     throw new Error('Enter the model name the provider expects')
   }
+  const typedKey = input.apiKey.trim()
+  if (typedKey) {
+    return { provider: { baseUrl, model, apiKey: typedKey }, requireSealed: false }
+  }
+  const kept = await savedKeyFor(baseUrl, liveAvailable)
   return {
-    baseUrl,
-    model,
-    apiKey: input.apiKey.trim() || (await savedKeyFor(baseUrl, liveAvailable))
+    provider: { baseUrl, model, apiKey: kept.apiKey },
+    requireSealed: kept.requireSealed
   }
 }
 
-async function savedKeyFor(baseUrl: string, liveAvailable?: boolean): Promise<string> {
+export async function resolveOpenAiCompatibleSpeechProviderInput(
+  input: OpenAiCompatibleSpeechProvider,
+  liveAvailable?: boolean
+): Promise<OpenAiCompatibleSpeechProvider> {
+  return (await resolveOpenAiCompatibleSpeechProviderForSave(input, liveAvailable)).provider
+}
+
+async function savedKeyFor(
+  baseUrl: string,
+  liveAvailable?: boolean
+): Promise<{ apiKey: string; requireSealed: boolean }> {
   const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
   try {
-    const saved = parseProvider(await store.readForUpdate(available))
-    return saved !== null && isSameOpenAiCompatibleEndpoint(saved.baseUrl, baseUrl)
-      ? saved.apiKey
-      : ''
+    const entry = await store.readForUpdate(available)
+    if (entry === null) {
+      return { apiKey: '', requireSealed: false }
+    }
+    const saved = strictProviderSchema.parse(JSON.parse(entry.value))
+    const sameEndpoint =
+      openAiCompatibleTranscriptionUrl(saved.baseUrl) === openAiCompatibleTranscriptionUrl(baseUrl)
+    return sameEndpoint
+      ? { apiKey: saved.apiKey, requireSealed: entry.sealed && saved.apiKey !== '' }
+      : { apiKey: '', requireSealed: false }
   } catch (error) {
     // A key that cannot be read must not be replaced by a blank one, whatever the reason.
     if (error instanceof ApiKeyFileUnreadableError) {
@@ -121,10 +140,12 @@ async function savedKeyFor(baseUrl: string, liveAvailable?: boolean): Promise<st
 
 export async function saveOpenAiCompatibleSpeechProvider(
   provider: OpenAiCompatibleSpeechProvider,
-  liveAvailable?: boolean
+  liveAvailable?: boolean,
+  options?: { requireSealed?: boolean }
 ): Promise<void> {
   await store.save(
     JSON.stringify(provider),
-    liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
+    liveAvailable ?? (await liveElectronSyncEncryptionAvailable()),
+    options
   )
 }
