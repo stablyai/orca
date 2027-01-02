@@ -295,7 +295,7 @@ function crewThreads(count: number): NonNullable<BotGroup['threads']> {
   }))
 }
 
-/** The group name as the Chats menu: its saved rooms, with the first thread in front. */
+/** The group name as the Chats menu: its saved rooms, with the newest thread first. */
 function groupChats(state: { open: boolean; threads: number; hostId?: ExecutionHostId }) {
   const workspace = `folder:${CREW.folderWorkspaceId}`
   return defineFixture({
