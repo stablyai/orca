@@ -1,8 +1,4 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { isRunningActivityState } from '../events/activity-event-state'
 import {
   useAgentPaneThreadsDefaultHostId,
@@ -18,14 +14,8 @@ import {
 import { classifyChildAgents } from './activity-thread-child-agent'
 import type { HiddenChildClearScope } from '../thread-list/activity-clear-completed'
 import { holdInboxOverflowThreads } from './activity-inbox-overflow-threads'
-import {
-  EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
-  getPairedDeviceIdsByEnvironment
-} from '../../../../../shared/workspace-view/workspace-creator-visibility'
-import {
-  filterThreadsByActivityScope,
-  resolveActivityScopeRepoIds
-} from '../thread-list/activity-scope-filter'
+import { filterThreadsByActivityScope } from '../thread-list/activity-scope-filter'
+import { useActivityScopeFilter } from '../thread-list/use-activity-scope-filter'
 import {
   createActivityThreadSearchMatcher,
   buildActivityThreadGroups,
@@ -46,9 +36,6 @@ const EMPTY_CHILD_CLASSIFICATION: {
 }
 const EMPTY_THREADS: AgentPaneThread[] = []
 const EMPTY_GROUPS: ActivityThreadGroup[] = []
-
-const selectPairedHostStatusesIfFiltered = (s: AppState, statuses: RuntimeStatuses) =>
-  s.agentsHideWorkspacesFromOtherDevices ? statuses : null
 
 /** Partition scope-visible threads into displayed rows and children hidden solely by child folding. */
 export function partitionVisibleActivityThreads(args: {
@@ -164,25 +151,6 @@ export function useAgentPaneThreads(args: {
     showChildAgents = false,
     badgeOnly = false
   } = args
-  const agentsVisibleHostIds = useAppStoreKey('agentsVisibleHostIds')
-  const agentsFilterRepoIds = useAppStoreKey('agentsFilterRepoIds')
-  const hideWorkspacesFromOtherDevices = useAppStoreKey('agentsHideWorkspacesFromOtherDevices')
-  const hideAutomationGeneratedWorkspaces = useAppStoreKey(
-    'agentsHideAutomationGeneratedWorkspaces'
-  )
-  const hideCliCreatedWorkspaces = useAppStoreKey('agentsHideCliCreatedWorkspaces')
-  const runtimeEnvironments = useAppStoreFields(
-    ['agentsHideWorkspacesFromOtherDevices', 'runtimeEnvironments'],
-    (s) => (s.agentsHideWorkspacesFromOtherDevices ? s.runtimeEnvironments : null)
-  )
-  const pairedHostStatuses = useAppStoreWithHostStatuses(selectPairedHostStatusesIfFiltered)
-  const pairedDeviceIdsByEnvironment = useMemo(
-    () =>
-      runtimeEnvironments && pairedHostStatuses
-        ? getPairedDeviceIdsByEnvironment(runtimeEnvironments, pairedHostStatuses)
-        : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
-    [runtimeEnvironments, pairedHostStatuses]
-  )
   const { storeData: unscopedStoreData, allThreads } = useAllAgentPaneThreads({ badgeOnly })
   const defaultHostId = useAgentPaneThreadsDefaultHostId()
   const storeData = useMemo(
@@ -196,33 +164,15 @@ export function useAgentPaneThreads(args: {
 
   // Why scope runs before the per-view filters: host/project/origin scope must stay separate
   // from unread/search narrowing.
+  const scope = useActivityScopeFilter(storeData.repoMap, storeData.defaultHostId)
   const { threads: scopeVisibleThreads } = useMemo(
     () =>
       filterThreadsByActivityScope({
         threads: allThreads,
-        scope: {
-          visibleHostIds: agentsVisibleHostIds,
-          filterRepoIds: resolveActivityScopeRepoIds(agentsFilterRepoIds, storeData.repoMap),
-          defaultHostId: storeData.defaultHostId,
-          hideWorkspacesFromOtherDevices,
-          pairedDeviceIdsByEnvironment,
-          hideAutomationGeneratedWorkspaces,
-          hideCliCreatedWorkspaces
-        },
+        scope,
         exemptPaneKey: effectiveSelectedPaneKey
       }),
-    [
-      allThreads,
-      agentsVisibleHostIds,
-      agentsFilterRepoIds,
-      storeData.repoMap,
-      storeData.defaultHostId,
-      hideWorkspacesFromOtherDevices,
-      pairedDeviceIdsByEnvironment,
-      hideAutomationGeneratedWorkspaces,
-      hideCliCreatedWorkspaces,
-      effectiveSelectedPaneKey
-    ]
+    [allThreads, scope, effectiveSelectedPaneKey]
   )
 
   // Classify children over all threads so scoped-out parents do not orphan workers; skip when children are shown.

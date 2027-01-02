@@ -29,6 +29,9 @@ import { VIRTUALIZED_LIST_MIN_ROWS, VirtualizedList } from '@/components/ui/virt
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
 import type { ThreadReadFilter } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import { useAllAgentPaneThreads } from '../threads/use-agent-pane-threads'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { useActivityScopeFilter } from '../thread-list/use-activity-scope-filter'
+import { isActivityScopeActive } from '../thread-list/activity-scope-filter'
 import { useActivityThreadActionBindings } from '../thread-list/use-activity-thread-action-bindings'
 import type { Bot } from '#shared/bot-types'
 import { keptItemLeft } from './activity-inbox-opened'
@@ -40,7 +43,7 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import { filterActivityInboxEntries } from './activity-inbox-filters'
+import { botHostInScope, filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -196,11 +199,18 @@ export default function ActivityInbox({
     [setReadFilter]
   )
   const orderedEntries = useMemo(() => orderActivityInboxEntries(entries), [entries])
+  // Every server row is stamped on arrival, so an unstamped one is this computer's.
+  const scope = useActivityScopeFilter(storeData.repoMap, LOCAL_EXECUTION_HOST_ID)
   // Unreads is a filter too: clearing leaves nothing hiding rows.
   const clearFilters = useCallback(() => {
     setStatusFilter('all')
     setSearchQuery('')
     setUnreadsOnly(false)
+    appStoreActions.setAgentsVisibleHostIds(null)
+    appStoreActions.setAgentsFilterRepoIds([])
+    appStoreActions.setAgentsHideAutomationGeneratedWorkspaces(false)
+    appStoreActions.setAgentsHideCliCreatedWorkspaces(false)
+    appStoreActions.setAgentsHideWorkspacesFromOtherDevices(false)
   }, [setStatusFilter, setUnreadsOnly])
   const shownEntries = useMemo(
     () =>
@@ -208,9 +218,10 @@ export default function ActivityInbox({
         unreadsOnly,
         openedKey,
         statusFilter,
-        searchQuery
+        searchQuery,
+        scope
       }),
-    [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery]
+    [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery, scope]
   )
 
   // Crossing back to natural flow remounts the open reply and rereads it from the host.
@@ -298,7 +309,10 @@ export default function ActivityInbox({
   })
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
-  const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
+  // A bot outside the Hosts scope lists no rows, so its unfinished read can't hold the list back.
+  const itemsPending = sources.bots.some(
+    ({ bot }) => botHostInScope(bot.hostId, scope) && !itemsByBot.get(botRefKey(bot))?.items
+  )
   const hasRows = entries.length > 0
   const headerActions = actionsTarget
     ? createPortal(
@@ -366,7 +380,8 @@ export default function ActivityInbox({
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
-  const filtersApplied = statusFilter !== 'all' || searchQuery.trim().length > 0
+  const filtersApplied =
+    statusFilter !== 'all' || searchQuery.trim().length > 0 || isActivityScopeActive(scope)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}

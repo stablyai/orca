@@ -38689,7 +38689,6 @@
     "clear": "Убрать",
     "clearFilters": "Сбросить фильтры",
     "clearSearch": "Очистить поиск",
-    "filterByStatus": "Фильтр по статусу",
     "filterByStatusActive": "Фильтр: {{status}}",
     "markRead": "Отметить как прочитанное",
     "markUnread": "Отметить как непрочитанное",

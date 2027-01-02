@@ -19,8 +19,8 @@
 3 src/renderer/src/components/activity/inbox/use-activity-inbox-dot.ts:wildcard
 1 src/renderer/src/components/activity/sidebar/SidebarAgentsList.tsx:wildcard
 1 src/renderer/src/components/activity/thread-preview/activity-thread-hover-card-summary.tsx:wildcard
-1 src/renderer/src/components/activity/threads/use-agent-pane-threads.ts:runtimeStatusByEnvironmentId
-1 src/renderer/src/components/activity/threads/use-agent-pane-threads.ts:wildcard
+1 src/renderer/src/components/activity/thread-list/use-activity-scope-filter.ts:runtimeStatusByEnvironmentId
+1 src/renderer/src/components/activity/thread-list/use-activity-scope-filter.ts:wildcard
 1 src/renderer/src/components/agent-cli-update/use-agent-cli-update-groups.ts:wildcard
 1 src/renderer/src/components/agent-cli-update/use-local-agent-cli-update-check.ts:wildcard
 1 src/renderer/src/components/agent/AgentInstallOffers.tsx:wildcard

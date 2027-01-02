@@ -38038,7 +38038,6 @@
     "statusAttention": "À traiter",
     "statusDone": "Terminé",
     "statusFailed": "Échec",
-    "filterByStatus": "Filtrer par statut",
     "statusAllFull": "Tous les statuts",
     "search": "Rechercher dans l’activité",
     "searchPlaceholder": "Filtrer l’activité…",

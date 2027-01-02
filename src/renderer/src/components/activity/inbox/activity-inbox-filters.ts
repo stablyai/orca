@@ -1,4 +1,4 @@
-// Pure status and search filters for the Activity inbox toolbar.
+// Status, search and Agents-scope filters for the Activity inbox.
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { formatBotItemNumber } from '../../../../../shared/bots/items/bot-items'
@@ -13,6 +13,13 @@ import {
   activityThreadStatusId
 } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
+import {
+  isActivityScopeActive,
+  threadMatchesActivityScope,
+  type ActivityScopeFilter
+} from '../thread-list/activity-scope-filter'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
@@ -25,17 +32,24 @@ export function filterActivityInboxEntries(
     unreadsOnly,
     openedKey,
     statusFilter,
-    searchQuery
+    searchQuery,
+    scope
   }: {
     unreadsOnly: boolean
     openedKey: string | null
     statusFilter: ActivityInboxStatusFilter
     searchQuery: string
+    scope: ActivityScopeFilter
   }
 ): ActivityInboxEntry[] {
+  const scoped = isActivityScopeActive(scope)
   const searchWords = toSearchWords(searchQuery)
   return entries.filter((entry) => {
     if (unreadsOnly && !isListedUnderUnreads(entry, openedKey)) {
+      return false
+    }
+    // The opened row stays, so changing scope can't vanish it, as in the Agents list.
+    if (scoped && entry.key !== openedKey && !matchesActivityScope(entry, scope)) {
       return false
     }
     return (
@@ -43,6 +57,22 @@ export function filterActivityInboxEntries(
       matchesActivityInboxSearch(entry, searchWords)
     )
   })
+}
+
+function matchesActivityScope(entry: ActivityInboxEntry, scope: ActivityScopeFilter): boolean {
+  switch (entry.kind) {
+    case 'agent':
+      return threadMatchesActivityScope(entry.thread, scope)
+    case 'item':
+      return botHostInScope(entry.bot.hostId, scope)
+    case 'access':
+      return botHostInScope(entry.request.hostId, scope)
+  }
+}
+
+/** Bots have no project; a shared bot's host is not in the Hosts list, so it is never hidden. */
+export function botHostInScope(hostId: ExecutionHostId, scope: ActivityScopeFilter): boolean {
+  return !scope.visibleHostIds || scope.visibleHostIds.includes(hostId) || isSharedBotHost(hostId)
 }
 
 /** The opened row stays, read or not, until another opens. */

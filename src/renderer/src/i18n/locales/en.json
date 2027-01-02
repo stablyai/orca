@@ -37420,14 +37420,14 @@
     "statusAttention": "Needs you",
     "statusDone": "Done",
     "statusFailed": "Failed",
-    "filterByStatus": "Filter by status",
     "statusAllFull": "All statuses",
     "search": "Search activity",
     "searchPlaceholder": "Filter activity…",
     "clearSearch": "Clear search",
     "filterByStatusActive": "Filter: {{status}}",
     "rowCount_one": "{{count}} item",
-    "rowCount_other": "{{count}} items"
+    "rowCount_other": "{{count}} items",
+    "filters": "Filters"
   },
   "orchestration": {
     "progressNote": {
