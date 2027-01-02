@@ -13,7 +13,8 @@ export const SHARED_DEPENDENCIES = [
   'tweetnacl',
   '@noble/hashes',
   '@types/ws',
-  'entities'
+  'entities',
+  'pinyin-pro'
 ]
 
 // Mobile typechecks through the root runner, whose Bun path accepts one TypeScript version, and

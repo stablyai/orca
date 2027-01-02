@@ -371,6 +371,7 @@
     "parse5": "7.3.0",
     "pdfjs-dist": "^6.3.289",
     "pele": "1.13.0",
+    "pinyin-pro": "3.29.5",
     "playwright-core": "1.66.1",
     "pngjs": "^7.0.0",
     "posthog-node": "^5.52.5",

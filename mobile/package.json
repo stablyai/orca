@@ -70,6 +70,7 @@
     "markdown-it-cjk-friendly": "^2.0.3",
     "markdown-it-footnote": "^4.0.0",
     "pele": "1.13.0",
+    "pinyin-pro": "3.29.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-native": "0.88.2",

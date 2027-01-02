@@ -25,6 +25,7 @@ import {
 } from '../../mobile-web-app/mobile-web-app-route-manifest.mjs'
 import { MOBILE_WEB_APP_PAGE_ROUTES, MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
 import { readMobileIosMinimum } from './mobile-web-ios-minimum.mjs'
+import { mobileWebMentionPinyin } from './mobile-web-mention-pinyin.mjs'
 import { reactNativeSvgWebPlugin } from './react-native-svg-web-plugin.mjs'
 import { packageBuildPlugin } from './one-package-build-plugin.mjs'
 import {
@@ -329,6 +330,7 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
     define: {
       global: 'globalThis',
       __DEV__: 'false',
+      __ORCA_MENTION_PINYIN__: JSON.stringify(mobileWebMentionPinyin()),
       'process.env.NODE_ENV': '"production"',
       'process.env.EXPO_OS': '"web"',
       'process.env.EXPO_ROUTER_IMPORT_MODE': '"sync"',
