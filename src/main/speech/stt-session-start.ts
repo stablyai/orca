@@ -113,6 +113,9 @@ export async function startSttDictation(
     session.phase = 'active'
     state.prewarmFailedModelId = null
     session.sink({ type: 'ready' })
+    if (manifest.provider === 'openai-compatible') {
+      void session.cloud?.streamText((text) => session.sink({ type: 'partial', text }))
+    }
   } catch (error) {
     session.cloud?.cancel()
     releaseSttSession(state, session)
