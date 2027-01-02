@@ -30,6 +30,8 @@ export type OrchestrationEnvironmentCallOptions = {
   readyOnly?: boolean
   /** A phone's request: a phone decides for itself how old a server may be. */
   relayed?: true
+  /** Probe now despite a recent failed status check (explicit user/agent sends). */
+  force?: true
 }
 
 export type OrchestrationEnvironmentSendOptions = {
@@ -43,6 +45,8 @@ export type OrchestrationEnvironmentSendOptions = {
   readyOnly?: boolean
   /** A phone's request: a phone decides for itself how old a server may be. */
   relayed?: true
+  /** Probe now despite a recent failed status check (explicit user/agent sends). */
+  force?: true
 }
 
 export type OrchestrationEnvironmentTransport = {
