@@ -4006,7 +4006,7 @@
         "addSecret": "Добавить секрет",
         "editDialogTitle": "Изменить {{name}}",
         "setDialogTitle": "Задать {{name}}",
-        "savedOnHost": "Место хранения: {{host}}",
+        "savedOnHost": "Хранится на сервере {{host}}",
         "nameLabel": "Имя",
         "addPlaceholder": "DATABASE_URL",
         "sourceShort": "Источник",
@@ -4050,7 +4050,6 @@
         "descriptionShort": "Секреты извлекаются на каждом сервере при запуске терминала или агента.",
         "readySummary": "Готово: {{ready}} из {{total}}",
         "docsLink": "Документация",
-        "targetHost": "Привязки на сервере",
         "checkShort": "Проверить",
         "emptyState": "Секретов пока нет",
         "hostUnsupported": "Обновите Orca на {{host}}, чтобы управлять секретами там.",
@@ -4065,7 +4064,13 @@
         "saveUnsureOnHost": "Возможно, {{name}} не сохранён на {{host}}.",
         "clearUnsureHere": "Возможно, {{name}} ещё сохранён на этом устройстве.",
         "clearUnsureOnHost": "Возможно, {{name}} ещё сохранён на {{host}}.",
-        "updateToRetry": "Обновите там Orca и повторите попытку."
+        "updateToRetry": "Обновите там Orca и повторите попытку.",
+        "savedHost": "Сохранено {{host}}",
+        "removeTitle": "Удалить {{name}}?",
+        "removeDeletes": "Значения будут удалены здесь: {{computers}}",
+        "removeOffline": "Не в сети: {{computers}}",
+        "removeHere": "этот компьютер",
+        "removeMore": "ещё {{count}}"
       },
       "hub": {
         "general": "Общие",

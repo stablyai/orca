@@ -2505,7 +2505,6 @@
         "descriptionShort": "在终端或智能体启动时于各主机上解析。",
         "readySummary": "已就绪 {{ready}} / {{total}}",
         "docsLink": "文档",
-        "targetHost": "主机上的绑定",
         "checkShort": "检查",
         "emptyState": "暂无密钥",
         "hostUnsupported": "请更新 {{host}} 上的 Orca 以在那里管理密钥。",
@@ -2520,7 +2519,13 @@
         "saveUnsureOnHost": "{{name}} 可能未保存在 {{host}} 上。",
         "clearUnsureHere": "{{name}} 可能仍保存在此设备上。",
         "clearUnsureOnHost": "{{name}} 可能仍保存在 {{host}} 上。",
-        "updateToRetry": "请更新那里的 Orca，然后重试。"
+        "updateToRetry": "请更新那里的 Orca，然后重试。",
+        "savedHost": "已保存 {{host}}",
+        "removeTitle": "移除 {{name}}？",
+        "removeDeletes": "将删除以下位置保存的值: {{computers}}",
+        "removeOffline": "离线: {{computers}}",
+        "removeHere": "本机",
+        "removeMore": "另外 {{count}} 台"
       },
       "hub": {
         "general": "通用",

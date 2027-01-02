@@ -1,19 +1,18 @@
 import { useMemo, useRef, useState } from 'react'
 import { ExternalLink, KeyRound, Plus, RefreshCw } from 'lucide-react'
-import { toast } from 'sonner'
 import type {
   Project,
   ProjectConfig,
   ProjectUpdateArgs
 } from '../../../../../../shared/project/project-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
-import { HostCombobox } from '@/components/host-picker/HostCombobox'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   SETTINGS_GROUP_ROW_BLEED_CLASS,
   SettingsGroup,
@@ -26,6 +25,7 @@ import {
   type SecretBindingSaveInput
 } from './ProjectSecretBindingDialog'
 import { ProjectSecretRow } from './ProjectSecretRow'
+import { removeProjectSecret } from './remove-project-secret'
 import { useProjectSecretsState } from './use-project-secrets-state'
 
 const SECRETS_DOCS_URL = 'https://orca.dev/docs/model/secrets-and-environment'
@@ -33,6 +33,8 @@ const SECRETS_DOCS_URL = 'https://orca.dev/docs/model/secrets-and-environment'
 type ProjectSecretsSectionProps = {
   project: Project | null
   yamlHooks: OrcaHooks | null
+  /** The computer picked at the top. */
+  hostId: ExecutionHostId
   updateProject?: (
     projectId: string,
     updates: ProjectUpdateArgs['updates']
@@ -49,15 +51,17 @@ type SecretDialogState =
 export function ProjectSecretsSection({
   project,
   yamlHooks,
+  hostId,
   updateProject,
   onRequestProviderSetup,
   forceVisible = false
 }: ProjectSecretsSectionProps): React.JSX.Element | null {
   const t = useTranslate()
+  const confirm = useConfirmationDialog()
   const [dialogState, setDialogState] = useState<SecretDialogState>(null)
   const sessionSeqRef = useRef(0)
 
-  const state = useProjectSecretsState(project, yamlHooks)
+  const state = useProjectSecretsState(project, yamlHooks, hostId)
   const existingNames = useMemo(
     () => new Set(state.declarations.map((decl) => decl.name)),
     [state.declarations]
@@ -85,41 +89,17 @@ export function ProjectSecretsSection({
     if (state.yamlSecretNames.has(name)) {
       return
     }
-    try {
-      const latestConfig =
-        useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config ??
-        project.config
-      const existing = latestConfig?.secretDeclarations ?? []
-      const updated = await updateProject(project.id, {
-        config: {
-          ...latestConfig,
-          secretDeclarations: existing.filter((d) => d.name !== name)
-        }
-      })
-      if (updated === false) {
-        toast.error(
-          t(
-            'settings.project.secrets.removeFailed',
-            'Could not remove secret {{name}}. Try again.',
-            {
-              name
-            }
-          )
-        )
-        return
-      }
-      const failedHosts = await state.clearValueOnAllHosts(name)
-      if (failedHosts.length > 0) {
-        toast.warning(
-          t(
-            'settings.project.secrets.removePartialHosts',
-            'Removed {{name}}, but could not clear stored values on: {{hosts}}',
-            { name, hosts: failedHosts.join(', ') }
-          )
-        )
-      }
-    } catch (error) {
-      toast.error(errorMessage(error))
+    const removed = await removeProjectSecret({
+      t,
+      confirm,
+      project,
+      name,
+      computers: state.bindingTargets,
+      pickedId: state.activeHostId,
+      updateProject
+    })
+    if (removed) {
+      state.noteRemoved(name)
     }
   }
 
@@ -164,7 +144,7 @@ export function ProjectSecretsSection({
   const { title: sectionTitle, description: baseDescription } = searchEntry
   const editingName = dialogState?.mode === 'edit' ? dialogState.name : undefined
   const editingSummary = editingName ? bindingByName.get(editingName) : undefined
-  const showHostPicker = state.bindingTargets.length > 1 || Boolean(state.activeTarget?.isRemote)
+  const hostName = state.activeTarget?.isRemote ? state.activeHostLabel : null
 
   return (
     <SearchableSetting {...searchEntry} forceVisible={forceVisible}>
@@ -198,38 +178,21 @@ export function ProjectSecretsSection({
         }
         wrapAction
         action={
-          showHostPicker || state.declarations.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {showHostPicker ? (
-                <div className="w-44">
-                  <HostCombobox
-                    value={state.activeHostId}
-                    options={state.bindingTargets}
-                    onChange={(nextId) => {
-                      state.switchHost(nextId)
-                      setDialogState(null)
-                    }}
-                    ariaLabel={t('settings.project.secrets.targetHost', 'Bindings on host')}
-                  />
-                </div>
-              ) : null}
-              {state.declarations.length > 0 ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={state.checkingReadiness || state.hostUnsupported}
-                  onClick={state.checkReadiness}
-                >
-                  {state.checkingReadiness ? (
-                    <LoadingSpinner className="size-3.5" />
-                  ) : (
-                    <RefreshCw className="size-3.5" />
-                  )}
-                  {t('settings.project.secrets.checkShort', 'Check')}
-                </Button>
-              ) : null}
-            </div>
+          state.declarations.length > 0 ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={state.checkingReadiness || state.hostUnsupported}
+              onClick={state.checkReadiness}
+            >
+              {state.checkingReadiness ? (
+                <LoadingSpinner className="size-3.5" />
+              ) : (
+                <RefreshCw className="size-3.5" />
+              )}
+              {t('settings.project.secrets.checkShort', 'Check')}
+            </Button>
           ) : null
         }
       >
@@ -264,8 +227,8 @@ export function ProjectSecretsSection({
                   readiness={state.readinessByName[decl.name]}
                   hasChecked={hasChecked}
                   isYamlDeclared={state.yamlSecretNames.has(decl.name)}
-                  isRemoteHost={Boolean(state.activeTarget?.isRemote)}
-                  activeHostLabel={state.activeHostLabel}
+                  hostName={hostName}
+                  valuesState={state.valuesState}
                   hostUnsupported={state.hostUnsupported}
                   connectors={project.config?.secretConnectors}
                   onEdit={() => openEditDialog(decl.name)}
@@ -313,7 +276,7 @@ export function ProjectSecretsSection({
           projectId={project.id}
           secretName={editingName}
           existingNames={existingNames}
-          hostLabel={state.activeHostLabel}
+          hostName={hostName}
           hasExistingBinding={Boolean(editingSummary)}
           connectors={project.config?.secretConnectors}
           initialKind={editingSummary?.kind}

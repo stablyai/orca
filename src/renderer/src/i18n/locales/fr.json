@@ -3341,7 +3341,6 @@
         "descriptionShort": "Résolus sur chaque hôte au démarrage d’un terminal ou d’un agent.",
         "readySummary": "{{ready}} sur {{total}} prêts",
         "docsLink": "Docs",
-        "targetHost": "Liaisons sur l’hôte",
         "checkShort": "Vérifier",
         "emptyState": "Aucun secret pour le moment",
         "hostUnsupported": "Mettez à jour Orca sur {{host}} pour y gérer les secrets.",
@@ -3356,7 +3355,13 @@
         "saveUnsureOnHost": "{{name}} n’est peut-être pas enregistré sur {{host}}.",
         "clearUnsureHere": "{{name}} est peut-être encore enregistré sur cet appareil.",
         "clearUnsureOnHost": "{{name}} est peut-être encore enregistré sur {{host}}.",
-        "updateToRetry": "Mettez à jour Orca sur cet ordinateur, puis réessayez."
+        "updateToRetry": "Mettez à jour Orca sur cet ordinateur, puis réessayez.",
+        "savedHost": "Enregistré {{host}}",
+        "removeTitle": "Retirer {{name}} ?",
+        "removeDeletes": "Supprime toute valeur enregistrée sur {{computers}}",
+        "removeOffline": "Hors ligne : {{computers}}",
+        "removeHere": "cet ordinateur",
+        "removeMore": "{{count}} autres"
       },
       "hub": {
         "general": "Général",

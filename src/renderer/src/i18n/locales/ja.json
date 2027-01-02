@@ -2505,7 +2505,6 @@
         "descriptionShort": "ターミナルや Agent の起動時に各ホストで解決されます。",
         "readySummary": "{{total}} 件中 {{ready}} 件が準備完了",
         "docsLink": "ドキュメント",
-        "targetHost": "ホスト上のバインディング",
         "checkShort": "確認",
         "emptyState": "シークレットはまだありません",
         "hostUnsupported": "{{host}} でシークレットを管理するには、そのホストの Orca を更新してください。",
@@ -2520,7 +2519,13 @@
         "saveUnsureOnHost": "{{name}} は {{host}} に保存されていない可能性があります。",
         "clearUnsureHere": "{{name}} はこのデバイスにまだ保存されている可能性があります。",
         "clearUnsureOnHost": "{{name}} は {{host}} にまだ保存されている可能性があります。",
-        "updateToRetry": "そのコンピューターの Orca を更新してから、もう一度お試しください。"
+        "updateToRetry": "そのコンピューターの Orca を更新してから、もう一度お試しください。",
+        "savedHost": "保存済み {{host}}",
+        "removeTitle": "{{name}} を削除しますか？",
+        "removeDeletes": "保存済みの値が削除される場所: {{computers}}",
+        "removeOffline": "オフライン: {{computers}}",
+        "removeHere": "このコンピュータ",
+        "removeMore": "ほか {{count}} 台"
       },
       "hub": {
         "general": "一般",

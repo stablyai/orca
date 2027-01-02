@@ -15,7 +15,15 @@ import type {
 } from '#shared/project/secrets/project-secret-types'
 import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   checkProjectSecretsReadiness,
   deleteProjectSecretBinding,
@@ -28,21 +36,28 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { toastFailedSecretWrite } from './failed-secret-write-toast'
 import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
+import type { ProjectSecretComputer } from './remove-project-secret'
 
-type SecretBindingTarget = {
-  id: ExecutionHostId
-  label: string
-  isRemote: boolean
-}
+/** What the page knows of the picked computer's values. */
+export type SecretValuesState = 'known' | 'loading' | 'offline' | 'unavailable'
 
+const selectKnownUnreachable = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
+  isRuntimeHostKnownUnreachable(entry?.snapshot)
+
+const NO_BINDINGS: readonly ProjectSecretBindingSummary[] = []
 const EMPTY_READINESS: Record<string, ProjectSecretCheckEntry> = {}
 
-export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaHooks | null) {
+export function useProjectSecretsState(
+  project: Project | null,
+  yamlHooks: OrcaHooks | null,
+  pickedHostId: ExecutionHostId
+) {
   const t = useTranslate()
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
-  const [selectedHostIdOverride, setSelectedHostIdOverride] = useState<ExecutionHostId | null>(null)
-  const [bindings, setBindings] = useState<ProjectSecretBindingSummary[]>([])
+  const [listed, setListed] = useState<ProjectSecretBindingSummary[] | 'loading' | 'unavailable'>(
+    'loading'
+  )
   const connectorsKey = JSON.stringify(project?.config?.secretConnectors ?? null)
   const [readinessState, setReadinessState] = useState<{
     key: string
@@ -55,48 +70,53 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   const checkingReadiness = readinessState.key === connectorsKey && readinessState.checking
   const [unsupportedHostId, setUnsupportedHostId] = useState<ExecutionHostId | null>(null)
 
-  const bindingTargets = useMemo<SecretBindingTarget[]>(() => {
-    if (!project) {
-      return []
-    }
-    const seen = new Set<ExecutionHostId>()
-    const targets: SecretBindingTarget[] = []
-    for (const setup of projectHostSetups) {
-      if (setup.projectId !== project.id || seen.has(setup.hostId)) {
-        continue
-      }
-      const parsed = parseExecutionHostId(setup.hostId)
-      if (parsed?.kind === 'ssh') {
-        continue
-      }
-      seen.add(setup.hostId)
-      const isRemote = parsed?.kind === 'runtime'
-      const env = isRemote
-        ? runtimeEnvironments.find((entry) => entry.id === parsed.environmentId)
-        : null
-      targets.push({
-        id: setup.hostId,
-        label: isRemote
-          ? (env?.name ?? parsed.environmentId)
-          : t('settings.project.secrets.localHost', 'This device'),
-        isRemote
-      })
-    }
-    if (targets.length === 0) {
-      targets.push({
-        id: LOCAL_EXECUTION_HOST_ID,
-        label: t('settings.project.secrets.localHost', 'This device'),
-        isRemote: false
-      })
-    }
-    return targets
-  }, [project, projectHostSetups, runtimeEnvironments, t])
+  const hostIds = useMemo<ExecutionHostId[]>(() => {
+    const ids = new Set(
+      projectHostSetups
+        .filter((setup) => setup.projectId === project?.id)
+        .map((setup) => setup.hostId)
+        .filter((id) => parseExecutionHostId(id)?.kind !== 'ssh')
+    )
+    return ids.size > 0 ? [...ids] : [LOCAL_EXECUTION_HOST_ID]
+  }, [project?.id, projectHostSetups])
+  const hostLabels = useAppStoreFields(
+    EXECUTION_HOST_LABEL_FIELDS,
+    useShallow((state) => hostIds.map((id) => selectExecutionHostDisplayLabel(state, id, { t })))
+  )
+
+  const bindingTargets = useMemo<ProjectSecretComputer[]>(
+    () =>
+      hostIds.map((id, index) => {
+        const host = parseExecutionHostId(id)
+        if (host?.kind !== 'runtime') {
+          return {
+            id,
+            label: t('settings.project.secrets.localHost', 'This device'),
+            isRemote: false
+          }
+        }
+        const label = hostLabels[index] ?? id
+        const ownName = runtimeEnvironments.find((entry) => entry.id === host.environmentId)?.name
+        const shared = hostLabels.filter((other) => other === label).length > 1
+        return {
+          id,
+          label: shared && ownName && ownName !== label ? `${label} (${ownName})` : label,
+          isRemote: true
+        }
+      }),
+    [hostIds, hostLabels, runtimeEnvironments, t]
+  )
 
   const activeTarget =
-    bindingTargets.find((entry) => entry.id === selectedHostIdOverride) ?? bindingTargets[0]
+    bindingTargets.find((entry) => entry.id === pickedHostId) ?? bindingTargets[0]
   const activeHostId = activeTarget?.id ?? LOCAL_EXECUTION_HOST_ID
   const activeHostLabel =
     activeTarget?.label ?? t('settings.project.secrets.localHost', 'This device')
+  const activeHost = parseExecutionHostId(activeHostId)
+  const offline = useRuntimeHostStatusSelector(
+    activeHost?.kind === 'runtime' ? activeHost.environmentId : null,
+    selectKnownUnreachable
+  )
   const hostUnsupported = unsupportedHostId === activeHostId
   const projectId = project?.id
   const owner = JSON.stringify([projectId, activeHostId])
@@ -123,7 +143,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
 
   useLayoutEffect(() => {
     currentOwner.current = owner
-    setBindings([])
+    setListed('loading')
     setReadinessState((prev) => ({ ...prev, byName: EMPTY_READINESS, checking: false }))
     setCheckError(null)
     return () => {
@@ -143,40 +163,34 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       if (bindingsSeqRef.current !== seq) {
         return
       }
-      setBindings(list)
+      setListed(list)
       setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
       setCheckError(null)
     } catch (error) {
       if (bindingsSeqRef.current !== seq) {
         return
       }
-      setBindings([])
       if (isProjectSecretsMethodUnsupportedError(error)) {
+        setListed([])
         setUnsupportedHostId(activeHostId)
         setCheckError(null)
         return
       }
+      setListed('unavailable')
       setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
       setCheckError(readIpcErrorDetail(error) ?? String(error))
     }
   }, [project, activeHostId, owner])
 
+  // `offline` reads again once the computer is back.
   useEffect(() => {
     void loadBindings()
-  }, [loadBindings])
+  }, [loadBindings, offline])
 
   // Invalidate any in-flight readiness check whenever secret connector enablement/config changes.
   useEffect(() => {
     readinessSeqRef.current += 1
   }, [connectorsKey])
-
-  const switchHost = (nextId: string): void => {
-    const matched = bindingTargets.find((entry) => entry.id === nextId)
-    if (!matched) {
-      return
-    }
-    setSelectedHostIdOverride(matched.id)
-  }
 
   const clearReadinessFor = (name: string): void => {
     if (currentOwner.current !== owner) {
@@ -219,23 +233,9 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     }
   }
 
-  const clearValueOnAllHosts = async (name: string): Promise<string[]> => {
-    if (!project) {
-      return []
-    }
-    const results = await Promise.allSettled(
-      bindingTargets.map((target) => deleteProjectSecretBinding(project.id, name, target.id))
-    )
-    const failedHosts: string[] = []
-    for (let i = 0; i < results.length; i++) {
-      const result = results[i]
-      if (result?.status === 'rejected' && !isProjectSecretsMethodUnsupportedError(result.reason)) {
-        failedHosts.push(bindingTargets[i]?.label ?? bindingTargets[i]?.id ?? 'unknown')
-      }
-    }
+  const noteRemoved = (name: string): void => {
     clearReadinessFor(name)
-    await loadBindings()
-    return failedHosts
+    void loadBindings()
   }
 
   const saveBinding = async (
@@ -332,6 +332,12 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     )
   }
 
+  const valuesState: SecretValuesState = offline
+    ? 'offline'
+    : typeof listed === 'string'
+      ? listed
+      : 'known'
+
   return {
     bindingTargets,
     activeTarget,
@@ -339,14 +345,14 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     activeHostLabel,
     yamlSecretNames,
     declarations,
-    bindings,
+    bindings: valuesState === 'known' && typeof listed !== 'string' ? listed : NO_BINDINGS,
+    valuesState,
     readinessByName,
     checkingReadiness,
     checkError,
     hostUnsupported,
-    switchHost,
     clearValueOnActiveHost,
-    clearValueOnAllHosts,
+    noteRemoved,
     saveBinding,
     checkReadiness
   }

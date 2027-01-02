@@ -19,6 +19,7 @@ import { DialogCancel, DialogError } from '../../../ui/dialog-parts'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { ToggleGroup, ToggleGroupItem } from '../../../ui/toggle-group'
+import { HostNamesInText, hostNameSlot } from '../../host-scope/HostNamesInText'
 import { PROJECT_ENV_NAME_RE } from './parse-dotenv-block'
 import { ProjectSecretBindingFields } from './ProjectSecretBindingFields'
 import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
@@ -35,7 +36,8 @@ type ProjectSecretBindingDialogProps = {
   projectId: string
   secretName?: string
   existingNames?: ReadonlySet<string>
-  hostLabel: string
+  /** Null for this device. */
+  hostName: string | null
   hasExistingBinding: boolean
   connectors?: ProjectSecretConnectorsConfig
   initialKind?: ProjectSecretProviderKind
@@ -66,7 +68,7 @@ export function ProjectSecretBindingDialog({
   projectId,
   secretName: initialSecretName = '',
   existingNames,
-  hostLabel,
+  hostName,
   hasExistingBinding,
   connectors,
   initialKind,
@@ -239,7 +241,16 @@ export function ProjectSecretBindingDialog({
                   })}
           </DialogTitle>
           <DialogDescription>
-            {t('settings.project.secrets.savedOnHost', 'Saved on {{host}}', { host: hostLabel })}
+            {hostName !== null ? (
+              <HostNamesInText
+                text={t('settings.project.secrets.savedOnHost', 'Saved on {{host}}', {
+                  host: hostNameSlot(0)
+                })}
+                names={[hostName]}
+              />
+            ) : (
+              t('settings.project.secrets.savedOnThisDevice', 'Saved on this device')
+            )}
           </DialogDescription>
         </DialogHeader>
 
