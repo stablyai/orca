@@ -5,6 +5,12 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { NativeChatSession } from '#shared/native-chat/native-chat-types'
 import type { NativeChatContextMenuActions } from './pane/actions/use-native-chat-context-menu'
 
+/** The live screen of the terminal under a chat; `subscribe` fires after parsed output and resizes. */
+export type NativeChatTerminalScreen = {
+  read: () => string
+  subscribe: (onChange: () => void) => () => void
+}
+
 export type NativeChatBridgeViewProps = {
   mode?: 'bridge'
   /** The terminal tab hosting the agent. paneKey is `${tabId}:${leafId}`. */
@@ -20,6 +26,7 @@ export type NativeChatBridgeViewProps = {
   /** Whether this pane owns the tab's launch draft; false for split siblings. */
   ownsTabWideLaunchDraft: boolean
   onSwitchToTerminal?: () => void
+  terminalScreen?: NativeChatTerminalScreen
   /** The user's text on the agent's input line: '' when it is empty, null when unreadable. */
   readTerminalDraft?: ReadTerminalDraft
   contextMenuActions?: Omit<NativeChatContextMenuActions, 'onPaste'>
@@ -50,6 +57,7 @@ export type NativeChatResolvedViewProps = {
   terminalTabId: string
   ownsTabWideLaunchDraft: boolean
   onSwitchToTerminal?: () => void
+  terminalScreen?: NativeChatTerminalScreen
   /** The user's text on the agent's input line: '' when it is empty, null when unreadable. */
   readTerminalDraft?: ReadTerminalDraft
   contextMenuActions?: Omit<NativeChatContextMenuActions, 'onPaste'>

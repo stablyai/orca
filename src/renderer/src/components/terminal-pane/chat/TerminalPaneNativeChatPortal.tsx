@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { PaneEndActions } from '@/components/pane-header/PaneExpandAndClose'
 import { createPortal } from 'react-dom'
 import { NativeChatView } from '@/components/native-chat/lazy-native-chat-view'
@@ -7,6 +8,7 @@ import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { useAppStore } from '@/store/index'
 import { resolvePaneAgentSessionId } from '../../../lib/agent-session/identity/pane-agent-session-id'
 import { NativeChatPaneCover } from './NativeChatPaneCover'
+import { nativeChatTerminalScreen } from './native-chat-terminal-screen'
 
 export function TerminalPaneNativeChatPortal({
   paneEndActions,
@@ -38,6 +40,11 @@ export function TerminalPaneNativeChatPortal({
     effectiveChatViewMode && chatPane
       ? resolvePaneAgentSessionId(state, makePaneKey(tabId, chatPane.leafId))
       : null
+  )
+  const terminal = chatPane?.terminal
+  const terminalScreen = useMemo(
+    () => (terminal ? nativeChatTerminalScreen(terminal) : undefined),
+    [terminal]
   )
   if (!effectiveChatViewMode || !chatPane?.container) {
     return null
@@ -74,6 +81,7 @@ export function TerminalPaneNativeChatPortal({
         resolvedAgent={chatPaneResolvedAgent}
         ownsTabWideLaunchDraft={chatPaneOwnsTabWideLaunchDraft}
         onSwitchToTerminal={switchNativeChatToTerminal}
+        terminalScreen={terminalScreen}
         readTerminalDraft={readNativeChatTerminalDraft}
         contextMenuActions={contextMenuActions}
       />
