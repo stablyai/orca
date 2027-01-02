@@ -138,7 +138,10 @@ export type StructuredAgentSessionTurnContext = {
   ) => void
 }
 
-export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome' | 'awaitingUser'>
+export type TurnEndedVerdict = Pick<
+  AgentSessionTurnCompletion,
+  'outcome' | 'awaitingUser' | 'quiet'
+>
 
 /** A turn end's rows, and the journal's head when they were read (absent: their newest row's). */
 export type TurnEndedRows = AgentJournalTurnOpenerRows & { cursor?: AgentJournalCursor }

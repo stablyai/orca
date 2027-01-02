@@ -7,7 +7,13 @@ import { hasPendingFollowUpMail } from '../../../../orchestration/mailbox/questi
 import { botRequestRecord } from './bot-request-record'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { answeredOnCard } from '../../../../../bots/requests/bot-request-view'
+import { writeInChat } from '../../../../../bots/chats/bot-chat-status-line'
+import { isBotAnswerTo } from './bot-request-answer'
+import {
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '#shared/agent-session/identity/orca-session-address'
 
 // The partial idx_dispatch_active_creator_orca_session holds only running dispatches, keyed by
 // creator: the check seeks this chat's own, reading neither its finished ones nor other chats'.
@@ -86,7 +92,8 @@ export async function finishBotHandoffs(
     workerReports,
     requestIds,
     turnMailIds,
-    inheritsRuns
+    inheritsRuns,
+    quietHome
   }: {
     sessionId: string
     turnId: string
@@ -96,6 +103,7 @@ export async function finishBotHandoffs(
     /** Mail the ended turn itself took: its send rows may not be retired yet. */
     turnMailIds: ReadonlySet<string>
     inheritsRuns: boolean
+    quietHome: boolean
   },
   settle: (ids: readonly string[], recovery?: HandoffRecovery) => Promise<'stale' | void>
 ): Promise<void> {
@@ -156,7 +164,13 @@ export async function finishBotHandoffs(
       ) {
         // Ignored for an answered one.
         db.botRequestOutcomes.recordHandoffsUnanswered([id])
-        db.botRequestOutcomes.recordBotHandoffsEnded([id])
+        const ended = db.botRequestOutcomes.recordBotHandoffsEnded([id])
+        if (ended > 0 && quietHome) {
+          const text = siblingHandoffReply(db, botId, handles, id)
+          if (text) {
+            writeInChat(sessionId, { kind: 'status', text }, 'handoff-reply')
+          }
+        }
       }
     }
   }
@@ -206,4 +220,43 @@ export async function finishBotHandoffs(
   } catch (error) {
     console.warn('[bots] could not recover handoffs', turnId, error)
   }
+}
+
+/** Only the direct reply this Home sent back to another of its owner's chats. */
+function siblingHandoffReply(
+  db: OrchestrationDb,
+  botId: string,
+  handles: readonly string[],
+  id: string
+): string | null {
+  const record = botRequestRecord(db, id)
+  if (
+    record?.fromBotId !== botId ||
+    record.toBotId !== botId ||
+    !answeredOnCard(record) ||
+    record.group ||
+    record.conversation !== null ||
+    record.askers?.length !== 1 ||
+    record.askers[0]?.kind !== 'owner'
+  ) {
+    return null
+  }
+  const request = db.inbox.getMessageById(id)
+  if (
+    !request ||
+    !handles.includes(request.to_handle) ||
+    !parseOrcaSessionAddress(request.from_handle) ||
+    handles.includes(request.from_handle)
+  ) {
+    return null
+  }
+  const answer = db.inbox
+    .getThreadMessagesFor(request.thread_id ?? id, request.from_handle)
+    .findLast(
+      (reply) =>
+        reply.reply_to === id &&
+        reply.from_handle === request.to_handle &&
+        isBotAnswerTo(reply.payload, id)
+    )
+  return answer?.body ?? null
 }

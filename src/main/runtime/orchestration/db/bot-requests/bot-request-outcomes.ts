@@ -126,14 +126,14 @@ export class BotRequestOutcomeStore {
   }
 
   /** The work of these answered handoffs ended: nothing runs for them any more. The first end stands. */
-  recordBotHandoffsEnded(messageIds: readonly string[]): void {
-    this.db
+  recordBotHandoffsEnded(messageIds: readonly string[]) {
+    return this.db
       .prepare(
         `UPDATE bot_request_outcomes SET ended_at = datetime('now')
        WHERE message_id IN (SELECT value FROM json_each(?))
          AND ended_at IS NULL AND outcome IN ('answered', 'posted')`
       )
-      .run(JSON.stringify(messageIds))
+      .run(JSON.stringify(messageIds)).changes
   }
 
   private requestsWithMail(sql: string, toBotId: string) {

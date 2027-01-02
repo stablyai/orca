@@ -7,6 +7,8 @@ import { structuredAgentSessionTurnFailureLine } from '#shared/agent-session/req
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { botHomeOfSession } from '#shared/bots/chats/bot-home-of'
+import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botRequestRecord } from './bot-request-record'
 import { readBotTurnRequests } from './bot-turn-requests'
@@ -434,7 +436,11 @@ async function settleBotRequests(
       workerReports,
       requestIds,
       turnMailIds,
-      inheritsRuns
+      inheritsRuns,
+      quietHome:
+        ended.quiet === true &&
+        requestIds.length > 0 &&
+        botHomeOfSession(bot, sessionId, createChatOrcaSessionIdResolver()) === 'owner'
     },
     settle
   )
