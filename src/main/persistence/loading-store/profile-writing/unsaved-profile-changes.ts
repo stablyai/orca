@@ -20,8 +20,9 @@ export class UnsavedProfileChanges {
   /** Session domains confirmed on disk as of the load or the last save; stale while dirty. */
   private readonly savedSessions = new Set<string>()
   private stateHash: string | null = null
-  /** Set by a failed save; any save that reaches the disk clears it. */
-  lastSaveFailed = false
+  /** Monotonic timestamp of the first failed save in the current failure run; a committed save clears it. */
+  failingSince: number | null = null
+  private stuckReported = false
 
   /** Counts edits; a save that captured generation N covers every edit up to N. */
   get generation(): number {
@@ -96,9 +97,23 @@ export class UnsavedProfileChanges {
     this.sessionGeneration = point.sessionGeneration
   }
 
+  /** Records a failed save; returns true once per stuck episode once failures span thresholdMs. */
+  recordSaveFailure(now: number, thresholdMs: number): boolean {
+    if (this.failingSince === null) {
+      this.failingSince = now
+      return false
+    }
+    if (this.stuckReported || now - this.failingSince < thresholdMs) {
+      return false
+    }
+    this.stuckReported = true
+    return true
+  }
+
   /** Records a committed save; null domains mean the complete document. */
   recordSaved(generation: number, domains: Iterable<string> | null): void {
-    this.lastSaveFailed = false
+    this.failingSince = null
+    this.stuckReported = false
     this.savedGeneration = Math.max(this.savedGeneration, generation)
     this.recordSavedSessions(domains ?? SESSION_DOMAINS)
   }
