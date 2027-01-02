@@ -1,7 +1,8 @@
 import type { GitReviewBranchSourceResolver } from '#shared/git/remotes/git-review-branch-source'
 import { splitRemoteBranchName } from '#shared/git/remotes/git-remote-branch-name'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
-import { readEffectiveLocalGitConfigSignature } from '../../../git/remotes/effective-git-config-signature'
+import { readLocalGitConfigSignature } from '../../repositories/local-git-config-signature'
+import { readGlobalAndSystemGitConfigSignature } from '../../../git/remotes/effective-git-config-signature'
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { predictLocalGitRunsIn } from '../../../git/command-runner/host-routing/git-runs-in'
 import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
@@ -11,7 +12,7 @@ export type TrackedUpstreamBranch = {
 }
 
 export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS = 30_000
-export const SIGNED_TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS = 5 * 60_000
+const SIGNED_TTL_MS = 5 * 60_000
 
 // Keyed per worktree route: linked worktrees can differ in effective config (config.worktree, onbranch includes).
 const TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES = 512
@@ -166,16 +167,23 @@ export function getTrackedUpstreamRoute(
   }
 }
 
-export function readTrackedUpstreamConfigSignature(
+export async function readTrackedUpstreamConfigSignature(
   repoPath: string,
   route: TrackedUpstreamRoute
-): Promise<string | undefined> {
-  return route.signed
-    ? readEffectiveLocalGitConfigSignature({ repoPath, connectionId: null })
-    : Promise.resolve(undefined)
+): Promise<{ signature: string; ttlMs: number } | undefined> {
+  const localSig = route.signed
+    ? await readLocalGitConfigSignature({ repoPath, connectionId: null })
+    : undefined
+  if (localSig === undefined) {
+    return undefined
+  }
+  const globalSig = await readGlobalAndSystemGitConfigSignature(repoPath)
+  return globalSig === undefined
+    ? { signature: localSig, ttlMs: TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS }
+    : { signature: `${localSig}\0\0${globalSig}`, ttlMs: SIGNED_TTL_MS }
 }
 
-/** Signatures cover common config, config.worktree, global/system config, includes and onbranch HEAD. */
+/** Signatures cover the caller's own common config, config.worktree, includes and onbranch HEAD. */
 export async function doesTrackedUpstreamCacheConfigSignatureMatch(
   cached: Pick<TrackedUpstreamSnapshotCacheEntry, 'gitConfigSignature'>,
   repoPath: string,
@@ -188,7 +196,10 @@ export async function doesTrackedUpstreamCacheConfigSignatureMatch(
   if (!cached.gitConfigSignature) {
     return allowUnsignedHit
   }
-  return (await readTrackedUpstreamConfigSignature(repoPath, route)) === cached.gitConfigSignature
+  return (
+    (await readTrackedUpstreamConfigSignature(repoPath, route))?.signature ===
+    cached.gitConfigSignature
+  )
 }
 
 export function parseRawTrackedUpstreamBranches(stdout: string): Map<string, string> {

@@ -117,21 +117,14 @@ function parsePackedRefsHeader(buf: Buffer): { dataStart: number; sorted: boolea
   while (pos < buf.length) {
     const nl = buf.indexOf(0x0a, pos)
     const lineEnd = nl === -1 ? buf.length : nl
-    let start = pos
-    while (start < lineEnd && isAsciiWhitespace(buf[start])) {
-      start += 1
-    }
-    if (start < lineEnd) {
-      if (buf[start] !== 0x23) {
-        return { dataStart: pos, sorted: sorted && start === pos }
+    if (buf[pos] !== 0x0a && buf[pos] !== 0x0d) {
+      if (buf[pos] !== 0x23) {
+        return { dataStart: pos, sorted }
       }
-      const header = buf.toString('utf8', start, lineEnd)
-      if (
+      const header = buf.toString('utf8', pos, lineEnd)
+      sorted ||=
         header.startsWith(PACK_REFS_HEADER_PREFIX) &&
         header.slice(PACK_REFS_HEADER_PREFIX.length).trim().split(/\s+/).includes('sorted')
-      ) {
-        sorted = true
-      }
     }
     pos = nl === -1 ? buf.length : nl + 1
   }
@@ -192,10 +185,16 @@ function binarySearchPackedRef(
 }
 
 /** Lookup exact ref names in `packed-refs` via O(log N) binary search when sorted, else scan. */
-export function createExactPackedRefsLookup(buf: Buffer): PackedRefsLookup {
+export function createExactPackedRefsLookup(
+  buf: Buffer,
+  maxUnsortedBytes?: number
+): PackedRefsLookup | null {
   const { dataStart, sorted } = parsePackedRefsHeader(buf)
-  return sorted
-    ? { get: (ref) => binarySearchPackedRef(buf, dataStart, ref) }
+  if (sorted) {
+    return { get: (ref) => binarySearchPackedRef(buf, dataStart, ref) }
+  }
+  return maxUnsortedBytes !== undefined && buf.length > maxUnsortedBytes
+    ? null
     : { get: (ref) => findPackedRef(buf, ref) }
 }
 

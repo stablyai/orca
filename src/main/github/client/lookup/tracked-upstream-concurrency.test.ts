@@ -29,11 +29,15 @@ vi.mock('../../../git/command-runner/git-exec-file', () => ({
     })
 }))
 
-vi.mock('../../../git/remotes/effective-git-config-signature', () => ({
-  readEffectiveLocalGitConfigSignature: () =>
+vi.mock('../../repositories/local-git-config-signature', () => ({
+  readLocalGitConfigSignature: () =>
     h.holdSignatures
       ? new Promise<string | undefined>((resolve) => h.signatureGates.push(resolve))
       : Promise.resolve(h.signature)
+}))
+
+vi.mock('../../../git/remotes/effective-git-config-signature', () => ({
+  readGlobalAndSystemGitConfigSignature: () => Promise.resolve(undefined)
 }))
 
 import { setLocalGitRuntimeRouter } from '../../../git/command-runner/host-routing/local-git-runtime-route'

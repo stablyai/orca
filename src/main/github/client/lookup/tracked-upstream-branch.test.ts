@@ -53,6 +53,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   vi.useRealTimers()
   restoreGitConfigEnv(savedEnv)
   await removeTempDirs(roots.splice(0))
@@ -136,6 +137,37 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
       ...mainSource,
       pushBranchName: null
     })
+  })
+
+  it('keeps local invalidation, join coalescing, and 30s TTL without global signing', async () => {
+    const { repoPath } = fixture
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.stubEnv('GIT_CONFIG_COUNT', '1')
+    vi.stubEnv('GIT_CONFIG_KEY_0', 'orca.test')
+    vi.stubEnv('GIT_CONFIG_VALUE_0', '1')
+    vi.advanceTimersByTime(10_000)
+
+    const [first, second] = await Promise.all([
+      getReviewBranchSource(repoPath, 'feature'),
+      getReviewBranchSource(repoPath, 'feature')
+    ])
+    expect(first).toEqual(mainSource)
+    expect(second).toEqual(mainSource)
+    expect(callsIn(repoPath)).toHaveLength(3)
+
+    gitCalls.length = 0
+    fixtureGit(repoPath, 'config', 'branch.feature.pushRemote', 'fork')
+    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(linkedSource)
+    expect(callsIn(repoPath)).toHaveLength(3)
+
+    gitCalls.length = 0
+    vi.advanceTimersByTime(15_000)
+    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(linkedSource)
+    expect(callsIn(repoPath)).toHaveLength(0)
+
+    vi.advanceTimersByTime(20_000)
+    await expect(getReviewBranchSource(repoPath, 'feature')).resolves.toEqual(linkedSource)
+    expect(callsIn(repoPath)).toHaveLength(3)
   })
 
   it('resolves untracked fork heads across loose, packed, origin, and symref refs', async () => {
