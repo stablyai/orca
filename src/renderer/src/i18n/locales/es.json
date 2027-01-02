@@ -807,6 +807,8 @@
       "updateHost": "Actualiza este servidor para editar su configuración de inicio de agentes.",
       "readFailed": "No se pudo leer la configuración de agentes. Comprueba la conexión con el host e inténtalo de nuevo.",
       "saveFailed": "No se pudo guardar la configuración de agentes. Comprueba la conexión con el host e inténtalo de nuevo.",
+      "modelChanged": "El modelo ha cambiado. Vuelve a elegir el esfuerzo de razonamiento.",
+      "argumentsChanged": "Los argumentos de inicio han cambiado. Revisa el borrador antes de volver a guardar.",
       "choiceSaveUnconfirmed": "Orca no pudo confirmar que tu elección se haya guardado.",
       "hostDefaults": "Valores predeterminados para nuevos agentes en el host seleccionado.",
       "defaultOpensAs": "Abrir {{value0}} como",

@@ -3218,6 +3218,8 @@
       "updateHost": "Atualize este servidor para editar as configurações de inicialização dos agentes.",
       "readFailed": "Não foi possível ler as configurações dos agentes. Verifique a conexão com o host e tente novamente.",
       "saveFailed": "Não foi possível salvar as configurações dos agentes. Verifique a conexão com o host e tente novamente.",
+      "modelChanged": "O modelo mudou. Selecione o esforço de raciocínio novamente.",
+      "argumentsChanged": "Os argumentos de inicialização mudaram. Revise o rascunho antes de salvar novamente.",
       "choiceSaveUnconfirmed": "O Orca não conseguiu confirmar se sua escolha foi salva.",
       "hostDefaults": "Padrões para novos agentes no host selecionado.",
       "save": "Salvar",

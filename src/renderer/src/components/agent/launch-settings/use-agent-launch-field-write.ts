@@ -1,6 +1,13 @@
 import { useRef, useState } from 'react'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 
+// Only a confirmed conflict can establish a new baseline for an explicit retry.
+export class AgentLaunchArgumentsChanged extends Error {
+  constructor(readonly latest: string) {
+    super('agent_launch_arguments_changed')
+  }
+}
+
 export function useAgentLaunchFieldWrite(): {
   pending: boolean
   /** Resolves once no write is left, including any started meanwhile. */

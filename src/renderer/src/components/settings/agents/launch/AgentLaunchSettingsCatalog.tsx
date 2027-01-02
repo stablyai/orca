@@ -279,9 +279,8 @@ export function AgentLaunchSettingsCatalog({
               choices={settings.agentChoices?.defaults[agent.id]}
               userArgs={settings.agentChoices?.userArgs[agent.id] ?? ''}
               permission={choiceRow(agent.id)}
-              save={(patch, userArgs) =>
-                mutate({ type: 'launch-choices', agent: agent.id, patch, userArgs })
-              }
+              supportsExpectedModel={settings.agentChoices?.supportsExpectedModel === true}
+              save={mutate}
             />
           )
         : undefined,

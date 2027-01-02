@@ -807,6 +807,8 @@
       "updateHost": "请更新此服务器以编辑其智能体启动设置",
       "readFailed": "无法读取智能体设置，请检查主机连接并重试",
       "saveFailed": "无法保存智能体设置，请检查主机连接并重试",
+      "modelChanged": "模型已更改，请重新选择推理强度。",
+      "argumentsChanged": "启动参数已更改，请检查草稿后再保存。",
       "choiceSaveUnconfirmed": "Orca 无法确认你的选择是否已保存",
       "hostDefaults": "所选主机上新智能体的默认设置",
       "defaultOpensAs": "{{value0}} 的打开方式",

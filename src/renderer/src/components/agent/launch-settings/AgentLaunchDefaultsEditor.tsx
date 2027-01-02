@@ -43,7 +43,7 @@ export function AgentDefaultArgsInput({
   containsFocus?: (target: EventTarget | null) => boolean
   onDiscardArgs?: () => void
   argsOverride: string
-  onSaveArgs?: (value: string) => void | Promise<void>
+  onSaveArgs?: (value: string, reason?: 'blur' | 'enter') => void | Promise<void>
   choiceChips?: readonly AgentArgsChoice[]
   note?: string
   disabled?: boolean
@@ -86,7 +86,7 @@ export function AgentDefaultArgsInput({
     observer.observe(chip)
     return () => observer.disconnect()
   }, [chipFlags])
-  const commitArgs = (): void => {
+  const commitArgs = (reason: 'blur' | 'enter'): void => {
     if (!onSaveArgs || disabled || pending || (!onDraftChange && draft === null)) {
       return
     }
@@ -97,7 +97,7 @@ export function AgentDefaultArgsInput({
     }
     write(
       value,
-      () => onSaveArgs(value),
+      () => onSaveArgs(value, reason),
       () => setDraft((current) => (current === draft ? null : current))
     )
   }
@@ -105,7 +105,7 @@ export function AgentDefaultArgsInput({
     argsDraft,
     () => {
       if (savesBeforeWindowClose) {
-        commitArgs()
+        commitArgs('blur')
       }
     },
     settled
@@ -123,7 +123,7 @@ export function AgentDefaultArgsInput({
                 ? containsFocus(event.relatedTarget)
                 : event.currentTarget.contains(event.relatedTarget))
             ) {
-              commitArgs()
+              commitArgs('blur')
             }
           }}
           onClick={(event) => {
@@ -179,7 +179,7 @@ export function AgentDefaultArgsInput({
               }
               if (event.key === 'Enter') {
                 event.preventDefault()
-                commitArgs()
+                commitArgs('enter')
                 event.currentTarget.blur()
               }
               if (event.key === 'Escape') {

@@ -1,5 +1,9 @@
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { modelMenuOptions } from '../../../../../shared/agent-session/options/view/model-menu-options'
+import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { orderEffortLevels } from '../../../../../shared/agent-session/options/view/effort-level-order'
+import { disambiguateModelChoiceLabels } from '#shared/native-chat/input/session-options/native-chat-model-choice-labels'
+import { parseDshModelTuple } from '#shared/agent-session/options/model-catalog/dsh-model-id'
 import { savedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
 import type {
   AgentChoicePatch,
@@ -11,7 +15,7 @@ import {
   getAgentSessionOptionLaunchCatalog
 } from '../../../../../shared/agent-session/options/agent-session-option-catalog'
 import {
-  sourceControlActionAgentPicksModel,
+  agentSettingsModelSurface,
   sourceControlActionOptions
 } from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
 import { encodeCatalogOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
@@ -86,6 +90,49 @@ export function AgentChoiceControls(props: AgentChoiceControlsProps): React.JSX.
   )
 }
 
+function settingsModelChoices(
+  agent: TuiAgent,
+  inventory: readonly {
+    id: string
+    label: string
+    resolvedModel?: string | null
+    isDefault?: boolean
+  }[],
+  current: string | undefined,
+  includeSaved: boolean
+) {
+  const sections = modelPickerSections({ agent, models: inventory, current, expanded: true })
+  const listed = [...sections.rows, ...(sections.legacy?.rows ?? [])]
+  const labels = agent === 'dsh' ? disambiguateModelChoiceLabels(listed) : null
+  const choices = listed.map(({ id, label, legacy }, index) => ({
+    value: id,
+    label: labels?.[index] ?? label,
+    ...(legacy ? { legacy } : {})
+  }))
+  if (current && includeSaved && !choices.some(({ value }) => value === current)) {
+    choices.push({
+      value: current,
+      label:
+        agent === 'dsh'
+          ? (parseDshModelTuple(current)?.join('/') ?? current)
+          : savedModelLabel(agent, current)
+    })
+  }
+  return choices
+}
+
+// DSH can reject a send at an unsupported level. Only offer confirmed levels for a
+// named model, but let the owner reset a saved choice even when the host is offline.
+function chatEffortKind(row: AgentSessionModelOption | undefined, saved?: string) {
+  const choices =
+    row && row.effortsKnown !== false
+      ? structuredModelEfforts(row).filter(({ value }) => value && value !== 'default')
+      : []
+  return choices.length || saved
+    ? { type: 'select' as const, choices, defaultValue: '' }
+    : undefined
+}
+
 export function AgentChoiceFields({
   agent,
   value,
@@ -101,11 +148,11 @@ export function AgentChoiceFields({
   onSelect: (patch: AgentChoicePatch) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const picksModel = sourceControlActionAgentPicksModel(agent)
-  if (!agent || !picksModel) {
+  const surface = agent && agentSettingsModelSurface(agent)
+  if (!agent || !surface) {
     return null
   }
-  const catalog = picksModel ? getAgentSessionOptionLaunchCatalog(agent) : null
+  const catalog = getAgentSessionOptionLaunchCatalog(agent)
   const selected = value
   const model = catalog && selected?.model ? findCatalogModel(catalog, selected.model) : undefined
   const live =
@@ -116,7 +163,7 @@ export function AgentChoiceFields({
     live && catalog && agent !== 'antigravity'
       ? modelMenuOptions(live.catalog, {
           agent,
-          surface: 'terminal',
+          surface,
           seed: catalog,
           newLaunch: true,
           seedsModel: false,
@@ -124,35 +171,29 @@ export function AgentChoiceFields({
         })
       : undefined
   const effort = menu?.descriptors.find(({ id }) => id === 'effort')
-  const inventory: readonly {
-    id: string
-    label: string
-    resolvedModel?: string | null
-    isDefault?: boolean
-  }[] = live ? (menu?.rows ?? agentPickerModels(live)) : (catalog?.models ?? [])
-  const modelSections = modelPickerSections({
+  const liveRows = live ? (menu?.rows ?? agentPickerModels(live)) : undefined
+  const modelChoices = settingsModelChoices(
     agent,
-    models: inventory,
-    current: selected?.model,
-    expanded: true
-  })
-  const listedModels = [...modelSections.rows, ...(modelSections.legacy?.rows ?? [])]
-  const unlistedModel =
-    selected?.model && !(live ? listedModels.some(({ id }) => id === selected.model) : model)
-      ? selected.model
+    liveRows ?? catalog?.models ?? [],
+    selected?.model,
+    Boolean(live || !model)
+  )
+  if (surface === 'chat' && modelChoices.length === 0) {
+    return null
+  }
+  const listedRow = liveRows?.find(({ id }) => id === selected?.model)
+  const liveEffort =
+    live && surface !== 'chat'
+      ? agentPickerEntryOptions(live, selected?.model, surface).find(({ id }) => id === 'effort')
       : undefined
-  const listedRow = live
-    ? (menu?.rows ?? agentPickerModels(live)).find(({ id }) => id === selected?.model)
-    : undefined
-  const liveEffort = live
-    ? agentPickerEntryOptions(live, selected?.model, 'terminal').find(({ id }) => id === 'effort')
-    : undefined
   const effortKind =
-    menu && selected?.model
-      ? effort?.kind.type === 'select'
-        ? { ...effort.kind, defaultValue: '' }
-        : undefined
-      : liveEffort?.kind
+    surface === 'chat'
+      ? chatEffortKind(listedRow, selected?.options?.effort)
+      : menu && selected?.model
+        ? effort?.kind.type === 'select'
+          ? { ...effort.kind, defaultValue: '' }
+          : undefined
+        : liveEffort?.kind
   const options = sourceControlActionOptions(agent, selected?.model ?? '').flatMap((row) => {
     // CLI carrier mappings remain available to Args badges without advertising a mode control.
     if (
@@ -161,7 +202,7 @@ export function AgentChoiceFields({
     ) {
       return []
     }
-    if (!live || row.option.id !== 'effort') {
+    if ((!live && surface !== 'chat') || row.option.id !== 'effort') {
       return [row]
     }
     // A listed model with no reasoning levels gets no effort menu.
@@ -170,6 +211,9 @@ export function AgentChoiceFields({
   const defaultLabel = t('settings.sourceControl.actionModel.effortDefault', 'Default')
   return (
     <div className={layout === 'contents' ? 'contents' : 'grid min-w-0 grid-cols-1 gap-2'}>
+      {surface === 'chat' ? (
+        <p className="text-xs text-muted-foreground">{sourceControlActionRouteHint('chats', t)}</p>
+      ) : null}
       {catalog ? (
         <AgentChoiceMenu
           label={t('settings.sourceControl.actionModel.model', 'Model')}
@@ -184,14 +228,7 @@ export function AgentChoiceFields({
                 defaultLabels?.model ??
                 t('settings.sourceControl.actionModel.agentDefault', 'Agent default')
             },
-            ...listedModels.map(({ id, label, legacy }) => ({
-              value: id,
-              label,
-              ...(legacy ? { legacy } : {})
-            })),
-            ...(unlistedModel
-              ? [{ value: unlistedModel, label: savedModelLabel(agent, unlistedModel) }]
-              : [])
+            ...modelChoices
           ]}
           onChange={(model) => onSelect({ model: model === AGENT_DEFAULT_VALUE ? null : model })}
         />
@@ -258,7 +295,10 @@ export function AgentChoiceFields({
             row={layout === 'rows'}
             hint={sourceControlActionRouteHint(route, t)}
             value={current ?? AGENT_DEFAULT_VALUE}
-            disabled={disabled || (option.id === 'effort' && effort?.settable === false)}
+            disabled={
+              disabled ||
+              (surface !== 'chat' && option.id === 'effort' && effort?.settable === false)
+            }
             onOpenChange={onOpenChange}
             choices={option.category === 'thought_level' ? orderEffortLevels(menu) : menu}
             onChange={(next) => {

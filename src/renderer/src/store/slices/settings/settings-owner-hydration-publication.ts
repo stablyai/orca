@@ -53,6 +53,8 @@ function mergeHydratedOwnerDefaults(
 
 export type FetchSettingsOptions = {
   deferOwnerWorktreeVisibilityDefaults?: boolean
+  /** Only for a successful local read that passed the publication fence. */
+  onLocalSettingsRead?: (settings: GlobalSettings) => void
 }
 
 export function observeSettingsPublication(): () => boolean {
@@ -164,6 +166,7 @@ export async function fetchSettingsWithOwnerHydration(args: {
       () => settleOwnerHydration(),
       () => settleOwnerHydration()
     )
+    args.options?.onLocalSettingsRead?.(localSettings)
     if (!args.options?.deferOwnerWorktreeVisibilityDefaults) {
       await ownerVisibilityDefaultsHydration
     }

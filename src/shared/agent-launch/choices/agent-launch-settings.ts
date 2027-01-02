@@ -73,7 +73,12 @@ export type AgentLaunchSettings = {
   /** With Auto on: the combined mode of agents Auto doesn't cover. Absent from older hosts. */
   nonAutoPermissionMode?: 'manual' | 'yolo' | 'mixed'
   /** Stored permission and user Arguments exclude Orca flags; agentDefaultArgs retains them for older clients. Absent on hosts storing permissions as text. */
-  agentChoices?: { defaults: AgentLaunchChoices; userArgs: Partial<Record<TuiAgent, string>> }
+  agentChoices?: {
+    defaults: AgentLaunchChoices
+    userArgs: Partial<Record<TuiAgent, string>>
+    /** Older hosts reject a model precondition on a launch choice. */
+    supportsExpectedModel?: true
+  }
   agentPermission?: {
     default: AgentPermissionChoice
     overrides: Partial<Record<TuiAgent, AgentPermissionChoice>>
@@ -107,7 +112,16 @@ export type AgentLaunchSettingsMutation =
   | { type: 'arguments'; agent: TuiAgent; value: string }
   /** Only the user's own text; a permission flag Orca recognizes in it becomes the choice. */
   | { type: 'user-arguments'; agent: TuiAgent; value: string }
-  | { type: 'launch-choices'; agent: TuiAgent; patch?: AgentChoicePatch; userArgs?: string }
+  | {
+      type: 'launch-choices'
+      agent: TuiAgent
+      patch?: AgentChoicePatch
+      userArgs?: string
+      /** Model visible when the editor chose an effort. Null means the agent default. */
+      expectedModel?: string | null
+      /** Original text when an explicit Arguments draft accompanies a chat choice. */
+      expectedUserArgs?: string
+    }
   | { type: 'environment-set'; agent: TuiAgent; name: string; value: string }
   | { type: 'environment-remove'; agent: TuiAgent; name: string }
 
@@ -153,6 +167,7 @@ export function projectAgentLaunchSettings(
       ? {
           agentChoices: {
             defaults: settings.agentLaunchChoices,
+            supportsExpectedModel: true,
             userArgs: normalizeTuiAgentArgsRecord(settings.agentDefaultArgs)
           }
         }
@@ -175,6 +190,26 @@ export function projectAgentLaunchSettings(
         }
       : {})
   }
+}
+
+export function launchChoiceConflict(
+  mutation: Extract<AgentLaunchSettingsMutation, { type: 'launch-choices' }>,
+  choices: AgentLaunchSettingsSource['agentLaunchChoices'],
+  args: AgentLaunchSettingsSource['agentDefaultArgs']
+): 'model' | 'arguments' | null {
+  if (
+    mutation.expectedModel !== undefined &&
+    mutation.expectedModel !== (choices?.[mutation.agent]?.model ?? null)
+  ) {
+    return 'model'
+  }
+  if (
+    mutation.expectedUserArgs !== undefined &&
+    mutation.expectedUserArgs !== (normalizeTuiAgentArgsRecord(args)[mutation.agent] ?? '')
+  ) {
+    return 'arguments'
+  }
+  return null
 }
 
 export function agentLaunchSettingsMutationUpdates(

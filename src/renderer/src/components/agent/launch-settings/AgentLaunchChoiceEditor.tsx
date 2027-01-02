@@ -4,11 +4,13 @@ import {
   type AgentModelOptionChoices,
   type AgentChoicePatch
 } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
+import type { AgentLaunchSettingsMutation } from '#shared/agent-launch/choices/agent-launch-settings'
 import { AgentDefaultArgsInput } from './AgentLaunchDefaultsEditor'
 import { AgentPermissionMenu } from './AgentPermissionMenu'
 import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
 import { agentModelChoiceChips } from './agent-model-choice-chips'
 import {
+  AgentLaunchArgumentsChanged,
   useAgentLaunchFieldWrite,
   useSaveLaunchFieldBeforeWindowClose
 } from './use-agent-launch-field-write'
@@ -20,6 +22,34 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { AgentChoiceFields } from './AgentChoiceControls'
 import { useAgentSettingsModelCatalog } from './use-agent-settings-model-catalog'
 
+type SaveChoices = (
+  mutation: Extract<AgentLaunchSettingsMutation, { type: 'launch-choices' }>
+) => Promise<void>
+
+function useChoiceDraft(userArgs: string, save: SaveChoices) {
+  // A settings publication may change userArgs while the same draft stays mounted.
+  const [draft, setDraft] = useState<{ text: string; base: string; rejected?: boolean } | null>(
+    null
+  )
+  const text = draft?.text ?? userArgs
+  const base = draft?.base ?? userArgs
+  const persist: SaveChoices = async (mutation) => {
+    try {
+      await save(mutation)
+    } catch (error) {
+      if (error instanceof AgentLaunchArgumentsChanged) {
+        setDraft((current) =>
+          current && current.base === mutation.expectedUserArgs
+            ? { ...current, base: error.latest, rejected: true }
+            : current
+        )
+      }
+      throw error
+    }
+  }
+  return { draft, setDraft, text, base, persist }
+}
+
 export function AgentLaunchChoiceEditor({
   agent,
   label,
@@ -28,6 +58,7 @@ export function AgentLaunchChoiceEditor({
   permission,
   permissionControlRef,
   save,
+  supportsExpectedModel,
   catalogTarget,
   showArguments = true
 }: {
@@ -40,8 +71,8 @@ export function AgentLaunchChoiceEditor({
   userArgs: string
   permission: AgentPermissionChoiceRow | undefined
   permissionControlRef?: Ref<HTMLDivElement>
-  /** Without `userArgs` the host keeps its own stored text. */
-  save: (patch: AgentChoicePatch | undefined, userArgs?: string) => Promise<void>
+  supportsExpectedModel: boolean
+  save: SaveChoices
 }): React.JSX.Element {
   const t = useTranslate()
   const { catalog: liveCatalog, usesSeedModels } = useAgentSettingsModelCatalog(
@@ -51,22 +82,35 @@ export function AgentLaunchChoiceEditor({
   )
   const menu = useRef({ open: false, committed: false })
   const editorRef = useRef<HTMLDivElement>(null)
-  const [draft, setDraft] = useState<string | null>(null)
-  const text = draft ?? userArgs
+  const { draft, setDraft, text, base, persist } = useChoiceDraft(userArgs, save)
+  const guarded = agent === 'dsh' && supportsExpectedModel
   const { pending, settled, write } = useAgentLaunchFieldWrite()
   const offerUndo = useResetUndo({
     field: `${agent}:arguments`,
     label: t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments'),
     atDefault: text === ''
   })
-  const writeArgs = (raw: string, onSaved?: () => void): void =>
-    write(JSON.stringify([null, raw]), () => save(undefined, raw), onSaved)
-  const saveArgs = (raw: string): void => {
+  const writeArgs = (raw: string, onSaved?: () => void, expected = base): void =>
+    write(
+      JSON.stringify([null, raw]),
+      () =>
+        persist({
+          type: 'launch-choices',
+          agent,
+          userArgs: raw,
+          ...(guarded ? { expectedUserArgs: expected } : {})
+        }),
+      onSaved
+    )
+  const saveArgs = (raw: string, reason?: 'blur' | 'enter'): void => {
     if (raw === userArgs.trim()) {
       setDraft(null)
       return
     }
-    writeArgs(raw, () => setDraft((current) => (current === raw ? null : current)))
+    // A blur after dismissing the menu must not resubmit a rejected draft.
+    if (!draft?.rejected || reason === 'enter') {
+      writeArgs(raw, () => setDraft((current) => (current === draft ? null : current)))
+    }
   }
   useSaveLaunchFieldBeforeWindowClose(
     text,
@@ -83,7 +127,7 @@ export function AgentLaunchChoiceEditor({
     writeArgs('', () => {
       setDraft(null)
       if (previous) {
-        offerUndo(() => writeArgs(previous))
+        offerUndo(() => writeArgs(previous, undefined, ''))
       }
     })
   }
@@ -105,11 +149,21 @@ export function AgentLaunchChoiceEditor({
     })
     // Another client may have changed this text since it was read, so send only an edited one.
     const edited = draft === null && raw === userArgs ? undefined : raw
-    setDraft(edited ?? null)
+    setDraft(edited === undefined ? null : { text: edited, base })
+    const mutation = {
+      type: 'launch-choices' as const,
+      agent,
+      patch,
+      ...(edited !== undefined ? { userArgs: edited } : {}),
+      ...(guarded && edited !== undefined ? { expectedUserArgs: base } : {}),
+      ...(agent === 'dsh' && patch.options?.effort !== undefined
+        ? { expectedModel: choices?.model ?? null }
+        : {})
+    }
     write(
-      JSON.stringify([patch, raw]),
-      () => save(patch, edited),
-      () => setDraft((current) => (current === edited ? null : current))
+      JSON.stringify(mutation),
+      () => persist(mutation),
+      () => setDraft((current) => (current?.text === edited ? null : current))
     )
     return result.userArgs
   }
@@ -143,7 +197,7 @@ export function AgentLaunchChoiceEditor({
           liveCatalog={liveCatalog}
           usesSeedModels={usesSeedModels}
           onOpenChange={onOpenChange}
-          optionIds={['effort']}
+          optionIds={agent === 'dsh' && !supportsExpectedModel ? [] : ['effort']}
           onSelect={(patch) => commit(patch)}
         />
         {permission ? (
@@ -167,7 +221,7 @@ export function AgentLaunchChoiceEditor({
           defaultArgs=""
           argsOverride={text}
           disabled={pending}
-          onDraftChange={setDraft}
+          onDraftChange={(value) => setDraft(value === userArgs ? null : { text: value, base })}
           containsFocus={(target) =>
             menu.current.open ||
             (target instanceof Node && Boolean(editorRef.current?.contains(target)))
