@@ -42,6 +42,7 @@ import {
 
 type PushChannel = {
   pluginKey: string
+  webContentsId: number
   deliver: (push: PluginPanelPush) => void
 }
 
@@ -83,8 +84,13 @@ export class PluginPanelBridge {
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
   /** A renderer listens to one open panel; the returned function stops it. */
-  open(caller: PluginPanelCaller, pluginKey: string, deliver: PushChannel['deliver']): () => void {
-    const channel: PushChannel = { pluginKey, deliver }
+  open(
+    caller: PluginPanelCaller,
+    pluginKey: string,
+    webContentsId: number,
+    deliver: PushChannel['deliver']
+  ): () => void {
+    const channel: PushChannel = { pluginKey, webContentsId, deliver }
     this.channels.set(caller.id, channel)
     void this.replay(caller.id)
     return () => {
@@ -220,8 +226,12 @@ export class PluginPanelBridge {
   }
 
   /** A projected workspace or agent event, to panels that subscribed and may read its domain. */
-  /** Returns how many open panels heard it; `pluginKey` limits it to one plugin's panels. */
-  publishEvent(event: PluginEventName, raw: unknown, only?: { pluginKey: string }): number {
+  /** Returns how many open panels heard it; `only` limits it to one plugin's or some windows' panels. */
+  publishEvent(
+    event: PluginEventName,
+    raw: unknown,
+    only?: { pluginKey?: string; inWindow?: (webContentsId: number) => boolean }
+  ): number {
     // Why: payloads are bounded projections, so a malformed one never reaches a panel.
     const projected = PLUGIN_EVENT_PAYLOAD_SCHEMAS[event].safeParse(raw)
     if (!projected.success) {
@@ -231,7 +241,8 @@ export class PluginPanelBridge {
     let delivered = 0
     for (const [panelId, channel] of this.channels) {
       if (
-        (!only || channel.pluginKey === only.pluginKey) &&
+        (only?.pluginKey === undefined || channel.pluginKey === only.pluginKey) &&
+        only?.inWindow?.(channel.webContentsId) !== false &&
         this.subscriptions.get(panelId)?.has(event) === true &&
         this.deps.findApprovedPlugin(channel.pluginKey) &&
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))

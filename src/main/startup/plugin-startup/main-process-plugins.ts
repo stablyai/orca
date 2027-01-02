@@ -38,7 +38,8 @@ import { PluginStatusBarState } from '../../plugins/status-bar/plugin-status-bar
 import { createDesktopPluginAppearance } from '../../plugins/appearance/desktop-plugin-appearance'
 import {
   createPluginEditorTypographySource,
-  watchPluginEditorTypography
+  watchPluginEditorTypography,
+  type PluginEditorWindowZooms
 } from '../../plugins/appearance/plugin-editor-typography'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
@@ -78,6 +79,8 @@ export type PluginStartupHost = Pick<
   isOnline: () => boolean
   setThemeSource: Parameters<typeof createDesktopPluginAppearance>[3]
   getDesktopFrameServices: NonNullable<PluginServiceOptions['getDesktopFrameServices']>
+  /** Absent where plugins run outside the process that owns the windows. */
+  editorWindowZooms?: PluginEditorWindowZooms
   bindSnapshot?: (
     service: PluginService,
     register: (cleanup: () => void) => void,
@@ -175,7 +178,13 @@ export async function initializeMainProcessPlugins(
       host.setThemeSource,
       (cleanup) => rollbacks.push(cleanup)
     )
-    rollbacks.push(watchPluginEditorTypography({ store, events: () => core.pluginService }))
+    rollbacks.push(
+      watchPluginEditorTypography({
+        store,
+        windows: host.editorWindowZooms,
+        events: () => core.pluginService
+      })
+    )
     core.pluginService = new PluginService({
       userDataPath: host.userDataPath,
       hostVersion: host.hostVersion,
@@ -196,7 +205,7 @@ export async function initializeMainProcessPlugins(
       getDesktopFrameServices: host.getDesktopFrameServices,
       statusBar: new PluginStatusBarState(),
       appearance,
-      editorTypography: createPluginEditorTypographySource(store),
+      editorTypography: createPluginEditorTypographySource(store, host.editorWindowZooms),
       bundledPluginRoot
     })
     const pluginService = core.pluginService
