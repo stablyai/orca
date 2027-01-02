@@ -26771,6 +26771,7 @@
         },
         "models": {
           "teamLocalOnly": "你的團隊已關閉雲端語音辨識模型和 AI 整理功能。",
+          "sendsToDeepgram": "將您的音訊傳送至 Deepgram。",
           "retired": "已不再提供。刪除即可釋放空間。",
           "sendsToOpenAi": "會把你的音訊傳送給 OpenAI。",
           "delete": "刪除",
@@ -26907,6 +26908,25 @@
           "correctionWordOff": "無"
         },
         "localOnlyNotice": "在這台電腦的任何窗格中聽寫。{{host}} 保有自己的設定。",
+        "deepgram": {
+          "saved": "已儲存 Deepgram API 金鑰",
+          "saveFailed": "無法儲存 Deepgram API 金鑰",
+          "cleared": "已清除 Deepgram API 金鑰",
+          "clearFailed": "無法清除 Deepgram API 金鑰",
+          "keyName": "您的 Deepgram 轉錄金鑰",
+          "smartFormat": "智慧格式化",
+          "smartFormatDescription": "將數字和日期寫成阿拉伯數字。",
+          "profanityFilter": "過濾髒話",
+          "profanityFilterDescription": "以星號取代髒話。",
+          "title": "Deepgram 轉錄",
+          "dialogDescription": "僅在選取 Deepgram 語音模型時，音訊才會傳送至 Deepgram。",
+          "rowConfigured": "已設定 Deepgram 語音轉文字的 API 金鑰。",
+          "rowMissing": "選取 Deepgram 模型前，請先新增 Deepgram API 金鑰。",
+          "disconnect": "中斷 Deepgram API 金鑰連結"
+        },
+        "search": {
+          "deepgram": "deepgram"
+        },
         "keepLoaded": {
           "label": "保持模型載入",
           "description": "模型保持載入時，聽寫會立即開始。",

@@ -2393,7 +2393,8 @@
       "modelSize": "{{size}} MB",
       "recommended": "Önerilen",
       "delete": "Sil",
-      "needsKey": "OpenAI anahtarı gerekli. Bilgisayarınızdaki Orca’ya ekleyin."
+      "needsKey": "OpenAI anahtarı gerekli. Bilgisayarınızdaki Orca’ya ekleyin.",
+      "needsDeepgramKey": "Deepgram anahtarı gerekli. Bilgisayarınızdaki Orca’ya ekleyin."
     },
     "workspaceDetailPlaceholder": {
       "description": "Terminalini burada açmak için kenar çubuğundan bir çalışma alanı seçin.",
@@ -2986,7 +2987,8 @@
       "modelNotDownloadable": "Bu konuşma modeli indirilemiyor.",
       "modelUnknown": "Bu konuşma modeli artık kullanılamıyor.",
       "modelNotDeletable": "Bu konuşma modeli silinemiyor.",
-      "dictationUnavailable": "Sesli dikte şu anda kullanılamıyor."
+      "dictationUnavailable": "Sesli dikte şu anda kullanılamıyor.",
+      "cloudModelNeedsDeepgramKey": "Deepgram anahtarı gerekli"
     },
     "controls": {
       "start": "Dikte et",
@@ -5550,7 +5552,16 @@
       "runsOn": "{{name}} üzerinde çalışır",
       "dictationOffFooter": "Sohbetlerde ve terminallerde yazmak yerine konuşun.",
       "swipeToDelete": "İndirilen modeli silmek için sola kaydırın.",
-      "hostUpdateFeature": "Ses ayarları daha yeni bir sürüm gerektirir."
+      "hostUpdateFeature": "Ses ayarları daha yeni bir sürüm gerektirir.",
+      "language": "Dil",
+      "languageAuto": "Otomatik algıla",
+      "deepgramSection": "Deepgram",
+      "deepgramSmartFormat": "Akıllı biçimlendirme",
+      "deepgramSmartFormatDescription": "Sayıları ve tarihleri rakamla yazar.",
+      "deepgramProfanityFilter": "Küfürleri filtrele",
+      "deepgramProfanityFilterDescription": "Küfürleri yıldız işaretiyle değiştirir.",
+      "removeFillerWords": "Dolgu sözcüklerini kaldır",
+      "removeFillerWordsDescription": "Kapalıyken İngilizce dilinde “um” ve “uh” korunur."
     },
     "voiceTranscribeOn": {
       "heading": "Yazıya dökme yeri",

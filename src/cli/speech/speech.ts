@@ -10,14 +10,17 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import { OPENAI_SPEECH_KEY_MAX_LENGTH } from '../../shared/rpc-contract/speech/speech-params'
 import { readApiKeyFromStdin } from '../arguments/stdin-api-key'
 
-function formatKeyStatus(status: OpenAiSpeechKeyStatus): string {
+function formatKeyStatus(status: OpenAiSpeechKeyStatus, service = 'OpenAI'): string {
   if (!status.configured) {
-    return 'No OpenAI key for voice dictation on this host.'
+    return `No ${service} key for voice dictation on this host.`
   }
   return status.protection === 'plaintext'
-    ? 'OpenAI key saved on this host, unencrypted: this host cannot seal secrets.'
-    : 'OpenAI key saved on this host.'
+    ? `${service} key saved on this host, unencrypted: this host cannot seal secrets.`
+    : `${service} key saved on this host.`
 }
+
+const formatDeepgramKeyStatus = (status: OpenAiSpeechKeyStatus): string =>
+  formatKeyStatus(status, 'Deepgram')
 
 export function readOpenAiKeyFromStdin(
   stdin?: AsyncIterable<unknown> & { isTTY?: boolean }
@@ -32,14 +35,17 @@ export function readOpenAiKeyFromStdin(
   )
 }
 
-type OpenAiKeyMethod = Extract<TypedReplyMethod, `speech.openAiKey.${string}`>
+type SpeechKeyMethod = Extract<
+  TypedReplyMethod,
+  `speech.openAiKey.${string}` | `speech.deepgramKey.${string}`
+>
 
-export async function callOpenAiKeyMethod<Method extends OpenAiKeyMethod>(
+export async function callSpeechKeyMethod<Method extends SpeechKeyMethod>(
   client: Pick<HandlerContext['client'], 'call'>,
   method: Method,
   ...rest: ParamsThen<RpcSendParams<Method>>
 ): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
-export async function callOpenAiKeyMethod(
+export async function callSpeechKeyMethod(
   client: Pick<HandlerContext['client'], 'call'>,
   method: string,
   params?: { apiKey: string }
@@ -61,16 +67,33 @@ export async function callOpenAiKeyMethod(
 
 export const SPEECH_HANDLERS: Record<string, CommandHandler> = {
   'speech openai-key status': async ({ client, json }) => {
-    const result = await callOpenAiKeyMethod(client, 'speech.openAiKey.status')
-    printResult(result, json, formatKeyStatus)
+    const result = await callSpeechKeyMethod(client, 'speech.openAiKey.status')
+    printResult(result, json, (status) => formatKeyStatus(status))
   },
   'speech openai-key set': async ({ client, json }) => {
     const apiKey = await readOpenAiKeyFromStdin()
-    const result = await callOpenAiKeyMethod(client, 'speech.openAiKey.set', { apiKey })
-    printResult(result, json, formatKeyStatus)
+    const result = await callSpeechKeyMethod(client, 'speech.openAiKey.set', { apiKey })
+    printResult(result, json, (status) => formatKeyStatus(status))
   },
   'speech openai-key clear': async ({ client, json }) => {
-    const result = await callOpenAiKeyMethod(client, 'speech.openAiKey.clear')
-    printResult(result, json, formatKeyStatus)
+    const result = await callSpeechKeyMethod(client, 'speech.openAiKey.clear')
+    printResult(result, json, (status) => formatKeyStatus(status))
+  },
+  'speech deepgram-key status': async ({ client, json }) => {
+    const result = await callSpeechKeyMethod(client, 'speech.deepgramKey.status')
+    printResult(result, json, formatDeepgramKeyStatus)
+  },
+  'speech deepgram-key set': async ({ client, json }) => {
+    const apiKey = await readApiKeyFromStdin({
+      name: 'a Deepgram key',
+      pipeExample: 'printf %s "$DEEPGRAM_API_KEY" | orca speech deepgram-key set',
+      maxLength: OPENAI_SPEECH_KEY_MAX_LENGTH
+    })
+    const result = await callSpeechKeyMethod(client, 'speech.deepgramKey.set', { apiKey })
+    printResult(result, json, formatDeepgramKeyStatus)
+  },
+  'speech deepgram-key clear': async ({ client, json }) => {
+    const result = await callSpeechKeyMethod(client, 'speech.deepgramKey.clear')
+    printResult(result, json, formatDeepgramKeyStatus)
   }
 }

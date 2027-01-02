@@ -10,6 +10,12 @@ import {
   hasOpenAiCompatibleSpeechProvider,
   readOpenAiCompatibleSpeechProvider
 } from './openai-compatible-speech-provider-store'
+import {
+  canReadDeepgramSpeechApiKey,
+  hasDeepgramSpeechApiKey,
+  readDeepgramSpeechApiKey
+} from './deepgram-api-key-store'
+import { DEEPGRAM_TRANSCRIPTION_URL } from './deepgram-transcription-client'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
 
@@ -20,6 +26,8 @@ const OPENAI_TRANSCRIPTION_MODEL_BY_ID: Record<string, string> = {
 }
 
 export type CloudTranscriptionTarget = {
+  /** Absent for OpenAI-shaped multipart endpoints. */
+  api?: 'deepgram'
   url: string
   model: string
   /** Empty when the server takes no key. */
@@ -31,6 +39,9 @@ export type CloudTranscriptionTarget = {
 }
 
 export async function hasCloudSpeechCredentials(provider: SpeechModelProvider): Promise<boolean> {
+  if (provider === 'deepgram') {
+    return hasDeepgramSpeechApiKey()
+  }
   return provider === 'openai-compatible'
     ? await hasOpenAiCompatibleSpeechProvider()
     : await hasOpenAiSpeechApiKey()
@@ -40,6 +51,9 @@ export async function hasCloudSpeechCredentials(provider: SpeechModelProvider): 
 export async function canReadCloudSpeechCredentials(
   provider: SpeechModelProvider
 ): Promise<boolean> {
+  if (provider === 'deepgram') {
+    return canReadDeepgramSpeechApiKey()
+  }
   return provider === 'openai-compatible'
     ? await canReadOpenAiCompatibleSpeechProvider()
     : await canReadOpenAiSpeechApiKey()
@@ -58,6 +72,15 @@ export async function resolveCloudTranscriptionTarget(
     }
     const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
     return { url, model: provider.model, apiKey: provider.apiKey, label: new URL(url).host }
+  }
+  if (getCatalogModel(modelId)?.provider === 'deepgram') {
+    return {
+      api: 'deepgram',
+      url: DEEPGRAM_TRANSCRIPTION_URL,
+      model: 'nova-3',
+      apiKey: await readDeepgramSpeechApiKey(),
+      label: 'Deepgram'
+    }
   }
   // Settings load already moves retired ids; this catches a caller still holding one.
   const model = OPENAI_TRANSCRIPTION_MODEL_BY_ID[replaceRetiredSpeechModelId(modelId)]

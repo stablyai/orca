@@ -2465,7 +2465,8 @@
       "modelProgress": "{{size}} · {{progress}} %",
       "modelSize": "{{size}} MB",
       "recommended": "Empfohlen",
-      "needsKey": "Benötigt einen OpenAI-Schlüssel. Füge ihn in Orca auf deinem Computer hinzu."
+      "needsKey": "Benötigt einen OpenAI-Schlüssel. Füge ihn in Orca auf deinem Computer hinzu.",
+      "needsDeepgramKey": "Benötigt einen Deepgram-Schlüssel. Füge ihn in Orca auf deinem Computer hinzu."
     },
     "workspaceDetailPlaceholder": {
       "description": "Einen Arbeitsbereich in der Seitenleiste auswählen, um dessen Terminal hier zu öffnen.",
@@ -3058,7 +3059,8 @@
       "modelNotDownloadable": "Dieses Spracherkennungsmodell kann nicht heruntergeladen werden.",
       "modelUnknown": "Dieses Spracherkennungsmodell ist nicht mehr verfügbar.",
       "modelNotDeletable": "Dieses Spracherkennungsmodell kann nicht gelöscht werden.",
-      "dictationUnavailable": "Das Sprachdiktat ist gerade nicht verfügbar."
+      "dictationUnavailable": "Das Sprachdiktat ist gerade nicht verfügbar.",
+      "cloudModelNeedsDeepgramKey": "Deepgram-Schlüssel erforderlich"
     },
     "controls": {
       "start": "Diktieren",
@@ -5645,6 +5647,15 @@
       "dictationOffFooter": "In Chats und Terminals sprechen statt tippen.",
       "swipeToDelete": "Ein heruntergeladenes Modell zum Löschen nach links wischen.",
       "hostUpdateFeature": "Die Einstellungen für die Spracheingabe erfordern eine neuere Version.",
+      "language": "Sprache",
+      "languageAuto": "Automatisch erkennen",
+      "deepgramSection": "Deepgram",
+      "deepgramSmartFormat": "Intelligente Formatierung",
+      "deepgramSmartFormatDescription": "Schreibt Zahlen und Daten als Ziffern.",
+      "deepgramProfanityFilter": "Schimpfwörter filtern",
+      "deepgramProfanityFilterDescription": "Ersetzt Schimpfwörter durch Sternchen.",
+      "removeFillerWords": "Füllwörter entfernen",
+      "removeFillerWordsDescription": "Deaktiviert bleiben „um“ und „uh“ bei englischer Sprache erhalten.",
       "title": "Spracheingabe",
       "toggleMode": "Umschalten",
       "updateFailed": "Aktualisierung fehlgeschlagen"

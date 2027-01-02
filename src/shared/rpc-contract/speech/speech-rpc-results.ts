@@ -13,6 +13,9 @@ export type SpeechRpcResults = {
     audioLimitReached?: true
   } & Partial<DictationTranscriptSnapshot>
   'speech.dictation.finish': { dictationId: string; text: string }
+  'speech.deepgramKey.clear': OpenAiSpeechKeyStatus
+  'speech.deepgramKey.set': OpenAiSpeechKeyStatus
+  'speech.deepgramKey.status': OpenAiSpeechKeyStatus
   'speech.openAiKey.clear': OpenAiSpeechKeyStatus
   'speech.openAiKey.set': OpenAiSpeechKeyStatus
   'speech.openAiKey.status': OpenAiSpeechKeyStatus

@@ -2519,7 +2519,8 @@
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} МБ",
       "recommended": "Рекомендуется",
-      "needsKey": "Нужен ключ OpenAI. Добавьте его в Orca на компьютере."
+      "needsKey": "Нужен ключ OpenAI. Добавьте его в Orca на компьютере.",
+      "needsDeepgramKey": "Нужен ключ Deepgram. Добавьте его в Orca на компьютере."
     },
     "workspaceDetailPlaceholder": {
       "description": "Выберите рабочее пространство на боковой панели, чтобы открыть его терминал здесь.",
@@ -3136,7 +3137,8 @@
       "modelNotDownloadable": "Эту речевую модель нельзя загрузить.",
       "modelUnknown": "Эта речевая модель больше недоступна.",
       "modelNotDeletable": "Эту речевую модель нельзя удалить.",
-      "dictationUnavailable": "Голосовой ввод сейчас недоступен."
+      "dictationUnavailable": "Голосовой ввод сейчас недоступен.",
+      "cloudModelNeedsDeepgramKey": "Нужен ключ Deepgram"
     },
     "controls": {
       "start": "Диктовать",
@@ -5818,7 +5820,16 @@
       "runsOn": "Работает на {{name}}",
       "dictationOffFooter": "Говорите вместо ввода текста в чатах и терминалах.",
       "swipeToDelete": "Смахните скачанную модель влево, чтобы удалить её.",
-      "hostUpdateFeature": "Для настроек голоса нужна более новая версия."
+      "hostUpdateFeature": "Для настроек голоса нужна более новая версия.",
+      "language": "Язык",
+      "languageAuto": "Определять автоматически",
+      "deepgramSection": "Deepgram",
+      "deepgramSmartFormat": "Умное форматирование",
+      "deepgramSmartFormatDescription": "Записывает числа и даты цифрами.",
+      "deepgramProfanityFilter": "Фильтр нецензурной лексики",
+      "deepgramProfanityFilterDescription": "Заменяет ругательства звёздочками.",
+      "removeFillerWords": "Убирать слова-паразиты",
+      "removeFillerWordsDescription": "Если выключено, «um» и «uh» сохраняются при английском языке."
     },
     "voiceTranscribeOn": {
       "heading": "Где распознавать",

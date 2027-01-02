@@ -9,6 +9,9 @@ export function speechModelDescription(
   if (manifest.provider === 'openai') {
     return t('components.settings.voice.models.sendsToOpenAi', 'Sends your audio to OpenAI.')
   }
+  if (manifest.provider === 'deepgram') {
+    return t('components.settings.voice.models.sendsToDeepgram', 'Sends your audio to Deepgram.')
+  }
   if (manifest.provider === 'openai-compatible') {
     return t(
       'components.settings.voice.models.sendsToCompatible',

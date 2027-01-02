@@ -2528,7 +2528,8 @@
       "modelProgress": "{{size}} · {{progress}} %",
       "modelSize": "{{size}} Mo",
       "recommended": "Recommandé",
-      "needsKey": "Nécessite une clé OpenAI. Ajoutez-la dans Orca sur votre ordinateur."
+      "needsKey": "Nécessite une clé OpenAI. Ajoutez-la dans Orca sur votre ordinateur.",
+      "needsDeepgramKey": "Nécessite une clé Deepgram. Ajoutez-la dans Orca sur votre ordinateur."
     },
     "workspaceDetailPlaceholder": {
       "description": "Choisissez un espace de travail dans la barre latérale pour ouvrir son terminal ici.",
@@ -3133,7 +3134,8 @@
       "modelNotDownloadable": "Ce modèle vocal ne peut pas être téléchargé.",
       "modelUnknown": "Ce modèle vocal n'est plus disponible.",
       "modelNotDeletable": "Ce modèle vocal ne peut pas être supprimé.",
-      "dictationUnavailable": "La dictée vocale est indisponible pour le moment."
+      "dictationUnavailable": "La dictée vocale est indisponible pour le moment.",
+      "cloudModelNeedsDeepgramKey": "Nécessite une clé Deepgram"
     },
     "controls": {
       "start": "Dicter",
@@ -5779,6 +5781,15 @@
       "dictationOffFooter": "Parlez au lieu de taper dans les chats et les terminaux.",
       "swipeToDelete": "Balayez un modèle téléchargé vers la gauche pour le supprimer.",
       "hostUpdateFeature": "Les paramètres vocaux nécessitent une version plus récente.",
+      "language": "Langue",
+      "languageAuto": "Détection automatique",
+      "deepgramSection": "Deepgram",
+      "deepgramSmartFormat": "Mise en forme intelligente",
+      "deepgramSmartFormatDescription": "Écrit les nombres et les dates en chiffres.",
+      "deepgramProfanityFilter": "Filtrer les grossièretés",
+      "deepgramProfanityFilterDescription": "Remplace les grossièretés par des astérisques.",
+      "removeFillerWords": "Supprimer les mots de remplissage",
+      "removeFillerWordsDescription": "Désactivé, conserve « um » et « uh » avec une langue anglaise.",
       "title": "Voix",
       "toggleMode": "Bascule",
       "updateFailed": "Impossible de mettre à jour"

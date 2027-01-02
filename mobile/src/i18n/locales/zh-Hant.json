@@ -2389,7 +2389,8 @@
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
       "recommended": "推薦",
-      "needsKey": "需要 OpenAI 金鑰。請在電腦上的 Orca 中新增。"
+      "needsKey": "需要 OpenAI 金鑰。請在電腦上的 Orca 中新增。",
+      "needsDeepgramKey": "需要 Deepgram 金鑰。請在電腦上的 Orca 中新增。"
     },
     "workspaceDetailPlaceholder": {
       "description": "從側邊欄選擇工作區，即可在這裡開啟其終端機。",
@@ -2982,7 +2983,8 @@
       "modelNotDownloadable": "無法下載此語音模型。",
       "modelUnknown": "此語音模型已無法使用。",
       "modelNotDeletable": "無法刪除此語音模型。",
-      "dictationUnavailable": "語音聽寫目前無法使用。"
+      "dictationUnavailable": "語音聽寫目前無法使用。",
+      "cloudModelNeedsDeepgramKey": "需要 Deepgram 金鑰"
     },
     "controls": {
       "start": "聽寫",
@@ -5569,6 +5571,15 @@
       "dictationOffFooter": "在聊天和終端機中以說話代替打字。",
       "swipeToDelete": "向左滑動已下載的模型即可刪除。",
       "hostUpdateFeature": "語音設定需要較新的版本。",
+      "language": "語言",
+      "languageAuto": "自動偵測",
+      "deepgramSection": "Deepgram",
+      "deepgramSmartFormat": "智慧格式化",
+      "deepgramSmartFormatDescription": "將數字和日期寫成阿拉伯數字。",
+      "deepgramProfanityFilter": "過濾髒話",
+      "deepgramProfanityFilterDescription": "以星號取代髒話。",
+      "removeFillerWords": "移除贅詞",
+      "removeFillerWordsDescription": "關閉後，使用英語時保留「um」和「uh」。",
       "title": "語音",
       "toggleMode": "切換",
       "updateFailed": "無法更新"

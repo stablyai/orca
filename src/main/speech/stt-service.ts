@@ -178,7 +178,7 @@ export class SttService {
       converter instanceof Promise ? sink : withPipeline(converter),
       dictationVocabulary(terms),
       owner,
-      voice?.dictationLanguage,
+      voice,
       converter instanceof Promise ? () => converter.then(withPipeline) : undefined
     )
   }

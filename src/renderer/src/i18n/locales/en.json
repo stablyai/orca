@@ -26823,7 +26823,8 @@
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
             "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
           },
-          "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team."
+          "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team.",
+          "sendsToDeepgram": "Sends your audio to Deepgram."
         },
         "vocabulary": {
           "title": "Vocabulary",
@@ -26937,7 +26938,26 @@
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
         },
-        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings."
+        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings.",
+        "deepgram": {
+          "saved": "Deepgram API key saved",
+          "saveFailed": "Failed to save Deepgram API key",
+          "cleared": "Deepgram API key cleared",
+          "clearFailed": "Failed to clear Deepgram API key",
+          "keyName": "Your Deepgram transcription key",
+          "smartFormat": "Smart formatting",
+          "smartFormatDescription": "Writes numbers and dates as digits.",
+          "profanityFilter": "Filter profanity",
+          "profanityFilterDescription": "Replaces swear words with asterisks.",
+          "title": "Deepgram transcription",
+          "dialogDescription": "Audio is sent to Deepgram only when the Deepgram speech model is selected.",
+          "rowConfigured": "API key configured for Deepgram speech-to-text.",
+          "rowMissing": "Add a Deepgram API key before selecting the Deepgram model.",
+          "disconnect": "Disconnect Deepgram API key"
+        },
+        "search": {
+          "deepgram": "deepgram"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Compatibility settings apply to this computer only. {{host}} keeps its own settings."

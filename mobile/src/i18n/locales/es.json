@@ -2528,7 +2528,8 @@
       "modelProgress": "{{size}} · {{progress}} %",
       "modelSize": "{{size}} MB",
       "recommended": "Recomendado",
-      "needsKey": "Requiere una clave de OpenAI. Añádela en Orca en tu equipo."
+      "needsKey": "Requiere una clave de OpenAI. Añádela en Orca en tu equipo.",
+      "needsDeepgramKey": "Requiere una clave de Deepgram. Añádela en Orca en tu equipo."
     },
     "workspaceDetailPlaceholder": {
       "description": "Elige un espacio de trabajo de la barra lateral para abrir su terminal aquí.",
@@ -3133,7 +3134,8 @@
       "modelNotDownloadable": "No se puede descargar este modelo de voz.",
       "modelUnknown": "Este modelo de voz ya no está disponible.",
       "modelNotDeletable": "No se puede eliminar este modelo de voz.",
-      "dictationUnavailable": "El dictado por voz no está disponible en este momento."
+      "dictationUnavailable": "El dictado por voz no está disponible en este momento.",
+      "cloudModelNeedsDeepgramKey": "Requiere una clave de Deepgram"
     },
     "controls": {
       "start": "Dictar",
@@ -5779,6 +5781,15 @@
       "dictationOffFooter": "Habla en lugar de escribir en chats y terminales.",
       "swipeToDelete": "Desliza un modelo descargado hacia la izquierda para eliminarlo.",
       "hostUpdateFeature": "Los ajustes de voz requieren una versión más reciente.",
+      "language": "Idioma",
+      "languageAuto": "Detección automática",
+      "deepgramSection": "Deepgram",
+      "deepgramSmartFormat": "Formato inteligente",
+      "deepgramSmartFormatDescription": "Escribe los números y las fechas con cifras.",
+      "deepgramProfanityFilter": "Filtrar palabrotas",
+      "deepgramProfanityFilterDescription": "Sustituye las palabrotas por asteriscos.",
+      "removeFillerWords": "Quitar muletillas",
+      "removeFillerWordsDescription": "Desactivado, conserva “um” y “uh” con un idioma inglés.",
       "title": "Voz",
       "toggleMode": "Alternar",
       "updateFailed": "No se pudo actualizar"
