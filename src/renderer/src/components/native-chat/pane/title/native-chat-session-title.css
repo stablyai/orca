@@ -1,0 +1,47 @@
+/* Centered, with each side as wide as the pane's buttons, however many are pinned. */
+.pane-title-bar:has(> [data-native-chat-title]) {
+  anchor-scope: --chat-pane-actions;
+
+  > .pane-title-actions {
+    anchor-name: --chat-pane-actions;
+  }
+
+  /* 32rem: where the title moves under the header and needs no side room. */
+  @container (width >= 32rem) {
+    > [data-native-chat-title] {
+      inset-inline: calc(anchor-size(--chat-pane-actions width, 0px) + var(--spacing) * 5);
+    }
+  }
+}
+
+/* The worker banner sits where the title would, so the banner wins. */
+.pane-title-bar:has(~ .native-chat-worker-banner) > [data-native-chat-title] {
+  display: none;
+}
+
+/* "Load earlier messages" starts below the title. */
+.pane-title-bar:has(> [data-native-chat-title]):not(:has(~ .native-chat-worker-banner))
+  ~ [data-native-chat-dock-transcript] {
+  [data-native-chat-older-history] {
+    top: calc(var(--spacing) * 6);
+  }
+
+  [data-native-chat-older-history] + .native-chat-transcript-inset {
+    padding-top: calc(var(--spacing) * 16);
+  }
+
+  /* In a narrow pane the title hangs under the header, so everything starts further down. */
+  @container native-chat-scroll (width < 512px) {
+    [data-native-chat-older-history] {
+      top: calc(var(--spacing) * 13);
+    }
+
+    .native-chat-transcript-inset {
+      padding-top: calc(var(--spacing) * 14);
+    }
+
+    [data-native-chat-older-history] + .native-chat-transcript-inset {
+      padding-top: calc(var(--spacing) * 23);
+    }
+  }
+}

@@ -32,6 +32,9 @@ export function NativeChatWorkerAutoCloseBanner({
   // In flow, so messages start below it. Not `font-sans`: chat maps that to its font, which can be monospace.
   // px-2 lines it up with the chat's pane header, which has no floating controls to clear.
   return banner ? (
-    <PaneTopBanner {...banner} className="shrink-0 px-2 font-(family-name:--font-sans)" />
+    <PaneTopBanner
+      {...banner}
+      className="native-chat-worker-banner shrink-0 px-2 font-(family-name:--font-sans)"
+    />
   ) : null
 }

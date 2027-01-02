@@ -25,7 +25,9 @@ import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-worksp
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { chatSettingsAction } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
+import type { NativeChatSurfaceState } from '../../use-native-chat-surface'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
+import { NativeChatSessionTitle } from '../title/NativeChatSessionTitle'
 import { paneHandOffAction } from '../../../pane-header/PaneHandOffButton'
 import { PaneHeaderButtons, type PaneHeaderAction } from '../../../pane-header/PaneHeaderButtons'
 
@@ -58,7 +60,8 @@ export const NativeChatPaneHeader = memo(function NativeChatPaneHeader({
   focused,
   colorScheme,
   onHandOff,
-  handOffDisabled = false
+  handOffDisabled = false,
+  title = 'none'
 }: {
   tabId: string
   worktreeId: string
@@ -70,6 +73,8 @@ export const NativeChatPaneHeader = memo(function NativeChatPaneHeader({
   /** Absent where this chat can't be handed off. */
   onHandOff?: () => void
   handOffDisabled?: boolean
+  /** 'concealed' while Find covers the title's spot. */
+  title?: 'shown' | 'concealed' | 'none'
 }): React.JSX.Element {
   const t = useTranslate()
   const nativeChat = { sessionId, agent }
@@ -170,6 +175,14 @@ export const NativeChatPaneHeader = memo(function NativeChatPaneHeader({
       <PaneHeaderButtons surface="chat" actions={buttons} className="ml-auto gap-0">
         <PaneHeaderEndButtons expansion={actions.expansion} close={actions.close} />
       </PaneHeaderButtons>
+      {/* After the buttons: anchor positioning only sizes from an element laid out first. */}
+      {homeOf === null && title !== 'none' ? (
+        <NativeChatSessionTitle
+          tabId={tabId}
+          worktreeId={worktreeId}
+          concealed={title === 'concealed'}
+        />
+      ) : null}
     </div>
   )
 })
@@ -186,9 +199,12 @@ export function nativeChatPaneHeader(
     | 'contextMenuActions'
   >,
   worktreeId: string | null,
-  colorScheme: React.CSSProperties['colorScheme'],
+  surface: Pick<NativeChatSurfaceState, 'appearance' | 'find'>,
+  viewState: { kind: string },
   handOff?: NativeChatHandOff
 ): React.JSX.Element | null {
+  // No conversation, nothing to name.
+  const title = viewState.kind !== 'ready' ? 'none' : surface.find.isOpen ? 'concealed' : 'shown'
   return view.isVisible && worktreeId && view.groupId && !view.contextMenuActions ? (
     <NativeChatPaneHeader
       tabId={view.tabId}
@@ -197,9 +213,10 @@ export function nativeChatPaneHeader(
       sessionId={view.sessionId}
       agent={view.agent}
       focused={view.isFocusedGroup}
-      colorScheme={colorScheme}
+      colorScheme={surface.appearance.colorScheme}
       onHandOff={handOff?.available ? handOff.open : undefined}
       handOffDisabled={handOff !== undefined && (handOff.preparing || handOff.dialog !== null)}
+      title={title}
     />
   ) : null
 }
