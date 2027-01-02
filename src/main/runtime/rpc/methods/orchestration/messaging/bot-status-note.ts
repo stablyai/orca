@@ -6,7 +6,7 @@ import {
 } from '../../../../../../shared/bots/items/bot-items'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
-import { botRequestRefusal, botNotFound } from '../../../../../bots/requests/bot-request-policy'
+import { botNotHere, botRequestRefusal } from '../../../../../bots/requests/bot-request-policy'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
@@ -120,9 +120,9 @@ export async function statusNoteInstead(
         type: 'status',
         fromWorker: acting.worker !== undefined
       })
-    : botNotFound(receiving.bot.name, runtime.parts.bots.records.list())
+    : botNotHere(receiving.bot.name, runtime.parts.bots.records)
   if (refusal || !target) {
-    return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.parts.bots.records.list()))
+    return refuse(refusal ?? botNotHere(receiving.bot.name, runtime.parts.bots.records))
   }
   const sameBot = target.id === bot.id
   const askerSessionId = sameBot ? (receiving.chat ?? target.chatSessionId) : null

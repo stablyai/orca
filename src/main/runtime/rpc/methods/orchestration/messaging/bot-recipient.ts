@@ -15,7 +15,7 @@ import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers
 import type { AutomationTriggeredBy, BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
-  botNotFound,
+  botNotHere,
   type BotRequestRefusal
 } from '../../../../../bots/requests/bot-request-policy'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
@@ -72,7 +72,7 @@ export function botAddressReach(
     const paired = fromPairedComputer ? undefined : runtime.parts.bots.pairedBotRosters.lastRead()
     return bot
       ? { kind: 'bot', receiving: { bot, via: 'alias', chat: null } }
-      : refuse(botNotFound(name, bots, paired))
+      : refuse(botNotHere(name, runtime.parts.bots.records, paired))
   }
   if (bots.length === 0) {
     return { kind: 'none' }

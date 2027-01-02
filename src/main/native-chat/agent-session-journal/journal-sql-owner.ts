@@ -53,6 +53,8 @@ export class JournalSqlOwner {
   private readonly writeVolume = createJournalSqlWriteVolumeReport()
   /** Every acknowledged request's round trip, for benchmarks. */
   onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
+  /** Every settled writer command (`null` on worker failure/reset) so read caches drop stale chats. */
+  onMutationSettled: ((command: JournalSqlRequest['command'] | null) => void) | undefined
 
   /** Monotonic counter incremented on mutating commands so background maintenance can skip no-op ticks while idle. */
   get mutationGeneration(): number {
@@ -135,6 +137,7 @@ export class JournalSqlOwner {
     }
     lost.forEach((ownerToken) => this.unansweredHandles.add(ownerToken))
     console.warn('[agent-session-journal] replacing the chat writer after a failure', error)
+    this.onMutationSettled?.(null)
     this.activeWorker = undefined
     this.workerReadySettled = false
     this.idle.releaseFailedReopen(handle, error)
@@ -405,7 +408,11 @@ export class JournalSqlOwner {
       stalls: this.stalls,
       writeVolume: this.writeVolume,
       onTiming: this.onTiming,
-      onComplete: (command, settled) => this.holds.recordCompletion(command, settled),
+      onComplete: (command, settled) => {
+        this.holds.recordCompletion(command, settled)
+        this.onMutationSettled?.(command)
+      },
+      onFailed: (command) => this.onMutationSettled?.(command),
       onFail: (cause, unanswered) => this.failWorker(cause, unanswered),
       onIdle: () => this.idle.schedule()
     })
@@ -427,6 +434,7 @@ export class JournalSqlOwner {
     if (this.failure) {
       return
     }
+    this.onMutationSettled?.(null)
     this.idle.clear()
     this.failure = error
     this.initialOpened.reject(error)

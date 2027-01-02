@@ -33,6 +33,7 @@ export function buildLocalCreateResult(
     created.includeCopyWarning,
     ...created.preparedSetup.companionWarnings,
     addResult.upstreamWarning,
+    addResult.checkoutHookWarning,
     created.preparedSetup.approvalWarning,
     stagedStartup.warning
   ]

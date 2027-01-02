@@ -61,6 +61,21 @@ function useCurrentBrowserRoute(
   }
 }
 
+/** Older hosts drop tabCreate.page and mint their own id, so the mark follows the page that was made. */
+function keepPhoneOpenedMark(
+  worktreeId: string,
+  provisionalPageId: string,
+  createdPageId: string | null | undefined
+) {
+  if (createdPageId === provisionalPageId) {
+    return
+  }
+  unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
+  if (createdPageId) {
+    markPhoneOpenedBrowserPage(worktreeId, createdPageId)
+  }
+}
+
 export function useMobileSessionContentCreateActions(
   scope: Pick<
     MobileSessionGroups,
@@ -97,6 +112,40 @@ export function useMobileSessionContentCreateActions(
           )
     setCreateError(message)
     failToast(showToast, message, 1800)
+  }
+
+  function pollForCreatedTab() {
+    void fetchSessionTabs()
+    scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 400)
+    scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 1200)
+  }
+
+  /** The computer may be making it still: it opens once the list names it. */
+  function waitForUnconfirmedTab({
+    pageId,
+    sentAt,
+    focusAddress,
+    giveUp
+  }: {
+    pageId: string
+    sentAt: number
+    focusAddress: boolean
+    giveUp: () => void
+  }) {
+    pendingBrowserFocusPageIdRef.current = pageId
+    if (focusAddress) {
+      markNewBrowserTabForAddressFocus(pageId)
+    }
+    void fetchPendingBrowserSessionTabs()
+    scheduleDelayedAction(
+      () => {
+        if (pendingBrowserFocusPageIdRef.current === pageId) {
+          pendingBrowserFocusPageIdRef.current = null
+          giveUp()
+        }
+      },
+      lostTabDeadline(sentAt) - Date.now()
+    )
   }
 
   async function handleCreateBrowser(
@@ -179,15 +228,7 @@ export function useMobileSessionContentCreateActions(
         ''
       )
       // Reconcile module-level mobile origin marks even if the screen unmounted while create was in flight.
-      if (created.browserPageId) {
-        if (created.browserPageId !== provisionalPageId) {
-          // Older hosts drop tabCreate.page and mint their own id.
-          unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
-          markPhoneOpenedBrowserPage(worktreeId, created.browserPageId)
-        }
-      } else {
-        unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
-      }
+      keepPhoneOpenedMark(worktreeId, provisionalPageId, created.browserPageId)
       // A snapshot consumed the request or a newer selection replaced it.
       if (
         currentBrowserRoute() !== route ||
@@ -195,46 +236,47 @@ export function useMobileSessionContentCreateActions(
       ) {
         return true
       }
-      if (created.browserPageId) {
-        const createdPageId = created.browserPageId
-        const publishedTab = sessionTabsRef?.current?.find(
-          (tab) => tab.type === 'browser' && tab.browserPageId === createdPageId
-        )
-        if (!isLink) {
-          if (!useHomePage || !created.homePageUsed) {
-            markNewBrowserTabForAddressFocus(createdPageId)
-          }
-          if (tabSwitchSeqRef.current !== blankSwitchSeq) {
-            if (!publishedTab) {
-              void fetchSessionTabs()
-            }
-            return true
-          }
-        }
-        if (linkTabRef.current.pageId !== null) {
-          linkTabRef.current.pageId = createdPageId
-        }
-        if (publishedTab) {
-          // Still awaited as the switch asks whether a tapped link opened it.
-          pendingBrowserFocusPageIdRef.current = createdPageId
-          switchSessionTabRef?.current?.(publishedTab)
+      const createdPageId = created.browserPageId
+      if (!createdPageId) {
+        if (isLink) {
           pendingBrowserFocusPageIdRef.current = null
+        }
+        pollForCreatedTab()
+        return true
+      }
+      const publishedTab = sessionTabsRef?.current?.find(
+        (tab) => tab.type === 'browser' && tab.browserPageId === createdPageId
+      )
+      if (!isLink) {
+        if (!useHomePage || !created.homePageUsed) {
+          markNewBrowserTabForAddressFocus(createdPageId)
+        }
+        if (tabSwitchSeqRef.current !== blankSwitchSeq) {
+          if (!publishedTab) {
+            void fetchSessionTabs()
+          }
           return true
         }
-        route.provisionalFocusId = null
-        pendingBrowserFocusPageIdRef.current = createdPageId
-        // Stop waiting if the page closes before a snapshot publishes it, so recovery polling does not run forever.
-        scheduleDelayedAction(() => {
-          if (pendingBrowserFocusPageIdRef.current === createdPageId) {
-            pendingBrowserFocusPageIdRef.current = null
-          }
-        }, PENDING_BROWSER_FOCUS_TIMEOUT_MS)
-      } else if (isLink) {
-        pendingBrowserFocusPageIdRef.current = null
       }
-      void fetchSessionTabs()
-      scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 400)
-      scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 1200)
+      if (linkTabRef.current.pageId !== null) {
+        linkTabRef.current.pageId = createdPageId
+      }
+      if (publishedTab) {
+        // Still awaited as the switch asks whether a tapped link opened it.
+        pendingBrowserFocusPageIdRef.current = createdPageId
+        switchSessionTabRef?.current?.(publishedTab)
+        pendingBrowserFocusPageIdRef.current = null
+        return true
+      }
+      route.provisionalFocusId = null
+      pendingBrowserFocusPageIdRef.current = createdPageId
+      // Stop waiting if the page closes before a snapshot publishes it, so recovery polling does not run forever.
+      scheduleDelayedAction(() => {
+        if (pendingBrowserFocusPageIdRef.current === createdPageId) {
+          pendingBrowserFocusPageIdRef.current = null
+        }
+      }, PENDING_BROWSER_FOCUS_TIMEOUT_MS)
+      pollForCreatedTab()
       return true
     } catch (err) {
       const answersPick = () =>
@@ -243,22 +285,15 @@ export function useMobileSessionContentCreateActions(
           : tabSwitchSeqRef.current === blankSwitchSeq
       if (!responseReceived && (await reconnectedAfterLostReply(client, err, sentAt))) {
         if (currentBrowserRoute() && answersPick()) {
-          // The computer may be making it still: it opens once the list names it.
-          pendingBrowserFocusPageIdRef.current = provisionalPageId
-          if (!isLink && !useHomePage) {
-            markNewBrowserTabForAddressFocus(provisionalPageId)
-          }
-          void fetchPendingBrowserSessionTabs()
-          scheduleDelayedAction(
-            () => {
-              if (pendingBrowserFocusPageIdRef.current === provisionalPageId) {
-                pendingBrowserFocusPageIdRef.current = null
-                dropPending()
-                reportFailure(err)
-              }
-            },
-            lostTabDeadline(sentAt) - Date.now()
-          )
+          waitForUnconfirmedTab({
+            pageId: provisionalPageId,
+            sentAt,
+            focusAddress: !isLink && !useHomePage,
+            giveUp: () => {
+              dropPending()
+              reportFailure(err)
+            }
+          })
         }
         return true
       }
