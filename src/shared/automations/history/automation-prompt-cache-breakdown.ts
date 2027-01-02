@@ -82,7 +82,12 @@ export function automationPromptCacheSummaries(
   runs: readonly ReadonlyAutomationRun[]
 ): { automation: AutomationRef; agent: string; summary: PromptCacheSummary }[] {
   const runsByAutomation = new Map<string, ReadonlyAutomationRun[]>()
+  const botAutomations = new Set(automations.filter(({ bot }) => bot).map(({ id }) => id))
   for (const run of runs) {
+    // A bot's run that continued its chat is already counted as that chat's turn.
+    if (run.usage?.continuedSession && botAutomations.has(run.automationId)) {
+      continue
+    }
     const list = runsByAutomation.get(run.automationId)
     if (list) {
       list.push(run)

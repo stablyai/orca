@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Automation } from '../../automations/automation-definition'
 import type { AutomationRun, AutomationRunUsage } from '../../automations/history/automation-run'
 import {
   automationPromptCacheSummaries,
@@ -243,5 +244,21 @@ describe('automation prompt cache breakdown', () => {
       summarizeAutomationPromptCache([{ ...runs[1], handledInTurn: true as const }, runs[1]])
         .unknownRuns
     ).toBe(1)
+  })
+
+  it("leaves a bot's run that continued its chat to the chat's turn, so its tokens count once", () => {
+    const tokens = usage('claude', 'session-a', { input: 10_000, read: 60_000, write: 0 })
+    const runs = [
+      run('made-its-chat', 100, { ...tokens, continuedSession: false }),
+      run('continued', 200, { ...tokens, continuedSession: true })
+    ]
+    const automation = { id: 'automation', name: 'Nightly', agentId: 'claude' as const }
+    const counts = (bot?: Automation['bot']) =>
+      automationPromptCacheSummaries([{ ...automation, bot }], runs).map(({ summary }) => [
+        summary.first.runs,
+        summary.resumed.runs
+      ])
+    expect(counts({ botId: 'bot-1', resultsTo: 'chat', runsIn: 'chat' })).toEqual([[1, 0]])
+    expect(counts()).toEqual([[1, 1]])
   })
 })

@@ -79,8 +79,9 @@ export async function collectAutomationRunUsage({
   const chatSessionId = run.sessionKind === 'chat' ? run.chatSessionId : null
   const chatCreated = chatCreatedAt(chatSessionId)
   const sharedChat = chatCreated !== null && chatCreated < run.createdAt
-  // A bot's run in a chat that had turns before it is counted as that chat's turn, with the bot.
-  if (sharedChat && automation.bot) {
+  // A bot's run in a chat that had turns before it is counted as that chat's turn, with the bot; only
+  // a run whose own Claude turn is known shows its tokens too, and the bot's rates leave it out.
+  if (sharedChat && automation.bot && !(provider === 'claude' && claudeChatTurn)) {
     return unavailableAgentUsage(
       collectedAt,
       provider,
@@ -111,6 +112,7 @@ export async function collectAutomationRunUsage({
       startedAt: run.startedAt,
       completedAt: collectedAt,
       ...(needsClaudeTurn ? { claudeChatTurn: claudeChatTurn ?? null } : {}),
+      ...(needsClaudeTurn && claudeChatTurn ? { turnStartedAt: claudeChatTurn.startedAt } : {}),
       chatSessionId,
       turnEndedAt
     },

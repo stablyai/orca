@@ -92,7 +92,10 @@ it('marks a measured run in a reused chat as continuing its session, and one in 
     unavailableReason: null,
     unavailableMessage: null
   }
-  const continued = async (chatCreatedAt: number) => {
+  const collect = async (
+    chatCreatedAt: number,
+    overrides: Partial<Parameters<typeof collectAutomationRunUsage>[0]> = {}
+  ) => {
     const view = agentSessionConversationView({
       ...agentSessionRecordFixture(),
       createdAt: chatCreatedAt
@@ -102,16 +105,35 @@ it('marks a measured run in a reused chat as continuing its session, and one in 
       listRecords: () => [view]
     })
     vi.mocked(readChatRecords).mockReturnValue({ getRecord: () => view })
-    const usage = await collectAutomationRunUsage({
+    return collectAutomationRunUsage({
       automation: { ...AUTOMATION, reuseSession: true },
       run: CHAT_RUN,
       turnEndedAt: BOT_RUN_COMPLETED_AT,
       claudeUsage: { getAutomationRunUsage: async () => known },
-      codexUsage: null
+      codexUsage: null,
+      ...overrides
     })
-    return usage.continuedSession
   }
+  const continued = async (chatCreatedAt: number) => (await collect(chatCreatedAt)).continuedSession
   // The automation sent this run into the chat its previous run used.
   expect(await continued(CHAT_RUN.createdAt - 1)).toBe(true)
   expect(await continued(CHAT_RUN.createdAt)).toBe(false)
+  // A bot's run in an earlier chat is measured only by its own proven Claude turn.
+  const automation = {
+    ...AUTOMATION,
+    bot: { botId: 'bot-1', resultsTo: 'chat' as const, runsIn: 'chat' as const }
+  }
+  const claudeChatTurn = {
+    sessionId: BOT_CLAUDE_SESSION_ID,
+    promptUuid: 'prompt',
+    replyUuid: 'reply',
+    startedAt: BOT_RUN_STARTED_AT,
+    completedAt: BOT_RUN_COMPLETED_AT
+  }
+  const earlier = CHAT_RUN.createdAt - 1
+  expect((await collect(earlier, { automation })).unavailableReason).toBe('ambiguous_session')
+  expect(await collect(earlier, { automation, claudeChatTurn })).toMatchObject({
+    status: 'known',
+    continuedSession: true
+  })
 })
