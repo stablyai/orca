@@ -336,9 +336,10 @@ export function botArrivals(
     const { taker } = move
     // The cloud gives it only to a computer that it knows, and one without bots of its own never connected.
     const answer = taker
-      ? await cloud.withConnection(() => takeOfferedBot(cloud, store, { ...move, taker }), {
-          attended: true
-        })
+      ? await cloud.withConnection(
+          () => takeOfferedBot(cloud, store, { ...move, taker }, deps().selectTeam),
+          { attended: true }
+        )
       : await stepBotMove(cloud, store, move, step)
     if ('refused' in answer && answer.refused !== 'unknown_move') {
       return answer.refused === 'unreachable' ? null : answer

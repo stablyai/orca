@@ -14,7 +14,7 @@ import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork, checkChatMove } from './chat-move-check'
 import { transferStep } from './chat-move-transfer'
-import { mayStepOffered } from './bot-move-offered'
+import { whyNotOffered } from './bot-move-offered'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { MEMBER_SCOPED } from '../callers/rpc-method-callers'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
@@ -241,8 +241,10 @@ export const BOT_MOVE_METHODS = [
     callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: BotMoveOffered,
     handler: (params, ctx, emit) =>
-      streamMove(ctx, emit, async (signal) =>
-        mayStepOffered(ctx, params) ? offeredStep(ctx, params, signal) : { reason: 'cancelled' }
+      streamMove(
+        ctx,
+        emit,
+        async (signal) => (await whyNotOffered(ctx, params)) ?? offeredStep(ctx, params, signal)
       )
   }),
   defineStreamingMethod({

@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import type { BotMoveOffered } from '#shared/rpc-contract/bot-move-start'
 import type { RpcContext } from '../../runtime/rpc/core'
-import { mayStepOffered } from '../../runtime/rpc/methods/bot-move-offered'
+import { mayStepOffered, whyNotOffered } from '../../runtime/rpc/methods/bot-move-offered'
 import { BOT_ID, input, move, start } from './bot-arrival.test-fixture'
 
 vi.mock('../chats/bot-session-tabs', async (load) => ({
@@ -38,15 +38,14 @@ it('opens the bot’s computer to the one person of its open offer, for that bot
   const { offerId } = ownerOffers.of(bot.id)!
   const taker = { account: 'lea', offerId, orgId: ACME, ownerName: 'Ada' }
   const its = { ...move, botId: bot.id, taker }
+  const ctx = (who: object = {}) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: it reads only who asks and the bots' records
+    ({
+      callerScope: { kind: 'bot-share', botId: bot.id, accountId: 'lea', ...who },
+      runtime: { parts: { bots: { records: here.bots } } }
+    }) as unknown as RpcContext
   const may = (call: BotMoveOffered['call'], who: object = {}, offer = offerId) =>
-    mayStepOffered(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: it reads only who asks and the bots' records
-      {
-        callerScope: { kind: 'bot-share', botId: bot.id, accountId: 'lea', ...who },
-        runtime: { parts: { bots: { records: here.bots } } }
-      } as unknown as RpcContext,
-      { botId: bot.id, offerId: offer, call }
-    )
+    mayStepOffered(ctx(who), { botId: bot.id, offerId: offer, call })
   const step = (params: Extract<BotMoveOffered['call'], { method: 'botMove.step' }>['params']) =>
     ({ method: 'botMove.step', params }) as const
   const look = step({ action: 'look', installationId: INSTALLATION, botId: bot.id })
@@ -104,6 +103,16 @@ it('opens the bot’s computer to the one person of its open offer, for that bot
   await ownerOffers.settle()
   expect(here.store.parts.bots.getBotOwnerOffers()).toEqual([])
   expect(sent).toEqual([`PUT bot-offers/ada`])
+
+  // Ended at the cloud without this computer.
+  await ownerOffers.make(bot.id, { orgId: ACME, to: 'lea', installationId: INSTALLATION })
+  const again = ownerOffers.of(bot.id)!.offerId
+  const why = () => whyNotOffered(ctx(), { botId: bot.id, offerId: again, call: look })
+  answers.mockImplementation(async () => ({ ok: false, status: null, error: null }))
+  expect(await why()).toEqual({ reason: 'offline' })
+  answers.mockImplementation(async () => ({ ok: false, status: 409, error: 'already_used' }))
+  expect(await why()).toEqual({ reason: 'cancelled' })
+  expect(ownerOffers.of(bot.id)).toBeUndefined()
 })
 
 const offered = {
@@ -128,6 +137,18 @@ it('comes as its new owner’s and rests until it is theirs in everything', asyn
   })
   expect(await here.arrivals.take(offered)).toEqual({ refused: 'not_yet' })
   expect(here.live()).toEqual([])
+  // Somebody else signs in while it waits for the connection, and is refused. The copy stays for its new owner.
+  const cloud = here.deps.connectorCloud()!
+  const { withConnection } = cloud
+  answer = { error: 'not_offered' }
+  Object.assign(cloud, {
+    withConnection: (run: () => Promise<unknown>) => {
+      Object.assign(cloud, { signedInAccount: () => 'ben' })
+      return run()
+    }
+  })
+  await here.arrivals.take(offered)
+  Object.assign(cloud, { withConnection, signedInAccount: () => 'ada' })
   answer = { state: 'taken', here: true }
   expect(await here.arrivals.take(offered)).toBe('arrived')
   expect(here.live()).toEqual([[BOT_ID, 'Scout']])

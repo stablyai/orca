@@ -66,9 +66,31 @@ export function botOwnerOffers(
     const row = rowOf(botId)
     return row?.ended ? undefined : row
   }
+  const put = ({ offerId, orgId, to }: BotOwnerOffer, botId: string) =>
+    call(offerId, 'PUT', { v: 1, orgId, botId, to, anywhere: true })
+  /** Those that the cloud said stand. What it says later it says to the move, which it opens. */
+  const confirmed = new Set<string>()
   return {
     of: open,
     end,
+    /** Whether the offer stands at the cloud too, where it can end without this computer: null, or why it
+     *  can't be told. One that ended there ends here. */
+    confirm: async (botId: string): Promise<string | null> => {
+      const row = open(botId)
+      if (!row || confirmed.has(row.offerId)) {
+        return null
+      }
+      // The same offer sent again changes nothing.
+      const error = await put(row, botId)
+      if (error === 'already_used') {
+        await end(botId)
+        return null
+      }
+      if (!error) {
+        confirmed.add(row.offerId)
+      }
+      return error
+    },
     /** Null, or why it can't be offered. */
     make: async (
       botId: string,
@@ -77,8 +99,7 @@ export function botOwnerOffers(
       await end(botId)
       const row = { ...offer, offerId: randomUUID() }
       await save(botId, row)
-      const { orgId, to } = offer
-      const error = await call(row.offerId, 'PUT', { v: 1, orgId, botId, to, anywhere: true })
+      const error = await put(row, botId)
       if (error) {
         // It may have got there.
         await end(botId)

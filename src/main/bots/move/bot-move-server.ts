@@ -148,9 +148,14 @@ const SAYS_NOTHING = new Set(['hello_required', 'team_not_active', 'unavailable'
 export async function takeOfferedBot(
   cloud: Pick<ConnectorCloud, 'call' | 'signedInAccount'>,
   store: BotMarkStore,
-  { botId, moveId, account: ownerId, taker }: BotMoveIdentity & { taker: object }
+  { botId, moveId, account: ownerId, taker }: BotMoveIdentity & { taker: object },
+  selectTeam?: (orgId: string) => Promise<void>
 ): Promise<BotMoveAnswer> {
   const account = cloud.signedInAccount()
+  // Somebody else may have signed in meanwhile, whom the cloud refuses what it gave to this person.
+  if (account !== taker.account) {
+    return { refused: 'unreachable' }
+  }
   const result = await cloud.call(
     `${CONNECTOR_PATHS.bots}/${encodeURIComponent(botId)}/take-overs/${taker.offerId}`,
     { v: 1, orgId: taker.orgId, ownerId, move: moveId },
@@ -161,6 +166,15 @@ export async function takeOfferedBot(
     return heard(cloud, store, { botId, account }, result.value)
   }
   const { error } = result
+  if (cloud.signedInAccount() !== account) {
+    return { refused: 'unreachable' }
+  }
+  if (error === 'team_not_active') {
+    // For the next try.
+    await selectTeam?.(taker.orgId).catch((failed: unknown) => {
+      console.warn('[bots] could not choose the team of a bot that gets a new owner', failed)
+    })
+  }
   return !error || SAYS_NOTHING.has(error)
     ? { refused: 'unreachable' }
     : { refused: error === 'not_offered' ? 'unknown_move' : error }

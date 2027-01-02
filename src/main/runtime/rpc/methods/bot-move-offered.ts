@@ -27,12 +27,41 @@ export function mayStepOffered(ctx: RpcContext, { offerId, call }: BotMoveOffere
     return false
   }
   const isIts = (move: BotMoveIdentity) =>
-    move.botId === botId && move.taker?.offerId === offerId && move.taker.account === accountId
+    move.botId === botId &&
+    move.installationId === offer.installationId &&
+    move.taker?.offerId === offerId &&
+    move.taker.account === accountId
   const isItsChat = ({ sessionId, botMove }: { sessionId: string; botMove?: string }) =>
     botMove !== undefined && botOfSession(records, sessionId)?.id === botId
   const isMoving = (botMove: string | undefined) => records.departures.moveOf(botId) === botMove
   return isStepThere(call, { botId, isIts, isItsChat, isMoving })
 }
+
+/** Null: it may. */
+export async function whyNotOffered(
+  ctx: RpcContext,
+  params: BotMoveOffered
+): Promise<{ reason: 'cancelled' | 'offline' } | { refused: string } | null> {
+  const over = { reason: 'cancelled' } as const
+  if (!mayStepOffered(ctx, params)) {
+    return over
+  }
+  const { ownerOffers } = ctx.runtime.parts.bots.records
+  // How a move ends is asked also after the offer was used up.
+  if (!isEnding(params.call)) {
+    const why = await ownerOffers.confirm(params.botId)
+    if (why) {
+      return why === 'unreachable' ? { reason: 'offline' } : { refused: `bot_offer_${why}` }
+    }
+    if (!mayStepOffered(ctx, params)) {
+      return over
+    }
+  }
+  return null
+}
+
+const isEnding = ({ method, params }: Call) =>
+  method === 'botMove.step' && (params.action === 'hear' || params.action === 'call-off')
 
 function isStepThere({ method, params }: Call, its: Its): boolean {
   switch (method) {
