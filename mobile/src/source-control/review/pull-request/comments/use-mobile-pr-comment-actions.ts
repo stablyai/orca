@@ -5,6 +5,7 @@ import type { ConnectionState } from '../../../../transport/connection/connectio
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import { useHostMutation } from '../../../../query/host-mutation'
+import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -163,6 +164,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
           gitlabProject,
           target,
           write: change,
+          clientWriteId: randomV4Uuid(),
           onPosted: pending?.posted
         })
         if (commentId !== undefined) {
