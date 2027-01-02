@@ -20,6 +20,7 @@ import { CONNECTOR_SOURCE_NAMES } from '../../../../../../shared/connectors/exte
 import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 import { pluginWorkspaceRef } from '#shared/connectors/plugin-chat-accounts'
 import { BotConnectors } from '../../../../../../shared/rpc-contract/bots-look-around-params'
+import { getAzureDevOpsAuthStatus } from '../../../../../azure-devops/client'
 import { readGhSignIn } from '../../../../../bots/connectors/bot-local-sign-ins'
 import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
 import { resolveGoogleConnect } from '../../../../../google/google-connect-slot'
@@ -332,6 +333,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
           google: (await googleConnect?.accounts()) ?? [],
           googleApp: Boolean(await googleConnect?.client()),
           googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null },
+          azureBoards: (await getAzureDevOpsAuthStatus()).configured,
           localChat: localChat.services
         },
         sources

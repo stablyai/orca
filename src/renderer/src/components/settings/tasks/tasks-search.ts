@@ -12,6 +12,8 @@ export const getTasksPaneSearchKeywords = createLocalizedCatalog(() =>
     ['auto.components.settings.tasks.search.412ec3c702', 'linear'],
     ['auto.components.settings.tasks.search.5430396e11', 'jira'],
     ['auto.components.settings.tasks.search.604d8e4089', 'atlassian'],
+    ['auto.components.settings.tasks.search.azure', 'azure'],
+    ['auto.components.settings.tasks.search.azureDevops', 'azure devops'],
     ['auto.components.settings.tasks.search.44083ae418', 'display'],
     ['auto.components.settings.tasks.search.58cda6f9c0', 'hide'],
     ['auto.components.settings.tasks.search.setup', 'setup'],

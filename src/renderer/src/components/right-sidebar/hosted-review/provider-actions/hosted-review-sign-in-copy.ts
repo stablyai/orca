@@ -36,10 +36,11 @@ export function authRequiredDetail(
       'Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN in this environment (on macOS and Linux, in your shell profile) and restart Orca. In Settings > Integrations, enter only your Gitea server URL (or set ORCA_GITEA_API_BASE_URL).'
     )
   }
+  // Azure DevOps accepts either an az CLI sign-in (hosted organizations) or the token variable.
   if (provider === 'azure-devops') {
     return t(
       'sourceControl.createReviewFailure.authRequiredAzureDevOps',
-      'Azure DevOps is not authenticated. Next step: set ORCA_AZURE_DEVOPS_TOKEN in this environment (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers).'
+      'Azure DevOps is not authenticated. Next step: run az login, or set ORCA_AZURE_DEVOPS_TOKEN in this environment (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers).'
     )
   }
   return t(
@@ -77,7 +78,7 @@ export function hostedReviewSignInHint(
   if (supported === 'azure-devops') {
     return t(
       'sourceControl.createReviewFailure.signInHintAzureDevOps',
-      'Set ORCA_AZURE_DEVOPS_TOKEN (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers)'
+      'Run az login, or set ORCA_AZURE_DEVOPS_TOKEN (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers)'
     )
   }
   return t(

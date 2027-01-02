@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@orca/process-host'
 import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
+import type * as AzCliAccessToken from '../azure-devops/az-cli-access-token'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { installBackendWslReask } from '../backend/backend-wsl-reask-ipc-registration'
 import * as gate from '../wsl/discovery/wsl-background-distro-gate'
@@ -78,6 +79,11 @@ vi.mock('../wsl/execution/wsl-executable-path', () => ({
 }))
 vi.mock('../wsl/execution/wsl-interop-spawn-directory', () => ({
   resolveWslInteropSpawnCwdAsync: async () => undefined
+}))
+// The Azure DevOps status reads the host's own az login, which is not a WSL command.
+vi.mock('../azure-devops/az-cli-access-token', async (importOriginal) => ({
+  ...(await importOriginal<typeof AzCliAccessToken>()),
+  getAzCliAzureDevOpsAccessToken: async () => null
 }))
 
 const platform = process.platform

@@ -1,6 +1,10 @@
 import { Buffer } from 'node:buffer'
 import type { AzureDevOpsRepoRef } from './repository-ref'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import {
+  getAzCliAzureDevOpsAccessToken,
+  isEntraEligibleAzureDevOpsBaseUrl
+} from './az-cli-access-token'
 import { mainSessionFetch } from '../network/main-session-fetch'
 
 const REQUEST_TIMEOUT_MS = 5000
@@ -12,6 +16,12 @@ export const AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS = API_VERSIONS.length + 1
 // Remember origins that require the -preview API version suffix.
 const previewApiVersionOrigins = new Set<string>()
 const apiVersionIndexByOrigin = new Map<string, number>()
+
+/** @internal - exposed for tests only */
+export function _resetAzureDevOpsApiVersionCache(): void {
+  previewApiVersionOrigins.clear()
+  apiVersionIndexByOrigin.clear()
+}
 
 export function azureDevOpsApiVersionForOrigin(origin: string): string {
   const version = API_VERSIONS[apiVersionIndexByOrigin.get(origin) ?? 0]
@@ -69,6 +79,10 @@ type AzureDevOpsRequestOptions = {
   onResponse?: (response: Response) => void
   // Why: only a single-resource fetch may read 404 as absent; list 404s mean repo/access failure.
   allowNotFound?: boolean
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH'
+  body?: unknown
+  /** Work item updates take JSON Patch (`application/json-patch+json`). */
+  contentType?: string
 }
 
 function envValue(name: string): string | null {
@@ -138,6 +152,26 @@ export function azureDevOpsAuthHeadersForUrl(
   return {}
 }
 
+/**
+ * Env tokens win; otherwise hosted Azure DevOps falls back to the az CLI's
+ * Entra login. On-prem Azure DevOps Server never tries az — it only accepts
+ * PAT/Windows auth.
+ */
+export async function resolveAzureDevOpsAuthHeaders(
+  baseUrl: string
+): Promise<Record<string, string>> {
+  const config = getAzureDevOpsAuthConfig()
+  if (azureDevOpsTokenConfigured(config)) {
+    // A repo remote can name any host; the user's token only goes where they pointed it.
+    return azureDevOpsAuthHeadersForUrl(baseUrl, config)
+  }
+  if (!isEntraEligibleAzureDevOpsBaseUrl(baseUrl)) {
+    return {}
+  }
+  const token = await getAzCliAzureDevOpsAccessToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
 function isUrlPathAncestor(ancestor: string, descendant: string): boolean {
   try {
     const ancestorUrl = new URL(ancestor)
@@ -190,12 +224,25 @@ function apiUrl(
   const url = new URL(`${baseUrl.replace(/\/+$/, '')}${path}`)
   const params = {
     ...searchParams,
-    'api-version': azureDevOpsApiVersionForOrigin(url.origin)
+    // Why: a pinned version names an endpoint that exists only there; negotiation is for the rest.
+    'api-version': searchParams?.['api-version'] ?? azureDevOpsApiVersionForOrigin(url.origin)
   }
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, String(value))
   }
   return url
+}
+
+/** A 400's own message (bad vote, unknown thread) is what lets a caller fix the request. */
+function azureDevOpsErrorReason(body: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    const message =
+      parsed && typeof parsed === 'object' && 'message' in parsed ? parsed.message : null
+    return typeof message === 'string' && message.trim() ? message.trim().slice(0, 300) : null
+  } catch {
+    return null
+  }
 }
 
 export async function requestAzureDevOpsJsonAtBase<T>(
@@ -205,13 +252,17 @@ export async function requestAzureDevOpsJsonAtBase<T>(
   // Creation preflight must distinguish lookup failure from an absent PR.
   throwOnFailure = false
 ): Promise<T | null> {
-  const config = getAzureDevOpsAuthConfig()
-  const doFetch = (url: URL): Promise<Response> =>
+  const doFetch = async (url: URL): Promise<Response> =>
     mainSessionFetch(url, {
+      method: options.method ?? 'GET',
       headers: {
         Accept: 'application/json',
-        ...azureDevOpsAuthHeadersForUrl(url, config)
+        ...(options.body !== undefined
+          ? { 'Content-Type': options.contentType ?? 'application/json' }
+          : {}),
+        ...(await resolveAzureDevOpsAuthHeaders(url.toString()))
       },
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })
   try {
@@ -229,10 +280,14 @@ export async function requestAzureDevOpsJsonAtBase<T>(
       }
       if (
         attempt >= AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS ||
+        options.searchParams?.['api-version'] !== undefined ||
         !recordAzureDevOpsApiVersionRejection(url, response.status, body)
       ) {
         if (throwOnFailure) {
-          throw new Error(`Azure DevOps request failed: HTTP ${response.status}`)
+          const reason = azureDevOpsErrorReason(body)
+          throw new Error(
+            `Azure DevOps request failed: HTTP ${response.status}${reason ? `: ${reason}` : ''}`
+          )
         }
         return null
       }

@@ -26,11 +26,13 @@ import {
   type GoogleDefaultRead
 } from '../../google/google-bot-accounts'
 
-export type BotConnectorSource = ConnectorSource | 'google'
+// Azure Boards is read through the owner's own sign-in; Orca Cloud has no Azure DevOps events to wake a bot on.
+export type BotConnectorSource = ConnectorSource | 'google' | 'azure-boards'
 
 export const BOT_CONNECTOR_SOURCE_NAMES: Record<BotConnectorSource, string> = {
   ...CONNECTOR_SOURCE_NAMES,
-  google: 'Google'
+  google: 'Google',
+  'azure-boards': 'Azure Boards'
 }
 
 export type BotConnectorService = {
@@ -80,6 +82,9 @@ export function ghSignedOutGap(server: string | null): string {
 const GH_MISSING_OWN_NAME =
   "gh isn't installed on this computer. Pushing with git works without it; pull requests and issues need it."
 export const GH_MISSING = 'Install the GitHub CLI (gh) on this computer, then run `gh auth login`.'
+export const AZURE_BOARDS_SIGNED_OUT =
+  'Run `az login` on this computer, or set an Azure DevOps token for Orca.'
+
 export const GH_UNREAD =
   "Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
 const gitHubStopped = (account?: string): string =>
@@ -119,6 +124,8 @@ export type LocalSignIns = {
   google?: readonly GoogleAccountView[]
   googleApp?: boolean
   googleDefault?: GoogleDefaultRead
+  /** Absent from hosts older than `orca azure-boards`. */
+  azureBoards?: boolean
   localChat?: readonly LocalChatConnectorState[]
 }
 
@@ -321,7 +328,19 @@ export function botConnectorServices(
             local.googleDefault ?? { email: null }
           )
         ]
-      : [])
+      : []),
+    ...(local.azureBoards === undefined
+      ? []
+      : [
+          {
+            source: 'azure-boards' as const,
+            tool: 'orca azure-boards',
+            actsAs: 'owner' as const,
+            signedIn: local.azureBoards,
+            ...(local.azureBoards ? {} : { gap: AZURE_BOARDS_SIGNED_OUT }),
+            wakes: false
+          }
+        ])
   ]
 }
 

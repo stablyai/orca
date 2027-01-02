@@ -36,6 +36,14 @@ const LazyJiraIssueDialog = lazyWithRetry(
   { reloadKey: 'task-page-jira-issue-dialog' }
 )
 
+const LazyAzureDevOpsWorkItemDialog = lazyWithRetry(
+  () =>
+    import('./azure-devops/WorkItemDialog').then((m) => ({
+      default: m.TaskPageAzureDevOpsWorkItemDialog
+    })),
+  { reloadKey: 'task-page-azure-devops-work-item-dialog' }
+)
+
 const LazyGitLabDialog = lazyWithRetry(
   () =>
     import('./gitlab/Dialog').then((m) => ({
@@ -96,6 +104,10 @@ export function TaskPageSurface({ groups }: { groups: TaskPageGroups }): React.J
 
       <DeferredTaskDialog open={groups.newJiraIssue.newJiraIssueOpen}>
         <LazyJiraIssueDialog groups={groups} />
+      </DeferredTaskDialog>
+
+      <DeferredTaskDialog open={groups.azureDevOpsViews.dialog.open}>
+        <LazyAzureDevOpsWorkItemDialog groups={groups} />
       </DeferredTaskDialog>
 
       <DeferredTaskDialog open={groups.gitlabPage.gitlabDialogItem !== null}>

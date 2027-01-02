@@ -2,6 +2,7 @@ import React from 'react'
 import { useTaskPageStoreBindings } from './use-task-page-store-bindings'
 import { useTaskPageRepoSelection } from './use-task-page-repo-selection'
 import { useTaskPageRuntimeHosts } from './use-task-page-runtime-hosts'
+import { useTaskPageAzureDevOpsState } from '../use-task-page-azure-devops-state'
 import { useTaskPageSourceAvailability } from './use-task-page-source-availability'
 import { useTaskPageSourceSummary } from './use-task-page-source-summary'
 import { useTaskPageProviderState } from './use-task-page-provider-state'
@@ -55,6 +56,7 @@ function useTaskPageGroups(): TaskPageGroups {
     repoScope,
     listOptions
   })
+  const azureDevOpsViews = useTaskPageAzureDevOpsState({ taskPage, repoScope, sourceState })
   const sourceHosts = useTaskPageSourceAvailability({
     taskPage,
     repoCatalog,
@@ -84,6 +86,7 @@ function useTaskPageGroups(): TaskPageGroups {
     listOptions,
     sourceState,
     taskHosts,
+    azureDevOpsViews,
     sourceHosts,
     availabilityNotices,
     resumeState,

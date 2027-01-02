@@ -7,6 +7,8 @@ export const CLI_COMMAND_NAMES = [
   'artifacts',
   'auth',
   'automations',
+  'azure-boards',
+  'azure-devops',
   'back',
   'bot',
   'browser',

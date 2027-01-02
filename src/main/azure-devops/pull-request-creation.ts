@@ -20,11 +20,17 @@ import {
   type CreatePullRequestFailure
 } from '../source-control/rest-pull-request-creation'
 import {
+  getAzCliAzureDevOpsAccessToken,
+  isEntraEligibleAzureDevOpsBaseUrl
+} from './az-cli-access-token'
+import {
   AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS,
   azureDevOpsApiVersionForOrigin,
-  azureDevOpsAuthHeadersForUrl,
+  azureDevOpsTokenConfigured,
   getAzureDevOpsAuthConfig,
+  normalizeAzureDevOpsApiBaseUrl,
   recordAzureDevOpsApiVersionRejection,
+  resolveAzureDevOpsAuthHeaders,
   resolveAzureDevOpsGitApiBaseUrl
 } from './azure-devops-api-request'
 import { getAzureDevOpsPullRequestForBranch } from './client'
@@ -32,28 +38,27 @@ import { mapAzureDevOpsPullRequest, type RawAzureDevOpsPullRequest } from './pul
 import { getRepository } from './repository-lookup'
 import { getAzureDevOpsRepoRef, type AzureDevOpsRepoRef } from './repository-ref'
 
-type AzureDevOpsCreateAuthConfig = {
-  pat: string | null
-  accessToken: string | null
-  username: string | null
-}
-
-function envValue(name: string): string | null {
-  const value = process.env[name]?.trim() ?? ''
-  return value.length > 0 ? value : null
-}
-
-function getAuthConfig(): AzureDevOpsCreateAuthConfig {
-  return {
-    pat: envValue('ORCA_AZURE_DEVOPS_TOKEN') ?? envValue('ORCA_AZURE_DEVOPS_PAT'),
-    accessToken: envValue('ORCA_AZURE_DEVOPS_ACCESS_TOKEN'),
-    username: envValue('ORCA_AZURE_DEVOPS_USERNAME')
+/**
+ * A configured env token always authenticates. Otherwise hosted Azure DevOps
+ * accepts the az CLI's Entra login; on-prem servers require the token.
+ */
+export async function isAzureDevOpsReviewCreationAuthenticated(
+  repoPath: string,
+  connectionId?: string | null,
+  options: HostedReviewExecutionOptions = {}
+): Promise<boolean> {
+  const config = getAzureDevOpsAuthConfig()
+  if (azureDevOpsTokenConfigured(config)) {
+    return true
   }
-}
-
-export function isAzureDevOpsReviewCreationAuthenticated(): boolean {
-  const config = getAuthConfig()
-  return Boolean(config.pat || config.accessToken)
+  const baseUrl = config.apiBaseUrl
+    ? normalizeAzureDevOpsApiBaseUrl(config.apiBaseUrl)
+    : (await getAzureDevOpsRepoRef(repoPath, connectionId, getHostedReviewLocalGitOptions(options)))
+        ?.apiBaseUrl
+  if (!baseUrl || !isEntraEligibleAzureDevOpsBaseUrl(baseUrl)) {
+    return false
+  }
+  return (await getAzCliAzureDevOpsAccessToken()) !== null
 }
 
 function apiUrl(repo: AzureDevOpsRepoRef, path: string): URL {
@@ -112,7 +117,7 @@ function classifyCreateError(error: unknown): CreatePullRequestFailure {
       ok: false,
       code: 'auth_required',
       error:
-        'Create PR failed: Azure DevOps is not authenticated. Next step: set ORCA_AZURE_DEVOPS_TOKEN in this environment (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers).',
+        'Create PR failed: Azure DevOps is not authenticated. Next step: run az login or set ORCA_AZURE_DEVOPS_TOKEN in this environment (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers).',
       reason: 'auth_required'
     }
   }
@@ -191,10 +196,7 @@ export async function createAzureDevOpsPullRequest(
     const raw = await requestCreatePullRequest(
       repo,
       `/_apis/git/repositories/${encodePathSegment(repo.repository)}/pullRequests`,
-      azureDevOpsAuthHeadersForUrl(
-        resolveAzureDevOpsGitApiBaseUrl(repo),
-        getAzureDevOpsAuthConfig()
-      ),
+      await resolveAzureDevOpsAuthHeaders(resolveAzureDevOpsGitApiBaseUrl(repo)),
       requestBody
     )
     // The API host may not serve web pages, so ask the server for the repository's own link.
