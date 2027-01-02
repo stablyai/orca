@@ -23,6 +23,9 @@ const { pluginCatalogReleaseForHead } = loadPluginSchemaModule(
 const { validateDeclaredPluginArtifacts, validatePluginInstallContent } = loadPluginSchemaModule(
   '../../main/plugins/artifacts/plugin-artifact-validation.ts'
 )
+const { pluginComposerImageErrors } = loadPluginSchemaModule(
+  '../../main/plugins/media/plugin-composer-image-validation.ts'
+)
 // Why shared: `orca plugin validate` runs these same host-call checks.
 const { validatePluginHostCalls } = loadPluginSchemaModule(
   '../../main/plugins/artifacts/plugin-host-call-validation.ts'
@@ -117,6 +120,7 @@ for (const target of targets) {
     if (errors.length === 0 && path.basename(file) === 'orca-plugin.json') {
       const { manifest } = parsePluginManifest(raw)
       errors.push(...strictPluginArtifactErrors(manifest, readPluginText(root), englishLookup()))
+      errors.push(...(await pluginComposerImageErrors(root, manifest, 'folder')))
       errors.push(...(await installContentErrors(root, manifest)))
       const hostCalls = await validatePluginHostCalls(root, manifest)
       errors.push(...hostCalls.errors)

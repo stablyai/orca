@@ -7,6 +7,12 @@ import {
   type PluginThemeBackgroundArtifact
 } from './plugin-theme-background'
 import {
+  pluginComposerDecorationSchema,
+  tolerantPluginComposerDecoration,
+  tolerantComposerDecorationRegistration,
+  type PluginComposerDecorationArtifact
+} from './plugin-theme-composer-decoration'
+import {
   pluginThemeTokenColorsSchema,
   tolerantPluginThemeTokenColors,
   type PluginThemeTokenColorRule
@@ -119,6 +125,10 @@ function pluginAppThemeArtifactSchema(strictness: PluginArtifactStrictness) {
       ? pluginThemeTokenColorsSchema
       : z.unknown().transform(tolerantPluginThemeTokenColors)
     ).optional(),
+    composerDecoration:
+      strictness === 'strict'
+        ? pluginComposerDecorationSchema.optional()
+        : tolerantPluginComposerDecoration,
     background: (strictness === 'strict'
       ? pluginThemeBackgroundSchema
       : z.unknown().transform(tolerantPluginThemeBackground)
@@ -154,6 +164,7 @@ const pluginThemeRegistrationSchema = lazyZodSchema(() =>
       ),
       tokenColors: pluginThemeTokenColorsSchema.optional(),
       background: tolerantPluginThemeBackgroundRegistration,
+      composerDecoration: tolerantComposerDecorationRegistration,
       id: pluginContentIdSchema,
       /** Changes whenever the theme's content does, so a cached paint can be checked. */
       revision: z.string().max(128),
@@ -168,7 +179,8 @@ export type PluginAppThemeArtifact = Pick<
   PluginThemeRegistration,
   'base' | 'tokens' | 'tokenColors'
 > &
-  ({ background?: undefined } | { background: PluginThemeBackgroundArtifact })
+  ({ background?: undefined } | { background: PluginThemeBackgroundArtifact }) &
+  ({ composerDecoration?: undefined } | { composerDecoration: PluginComposerDecorationArtifact })
 export type PluginThemeRegistration = z.infer<typeof pluginThemeRegistrationSchema>
 
 /** Parses a theme and fills its omitted tokens. */
@@ -181,6 +193,7 @@ export function parsePluginAppThemeArtifact(
     base: theme.base,
     tokens: completePluginAppThemeTokens(theme.tokens),
     ...(theme.tokenColors?.length ? { tokenColors: theme.tokenColors } : {}),
+    ...(theme.composerDecoration ? { composerDecoration: theme.composerDecoration } : {}),
     ...(theme.background ? { background: theme.background } : {})
   }
 }
