@@ -181,7 +181,20 @@ export class TerminalUsageLimit {
     ) {
       observeAntigravitySuspendedFailure(
         eligibleRow.mainAgent.failure?.message,
-        !isRemote && !eligibleRow.connectionId
+        !isRemote && !eligibleRow.connectionId,
+        () => {
+          const terminal = this.adapterForAgent('antigravity')?.terminal
+          const pane = terminal?.paneForKey?.(change.paneKey)
+          if (
+            !pane ||
+            (pane.session?.id &&
+              eligibleRow.providerSession?.id &&
+              pane.session.id !== eligibleRow.providerSession.id)
+          ) {
+            return undefined
+          }
+          return terminal?.paneAccount(pane)
+        }
       )
     }
     if (!switchingEnabled || isRemote) {

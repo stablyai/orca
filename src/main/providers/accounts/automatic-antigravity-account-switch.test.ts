@@ -34,6 +34,7 @@ import { validate } from '../../telemetry/validator'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
 import { recordAgySourceCooldowns } from './automatic-switch-source-recording'
+import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import {
   DESTINATION,
   RESET,
@@ -727,4 +728,81 @@ it('keeps burst Antigravity refusals under 60 s blocked through the recorder unt
     reasons: [expect.objectContaining({ reason: 'all-cooling-down' })]
   })
   expect(h.vault().selectedAccountId).toBe('b')
+})
+
+it('skips a suspended Antigravity backup for C, stops when only B is left, and forgets the mark after removal', async () => {
+  const h = await createAgyHarness({ selectedAccountId: 'a' })
+  AGY_HOST_SELECTION.note(h.vault())
+  const pane = {
+    agent: 'antigravity',
+    pty: { ptyId: 'pty-b', incarnationId: 'inc-b' },
+    paneKey: 'tab-1:leaf-1',
+    session: { key: 'conversation_id', id: 'conv-b' }
+  }
+  const adapter = {
+    provider: 'antigravity',
+    label: 'Antigravity',
+    terminal: {
+      agents: ['antigravity'],
+      resumes: true,
+      paneForKey: (key: string) => (key === pane.paneKey ? pane : null),
+      paneAccount: () => 'b'
+    }
+  } as unknown as AutomaticSwitchAdapter
+  const trigger = new TerminalUsageLimit({
+    isSwitchingEnabled: () => false,
+    adapters: () => new Map([['antigravity', adapter]]),
+    paneMover: () => {
+      throw new Error('unexpected paneMover')
+    },
+    hostLaunchHome: async () => null,
+    readHookRow: () => null,
+    phaseOf: () => 'done',
+    readCooldowns: () => undefined,
+    now: () => NOW
+  })
+  // Selection is already on A; a live ToS refusal from the terminal on B must mark B, not A.
+  trigger.observe(
+    {
+      kind: 'moved',
+      from: 'working',
+      to: 'done',
+      paneKey: pane.paneKey,
+      workspace: { worktreeId: 'wt-1', sshHostId: null },
+      transition: null,
+      at: NOW
+    },
+    {
+      paneKey: pane.paneKey,
+      agentType: 'antigravity',
+      state: 'done',
+      stateStartedAt: NOW,
+      providerSession: { key: 'conversation_id', id: 'conv-b' },
+      mainAgent: {
+        state: 'done',
+        outcome: 'failure',
+        stateStartedAt: NOW,
+        failure: {
+          message:
+            'PERMISSION_DENIED (code 403): Antigravity is disabled in this account for violation of Terms of Service.'
+        }
+      }
+    } as Parameters<TerminalUsageLimit['observe']>[1]
+  )
+  expect(await h.runSwitch([await h.makeCut(THREAD, 'a', MODEL)])).toMatchObject({
+    movedTo: 'c@example.invalid'
+  })
+  expect(h.vault().selectedAccountId).toBe('c')
+  const onlyB = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)],
+    selectedAccountId: 'a'
+  })
+  expect(await onlyB.runSwitch([await onlyB.makeCut('chat-only-b', 'a', MODEL)])).toMatchObject({
+    reasons: [expect.objectContaining({ reason: 'no-other-account' })]
+  })
+  expect(onlyB.vault().selectedAccountId).toBe('a')
+  AGY_HOST_SELECTION.noteRemoved('b')
+  expect(await onlyB.runSwitch([await onlyB.makeCut('chat-readded-b', 'a', MODEL)])).toMatchObject({
+    movedTo: 'b@example.invalid'
+  })
 })

@@ -13,13 +13,24 @@ function savedAccountsBucket(hostStore: boolean): '0' | '1' | '2+' | 'unknown' {
   return count === 0 ? '0' : count === 1 ? '1' : '2+'
 }
 
-/** Counts a live failed Antigravity turn whose text indicates a Terms of Service suspension. */
+/** Marks a live suspended host account and counts Terms of Service suspension failures. */
 export function observeAntigravitySuspendedFailure(
   text: string | undefined,
-  hostStore: boolean
+  hostStore: boolean,
+  accountId?: string | null | (() => string | null | undefined)
 ): void {
   if (!isAntigravitySuspendedText(text)) {
     return
+  }
+  if (hostStore) {
+    try {
+      const id = typeof accountId === 'function' ? accountId() : accountId
+      if (id) {
+        AGY_HOST_SELECTION.noteSuspended(id)
+      }
+    } catch {
+      // Account resolution must never break failure handling.
+    }
   }
   try {
     track('antigravity_access_suspended', { saved_accounts: savedAccountsBucket(hostStore) })

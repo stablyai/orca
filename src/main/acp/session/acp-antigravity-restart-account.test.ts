@@ -1,14 +1,23 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   AGY_HOST_SELECTION,
   type AgyPreparedLogin
 } from '../../antigravity/accounts/agy-account-selection'
+import { createAgyCandidatePicker } from '../../providers/accounts/automatic-antigravity-quota-cuts'
+import {
+  DESTINATION,
+  THIRD,
+  storedAccount
+} from '../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
+  HOST_TEST_LOCATION,
   HOST_TEST_SESSION,
   hostTestSendParams
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -49,7 +58,10 @@ afterEach(async () => {
   }
 })
 
-async function openAntigravityChat(prepare: () => Promise<AgyPreparedLogin>) {
+async function openAntigravityChat(
+  prepare: () => Promise<AgyPreparedLogin>,
+  location?: AgentSessionExecutionLocation
+) {
   const spec = {
     ...acpLaunchSpecFor('antigravity')!,
     resumePreference: 'resume' as const,
@@ -101,11 +113,15 @@ async function openAntigravityChat(prepare: () => Promise<AgyPreparedLogin>) {
     onDispatchSettledLate: (settlement) => host?.mutations.settleLateDispatch(settlement),
     onEvent: (event) => host?.handleAdapterEvent(event)
   })
+  if (location) {
+    adapter.supportsLocation = () => true
+  }
   const registry = new StructuredAgentRegistry([
     { definition: acpStructuredAgentDefinition(spec), adapter }
   ])
   const router = new StructuredAgentSessionAdapterRouter(registry, () => adapter.closeAll())
   const rig = await createQueuedMessageTestRig({
+    ...(location ? { location } : {}),
     attach: {
       provider: 'antigravity',
       agent: 'antigravity',
@@ -184,3 +200,63 @@ it.each([
     }
   }
 )
+
+it('marks the account a chat launched on after the host selection moves, and ignores WSL refusals', async () => {
+  const accounts = [
+    { id: 'a', email: 'a@example.com' },
+    { id: 'b', email: 'b@example.com' },
+    { id: 'c', email: 'c@example.com' }
+  ]
+  const pick = (ids: readonly ('b' | 'c')[]) =>
+    createAgyCandidatePicker(
+      ids.map((id) => ({ account: storedAccount(id, id === 'b' ? DESTINATION : THIRD) })),
+      getDefaultSettings(tmpdir()),
+      { runtime: 'host', wslDistro: null },
+      10_000,
+      60_000,
+      () => true
+    )('gemini')
+  const tosDetails =
+    'PERMISSION_DENIED (code 403): Antigravity is disabled in this account for violation of Terms of Service.'
+  const runSuspensionRefusal = async (location?: AgentSessionExecutionLocation) => {
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts })
+    const { rig, agents, request } = await openAntigravityChat(
+      async () => ({ key: 'b', target: 'b' }),
+      location
+    )
+    const params = hostTestSendParams('hello')
+    params.envelope.expectedRuntimeFence =
+      rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+    expect(await rig.host.send({ callerKey: 'trusted-local:test' }, params)).toMatchObject({
+      ok: true
+    })
+    const promptFrame = await request(agents[0]!, PROMPT)
+    // Selection moves to C while the turn is in flight; refusal must mark B (started), not C.
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'c', accounts })
+    agents[0]!.fail(promptFrame, -32603, 'Internal error', { details: tosDetails })
+    await eventually(async () => {
+      expect(await rig.submission(params.envelope.clientOperationId)).toMatchObject({
+        dispatchState: 'accepted'
+      })
+    })
+    await rig.host.close(HOST_TEST_SESSION, 'evict')
+  }
+
+  try {
+    await runSuspensionRefusal()
+    expect(pick(['b', 'c'])).toEqual({
+      candidate: expect.objectContaining({ accountId: 'c' })
+    })
+    expect(pick(['c'])).toEqual({
+      candidate: expect.objectContaining({ accountId: 'c' })
+    })
+
+    AGY_HOST_SELECTION.noteRemoved('b')
+    await runSuspensionRefusal({ ...HOST_TEST_LOCATION, wslDistro: 'Ubuntu' })
+    expect(pick(['b', 'c'])).toEqual({
+      candidate: expect.objectContaining({ accountId: 'b' })
+    })
+  } finally {
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})

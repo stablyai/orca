@@ -35,6 +35,7 @@ import { startAcpSessionClassified } from '../../launch/acp-auth-error-classifie
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { readAcpUsageLimitReset } from '../../turns/acp-usage-limit-reset'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { observeAntigravitySuspendedFailure } from '../../../telemetry/antigravity-suspension-telemetry'
 import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
@@ -340,8 +341,9 @@ export async function initializeAcpStructuredSession(
   readAcpUsageLimitReset(child, now)
   if (spec.agent === 'antigravity') {
     const hostStore = Boolean(acquire.launch && isNativeLocalLocation(acquire.launch.location))
+    const accountId = hostStore ? AGY_HOST_SELECTION.processAccount(connection) : undefined
     liveLane.translator.failures.onFailureText = (text) =>
-      observeAntigravitySuspendedFailure(text, hostStore)
+      observeAntigravitySuspendedFailure(text, hostStore, accountId)
   }
   child.turns = new AcpStructuredTurns({
     connection,

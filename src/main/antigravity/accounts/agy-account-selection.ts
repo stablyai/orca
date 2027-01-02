@@ -3,6 +3,7 @@
 // launched on another account moves to the selected one at its next send.
 
 import { getOptionalEmailAccountInlineLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { UNNAMED_LOGIN } from '../login/agy-login-key'
 import { AgyAccountProcessTracker, type TrackedAgyProcess } from './agy-account-process-tracker'
 
 type SelectionChangedListener = (committed: () => boolean) => void
@@ -38,6 +39,7 @@ export class AgyAccountSelection {
   private labels = new Map<string, string>()
   private updatedAts = new Map<string, number>()
   private readonly tracked = new AgyAccountProcessTracker()
+  private readonly suspended = new Set<string>()
   private readVault: (() => Promise<unknown>) | null = null
   private readingVault: Promise<void> | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
@@ -96,6 +98,14 @@ export class AgyAccountSelection {
     if (clearedPreReadStuck) {
       this.stuck = null
     }
+    if (this.suspended.size > 0) {
+      const saved = new Set(vault.accounts.map((account) => account.id))
+      for (const id of this.suspended) {
+        if (!saved.has(id)) {
+          this.suspended.delete(id)
+        }
+      }
+    }
     this.savedCount = vault.accounts.length
     this.selected = vault.selectedAccountId ?? null
     if (needsDriftSync) {
@@ -133,10 +143,27 @@ export class AgyAccountSelection {
 
   /** Marks an account ID as removed while any live tracked invocation still references it. */
   noteRemoved(accountId: string): void {
+    this.suspended.delete(accountId)
     if (this.tracked.noteRemoved(accountId)) {
       this.emitDriftingChanged()
     }
   }
+
+  /** Marks a saved account id as suspended for automatic switching until Orca restarts. */
+  noteSuspended(accountId: string): void {
+    if (accountId && accountId !== UNNAMED_LOGIN) {
+      this.suspended.add(accountId)
+    }
+  }
+
+  /** Whether `accountId` was refused for suspension in this process. */
+  isSuspended(accountId: string): boolean {
+    return this.suspended.has(accountId)
+  }
+
+  /** Confirmed saved account id a tracked agy process launched on, or undefined if unknown. */
+  readonly processAccount = (process: Process): string | undefined =>
+    this.tracked.accountOf(process)
 
   /** Whether a running terminal on `account` matches a switch leaving `from` (including removed
    *  accounts when leaving an unsaved/removed login `''`). */
