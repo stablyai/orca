@@ -8,12 +8,13 @@ import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
+  githubAvatarIcon,
   isRenderableGitHubAvatarIcon,
   type RepoIcon
 } from '../../../../../shared/repository/appearance/repo-icon'
 import { useRepositoryIconImagePicks } from '../../settings/repository/identity/use-repository-icon-image-picks'
 import { RepoIconGlyph } from '../repo-icon'
-import type { ProjectRemoteDisplay } from './project-remote-display'
+import { isKnownNonPublicGitHubHost, type ProjectRemoteDisplay } from './project-remote-display'
 
 type FetchStatus = 'idle' | 'fetching' | 'invalid' | 'notFound'
 
@@ -149,6 +150,14 @@ export function ProjectImageSourceList({
     isRenderableGitHubAvatarIcon(repoIcon)
       ? repoIcon
       : null
+  const showGitHubAvatar = Boolean(
+    remote?.owner && remote.name && !isKnownNonPublicGitHubHost(remote)
+  )
+  const githubPreviewIcon =
+    activeGitHubIcon ??
+    (remote?.provider === 'github' && !remote.host && remote.owner && remote.name
+      ? githubAvatarIcon({ owner: remote.owner, repo: remote.name })
+      : null)
 
   const fetchIcon = async (): Promise<void> => {
     setSizeError(false)
@@ -177,11 +186,11 @@ export function ProjectImageSourceList({
 
   return (
     <div className="flex flex-col gap-px">
-      {remote?.owner && remote.name ? (
+      {showGitHubAvatar && remote?.owner ? (
         <SourceRow
           thumb={
-            activeGitHubIcon ? (
-              <SourceThumb repoIcon={activeGitHubIcon} />
+            githubPreviewIcon ? (
+              <SourceThumb repoIcon={githubPreviewIcon} />
             ) : (
               <PlaceholderThumb icon={Github} />
             )

@@ -18,6 +18,11 @@ export type ProjectRemoteDisplay = {
   webUrl: string | null
 }
 
+/** True for a known non-github.com GitHub host, excluding unresolved dotless SSH aliases. */
+export function isKnownNonPublicGitHubHost(remote: ProjectRemoteDisplay | null): boolean {
+  return remote?.provider === 'github' && remote.host !== null && remote.webUrl !== null
+}
+
 type RemoteRepo = Pick<Repo, 'gitRemoteIdentity' | 'upstream' | 'repoIcon'>
 
 // Repos registered before remote identities were recorded still carry the slug on their GitHub avatar.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getProjectRemoteDisplay } from './project-remote-display'
+import { getProjectRemoteDisplay, isKnownNonPublicGitHubHost } from './project-remote-display'
 
 function webUrlFor(remoteUrl: string): string | null | undefined {
   return getProjectRemoteDisplay({
@@ -59,6 +59,30 @@ describe('getProjectRemoteDisplay', () => {
     expect(fromAvatar('https://acme.ghe.com/acme.png?size=64', 'acme/app')?.host).toBe(
       'acme.ghe.com'
     )
+    expect(
+      isKnownNonPublicGitHubHost(
+        fromAvatar('https://ghe.corp.example/acme.png?size=64', 'acme/app')
+      )
+    ).toBe(true)
+    expect(
+      isKnownNonPublicGitHubHost(fromAvatar('https://acme.ghe.com/acme.png?size=64', 'acme/app'))
+    ).toBe(true)
+    expect(
+      isKnownNonPublicGitHubHost(
+        fromAvatar('https://github.com/octocat.png?size=64', 'octocat/hello')
+      )
+    ).toBe(false)
+    expect(
+      isKnownNonPublicGitHubHost(
+        getProjectRemoteDisplay({
+          gitRemoteIdentity: {
+            canonicalKey: 'unused',
+            remoteName: 'origin',
+            remoteUrl: 'git@github-work:acme/widgets.git'
+          }
+        })
+      )
+    ).toBe(false)
     expect(fromAvatar('https://github.com/octocat.png?size=64', 'octocat/hello')?.host).toBeNull()
     expect(fromAvatar('not-a-url', 'octocat/hello')).toEqual({
       provider: 'github',
