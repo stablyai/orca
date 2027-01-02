@@ -114,8 +114,7 @@ export function assertGroupPeerScope(groups: BotGroupRuntime, scope: GroupPeerSc
   }
 }
 
-/** Whether a request still stands for the member that gets its mail. The one who asked also hears from a member that was
- *  stopped or left meanwhile, or it would wait for it forever. */
+/** The asker still gets mail about a member that was stopped or left, or it would wait forever. */
 const rootActive = (group: BotGroup, member: BotGroupMember, root: BotGroupPeerScope) =>
   root.id === group.id &&
   activeAt(group, root.sourceSessionId, root.rootSequence) &&
