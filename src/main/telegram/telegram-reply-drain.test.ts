@@ -107,10 +107,18 @@ describe('Telegram reply drain', () => {
     const stateStore = new TelegramStateStore(join(dir, 'state.json'))
     const posts = () =>
       fake.recordedCalls
-        .filter((c) => c.method === 'sendMessage' || c.method === 'sendDocument')
+        .filter(
+          (c) =>
+            c.method === 'sendMessage' ||
+            c.method === 'sendDocument' ||
+            c.method === 'sendRichMessage'
+        )
         .map((c) => ({
           chatId: Number(c.body.chat_id),
-          text: String(c.body.text ?? ''),
+          text:
+            c.method === 'sendRichMessage'
+              ? JSON.stringify(c.body.rich_message)
+              : String(c.body.text ?? ''),
           replyTo: replyTarget(c.body.reply_parameters)
         }))
     const calls = (method: string) => fake.recordedCalls.filter((c) => c.method === method)

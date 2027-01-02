@@ -39,13 +39,20 @@ export function parseMultipartFields(
 }
 
 export function buildFakeSentMessage(
-  method: 'sendMessage' | 'sendPhoto' | 'sendDocument',
+  method: 'sendMessage' | 'sendRichMessage' | 'sendPhoto' | 'sendDocument',
   botInfo: TelegramBotFullInfo,
   msgId: number,
   body: Record<string, unknown>
 ): TelegramMessage {
   const chatId = Number(body.chat_id ?? 0)
   const threadId = body.message_thread_id !== undefined ? Number(body.message_thread_id) : undefined
+  const rawRich = method === 'sendRichMessage' ? body.rich_message : undefined
+  const richRecord = typeof rawRich === 'object' && rawRich !== null ? rawRich : null
+  const richBlocks =
+    richRecord && 'blocks' in richRecord && Array.isArray(richRecord.blocks)
+      ? richRecord.blocks
+      : undefined
+  const richIsRtl = richRecord && 'is_rtl' in richRecord && richRecord.is_rtl === true
   return {
     message_id: msgId,
     ...(threadId !== undefined && Number.isFinite(threadId) ? { message_thread_id: threadId } : {}),
@@ -53,6 +60,9 @@ export function buildFakeSentMessage(
     from: botInfo,
     date: Math.floor(Date.now() / 1000),
     ...(typeof body.text === 'string' ? { text: body.text } : {}),
+    ...(richBlocks
+      ? { rich_message: { blocks: richBlocks, ...(richIsRtl ? { is_rtl: true } : {}) } }
+      : {}),
     ...(method === 'sendPhoto'
       ? {
           photo: [
