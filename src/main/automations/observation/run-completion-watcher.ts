@@ -46,7 +46,10 @@ function describeObservationError(error: unknown): string {
 }
 
 export type ObservedAutomationDispatchResult = AutomationDispatchResult &
-  Pick<AutomationRunCompletionObservation, 'claudeChatTurn'>
+  Pick<AutomationRunCompletionObservation, 'claudeChatTurn'> & {
+    /** A fallback move took the run to another agent. */
+    changedAgent?: true
+  }
 
 type MarkWatchedDispatchResult = (
   result: ObservedAutomationDispatchResult,

@@ -267,6 +267,8 @@ export class UsageLimitProviderFallbackRunner {
   private readonly switchRechecks = new Map<string, number>()
   /** Calls still deciding a chat's move, so nothing reads it as ended meanwhile. */
   private readonly moving = new Set<{ id: string }>()
+  /** Turns whose usage-limit move is being sent. */
+  private readonly expected = new Set<{ id: string; turnItemId: string }>()
   private readonly moves = new UsageLimitFallbackMoves()
   /** Chats told that a limit's move is due, so its end is told too. */
   private readonly awaited = new Set<string>()
@@ -339,6 +341,14 @@ export class UsageLimitProviderFallbackRunner {
   /** Whether a failed or hung chat's move is being decided, or is to be tried again. */
   isMovingUnresponsive(id: string): boolean {
     return this.unresponsiveRetries.has(id) || [...this.moving].some((call) => call.id === id)
+  }
+
+  /** Whether the turn's move is being decided or sent, or is to be tried again. */
+  private isDeciding(id: string, turnItemId: string): boolean {
+    return (
+      (this.isMovingUnresponsive(id) && this.unresponsiveTurns.get(id) === turnItemId) ||
+      [...this.expected].some((mark) => mark.id === id && mark.turnItemId === turnItemId)
+    )
   }
 
   private async moveUnresponsiveNow(
@@ -442,7 +452,9 @@ export class UsageLimitProviderFallbackRunner {
   /** Whether the limit or failure that ended `turnItemId` moved the chat on, or still may. */
   async moveOf(id: string, turnItemId: string): Promise<UsageLimitFallbackMoveOf> {
     const { deps, cold, moves, activeCut, attempts } = this
-    const move = await usageLimitFallbackMoveOf({
+    // Read on both sides: a move made while this reads may be missed by it, so it asks again.
+    const deciding = this.isDeciding(id, turnItemId)
+    const read = await usageLimitFallbackMoveOf({
       deps,
       cold,
       moves,
@@ -451,21 +463,22 @@ export class UsageLimitProviderFallbackRunner {
       id,
       turnItemId
     })
+    // That read never sees a failed turn's move to be tried again, nor one being sent right now.
+    const move =
+      read.kind === 'none' && (deciding || this.isDeciding(id, turnItemId))
+        ? { kind: 'due' as const }
+        : read
     if (move.kind === 'due') {
       this.awaited.add(id)
     }
-    // The usage-limit read above never sees a failed turn whose move is to be tried again.
-    return move.kind === 'none' &&
-      this.isMovingUnresponsive(id) &&
-      this.unresponsiveTurns.get(id) === turnItemId
-      ? { kind: 'due' }
-      : move
+    return move
   }
 
   clear(): void {
     this.generation += 1
     this.moves.clear()
     this.awaited.clear()
+    this.expected.clear()
     this.attempts.clear()
     this.unresponsiveAttempts.clear()
     this.unresponsiveRetries.forEach((retry) => clearTimeout(retry))
@@ -496,6 +509,9 @@ export class UsageLimitProviderFallbackRunner {
       }
       return null
     }
+    // Its send hides the cut before the move is noted.
+    const sending = { id, turnItemId: cut.turnItemId }
+    this.expected.add(sending)
     const outcome = await sendUsageLimitProviderFallback({
       deps,
       cold,
@@ -505,7 +521,7 @@ export class UsageLimitProviderFallbackRunner {
       moves: this.moves,
       // The move launches a new agent even while the old one still runs.
       admit: (next) => reserveUsageLimitLaunch(deps, restarts, budget, next, true)
-    })
+    }).finally(() => this.expected.delete(sending))
     if (outcome === 'none') {
       this.tellNoMove(id)
       return null

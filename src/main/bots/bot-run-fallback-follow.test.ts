@@ -12,7 +12,9 @@ import {
 } from '../automations/observation/limited-chat-run.test-fixture'
 import { writeAutomationRunUsage } from '../automations/run-history/run-usage-collection'
 import { resolveAutomationRunUsage } from '../claude-usage/claude-usage-automation-attribution'
-import type { ClaudeUsagePersistedState, ClaudeUsageSession } from '../claude-usage/types'
+import type { ClaudeUsagePersistedState } from '../claude-usage/types'
+import { resolveCodexAutomationRunUsage } from '../codex-usage/codex-automation-run-attribution'
+import type { CodexUsagePersistedState } from '../codex-usage/types'
 import type { StructuredAgentSessionHostDeps } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import {
   HOST_TEST_NOW as NOW,
@@ -61,9 +63,9 @@ async function limitedRun(
     hostDeps: {
       usageLimitProviderFallback: fallback,
       isProviderSwitchReleased: () => true,
-      resolveSwitchAccountHome: async () => ({
-        variable: 'CLAUDE_CONFIG_DIR',
-        path: '/private-fixture/claude'
+      resolveSwitchAccountHome: async (agent) => ({
+        variable: agent === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
+        path: `/private-fixture/${agent}`
       })
     }
   })
@@ -166,121 +168,171 @@ it('a bot run in a reused chat that moved leaves its Claude usage uncounted', as
   watch.dispose()
 })
 
-/** What a finished run in a new chat reports when Claude logged 1,000 tokens in its last session. */
-async function newChatRunUsage(store: QueuedMessageTestRig['store']) {
+/** What a finished run reports when its chat's current agent logged 1,000 tokens in its session. */
+async function runUsage(
+  store: QueuedMessageTestRig['store'],
+  reused?: { changedAgent: true | undefined }
+) {
   const at = new Date(NOW).toISOString()
-  const tokens = {
-    inputTokens: 900,
-    outputTokens: 100,
-    cacheReadTokens: 0,
-    cacheWriteTokens: 0,
-    cacheWrite1hTokens: 0
+  const sessionId = store.getRecord(SESSION)!.providerHandleChain.at(-1)!.handle.nativeId
+  const place = { locationKey: 'ws-1', projectLabel: 'p', repoId: null, worktreeId: 'ws-1' }
+  const tokens = { inputTokens: 900, outputTokens: 100, cacheWriteTokens: 0 }
+  const scanState = {
+    enabled: true,
+    lastScanStartedAt: null,
+    lastScanCompletedAt: null,
+    lastScanError: null
   }
-  const session: ClaudeUsageSession = {
-    sessionId: store.getRecord(SESSION)!.providerHandleChain.at(-1)!.handle.nativeId,
-    firstTimestamp: at,
-    lastTimestamp: at,
-    model: 'claude-sonnet-4-5',
-    lastCwd: null,
-    lastGitBranch: null,
-    primaryWorktreeId: 'ws-1',
-    primaryRepoId: null,
-    turnCount: 1,
-    totalInputTokens: 900,
-    totalOutputTokens: 100,
-    totalCacheReadTokens: 0,
-    totalCacheWriteTokens: 0,
-    totalCacheWrite1hTokens: 0,
-    locationBreakdown: [
+  const seen = { sessionId, firstTimestamp: at, lastTimestamp: at }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run's usage reads only these fields.
+  const claude = {
+    scanState,
+    sessions: [
       {
-        locationKey: 'ws-1',
-        projectLabel: 'p',
-        repoId: null,
-        worktreeId: 'ws-1',
-        turnCount: 1,
-        ...tokens
+        ...seen,
+        model: 'claude-sonnet-4-5',
+        locationBreakdown: [
+          { ...place, ...tokens, turnCount: 1, cacheReadTokens: 0, cacheWrite1hTokens: 0 }
+        ]
       }
     ]
-  }
-  const state: ClaudeUsagePersistedState = {
-    schemaVersion: 7,
-    worktreeFingerprint: null,
-    processedFiles: [],
-    sessions: [session],
-    dailyAggregates: [],
-    scanState: {
-      enabled: true,
-      lastScanStartedAt: null,
-      lastScanCompletedAt: null,
-      lastScanError: null
-    }
-  }
-  const run = makeAutomationRun({ status: 'completed', chatSessionId: SESSION, startedAt: NOW })
-  const bot = { botId: 'bot-1', runsIn: 'new' as const, resultsTo: 'none' as const }
+  } as unknown as ClaudeUsagePersistedState
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run's usage reads only these fields.
+  const codex = {
+    scanState,
+    sessions: [
+      {
+        ...seen,
+        primaryModel: 'gpt-5.5',
+        hasMixedModels: false,
+        locationBreakdown: [{ ...place, ...tokens, eventCount: 1, totalTokens: 1000 }],
+        modelBreakdown: [],
+        locationModelBreakdown: []
+      }
+    ]
+  } as unknown as CodexUsagePersistedState
+  const access = { refresh: async () => ({ lastScanError: null }), isScanning: () => false }
+  const run = makeAutomationRun({
+    status: 'completed',
+    chatSessionId: SESSION,
+    startedAt: NOW,
+    // The rig's chat was created at NOW.
+    createdAt: reused ? NOW + 1 : NOW
+  })
+  const automation = makeAutomation(
+    reused ? { reuseSession: true } : { bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'none' } }
+  )
+  // The rig's clock is not the real one the collector reads.
+  const atRigTime = (input: AutomationUsageInput) => ({ ...input, completedAt: NOW })
   const written = await writeAutomationRunUsage(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the usage write calls only listAutomations on store and updateRun on runs.
     {
-      store: { listAutomations: () => [makeAutomation({ bot })] },
+      store: { listAutomations: () => [automation] },
       runs: {
         updateRun: async ({ usage }: { usage: AutomationRun['usage'] }) => ({ ...run, usage })
       },
       run,
+      changedAgent: reused?.changedAgent,
       claudeUsage: {
         getAutomationRunUsage: (input: AutomationUsageInput) =>
           resolveAutomationRunUsage(
-            // The rig's clock is not the real one the collector reads.
-            { ...input, completedAt: NOW },
-            {
-              getState: () => state,
-              refresh: async () => ({ lastScanError: null }),
-              isScanning: () => false
-            },
+            atRigTime(input),
+            { ...access, getState: () => claude },
             { retryDelaysMs: [] }
           )
       },
-      codexUsage: null
+      codexUsage: {
+        getAutomationRunUsage: (input: AutomationUsageInput) =>
+          resolveCodexAutomationRunUsage(atRigTime(input), { ...access, getState: () => codex })
+      }
     } as unknown as Parameters<typeof writeAutomationRunUsage>[0]
   )
   return written.usage
 }
 
-it('a new-chat bot run that moved from Codex to Claude reports no partial Claude usage', async () => {
-  const { host, store, watch, ended, moves } = await limitedRun(
-    [{ agent: 'claude', model: 'sonnet' }],
-    true,
-    { agent: 'codex' }
-  )
-  ended.catch(() => {})
-  setStructuredAgentSessionHost(host)
-  await host.usageLimitContinue.tick()
-  await eventually(() => expect(moves).toHaveLength(1))
+/** The chat's agent is `agent`, in the one session it started after the move. */
+async function movedTo(run: Awaited<ReturnType<typeof limitedRun>>, agent: 'claude' | 'codex') {
+  setStructuredAgentSessionHost(run.host)
+  await run.host.usageLimitContinue.tick()
+  await eventually(() => expect(run.moves).toHaveLength(1))
   await eventually(() => {
-    expect(store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(store.getRecord(SESSION)?.providerHandleChain).toHaveLength(1)
+    expect(run.store.getRecord(SESSION)?.provider).toBe(agent)
+    expect(run.store.getRecord(SESSION)?.providerHandleChain).toHaveLength(1)
   })
-  expect(await newChatRunUsage(store)).toMatchObject({
+  return run.moves[0]!
+}
+
+it.each([
+  ['Codex to Claude', 'codex', 'claude'],
+  ['Claude to Codex', undefined, 'codex']
+] as const)(
+  'a new-chat bot run that moved from %s reports no partial usage',
+  async (_n, from, to) => {
+    const run = await limitedRun([{ agent: to }], true, { agent: from })
+    run.ended.catch(() => {})
+    await movedTo(run, to)
+    expect(await runUsage(run.store)).toMatchObject({
+      status: 'unavailable',
+      provider: to,
+      totalTokens: null
+    })
+    run.watch.dispose()
+  }
+)
+
+it('a reused-chat bot run that moved from Claude to Codex reports no partial usage', async () => {
+  const run = await limitedRun([{ agent: 'codex' }], true, { countsUsage: true })
+  const move = await movedTo(run, 'codex')
+  await rig!.settleAccepted(move, 'moved')
+  await run.journal.appendItem(
+    { provider: 'orca', clientMessageId: 'moved-turn' },
+    {
+      kind: 'turn',
+      turnId: 'moved-turn',
+      userItemId: agentJournalSubmissionKey(move),
+      state: 'completed',
+      outcome: 'success',
+      startedAt: NOW,
+      completedAt: NOW
+    },
+    {
+      fence: run.store.getRecord(SESSION)!.lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  )
+  const { changedAgent } = await run.ended
+  expect(await runUsage(run.store, { changedAgent })).toMatchObject({
     status: 'unavailable',
-    provider: 'claude',
+    provider: 'codex',
     totalTokens: null
   })
-  watch.dispose()
+  // A chat whose switch came with the run's own message ran all of it on Codex.
+  expect(await runUsage(run.store, { changedAgent: undefined })).toMatchObject({
+    status: 'known',
+    totalTokens: 1000
+  })
+  run.watch.dispose()
 })
 
-it('a new-chat bot run that moved to another Claude model counts its one Claude session', async () => {
-  const { host, store, watch, ended, moves } = await limitedRun([
-    { agent: 'claude', model: 'sonnet' }
-  ])
-  ended.catch(() => {})
-  setStructuredAgentSessionHost(host)
-  const nativeId = () => store.getRecord(SESSION)!.providerHandleChain.at(-1)!.handle.nativeId
-  const before = nativeId()
-  await host.usageLimitContinue.tick()
-  await eventually(() => expect(moves).toHaveLength(1))
-  await eventually(() => expect(store.getRecord(SESSION)?.options).toEqual({ model: 'sonnet' }))
-  expect(nativeId()).toBe(before)
-  expect(await newChatRunUsage(store)).toMatchObject({ status: 'known', totalTokens: 1000 })
-  watch.dispose()
-})
+it.each([
+  ['Claude', undefined, { agent: 'claude', model: 'sonnet' }],
+  ['Codex', 'codex', { agent: 'codex', model: 'gpt-5.4' }]
+] as const)(
+  'a new-chat bot run that moved to another %s model counts its one session',
+  async (_n, agent, to) => {
+    const { host, store, watch, ended, moves } = await limitedRun([to], true, { agent })
+    ended.catch(() => {})
+    setStructuredAgentSessionHost(host)
+    const nativeId = () => store.getRecord(SESSION)!.providerHandleChain.at(-1)!.handle.nativeId
+    const before = nativeId()
+    await host.usageLimitContinue.tick()
+    await eventually(() => expect(moves).toHaveLength(1))
+    await eventually(() => expect(store.getRecord(SESSION)?.options).toEqual({ model: to.model }))
+    expect(nativeId()).toBe(before)
+    expect(await runUsage(store)).toMatchObject({ status: 'known', totalTokens: 1000 })
+    watch.dispose()
+  }
+)
 
 it('a bot run with no fallback agent and no automatic continue ends on its usage limit', async () => {
   const { watch, ended } = await limitedRun([], false)

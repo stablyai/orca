@@ -116,8 +116,8 @@ function harness(initialOrder: Step[], unavailable: StructuredAgentId[] = []) {
   }
 }
 
-const runnerOf = ({ deps, cold }: ReturnType<typeof harness>) =>
-  new UsageLimitProviderFallbackRunner(deps, cold, (_id, read) => read, new Map())
+const runnerOf = ({ deps, cold }: ReturnType<typeof harness>, told?: () => void) =>
+  new UsageLimitProviderFallbackRunner(deps, cold, (_id, read) => read, new Map(), told)
 
 /** Sends through the admission guard after `meanwhile`, refusing only when the guard supersedes it. */
 function admitAfter(rig: ReturnType<typeof harness>, meanwhile: () => void) {
@@ -448,19 +448,19 @@ describe('usage-limit provider fallback', () => {
 
   it('hands the cut back once every listed agent refused, without starting the list over, and tells who waits', async () => {
     const rig = harness(['codex'])
-    const send = vi.fn(async () => ({ ok: false, refusal: { details: { reason: 'no' } } }))
+    let whileSending: unknown
+    const send = vi.fn(async () => {
+      rig.setCut(null)
+      whileSending = await runner.moveOf('chat-1', 'turn-1')
+      rig.setCut(limited)
+      return { ok: false, refusal: { details: { reason: 'no' } } }
+    })
     Object.assign(rig.deps, { send, sessions: new Map([['chat-1', {}]]) })
     const told = vi.fn()
-    const { deps, cold } = rig
-    const runner = new UsageLimitProviderFallbackRunner(
-      deps,
-      cold,
-      (_, cut) => cut,
-      new Map(),
-      told
-    )
+    const runner = runnerOf(rig, told)
     expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'due' })
     expect(await runner.remaining(['chat-1'])).toEqual([])
+    expect(whileSending).toEqual({ kind: 'due' })
     expect(told).not.toHaveBeenCalled()
     for (let pass = 0; pass < 2; pass += 1) {
       rig.advance(FALLBACK_RETRY_MS + 1_000)
