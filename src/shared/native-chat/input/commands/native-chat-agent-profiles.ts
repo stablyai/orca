@@ -187,7 +187,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
   },
-  // Qoder CN reports skills as commands and reads project `.qoder/skills`; its `~/.qoder-cn/skills` is not scanned.
+  // Qoder CN reports skills as commands, reads project `.qoder/skills`, and loads global skills from `~/.qoder-cn/skills`.
   'qoder-cn': {
     skillPrefix: '/',
     skillSourceOwner: 'qoder-cn',

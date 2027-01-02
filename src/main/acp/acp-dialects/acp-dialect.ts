@@ -291,6 +291,10 @@ export type AcpDialect = AcpDialectBase & {
   /** Runs a new prompt before the next round it starts by itself, so messages need not wait for its
    *  own work to end. */
   takesPromptsBetweenRounds?: true
+  /** `tool` only waits for new input, which the agent takes from Orca once its prompt is cancelled.
+   *  Only for agents whose running prompt takes no further messages.
+   *  `ownRoundTools` set up rounds the agent starts by itself, which that cancel would stop. */
+  inputWait?: { tool: string; ownRoundTools: readonly string[] }
   /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
   wakeSettlesBackgroundTasks?: true
   /** A call that outlives its turn never sends a final status, so its task is wake-pinned. */
@@ -486,6 +490,18 @@ export type AcpDialect = AcpDialectBase & {
 
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
 
+const GENERIC_SKILL_SCOPES = new Set<unknown>([
+  'local',
+  'repo',
+  'user',
+  'server',
+  'bundled',
+  'plugin',
+  'project',
+  'global'
+])
+const SKILL_FILE_PATH = /(?:^|[\\/])SKILL\.md$/i
+
 export const GENERIC_ACP_DIALECT: AcpDialect = {
   clientCapabilities: {
     elicitation: { form: {} },
@@ -504,6 +520,15 @@ export const GENERIC_ACP_DIALECT: AcpDialect = {
       const matches = commands.filter(({ name }) => name === OMP_CONTEXT_REPORT.name)
       return matches.length === 1 && matches[0]?._meta?.['orca/context-report'] === 'omp-v1'
     }
+  },
+  skillDescription: ({ name, description, _meta }) => {
+    const isSkill =
+      (name.startsWith('skill:') && name.length > 'skill:'.length) ||
+      _meta?.type === 'skill' ||
+      (GENERIC_SKILL_SCOPES.has(_meta?.scope) &&
+        typeof _meta?.path === 'string' &&
+        SKILL_FILE_PATH.test(_meta.path.trim()))
+    return isSkill ? (description ?? '') : null
   },
   toolSubagents: genericToolSubagents
 }

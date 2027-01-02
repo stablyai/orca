@@ -84,11 +84,12 @@ function OwnToolRow(props: {
       <ConnectorPageBrowserPicker
         bot={bot}
         service={botToolTitle(tool.name)}
-        label={signIn.action.label}
+        label={<span className="py-0.5">{signIn.action.label}</span>}
         choices={signIn.action.choices}
         onChoose={signIn.action.run}
         size="xs"
-        className="relative w-auto"
+        // In the narrowest panel the label wraps, so the button grows with it.
+        className="relative h-auto min-h-6 w-auto shrink whitespace-normal [&>button]:h-auto [&>button]:min-h-6"
         disabled={busy || signIn.action.busy}
       />
     ) : null

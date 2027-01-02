@@ -9,7 +9,7 @@ import {
 import {
   discardKagiPrivateInitialNavigation,
   takeKagiPrivateInitialNavigation
-} from '@/lib/kagi-private-initial-navigation'
+} from '@/lib/browser/kagi-private-initial-navigation'
 import { buildBrowserSessionData } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
 import {
   drawTabsFromMain,

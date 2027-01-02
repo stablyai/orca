@@ -11,9 +11,8 @@ import { takesAppSignIn } from '../github/bot-github-sign-in'
 
 type Host = Parameters<typeof botGitHubOf>[0]
 
-/** `agent`: the chat's own. `onServer`: `orca serve`, where a bot's gh stays the server's own.
- *  `sessionId`: a chat that already runs, which works with what it was started with. */
-type BotChat = { agent: BotAgent; onServer: boolean; sessionId?: string }
+/** `agent`: the chat's own. `sessionId`: a chat that already runs, which works with what it was started with. */
+type BotChat = { agent: BotAgent; sessionId?: string }
 
 type Read = LinearSignIn | null | undefined
 
@@ -99,15 +98,16 @@ export function knownBotOwnNames(host: Host, bot: Bot, chat: BotChat): BotOwnNam
 function gitHubName(
   host: Host,
   bot: Bot,
-  { agent, onServer, sessionId }: BotChat,
+  { agent, sessionId }: BotChat,
   gh: Record<'read' | 'last', () => LocalSignIns['gh']>
 ): BotWorksAs | undefined {
   const gitHub = botGitHubOf(host)
   const hasStandIn = !sessionId || gitHub.hasStandIn(sessionId)
-  if (takesAppSignIn(agent) && gitHub.hasNoGitHub(bot, onServer)) {
+  const startedWithout = !takesAppSignIn(agent) && sessionId && gitHub.hasStandIn(sessionId)
+  if (startedWithout || gitHub.hasNoGitHub(bot, agent)) {
     return hasStandIn ? 'none' : undefined
   }
-  if (!onServer && takesAppSignIn(agent)) {
+  if (takesAppSignIn(agent)) {
     const connected = gitHub.accounts.knownByBot()
     const as = connected && connectedName({ id: bot.id, agent }, connected)
     if (!connected || (as && !hasStandIn)) {
@@ -121,7 +121,7 @@ function gitHubName(
       return { account: `@${as.name}`, ...(as.kind === 'stopped' ? { stopped: true } : {}) }
     }
   }
-  if (onServer || !takesAppSignIn(agent) || !gitHub.mayWorkAsApp()) {
+  if (!takesAppSignIn(agent) || !gitHub.mayWorkAsApp()) {
     return gh.last() === 'signed-in' ? 'owner' : undefined
   }
   if (host.records.shareRoles.onTeam(bot.id)) {

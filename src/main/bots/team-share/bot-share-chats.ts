@@ -38,6 +38,7 @@ import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-addre
 import { botOfSession } from '../chats/bot-session-tabs'
 import type { BotShareRoles } from './bot-share-roles'
 import { actingShareScopeOf } from './teammate-view-caller'
+import { isInChatSharedWith, readBotChatSharedWith } from './bot-chat-shares'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
@@ -56,7 +57,8 @@ export function botShareScopeOf(
   return context.callerScope?.kind === 'bot-share' ? context.callerScope : null
 }
 
-/** A team's Member, who sees their own chats alone; undefined for anyone who sees them all. */
+/** A team's Member, who sees their own chats and those shared with them; undefined for anyone who
+ *  sees them all. */
 export function botShareMemberOf(
   context: Pick<RpcContext, 'callerScope'>
 ): { accountId: string } | undefined {
@@ -245,8 +247,8 @@ export function botShareChatIsTheirs(
   return (chatId) => isWorkOf(chatWorkPerson(readBotConversationActsFor(sources, chatId)), reader)
 }
 
-/** Whether a chat is the caller's to see (rule 1): a Member's own alone, a worker's they started among
- *  them; anyone else sees them all. */
+/** Whether a chat is the caller's to see (rule 1): a Member's own and those shared with them, each with
+ *  its workers' chats, and a worker's they started; anyone else sees them all. */
 export function botShareSeesChat(
   runtime: RpcContext['runtime'],
   scope: BotShareCallerScope,
@@ -257,10 +259,14 @@ export function botShareSeesChat(
   }
   const bot = runtime.parts.bots.records.list().find((entry) => entry.id === scope.botId)
   const homeOf = bot && botHomeOfSession(bot, sessionId, createChatOrcaSessionIdResolver())
-  return isWorkOf(homeOf ?? workPersonOfSession(runtime, sessionId), { accountId: scope.accountId })
+  const { accountId } = scope
+  return (
+    isWorkOf(homeOf ?? workPersonOfSession(runtime, sessionId), { accountId }) ||
+    (!homeOf && isInChatSharedWith(runtime, sessionId, accountId))
+  )
 }
 
-/** The agents a Member sees, by pane: their own chats (they have no terminals); undefined for anyone
+/** The agents a Member sees, by pane: the chats they see (they have no terminals); undefined for anyone
  *  who sees them all, so nothing is filtered. */
 export function agentsSeenBy({
   callerScope,
@@ -358,6 +364,7 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
       )
     ]
   })
+  const shared = readBotChatSharedWith(sources, bot, read.chats.map(hostIdOf))
   const named = (person: WorkPerson): BotChatWhose =>
     person === 'owner' ? person : botChatPerson(bot, person.accountId)
   return {
@@ -381,9 +388,11 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
         }
       }
       const whose = named(person)
+      const sharedWith = shared.get(hostIdOf(chat))
       return {
         ...chat,
         ...(typeof whose === 'object' ? { person: whose } : {}),
+        ...(sharedWith ? { sharedWith } : {}),
         ...(others.size > 0 ? { workPeople: [...others.values()].map(named) } : {}),
         running: workers(chat.running),
         finished: workers(chat.finished)

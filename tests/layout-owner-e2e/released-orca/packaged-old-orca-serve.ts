@@ -1,5 +1,4 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
@@ -7,6 +6,7 @@ import { resolveElectronExecutable } from '../server-hosts/daemon-generation-run
 import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
 import { createElectronHomeIsolation } from '../../e2e/desktop/electron-fixtures/electron-home-isolation'
 import { getOrcaElectronLaunchArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
+import { freeLoopbackPort } from '../../e2e/desktop/electron-fixtures/free-loopback-port'
 import { cleanupE2EDaemons } from '../electron-app/electron-process-shutdown'
 import {
   isHeadlessPairedRuntimeServeReadyLine,
@@ -65,18 +65,6 @@ export type PackagedServeHost = {
   dispose: () => Promise<void>
 }
 
-async function reserveLoopbackPort(): Promise<number> {
-  const probe = createServer()
-  await new Promise<void>((resolve, reject) => {
-    probe.once('error', reject)
-    probe.listen(0, '127.0.0.1', () => resolve())
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a TCP listen on a host address reports an AddressInfo.
-  const { port } = probe.address() as AddressInfo
-  await new Promise<void>((resolve) => probe.close(() => resolve()))
-  return port
-}
-
 // Spawn directly to capture readiness from process creation; Playwright can consume it before launch resolves.
 export async function launchPackagedServeHost(executablePath: string): Promise<PackagedServeHost> {
   // Why /tmp on macOS: the released helper has a 103-byte Unix socket ceiling.
@@ -100,7 +88,7 @@ export async function launchPackagedServeHost(executablePath: string): Promise<P
   const packagedEnv = buildServeEnv('production')
   const currentBuildEnv = buildServeEnv('development')
   const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
-  const port = await reserveLoopbackPort()
+  const port = await freeLoopbackPort()
   const serveFlags = [
     '--serve',
     '--serve-json',

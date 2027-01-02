@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** Use the same cap at journal/RPC/transcript boundaries to avoid rebounding into a different key. */
-export const MAX_SUBAGENT_ENTRY_ID_CHARS = 512
+const MAX_SUBAGENT_ENTRY_ID_CHARS = 512
 
 const DIGEST_CHARS = 16
 
