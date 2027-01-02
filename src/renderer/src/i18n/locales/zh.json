@@ -2508,7 +2508,19 @@
         "targetHost": "主机上的绑定",
         "checkShort": "检查",
         "emptyState": "暂无密钥",
-        "hostUnsupported": "请更新 {{host}} 上的 Orca 以在那里管理密钥。"
+        "hostUnsupported": "请更新 {{host}} 上的 Orca 以在那里管理密钥。",
+        "saveAgain": "Orca 未收到回复。请重新保存密钥以确保无误。",
+        "clearAgain": "Orca 未收到回复。请重新清除该值以确保无误。",
+        "reconnectToRetry": "请重新连接该计算机，然后重试。",
+        "saveFailedHere": "无法在此设备上保存 {{name}}。",
+        "saveFailedOnHost": "无法在 {{host}} 上保存 {{name}}。",
+        "clearFailedHere": "无法在此设备上清除 {{name}}。",
+        "clearFailedOnHost": "无法在 {{host}} 上清除 {{name}}。",
+        "saveUnsureHere": "{{name}} 可能未保存在此设备上。",
+        "saveUnsureOnHost": "{{name}} 可能未保存在 {{host}} 上。",
+        "clearUnsureHere": "{{name}} 可能仍保存在此设备上。",
+        "clearUnsureOnHost": "{{name}} 可能仍保存在 {{host}} 上。",
+        "updateToRetry": "请更新那里的 Orca，然后重试。"
       },
       "hub": {
         "general": "通用",
@@ -30962,11 +30974,10 @@
   "agentPicker": {
     "refreshModels": "刷新模型",
     "catalogUnsupportedLaunch": "此主机上无法使用 {{agent}} 模型。当前选择仍会生效",
-    "catalogLoadFailed": "无法加载 {{agent}} 模型",
+    "catalogLoadFailed": "无法加载模型",
     "catalogLoading": "正在加载模型…",
     "catalogSignInToLoad": "登录 {{agent}} 以加载其模型",
     "catalogInstallToLoad": "在此主机上安装 {{agent}} 以加载其模型",
-    "catalogNotLoaded": "{{agent}} 模型尚未加载",
     "retryModels": "重试",
     "catalogEmpty": "{{agent}} 没有可用模型",
     "search": "搜索，例如 Opus 5.5…",
@@ -33197,7 +33208,6 @@
       "runsOn": "在 {{host}} 上运行",
       "noLongerShared": "已停止共享",
       "deleteTitle": "要删除 {{name}} 吗？",
-      "deleteDescription": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
       "rename": "重命名",
       "resume": "恢复 bot",
@@ -33208,8 +33218,7 @@
       "delete": "删除 bot",
       "settings": "Bot 设置…",
       "share": "共享…",
-      "permissionNeeded": "需要权限",
-      "deleteDescriptionNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆"
+      "permissionNeeded": "需要权限"
     },
     "panel": {
       "needYou_other": "{{count}} 个需要你",
@@ -36673,7 +36682,8 @@
       "notItsOwn": "它的文件夹会保留，因为它可能还有其他用途",
       "changed": "情况有变，因此 {{name}} 尚未删除",
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
-      "agentCopies_other": "{{agents}} 会保留自己的聊天副本"
+      "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
+      "botOnly": "这将永久删除 {{name}}。它的聊天和文件会保留"
     },
     "move": {
       "cancel": "取消移动",
@@ -36706,6 +36716,7 @@
         "account": "{{name}} 无法移动：{{from}} 和 {{to}} 登录了不同的 Orca 账户",
         "signedOut": "{{name}} 无法移动：{{computer}} 未登录 Orca。请在那台电脑上登录，然后重试。",
         "absent": "{{name}} 无法移动：{{file}} 缺失",
+        "unreadable": "{{name}} 无法移动。Orca 无法读取文件 {{file}}。",
         "size": "{{name}} 无法移动：其文件夹超过 200 MB",
         "update": "{{name}} 无法移动：请先更新 {{computer}} 上的 Orca",
         "offline": "{{name}} 无法移动：{{computer}} 没有响应",
@@ -38339,9 +38350,11 @@
     "checksPassed": "{{count}} 项已通过",
     "couldNotLoadChanges": "无法加载已更改的文件",
     "couldNotLoadChecks": "无法加载检查",
+    "couldNotLoadDescription": "无法加载描述",
     "hiddenLines_other": "已隐藏 {{lines}} 行",
     "loadingChangedFiles": "正在加载已更改的文件",
     "loadingChecks": "正在加载检查",
+    "loadingDescription": "正在加载描述",
     "noChangedFiles": "没有已更改的文件",
     "noChecksYet": "暂无检查",
     "noTextChanges": "没有文本更改",

@@ -4979,7 +4979,19 @@
         "targetHost": "Vínculos no host",
         "checkShort": "Verificar",
         "emptyState": "Nenhum segredo ainda",
-        "hostUnsupported": "Atualize o Orca em {{host}} para gerenciar segredos lá."
+        "hostUnsupported": "Atualize o Orca em {{host}} para gerenciar segredos lá.",
+        "saveAgain": "O Orca não recebeu resposta. Salve o segredo novamente para garantir.",
+        "clearAgain": "O Orca não recebeu resposta. Limpe o valor novamente para garantir.",
+        "reconnectToRetry": "Reconecte o computador e tente novamente.",
+        "saveFailedHere": "Não foi possível salvar {{name}} neste dispositivo.",
+        "saveFailedOnHost": "Não foi possível salvar {{name}} em {{host}}.",
+        "clearFailedHere": "Não foi possível limpar {{name}} neste dispositivo.",
+        "clearFailedOnHost": "Não foi possível limpar {{name}} em {{host}}.",
+        "saveUnsureHere": "Talvez {{name}} não tenha sido salvo neste dispositivo.",
+        "saveUnsureOnHost": "Talvez {{name}} não tenha sido salvo em {{host}}.",
+        "clearUnsureHere": "Talvez {{name}} ainda esteja salvo neste dispositivo.",
+        "clearUnsureOnHost": "Talvez {{name}} ainda esteja salvo em {{host}}.",
+        "updateToRetry": "Atualize o Orca lá e tente novamente."
       },
       "hub": {
         "general": "Geral",
@@ -31588,11 +31600,10 @@
     "effortDefault": "Padrão",
     "chatChoicesNote": "As escolhas de modelo ou esforço de {{agent}} sem uma flag de CLI se aplicam aos chats.",
     "composedChoicesNote": "As escolhas de esforço e velocidade de {{agent}} estão incluídas no argumento do modelo.",
-    "catalogLoadFailed": "Não foi possível carregar os modelos de {{agent}}.",
+    "catalogLoadFailed": "Não foi possível carregar os modelos",
     "catalogLoading": "Carregando modelos…",
     "catalogSignInToLoad": "Entre no {{agent}} para carregar os modelos.",
     "catalogInstallToLoad": "Instale {{agent}} neste host para carregar os modelos.",
-    "catalogNotLoaded": "Os modelos de {{agent}} não foram carregados.",
     "retryModels": "Tentar novamente",
     "searchAgents": "Pesquisar agentes…",
     "agentNotInstalled": "{{agent}} não está instalado nesta máquina.",
@@ -34033,7 +34044,6 @@
       "waitingFor": "Aguardando {{label}}",
       "waitingForUntil": "Aguardando {{label}} · até {{time}}",
       "deleteTitle": "Excluir {{name}}?",
-      "deleteDescription": "A pasta permanece em {{path}}, com sua alma e memória.",
       "deleteConfirm": "Excluir bot",
       "rename": "Renomear",
       "resume": "Retomar bot",
@@ -34045,8 +34055,7 @@
       "settings": "Configurações do bot…",
       "connecting": "Conectando…",
       "share": "Compartilhar…",
-      "permissionNeeded": "Permissão necessária",
-      "deleteDescriptionNoPath": "A pasta dele continua em {{host}}, com a alma e a memória."
+      "permissionNeeded": "Permissão necessária"
     },
     "items": {
       "view": {
@@ -37359,6 +37368,7 @@
       "changed": "Algo mudou, então {{name}} ainda não foi excluído.",
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
+      "botOnly": "Isto exclui para sempre {{name}}. Os chats e arquivos dele continuam.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
     },
     "move": {
@@ -37392,6 +37402,7 @@
         "account": "Não foi possível mover {{name}}: {{from}} e {{to}} estão conectados a contas diferentes do Orca.",
         "signedOut": "Não foi possível mover {{name}}: {{computer}} não está conectado ao Orca. Entre por lá e tente novamente.",
         "absent": "Não foi possível mover {{name}}: o arquivo {{file}} dele está ausente.",
+        "unreadable": "Não foi possível mover {{name}}. O Orca não consegue ler o arquivo {{file}}.",
         "size": "Não foi possível mover {{name}}: a pasta dele tem mais de 200 MB.",
         "update": "Não foi possível mover {{name}}: atualize o Orca em {{computer}} primeiro.",
         "offline": "Não foi possível mover {{name}}: {{computer}} não respondeu.",
@@ -39068,11 +39079,13 @@
     "checksPassed": "Aprovadas: {{count}}",
     "couldNotLoadChanges": "Não foi possível carregar os arquivos alterados",
     "couldNotLoadChecks": "Não foi possível carregar as verificações",
+    "couldNotLoadDescription": "Não foi possível carregar a descrição",
     "hiddenLines_one": "{{lines}} linha oculta",
     "hiddenLines_other": "{{lines}} linhas ocultas",
     "hiddenLines_many": "{{lines}} linhas ocultas",
     "loadingChangedFiles": "Carregando arquivos alterados",
     "loadingChecks": "Carregando verificações",
+    "loadingDescription": "Carregando descrição",
     "noChangedFiles": "Nenhum arquivo alterado",
     "noChecksYet": "Nenhuma verificação ainda",
     "noTextChanges": "Nenhuma alteração de texto",

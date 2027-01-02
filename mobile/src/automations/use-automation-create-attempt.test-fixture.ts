@@ -84,6 +84,7 @@ export function makeRow(
       rrule: '0 9 * * 1-5',
       dtstart: 1,
       nextRunAt: 2,
+      updatedAt: 1,
       baseBranch: null,
       reuseSession: false,
       precheck: null,
@@ -175,15 +176,17 @@ export async function flushMicrotasks(): Promise<void> {
 }
 
 export async function bootSession(backing: Map<string, string | null>, options?: StoreOptions) {
-  const [storeMod, durableMod, rowMod, hookMod] = await Promise.all([
+  const [storeMod, durableMod, rowMod, hookMod, deliveryMod] = await Promise.all([
     import('../mobile-web-shell/bridge/page-storage/page-device-store'),
     import('../drafts/durable-draft-rows'),
     import('./automation-editor-draft-row'),
-    import('./use-automation-create-attempt')
+    import('./use-automation-create-attempt'),
+    import('../transport/rpc/rpc-delivery-ambiguity')
   ])
   storeMod.publishPageDeviceStore(createMemoryDeviceStore(backing, options))
   return {
     flushPendingDraftRow: durableMod.flushPendingDraftRow,
+    markRpcDeliveryUnknown: deliveryMod.markRpcDeliveryUnknown,
     ...rowMod,
     useAutomationCreateAttempt: hookMod.useAutomationCreateAttempt
   }

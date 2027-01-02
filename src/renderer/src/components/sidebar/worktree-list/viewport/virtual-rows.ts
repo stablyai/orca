@@ -152,8 +152,7 @@ export function getStickyHeaderRowProps(
   push: StickyPushRange | null,
   /** Lower edge of the lowest pinned header, where rows fade as they pass under it; null when another pins below. */
   pinnedBottom: number | null,
-  /** Space above the header in the content flow, so CSS holds it at its own place until it reaches its slot. */
-  flowOffset = 0
+  hasHeaderTopSpacing: boolean
 ): Record<`data-worktree-virtual-row-${'start' | 'size'}`, number> & {
   style?: CSSProperties
   'data-worktree-sticky-push'?: ''
@@ -167,7 +166,8 @@ export function getStickyHeaderRowProps(
     return { ...slot, style: { transform: getVirtualRowTransform(item.start) } }
   }
   const style: CSSProperties & Record<`--${string}`, string> = {
-    ...(flowOffset > 0 && { marginTop: flowOffset }),
+    // Holds the header at its own place, below its spacer, until it reaches its slot.
+    marginTop: item.start + (hasHeaderTopSpacing ? SECONDARY_GROUP_HEADER_TOP_MARGIN : 0),
     ...(push && {
       '--worktree-sticky-push-range': `${push.start}px ${push.end}px`,
       '--worktree-sticky-push': `${push.start - push.end}px`
@@ -263,11 +263,16 @@ export function getActiveStickyIndexesForScroll(args: {
     }
     return true
   })
-  const reachedGroupIndex = resolveWithHandoff(
-    groupIndexes,
-    hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0,
-    hostIndex === null
-  )
+  // Under a host a heading reaches its slot before a range render can pin it. CSS holds it at its own
+  // place until then, so the heading right below the host pins with it.
+  const headingBelowHost =
+    hostIndex !== null && groupIndexes[0] === hostIndex + 1 ? groupIndexes[0] : null
+  const reachedGroupIndex =
+    resolveWithHandoff(
+      groupIndexes,
+      hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0,
+      hostIndex === null
+    ) ?? headingBelowHost
   const isEmptyGroup = (index: number) =>
     args.rows[index]?.type === 'header' && args.stickyHeaderIndexes.includes(index + 1)
   // A heading with no rows of its own has nothing to label; pinned, it would only cover the next heading.

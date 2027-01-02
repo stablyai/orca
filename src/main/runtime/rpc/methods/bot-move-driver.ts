@@ -184,7 +184,9 @@ async function driveBotMove(
         // Which copy is there is no longer sure.
         copies.there = undefined
         const path = 'path' in sent ? sent.path : undefined
-        throw new Stopped(sent.reason, path ?? (sent.reason === 'disk' ? 'target' : undefined))
+        // Only the new computer names what it is too old for. Without a name, the paired one is.
+        const isThere = sent.reason === 'needs-update' ? path : sent.reason === 'disk' && !path
+        throw new Stopped(sent.reason, isThere ? 'target' : path)
       }
       leftOut = sent.leftOut
       copies.there = copy
@@ -265,6 +267,14 @@ async function driveBotMove(
       }
     }
 
+    // The chats' own move knows no reason but its own.
+    let refused: unknown
+    const quietOrWhy = () =>
+      quiet().catch((error: unknown) => {
+        refused = error
+        throw error
+      })
+
     let why = new Stopped('changed')
     try {
       say(waits && waits !== 'offline' ? waits : 'copying')
@@ -284,10 +294,13 @@ async function driveBotMove(
           { local: here, remote },
           active,
           local.chat,
-          quiet
+          quietOrWhy
         ),
         active
       )
+      if (refused) {
+        throw refused
+      }
       if ('reason' in chats) {
         throw new Stopped(chats.reason)
       }

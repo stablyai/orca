@@ -42,6 +42,7 @@ const NEWEST_PAGE_MESSAGES = 256
 const OLDER_PAGE_MESSAGES = 2_400
 const MAX_READ_BYTES = 24 * 1024 * 1024
 const MISSING_COOLDOWN_MS = 30_000
+const MAX_STRADDLE_RETRIES = 2
 
 type CacheEntry = {
   identityKey: string
@@ -57,7 +58,17 @@ type HermesJournalView = HistoryCatchUpJournalView & {
   hasOwnWork: boolean
 }
 
+type PendingStraddleEntry = {
+  identityKey: string
+  timestamp: number
+  stamp: string
+  attempts: number
+}
+
 const cache = new BoundedMap<string, CacheEntry>({ maxEntries: CACHE_MAX_ENTRIES })
+const pendingStraddleTimestamps = new BoundedMap<string, PendingStraddleEntry>({
+  maxEntries: CACHE_MAX_ENTRIES
+})
 
 function cursorStamp(cursor: { epoch: string; sequence: number }): string {
   return `${cursor.epoch}:${cursor.sequence}`
@@ -179,8 +190,19 @@ async function readMessagesAfterOverlap(input: {
   reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'savedItemIds' | 'item'>
   signal: AbortSignal
   check: () => void
+  retryStraddleTimestamp?: number
+  onStraddleReadError?: (error: unknown) => void
 }): Promise<HermesOverlapPlan> {
-  const { dbPath, sessionId, hasRows, reads, signal, check } = input
+  const {
+    dbPath,
+    sessionId,
+    hasRows,
+    reads,
+    signal,
+    check,
+    retryStraddleTimestamp,
+    onStraddleReadError
+  } = input
   const newestPagesFirst: NativeChatMessage[][] = []
   let bytes = 0
   let overlap: OverlapPage | null = null
@@ -197,7 +219,7 @@ async function readMessagesAfterOverlap(input: {
     )
     check()
     if (!page) {
-      return { revisions: [], pending: [] }
+      return { revisions: [], pending: [], incompleteStraddleTimestamp: null }
     }
     const { messages, aliasIdsByMessageId } = page
     bytes += page.bytes
@@ -226,7 +248,7 @@ async function readMessagesAfterOverlap(input: {
   } while (!overlap && olderThan !== undefined)
   // Fail closed if the journal holds rows with no proven overlap in state.db.
   if (hasRows && !overlap) {
-    return { revisions: [], pending: [] }
+    return { revisions: [], pending: [], incompleteStraddleTimestamp: null }
   }
   const pending = newestPagesFirst.toReversed().flat()
   return overlap
@@ -239,9 +261,11 @@ async function readMessagesAfterOverlap(input: {
         maxReadBytes: MAX_READ_BYTES,
         reads,
         signal,
-        check
+        check,
+        retryStraddleTimestamp,
+        onStraddleReadError
       })
-    : { revisions: [], pending }
+    : { revisions: [], pending, incompleteStraddleTimestamp: null }
 }
 
 export function forgetHermesAtRestHistory(sessionId: string): void {
@@ -332,7 +356,13 @@ export async function reconcileHermesAtRestHistory(
     return
   }
 
+  const pendingStraddle = pendingStraddleTimestamps.get(record.sessionId)
+  const matchingPendingStraddle =
+    pendingStraddle?.identityKey === identityKey ? pendingStraddle : undefined
+  const retryStraddleTimestamp = matchingPendingStraddle?.timestamp
   let cacheClean = false
+  let incompleteStraddleTimestamp: number | null = null
+  let nextStraddleAttempts = 0
   const outcome = await runHistoryCatchUp<HermesJournalView>({
     agentName: 'Hermes',
     scope: 'hermes-at-rest-history',
@@ -372,22 +402,44 @@ export async function reconcileHermesAtRestHistory(
       ),
     prepare: async ({ view, history, signal: catchUpSignal, check }) => {
       cacheClean = false
+      incompleteStraddleTimestamp = null
+      nextStraddleAttempts = 0
       const baseline = await view()
       check()
       if (baseline.hasOwnWork) {
         cacheClean = true
         return null
       }
-      const { revisions, pending } = await readMessagesAfterOverlap({
+      const plan = await readMessagesAfterOverlap({
         dbPath,
         sessionId: providerSessionId,
         hasRows: baseline.hasRows,
         reads: history.reads,
         signal: catchUpSignal,
-        check
+        check,
+        retryStraddleTimestamp,
+        onStraddleReadError: (error) => {
+          logger?.warn(
+            'Hermes straddle history read failed; skipping older-page folded-tool repair',
+            { scope: 'hermes-at-rest-history', sessionId: record.sessionId, error }
+          )
+        }
       })
+      incompleteStraddleTimestamp = plan.incompleteStraddleTimestamp
+      if (incompleteStraddleTimestamp !== null) {
+        const priorAttempts =
+          matchingPendingStraddle &&
+          matchingPendingStraddle.timestamp === incompleteStraddleTimestamp &&
+          matchingPendingStraddle.stamp === stampBeforeRead
+            ? matchingPendingStraddle.attempts
+            : 0
+        nextStraddleAttempts = priorAttempts + 1
+      }
+      const straddleRetryPending =
+        incompleteStraddleTimestamp !== null && nextStraddleAttempts < MAX_STRADDLE_RETRIES
+      const { revisions, pending } = plan
       if (revisions.length === 0 && pending.length === 0) {
-        cacheClean = true
+        cacheClean = !straddleRetryPending
         return null
       }
       const batch = createHistoryCatchUpBatches(() => {})
@@ -402,7 +454,9 @@ export async function reconcileHermesAtRestHistory(
         return null
       }
       cacheClean =
-        stagedRevisions.length === revisions.length && stagedPending.length === pending.length
+        !straddleRetryPending &&
+        stagedRevisions.length === revisions.length &&
+        stagedPending.length === pending.length
       const firstId = stagedRevisions[0]?.rowId ?? stagedPending[0]!.id
       const lastId = stagedPending.at(-1)?.id ?? stagedRevisions.at(-1)!.rowId
       return batch.finish('hermes-at-rest-history', [
@@ -416,12 +470,24 @@ export async function reconcileHermesAtRestHistory(
     }
   })
 
-  if (!signal?.aborted && cacheClean && (outcome === 'committed' || outcome === 'nothing')) {
-    cache.set(record.sessionId, {
-      identityKey,
-      dbPath,
-      stamp: stampBeforeRead,
-      cursorKey: cursorStamp(journal.cursor())
-    })
+  if (!signal?.aborted && (outcome === 'committed' || outcome === 'nothing')) {
+    if (incompleteStraddleTimestamp !== null && nextStraddleAttempts < MAX_STRADDLE_RETRIES) {
+      pendingStraddleTimestamps.set(record.sessionId, {
+        identityKey,
+        timestamp: incompleteStraddleTimestamp,
+        stamp: stampBeforeRead,
+        attempts: nextStraddleAttempts
+      })
+    } else {
+      pendingStraddleTimestamps.delete(record.sessionId)
+    }
+    if (cacheClean) {
+      cache.set(record.sessionId, {
+        identityKey,
+        dbPath,
+        stamp: stampBeforeRead,
+        cursorKey: cursorStamp(journal.cursor())
+      })
+    }
   }
 }

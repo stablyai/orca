@@ -1,4 +1,5 @@
 import { adoptDesktopBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
+import { configureRemoteRuntimeE2EEV2HostLatch } from '#shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import { createHostedBrowserSockets } from './backend-hosted-browser'
 import { createDesktopPairing } from './backend-desktop-pairing'
 import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
@@ -111,6 +112,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   if (config.browserHostClientId) {
     adoptDesktopBrowserClientHostId(config.browserHostClientId)
   }
+  configureRemoteRuntimeE2EEV2HostLatch(config.paths.userData)
   await configureBackendWslHostsGate(config)
   if (config.orcaRootTrace) {
     adoptOrcaRootTraceAtEntry(config.orcaRootTrace)
@@ -147,7 +149,8 @@ export async function startDesktopBackendRuntimeHost(args: {
       config,
       progress,
       callHost,
-      (reason) => void notifyHost({ op: 'restartToFinishMove', reason })
+      (reason, recoveryCreatedAt) =>
+        void notifyHost({ op: 'restartToFinishMove', reason, recoveryCreatedAt })
     )
   )
   const hostSend = (
