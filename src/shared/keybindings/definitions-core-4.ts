@@ -57,6 +57,16 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.stop',
+    title: 'Stop the agent (separate from Esc)',
+    group: 'Chat',
+    scope: 'chat',
+    // Pane split shortcuts run on the chat surface before the composer sees the key.
+    conflictGroups: ['global', 'tabs', 'terminal', 'chat'],
+    searchKeywords: ['shortcut', 'chat', 'stop', 'interrupt', 'cancel', 'escape', 'message box'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'chat.increaseEffort',
     title: 'Increase reasoning effort',
     group: 'Chat',

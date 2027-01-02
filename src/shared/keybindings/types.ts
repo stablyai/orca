@@ -91,6 +91,7 @@ export type KeybindingActionId =
   | 'chat.moveEarlier'
   | 'chat.moveLater'
   | 'chat.find'
+  | 'chat.stop'
   | 'chat.increaseEffort'
   | 'chat.decreaseEffort'
   | 'browser.back'
@@ -237,6 +238,7 @@ export type ParsedKeybinding = {
 }
 
 export type NormalizeKeybindingOptions = {
+  actionId?: KeybindingActionId
   allowBareKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
 }

@@ -1,17 +1,31 @@
 import type {
   KeybindingActionId,
   KeybindingValidationResult,
-  NormalizeKeybindingOptions
+  NormalizeKeybindingOptions,
+  ParsedKeybinding
 } from './types'
 import { DEFINITIONS_BY_ID, DIGIT_INDEX_KEY_PATTERN, isDigitIndexActionId } from './definitions'
 import {
   accentedLetterKeyToken,
   canonicalizeParsedKeybinding,
   endsWithPlusKey,
+  isFunctionKeyToken,
   isSafeBareKey,
   parseKeybinding
 } from './parser'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
+import { isPrimaryEditingLetter, isTextEditingKey } from './input-key-identities'
+
+function reservedStopShortcut(binding: ParsedKeybinding): boolean {
+  const key = binding.key.toLowerCase()
+  return (
+    !!binding.doubleTapModifier ||
+    ['enter', 'escape', 'tab'].includes(key) ||
+    isTextEditingKey(key) ||
+    (binding.shift && key === 'insert') ||
+    (binding.mod && (binding.alt ? key === '0' : isPrimaryEditingLetter(key, binding.shift)))
+  )
+}
 
 export function normalizeKeybindingWithOptions(
   binding: string,
@@ -23,6 +37,14 @@ export function normalizeKeybindingWithOptions(
   }
   if (parsed.mod && (parsed.meta || parsed.control)) {
     return keybindingValidationFailure('mixedModifiers')
+  }
+  if (options.actionId === 'chat.stop') {
+    if (reservedStopShortcut(parsed)) {
+      return keybindingValidationFailure('chatStopShortcut')
+    }
+    if (isFunctionKeyToken(parsed.key)) {
+      return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
+    }
   }
   if (parsed.doubleTapModifier) {
     return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
@@ -126,6 +148,7 @@ export function normalizeOptionsForAction(
 ): NormalizeKeybindingOptions {
   const definition = DEFINITIONS_BY_ID.get(actionId)
   return {
+    actionId,
     allowBareKeybindings: definition?.allowBareKeybindings === true,
     allowShiftOnlyKeybindings: definition?.allowShiftOnlyKeybindings === true
   }

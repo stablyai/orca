@@ -350,8 +350,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onStop,
       resolveTarget
     })
+    const canStop = isWorking && !isStopping && !inputOwnedByCard && hasPty && !!onStop
     const { escapeStopArmed, pressEscape } = useNativeChatEscapeStop({
-      canStop: isWorking && !isStopping && !inputOwnedByCard && hasPty && !!onStop && escapeStops,
+      canStop: canStop && escapeStops,
       turnKey: JSON.stringify([draftScopeKey, turnId]),
       interrupt
     })
@@ -382,6 +383,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
                 : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand))(item),
       dismissPicker: picker.dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? pressEscape : undefined),
+      onStopShortcut: canStop && !editSession && !launchPrompt && !disabled ? interrupt : undefined,
       send: sendDraft,
       hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop,
       ...(!editSession && steerHead ? { steerHead } : {}),

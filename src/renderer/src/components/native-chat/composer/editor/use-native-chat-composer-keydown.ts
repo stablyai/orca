@@ -12,6 +12,10 @@ import { markdownKeyEdit } from '../../../../../../shared/native-chat/input/comp
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { nativeChatPromptClaimsShortcut } from '#shared/keybindings/text-input-shortcut-policy'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { useAppStore } from '@/store/index'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -47,6 +51,7 @@ export type UseNativeChatComposerKeyDownArgs = {
   dismissPicker: (triggerKey: string) => void
   /** Unset while Escape may not stop the turn; the Stop button still does. */
   interrupt: (() => void) | undefined
+  onStopShortcut?: (() => void) | undefined
   send: (intent?: NativeChatComposerSendIntent) => void
   /** Cmd/Ctrl+Shift+Enter steers the head queued card, whatever the composer holds. */
   steerHead?: (() => boolean) | undefined
@@ -80,6 +85,7 @@ export function useNativeChatComposerKeyDown({
   dispatchPickerCommand,
   dismissPicker,
   interrupt,
+  onStopShortcut,
   send,
   steerHead,
   editNewestQueued,
@@ -192,6 +198,9 @@ export function useNativeChatComposerKeyDown({
         }
         return
       }
+      if (autocomplete.mode === 'none' && handleStopShortcut(event, onStopShortcut)) {
+        return
+      }
       // An open picker keeps Shift+Tab for focus and Enter for its own choice; active recall keeps ArrowDown.
       const recallingDown =
         event.key === 'ArrowDown' &&
@@ -282,6 +291,7 @@ export function useNativeChatComposerKeyDown({
       hasAttachments,
       inputRef,
       interrupt,
+      onStopShortcut,
       isComposing,
       mentionFiles,
       send,
@@ -297,6 +307,32 @@ export function useNativeChatComposerKeyDown({
       setDraft
     ]
   )
+}
+
+function handleStopShortcut(
+  event: KeyboardEvent<HTMLElement>,
+  stop: (() => void) | undefined
+): boolean {
+  if (!stop || event.defaultPrevented) {
+    return false
+  }
+  const { keybindings } = useAppStore.getState()
+  if (!keybindings['chat.stop']?.length) {
+    return false
+  }
+  const platform = getShortcutPlatform()
+  if (
+    !keybindingMatchesAction('chat.stop', event.nativeEvent, platform, keybindings) ||
+    nativeChatPromptClaimsShortcut(event.nativeEvent, platform)
+  ) {
+    return false
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  if (!event.repeat) {
+    stop()
+  }
+  return true
 }
 
 function applyMarkdownKey(

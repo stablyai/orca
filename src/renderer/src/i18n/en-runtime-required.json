@@ -4102,6 +4102,7 @@
         "terminalPanes": "Terminal Panes"
       },
       "validation": {
+        "chatStopShortcut": "Use a function key or a shortcut with a modifier that the message box doesn’t already use.",
         "digitKeyRequired": "Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.",
         "fileNotObject": "Keybindings file must contain a JSON object.",
         "invalidBindingValue": "Use a string, string array, null, or false.",

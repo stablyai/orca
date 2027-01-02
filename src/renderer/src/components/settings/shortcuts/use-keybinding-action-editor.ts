@@ -10,6 +10,8 @@ import {
   keybindingConflictBlocksSave,
   resolveKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
+import { keybindingValidationFailure } from '#shared/keybindings/keybinding-diagnostic-copy'
+import { nativeChatPromptClaimsShortcut } from '#shared/keybindings/text-input-shortcut-policy'
 import { keybindingFromInputForAction } from '../../../../../shared/keybindings/input'
 import { normalizeKeybindingListForAction } from '../../../../../shared/keybindings/normalization'
 import type {
@@ -222,7 +224,11 @@ export function useKeybindingActionEditor() {
     input: KeybindingInput,
     bindingIndex: number | null
   ): Promise<boolean> => {
-    const captured = keybindingFromInputForAction(actionId, input, platform)
+    // The recorder also sees layout-specific input, such as an Option key that types a letter.
+    const captured =
+      actionId === 'chat.stop' && nativeChatPromptClaimsShortcut(input, platform)
+        ? keybindingValidationFailure('chatStopShortcut')
+        : keybindingFromInputForAction(actionId, input, platform)
     if (!captured.ok) {
       setErrors((prev) => ({ ...prev, [actionId]: keybindingValidationErrorText(captured) }))
       return false

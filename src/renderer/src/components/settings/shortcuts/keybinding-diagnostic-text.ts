@@ -16,6 +16,8 @@ const REASON_COPY: Record<KeybindingReasonCode, () => string> = {
     translate('settings.shortcuts.validation.mixedModifiers', REASON_EN.mixedModifiers),
   modifierRequired: () =>
     translate('settings.shortcuts.validation.modifierRequired', REASON_EN.modifierRequired),
+  chatStopShortcut: () =>
+    translate('settings.shortcuts.validation.chatStopShortcut', REASON_EN.chatStopShortcut),
   digitKeyRequired: () =>
     translate('settings.shortcuts.validation.digitKeyRequired', REASON_EN.digitKeyRequired),
   modifierOnly: () =>

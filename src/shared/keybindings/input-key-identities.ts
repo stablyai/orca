@@ -4,6 +4,28 @@ import { getKeybindingPlatform } from './definitions-support'
 import { accentedLetterKeyToken, hasModifier, normalizeKeyToken } from './parser'
 import { getMacShortcutLayout } from './mac-shortcut-layout'
 
+/** These keys stay with the message box even when a modifier is held. */
+export function isTextEditingKey(key: string | undefined): boolean {
+  return Boolean(
+    key &&
+    [
+      'arrowleft',
+      'arrowright',
+      'arrowup',
+      'arrowdown',
+      'home',
+      'end',
+      'backspace',
+      'delete'
+    ].includes(key)
+  )
+}
+
+export function isPrimaryEditingLetter(key: string | undefined, shift: boolean): boolean {
+  const letters = shift ? ['a', 'c', 'v', 'x', 'z'] : ['a', 'c', 'v', 'x', 'z', 'y']
+  return Boolean(key && letters.includes(key))
+}
+
 const MODIFIER_KEYS = new Set([
   'Alt',
   'AltGraph',
