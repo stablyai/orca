@@ -1,4 +1,4 @@
-"""Opens one real terminal in a case's daemon, as its own user. Usage: terminal.py <data dir> <command>"""
+"""Opens one real terminal in a case's daemon, as its own user. Usage: terminal.py <data dir> <command>, or --list for what the daemon holds now."""
 import glob, json, re, socket, sys, uuid
 data, command = sys.argv[1], sys.argv[2]
 path = max(glob.glob(f'{data}/daemon/daemon-v*.sock'), key=lambda p: int(re.search(r'v(\d+)\.sock', p)[1]))
@@ -10,8 +10,8 @@ def connect(role):
     hello = json.loads(f.readline()); assert hello.get('ok'), hello
     return f
 control, stream = connect('control'), connect('stream')
-control.write(json.dumps({'id': 'a', 'type': 'createOrAttach', 'payload': {'sessionId': 'probe-' + client, 'cols': 80, 'rows': 24, 'command': command}}) + '\n'); control.flush()
+control.write(json.dumps({'id': 'a', 'type': 'listSessions'} if command == '--list' else {'id': 'a', 'type': 'createOrAttach', 'payload': {'sessionId': 'probe-' + client, 'cols': 80, 'rows': 24, 'command': command}}) + '\n'); control.flush()
 while True:
     answer = json.loads(control.readline())
     if answer.get('id') == 'a':
-        print(json.dumps(answer)[:400]); break
+        print(json.dumps(answer)[:4000 if command == '--list' else 400]); break

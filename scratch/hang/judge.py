@@ -101,7 +101,7 @@ def judge(directory):
         result.append({'case': kind, 'run': name, 'check': number, 'said': said, 'old': answer.get('old', {}).get('answer'), 'took': round(answer.get('tookMs', 0) / 1000),
                        'verdict': 'INVALID' if bad and verdict != 'INFO' else verdict, 'bad': bad, 'why': why, **t, 'looks': w['looks'], 'states': w['states'],
                        'by': w['by'], 'long': {**long['total'], 'looks': long['looks'], 'by': long['by'], 'samples': long['samples'], 'hit': long['hit'], 'odd': long['odd']}, 'links': before['daemon']['links'], 'main': before['main'].get('wchan'), 'age': before['age'], 'samples': w['samples']})
-    return name, result, faults, [e for e in events if e['kind'] in ('outcome', 'bounded', 'leave', 'place', 'template', 'stopped', 'first', 'client', 'moved', 'kept')]
+    return name, result, faults, [e for e in events if e['kind'] in ('outcome', 'bounded', 'leave', 'place', 'template', 'stopped', 'first', 'client', 'sessions', 'moved', 'kept')]
 
 def judge_exit(name, notes):
     """One row per server that gave up, or that had to be kept through trouble."""
@@ -136,6 +136,8 @@ def judge_exit(name, notes):
         'logged': sum('did not publish' in l for l in up['log']),
         'moved': first.get('active') != server.get('version') and bool(server.get('version')),
         'same daemon': bool(up['daemons_before']) and up['daemons_before'] == up['daemons_after'] and (health.get('terminalDaemon') or {}).get('pid') in up['daemons_before'],
+        'daemon now': [up['daemons_before'], up['daemons_after'], (health.get('terminalDaemon') or {}).get('pid')], 'same shell process': up['same_shell'],
+        'held by the daemon': '"isAlive": true' in next((n['answer'] for n in notes if n['kind'] == 'sessions'), ''),
         'longest terminal gap': up['longest_gap'], 'last tick ago': up['last_tick_ago']}
     good = (client.get('total', 1e9) <= up['limit'] and facts['moved'] and facts['same daemon'] and not facts['cards down'] and 'blocked' not in facts['shown']
             and facts['longest terminal gap'] <= 3 and facts['last tick ago'] <= 4 and facts['lock held by each run'] and facts['node took the lock over'])

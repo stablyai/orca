@@ -342,8 +342,15 @@ def moved(case, how, limit):
         first = case.pid = int(read(bun_pid))
         sh(f'cp {HERE}/terminal.py /tmp/terminal.py; chmod 755 /tmp/terminal.py')
         tick = "while :; do date +%s >> ~/ticks; sleep 1; done"
-        case.note('terminal', answer=sh(f"runuser -u {case.user} -- python3 /tmp/terminal.py {case.data} '{tick}' 2>&1", check=False)[-400:])
+        ask = lambda what: sh(f"runuser -u {case.user} -- python3 /tmp/terminal.py {case.data} '{what}' 2>&1", check=False)[-4000:]
+        opened = ask(tick)
+        case.note('terminal', answer=opened)
         wait(lambda: os.path.exists(f'{case.home}/ticks'), 20)
+        shell = json.loads(opened)['payload']['pid']
+        def shell_state():
+            try: return read(f'/proc/{shell}/stat').rpartition(') ')[2].split()[19]
+            except OSError: return None
+        shell_before = shell_state()
         daemons = lambda: [int(l.split()[0]) for l in sh(f'ps -u {case.user} -o pid=,args=').splitlines() if 'daemon-entry' in l]
         before = daemons()
         os.kill(case.pid, signal.SIGTERM)
@@ -383,11 +390,13 @@ def moved(case, how, limit):
         watcher = threading.Thread(target=watch); watcher.start()
         answer = case.drive('client', str(limit + 60))
         ended = time.time()
-        time.sleep(20)
+        # The Node server may hand the terminals to a new daemon: long enough to see whether they live on.
+        time.sleep(60)
         stop.set(); watcher.join()
+        case.note('sessions', answer=ask('--list'))
         case.note('client', **answer)
         ticks = [int(x) for x in read(f'{case.home}/ticks').split()]
-        case.note('moved', how=how, limit=limit, ended=ended, seen=seen, lock_written=touched, daemons_before=before, daemons_after=daemons(), ticks=len(ticks), last_tick_ago=round(time.time() - ticks[-1], 1),
+        case.note('moved', shell=shell, same_shell=shell_before is not None and shell_before == shell_state(), how=how, limit=limit, ended=ended, seen=seen, lock_written=touched, daemons_before=before, daemons_after=daemons(), ticks=len(ticks), last_tick_ago=round(time.time() - ticks[-1], 1),
                   longest_gap=max(b - a for a, b in zip(ticks, ticks[1:])), log=[l for l in case.log_tail(400) if 'publish' in l or 'shutdown' in l or 'without stopping' in l][-12:])
     guarded(case, body)
 
