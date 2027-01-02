@@ -27,7 +27,7 @@ const forkAgentSessionFromMenuPane = async (
     return
   }
   const { tabId, worktreeId, groupId } = context
-  const fork = prepareAgentSessionForkFromPane({ pane, tabId, worktreeId, groupId })
+  const fork = await prepareAgentSessionForkFromPane({ pane, tabId, worktreeId, groupId })
   if (fork) {
     context.onAgentSessionForkReady(fork)
   }
