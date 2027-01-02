@@ -90,7 +90,8 @@ export function prepareAgentSessionForkFromPane({
   const prompt = buildAgentSessionForkPrompt({
     capturedText: readTerminalContextText(pane.terminal),
     sourceLabel: paneKey,
-    agentLabel: agent
+    agentLabel: agent,
+    parentSessionId: state.agentStatusByPaneKey.get(paneKey)?.orcaSessionId
   })
 
   if (!prompt) {

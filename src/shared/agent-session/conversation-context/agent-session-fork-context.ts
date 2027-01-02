@@ -9,6 +9,7 @@ type AgentSessionForkPromptInput = {
   capturedText: string
   sourceLabel?: string | null
   agentLabel?: string | null
+  parentSessionId?: string | null
 }
 
 function getMarkdownFenceForTranscript(value: string): string {
@@ -131,7 +132,8 @@ export function buildBoundedSessionTranscript(capturedText: string): string | nu
 export function buildAgentSessionForkPrompt({
   capturedText,
   sourceLabel,
-  agentLabel
+  agentLabel,
+  parentSessionId
 }: AgentSessionForkPromptInput): string | null {
   const transcript = buildBoundedSessionTranscript(capturedText)
   if (!transcript) {
@@ -146,6 +148,7 @@ export function buildAgentSessionForkPrompt({
     '',
     sourceLabel ? `Source: ${sourceLabel}` : null,
     agentLabel ? `Original agent: ${agentLabel}` : null,
+    parentSessionId ? `Parent Orca session: ${parentSessionId}` : null,
     '',
     'Captured terminal transcript:',
     `${fence}text`
