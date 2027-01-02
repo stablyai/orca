@@ -228,7 +228,6 @@ export function useEditorPanelContentState({
       : fileContents
   useEditorPanelActiveTabContentLoad({
     liveTail,
-    hasIncompatibleSnapshot: usableContents !== fileContents,
     refusalsForgotten,
     activeFile,
     selectedConflictReviewFile,

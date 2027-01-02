@@ -29,7 +29,6 @@ type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByW
 
 type UseEditorPanelActiveTabContentLoadParams = {
   liveTail: boolean
-  hasIncompatibleSnapshot: boolean
   refusalsForgotten: number
   activeFile: OpenFile | null
   selectedConflictReviewFile: OpenFile | null
@@ -48,7 +47,6 @@ type UseEditorPanelActiveTabContentLoadParams = {
 
 export function useEditorPanelActiveTabContentLoad({
   liveTail,
-  hasIncompatibleSnapshot,
   refusalsForgotten,
   activeFile,
   selectedConflictReviewFile,
@@ -115,21 +113,25 @@ export function useEditorPanelActiveTabContentLoad({
     )
   }
 
-  const wokenTabRef = useRef<{ id: string | null; liveTail: boolean } | null>(null)
+  const wokenTabIdRef = useRef<string | null>(null)
+  const tabsLastShownAsLogRef = useRef(new Set<string>())
   useEffect(() => {
     if (!isVisible) {
       return
     }
     const tabId = selectedConflictReviewFile?.id ?? activeFile?.id ?? null
-    const previous = wokenTabRef.current
-    const leavingLog = previous?.id === tabId && previous.liveTail && !liveTail
     const shown = [selectedConflictReviewFile, activeFile].filter((file) => file !== null)
     const load =
-      tabId !== previous?.id &&
+      tabId !== wokenTabIdRef.current &&
       shown.some((file) => takeRecentFilePickWake(file.id, file.worktreeId))
         ? ACTIVE_TAB_LOAD
         : undefined
-    wokenTabRef.current = { id: tabId, liveTail }
+    wokenTabIdRef.current = tabId
+    // Why: a read still running from the log view lacks the unfinished line, so it must not be awaited.
+    const leavingLog = !liveTail && tabId !== null && tabsLastShownAsLogRef.current.delete(tabId)
+    if (liveTail && tabId !== null) {
+      tabsLastShownAsLogRef.current.add(tabId)
+    }
     const readTab = (tab: OpenFile): void => {
       const shown = fileContents[tab.id]
       if (shown && tab.lastKnownDiskSignature === undefined) {
@@ -206,7 +208,6 @@ export function useEditorPanelActiveTabContentLoad({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
     liveTail,
-    hasIncompatibleSnapshot,
     activeFile?.id,
     activeFile?.mode,
     activeFile?.isDirty,

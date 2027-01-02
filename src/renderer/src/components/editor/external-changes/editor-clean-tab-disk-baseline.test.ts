@@ -187,4 +187,73 @@ describe('a local log with an unfinished line', () => {
       panel.unmount()
     }
   })
+
+  it.each([
+    { name: 'the same path', relativePath: () => filePath },
+    { name: 'its workspace path', relativePath: () => 'session.jsonl' }
+  ])(
+    'loads the full file when a hidden log reopens for editing under $name during its read',
+    async ({ relativePath }) => {
+      // Loaded contents are cached by tab id.
+      const log = { ...state().openFiles[1], id: `log:${relativePath()}` }
+      const other = { ...log, id: 'other', filePath: join(path, 'other') }
+      useAppStore.setState({ openFiles: [log, other] })
+      vi.stubGlobal('api', {
+        fs: {
+          onLocalLogTailChanged: () => () => {},
+          startLocalLogTail: () => new Promise(() => {})
+        }
+      })
+      const snapshot = Promise.withResolvers<LocalFileContent>()
+      let logReads = 0
+      let fullReads = 0
+      vi.spyOn(csv, 'readEditorCsvFileContent').mockImplementation(async (read) => {
+        if (read.filePath !== filePath) {
+          return { content: 'other', isBinary: false }
+        }
+        if (!read.includeLocalLogMetadata) {
+          fullReads++
+          return readLocalFileContent(filePath)
+        }
+        return logReads++ === 0 ? readLocalLogSnapshot(filePath) : snapshot.promise
+      })
+      const mount = () =>
+        renderHook(
+          ({ active }) =>
+            useEditorPanelContentState({
+              openFiles: state().openFiles,
+              activeFile: state().openFiles[active],
+              isChangesMode: false,
+              editorViewMode: {},
+              gitStatusEntries: undefined
+            }),
+          { initialProps: { active: 0 } }
+        )
+      const first = mount()
+      await vi.waitFor(() =>
+        expect(first.result.current.fileContents[log.id]?.content).toBe('ok\n')
+      )
+      first.unmount()
+      const panel = mount()
+      try {
+        await vi.waitFor(() => expect(logReads).toBe(2))
+        await act(async () => panel.rerender({ active: 1 }))
+        await act(async () => {
+          const [current, ...rest] = state().openFiles
+          const editable = { ...current, readOnly: undefined, liveTail: undefined }
+          useAppStore.setState({
+            openFiles: [{ ...editable, relativePath: relativePath() }, ...rest]
+          })
+          panel.rerender({ active: 0 })
+        })
+        await act(async () => snapshot.resolve(await readLocalLogSnapshot(filePath)))
+        await vi.waitFor(() =>
+          expect(panel.result.current.fileContents[log.id]?.content).toBe('ok\npartial')
+        )
+        expect(fullReads).toBe(1)
+      } finally {
+        panel.unmount()
+      }
+    }
+  )
 })
