@@ -21,6 +21,7 @@ import {
 } from '../kit/MobileNativeChatNotificationRow'
 import { mobileNativeChatToneInk } from '../kit/MobileNativeChatStatusCard'
 import {
+  nativeChatUsageLimitCanContinue,
   nativeChatUsageLimitClock,
   nativeChatUsageLimitHasReset,
   nativeChatUsageLimitMeta,
@@ -80,6 +81,8 @@ function useLimitOffer(notice: NativeChatTextBlock | null) {
     handOff,
     waiting,
     continueNow,
+    /** Going on works before the limit's own reset. */
+    early: continueNow !== null && times.shownPassed && !times.hasReset,
     auto,
     autoOn,
     continuesItself,
@@ -284,7 +287,18 @@ function UsageLimit({
   const state = useContext(MobileNativeChatStateContext)
   const shared = useContext(LimitDetailsContext)
   const limit = useLimit(notice)
-  const { auto, clock, continueNow, switchAccount, handOff, title, meta, hasReset, refused } = limit
+  const {
+    auto,
+    clock,
+    continueNow,
+    switchAccount,
+    handOff,
+    title,
+    meta,
+    hasReset,
+    early,
+    refused
+  } = limit
   // The card above the message box says it.
   const said = !docked && state === 'limit' && limit.actions !== null
   if (limit.failure?.kind !== 'usageLimitReached' || said) {
@@ -298,12 +312,14 @@ function UsageLimit({
     refused ??
     (hasReset
       ? nativeChatUsageLimitHasReset(limit.limit, agentName, t)
-      : [
-          nativeChatUsageLimitText(limit.limit, agentName, t),
-          meta && mobileNativeChatStateSentence(meta, t).trim()
-        ]
-          .filter(Boolean)
-          .join(' '))
+      : early
+        ? nativeChatUsageLimitCanContinue(agentName, t)
+        : [
+            nativeChatUsageLimitText(limit.limit, agentName, t),
+            meta && mobileNativeChatStateSentence(meta, t).trim()
+          ]
+            .filter(Boolean)
+            .join(' '))
   return (
     <View
       role="group"
@@ -312,9 +328,9 @@ function UsageLimit({
     >
       {docked ? (
         <MobileNativeChatStateCard
-          icon={hasReset && refused === null ? Check : Gauge}
+          icon={(hasReset || early) && refused === null ? Check : Gauge}
           text={cardText}
-          balanced={hasReset}
+          balanced={hasReset || early}
           onOpen={showDetails}
           actions={[
             continueNow
@@ -327,10 +343,11 @@ function UsageLimit({
                   disabled: !limit.settable,
                   onPress: () => limit.flip(true)
                 },
-            switchAccount && {
-              label: t('chat.usageLimit.switchAccount', 'Switch account'),
-              onPress: switchAccount
-            },
+            !early &&
+              switchAccount && {
+                label: t('chat.usageLimit.switchAccount', 'Switch account'),
+                onPress: switchAccount
+              },
             handOff && {
               label: t('agentHistory.handoff.title', 'Hand off to agent'),
               onPress: handOff
