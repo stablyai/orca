@@ -117,8 +117,10 @@ export async function orcadForConnect(
     const leavesBun = (state && orcadRuntimePairOf(state, record.active)?.bun) ?? undefined
     return { version: bundled, switchesRuntime: leavesBun !== undefined, leavesBun }
   }
+  // As with `off`, a host that another desktop moved to Bun stays there.
+  const mayMove = record.active === bundled && !context.connection.usesSystemSshTransport()
   // A new app version always lands on Node first, so a connect never waits for the Bun server.
-  const offer = record.active === bundled ? await readOrcadBunOffer(context.serverTarget) : null
+  const offer = mayMove ? await readOrcadBunOffer(context.serverTarget) : null
   if (!offer?.packed || !(await isBunSlotInstalled(target, context.serverTarget, offer.version))) {
     return keep
   }

@@ -211,7 +211,9 @@ export const SSH_HOST_SERVER_BUN_SKIP_VALUES = [
   'host_record_unreadable',
   'download_failed',
   'download_no_space',
-  'install_failed'
+  'install_failed',
+  /** This desktop reaches the host through the system's ssh, where a hung start is not replaced by itself. */
+  'system_ssh'
 ] as const
 
 const createRuntimeHost = () => ({

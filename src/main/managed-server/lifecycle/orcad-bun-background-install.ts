@@ -107,6 +107,9 @@ async function installBeside(
   serverTarget: BunLinuxServerTarget,
   nodeVersion: string
 ): Promise<SkipReason | null> {
+  if (context.connection.usesSystemSshTransport()) {
+    return 'system_ssh'
+  }
   const target = { ...context, conn: context.connection }
   const state = await readOrcadRuntimeFallbackState(target)
   if (!state) {
