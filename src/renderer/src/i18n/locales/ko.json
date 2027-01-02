@@ -93,9 +93,8 @@
         "antigravityEnterprise": "Antigravity가 첫 메시지로 채팅 이름을 생성하며 Gemini Enterprise 할당량을 사용합니다.",
         "antigravityApiKey": "Antigravity가 첫 메시지로 채팅 이름을 생성하며 Gemini API 키에 비용이 청구됩니다.",
         "antigravityAgentPlatform": "Antigravity가 첫 메시지로 채팅 이름을 생성하며 Google Cloud 프로젝트에 비용이 청구됩니다.",
-        "antigravityGoogle": "Antigravity가 첫 메시지로 채팅 이름을 생성하며 Google 계정의 Antigravity 할당량을 사용합니다.",
-        "followsThisComputer": "{{host}}은(는) 이 컴퓨터의 설정을 사용합니다. 수정하려면 호스트 메뉴에서 이 컴퓨터를 선택하세요.",
-        "antigravityRemoteHost": "Antigravity가 첫 메시지로 채팅 이름을 생성하며 {{host}}의 Antigravity 계정을 사용합니다."
+        "antigravityHostAccount": "Antigravity가 첫 메시지로 채팅 이름을 생성합니다. 사용하는 계정: <host></host>",
+        "antigravityGoogle": "Antigravity가 첫 메시지로 채팅 이름을 생성하며 Google 계정의 Antigravity 할당량을 사용합니다."
       },
       "providers": {
         "title": "공급자",
@@ -113,6 +112,8 @@
         "cliDescription": "새 에이전트를 기본적으로 CLI로 엽니다.",
         "turnOn": "켜기",
         "turnOff": "끄기",
+        "hostChatDescription": "새 에이전트를 채팅으로 엽니다. 시작한 곳: <host></host>",
+        "hostCliDescription": "새 에이전트를 CLI로 엽니다. 시작한 곳: <host></host>",
         "toggle": "기본적으로 채팅 UI 사용"
       },
       "acpRegistry": {
@@ -231,6 +232,10 @@
         "statusNotFound": "찾을 수 없음",
         "statusReady": "준비됨",
         "title": "사용자 지정 ACP 에이전트"
+      },
+      "thisComputer": {
+        "title": "이 컴퓨터의 설정",
+        "description": "글꼴, 보내기, 음성 등."
       },
       "customCli": {
         "addTitle": "사용자 지정 CLI 에이전트 추가",
@@ -25290,7 +25295,6 @@
         "usageLimitContinueSearchLimit": "사용 한도",
         "usageLimitContinueSearchReset": "재설정",
         "usageLimitContinueToggleLabel": "사용 한도 재설정 시 채팅 계속하기 전환",
-        "usageLimitContinueUnsupported": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
         "usageLimitContinueUpdateFailed": "{{host}}에서 설정을 업데이트할 수 없습니다.",
         "idleStopTitle": "유휴 에이전트 중지 시간",
         "idleStopCopy": "다음 메시지로 에이전트를 다시 시작할 때까지 메모리를 확보합니다. 턴 사이에도 작업하는 에이전트는 사용 안 함을 선택하세요.",
@@ -25315,7 +25319,6 @@
         "promptSuggestionsCopy": "Tab 키로 수락하세요. 제안마다 Claude 또는 Codex 요청이 추가로 발생합니다.",
         "promptSuggestionsFallbackTitle": "다른 에이전트에 다음 프롬프트 제안",
         "promptSuggestionsFallbackCopy": "활성화된 에이전트에 빠른 추가 요청을 보내 Antigravity, OpenCode, Grok 등 ACP 채팅의 다음 프롬프트를 예측합니다.",
-        "promptSuggestionsFallbackRemoteCopy": "{{host}}에서 Antigravity, OpenCode, Grok 등 ACP 채팅의 다음 프롬프트를 예측합니다. {{host}}에서 ‘추천 프롬프트’를 켜야 합니다.",
         "promptSuggestionsPredictorTitle": "제안 생성 에이전트",
         "promptSuggestionsPredictorCopy": "활성화된 에이전트 중 사용 가능할 때 추가 요청으로 제안을 생성할 에이전트를 선택합니다. Claude와 Codex 채팅에서는 항상 자체 제안을 사용합니다.",
         "promptSuggestionsPredictorAuto": "자동(사용 가능한 가장 빠른 에이전트)",
@@ -25352,7 +25355,6 @@
         "backgroundCompactionSearchBackground": "백그라운드",
         "backgroundCompactionSearchContext": "컨텍스트",
         "promptSuggestionsPredictorDisabledNote": "{{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
-        "promptSuggestionsPredictorDisabledRemoteNote": "{{host}}에서 {{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "bareGitHubReferencesTitle": "채팅에서 #123을 GitHub에 연결",
         "bareGitHubReferencesCopy": "프로젝트의 이슈와 PR을 엽니다. owner/repo#123 및 전체 URL은 항상 링크로 유지됩니다.",
@@ -25369,6 +25371,9 @@
         "promptHistoryTitle": "프롬프트 기록",
         "promptHistoryCopy": "새 채팅에서 보낸 최근 프롬프트 50개를 이 기기에 보관합니다. 끄면 삭제됩니다.",
         "promptHistorySearchRecent": "최근 프롬프트",
+        "promptSuggestionsFallbackHostCopy": "Antigravity, OpenCode, Grok 등 ACP 채팅의 다음 프롬프트를 예측합니다. Orca에서 ‘추천 프롬프트’를 켜야 합니다: <host></host>",
+        "promptSuggestionsPredictorDisabledHostNote": "<host></host>에서 {{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
+        "resumeHostCopy": "Orca를 다시 시작하면 중단된 채팅을 재개합니다. 재부팅하면 지원되는 터미널 에이전트도 다시 열고 작업 중이던 에이전트에 계속 진행하도록 요청합니다.",
         "promptHistorySearchPrivacy": "개인정보 보호"
       },
       "voice": {
@@ -25567,7 +25572,6 @@
           "correctionWordDescription": "방금 한 말을 취소할 때 말합니다: “4시에, {{word}}, 5시에”.",
           "correctionWordOff": "없음"
         },
-        "localOnlyNotice": "이 컴퓨터의 어느 창에서나 받아쓰기를 사용합니다. {{host}}은(는) 자체 설정을 유지합니다.",
         "keepLoaded": {
           "label": "모델 로드 유지",
           "description": "로드되어 있는 동안 받아쓰기가 바로 시작됩니다.",
@@ -25937,6 +25941,7 @@
         "updateHostToChange": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
         "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
         "thisComputer": "이 컴퓨터",
+        "updateOrcaToChange": "이 설정을 변경하려면 Orca를 업데이트하세요: <host></host>",
         "aRemoteServer": "원격 서버"
       },
       "git": {

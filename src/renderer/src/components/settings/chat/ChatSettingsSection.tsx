@@ -17,8 +17,51 @@ import { getChatBehaviorTitle } from './chat-behavior-search'
 import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfaceSection'
 import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { PickedHostRowsContext, SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  isDisconnectedRuntimeHostState,
+  isRuntimeHostKnownUnreachable,
+  runtimeHostConnectionStateForEntry
+} from '@/runtime/hosts/connections/runtime-host-connection-state'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { Button } from '../../ui/button'
+import { SettingsRow } from '../form-controls/SettingsFormControls'
+import { appStoreActions } from '@/store/actions'
+
+const isOffline = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
+  isRuntimeHostKnownUnreachable(entry?.snapshot) ||
+  isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
+
+/** Ends another host's page: the way to what this app saves itself. */
+function ThisComputerSettingsRow(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <SettingsGroup>
+      <SettingsRow
+        label={t('settings.chat.thisComputer.title', 'This computer’s settings')}
+        description={t('settings.chat.thisComputer.description', 'Fonts, sending, voice and more.')}
+        control={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              appStoreActions.openSettingsTarget({
+                pane: 'chat',
+                repoId: null,
+                hostScope: { kind: 'local' }
+              })
+            }
+          >
+            {t('sessionHistory.settings.open', 'Open')}
+          </Button>
+        }
+      />
+    </SettingsGroup>
+  )
+}
 
 export function ChatSettingsSection({
   settings,
@@ -31,7 +74,7 @@ export function ChatSettingsSection({
   hasUnsavedChatPromptChanges = false,
   searchEntries,
   showDesktopOnlySettings,
-  hostScope,
+  hostScope: pickedScope,
   isMounted
 }: {
   settings: GlobalSettings
@@ -52,6 +95,13 @@ export function ChatSettingsSection({
   const title = t('settings.appearance.chat.title', 'Chat UI')
   const appearanceTitle = t('auto.components.settings.Settings.2b4474780a', 'Appearance')
   const launchEntries = getChatLaunchEntriesByKey(t)
+  const { rows } = pickedScope
+  // Values from before the server went offline can't be changed, so they don't show.
+  const offline = useRuntimeHostStatusSelector(
+    rows ? runtimeTargetEnvironmentId(pickedScope.target) : null,
+    isOffline
+  )
+  const hostScope = rows && offline ? { ...pickedScope, available: false } : pickedScope
   const showAllBehavior = matchesSettingsSearch(query, [
     { title },
     { title: getChatBehaviorTitle(t) }
@@ -65,7 +115,7 @@ export function ChatSettingsSection({
       forceVisible={hasUnsavedChatPromptChanges}
     >
       {isMounted ? (
-        <>
+        <PickedHostRowsContext.Provider value={rows}>
           {showDesktopOnlySettings ? (
             <>
               <SearchableSetting
@@ -74,7 +124,11 @@ export function ChatSettingsSection({
                 className="max-w-none"
                 forceVisible={matchesSettingsSearch(query, [{ title }])}
               >
-                <AgentDefaultSurfaceSection settings={settings} presentation="switch" />
+                <AgentDefaultSurfaceSection
+                  settings={settings}
+                  hostScope={hostScope}
+                  presentation="switch"
+                />
               </SearchableSetting>
               <SearchableSetting
                 {...launchEntries.agents}
@@ -86,7 +140,8 @@ export function ChatSettingsSection({
               </SearchableSetting>
             </>
           ) : null}
-          {matchesSettingsSearch(query, [{ title }, ...getChatAppearanceSearchEntries(t)]) ? (
+          {!rows &&
+          matchesSettingsSearch(query, [{ title }, ...getChatAppearanceSearchEntries(t)]) ? (
             <SettingsGroup id="chat-appearance" title={appearanceTitle}>
               <AppearanceChatSection
                 settings={settings}
@@ -100,15 +155,17 @@ export function ChatSettingsSection({
               />
             </SettingsGroup>
           ) : null}
-          <ChatTurnActivitySetting
-            settings={settings}
-            updateSettings={updateSettings}
-            forceVisible={matchesSettingsSearch(query, [
-              { title },
-              { title: getChatTurnActivityTitle(t) }
-            ])}
-          />
-          {showDesktopOnlySettings ? (
+          {rows ? null : (
+            <ChatTurnActivitySetting
+              settings={settings}
+              updateSettings={updateSettings}
+              forceVisible={matchesSettingsSearch(query, [
+                { title },
+                { title: getChatTurnActivityTitle(t) }
+              ])}
+            />
+          )}
+          {showDesktopOnlySettings && !rows ? (
             <NativeChatInlineVisualsSetting
               settings={settings}
               updateSettings={updateSettings}
@@ -134,7 +191,8 @@ export function ChatSettingsSection({
               }
             />
           ) : null}
-        </>
+          {rows ? <ThisComputerSettingsRow /> : null}
+        </PickedHostRowsContext.Provider>
       ) : null}
     </SettingsSection>
   )

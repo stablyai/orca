@@ -115,9 +115,8 @@
         "antigravityEnterprise": "Antigravity 根据首条消息为聊天命名，使用你的 Gemini Enterprise 配额。",
         "antigravityApiKey": "Antigravity 根据首条消息为聊天命名，费用计入你的 Gemini API 密钥。",
         "antigravityAgentPlatform": "Antigravity 根据首条消息为聊天命名，费用计入你的 Google Cloud 项目。",
-        "antigravityGoogle": "Antigravity 根据首条消息为聊天命名，使用你 Google 账户的 Antigravity 配额。",
-        "followsThisComputer": "{{host}} 使用此电脑的设置。要更改此项，请在“主机”菜单中选择此电脑。",
-        "antigravityRemoteHost": "Antigravity 根据首条消息为聊天命名，使用 {{host}} 的 Antigravity 账户。"
+        "antigravityHostAccount": "Antigravity 根据首条消息为聊天命名，所用账户位于 <host></host>",
+        "antigravityGoogle": "Antigravity 根据首条消息为聊天命名，使用你 Google 账户的 Antigravity 配额。"
       },
       "providers": {
         "title": "提供方",
@@ -135,6 +134,8 @@
         "cliDescription": "新智能体默认以 CLI 打开。",
         "turnOn": "开启",
         "turnOff": "关闭",
+        "hostChatDescription": "新智能体以聊天模式打开，启动方：<host></host>",
+        "hostCliDescription": "新智能体以 CLI 打开，启动方：<host></host>",
         "toggle": "默认使用聊天界面"
       },
       "customAcp": {
@@ -253,6 +254,10 @@
         "updateTo": "更新到 v{{version}}",
         "updatedToast": "已将 {{name}} 更新到 v{{version}}",
         "updateFailed": "无法更新 {{name}}"
+      },
+      "thisComputer": {
+        "title": "此电脑的设置",
+        "description": "字体、发送、语音等。"
       },
       "customCli": {
         "hookHintOsc": "发出带有 app={{id}} 的 OSC 7501，即可向 Orca 报告实时的工作中/空闲状态",
@@ -25284,7 +25289,6 @@
         "usageLimitContinueSearchLimit": "使用额度",
         "usageLimitContinueSearchReset": "重置",
         "usageLimitContinueToggleLabel": "切换使用额度重置后自动继续聊天",
-        "usageLimitContinueUnsupported": "请更新 {{host}} 上的 Orca 以在那里更改此设置",
         "usageLimitContinueUpdateFailed": "无法更新 {{host}} 上的设置",
         "idleStopTitle": "空闲多久后停止智能体",
         "idleStopCopy": "释放内存，直到下一条消息重新启动智能体。对于在轮次之间仍会工作的智能体，请选择“从不”。",
@@ -25328,13 +25332,11 @@
         "promptSuggestionsCopy": "按 Tab 接受。每条建议都算作一次额外的 Claude 或 Codex 请求。",
         "promptSuggestionsFallbackTitle": "为其他智能体建议下一条提示词",
         "promptSuggestionsFallbackCopy": "向已启用的智能体发送一次快速的额外请求，为 Antigravity、OpenCode、Grok 和其他 ACP 聊天预测下一条提示词。",
-        "promptSuggestionsFallbackRemoteCopy": "在 {{host}} 上为 Antigravity、OpenCode、Grok 和其他 ACP 聊天预测下一条提示词。需要在 {{host}} 上开启“建议的提示词”。",
         "promptSuggestionsPredictorTitle": "生成建议的智能体",
         "promptSuggestionsPredictorCopy": "选择一个已启用的智能体，在它可用时通过额外请求生成建议。Claude 和 Codex 聊天始终使用各自的原生建议。",
         "promptSuggestionsPredictorAuto": "自动（选择可用的最快智能体）",
         "promptSuggestionsPredictorDisabled": "{{agent}}（已停用）",
         "promptSuggestionsPredictorDisabledNote": "{{agent}} 已停用。在你重新启用它或选择其他智能体之前，不会通过额外请求生成建议",
-        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} 在 {{host}} 上已停用。在你重新启用它或选择其他智能体之前，不会通过额外请求生成建议",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "下一条提示词",
         "promptSuggestionsSearchGhost": "幽灵文本",
@@ -25375,6 +25377,9 @@
         "promptHistoryTitle": "提示词历史",
         "promptHistoryCopy": "在此设备上保留新聊天中最近发送的 50 条提示词。关闭后会将其删除。",
         "promptHistorySearchRecent": "最近的提示词",
+        "promptSuggestionsFallbackHostCopy": "为 Antigravity、OpenCode、Grok 和其他 ACP 聊天预测下一条提示词。需要在 Orca 中开启“建议的提示词”：<host></host>",
+        "promptSuggestionsPredictorDisabledHostNote": "{{agent}} 在 <host></host> 上已停用。在你重新启用它或选择其他智能体之前，不会通过额外请求生成建议",
+        "resumeHostCopy": "Orca 重启时恢复中断的聊天。服务器重启后，还会重新打开受支持的终端智能体，并要求当时正在工作的智能体继续执行任务。",
         "promptHistorySearchPrivacy": "隐私"
       },
       "voice": {
@@ -25578,8 +25583,7 @@
           "correctionWord": "更正词",
           "correctionWordDescription": "说出这个词即可撤回刚说的内容：“四点，{{word}}，五点”",
           "correctionWordOff": "无"
-        },
-        "localOnlyNotice": "在此电脑的任意窗格中听写。{{host}} 保留自己的设置。"
+        }
       },
       "advanced": {
         "localOnlyNotice": "兼容性设置仅适用于此电脑。{{host}} 保留自己的设置。"
@@ -25943,6 +25947,7 @@
         "updateHostToChange": "请更新 {{host}} 上的 Orca 以在那里更改此设置",
         "updateFailed": "无法更新 {{host}} 上的设置",
         "thisComputer": "本机",
+        "updateOrcaToChange": "要更改此设置，请更新 Orca：<host></host>",
         "aRemoteServer": "远程服务器"
       },
       "git": {

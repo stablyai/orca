@@ -4,6 +4,9 @@ export type SettingsHostScope = {
   target: RuntimeClientTarget
   /** Missing saved hosts must not silently fall back to another host. */
   available: boolean
+  /** Set while a page shows only this picked host's rows, not this computer's; `unknown` until the
+   *  catalog says which kind of host it is. */
+  rows?: 'server' | 'wsl' | 'unknown'
 }
 
 export const LOCAL_SETTINGS_HOST_SCOPE: SettingsHostScope = {

@@ -8,9 +8,9 @@ import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { getChatBehaviorEntriesByKey } from './chat-behavior-search'
+import { hostUpdateSentence } from '../host-scope/HostSentence'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
-  getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
   useHostSetting,
   useSettingsHostLabel
@@ -144,6 +144,7 @@ export function NativeChatShellEnvironmentSetting({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const hostArgs = {
     owner: hostScope.target,
+    available: hostScope.available,
     localSettings: settings,
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
@@ -162,7 +163,7 @@ export function NativeChatShellEnvironmentSetting({
       <SettingsSwitchRow
         className="pb-0"
         label={entry.title}
-        description={unsupported ? getHostSettingUnsupportedNote(hostLabel, t) : entry.description}
+        description={unsupported ? hostUpdateSentence(hostLabel, t) : entry.description}
         checked={inheritAll}
         disabled={!ready}
         ariaLabel={t(

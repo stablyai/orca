@@ -1446,9 +1446,8 @@
         "configuredCliAgent": "Yapılandırılmış CLI ajanını kullan ({{agent}})",
         "configuredCliAgentUnknown": "Yapılandırılmış CLI ajanını kullan",
         "clearCliArguments": "Her sohbetin kendi ajanını kullanmak için CLI bağımsız değişkenlerini temizleyin.",
-        "cliArgumentsPlaceholder": "Adlandırma için yapılandırılan CLI ajanına iletilecek isteğe bağlı bağımsız değişkenler",
-        "followsThisComputer": "{{host}}, bu bilgisayarın ayarını kullanır. Düzenlemek için Ana makine menüsünde bu bilgisayarı seçin.",
-        "antigravityRemoteHost": "Antigravity, {{host}} üzerindeki Antigravity hesabını kullanarak sohbetleri ilk mesaja göre adlandırır."
+        "antigravityHostAccount": "Antigravity sohbetleri ilk mesaja göre adlandırır. Kullandığı hesap: <host></host>",
+        "cliArgumentsPlaceholder": "Adlandırma için yapılandırılan CLI ajanına iletilecek isteğe bağlı bağımsız değişkenler"
       },
       "providers": {
         "title": "Sağlayıcılar",
@@ -1466,6 +1465,8 @@
         "cliDescription": "Yeni ajanlar varsayılan olarak CLI'da açılır.",
         "turnOn": "Aç",
         "turnOff": "Kapat",
+        "hostChatDescription": "Yeni ajanlar sohbette açılır. Başlatan: <host></host>",
+        "hostCliDescription": "Yeni ajanlar CLI'da açılır. Başlatan: <host></host>",
         "toggle": "Varsayılan olarak sohbet arayüzünü kullan"
       },
       "acpRegistry": {
@@ -1584,6 +1585,10 @@
         "statusNotFound": "Bulunamadı",
         "statusReady": "Hazır",
         "title": "Özel ACP ajanları"
+      },
+      "thisComputer": {
+        "title": "Bu bilgisayarın ayarları",
+        "description": "Yazı tipleri, gönderme, ses ve daha fazlası."
       },
       "customCli": {
         "addTitle": "Özel CLI ajanı ekle",
@@ -26636,13 +26641,11 @@
         "promptSuggestionsCopy": "Kabul etmek için Tab'a basın. Her öneri ek bir Claude veya Codex isteği sayılır.",
         "promptSuggestionsFallbackTitle": "Diğer ajanlar için sonraki istemi öner",
         "promptSuggestionsFallbackCopy": "Etkin bir ajana hızlı bir ek istek göndererek Antigravity, OpenCode, Grok ve diğer ACP sohbetlerinde sonraki istemi tahmin edin.",
-        "promptSuggestionsFallbackRemoteCopy": "Antigravity, OpenCode, Grok ve diğer ACP sohbetlerinde sonraki istemi {{host}} üzerinde tahmin edin. {{host}} üzerinde “Önerilen istemler” açık olmalıdır.",
         "promptSuggestionsPredictorTitle": "Öneri oluşturan ajan",
         "promptSuggestionsPredictorCopy": "Etkin ajanlardan hangisinin kullanılabilir olduğunda ek bir istekle öneri oluşturacağını seçin. Claude ve Codex sohbetleri her zaman kendi önerilerini kullanır.",
         "promptSuggestionsPredictorAuto": "Otomatik (kullanılabilir en hızlı ajan)",
         "promptSuggestionsPredictorDisabled": "{{agent}} (devre dışı)",
         "promptSuggestionsPredictorDisabledNote": "{{agent}} devre dışı. Yeniden etkinleştirene veya başka bir tahminleyici seçene kadar Sidecar önerileri duraklatıldı.",
-        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}}, {{host}} üzerinde devre dışı. Yeniden etkinleştirene veya başka bir tahminleyici seçene kadar Sidecar önerileri duraklatıldı.",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "sonraki istem",
         "promptSuggestionsSearchGhost": "hayalet metin",
@@ -26660,7 +26663,6 @@
         "usageLimitContinueSearchLimit": "kullanım sınırı",
         "usageLimitContinueSearchReset": "sıfırla",
         "usageLimitContinueToggleLabel": "Kullanım sınırı sıfırlandığında sohbete devam etme özelliğini aç veya kapat",
-        "usageLimitContinueUnsupported": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "usageLimitContinueUpdateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
         "openedPullRequestsSearchPr": "PR",
         "hiddenMcpApp": "{{server}} uygulamaları gizli",
@@ -26711,6 +26713,9 @@
         "promptHistoryTitle": "İstem geçmişi",
         "promptHistoryCopy": "Yeni sohbetlerdeki son 50 isteminizi bu cihazda saklar. Kapatıldığında silinirler.",
         "promptHistorySearchRecent": "son istemler",
+        "promptSuggestionsFallbackHostCopy": "Antigravity, OpenCode, Grok ve diğer ACP sohbetlerinde sonraki istemi tahmin edin. Orca'da “Önerilen istemler” açık olmalıdır: <host></host>",
+        "promptSuggestionsPredictorDisabledHostNote": "{{agent}}, <host></host> üzerinde devre dışı. Yeniden etkinleştirene veya başka bir tahminleyici seçene kadar Sidecar önerileri duraklatıldı.",
+        "resumeHostCopy": "Orca yeniden başladığında kesintiye uğrayan sohbetleri sürdür. Sunucu yeniden başladığında desteklenen terminal ajanlarını da yeniden aç ve çalışmakta olanlardan devam etmelerini iste.",
         "promptHistorySearchPrivacy": "gizlilik"
       },
       "voice": {
@@ -26891,7 +26896,6 @@
           "correctionWordDescription": "Az önce söylediğinizi geri almak için bu sözcüğü söyleyin: “saat dörtte, {{word}}, saat beşte”.",
           "correctionWordOff": "Yok"
         },
-        "localOnlyNotice": "Bu bilgisayardaki herhangi bir bölmede dikte edin. {{host}} kendi ayarlarını korur.",
         "keepLoaded": {
           "label": "Modeli yüklü tut",
           "description": "Yüklü olduğu sürece dikte hemen başlar.",
@@ -27279,6 +27283,7 @@
         "updateHostToChange": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "updateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
         "thisComputer": "Bu bilgisayar",
+        "updateOrcaToChange": "Bu ayarı değiştirmek için Orca'yı güncelleyin: <host></host>",
         "aRemoteServer": "uzak bir sunucu"
       },
       "git": {

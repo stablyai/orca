@@ -1443,9 +1443,8 @@
         "antigravityEnterprise": "Antigravity 使用第一則訊息為聊天命名，會使用你的 Gemini Enterprise 配額。",
         "antigravityApiKey": "Antigravity 使用第一則訊息為聊天命名，費用計入你的 Gemini API 金鑰。",
         "antigravityAgentPlatform": "Antigravity 使用第一則訊息為聊天命名，費用計入你的 Google Cloud 專案。",
-        "antigravityGoogle": "Antigravity 使用第一則訊息為聊天命名，會使用你的 Google 帳戶的 Antigravity 配額。",
-        "followsThisComputer": "{{host}} 沿用這台電腦的設定。請在「主機」選單中選擇這台電腦以編輯。",
-        "antigravityRemoteHost": "Antigravity 使用第一則訊息為聊天命名，會使用 {{host}} 的 Antigravity 帳戶。"
+        "antigravityHostAccount": "Antigravity 使用第一則訊息為聊天命名，所用帳戶位於 <host></host>",
+        "antigravityGoogle": "Antigravity 使用第一則訊息為聊天命名，會使用你的 Google 帳戶的 Antigravity 配額。"
       },
       "providers": {
         "title": "提供者",
@@ -1463,6 +1462,8 @@
         "cliDescription": "新代理程式預設以 CLI 開啟。",
         "turnOn": "開啟",
         "turnOff": "關閉",
+        "hostChatDescription": "新代理程式以聊天開啟，啟動來源：<host></host>",
+        "hostCliDescription": "新代理程式以 CLI 開啟，啟動來源：<host></host>",
         "toggle": "預設使用聊天介面"
       },
       "customAcp": {
@@ -1581,6 +1582,10 @@
         "updateTo": "更新至 v{{version}}",
         "updatedToast": "已將 {{name}} 更新至 v{{version}}。",
         "updateFailed": "無法更新 {{name}}。"
+      },
+      "thisComputer": {
+        "title": "這台電腦的設定",
+        "description": "字型、傳送、語音等。"
       },
       "customCli": {
         "hookHintOsc": "送出包含 app={{id}} 的 OSC 7501，即可向 Orca 回報即時的工作中／閒置狀態。",
@@ -26629,7 +26634,6 @@
         "usageLimitContinueSearchLimit": "用量上限",
         "usageLimitContinueSearchReset": "重設",
         "usageLimitContinueToggleLabel": "切換用量上限重設時自動繼續聊天",
-        "usageLimitContinueUnsupported": "請更新 {{host}} 上的 Orca，才能在該主機上變更此設定。",
         "usageLimitContinueUpdateFailed": "無法更新 {{host}} 上的設定。",
         "idleStopTitle": "閒置多久後停止代理程式",
         "idleStopCopy": "釋放記憶體，直到你傳送下一則訊息時重新啟動代理程式。若代理程式會在回合之間工作，請選擇「永不」。",
@@ -26661,13 +26665,11 @@
         "promptSuggestionsCopy": "按 Tab 接受。每個建議都算一次額外的 Claude 或 Codex 請求。",
         "promptSuggestionsFallbackTitle": "為其他代理程式建議下一個提示詞",
         "promptSuggestionsFallbackCopy": "向已啟用的代理程式傳送額外的快速請求，為 Antigravity、OpenCode、Grok 和其他 ACP 聊天預測下一個提示詞。",
-        "promptSuggestionsFallbackRemoteCopy": "在 {{host}} 上為 Antigravity、OpenCode、Grok 和其他 ACP 聊天預測下一個提示詞。必須在 {{host}} 上開啟「建議的提示詞」。",
         "promptSuggestionsPredictorTitle": "產生建議的代理程式",
         "promptSuggestionsPredictorCopy": "選擇一個已啟用的代理程式，在可用時透過額外請求產生建議。Claude 和 Codex 聊天一律使用各自的原生建議。",
         "promptSuggestionsPredictorAuto": "自動（選擇可用的最快代理程式）",
         "promptSuggestionsPredictorDisabled": "{{agent}}（已停用）",
         "promptSuggestionsPredictorDisabledNote": "{{agent}} 已停用。透過額外請求產生的建議已暫停，重新啟用它或改選其他代理程式後才會恢復。",
-        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} 在 {{host}} 上已停用。透過額外請求產生的建議已暫停，重新啟用它或改選其他代理程式後才會恢復。",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "下一個提示詞",
         "promptSuggestionsSearchGhost": "幽靈文字",
@@ -26708,6 +26710,9 @@
         "promptHistoryTitle": "提示詞記錄",
         "promptHistoryCopy": "在此裝置上保留新聊天中最近送出的 50 則提示詞。關閉後會將其刪除。",
         "promptHistorySearchRecent": "最近的提示詞",
+        "promptSuggestionsFallbackHostCopy": "為 Antigravity、OpenCode、Grok 和其他 ACP 聊天預測下一個提示詞。必須在 Orca 中開啟「建議的提示詞」：<host></host>",
+        "promptSuggestionsPredictorDisabledHostNote": "{{agent}} 在 <host></host> 上已停用。透過額外請求產生的建議已暫停，重新啟用它或改選其他代理程式後才會恢復。",
+        "resumeHostCopy": "Orca 重新啟動時會恢復中斷的聊天。伺服器重新開機後，也會重新開啟支援的終端機代理程式，並要求當時正在工作的代理程式繼續執行任務。",
         "promptHistorySearchPrivacy": "隱私"
       },
       "voice": {
@@ -26906,7 +26911,6 @@
           "correctionWordDescription": "說出此詞即可收回剛才的話，例如：「四點，{{word}}，五點」。",
           "correctionWordOff": "無"
         },
-        "localOnlyNotice": "在這台電腦的任何窗格中聽寫。{{host}} 保有自己的設定。",
         "keepLoaded": {
           "label": "保持模型載入",
           "description": "模型保持載入時，聽寫會立即開始。",
@@ -27256,6 +27260,7 @@
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能在該處變更此設定。",
         "updateFailed": "無法更新 {{host}} 上的設定。",
         "thisComputer": "這台電腦",
+        "updateOrcaToChange": "若要變更此設定，請更新 Orca：<host></host>",
         "aRemoteServer": "遠端伺服器"
       },
       "orcaAccount": {

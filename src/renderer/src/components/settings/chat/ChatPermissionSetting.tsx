@@ -11,48 +11,57 @@ import { Button } from '../../ui/button'
 import { NativeChatPermissionModePicker } from '../../native-chat/session/options/controls/NativeChatPermissionModePicker'
 import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { hostUpdateSentence } from '../host-scope/HostSentence'
+import { useSettingsHostLabel } from '../host-scope/use-host-setting'
 
-/** The host seeds every chat from its agent's one stored permission. */
+/** The host seeds every chat from its agent's one stored permission. Mounted only while its row shows: it reads that host. */
 export function ChatPermissionSetting({
   settings,
-  updateSettings,
-  forceVisible
+  hostScope,
+  updateSettings
 }: {
   settings: GlobalSettings
+  hostScope: SettingsHostScope
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  forceVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { capability, settings: permissionSettings } = useChatPermissionSettings(settings)
+  const { capability, settings: permissionSettings } = useChatPermissionSettings(
+    settings,
+    hostScope
+  )
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const picked = hostScope.rows !== undefined
   const supported = capability === 'supported'
-  const modern = capability !== 'unsupported'
+  const modern = picked || capability !== 'unsupported'
+  const serverNote = !picked
+    ? null
+    : !hostScope.available
+      ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
+      : capability === 'unsupported'
+        ? hostUpdateSentence(hostLabel, t)
+        : null
   const openSettingsTarget = appStoreActions.openSettingsTarget
   if (settings.nativeChatPermissionMode === undefined) {
     return null
   }
-  const entry = getChatPermissionSearchEntry(supported)
+  const entry = getChatPermissionSearchEntry(picked || supported)
   const agents = PERMISSION_CHOICE_AGENTS.filter((agent) => agentChatPermissionModes(agent))
   return (
-    <SearchableSetting
-      {...entry}
-      id="chat-permissions"
-      forceVisible={forceVisible}
-      className="max-w-none"
-    >
+    <>
       <SettingsRow
         label={entry.title}
-        description={entry.description}
+        description={serverNote ?? entry.description}
         control={
           modern ? (
             <Button
               variant="link"
               size="xs"
-              disabled={!supported}
+              disabled={!supported || serverNote !== null}
               onClick={() => openSettingsTarget({ pane: 'agents', repoId: null })}
             >
               {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
@@ -66,7 +75,7 @@ export function ChatPermissionSetting({
           )
         }
       />
-      {modern ? (
+      {modern && serverNote === null ? (
         // Why: one row per agent; past five they scroll under the header row.
         <SettingsGroupScrollRows
           rowCount={agents.length}
@@ -94,6 +103,6 @@ export function ChatPermissionSetting({
           })}
         </SettingsGroupScrollRows>
       ) : null}
-    </SearchableSetting>
+    </>
   )
 }

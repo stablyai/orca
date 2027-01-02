@@ -8,6 +8,8 @@ import { cancelPendingSettingsDeepLinkTargetWatch } from '../navigation/settings
 import { findSettingsPageRow } from '../navigation/settings-pages'
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
+import { needsThisComputer } from '../host-scope/picked-host-rows'
 import {
   getSettingsEntryHostSelection,
   getSettingsProjectSelectedSetup,
@@ -31,6 +33,8 @@ export function useSettingsNavigationActions(
     | 'setSettingsSearchQuery'
     | 'settingsSearchQuery'
     | 'releaseNativeAccounts'
+    | 'settingsHostScope'
+    | 'setSettingsHostChoice'
   >,
   interactions: SettingsInteractionController
 ) {
@@ -47,7 +51,9 @@ export function useSettingsNavigationActions(
     setPendingNavRequestTick,
     setSettingsSearchQuery,
     settingsSearchQuery,
-    releaseNativeAccounts
+    releaseNativeAccounts,
+    settingsHostScope,
+    setSettingsHostChoice
   } = model
   const {
     confirmDiscardSourceControlAiPromptChanges,
@@ -141,6 +147,10 @@ export function useSettingsNavigationActions(
         }
         releaseNativeAccounts()
       }
+      const rowId = result.isPane ? undefined : result.targetId
+      if (needsThisComputer(sectionId, rowId, settingsHostScope.rows)) {
+        setSettingsHostChoice(LOCAL_SETTINGS_HOST_SCOPE.target)
+      }
       setProjectSubPage(result.entry.projectSubPage ?? null)
       setMcpServerSubPage(null)
       cancelSettingsListReveal()
@@ -162,7 +172,9 @@ export function useSettingsNavigationActions(
       setHighlightedSettingsTarget,
       setProjectSubPage,
       setMcpServerSubPage,
-      setPendingNavRequestTick
+      setPendingNavRequestTick,
+      setSettingsHostChoice,
+      settingsHostScope.rows
     ]
   )
 

@@ -253,7 +253,6 @@
 1 src/renderer/src/components/settings/browser/BrowserPane.tsx:wildcard
 3 src/renderer/src/components/settings/browser/use/BrowserUsePane.tsx:wildcard
 2 src/renderer/src/components/settings/chat/ChatAgentLaunchSettings.tsx:wildcard
-1 src/renderer/src/components/settings/chat/ChatNamingSetting.tsx:wildcard
 1 src/renderer/src/components/settings/general/DefaultWorktreeHostSetting.tsx:wildcard
 1 src/renderer/src/components/settings/general/GeneralPane.tsx:wildcard
 1 src/renderer/src/components/settings/general/project-runtime/use-wsl-runtime-retired.ts:wildcard
