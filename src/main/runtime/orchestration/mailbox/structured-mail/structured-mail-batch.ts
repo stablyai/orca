@@ -117,8 +117,8 @@ export function structuredMailBatchMessage(
       ...(payload ? { payload: shift(payload) } : {})
     }
   })
-  // Item mail only folds with item mail, so the first member's sender stands for all.
-  const blocks = withConversationNote(text, from, input, members[0]!.message.from_handle)
+  // Item mail only folds with item mail, so the first member stands for all.
+  const blocks = withConversationNote(text, from, input, members[0]!.message)
   if (structuredAgentSessionBlocksTooLarge(blocks)) {
     input.onSplitSources?.(batchSource.memberSources(), 'size')
     return null

@@ -1,4 +1,4 @@
-import type { AppState, AppStoreSet } from '../../types'
+import type { AppState } from '../../types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { CacheEntry } from '../../github/cache/cache-model'
 import type { JiraSlice } from './jira-slice-contract'
@@ -116,7 +116,7 @@ export function shouldRefreshJiraStatusAfterRead(
   status: JiraConnectionStatus,
   options?: { abortable?: boolean }
 ): boolean {
-  if (status.credentialError !== undefined) {
+  if (status.credentialError !== undefined || status.sites?.some((site) => site.accessRefused)) {
     return true
   }
   // All-site reads can hide per-site failures; typeahead must not recheck on every keystroke.
@@ -208,34 +208,11 @@ export function scopedJiraCacheKey(scope: JiraReadIdentity, key: string): string
   return scope.cachePrefix ? `${scope.cachePrefix}::${key}` : key
 }
 
-function jiraConnectionRevisionContextKey(source: RowLessSource): string {
-  return getProviderRuntimeContextKey(
-    source.kind === 'default-scope'
-      ? source.settings
-      : source.kind === 'task-source'
-        ? getTaskSourceRuntimeSettings(source)
-        : {
-            activeRuntimeEnvironmentId: source.kind === 'environment' ? source.environmentId : null
-          }
-  )
-}
-
 function nextJiraConnectionRevisions(
   revisions: Record<string, number>,
   contextKey: string
 ): Record<string, number> {
   return { ...revisions, [contextKey]: (revisions[contextKey] ?? 0) + 1 }
-}
-
-export function markJiraConnectionLost(set: AppStoreSet, scope: JiraReadScope): void {
-  const revisionContextKey = jiraConnectionRevisionContextKey(scope.settings)
-  set((state) => ({
-    ...(scope.explicitSource ? {} : { jiraStatus: { connected: false, viewer: null } }),
-    jiraConnectionRevisions: nextJiraConnectionRevisions(
-      state.jiraConnectionRevisions,
-      revisionContextKey
-    )
-  }))
 }
 
 export function jiraStatusUpdate(

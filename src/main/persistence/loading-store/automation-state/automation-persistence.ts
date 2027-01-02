@@ -23,7 +23,6 @@ import type {
   AutomationUpdatePreconditions
 } from '#shared/automations/ownership/automation-owner-precondition'
 import type { WorkspaceRunContext } from '#shared/work-items/task-source-context'
-import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
 import {
   normalizeAutomationRunWorkspaceDisplayName,
@@ -203,8 +202,10 @@ export class AutomationPersistence {
     return recordRepeatedAutomationSkipOperation(this.getAutomationRunOperations(), ...args)
   }
 
-  foldAutomationEvent(automationId: string, event: AutomationRunEvent): AutomationRun | null {
-    return foldAutomationEventOperation(this.getAutomationRunOperations(), automationId, event)
+  foldAutomationEvent(
+    ...args: ArgsAfterOperations<typeof foldAutomationEventOperation>
+  ): AutomationRun | null {
+    return foldAutomationEventOperation(this.getAutomationRunOperations(), ...args)
   }
 
   updateAutomationRun(result: AutomationDispatchResult): AutomationRun {

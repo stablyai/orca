@@ -20,7 +20,7 @@ import {
 import type { WslHostOffer } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { isSavedLocalProject } from './offline-wsl-folders'
 import { resolveWslMappedDrivePath } from './wsl-mapped-drive-path'
-import { wslHostOfferProjectRef } from '../../../wsl-move/wsl-host-offer-move'
+import { wslHostOfferProjectRef } from '../../../wsl-move/start-move/wsl-host-offer-move'
 
 /** `hostOnly`: the WSL bridge is offline, so only the distro's host can take the folder. */
 type PendingOffer = { hostOnly: boolean; request: number } & (

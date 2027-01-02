@@ -44,7 +44,7 @@ import {
   type AiVaultSessionResumeTargetState
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 
-export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
+function resolveAiVaultSessionResumeInChatForWorkspace(args: {
   session: AiVaultSession
   resumeState: AiVaultSessionResumeState
   activeWorkspaceId: string | null

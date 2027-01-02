@@ -1,3 +1,4 @@
+export { assertShownCheckout } from '../../../workspaces/removal/shown-checkout'
 export { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 export { tryRemoveRuntimeStaleWorktreeRegistration } from '../catalog/stale-worktree-registration-preflight'
 export {

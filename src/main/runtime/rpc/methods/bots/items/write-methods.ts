@@ -51,6 +51,7 @@ import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-
 import { withNeedsYouTip } from './needs-you-tip'
 import {
   itemOfBot,
+  assertLinkedItemsExist,
   itemLinkInBotFolder,
   parseWritableItemLink,
   type resolveItem,
@@ -269,6 +270,7 @@ const LINK = defineMethod({
         itemLinkInBotFolder(parseWritableItemLink(ref, item.number), itemBot)
       )
     )
+    await assertLinkedItemsExist(store, requested)
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id ? {} : startersOf(db, requested, bots)
     // Every worker named is checked, one already linked too, so a mixed call fails whole.
@@ -289,7 +291,7 @@ const LINK = defineMethod({
       Date.now(),
       linkedAutomationFacts(context.runtime, links)
     )
-    return writeResult(context, outcome, writer)
+    return writeResult(context, outcome, writer, true)
   }
 })
 

@@ -161,13 +161,7 @@ export function useClosedThreads(
         }
       }
       const worktree = catalog.getKnownWorktreeById(row.workspace, row.host)
-      if (
-        !worktree ||
-        worktree.isArchived ||
-        worktree.botOwner ||
-        worktree.orchestrationProvenance ||
-        isBot(worktree)
-      ) {
+      if (!worktree || worktree.isArchived || worktree.orchestrationProvenance || isBot(worktree)) {
         continue
       }
       candidates.push({ row, worktree, deadline: closedDeadline(row) })

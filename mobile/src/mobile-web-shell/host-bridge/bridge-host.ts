@@ -156,6 +156,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
 
   const requests = new BridgeHostRequests({
     client,
+    hostId: host?.id ?? options.hostId,
     isIdTaken: (id) => subscriptions.has(id),
     sendReply,
     sendError,

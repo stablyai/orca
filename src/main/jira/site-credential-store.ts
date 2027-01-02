@@ -28,8 +28,24 @@ const siteFileCache = createIntegrationStateFileCache({
 })
 const tokenFileCache = createIntegrationTokenFileCache({ service: 'Jira', filePath: getTokenPath })
 
+const ACCESS_REFUSED = 'Jira refused the saved credential.'
+
 export async function getCredentialError(siteId: string): Promise<string | undefined> {
-  return tokenFileCache.error(siteId)
+  const error = await tokenFileCache.error(siteId)
+  return error === ACCESS_REFUSED ? undefined : error
+}
+
+export async function isAccessRefused(siteId: string): Promise<boolean> {
+  return (await tokenFileCache.error(siteId)) === ACCESS_REFUSED
+}
+
+/** Keeps Jira's latest verdict in memory; `owns` drops a late answer for a token replaced since. */
+export async function recordAccessVerdict(
+  siteId: string,
+  owns: (token: string) => boolean,
+  accepted: boolean
+): Promise<void> {
+  await tokenFileCache.setError(siteId, owns, accepted ? undefined : ACCESS_REFUSED)
 }
 
 function getSiteFilePath(): string {
@@ -138,7 +154,14 @@ export async function getSiteFile(): Promise<JiraSiteFile> {
 
 async function selectableSiteFile(file: JiraSiteFile): Promise<JiraSiteFile> {
   const presence = await Promise.all(file.sites.map((site) => hasStoredToken(site.id)))
-  const sites = file.sites.filter((_, index) => presence[index])
+  return withListedSites(
+    file,
+    file.sites.filter((_, index) => presence[index])
+  )
+}
+
+/** The file left with only `sites`: a selection outside them moves to one that is listed. */
+export function withListedSites(file: JiraSiteFile, sites: JiraSite[]): JiraSiteFile {
   const activeSiteId =
     file.activeSiteId && sites.some((site) => site.id === file.activeSiteId)
       ? file.activeSiteId

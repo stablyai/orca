@@ -1,4 +1,5 @@
 import type { MarkdownDocument } from '#shared/file-listing/file-document'
+import { compareFileNames } from '#shared/file-listing/file-name-sort'
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import { composeQuickOpenText } from '#shared/quick-open/quick-open-path-search'
 import { markMarkdownDocumentListUsed } from './markdown-document-list-use'
@@ -61,7 +62,7 @@ function getCompletionEntries(documents: readonly MarkdownDocument[]): Completio
               : `${document.name} ${composedDisplayName}`
         }
       })
-      .sort((a, b) => a.document.relativePath.localeCompare(b.document.relativePath))
+      .sort((a, b) => compareFileNames(a.document.relativePath, b.document.relativePath))
     completionEntriesByDocuments.set(documents, entries)
   }
   return entries

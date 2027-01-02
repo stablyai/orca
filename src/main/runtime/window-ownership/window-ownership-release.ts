@@ -3,6 +3,7 @@ import { releaseWindowClaimItems } from '#shared/window-ownership/window-claim-b
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
+  workspacesOfClaims,
   type WindowClaim
 } from '#shared/window-ownership/window-claims'
 import type { ClaimResult } from '#shared/window-ownership/window-ownership-contracts'
@@ -20,11 +21,7 @@ import {
 } from './window-arrival-front'
 import { initialViewForClaim } from './window-ownership-validation'
 import type { WindowGroupOwnership } from './window-group-service'
-import {
-  reopenMainWindowIfNeeded,
-  validateTargetedRelease,
-  workspacesOfClaims
-} from './window-ownership-close-release'
+import { reopenMainWindowIfNeeded, validateTargetedRelease } from './window-ownership-close-release'
 
 export type ReleaseOptions = MoveRequest & {
   /** Expected landing window after release; refuses before mutation if any item lands elsewhere or receiver is closing. */

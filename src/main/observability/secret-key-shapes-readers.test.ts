@@ -2,7 +2,10 @@ import { expect, it } from 'vitest'
 import { scanBotText } from '#shared/bots/sharing/bot-text-scan'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { containsSecretLike } from '#shared/crash-reporting/contains-secret-like'
-import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
+import {
+  redactSecretLike,
+  sanitizeCrashReportString
+} from '#shared/crash-reporting/crash-report-redaction'
 import { summarizeMcpServer } from '#shared/mcp/configuration/mcp-server-inspection'
 import { redactProviderTokens, redactString } from '#shared/observability/redactor'
 import { redactCodexCommand } from '../codex/history/rollouts/codex-command-presentation'
@@ -67,9 +70,11 @@ it.each<[string, (text: string) => string]>([
   ['shown Codex commands', redactCodexCommand]
 ])('finds keys of the shared list in %s', (_list, shown) => {
   for (const key of [TELEGRAM, SLACK_HOOK]) {
-    const text = shown(`echo ${key} done`)
-    expect(text).not.toContain(key.slice(-20))
-    expect(text).not.toContain(key.slice(-35, -20))
+    for (const before of [' ', '\\n', '\\u0022', '%2F', '%252F']) {
+      const text = shown(`echo${before}${key} done`)
+      expect(text).not.toContain(key.slice(-20))
+      expect(text).not.toContain(key.slice(-35, -20))
+    }
   }
 })
 
@@ -99,4 +104,68 @@ it('takes a Bearer value whole when a key is only part of it', () => {
   const value = `pre-${['AKIA', '0123456789ABCDEF'].join('')}-secretTail99`
   expect(redactCodexCommand(`-H "Authorization: Bearer ${value}"`)).not.toContain('secretTail99')
   expect(redactString(`Bearer ya29.${MIXED}.secretTail99`)).not.toContain('secretTail99')
+})
+
+const BEARER_READERS: ((text: string) => string)[] = [
+  (text) => redactString(text, 'server'),
+  redactProviderTokens,
+  redactPostText,
+  sanitizeCrashReportString,
+  redactCodexCommand
+]
+
+it('hides a Bearer value right after an escape, also behind a path or a label', () => {
+  const value = ['demo42', 'madeUp', 'secretTail99'].join('-')
+  for (const before of ['\\n', '\\u0022', '%22', '%252F', '/srv/app/x.txt\\n', 'token=%22']) {
+    for (const space of [' ', '%20', '+', '%2520', '\\u0020', '%20ab%2Fcd%2B']) {
+      const text = `at ${before}Bearer${space}${value}`
+      for (const shown of BEARER_READERS) {
+        expect(shown(text)).not.toContain('secretTail99')
+      }
+      expect(containsSecretLike(text)).toBe(true)
+    }
+  }
+})
+
+it('shows no more of what surrounds a Bearer value after an escape', () => {
+  const value = ['Demo42', 'madeUp', 'Value9x8'].join('-')
+  for (const text of [
+    `\\nBearer ${value}-password= secretTail99`,
+    `\\nBearer ${value}-file:///srv/secretTail99`,
+    `\\nBearer ${value}+/Users/ada SecretTail99/x`,
+    `C:\\Users\\ada%20Bearer ${value} SecretTail99\\x`
+  ]) {
+    expect(redactString(text, 'server')).not.toMatch(/secretTail99/i)
+    expect(sanitizeCrashReportString(text)).not.toMatch(/secretTail99/i)
+  }
+})
+
+it('leaves what is joined on to a Bearer value after an encoded space to the next pass', () => {
+  const value = ['Demo42', 'madeUp', 'Value9x8'].join('-')
+  for (const text of [
+    `Bearer%20${value}-password: secretTail99`,
+    `Bearer+${value}-C:/secretTail99`,
+    `Bearer%20${value}-/Users/ada SecretTail99/x`
+  ]) {
+    for (const first of [redactProviderTokens, redactSecretLike]) {
+      expect(redactString(first(text), 'server')).not.toMatch(/secretTail99/i)
+    }
+  }
+})
+
+it('shows no more of what directly follows a key after an escape', () => {
+  const npm = ['npm', MIXED.slice(0, 36)].join('_')
+  const openai = ['sk', 'proj', `${MIXED.slice(0, 40)}secretTail99`].join('-')
+  for (const next of [openai, 'password=secretTail99', 'https://me:secretTail99@example.com']) {
+    expect(redactString(`log\\n${npm}${next}`)).not.toContain('secretTail99')
+  }
+})
+
+it('hides the password of a URL whose user holds a key after an escape', () => {
+  const npm = ['npm', MIXED.slice(0, 36)].join('_')
+  for (const user of [`%20${npm}`, `a%20${npm}`, `%20${npm}%20`, `%20${npm}%20${npm}`]) {
+    const shown = redactString(`redis://${user}:secretTail99@cache`)
+    expect(shown).toBe('redis://[redacted]@cache')
+    expect(redactString(shown)).toBe(shown)
+  }
 })

@@ -48,3 +48,55 @@ it('gives a turn held by a watched background shell no decay deadline', () => {
   expect(monitoring.statusDecaysAt).toBeUndefined()
   expect(patched({}).statusDecaysAt).toBeTypeOf('number')
 })
+
+it('drops stale task, user message, and reply on an OMP session boundary', () => {
+  const populated: DashboardCard = {
+    ...card,
+    agentType: 'omp',
+    task: 'Fix the login flow',
+    lastUserMessage: 'Fix the login flow',
+    lastAgentMessage: 'Login flow fixed.'
+  }
+  const event: AgentStatusIpcPayload = {
+    paneKey: 'tab:leaf',
+    connectionId: null,
+    agentType: 'omp',
+    state: 'done',
+    prompt: '',
+    sessionBoundary: true,
+    receivedAt: startedAt + 1,
+    stateStartedAt: startedAt + 1
+  }
+  const next = patchDashboardSnapshotFromAgentStatus({ generatedAt: 0, cards: [populated] }, event)
+    .snapshot.cards[0]
+
+  expect(next.task).toBe('')
+  expect(next.lastUserMessage).toBeUndefined()
+  expect(next.lastAgentMessage).toBeUndefined()
+})
+
+it('preserves task, user message, and reply on a non-OMP session boundary', () => {
+  const populated: DashboardCard = {
+    ...card,
+    agentType: 'claude',
+    task: 'Refactor parser',
+    lastUserMessage: 'Refactor parser',
+    lastAgentMessage: 'Parser updated.'
+  }
+  const event: AgentStatusIpcPayload = {
+    paneKey: 'tab:leaf',
+    connectionId: null,
+    agentType: 'claude',
+    state: 'done',
+    prompt: '',
+    sessionBoundary: true,
+    receivedAt: startedAt + 1,
+    stateStartedAt: startedAt + 1
+  }
+  const next = patchDashboardSnapshotFromAgentStatus({ generatedAt: 0, cards: [populated] }, event)
+    .snapshot.cards[0]
+
+  expect(next.task).toBe('Refactor parser')
+  expect(next.lastUserMessage).toBe('Refactor parser')
+  expect(next.lastAgentMessage).toBe('Parser updated.')
+})

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import {
+  holdKeptClaudeSends,
   seedRetiredClaudeDispatchWaiters,
   waitForReplay
 } from '../dispatch/claude-structured-dispatch-waiters'
@@ -172,6 +173,9 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
         }
       })
       if (handoverAt !== undefined) {
+        const { payload_json } = db
+          .prepare('SELECT payload_json FROM journal_submission_attempts WHERE message_id=?')
+          .get(clientMessageId)!
         await run({
           target,
           savedAt: handoverAt,
@@ -179,9 +183,12 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
             kind: 'handover',
             input: {
               clientMessageId,
-              body,
               fence: 1,
-              turnScope: { kind: 'thread' }
+              turnScope: { kind: 'thread' },
+              acceptedSequence: JSON.parse(String(payload_json)).acceptedSequence,
+              carries: [],
+              handedOverAt: handoverAt,
+              renew: false
             }
           }
         })
@@ -339,4 +346,40 @@ it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle h
   } finally {
     db.close()
   }
+})
+
+it('leaves a pre-reopen send in doubt instead of unrun on an aborted_streaming result', () => {
+  const orcaSessionId = 'orca_session_id:00000000-0000-4000-8000-000000001388'
+  const session = replaySession()
+  seedRetiredClaudeDispatchWaiters(session, orcaSessionId, [
+    { clientMessageId: 'slash-before-restart', requestedAt: 1000 }
+  ])
+  holdKeptClaudeSends(session, new Set(['slash-before-restart']))
+  const sentUuid = claudePromptUuidForSubmission(
+    orcaSessionId,
+    agentJournalSubmissionKey('slash-before-restart')
+  )
+  const settled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'result',
+      subtype: 'error_during_execution',
+      is_error: true,
+      terminal_reason: 'aborted_streaming',
+      session_id: SESSION,
+      uuid: 'res-abort',
+      user_message_uuid: sentUuid
+    },
+    (outcome) => settled.push(outcome)
+  )
+  expect(settled).toEqual([
+    {
+      clientMessageId: 'slash-before-restart',
+      state: 'unknown',
+      reason: expect.any(String)
+    }
+  ])
+  expect(session.dispatchWaiters).toHaveLength(0)
+  expect(session.retiredDispatchWaiters).toHaveLength(1)
 })

@@ -142,6 +142,7 @@ export function ViewedCheckbox({
       hitSlop={spacing.md}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: viewed }}
+      aria-checked={viewed}
       accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [styles.box, viewed && styles.boxChecked, pressed && pressedStyle]}
     >
