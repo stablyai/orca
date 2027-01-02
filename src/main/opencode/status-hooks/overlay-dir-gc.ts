@@ -1,5 +1,6 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { isSafeDescendCandidate, safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
 import {
@@ -80,6 +81,64 @@ async function hasNoServiceConfig(directory: string): Promise<boolean> {
   }
 }
 
+type SweepOutcome = Exclude<keyof OpenCodeDirGcResult, 'scanned'>
+
+/** Removes the overlay of a source folder that is gone. References and folders are checked again right before. */
+async function removeIfOrphaned(
+  directory: string,
+  source: string,
+  options: OpenCodeDirGcOptions,
+  sweep: {
+    now: number
+    minAge: number
+    removeTree: NonNullable<OpenCodeDirGcOptions['removeTree']>
+  }
+): Promise<SweepOutcome> {
+  // Launches add references while the sweep waits, so every call reads them afresh.
+  const isInUse = (): boolean =>
+    isReferenced(directory, options.referencedConfigDirs) ||
+    isReferenced(source, options.referencedConfigDirs)
+  const presence = await inspectSourceDirectory(source)
+  if (presence === 'present') {
+    return 'keptSourcePresent'
+  }
+  if (presence !== 'absent' || !(await hasNoServiceConfig(directory))) {
+    return 'keptUnverifiable'
+  }
+  if (!(await oldEnough(directory, options.pluginFileName, sweep.now, sweep.minAge))) {
+    return 'keptYoung'
+  }
+  // A restarted app's empty cache cannot establish surviving daemon terminals are gone.
+  const liveIds = await options.readLivePtyIds().catch(() => null)
+  if (liveIds === null || liveIds.length !== 0) {
+    return 'keptUnverifiable'
+  }
+  if (isInUse()) {
+    return 'keptReferenced'
+  }
+  if (
+    (await inspectSourceDirectory(source)) !== 'absent' ||
+    (await inspectSourceDirectory(options.overlayRoot)) !== 'present' ||
+    !(await hasNoServiceConfig(directory))
+  ) {
+    return 'keptUnverifiable'
+  }
+  if (isInUse()) {
+    return 'keptReferenced'
+  }
+  try {
+    sweep.removeTree(directory, options.overlayRoot)
+  } catch {
+    return 'failed'
+  }
+  try {
+    await lstat(directory)
+    return 'failed'
+  } catch (error) {
+    return isFileMissing(error) ? 'removed' : 'failed'
+  }
+}
+
 export async function sweepOrphanedOpenCodeDirs(
   options: OpenCodeDirGcOptions
 ): Promise<OpenCodeDirGcResult> {
@@ -141,63 +200,15 @@ export async function sweepOrphanedOpenCodeDirs(
         result.keptUnverifiable += 1
         continue
       }
-      const presence = await inspectSourceDirectory(source)
-      if (presence === 'present') {
-        result.keptSourcePresent += 1
-        continue
+      const outcome = await removeIfOrphaned(directory, source, options, {
+        now,
+        minAge,
+        removeTree
+      })
+      result[outcome] += 1
+      if (outcome === 'removed' || outcome === 'failed') {
+        await yieldBetween()
       }
-      if (presence !== 'absent' || !(await hasNoServiceConfig(directory))) {
-        result.keptUnverifiable += 1
-        continue
-      }
-      if (!(await oldEnough(directory, options.pluginFileName, now, minAge))) {
-        result.keptYoung += 1
-        continue
-      }
-      // A restarted app's empty cache cannot establish surviving daemon terminals are gone.
-      const liveIds = await options.readLivePtyIds().catch(() => null)
-      if (liveIds === null || liveIds.length !== 0) {
-        result.keptUnverifiable += 1
-        continue
-      }
-      if (
-        isReferenced(directory, options.referencedConfigDirs) ||
-        isReferenced(source, options.referencedConfigDirs)
-      ) {
-        result.keptReferenced += 1
-        continue
-      }
-      if (
-        (await inspectSourceDirectory(source)) !== 'absent' ||
-        (await inspectSourceDirectory(options.overlayRoot)) !== 'present' ||
-        !(await hasNoServiceConfig(directory))
-      ) {
-        result.keptUnverifiable += 1
-        continue
-      }
-      if (
-        isReferenced(directory, options.referencedConfigDirs) ||
-        isReferenced(source, options.referencedConfigDirs)
-      ) {
-        result.keptReferenced += 1
-        continue
-      }
-      try {
-        removeTree(directory, options.overlayRoot)
-        try {
-          await lstat(directory)
-          result.failed += 1
-        } catch (error) {
-          if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
-            result.removed += 1
-          } else {
-            result.failed += 1
-          }
-        }
-      } catch {
-        result.failed += 1
-      }
-      await yieldBetween()
     } catch {
       result.keptUnverifiable += 1
     }

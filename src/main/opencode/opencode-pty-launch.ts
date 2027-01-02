@@ -16,6 +16,15 @@ import {
   OPENCODE_STARTUP_EFFORT_ENV
 } from '#shared/agent-launch/startup/opencode-startup-prompt'
 
+import { deleteRequestedEnvKeys } from '../pty/host-env/path'
+import { probeOpenCodeLaunchCapabilities } from './model-launch/opencode-launch-capabilities'
+import { reserveOpenCodeStartupPrompt } from './startup-prompts/opencode-startup-prompt-owner'
+import { installOpenCodeStartupPromptForLaunch } from './startup-prompts/opencode-startup-prompt-installer'
+import { needsOpenCodePrivateServer, withOpenCodeStandaloneServer } from './opencode-private-server'
+import { applyOpenCodeRootModelOverlay } from './model-launch/opencode-root-model-launch'
+
+type StartupIntent = Record<'digest' | 'body' | 'shell' | 'effort', string | undefined>
+
 const intentKeys = [
   OPENCODE_STARTUP_PROMPT_SHA256_ENV,
   OPENCODE_STARTUP_PROMPT_NONCE_ENV,
@@ -25,12 +34,98 @@ const intentKeys = [
   OPENCODE_STARTUP_EFFORT_ENV
 ]
 
-import { deleteRequestedEnvKeys } from '../pty/host-env/path'
-import { probeOpenCodeLaunchCapabilities } from './model-launch/opencode-launch-capabilities'
-import { reserveOpenCodeStartupPrompt } from './startup-prompts/opencode-startup-prompt-owner'
-import { installOpenCodeStartupPromptForLaunch } from './startup-prompts/opencode-startup-prompt-installer'
-import { needsOpenCodePrivateServer, withOpenCodeStandaloneServer } from './opencode-private-server'
-import { applyOpenCodeRootModelOverlay } from './model-launch/opencode-root-model-launch'
+/** Takes the startup prompt and effort out of the launch: no key may reach the terminal unless set again. */
+function takeStartupIntent(
+  env: Record<string, string> | undefined,
+  envToDelete: string[]
+): StartupIntent {
+  const intent = {
+    digest: env?.[OPENCODE_STARTUP_PROMPT_SHA256_ENV],
+    body: env?.[OPENCODE_STARTUP_PROMPT_BODY_ENV],
+    shell: env?.[OPENCODE_STARTUP_PROMPT_SHELL_ENV],
+    effort: env?.[OPENCODE_STARTUP_EFFORT_ENV]
+  }
+  if (env) {
+    delete env.ORCA_OPENCODE_PLUGIN_API
+    for (const key of intentKeys) {
+      delete env[key]
+    }
+  }
+  // Providers merge their own ambient environment after this preparation.
+  for (const key of ['ORCA_OPENCODE_PLUGIN_API', ...intentKeys]) {
+    if (!envToDelete.includes(key)) {
+      envToDelete.push(key)
+    }
+  }
+  return intent
+}
+
+type TrailingPrompt = { digest: string; body: string; start: number }
+
+/** Finds the prompt Orca typed as the command's last `--prompt`, or null when it is not surely that one. */
+function findTrailingPrompt(command: string, intent: StartupIntent): TrailingPrompt | null {
+  const { digest, body, shell } = intent
+  if (
+    !digest ||
+    !body ||
+    (shell !== 'posix' && shell !== 'powershell' && shell !== 'cmd') ||
+    createHash('sha256').update(body).digest('hex') !== digest
+  ) {
+    return null
+  }
+  const parsed = tokenizeStartupCommand(command, shell)
+  if (!parsed.ok || isOpenCodeRunCommand(parsed.tokens, shell)) {
+    return null
+  }
+  const { tokens, spans } = parsed
+  const last = tokens.length - 1
+  return tokens.filter((token) => token === '--prompt').length === 1 &&
+    tokens[last - 1] === '--prompt' &&
+    tokens[last] === body &&
+    !spans[last].divergesFromShell &&
+    !spans[last - 1].divergesFromShell
+    ? { digest, body, start: spans[last - 1].start }
+    : null
+}
+
+/** Lets Orca's OpenCode plugin enter the prompt. Answers false when it can't: the command keeps it then. */
+function handPromptToPlugin(
+  prompt: TrailingPrompt,
+  launchEnv: Record<string, string>,
+  probeEnv: Record<string, string>,
+  envToDelete: string[]
+): boolean {
+  const endpoint = agentHookServer.endpointFilePath
+  if (!endpoint) {
+    return false
+  }
+  launchEnv[OPENCODE_STARTUP_PROMPT_SHA256_ENV] = prompt.digest
+  launchEnv[OPENCODE_STARTUP_PROMPT_BODY_ENV] = prompt.body
+  launchEnv[OPENCODE_STARTUP_PROMPT_NONCE_ENV] = randomUUID()
+  launchEnv[OPENCODE_STARTUP_PROMPT_ENDPOINT_ENV] = endpoint
+  if (installOpenCodeStartupPromptForLaunch(launchEnv, false, probeEnv)) {
+    for (const key of [
+      'OPENCODE_CONFIG_DIR',
+      'ORCA_OPENCODE_CONFIG_DIR',
+      'ORCA_OPENCODE_SOURCE_CONFIG_DIR'
+    ]) {
+      const deletion = envToDelete.indexOf(key)
+      if (launchEnv[key] && deletion !== -1) {
+        envToDelete.splice(deletion, 1)
+      }
+    }
+  }
+  const nonce = launchEnv[OPENCODE_STARTUP_PROMPT_NONCE_ENV]
+  const reserved = Boolean(nonce) && reserveOpenCodeStartupPrompt(nonce, prompt.digest)
+  for (const key of intentKeys) {
+    if (!reserved) {
+      delete launchEnv[key]
+    } else if (launchEnv[key]) {
+      envToDelete.splice(envToDelete.indexOf(key), 1)
+    }
+  }
+  return reserved
+}
 
 export async function prepareOpenCodePtyLaunch(options: {
   command: string | undefined
@@ -45,25 +140,7 @@ export async function prepareOpenCodePtyLaunch(options: {
 }): Promise<{ env: Record<string, string> | undefined; command: string | undefined }> {
   let command = options.command
   const env = options.env ? { ...options.env } : undefined
-  const requestedPrompt = env?.[OPENCODE_STARTUP_PROMPT_SHA256_ENV]
-  const body = env?.[OPENCODE_STARTUP_PROMPT_BODY_ENV]
-  const shell = env?.[OPENCODE_STARTUP_PROMPT_SHELL_ENV]
-  const effort = env?.[OPENCODE_STARTUP_EFFORT_ENV]
-  if (env) {
-    delete env.ORCA_OPENCODE_PLUGIN_API
-    for (const key of intentKeys) {
-      delete env[key]
-    }
-  }
-  // Providers merge their own ambient environment after this preparation.
-  if (!options.envToDelete.includes('ORCA_OPENCODE_PLUGIN_API')) {
-    options.envToDelete.push('ORCA_OPENCODE_PLUGIN_API')
-  }
-  for (const key of intentKeys) {
-    if (!options.envToDelete.includes(key)) {
-      options.envToDelete.push(key)
-    }
-  }
+  const intent = takeStartupIntent(env, options.envToDelete)
   if (options.connectionId || !options.isFreshLaunch) {
     return { env, command }
   }
@@ -90,55 +167,11 @@ export async function prepareOpenCodePtyLaunch(options: {
     capabilities.promptMode === 'prefill' &&
     !options.wsl &&
     launchEnv.ORCA_AGENT_LAUNCH_TOKEN &&
-    requestedPrompt &&
-    body &&
-    command &&
-    (shell === 'posix' || shell === 'powershell' || shell === 'cmd') &&
-    createHash('sha256').update(body).digest('hex') === requestedPrompt
+    command
   ) {
-    const parsed = tokenizeStartupCommand(command, shell)
-    const last = parsed.ok ? parsed.tokens.length - 1 : -1
-    if (
-      parsed.ok &&
-      !isOpenCodeRunCommand(parsed.tokens, shell) &&
-      parsed.tokens.filter((token) => token === '--prompt').length === 1 &&
-      parsed.tokens[last - 1] === '--prompt' &&
-      parsed.tokens[last] === body &&
-      !parsed.spans[last].divergesFromShell &&
-      !parsed.spans[last - 1].divergesFromShell
-    ) {
-      const endpoint = agentHookServer.endpointFilePath
-      if (endpoint) {
-        launchEnv[OPENCODE_STARTUP_PROMPT_SHA256_ENV] = requestedPrompt
-        launchEnv[OPENCODE_STARTUP_PROMPT_BODY_ENV] = body
-        launchEnv[OPENCODE_STARTUP_PROMPT_NONCE_ENV] = randomUUID()
-        launchEnv[OPENCODE_STARTUP_PROMPT_ENDPOINT_ENV] = endpoint
-        if (installOpenCodeStartupPromptForLaunch(launchEnv, false, probeEnv)) {
-          for (const key of [
-            'OPENCODE_CONFIG_DIR',
-            'ORCA_OPENCODE_CONFIG_DIR',
-            'ORCA_OPENCODE_SOURCE_CONFIG_DIR'
-          ]) {
-            const deletion = options.envToDelete.indexOf(key)
-            if (launchEnv[key] && deletion !== -1) {
-              options.envToDelete.splice(deletion, 1)
-            }
-          }
-        }
-        const nonce = launchEnv[OPENCODE_STARTUP_PROMPT_NONCE_ENV]
-        if (nonce && reserveOpenCodeStartupPrompt(nonce, requestedPrompt)) {
-          command = command.slice(0, parsed.spans[last - 1].start).trimEnd()
-        } else {
-          for (const key of intentKeys) {
-            delete launchEnv[key]
-          }
-        }
-        for (const key of intentKeys) {
-          if (launchEnv[key]) {
-            options.envToDelete.splice(options.envToDelete.indexOf(key), 1)
-          }
-        }
-      }
+    const prompt = findTrailingPrompt(command, intent)
+    if (prompt && handPromptToPlugin(prompt, launchEnv, probeEnv, options.envToDelete)) {
+      command = command.slice(0, prompt.start).trimEnd()
     }
   }
   if (capabilities.pluginApi === 'v2' && options.shell && !options.wsl && command) {
@@ -150,8 +183,8 @@ export async function prepareOpenCodePtyLaunch(options: {
       probeEnv,
       envToDelete: options.envToDelete,
       cwd: options.cwd,
-      promptBody: body,
-      effort
+      promptBody: intent.body,
+      effort: intent.effort
     })
     // Only launches that would start the shared service may claim its port.
     const standalone = withOpenCodeStandaloneServer(command, options.shell)
