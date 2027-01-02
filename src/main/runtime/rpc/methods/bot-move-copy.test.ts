@@ -47,9 +47,14 @@ function twoBots() {
   const ctx = {
     runtime: { parts: { bots: { records: { list: () => bots } } } }
   } as unknown as RpcContext
-  const moves = ids.map((botId) => ({ botId, moveId: botId }))
+  const moves = ids.map((botId) => ({
+    botId,
+    moveId: botId,
+    installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
+    targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
+  }))
   const pack = (move: (typeof moves)[number], copy = 1) =>
-    packBot(ctx, root, { action: 'pack-bot', ...move, sessionIds: [], copy }, new Set())
+    packBot(ctx, root, { action: 'pack-bot', move, sessionIds: [], copy }, new Set())
   return { ctx, homes, moves, pack }
 }
 
@@ -88,3 +93,12 @@ it.each(['records', 'cleanUp'] as const)(
     expect(await changedInMovingBot(ctx, moves[0]!)).toEqual({ files: ['MEMORY.md'], records: [] })
   }
 )
+
+it('compares a bot with no copy of an earlier try', async () => {
+  const { ctx, moves, pack } = twoBots()
+  await pack(moves[0]!)
+  const next = { ...moves[0]!, moveId: moves[1]!.moveId }
+  expect(await changedInMovingBot(ctx, next)).toBeNull()
+  await pack(next, 2)
+  expect(await changedInMovingBot(ctx, next)).toEqual({ files: [], records: [] })
+})
