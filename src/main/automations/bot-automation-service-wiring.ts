@@ -58,7 +58,9 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
               release: (conversation) =>
                 runtime.parts.bots.getExternalConversationSeam()?.goneChats.release(conversation)
             },
-            (bot) => runtime.parts.bots.records.workChoices(bot)
+            (bot) => runtime.parts.bots.records.workChoices(bot),
+            (...admitted) =>
+              runtime.parts.commands.automationController.withdrawFailedStarts(...admitted)
           )
           return loadedDispatcher
         })

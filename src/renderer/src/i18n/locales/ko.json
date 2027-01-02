@@ -5310,7 +5310,6 @@
         "48565a32bc": "다운로드 다시 시도",
         "933c6fdf5b": "활성화 및 다시 시작",
         "1339b82cee": "HTTP/2 다운로드가 차단됨",
-        "7274ef6e59": "도움말 닫기",
         "a726967bd3": "닫기",
         "e944c2de43": "업데이트 확인이 차단됨",
         "5b309b19f3": "업데이트가 설치되지 않음",
@@ -25344,7 +25343,7 @@
         "promptSuggestionsPredictorDisabledNote": "{{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
         "promptSuggestionsPredictorDisabledRemoteNote": "{{host}}에서 {{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
-        "bareGitHubReferencesTitle": "채팅에서 #123을(를) GitHub에 연결",
+        "bareGitHubReferencesTitle": "채팅에서 #123을 GitHub에 연결",
         "bareGitHubReferencesCopy": "프로젝트의 이슈와 PR을 엽니다. owner/repo#123 및 전체 URL은 항상 링크로 유지됩니다.",
         "bareGitHubReferencesSearchNumber": "이슈 번호",
         "bareGitHubReferencesSearchAutolink": "autolink",
@@ -27771,8 +27770,7 @@
         "backTitle": "언제든지 다시 전환할 수 있습니다",
         "settingPath": "설정 › 실험 기능 › 통합 사이드바",
         "close": "닫기",
-        "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요.",
-        "laterTitle": "언제든지 스레드 보기를 사용해 보세요"
+        "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요."
       }
     },
     "agentElsewhere": "{{workspace}}에서"
@@ -27950,6 +27948,7 @@
       "cta": "세션 검색 켜기"
     },
     "eyebrowNew": "새 기능",
+    "showMe": "살펴보기",
     "eyebrowTip": "팁",
     "orcaCli": {
       "title": "Orca CLI로 에이전트가 Orca를 제어하게 하세요",
@@ -31245,7 +31244,7 @@
       "exportIncompletePreview": "이 프로젝트의 일부 저장된 상태를 아직 이동할 수 없습니다:",
       "tooLarge": "이 프로젝트에 저장된 상태가 너무 많아 한 번에 이동할 수 없습니다. 한 번에 더 적은 프로젝트를 이동하세요.",
       "pauseFailed": "Orca가 이 프로젝트의 터미널을 일시 중지하지 못해 아무것도 이동하지 않았습니다. 일시 중지된 터미널은 열면 다시 시작됩니다. 다시 시도하세요.",
-      "terminalsStillOpen": "다음 터미널이 프로젝트 폴더에 아직 열려 있어 아무것도 이동하지 않았습니다: {{names}}. 닫은 다음 다시 시도하세요.",
+      "terminalsStillOpen": "열려 있는 다음 터미널이 프로젝트에 속해 있거나 프로젝트 폴더에 있었던 적이 있어 아무것도 이동하지 않았습니다: {{names}}. 터미널에서 하던 작업을 마치거나 저장하고 닫은 다음 다시 시도하세요.",
       "unknownTerminalsNamed": "다음 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다: {{names}}. 닫은 다음 다시 시도하세요.",
       "unknownTerminals": "열려 있는 일부 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다. 플로팅, 설정 및 로그인 터미널을 닫은 다음 다시 시도하세요.",
       "outsideTerminalsNamed": "다음 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다: {{names}}. 직접 닫거나 Orca를 다시 시작하여 닫은 다음 다시 시도하세요.",
@@ -31379,7 +31378,7 @@
         "hostUpdate": "먼저 호스트를 업데이트해야 합니다",
         "attemptsExhausted": "여러 번 시도했지만 완료되지 않았습니다"
       },
-      "openAtLastTry": "마지막 시도 때 프로젝트 폴더에서 다음 터미널이 열려 있었습니다: {{names}}. 아직 열려 있는 터미널이 있으면 닫은 후 다시 시도하세요.",
+      "openAtLastTry": "마지막 시도 때 열려 있던 다음 터미널은 프로젝트에 속해 있거나 프로젝트 폴더에 있었던 적이 있습니다: {{names}}. 아직 열려 있는 터미널이 있으면 작업을 마치거나 저장하고 닫은 다음 다시 시도하세요.",
       "finishPending": "{{distro}} 호스트로의 이전 이동은 호스트에서 완료되었습니다. Orca가 다시 시작할 때 또는 지금 다시 확인을 누르면 여기에서 마무리합니다.",
       "pathConflict": "{{distro}} 호스트로의 프로젝트 이동이 일시 중지되었습니다: {{path}}이(가) 이미 다른 프로젝트로 호스트에 있습니다. 둘 중 하나를 제거한 다음 다시 확인을 선택하세요.",
       "pathConflictUnnamed": "{{distro}} 호스트로의 프로젝트 이동이 일시 중지되었습니다: 한 프로젝트가 이미 다른 프로젝트로 호스트에 있습니다. 둘 중 하나를 제거한 다음 다시 확인을 선택하세요.",
@@ -32526,9 +32525,9 @@
         "account": "이 컴퓨터의 Linear 로그인 계정인 {{name}}(으)로 작업합니다.",
         "accountOnHost": "{{host}}의 Linear 로그인 계정인 {{name}}(으)로 작업합니다.",
         "stopped": "{{name}}의 로그인이 더 이상 작동하지 않습니다. 다시 연결할 때까지 {{bot}}은(는) Linear에서 작업하지 않습니다.",
-        "bot": "{{bot}} (via Orca)(으)로 작업합니다.",
+        "bot": "{{bot}} (via Orca)로 작업합니다.",
         "stoppedConnect": "{{name}}의 로그인이 더 이상 작동하지 않습니다. 다시 연결할 때까지 {{bot}}은(는) Linear에서 작업하지 않습니다. <action>다시 연결</action>",
-        "botSignIn": "{{bot}} (via Orca)(으)로 작업합니다. 내 계정으로 작업하게 하려면 <action>Linear에 로그인</action>하세요."
+        "botSignIn": "{{bot}} (via Orca)로 작업합니다. 내 계정으로 작업하게 하려면 <action>Linear에 로그인</action>하세요."
       }
     },
     "github": {
@@ -32658,7 +32657,7 @@
       "worksAs": {
         "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
         "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 <code>gh auth login</code>을 실행하세요.",
-        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다.",
+        "appNoGh": "orca-bots 계정으로 작업합니다. PR을 열려면 {{host}}에 gh가 필요합니다.",
         "copy": "{{text}} 복사",
         "thisComputer": "이 컴퓨터",
         "connected": "@{{name}} 계정으로 작업합니다.",
@@ -34753,7 +34752,7 @@
       "hostNeedsUpdate": "{{bot}}이(가) 이 작업을 하려면 Orca를 업데이트해야 합니다.",
       "errors": {
         "notFound": "이 웹훅은 삭제되었습니다.",
-        "goneOrNotShared": "이 웹훅은 삭제되었거나 귀하와 공유되지 않았습니다.",
+        "goneOrNotShared": "이 웹훅은 삭제되었거나 나와 공유되지 않았습니다.",
         "unavailable": "지금은 웹훅을 사용할 수 없습니다.",
         "signedOut": "Orca에서 로그아웃되어 일시 중지되었습니다."
       },

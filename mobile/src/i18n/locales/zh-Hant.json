@@ -1890,6 +1890,12 @@
       "download": "只需下載一次，共 {{size}} MB。執行此聊天的電腦上，所有 {{agent}} 聊天皆可共用。",
       "downloadNoSize": "只需下載一次。執行此聊天的電腦上，所有 {{agent}} 聊天皆可共用。",
       "downloadShort": "下載 {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "繼續 {{bot}} 之前，它不會接收訊息。",
+      "unpaired": "{{host}} 不再接受這支手機。",
+      "savedAt": "聊天內容截至 {{time}}",
+      "sentence": "{{text}}。"
     }
   },
   "common": {
@@ -4660,7 +4666,9 @@
       "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
       "items": "項目",
-      "tabsAndFiles": "分頁與檔案"
+      "tabsAndFiles": "分頁與檔案",
+      "notPaired": "未配對",
+      "limitReached": "已達上限"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史記錄",
@@ -6576,7 +6584,8 @@
       "connectLinear": "連線 Linear",
       "source": "建立於",
       "linearTeamsFailed": "無法載入 Linear 團隊。",
-      "linearTeamsEmpty": "找不到任何 Linear 團隊。請檢查電腦上的 Linear 連線。"
+      "linearTeamsEmpty": "找不到任何 Linear 團隊。請檢查電腦上的 Linear 連線。",
+      "draftLoadFailed": "無法載入草稿"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白終端機"

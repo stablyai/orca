@@ -1,5 +1,6 @@
 import { parseLineColumn, type LineHashLocation } from '../../file-links/file-link-location'
 import { resolveTerminalFileUrlTarget } from './terminal-file-url-target'
+import { findProseUrlTerminator, isProseUrlTerminator } from '../../text/prose-url-boundary'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
 // Share OSC 8 resolution for plain file URIs missed by HTTP/local-path detectors.
@@ -114,6 +115,38 @@ function nodeFramePosition(
   return isFrame ? parseLineColumn(match[1], match[2]) : null
 }
 
+/** Reads the line of `a.md#L12，…`, where the mark and the prose after it hide the position. */
+function withPositionBeforeProse(
+  link: ParsedTerminalFileLink | null
+): ParsedTerminalFileLink | null {
+  const suffixStart = link?.displayText.search(/[?#]/) ?? -1
+  if (!link || link.line !== null || suffixStart === -1) {
+    return link
+  }
+  const markOffset = findProseUrlTerminator(link.displayText.slice(suffixStart))
+  if (markOffset === -1) {
+    return link
+  }
+  const uriText = trimTrailingProse(link.displayText.slice(0, suffixStart + markOffset))
+  const positioned = toFileUriLink(uriText, link.startIndex)
+  // Keep the whole range: a chat code span links only when a reading covers all of it.
+  return positioned && positioned.line !== null
+    ? { ...link, line: positioned.line, column: positioned.column }
+    : link
+}
+
+/** The reading cut before a prose mark, when it names another path than the literal one. */
+function readingBeforeMark(
+  literal: ParsedTerminalFileLink,
+  markIndex: number
+): ParsedTerminalFileLink | null {
+  const uriText = trimTrailingProse(literal.displayText.slice(0, markIndex))
+  const reading = toFileUriLink(uriText, literal.startIndex)
+  return reading && reading.pathText !== literal.pathText && !reading.pathText.endsWith('/')
+    ? reading
+    : null
+}
+
 export function detectTerminalFileUriLinks(
   lineText: string,
   guesses?: ParsedTerminalFileLink[]
@@ -128,13 +161,23 @@ export function detectTerminalFileUriLinks(
     if (!trimmed) {
       continue
     }
-    let link = toFileUriLink(trimmed, startIndex)
-    // A final ideographic full stop can also belong to the filename. Keep that reading for host checks.
-    if (guesses && trimmed.endsWith('。') && link?.pathText.endsWith('。')) {
-      const prose = toFileUriLink(trimmed.slice(0, -1), startIndex)
-      if (prose && !prose.pathText.endsWith('/')) {
-        guesses.push(link)
-        link = prose
+    let link = withPositionBeforeProse(toFileUriLink(trimmed, startIndex))
+    const firstMark = guesses && link ? findProseUrlTerminator(link.displayText) : -1
+    if (guesses && link && firstMark !== -1) {
+      const literal = link
+      const lastIndex = literal.displayText.length - 1
+      // A prose mark can also belong to the filename, so the host check settles which reading exists.
+      const beforeLastMark = isProseUrlTerminator(literal.displayText[lastIndex])
+        ? readingBeforeMark(literal, lastIndex)
+        : null
+      if (beforeLastMark) {
+        guesses.push(literal)
+        link = beforeLastMark
+      }
+      // Only the first mark is tried, so a name full of them costs one more host check, not one each.
+      const beforeFirstMark = firstMark < lastIndex ? readingBeforeMark(literal, firstMark) : null
+      if (beforeFirstMark && beforeFirstMark.pathText !== link.pathText) {
+        guesses.push(beforeFirstMark)
       }
     }
     if (link) {
