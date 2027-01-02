@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { codexModelProviderKey } from '#shared/agent-session/options/model-catalog/codex-provider-model'
 
 export type LaunchOptionsStageTarget = {
   expectedHomeKey?: string
@@ -118,13 +119,54 @@ export type AgentSessionOptionPick = {
   key: string
   value: string
   models: AgentSessionAdmissionModels
+  startupPending?: boolean
   now: number
+}
+
+export function changesCodexModelProvider(
+  record: AgentSessionRecord,
+  model: string | undefined
+): boolean {
+  return (
+    record.provider === 'codex' &&
+    codexModelProviderKey(model) !== codexModelProviderKey(record.options?.model)
+  )
+}
+
+const codexThreadOpening = ({ lease }: AgentSessionRecord): boolean =>
+  lease.claimStatus === 'reserved' || lease.claimStatus === 'live'
+
+/** A Codex thread stays on the provider it opened on, so this chat cannot take the model. */
+export function codexThreadKeepsModel(
+  record: AgentSessionRecord,
+  model: string | undefined
+): boolean {
+  return (
+    changesCodexModelProvider(record, model) &&
+    (record.providerHandleChain.length > 0 || codexThreadOpening(record))
+  )
 }
 
 export function pickAgentSessionOption(
   record: AgentSessionRecord,
-  { key, value, models: _models, ...at }: AgentSessionOptionPick
+  { key, value, models: _models, startupPending, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
+  if (key === 'model' && changesCodexModelProvider(record, value)) {
+    if (record.providerHandleChain.length > 0) {
+      throw agentSessionRefusalError(
+        'agent_session_operation_invalid',
+        { reason: 'optionRejected' },
+        'Start a new Codex chat to use a different model provider'
+      )
+    }
+    if (startupPending || codexThreadOpening(record)) {
+      throw agentSessionRefusalError(
+        'agent_session_operation_invalid',
+        { reason: 'providerStarting' },
+        'Codex is starting with the model provider already selected for this chat'
+      )
+    }
+  }
   const { ultracode, ...options } = record.options ?? {}
   // An older client turns Ultracode on by picking it as the level, over whatever was set before.
   const replaced = ultracode === undefined || (key === 'effort' && value === ULTRACODE_EFFORT)

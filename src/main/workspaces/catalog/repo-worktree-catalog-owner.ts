@@ -311,12 +311,29 @@ export function isCurrentWorktreeCatalogObservation(
   return entry !== undefined && entry.success === observation && isCurrent(entry, observation)
 }
 
+export function isWorktreeCatalogEntryCurrent(
+  observation: obs.WorktreeCatalogObservation
+): boolean {
+  const entry = entryByObservation.get(observation)
+  return entry !== undefined && isCurrent(entry, observation)
+}
+
 /** Stops readers from reusing settled rows; joiners of an older flight follow the next one. */
-export function invalidateWorktreeCatalogForRepo(repoId: string): void {
+export function invalidateWorktreeCatalogForRepo(repoId: string): boolean {
+  let invalidated = false
   for (const entry of entries.values()) {
     if (entry.repoId === repoId) {
       entry.revision += 1
+      invalidated = true
     }
+  }
+  return invalidated
+}
+
+/** Invalidates cached rows for head-only moves without bumping scan generation or pruning metadata. */
+export function invalidateWorktreeCatalogHeadsForRepo(repoId: string): void {
+  if (invalidateWorktreeCatalogForRepo(repoId)) {
+    obs.notifyWorktreeCatalogHeadsPatched(repoId)
   }
 }
 

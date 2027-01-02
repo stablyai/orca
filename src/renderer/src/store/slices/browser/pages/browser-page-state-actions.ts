@@ -1,5 +1,5 @@
 import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
-import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import { discardKagiPrivateInitialNavigation } from '@/lib/browser/kagi-private-initial-navigation'
 import type { BrowserSlice } from '../browser-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import {

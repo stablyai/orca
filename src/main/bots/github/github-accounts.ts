@@ -48,6 +48,8 @@ export class GitHubAccounts {
   // Only this writes the files, so it holds once they were read; null for one that can't be read.
   private readonly known = new Map<string, ConnectedGitHubAccount | null>()
   private listed: Promise<void> | undefined
+  /** Counts each time a bot gets another account or none, as far as read. */
+  revision = 0
   private isRead = false
   private readonly looked = new Map<string, { token: string; at: number }>()
 
@@ -87,6 +89,11 @@ export class GitHubAccounts {
   }
 
   private note(botId: string, account: Account | undefined): void {
+    const before = this.known.get(botId)
+    // Null is one that couldn't be read, which isn't none.
+    if (before === null || before?.userId !== account?.userId) {
+      this.revision++
+    }
     if (account) {
       const { userId, login, stopped } = account
       this.known.set(botId, { userId, login, stopped: stopped === true })
@@ -107,8 +114,12 @@ export class GitHubAccounts {
     return this.file(botId).serialized(() => this.write(botId, { ...user, ...tokens }, isWanted))
   }
 
-  async disconnect(botId: string): Promise<void> {
-    await this.file(botId).serialized(() => this.write(botId, undefined))
+  async disconnect(botId: string, login?: string): Promise<void> {
+    await this.file(botId).serialized(async () => {
+      if (login === undefined || (await this.read(botId))?.login === login) {
+        await this.write(botId, undefined)
+      }
+    })
   }
 
   private async list(): Promise<void> {

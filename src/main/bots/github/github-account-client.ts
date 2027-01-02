@@ -1,6 +1,7 @@
 // Signs a person in to GitHub for a bot, by the code they type on GitHub's page. gh is never used for
 // it: its own sign-in and sign-out also change the account that is signed in on the computer.
 import * as z from 'zod'
+import { GITHUB_CODE_PAGE } from '#shared/bots/connectors/bot-github-connect'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 // What `gh auth login` asks for, without gists and with workflow files.
@@ -15,9 +16,8 @@ export type GitHubHttp = {
 
 export type GitHubDeviceCode = {
   deviceCode: string
-  /** What the person types at `page`. */
+  /** What the person types at `GITHUB_CODE_PAGE`. */
   userCode: string
-  page: string
   intervalMs: number
   expiresAt: number
 }
@@ -33,7 +33,7 @@ const DeviceCode = lazyZodSchema(() =>
   z.object({
     device_code: z.string().min(1),
     user_code: z.string().min(1),
-    verification_uri: z.literal('https://github.com/login/device'),
+    verification_uri: z.literal(GITHUB_CODE_PAGE),
     expires_in: z.number().positive(),
     interval: z.number().positive()
   })
@@ -68,7 +68,6 @@ export async function askGitHubDeviceCode(http: GitHubHttp): Promise<GitHubDevic
   return {
     deviceCode: answer.device_code,
     userCode: answer.user_code,
-    page: answer.verification_uri,
     intervalMs: answer.interval * 1000,
     expiresAt: (http.now ?? Date.now)() + answer.expires_in * 1000
   }

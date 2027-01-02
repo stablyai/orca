@@ -15,7 +15,7 @@ import {
   expandTsconfigRuleTarget
 } from './tsconfig-config-dir'
 
-export type TsconfigPathRule = {
+type TsconfigPathRule = {
   prefix: string
   suffix: string
   hasWildcard: boolean
@@ -28,7 +28,7 @@ export type TsconfigPathRule = {
   isExclusive: boolean
 }
 
-export type TsconfigPathsConfig = {
+type TsconfigPathsConfig = {
   baseUrl: string
   hasExplicitBaseUrl?: boolean
   rules: readonly TsconfigPathRule[]

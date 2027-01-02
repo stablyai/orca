@@ -6,6 +6,7 @@ import {
   BotGitHubAccountBot,
   BotGitHubConnecting,
   BotGitHubDefaultBot,
+  BotGitHubDisconnectAccount,
   BotGitHubSignInParams,
   BotGitHubUnlink,
   BotGitHubUsers
@@ -31,14 +32,12 @@ export const BOT_GITHUB_METHODS = [
     // What the owner sees is what the next hello says, so a finished install reaches GitHub at once.
     handler: async (_params, context): Promise<RpcResultByMethod['bots.github.state']> => {
       const shared = botShareScopedView(context)?.['bots.github.state']
-      const { bots, host } = context.runtime.parts
+      const { bots } = context.runtime.parts
       // Read once, so that the answer never waits for a second gh after the cloud.
       const ghSignIn = readGhSignIn()
-      // Whose sign-in it is stays with the owner; a server's bots work as before.
+      // Whose sign-in it is stays with the owner.
       const worksAs = async () =>
-        shared || host.servesWithoutWindow()
-          ? {}
-          : botGitHubOf(bots).worksAs(bots.records.list(), () => ghSignIn)
+        shared ? {} : botGitHubOf(bots).worksAs(bots.records.list(), () => ghSignIn)
       const [state, gh] = await Promise.all([
         withHostCloudClient(context, (client) => {
           const { runtime } = context
@@ -118,9 +117,9 @@ export const BOT_GITHUB_METHODS = [
       { botId },
       { runtime }
     ): Promise<RpcResultByMethod['bots.github.connectAccount']> => {
-      const { bots, host } = runtime.parts
+      const { bots } = runtime.parts
       const bot = bots.records.list().find((entry) => entry.id === botId)
-      if (!bot || host.servesWithoutWindow() || !botGitHubOf(bots).mayConnect(bot)) {
+      if (!bot || !botGitHubOf(bots).mayConnect(bot)) {
         throw new InvalidArgumentError("An account can't be connected to this bot here.")
       }
       return await botGitHubOf(bots).connects.start(botId)
@@ -144,9 +143,8 @@ export const BOT_GITHUB_METHODS = [
     handler: async (
       { connectId },
       { runtime }
-    ): Promise<RpcResultByMethod['bots.github.useAccount']> => ({
-      connected: await botGitHubOf(runtime.parts.bots).connects.use(connectId)
-    })
+    ): Promise<RpcResultByMethod['bots.github.useAccount']> =>
+      botGitHubOf(runtime.parts.bots).connects.use(connectId)
   }),
   defineMethod({
     name: 'bots.github.cancelConnect',
@@ -164,12 +162,12 @@ export const BOT_GITHUB_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
-    params: BotGitHubAccountBot,
+    params: BotGitHubDisconnectAccount,
     handler: async (
-      { botId },
+      { botId, login },
       { runtime }
     ): Promise<RpcResultByMethod['bots.github.disconnectAccount']> => {
-      await botGitHubOf(runtime.parts.bots).disconnect(botId)
+      await botGitHubOf(runtime.parts.bots).disconnect(botId, login)
       return null
     }
   }),

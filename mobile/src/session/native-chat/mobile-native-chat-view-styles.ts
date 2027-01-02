@@ -30,22 +30,6 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xs
   },
-  sendError: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xs
-  },
-  sendErrorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  sendErrorText: {
-    ...type.chatMeta,
-    flexShrink: 1,
-    color: colors.statusRed,
-    fontWeight: '600'
-  },
   floatingControls: {
     position: 'absolute',
     right: spacing.md,

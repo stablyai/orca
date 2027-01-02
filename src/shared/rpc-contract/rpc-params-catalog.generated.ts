@@ -166,6 +166,7 @@ import {
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
 import { CustomAcpAgentLaunch } from './agent-launch/custom-acp-agent-launch-params'
+import { CustomAgentList } from './agent-launch/custom-agent-list-params'
 import { CustomCliAgentLaunch } from './agent-launch/custom-cli-agent-launch-params'
 import {
   AiVaultDeleteSessionParams,
@@ -230,6 +231,7 @@ import {
   BotGitHubAccountBot,
   BotGitHubConnecting,
   BotGitHubDefaultBot,
+  BotGitHubDisconnectAccount,
   BotGitHubSignInParams,
   BotGitHubUnlink,
   BotGitHubUsers,
@@ -333,6 +335,7 @@ import {
   BotChatsClose,
   BotChatsOwn,
   BotChatsSeen,
+  BotChatsShare,
   BotMemoryEdit,
   BotMemoryForget,
   BotMemoryUndo,
@@ -353,7 +356,8 @@ import {
   BotTeamSharesAdd,
   BotTeamSharesEveryone,
   BotTeamSharesRemove,
-  BotTeamSharesResend
+  BotTeamSharesResend,
+  BotTeamSharesSetLevel
 } from './bots-team-shares-params'
 import {
   BotToolAdd,
@@ -1161,7 +1165,7 @@ import {
   CreateParams,
   CreateSupportParams,
   OptionsParams,
-  QueuedMessageActionParams,
+  QueuedMessageDeleteParams,
   QueuedMessageSendParams,
   QueuedMessagesResumeParams,
   QueuedMessagesSendAllParams,
@@ -1503,7 +1507,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.mcpAppSetModelContext': AgentSessionMcpAppModelContextParams,
   'agentSession.modelCatalog': ModelCatalogParams,
   'agentSession.options': OptionsParams,
-  'agentSession.queuedMessageDelete': QueuedMessageActionParams,
+  'agentSession.queuedMessageDelete': QueuedMessageDeleteParams,
   'agentSession.queuedMessageEditHold': QueuedMessageEditHoldParams,
   'agentSession.queuedMessageMove': QueuedMessageMoveParams,
   'agentSession.queuedMessageSend': QueuedMessageSendParams,
@@ -1602,6 +1606,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.chats.own': BotChatsOwn,
   'bots.chats.search': BotChatSearch,
   'bots.chats.seen': BotChatsSeen,
+  'bots.chats.share': BotChatsShare,
   'bots.chats.unseen': null,
   'bots.composio.add': ComposioBot,
   'bots.composio.app': ComposioApp,
@@ -1645,7 +1650,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.github.cancelConnect': BotGitHubConnecting,
   'bots.github.connectAccount': BotGitHubAccountBot,
   'bots.github.connectState': BotGitHubConnecting,
-  'bots.github.disconnectAccount': BotGitHubAccountBot,
+  'bots.github.disconnectAccount': BotGitHubDisconnectAccount,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.signIn': BotGitHubSignInParams,
   'bots.github.state': null,
@@ -1730,6 +1735,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.plugin.signIn': BotPluginSignIn,
   'bots.plugin.state': null,
   'bots.plugin.stopSignIn': BotPluginSignInRef,
+  'bots.projectChoices': BotChat,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.resultPlaces': BotResultPlacesAsk,
   'bots.roster': BotRoster,
@@ -1760,6 +1766,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.everyone': BotTeamSharesEveryone,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesResend,
+  'bots.teamShares.setLevel': BotTeamSharesSetLevel,
   'bots.teams.cancel': BotTeamsBot,
   'bots.teams.disconnect': BotTeamsCompany,
   'bots.teams.file': BotTeamsCompany,
@@ -1985,6 +1992,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.slackMirror.status': ConnectorSlackMirrorStatus,
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
   'customAcpAgent.launch': CustomAcpAgentLaunch,
+  'customAgent.list': CustomAgentList,
   'customCliAgent.launch': CustomCliAgentLaunch,
   'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,

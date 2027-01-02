@@ -17,32 +17,49 @@ import {
 // Only the fields the user changed are kept, so a field edited elsewhere since then is not reverted.
 type AutomationDraftEdits = Partial<AutomationDraft>
 
-const editsSchema = z
-  .object({
-    targetEdited: z.boolean(),
-    setupDecisionEdited: z.boolean(),
-    name: z.string(),
-    prompt: z.string(),
-    agentId: z.string().nullable(),
-    surface: z.string(),
-    setupId: z.string(),
-    workspaceId: z.string(),
-    workspaceMode: z.enum(['existing', 'new_per_run']),
-    rrule: z.string(),
-    timezone: z.string(),
-    baseBranch: z.string(),
-    setupDecision: z.enum(['inherit', 'run', 'skip']),
-    setupTrustHash: z.string(),
-    reuseSession: z.boolean(),
-    extraAgentArgs: z.string(),
-    precheckCommand: z.string(),
-    precheckTimeout: z.string(),
-    grace: z.string()
-  } satisfies Record<keyof AutomationDraft, z.ZodType>)
-  .partial()
+const draftSchema = z.object({
+  targetEdited: z.boolean(),
+  setupDecisionEdited: z.boolean(),
+  name: z.string(),
+  prompt: z.string(),
+  agentId: z.string().nullable(),
+  surface: z.string(),
+  setupId: z.string(),
+  workspaceId: z.string(),
+  workspaceMode: z.enum(['existing', 'new_per_run']),
+  rrule: z.string(),
+  timezone: z.string(),
+  baseBranch: z.string(),
+  setupDecision: z.enum(['inherit', 'run', 'skip']),
+  setupTrustHash: z.string(),
+  reuseSession: z.boolean(),
+  extraAgentArgs: z.string(),
+  precheckCommand: z.string(),
+  precheckTimeout: z.string(),
+  grace: z.string()
+} satisfies Record<keyof AutomationDraft, z.ZodType>)
+const editsSchema = draftSchema.partial()
+const formSchema = draftSchema.partial({
+  targetEdited: true,
+  setupDecisionEdited: true,
+  surface: true,
+  setupTrustHash: true
+})
+const sentSchema = z.object({
+  sent: z.object({ creationKey: z.string(), form: formSchema, untouched: formSchema })
+})
+
+/** A new automation as first sent under its key; `untouched` is the form its saved edits are laid over. */
+type SentAutomation = {
+  creationKey: string
+  form: AutomationDraft
+  untouched: AutomationDraft
+}
 
 type Slot = {
   edits: AutomationDraftEdits | null
+  // Sent with its answer still missing: saved with the form it belongs to.
+  sent?: SentAutomation
   // A drop before the row was read: the stored copy is what was dropped, so it never comes back.
   dropped: boolean
   // Dropped since the editor opened: that editor's later typing is not saved (its automation may exist now).
@@ -54,6 +71,8 @@ type Slot = {
   row: DurableDraftRow
 }
 const slots = new Map<string, Slot>()
+
+const savedSlot = ({ edits, sent }: Slot) => (edits && sent ? { ...edits, sent } : edits)
 
 /** One row per authority (the paired host, or a server) and automation, `new` for a create. */
 export function automationEditorDraftKey(
@@ -96,7 +115,7 @@ function slotFor(key: string): Slot {
           void readTextStarts(key)
           return pageDraftRowBackend(key)
         },
-        snapshot: () => created.edits,
+        snapshot: () => savedSlot(created),
         saved: (unchanged) => {
           markTextStarts(key, created.edits ?? {}, {})
           saveTextStarts(key, unchanged)
@@ -108,13 +127,15 @@ function slotFor(key: string): Slot {
           }
           // Fields typed before the read landed win over the saved copy.
           created.edits = { ...parsed.data, ...created.edits }
+          created.sent ??= sentSchema.safeParse(saved).data?.sent
           created.onRestore?.(created.edits)
         },
         // As a whole: a setup from one page and a workspace from the other wouldn't fit together.
         adopt: (saved, before) => {
-          if (canonicalJson(created.edits) === canonicalJson(before)) {
+          if (canonicalJson(savedSlot(created)) === canonicalJson(before)) {
             const replaced = created.edits ?? {}
             created.edits = editsSchema.safeParse(saved).data ?? null
+            created.sent = sentSchema.safeParse(saved).data?.sent
             created.onReplace?.(created.edits ?? {}, replaced)
           }
         }
@@ -161,7 +182,35 @@ export function saveAutomationEditorDraft(
   }
   markTextStarts(key, edits ?? {}, starts, slot.row.state() === 'pending')
   slot.edits = edits
+  if (!edits) {
+    slot.sent = undefined
+  }
   slot.row.save(edits ? 'deferred' : 'immediate')
+}
+
+/** Saved before the new automation goes out, so the same form can't make a second one after a restart. */
+export async function keepSentAutomation(key: string, sent: SentAutomation): Promise<void> {
+  const slot = slotFor(key)
+  // Sent again under the same key, the first form stays: the computer may have made that one.
+  if (slot.sent?.creationKey !== sent.creationKey) {
+    slot.sent = sent
+  }
+  slot.row.save('immediate')
+  await slot.row.load()
+}
+
+/** What the form went out as, also before the app was closed; known once the row is loaded. */
+export function readSentAutomation(key: string): SentAutomation | undefined {
+  return slotFor(key).sent
+}
+
+export function loadAutomationEditorDraft(key: string): Promise<void> {
+  return slotFor(key).row.load()
+}
+
+export async function loadSentAutomation(key: string): Promise<SentAutomation | undefined> {
+  await loadAutomationEditorDraft(key)
+  return readSentAutomation(key)
 }
 
 // Discarded edits, and edits the host now holds, must not come back.
@@ -170,6 +219,10 @@ export function discardAutomationEditorDraft(key: string): void {
   slot.dropped ||= slot.row.state() === 'pending'
   saveAutomationEditorDraft(key, null)
   slot.closed = true
+}
+
+export function isAutomationEditorDraftClosed(key: string): boolean {
+  return slotFor(key).closed
 }
 
 export function dropAutomationEditorDraft(

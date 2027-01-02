@@ -145,7 +145,11 @@ describe('teammate access from the share list', () => {
           records: {
             list: () => [saved],
             update,
-            shareRoles: { teamOf: () => (onTeam ? {} : undefined), saveTeams: async () => {} }
+            shareRoles: {
+              teamOf: () => (onTeam ? {} : undefined),
+              hasMembers: () => onTeam,
+              saveTeams: async () => {}
+            }
           }
         },
         host: { botShareDevices: null },
@@ -262,6 +266,7 @@ describe('teammate access from the share list', () => {
           parts: {
             bots: {
               onBotsWritten: () => () => {},
+              onChatSharesChanged: () => () => {},
               records: {
                 list: () => [shared],
                 shareRoles: { onAccessChanged: () => () => {}, endSignIns: () => {} }

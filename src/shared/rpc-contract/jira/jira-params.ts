@@ -116,7 +116,10 @@ export const IssueUpdate = lazyZodSchema(() =>
 export const IssueComment = lazyZodSchema(() =>
   z.object({
     key: requiredString('Issue key is required'),
-    body: requiredString('Comment body is required'),
+    body: requiredString('Comment body is required').refine(
+      (body) => body.trim().length > 0,
+      'Comment body is required'
+    ),
     siteId: OptionalString,
     clientWriteId: ClientWriteId.optional()
   })
