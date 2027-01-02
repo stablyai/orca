@@ -25,9 +25,9 @@ export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
-  /** A fresh status's turn start, or its state's start when the agent reports no turn. */
+  /** Its status's turn start, or its state's start when the agent reports no turn. */
   startedAt?: number
-  /** The pane a fresh status was read from. */
+  /** The pane its status was read from. */
   paneKey?: string
   /** When an idle worker with no fresh status went idle; it ages out of the dock from then. */
   idleSince?: number
@@ -214,7 +214,7 @@ function stateFromStatus(
   return db.questions.listPendingQuestionIdsForDispatch(id).length ? 'waiting' : 'coordinator'
 }
 
-/** What a fresh status shows, dated by the clocks the host keeps with it. */
+/** What a usable status shows, dated by the clocks the host keeps with it. */
 function activityFromStatus(
   status: AgentStatusIpcPayload,
   incarnation: unknown,
