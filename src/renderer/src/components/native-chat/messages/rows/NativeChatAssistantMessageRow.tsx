@@ -165,7 +165,9 @@ export function NativeChatAssistantMessageRow({
             'mt-3.5 w-fit select-none',
             !latestResponse &&
               fork?.pendingItemId !== message.id &&
-              'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
+              (inBotChat
+                ? 'can-hover:pointer-events-none can-hover:[--actions:0] group-hover:pointer-events-auto group-hover:[--actions:1] [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:[--actions:1] [&>:not(time)]:opacity-(--actions,1) [&>:not(time)]:transition-opacity'
+                : 'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100')
           )}
         />
       ) : null}

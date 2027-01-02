@@ -5,6 +5,7 @@ import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReplyAction } from './NativeChatReplyAction'
+import { useNativeChatBotAnswers } from '../rows/native-chat-bot-answer-context'
 import { NativeChatReplyBotContext } from '../../composer/reply/native-chat-reply-context'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
@@ -31,6 +32,7 @@ export function NativeChatAgentControls({
 }): React.JSX.Element {
   const t = useTranslate()
   const replyBot = useContext(NativeChatReplyBotContext)
+  const botReply = useNativeChatBotAnswers()
   const scrollToTopLabel = t(
     'components.native-chat.scrollMessageToTop',
     'Scroll this message to top'
@@ -40,7 +42,7 @@ export function NativeChatAgentControls({
     <div
       data-native-chat-find-skip
       data-native-chat-reply-actions
-      className={cn('-ml-1.25 flex h-5 items-center gap-1', className)}
+      className={cn('-ml-1.25 flex h-5 items-center gap-1', botReply && 'ml-0', className)}
     >
       {/* A visual line means nothing pasted outside Orca, so the copy leaves it out. An image-only
           response has nothing to copy, so it has no Copy. */}
@@ -79,7 +81,11 @@ export function NativeChatAgentControls({
       </Tooltip>
       <NativeChatMessageTimestamp
         timestamp={timestamp}
-        className="transition-opacity can-hover:opacity-0 group-hover:opacity-100 [.group:has(:focus-visible)_&]:opacity-100"
+        className={
+          botReply
+            ? 'order-first'
+            : 'transition-opacity can-hover:opacity-0 group-hover:opacity-100 [.group:has(:focus-visible)_&]:opacity-100'
+        }
       />
     </div>
   )
