@@ -74,19 +74,19 @@ export function BotFolderMembers({
           detail,
           checkedDetail,
           title,
-          search: foldSearchText([owner.name, parent?.name, host, about].filter(Boolean).join('\n'))
+          search: foldSearchText(
+            [owner.name, parent?.name, host, about].filter(Boolean).join('\n').normalize('NFKC')
+          )
         }
       }),
     [eligible, labels, local, hosts.length, bots, purposes, t]
   )
-  const searchWords = useMemo(() => toSearchWords(query), [query])
+  const searchWords = useMemo(() => toSearchWords(query.normalize('NFKC')), [query])
   const matches = useMemo(
     () =>
-      searchWords.length > 0
-        ? rows.filter((row) =>
-            searchWords.every((word) => includesComposedSearchText(row.search, word))
-          )
-        : rows,
+      rows.filter((row) =>
+        searchWords.every((word) => includesComposedSearchText(row.search, word))
+      ),
     [rows, searchWords]
   )
   const search = (value: string) => {
