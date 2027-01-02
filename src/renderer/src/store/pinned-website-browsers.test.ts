@@ -79,17 +79,17 @@ describe('resolveProfileIdForNewWebsite', () => {
     ).toBe(personalProfile.id)
   })
 
-  it('does not discard a personal default profile while only an adopted managed profile is cached', () => {
-    expect(
-      resolveProfileIdForNewWebsite({
-        settings: {
-          browserDefaultProfileIdByHostId: { [LOCAL_EXECUTION_HOST_ID]: personalProfile.id }
-        },
-        browserSessionProfilesByHostId: {
-          [LOCAL_EXECUTION_HOST_ID]: [managedRepoProfile]
-        }
-      })
-    ).toBe(personalProfile.id)
+  it('does not discard a personal default profile while only an adopted managed profile is cached, but falls back when verification is required', () => {
+    const partialState = {
+      settings: {
+        browserDefaultProfileIdByHostId: { [LOCAL_EXECUTION_HOST_ID]: personalProfile.id }
+      },
+      browserSessionProfilesByHostId: {
+        [LOCAL_EXECUTION_HOST_ID]: [managedRepoProfile]
+      }
+    }
+    expect(resolveProfileIdForNewWebsite(partialState)).toBe(personalProfile.id)
+    expect(resolveProfileIdForNewWebsite(partialState, { requireLoaded: true })).toBeNull()
   })
 })
 

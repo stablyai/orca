@@ -82,6 +82,7 @@ function rows(
           busy={false}
           windowsHost={options.windowsHost ?? false}
           run={() => {}}
+          onRemove={() => {}}
           rename={{
             editingId: null,
             pendingIds: new Set(),

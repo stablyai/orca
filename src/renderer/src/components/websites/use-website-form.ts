@@ -15,7 +15,10 @@ import {
   type WebsiteDialogRequest
 } from '@/lib/websites/pinned-websites'
 import { appStoreActions } from '@/store/actions'
-import { resolveProfileIdForNewWebsite } from '@/store/pinned-website-browsers'
+import {
+  resolveProfileIdForNewWebsite,
+  resolveVerifiedProfileIdForNewWebsite
+} from '@/store/pinned-website-browsers'
 import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
@@ -177,7 +180,11 @@ export function useWebsiteForm(request: WebsiteDialogRequest) {
       closeWebsiteDialog(session)
       return
     }
-    const pinned = await pinWebsite(site)
+    const profileId =
+      choices.profileId !== undefined
+        ? site.profileId
+        : await resolveVerifiedProfileIdForNewWebsite()
+    const pinned = await pinWebsite({ ...site, profileId })
     openPinnedWebsite(pinned.id, session)
     // Enter never waits for the site, so its name and icon can still be on the way.
     if (looking) {

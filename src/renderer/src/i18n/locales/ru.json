@@ -5583,6 +5583,7 @@
           "antigravityCliVersionUnreadable": "Данные об использовании Antigravity недоступны: не удалось прочитать версию agy CLI. Обновите agy до версии {{minVersion}} или новее.",
           "antigravityUnifiedSessionCliTooOld": "Для данных об использовании Antigravity в активном едином сеансе нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Выполните `agy update`, чтобы видеть точную квоту.",
           "zcodeAccountChanged": "Учётная запись ZCode Coding Plan изменилась во время обновления",
+          "zcodeUnsupportedRules": "Пользовательские правила в ZCode не позволяют Orca прочитать ваш тариф. Сохраните API-ключ тарифа ниже.",
           "copilotCachedGhSignedOut": "Показаны кэшированные данные использования Copilot CLI. Выполните `gh auth login`, чтобы обновить.",
           "copilotCachedGhMissing": "Показаны кэшированные данные использования Copilot CLI. Установите GitHub CLI и войдите в аккаунт, чтобы обновить.",
           "copilotCachedGhMismatch": "Показаны кэшированные данные использования Copilot CLI для @{{copilotLogin}}. В GitHub CLI выполнен вход как @{{ghLogin}}.",
@@ -30167,7 +30168,8 @@
       "changed": "Учётная запись agy изменилась. Снова выберите сохранённую учётную запись перед запуском agy.",
       "refresh": "Обновить учётные записи",
       "saved": "Сохранённая учётная запись Google",
-      "remove": "Удалить",
+      "removeTitle": "Удалить учётную запись Antigravity?",
+      "removeDescription": "Orca удалит данные для входа в эту учётную запись, сохранённые на {{host}}. При этом вы останетесь в системе Antigravity CLI. Если выбрана эта учётная запись, при следующем запуске Antigravity с учётной записью Google будут использоваться данные для входа из Antigravity CLI.",
       "searchDescription": "Сохраняйте и выбирайте учётные записи Google для agy на сервере выполнения.",
       "title": "Antigravity",
       "keyword": {
@@ -39778,6 +39780,8 @@
     "couldNotLoadChanges": "Не удалось загрузить изменённые файлы",
     "couldNotLoadChecks": "Не удалось загрузить проверки",
     "couldNotLoadDescription": "Не удалось загрузить описание",
+    "couldNotLoadLabels": "Не удалось загрузить метки",
+    "couldNotUpdateLabels": "Не удалось обновить метки",
     "hiddenLines_one": "Скрыто строк: {{lines}}",
     "hiddenLines_other": "Скрыто строк: {{lines}}",
     "hiddenLines_few": "Скрыто строк: {{lines}}",
@@ -39812,7 +39816,19 @@
     "linkCopied": "Ссылка скопирована",
     "notLinked": "Этот {{review}} не связан с этим рабочим пространством.",
     "openedAt": "Открыт: {{date}}",
-    "refreshing": "Обновление…"
+    "refreshing": "Обновление…",
+    "searchLabels": "Поиск меток",
+    "couldNotLoadReviewers": "Не удалось загрузить рецензентов",
+    "couldNotUpdateReviewers": "Не удалось обновить рецензентов",
+    "editReviewers": "Изменить рецензентов",
+    "noReviewers": "Нет рецензентов",
+    "reviewRequested": "Запрошена проверка у {{login}}",
+    "reviewerApproved": "{{login}}: одобрено",
+    "reviewerAskedChanges": "{{login}}: запрошены изменения",
+    "reviewerCommented": "{{login}}: оставлен комментарий",
+    "reviewerDismissed": "Проверка от {{login}} отозвана",
+    "searchReviewers": "Поиск рецензентов",
+    "someReviewersNotListed": "Показаны не все рецензенты"
   },
   "announcements": {
     "dismiss": "Скрыть",
@@ -39887,6 +39903,7 @@
     "unpinned": "Закрепление снято: {{name}}",
     "undo": "Отменить",
     "openedInTab": "Сайт {{host}} открыт во вкладке браузера",
+    "openInOrcaNeedsLocalWorkspace": "Выберите локальное рабочее пространство, чтобы открыть это во вкладке браузера.",
     "rename": "Переименовать",
     "removedProfileHint": "Профиль браузера для этого сайта был удалён. Выберите другой профиль и сохраните, чтобы открыть его снова."
   }

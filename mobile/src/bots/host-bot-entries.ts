@@ -16,8 +16,7 @@ import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/wor
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import { botMovingText, botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
 import { matchBotSearchText } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
-import { foldSearchText } from '#shared/locale-lowercase-index'
-import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
+import { toSearchWords } from '../../../src/shared/quick-open/quick-open-path-search'
 import { botTemplateText } from '../../../src/shared/bots/create/bot-template-text'
 import type { ListedHostBots } from './host-bot-listing'
 import {
@@ -96,7 +95,7 @@ export function drawHostBotEntries(
   )
   let agentByPaneKey: ReturnType<typeof hostAgentsByPaneKey> | undefined
   const query = inputs.search.trim().toLowerCase()
-  const lineQuery = toComposedSearchQuery(foldSearchText(query))
+  const lineWords = toSearchWords(query)
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
   const listed = new Set<string>()
   const drawn: DrawnBotEntry[] = []
@@ -258,7 +257,9 @@ export function drawHostBotEntries(
         botFacts
       }
     }
-    const shownLines = query ? placed.filter((line) => matches(line.row, lineQuery)) : placed
+    const shownLines = query
+      ? placed.filter((line) => lineWords.every((word) => matches(line.row, word)))
+      : placed
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue
     }

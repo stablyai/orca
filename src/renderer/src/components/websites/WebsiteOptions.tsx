@@ -55,7 +55,6 @@ export function WebsiteOptions({
           </Label>
           <Select
             value={draft.profileId ?? 'default'}
-            disabled={Boolean(loadingProfileId)}
             onValueChange={(value) => choose({ profileId: value === 'default' ? null : value })}
           >
             <SelectTrigger id={ids.profile} size="sm" className="w-full">

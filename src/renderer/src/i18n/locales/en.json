@@ -5315,7 +5315,8 @@
           "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
           "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
           "antigravityUnifiedSessionCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.",
-          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
+          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh",
+          "zcodeUnsupportedRules": "Custom rules in ZCode keep Orca from reading your plan. Save the plan API key below."
         }
       },
       "workspacePortBrowserOpen": {
@@ -29174,7 +29175,8 @@
       "changed": "The native account changed. Select a saved account again before launching agy.",
       "refresh": "Refresh accounts",
       "saved": "Saved Google account",
-      "remove": "Remove",
+      "removeTitle": "Remove Antigravity Account?",
+      "removeDescription": "Orca deletes the sign-in it saved for this account on {{host}}. Your Antigravity CLI login stays. If this account is selected, the next Antigravity you start with a Google account uses the Antigravity CLI login.",
       "searchDescription": "Save and select native agy Google accounts on the execution host.",
       "title": "Antigravity",
       "keyword": {
@@ -38411,7 +38413,18 @@
     "notLinked": "This {{review}} isn't linked to this workspace.",
     "openedAt": "Opened {{date}}",
     "refreshing": "Refreshing…",
-    "searchLabels": "Search labels"
+    "couldNotLoadReviewers": "Couldn't load reviewers",
+    "couldNotUpdateReviewers": "Couldn't update reviewers",
+    "editReviewers": "Edit reviewers",
+    "noReviewers": "No reviewers",
+    "reviewRequested": "Review requested from {{login}}",
+    "reviewerApproved": "{{login}} approved",
+    "reviewerAskedChanges": "{{login}} requested changes",
+    "reviewerCommented": "{{login}} commented",
+    "reviewerDismissed": "Review from {{login}} dismissed",
+    "searchLabels": "Search labels",
+    "searchReviewers": "Search reviewers",
+    "someReviewersNotListed": "Some reviewers not listed"
   },
   "announcements": {
     "dismiss": "Dismiss",
@@ -38473,6 +38486,7 @@
     "unpinned": "Unpinned {{name}}",
     "undo": "Undo",
     "openedInTab": "Opened {{host}} in a browser tab",
+    "openInOrcaNeedsLocalWorkspace": "Select a local workspace to open this in a browser tab.",
     "rename": "Rename",
     "iconUpload": "Upload image…",
     "iconCustom": "Your image",

@@ -225,6 +225,7 @@ export function MobileNativeChatLiveLine({
         }
         accessibilityRole={reasoning ? 'button' : undefined}
         accessibilityState={reasoning ? { expanded: open } : undefined}
+        aria-expanded={reasoning ? open : undefined}
         accessibilityLabel={words.label ?? undefined}
         accessibilityLiveRegion="polite"
       >

@@ -6,17 +6,19 @@ import {
   type AgentSessionRegisteredAgent
 } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 
 const AGENTS_READ_RETRIES_MS = [2_000, 8_000, 30_000]
 
 /** The host's registered agents, or null when the read failed or was not an agent list. */
 export function readMobileRegisteredAgents(
   client: RpcClient,
-  hostScope?: string | null
+  hostScope?: string | null,
+  options?: SendRequestOptions
 ): Promise<AgentSessionRegisteredAgent[] | null> {
   const scope = hostScope ?? client.getHostScope?.()
   return client
-    .sendRequest(AGENT_SESSION_AGENTS_METHOD, {})
+    .sendRequest(AGENT_SESSION_AGENTS_METHOD, {}, options)
     .then((response) => (response.ok ? decodeAgentSessionAgentsResult(response.result) : null))
     .then((rows) => {
       rememberRegisteredAgentMarks(rows, scope)
@@ -48,16 +50,17 @@ export function useMobileRegisteredAgent(
 /** Every agent the host can run as a chat; undefined until this connection's read answers. */
 export function useMobileRegisteredAgents(
   client: RpcClient | null,
-  offered: boolean
+  offered: boolean,
+  request?: SendRequestOptions
 ): readonly AgentSessionRegisteredAgent[] | undefined {
-  return useMobileRegisteredAgentsState(client, offered).rows
+  return useMobileRegisteredAgentsState(client, offered, { request }).rows
 }
 
 /** Registered agents read state with exhaustion flag and manual retry. */
 export function useMobileRegisteredAgentsState(
   client: RpcClient | null,
   offered: boolean,
-  options?: { refreshOnReopen?: boolean }
+  options?: { refreshOnReopen?: boolean; request?: SendRequestOptions }
 ): {
   rows: readonly AgentSessionRegisteredAgent[] | undefined
   failed: boolean
@@ -72,6 +75,7 @@ export function useMobileRegisteredAgentsState(
   const learned = agents?.client === client && agents?.generation === generation
   const wanted = !!client && offered && !learned
   const refreshOnReopen = options?.refreshOnReopen === true
+  const request = options?.request
   const wasOfferedRef = useRef(offered)
   useEffect(() => {
     const reopened = offered && !wasOfferedRef.current
@@ -80,7 +84,7 @@ export function useMobileRegisteredAgentsState(
       return
     }
     let cancelled = false
-    void readMobileRegisteredAgents(client).then((rows) => {
+    void readMobileRegisteredAgents(client, undefined, request).then((rows) => {
       if (!cancelled && rows) {
         setAgents({ client, generation, rows })
       }
@@ -88,7 +92,7 @@ export function useMobileRegisteredAgentsState(
     return () => {
       cancelled = true
     }
-  }, [client, generation, learned, offered, refreshOnReopen])
+  }, [client, generation, learned, offered, refreshOnReopen, request])
   const [stored, setDiscovery] = useState<Discovery>({
     client,
     generation,
@@ -115,7 +119,7 @@ export function useMobileRegisteredAgentsState(
       return
     }
     let cancelled = false
-    void readMobileRegisteredAgents(client).then((rows) => {
+    void readMobileRegisteredAgents(client, undefined, request).then((rows) => {
       if (cancelled) {
         return
       }
@@ -128,7 +132,7 @@ export function useMobileRegisteredAgentsState(
     return () => {
       cancelled = true
     }
-  }, [client, generation, wanted, update, discovery.count])
+  }, [client, generation, wanted, update, discovery.count, request])
   // The action stays disabled while unread: a few spaced retries, then the next reconnect.
   const retryMs = wanted ? AGENTS_READ_RETRIES_MS[discovery.failures - 1] : undefined
   useEffect(() => {
