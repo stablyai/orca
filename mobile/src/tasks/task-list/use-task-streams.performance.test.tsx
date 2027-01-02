@@ -82,6 +82,7 @@ function itemForQuery(repoId: string, query: string) {
 function createForYouHarness(options: {
   repoCount: number
   jiraRead?: () => Promise<RpcResponse>
+  jiraAccessRefused?: () => boolean
   selectedRepoIds?: readonly string[]
   supportsBatch: boolean
   io: ReturnType<typeof countIo>
@@ -116,7 +117,14 @@ function createForYouHarness(options: {
           return { id: '2', ok: true, result: { ok: true } }
         }
         if (method === 'jira.status') {
-          return { id: '3', ok: true, result: { connected: true, sites: [site] } }
+          return {
+            id: '3',
+            ok: true,
+            result: {
+              connected: true,
+              sites: [{ ...site, accessRefused: options.jiraAccessRefused?.() ?? false }]
+            }
+          }
         }
       }
       inFlight += 1
@@ -412,6 +420,54 @@ describe('mobile Tasks For you list RPC budget (STA-32758 / #77647)', () => {
       }
     }
   )
+
+  it('reads Jira again when access recovers after a failed post-save read', async () => {
+    let accessRefused = true
+    const harness = createForYouHarness({
+      repoCount: 1,
+      supportsBatch: true,
+      io: startIo(),
+      jiraAccessRefused: () => accessRefused,
+      jiraRead: vi
+        .fn<() => Promise<RpcResponse>>()
+        .mockResolvedValueOnce({ id: 'old', ok: true, result: [] })
+        .mockResolvedValueOnce({
+          id: 'saved',
+          ok: false,
+          error: { code: 'forbidden', message: 'Jira access refused' }
+        })
+        .mockResolvedValue({ id: 'recovered', ok: true, result: [] })
+    })
+    try {
+      harness.mount()
+      await drainStreams(harness.pending, harness.model)
+      const model = harness.model()
+      model.jiraAccountBindingRef.current = bindTrackerAccount(harness.client, [], 'host-1')
+      await act(async () => {
+        await model.connectJiraAccount({
+          siteUrl: 'https://example.test',
+          email: 'a@example.test',
+          apiToken: 'replacement'
+        })
+      })
+      await drainStreams(harness.pending, harness.model)
+      expect(harness.model().streamNotice).toBe('Jira access refused')
+
+      harness.resetMetrics()
+      accessRefused = false
+      await act(async () => {
+        await harness.model().refreshJiraConnection()
+      })
+      await drainStreams(harness.pending, harness.model)
+      expect(harness.model().streamNotice).toBe('')
+      expect(
+        harness.sent.map(({ method }) => method).filter((method) => method.includes('.list'))
+      ).toEqual(['jira.listIssues'])
+    } finally {
+      harness.unmount()
+      harness.queryClient.clear()
+    }
+  })
 
   it('sends one batch RPC per project at N=10 and 10N=100 with peak concurrency 4', async () => {
     const io = startIo()

@@ -97,7 +97,7 @@ export function useTaskStreamCacheSync({
         canceledStreamHashes.size > 0 &&
         activeStreamsRef?.current.some((stream) => canceledStreamHashes.has(stream.queryHash))
       ) {
-        onCanceledActiveStreams?.(targetProvider)
+        onCanceledActiveStreams?.(options.provider)
       }
     },
     [

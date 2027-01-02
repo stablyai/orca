@@ -308,20 +308,18 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       saveJiraLogin(args, (activeConnection) => {
         invalidateCachedStreams({ provider: 'jira', activeConnection })
         if (activeConnection) {
-          // This save already refreshes Jira, even if the status read fails.
-          wasJiraRefusedRef.current = false
           joinStreams('jira')
         }
       }),
     [invalidateCachedStreams, joinStreams, saveJiraLogin]
   )
   useEffect(() => {
-    // Access can also recover without a save on this phone.
+    // Retry Jira on recovery, including after a failed post-save read.
     if (wasJiraRefusedRef.current && !jiraRefused) {
-      void readStreamsRef.current?.({ join: true })
+      joinStreams('jira')
     }
     wasJiraRefusedRef.current = jiraRefused
-  }, [jiraRefused])
+  }, [jiraRefused, joinStreams])
 
   const streamRows = useMemo<TaskStreamRows[]>(
     () => streams.map((stream, index) => ({ ...stream, items: held.rows[index] ?? [] })),
