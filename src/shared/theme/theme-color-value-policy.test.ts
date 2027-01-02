@@ -149,9 +149,61 @@ describe('theme gradient value policy', () => {
     expect(() => parsePluginAppThemeArtifact(invalidStrictRaw, 'strict')).toThrow(
       /linear-gradient\(\) or conic-gradient\(\)/
     )
-    // Tolerant loading still succeeds so the renderer can silently drop the bad gradient token.
-    expect(parsePluginAppThemeArtifact(invalidStrictRaw, 'tolerant').tokens['--background']).toBe(
-      '#0E0E11'
+    // Tolerant loading drops the unpaintable gradient token while keeping the rest of the theme.
+    const tolerantUnpaintable = parsePluginAppThemeArtifact(invalidStrictRaw, 'tolerant')
+    expect(tolerantUnpaintable.tokens['--background']).toBe('#0E0E11')
+    expect(tolerantUnpaintable.tokens['--chat-composer-border-gradient']).toBeUndefined()
+  })
+
+  it('drops syntactically invalid and non-string gradient tokens in tolerant mode while rejecting them in strict mode', () => {
+    const rawWithVarGradient = JSON.stringify({
+      schemaVersion: 1,
+      base: 'dark',
+      tokens: {
+        '--background': '#0E0E11',
+        '--foreground': '#F4F4F6',
+        '--chat-composer': 'rgba(19, 19, 24, 0.82)',
+        '--chat-composer-border-gradient': 'linear-gradient(var(--accent), #fff)',
+        '--chat-composer-focus-border-gradient': 123
+      }
+    })
+
+    const tolerant = parsePluginAppThemeArtifact(rawWithVarGradient, 'tolerant')
+    expect(tolerant.tokens['--background']).toBe('#0E0E11')
+    expect(tolerant.tokens['--foreground']).toBe('#F4F4F6')
+    expect(tolerant.tokens['--chat-composer']).toBe('rgba(19, 19, 24, 0.82)')
+    expect('--chat-composer-border-gradient' in tolerant.tokens).toBe(false)
+    expect('--chat-composer-focus-border-gradient' in tolerant.tokens).toBe(false)
+
+    expect(() => parsePluginAppThemeArtifact(rawWithVarGradient, 'strict')).toThrow()
+
+    const rawOnlyVarGradient = JSON.stringify({
+      schemaVersion: 1,
+      base: 'dark',
+      tokens: {
+        '--background': '#0E0E11',
+        '--foreground': '#F4F4F6',
+        '--chat-composer-border-gradient': 'linear-gradient(var(--accent), #fff)'
+      }
+    })
+    expect(() => parsePluginAppThemeArtifact(rawOnlyVarGradient, 'strict')).toThrow(
+      /must be a gradient value/
     )
+
+    const rawMixedGradients = JSON.stringify({
+      schemaVersion: 1,
+      base: 'dark',
+      tokens: {
+        '--background': '#0E0E11',
+        '--foreground': '#F4F4F6',
+        '--chat-composer-border-gradient': 'linear-gradient(120deg, #4285F4 0%, #9B72CB 100%)',
+        '--chat-composer-focus-border-gradient': 'linear-gradient(var(--accent), #fff)'
+      }
+    })
+    const mixedTolerant = parsePluginAppThemeArtifact(rawMixedGradients, 'tolerant')
+    expect(mixedTolerant.tokens['--chat-composer-border-gradient']).toBe(
+      'linear-gradient(120deg, #4285F4 0%, #9B72CB 100%)'
+    )
+    expect('--chat-composer-focus-border-gradient' in mixedTolerant.tokens).toBe(false)
   })
 })

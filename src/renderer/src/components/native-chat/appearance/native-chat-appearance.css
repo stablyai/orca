@@ -108,6 +108,20 @@
   background-color: color-mix(in srgb, var(--chat-canvas) var(--chat-canvas-opacity), transparent);
 }
 
+/* Keep translucent --chat-composer surfaces composited over opaque --chat-canvas so wallpaper or
+   window material never bleeds through and contrast stays aligned with safePluginThemeTokens. */
+:root:is([data-theme-background], [data-window-material])
+  :is(
+    [data-terminal-chat-pane],
+    [data-structured-agent-session-overlay-tab-id],
+    [data-room-overlay-tab-id]
+  )
+  [data-native-chat-root]
+  .native-chat-composer-card {
+  background-color: var(--chat-canvas);
+  background-image: linear-gradient(var(--chat-composer-surface), var(--chat-composer-surface));
+}
+
 /* Continue the canvas up to the tab strip, over the card's transparent top border. Terminal roots keep their box,
    which terminals fit to, and paint that row instead. */
 :root:is([data-theme-background], [data-window-material])

@@ -104,9 +104,27 @@ function pluginThemeTokensSchema(strictness: PluginArtifactStrictness) {
         }
       }
     })
-  return strictness === 'strict'
-    ? record
-    : z.preprocess(pickKnownArtifactKeys(THEME_TOKEN_SET), record)
+  return strictness === 'strict' ? record : z.preprocess(sanitizeTolerantThemeTokens, record)
+}
+
+function sanitizeTolerantThemeTokens(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return value
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter(([key, val]) => {
+      if (!THEME_TOKEN_SET.has(key)) {
+        return false
+      }
+      if (
+        isPluginAppThemeGradientToken(key) &&
+        (typeof val !== 'string' || !isPaintableThemeGradientValue(val))
+      ) {
+        return false
+      }
+      return true
+    })
+  )
 }
 
 const hasRequiredTokens = (theme: { tokens: Record<string, string> }): boolean =>
