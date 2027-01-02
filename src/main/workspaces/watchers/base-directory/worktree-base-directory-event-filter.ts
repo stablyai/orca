@@ -211,15 +211,15 @@ function classifyGitCommonEvent(
   if (parts.length === 1) {
     if (parts[0] === 'worktrees') {
       // Admin-root replacement invalidates the watcher's view of every entry.
-      return structuralChange(repoIds, FULL_HEAD_IDENTITY_SCOPE)
+      return structuralChange(
+        repoIds,
+        FULL_HEAD_IDENTITY_SCOPE,
+        event.type === 'delete' ? { kind: 'external' } : undefined
+      )
     }
     const primaryScope = GIT_COMMON_PRIMARY_STRUCTURAL_SCOPES.get(parts[0])
     if (primaryScope) {
-      return structuralChange(
-        repoIds,
-        primaryScope,
-        parts[0] === 'HEAD' ? { kind: 'external' } : undefined
-      )
+      return structuralChange(repoIds, primaryScope, { kind: 'external' })
     }
     if (parts[0] === 'packed-refs') {
       // Packing refs moves branch OIDs without adding/removing worktrees; resolve cached branches in place.
@@ -251,7 +251,11 @@ function classifyGitCommonEvent(
       : structuralChange(
           repoIds,
           mergeHeadIdentityScopes(LISTING_HEAD_IDENTITY_SCOPE, headIdentityScopeForEntry(parts[1])),
-          { kind: 'git-admin-entry', entryKey: headIdentityEntryKey(parts[1]) }
+          {
+            kind: 'git-admin-entry',
+            entryKey: headIdentityEntryKey(parts[1]),
+            ...(event.type === 'delete' ? { isDelete: true } : {})
+          }
         )
   }
   if (parts.length === 3) {
@@ -260,7 +264,8 @@ function classifyGitCommonEvent(
       return event.type === 'delete'
         ? structuralChange(repoIds, headIdentityScopeForEntry(parts[1]), {
             kind: 'git-admin-entry',
-            entryKey: headIdentityEntryKey(parts[1])
+            entryKey: headIdentityEntryKey(parts[1]),
+            isDelete: true
           })
         : headIdentityChange(repoIds, headIdentityScopeForEntry(parts[1]), repoIds)
     }
@@ -270,7 +275,11 @@ function classifyGitCommonEvent(
         GIT_COMMON_LINKED_HEAD_SOURCE_FILES.has(parts[2])
           ? headIdentityScopeForEntry(parts[1])
           : EMPTY_HEAD_IDENTITY_SCOPE,
-        { kind: 'git-admin-entry', entryKey: headIdentityEntryKey(parts[1]) }
+        {
+          kind: 'git-admin-entry',
+          entryKey: headIdentityEntryKey(parts[1]),
+          ...(event.type === 'delete' && parts[2] !== 'locked' ? { isDelete: true } : {})
+        }
       )
     }
     if (GIT_COMMON_LINKED_STATUS_FILES.has(parts[2])) {
@@ -302,7 +311,8 @@ function classifyBaseEvent(
   return repoIds.length > 0
     ? structuralChange(repoIds, EMPTY_HEAD_IDENTITY_SCOPE, {
         kind: 'worktree-path',
-        path: worktreePathForBaseEvent(parts, event.path)
+        path: worktreePathForBaseEvent(parts, event.path),
+        ...(event.type === 'delete' ? { isDelete: true } : {})
       })
     : NO_CHANGE
 }

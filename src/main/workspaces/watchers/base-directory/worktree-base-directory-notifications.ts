@@ -36,7 +36,10 @@ import {
   invalidateWorktreeCatalogHeadsForRepo,
   patchWorktreeCatalogHeads
 } from '../../catalog/repo-worktree-catalog-owner'
-import { holdsWatchedWorktreeStructure } from '../../catalog/orca-worktree-mutation-echo'
+import {
+  getOwnCreateEchoReleaseAction,
+  holdsWatchedWorktreeStructure
+} from '../../catalog/orca-worktree-mutation-echo'
 import {
   invalidatedSinceWorktreeChange,
   nextWorktreeChangeSeq,
@@ -63,10 +66,19 @@ const WATCH_DEBOUNCE_MS = 250
 const pendingArrivalSeqs = new WeakMap<WorktreeBaseNotificationWatch, Map<string, number>>()
 // Repos whose pending structural notices include an event external to Orca's active creates.
 const pendingExternalStructureRepoIds = new WeakMap<WorktreeBaseNotificationWatch, Set<string>>()
+// Hold id for repos whose pending structural notices matched only own echoes of that create hold.
+const pendingOwnCreateEchoHoldIds = new WeakMap<
+  WorktreeBaseNotificationWatch,
+  Map<string, number>
+>()
+// Repos whose pending structural notices include any non-own-echo event (external, unattributed, widened head move).
+const pendingNonOwnCreateEchoRepoIds = new WeakMap<WorktreeBaseNotificationWatch, Set<string>>()
 
 export function clearPendingWorktreeBaseNotifications(watch: WorktreeBaseNotificationWatch): void {
   pendingArrivalSeqs.delete(watch)
   pendingExternalStructureRepoIds.delete(watch)
+  pendingOwnCreateEchoHoldIds.delete(watch)
+  pendingNonOwnCreateEchoRepoIds.delete(watch)
   watch.pendingStructureRepoIds.clear()
   watch.pendingGitStatusRepoIds.clear()
   watch.pendingHeadIdentityRepoIds.clear()
@@ -140,6 +152,44 @@ function recordPendingExternalStructure(
   }
 }
 
+function recordPendingOwnCreateEchoes(
+  watch: WorktreeBaseNotificationWatch,
+  structureRepoIds: readonly string[],
+  externalStructureRepoIds: readonly string[] | undefined,
+  ownCreateEchoHoldIds: ReadonlyMap<string, number> | undefined
+): void {
+  if (structureRepoIds.length === 0) {
+    return
+  }
+  const nonOwn = pendingNonOwnCreateEchoRepoIds.get(watch) ?? new Set<string>()
+  pendingNonOwnCreateEchoRepoIds.set(watch, nonOwn)
+  const ownHolds = pendingOwnCreateEchoHoldIds.get(watch) ?? new Map<string, number>()
+  pendingOwnCreateEchoHoldIds.set(watch, ownHolds)
+  const externalSet =
+    externalStructureRepoIds && externalStructureRepoIds.length > 0
+      ? new Set(externalStructureRepoIds)
+      : null
+  for (const repoId of structureRepoIds) {
+    // Direct callers (watcher error, overflow, unattributed notice) omit ownCreateEchoHoldIds and stay non-own.
+    if (!ownCreateEchoHoldIds || externalSet?.has(repoId)) {
+      nonOwn.add(repoId)
+      ownHolds.delete(repoId)
+      continue
+    }
+    const holdId = ownCreateEchoHoldIds.get(repoId)
+    if (holdId === undefined || nonOwn.has(repoId)) {
+      continue
+    }
+    const existing = ownHolds.get(repoId)
+    if (existing !== undefined && existing !== holdId) {
+      nonOwn.add(repoId)
+      ownHolds.delete(repoId)
+    } else {
+      ownHolds.set(repoId, holdId)
+    }
+  }
+}
+
 function stampArrivals(
   watch: WorktreeBaseNotificationWatch,
   repoIds: readonly string[],
@@ -161,13 +211,28 @@ function requeueHeldStructure(
   held: readonly string[],
   arrivals: ReadonlyMap<string, number> | undefined,
   headIdentityScope: WorktreeHeadIdentityScope,
-  pendingExternal: ReadonlySet<string> | undefined
+  pendingExternal: ReadonlySet<string> | undefined,
+  ownEchoHolds: ReadonlyMap<string, number> | undefined,
+  nonOwnEcho: ReadonlySet<string> | undefined
 ): void {
   stampArrivals(watch, held, (repoId) => arrivals?.get(repoId) ?? nextWorktreeChangeSeq())
   recordPendingExternalStructure(
     watch,
     held.filter((repoId) => pendingExternal?.has(repoId) === true)
   )
+  const requeuedOwnHolds = new Map<string, number>()
+  const requeuedNonOwn: string[] = []
+  for (const repoId of held) {
+    if (nonOwnEcho?.has(repoId)) {
+      requeuedNonOwn.push(repoId)
+    } else {
+      const holdId = ownEchoHolds?.get(repoId)
+      if (holdId !== undefined) {
+        requeuedOwnHolds.set(repoId, holdId)
+      }
+    }
+  }
+  recordPendingOwnCreateEchoes(watch, held, requeuedNonOwn, requeuedOwnHolds)
   for (const repoId of held) {
     watch.pendingStructureRepoIds.add(repoId)
   }
@@ -250,6 +315,12 @@ export function scheduleWorktreeBaseNotification(
     watch.pendingStructureRepoIds.add(repoId)
   }
   recordPendingExternalStructure(watch, changes.externalStructureRepoIds ?? [])
+  recordPendingOwnCreateEchoes(
+    watch,
+    changes.structureRepoIds ?? [],
+    changes.externalStructureRepoIds,
+    changes.ownCreateEchoHoldIds
+  )
   for (const repoId of changes.gitStatusRepoIds ?? []) {
     watch.pendingGitStatusRepoIds.add(repoId)
   }
@@ -282,10 +353,29 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
       return
     }
     const pendingExternal = pendingExternalStructureRepoIds.get(watch)
+    const ownEchoHolds = pendingOwnCreateEchoHoldIds.get(watch)
+    const nonOwnEcho = pendingNonOwnCreateEchoRepoIds.get(watch)
     const held = takeHeldStructure(watch, pendingExternal)
     if (watch.pendingHeadMoveRepoIds.size > 0 && headMovesNeedListing(watch)) {
       for (const repoId of watch.pendingHeadMoveRepoIds) {
         watch.pendingStructureRepoIds.add(repoId)
+        ownEchoHolds?.delete(repoId)
+        nonOwnEcho?.add(repoId)
+      }
+    }
+    const ownEchoActions = new Map<string, 'settled' | 'changed'>()
+    let hasSuppressedOwnCreate = false
+    for (const repoId of [...watch.pendingStructureRepoIds]) {
+      const ownHoldId = !nonOwnEcho?.has(repoId) ? ownEchoHolds?.get(repoId) : undefined
+      if (ownHoldId === undefined) {
+        continue
+      }
+      const action = getOwnCreateEchoReleaseAction(repoId, ownHoldId)
+      if (action === 'suppress') {
+        watch.pendingStructureRepoIds.delete(repoId)
+        hasSuppressedOwnCreate = true
+      } else {
+        ownEchoActions.set(repoId, action)
       }
     }
     const pendingStructure = [...watch.pendingStructureRepoIds]
@@ -298,7 +388,9 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
         (repoId) => !watch.pendingStructureRepoIds.has(repoId)
       )
     )
-    const emitHeadIdentities = pendingStructure.length === 0
+    const emitHeadIdentities =
+      pendingStructure.length === 0 &&
+      (!hasSuppressedOwnCreate || hasHeadIdentity || headMoveRepoIds.length > 0)
     const headIdentityScope = watch.pendingHeadIdentityScope
     // Resolve attribution before head refresh rewrites the memo; base watches remain unattributed.
     const gitStatusWorktreePaths = supportsWorktreeHeadIdentityRefresh(watch)
@@ -312,7 +404,15 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
     const arrivals = pendingArrivalSeqs.get(watch)
     clearPendingWorktreeBaseNotifications(watch)
     if (held.length > 0) {
-      requeueHeldStructure(watch, held, arrivals, headIdentityScope, pendingExternal)
+      requeueHeldStructure(
+        watch,
+        held,
+        arrivals,
+        headIdentityScope,
+        pendingExternal,
+        ownEchoHolds,
+        nonOwnEcho
+      )
     }
     if (pendingStructure.length > 0 || sourceControlRepoIds.size > 0) {
       // Staging can keep a file's status letters, and a phone's re-read must not join a read begun before the change.
@@ -320,7 +420,10 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
     }
     for (const repoId of pendingStructure) {
       // Equivalent to main's full path when every invalidator already ran after this notice arrived.
-      if (invalidatedSinceWorktreeChange(repoId, arrivals?.get(repoId) ?? Infinity)) {
+      if (
+        ownEchoActions.get(repoId) === 'settled' ||
+        invalidatedSinceWorktreeChange(repoId, arrivals?.get(repoId) ?? Infinity)
+      ) {
         notifyWatchedWorktreeCatalogSettled(watch.mainWindow, repoId)
       } else {
         notifyWatchedWorktreeCatalogChanged(watch.mainWindow, repoId)
@@ -334,7 +437,10 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
     }
     if (
       supportsWorktreeHeadIdentityRefresh(watch) &&
-      (pendingStructure.length > 0 || hasHeadIdentity || headMoveRepoIds.length > 0)
+      (pendingStructure.length > 0 ||
+        hasSuppressedOwnCreate ||
+        hasHeadIdentity ||
+        headMoveRepoIds.length > 0)
     ) {
       void refreshWorktreeHeadIdentities(
         watch,
