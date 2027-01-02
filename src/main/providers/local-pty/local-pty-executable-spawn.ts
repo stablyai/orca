@@ -4,10 +4,7 @@ import type * as pty from 'node-pty'
 import { nodePtyNativeBuildEntryDir, usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
 import { TERMINAL_SPAWN_ISSUE_REQUEST } from '#shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
 import { errorMessage } from '#shared/errors/error-message'
-import {
-  pathEnvRelativeTo,
-  resolveExecutableCommand
-} from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { resolveExecutableCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
@@ -72,15 +69,18 @@ export function resolveUnixShell(
   if (shellPath.includes('/') && !/^~?\//.test(shellPath)) {
     return { path: shellPath, isFallback: false }
   }
-  const searchPath = pathEnvRelativeTo(
-    pathEnv || '/usr/bin:/bin',
-    cwd || resolveSafePtyDefaultCwd()
-  )
-  const candidates = [shellPath, ...UNIX_SHELL_FALLBACKS]
-  for (const candidate of candidates) {
-    const path = resolveExecutableCommand(candidate, { pathEnv: searchPath })
+  // `..` stays in the path, since only the file system knows where it leads after a symlink.
+  const named = shellPath.includes('/')
+    ? []
+    : (pathEnv || '/usr/bin:/bin').split(':').map((entry) => {
+        const folder = entry.startsWith('/') ? '' : `${cwd || resolveSafePtyDefaultCwd()}/`
+        return `${folder}${entry}/${shellPath}`.replace(/\/+/g, '/')
+      })
+  const candidates = [...named, shellPath, ...UNIX_SHELL_FALLBACKS]
+  for (const [index, candidate] of candidates.entries()) {
+    const path = resolveExecutableCommand(candidate, { pathEnv: '' })
     if (path) {
-      return { path, isFallback: candidate !== shellPath }
+      return { path, isFallback: index > named.length }
     }
   }
   throw new Error(`No executable Unix shell found (tried: ${candidates.join(', ')})`)
