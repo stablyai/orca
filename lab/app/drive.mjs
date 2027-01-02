@@ -1,4 +1,5 @@
 /* Scratch, never merged: the published 1.4.324 app with local terminals, on Node, Node fast path and Bun. */
+/* oxlint-disable max-lines -- scratch driver */
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
@@ -9,7 +10,9 @@ export const { ARM, OUT, LABHOME: HOME, DISPLAY } = process.env
 export let APP = process.env.APPBIN
 export const setApp = (a) => (APP = a)
 const MAC = process.platform === 'darwin'
-if (MAC && process.env.GITHUB_ACTIONS !== 'true') throw new Error('Macs only on CI')
+if (MAC && process.env.GITHUB_ACTIONS !== 'true') {
+  throw new Error('Macs only on CI')
+}
 export const UD = MAC ? `${HOME}/Library/Application Support/orca` : `${HOME}/.config/orca`,
   HERE = import.meta.dirname
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -70,7 +73,12 @@ const EXTRA = {
   node: {},
   fast: { 'node-terminal-fast-path': { rolloutPercent: 100 } },
   // All three names: an app reads only the one it knows for its install and chip.
-  bun: Object.fromEntries(['linux-daemon-v4', 'linux-daemon-appimage-v4', 'linux-daemon-appimage-arm64-v4'].map((n) => [n, { rolloutPercent: 0 }])),
+  bun: Object.fromEntries(
+    ['linux-daemon-v4', 'linux-daemon-appimage-v4', 'linux-daemon-appimage-arm64-v4'].map((n) => [
+      n,
+      { rolloutPercent: 0 }
+    ])
+  ),
   fast0: { 'node-terminal-fast-path': { rolloutPercent: 0 } }
 }
 let revision = 9000
@@ -78,18 +86,18 @@ export function policy(arm) {
   fs.mkdirSync(UD, { recursive: true })
   revision++
   for (const c of ['next', 'stable']) {
-  fs.writeFileSync(
-    `${UD}/bun-aot-policy-v2-${c}.json`,
-    JSON.stringify({
-      revision,
-      rolloutPercent: 0,
-      platforms: { darwin: 100, 'darwin-pre-14.6': 100, linux: 100, win32: 100 }
-    })
-  )
-  fs.writeFileSync(
-    `${UD}/bun-aot-staged-helpers-policy-${c}.json`,
-    JSON.stringify({ revision, helpers: { ...PUBLIC, ...EXTRA[arm] } })
-  )
+    fs.writeFileSync(
+      `${UD}/bun-aot-policy-v2-${c}.json`,
+      JSON.stringify({
+        revision,
+        rolloutPercent: 0,
+        platforms: { darwin: 100, 'darwin-pre-14.6': 100, linux: 100, win32: 100 }
+      })
+    )
+    fs.writeFileSync(
+      `${UD}/bun-aot-staged-helpers-policy-${c}.json`,
+      JSON.stringify({ revision, helpers: { ...PUBLIC, ...EXTRA[arm] } })
+    )
   }
 }
 export function profile({ optIn = true } = {}) {
@@ -98,14 +106,20 @@ export function profile({ optIn = true } = {}) {
   fs.mkdirSync(UD, { recursive: true })
   fs.writeFileSync(`${HOME}/proj/readme.txt`, 'made up\n')
   fs.writeFileSync(`${HOME}/.bashrc`, "PS1='$ '\nHISTFILE=\n")
-  if (MAC) fs.writeFileSync(`${HOME}/.bash_profile`, 'export BASH_SILENCE_DEPRECATION_WARNING=1\n. ~/.bashrc\n')
+  if (MAC) {
+    fs.writeFileSync(
+      `${HOME}/.bash_profile`,
+      'export BASH_SILENCE_DEPRECATION_WARNING=1\n. ~/.bashrc\n'
+    )
+  }
   fs.writeFileSync(
     `${UD}/orca-data.json`,
     JSON.stringify({
       settings: {
         uiLanguage: 'en',
         defaultTuiAgent: 'blank',
-        terminalGpuAcceleration: process.env.GPU === '1' ? 'on' : process.env.GPU === 'auto' ? 'auto' : 'off',
+        terminalGpuAcceleration:
+          process.env.GPU === '1' ? 'on' : process.env.GPU === 'auto' ? 'auto' : 'off',
         sidebarSectionsIntro: 'dismissed',
         experimentalBunAotRuntime: optIn,
         telemetry: {
@@ -258,18 +272,31 @@ const env = () => ({
   ORCA_BACKGROUND_LAUNCH: '1',
   ORCA_TELEMETRY_DISABLED: '1',
   DO_NOT_TRACK: '1',
-  ...(process.env.LAB_SLOW ? { LAB_SLOW: process.env.LAB_SLOW } : {})
+  ...JSON.parse(process.env.LAB_ENV || '{}')
 })
-const FLAGS = MAC ? ['--remote-debugging-port=0', '--password-store=basic', '--use-mock-keychain', '-ApplePersistenceIgnoreState', 'YES'] : [
-  '--ozone-platform=x11',
-  ...(process.env.GPU === '1'
-    ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
-    : ['--disable-gpu', '--disable-gpu-compositing', '--in-process-gpu']),
-  '--disable-dev-shm-usage',
-  '--remote-debugging-port=0',
-  '--password-store=basic',
-  ...(process.env.NO_SANDBOX ? ['--no-sandbox'] : [])
-]
+const FLAGS = MAC
+  ? [
+      '--remote-debugging-port=0',
+      '--password-store=basic',
+      '--use-mock-keychain',
+      '-ApplePersistenceIgnoreState',
+      'YES'
+    ]
+  : [
+      '--ozone-platform=x11',
+      ...(process.env.GPU === '1'
+        ? [
+            '--use-gl=angle',
+            '--use-angle=swiftshader',
+            '--enable-unsafe-swiftshader',
+            '--ignore-gpu-blocklist'
+          ]
+        : ['--disable-gpu', '--disable-gpu-compositing', '--in-process-gpu']),
+      '--disable-dev-shm-usage',
+      '--remote-debugging-port=0',
+      '--password-store=basic',
+      ...(process.env.NO_SANDBOX ? ['--no-sandbox'] : [])
+    ]
 export async function start({ foreground = true } = {}) {
   const n = ++app.n
   fs.rmSync(`${UD}/DevToolsActivePort`, { force: true })
@@ -483,7 +510,9 @@ export async function run(cmd, ms = 30000) {
   if (process.env.GPU === '1' || process.env.GPU === 'auto') {
     await until('the end of the command', () => fs.existsSync(`/tmp/${n}`), ms, 50)
     await sleep(2000)
-  } else await see(new RegExp(`done-${n}-42`), ms)
+  } else {
+    await see(new RegExp(`done-${n}-42`), ms)
+  }
   return read(`/tmp/${n}`).trim()
 }
 export async function pick(i) {

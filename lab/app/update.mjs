@@ -61,7 +61,8 @@ const copyLines = () =>
     .filter((l) => /appimage-copy|\[daemon\]/.test(l))
     .map((l) => l.slice(0, 300))
 let n = 0,
-  bad = 0
+  bad = 0,
+  followed = false
 while (Date.now() < end && bad < 5) {
   const r = { n: ++n, how: HOW, events: [] }
   let stop
@@ -120,7 +121,8 @@ while (Date.now() < end && bad < 5) {
     r.newApp = (Date.now() - t0) / 1000
     void d.app.browser.close().catch(() => {})
     r.oldLog = copyLines()
-    const long = LONG && n === 1
+    const long = LONG && !followed
+    followed ||= long
     await sleep(long ? 350000 : 60000)
     r.after = look()
     r.sha = sh(`sha256sum ${APPFILE}`).slice(0, 16)

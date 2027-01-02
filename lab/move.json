@@ -1,59 +1,31 @@
 [
   {
+    "what": "mounts",
+    "versions": "1.4.330 1.4.331-hourly.202701021001",
+    "minutes": 60,
+    "name": "own-window",
+    "cases": "own server window killed-own"
+  },
+  {
+    "what": "mounts",
+    "versions": "1.4.330 1.4.331-hourly.202701021001",
+    "minutes": 60,
+    "name": "noexec-extracted",
+    "cases": "noexec-cache noexec-all extracted copy"
+  },
+  {
+    "name": "click-long",
+    "what": "update",
+    "versions": "1.4.329",
+    "how": "click",
+    "long": "1",
+    "minutes": 5
+  },
+  {
+    "name": "330-mix",
     "versions": "1.4.329 1.4.330",
     "plan": "oneway",
     "copy": "mix",
-    "slow": "",
-    "nocopy": "",
-    "drop": "",
-    "hold": "",
-    "press": "",
-    "cold": "",
-    "minutes": 40,
-    "name": "330-mix"
-  },
-  {
-    "versions": "1.4.329 1.4.330",
-    "plan": "oneway",
-    "copy": "ready",
-    "slow": "",
-    "nocopy": "0 1",
-    "drop": "",
-    "hold": "",
-    "press": "",
-    "cold": "",
-    "minutes": 40,
-    "name": "330-nocopy"
-  },
-  {
-    "versions": "1.4.329",
-    "plan": "swap",
-    "copy": "",
-    "slow": "",
-    "nocopy": "",
-    "drop": "",
-    "hold": "",
-    "press": "",
-    "cold": "",
-    "minutes": 40,
-    "name": "click",
-    "what": "update",
-    "how": "click",
-    "long": "1"
-  },
-  {
-    "versions": "1.4.329",
-    "plan": "swap",
-    "copy": "",
-    "slow": "",
-    "nocopy": "",
-    "drop": "",
-    "hold": "",
-    "press": "",
-    "cold": "",
-    "minutes": 40,
-    "name": "wait",
-    "what": "update",
-    "how": "wait"
+    "minutes": 35
   }
 ]
