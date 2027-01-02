@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react'
-import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
+import {
+  BarChart3,
+  Bot,
+  Check,
+  ChevronDown,
+  Clock,
+  DatabaseZap,
+  GitPullRequest
+} from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
@@ -8,6 +16,7 @@ import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
+import { PromptCacheStatsSection } from './PromptCacheStatsSection'
 import {
   StatsHostCaption,
   StatsHostScope,
@@ -70,13 +79,19 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'promptCache' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
     id: 'overview',
     get label() {
       return translate('auto.components.stats.StatsPane.b2cf4310ce', 'Overview')
+    }
+  },
+  {
+    id: 'promptCache',
+    get label() {
+      return translate('auto.components.stats.StatsPane.promptCacheTab', 'Prompt cache')
     }
   },
   {
@@ -115,6 +130,9 @@ function UsageAnalyticsOptionIcon({ tab }: { tab: UsageTab }): React.JSX.Element
   if (tab === 'overview') {
     return <BarChart3 className="size-3.5 text-muted-foreground" />
   }
+  if (tab === 'promptCache') {
+    return <DatabaseZap className="size-3.5 text-muted-foreground" />
+  }
   return <AgentIcon agent={tab} size={14} />
 }
 
@@ -152,6 +170,11 @@ function StatsPaneContent({
   const fetchStatsSummary = appStoreActions.fetchStatsSummary
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
+  const [tabPickedInView, setTabPickedInView] = useState<number | null>(null)
+  const pickUsageTab = (tab: UsageTab): void => {
+    setActiveUsageTab(tab)
+    setTabPickedInView(view)
+  }
   // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
   const usageOptions = hostName
     ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
@@ -236,7 +259,7 @@ function StatsPaneContent({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
               {usageOptions.map((option) => (
-                <DropdownMenuItem key={option.id} onSelect={() => setActiveUsageTab(option.id)}>
+                <DropdownMenuItem key={option.id} onSelect={() => pickUsageTab(option.id)}>
                   <span className="flex min-w-0 items-center gap-2">
                     <UsageAnalyticsOptionIcon tab={option.id} />
                     <span className="truncate">{option.label}</span>
@@ -261,7 +284,9 @@ function StatsPaneContent({
           ) : usageSupport === 'unsupported' && hostName ? (
             <StatsHostTooOldNotice name={hostName} />
           ) : activeUsageTab === 'overview' ? (
-            <UsageOverviewPane />
+            <UsageOverviewPane onViewPromptCache={() => pickUsageTab('promptCache')} />
+          ) : activeUsageTab === 'promptCache' ? (
+            <PromptCacheStatsSection view={view} requested={tabPickedInView === view} />
           ) : activeUsageTab === 'claude' ? (
             <ClaudeUsagePane />
           ) : activeUsageTab === 'codex' ? (

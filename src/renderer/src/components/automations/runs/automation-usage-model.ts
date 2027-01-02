@@ -1,25 +1,12 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { formatCompactThousandsAndUp } from '@/lib/compact-count-format'
 import { formatUsd } from '@/lib/usd-format'
 import { unpricedCostLabel, type CostSummary } from '@/components/stats/unpriced-cost-label'
+import { formatAutomationTokens } from '@/components/stats/usage-formatters'
 import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
 import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
 
 // Keep retained-run summaries shared across owning authorities; only display formatting belongs to the renderer.
-
-export function formatAutomationTokens(
-  value: number | null | undefined,
-  intlLocale: string = getIntlLocale()
-): string {
-  if (!value) {
-    return '0'
-  }
-  if (value >= 1_000) {
-    return formatCompactThousandsAndUp(value, 'M')
-  }
-  return value.toLocaleString(intlLocale)
-}
 
 export function formatAutomationCost(
   summary: CostSummary | null | undefined,
