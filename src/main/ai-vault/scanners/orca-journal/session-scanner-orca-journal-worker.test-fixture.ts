@@ -12,11 +12,12 @@ export function realOrcaJournalWorker(actual: typeof OrcaJournalWorker): typeof 
   const entry = resolve('src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts')
   const current = () => {
     client ??= new actual.OrcaJournalSqliteWorkerClient({
-      workerFactory: () =>
+      workerFactory: (workerData) =>
         spawnWorkerThread(`require(${JSON.stringify(loader)}); require(${JSON.stringify(entry)})`, {
           name: 'orca-foreign-sqlite-reader',
           eval: true,
-          execArgv: ['--conditions=orca-source']
+          execArgv: ['--conditions=orca-source'],
+          ...(workerData ? { workerData } : {})
         })
     })
     return client

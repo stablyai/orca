@@ -38,7 +38,7 @@ import {
   type LookAroundRun
 } from '../automations/bot-background-run-history'
 import { usageLimitedUntil } from '../look-around/bot-look-around-failures'
-import { botGroupTurnWords, isBotGroupTurnText } from '../groups/bot-group-turn-words'
+import { botGroupTurnWords, isBotGroupTurnText } from '#shared/bots/groups/bot-group-turn-words'
 import type { BotShareRoles } from '../team-share/bot-share-roles'
 import { isUntaggedUserMessage, itemsOfTurnsWith, ownerOnlyTurns } from '../turns/bot-turn-rows'
 import { typedInOrcaAsStamped } from '../turns/bot-typed-in-orca'
@@ -145,7 +145,7 @@ function tidyUpDue(
 }
 
 /** The bot's fixed start within the night, from its id: the same every night and on every host. */
-export function tidyUpStartOffset(botId: string): number {
+function tidyUpStartOffset(botId: string): number {
   return createHash('sha256').update(botId).digest().readUInt32BE(0) % TIDY_UP_START_SPREAD_MS
 }
 

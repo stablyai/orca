@@ -1,6 +1,7 @@
 import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
 import type {
   QueuedEditLease,
+  QueuedEditLeaseEnding,
   QueuedEditLeaseLoss
 } from '#shared/native-chat/input/queued-messages/queued-message-edit-lease'
 import {
@@ -8,10 +9,14 @@ import {
   updateNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { queuedMessageWithEdit } from '#shared/native-chat/input/queued-messages/queued-message-edit'
+import {
+  queuedEditStanding,
+  queuedMessageWithEdit
+} from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   nativeChatQueuedEditInput,
   nativeChatQueuedEditHeld,
+  nativeChatQueuedEditReplacesMessage,
   handBackNativeChatQueuedEdit,
   type NativeChatQueuedEditDraft
 } from './native-chat-queued-edit-draft'
@@ -101,7 +106,15 @@ export type NativeChatQueuedEditSession = NativeChatQueuedEditDraft & {
     promptOpen: boolean
   }
   lease: QueuedEditLease
+  /** The card's Delete as last admitted: a closed chat can admit none. */
+  remove: () => Promise<void>
 }
+
+/** Ends an edit; its message may be sent again once `after` has settled. */
+export type CloseNativeChatQueuedEdit = (
+  edit?: NativeChatQueuedEditSession | null,
+  after?: QueuedEditLeaseEnding
+) => void
 
 /**
  * The open edit, what its editor shows, and a pending reopen, kept with the chat tab: a view released mid-edit
@@ -125,19 +138,45 @@ export function useKeptNativeChatQueuedEdit() {
 // The tab-close hand-back of an edit whose view was released, by the kept edit ref it belongs to.
 const keptQueuedEditRelease = new WeakMap<object, () => void>()
 
-/** Ends an edit, handing unsaved typing back to its chat; a Save in flight closes it once it settles. */
+/**
+ * Ends an edit, handing unsaved typing back to its chat; a Save in flight closes it once it settles. The queued message
+ * goes once the chat box has all of it stored, or the agent would get the old text after the new one. It stays held
+ * until then, and stays queued if it can't go. A released view stopped following the queue, so the host checks the
+ * message is unchanged first.
+ */
 function windUpQueuedEdit(
   edit: NativeChatQueuedEditSession,
-  close: (edit?: NativeChatQueuedEditSession | null) => void
+  close: CloseNativeChatQueuedEdit,
+  viewReleased: boolean
 ): void {
   if (nativeChatQueuedEditSaving(edit)) {
     edit.pendingClose = true
     return
   }
-  if (handBackNativeChatQueuedEdit(edit, edit.uncertain)) {
+  const replaces = nativeChatQueuedEditReplacesQueued(edit)
+  const { moved, stored } = handBackNativeChatQueuedEdit(edit, { force: edit.uncertain, replaces })
+  if (moved) {
     toast.error(queuedEditReturnedNotice())
   }
-  close(edit)
+  const remove = replaces && stored ? edit.remove : undefined
+  close(edit, viewReleased ? remove : remove?.())
+}
+
+/** Only the person's own message to this agent, unchanged since the edit began, that this edit still holds. */
+function nativeChatQueuedEditReplacesQueued(edit: NativeChatQueuedEditSession): boolean {
+  const { baseFingerprint, messageId, sessionId, view } = edit
+  const card = view.cards.find((entry) => entry.messageId === messageId)
+  // The chat box keeps neither who else wrote a message nor which other agent it was for.
+  if (!card || card.from || card.itemOwner || card.typist || card.targetsOtherAgent) {
+    return false
+  }
+  return (
+    !edit.acquiring &&
+    !edit.uncertain &&
+    !edit.leaseLoss &&
+    queuedEditStanding(view, sessionId, messageId, baseFingerprint) === 'holds' &&
+    nativeChatQueuedEditReplacesMessage(edit)
+  )
 }
 
 export function useNativeChatQueuedEditLifetime({
@@ -152,7 +191,7 @@ export function useNativeChatQueuedEditLifetime({
   shownScope: string | undefined
   active: { current: NativeChatQueuedEditSession | null }
   reopen: { current: { scope: string; messageId: string; stale: string } | null }
-  close: (edit?: NativeChatQueuedEditSession | null) => void
+  close: CloseNativeChatQueuedEdit
   render: (edit: NativeChatQueuedEditSession | null) => void
 }) {
   const viewTab = useContext(NativeChatViewTabContext)
@@ -160,7 +199,7 @@ export function useNativeChatQueuedEditLifetime({
   // released while its tab stays open leaves the edit open, kept with the tab, for the view that replaces it.
   useNativeChatPaneLifetimeEffect(
     useCallback(() => {
-      const handOff = (): void => {
+      const handOff = (viewReleased: boolean): void => {
         const edit = activeRef.current
         if (edit && edit.scope !== scope) {
           return
@@ -168,9 +207,10 @@ export function useNativeChatQueuedEditLifetime({
         activeRef.current = null
         reopenRef.current = null
         if (edit) {
-          windUpQueuedEdit(edit, close)
+          windUpQueuedEdit(edit, close, viewReleased)
         }
       }
+      const handOffOnPageHide = (): void => handOff(false)
       // A remount takes back an edit its released view left; one from another chat is handed back now.
       keptQueuedEditRelease.get(activeRef)?.()
       keptQueuedEditRelease.delete(activeRef)
@@ -178,21 +218,24 @@ export function useNativeChatQueuedEditLifetime({
       if (kept && kept.scope !== scope) {
         activeRef.current = null
         reopenRef.current = null
-        windUpQueuedEdit(kept, close)
+        windUpQueuedEdit(kept, close, true)
         // `close` skips an edit no longer active; the tab's shown editor belonged to it.
         render(null)
       }
       if (reopenRef.current && reopenRef.current.scope !== scope) {
         reopenRef.current = null
       }
-      window.addEventListener('pagehide', handOff)
+      window.addEventListener('pagehide', handOffOnPageHide)
       return () => {
-        window.removeEventListener('pagehide', handOff)
+        window.removeEventListener('pagehide', handOffOnPageHide)
         // A reopen waiting on newer queue text is kept like an open edit.
         if (viewTab && (activeRef.current || reopenRef.current)) {
-          keptQueuedEditRelease.set(activeRef, onNativeChatViewTabRelease(viewTab, handOff))
+          keptQueuedEditRelease.set(
+            activeRef,
+            onNativeChatViewTabRelease(viewTab, () => handOff(true))
+          )
         } else {
-          handOff()
+          handOff(false)
         }
       }
     }, [scope, close, render, activeRef, reopenRef, viewTab])
@@ -247,6 +290,8 @@ export type StructuredQueuedEditArgs = {
   promptOpen: boolean
   /** The card's own Delete, which saving an emptied message runs. */
   remove: (messageId: string) => Promise<void>
+  /** The same Delete, admitted now to run later, when the chat may be closed. */
+  admitRemove: (messageId: string) => () => Promise<void>
 }
 
 export function nativeChatQueuedEditEditor(

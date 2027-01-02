@@ -59,7 +59,7 @@ import {
 import { useRightSidebarBotActivityItems } from './activity-bar/use-right-sidebar-bot-activity-items'
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
 import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-width'
-import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { appStoreActions } from '@/store/actions'
 
 const RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } }
@@ -88,18 +88,17 @@ function RightSidebarInner(): React.JSX.Element {
   const [focusVaultSearch, setFocusVaultSearch] = useState(false)
   const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
-  // Creation keeps the prior worktree active until handoff, so its panels would show that worktree.
-  const creatingWorktree = useAppStore(selectPendingCreationShown)
   const pendingBot = useSharedBotPendingBot()
   const checksStatus = useAppStore((s) =>
-    s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
+    s.rightSidebarOpen && !selectWorktreeCreationSurfaceShown(s) ? getActiveChecksStatus(s) : null
   )
   const activityBarPosition = useAppStoreKey('activityBarPosition')
   const setActivityBarPosition = appStoreActions.setActivityBarPosition
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
   const items = useRightSidebarBotActivityItems({ rightSidebarOpen })
   const { visibleItems: availableItems, botBadgeSource, groupMembers, showsHomeTab } = items
-  const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting(items)
+  const { effectiveTab, awaitsWorkspace, panelTab, selectActivityTab } =
+    useRightSidebarTabRouting(items)
 
   const { order, botOrder, hidden } = useAppStoreFields(
     ['activityBarOrder', 'activityBarBotOrder', 'activityBarHidden'],
@@ -131,7 +130,7 @@ function RightSidebarInner(): React.JSX.Element {
 
   useEffect(() => {
     if (lastRouteRequestId.current === routeRequestId) {
-      if (!rightSidebarOpen || creatingWorktree || effectiveTab !== 'vault') {
+      if (!rightSidebarOpen || awaitsWorkspace || effectiveTab !== 'vault') {
         setFocusVaultSearch(false)
       }
       return
@@ -141,7 +140,7 @@ function RightSidebarInner(): React.JSX.Element {
     setFocusVaultSearch(
       routeFocusesVaultSearch &&
         rightSidebarOpen &&
-        !creatingWorktree &&
+        !awaitsWorkspace &&
         rightSidebarTab === 'vault' &&
         effectiveTab === 'vault' &&
         !settingsFocusRequested
@@ -151,7 +150,7 @@ function RightSidebarInner(): React.JSX.Element {
     rightSidebarOpen,
     rightSidebarTab,
     effectiveTab,
-    creatingWorktree,
+    awaitsWorkspace,
     settingsFocusRequested,
     routeFocusesVaultSearch
   ])
@@ -199,30 +198,36 @@ function RightSidebarInner(): React.JSX.Element {
   // A shown plugin panel takes the panel space from RetainedPluginPanels, which sits outside the
   // open/closed switch so a kept panel survives closing the sidebar. A pending shared-agent open
   // takes the panel space instead, so the plugin panel is hidden (and kept if it opted in).
-  const showsPanels = rightSidebarOpen && !creatingWorktree && !pendingBot
+  const showsPanels = rightSidebarOpen && !awaitsWorkspace && !pendingBot
   const shownPluginPanel = shownPluginPanelTab(showsPanels, effectiveTab)
   const panelContent = rightSidebarOpen ? (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden scrollbar-sleek-parent">
       {pendingBot ? (
         <RightSidebarPendingBotChats bot={pendingBot} />
-      ) : creatingWorktree ? (
-        <div className="flex flex-1 items-center justify-center px-4 text-center text-[11px] text-muted-foreground">
-          {t(
-            'auto.components.right.sidebar.index.creatingWorkspace',
-            'Available when the workspace is ready'
-          )}
-        </div>
       ) : (
-        // Keep panels mounted across worktree switches; remounts caused Windows IPC storms and multi-second freezes.
-        <RightSidebarGutterResizeProvider value={gutterResize}>
-          <RightSidebarPanelContent
-            effectiveTab={effectiveTab}
-            tabTitle={tabTitle}
-            rightSidebarOpen={rightSidebarOpen}
-            focusVaultSearch={focusVaultSearch}
-            onVaultSearchFocusHandled={() => setFocusVaultSearch(false)}
-          />
-        </RightSidebarGutterResizeProvider>
+        <>
+          {awaitsWorkspace && (
+            <div className="flex flex-1 items-center justify-center px-4 text-center text-[11px] text-muted-foreground">
+              {t(
+                'auto.components.right.sidebar.index.creatingWorkspace',
+                'Available when the workspace is ready'
+              )}
+            </div>
+          )}
+          {/* Keep panels mounted across worktree switches; remounts caused Windows IPC storms and multi-second freezes. */}
+          {panelTab && (
+            <RightSidebarGutterResizeProvider value={gutterResize}>
+              <RightSidebarPanelContent
+                effectiveTab={panelTab}
+                hidden={awaitsWorkspace}
+                tabTitle={tabTitle}
+                rightSidebarOpen={rightSidebarOpen}
+                focusVaultSearch={focusVaultSearch}
+                onVaultSearchFocusHandled={() => setFocusVaultSearch(false)}
+              />
+            </RightSidebarGutterResizeProvider>
+          )}
+        </>
       )}
     </div>
   ) : null
@@ -402,6 +407,7 @@ function RightSidebarInner(): React.JSX.Element {
               onChangePosition={setActivityBarPosition}
               pluginKey={contextPlugin.pluginKey}
               itemId={contextPlugin.itemId}
+              activeTab={effectiveTab}
               items={orderedItems}
               isBotPage={showsHomeTab}
             />

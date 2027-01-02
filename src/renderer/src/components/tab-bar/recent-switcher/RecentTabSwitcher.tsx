@@ -133,12 +133,25 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
     if (pending?.released) {
       openGenerationRef.current += 1
       pendingRef.current = null
-      commitFallback(pending)
+      if (!isModalBackdropShown()) {
+        commitFallback(pending)
+      }
     }
   }, [])
 
+  const cancel = useCallback((): void => {
+    openGenerationRef.current += 1
+    pendingRef.current = null
+    setSwitcherState(null)
+  }, [setSwitcherState])
+
   const openOrAdvance = useCallback(
     (direction: 1 | -1, target?: EventTarget | null): void => {
+      // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
+      if (isModalBackdropShown()) {
+        cancel()
+        return
+      }
       if (blocksWorkspaceTabShortcut(target)) {
         return
       }
@@ -149,10 +162,6 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         if (!current) {
           return
         }
-      }
-      // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
-      if (!current && isModalBackdropShown()) {
-        return
       }
       const store = useAppStore.getState()
       const targetWorktreeId =
@@ -230,6 +239,10 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
               }
               return
             }
+            if (isModalBackdropShown()) {
+              cancel()
+              return
+            }
             const pending =
               pendingRef.current?.generation === generation ? pendingRef.current : null
             if (pending) {
@@ -290,17 +303,26 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
             if (pendingRef.current?.generation === generation) {
               const pending = pendingRef.current
               pendingRef.current = null
-              if (openGenerationRef.current === generation) {
-                commitFallback(pending)
+              if (openGenerationRef.current !== generation) {
+                return
               }
+              if (isModalBackdropShown()) {
+                cancel()
+                return
+              }
+              commitFallback(pending)
             }
           })
       }
     },
-    [setSwitcherState, settleReleasedLookup]
+    [cancel, setSwitcherState, settleReleasedLookup]
   )
 
   const commit = useCallback((): void => {
+    if (isModalBackdropShown()) {
+      cancel()
+      return
+    }
     const current = switcherRef.current
     const pending = pendingRef.current
     if (pending && (pending.wrapped || !current)) {
@@ -322,13 +344,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         commitSwitcherItem(selected, current.targetWorktreeId, current.targetRef)
       }
     }
-  }, [setSwitcherState])
-
-  const cancel = useCallback((): void => {
-    openGenerationRef.current += 1
-    pendingRef.current = null
-    setSwitcherState(null)
-  }, [setSwitcherState])
+  }, [cancel, setSwitcherState])
 
   useEffect(() => {
     const unsubscribeKeyDown = window.api.ui.onCtrlTabKeyDown(({ shiftKey }) => {
