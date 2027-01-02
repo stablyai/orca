@@ -358,6 +358,12 @@ export class BotShareRoles {
     }
   }
 
+  /** Whose call this is and the team that hears of it, for a line that may come only later. */
+  auditOf(botId: string): { team: string; by: TeamBotCaller } | undefined {
+    const team = this.deps.reports?.isOn() ? this.teamOf(botId) : undefined
+    return team && { team: team.key, by: this.caller() }
+  }
+
   /** Anything else done to a bot. `change` is called at once, and only for a team's bot. */
   reportWork(
     botId: string,
@@ -365,7 +371,7 @@ export class BotShareRoles {
     atTheWindow = false
   ): void {
     const team = this.deps.reports?.isOn() ? this.teamOf(botId) : undefined
-    const bot = this.deps.bots().find(({ id }) => id === botId)
+    const bot = team && this.deps.bots().find(({ id }) => id === botId)
     if (team && bot) {
       const named = { id: botId, name: bot.name ?? '' }
       const made = Promise.resolve(change(team, this.caller(atTheWindow)))

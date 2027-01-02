@@ -60,7 +60,7 @@ type BotTurnFileRecords = {
     BotMemoryRecord,
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   >
-  soul?: Pick<BotSoulRecord, 'found' | 'isNew'>
+  soul?: Pick<BotSoulRecord, 'started' | 'version' | 'found' | 'isNew'>
 }
 
 export function createBotTurnContext(
@@ -89,12 +89,6 @@ export function createBotTurnContext(
   /** Current connected chat apps, so connection changes refresh an already-running chat on its next turn. */
   currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
 ): BotTurnContext {
-  /** Between turns only somebody else can have changed it. */
-  const foundSoul = (botId: string, text: string | null | undefined): void => {
-    if (typeof text === 'string') {
-      soul.found(botId, text, { kind: 'outside' })
-    }
-  }
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
@@ -182,6 +176,7 @@ export function createBotTurnContext(
     update(sessionId, rewoundBotTurnFiles(stored, held, context))
     const recorded = given.get(sessionId) ?? stored
     const receiptVersion = record.version(stored.botId)
+    const soulVersion = soul.version(stored.botId)
     const noteId = personTurn ? id : undefined
     const [entry, files, topics, work, recent, unanswered] = await Promise.all([
       relinked(sessionId, stored),
@@ -191,7 +186,10 @@ export function createBotTurnContext(
       personTurn ? recentChats(stored.botId, sessionId).catch(() => null) : null,
       turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null)
     ])
-    foundSoul(stored.botId, files.soul)
+    if (typeof files.soul === 'string') {
+      // Between turns only somebody else can have changed it.
+      soul.found(stored.botId, files.soul, { kind: 'outside' }, soulVersion)
+    }
     const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn)
     update(sessionId, home.atStart)
     const skillsNow = skillsUpdate(entry)
@@ -258,7 +256,9 @@ export function createBotTurnContext(
         firstRunEnd.clear(sessionId)
       }
       record.started(botId, files.memory)
-      foundSoul(botId, files.soul)
+      if (typeof files.soul === 'string') {
+        soul.started(botId, files.soul)
+      }
       given.set(
         sessionId,
         launchedBotTurnGiven({

@@ -7,14 +7,13 @@ import { accountOf, whoAsked, type BotRequestAsker } from '#shared/bots/access/b
 import type { BotMemoryAuthor } from '#shared/bots/soul-memory/bot-memory-history'
 import {
   getActiveRpcActor,
-  getActiveRpcAgentSessionId,
-  outsideActiveRpcCall
+  getActiveRpcAgentSessionId
 } from '../../runtime/rpc/callers/active-call'
 import type { BotActingTurn } from '../access/bot-request-asker'
 import { botOfSession } from '../chats/bot-session-tabs'
 import type { BotController } from '../core/bot-controller'
 import type { BotSoulChange } from '../soul-memory/bot-soul-record'
-import type { StoredWish } from '../wishes/bot-wish-store'
+import type { BotWishAudit, StoredWish } from '../wishes/bot-wish-store'
 import { MAX_COUNT, type TeamBotChange } from './team-bot-changes'
 
 type Lines = Pick<TeamBotChange, 'added' | 'removed'>
@@ -77,15 +76,16 @@ export class BotWorkReports {
   private soulChanged({ botId, before, after, by }: BotSoulChange): void {
     // A request's own line says it.
     if (by.kind !== 'wish') {
-      const change = { action: 'soul_changed' as const, ...lineCounts(before, after) }
       this.records.shareRoles.reportWork(
         botId,
-        (team, caller) =>
-          by.kind === 'editor'
+        (team, caller) => {
+          const change = { action: 'soul_changed' as const, ...lineCounts(before, after) }
+          return by.kind === 'editor'
             ? { ...change, ...caller }
             : by.kind === 'chat'
               ? this.byBot(change, team.ownerId, by.sessionId, by.turnItemId ?? null)
-              : change,
+              : change
+        },
         by.kind === 'editor'
       )
     }
@@ -125,19 +125,24 @@ export class BotWorkReports {
     )
   }
 
+  /** Told to the team the bot was on as it was answered, never to one it is on since. */
   readonly wishDecided = (
     { botId, file, people, decided }: StoredWish,
-    inItsCall: boolean
+    audit: BotWishAudit
   ): void => {
-    const report = () =>
-      this.records.shareRoles.reportWork(botId, (team, caller) => ({
-        action: decided?.how === 'no' ? 'request_declined' : 'request_approved',
-        ...caller,
-        file,
-        person: oneAccount(whoAsked(people), team.ownerId),
-        ...(decided?.text ? lineCounts(decided.text.before, decided.text.after) : {})
-      }))
-    return inItsCall ? report() : outsideActiveRpcCall(report)
+    const { shareRoles } = this.records
+    if (!audit || shareRoles.teamOf(botId)?.key !== audit.team) {
+      return
+    }
+    // Somebody Orca can't name wanted it too, so no one person did.
+    const asked = people.some(({ kind }) => kind === 'unknown') ? [] : whoAsked(people)
+    shareRoles.reportWork(botId, (team) => ({
+      action: decided?.how === 'no' ? 'request_declined' : 'request_approved',
+      ...audit.by,
+      file,
+      person: oneAccount(asked, team.ownerId),
+      ...(decided?.text ? lineCounts(decided.text.before, decided.text.after) : {})
+    }))
   }
 
   /** What Orca does to one by itself is not told, nor an agent's own wait, which ends by itself. */

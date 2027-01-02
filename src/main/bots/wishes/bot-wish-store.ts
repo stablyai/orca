@@ -41,7 +41,14 @@ const StoredWish = lazyZodSchema(() =>
         /** `by`, or the owner's name then, for a history. */
         name: z.string().nullable().optional(),
         at: z.number(),
-        text: z.object({ before: z.string(), after: z.string() })
+        text: z.object({ before: z.string(), after: z.string() }),
+        /** Who answered, for the audit log of the team the bot was on then; absent where it was on none. */
+        audit: z
+          .object({
+            team: z.string(),
+            by: z.object({ actor: z.string().optional(), byAgent: z.literal(true).optional() })
+          })
+          .optional()
       })
       .optional(),
     decided: z
@@ -58,6 +65,7 @@ const StoredWish = lazyZodSchema(() =>
   })
 )
 export type StoredWish = z.infer<typeof StoredWish>
+export type BotWishAudit = NonNullable<StoredWish['saving']>['audit']
 
 const isKept = ({ decided }: StoredWish): boolean =>
   !decided || decided.at > Date.now() - KEPT_DAYS[decided.how] * DAY_MS

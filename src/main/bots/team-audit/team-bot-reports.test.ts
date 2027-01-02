@@ -383,9 +383,9 @@ describe('what a team’s audit log is told of its bots', () => {
       memory
     })
     const chat = { kind: 'chat', sessionId: 's1', turnItemId: 't1' } as const
-    soul.found('bot-1', 'Be kind.\nPayroll is secret.\n', { kind: 'outside' })
+    soul.started('bot-1', 'Be kind.\nPayroll is secret.\n')
     const edit = async (text: string, by: BotSoulAuthor) => {
-      soul.found('bot-1', text, by)
+      soul.found('bot-1', text, by, soul.version('bot-1'))
       await host.reports.settled()
       return host.lines()
     }
@@ -439,12 +439,18 @@ describe('what a team’s audit log is told of its bots', () => {
       people: [{ ...cleoAsks, asked: true }, guest],
       decided: { how: 'yes', by: null, at: 2, text: { before: 'a\n', after: 'a\nb\n' } }
     }
-    as('usr_admin', () => work.wishDecided(wish, true))
-    as('usr_admin', () => work.wishDecided(wish, false))
+    const audit = as('usr_admin', () => host.roles.auditOf('bot-1'))
+    // Found out later, in somebody else's call.
+    as(undefined, () => work.wishDecided(wish, audit))
+    const alsoUnknown = [...wish.people, { kind: 'unknown' } as const]
+    work.wishDecided({ ...wish, people: alsoUnknown }, audit)
+    // Answered before the bot was on this team.
+    work.wishDecided(wish, undefined)
+    work.wishDecided(wish, audit && { ...audit, team: 'k0' })
     await host.reports.settled()
-    const approved = { action: 'request_approved', file: 'memory', person: 'usr_cleo' }
+    const approved = { action: 'request_approved', file: 'memory', actor: 'usr_admin' }
     expect(await host.lines()).toEqual([
-      { ...approved, actor: 'usr_admin', added: 1, removed: 0 },
+      { ...approved, person: 'usr_cleo', added: 1, removed: 0 },
       { ...approved, added: 1, removed: 0 }
     ])
   })

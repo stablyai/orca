@@ -57,7 +57,7 @@ export type BotTurnEndMemory = {
     BotMemoryRecord,
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   >
-  soul: Pick<BotSoulRecord, 'found' | 'isNew'>
+  soul: Pick<BotSoulRecord, 'version' | 'found' | 'isNew'>
   /** Per session, what the chat's agent was given. */
   given: ReadonlyMap<string, Given>
   update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
@@ -93,13 +93,14 @@ async function noteOwnSoulEdit(
   ended: readonly AgentJournalRenderItem[],
   alone: () => Promise<boolean>
 ): Promise<void> {
+  const version = soul.version(botId)
   const text = await fs.readText(join(folder, 'SOUL.md'))
   if (
     text !== null &&
     soul.isNew(botId, text) &&
     (writtenHomeFileText(ended, folder, 'SOUL.md') || (await alone()))
   ) {
-    soul.found(botId, text, { kind: 'chat', ...turn })
+    soul.found(botId, text, { kind: 'chat', ...turn }, version)
   }
 }
 

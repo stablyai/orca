@@ -18,7 +18,7 @@ import type { BotSoulRecord } from '../soul-memory/bot-soul-record'
 import { deciderForBot } from '../team-share/name-for-bot'
 import { teammateOf } from '../turns/bot-turn-audience'
 import { botHomeFolder, type BotHomeFilesystem } from '../workspaces/bot-home'
-import type { BotWishStore, StoredWish } from './bot-wish-store'
+import type { BotWishAudit, BotWishStore, StoredWish } from './bot-wish-store'
 import { readBotWish, readNewerLine, type BotWishReading } from './bot-wish-text'
 
 type BotWishWords = Pick<StoredWish, 'botId' | 'chatId' | 'file' | 'edits' | 'title' | 'why'>
@@ -45,8 +45,10 @@ export class BotWishes {
       memory: Pick<BotMemoryRecord, 'change'>
       soul: Pick<BotSoulRecord, 'replace'>
       changed: (botId: string) => void
-      /** One was approved or declined; `inItsCall`: by whoever's call this is. */
-      decided: (wish: StoredWish, inItsCall: boolean) => void
+      /** Whose call this is, for the bot's team. */
+      audit: (botId: string) => BotWishAudit
+      /** One was approved or declined, at once or as it is found out later. */
+      decided: (wish: StoredWish, audit: BotWishAudit) => void
       onTeam: (botId: string) => boolean
       /** Null while this computer is signed out of Orca. */
       ownerName: () => string | null
@@ -187,17 +189,18 @@ export class BotWishes {
         throw changedSince()
       }
       const at = Date.now()
+      const audit = this.deps.audit(botId)
       if (!yes || !text) {
-        await this.putDecided({ ...wish, decided: { how: yes ? 'there' : 'no', by, at } })
+        await this.putDecided({ ...wish, decided: { how: yes ? 'there' : 'no', by, at } }, audit)
         return
       }
       const saving = { by, name: by ?? this.deps.ownerName(), at, text }
-      await this.put({ ...wish, saving })
+      await this.put({ ...wish, saving: { ...saving, audit } })
       if (await this.saveText(wish, saving)) {
-        await this.putDecided({ ...wish, decided: { how: 'yes', ...saving } })
+        await this.putDecided({ ...wish, decided: { how: 'yes', ...saving } }, audit)
         return
       }
-      await this.settle(id)
+      await this.settle()
       const now = this.find(botId, id)
       if (!now.decided) {
         throw now.saving ? notKnownYet() : changedSince()
@@ -258,17 +261,18 @@ export class BotWishes {
   /** What Orca noted right before it stopped, or before a write failed: the file alone says whether it
    *  was saved. Anything but the exact text puts the question back to a person; a file that can't be
    *  read says nothing yet. */
-  private async settle(answered?: string): Promise<void> {
+  private async settle(): Promise<void> {
     for (const { saving, ...wish } of this.deps.store.all()) {
       const bot = saving && this.botOf(wish.botId)
       if (!saving || !bot) {
         continue
       }
+      const { audit, ...saved } = saving
       const path = fileOf(bot, wish)
       const today = await this.deps.fs.readText(path)
       if (today !== null || (await this.deps.fs.fileMissing(path))) {
         await (today === saving.text.after
-          ? this.putDecided({ ...wish, decided: { how: 'yes', ...saving } }, wish.id === answered)
+          ? this.putDecided({ ...wish, decided: { how: 'yes', ...saved } }, audit)
           : this.put(wish))
       }
     }
@@ -400,9 +404,9 @@ export class BotWishes {
     return this.deps.bots().find((entry) => entry.id === botId)
   }
 
-  private async putDecided(wish: StoredWish, inItsCall = true): Promise<void> {
+  private async putDecided(wish: StoredWish, audit: BotWishAudit): Promise<void> {
     await this.put({ ...wish, owed: true })
-    this.deps.decided(wish, inItsCall)
+    this.deps.decided(wish, audit)
   }
 
   private async put(wish: StoredWish): Promise<void> {

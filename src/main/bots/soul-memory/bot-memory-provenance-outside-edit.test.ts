@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { SOUL, bot, edits, said } from './bot-memory-provenance.test-fixture'
+import { BotSoulRecord } from './bot-soul-record'
 
 describe('a chat hears of MEMORY.md edited outside it', () => {
   const OLD = '# Memory\n- 2026-11-01 owner fact\n'
@@ -70,6 +71,36 @@ describe('a chat hears of MEMORY.md edited outside it', () => {
       ['By its shell.', 'By the owner.', 'editor'],
       ['By the owner.', 'By another program.', 'outside']
     ])
+  })
+
+  it('makes no change of SOUL.md out of a read older than a save', async () => {
+    const disk = { text: 'Old.' }
+    let landed = Promise.resolve()
+    const soul = new BotSoulRecord({
+      replaceText: async (_path, _before, after) => {
+        disk.text = after
+        await landed
+        return true
+      }
+    })
+    const changes: [string, string, string][] = []
+    soul.onChanged(({ before, after, by }) => void changes.push([before, after, by.kind]))
+    const outside = { kind: 'outside' } as const
+    const home = { id: 'b', folder: 'scout' }
+    soul.started('b', 'Old.')
+    const before = soul.version('b')
+    const save = Promise.withResolvers<void>()
+    landed = save.promise
+    const saving = soul.replace(home, 'Old.', 'Approved.', { kind: 'wish', id: 'w' })
+    const during = soul.version('b')
+    soul.found('b', disk.text, outside, during)
+    save.resolve()
+    await saving
+    soul.found('b', 'Old.', outside, before)
+    soul.found('b', 'Approved.', outside, during)
+    soul.started('b', 'Old.')
+    soul.found('b', 'Approved.', outside, soul.version('b'))
+    expect(changes).toEqual([['Old.', 'Approved.', 'wish']])
   })
 
   it('proceeds after a never-settling turn end times out and does not wait again on the next turn', async () => {
