@@ -1,3 +1,6 @@
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { withChatModel } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRunCompletionObservation } from '../observation/run-completion-watcher'
@@ -26,8 +29,24 @@ import {
 
 export async function reuseAutomationChat(
   runtime: OrcaRuntimeService,
-  { automation, run, runs, gate }: AutomationChatLaunchRequest
+  { automation, run, runs, gate }: AutomationChatLaunchRequest,
+  chatOptions?: Readonly<Record<string, string>>
 ): Promise<AutomationChatAgentLaunch | null> {
+  // Match only the automation's choices. A chat can carry additional defaults from the host.
+  const choices = Object.entries(chatOptions ?? {})
+  const matches = (record: AgentSessionRecord) =>
+    choices.length === 0 ||
+    // A send would inherit the person's pending agent or model switch.
+    (record.provider === automation.agentId &&
+      !record.stagedTargetSelection &&
+      choices.every(([key, value]) =>
+        key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+          ? record.permissionMode === value ||
+            (value === 'auto' &&
+              record.permissionMode === 'ask' &&
+              record.firstStartFellBackToAsk === true)
+          : record.options?.[key] === value
+      ))
   let preparationError: { error: unknown } | undefined
   const store = await runtime.parts.host.openAgentSessionRecordStore().catch((error: unknown) => {
     preparationError = { error }
@@ -80,6 +99,7 @@ export async function reuseAutomationChat(
       }
       if (
         current.provider !== automation.agentId ||
+        !matches(selected.record) ||
         // Either drive-separator spelling names the same workspace.
         !automation.workspaceId ||
         windowsDriveSeparatorKey(current.location.workspaceId) !==
@@ -90,9 +110,23 @@ export async function reuseAutomationChat(
       if (preparationError || !host) {
         throw preparationError?.error ?? new Error('Chat host is unavailable')
       }
+      // A model edit can be ahead of this prompt in the host's queue. Never admit it under
+      // different settings or retry in another chat after the send has started.
+      const check = () => {
+        gate.check()
+        if (choices.length) {
+          const latest = store.selectWritableRecord(id)
+          if (latest.kind !== 'writable' || !matches(latest.record)) {
+            throw new AutomationRunLaunchError(automationRunFailure('destinationChanged'))
+          }
+        }
+      }
       const operationId = automationRunOperationId(run, 'reuse-send')
       const callerKey = rpcCallerOperationKey(AUTOMATION_AGENT_CALLER)
       gate.check()
+      // An unconfigured send follows later chat edits. Keep a saved model and its effort
+      // together while the prompt waits behind a running turn.
+      const modelOptions = withChatModel(undefined, chatOptions)
       const sent = await host.send(
         { callerKey },
         {
@@ -101,11 +135,12 @@ export async function reuseAutomationChat(
             clientOperationId: operationId,
             expectedRuntimeFence: current.currentFence,
             delivery: 'queue-if-active',
+            ...(Object.keys(modelOptions).length ? { options: modelOptions } : {}),
             body: structuredAgentSessionSendBody(automation.prompt, [])
           }),
           // Asked again once a mutation queued ahead of it lets the send run, and as it commits.
-          beforeRun: gate.check,
-          admitting: gate.check,
+          beforeRun: check,
+          admitting: check,
           admitted: () => gate.accept({ ...target })
         }
       )

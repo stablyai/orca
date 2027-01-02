@@ -118,15 +118,15 @@ async function launchChat(
     throw new Error(`Unsupported automation agent "${automation.agentId}".`)
   }
   const agent = automation.agentId
+  const setup = automationCanonicalLaunchSetup(automation)
+  const views = automationLaunchInputs(agent, setup)
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
-    const reused = await reuseAutomationChat(runtime, request)
+    const reused = await reuseAutomationChat(runtime, request, views.chatSessionOptions)
     if (reused) {
       return reused
     }
   }
-  const setup = automationCanonicalLaunchSetup(automation)
-  const views = automationLaunchInputs(agent, setup)
   const operationId = automationRunOperationId(run, 'fresh-launch')
   gate.check()
   try {

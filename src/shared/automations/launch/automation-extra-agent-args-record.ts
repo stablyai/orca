@@ -36,16 +36,17 @@ export function assertAutomationExtraAgentArgs(
     return
   }
   const setup = automationCanonicalLaunchSetup(automation)
+  // Chat compares its saved options before reuse. Terminal arguments only apply at launch.
+  if (setup.surface === 'chat') {
+    return
+  }
   const views = automationLaunchInputs(automation.agentId, setup)
-  const consumed =
-    setup.surface === 'chat'
-      ? Object.keys(views.chatSessionOptions ?? {}).length > 0
-      : // Cleared arguments are stored as null and carry nothing a reused session lacks.
-        Boolean(setup.agentArgs) || Object.keys(views.sessionOptions ?? {}).length > 0
+  // Cleared arguments are stored as null and carry nothing a reused session lacks.
+  const consumed = Boolean(setup.agentArgs) || Object.keys(views.sessionOptions ?? {}).length > 0
   if (automation.reuseSession && consumed) {
     throw new Error('Agent launch settings require a fresh session for every run.')
   }
-  if (setup.surface === 'chat' || !hasExtraAgentArgs(setup.extraAgentArgs)) {
+  if (!hasExtraAgentArgs(setup.extraAgentArgs)) {
     return
   }
   if (automation.reuseSession) {

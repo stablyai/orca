@@ -147,6 +147,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   options?: Record<string, string>
   /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
   permissionMode?: string
+  /** The first start lowered Auto to Ask. An explicit permission pick clears this, even Ask. */
+  firstStartFellBackToAsk?: true
   usageLimitContinueCancel?: { turnItemId: string; resetsAt: number }
   /** The newest async question row the person skipped; it and every earlier question stop
    *  waiting on them, on every device. A malformed one is dropped on read. */

@@ -84,9 +84,19 @@ function reusedChatHost(journal: () => Promise<unknown>, afterCommit: Promise<un
   return committed
 }
 
-async function reusedChatService(locked = false) {
+async function reusedChatService(
+  locked = false,
+  choices?: { model?: string; permissionMode?: 'auto' }
+) {
+  const record = {
+    provider: 'claude',
+    options: { model: choices?.model },
+    ...(choices?.permissionMode === 'auto'
+      ? { permissionMode: 'ask', firstStartFellBackToAsk: true }
+      : {})
+  }
   const { store, automation } = await storeWith({
-    launchSetupPatch: { surface: 'chat' },
+    launchSetupPatch: { surface: 'chat', ...(choices ? { choices } : {}) },
     reuseSession: true
   })
   const previous: AutomationRun = {
@@ -110,7 +120,7 @@ async function reusedChatService(locked = false) {
       host: {
         openAgentSessionRecordStore: async () => ({
           readOnly: false,
-          selectWritableRecord: () => ({ kind: locked ? 'unreadable' : 'writable' }),
+          selectWritableRecord: () => ({ kind: locked ? 'unreadable' : 'writable', record }),
           chatMove: () => (locked ? { state: 'locked' } : undefined),
           isSessionUnreadable: () => false,
           getConversation: () => ({
@@ -131,7 +141,7 @@ async function reusedChatService(locked = false) {
     chatDispatcher: (request) =>
       launchAutomationChatAgent(runtime, { ...request, runs: [previous] })
   })
-  return { store, automation, service }
+  return { store, automation, service, record }
 }
 
 describe('a launch counts as taken once its agent has the prompt', () => {
@@ -207,6 +217,46 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       expect(automationRunErrorText(failed, translate)).toBe(
         spanish.automations.runFailures.chatMoveInProgress
       )
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('withholds the prompt if the selected model changes while the journal is busy', async () => {
+    const { store, automation, service, record } = await reusedChatService(false, { model: 'opus' })
+    const committed = reusedChatHost(() => {
+      record.options.model = 'sonnet'
+      return Promise.resolve()
+    }, Promise.resolve())
+    try {
+      const run = await service.runNow(automation.id)
+      await vi.waitFor(() => {
+        const saved = store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
+        expect(saved?.errorCode).toBe('destinationChanged')
+      })
+      expect(record.options.model).toBe('sonnet')
+      expect(committed).toEqual([])
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('stops a queued Auto run if a person picks Ask after a first-start fallback', async () => {
+    const { store, automation, service, record } = await reusedChatService(false, {
+      permissionMode: 'auto'
+    })
+    const committed = reusedChatHost(() => {
+      // Selecting Ask explicitly changes only the origin of the current mode.
+      delete record.firstStartFellBackToAsk
+      return Promise.resolve()
+    }, Promise.resolve())
+    try {
+      const run = await service.runNow(automation.id)
+      await vi.waitFor(() => {
+        const saved = store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
+        expect(saved?.errorCode).toBe('destinationChanged')
+      })
+      expect(committed).toEqual([])
     } finally {
       service.stop()
     }
