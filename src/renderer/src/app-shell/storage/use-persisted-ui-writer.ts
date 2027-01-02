@@ -21,7 +21,7 @@ import {
   diffPersistedUIWriteFields,
   PERSISTED_UI_WRITE_BASELINE_FIELDS,
   createPersistedUIWriteSelector,
-  panelWidthWriteWaitsForSettlement,
+  deferPanelWidthsWhileInFlight,
   persistedUIWriteFieldsToWireUpdate,
   type PersistedUIWriteBaseline
 } from '../../store/slices/ui/persisted-ui-write-baseline'
@@ -72,18 +72,18 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
     }
     const state = useAppStore.getState()
     const baseline = state.persistedUIWriteBaseline
-    if (
-      panelWidthWriteWaitsForSettlement(
-        changed,
-        state.persistedUIWriteInFlightCounts,
-        isWebClientLocation()
-      )
-    ) {
+    const deferredWidths = deferPanelWidthsWhileInFlight(
+      changed,
+      state.persistedUIWriteInFlightCounts,
+      isWebClientLocation()
+    )
+    if (deferredWidths.deferred) {
       // A paired web width write sends a delta against the baseline, which only moves when the
-      // in-flight write settles. Sending now could omit a panel restored to its old width, so wait
-      // for settlement and let the trailing diff compute the next delta against the folded baseline.
+      // in-flight write settles. Sending the widths now could omit a panel restored to its old
+      // width, so hold back only the widths and let the trailing diff compute their next delta
+      // against the folded baseline. Unrelated fields in this batch still persist.
+      changed = deferredWidths.changed
       scheduleTrailing()
-      return
     }
     let marks: Partial<WebChatReadMarks> | undefined
     if (isWebClientLocation()) {

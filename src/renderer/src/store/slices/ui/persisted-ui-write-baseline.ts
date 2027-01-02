@@ -271,6 +271,21 @@ export function panelWidthWriteWaitsForSettlement(
   )
 }
 
+/** Holds back only the panel widths of a paired web write while a width write is in flight; the
+ *  other fields in the same batch still persist. The settle handlers reschedule the trailing diff,
+ *  which computes the width delta against the folded baseline once the acknowledgement lands. */
+export function deferPanelWidthsWhileInFlight(
+  changed: Partial<PersistedUIWriteBaseline>,
+  inFlightCounts: Partial<Record<keyof PersistedUIWriteBaseline, number>>,
+  pairedWebClient: boolean
+): { changed: Partial<PersistedUIWriteBaseline>; deferred: boolean } {
+  if (!panelWidthWriteWaitsForSettlement(changed, inFlightCounts, pairedWebClient)) {
+    return { changed, deferred: false }
+  }
+  const { rightSidebarWidthByPanel: _deferredWidths, ...remaining } = changed
+  return { changed: remaining, deferred: true }
+}
+
 /** Hydration starts from the incoming width map and overlays only the panels edited locally since the
  *  previous baseline. Panels owned by an in-flight write keep their local value even when the user
  *  flipped them back to the baseline value (that diff is empty), so an echo cannot revive the sent
@@ -297,4 +312,24 @@ export function reconcilePersistedPanelWidths(
     }
   }
   return merged
+}
+
+/** Reconciliation result that reuses the current map when the merged value equals it, so a sync
+ *  changing no width keeps the reference and does not restart the persisted-write debounce. */
+export function reconciledPanelWidthsKeepingReference(
+  incoming: Readonly<Record<string, number>> | undefined,
+  local: Readonly<Record<string, number>> | undefined,
+  previousBaseline: Readonly<Record<string, number>> | undefined,
+  inFlightPanels: Readonly<Record<string, number>> | undefined,
+  current: Readonly<Record<string, number>>
+): Record<string, number> {
+  const reconciled = reconcilePersistedPanelWidths(
+    incoming,
+    local,
+    previousBaseline,
+    inFlightPanels
+  )
+  return persistedUIValuesEqual(reconciled, current)
+    ? (current as Record<string, number>)
+    : reconciled
 }

@@ -41,7 +41,7 @@ import {
   capturePersistedUIWriteBaseline,
   diffPersistedUIWriteFields,
   PERSISTED_UI_WRITE_BASELINE_FIELDS,
-  reconcilePersistedPanelWidths
+  reconciledPanelWidthsKeepingReference
 } from './persisted-ui-write-baseline'
 import {
   hydrateTrustedOrcaHooks,
@@ -249,11 +249,12 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
         // flipped back to the previous baseline (that diff is empty) until the write settles.
         const { rightSidebarWidthByPanel: _pendingWidths, ...pendingOther } = pending
         Object.assign(hydrated, pendingOther, localMarks)
-        const reconciledWidths = reconcilePersistedPanelWidths(
+        const reconciledWidths = reconciledPanelWidthsKeepingReference(
           hydrated.rightSidebarWidthByPanel,
           local.rightSidebarWidthByPanel,
           previousBaseline?.rightSidebarWidthByPanel,
-          s.persistedUIWriteInFlightPanelWidths
+          s.persistedUIWriteInFlightPanelWidths,
+          s.rightSidebarWidthByPanel
         )
         if (!persistedUIValuesEqual(hydrated.rightSidebarWidthByPanel, reconciledWidths)) {
           hydrated.rightSidebarWidthByPanel = reconciledWidths

@@ -11,8 +11,10 @@ import {
 import { clampRightSidebarPanelWidth, selectRightSidebarPanelWidth } from './right-sidebar-width'
 import {
   changedPanelWidthKeys,
+  deferPanelWidthsWhileInFlight,
   panelWidthWriteWaitsForSettlement,
-  reconcilePersistedPanelWidths
+  reconcilePersistedPanelWidths,
+  reconciledPanelWidthsKeepingReference
 } from '@/store/slices/ui/persisted-ui-write-baseline'
 import { createUiPersistenceActions } from '@/store/slices/ui/ui-slice-persistence-actions'
 
@@ -144,6 +146,39 @@ describe('panelWidthWriteWaitsForSettlement', () => {
   })
 })
 
+describe('deferPanelWidthsWhileInFlight', () => {
+  it('holds back only the widths while a width write is in flight, keeping unrelated fields', () => {
+    const mixed = {
+      rightSidebarWidthByPanel: { explorer: 300, 'bot-activity': 500 },
+      uiZoomLevel: 1
+    }
+    const deferred = deferPanelWidthsWhileInFlight(mixed, { rightSidebarWidthByPanel: 1 }, true)
+    expect(deferred.deferred).toBe(true)
+    expect(deferred.changed).toEqual({ uiZoomLevel: 1 })
+    expect(mixed.rightSidebarWidthByPanel).toEqual({ explorer: 300, 'bot-activity': 500 })
+
+    const widthsOnly = deferPanelWidthsWhileInFlight(
+      { rightSidebarWidthByPanel: { explorer: 300 } },
+      { rightSidebarWidthByPanel: 1 },
+      true
+    )
+    expect(widthsOnly).toEqual({ changed: {}, deferred: true })
+
+    const otherField = { uiZoomLevel: 1 }
+    const untouched = deferPanelWidthsWhileInFlight(
+      otherField,
+      { rightSidebarWidthByPanel: 1 },
+      true
+    )
+    expect(untouched.deferred).toBe(false)
+    expect(untouched.changed).toBe(otherField)
+
+    const desktop = deferPanelWidthsWhileInFlight(mixed, { rightSidebarWidthByPanel: 1 }, false)
+    expect(desktop.deferred).toBe(false)
+    expect(desktop.changed).toBe(mixed)
+  })
+})
+
 describe('changedPanelWidthKeys', () => {
   it('names the panels a write changes, including a panel dropped or flipped back', () => {
     expect(
@@ -190,6 +225,35 @@ describe('reconcilePersistedPanelWidths', () => {
         {}
       )
     ).toEqual({ explorer: 600, 'bot-activity': 450 })
+  })
+})
+
+describe('reconciledPanelWidthsKeepingReference', () => {
+  it('keeps the current map reference when a sync changes no reconciled value', () => {
+    const current = { 'bot-activity': 500, explorer: 300 }
+    // Incoming still says Bot=400; the local unsaved Bot=500 wins, reproducing the current map.
+    expect(
+      reconciledPanelWidthsKeepingReference(
+        { 'bot-activity': 400, explorer: 300 },
+        { 'bot-activity': 500, explorer: 300 },
+        { 'bot-activity': 400, explorer: 300 },
+        {},
+        current
+      )
+    ).toBe(current)
+  })
+
+  it('returns a new map when reconciliation takes an untouched incoming panel', () => {
+    const current = { explorer: 300 }
+    const reconciled = reconciledPanelWidthsKeepingReference(
+      { explorer: 600 },
+      { explorer: 300 },
+      { explorer: 300 },
+      {},
+      current
+    )
+    expect(reconciled).toEqual({ explorer: 600 })
+    expect(reconciled).not.toBe(current)
   })
 })
 
