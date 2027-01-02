@@ -183,6 +183,7 @@ export function projectStructuredSessionSummaryFields(
     agentType: effectiveAgent,
     // Project host journal model, live tool and settled reply fields as hook rows do.
     ...(summary.model ? { model: summary.model } : {}),
+    ...(summary.promptCacheTtlMs ? { promptCacheTtlMs: summary.promptCacheTtlMs } : {}),
     ...(summary.toolName ? { toolName: summary.toolName } : {}),
     ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
     ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),

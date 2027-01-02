@@ -125,6 +125,8 @@ export type AgentStatusEntry = {
   model?: string
   /** Command installed by the running OMP extension; absent on older hosts. */
   modelSwitchCommand?: 'orca-model'
+  /** Prompt cache lifetime the session's own requests use; absent when unreported. */
+  promptCacheTtlMs?: number
   /** Composite key: `${tabId}:${leafId}` where leafId is a stable UUID layout leaf. */
   paneKey: string
   /** Runtime terminal handle for matching retained parent rows when the parent
@@ -222,6 +224,8 @@ export type AgentStatusPayload = {
   harness?: AgentStatusHarness
   model?: string
   modelSwitchCommand?: 'orca-model'
+  /** See the AgentStatusEntry field for semantics. */
+  promptCacheTtlMs?: number
   toolName?: string
   toolInput?: string
   /** JSON string of the AskUserQuestion tool input, captured live. See the
@@ -278,6 +282,7 @@ export function pickParsedAgentStatusPayload(
     ...(row.harness !== undefined ? { harness: row.harness } : {}),
     ...(row.model !== undefined ? { model: row.model } : {}),
     ...(row.modelSwitchCommand ? { modelSwitchCommand: row.modelSwitchCommand } : {}),
+    ...(row.promptCacheTtlMs !== undefined ? { promptCacheTtlMs: row.promptCacheTtlMs } : {}),
     ...(row.toolName !== undefined ? { toolName: row.toolName } : {}),
     ...(row.toolInput !== undefined ? { toolInput: row.toolInput } : {}),
     ...(row.interactivePrompt !== undefined ? { interactivePrompt: row.interactivePrompt } : {}),
@@ -418,6 +423,11 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
     model: normalizeOptionalField(obj.model, AGENT_MODEL_MAX_LENGTH),
     ...(obj.modelSwitchCommand === 'orca-model'
       ? { modelSwitchCommand: 'orca-model' as const }
+      : {}),
+    ...(typeof obj.promptCacheTtlMs === 'number' &&
+    Number.isFinite(obj.promptCacheTtlMs) &&
+    obj.promptCacheTtlMs > 0
+      ? { promptCacheTtlMs: obj.promptCacheTtlMs }
       : {}),
     toolName: normalizeOptionalField(obj.toolName, AGENT_STATUS_TOOL_NAME_MAX_LENGTH),
     toolInput: normalizeOptionalField(obj.toolInput, AGENT_STATUS_TOOL_INPUT_MAX_LENGTH),

@@ -114,16 +114,18 @@ export function resolveLiveEntryModel(
   agentType: AgentType,
   payload: AgentStatusPayload,
   metadata?: AgentStatusMetadata
-): Pick<AgentStatusEntry, 'model' | 'modelSwitchCommand'> {
+): Pick<AgentStatusEntry, 'model' | 'modelSwitchCommand' | 'promptCacheTtlMs'> {
   const clearModel = shouldClearLiveEntryModel(existing, agentType, payload, metadata)
   const kept =
     !clearModel && payload.model === undefined && existing?.agentType === agentType
       ? existing
       : undefined
   const modelSwitchCommand = payload.modelSwitchCommand ?? kept?.modelSwitchCommand
+  const promptCacheTtlMs = payload.promptCacheTtlMs ?? kept?.promptCacheTtlMs
   return {
     model: payload.model ?? kept?.model,
-    ...(modelSwitchCommand ? { modelSwitchCommand } : {})
+    ...(modelSwitchCommand ? { modelSwitchCommand } : {}),
+    ...(promptCacheTtlMs ? { promptCacheTtlMs } : {})
   }
 }
 

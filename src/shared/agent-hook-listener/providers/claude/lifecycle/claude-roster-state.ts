@@ -130,6 +130,17 @@ export function retainClaudeLeadModel(
   }
 }
 
+export function retainClaudeLeadPromptCacheTtl(
+  state: HookListenerState,
+  paneKey: string,
+  promptCacheTtlMs: number
+): void {
+  const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  if (lead && lead.promptCacheTtlMs !== promptCacheTtlMs) {
+    state.claudeLeadStateByPaneKey.set(paneKey, { ...lead, promptCacheTtlMs })
+  }
+}
+
 /** Keep same-state lead clocks continuous; explicit restored stash times take precedence. */
 export function setClaudeMainAgentTurnState(
   state: HookListenerState,
@@ -148,7 +159,8 @@ export function setClaudeMainAgentTurnState(
       { state: nextState, outcome, failure, stateStartedAt },
       now
     ),
-    ...(retainedModel ? { model: retainedModel } : {})
+    ...(retainedModel ? { model: retainedModel } : {}),
+    ...(previous?.promptCacheTtlMs ? { promptCacheTtlMs: previous.promptCacheTtlMs } : {})
   }
   state.claudeLeadStateByPaneKey.set(paneKey, record)
   return record

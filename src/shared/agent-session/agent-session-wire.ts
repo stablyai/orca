@@ -252,6 +252,8 @@ export type AgentSessionStatusSummary = {
   latestPrompt: string
   /** Provider model in force for the next turn; absent until the host has read the options. */
   model?: string
+  /** Prompt cache lifetime of the live child's last request. Older hosts omit it. */
+  promptCacheTtlMs?: number
   /** Legacy host execution report; clients use the saved model for option invalidation. */
   reportedModel?: string
   /** The current child's provider fallback model; moving it makes clients re-read options. */

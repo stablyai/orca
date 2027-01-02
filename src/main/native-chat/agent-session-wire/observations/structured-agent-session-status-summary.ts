@@ -38,6 +38,7 @@ export function structuredAgentSessionStatusSummary({
   stopping,
   compacting,
   retrying,
+  promptCacheTtlMs,
   replyItemEvents,
   starting,
   usageLimitContinue,
@@ -64,6 +65,7 @@ export function structuredAgentSessionStatusSummary({
   stopping: boolean
   compacting?: boolean
   retrying?: AgentSessionStatusSummary['retrying']
+  promptCacheTtlMs?: number
   replyItemEvents?: readonly string[]
   childWork: Pick<AgentSessionStatusSummary, 'children' | 'backgroundTasks'>
   namingFailure: StructuredChatNamingFailure | undefined
@@ -129,6 +131,7 @@ export function structuredAgentSessionStatusSummary({
       ? { rewindBlockedReason: 'outcome-unknown' as const }
       : {}),
     ...(model ? { model } : {}),
+    ...(promptCacheTtlMs ? { promptCacheTtlMs } : {}),
     ...(fallbackModel ? { fallbackModel } : {}),
     ...(steering ? { steering } : {}),
     ...(isAgentChatPermissionMode(permissionMode) ? { permissionMode } : {}),

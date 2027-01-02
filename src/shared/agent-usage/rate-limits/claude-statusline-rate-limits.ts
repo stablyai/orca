@@ -111,3 +111,24 @@ export function readClaudeStatusLineRateLimits({
     sevenDay
   }
 }
+
+export type ClaudeStatusLinePromptCache = {
+  paneKey: string
+  sessionId: string
+  ttlMs: number
+}
+
+/** Claude >=2.1.251 names the lifetime its last main-conversation request wrote. */
+export function readClaudeStatusLinePromptCache({
+  fields,
+  payload
+}: ClaudeStatusLineForm): ClaudeStatusLinePromptCache | null {
+  const paneKey =
+    'paneKey' in fields && typeof fields.paneKey === 'string' ? fields.paneKey.trim() : ''
+  const sessionId =
+    'session_id' in payload && typeof payload.session_id === 'string' ? payload.session_id : ''
+  const cache = 'prompt_cache' in payload ? payload.prompt_cache : null
+  const ttl = cache && typeof cache === 'object' && 'ttl' in cache ? cache.ttl : null
+  const ttlMs = ttl === '5m' ? 5 * 60_000 : ttl === '1h' ? 60 * 60_000 : null
+  return paneKey && sessionId && ttlMs !== null ? { paneKey, sessionId, ttlMs } : null
+}

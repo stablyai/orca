@@ -81,9 +81,9 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       ...buildWindowsNativeCaptureLines(),
       `${WINDOWS_HOOK_STDIN_READER} >"%ORCA_STATUSLINE_PAYLOAD_FILE%" 2>nul`,
       `:${STATUSLINE_PROBE_LABEL}`,
-      // Non-subscriber payloads lack rate_limits; skip their endpoint lookup and curl spawn.
+      // Payloads with neither usage windows nor a cache report carry nothing Orca reads.
       // Escaped quotes match the JSON key, avoiding false matches in paths.
-      '"%SystemRoot%\\System32\\findstr.exe" /c:\\"rate_limits\\" "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul',
+      '"%SystemRoot%\\System32\\findstr.exe" /c:\\"rate_limits\\" /c:\\"prompt_cache\\" "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul',
       `if errorlevel 1 goto :${STATUSLINE_CLEANUP_LABEL}`,
       // Refresh stale endpoint coordinates after Orca restarts, falling back to PTY env.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
@@ -145,9 +145,9 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
     '  exit 0',
     'fi',
     ...buildPosixClaudeBackgroundJobGuardLines(),
-    // Non-subscriber payloads lack rate_limits; avoid spawning curl for them.
+    // Payloads with neither usage windows nor a cache report carry nothing Orca reads.
     'case "$payload" in',
-    '  *\'"rate_limits"\'*) ;;',
+    '  *\'"rate_limits"\'* | *\'"prompt_cache"\'*) ;;',
     '  *) exit 0 ;;',
     'esac',
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',

@@ -109,6 +109,7 @@ export class StructuredStatusIngest {
       prompt: summary.latestPrompt,
       agentType: summary.agent,
       ...(summary.model ? { model: summary.model } : {}),
+      ...(summary.promptCacheTtlMs ? { promptCacheTtlMs: summary.promptCacheTtlMs } : {}),
       ...(summary.toolName ? { toolName: summary.toolName } : {}),
       ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
       ...(summary.lastAssistantMessage

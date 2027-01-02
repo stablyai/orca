@@ -255,6 +255,10 @@ export class StructuredAgentSessionStatusFeed {
       stopping: projection.stopping,
       compacting: this.deps.compacting?.(sessionId) === true,
       retrying: this.deps.retrying?.(sessionId, projection.work?.activeTurn?.turnId),
+      // The cache outlives the child that wrote it, so an ended child's lifetime still holds.
+      promptCacheTtlMs:
+        this.deps.promptCacheTtlMs?.(sessionId) ??
+        this.published.get(sessionId)?.summary.promptCacheTtlMs,
       replyItemEvents: projection.work?.activeTurnItemEvents,
       usageLimitContinue: switchHeld ? undefined : usageLimitContinue,
       runningPermissionMode: this.deps.runningPermissionMode?.(sessionId),

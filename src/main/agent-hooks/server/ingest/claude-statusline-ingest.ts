@@ -1,12 +1,17 @@
-import { retainClaudeLeadModel } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
+import {
+  retainClaudeLeadModel,
+  retainClaudeLeadPromptCacheTtl
+} from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import {
   type ClaudeStatusLineModel,
   readClaudeStatusLineModel
 } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-statusline-model'
 import {
+  type ClaudeStatusLinePromptCache,
   type ClaudeStatusLineRateLimits,
   type readClaudeStatusLineForm,
+  readClaudeStatusLinePromptCache,
   readClaudeStatusLineRateLimits
 } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { classifyClaudeTerminalAuthFailure } from '../../../claude/structured/journal/claude-auth-error-classification'
@@ -18,7 +23,8 @@ import type { StatusRowCommits } from '../rows/status-row-commits'
 import type { StatusSubscribers } from '../rows/status-subscribers'
 import type { StopReplyReads } from '../turns/stop-reply-reads'
 
-/** Reads what Claude's status line reports besides the turn: usage windows, and the live model. */
+/** Reads what Claude's status line reports besides the turn: usage windows, the live model, and the
+ *  prompt cache lifetime. */
 export class ClaudeStatusLineIngest {
   constructor(
     private readonly parts: {
@@ -40,6 +46,10 @@ export class ClaudeStatusLineIngest {
     const modelReport = readClaudeStatusLineModel(form)
     if (modelReport) {
       this.applyModel(modelReport)
+    }
+    const cacheReport = readClaudeStatusLinePromptCache(form)
+    if (cacheReport) {
+      this.applyPromptCache(cacheReport)
     }
   }
 
@@ -79,8 +89,32 @@ export class ClaudeStatusLineIngest {
     ) {
       return
     }
-    // Only the label changes: the row keeps its state and clocks, so no transition is reported.
-    const updated = { ...previous, payload: { ...previous.payload, model: report.model } }
+    this.relabel(previous, { model: report.model })
+  }
+
+  private applyPromptCache(report: ClaudeStatusLinePromptCache): void {
+    const paneKey = this.parts.aliases.resolve(report.paneKey)
+    const { state } = this.parts.rows
+    if (state.claudeSessionOwnerByPaneKey.get(paneKey) !== report.sessionId) {
+      return
+    }
+    retainClaudeLeadPromptCacheTtl(state, paneKey, report.ttlMs)
+    const previous = this.parts.rows.get(paneKey)
+    if (
+      previous?.payload.agentType !== 'claude' ||
+      previous.payload.promptCacheTtlMs === report.ttlMs
+    ) {
+      return
+    }
+    this.relabel(previous, { promptCacheTtlMs: report.ttlMs })
+  }
+
+  /** Only a label changes: the row keeps its state and clocks, so no transition is reported. */
+  private relabel(
+    previous: NonNullable<ReturnType<HookStatusRows['get']>>,
+    labels: { model?: string; promptCacheTtlMs?: number }
+  ): void {
+    const updated = { ...previous, payload: { ...previous.payload, ...labels } }
     if (!this.parts.rows.write(updated)) {
       return
     }
