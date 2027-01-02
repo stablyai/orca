@@ -14,8 +14,8 @@ import { recoverInterruptedOrcadActivation } from '../activation/orcad-activatio
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { decommissionRemoteOrcad } from './orcad-remote-decommission'
 import { rollbackOrcad } from './orcad-remote-rollback'
-import { RemoteInstallLockBusyError } from './remote-install-lock'
-import type * as InstallLockModule from './remote-install-lock'
+import { RemoteInstallLockBusyError } from './install-lock/remote-install-lock'
+import type * as InstallLockModule from './install-lock/remote-install-lock'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { TerminalUpdateAdmission } from '../../runtime/terminal/stop/terminal-update-admission'
 
@@ -29,7 +29,7 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
   ...(await original<typeof ExecCommandModule>()),
   execCommand: async (_conn: unknown, command: string) => transport.exec?.(command)
 }))
-vi.mock('./remote-install-lock', async (original) => ({
+vi.mock('./install-lock/remote-install-lock', async (original) => ({
   ...(await original<typeof InstallLockModule>()),
   acquireInstallLock: async (...args: Parameters<typeof InstallLockModule.acquireInstallLock>) => {
     if (!transport.host?.acquireFence(args[3])) {

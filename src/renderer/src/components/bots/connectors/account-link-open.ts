@@ -9,7 +9,10 @@ import {
 } from '@/lib/bots/connectors/connector-connect-state'
 import { tripOf } from '@/lib/bots/connectors/connector-connect-store'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
-import { hostConnectorAccount, useHostConnectorAccount } from '@/lib/signed-in-orca-account'
+import {
+  hostConnectorAccount,
+  useHostConnectorAccount
+} from '@/lib/bots/connectors/signed-in-orca-account'
 import type { AccountLinkDeepLink } from '#shared/bot-deep-link'
 import { createListenerSet } from '#shared/collections/listener-set'
 import {

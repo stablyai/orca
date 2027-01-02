@@ -2,7 +2,7 @@
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { openBotHostPageOrSay } from '@/lib/bots/hosts/bot-host-page'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import type { ConnectorBrowser } from '@/lib/bots/connectors/connector-page-browser-policy'
 import type { Bot } from '#shared/bot-types'

@@ -52,10 +52,7 @@ export async function readRemoteOrcadBuildHash(
   return match[1].toLowerCase()
 }
 
-export function remoteOrcadBuildHashCommand(
-  host: RemoteHostPlatform,
-  remoteInstallDir: string
-): string {
+function remoteOrcadBuildHashCommand(host: RemoteHostPlatform, remoteInstallDir: string): string {
   if (isWindowsRemoteHost(host)) {
     return orcadWindowsSlotOpCommand(host, remoteInstallDir, 'build-hash', [
       joinRemotePath(host, remoteInstallDir, ORCAD_LAUNCHER_FILENAME)

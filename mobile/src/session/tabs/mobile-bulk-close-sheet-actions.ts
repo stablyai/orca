@@ -18,7 +18,6 @@ type BulkCloseSheetDeps = {
   confirmBulkClose: (closing: readonly MobileSessionTab[]) => Promise<boolean>
 }
 
-// Pass tab ids so long-press sheets share bulk-close orchestration without retaining full tabs.
 export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
   const canCloseDocument = (tab: MobileSessionTab) => {
     if (tab.type !== 'markdown') {
@@ -34,20 +33,21 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
   const selectClosable = (anchorTabId: string) =>
     selectBulkCloseTabs(deps.sessionTabsRef.current, anchorTabId).filter(canCloseDocument)
 
-  const bulkClose = async (anchor: MobileSessionTab, tabIds: readonly string[]) => {
+  const bulkClose = async (anchor: MobileSessionTab, named: readonly MobileSessionTab[]) => {
     const anchorKey = desktopTabKey(anchor)
     const activeTabId = deps.activeSessionTabIdRef.current
-    const activeWasTargeted = activeTabId !== null && tabIds.includes(activeTabId)
+    const activeWasTargeted = activeTabId !== null && named.some((tab) => tab.id === activeTabId)
     // Why: activate the anchor before the per-tab close round-trips so the user
     // never sits on a dying tab or an empty pane while the loop runs.
     if (activeWasTargeted) {
       deps.switchSessionTab(anchor)
     }
-    for (const tabId of tabIds) {
+    for (const tab of named) {
       // Why: a host snapshot can close, pin or dirty a confirmed tab while an earlier close is in flight.
-      const target = deps.sessionTabsRef.current.find((candidate) => candidate.id === tabId)
+      const target = deps.sessionTabsRef.current.find((candidate) => candidate.id === tab.id)
       if (target && canBulkCloseTab(target, anchorKey) && canCloseDocument(target)) {
-        await deps.closeSessionTab(target)
+        // Keep the confirmed terminal handle even if a replacement reused the tab id.
+        await deps.closeSessionTab(tab)
       }
     }
   }
@@ -69,10 +69,17 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
         // Why: the confirm is its own native Modal; wait for this sheet to unmount (#10331).
         closeBeforePress: true,
         onPress: () => {
+          const named = selectClosable(anchor.id)
           void closeTabsAfterConfirmation(
             () => selectClosable(anchor.id).map((candidate) => candidate.id),
-            () => deps.confirmBulkClose(selectClosable(anchor.id)),
-            (tabIds) => void bulkClose(anchor, tabIds)
+            () => deps.confirmBulkClose(named),
+            (tabIds) => {
+              const remaining = new Set(tabIds)
+              void bulkClose(
+                anchor,
+                named.filter((tab) => remaining.has(tab.id))
+              )
+            }
           )
         }
       }

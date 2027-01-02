@@ -33,6 +33,7 @@ import {
   agentLaunchMovesHostWindow,
   agentLaunchTabViewerRule
 } from './agent-launch-tab-publication'
+import { forwardCustomAgentLaunchIfRemote } from './remote-custom-agent-launch'
 
 function buildLaunchOptions(
   agent: string,
@@ -56,6 +57,10 @@ async function launchCustomAcpAgentOnHost(
   params: CustomAcpAgentLaunchParams,
   context: RpcContext
 ): Promise<RpcResultByMethod['customAcpAgent.launch']> {
+  const forwarded = await forwardCustomAgentLaunchIfRemote(context, 'customAcpAgent.launch', params)
+  if (forwarded) {
+    return forwarded
+  }
   const settings = context.runtime.parts.host.requireStore().getSettings()
   const resolved = resolveCustomAcpAgentSelector(
     normalizeCustomAcpAgents(settings.customAcpAgents),

@@ -7,16 +7,19 @@ import {
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { acquireInstallLock, RemoteInstallLockBusyError } from '../install/remote-install-lock'
+import {
+  acquireInstallLock,
+  RemoteInstallLockBusyError
+} from '../install/install-lock/remote-install-lock'
 import {
   isLinuxSshLockHost,
   startSshInstallLockHolder,
   type InstallLockHolder
-} from '../install/remote-install-lock-holder'
+} from '../install/install-lock/remote-install-lock-holder'
 import {
   orphanInstallLockCommand,
   probeInstallLockExistsCommand
-} from '../install/remote-install-lock-commands'
+} from '../install/install-lock/remote-install-lock-commands'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { errorMessage } from '#shared/errors/error-message'
 import {

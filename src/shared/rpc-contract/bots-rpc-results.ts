@@ -41,6 +41,7 @@ import type { BotShareReview } from '../bots/sharing/bot-share-received'
 import type { BotOwnedShare, BotSharePublished } from '../bots/sharing/bot-share-status'
 import type { BotTeamEveryoneView } from '../bots/sharing/bot-team-everyone'
 import type { BotRowLineChat } from '../bots/sidebar/bot-row-line'
+import type { BotProjectChoices } from '../bots/workspaces/bot-project-choices'
 import type { BotOwnSkillsView, BotSkillProjectView } from '../bots/skills/bot-skill-projects'
 import type { BotMemoryHistoryView } from '../bots/soul-memory/bot-memory-history'
 import type { BotTidyUpView } from '../bots/soul-memory/bot-tidy-up'
@@ -134,6 +135,8 @@ type BotGoogleSetupAnswer = {
   run: GoogleSetupRun | null
   blocker?: GoogleSetupBlocker | null
   keyMissing?: boolean
+  /** Signed in, but the bot may not use the account yet. Absent from older hosts. */
+  awaitsAccess?: boolean
 }
 
 export type BotRpcResults = {
@@ -267,6 +270,7 @@ export type BotRpcResults = {
   'bots.offer.reserve': BotOfferSourceState
   'bots.offer.settle': BotOfferSourceState | null
   'bots.request.outcome': BotRequestCardReading
+  'bots.projectChoices': BotProjectChoices
   'bots.roster': {
     bots: BotRosterEntry[]
     unreachable?: { name: string }[]
@@ -290,6 +294,7 @@ export type BotRpcResults = {
   'bots.teamShares.everyone': { everyone: BotTeamEveryoneView | null }
   'bots.teamShares.remove': { bot: Bot }
   'bots.teamShares.resend': { bot: Bot; emailed: boolean }
+  'bots.teamShares.setLevel': { bot: Bot }
   'bots.tidyUp.get': { tidyUp: BotTidyUpView }
   'bots.tidyUp.now': { started: true }
   'bots.tidyUp.undo': { undone: boolean; tidyUp: BotTidyUpView }

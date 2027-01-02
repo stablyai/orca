@@ -1,7 +1,7 @@
 import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useEffect, useOptimistic, useTransition } from 'react'
 import { toast } from 'sonner'
-import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
+import { onProviderAccountOrderChanged } from '@/lib/provider-accounts/provider-account-order-window-event'
 import type { Translate } from '@/i18n/use-translate'
 import {
   applyProviderAccountViewOrder,

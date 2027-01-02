@@ -1,8 +1,10 @@
 import { randomUUID, createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { botsRootFolder } from '../../../bots/workspaces/bot-home'
 import {
   chatMovePath,
   discardChatFile,
@@ -11,7 +13,8 @@ import {
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
 import { chatMoveInstallHeld } from '../../../updater/lifecycle/chat-move-install-hold'
 import type { RpcContext } from '../core'
-import { transferStep, withChatTransfer } from './chat-move-transfer'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { sendBotFolder, transferStep, withChatTransfer } from './chat-move-transfer'
 import { CHAT_MOVE_METHODS } from './chat-move'
 
 const here = randomUUID()
@@ -73,7 +76,9 @@ it('cancelling after the last write but before the lock leaves neither computer 
             await discardChatFile(dir, file)
             return { ok: true }
           case 'prepare':
-            throw new Error('unexpected workspace')
+          case 'pack-bot':
+          case 'unpack-bot':
+            throw new Error(`unexpected ${step.action}`)
         }
       },
       identity,
@@ -88,6 +93,38 @@ it('cancelling after the last write but before the lock leaves neither computer 
     await rm(root, { recursive: true, force: true })
   }
 })
+
+/** A desktop's own request, with no mail, task or worker in the way. */
+function moveContext() {
+  const db = {
+    inbox: { hasUnreadMessages: () => false },
+    dispatchLookup: {
+      getActiveDispatchForIdentity: () => null,
+      getActiveDispatchForTerminal: () => null,
+      hasRecordedStructuredWorkerSession: () => false
+    },
+    runs: { runsBoundToCoordinator: () => [] },
+    dispatches: { listDispatchesCreatedByAny: () => [] },
+    workerTerminals: {
+      getWorkerTerminalResourceByProcessIncarnation: () => null,
+      listWorkerTerminals: () => []
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chatMove.step reads only these parts here
+  return {
+    caller: { kind: 'desktop' },
+    connectionId: 'conn-1',
+    runtime: {
+      parts: {
+        bots: { records: { list: () => [] } },
+        events: {
+          subscriptions: { registerOwned: () => ({ releaseIfCurrent: () => {} }) }
+        },
+        orchestration: { getOrchestrationDb: () => db }
+      }
+    }
+  } as unknown as RpcContext
+}
 
 describe('files of a move on this computer', () => {
   const bytes = Buffer.from('chat')
@@ -115,6 +152,64 @@ describe('files of a move on this computer', () => {
   afterEach(async () => {
     mocks.host.mockReset()
     await rm(root, { recursive: true, force: true })
+  })
+
+  it("sends a bot's home whole, keeps it for the move and leaves no file of the transfer", async () => {
+    const botId = randomUUID()
+    const move = {
+      moveId: randomUUID(),
+      botId,
+      installationId: randomUUID(),
+      targetInstallationId: here
+    }
+    const bots = join(root, 'bots')
+    const memory = 'I know this. '.repeat(50_000)
+    await mkdir(join(bots, 'scout'), { recursive: true })
+    await writeFile(join(bots, 'scout', 'MEMORY.md'), memory)
+    for (const name of ['SOUL.md', 'bot.json']) {
+      await writeFile(join(bots, 'scout', name), '{}')
+    }
+    const taken: unknown[] = []
+    const keepHome = async (input: unknown, copy: number, unpack: (to: string) => unknown) => {
+      if (taken.length) {
+        throw new Error('bot_move_changed')
+      }
+      taken.push(input, copy)
+      return unpack(join(root, 'arrived'))
+    }
+    const list = () => [{ id: botId, folder: 'scout' }]
+    const host = { getRuntimeId: () => '', requireStore: () => ({}) }
+    const both = { host, bots: { records: { list, arrivals: { keepHome } } } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these steps only read the bots, the store and the runtime id
+    const withBots = { runtime: { parts: both } } as unknown as RpcContext
+    installFakeAppEnvironment({ getPath: () => root })
+    expect(botsRootFolder()).toBe(bots)
+    // Another copy of the module, as the other computer has.
+    vi.resetModules()
+    const source = await import('./chat-move-transfer')
+    const send = (copy: number) =>
+      sendBotFolder(
+        async (params, signal) => {
+          const there = params.installationId === here
+          const stateDirectory = join(root, there ? 'target' : 'source')
+          await mkdir(join(stateDirectory, 'chat-moves'), { recursive: true })
+          mocks.host.mockResolvedValue({ deps: { journalDatabase: { stateDirectory } } })
+          const run = there ? transferStep : source.transferStep
+          return run(withBots, { ...params, installationId: here }, signal)
+        },
+        { move, copy },
+        { from: null, to: null },
+        new AbortController().signal
+      )
+    expect(await send(3)).toEqual({ leftOut: [] })
+    expect(taken).toEqual([move, 3])
+    expect(await readFile(join(root, 'arrived', 'MEMORY.md'), 'utf8')).toBe(memory)
+    expect(await send(3)).toEqual({ reason: 'changed' })
+    await rm(join(bots, 'scout', 'SOUL.md'))
+    expect(await send(4)).toEqual({ reason: 'changed', path: 'SOUL.md' })
+    for (const side of ['source', 'target']) {
+      expect(await readdir(join(root, side, 'chat-moves'))).toEqual([])
+    }
   })
 
   it('lets an install that already runs go on when it refuses a move', async () => {
@@ -212,34 +307,7 @@ describe('files of a move on this computer', () => {
         }
       }
     })
-    const db = {
-      inbox: { hasUnreadMessages: () => false },
-      dispatchLookup: {
-        getActiveDispatchForIdentity: () => null,
-        getActiveDispatchForTerminal: () => null,
-        hasRecordedStructuredWorkerSession: () => false
-      },
-      runs: { runsBoundToCoordinator: () => [] },
-      dispatches: { listDispatchesCreatedByAny: () => [] },
-      workerTerminals: {
-        getWorkerTerminalResourceByProcessIncarnation: () => null,
-        listWorkerTerminals: () => []
-      }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test harness for chatMove.step finish retry
-    const rpcCtx = {
-      caller: { kind: 'desktop' },
-      connectionId: 'conn-1',
-      runtime: {
-        parts: {
-          bots: { records: { list: () => [] } },
-          events: {
-            subscriptions: { registerOwned: () => ({ releaseIfCurrent: () => {} }) }
-          },
-          orchestration: { getOrchestrationDb: () => db }
-        }
-      }
-    } as unknown as RpcContext
+    const rpcCtx = moveContext()
     const emitted: unknown[] = []
     await stepMethod.handler(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stepMethod is chatMove.step whose params are ChatMoveStep
@@ -253,5 +321,55 @@ describe('files of a move on this computer', () => {
       'checking',
       { state: 'released', retryFailure: 'invalid', outcome: 'pending' }
     ])
+  })
+
+  // A refused second lock calls off every move of a chat that worked on while it was copied.
+  it('locks a stopped chat after a newer copy when it changed since the first', async () => {
+    const stepMethod = CHAT_MOVE_METHODS.find((m) => m.name === 'chatMove.step')!
+    const identity = {
+      installationId: here,
+      targetInstallationId: randomUUID(),
+      sessionId: 'chat-changed',
+      targetSessionId: randomUUID()
+    }
+    const copied = 'a'.repeat(64)
+    const newer = 'b'.repeat(64)
+    const store = {
+      chatMove: () => null,
+      moveChat: async ({ proof }: { proof: string }) => (proof === newer ? 'locked' : 'changed'),
+      getRecord: () => ({}),
+      requireWritableRecord: () => ({
+        location: {
+          executionHostId: 'local',
+          workspaceId: FLOATING_TERMINAL_WORKTREE_ID,
+          workspaceKind: 'git-worktree'
+        }
+      }),
+      getConversation: () => undefined
+    }
+    mocks.host.mockResolvedValue({
+      serialize: async (_id: string, run: () => Promise<unknown>) => run(),
+      withClosedMoveJournal: async (_id: string, run: () => Promise<unknown>) => run(),
+      currentWork: async () => undefined,
+      publishedWork: () => undefined,
+      publishConversationName: () => {},
+      continueAfterMove: async () => {},
+      stopForMove: async () => ({ agent: 'gone', commands: 'gone', stopped: true }),
+      deps: { store }
+    })
+    const ctx = moveContext()
+    const ask = async (params: object) => {
+      const emitted: unknown[] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stepMethod is chatMove.step whose params are ChatMoveStep
+      await stepMethod.handler({ ...identity, ...params } as never, ctx, (value: unknown) =>
+        emitted.push(value)
+      )
+      return emitted.at(-1)
+    }
+    expect(await ask({ action: 'stop', confirm: true })).toEqual({ state: 'stopped' })
+    const lock = { action: 'lock', label: 'Mac mini' }
+    expect(await ask({ ...lock, proof: copied })).toEqual({ reason: 'changed' })
+    expect(await ask({ ...lock, proof: newer })).toMatchObject({ state: 'locked' })
+    await ask({ action: 'end' })
   })
 })

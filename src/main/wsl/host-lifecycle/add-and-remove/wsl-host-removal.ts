@@ -23,7 +23,7 @@ import { WslDistroReplacedError } from '../../orcad/wsl-orcad-replaced-distro'
 import { sshFailureChain } from '../../../managed-server/install/orcad-remote-context'
 import { isWslHostKeyChangedRefusal } from '../../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 
-export type WslHostRemoval = { serverStop: WslHostServerStop; removed: boolean }
+type WslHostRemoval = { serverStop: WslHostServerStop; removed: boolean }
 
 const FORGOTTEN: WslHostServerStop = {
   stopped: false,

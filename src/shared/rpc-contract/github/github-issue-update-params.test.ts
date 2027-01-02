@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { UpdateIssue } from './github-issue-params'
-import { SlugIssueUpdate, SlugPullRequestUpdate } from './github-project-params'
+import { ProjectViewTable, SlugIssueUpdate, SlugPullRequestUpdate } from './github-project-params'
 
 describe('GitHub update params', () => {
   it('preserves an explicit description clear without clearing an omitted body', () => {
@@ -11,6 +11,17 @@ describe('GitHub update params', () => {
         route.parse({ ...target, updates: { title: 'New title' } }).updates.body
       ).toBeUndefined()
     }
+  })
+
+  it('preserves an empty project view search override so clearing the filter reaches the host', () => {
+    const target = {
+      owner: 'acme',
+      ownerType: 'organization',
+      projectNumber: 3,
+      viewId: 'V1'
+    }
+    expect(ProjectViewTable.parse({ ...target, queryOverride: '' }).queryOverride).toBe('')
+    expect(ProjectViewTable.parse(target).queryOverride).toBeUndefined()
   })
 
   it('keeps the close reason and duplicate target on both update routes', () => {

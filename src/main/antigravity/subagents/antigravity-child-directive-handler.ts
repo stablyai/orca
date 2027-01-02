@@ -197,7 +197,7 @@ export async function applyAntigravityParentDirective(
   }
 }
 
-export async function drainPendingParentDirectives(
+async function drainPendingParentDirectives(
   ctx: DirectiveApplyContext,
   queue: ParentDirectiveQueue
 ): Promise<void> {
@@ -214,7 +214,7 @@ export async function drainPendingParentDirectives(
   queue.endOffset = undefined
 }
 
-export async function pollAntigravityParentTranscript(
+async function pollAntigravityParentTranscript(
   ctx: DirectiveApplyContext,
   transcriptPath: string,
   tail: FileTail,

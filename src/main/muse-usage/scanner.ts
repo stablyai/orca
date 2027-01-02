@@ -20,18 +20,17 @@ import type {
 
 const YIELD_EVERY_FILES = 10
 
-export const museUsageAggregation = createUsageEventAggregation<
-  MuseUsageAttributedEvent,
-  MuseUsageMetric
->({
-  metric: { empty: () => ({}), fromEvent: () => ({}), fold: () => {} },
-  cloneSessionForMerge: (session) => ({
-    ...session,
-    locationBreakdown: session.locationBreakdown.map((entry) => ({ ...entry })),
-    modelBreakdown: session.modelBreakdown.map((entry) => ({ ...entry })),
-    locationModelBreakdown: session.locationModelBreakdown.map((entry) => ({ ...entry }))
-  })
-})
+const museUsageAggregation = createUsageEventAggregation<MuseUsageAttributedEvent, MuseUsageMetric>(
+  {
+    metric: { empty: () => ({}), fromEvent: () => ({}), fold: () => {} },
+    cloneSessionForMerge: (session) => ({
+      ...session,
+      locationBreakdown: session.locationBreakdown.map((entry) => ({ ...entry })),
+      modelBreakdown: session.modelBreakdown.map((entry) => ({ ...entry })),
+      locationModelBreakdown: session.locationModelBreakdown.map((entry) => ({ ...entry }))
+    })
+  }
+)
 
 type MuseSessionLogInfo = MuseSessionLogRef & MuseUsageProcessedFile
 
@@ -57,9 +56,7 @@ async function statSessionLog(ref: MuseSessionLogRef): Promise<MuseSessionLogInf
   }
 }
 
-export async function parseMuseUsageFile(
-  input: MuseUsageFileParseInput
-): Promise<MuseUsagePersistedFile> {
+async function parseMuseUsageFile(input: MuseUsageFileParseInput): Promise<MuseUsagePersistedFile> {
   const context: MuseUsageParseContext = {
     sessionId: input.sessionId,
     cwd: input.inheritedCwd,

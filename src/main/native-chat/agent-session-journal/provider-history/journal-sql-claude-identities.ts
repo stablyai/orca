@@ -22,7 +22,7 @@ import { claudeToolIdentity } from '../../../claude/structured/journal/claude-st
 /** Selected scalars and name memberships only: the last alias per parent, the floored highest attempt, the roster. */
 export function readJournalDomainClaudeIdentities(
   db: Database.Database,
-  prefix: readonly [string, string]
+  prefix: JournalPrefix
 ): Omit<ClaudeJournalSnapshot, 'threadGoal'> {
   // SQLite returns the bare agent column from the MAX(ordinal) row of each group.
   const canonicalByToolUse = db
@@ -53,16 +53,50 @@ export function readJournalDomainClaudeIdentities(
     GROUP BY name.subagent_id ORDER BY MIN(item.ordinal)`)
     .all(...prefix)
     .map((row) => String(row.subagent_id))
-  // Only items that already name a subagent, each payload read once, so this never walks the journal.
-  const backgroundSubagents = new Set<string>()
   const launchTurnByKey = new Map<string, string>()
-  const noteLaunch = (turnItemId: unknown, ...keys: (string | undefined)[]) => {
+  const noteLaunch: NoteLaunch = (turnItemId, ...keys) => {
     for (const key of turnItemId != null ? keys : []) {
       if (key) {
         launchTurnByKey.set(key, String(turnItemId))
       }
     }
   }
+  const backgroundSubagents = readBackgroundSubagents(db, prefix, noteLaunch)
+  const parents = readAgentParents(db, prefix)
+  const backgrounds = readBackgroundTasks(db, prefix, noteLaunch)
+  const launchOriginByKey = readLaunchOrigins(db, prefix, launchTurnByKey)
+  const { unansweredSends, truncated } = readUnansweredSends(db, prefix)
+  return {
+    canonicalByToolUse,
+    attemptByAgent,
+    subagents,
+    backgroundSubagents: [...backgroundSubagents],
+    launchOriginByKey,
+    unansweredSends,
+    ...(truncated ? { unansweredSendsTruncated: true } : {}),
+    parents: [...parents].map(([id, runs]) => [id, [...runs]]),
+    backgrounds: [...backgrounds].map(([id, index]) => [
+      id,
+      {
+        ...index,
+        aliases: [...index.aliases]
+      }
+    ])
+  }
+}
+
+type JournalPrefix = readonly [string, string]
+
+/** Remembers which turn launched the work known by these ids; the last note wins. */
+type NoteLaunch = (turnItemId: unknown, ...keys: (string | undefined)[]) => void
+
+/** Opens only items that already name a subagent, each payload once, so this never walks the journal. */
+function readBackgroundSubagents(
+  db: Database.Database,
+  prefix: JournalPrefix,
+  noteLaunch: NoteLaunch
+): Set<string> {
+  const backgroundSubagents = new Set<string>()
   for (const row of db
     .prepare(`SELECT json_extract(block.value,'$.id') AS subagent_id,
       json_extract(block.value,'$.background') AS background,
@@ -84,6 +118,11 @@ export function readJournalDomainClaudeIdentities(
     const runId = row.run_id === null ? undefined : String(row.run_id)
     noteLaunch(row.turn_item_id, subagentId, runId !== subagentId ? runId : undefined)
   }
+  return backgroundSubagents
+}
+
+/** Per agent the newest linkage of each parent it ran under, in the order they first appeared. */
+function readAgentParents(db: Database.Database, prefix: JournalPrefix) {
   const parents = new Map<string, Map<string | undefined, AgentJournalProducerLinkage>>()
   for (const row of db
     .prepare(`WITH links AS (SELECT MAX(ordinal) AS last_seen,
@@ -104,11 +143,18 @@ export function readJournalDomainClaudeIdentities(
     runs.set(linkage.providerParentRef, linkage)
     parents.set(linkage.agentId, runs)
   }
+  return parents
+}
+
+function createWorkerStartCheck(
+  db: Database.Database,
+  prefix: JournalPrefix
+): (turnItemId: unknown, toolUseId?: string) => boolean {
   const readTool = db.prepare(
     `SELECT json_extract(payload_json,'$.body.name') AS name, json_extract(payload_json,'$.body.input') AS input
      FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`
   )
-  const isWorkerStart = (turnItemId: unknown, toolUseId?: string): boolean => {
+  return (turnItemId, toolUseId) => {
     const parsed =
       turnItemId != null && toolUseId ? parseAgentJournalItemKey(String(turnItemId)) : null
     const row =
@@ -126,6 +172,14 @@ export function readJournalDomainClaudeIdentities(
       return false
     }
   }
+}
+
+function readBackgroundTasks(
+  db: Database.Database,
+  prefix: JournalPrefix,
+  noteLaunch: NoteLaunch
+): Map<string, ClaudeBackgroundTaskIndex> {
+  const isWorkerStart = createWorkerStartCheck(db, prefix)
   const backgrounds = new Map<string, ClaudeBackgroundTaskIndex>()
   const keyPrefix = agentJournalItemKey(claudeBackgroundTaskIdentity(''))
   // Unnamed, SQLite prefers the kind index and opens every message of the chat.
@@ -159,13 +213,22 @@ export function readJournalDomainClaudeIdentities(
       noteLaunch(row.turn_item_id, taskId, toolUseId)
     }
   }
+  return backgrounds
+}
+
+/** Replaces each launching turn by the turn it came from, when it names one. */
+function readLaunchOrigins(
+  db: Database.Database,
+  prefix: JournalPrefix,
+  launchTurnByKey: ReadonlyMap<string, string>
+): [string, string][] {
   const readOrigin = launchTurnByKey.size
     ? db.prepare(
         `SELECT json_extract(payload_json,'$.body.originTurnItemId') AS origin FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`
       )
     : null
   const rootByTurn = new Map<string, string>()
-  const launchOriginByKey: [string, string][] = [...launchTurnByKey].map(([key, turnId]) => {
+  return [...launchTurnByKey].map(([key, turnId]) => {
     let root = rootByTurn.get(turnId)
     if (!root) {
       const origin = readOrigin?.get(...prefix, turnId)?.origin
@@ -174,63 +237,39 @@ export function readJournalDomainClaudeIdentities(
     }
     return [key, root]
   })
+}
+
+/** Before the deferred index builds on an upgraded DB, only the newest unsettled rows are searched. */
+function readUnansweredSends(
+  db: Database.Database,
+  prefix: JournalPrefix
+): { unansweredSends: ClaudeUnansweredSend[]; truncated: boolean } {
   const hasHandedOverIndex = hasJournalTableIndex(
     db,
     'journal_submission_attempts',
     'journal_submission_unsettled_handed_over'
   )
-  // Before the deferred index builds on an upgraded DB, bound the fallback to the newest unsettled rows.
-  let unansweredSends: ClaudeUnansweredSend[]
-  let unansweredSendsTruncated = false
-  if (hasHandedOverIndex) {
-    unansweredSends = db
-      .prepare(
-        `SELECT message_id, submitted_at FROM journal_submission_attempts
+  const rows = db
+    .prepare(
+      hasHandedOverIndex
+        ? `SELECT message_id, submitted_at FROM journal_submission_attempts
     INDEXED BY journal_submission_unsettled_handed_over
     WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
       AND ${SEND_HANDED_OVER_SQL} IS NOT NULL
     ORDER BY ordinal DESC, message_id DESC LIMIT ?`
-      )
-      .all(...prefix, MAX_RETIRED_DISPATCH_WAITERS + 1)
-      .toReversed()
-      .map((row) => ({
-        clientMessageId: String(row.message_id),
-        requestedAt: Number(row.submitted_at)
-      }))
-  } else {
-    const raw = db
-      .prepare(
-        `SELECT message_id, submitted_at, ${SEND_HANDED_OVER_SQL} AS handed_over_at
+        : `SELECT message_id, submitted_at, ${SEND_HANDED_OVER_SQL} AS handed_over_at
       FROM journal_submission_attempts
       INDEXED BY journal_submission_unsettled
       WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state IN ('pending','unknown')
       ORDER BY ordinal DESC, message_id DESC LIMIT ?`
-      )
-      .all(...prefix, MAX_RETIRED_DISPATCH_WAITERS + 1)
-    unansweredSendsTruncated = raw.length > MAX_RETIRED_DISPATCH_WAITERS
-    unansweredSends = raw
-      .filter((row) => row.handed_over_at !== null)
-      .toReversed()
-      .map((row) => ({
-        clientMessageId: String(row.message_id),
-        requestedAt: Number(row.submitted_at)
-      }))
-  }
+    )
+    .all(...prefix, MAX_RETIRED_DISPATCH_WAITERS + 1)
+  const handedOver = hasHandedOverIndex ? rows : rows.filter((row) => row.handed_over_at !== null)
   return {
-    canonicalByToolUse,
-    attemptByAgent,
-    subagents,
-    backgroundSubagents: [...backgroundSubagents],
-    launchOriginByKey,
-    unansweredSends,
-    ...(unansweredSendsTruncated ? { unansweredSendsTruncated: true } : {}),
-    parents: [...parents].map(([id, runs]) => [id, [...runs]]),
-    backgrounds: [...backgrounds].map(([id, index]) => [
-      id,
-      {
-        ...index,
-        aliases: [...index.aliases]
-      }
-    ])
+    unansweredSends: handedOver.toReversed().map((row) => ({
+      clientMessageId: String(row.message_id),
+      requestedAt: Number(row.submitted_at)
+    })),
+    truncated: !hasHandedOverIndex && rows.length > MAX_RETIRED_DISPATCH_WAITERS
   }
 }
