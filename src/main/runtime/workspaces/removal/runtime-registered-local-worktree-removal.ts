@@ -45,7 +45,11 @@ import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/a
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
+import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import {
+  assertCompanionMembersCleanForRemoval,
+  assertStoredWorktreeCompanionsClean
+} from '../task-folder/project-worktree-companion-cleanup'
 import type { CallerStopAcceptedFields } from './reply-before-caller-stop'
 
 // Keep the removal's own warning (a detached HEAD's recovery command) beside an archive-skip one.
@@ -162,7 +166,19 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     await assertNoUnshownChanges(unshownCheck, args.allowFailedArchiveHook)
   }
   if (args.keepCompanionChanges && args.runHooks && hooks?.scripts.archive) {
-    await assertCompanionsClean()
+    const meta = readWorktreeMetaForHost(args.store, args.target.id, hostId)
+    if (meta?.taskFolderMembers) {
+      // The script may still make protected folders deletable, so those are checked after it.
+      await assertCompanionMembersCleanForRemoval({
+        members: meta.taskFolderMembers,
+        taskFolderRoot: meta.taskFolderRoot,
+        worktreeId: args.target.id,
+        anchorCheckoutPath: canonicalPath,
+        force: args.force,
+        discardSubmoduleWork: args.allowUnverifiedPtyStop,
+        checkForcedChanges: true
+      })
+    }
   }
   if (archiveUnreadable && args.runHooks && !(await isCheckoutMissing())) {
     assertArchiveApproved(args.approvedArchiveHash)

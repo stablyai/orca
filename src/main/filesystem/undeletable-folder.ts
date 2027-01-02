@@ -3,7 +3,7 @@ import { access } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { getErrorCode } from '../git/worktrees/worktree-operation-options'
-import { lstat, opendir } from './asar-transparent-fs'
+import { lstat, readdirWithFileTypes } from './asar-transparent-fs'
 import { describeRemovalFailure } from './host-tree-removal-failure'
 
 const FOLDER_CHECK_BATCH = 32
@@ -54,8 +54,7 @@ async function readDeletableFolder(folder: string): Promise<string[] | null> {
   const names: string[] = []
   const subfolders: string[] = []
   try {
-    // Streamed: listing a folder with 200,000 entries at once blocks the main thread for over 16 ms.
-    for await (const entry of await opendir(folder, { bufferSize: 256 })) {
+    for (const entry of await readdirWithFileTypes(folder)) {
       names.push(entry.name)
       if (entry.isDirectory()) {
         subfolders.push(join(folder, entry.name))

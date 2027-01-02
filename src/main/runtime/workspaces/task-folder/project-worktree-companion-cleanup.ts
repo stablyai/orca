@@ -24,6 +24,7 @@ import { rethrowWslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts
 import { removeCompanionCheckout } from './companion-checkout-removal'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
 import {
+  assertCompanionCheckoutsDeletable,
   assertCompanionMembersCleanForRemoval,
   assertCompanionSubmodulesSafe,
   assertNoWorktreeInsideCompanion
@@ -41,7 +42,7 @@ import {
   verifyGitMemberCheckoutDir
 } from './task-folder-symlink'
 
-export { assertCompanionMembersCleanForRemoval }
+export { assertCompanionCheckoutsDeletable, assertCompanionMembersCleanForRemoval }
 
 type WorktreeMetaStore = {
   getWorktreeMeta?: (worktreeId: string) => WorktreeMeta | undefined
@@ -83,6 +84,7 @@ export async function assertStoredWorktreeCompanionsClean(
     discardSubmoduleWork,
     checkForcedChanges
   })
+  await assertCompanionCheckoutsDeletable(meta.taskFolderMembers, anchorCheckoutPath)
 }
 
 export async function cleanupStoredWorktreeCompanions(

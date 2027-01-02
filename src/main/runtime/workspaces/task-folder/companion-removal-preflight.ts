@@ -115,6 +115,26 @@ export async function assertNoWorktreeInsideCompanion({
   }
 }
 
+function gitCompanions(
+  members: readonly TaskFolderMemberCheckout[],
+  anchorCheckoutPath: string
+): TaskFolderMemberCheckout[] {
+  const anchor = anchorCheckoutPath ? path.resolve(anchorCheckoutPath) : null
+  return members.filter(
+    (member) => member.kind === 'git' && path.resolve(member.checkoutPath) !== anchor
+  )
+}
+
+/** Call after the archive script, which may make protected folders deletable, and before terminals stop. */
+export async function assertCompanionCheckoutsDeletable(
+  members: readonly TaskFolderMemberCheckout[],
+  anchorCheckoutPath: string
+): Promise<void> {
+  for (const member of gitCompanions(members, anchorCheckoutPath)) {
+    await assertCheckoutDeletable(member.checkoutPath)
+  }
+}
+
 export async function assertCompanionMembersCleanForRemoval(request: {
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
@@ -128,16 +148,9 @@ export async function assertCompanionMembersCleanForRemoval(request: {
   const args = { ...request, force: request.force || request.checkForcedChanges }
   // Before callers stop terminals: an offline member can't be checked or removed, forced or not.
   assertTaskFolderMembersOnlineForRemoval(args.members)
-  const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
   const dirtyMembers: string[] = []
   const unreadableMembers: string[] = []
-  for (const member of args.members) {
-    if (
-      member.kind !== 'git' ||
-      (normalizedAnchor !== null && path.resolve(member.checkoutPath) === normalizedAnchor)
-    ) {
-      continue
-    }
+  for (const member of gitCompanions(args.members, args.anchorCheckoutPath)) {
     try {
       await assertCompanionSubmodulesSafe(member, args)
     } catch (error) {
@@ -152,7 +165,6 @@ export async function assertCompanionMembersCleanForRemoval(request: {
     const present = await pathExists(member.checkoutPath)
     if (present) {
       await assertNoWorktreeInsideCompanion(member)
-      await assertCheckoutDeletable(member.checkoutPath)
     }
     if (args.force && !args.checkForcedChanges) {
       continue
