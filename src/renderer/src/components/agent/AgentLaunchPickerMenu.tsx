@@ -70,7 +70,7 @@ function filterCustomAgentMenuRows(
   if (mode === 'select' || model?.state !== 'settled') {
     return []
   }
-  const words = toSearchWords(query)
+  const searchWords = toSearchWords(query)
   return model.rows.filter((row) => {
     if (
       (row.kind !== 'chat' && row.kind !== 'chat-unavailable' && row.kind !== 'terminal') ||
@@ -78,14 +78,8 @@ function filterCustomAgentMenuRows(
     ) {
       return false
     }
-    if (words.length === 0) {
-      return true
-    }
-    const label = foldSearchText(rowLabel(row, t))
-    const agent = foldSearchText(row.agent)
-    return words.every(
-      (word) => includesComposedSearchText(label, word) || includesComposedSearchText(agent, word)
-    )
+    const text = foldSearchText(`${rowLabel(row, t)}\n${row.agent}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
   })
 }
 
