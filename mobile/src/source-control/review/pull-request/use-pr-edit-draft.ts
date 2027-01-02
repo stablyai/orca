@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useDurableDraftField } from '../../../drafts/durable-draft-fields'
+import { readDurableDraftFields, useDurableDraftField } from '../../../drafts/durable-draft-fields'
 import { draftTextHash } from '../../../drafts/durable-draft-rows'
 
 /** An unsaved edit of a text on GitHub or GitLab: it waits through leaving, Cancel and the app being killed. */
@@ -18,14 +18,11 @@ export function usePrEditDraft(key: string | null, current: string) {
       setKeptText(edited ? text : '')
       setKeptAgainst(edited ? against : '')
     },
-    /** Only the saved edit; one typed since in a reopened editor stays. */
+    /** Only the saved edit; one typed since in a reopened editor, or still to be read, stays. */
     clearSaved: (sent: string) => {
-      let saved = false
-      setKeptText((text) => {
-        saved = text === sent
-        return saved ? '' : text
-      })
-      if (saved) {
+      const kept = key === null ? {} : readDurableDraftFields(key)
+      if (kept.against === against && (kept.text ?? '') === sent) {
+        setKeptText('')
         setKeptAgainst('')
       }
     }
