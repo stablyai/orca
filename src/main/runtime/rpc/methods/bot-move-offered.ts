@@ -4,6 +4,9 @@
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { BotMoveOffered } from '#shared/rpc-contract/bot-move-start'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import { staysOf } from '../../../bots/move/bot-home-for-new-owner'
+import { HOME_FOR_NEW_OWNER } from '../../../bots/move/bot-new-owner'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import type { BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
 import type { RpcContext } from '../core'
 import { runStep } from './chat-move'
@@ -78,11 +81,15 @@ export async function stepOffered(
       return transferStep(ctx, call.params, signal)
     case 'botMove.step': {
       const reply = await moveStep(ctx, call.params, signal)
-      if (!('refused' in reply) || reply.refused !== 'not_offered') {
-        return reply
+      const { records } = ctx.runtime.parts.bots
+      if ('refused' in reply && reply.refused === 'not_offered') {
+        await records.ownerOffers.end(params.botId, params.offerId)
+        return over
       }
-      await ctx.runtime.parts.bots.records.ownerOffers.end(params.botId, params.offerId)
-      return over
+      const bot = 'sessionIds' in reply && records.list().find(({ id }) => id === params.botId)
+      return bot
+        ? { ...reply, stays: await staysOf(botHomeFolder(bot), HOME_FOR_NEW_OWNER) }
+        : reply
     }
   }
 }

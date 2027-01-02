@@ -1,3 +1,6 @@
+import { CHAT_MOVE_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { RUNTIME_CAPABILITIES } from '#shared/remote-runtime/protocol/protocol-version'
+import { CONNECTOR_CLOUD_BOT_OFFERS_FEATURE } from '#shared/connector-cloud-features'
 import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { join } from 'node:path'
@@ -72,6 +75,15 @@ export function createBotRecords(
         .catch((error: unknown) => console.warn('[bots] could not resume a bot that stays', error)),
     connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
     sharingOn: teamSharingOn,
+    mayOfferOwner: () => {
+      const { bots } = host.service.parts
+      return (
+        teamSharingOn() &&
+        RUNTIME_CAPABILITIES.some((each: string) => each === CHAT_MOVE_RUNTIME_CAPABILITY) &&
+        bots.botTeamEveryone?.ownTeam() != null &&
+        bots.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OFFERS_FEATURE) === true
+      )
+    },
     selectTeam: async (orgId) => {
       const signIn = await resolveOrcaServerSignIn()
       if (signIn && signIn.status().orgId !== orgId) {

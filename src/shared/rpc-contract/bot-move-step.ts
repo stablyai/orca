@@ -102,7 +102,9 @@ export const BotMoveStepReply = lazyZodSchema(() =>
       works: z.boolean(),
       /** It waits for the answer to a question. */
       asks: z.boolean(),
-      paused: z.boolean()
+      paused: z.boolean(),
+      /** Only to who gets it as its new owner: what stays in its folder. */
+      stays: z.array(z.string()).optional()
     }),
     z.strictObject({ changed: BotMoveLeft }),
     BotMoveTools,

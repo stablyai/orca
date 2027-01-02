@@ -292,6 +292,8 @@ export type BotRpcResults = {
   'bots.suggestions.start': { ask: string }
   'bots.takeOver': { sessionId: string }
   'bots.teamShares.add': { bot: Bot }
+  'bots.teamShares.askOwner': { bot: Bot }
+  'bots.teamShares.endOwnerAsk': { bot: Bot }
   'bots.teamShares.everyone': { everyone: BotTeamEveryoneView | null }
   'bots.teamShares.levelsSeen': { bot: Bot }
   'bots.teamShares.remove': { bot: Bot }

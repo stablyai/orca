@@ -2063,6 +2063,12 @@
         "confirm_other": "Cancel {{count}} stale items?"
       }
     },
+    "move": {
+      "beOwner": {
+        "staysFiles_one": "{{owner}}’s sign-ins and {{count}} files stay with {{owner}}.",
+        "staysFiles_other": "{{owner}}’s sign-ins and {{count}} files stay with {{owner}}."
+      }
+    },
     "new": {
       "parts": {
         "automations_one": "{{count}} automation",
@@ -2126,7 +2132,6 @@
       "replyingIn": "Replying in {{place}}",
       "replyingOn": "Replying on {{place}}",
       "waitingCount": "Waiting on {{count}} events",
-      "waitingFor": "Waiting for {{label}}",
       "waitingForUntil": "Waiting for {{label}} · until {{time}}"
     },
     "search": {
@@ -2716,8 +2721,8 @@
       "failureWords": {
         "accountSwitchInProgress": "{{agent}}'s setup is changing on this host. Try again after it finishes.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
-        "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandNotPlain": "{{agent}}'s Command in Settings → Agents must be a plain program, without pipes or variables. Variables go under Environment.",
+        "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandNotSignedIn": "Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.",
         "agentNotSignedIn": "Sign in to {{agent}}.",
         "agentSwitchDropsApprovals": "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",

@@ -150,11 +150,10 @@ beforeEach(() => {
     fake(withInMemorySessions({ getBots: () => [AGENT], getSettings: () => ({}) }))
   )
   vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([AGENT])
+  vi.spyOn(runtime.parts.bots.records.ownerOffers, 'of').mockReturnValue(undefined)
   const composio = composioBotsOf(runtime)
-  vi.spyOn(composio, 'connections').mockResolvedValue({
-    connections: SIGN_INS,
-    pending: [{ app: 'jira', url: 'https://connect.composio.dev/secret', startedAt: 1 }]
-  })
+  const pending = [{ app: 'jira', url: 'https://connect.composio.dev/secret', startedAt: 1 }]
+  vi.spyOn(composio, 'connections').mockResolvedValue({ connections: SIGN_INS, pending })
   vi.spyOn(composio, 'status').mockResolvedValue({ key: 'ok', limit: null, added: true })
   dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
 })

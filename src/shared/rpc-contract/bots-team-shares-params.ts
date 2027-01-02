@@ -33,6 +33,9 @@ export const BotTeamSharesSetLevel = lazyZodSchema(() =>
   BotTeamSharesRemove.extend({ level: z.enum(BOT_SHARE_LEVELS) })
 )
 
+/** Takes back what the owner asked somebody with `askOwner`, or is that person's no. */
+export const BotTeamSharesEndOwnerAsk = lazyZodSchema(() => z.object({ botId: BotId }))
+
 /** The caller, the owner or somebody it is shared with, has seen the card about levels. */
 export const BotTeamSharesLevelsSeen = lazyZodSchema(() => z.object({ botId: BotId }))
 

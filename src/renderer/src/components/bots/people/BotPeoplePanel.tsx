@@ -44,6 +44,7 @@ import {
 } from '../team-share/bot-team-share-people'
 import { personLevel } from '../team-share/BotTeamShareLevels'
 import { PersonRow, WaitingPersonRow } from './BotPersonRow'
+import { offerText, useMakeOwner } from './use-make-owner'
 import { BotConnectorList } from '@/components/settings/bots/BotConnectorsSection'
 import {
   useCanViewOwner,
@@ -278,6 +279,7 @@ function PeopleList({
         accountId: OWNER_VIEW_ACCOUNT
       })
     : null
+  const makeOwner = useMakeOwner(bot)
   const opensOthers = seesOthersWorkspaces(bot)
   const ownerOpens = useCanViewOwner(bot) && ownerKey !== null && opensOthers
   // The owner's list is watched as anyone's is, where his host lets them open it.
@@ -405,7 +407,7 @@ function PeopleList({
               rowKey={person.accountId}
               name={person.name}
               description={[
-                activityOf(person),
+                offerText(t, bot, person.accountId) ?? activityOf(person),
                 manage?.list.showsLevels && person.listed
                   ? shareLevelName(t, person.listed.level ?? 'member')
                   : teamAccessLabel(person.shareId, everyone, t)
@@ -423,9 +425,12 @@ function PeopleList({
                   ? personLevel(t, bot.name, person.listed, manage.list)
                   : null
               }
-              actions={
+              actions={[
+                ...(makeOwner && person.shareId
+                  ? [makeOwner({ ...person, shareId: person.shareId })]
+                  : []),
                 // The team gives it to them, also while it can't be read: nothing to take away here.
-                manage && person.shareId && !person.listed?.fromTeam && !person.listed?.fixed
+                ...(manage && person.shareId && !person.listed?.fromTeam && !person.listed?.fixed
                   ? [
                       {
                         key: 'remove',
@@ -442,8 +447,8 @@ function PeopleList({
                           })
                       }
                     ]
-                  : []
-              }
+                  : [])
+              ]}
             />
           ))}
           {manage

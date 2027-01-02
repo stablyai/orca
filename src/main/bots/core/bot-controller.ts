@@ -110,6 +110,8 @@ export type BotControllerDependencies = {
   sharingOn?: () => boolean
   /** A bot came whose old owner was somebody else: what is missing until it goes to work is done. */
   newOwnerCame?: () => void
+  /** Whether a bot here can be offered to somebody of the team. */
+  mayOfferOwner?: () => boolean
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** What changed in it since the copy the other computer has; null where that isn't known any more. */
@@ -240,7 +242,11 @@ export class BotController {
       bots: this.list().map((bot) => {
         const belongsTo = this.oldOwners.nameOf(bot.id)
         if (belongsTo === undefined) {
-          return bot
+          const asked = this.ownerOffers.of(bot.id)?.to
+          const declined = this.ownerOffers.declinedBy(bot.id)
+          return asked || this.deps.mayOfferOwner?.()
+            ? { ...bot, nextOwner: { asked, declined } }
+            : bot
         }
         const waitsForTool = belongsTo ? undefined : this.oldOwners.heldBy(bot.id)
         return { ...bot, belongsTo, waitsForTool }

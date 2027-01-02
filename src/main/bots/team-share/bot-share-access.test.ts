@@ -145,6 +145,7 @@ describe('teammate access from the share list', () => {
           records: {
             list: () => [saved],
             update,
+            ownerOffers: { of: () => undefined },
             shareRoles: {
               teamOf: () => (onTeam ? {} : undefined),
               hasMembers: () => onTeam,

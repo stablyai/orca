@@ -59,6 +59,9 @@ export class BotTeamEveryone {
     clearInterval(this.timer)
   }
 
+  /** The team that is active in this Orca. */
+  ownTeam = () => this.deps.activeTeam()
+
   /** The row as last known; with `refresh`, after a read of the team. Null when there is no team, or it
    *  is off and the team is not known to have a plan. */
   async view(botId: string, refresh: boolean): Promise<BotTeamEveryoneView | null> {

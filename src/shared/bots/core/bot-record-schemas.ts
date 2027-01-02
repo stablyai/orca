@@ -324,6 +324,12 @@ export const BotSchema = lazyZodSchema(() =>
     belongsTo: z.string().max(1024).optional().catch(undefined),
     /** With `belongsTo` '': the tool it couldn't be signed out of yet. */
     waitsForTool: z.string().max(1024).optional().catch(undefined),
+    /** Only in a host's answers to its owner, never saved: it can be offered to somebody of the team. `asked`: the
+     *  account it is offered to now. `declined`: the one that said no to the last offer. */
+    nextOwner: z
+      .object({ asked: z.string().optional(), declined: z.string().optional() })
+      .optional()
+      .catch(undefined),
     /** Who had it before, on this computer or the one named, and until when, oldest first: what was typed there until then
      *  is theirs. `gh`: the login gh had there then, null for none and '' where it couldn't be read. Older hosts
      *  drop it. */

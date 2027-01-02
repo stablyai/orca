@@ -143,6 +143,24 @@ it('opens the bot’s computer to the one person of its open offer, for that bot
   })
   await Promise.all([ownerOffers.make(bot.id, next), ownerOffers.make(bot.id, next)])
   expect([...open]).toEqual([ownerOffers.of(bot.id)?.offerId])
+  // Taken back while it is still being sent.
+  const sending = Promise.withResolvers<void>()
+  answers.mockImplementation(async (_path, _body, _schema, how) => {
+    await (Reflect.get(how ?? {}, 'method') === 'PUT' && sending.promise)
+    return { ok: true, value: { state: 'offered' } }
+  })
+  const before = ownerOffers.of(bot.id)?.offerId
+  const late = ownerOffers.make(bot.id, next)
+  await vi.waitFor(() => expect([undefined, before]).not.toContain(ownerOffers.of(bot.id)?.offerId))
+  await ownerOffers.end(bot.id)
+  sending.resolve()
+  expect(await late).toBe('taken_back')
+  expect(await ownerOffers.make(bot.id, next)).toBeNull()
+  // Its owner reads who said no, until they ask again.
+  await ownerOffers.decline(bot.id)
+  expect([ownerOffers.of(bot.id), ownerOffers.declinedBy(bot.id)]).toEqual([undefined, 'lea'])
+  await ownerOffers.make(bot.id, next)
+  expect(ownerOffers.declinedBy(bot.id)).toBeUndefined()
   // It got another owner here, who can't end the offer of the old one.
   Object.assign(cloud!, { signedInAccount: () => 'ben' })
   await ownerOffers.forget(bot.id)

@@ -26189,6 +26189,7 @@
         "cannotReach": "{{computer}} ist nicht erreichbar. Der Chat ist möglicherweise schon dort.",
         "movingTo": "Wird nach {{computer}} verschoben…",
         "unpaired": "Dieser Chat ist auf {{computer}}, das nicht mehr gekoppelt ist.",
+        "wentWithBot": "Dieser Chat ist jetzt auf {{computer}}.",
         "deleted": "Dieser Chat wurde auf {{computer}} gelöscht."
       },
       "terminalInstall": {
@@ -35989,7 +35990,16 @@
       "workspaceFailed": "Der Arbeitsbereich von {{name}} konnte nicht geladen werden. Geh zurück und öffne ihn erneut.",
       "workspaceLoading": "Arbeitsbereich von {{name}} wird geladen…",
       "workspaceNoHome": "{{name}} hat noch keinen Home-Chat. Er beginnt, wenn diese Person {{bot}} öffnet.",
-      "workspaceNoTabs": "{{name}} hat keine offenen Tabs."
+      "workspaceNoTabs": "{{name}} hat keine offenen Tabs.",
+      "askedOwner": "Als Eigentümer eingeladen",
+      "declinedOwner": "Möchte nicht Eigentümer sein",
+      "takeBack": "Zurücknehmen",
+      "makeOwner": {
+        "menu": "Zum Eigentümer machen…",
+        "title": "{{bot}} an {{name}} übergeben?",
+        "body": "Sobald {{name}} zusagt, zieht {{bot}} mit dem Gedächtnis und allen Chats auf den Computer von {{name}} um. Du hast den Bot dann nicht mehr.",
+        "confirm": "{{name}} fragen"
+      }
     },
     "offline": "Offline",
     "telegram": {
@@ -36719,6 +36729,20 @@
         "hostTools": "Die Werkzeuge, die der Bot von {{computer}} nutzt, bleiben dort.",
         "unchecked": "Orca konnte nicht alles prüfen, daher fehlt auf {{computer}} möglicherweise etwas.",
         "comesAlongGoogle": "Die Chats, das Gedächtnis und die Automatisierungen von {{name}} sowie eine Kopie seiner Google-Anmeldung ziehen mit um."
+      },
+      "beOwner": {
+        "line": "{{owner}} möchte dir diesen Bot übergeben.",
+        "title": "{{name}} übernehmen?",
+        "comes": "{{name}} zieht mit Chats, Gedächtnis und Automatisierungen auf diesen Computer um.",
+        "staysSignIns": "Die Anmeldungen von {{owner}} bleiben bei {{owner}}.",
+        "staysFile": "Die Anmeldungen von {{owner}} und {{file}} bleiben bei {{owner}}.",
+        "staysFiles": "Die Anmeldungen von {{owner}} und {{count}} Dateien bleiben bei {{owner}}.",
+        "staysFiles_one": "Die Anmeldungen von {{owner}} und {{count}} Datei bleiben bei {{owner}}.",
+        "staysFiles_other": "Die Anmeldungen von {{owner}} und {{count}} Dateien bleiben bei {{owner}}.",
+        "stays": "Bleibt bei {{owner}}: {{list}}.",
+        "accept": "Annehmen",
+        "decline": "Ablehnen",
+        "takenBack": "{{owner}} hat die Anfrage zurückgenommen."
       }
     },
     "wish": {

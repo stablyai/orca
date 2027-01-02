@@ -6,6 +6,7 @@ import { botLarkApps, botPluginAccounts, botTelegramBots, type Bot } from '#shar
 import { botGoogleAccess } from '#shared/google/google-bot-accounts'
 import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { BotMoveOffered } from '#shared/rpc-contract/bot-move-start'
 import {
   BotMoveStepReply,
   type BotMoveStep,
@@ -30,14 +31,38 @@ export type BotMoveNeeds = {
   unchecked: boolean
 }
 
-async function askStep(target: RuntimeClientTarget, step: BotMoveStep): Promise<BotMoveStepReply> {
+async function askStep(
+  target: RuntimeClientTarget,
+  step: BotMoveStep,
+  offer?: Pick<BotMoveOffered, 'botId' | 'offerId'>
+): Promise<BotMoveStepReply> {
   const { promise, resolve, reject } = Promise.withResolvers<unknown>()
-  const stream = await subscribeRuntimeRpc(target, 'botMove.step', step, {
-    onEvent: (frame) => (frame === 'checking' ? undefined : resolve(frame)),
+  const heard = {
+    onEvent: (frame: unknown) => (frame === 'checking' ? undefined : resolve(frame)),
     onClose: reject,
     onError: reject
-  })
+  }
+  const stream = await (offer
+    ? subscribeRuntimeRpc(
+        target,
+        'botMove.offered',
+        { ...offer, call: { method: 'botMove.step', params: step } },
+        heard
+      )
+    : subscribeRuntimeRpc(target, 'botMove.step', step, heard))
   return BotMoveStepReply.parse(await promise.finally(() => stream.unsubscribe()))
+}
+
+/** What of the bot's folder its old owner keeps. None where that can't be told in time: it is named at the end. */
+export async function staysWithOwner(
+  from: RuntimeClientTarget,
+  botId: string,
+  { id, installationId }: { id: string; installationId: string }
+): Promise<readonly string[]> {
+  const late = new Promise<null>((done) => setTimeout(() => done(null), ASKS_MS))
+  const look = askStep(from, { action: 'look', installationId, botId }, { botId, offerId: id })
+  const reply = await Promise.race([look.catch(() => null), late])
+  return (reply && 'stays' in reply && reply.stays) || []
 }
 
 const installationOf = async (target: RuntimeClientTarget): Promise<string> => {

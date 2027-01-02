@@ -91,7 +91,7 @@ export function WaitingPersonRow({
   )
 }
 
-type PersonAction = {
+export type PersonAction = {
   key: string
   label: string
   icon: React.ReactNode

@@ -20,6 +20,9 @@ export async function endBotShare(
   if (ending) {
     check?.(ending, sharesNow())
   }
+  if (ending?.kind === 'account' && records.ownerOffers.of(botId)?.to === ending.accountId) {
+    await records.ownerOffers.end(botId)
+  }
   const onTeam = isTeamShareId(shareId) || shareRoles.hasMembers(botId)
   // By hand until now: the team offers them the bot afresh, whatever they answered before.
   if (ending?.kind === 'account' && botShareOwnLevel(ending) && shareRoles.teamOf(botId)) {

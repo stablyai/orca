@@ -21,6 +21,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { staysOf } from './bot-home-for-new-owner'
 import { HOME_FOR_NEW_OWNER } from './bot-new-owner'
 import {
   changedSinceCopy,
@@ -490,8 +491,23 @@ describe('a second copy of the folder', () => {
       'skills/notes/SKILL.md'
     ])
     expect(leftOut).toEqual(['report.md'])
+    expect(await staysOf(home, only)).toEqual(leftOut)
     write('.orca/bot-tools.json', 'another')
     expect(await changedSinceCopy(home, {}, packed, only)).toEqual({ files: [], records: [] })
+  })
+
+  // The disk finds it as SOUL.md, and a move would try for ever.
+  it('sends a new owner a file that is spelled otherwise where that is the same file', async () => {
+    renameSync(join(home, 'SOUL.md'), join(home, 'soul.md'))
+    const isSame = existsSync(join(home, 'SOUL.md'))
+    const only = HOME_FOR_NEW_OWNER
+    const packing = packBotFolder(home, packedAt(), {}, undefined, only)
+    if (isSame) {
+      expect([...(await packing).packed.files.keys()]).toContain('soul.md')
+    } else {
+      await expect(packing).rejects.toMatchObject({ reason: 'absent', path: 'SOUL.md' })
+    }
+    expect(await staysOf(home, only)).toEqual(isSame ? [] : ['soul.md'])
   })
 
   it.skipIf(process.platform === 'win32')('names a file that may only now be run', async () => {

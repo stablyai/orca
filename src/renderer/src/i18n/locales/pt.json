@@ -27540,6 +27540,7 @@
         "cannotReach": "Não foi possível acessar {{computer}}. O chat talvez já esteja lá.",
         "movingTo": "Movendo para {{computer}}…",
         "unpaired": "Este chat está em {{computer}}, que não está mais pareado.",
+        "wentWithBot": "Este chat está em {{computer}} agora.",
         "deleted": "Este chat foi excluído em {{computer}}."
       },
       "terminalInstall": {
@@ -36701,7 +36702,16 @@
       "workspaceFailed": "Não foi possível carregar o espaço de trabalho de {{name}}. Volte e abra-o novamente.",
       "workspaceLoading": "Carregando o espaço de trabalho de {{name}}…",
       "workspaceNoHome": "{{name}} ainda não tem um Home Chat. Ele começa quando essa pessoa abre {{bot}}.",
-      "workspaceNoTabs": "{{name}} não tem abas abertas."
+      "workspaceNoTabs": "{{name}} não tem abas abertas.",
+      "askedOwner": "Convite para ser proprietário",
+      "declinedOwner": "Recusou ser proprietário",
+      "takeBack": "Retirar pedido",
+      "makeOwner": {
+        "menu": "Tornar proprietário…",
+        "title": "Passar {{bot}} para {{name}}?",
+        "body": "Quando {{name}} aceitar, {{bot}} vai para o computador de {{name}} com a memória e todos os chats. Você não terá mais o bot.",
+        "confirm": "Pedir a {{name}}"
+      }
     },
     "offline": "Offline",
     "telegram": {
@@ -37444,6 +37454,21 @@
         "hostTools": "As ferramentas de {{computer}} que o bot usa continuam lá.",
         "unchecked": "O Orca não conseguiu verificar tudo, então pode faltar algo em {{computer}}.",
         "comesAlongGoogle": "Os chats, a memória e as automações de {{name}}, além de uma cópia do login dele no Google, também são transferidos."
+      },
+      "beOwner": {
+        "line": "{{owner}} quer passar este bot para você.",
+        "title": "Ficar com {{name}}?",
+        "comes": "{{name}} vem para este computador com os chats, a memória e as automações.",
+        "staysSignIns": "Os logins de {{owner}} ficam com {{owner}}.",
+        "staysFile": "Os logins de {{owner}} e {{file}} ficam com {{owner}}.",
+        "staysFiles": "Os logins de {{owner}} e {{count}} arquivos ficam com {{owner}}.",
+        "staysFiles_one": "Os logins de {{owner}} e {{count}} arquivo ficam com {{owner}}.",
+        "staysFiles_other": "Os logins de {{owner}} e {{count}} arquivos ficam com {{owner}}.",
+        "staysFiles_many": "Os logins de {{owner}} e {{count}} arquivos ficam com {{owner}}.",
+        "stays": "Fica com {{owner}}: {{list}}.",
+        "accept": "Aceitar",
+        "decline": "Recusar",
+        "takenBack": "{{owner}} retirou o pedido."
       }
     },
     "wish": {

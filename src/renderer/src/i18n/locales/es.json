@@ -25119,6 +25119,7 @@
         "cannotReach": "No se puede acceder a {{computer}}. Es posible que el chat ya esté allí.",
         "movingTo": "Moviendo a {{computer}}…",
         "unpaired": "Este chat está en {{computer}}, que ya no está emparejado.",
+        "wentWithBot": "Este chat ahora está en {{computer}}.",
         "deleted": "Este chat se eliminó en {{computer}}."
       },
       "terminalInstall": {
@@ -36794,7 +36795,16 @@
       "workspaceFailed": "No se pudo cargar el espacio de trabajo de {{name}}. Vuelve atrás y ábrelo de nuevo.",
       "workspaceLoading": "Cargando el espacio de trabajo de {{name}}…",
       "workspaceNoHome": "{{name}} aún no tiene Home Chat. Se iniciará cuando esa persona abra {{bot}}.",
-      "workspaceNoTabs": "{{name}} no tiene pestañas abiertas."
+      "workspaceNoTabs": "{{name}} no tiene pestañas abiertas.",
+      "askedOwner": "Invitación a ser propietario",
+      "declinedOwner": "Ha rechazado ser propietario",
+      "takeBack": "Retirar",
+      "makeOwner": {
+        "menu": "Convertir en propietario…",
+        "title": "¿Ceder {{bot}} a {{name}}?",
+        "body": "Cuando {{name}} acepte, {{bot}} se moverá al ordenador de {{name}} con su memoria y todos sus chats. Ya no lo tendrás.",
+        "confirm": "Preguntar a {{name}}"
+      }
     },
     "offline": "Sin conexión",
     "telegram": {
@@ -37537,6 +37547,21 @@
         "hostTools": "Las herramientas de {{computer}} que usa el bot se quedan allí.",
         "unchecked": "Orca no pudo comprobarlo todo, así que puede que falte algo en {{computer}}.",
         "comesAlongGoogle": "Los chats, la memoria y las automatizaciones de {{name}}, junto con una copia de su inicio de sesión de Google, también se trasladan."
+      },
+      "beOwner": {
+        "line": "{{owner}} quiere cederte este bot.",
+        "title": "¿Quedarte con {{name}}?",
+        "comes": "{{name}} se mueve a este ordenador con sus chats, su memoria y sus automatizaciones.",
+        "staysSignIns": "Los inicios de sesión de {{owner}} se quedan con {{owner}}.",
+        "staysFile": "Los inicios de sesión de {{owner}} y {{file}} se quedan con {{owner}}.",
+        "staysFiles": "Los inicios de sesión de {{owner}} y {{count}} archivos se quedan con {{owner}}.",
+        "staysFiles_one": "Los inicios de sesión de {{owner}} y {{count}} archivo se quedan con {{owner}}.",
+        "staysFiles_other": "Los inicios de sesión de {{owner}} y {{count}} archivos se quedan con {{owner}}.",
+        "staysFiles_many": "Los inicios de sesión de {{owner}} y {{count}} archivos se quedan con {{owner}}.",
+        "stays": "Se queda con {{owner}}: {{list}}.",
+        "accept": "Aceptar",
+        "decline": "Rechazar",
+        "takenBack": "{{owner}} ha retirado la solicitud."
       }
     },
     "wish": {

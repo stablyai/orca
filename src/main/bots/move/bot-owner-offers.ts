@@ -75,6 +75,8 @@ export function botOwnerOffers(
     const isTheirs = !deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId)
     return row && !row.ended && isTheirs ? row : undefined
   }
+  /** Who said no to the last one, by bot. Only for its owner to read, so a start forgets it. */
+  const declined = new Map<string, string>()
   const make = async (
     botId: string,
     offer: Omit<BotOwnerOffer, 'offerId' | 'accountId' | 'ended'>
@@ -83,6 +85,7 @@ export function botOwnerOffers(
     if (!accountId) {
       return 'signed_out'
     }
+    declined.delete(botId)
     await end(botId)
     if (rowOf(botId)) {
       // The cloud hasn't heard yet that the last one ended, and would never again.
@@ -99,11 +102,20 @@ export function botOwnerOffers(
     })
     // Without a clear no it may have got there.
     await (error === 'unreachable' ? end(botId, row.offerId) : error && save(botId, undefined, row))
-    return error
+    // Taken back while it was sent. The cloud then keeps it ended, whichever it heard first.
+    return error ?? (open(botId)?.offerId === row.offerId ? null : 'taken_back')
   }
   return {
     of: open,
     end,
+    declinedBy: (botId: string) => declined.get(botId),
+    decline: async (botId: string): Promise<void> => {
+      const row = open(botId)
+      if (row) {
+        declined.set(botId, row.to)
+        await end(botId, row.offerId)
+      }
+    },
     /** The bot has another owner, and the cloud ended the offer as it got them. */
     forget: async (botId: string): Promise<void> => {
       await end(botId)
