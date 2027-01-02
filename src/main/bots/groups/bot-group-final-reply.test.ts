@@ -10,9 +10,15 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutdown-state'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
+import { readBotGroup } from './bot-group-delivery'
 import { remoteRoomMailArrived } from './bot-group-remote-answers'
 import { runtimeBotGroups } from './bot-group-runtime'
+import { activeBotGroupRemoteBotCount, type BotGroupMessage } from '#shared/bots/groups/bot-group'
 import { botGroupRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
+import {
+  reduceBotGroupTranscript,
+  type BotGroupTranscript
+} from '#shared/bots/groups/bot-group-transcript'
 import {
   ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY
@@ -508,4 +514,51 @@ it('defers a remote handoff across quit veto and never wakes a paused target aft
   bots[2].paused = false
   await resumeBotGroupReplies(groups, () => true)
   expect(handOffs()).toEqual(['Atlas asked Bob'])
+})
+
+it('tracks active remote asks across read, stop, orphaned sending, and budget-trimmed pages', async () => {
+  const { groups, store, groupId, askAtlas } = pairedRoom()
+  store.put({ ...store.get(groupId), members: [] })
+  const post = (id: string, text: string, remoteAsks?: BotGroupMessage['remoteAsks']) =>
+    store.append({
+      id,
+      groupId,
+      author: { kind: 'owner' },
+      text,
+      createdAt: 1,
+      turns: [],
+      ...(remoteAsks ? { remoteAsks } : {})
+    })
+  const recent = (current: BotGroupTranscript | null) =>
+    reduceBotGroupTranscript(current, { kind: 'recent', page: readBotGroup(groups, groupId) })!
+  const count = (state: BotGroupTranscript) =>
+    activeBotGroupRemoteBotCount(state.messages, state.recentFromSequence)
+
+  askAtlas('q-1')
+  const active = recent(null)
+  expect(count(active)).toBe(1)
+
+  await groups.stop(groupId)
+  const stopped = recent(active)
+  expect(count(stopped)).toBe(0)
+
+  post('orphan', '@Atlas check', [{ ...ATLAS, requestId: 'q-orphan', state: 'sending' }])
+  const afterOrphan = recent(stopped)
+  expect(afterOrphan.messages.at(-1)?.remoteAsks?.[0].state).toBe('unknown')
+  expect(count(afterOrphan)).toBe(0)
+
+  post('post-budget', '@Atlas budget', [{ ...ATLAS, requestId: 'q-budget', state: 'sent' }])
+  for (const id of ['big-1', 'big-2', 'big-3']) {
+    post(id, '字'.repeat(100_000))
+  }
+  const beforeTrim = recent(afterOrphan)
+  expect(count(beforeTrim)).toBe(1)
+
+  post('big-4', '字'.repeat(100_000))
+  await groups.stop(groupId)
+  const trimmed = readBotGroup(groups, groupId)
+  expect(trimmed.messages.map(({ id }) => id)).toEqual(['big-2', 'big-3', 'big-4'])
+  const joined = reduceBotGroupTranscript(beforeTrim, { kind: 'recent', page: trimmed })!
+  expect(activeBotGroupRemoteBotCount(joined.messages)).toBe(1)
+  expect(count(joined)).toBe(0)
 })
