@@ -45,6 +45,8 @@ type RuntimeTerminalTailState = {
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean
   tailLinesTotal: number
+  /** Line numbers whose start was cut, including the next line while its unfinished line is cut. */
+  tailCutLineNumbers: readonly number[]
   /** Cached preview string; null means stale and must be derived via `readTerminalTailPreview`. */
   tailPreview: string | null
   waitBlockedAt: number | null
@@ -193,8 +195,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
     /** When OSC 7501 first reported blocked on sign-in: input would go to the login menu. */
     programSignInRequiredSince?: number
   } | null
-  /** The agent whose ready screen (Kimi: ended hook turn), not a live report, set lastAgentStatus idle: a shell it exits to can leave that standing. */
-  screenIdleAgent?: 'command-code' | 'kimi' | null
+  /** The agent whose ready screen (Claude, Kimi: ended hook turn), not a live report, set lastAgentStatus idle: a shell it exits to can leave that standing. */
+  screenIdleAgent?: 'claude' | 'command-code' | 'kimi' | null
   /** Fresh foreground reads since the last new mail that did not name `screenIdleAgent`. */
   screenIdleRefusals?: number
   /** The last fresh foreground read did not name `screenIdleAgent`. */

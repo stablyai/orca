@@ -125,6 +125,29 @@ export const failed = defineFixture({
     })
 })
 
+export const historyUnavailableAfterFailedRun = defineFixture({
+  width: 1000,
+  render: () =>
+    renderDetail({
+      automation: { ...automation, lastRunAt: NOW - HOUR },
+      runs: [
+        makeRun({
+          id: 'run-previous',
+          status: 'dispatch_failed',
+          error: 'Previous launch failed',
+          createdAt: NOW - HOUR,
+          dispatchedAt: null,
+          startedAt: NOW - HOUR
+        })
+      ],
+      runsNotice: {
+        message: 'History request failed',
+        recovery: 'retry',
+        severity: 'failure'
+      }
+    })
+})
+
 export const foldedRun = defineFixture({
   width: 1000,
   render: () =>

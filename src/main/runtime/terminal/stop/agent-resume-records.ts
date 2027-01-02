@@ -123,7 +123,7 @@ export class AgentResumeRecords {
       refused.expectedStatus &&
       previous.updatedAt <= refused.expectedStatus.receivedAt &&
       previous.stateStartedAt === refused.expectedStatus.stateStartedAt &&
-      conversationAgentOf(previous.agentType) === refused.agent &&
+      conversationAgentOf(previous.agentType, previous.harness) === refused.agent &&
       agentProviderSessionsEqual(refused.agent, previous.providerSession, refused.providerSession)
     ) {
       this.previousHookStatusByPaneKey.delete(paneKey)

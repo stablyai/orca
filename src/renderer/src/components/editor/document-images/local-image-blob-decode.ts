@@ -1,4 +1,5 @@
 import { localImageBlobFits } from './local-image-src-cache'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 
 /** Base64 characters decoded per slice: about 3 MB of bytes, a few milliseconds of work each. */
 const SLICE_CHARS = 4 * 1024 * 1024
@@ -36,11 +37,7 @@ async function base64ToBlobInSlices(
     const whole =
       start + sliceChars >= base64.length ? text.length : text.length - (text.length % 4)
     carry = text.slice(whole)
-    const binary = atob(text.slice(0, whole))
-    const bytes = new Uint8Array(binary.length)
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i)
-    }
+    const bytes = decodeBase64Bytes(text.slice(0, whole))
     parts.push(bytes)
     if (start + sliceChars < base64.length) {
       await yieldToEventLoop()

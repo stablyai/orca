@@ -2,7 +2,7 @@ import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginActionConfirmation } from './plugin-confirmation-subject'
 
 /** How long a plugin waits to ask again after the person said no. */
-export const PLUGIN_CONFIRMATION_COOLDOWN_MS = 30_000
+const PLUGIN_CONFIRMATION_COOLDOWN_MS = 30_000
 
 /**
  * One question per plugin at a time, and a pause after a refusal, so a plugin cannot stack

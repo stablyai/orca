@@ -12,7 +12,12 @@ import {
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
 import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { BOT_DELETE_REPLY_TIMEOUT_MS } from '#shared/bots/deletion/bot-delete-reply-timeout'
+import {
+  HOSTS_BEFORE,
+  isMethodMissing,
+  isMethodUnknownToRelay
+} from '#shared/older-versions/hosts-before'
 import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
@@ -45,8 +50,9 @@ import {
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
+import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { canTakeTask } from './bot-host-views'
-import { withKeptBotHomes } from './bot-host-kept-homes'
+import { withKeptBotHomes } from './bots/hosts/bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   beginBotHostUpdate,
@@ -68,6 +74,7 @@ import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/works
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
+  chatOpenedByBot,
   openBotChat,
   openBotHome,
   openBotHomeTab,
@@ -343,7 +350,11 @@ export async function createBot(
 }
 
 /** Shown at once, so a second change made before the first lands builds on it. */
-export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+export async function updateBot(
+  target: BotRef,
+  updates: BotUpdateParams['updates'],
+  forProjectId?: string | null
+): Promise<Bot> {
   const { hostId } = target
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
   publish(
@@ -358,6 +369,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   try {
     const { bot } = await callBotRpc(target, 'bots.update', {
       botId: target.id,
+      ...(forProjectId !== undefined ? { forProjectId } : {}),
       updates
     })
     return stampBotHost(hostId, bot)
@@ -366,7 +378,10 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
       ...(updates.questions !== undefined && { questions: before?.questions }),
-      ...(updates.paused !== undefined && before && { paused: before.paused })
+      ...(updates.paused !== undefined && before && { paused: before.paused }),
+      ...(updates.projectId !== undefined && { projectId: before?.projectId }),
+      ...(updates.projectSecretGrants && { projectSecretGrants: before?.projectSecretGrants }),
+      ...(updates.skillProjects && { skillProjects: before?.skillProjects })
     }
     publish(
       readHostBots(hostId).map((entry) =>
@@ -412,8 +427,20 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
   const { rows } = await callBotRpc(bot, 'bots.memory.history', {
     botId: bot.id
   })
-  return rows
+  // What the owner did reads "You" only to them.
+  const owner = sharedBotHostOf(bot.hostId)?.ownerName
+  return owner === undefined
+    ? rows
+    : rows.map((row) =>
+        row.by.kind === 'owner' && !row.by.via
+          ? { ...row, by: { ...row.by, name: row.by.name ?? owner } }
+          : row
+      )
 }
+
+/** The approved requests that changed its SOUL.md, newest first. */
+export const readBotSoulHistory = (bot: BotRef): Promise<BotMemoryHistoryView[]> =>
+  callBotRpc(bot, 'bots.wishes.soulHistory', { botId: bot.id }).then(({ rows }) => rows)
 
 /** Undoes one change; false when the file no longer had anything of it to undo. */
 export const undoBotMemoryChange = (bot: BotRef, id: string): Promise<boolean> =>
@@ -441,7 +468,12 @@ export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
 ): Promise<BotDeleted> => {
-  const deleted = await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
+  const deleted = await callBotRpc(
+    bot,
+    'bots.delete',
+    { ...params, botId: bot.id },
+    { responseTimeoutMs: BOT_DELETE_REPLY_TIMEOUT_MS }
+  )
   await refreshBotHost(bot.hostId)
   return deleted
 }
@@ -449,7 +481,7 @@ export const deleteBot = async (
 /** What a whole delete will do; null on a host that only knows how to keep the folder and chats. */
 export const readBotDeletePlan = (bot: BotRef): Promise<BotDeletePlan | null> =>
   callBotRpc(bot, 'bots.deletePlan', { botId: bot.id }).catch((error: unknown) => {
-    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330) || isMethodUnknownToRelay(error)) {
       return null
     }
     throw error

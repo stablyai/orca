@@ -10,7 +10,7 @@ import {
   isDefaultGitHubHost
 } from '#shared/github/repositories/repository-identity-key'
 
-export type IssueSourceIndicatorProps = {
+type IssueSourceIndicatorProps = {
   /** Null while unresolved or when the repo has no GitHub remote. */
   issues: GitHubOwnerRepo | null
   prs: GitHubOwnerRepo | null

@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
-import { Maximize2, Minimize2, Minus } from 'lucide-react'
+import { Minus } from 'lucide-react'
+import { PaneExpansionIcon } from '@/components/pane-header/PaneExpansionIcon'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
@@ -137,7 +138,7 @@ export function FloatingTerminalWindowControls({
             aria-pressed={maximized}
             onClick={onToggleMaximized}
           >
-            {maximized ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+            <PaneExpansionIcon expanded={maximized} />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>

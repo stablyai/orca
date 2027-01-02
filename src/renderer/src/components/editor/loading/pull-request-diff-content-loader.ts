@@ -13,7 +13,7 @@ import {
 } from '@/components/github/pr-file-diff-mapping'
 import { getStoredTextDiffResult } from '../diff/large-files/large-diff-section-content'
 
-export type PullRequestEditorDiffLoaderOptions = {
+type PullRequestEditorDiffLoaderOptions = {
   wakeWslDistro?: boolean
   loadContents?: (args: PRFileContentRequestArgs) => Promise<GitHubPRFileContents>
 }

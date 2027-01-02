@@ -356,6 +356,7 @@
     "mdast-util-gfm": "^3.1.0",
     "micromark": "4.0.2",
     "micromark-core-commonmark": "^2.0.4",
+    "micromark-extension-cjk-friendly-gfm-strikethrough": "^2.0.1",
     "micromark-extension-gfm": "^3.0.0",
     "micromark-factory-title": "^2.0.1",
     "micromark-factory-whitespace": "^2.0.1",

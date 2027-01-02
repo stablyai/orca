@@ -300,8 +300,25 @@ export type SshManagedServerLinkedProject = {
   automations: number
 }
 
+export const SSH_HOST_WRITE_BLOCKS = ['disk-full', 'no-write'] as const
+export type SshHostWriteBlock = (typeof SSH_HOST_WRITE_BLOCKS)[number]
+
 /** A managed server that did not answer and was not proven serving, with why (and orcad.log's tail). */
-export type SshManagedServerServingNote = { state: 'unverifiable'; detail: string }
+export type SshManagedServerServingNote = {
+  state: 'unverifiable'
+  detail: string
+  /** The host said that the server's program is gone, so only a new connect can bring it back. */
+  programMissing?: true
+  /** The host takes no files, so its server can't be started or installed again. */
+  hostWrites?: SshHostWriteBlock
+  /** The host could not run the server's program, so nothing was started. */
+  notStarted?: true
+}
+
+/** There is known to be no server, which is more than one that did not answer. */
+export function sshManagedServerIsDown(serving: SshManagedServerServingNote | undefined): boolean {
+  return Boolean(serving?.programMissing || serving?.hostWrites || serving?.notStarted)
+}
 
 export const SSH_MANAGED_SERVER_RELAY_REASONS = [
   'orcad_unavailable',

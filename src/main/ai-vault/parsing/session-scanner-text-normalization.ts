@@ -1,4 +1,5 @@
 import { withoutRecentChatsForTitle } from '#shared/agent-session/conversation-naming/recent-chats-title'
+import { botGroupTurnWords } from '#shared/bots/groups/bot-group-turn-words'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '#shared/native-chat/visuals/native-chat-visual-markdown'
@@ -54,6 +55,31 @@ export function extractMessageText(value: unknown): string | null {
 
 export function extractContentText(value: unknown): string | null {
   return normalizeContentText(value, SESSION_TITLE_TEXT_LIMIT)
+}
+
+/** A bot's chat is sent its other chats' last replies, and a group its history, around the person's
+ *  words. Kept here, those words of other chats would make this one answer a search for them. */
+export function withoutOtherChats(prompt: string): string {
+  return botGroupTurnWords(withoutListsOfOtherChats(prompt))
+}
+
+/** Other notes of Orca, such as a changed rule, can come before its lists. */
+function withoutListsOfOtherChats(text: string): string {
+  let kept = ''
+  let rest = text
+  for (;;) {
+    const shorter = withoutRecentChatsForTitle(rest)
+    if (shorter !== rest) {
+      rest = shorter
+      continue
+    }
+    const nextNote = rest.indexOf('\n\n[Orca: ')
+    if (nextNote === -1) {
+      return kept + rest
+    }
+    kept += rest.slice(0, nextNote + 2)
+    rest = rest.slice(nextNote + 2)
+  }
 }
 
 export function normalizeTitleText(value: string): string | null {

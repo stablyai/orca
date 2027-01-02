@@ -7,7 +7,12 @@ import {
 import { createMarkdownFenceTracker } from '../../markdown/markdown-fence-scanner'
 import { stripInlineMarkdown } from '../../markdown/markdown-plain-inline'
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
-import { withoutPendingNativeChatVisualDirectiveTail } from '../../native-chat/visuals/native-chat-visual-directive'
+import {
+  isNativeChatDirectiveLine,
+  parseNativeChatVisualDirectiveLine,
+  withoutPendingNativeChatVisualDirectiveTail
+} from '../../native-chat/visuals/native-chat-visual-directive'
+import { nativeChatVisualDirectiveLines } from '../../native-chat/visuals/native-chat-visual-markdown'
 import { fenceQuotedText } from '../../quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import type {
@@ -15,7 +20,7 @@ import type {
   AgentJournalPlainStatusItem
 } from '../../agent-session/journal/agent-session-journal-types'
 
-export const AUTOMATION_RESULT_NOTE_PRESENTATION = 'automation-result'
+const AUTOMATION_RESULT_NOTE_PRESENTATION = 'automation-result'
 
 export type AutomationResultNote = {
   automationId: string
@@ -29,6 +34,7 @@ export type AutomationResultNote = {
   trigger: 'schedule' | 'event'
   /** `sentHere`: no run, but the bot's post from outside this chat (see `makeSentPostNote`). */
   outcome: 'finished' | 'couldNotFinish' | 'sentHere'
+  /** What the run said; without words, its pages' names, for clients that can't draw them. */
   result: string
   /** `result` with the directives of the pages the run wrote, read from `sessionId`'s folder; absent
    *  without one. Clients that predate it, and the agent, keep to `result`. */
@@ -41,9 +47,9 @@ export type AutomationResultNote = {
 }
 
 /** Only a run's last message is kept; a longer one ends with "…". */
-export const AUTOMATION_RESULT_NOTE_MAX_CHARS = 8_000
+const AUTOMATION_RESULT_NOTE_MAX_CHARS = 8_000
 
-export const AUTOMATION_RESULT_PREAMBLE_LIMITS = {
+const AUTOMATION_RESULT_PREAMBLE_LIMITS = {
   perResult: 400,
   results: 10,
   total: 4_000
@@ -71,17 +77,38 @@ function clipPages(text: string): string {
     : text
 }
 
+/** Each page's title, else its file name. */
+function pageNames(pages: string): string {
+  const names = nativeChatVisualDirectiveLines(pages).map((line) => {
+    const page = parseNativeChatVisualDirectiveLine(line)
+    return page?.title ?? page?.file
+  })
+  return [...new Set(names)].join('\n')
+}
+
+/** The run's own words: empty when `result` only names its pages, which the page already shows. */
+export function automationResultWords(
+  note: Pick<AutomationResultNote, 'result' | 'resultWithPages'>
+): string {
+  const onlyPages =
+    note.resultWithPages &&
+    note.resultWithPages
+      .split('\n')
+      .every((line) => line.trim() === '' || isNativeChatDirectiveLine(line))
+  return onlyPages ? '' : note.result
+}
+
 export function automationResultNoteClientMessageId(runId: string): string {
   return `automation-result:${runId}`
 }
 
-export function automationResultVerb(note: Pick<AutomationResultNote, 'outcome'>): string {
+function automationResultVerb(note: Pick<AutomationResultNote, 'outcome'>): string {
   return note.outcome === 'finished'
     ? AUTOMATION_RESULT_NOTE_COPY.finished
     : AUTOMATION_RESULT_NOTE_COPY.couldNotFinish
 }
 
-export function automationResultFirstLine(note: Pick<AutomationResultNote, 'result'>): string {
+function automationResultFirstLine(note: Pick<AutomationResultNote, 'result'>): string {
   return (
     note.result
       .split('\n')
@@ -112,7 +139,7 @@ export function sentPostLine(note: Pick<AutomationResultNote, 'result' | 'botNam
 }
 
 /** The line a client that predates the note paints in its place. */
-export function automationResultNoteText(note: AutomationResultNote): string {
+function automationResultNoteText(note: AutomationResultNote): string {
   if (note.outcome === 'sentHere') {
     return `${note.automationName} · ${note.botName}: ${automationResultFirstLine(note)}`
   }
@@ -124,10 +151,11 @@ export function makeAutomationResultNote(
   note: Omit<AutomationResultNote, 'result' | 'readWith'> & { result: string }
 ): AutomationResultNote {
   const { resultWithPages, ...rest } = note
+  const pages = clipPages(resultWithPages?.trim() ?? '')
   return {
     ...rest,
-    result: clip(note.result.trim(), AUTOMATION_RESULT_NOTE_MAX_CHARS),
-    ...(resultWithPages ? { resultWithPages: clipPages(resultWithPages.trim()) } : {})
+    result: clip(note.result.trim(), AUTOMATION_RESULT_NOTE_MAX_CHARS) || pageNames(pages),
+    ...(pages ? { resultWithPages: pages } : {})
   }
 }
 
@@ -152,7 +180,7 @@ export const makeSentPostNote = (
   })
 
 /** A plain status row carrying the note; the field rides open, as status rows keep unknown fields. */
-export type AutomationResultNoteItem = AgentJournalPlainStatusItem & {
+type AutomationResultNoteItem = AgentJournalPlainStatusItem & {
   automationResult: AutomationResultNote
 }
 
@@ -171,7 +199,7 @@ export function automationResultNoteOf(body: AgentJournalItemBody): AutomationRe
 }
 
 /** A note as a newer host wrote it, or null for anything that isn't one. */
-export function readAutomationResultNote(value: unknown): AutomationResultNote | null {
+function readAutomationResultNote(value: unknown): AutomationResultNote | null {
   if (typeof value !== 'object' || value === null) {
     return null
   }

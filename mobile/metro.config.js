@@ -41,6 +41,7 @@ const config = getDefaultConfig(projectRoot)
 
 // Watch repo root: mobile source-control uses desktop’s pure prompt builders, outside Metro’s default mobile-only scope.
 config.watchFolders = Array.from(new Set([...(config.watchFolders ?? []), sharedRoot]))
+config.resolver.nodeModulesPaths = [path.join(projectRoot, 'node_modules')]
 
 const defaultResolveRequest = config.resolver.resolveRequest
 const lucideIconsPrefix = 'lucide-react-native/dist/esm/icons/'
@@ -48,13 +49,14 @@ const lucideIconsDir = fs.realpathSync(
   path.join(projectRoot, 'node_modules', 'lucide-react-native', 'dist', 'esm', 'icons')
 )
 
-// One copy each, whoever imports them: from src/shared, Metro would also find the root install's React.
+// Always mobile's copy: src/shared would get the root install's, which release builds do not have.
 const mobilePackage = path.join(projectRoot, 'package.json')
 const singlePackageOwners = {
   react: mobilePackage,
   'react-native': mobilePackage,
   micromark: mobilePackage,
   'micromark-extension-gfm': mobilePackage,
+  diff: mobilePackage,
   // Compiled code imports these helpers, but mobile does not declare them.
   '@babel/runtime': require.resolve('expo/package.json')
 }

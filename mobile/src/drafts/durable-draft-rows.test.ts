@@ -1,8 +1,67 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
-import { durableDraftRow, type DurableDraftRowBackend } from './durable-draft-rows'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../device-store/device-store-value-codec'
+import { publishPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
+import { updateTaskCreateText } from '../tasks/item-detail/task-draft-rows'
+import {
+  flushDurableDraftFields,
+  loadDurableDraftFields,
+  readDurableDraftFields
+} from './durable-draft-fields'
+import {
+  durableDraftRow,
+  durableDraftRowKey,
+  type DurableDraftRowBackend
+} from './durable-draft-rows'
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  publishPageDeviceStore(null)
+})
+
+function issueDraftStore(initial: string | null = null) {
+  let stored = initial
+  publishPageDeviceStore({
+    available: () => true,
+    read: async () => ({ status: 'ok', values: [stored] }),
+    write: async (_, ops) => {
+      stored = ops[0]?.value ?? null
+      return { written: true }
+    }
+  })
+  return () => (stored === null ? null : decodeDeviceStoreValue(stored))
+}
+
+it('does not attach an unread Linear description to a new GitHub issue', async () => {
+  const saved = issueDraftStore(
+    encodeDeviceStoreValue({ title: 'old', body: 'still here', source: 'linear' })
+  )
+  const key = durableDraftRowKey('cold-host', 'taskCreate', '', '')
+  const loading = loadDurableDraftFields(key)
+  updateTaskCreateText(key, 'title', 'new', 'github')
+  await loading
+  await flushDurableDraftFields(key)
+  expect(saved()).toEqual({ title: 'new', source: 'github' })
+})
+
+it('keeps the tracker with a New issue draft until its last text is cleared', async () => {
+  const saved = issueDraftStore()
+  const key = durableDraftRowKey('issue-host', 'taskCreate', '', '')
+  await loadDurableDraftFields(key)
+  updateTaskCreateText(key, 'title', 'Linear only', 'linear')
+  await flushDurableDraftFields(key)
+  expect(saved()).toEqual({ title: 'Linear only', source: 'linear' })
+
+  updateTaskCreateText(key, 'body', 'New edit', 'linear')
+  updateTaskCreateText(key, 'title', '')
+  expect(readDurableDraftFields(key)).toEqual({ body: 'New edit', source: 'linear' })
+  updateTaskCreateText(key, 'body', '')
+  await flushDurableDraftFields(key)
+  expect(saved()).toBeNull()
+})
 
 it('persists failed draft edits and clears when storage recovers before hide', async () => {
   vi.useFakeTimers()

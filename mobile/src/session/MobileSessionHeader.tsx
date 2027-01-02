@@ -9,6 +9,7 @@ import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
 import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useRedial } from '../components/host-connection/use-redial'
+import { sessionChatStatusWord } from './session-connection-verdict'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import {
   MobileSessionHeaderMoreMenu,
@@ -137,6 +138,23 @@ function useOpeningTab(
   return tabs.find((row) => row.tab.id === tab?.id)
 }
 
+/** What is wrong with the open chat, in a word and as the header's line; null while nothing is. */
+function useChatState(
+  { bot, presentation, workspace }: MobileSessionHeaderController,
+  inChat: boolean,
+  connectionIssue: boolean
+): { word: string; line: string } | null {
+  const t = useMobileTranslation()
+  const { routeBot } = bot
+  if (!inChat || !connectionIssue) {
+    return null
+  }
+  const { connectionVerdict, presentedConnState } = presentation
+  const word = sessionChatStatusWord(connectionVerdict, presentedConnState, t)
+  const place = routeBot?.bot.name ?? workspace.worktreeName
+  return { word, line: place ? `${place} · ${word}` : word }
+}
+
 /** The open tab and workspace share one bar with navigation and session actions. */
 export function MobileSessionHeader({
   controller,
@@ -163,7 +181,10 @@ export function MobileSessionHeader({
   const { redialing, redial } = useRedial(() => void forceReconnectHost(hostId))
   // The tap shows at once, before the link itself reports a dial.
   const answering = presentation.showConnectionRetry && redialing
-  const showConnectionRetry = presentation.showConnectionRetry && !answering
+  // A chat has the state in a word here and the way on above its message box.
+  const inChat = controller.nativeChat.showNativeChat && !pendingTab
+  const chat = useChatState(controller, inChat, connectionIssue)
+  const showConnectionRetry = presentation.showConnectionRetry && !answering && !inChat
   const terminalSummary = answering
     ? mobileSessionStatusLabel('reconnecting', t)
     : presentation.terminalSummary
@@ -223,7 +244,8 @@ export function MobileSessionHeader({
     : worktreeName || t('session.header.terminalTitle', 'Terminal')
   // A bot's place line says how it's doing (Paused, Working…), as its header always has.
   const place = routeBot && botStatus ? `${routeBot.bot.name} · ${botStatus.line}` : workspace
-  const tabStatus = connectionIssue ? terminalSummary : place
+  const tabStatus = chat?.line ?? (connectionIssue ? terminalSummary : place)
+  const headerDot = connectionIssue && !inChat ? statusDot : null
   const tabSubtitle =
     workerLabel === 'header'
       ? `${t('session.workerAutoClose.badge', 'Worker')} · ${tabStatus}`
@@ -263,7 +285,7 @@ export function MobileSessionHeader({
         <MobileSessionTabMark row={{ tab: pendingTab, agentId: pendingTab.agentId }} size={16} />
       }
       subtitle={tabStatus}
-      status={connectionIssue ? statusDot : null}
+      status={headerDot}
       accessibilityLabel={pendingTab.title}
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}
@@ -275,8 +297,9 @@ export function MobileSessionHeader({
       forked={isForkedChatTab(titled.tab)}
       leading={sessionTitleTabMark(titled, routeBot?.avatar)}
       swipeBotAvatar={routeBot?.avatar}
+      endsInState={chat !== null}
       subtitle={tabSubtitle}
-      status={connectionIssue ? statusDot : null}
+      status={headerDot}
       accessibilityLabel={[
         isForkedChatTab(titled.tab) ? mobileForkAccessibleName(titled.title, t) : titled.title,
         ...(workerLabel ? [t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')] : [])
@@ -290,8 +313,11 @@ export function MobileSessionHeader({
     <MobileSessionTitleBlock
       title={workspace}
       leading={routeBot ? <MobileBotAvatar avatar={routeBot.avatar} size={18} /> : undefined}
-      subtitle={routeBot && botStatus && !connectionIssue ? botStatus.line : terminalSummary}
-      status={connectionIssue ? statusDot : null}
+      subtitle={
+        chat?.word ?? (routeBot && botStatus && !connectionIssue ? botStatus.line : terminalSummary)
+      }
+      endsInState={chat !== null}
+      status={headerDot}
       accessibilityLabel={workspace}
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}

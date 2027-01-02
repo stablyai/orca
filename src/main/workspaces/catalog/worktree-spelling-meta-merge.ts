@@ -34,6 +34,15 @@ export function isBackfillOnly(meta: Partial<WorktreeMeta>): boolean {
   return savedFields(meta).every(([field]) => BACKFILL_FIELDS.has(field))
 }
 
+/** Newer work wins and a tie keeps the listed spelling (`kept`), but what discovery fills in never
+ *  beats user work: a listed row with nothing else yields, so the old one moves with its tabs. */
+export function keptSpellingWins(kept: WorktreeMeta, other: Partial<WorktreeMeta>): boolean {
+  return (
+    !isBackfillOnly(kept) &&
+    (isBackfillOnly(other) || (kept.lastActivityAt ?? 0) >= (other.lastActivityAt ?? 0))
+  )
+}
+
 /** The winner's values that differ from the loser's, for a loser that must stay where it is. */
 export function newerValues(
   loser: Partial<WorktreeMeta>,
@@ -96,10 +105,7 @@ export function mergeSpellingWorktreeMeta(
   if (!kept || !other) {
     return kept ?? other
   }
-  const keptWins =
-    !isBackfillOnly(kept) &&
-    (isBackfillOnly(other) || (kept.lastActivityAt ?? 0) >= (other.lastActivityAt ?? 0))
-  const [winner, loser] = keptWins ? [kept, other] : [other, kept]
+  const [winner, loser] = keptSpellingWins(kept, other) ? [kept, other] : [other, kept]
   const instanceId = kept.instanceId ?? other.instanceId
   const set = new Set(savedFields(winner).map(([field]) => field))
   return {
