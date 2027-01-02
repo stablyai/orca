@@ -21446,22 +21446,14 @@
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "아티팩트로 공유",
-          "confirmTitle": "아티팩트로 공유",
-          "confirmDescription": "현재 파일이 URL을 아는 사람 누구나 볼 수 있는 링크에 게시됩니다.",
-          "accountTitle": "Orca 계정",
-          "accountDescription": "이 링크를 만들고 관리하려면 로그인하세요.",
-          "signInAgain": "다시 로그인",
-          "signIn": "로그인",
           "publishingOffTitle": "아티팩트 공유가 꺼져 있습니다",
           "publishingOffDescription": "공개 링크에 대해 알아보고 설정에서 공유를 활성화하세요.",
           "openSettings": "아티팩트 설정 열기",
-          "sharing": "공유 중…",
-          "sharePublicLink": "링크 생성",
           "shareAnyway": "그래도 공유",
-          "publishedDescription": "이 링크가 있는 사람 누구나 공유 파일을 볼 수 있습니다.",
           "checkingLink": "기존 링크를 확인하는 중…",
           "checkFailed": "기존 링크를 확인할 수 없습니다.",
-          "tryAgain": "다시 시도"
+          "tryAgain": "다시 시도",
+          "shareAndCopy": "아티팩트로 공유하고 공개 링크 복사"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "아티팩트 공유를 사용할 수 없습니다",
@@ -21477,10 +21469,17 @@
           "29a406be09": "아티팩트에는 텍스트가 포함되어야 합니다."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "링크 복사",
           "openLink": "링크 열기",
-          "updating": "업데이트 중…",
-          "update": "공유 콘텐츠 업데이트"
+          "copied": "복사됨",
+          "updateAndCopy": "업데이트하고 링크 복사",
+          "manage": "아티팩트 관리",
+          "publishing": "게시 중…",
+          "shared": "공유 중인 파일입니다",
+          "live": "링크가 공개되었습니다",
+          "updated": "링크가 최신 상태입니다",
+          "copiedDescription": "복사됨. 링크가 있는 사람은 누구나 볼 수 있습니다.",
+          "publicDescription": "링크가 있는 사람은 누구나 볼 수 있습니다.",
+          "copy": "복사"
         },
         "copySuccess": "아티팩트 링크가 복사되었습니다.",
         "copyFailed": "아티팩트 링크를 복사할 수 없습니다.",
@@ -21547,6 +21546,16 @@
           "clear": "선택 해제",
           "selected_other": "{{count}}개 선택됨",
           "selected_one": "{{count}}개 선택됨"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "공유 켜고 링크 받기",
+          "getLink": "링크 받기",
+          "signInAndGet": "로그인하고 링크 받기",
+          "noticeTitle": "일부 이미지는 포함되지 않습니다",
+          "title": "이 파일을 링크로 공유하세요",
+          "description": "링크가 있는 사람은 누구나 브라우저에서 열 수 있습니다. Orca 계정이 필요 없습니다.",
+          "signInStep": "브라우저에서 로그인하세요. 링크를 받으려면 이 창을 열어 두세요.",
+          "turnOnStep": "이 기기에서 공유를 켭니다. 에이전트와 orca CLI도 공개 링크를 게시할 수 있게 됩니다. 아티팩트에서 삭제할 때까지 링크는 공개 상태로 유지됩니다."
         }
       },
       "ComposerParentWorktreePicker": {
@@ -25167,8 +25176,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "터미널 분할 애니메이션",
-        "animateSplitsDescription": "터미널을 분할하거나 닫을 때 창 크기를 부드럽게 조정합니다.",
+        "animateSplits": "창 변경 애니메이션",
+        "animateSplitsDescription": "창을 분할, 확대, 복원하거나 터미널을 닫을 때 창 크기를 부드럽게 조정합니다.",
         "equalizeSplits": "터미널 분할 균등화",
         "equalizeSplitsDescription": "창을 분할하거나 닫을 때 행 또는 열의 공간을 균등하게 공유합니다.",
         "balance": "균형",
@@ -31825,6 +31834,7 @@
         "autoMergeAlreadyMergeable": "이 PR은 이미 병합할 수 있습니다. 자동 병합 대신 '병합'을 사용하세요.",
         "noFailedChecks": "다시 실행할 실패한 GitHub Actions 체크가 없습니다.",
         "noRerunnableChecks": "다시 실행할 수 있는 체크를 찾을 수 없습니다.",
+        "checksHeadChanged": "PR이 새 커밋으로 업데이트되었습니다. 다시 실행하기 전에 최신 체크를 확인하세요.",
         "stackMergeInvalidResponse": "GitHub가 잘못된 스택 병합 응답을 반환했습니다.",
         "stackMergePending": "GitHub에서 아직 이 스택을 병합 중입니다. 새로고침하여 상태를 확인하세요.",
         "rateLimited": "GitHub 속도 제한에 도달했습니다. 몇 분 후 다시 시도하세요.",
@@ -35909,7 +35919,8 @@
         "stillTeam": "{{firstName}}은(는) 팀을 통해 {{agent}}을(를) 다시 받을 수 있습니다.",
         "title": "{{name}}의 액세스 권한을 제거할까요?",
         "body": "{{firstName}}은(는) {{agent}}에 대한 액세스 권한을 잃게 되며 해당 기기의 연결이 해제됩니다. 이 컴퓨터에 있는 해당 사용자의 워크스페이스와 터미널이 닫히고, 그 사용자를 위해 만든 자동화는 일시 중지됩니다. 채팅은 유지됩니다.",
-        "confirm": "액세스 제거"
+        "confirm": "액세스 제거",
+        "bodyOf": "{{firstName}}은(는) {{agent}}에 대한 액세스 권한을 잃게 되며 해당 기기의 연결이 해제됩니다. {{owner}}의 컴퓨터에 있는 해당 사용자의 워크스페이스와 터미널이 닫히고, 그 사용자를 위해 만든 자동화는 일시 중지됩니다. 채팅은 유지됩니다."
       },
       "addPlaceholderOrca": "이메일 또는 Orca 계정",
       "namesAnd": " 및 ",
@@ -35924,7 +35935,19 @@
         "titleOne": "이 컴퓨터의 {{name}}에 대한 액세스 권한을 {{person}}에게 부여할까요?",
         "titleMany": "이 컴퓨터의 {{name}}에 대한 액세스 권한을 {{count}}명에게 부여할까요?",
         "confirm": "액세스 부여",
-        "warning": "이 컴퓨터에서 사용자와 동일한 액세스 권한을 갖게 됩니다."
+        "warning": "이 컴퓨터에서 사용자와 동일한 액세스 권한을 갖게 됩니다.",
+        "titleAdmin": "{{person}}을(를) {{name}}의 관리자로 지정할까요?",
+        "confirmAdmin": "관리자로 지정",
+        "memberFiles": "명령을 실행하고 내 파일을 변경할 수 있는 {{name}}에게 요청",
+        "memberAccounts": "GitHub, Google 등 내 계정으로 만든 답변 받기",
+        "memberChats": "자신의 채팅만 보기",
+        "memberWarning": "{{name}}을(를) 멤버로 사용합니다. 이 컴퓨터를 믿고 맡길 수 있는 사람에게만 공유하세요.",
+        "memberChatsShared": "자신의 채팅과 공유받은 채팅 보기",
+        "titleOneOf": "{{name}}에 대한 액세스 권한을 {{person}}에게 부여할까요?",
+        "titleManyOf": "{{name}}에 대한 액세스 권한을 {{count}}명에게 부여할까요?",
+        "memberFilesOf": "명령을 실행하고 {{owner}}의 파일을 변경할 수 있는 {{name}}에게 요청",
+        "memberAccountsOf": "GitHub, Google 등 {{owner}}의 계정으로 만든 답변 받기",
+        "memberWarningOf": "{{name}}을(를) 멤버로 사용합니다. {{owner}}의 컴퓨터를 믿고 맡길 수 있는 사람에게만 공유하세요."
       },
       "teammate": "팀원",
       "everyone": {
@@ -35938,9 +35961,23 @@
         "unreadable": "지금 Orca가 팀을 통해 {{agent}}을(를) 사용하는 사람을 읽을 수 없습니다.",
         "leftOutOne": "{{team}}의 1명에게 아직 {{agent}} 봇이 없습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
         "leftOutMany": "{{team}}의 {{people}}명에게 아직 {{agent}} 봇이 없습니다. 봇은 최대 {{max}}명과 공유할 수 있습니다.",
-        "what": "{{team}}의 멤버는 {{agent}} 봇을 사용할 수 있습니다. 관리자는 봇을 변경하고 {{host}}도 사용할 수 있습니다."
+        "what": "{{team}}의 멤버는 {{agent}} 봇을 사용할 수 있습니다. 관리자는 봇을 변경하고 {{host}}도 사용할 수 있습니다.",
+        "titleIn": "{{team}}의 모든 사람",
+        "whoOne": "1명과 나중에 참여하는 사람",
+        "whoMany": "{{count}}명과 나중에 참여하는 사람"
       },
-      "member": "멤버"
+      "member": "멤버",
+      "level": {
+        "memberLine": "{{agent}}와(과) 나눈 자신의 채팅.",
+        "adminLine": "{{agent}}을(를) 변경하고 모든 채팅을 봅니다.",
+        "none": "액세스 없음",
+        "admin": "관리자",
+        "memberLineShared": "{{agent}}와(과) 나눈 자신의 채팅과 공유받은 채팅."
+      },
+      "accessWarningLevels": "{{name}}은(는) 항상 내 요금제, 파일, 계정을 사용합니다.",
+      "addedBy": "{{name}} 님이 추가",
+      "theOwner": "소유자",
+      "accessWarningOf": "{{name}}은(는) 항상 {{owner}}의 요금제, 파일, 계정을 사용합니다."
     },
     "sharingPage": {
       "teammates": "팀원",
@@ -38110,6 +38147,9 @@
     "baseBranchLookupFailedHelp": "다시 시도하거나 옵션에서 시작할 다른 브랜치를 선택하세요.",
     "missingBaseBranchHelp": "초기 커밋을 생성하거나(예: main) 옵션에서 시작할 다른 브랜치를 선택한 뒤 다시 시도하세요.",
     "moreProjects": "+{{count}}개 더",
+    "pinnedProjects": "고정됨",
+    "pinProject": "프로젝트 고정",
+    "unpinProject": "프로젝트 고정 해제",
     "projectOrFolder": "프로젝트 또는 폴더",
     "clearProject": "프로젝트 없이 작업",
     "startFrom": "시작 기준",

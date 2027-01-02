@@ -97,6 +97,8 @@ export default function CsvPagedViewer({
             setChoice(next)
           }}
           onReload={onReload}
+          viewStateKey={viewStateKey}
+          viewStateOwner={viewStateOwner}
         />
       ) : (
         <div role="status" className="p-4 text-sm text-muted-foreground">
@@ -114,7 +116,9 @@ function CsvPagedTable({
   choice,
   detected,
   onChange,
-  onReload
+  onReload,
+  viewStateKey,
+  viewStateOwner
 }: {
   file: CsvFilePreview
   preferenceKey?: string
@@ -123,6 +127,8 @@ function CsvPagedTable({
   detected: string
   onChange: (choice: CsvDelimiterChoice) => void
   onReload: () => void
+  viewStateKey: string
+  viewStateOwner: EditorTabViewStateOwner
 }): React.JSX.Element {
   const t = useTranslate()
   const storedKey = JSON.stringify([
@@ -155,6 +161,8 @@ function CsvPagedTable({
           sampleRows={preview.sample}
           getRow={preview.getRow}
           onVisibleRows={preview.onVisibleRows}
+          scrollCacheKey={`${viewStateKey}:${delimiter}`}
+          viewStateOwner={viewStateOwner}
           onOpenUrl={(url, event) =>
             openCsvHttpLink(url, event, {
               filePath: file.readArgs.filePath,

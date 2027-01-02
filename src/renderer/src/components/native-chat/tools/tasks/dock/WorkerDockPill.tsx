@@ -22,7 +22,7 @@ const CHIP_FLOOR = '--native-chat-worker-chip-floor'
 export const WORKER_DOCK_SURFACE_CLASS =
   'pointer-events-auto border border-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))] text-foreground'
 
-/** The chip's text. Short of room, what needs you or runs ("2 needs you") stays whole and the
+/** The chip's text. Short of room, what needs you or runs ("2 need you") stays whole and the
  *  worker count after it ("· 5 workers") drops out whole, onto a hidden second line, rather than
  *  being cut to a dangling "·…". */
 function WorkerDockChipLabel({ label }: { label: string }) {

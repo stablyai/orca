@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { View } from 'react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
+import { useMobileTuiAgentLabel } from '../agents/use-mobile-tui-agent-label'
 import { stylesSheet } from '../session/native-chat/mobile-native-chat-view-styles'
 import { MobileNativeChatNoticeRow } from '../session/native-chat/transcript/notices/MobileNativeChatNoticeRow'
 import { MobileNativeChatNoticeContext } from '../session/native-chat/transcript/notices/mobile-native-chat-notice-context'
@@ -37,9 +37,15 @@ function StartFailure({
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const agentName = useMobileTuiAgentLabel(agent)
   const names = useMemo(
-    () => ({ hostName: null, agentName: mobileTuiAgentLabel(agent), view: 'group' as const }),
-    [agent]
+    () => ({
+      hostName: null,
+      ...(agent ? { agent } : {}),
+      agentName,
+      view: 'group' as const
+    }),
+    [agent, agentName]
   )
   return (
     <View style={styles.startFailure} accessibilityLiveRegion="polite">

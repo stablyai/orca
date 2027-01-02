@@ -22843,22 +22843,14 @@
         "expires": "Link läuft {{when}} ab",
         "ArtifactPublishButton": {
           "a4a49da6af": "Als Artefakt teilen",
-          "confirmTitle": "Als Artefakt teilen",
-          "confirmDescription": "Dadurch wird die aktuelle Datei unter einem Link veröffentlicht, den alle mit der URL aufrufen können.",
-          "accountTitle": "Orca-Konto",
-          "accountDescription": "Anmelden, um diesen Link zu erstellen und zu verwalten.",
-          "signInAgain": "Erneut anmelden",
-          "signIn": "Anmelden",
           "publishingOffTitle": "Teilen von Artefakten ist deaktiviert",
           "publishingOffDescription": "Informationen zu öffentlichen Links ansehen und das Teilen in den Einstellungen aktivieren.",
           "openSettings": "Artefakt-Einstellungen öffnen",
-          "sharing": "Wird geteilt…",
-          "sharePublicLink": "Link erstellen",
           "shareAnyway": "Trotzdem teilen",
-          "publishedDescription": "Alle mit diesem Link können die geteilte Datei ansehen.",
           "checkingLink": "Vorhandener Link wird gesucht…",
           "checkFailed": "Es konnte nicht geprüft werden, ob bereits ein Link vorhanden ist.",
-          "tryAgain": "Erneut versuchen"
+          "tryAgain": "Erneut versuchen",
+          "shareAndCopy": "Als Artefakt teilen und öffentlichen Link kopieren"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "Teilen von Artefakten ist nicht verfügbar",
@@ -22874,10 +22866,17 @@
           "29a406be09": "Artefakte müssen Text enthalten."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "Link kopieren",
           "openLink": "Link öffnen",
-          "updating": "Wird aktualisiert…",
-          "update": "Geteilte Inhalte aktualisieren"
+          "copied": "Kopiert",
+          "updateAndCopy": "Aktualisieren und Link kopieren",
+          "manage": "Artefakte verwalten",
+          "publishing": "Wird veröffentlicht…",
+          "shared": "Diese Datei ist geteilt",
+          "live": "Dein Link ist online",
+          "updated": "Dein Link ist aktuell",
+          "copiedDescription": "Kopiert. Alle mit dem Link können sie ansehen.",
+          "publicDescription": "Alle mit dem Link können sie ansehen.",
+          "copy": "Kopieren"
         },
         "ArtifactDetailDrawer": {
           "description": "Vorschau dieses geteilten Artefakts anzeigen und es verwalten."
@@ -22920,6 +22919,16 @@
           "clear": "Auswahl aufheben",
           "selected_one": "{{count}} ausgewählt",
           "selected_other": "{{count}} ausgewählt"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "Teilen aktivieren und Link erhalten",
+          "getLink": "Link erhalten",
+          "signInAndGet": "Anmelden und Link erhalten",
+          "noticeTitle": "Einige Bilder sind nicht enthalten",
+          "title": "Diese Datei per Link teilen",
+          "description": "Alle mit dem Link können sie im Browser öffnen. Kein Orca-Konto nötig.",
+          "signInStep": "Melde dich im Browser an. Lass dies geöffnet, um deinen Link zu erhalten.",
+          "turnOnStep": "Aktiviert das Teilen auf diesem Gerät. Auch Agenten und die orca CLI können dann öffentliche Links veröffentlichen. Links bleiben öffentlich, bis sie unter „Artefakte“ gelöscht werden."
         }
       },
       "native": {
@@ -26504,8 +26513,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Terminal-Teilungen animieren",
-        "animateSplitsDescription": "Größe von Bereichen beim Teilen oder Schließen eines Terminals flüssig ändern.",
+        "animateSplits": "Bereichsänderungen animieren",
+        "animateSplitsDescription": "Bereiche beim Teilen, Vergrößern, Wiederherstellen oder Schließen eines Terminals sanft anpassen.",
         "equalizeSplits": "Terminal-Teilungen gleichmäßig verteilen",
         "equalizeSplitsDescription": "Platz in einer Zeile oder Spalte beim Teilen oder Schließen eines Bereichs gleichmäßig verteilen.",
         "balance": "ausgleichen",
@@ -31775,6 +31784,7 @@
         "autoMergeAlreadyMergeable": "Dieser Pull Request kann bereits gemergt werden. Statt automatischem Merge „Mergen“ verwenden.",
         "noFailedChecks": "Keine fehlgeschlagenen Checks von GitHub Actions zum erneuten Ausführen.",
         "noRerunnableChecks": "Keine erneut ausführbaren Checks gefunden.",
+        "checksHeadChanged": "Der Pull Request wurde auf einen neueren Commit aktualisiert. Prüfe die neuesten Checks, bevor du sie erneut ausführst.",
         "stackMergeInvalidResponse": "GitHub hat eine ungültige Antwort zum Stack-Merge zurückgegeben.",
         "stackMergePending": "GitHub mergt diesen Stack noch. Zum Prüfen des Status aktualisieren.",
         "rateLimited": "GitHub-Ratenlimit erreicht. In einigen Minuten erneut versuchen.",
@@ -35768,7 +35778,8 @@
         "stillTeam": "{{firstName}} kann {{agent}} über das Team wieder bekommen.",
         "title": "Zugriff von {{name}} entfernen?",
         "body": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf deinem Computer wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten.",
-        "confirm": "Zugriff entfernen"
+        "confirm": "Zugriff entfernen",
+        "bodyOf": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf dem Computer von {{owner}} wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten."
       },
       "addPlaceholderOrca": "E-Mail oder Orca-Konto",
       "namesAnd": " und ",
@@ -35783,7 +35794,19 @@
         "titleOne": "{{person}} Zugriff auf {{name}} auf deinem Computer geben?",
         "titleMany": "{{count}} Personen Zugriff auf {{name}} auf deinem Computer geben?",
         "confirm": "Zugriff gewähren",
-        "warning": "Sie erhalten denselben Zugriff wie du auf diesem Computer."
+        "warning": "Sie erhalten denselben Zugriff wie du auf diesem Computer.",
+        "titleAdmin": "{{person}} zum Admin von {{name}} machen?",
+        "confirmAdmin": "Zum Admin machen",
+        "memberFiles": "{{name}} fragen, das Befehle ausführen und deine Dateien ändern kann",
+        "memberAccounts": "Antworten bekommen, die mit deinen Konten wie GitHub und Google entstehen",
+        "memberChats": "Nur die eigenen Chats sehen",
+        "memberWarning": "Sie nutzen {{name}} als Mitglied. Teile nur mit Personen, denen du diesen Computer anvertraust.",
+        "memberChatsShared": "Eigene und mit ihnen geteilte Chats sehen",
+        "titleOneOf": "{{person}} Zugriff auf {{name}} geben?",
+        "titleManyOf": "{{count}} Personen Zugriff auf {{name}} geben?",
+        "memberFilesOf": "{{name}} fragen, das Befehle ausführen und Dateien von {{owner}} ändern kann",
+        "memberAccountsOf": "Antworten bekommen, die mit Konten von {{owner}} wie GitHub und Google entstehen",
+        "memberWarningOf": "Sie nutzen {{name}} als Mitglied. Teile nur mit Personen, denen du den Computer von {{owner}} anvertraust."
       },
       "teammate": "Teammitglied",
       "everyone": {
@@ -35797,9 +35820,23 @@
         "unreadable": "Orca kann gerade nicht lesen, wer {{agent}} über das Team hat.",
         "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
-        "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen."
+        "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen.",
+        "titleIn": "Alle in {{team}}",
+        "whoOne": "1 Person und alle, die später dazukommen",
+        "whoMany": "{{count}} Personen und alle, die später dazukommen"
       },
-      "member": "Mitglied"
+      "member": "Mitglied",
+      "level": {
+        "memberLine": "Eigene Chats mit {{agent}}.",
+        "adminLine": "Ändert {{agent}} und sieht alle Chats.",
+        "none": "Kein Zugriff",
+        "admin": "Admin",
+        "memberLineShared": "Eigene und mit ihnen geteilte Chats mit {{agent}}."
+      },
+      "accessWarningLevels": "{{name}} nutzt immer deinen Tarif, deine Dateien und deine Konten.",
+      "addedBy": "Hinzugefügt von {{name}}",
+      "theOwner": "Eigentümer",
+      "accessWarningOf": "{{name}} nutzt immer Tarif, Dateien und Konten von {{owner}}."
     },
     "sharingPage": {
       "teammates": "Teammitglieder",
@@ -38130,6 +38167,9 @@
     "baseBranchLookupFailedHelp": "Versuche es erneut oder wähle in den Optionen einen anderen Basis-Branch.",
     "missingBaseBranchHelp": "Erstelle einen ersten Commit (z. B. auf main) oder wähle in den Optionen einen anderen Basis-Branch und versuche es erneut.",
     "moreProjects": "+{{count}} weitere",
+    "pinnedProjects": "Angeheftet",
+    "pinProject": "Projekt anheften",
+    "unpinProject": "Projekt lösen",
     "projectOrFolder": "Projekt oder Ordner",
     "clearProject": "Ohne Projekt arbeiten",
     "startFrom": "Starten von",
