@@ -38,6 +38,7 @@ export const ORCAD_SERVER_BUILD_TARGET = `node${ORCAD_SERVER_NODE_MAJOR}`
 export const ORCAD_CHILD_ENTRY_POINTS = {
   environmentStore:
     'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts',
+  imagePreview: 'src/main/runtime/runtime-image-preview-worker-entry.ts',
   watcher: 'src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts',
   daemon: 'src/main/daemon/daemon-entry.ts',
   daemonRelay: 'src/main/daemon/daemon-relay-entry.ts',
