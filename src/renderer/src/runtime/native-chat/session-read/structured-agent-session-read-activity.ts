@@ -59,6 +59,10 @@ export function createStructuredAgentSessionReadActivity(
       }
     }
   }
+  const watchSends = (): (() => boolean) => {
+    const capturedRevision = revision
+    return () => revision !== capturedRevision || [...operations.values()].some(Boolean)
+  }
   const admit: StructuredAgentSessionReadOwner['admit'] = (intent, valid, effect) => {
     if (!alive()) {
       return Promise.resolve()
@@ -69,12 +73,11 @@ export function createStructuredAgentSessionReadActivity(
     const previous = admission
     const { promise, resolve } = Promise.withResolvers<void>()
     const abort = new AbortController()
-    const capturedRevision = revision
     const active = {
       intent,
       promise,
       current: (): boolean => alive() && admission === active && valid(),
-      busy: (): boolean => revision !== capturedRevision || [...operations.values()].some(Boolean),
+      busy: watchSends(),
       signal: abort.signal,
       cancel: () => {
         abort.abort()
@@ -99,6 +102,7 @@ export function createStructuredAgentSessionReadActivity(
   return {
     observe,
     trackSend,
+    watchSends,
     admit,
     settle,
     retained: isRetained,

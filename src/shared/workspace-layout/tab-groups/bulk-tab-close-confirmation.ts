@@ -1,4 +1,4 @@
-// Desktop and mobile share when bulk tab close asks first and its English wording.
+// Desktop and mobile share the bulk close steps and English wording. Only desktop can turn the question off.
 
 export type BulkTabCloseScope = 'others' | 'right' | 'left' | 'editors'
 

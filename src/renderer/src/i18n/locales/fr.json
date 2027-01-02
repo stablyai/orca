@@ -2579,6 +2579,8 @@
         }
       },
       "confirmations": {
+        "multipleTabs": "Fermeture de plusieurs onglets",
+        "multipleTabsHelp": "Les chats et terminaux en cours d'exécution conservent leur propre réglage.",
         "artifactHelp": "Toute personne disposant de son lien public en perd l'accès.",
         "pinned": "Fermeture d'un onglet épinglé",
         "workspace": "Suppression d'un espace de travail",

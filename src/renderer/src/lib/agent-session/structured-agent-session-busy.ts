@@ -11,6 +11,7 @@ import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisio
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
+import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import type { StructuredAgentSessionAdmission } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { structuredSessionBackgroundTasksHoldWork } from '#shared/agent-session/view/structured-session-background-tasks-view'
@@ -44,14 +45,10 @@ function holdsQueuedAgentSwitch(
   )
 }
 
-export function admitStructuredAgentSession(
-  workspaceId: string,
-  tab: Tab,
-  intent: string,
-  effect: (busy: boolean, attempt: StructuredAgentSessionAdmission) => void | Promise<void>
-): Promise<void> {
+const BUSY_CHECK_TIMEOUT_MS = 2_000
+
+function structuredAgentSessionBusyCheck(workspaceId: string, tab: Tab) {
   const target = structuredAgentSessionTargetForHost(tab.executionHostId)
-  const owner = getStructuredAgentSessionReadOwner(tab.entityId, target, tab.executionHostId ?? '')
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const pairing = (): number | undefined =>
     environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
@@ -104,7 +101,7 @@ export function admitStructuredAgentSession(
       { sessionId: tab.entityId, direction: 'tail', limit: 1 },
       {
         signal,
-        timeoutMs: 2_000,
+        timeoutMs: BUSY_CHECK_TIMEOUT_MS,
         expectedEnvironmentPairingRevision: pairing(),
         expectedEnvironmentRuntimeId: runtime()
       }
@@ -132,8 +129,58 @@ export function admitStructuredAgentSession(
       page.backgroundTasks === undefined
     )
   }
+  return { target, valid, localBusy, read }
+}
+
+/** Answers without waiting: true once the chat has work this app can see, or had a send since the watch began. */
+export function watchStructuredAgentSessionWork(workspaceId: string, tab: Tab): () => boolean {
+  const { target, valid, localBusy } = structuredAgentSessionBusyCheck(workspaceId, tab)
+  const findOwner = () =>
+    findStructuredAgentSessionReadOwner(tab.entityId, target, tab.executionHostId ?? '')
+  const owner = findOwner()
+  const sentSinceStart = owner?.watchSends()
+  return () =>
+    !valid() ||
+    // Another owner may have settled sends this watch never saw.
+    findOwner() !== owner ||
+    sentSinceStart?.() === true ||
+    localBusy() === true
+}
+
+/** Reads whether the chat has work. Unlike an admission, it never cancels one already in progress there. */
+export async function structuredAgentSessionHasWork(
+  workspaceId: string,
+  tab: Tab,
+  timeoutMs: number
+): Promise<boolean> {
+  const { localBusy, read } = structuredAgentSessionBusyCheck(workspaceId, tab)
+  const startedWork = watchStructuredAgentSessionWork(workspaceId, tab)
+  if (startedWork()) {
+    return true
+  }
+  if (localBusy() === false) {
+    return false
+  }
+  const waitMs = Math.min(timeoutMs, BUSY_CHECK_TIMEOUT_MS)
+  const deadline = Date.now() + waitMs
+  const query = new AbortController()
+  const busy = await sharedPromiseSettlementWaiters(read(query.signal, deadline))
+    .wait({ timeoutMs: waitMs })
+    .catch(() => true)
+    .finally(() => query.abort())
+  return busy || Date.now() >= deadline || startedWork()
+}
+
+export function admitStructuredAgentSession(
+  workspaceId: string,
+  tab: Tab,
+  intent: string,
+  effect: (busy: boolean, attempt: StructuredAgentSessionAdmission) => void | Promise<void>
+): Promise<void> {
+  const { target, valid, localBusy, read } = structuredAgentSessionBusyCheck(workspaceId, tab)
+  const owner = getStructuredAgentSessionReadOwner(tab.entityId, target, tab.executionHostId ?? '')
   return owner.admit(`${tab.id}:${intent}`, valid, (attempt) => {
-    const deadline = Date.now() + 2_000
+    const deadline = Date.now() + BUSY_CHECK_TIMEOUT_MS
     const apply = (busy: boolean): void | Promise<void> => {
       if (Date.now() >= deadline) {
         busy = true

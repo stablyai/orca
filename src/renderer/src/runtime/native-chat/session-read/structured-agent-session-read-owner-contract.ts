@@ -35,6 +35,8 @@ export type StructuredAgentSessionReadOwner = {
     issue: () => void
     settle: (uncertain: boolean) => void
   }
+  /** The answer turns true once a send is in flight or has settled since the watch began. */
+  watchSends: () => () => boolean
   admit: (
     intent: string,
     valid: () => boolean,

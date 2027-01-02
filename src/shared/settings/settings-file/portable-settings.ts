@@ -227,6 +227,7 @@ const PORTABLE_SETTINGS = {
   skipDeleteWorktreeConfirm: setting('confirm.deleteWorkspace', bool, INVERTED),
   skipDeleteThreadConfirm: setting('confirm.deleteThread', bool, INVERTED),
   skipCloseTerminalWithRunningProcessConfirm: setting('confirm.closeRunningWork', bool, INVERTED),
+  skipCloseMultipleTabsConfirm: setting('confirm.closeMultipleTabs', bool, INVERTED),
   skipDeleteAutomationConfirm: setting('confirm.deleteAutomation', bool, INVERTED),
   skipDeleteArtifactConfirm: setting('confirm.deleteArtifact', bool, INVERTED),
   skipDeleteChatConfirm: setting('confirm.deleteChat', bool, INVERTED),

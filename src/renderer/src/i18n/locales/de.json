@@ -2314,6 +2314,8 @@
         "version": "Orca {{version}}"
       },
       "confirmations": {
+        "multipleTabs": "Schließen mehrerer Tabs",
+        "multipleTabsHelp": "Für laufende Chats und Terminals gilt weiterhin die eigene Einstellung.",
         "artifactHelp": "Alle mit dem öffentlichen Link verlieren den Zugriff.",
         "pinned": "Schließen eines angehefteten Tabs",
         "workspace": "Löschen eines Arbeitsbereichs",

@@ -3610,6 +3610,8 @@
         "version": "Orca {{version}}"
       },
       "confirmations": {
+        "multipleTabs": "Fechar várias abas",
+        "multipleTabsHelp": "Chats e terminais em execução mantêm a própria configuração.",
         "artifactHelp": "Todos com o link público dele perdem o acesso.",
         "pinned": "Fechar uma aba fixada",
         "workspace": "Excluir um espaço de trabalho",

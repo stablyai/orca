@@ -3,6 +3,7 @@ import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browse
 import { useAppStore } from '../../../store/index'
 import { editorTabsNeedingSavePrompt } from '@/store/slices/editor/tabs/editor-tab-close-target'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { afterPendingTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
   hasEditorFrameFlush,
@@ -22,7 +23,7 @@ export function useTerminalBulkCloseActions(
   >
 ) {
   const { activeWorktreeId, closeTab, queueEditorCloseRequests } = controller
-  const confirmBulkClose = useBulkTabCloseConfirmation()
+  const confirmBulkClose = useBulkTabCloseConfirmation(activeWorktreeId)
   const closeTabBarTabsNow = useCallback(
     (tabIds: string[]) => {
       if (!activeWorktreeId) {
@@ -46,9 +47,10 @@ export function useTerminalBulkCloseActions(
         .map((tab) => tab.id)
       for (const id of tabIds) {
         const unifiedTab = byId.get(id) ?? byEntity.get(id)
-        // Bulk closes keep pinned tabs and tabs holding unsent browser notes open.
+        // Bulk closes keep pinned tabs, a bot's locked Home and tabs holding unsent browser notes open.
         if (
           unifiedTab?.isPinned ||
+          (unifiedTab && isBotChatTab(unifiedTab, state)) ||
           (unifiedTab?.contentType === 'browser' &&
             hasUnsentBrowserNotes(state, unifiedTab.entityId))
         ) {

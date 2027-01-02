@@ -89,6 +89,7 @@ function completionFixture(isBot: boolean) {
         loadOlder: async () => 'exhausted',
         admit: async () => {},
         trackSend: () => ({ issue: () => {}, settle: () => {} }),
+        watchSends: () => () => false,
         publishCreated: () => {}
       }
       retireStructuredAgentSessionReadOwner(sessionId, local)

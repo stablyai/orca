@@ -191,6 +191,12 @@ export function createReadOwner(
           return activity.trackSend(id)
         }
       ),
+    watchSends: () =>
+      fwd.whenActive(
+        () => () => false,
+        (c) => c.watchSends(),
+        activity.watchSends
+      ),
     admit: (intent, valid, effect) =>
       fwd.onLive(
         () => Promise.resolve(),
