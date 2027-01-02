@@ -79,7 +79,8 @@ export function useTerminalPaneController(props: TerminalPaneProps): TerminalPan
     errors,
     storeActions,
     bannerActions,
-    ptyBindings
+    ptyBindings,
+    persistence
   })
   const detachActions = useTerminalPaneTabDetachActions({ tabSurface, paneHost, persistence })
   const mount = useTerminalPaneLifecycleStage({

@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { detachTerminalLayoutLeaf } from '@/lib/terminal/layout/terminal-layout-leaf-detach'
+import { closeMountedTerminalLeaf } from '@/components/terminal-pane/layout/close/mounted-terminal-leaf-close-registry'
 import { collapseParkedTerminalLeaf } from '@/components/terminal-pane/parking/output-watchers/parked-terminal-leaf-collapse'
 import {
   capturedPanesByTabId,
@@ -16,7 +17,10 @@ import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/la
 import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/terminal-surface-close-intent'
 import { startTerminalTabProviderRetirement } from '@/store/terminals/retirement/terminal-tab-close-providers'
 import { getTerminalPtyOwnershipIdentity } from '@/store/terminals/retirement/terminal-tab-retirement'
-import type { TerminalPtyOwnershipIndex } from '@/store/terminals/retirement/terminal-pty-ownership-index'
+import {
+  createTerminalPtyOwnershipIndex,
+  type TerminalPtyOwnershipIndex
+} from '@/store/terminals/retirement/terminal-pty-ownership-index'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
@@ -27,6 +31,13 @@ export function collectTerminalTabLeafIds(layout: TerminalLayoutSnapshot | undef
     ...(layout?.root ? collectLayoutLeafIdsInOrder(layout.root) : []),
     ...Object.keys(layout?.ptyIdsByLeafId ?? {})
   ])
+}
+
+/** Closes one pane of a split, on screen or not, and leaves its siblings running. */
+export function closeTerminalSplitPane(pane: AiVaultOriginalPaneTarget): void {
+  if (!closeMountedTerminalLeaf(pane.tabId, pane.leafId)) {
+    closeUnmountedTerminalSplitPane(pane, createTerminalPtyOwnershipIndex(useAppStore.getState()))
+  }
 }
 
 export function closeUnmountedTerminalSplitPane(

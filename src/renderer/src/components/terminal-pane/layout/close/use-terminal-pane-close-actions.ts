@@ -7,6 +7,9 @@ import { closeTerminalTab } from '../../../terminal/tab-lifecycle/terminal-tab-a
 import { useAppStore } from '../../../../store/index'
 import { retireUnboundRuntimeTerminalPane } from './retire-unbound-runtime-terminal-pane'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { closeWebRuntimeTerminal } from '@/runtime/hosted-terminals/actions/web-runtime-terminal-close'
 import { resolveLeafCloseCopyKind } from '../../../terminal/tab-lifecycle/terminal-close-copy-kind'
 import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/terminal-close-ptys'
@@ -18,7 +21,73 @@ import { capturePendingTerminalPaneClose } from './terminal-pane-close-admission
 import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/terminal-surface-close-intent'
 import { noteAgentLaunchPaneClosedByUser } from '../../../../lib/agent-session/launch/pane/agent-launch-pane-closes'
 import { sendUserPaneCloseToLayoutOwner } from './layout-owner-pane-close-command'
+import { planTerminalLiveLayoutInsertions } from '../reconciliation/terminal-live-layout-reconciliation'
+import { withoutLayoutPersist } from '../persistence/without-layout-persist'
 import type { TerminalTabCloseIntent } from '../../../terminal/tab-lifecycle/terminal-tab-close-intent'
+
+function applyPlannedInsertions(manager: PaneManager, layout: TerminalLayoutSnapshot): void {
+  if (!layout.root) {
+    return
+  }
+  const mountedLeafIds = manager.getPanes().map((pane) => pane.leafId)
+  for (const insertion of planTerminalLiveLayoutInsertions(layout.root, mountedLeafIds)) {
+    const sourcePaneId = manager.getNumericIdForLeaf(insertion.sourceLeafId)
+    if (sourcePaneId === null || manager.getNumericIdForLeaf(insertion.newLeafId) !== null) {
+      continue
+    }
+    const ratio =
+      insertion.ratio === undefined
+        ? undefined
+        : insertion.placement === 'before'
+          ? 1 - insertion.ratio
+          : insertion.ratio
+    const ptyId = layout.ptyIdsByLeafId?.[insertion.newLeafId]
+    manager.splitPaneAroundLeafIds(insertion.sourceLeafIds, sourcePaneId, insertion.direction, {
+      leafId: insertion.newLeafId,
+      placement: insertion.placement,
+      ...(ratio !== undefined && { ratio }),
+      ...(ptyId ? { ptyId } : {}),
+      activate: false
+    })
+  }
+}
+
+function materializeStoredSiblings(
+  manager: PaneManager,
+  paneId: number,
+  closingLeafId: string,
+  layout: TerminalLayoutSnapshot,
+  storeLeafIds: readonly string[],
+  suppressLayoutPersistRef?: { current: boolean }
+): void {
+  const mount = (): void => {
+    applyPlannedInsertions(manager, layout)
+    if (manager.getPanes().length > 1) {
+      return
+    }
+    const siblingLeafId =
+      storeLeafIds.find((id) => id !== closingLeafId && layout.ptyIdsByLeafId?.[id]) ??
+      storeLeafIds.find((id) => id !== closingLeafId)
+    if (!siblingLeafId) {
+      return
+    }
+    const ptyId = layout.ptyIdsByLeafId?.[siblingLeafId]
+    if (
+      manager.splitPane(paneId, 'vertical', {
+        leafId: siblingLeafId,
+        ...(ptyId ? { ptyId } : {}),
+        activate: false
+      })
+    ) {
+      applyPlannedInsertions(manager, layout)
+    }
+  }
+  if (suppressLayoutPersistRef) {
+    withoutLayoutPersist(suppressLayoutPersistRef, mount)
+  } else {
+    mount()
+  }
+}
 
 export function useTerminalPaneCloseActions({
   tabSurface,
@@ -27,7 +96,8 @@ export function useTerminalPaneCloseActions({
   errors,
   storeActions,
   bannerActions,
-  ptyBindings
+  ptyBindings,
+  persistence
 }: Pick<
   TerminalPaneGroups,
   | 'tabSurface'
@@ -37,7 +107,9 @@ export function useTerminalPaneCloseActions({
   | 'storeActions'
   | 'bannerActions'
   | 'ptyBindings'
->) {
+> & {
+  persistence?: Pick<TerminalPaneGroups['persistence'], 'suppressLayoutPersistRef'>
+}) {
   const confirmedCloseRef = useRef<(() => void) | null>(null)
   const { onCloseTab, tabId, worktreeId } = tabSurface
   const { managerRef, paneTransportsRef } = paneHost
@@ -250,10 +322,31 @@ export function useTerminalPaneCloseActions({
     (leafId: string): boolean => {
       const manager = managerRef.current
       const paneId = manager?.getNumericIdForLeaf(leafId) ?? null
-      if (paneId === null) {
+      if (!manager || paneId === null) {
         return false
       }
-      if ((manager?.getPanes().length ?? 0) <= 1) {
+      if (manager.getPanes().length <= 1) {
+        const layout = useAppStore.getState().terminalLayoutsByTabId[tabId]
+        const storeLeafIds = [
+          ...(layout?.root ? collectLayoutLeafIdsInOrder(layout.root) : []),
+          ...Object.keys(layout?.ptyIdsByLeafId ?? {})
+        ]
+        if (layout && storeLeafIds.some((id) => id !== leafId)) {
+          // Materialize stored siblings before closing so the last mounted leaf is neither force-closed nor orphaned.
+          materializeStoredSiblings(
+            manager,
+            paneId,
+            leafId,
+            layout,
+            storeLeafIds,
+            persistence?.suppressLayoutPersistRef
+          )
+          if (manager.getPanes().length <= 1) {
+            return false
+          }
+          executeClosePane(paneId, 'user')
+          return true
+        }
         closeTerminalTab(tabId, {
           reason: 'user',
           force: true,
@@ -264,7 +357,7 @@ export function useTerminalPaneCloseActions({
       executeClosePane(paneId, 'user')
       return true
     },
-    [executeClosePane, managerRef, tabId]
+    [executeClosePane, managerRef, persistence?.suppressLayoutPersistRef, tabId]
   )
   useEffect(() => registerMountedTerminalLeafCloser(tabId, closeLeafById), [closeLeafById, tabId])
   const { handleSearchSelectedText } = useTerminalSelectionSearch()
