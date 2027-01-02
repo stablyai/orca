@@ -7,6 +7,7 @@ import { listLarkMessageAttachments } from './lark-attachments'
 import { localItemCards, parseBotItemCardKey } from '../bots/items/bot-item-local-cards'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { larkToast as toast, openLarkQuestionCard, staleLarkCard } from './lark-card-tap-responses'
+import { LarkChatModeCache, routeUnaskedOrRegexLarkGroup } from './lark-chat-mode'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkNumber, asLarkString } from './lark-http-transport'
 import {
@@ -20,7 +21,7 @@ import {
 import { findLarkPersonName } from './lark-identity-lookup'
 import { isLarkStopWord } from './lark-group-stream'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
-import { larkConnectionNow, larkRoleNow } from './lark-role-now'
+import { larkConnectionNow, larkRegexRoleNow, larkRoleNow, larkStillBound } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
 import type { LarkThreadRecord } from './lark-state-store'
 import { runSerializedByKey } from './lark-topic-turn'
@@ -41,6 +42,7 @@ export class LarkRouter {
   private readonly deps: LarkRouterDeps
   private readonly now: () => number
   private readonly admission: LocalConnectorAdmission
+  private readonly chatModes = new LarkChatModeCache()
   private readonly topicQueues = new Map<string, Promise<void>>()
   /** Group messages that mention no one of ours, while they are handled: one may start a run. */
   private readonly starting = new Map<string, Promise<void>>()
@@ -65,9 +67,15 @@ export class LarkRouter {
     const prefix = `${appId}:`
     this.pairingCodes.clear(appId)
     this.admission.clearAccount(appId)
+    this.chatModes.clearApp(appId)
     for (const key of this.topicQueues.keys()) {
       if (key.startsWith(prefix)) {
         this.topicQueues.delete(key)
+      }
+    }
+    for (const key of this.starting.keys()) {
+      if (key.startsWith(prefix)) {
+        this.starting.delete(key)
       }
     }
     this.promptCards.clear(prefix)
@@ -156,7 +164,10 @@ export class LarkRouter {
       : thread
   }
 
-  roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)
+  roleNow = (routed: LarkRoutedMessage) =>
+    routed.regexTriggered && !routed.mentionedBot
+      ? larkRegexRoleNow(this.deps, routed)
+      : larkRoleNow(this.deps, routed)
 
   /** A person's new message, unless it's a reply or asks the bot through another of its apps. */
   private async passOnUnasked(
@@ -251,6 +262,9 @@ export class LarkRouter {
       conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
       writtenFor: event.writtenFor?.openId
     })
+    if (!larkStillBound(this.deps, { app, bot })) {
+      return
+    }
     if (decision.kind === 'notice') {
       if ((await this.deps.sendNotice(app, event, decision.text, decision.noticeKind)) === false) {
         decision.releaseNotice()
@@ -265,11 +279,25 @@ export class LarkRouter {
     }
     if (decision.kind !== 'admit') {
       if (decision.kind === 'ignore' && !decision.muted && isGroup && !mentionedBot) {
-        await this.passOnUnasked(app, bot, event, text, attachments.length > 0)
+        await routeUnaskedOrRegexLarkGroup({
+          deps: this.deps,
+          admission: this.admission,
+          chatModes: this.chatModes,
+          now: this.now,
+          receivedBy,
+          initial: { app, bot, mentionedBot },
+          event,
+          author,
+          text,
+          hasAttachments: attachments.length > 0,
+          thread,
+          onQueued,
+          passOnUnasked: (a, b, ev, txt, hasAtt) => this.passOnUnasked(a, b, ev, txt, hasAtt)
+        })
       }
       return
     }
-    if (await this.deps.isMessageGone?.(event)) {
+    if ((await this.deps.isMessageGone?.(event)) || !larkStillBound(this.deps, { app, bot })) {
       return
     }
     try {
@@ -300,6 +328,9 @@ export class LarkRouter {
         ...(onQueued ? { onQueued } : {})
       }
       if (!(await this.deps.answeredByTyping?.(routed))) {
+        if (!larkStillBound(this.deps, { app, bot })) {
+          return
+        }
         routed.teammateContext = decision.takeTeammateContext()
         await this.deps.onAuthorizedMessage(routed)
       }

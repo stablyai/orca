@@ -44,6 +44,7 @@ import {
   requiredString
 } from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
+import { LarkGroupRegexTriggerUpdateSchema } from '../lark/lark-group-regex-rules'
 
 /** Why a bots.* call refused. */
 export const BOT_ERROR_CODES = [
@@ -226,6 +227,8 @@ export const BotUpdate = lazyZodSchema(() =>
         discordServers: z.array(BotDiscordServerSchema).max(BOT_MAX_DISCORD_SERVERS).optional(),
         telegramBots: z.array(BotTelegramBotSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         larkApps: z.array(BotLarkAppSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
+        /** Atomic per-(appId, chatId) Feishu/Lark normal-group main-chat regex trigger edit. */
+        setLarkGroupRegexTrigger: LarkGroupRegexTriggerUpdateSchema.optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),

@@ -222,6 +222,14 @@ export async function resolveLarkTopicTurnContext(params: {
       ? deliveryNote({ mentioned: true, asker: buildConnectorAsker(routed) }, [], null).note
       : bareMentionNote(inStream ? 'group' : 'topic', context)
     note = [params.extraNote, mention].filter(Boolean).join('\n') || undefined
+  } else if (routed.isGroup && routed.regexTriggered) {
+    note =
+      [
+        params.extraNote,
+        'This group message matched your configured group regex trigger (not an @mention).'
+      ]
+        .filter(Boolean)
+        .join('\n') || undefined
   }
   const markAccepted = () => {
     if (!routed.isGroup) {

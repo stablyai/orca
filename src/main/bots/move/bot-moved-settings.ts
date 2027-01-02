@@ -63,6 +63,7 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   itemActivityMarksBy: 'event',
   telegramBots: 'here',
   larkApps: 'here',
+  larkGroupRegexTriggers: 'here',
   pluginAccounts: 'here',
   google: 'here',
   googleAccounts: 'here',

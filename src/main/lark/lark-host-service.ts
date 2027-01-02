@@ -100,6 +100,7 @@ export class LarkHostService {
       stateStore: this.stateStore,
       getApp: (appId) => this.appsCache.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
+      getClient: this.getRestClient,
       asAsker: (event) => this.bridge.asAsker(event),
       quotesAssistant: (app, event) => quotesLarkAssistant(this.clients.get(app.appId), app, event),
       isMessageGone: (event) =>

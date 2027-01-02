@@ -38,6 +38,10 @@ import { syncBotLaunchOptions } from '../../../bots/chats/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/workspaces/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
+import {
+  applyLarkGroupRegexTriggerUpdate,
+  pruneLarkGroupRegexRules
+} from '#shared/lark/lark-group-regex-rules'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
@@ -101,6 +105,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (share) {
     refuseTeammateBotUpdate(share, u)
   }
+  if (u.setLarkGroupRegexTrigger !== undefined) {
+    const refusal = 'Only the owner can change Feishu / Lark group regex triggers.'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
   const hasSetupMutation =
     u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined
   const sw = createBotUpdateSwitchTracker(
@@ -147,6 +158,26 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
     projectChanged =
       nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
+    if (normalized.setLarkGroupRegexTrigger) {
+      const targetApps = normalized.larkApps ?? current.larkApps
+      const baseRules = normalized.larkApps
+        ? pruneLarkGroupRegexRules(
+            current.larkGroupRegexTriggers,
+            new Set(normalized.larkApps.map((app) => app.appId))
+          )
+        : current.larkGroupRegexTriggers
+      const checked = applyLarkGroupRegexTriggerUpdate(
+        {
+          larkApps: targetApps,
+          larkGroupRegexTriggers: baseRules
+        },
+        normalized.setLarkGroupRegexTrigger,
+        { requireLinkedApp: true }
+      )
+      if (!checked.ok) {
+        throw new InvalidArgumentError(checked.error)
+      }
+    }
     // With the project itself: an edit coming right after it already sees whose choice it was.
     return projectChanged
       ? { ...normalized, projectByTeammate: isTeammate ? true : undefined }

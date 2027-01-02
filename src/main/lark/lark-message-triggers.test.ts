@@ -307,3 +307,169 @@ describe('where these rules are read', () => {
     expect(automationForClient(saved, { clientCapabilities }).on).toHaveLength(1)
   })
 })
+
+describe('coexistence with Feishu/Lark group regex triggers', () => {
+  const regexRule = (pattern: string, enabled = true) => [
+    { appId: APP_SCOUT, chatId: 'oc_topic_grp', enabled, pattern }
+  ]
+  const sentinel = () => automation('sentinel', { textContains: 'last one' })
+
+  it('hands off to eligible lark.message automations when regex skips a topic group or 3 transient lookup failures without waking directly or posting a notice', async () => {
+    // 1) Topic group: regex refuses directly & stays silent; eligible lark.message still runs once (deduped).
+    const topic = await setUp(
+      [automation('triage', { in: [GROUP], textContains: 'deploy' }), sentinel()],
+      {
+        scout: {
+          chats: [
+            {
+              chatId: 'oc_topic_grp',
+              name: 'Release Room',
+              chatMode: 'topic',
+              groupMessageType: 'thread',
+              members: [
+                { openId: 'ou_owner_ada', name: 'Ada' },
+                { openId: 'ou_teammate_lin', name: 'Lin' }
+              ]
+            }
+          ]
+        }
+      }
+    )
+    topic.bots[0]!.larkGroupRegexTriggers = regexRule('^deploy')
+    const topicOpsBefore = topic.server.ops.length
+    const dupId = await topic.say('deploy failed', {}, { id: 'ou_owner_ada' })
+    await topic.say('deploy failed', { message_id: dupId }, { id: 'ou_owner_ada' })
+    const topicRuns = await topic.settled()
+    expect(topic.fake.turns).toHaveLength(0)
+    expect(topic.server.ops.slice(topicOpsBefore).filter((op) => op.kind === 'reply')).toEqual([])
+    expect(topicRuns).toHaveLength(1)
+    expect(topicRuns[0]?.automationId).toBe('triage')
+
+    // 2) Transient 503 x3 on chat-mode lookup: direct stays silent (0), eligible lark.message still runs (1).
+    clearLarkChatMembers()
+    const flaky = await setUp([
+      automation('triage', { in: [GROUP], textContains: 'deploy' }),
+      sentinel()
+    ])
+    flaky.bots[0]!.larkGroupRegexTriggers = regexRule('^deploy')
+    const client = flaky.service.getRestClient(APP_SCOUT)!
+    const origGet = client.authedGet.bind(client)
+    vi.spyOn(client, 'authedGet').mockImplementation(async (path: string) => {
+      if (path === '/open-apis/im/v1/chats/oc_topic_grp') {
+        throw Object.assign(new Error('HTTP 503'), { status: 503 })
+      }
+      return origGet(path)
+    })
+    Reflect.set(Object(Reflect.get(flaky.service.router, 'deps')), 'chatModeRetryDelaysMs', [1, 1])
+    const flakyOpsBefore = flaky.server.ops.length
+    await flaky.say('deploy failed', {}, { id: 'ou_owner_ada' })
+    const flakyRuns = await flaky.settled()
+    expect(flaky.fake.turns).toHaveLength(0)
+    expect(flaky.server.ops.slice(flakyOpsBefore).filter((op) => op.kind === 'reply')).toEqual([])
+    expect(flakyRuns).toHaveLength(1)
+    expect(flakyRuns[0]?.automationId).toBe('triage')
+  })
+
+  it('enforces baseline paused, recalled, owner-in-group, and sender filters when regex fallback hands off to lark.message', async () => {
+    // 1) Bot paused mid-retry: fallback MUST see live paused=true and run 0 automations.
+    const paused = await setUp([automation('triage', { in: [GROUP], textContains: 'deploy' })])
+    paused.bots[0]!.larkGroupRegexTriggers = regexRule('^deploy')
+    const client = paused.service.getRestClient(APP_SCOUT)!
+    const origGet = client.authedGet.bind(client)
+    let firstLookup = true
+    vi.spyOn(client, 'authedGet').mockImplementation(async (path: string) => {
+      if (path === '/open-apis/im/v1/chats/oc_topic_grp') {
+        if (firstLookup) {
+          firstLookup = false
+          paused.bots[0]!.paused = true
+        }
+        throw Object.assign(new Error('HTTP 503'), { status: 503 })
+      }
+      return origGet(path)
+    })
+    Reflect.set(Object(Reflect.get(paused.service.router, 'deps')), 'chatModeRetryDelaysMs', [1, 1])
+    const handling = vi.spyOn(paused.service.router, 'handleMessage')
+    await paused.say('deploy while pausing', {}, { id: 'ou_owner_ada' })
+    await vi.waitFor(() => expect(handling).toHaveBeenCalledTimes(1))
+    await Promise.all(handling.mock.results.map(({ value }) => value))
+    expect(paused.fake.turns).toHaveLength(0)
+    expect(paused.ran).toEqual([])
+
+    // 2) Owner not in group on topic fallback: 0 direct, 0 automation (matches no-regex baseline).
+    clearLarkChatMembers()
+    const noOwner = await setUp([automation('triage', { in: [GROUP], textContains: 'deploy' })], {
+      scout: {
+        chats: [
+          {
+            chatId: 'oc_topic_grp',
+            name: 'Release Room',
+            chatMode: 'topic',
+            groupMessageType: 'thread',
+            members: [{ openId: 'ou_member_sam', name: 'Sam' }]
+          }
+        ]
+      }
+    })
+    noOwner.bots[0]!.members = [
+      {
+        id: 'oc_topic_grp',
+        name: 'Release Room',
+        source: 'lark',
+        workspaceId: APP_SCOUT,
+        kind: 'group'
+      }
+    ]
+    noOwner.bots[0]!.larkGroupRegexTriggers = regexRule('^deploy')
+    const noOwnerHandling = vi.spyOn(noOwner.service.router, 'handleMessage')
+    await noOwner.say('deploy without owner', {}, { id: 'ou_member_sam' })
+    await vi.waitFor(() => expect(noOwnerHandling).toHaveBeenCalledTimes(1))
+    await Promise.all(noOwnerHandling.mock.results.map(({ value }) => value))
+    expect(noOwner.fake.turns).toHaveLength(0)
+    expect(noOwner.ran).toEqual([])
+
+    // 3) Late recall, from=/exceptFrom=, bot/self senders on topic fallback: only eligible Sam message runs.
+    clearLarkChatMembers()
+    const gated = await setUp(
+      [
+        automation('sam-only', {
+          in: [GROUP],
+          from: [person('ou_member_sam')],
+          exceptFrom: [person('ou_owner_ada')],
+          textContains: 'deploy'
+        }),
+        sentinel()
+      ],
+      {
+        scout: {
+          chats: [
+            {
+              chatId: 'oc_topic_grp',
+              name: 'Release Room',
+              chatMode: 'topic',
+              groupMessageType: 'thread',
+              members: [
+                { openId: 'ou_owner_ada', name: 'Ada' },
+                { openId: 'ou_member_sam', name: 'Sam' }
+              ]
+            }
+          ]
+        },
+        messagesById: { om_recalled_rx: [{ message_id: 'om_recalled_rx', deleted: true }] }
+      }
+    )
+    gated.bots[0]!.larkGroupRegexTriggers = regexRule('^deploy')
+    await gated.say(
+      'deploy recalled',
+      { message_id: 'om_recalled_rx', create_time: '1700000000000' },
+      { id: 'ou_member_sam' }
+    )
+    await gated.say('deploy from bot', {}, { id: 'ou_other_bot', type: 'app' })
+    await gated.say('deploy from self', {}, { id: 'ou_bot_scout' })
+    await gated.say('deploy from ada', {}, { id: 'ou_owner_ada' })
+    await gated.say('deploy from sam', {}, { id: 'ou_member_sam' })
+    const gatedRuns = await gated.settled()
+    expect(gated.fake.turns).toHaveLength(0)
+    expect(gatedRuns).toHaveLength(1)
+    expect(gatedRuns[0]?.event.text).toBe('deploy from sam')
+  })
+})

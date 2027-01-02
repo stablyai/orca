@@ -35,6 +35,12 @@ import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lar
 import { patchLiveStatusCard } from './lark-status-card-patch'
 import { cancelLarkConversation } from './lark-status-card-updater'
 import { closeLarkCards, settleLarkTurnEnd } from './lark-turn-end'
+import {
+  larkClientForInstallation,
+  larkGuardedDisabledChats,
+  larkGuardedStateStore,
+  larkLiveDispatchClient
+} from './lark-role-now'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 import {
   bindStatusCardDrainerCallbacks,
@@ -157,43 +163,53 @@ export class LarkBridge {
   dispatchInbound = (routed: LarkRoutedMessage): Promise<void> =>
     this.dispatch(routed).catch((error: unknown) => this.failed(routed, error))
 
-  answeredByTyping = (routed: LarkRoutedMessage): Promise<boolean> =>
-    answerLarkByTyping({
+  answeredByTyping = (routed: LarkRoutedMessage): Promise<boolean> => {
+    const client = larkClientForInstallation(this.deps, routed.app)
+    if (!client) {
+      return Promise.resolve(false)
+    }
+    return answerLarkByTyping({
       routed,
-      client: this.deps.getClient(routed.app.appId),
+      client,
       seam: this.deps.seam(),
       host: this.deps.host(),
       router: this.deps.getRouter(),
       onAnswered: this.onAnswered
     }).catch((error: unknown) => this.failed(routed, error))
+  }
 
   private onAnswered = ({ externalId, promptId }: LarkPendingPrompt): void =>
     this.turns.quiet.answered(externalId, promptId)
 
   private async failed(routed: LarkRoutedMessage, error: unknown): Promise<never> {
-    const { appId } = routed.app
-    if (isLarkSendPermissionError(error)) {
-      this.deps.onSendOutcome?.(appId, 'missing_permission')
-    } else {
-      await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
+    const client = larkClientForInstallation(this.deps, routed.app)
+    if (client) {
+      const { appId } = routed.app
+      if (isLarkSendPermissionError(error)) {
+        this.deps.onSendOutcome?.(appId, 'missing_permission')
+      } else {
+        await notifyLarkDispatchFailed(client, routed.event.messageId)
+      }
+      await this.ackReactions.clear(appId, [routed.event.messageId])
     }
-    await this.ackReactions.clear(appId, [routed.event.messageId])
     throw error
   }
 
   private async dispatch(routed: LarkRoutedMessage): Promise<void> {
     const seam = this.deps.seam()
-    const client = this.deps.getClient(routed.app.appId)
-    if (!seam || !client) {
+    const liveClient = () => larkLiveDispatchClient(this.deps, this.deps.getRouter(), routed)
+    const initialClient = liveClient()
+    if (!seam || !initialClient) {
       return
     }
     const prepared = await prepareLarkDispatchInput({
       ...this.deps,
-      client,
+      client: initialClient,
       routed,
       ensureChat: () => this.deps.host().chat?.ensure()
     })
-    if (!prepared) {
+    const client = prepared ? liveClient() : null
+    if (!prepared || !client) {
       return
     }
     const { appId } = routed.app
@@ -205,10 +221,35 @@ export class LarkBridge {
       await openOrReuseLarkContainer({
         client,
         routed,
-        stateStore: this.deps.stateStore,
-        replyInThreadDisabled: this.replyInThreadDisabled,
+        stateStore: larkGuardedStateStore(this.deps.stateStore, () => liveClient() !== null),
+        replyInThreadDisabled: larkGuardedDisabledChats(
+          this.replyInThreadDisabled,
+          () => liveClient() !== null
+        ),
         now: this.now()
       })
+    if (!liveClient()) {
+      if (statusMessageId) {
+        void client.deleteMessage(statusMessageId).catch(() => undefined)
+      }
+      if (larkClientForInstallation(this.deps, routed.app)) {
+        await this.ackReactions.clear(appId, [messageId])
+      }
+      return
+    }
+    if (statusMessageId && routed.regexTriggered && !routed.mentionedBot) {
+      await this.dispatchPreopenedRegexTurn({
+        seam,
+        liveClient,
+        routed,
+        prepared,
+        containerId,
+        statusMessageId,
+        replyToMessageId,
+        existingThread
+      })
+      return
+    }
     const externalId = larkConversationExternalId(appId, containerId)
     this.ackReactions.setConversation(appId, messageId, externalId)
     // Taking a card back leaves a line in a group, so only a mention outside the stream gets one now.
@@ -405,5 +446,85 @@ export class LarkBridge {
         patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, stateStore, id, msgId, card)
       })
     }
+  }
+
+  private async dispatchPreopenedRegexTurn(input: {
+    seam: NonNullable<ReturnType<LarkBridgeDeps['seam']>>
+    liveClient: () => ReturnType<LarkBridgeDeps['getClient']>
+    routed: LarkRoutedMessage
+    prepared: NonNullable<Awaited<ReturnType<typeof prepareLarkDispatchInput>>>
+    containerId: string
+    statusMessageId: string
+    replyToMessageId?: string
+    existingThread: Awaited<ReturnType<typeof openOrReuseLarkContainer>>['existingThread']
+  }): Promise<void> {
+    const {
+      seam,
+      liveClient,
+      routed,
+      prepared,
+      containerId,
+      statusMessageId,
+      replyToMessageId,
+      existingThread
+    } = input
+    const { appId } = routed.app
+    const { messageId } = routed.event
+    const externalId = larkConversationExternalId(appId, containerId)
+    this.ackReactions.setConversation(appId, messageId, externalId)
+    const card = await this.turns.run(externalId, async () => {
+      const currentClient = liveClient()
+      return currentClient
+        ? openLarkMessageTurn(
+            this.turnUi,
+            this.deps.stateStore,
+            currentClient,
+            routed,
+            externalId,
+            statusMessageId,
+            replyToMessageId
+          )
+        : undefined
+    })
+    const turn = card?.deliveryIds.includes(messageId) ? card : undefined
+    const refused = async () => turn && this.turns.refused(turn, messageId)
+    const deliverClient = card ? liveClient() : null
+    if (!deliverClient) {
+      const ownerClient = larkClientForInstallation(this.deps, routed.app)
+      if (turn) {
+        await refused()
+      } else if (ownerClient) {
+        void ownerClient.deleteMessage(statusMessageId).catch(() => undefined)
+      }
+      if (ownerClient) {
+        await this.ackReactions.clear(appId, [messageId])
+      }
+      return
+    }
+    const { delivery, markAccepted } = await deliverLarkTopicTurn({
+      ...this.deps,
+      client: deliverClient,
+      host: this.deps.host(),
+      seam,
+      containerId,
+      externalId,
+      routed,
+      ...prepared,
+      existingThread,
+      timeoutMs: this.deps.topicHistoryTimeoutMs,
+      now: this.now
+    }).catch(async (error: unknown) => {
+      await refused()
+      throw error
+    })
+    if (delivery.outcome === 'accepted') {
+      markAccepted()
+      if (turn && delivery.inTurn) {
+        await this.turns.releaseInTurn(turn)
+      }
+      return
+    }
+    await refused()
+    await this.ackReactions.clear(appId, [messageId])
   }
 }
