@@ -10,7 +10,10 @@ import { withinAgentSessionRewindReplyDeadline } from './agent-session-rewind-re
 import { perChatAgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindPartlyRestored } from './agent-session-rewind'
-import type { AgentSessionQueuedMessage } from '../../requests/agent-session-queued-message-wire'
+import type {
+  AgentSessionQueuedMessage,
+  AgentSessionQueuePause
+} from '../../requests/agent-session-queued-message-wire'
 import {
   agentSessionRewindFailureReason,
   agentSessionRewindReasonNotice,
@@ -38,11 +41,19 @@ function conversationOf(input: AgentSessionRewindInput): string {
   return input.conversationKey ?? input.sessionId
 }
 
-/** Only a card that can still send itself blocks; the host keeps returned and paused ones through a rewind. */
+/** Only a card that can still send itself blocks; the host keeps returned and paused ones through a rewind, and a
+ *  Stop's or a restart's pause of the queue. A failed turn's pause would leave with the turn, so it still blocks. */
 export function queuedMessagesBlockRewind(
-  messages: readonly Pick<AgentSessionQueuedMessage, 'state' | 'paused'>[] | null
+  messages: readonly Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'queuePaused'>[] | null,
+  queuePause: AgentSessionQueuePause | null
 ): boolean {
-  return messages?.some(({ state, paused }) => state === 'waiting' && !paused) ?? false
+  const pauseStays = queuePause !== null && queuePause.reason !== 'failed'
+  return (
+    messages?.some(
+      ({ state, paused, queuePaused }) =>
+        state === 'waiting' && !paused && !(pauseStays && queuePaused)
+    ) ?? false
+  )
 }
 
 function blockedNotice(input: AgentSessionRewindInput): AgentSessionRewindNotice | null {

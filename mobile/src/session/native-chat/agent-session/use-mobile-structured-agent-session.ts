@@ -218,6 +218,7 @@ export function useMobileStructuredAgentSession(
     sendsOut,
     commandPendingRef,
     queuedMessages,
+    queuePause: sessionState.queuePause,
     send: sendWithOutcomeUngated
   })
   useMobileStructuredThreadGoalSend(goal.sendRef, rewindState.sendWithOutcome)

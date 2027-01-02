@@ -61,6 +61,7 @@ function PhoneChat(chat: Chat): null {
     sendsOut: { sending: () => false },
     commandPendingRef: { current: false },
     queuedMessages: null,
+    queuePause: null,
     send: () => Promise.resolve('accepted' as const)
   } as unknown as Parameters<typeof useMobileStructuredAgentRewind<[]>>[0]
   shown = useMobileStructuredAgentRewind(args)
