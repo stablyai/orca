@@ -112,9 +112,17 @@ export function useMobileNativeChatAgentRestart(args: {
       dismissRestart()
     }
   }
+  // The attempt whose history is still loading; a settle (another client's recovery too) retires it before it sends.
+  const preparingRef = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (phase.kind !== 'restarting') {
+      preparingRef.current = null
+    }
+  }, [phase.kind])
   const restart = useCallback(
     (mode: PaneAgentRestartMode, prepare?: MobileNativeChatAgentRestartPrepare) => {
       const operation = ++operationRef.current
+      preparingRef.current = operation
       // A new attempt replaces the last one's history prompt, so the agent that comes back gets one.
       if (terminal) {
         dropHeldPrompt(terminal)
@@ -161,9 +169,10 @@ export function useMobileNativeChatAgentRestart(args: {
       }
       void (prepare ? prepare().catch(() => null) : Promise.resolve(() => {}))
         .then((commit) => {
-          if (operationRef.current !== operation) {
+          if (operationRef.current !== operation || preparingRef.current !== operation) {
             return null
           }
+          preparingRef.current = null
           if (!commit) {
             // Only while still restarting: another client may have brought the agent back meanwhile.
             reportReply(failed('history_unavailable'))
