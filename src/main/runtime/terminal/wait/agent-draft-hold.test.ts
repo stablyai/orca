@@ -52,6 +52,8 @@ async function hold(
   return evaluatePtyDeliveryHold({
     ptyId: 'pty-1',
     facts,
+    outputAt: TYPED_AT + 1_000,
+    providerReadsComposer: () => false,
     state: {
       emulator,
       placeholderImages: KittyPlaceholderImages.of(emulator),
@@ -65,9 +67,10 @@ async function hold(
   })
 }
 
-it('holds mail for a draft Pi reports in a box an extension draws (#47852)', async () => {
-  expect(await hold(ROUNDED_BOX_DRAFT, undefined)).toBe(null)
+it('holds mail for a draft in a box an extension draws, unless Pi reports it empty (#47852)', async () => {
+  expect(await hold(ROUNDED_BOX_DRAFT, undefined)).toBe('draft')
   expect(await hold(ROUNDED_BOX_DRAFT, true)).toBe('draft')
+  expect(await hold(ROUNDED_BOX_DRAFT, false)).toBe(null)
   expect(await hold(RAIL_DRAFT, true)).toBe('draft')
 })
 
@@ -84,18 +87,16 @@ it.each([OWN_BOX_DRAFT, OWN_BOX_TABLE_DRAFT, RAIL_DRAFT])(
   }
 )
 
-it.each([OWN_BOX_EMPTY, ROUNDED_BOX_DRAFT])(
-  'lets a stale draft report hold no longer than the cap',
-  async (screen) => {
-    expect(await hold(screen, true, AFTER_CAP)).toBe(null)
-  }
-)
+it('lets a stale draft report hold no longer than the cap only when the box reads empty', async () => {
+  expect(await hold(OWN_BOX_EMPTY, true, AFTER_CAP)).toBe(null)
+  expect(await hold(ROUNDED_BOX_DRAFT, true, AFTER_CAP)).toBe('draft')
+})
 
 it.each([CURSOR_DRAFT, CURSOR_CHIP, withoutDim(CURSOR_DRAFT)])(
-  'holds mail for a draft left in Cursor, up to the cap',
+  'holds mail for a draft a person left in Cursor past the ten-minute cap',
   async (screen) => {
     expect(await hold(screen, undefined, undefined, 'cursor')).toBe('draft')
-    expect(await hold(screen, undefined, AFTER_CAP, 'cursor')).toBe(null)
+    expect(await hold(screen, undefined, AFTER_CAP, 'cursor')).toBe('draft')
   }
 )
 

@@ -3,9 +3,12 @@ import {
   type PtySpawnCommitOrigin
 } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
 import {
+  endsWithTypedEnter,
   isTerminalHoverOrWheelReportOnly,
   isTerminalPointerReportOnly,
-  isUntypedTerminalInput
+  isUntypedTerminalInput,
+  questionKeyKind,
+  typedTerminalKeys
 } from '#shared/terminal/input/terminal-untyped-input'
 import {
   isDrivingInputKind,
@@ -62,7 +65,7 @@ export class TerminalRunFactsRegister {
   private readonly lastAttentionInputAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
-  private readonly personTypingByPtyId = new Set<string>()
+  private readonly personTypingSinceByPtyId = new Map<string, number>()
   private readonly userOpenedByPtyId = new Set<string>()
   private readonly unattributedDraftSeenAtByPtyId = new Map<string, number>()
   private readonly pendingByPtyId = new Map<
@@ -70,6 +73,9 @@ export class TerminalRunFactsRegister {
     { incarnationId: string | null; firstInputAt: number | null; firstClientInputAt: number | null }
   >()
   private readonly inputListeners = new Set<(ptyId: string, now: number, data: string) => void>()
+
+  /** When the question this terminal's agent still has open was asked; null with none. */
+  questionOpenedAt: (ptyId: string) => number | null = () => null
 
   /** Called on driving input from any client (not launch writes or replies); keep it cheap. */
   onInput(listener: (ptyId: string, now: number, data: string) => void): () => void {
@@ -120,7 +126,7 @@ export class TerminalRunFactsRegister {
       this.lastTypedInputAtByPtyId.delete(commit.id)
       this.lastAttentionInputAtByPtyId.delete(commit.id)
       this.typedInputRevisionByPtyId.delete(commit.id)
-      this.personTypingByPtyId.delete(commit.id)
+      this.personTypingSinceByPtyId.delete(commit.id)
       this.userOpenedByPtyId.delete(commit.id)
       this.unattributedDraftSeenAtByPtyId.delete(commit.id)
     }
@@ -148,14 +154,19 @@ export class TerminalRunFactsRegister {
       return
     }
     this.lastInputAtByPtyId.set(ptyId, now)
-    const isPointerReport = isTerminalPointerReportOnly(data)
-    if (!isPointerReport) {
+    const keys = inputKind === 'driving' ? typedTerminalKeys(data) : data
+    const isPointerReport =
+      inputKind === 'driving' ? keys === '' : isTerminalPointerReportOnly(data)
+    const question =
+      inputKind === 'driving' && !isPointerReport ? this.keyForQuestion(ptyId, keys) : null
+    const typesText = !isPointerReport && question !== 'move'
+    if (typesText) {
       this.lastTextInputAtByPtyId.set(ptyId, now)
       // ESC CR is Shift+Enter, which starts a new line in the draft.
-      if (inputKind === 'driving' && (!data.endsWith('\r') || data.endsWith('\x1b\r'))) {
-        this.personTypingByPtyId.add(ptyId)
-      } else {
-        this.personTypingByPtyId.delete(ptyId)
+      if (inputKind !== 'driving' || (question === null && endsWithTypedEnter(keys))) {
+        this.personTypingSinceByPtyId.delete(ptyId)
+      } else if (question === null && !this.isPersonTyping(ptyId)) {
+        this.personTypingSinceByPtyId.set(ptyId, now)
       }
     }
     const run = this.runsByPtyId.get(ptyId)
@@ -165,8 +176,10 @@ export class TerminalRunFactsRegister {
         if (!isTerminalHoverOrWheelReportOnly(data)) {
           this.lastAttentionInputAtByPtyId.set(ptyId, now)
         }
-        if (!isPointerReport) {
+        if (typesText) {
           this.lastTypedInputAtByPtyId.set(ptyId, now)
+        }
+        if (typesText && question === null) {
           this.typedInputRevisionByPtyId.set(ptyId, this.readTypedInputRevision(ptyId) + 1)
         }
       }
@@ -192,14 +205,41 @@ export class TerminalRunFactsRegister {
     }
   }
 
+  /** What a key does to the agent's open question, or null when it may reach the prompt. Text begun
+   *  since the question opened sends every later key there: its answer may not be reported yet. */
+  private keyForQuestion(ptyId: string, keys: string): 'answer' | 'move' | null {
+    const typingSince = this.personTypingSinceByPtyId.get(ptyId)
+    if (typingSince !== undefined) {
+      if (!endsWithTypedEnter(keys)) {
+        return null
+      }
+      const openedAt = this.questionOpenedAt(ptyId)
+      return openedAt !== null && typingSince < openedAt ? 'answer' : null
+    }
+    const kind = questionKeyKind(keys)
+    if (!kind) {
+      return null
+    }
+    const openedAt = this.questionOpenedAt(ptyId)
+    if (openedAt === null) {
+      return null
+    }
+    if (kind === 'answer') {
+      return kind
+    }
+    // Nothing answered it yet, so the key cannot be for the prompt under it.
+    const first = (this.lastTextInputAtByPtyId.get(ptyId) ?? 0) < openedAt
+    return first ? (kind === 'move' ? kind : 'answer') : null
+  }
+
   /** The `driving` text just recorded came from a program such as the CLI, not from a person. */
   noteProgramInput(ptyId: string): void {
-    this.personTypingByPtyId.delete(ptyId)
+    this.personTypingSinceByPtyId.delete(ptyId)
   }
 
   /** Whether a person typed the last text, and no Enter followed it. */
   isPersonTyping(ptyId: string): boolean {
-    return this.personTypingByPtyId.has(ptyId)
+    return this.personTypingSinceByPtyId.has(ptyId)
   }
 
   /** Puts back what the last quit saved of `isPersonTyping`, for a process that outlived it. It is no
@@ -222,7 +262,7 @@ export class TerminalRunFactsRegister {
     this.lastTypedInputAtByPtyId.set(ptyId, 0)
     // Now, not 0: idle sleep and account switches spare only text newer than the agent's last turn.
     this.lastAttentionInputAtByPtyId.set(ptyId, Date.now())
-    this.personTypingByPtyId.add(ptyId)
+    this.personTypingSinceByPtyId.set(ptyId, 0)
   }
 
   /** Attaches the launch options to the run main just committed for this incarnation. */
@@ -359,7 +399,7 @@ export class TerminalRunFactsRegister {
     this.lastTypedInputAtByPtyId.delete(ptyId)
     this.lastAttentionInputAtByPtyId.delete(ptyId)
     this.typedInputRevisionByPtyId.delete(ptyId)
-    this.personTypingByPtyId.delete(ptyId)
+    this.personTypingSinceByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)
     this.unattributedDraftSeenAtByPtyId.delete(ptyId)
     this.pendingByPtyId.delete(ptyId)

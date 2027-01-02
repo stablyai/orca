@@ -44,7 +44,7 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
   try {
     await runtime.parts.queries.listTerminals()
     // Live idle agy (e.g. OSC 7501 / shell title already verified idle).
-    runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;agy\x07${composer()}`, 1)
+    runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;agy\x07${composer()}`, Date.now())
     await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(4_000)
 
@@ -61,7 +61,7 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     runtime.parts.ingestion.onPtyData(
       PTY_ID,
       '\x1b[H\x1b[2J\x1b[21;1H────────────\r\n> h\r\n────────────\r\nGemini 3.8 Flash · low\x1b[22;4H',
-      2
+      Date.now()
     )
     await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(10_000)
@@ -70,7 +70,7 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
     // Clearing the draft lets the recheck flush the queued notice cleanly.
-    runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 3)
+    runtime.parts.ingestion.onPtyData(PTY_ID, composer(), Date.now())
     await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)

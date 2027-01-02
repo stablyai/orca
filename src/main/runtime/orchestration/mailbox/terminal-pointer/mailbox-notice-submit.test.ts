@@ -57,12 +57,11 @@ async function deliverToCodex(options: {
     id: PTY_ID,
     incarnationId: 'mailbox-incarnation'
   })
-  let sequence = 10
   const paint = (draft: string) =>
     runtime.parts.ingestion.onPtyData(
       PTY_ID,
       `\x1b[H\x1b[2J\x1b[1m›\x1b[0m ${draft}\x1b7\r\n\r\n  gpt-5.4 high · ~/repo\x1b8`,
-      sequence++
+      Date.now()
     )
   let enters = 0
   let unreadable: { mockRestore: () => void } | undefined
@@ -92,7 +91,7 @@ async function deliverToCodex(options: {
       await vi.advanceTimersByTimeAsync(20_000)
       if (options.worksMeanwhile) {
         // An error on the way of terminal output would end Orca.
-        runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex working\x07', sequence++)
+        runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex working\x07', Date.now())
         await driveToLiveIdle(runtime)
       }
       if (options.clearsMeanwhile) {

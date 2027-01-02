@@ -19,7 +19,7 @@ type TimedStatus = { status: AgentStatus | null; updatedAt: number }
 
 /** Whether the question a pane's agent last reported is still open. Only something newer from the
  *  pane answers it; its report going stale does not. */
-function isAgentQuestionUnanswered(pane: {
+export function isAgentQuestionUnanswered(pane: {
   agent: TuiAgent | null
   /** The pane's last hook status, whatever its age. */
   hook: TimedStatus | null

@@ -24,6 +24,7 @@ type TerminalInputHoldsHost = {
   hasOpenApproval(paneKey?: string): boolean
   getRespawnedAt(ptyId: string): number | undefined
   getLastAgentStatus(ptyId: string): AgentStatus | null
+  readOutputClockAt(ptyId: string): number | null
   editors: OpenAgentEditors
 }
 
@@ -115,7 +116,10 @@ export class TerminalInputHolds {
   }
 
   canResumeDeferredEnter(ptyId: string): boolean {
-    return !this.blocksMail(ptyId) && !isPtyActivelyTyping(this.runFacts, ptyId)
+    return (
+      !this.blocksMail(ptyId) &&
+      !isPtyActivelyTyping(this.runFacts, ptyId, this.host.readOutputClockAt(ptyId))
+    )
   }
 
   async prepareScreenBeforeEnter(ptyId: string, options?: { deferred?: boolean }): Promise<void> {

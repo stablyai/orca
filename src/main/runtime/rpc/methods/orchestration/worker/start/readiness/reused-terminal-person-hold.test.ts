@@ -80,9 +80,8 @@ async function followUp(
     size: { cols: 100, rows: 30 },
     getAgentStatusSnapshotForPane: () => hookRows
   })
-  let sequence = 0
   const paint = async (data: string) => {
-    runtime.parts.ingestion.onPtyData(PTY_ID, data, ++sequence)
+    runtime.parts.ingestion.onPtyData(PTY_ID, data, Date.now())
     await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
   }
   await paint(WORKING)

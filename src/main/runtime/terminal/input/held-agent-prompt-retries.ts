@@ -66,7 +66,7 @@ type HeldAgentPromptRetriesHost = {
     current: AgentPromptActivity
   ): boolean
   isStopRequested(ptyId: string): boolean
-  blocksMail(ptyId: string): boolean
+  canPressAgain(ptyId: string): boolean
   /** Aborts when the PTY's process ends or is replaced. */
   getLifecycleSignal(ptyId: string): AbortSignal
   assertForegroundBeforeEnter(ptyId: string): Promise<void>
@@ -147,7 +147,7 @@ export class HeldAgentPromptRetries {
       if (this.host.isStopRequested(ptyId)) {
         throw new Error('terminal_not_writable')
       }
-      if (this.host.blocksMail(ptyId)) {
+      if (!this.host.canPressAgain(ptyId)) {
         throw new Error('agent_prompt_blocked')
       }
     }

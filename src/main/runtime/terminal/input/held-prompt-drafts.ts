@@ -59,12 +59,11 @@ export class HeldPromptDrafts {
     const context = state.emulator.getCursorLineContext()
     const draft = readRecognizedAgentComposerDraftFromContext(context, agent, isAntigravity)
     if (draft === null) {
-      // Unrecognised composers (cursor/droid/amp, or focus-out frames) keep pre-fix Enter instead
-      // of releasing into a blind redrive that would double-stage over the first pointer. OMP hides
-      // its caret under a selector, which an Enter would answer; Kimi's box is read even unfocused.
+      // Unrecognised composers return 'unrecognized' so untouched notices still submit while typed-over
+      // ones release; OMP hides its caret under a selector, and Kimi's box is read even unfocused.
       return isAntigravity || agent === 'kimi' || (agent === 'omp' && context?.cursorHidden)
         ? 'unreadable'
-        : 'matched'
+        : 'unrecognized'
     }
     return isHeldAgentPromptDraft(draft || undefined, pointer, 0) ? 'matched' : 'missing'
   }
