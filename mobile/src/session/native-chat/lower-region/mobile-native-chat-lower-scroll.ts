@@ -4,7 +4,6 @@ import { createMobileNativeChatReadingHold } from '../transcript/viewport/mobile
 import { connectMobileNativeChatScrollGesture } from '../transcript/viewport/mobile-native-chat-scroll-gesture'
 import {
   externalAllowance,
-  pinStateCard,
   composerGroupOf as groupOf,
   fittingComposerSurface,
   revealComposerSurface,
@@ -60,12 +59,6 @@ export function connectMobileNativeChatLowerScroll(
           }
         : null
   }
-  /** Whether layout has hidden more of the focused field than the reader last had hidden. */
-  const moreHidden = (target: HTMLElement) =>
-    active?.element === target &&
-    active.visible &&
-    surfaceVisibility(viewport, fittingComposerSurface(target, viewport)).clipped >
-      active.clipped + 0.5
   const write = (node: HTMLElement, offset: number) => {
     const next = Math.max(0, Math.min(offset, node.scrollHeight - node.clientHeight))
     if (Math.abs(next - node.scrollTop) < 0.5) {
@@ -78,17 +71,13 @@ export function connectMobileNativeChatLowerScroll(
       lastMaximum = maximum()
     }
   }
-  const measure = () => {
-    const allowance = externalAllowance(root)
-    onGeometry(viewport.clientHeight, allowance - pinStateCard(viewport, allowance))
-  }
   const reconcile = () => {
     frame = null
     if (disposed || gatedLayout.active()) {
       return
     }
     observeOuterMovement()
-    measure()
+    onGeometry(viewport.clientHeight, externalAllowance(root))
     if (gesture.active() || settling || viewport.scrollTop < 0 || viewport.scrollTop > maximum()) {
       return
     }
@@ -108,11 +97,6 @@ export function connectMobileNativeChatLowerScroll(
         write(viewport, maximum())
       } else {
         write(viewport, viewport.scrollTop + (reading.displacement() ?? 0))
-      }
-      // A state card that came or grew may now lie over the field being written in.
-      if (target && moreHidden(target)) {
-        revealComposerSurface(viewport, target, groupOf(target), false, write)
-        attached = atBottom()
       }
       if (attached) {
         reading.clear()
@@ -143,18 +127,20 @@ export function connectMobileNativeChatLowerScroll(
   const layoutChanged = () => {
     layoutPending = true
     const target = focused()
+    const surface = target && fittingComposerSurface(target, viewport)
     const resized =
       viewportHeight !== viewport.clientHeight || viewportWidth !== viewport.clientWidth
     viewportHeight = viewport.clientHeight
     viewportWidth = viewport.clientWidth
     if (
       target &&
+      surface &&
       !gesture.active() &&
       !settling &&
       !pending &&
       active?.element === target &&
       active.visible &&
-      (resized || moreHidden(target))
+      (resized || surfaceVisibility(viewport, surface).clipped > active.clipped + 0.5)
     ) {
       reveal(groupOf(target), 'edit')
     }
@@ -294,7 +280,7 @@ export function connectMobileNativeChatLowerScroll(
   viewport.addEventListener('input', onInput)
   viewport.addEventListener('scroll', onScroll, true)
   viewport.addEventListener('scrollend', onScrollEnd)
-  measure()
+  onGeometry(viewport.clientHeight, externalAllowance(root))
   ;(focused() ? reveal : schedule)()
   return {
     reveal,
