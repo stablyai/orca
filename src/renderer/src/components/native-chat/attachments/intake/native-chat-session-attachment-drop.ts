@@ -64,6 +64,8 @@ export type NativeChatReservedAttachment = {
   chipId: string
   /** An unconfirmed mount must upload its original UNC spelling. */
   drive?: Promise<string | undefined>
+  /** A Windows document can be referenced directly when the chat's WSL host can read it. */
+  mountedPath?: Promise<string | undefined>
 }
 
 /** One named pending chip per file; a path without one was refused and the composer said why. */

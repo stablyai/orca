@@ -131,10 +131,29 @@ function readRefusalKind(error: unknown): NamedRefusalKind {
   return /\bENOENT\b|no such file/i.test(message) ? 'missing' : 'permission-denied'
 }
 
+// A verified Windows file has two spellings. Read it through the original drive path
+// on this computer: Windows can deny UNC access to a distro's mounted drives.
+function attachmentPaths(
+  entry: NativeChatReservedAttachment,
+  wsl: LocalIntake['wsl'],
+  uncPath: string | null | undefined,
+  mounted: string | undefined,
+  browserFile: boolean
+) {
+  if (!wsl || browserFile || entry.drive) {
+    return { localPath: entry.path, hostPath: null }
+  }
+  return {
+    localPath: (uncPath && wsl.toWindows(uncPath)) || entry.path,
+    hostPath: mounted ?? uncPath
+  }
+}
+
 async function checkPendingAttachments(
   args: LocalIntake,
   pending: readonly NativeChatReservedAttachment[],
-  eagerUpload: boolean
+  eagerUpload: boolean,
+  botDraft: boolean
 ) {
   const { owner, wsl, alreadyStoredChatImagePaths, isAbandoned, ownerStillCurrent } = args
   let imageDeadline: number | undefined
@@ -145,7 +164,7 @@ async function checkPendingAttachments(
   const onDistro: number[] = []
   const local: number[] = []
   for (let i = pending.length - 1; i >= 0; i -= 1) {
-    const queue = hostPaths?.[i] ? onDistro : local
+    const queue = hostPaths?.[i] || pending[i].mountedPath ? onDistro : local
     queue.push(i)
   }
   const workerCount = Math.min(LOCAL_ATTACHMENT_INTAKE_CONCURRENCY, pending.length)
@@ -172,8 +191,11 @@ async function checkPendingAttachments(
         entry = { ...entry, path: drive }
       }
       const browserFile = readBrowserAttachmentFile(entry.path)
-      const hostPath = !browserFile && !entry.drive && hostPaths?.[index]
       const image = isAgentInlineImagePath(entry.path)
+      const mounted = entry.mountedPath && (await entry.mountedPath)
+      if (entry.mountedPath && (isAbandoned() || !ownerStillCurrent())) {
+        return
+      }
       const localImage =
         !browserFile && owner.kind === 'local' && Boolean(owner.structuredSessionId) && image
       if (localImage) {
@@ -201,8 +223,13 @@ async function checkPendingAttachments(
         continue
       }
       try {
-        // Check the registered share, including when Explorer supplied a namespaced path.
-        const localPath = (hostPath && wsl?.toWindows(hostPath)) || entry.path
+        const { localPath, hostPath } = attachmentPaths(
+          entry,
+          wsl,
+          hostPaths?.[index],
+          mounted,
+          Boolean(browserFile)
+        )
         const stats = browserFile
           ? { size: browserFile.size, isDirectory: false, mode: undefined }
           : await readBeforeDeadline(deadline, () =>
@@ -223,7 +250,7 @@ async function checkPendingAttachments(
           }
           continue
         }
-        if (eagerUpload) {
+        if (eagerUpload || (botDraft && entry.mountedPath)) {
           outcomes[index] = { kind: 'upload', entry }
           continue
         }
@@ -245,8 +272,8 @@ async function checkPendingAttachments(
       runWorker(index === LOCAL_ATTACHMENT_INTAKE_CONCURRENCY - 1)
     )
   )
-  // A transient owner change can stop all workers before the final owner check.
-  return onDistro.length || local.length ? null : outcomes
+  // Ownership can change after a worker dequeues a file, while its mount check is pending.
+  return outcomes.includes(undefined) ? null : outcomes
 }
 
 function settleAttachmentOutcomes(
@@ -385,7 +412,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
           pending.push(entry)
         } else if (entry.drive) {
           drives.push(entry)
-        } else if (args.wsl?.fromWindows(entry.path)) {
+        } else if (entry.mountedPath || args.wsl?.fromWindows(entry.path)) {
           pending.push(entry)
         } else {
           files.push(entry)
@@ -399,7 +426,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
     if (pending.length === 0) {
       return
     }
-    const outcomes = await checkPendingAttachments(args, pending, eagerUpload)
+    const outcomes = await checkPendingAttachments(args, pending, eagerUpload, Boolean(botDraft))
     if (isAbandoned()) {
       return
     }

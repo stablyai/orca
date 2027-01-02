@@ -4,9 +4,14 @@ import { getConnectionIdForWorktreeCopy } from '@/lib/workspace/ownership/connec
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { isDrvfsLinuxPath } from '#shared/file-access/wsl-paths'
 import {
+  stripWin32LongPathPrefix,
   wslDistroWindowsPathAccess,
   type WindowsPathAccess
 } from '#shared/file-access/windows-path-access'
+import {
+  isAgentConvertibleImagePath,
+  isAgentInlineImagePath
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
@@ -97,6 +102,14 @@ function wslChatAccess(owner: NativeChatAttachmentOwner, worktreeId: string | nu
     : null
 }
 
+function isDriveDocument(path: string): boolean {
+  return (
+    /^[a-z]:[\\/]/i.test(stripWin32LongPathPrefix(path)) &&
+    !isAgentInlineImagePath(path) &&
+    !isAgentConvertibleImagePath(path)
+  )
+}
+
 function resolveDriveAttachments(
   picked: NativeChatReservedAttachment[],
   access: WindowsPathAccess,
@@ -107,6 +120,8 @@ function resolveDriveAttachments(
     const linux = access.fromWindows(path)
     if (linux && isDrvfsLinuxPath(linux)) {
       candidates.set(path, linux)
+    } else if (isDriveDocument(path)) {
+      candidates.set(path, stripWin32LongPathPrefix(path))
     }
   }
   if (!candidates.size) {
@@ -119,10 +134,14 @@ function resolveDriveAttachments(
   )
   const has = chips.has ?? hasNativeChatPendingAttachment
   return picked.map((entry) => {
-    const linux = candidates.get(entry.path)
-    return linux
-      ? { ...entry, drive: drives.then((paths) => (has(entry.chipId) ? paths[linux] : undefined)) }
-      : entry
+    const source = candidates.get(entry.path)
+    if (!source) {
+      return entry
+    }
+    const resolved = drives.then((paths) => (has(entry.chipId) ? paths[source] : undefined))
+    return source.startsWith('/')
+      ? { ...entry, drive: resolved }
+      : { ...entry, mountedPath: resolved }
   })
 }
 
@@ -262,7 +281,10 @@ export function useNativeChatExternalAttachments({
         alreadyStoredChatImagePaths?: ReadonlySet<string>
       ): Promise<void> => {
         const wsl =
-          distro && picked.some(({ path }) => distro.access.fromWindows(path)) ? distro : null
+          distro &&
+          picked.some(({ path }) => distro.access.fromWindows(path) || isDriveDocument(path))
+            ? distro
+            : null
         const current = wsl ? () => ownerStillCurrent() && wsl.isCurrent() : ownerStillCurrent
         const sources = wsl ? resolveDriveAttachments(picked, wsl.access, chips) : picked
         return attachConvertingImages(sources, {
