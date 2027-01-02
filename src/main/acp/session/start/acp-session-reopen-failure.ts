@@ -124,22 +124,25 @@ const SAVED_MODEL_QUALIFIERS =
   /^(?:@[^:]+)?(?::(?:off|auto|minimal|low|medium|high|xhigh|max|persistent))?$/
 
 /** Refuses a replacement session unless its model list proves the saved model is gone. An agent lists
- *  only signed-in providers' models, so that takes other models from the same provider. */
+ *  only signed-in providers' models, so that takes other models from the same provider. With none
+ *  listed, the chat's own pick of a listed model is the user's choice to go on elsewhere. */
 export async function acpKeepSessionUnlessModelGone(input: {
   refused: { model: string; error: AcpAgentError }
   listedModelIds: readonly string[]
+  pickedModel: string | undefined
   replacementSessionId: string
   initialized: InitializeResponse
   connection: Pick<AcpStructuredConnection, 'closeSession'>
 }): Promise<void> {
-  const { refused, listedModelIds, initialized } = input
+  const { refused, listedModelIds, pickedModel, initialized } = input
   const provider = refused.model.split('/', 1)[0]
   const signedIn = listedModelIds.some((id) => id.startsWith(`${provider}/`))
   const listed = listedModelIds.some(
     (id) =>
       refused.model.startsWith(id) && SAVED_MODEL_QUALIFIERS.test(refused.model.slice(id.length))
   )
-  if (signedIn && !listed) {
+  const pickedListed = pickedModel !== undefined && listedModelIds.includes(pickedModel)
+  if (signedIn ? !listed : pickedListed) {
     return
   }
   if (initialized.agentCapabilities?.sessionCapabilities?.close != null) {

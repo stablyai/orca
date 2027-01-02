@@ -227,6 +227,7 @@ export async function initializeAcpStructuredSession(
     await acpKeepSessionUnlessModelGone({
       refused: refusedModel,
       listedModelIds: options.read().models.map((model) => model.id),
+      pickedModel: (acquire.options ?? launch.intendedOptions)?.model,
       replacementSessionId: started.sessionId,
       initialized,
       connection

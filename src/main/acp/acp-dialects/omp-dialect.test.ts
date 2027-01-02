@@ -10,8 +10,8 @@ import { AcpAuthRequiredError } from '../transport/acp-errors'
 
 const LINKED = 'the replacement was linked'
 
-/** Reopens a chat whose session/load fails with `details` while session/new lists `listed`. */
-async function reopen(details: string, listed: string[]) {
+/** Reopens a chat set to `picked` whose session/load fails with `details` while session/new lists `listed`. */
+async function reopen(details: string, listed: string[], picked?: string) {
   const spec = acpLaunchSpecFor('omp')!
   const agent = new AcpScriptedAgent()
   agent.on('initialize', (frame) =>
@@ -48,7 +48,12 @@ async function reopen(details: string, listed: string[]) {
     translator: { finishLoad: () => {}, contextModels: () => [] }
   }
   const input = {
-    acquire: { identity: { sessionId: 'chat-1' }, fence: 1, permissionMode: 'own' },
+    acquire: {
+      identity: { sessionId: 'chat-1' },
+      fence: 1,
+      permissionMode: 'own',
+      ...(picked ? { options: { model: picked } } : {})
+    },
     signal: new AbortController().signal,
     deps: {
       mintLinkId: () => {
@@ -101,6 +106,9 @@ it('replaces a saved session whose model cannot be restored only when that model
 
   expect(await reopen(refusal, ['openai/gpt-5'])).toEqual(signedOut)
   expect(await reopen(refusal, [])).toEqual(signedOut)
+  expect(await reopen(refusal, ['openai/gpt-5'], 'anthropic/claude-opus-5-5')).toEqual(signedOut)
+  expect(await reopen(refusal, [], 'openai/gpt-5')).toEqual(signedOut)
+  expect(await reopen(refusal, ['openai/gpt-5'], 'openai/gpt-5')).toEqual(replaced)
   expect(await reopen(refusal, ['anthropic/claude-opus-5-5'])).toEqual(kept)
   expect(await reopen(`${refusal}@host:high`, ['anthropic/claude-opus-5-5'])).toEqual(kept)
 
