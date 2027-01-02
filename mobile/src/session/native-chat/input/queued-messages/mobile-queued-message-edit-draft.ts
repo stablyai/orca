@@ -30,8 +30,7 @@ import {
   setMobileNativeChatDraftText,
   type MobileComposerWriter
 } from '../../composer/drafts/mobile-native-chat-draft-store'
-import { readMobileNativeChatDraft } from '../../composer/drafts/mobile-native-chat-draft-table'
-import { flushMobileNativeChatDraftSave } from '../../composer/drafts/mobile-native-chat-draft-persistence'
+import { persistWholeMobileNativeChatDraft } from '../../composer/drafts/mobile-native-chat-whole-draft-save'
 import { requestStructuredAgentSessionMutation } from '../../agent-session/mobile-structured-agent-session-rpc'
 import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/non-secure-context-uuid'
 import { translate } from '../../../../i18n/mobile-i18n'
@@ -118,14 +117,12 @@ function replacesQueuedMessage(edit: MobileQueuedEditDraft): boolean {
   )
 }
 
-/** Removes the queued message once the chat box, which has its changed text now, is `stored`. */
-async function removeReplacedMessage(
-  { client, sessionId, messageId, published }: MobileQueuedEditDraft,
-  stored: Promise<boolean>
-): Promise<void> {
+/** Lets go of a message the chat box replaces, removing it first if the box is stored. */
+async function endReplacedQueuedMessage(edit: MobileQueuedEditDraft, scope: string): Promise<void> {
+  const { client, lease, sessionId, messageId, published } = edit
   const method = 'agentSession.queuedMessageDelete'
-  if (await stored) {
-    await requestStructuredAgentSessionMutation({
+  const remove = () =>
+    requestStructuredAgentSessionMutation({
       client,
       method,
       fingerprintMethod: method,
@@ -133,7 +130,9 @@ async function removeReplacedMessage(
       expectedRuntimeFence: published.fence,
       fields: { messageId }
     })
-  }
+  // Stored first: the lease checks the message is unchanged right before it removes it.
+  const stored = await persistWholeMobileNativeChatDraft(scope).catch(() => false)
+  lease.end(stored ? remove : undefined)
 }
 
 /** Unsaved typing goes to the chat box and replaces its queued message there, or the agent would get both. */
@@ -181,9 +180,7 @@ export function closeMobileQueuedEditDraft(
     !dirty
   )
   if (replaces) {
-    const { scope } = destination
-    const stored = flushMobileNativeChatDraftSave(scope, readMobileNativeChatDraft(scope)?.text)
-    edit.lease.end(() => removeReplacedMessage(edit, stored))
+    void endReplacedQueuedMessage(edit, destination.scope)
   } else {
     edit.lease.end()
   }
