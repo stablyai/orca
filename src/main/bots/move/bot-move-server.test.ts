@@ -230,24 +230,6 @@ describe('the mark of a bot that ever moved', () => {
     expect([h.fake.botMarks.has(id), mark(id)]).toEqual([false, undefined])
   })
 
-  it('of a later stay never deletes a bot that was deleted here before it came back', async () => {
-    const { store, id, mark } = await deletedUnheard()
-    const said = botMarksSaid(store, 'ada')
-    expect(said.deleted).toEqual({ [id]: '' })
-    // The cloud gives the bot to this computer, and answers the older list before the step.
-    const cloud = {
-      ...noCloud,
-      signedInAccount: () => 'ada',
-      call: async () => {
-        botMarksHeard(store, 'ada', said, { marks: { [id]: 'm2' }, deleted: said.deleted })
-        return { ok: false as const, retryAfterMs: null, status: null, error: null }
-      }
-    }
-    const move = { botId: id, moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01' }
-    expect(await stepBotMove(cloud, store, move, 'take')).toEqual({ refused: 'unreachable' })
-    expect([mark(id), botMarksSaid(store, 'ada')]).toEqual([undefined, {}])
-  })
-
   it('does not say a bot is deleted that is elsewhere by now, or that is still here', async () => {
     const { connect, mark, id, said, store } = await deleted()
     // It came back to another copy of this profile, whose mark is a newer one.

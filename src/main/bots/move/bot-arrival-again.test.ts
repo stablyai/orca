@@ -1,6 +1,8 @@
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { Store } from '../../persistence/loading-store/store'
+import { createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import {
   BOT_ID,
   move,
@@ -13,9 +15,11 @@ import {
   start,
   arrive,
   sendHome,
+  failSaveOf,
   take,
   type Says
 } from './bot-arrival.test-fixture'
+import { botMarksHeard, botMarksSaid } from './bot-move-server'
 
 // A bot that moves on its second try, after something came in for it, must be here once and whole.
 describe('a second try to bring a bot here', () => {
@@ -91,6 +95,39 @@ describe('a second try to bring a bot here', () => {
     expect(installed).not.toHaveBeenCalled()
     expect(row()).toEqual({ move, state: 'arrived', left: true })
     expect([here.live(), waiting()]).toEqual([[[BOT_ID, 'Scout']], []])
+  })
+
+  // Started again right then, this computer would name the bot as deleted, hear its new mark, and delete it.
+  it('is not deleted by the note of its last stay when Orca stops as the cloud gives it', async () => {
+    const disk = join(root, 'as-it-stopped')
+    const note = { account: 'ada', mark: '', deleted: true } as const
+    const here = start((step) => {
+      if (step === 'take') {
+        mkdirSync(disk)
+        for (const { name } of readdirSync(root, { withFileTypes: true }).filter((e) =>
+          e.isFile()
+        )) {
+          copyFileSync(join(root, name), join(disk, name))
+        }
+      }
+      return null
+    })
+    here.store.parts.bots.saveBotOfferRow('botMark', BOT_ID, note)
+    await here.store.flushPendingOrThrowAsync()
+    await arrive(here)
+    const late = botMarksSaid(here.store, 'ada')
+    expect(late.deleted).toEqual({ [BOT_ID]: '' })
+    failSaveOf(here.store, 'arriving')
+    await expect(here.arrivals.take(move)).rejects.toThrow('disk full')
+    expect(here.store.parts.bots.getBotOfferRow('botMark', BOT_ID)).toEqual(note)
+    expect(await here.arrivals.take(move)).toBe('absent')
+    const stopped = createSqliteTestStore(Store, { dataFile: join(disk, 'orca-data.json') })
+    for (const store of [here.store, stopped]) {
+      expect(store.parts.bots.getBotOfferRow('botArrival', move.moveId)?.asked).toBe(true)
+      // The answer to a list from before names the mark of the new stay.
+      botMarksHeard(store, 'ada', late, { ...late, marks: { [BOT_ID]: 'm2' } })
+      expect(botMarksSaid(store, 'ada')).toEqual({})
+    }
   })
 
   // Each try sends its chats under new names, so a bot that many write to would fill the disk.

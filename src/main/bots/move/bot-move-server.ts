@@ -74,6 +74,17 @@ export function botMarksHeard(
   }
 }
 
+/** Before the bot may come here again: a list could learn the mark of the stay that begins, and delete the bot
+ *  with it. Returns what puts the note back. */
+export function dropUnmarkedDeletion({ parts: { bots } }: BotMarkStore, botId: string): () => void {
+  const row = bots.getBotOfferRow('botMark', botId)
+  if (!row?.deleted || row.mark !== '') {
+    return () => {}
+  }
+  bots.saveBotOfferRow('botMark', botId)
+  return () => bots.saveBotOfferRow('botMark', botId, row)
+}
+
 const StepAnswer = lazyZodSchema(() =>
   z.object({
     state: z.enum(['open', 'taken', 'cancelled']),
@@ -97,11 +108,6 @@ export async function stepBotMove(
   step?: 'open' | 'take' | 'cancel'
 ): Promise<BotMoveAnswer> {
   const account = cloud.signedInAccount()
-  const row = store.parts.bots.getBotOfferRow('botMark', botId)
-  if (step === 'take' && row?.deleted && row.mark === '') {
-    // Else a list that is on its way could learn the mark of the stay that begins now, and delete the bot.
-    store.parts.bots.saveBotOfferRow('botMark', botId)
-  }
   const result = await cloud.call(
     `${CONNECTOR_PATHS.bots}/${encodeURIComponent(botId)}/moves/${moveId}`,
     step && { v: 1, step },
