@@ -4,6 +4,7 @@ import type {
   AgentCliUpdateRunResult
 } from '../../shared/agent-launch/installation/agent-cli-update'
 import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import type { UpdaterRun } from './agent-cli-updater-process'
 import { npmFailureReason, stripNpmTempLogPointers, type NpmRunLogs } from './agent-cli-npm-failure'
@@ -73,9 +74,20 @@ export async function manualUpdateResult(
     endedOnItsOwn: result.stoppedBecause === null
   }).catch(() => '')
   // First, where every client's failure view starts: an updater's own output can run long.
+  const failureOutput = [reason, ran].filter(Boolean).join('\n\n')
+  const stopCopy = HOST_COPY.agentCliUpdaterUnanswerablePrompt
+  const suffix = [stopCopy, reads].filter(Boolean).join('\n\n')
+  // Identify the host-authored line by its position, not by matching arbitrary CLI output.
+  const stopReason =
+    result.stoppedBecauseCode === 'agentCliUpdaterUnanswerablePrompt' &&
+    result.stoppedBecause === stopCopy &&
+    ran.endsWith(suffix)
+      ? { code: result.stoppedBecauseCode, offset: failureOutput.length - suffix.length }
+      : undefined
   return {
     ok: false,
-    output: [reason, ran].filter(Boolean).join('\n\n'),
+    output: failureOutput,
+    ...(stopReason ? { stopReason } : {}),
     command,
     ...(latest ? { latestVersion: latest } : {})
   }

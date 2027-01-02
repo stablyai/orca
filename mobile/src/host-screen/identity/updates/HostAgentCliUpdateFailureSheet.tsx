@@ -1,11 +1,16 @@
 import { Pressable, ScrollView, Text, View } from 'react-native'
-import type { AgentCliUpdateAgent } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
+import type {
+  AgentCliUpdateAgent,
+  AgentCliUpdateStopReason
+} from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { ListGroup } from '../../../components/list/ListGroup'
+import { localizeAgentCliUpdateOutput } from '#shared/agent-launch/installation/agent-cli-update-localized-output'
+import { hostCopyCodedText } from '../../../session/native-chat/host-copy-text'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
@@ -15,6 +20,7 @@ import { CopyIcon } from '../../../components/code-presentation/CopyIcon'
 export type HostAgentCliUpdateFailure = {
   agent: AgentCliUpdateAgent
   output: string
+  stopReason?: AgentCliUpdateStopReason
   command?: string
   /** False when the computer can't run this update itself. */
   retryable: boolean
@@ -27,6 +33,7 @@ export function hostAgentCliUpdateFailure(
     ? {
         agent: row.agent,
         output: row.run.output,
+        ...(row.run.stopReason ? { stopReason: row.run.stopReason } : {}),
         ...(row.run.command ? { command: row.run.command } : {}),
         retryable: row.update?.runnable === true
       }
@@ -85,8 +92,9 @@ export function HostAgentCliUpdateFailureSheet(props: {
           ) : null}
           <ScrollView style={styles.output} contentContainerStyle={styles.outputContent}>
             <Text style={styles.outputText} selectable>
-              {failure.output.trim() ||
-                t('host.updates.printedNothing', 'The command printed nothing.')}
+              {localizeAgentCliUpdateOutput(failure.output, failure.stopReason, (code, english) =>
+                hostCopyCodedText(code, english, t)
+              ).trim() || t('host.updates.printedNothing', 'The command printed nothing.')}
             </Text>
           </ScrollView>
           <Text style={styles.help}>

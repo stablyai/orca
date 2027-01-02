@@ -11,6 +11,8 @@ import { TOOL_INPUT_HOST_COPY } from './tool-input-host-copy'
  */
 export const HOST_COPY = {
   transcriptUnavailable: 'Transcript unavailable',
+  agentCliUpdaterUnanswerablePrompt:
+    "Stopped because the updater asked a question Orca can't answer. Update it the way you installed it, or run the command in a terminal.",
   gitLabJobTraceHeadOmitted:
     '[Earlier log output omitted: this job log is too large to load in full.]',
   mcpServerRemoved: 'Orca removed this server. Your next message restarts the chat without it.',
