@@ -139,7 +139,6 @@ function activateRemovalSuccessor(state: AppState, removed: RemovedActiveRow): b
     runAsAutomaticWorkspaceOpen(() =>
       activateAndRevealWorktree(successor.id, {
         revealInSidebar: false,
-        clearSidebarFilters: false,
         executionHostId: successor.hostId
       })
     )

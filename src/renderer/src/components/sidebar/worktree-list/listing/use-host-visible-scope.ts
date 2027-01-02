@@ -29,6 +29,7 @@ import {
   withoutPoppedOutRepos
 } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import { withoutBotListedFolderWorkspaces } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
+import { keepForcedFolderWorkspaces } from '#shared/sidebar-list/project-window-folder-scope'
 import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
@@ -68,6 +69,8 @@ export function useSidebarHostVisibleScope(args: {
   /** Listed under their bot instead (compute-visible-worktrees.ts). */
   botListedWorktreeIdentities?: ReadonlySet<string>
   relayedWslCopies?: RelayedWslCopies
+  /** Listed despite the host and device filters, tagged Hidden (the active workspace). */
+  forcedVisibleIdentities?: readonly string[]
 }) {
   const {
     filterState,
@@ -130,26 +133,42 @@ export function useSidebarHostVisibleScope(args: {
       worktrees
     ]
   )
-  const hostFolders = useMemo(
-    () =>
-      visibleSidebarFolders(
-        folderWorkspaces,
+  const folderScope = useMemo(() => {
+    const candidates = withoutBotListedFolderWorkspaces(
+      folderWorkspaces,
+      botListedWorktreeIdentities
+    )
+    const visible = visibleSidebarFolders(
+      candidates,
+      projectGroups,
+      visibleHostIdSet,
+      defaultHostId,
+      undefined,
+      hideWorkspacesFromOtherDevices ? pairedDeviceIdsByEnvironment : undefined
+    )
+    return keepForcedFolderWorkspaces({
+      candidates,
+      visible: new Set(visible),
+      visibleProjectGroups: filterProjectGroupsForVisibleHosts(
         projectGroups,
         visibleHostIdSet,
-        defaultHostId,
-        botListedWorktreeIdentities,
-        hideWorkspacesFromOtherDevices ? pairedDeviceIdsByEnvironment : undefined
+        defaultHostId
       ),
-    [
-      botListedWorktreeIdentities,
-      defaultHostId,
-      folderWorkspaces,
-      hideWorkspacesFromOtherDevices,
-      pairedDeviceIdsByEnvironment,
       projectGroups,
-      visibleHostIdSet
-    ]
-  )
+      defaultHostId,
+      forcedVisibleIdentities: args.forcedVisibleIdentities
+    })
+  }, [
+    args.forcedVisibleIdentities,
+    botListedWorktreeIdentities,
+    defaultHostId,
+    folderWorkspaces,
+    hideWorkspacesFromOtherDevices,
+    pairedDeviceIdsByEnvironment,
+    projectGroups,
+    visibleHostIdSet
+  ])
+  const hostFolders = folderScope.visibleFolderWorkspaces
   const foldersHere = useMemo(
     () =>
       withoutPoppedOutFolderWorkspaces(
@@ -167,20 +186,17 @@ export function useSidebarHostVisibleScope(args: {
   const visibleProjectGroupsForRows = useMemo(
     () =>
       withoutPoppedOutProjectGroups(
-        filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
+        folderScope.visibleProjectGroups,
         { repos: hostRepos, folderWorkspaces: hostFolders },
         { repos: visibleReposForRows, folderWorkspaces: foldersHere }
       ),
-    [
-      defaultHostId,
-      foldersHere,
-      hostFolders,
-      hostRepos,
-      projectGroups,
-      visibleHostIdSet,
-      visibleReposForRows
-    ]
+    [folderScope.visibleProjectGroups, foldersHere, hostFolders, hostRepos, visibleReposForRows]
   )
 
-  return { visibleReposForRows, visibleProjectGroupsForRows, visibleFolderWorkspacesForRows }
+  return {
+    visibleReposForRows,
+    visibleProjectGroupsForRows,
+    visibleFolderWorkspacesForRows,
+    filterHiddenFolderIdentities: folderScope.filterHiddenIdentities
+  }
 }

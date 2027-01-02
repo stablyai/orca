@@ -17,7 +17,6 @@
 2 src/renderer/src/components/activity/thread-list/activity-thread-actions.ts
 1 src/renderer/src/components/activity/threads/use-agent-pane-thread-store-data.ts
 1 src/renderer/src/components/activity/threads/use-agent-pane-threads.ts
-1 src/renderer/src/components/activity/threads/worktree-jump-navigation.ts
 4 src/renderer/src/components/agent/settings-dialog/AgentSettingsDialog.tsx
 1 src/renderer/src/components/automations/authoring/use-automations-page-destination-form.ts
 1 src/renderer/src/components/automations/hosts/automation-host-client.ts
@@ -195,7 +194,6 @@
 3 src/renderer/src/lib/workspace/ownership/terminal-worktree-route.ts # resolveTerminalPtyOwner: teardown, close and PTY identity read spawn's attribution (round 3 F8), which retired the deprecated resolver's readers
 1 src/renderer/src/lib/workspace/ownership/worktree-runtime-owner.ts # a setup terminal with no row spawns on the focused runtime
 1 src/renderer/src/lib/workspace/sidebar-visibility/visible-worktree-options-from-state.ts
-1 src/renderer/src/lib/workspace/sidebar-visibility/worktree-filter-visibility.ts
 2 src/renderer/src/lib/workspace/tabs/terminal-tab-create.ts
 2 src/renderer/src/runtime/browser/creation/web-runtime-browser-creation.ts
 1 src/renderer/src/runtime/hosted-terminals/creation/web-runtime-terminal-creation.ts

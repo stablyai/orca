@@ -245,8 +245,7 @@ export async function startThread(
     const activation = {
       executionHostId: host.id,
       providesInitialSurface: true,
-      revealInSidebar: false,
-      clearSidebarFilters: false
+      revealInSidebar: false
     }
     // Another window draws that workspace's tabs, so nothing can start there from here.
     if (inBackground && !opensInThisWindow(worktreeId, host.id)) {

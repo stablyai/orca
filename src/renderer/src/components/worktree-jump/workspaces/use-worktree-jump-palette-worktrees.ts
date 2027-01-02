@@ -1,10 +1,7 @@
 import { useMemo } from 'react'
-import { getStructuredChatWorktreeIds } from '@/lib/workspace/sidebar-visibility/visible-worktree-activity-inputs'
-import { filterWorkspaceRows } from '../../../../../shared/workspace-view/workspace-row-filters'
-import { buildDesktopWorkspaceRowFactReader } from '@/lib/workspace/sidebar-visibility/desktop-workspace-row-facts'
+import { useWorktreeJumpPaletteRowFilters } from './use-worktree-jump-palette-row-filters'
 import { sortWorktreesSmart } from '../../../../../shared/sidebar-list/sorting/smart-sort'
 import { buildWorktreeChecksReviewIndex } from '@/components/cmd-j/worktree-checks-review-index'
-import { getLiveAgentStatusByWorktreeId } from '@/lib/workspace/activity/worktree-activity-state'
 import { orderEmptyQueryWorktrees } from '@/lib/workspace/search/palette/order-empty-query-worktrees'
 import {
   getWorktreePaletteSearchScope,
@@ -15,10 +12,6 @@ import {
   buildPaletteWorktreeIndex,
   resolvePaletteWorktree
 } from '@/lib/workspace/search/palette-repo-resolution'
-import {
-  EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
-  getPairedDeviceIdsByEnvironment
-} from '../../../../../shared/workspace-view/workspace-creator-visibility'
 import { indexHiddenProjects } from '../../../../../shared/project/catalog/hidden-projects'
 import { useWithoutRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -72,80 +65,33 @@ export function useWorktreeJumpPaletteWorktrees({
 }: WorktreeJumpPaletteWorktreesInput) {
   const hasQuery = paletteSearchQuery.length > 0
   const isLoading = repos.length > 0 && Object.keys(worktreesByRepo).length === 0
-  const worktreeIdsWithLiveAgent = useMemo(
-    () =>
-      new Set(
-        // The palette recomputes this snapshot when status inputs change; the
-        // clock intentionally reflects the render that performs that snapshot.
-        // oxlint-disable-next-line react/purity
-        getLiveAgentStatusByWorktreeId(agentStatusByPaneKey, tabsByWorktree, Date.now()).keys()
-      ),
-    [agentStatusByPaneKey, tabsByWorktree]
-  )
-  const pairedDeviceIdsByEnvironment = useMemo(
-    () =>
-      hideWorkspacesFromOtherDevices
-        ? getPairedDeviceIdsByEnvironment(runtimeEnvironments, runtimeStatusByEnvironmentId)
-        : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
-    [hideWorkspacesFromOtherDevices, runtimeEnvironments, runtimeStatusByEnvironmentId]
-  )
-  const worktreeIdsWithStructuredChat = getStructuredChatWorktreeIds(
-    showSleepingWorkspaces,
-    unifiedTabsByWorktree,
-    structuredChatSleptAtByPaneKey
-  )
   const hiddenProjects = useMemo(
     () => indexHiddenProjects(repos, defaultHostId),
     [repos, defaultHostId]
   )
-  const emptyQueryRows = useMemo(() => {
-    // Why no project or host scope: the palette ignores the sidebar's scope; filterPredicate scopes it.
-    const visible = filterWorkspaceRows(
+  const { emptyQueryVisibleWorktrees: emptyQueryRows, filterHiddenIdentities } =
+    useWorktreeJumpPaletteRowFilters({
       workspaces,
-      {
-        hideSleepingWorkspaces: !showSleepingWorkspaces,
-        alwaysShowDefaultBranchWorkspace,
-        hideDefaultBranchWorkspace,
-        hideAutomationGeneratedWorkspaces,
-        hideCliCreatedWorkspaces,
-        hideDetachedHeadWorkspaces,
-        hideWorkspacesFromOtherDevices,
-        filterRepoIds: [],
-        visibleHostIds: null
-      },
-      buildDesktopWorkspaceRowFactReader({
-        repoMap,
-        hiddenProjects,
-        defaultHostId,
-        pairedDeviceIdsByEnvironment,
-        tabsByWorktree,
-        ptyIdsByTabId,
-        browserTabsByWorktree,
-        worktreeIdsWithLiveAgent,
-        worktreeIdsWithStructuredChat
-      })
-    )
-    return filterPredicate ? visible.filter(filterPredicate.matchesWorktree) : visible
-  }, [
-    workspaces,
-    alwaysShowDefaultBranchWorkspace,
-    browserTabsByWorktree,
-    filterPredicate,
-    hideAutomationGeneratedWorkspaces,
-    hideCliCreatedWorkspaces,
-    hideDefaultBranchWorkspace,
-    hideDetachedHeadWorkspaces,
-    hideWorkspacesFromOtherDevices,
-    pairedDeviceIdsByEnvironment,
-    ptyIdsByTabId,
-    repoMap,
-    hiddenProjects,
-    defaultHostId,
-    showSleepingWorkspaces,
-    tabsByWorktree,
-    worktreeIdsWithLiveAgent,
-    worktreeIdsWithStructuredChat
-  ])
+      filterPredicate,
+      agentStatusByPaneKey,
+      tabsByWorktree,
+      hideDefaultBranchWorkspace,
+      hideAutomationGeneratedWorkspaces,
+      hideCliCreatedWorkspaces,
+      hideDetachedHeadWorkspaces,
+      hideWorkspacesFromOtherDevices,
+      showSleepingWorkspaces,
+      alwaysShowDefaultBranchWorkspace,
+      ptyIdsByTabId,
+      browserTabsByWorktree,
+      unifiedTabsByWorktree,
+      structuredChatSleptAtByPaneKey,
+      runtimeEnvironments,
+      runtimeStatusByEnvironmentId,
+      repoMap,
+      defaultHostId,
+      hiddenProjects
+    })
   const emptyQueryVisibleWorktrees = useWithoutRelayedWslCopies(emptyQueryRows)
   const { visibleWorktreesForState, switchableWorktreesForRows } = useMemo(
     () =>
@@ -296,7 +242,8 @@ export function useWorktreeJumpPaletteWorktrees({
     resolveWorktree,
     paletteWorktreeIndex,
     worktreeOrder,
-    worktreeMatches
+    worktreeMatches,
+    filterHiddenIdentities
   }
 }
 

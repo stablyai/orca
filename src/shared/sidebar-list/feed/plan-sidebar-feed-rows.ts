@@ -1,5 +1,4 @@
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   normalizeExecutionHostOrder,
   type ExecutionHostId,
   type ExecutionHostScope
@@ -27,6 +26,7 @@ import {
   buildFeedHostOptions,
   feedPairedDeviceIdsByEnvironment,
   feedWorktreeHostId,
+  isFeedHostScoped,
   type SidebarFeedIndex
 } from './sidebar-feed-index'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
@@ -45,8 +45,9 @@ import { indexFeedWorktrees } from './feed-worktree-lookups'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
 import { orderFolderWorkspaces } from '../folders/folder-workspace-order'
+import { unionSets } from '../../collections/set-union'
 import {
-  selectVisibleSidebarWorktrees,
+  selectVisibleSidebarWorktreesMarkingHidden as selectVisibleMarkingHidden,
   withoutBotListedWorktrees
 } from '../selection/visible-worktrees'
 import { isIdleWorkspaceActivity } from '../feed-facts/workspace-activity-facts'
@@ -85,6 +86,7 @@ export type SidebarFeedView = {
 
 export type SidebarFeedPlan = {
   visibleWorktrees: Worktree[]
+  filterHiddenIdentities: ReadonlySet<string>
   plan: ReturnType<typeof planSidebarRows>
   worktreeMap: Map<string, Worktree>
   lineageById: Record<string, WorktreeLineage>
@@ -151,7 +153,7 @@ export function planSidebarFeedRows(
 
   const botListed = skipBotHiddenFilter ? undefined : extras.botListedWorktreeIdentities
   const projectWorktrees = withoutBotListedWorktrees(scopedWorktrees, botListed)
-  const everyVisibleWorktree = selectVisibleSidebarWorktrees({
+  const { worktrees: everyVisibleWorktree, filterHiddenIdentities } = selectVisibleMarkingHidden({
     rows: ownershipFilter.filterWorktrees(projectWorktrees, resolveWorktreeHostId),
     ancestorByIdentity: ownershipFilter.filterAncestors(
       scopedAncestorByIdentity,
@@ -187,7 +189,8 @@ export function planSidebarFeedRows(
     isFolderProjectAnchor: hiddenProjects.isFolderProjectAnchor,
     filterRepoIds: effectiveFilters.filterRepoIds,
     preserveLineageParentOrder: view.sortBy === 'manual',
-    forcedVisibleWorktreeIds
+    forcedVisibleWorktreeIds,
+    forcedVisibleWorktreeIdentities: extras.forcedVisibleWorktreeIdentities
   })
   const visibleWorktrees = withoutRelayedWslCopies(
     everyVisibleWorktree,
@@ -221,7 +224,8 @@ export function planSidebarFeedRows(
     visibleHostIdSet,
     defaultHostId,
     hideWorkspacesFromOtherDevices: view.filters.hideWorkspacesFromOtherDevices,
-    pairedDeviceIdsByEnvironment
+    pairedDeviceIdsByEnvironment,
+    forcedVisibleIdentities: extras.forcedVisibleWorktreeIdentities
   })
   const foldersHere = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
   const visibleFolderWorkspaces = orderFolderWorkspaces(
@@ -250,9 +254,7 @@ export function planSidebarFeedRows(
         isDefaultBranch,
         hiddenProjects
       })
-  const hostScoped = projectWindowScope
-    ? false
-    : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || view.visibleWorkspaceHostIds !== null
+  const hostScoped = !projectWindowScope && isFeedHostScoped(view)
   const plan = planSidebarRows({
     groupBy,
     sortBy: view.sortBy,
@@ -313,6 +315,7 @@ export function planSidebarFeedRows(
   )
   return {
     visibleWorktrees,
+    filterHiddenIdentities: unionSets(filterHiddenIdentities, folderScope.filterHiddenIdentities),
     plan,
     worktreeMap,
     lineageById,

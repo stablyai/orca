@@ -28,7 +28,27 @@ export function localizeRowsToHost(
 ): Row[] {
   return hostId
     ? rows.map((row) =>
-        row.type === 'header' && row.hostRepos ? localizeProjectHeader(row, hostId) : row
+        row.type === 'header' && row.hostRepos ? localizeListingHeader(row, hostId) : row
       )
     : [...rows]
+}
+
+// Its rows stay under it, so another host's row the filters force in (the active workspace) counts too.
+function localizeListingHeader(
+  row: Extract<Row, { type: 'header' }>,
+  hostId: ExecutionHostId
+): Extract<Row, { type: 'header' }> {
+  const header = localizeProjectHeader(row, hostId)
+  if (header === row) {
+    return row
+  }
+  let { count } = header
+  const worktreeIds = [...(header.worktreeIds ?? [])]
+  for (const [otherHostId, otherCount] of row.hostWorktreeCounts ?? []) {
+    if (otherHostId !== hostId) {
+      count += otherCount
+      worktreeIds.push(...(row.hostWorktreeIds?.get(otherHostId) ?? []))
+    }
+  }
+  return { ...header, count, worktreeIds }
 }
