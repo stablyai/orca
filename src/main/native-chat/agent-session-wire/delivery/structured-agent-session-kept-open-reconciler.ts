@@ -87,9 +87,9 @@ export class StructuredAgentSessionKeptOpens {
         return this.settleSerialized(id)
       },
       waitAgain: (id, open) => this.adopted(id, open, true),
-      onExhausted: (id, open) =>
+      returnMail: (id, open) =>
         this.input.serialize(id, async () => {
-          if (this.input.sessions.get(id) === open && !open.child) {
+          if (this.input.sessions.get(id) === open) {
             await returnWaitingMail(open)
           }
         }),
@@ -160,12 +160,9 @@ export class StructuredAgentSessionKeptOpens {
     return true
   }
 
-  /** Whether a retry or a reattach under way will decide the open chat's undecided agent. */
+  /** Whether a retry or a reattach under way will decide the open chat's agent. */
   awaits(sessionId: string): boolean {
-    return (
-      providerRelayRebinding(sessionId) ||
-      (this.waitingOn.has(sessionId) && providerRelayRunUnknown(sessionId))
-    )
+    return providerRelayRebinding(sessionId) || this.waitingOn.has(sessionId)
   }
 
   /** A person looks at the chat: one still waiting asks now, not at its next backoff. */

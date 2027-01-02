@@ -92,11 +92,9 @@ async function rebind(
   sessionId: string,
   start: StartKeptAgent
 ): Promise<KeptAgentRebind> {
-  const awaitRun = (): void => {
+  const awaitRun = (): boolean => {
     const waiting = context.sessions.get(sessionId)
-    if (waiting && !waiting.child) {
-      context.awaitKeptRun?.(sessionId, waiting)
-    }
+    return !!waiting && !waiting.child && context.awaitKeptRun?.(sessionId, waiting) === true
   }
   const listed = keptProviderRelay(sessionId)
   const waits = await mustWaitForDistro(context, sessionId)
@@ -135,16 +133,18 @@ async function rebind(
   const live = record ? await providerRelayRunLiveness(record, { fresh: true }) : 'gone'
   if (live !== 'gone') {
     // Undecided again, its daemon start is asked again instead.
-    if (live === 'kept' && outcome && !outcome.ok && outcome.childPublished) {
+    const failed = live === 'kept' && outcome && !outcome.ok && outcome.childPublished
+    if (failed || !awaitRun()) {
       await context.serialize(sessionId, async () => {
         const waiting = context.sessions.get(sessionId)
         if (waiting) {
           await returnWaitingMail(waiting)
         }
       })
+    }
+    if (failed) {
       return 'failed'
     }
-    awaitRun()
     return keptProviderRelayAttachTimedOut(keptProviderRelay(sessionId)?.info.relayId)
       ? 'timed-out'
       : 'unresolved'

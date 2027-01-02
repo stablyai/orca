@@ -15,8 +15,14 @@ import {
   attached,
   reattachedChildren
 } from '../../../../provider-relay/provider-relay-attached-agents'
-import { providerRelayRebinding } from '../../../../provider-relay/provider-relay-kept-rebind'
-import { forgetListedProviderRelayChat } from '../../../../provider-relay/provider-relay-launch-inventory'
+import {
+  KeptProviderRelayUnreachableError,
+  providerRelayRebinding
+} from '../../../../provider-relay/provider-relay-kept-rebind'
+import {
+  forgetListedProviderRelayChat,
+  keptProviderRelay
+} from '../../../../provider-relay/provider-relay-launch-inventory'
 import { invalidateProviderRelayLookup } from '../../../../provider-relay/provider-relay-targeted-lookup'
 import * as attribution from '../../../../runtime/agent-session/records/agent-session-runtime-attribution'
 import * as backgroundStartHold from '../../../../runtime/agent-session/records/agent-session-background-start-hold'
@@ -375,6 +381,9 @@ async function silentDaemonMailChat(
       acquire: async (input) => {
         if (routeActive) {
           if (providerRelayRebinding(input.identity.sessionId)) {
+            if (!keptProviderRelay(input.identity.sessionId)) {
+              throw new KeptProviderRelayUnreachableError(input.identity.sessionId, 'held-by-other')
+            }
             setProviderRelayRunPlacement(input.identity.sessionId, {
               kind: 'relayed',
               relayId,
@@ -564,6 +573,18 @@ it('lets a person and a Task pass mail waiting for a silent daemon', async () =>
   const task = current.send('task', 'queue-if-active', { internal: true, from: TASK_SOURCE, fence })
   expect(await task.result).toMatchObject({ value: { submission: { clientMessageId: task.id } } })
   expect(await current.drafts()).toContainEqual({ messageId: mail.id, state: 'waiting' })
+
+  await eventually(async () =>
+    expect((await current.submission(task.id))?.dispatchState).toBe('rejected')
+  )
+
+  // The same between reattaches, once the daemon says the agent still runs.
+  daemonState.mode = 'answer'
+  expect(await providerRelayRunLiveness(current.store.getRecord(SESSION)!, { fresh: true })).toBe(
+    'kept'
+  )
+  const again = current.send('person again', 'queue-if-active', { fence })
+  expect(await again.result).toMatchObject({ value: { submission: { clientMessageId: again.id } } })
 })
 
 it("keeps a person's message behind their own earlier card when it passes mail", async () => {
@@ -662,11 +683,27 @@ it('hands waiting mail back once a reattach fails, and queues none while nothing
   expect(await sendMail('later mail').result).toMatchObject({ value: { submission: {} } })
 })
 
+it('hands waiting mail back once its agent turns out to be held by another app', async () => {
+  const { current, daemonState, sendMail, answers } = await silentDaemonMailChat('codex', {
+    relayId: 'r-held-by-other'
+  })
+  const mail = sendMail('returned mail')
+  expect(await mail.result).toMatchObject({ value: { queued: { state: 'waiting' } } })
+  answers(daemonState.listed.map((info) => ({ ...info, attached: true })))
+  await eventually(async () => expect(await current.drafts()).toEqual([]))
+  expect(await current.journal().reads.mailObservation(mailAttempt(mail.id))).toMatchObject({
+    withdrawal: 'system'
+  })
+})
+
 it('hands waiting mail back once its agent has refused every reattach', async () => {
   const { current, daemonState, sendMail } = await silentDaemonMailChat('codex', {
     relayId: 'r-exhausted'
   })
-  await sendMail('refused mail').result
+  const mail = sendMail('refused mail')
+  expect(await mail.result).toMatchObject({
+    value: { queued: { state: 'waiting' } }
+  })
   const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const opens = new StructuredAgentSessionKeptOpens({
@@ -688,4 +725,7 @@ it('hands waiting mail back once its agent has refused every reattach', async ()
     vi.useRealTimers()
   }
   await eventually(async () => expect(await current.drafts()).toEqual([]))
+  expect(await current.journal().reads.mailObservation(mailAttempt(mail.id))).toMatchObject({
+    withdrawal: 'system'
+  })
 })

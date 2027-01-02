@@ -61,7 +61,7 @@ export type StructuredAgentSessionAttachContext = {
     options?: StructuredAgentSessionConversationOpenOptions
   ) => Promise<StructuredAgentSessionHostSession | null>
   /** Its kept agent couldn't be reattached: the chat waits, and its reattach is tried again. */
-  awaitKeptRun?: (sessionId: string, session: StructuredAgentSessionHostSession) => void
+  awaitKeptRun?: (sessionId: string, session: StructuredAgentSessionHostSession) => boolean
   trackPendingGoneRunRepair?: (sessionId: string, evidence?: PendingGoneRunRepairEvidence) => void
 }
 
