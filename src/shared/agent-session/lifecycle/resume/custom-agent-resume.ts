@@ -112,6 +112,27 @@ export function launchConfigNamedByStatus(
     : savedLaunchConfigOf(agentType, launchConfig, harness)
 }
 
+/** A recorded launch for a fresh start. A custom agent's saved record keeps only its id, so its command, arguments
+ *  and env come from that agent's settings on the launch host; null once the host has none, rather than plain Claude. */
+export function resolveRecordedFreshLaunch(
+  recorded: SleepingAgentLaunchConfig,
+  shell: AgentStartupShell,
+  customCliAgents?: readonly CustomCliAgentConfig[]
+): SleepingAgentLaunchConfig | null {
+  const id = customAgentIdOfLaunch(recorded)
+  if (!id || recorded.agentCommand?.trim()) {
+    return recorded
+  }
+  const config = customCliAgents
+    ? customCliAgents.find((entry) => entry.id === id)
+    : getCustomCliAgentConfig(id)
+  if (!config) {
+    return null
+  }
+  const configured = buildCustomCliLaunchConfig(config, shell)
+  return { ...recorded, ...configured, agentEnv: { ...recorded.agentEnv, ...configured.agentEnv } }
+}
+
 type ResumeLaunch = {
   providerSession: AgentProviderSessionMetadata
   agentCommand?: string | null

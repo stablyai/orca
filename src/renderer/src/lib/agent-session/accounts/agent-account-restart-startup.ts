@@ -26,8 +26,10 @@ import { isSessionHeldByAnotherPane } from '@/lib/agent-session/identity/claude-
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   conversationAgentOf,
+  resolveRecordedFreshLaunch,
   savedLaunchConfigOf
 } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   AgentProviderSessionMetadata,
@@ -252,7 +254,7 @@ export function buildFreshAccountRestartStartup(
 export function buildPaneAgentFreshStartup(
   agent: TuiAgent,
   args: AccountRestartTarget,
-  launchConfig?: SleepingAgentLaunchConfig
+  recordedLaunch?: SleepingAgentLaunchConfig
 ): PaneAgentRestartStartup {
   const state = useAppStore.getState()
   const overrides = state.settings?.agentCmdOverrides ?? {}
@@ -262,6 +264,17 @@ export function buildPaneAgentFreshStartup(
     getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
   )
   const shell = resolveStartupShell(target.platform, target.shell)
+  // A custom agent's saved record names only its id: start what it names on its host, never plain Claude.
+  const launchConfig = recordedLaunch
+    ? resolveRecordedFreshLaunch(
+        recordedLaunch,
+        shell,
+        readAgentLaunchPreferencesForWorktree(state, args.worktreeId).customCliAgents ?? []
+      )
+    : undefined
+  if (launchConfig === null) {
+    throw new Error('custom_agent_unavailable')
+  }
   const { agentEnv: env, ...recorded } = withoutBlockedFullAccess(
     {
       cmdOverrides: launchConfig?.agentCommand
