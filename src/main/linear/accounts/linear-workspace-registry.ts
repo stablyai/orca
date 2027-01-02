@@ -218,7 +218,7 @@ export async function hasStoredToken(workspaceId?: string): Promise<boolean> {
 }
 
 /** Notes that Linear ended the login, or (`null`) forgets whose it was once the person signs out. Only a
- *  note: it never fails its caller, and a list that couldn't be read, which reads as empty, is left alone. */
+ *  note: it never fails its caller, and a list that can't be read is left alone. */
 export async function saveLoginEnd(workspaceId: string, ended: true | null): Promise<void> {
   await inCredentialFileOrder(registryOrderKey(), async () => {
     const file = await getWorkspaceFile()

@@ -212,14 +212,16 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
     return
   }
 
-  await clearTokenFile(workspaceId)
   if (workspaceId === LEGACY_WORKSPACE_ID) {
+    await clearTokenFile(workspaceId)
     await clearLegacyViewerOnDisk()
     resetLegacyViewerCache()
     return
   }
 
+  // Read first: a disconnect that fails here has removed nothing.
   const file = await getWorkspaceFile()
+  await clearTokenFile(workspaceId)
   const workspaces = file.workspaces.filter((workspace) => workspace.id !== workspaceId)
   const activeWorkspaceId =
     file.activeWorkspaceId === workspaceId ? (workspaces[0]?.id ?? null) : file.activeWorkspaceId
