@@ -1,6 +1,10 @@
-import { useCallback, type RefObject } from 'react'
+import { useCallback, useRef, type RefObject } from 'react'
 import { notifyManager, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
+import { closedThreadsQuery } from '../agents/threads/closed-threads-query'
 import { activityBotItemsQuery } from '../activity/activity-bot-items-query'
 import {
   homeWorktreeCountsKey,
@@ -17,6 +21,9 @@ const AGENT_REFRESH_FAMILIES = [
   homeWslHostsQuery.family,
   homeWslHostRowsQuery.family
 ] as const
+
+/** A read after writes, `started` once none can join it. */
+type WriteTurn = { started: boolean; closedToo: boolean; readonly done: Promise<void> }
 
 const FEED_BOT_REFRESH_FAMILIES = [homeBotsQuery.family, activityBotItemsQuery.family] as const
 
@@ -49,8 +56,8 @@ export function useHomeAgentRefetch(
       refetch(hostId, homeWorktreeCountsKey(hostId), cancelRefetch),
     [refetch]
   )
-  const refetchWrittenAgents = useCallback(
-    (hostId: string, executionHost?: ExecutionHostId) =>
+  const refetchListed = useCallback(
+    (hostId: string, executionHost: ExecutionHostId | undefined) =>
       executionHost
         ? refetch(
             hostId,
@@ -64,6 +71,54 @@ export function useHomeAgentRefetch(
           )
         : refetchHostAgents(hostId),
     [refetch, refetchHostAgents]
+  )
+  // One read at a time after writes: starting another would cancel the one an earlier write waits for.
+  const turns = useRef(new Map<string, WriteTurn>())
+  const refetchWritten = useCallback(
+    (hostId: string, executionHost: ExecutionHostId | undefined, closedToo: boolean) => {
+      const place = JSON.stringify([hostId, executionHost])
+      const before = turns.current.get(place)
+      if (before && !before.started) {
+        // A read yet to start will carry this write too.
+        before.closedToo ||= closedToo
+        return before.done
+      }
+      const read = async () => {
+        turn.started = true
+        if (turn.closedToo) {
+          // First, so a thread whose tab just closed is listed there before its open row goes.
+          const target = { exec: executionHost ?? LOCAL_EXECUTION_HOST_ID }
+          const { family } = closedThreadsQuery
+          const queryKey = hostQueryKey(hostId, family, target, NO_HOST_LIST_INPUT)
+          // A first read still out would be joined, not started over, and may predate the write.
+          await queryClient.cancelQueries({ queryKey, exact: true })
+          await refetch(hostId, queryKey, true)
+        }
+        await refetchListed(hostId, executionHost)
+      }
+      const turn: WriteTurn = {
+        started: false,
+        closedToo,
+        done: (before?.done ?? Promise.resolve()).then(read, read).finally(() => {
+          if (turns.current.get(place) === turn) {
+            turns.current.delete(place)
+          }
+        })
+      }
+      turns.current.set(place, turn)
+      return turn.done
+    },
+    [queryClient, refetch, refetchListed]
+  )
+  const refetchWrittenAgents = useCallback(
+    (hostId: string, executionHost?: ExecutionHostId) =>
+      refetchWritten(hostId, executionHost, false),
+    [refetchWritten]
+  )
+  const refetchThreads = useCallback(
+    (hostId: string, executionHost?: ExecutionHostId) =>
+      refetchWritten(hostId, executionHost, true),
+    [refetchWritten]
   )
   const refresh = useCallback(
     async (options?: { hostId?: string | null; includeBots?: boolean }): Promise<void> => {
@@ -87,6 +142,14 @@ export function useHomeAgentRefetch(
           if (entry.client.getState() !== 'connected') {
             return
           }
+          // Not waited for: a stalled computer behind this one would hold the spinner.
+          void queryClient.refetchQueries(
+            {
+              queryKey: [...hostScopeKey(entry.hostId), closedThreadsQuery.family],
+              type: 'active'
+            },
+            { cancelRefetch: false, throwOnError: false }
+          )
           // Recover missed notifications and failed reads only for lists on screen.
           await Promise.all([
             refetchHostAgents(entry.hostId, false),
@@ -113,5 +176,5 @@ export function useHomeAgentRefetch(
     })
     await refresh({ includeBots: true })
   }, [queryClient, refresh])
-  return { refreshAgents, refreshFeed, refetchWrittenAgents }
+  return { refreshAgents, refreshFeed, refetchWrittenAgents, refetchThreads }
 }

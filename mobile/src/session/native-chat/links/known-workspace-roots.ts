@@ -1,8 +1,8 @@
-import { normalizeRuntimePathForComparison } from '../../../../../src/shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
 export const EMPTY_WORKSPACE_ROOTS: ReadonlySet<string> = new Set()
 
-export type KnownWorkspaceRoot = {
+type KnownWorkspaceRoot = {
   path?: unknown
   hostId?: string | null
 }
@@ -25,22 +25,4 @@ export function collectKnownWorkspaceRoots(
     roots.add(normalizeRuntimePathForComparison(row.path))
   }
   return roots
-}
-
-export function sameWorkspaceRootSet(
-  left: ReadonlySet<string>,
-  right: ReadonlySet<string>
-): boolean {
-  if (left === right) {
-    return true
-  }
-  if (left.size !== right.size) {
-    return false
-  }
-  for (const value of left) {
-    if (!right.has(value)) {
-      return false
-    }
-  }
-  return true
 }

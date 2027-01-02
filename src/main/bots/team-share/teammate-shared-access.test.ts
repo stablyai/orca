@@ -61,9 +61,10 @@ import {
   sessionCreator,
   stampedDispatch,
   startTerminalWorker,
-  startWorker
+  placeWorker
 } from './home-worker-start.test-support'
 import { showBotSessionTab } from '../chats/bot-session-tab-show'
+import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 
 describe('teammate offer answer', () => {
   // A teammate's offer-card decline goes through the real dispatcher, admission and bot store:
@@ -453,17 +454,16 @@ describe('teammate peer view', () => {
     expect(peerViewEnded(view.device, r.runtime.parts.bots.records.list())).toBe(true)
   })
 
-  it('refuses a teammate’s forced invite or remove, on their own connection or a view, the list as it was', async () => {
+  it('refuses an Admin’s forced remove of another Admin, on their own connection or a view, the list as it was', async () => {
     const r = await rig()
     const sharesBefore = JSON.stringify(r.runtime.parts.bots.records.list()[0]!.shares)
     const view = await otherViews(r)
     const remove = { botId: TEAMMATE.botId, shareId: `share-${OTHER.accountId}` }
-    const add = { botId: TEAMMATE.botId, emails: ['new@example.com'] }
 
     for (const [method, params] of [
       ['bots.teamShares.remove', remove],
-      ['bots.teamShares.add', add],
-      ['bots.teamShares.resend', remove]
+      ['bots.teamShares.resend', remove],
+      ['bots.teamShares.everyone', { botId: remove.botId, on: true }]
     ] as const) {
       expect(await r.send('mate-desk', method, params), method).toMatchObject({ ok: false })
       expect(await view.call(method, params), method).toMatchObject({ ok: false })
@@ -811,12 +811,36 @@ describe('teammate plugins', () => {
   })
 })
 
-describe('worker starter refusal', () => {
+describe('workers in a shared Home', () => {
+  afterEach(settleTeammateRig)
+  afterEach(() => structuredWorkerIdentities.clear())
+
+  it('keeps a starting worker’s model and effort before dispatch binding', async () => {
+    const r = await rig({ home: 'other' })
+    const chat = await r.create('mate-desk', `id:${r.home}`)
+    const { worker } = await placeWorker(r, sessionCreator(chat), r.home, {
+      model: 'gpt-5.2-codex',
+      effort: 'high'
+    })
+
+    await r.call('owner-desk', 'bots.update', {
+      botId: TEAMMATE.botId,
+      updates: { launch: { model: 'gpt-5.5', options: { effort: 'medium' } } }
+    })
+
+    expect(r.host.deps.store.getRecord(chat)?.options).toMatchObject({
+      model: 'gpt-5.5',
+      effort: 'medium'
+    })
+    expect(r.host.deps.store.getRecord(worker.sessionId)?.options).toMatchObject({
+      model: 'gpt-5.2-codex',
+      effort: 'high'
+    })
+  })
+
   // A terminal worker opens as its starter's tab, so one whose starter shares no agent here has nowhere
   // to open and is refused; its chat worker runs with no tab. The owner's work always names him, so his
   // never reaches the refusal, whatever the window is doing or wherever his call came from.
-  afterEach(settleTeammateRig)
-
   it('starts no one’s work from a removed teammate’s chat in a Home still shared with another', async () => {
     const r = await rig({ home: 'other' })
     startTerminalsOnTheHost(r)
@@ -829,7 +853,8 @@ describe('worker starter refusal', () => {
     const creator = sessionCreator(theirs)
 
     expect(stampedDispatch(r, creator).starter_person).toBe(`account:${TEAMMATE.accountId}`)
-    const worker = await startWorker(r, creator, r.home)
+    const { worker, bind } = await placeWorker(r, creator, r.home)
+    bind()
     expect(await hostChatsOf(r, r.home)).not.toContain(worker.sessionId)
     expect(r.host.tabs.isSessionTabVisible(worker.sessionId)).toBe(false)
     await expect(startTerminalWorker(r, creator, r.home)).rejects.toMatchObject({

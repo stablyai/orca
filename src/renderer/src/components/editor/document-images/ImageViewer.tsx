@@ -1,5 +1,12 @@
 import { Image as ImageIcon, Maximize, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
-import { type JSX, Suspense, type SyntheticEvent, useMemo, useState } from 'react'
+import {
+  type ComponentProps,
+  type JSX,
+  Suspense,
+  type SyntheticEvent,
+  useMemo,
+  useState
+} from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { cn } from '@/lib/class-names'
 import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
@@ -12,11 +19,13 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { copyImageAsPng, PanZoomImageDialog } from './PanZoomImageDialog'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
 import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-commands'
 import { useSvgObjectUrl } from './use-svg-object-url'
+import { decodedBase64Length } from './local-image-blob-decode'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildImageDataUri } from '../../../../../shared/file-preview/image-data-uri'
 import { formatBytesOneDecimal } from '../../../../../shared/text/format-bytes'
@@ -106,7 +115,7 @@ export default function ImageViewer({
     if (src && byteSize === undefined) {
       return ''
     }
-    return formatBytesOneDecimal(byteSize ?? Math.floor((cleanedContent.length * 3) / 4))
+    return formatBytesOneDecimal(byteSize ?? decodedBase64Length(cleanedContent))
   }, [byteSize, cleanedContent, src, svgMarkup])
 
   if (isPdf) {
@@ -272,42 +281,42 @@ function FilledImage({
       </ContextMenu>
       <div className="flex items-center gap-4 border-t px-4 py-2 text-xs text-muted-foreground">
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+          <ZoomButton
+            label={t('auto.components.editor.ImageViewer.be27304574', 'Zoom out')}
             onClick={() => panZoom.zoomBy(1 / IMAGE_VIEWER_ZOOM_STEP)}
             disabled={!panZoom.canZoomOut}
-            title={t('auto.components.editor.ImageViewer.be27304574', 'Zoom out')}
           >
             <ZoomOut size={14} />
-          </button>
-          <button
-            type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+          </ZoomButton>
+          <ZoomButton
+            label={t('auto.components.editor.ImageViewer.fitToView', 'Fit to view')}
             onClick={panZoom.fit}
             disabled={panZoom.isFitted}
-            title={t('auto.components.editor.ImageViewer.fitToView', 'Fit to view')}
           >
             <Maximize size={14} />
-          </button>
-          <button
-            type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+          </ZoomButton>
+          <ZoomButton
+            label={t('auto.components.editor.ImageViewer.3c9217f5a6', 'Zoom in')}
             onClick={() => panZoom.zoomBy(IMAGE_VIEWER_ZOOM_STEP)}
             disabled={!panZoom.canZoomIn}
-            title={t('auto.components.editor.ImageViewer.3c9217f5a6', 'Zoom in')}
           >
             <ZoomIn size={14} />
-          </button>
-          <button
-            type="button"
-            className="ml-1 rounded px-1 tabular-nums hover:bg-accent hover:text-foreground disabled:hover:bg-transparent"
-            onClick={panZoom.showActualSize}
-            disabled={!imageSize || zoomPercent === 100}
-            title={t('auto.components.editor.ImageViewer.actualSize', 'Actual size')}
-          >
-            {imageSize ? `${zoomPercent}%` : '—'}
-          </button>
+          </ZoomButton>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="ml-1 rounded px-1 tabular-nums hover:bg-accent hover:text-foreground disabled:hover:bg-transparent"
+                onClick={panZoom.showActualSize}
+                disabled={!imageSize || zoomPercent === 100}
+              >
+                {imageSize ? `${zoomPercent}%` : '—'}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {t('auto.components.editor.ImageViewer.actualSize', 'Actual size')}
+            </TooltipContent>
+          </Tooltip>
         </div>
         <span className="min-w-0 truncate" title={filename}>
           {filename}
@@ -320,6 +329,27 @@ function FilledImage({
         <span>{estimatedSize}</span>
       </div>
     </div>
+  )
+}
+
+function ZoomButton({
+  label,
+  ...props
+}: ComponentProps<'button'> & { label: string }): JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+          {...props}
+        />
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

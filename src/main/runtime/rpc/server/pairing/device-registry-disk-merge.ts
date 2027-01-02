@@ -1,15 +1,12 @@
 import { readFileSync, statSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
-import {
-  writeDurableSecureJsonFile,
-  writeSecureJsonFile
-} from '../../../../../shared/secure-storage/secure-file'
-import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
+import { writeDurableSecureJsonFile, writeSecureJsonFile } from '#shared/secure-storage/secure-file'
+import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 import type { DeviceEntry } from './device-entry'
 import { stripPlaintextTokensForDisk } from './device-token-hash'
 import { quarantineCorruptRegistry } from './device-registry-corruption'
 import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-registry-file-read'
-import { isFileMissing } from '../../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 // Phones recheck auth on every frame and request; one stat a second bounds a disk revoke's lag.
 const EXTERNAL_EDIT_CHECK_INTERVAL_MS = 1000

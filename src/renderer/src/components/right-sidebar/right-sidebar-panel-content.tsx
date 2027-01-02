@@ -7,6 +7,8 @@ import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chro
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
 import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
+import { useAgentOfHome } from '@/lib/bots/workspaces/bot-workspace'
+import { isOthersBot } from '@/lib/bots/others-bot'
 
 const LinkedFolderList = lazy(() => import('./file-explorer/panel/LinkedFolderList'))
 const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceControl)
@@ -73,6 +75,7 @@ function ExplorerPanel({
 
 type RightSidebarPanelContentProps = {
   effectiveTab: ActiveRightSidebarTab
+  hidden: boolean
   tabTitle: string | undefined
   rightSidebarOpen: boolean
   focusVaultSearch: boolean
@@ -81,6 +84,7 @@ type RightSidebarPanelContentProps = {
 
 export function RightSidebarPanelContent({
   effectiveTab,
+  hidden,
   tabTitle,
   rightSidebarOpen,
   focusVaultSearch,
@@ -89,15 +93,19 @@ export function RightSidebarPanelContent({
   const isFolderWorkspace = useAppStoreKey('activeWorkspaceKey', (activeWorkspaceKey) =>
     activeWorkspaceKey ? physicalWorkspaceOf(activeWorkspaceKey).startsWith('folder:') : false
   )
+  const bot = useAgentOfHome(useAppStoreKey('activeWorktreeId', (id) => id))
+  if (bot && isOthersBot(bot)) {
+    return <div className="flex-1" />
+  }
   const loading = {
     fallback: <RightSidebarPanelLoadingState tab={effectiveTab} title={tabTitle} />,
     recoveryEnabled: rightSidebarOpen
   }
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col overflow-hidden'}
       // Bot panel rows open their hover cards outside this rect's left edge, covering nothing in it.
-      data-right-sidebar-panel=""
+      data-right-sidebar-panel={hidden ? undefined : ''}
     >
       {effectiveTab === 'explorer' && <ExplorerPanel {...loading} />}
       {effectiveTab === 'source-control' &&

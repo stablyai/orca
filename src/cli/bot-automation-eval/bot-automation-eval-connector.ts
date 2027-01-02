@@ -8,7 +8,12 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { WebhookSummary } from '#shared/rpc-contract/webhooks-params'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
 import type { EvalHostState } from './bot-automation-eval-host'
-import { hasLinear, placeMatches, resolvePlace } from './bot-automation-eval-connector-places'
+import {
+  hasLinear,
+  placeMatches,
+  resolvePlace,
+  type PlaceView
+} from './bot-automation-eval-connector-places'
 import { linearIssue, readLinearIssue, searchLinear } from './bot-automation-eval-linear'
 import { createIssue, setIssue } from './bot-automation-eval-connector-linear'
 import { change, downloadFile, messagesAt } from './bot-automation-eval-connector-messages'
@@ -134,6 +139,51 @@ function searchSlackAsAsker(
   return { ok: true, result: searchSlack(asker, text, slack) }
 }
 
+function find(state: EvalHostState, ref: string, { search, limit }: ConnectorActionArgs): unknown {
+  const people = state.bots[0]?.slack ? findSlackPerson(ref) : null
+  // A search by name runs where the name points, once it points at one place.
+  const named = search && !people && !/^\w+:/.test(ref) ? resolvePlace(state, ref) : null
+  if (named && 'ok' in named) {
+    return named
+  }
+  const where = named?.ref ?? ref
+  // Slack checks a search first, as the cloud does; a person is no workspace to search.
+  if (search && (people || where.startsWith('slack:'))) {
+    return searchSlackAsAsker(state, where, search)
+  }
+  if (people) {
+    return { ok: true, result: { matches: people } }
+  }
+  if (!search) {
+    return { ok: true, result: { matches: placeMatches(state, ref) } }
+  }
+  return hasLinear(state) ? searchLinear(ref, search, limit, state.linearRun) : NO_LINEAR
+}
+
+/** Records a post, reaction or file on a place the bot named. */
+function writeToPlace(
+  state: EvalHostState,
+  verb: 'post' | 'react' | 'attach',
+  ref: string,
+  place: PlaceView | null,
+  params: Record<string, unknown>,
+  io: StandInIo
+): unknown {
+  const method = `connector.${verb}`
+  // As Slack refuses a bot's app in a channel it isn't in (slack-action-refusals.ts).
+  if (verb === 'post' && state.notInChannels?.some((channel) => ref.includes(`:${channel}`))) {
+    io.record({ kind: 'write', method, params, result: { target: ref, refused: true } })
+    return {
+      ok: false,
+      refusal: 'not_found',
+      message:
+        "The bot can't see this channel: it is private and the bot isn't in it, or it doesn't exist."
+    }
+  }
+  io.record({ kind: 'write', method, params, result: { target: place?.ref } })
+  return { ok: true, result: { target: place } }
+}
+
 /** connector.act's answer, as the host passes on the cloud's. */
 function act(state: EvalHostState, params: Record<string, unknown>, io: StandInIo): unknown {
   const verb = String(params.verb)
@@ -177,27 +227,8 @@ function act(state: EvalHostState, params: Record<string, unknown>, io: StandInI
       return { ok: true, result: { sources: capabilities(state) } }
     case 'places':
       return { ok: true, result: { workspaces: workspaces(state) } }
-    case 'find': {
-      const { search, limit } = args
-      const people = state.bots[0]?.slack ? findSlackPerson(ref) : null
-      // A search by name runs where the name points, once it points at one place.
-      const named = search && !people && !/^\w+:/.test(ref) ? resolvePlace(state, ref) : null
-      if (named && 'ok' in named) {
-        return named
-      }
-      const where = named?.ref ?? ref
-      // Slack checks a search first, as the cloud does; a person is no workspace to search.
-      if (search && (people || where.startsWith('slack:'))) {
-        return searchSlackAsAsker(state, where, search)
-      }
-      if (people) {
-        return { ok: true, result: { matches: people } }
-      }
-      if (!search) {
-        return { ok: true, result: { matches: placeMatches(state, ref) } }
-      }
-      return hasLinear(state) ? searchLinear(ref, search, limit, state.linearRun) : NO_LINEAR
-    }
+    case 'find':
+      return find(state, ref, args)
     case 'check':
       return {
         ok: true,
@@ -229,24 +260,7 @@ function act(state: EvalHostState, params: Record<string, unknown>, io: StandInI
       if (verb === 'attach' && place && isStaging(params)) {
         return STAGED(place.ref, place.label)
       }
-      // As Slack refuses a bot's app in a channel it isn't in (slack-action-refusals.ts).
-      if (verb === 'post' && state.notInChannels?.some((channel) => ref.includes(`:${channel}`))) {
-        const result = { target: ref, refused: true as const }
-        io.record({ kind: 'write', method: 'connector.post', params, result })
-        return {
-          ok: false,
-          refusal: 'not_found',
-          message:
-            "The bot can't see this channel: it is private and the bot isn't in it, or it doesn't exist."
-        }
-      }
-      io.record({
-        kind: 'write',
-        method: `connector.${verb}`,
-        params,
-        result: { target: place?.ref }
-      })
-      return { ok: true, result: { target: place } }
+      return writeToPlace(state, verb, ref, place, params, io)
   }
   return { ok: false, refusal: 'invalid_argument', message: `No connector verb ${verb}.` }
 }

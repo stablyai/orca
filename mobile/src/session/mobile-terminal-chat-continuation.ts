@@ -11,6 +11,8 @@ import { STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY } from '../../..
 import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { AgentSessionRefusalReference } from '../../../src/shared/agent-session/failures/agent-session-wire-refusals'
 import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
+import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import { mobileNativeChatHoldsUnsent } from './native-chat/composer/drafts/mobile-native-chat-unsent'
 import { mobileAgentSessionRefusalText } from './native-chat/agent-session/mobile-agent-session-refusal-text'
 import {
   preflightMobileStructuredAgentResume,
@@ -125,6 +127,15 @@ export async function continueMobileTerminalInChat(
         hasUnsettledOrchestrationDispatch(live.agentStatus?.orchestration)
       ) {
         report(copy.terminalChanged())
+        return
+      }
+      const { hostId, worktreeId } = scope.route
+      if (!(await loadMobileNativeChatDrafts(hostId, worktreeId))) {
+        report(copy.failed(copy.tryAgain(), false))
+        return
+      }
+      if (mobileNativeChatHoldsUnsent(scope.route, source.tab.id)) {
+        report(copy.unsent())
         return
       }
       // Asked before the close so the host is already watching when the pane goes.
@@ -274,6 +285,11 @@ const copy = {
       'session.terminalChatContinuation.otherJob',
       '{{process}} is running in this terminal. Quit it, then continue in chat.',
       { process }
+    ),
+  unsent: () =>
+    translate(
+      'session.terminalChatContinuation.unsent',
+      "You have a message here that you haven't sent. Send or clear it, then continue in chat."
     ),
   unavailable: (agent: string) =>
     translate(

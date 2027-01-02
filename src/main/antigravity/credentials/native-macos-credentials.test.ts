@@ -270,7 +270,7 @@ it('defers automatic account selection as busy when osascript prints locked then
     const gate = antigravityAutomaticSelectionGate(() => ({
       backend,
       briefAccessFailed: false,
-      pending: 0
+      pending: () => 0
     }))
 
     // Timed out after printing `locked`: retryable busy deferral, not a keychain stop.

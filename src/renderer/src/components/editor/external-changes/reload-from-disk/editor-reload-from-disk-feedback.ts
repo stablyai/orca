@@ -6,7 +6,7 @@ import type { FileContent } from '../../loading/editor-panel-content-types'
 import { reloadEditorFileFromDisk } from './editor-reload-from-disk'
 import type { EditorReloadDeps, EditorReloadOutcome } from './editor-reload-tab-state'
 import { noteExplicitReload, runEditorReloadExclusive } from './editor-reload-in-flight'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
 const ERROR_TOAST_DURATION_MS = 8_000
 

@@ -1,11 +1,8 @@
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
-import {
-  fileUriToFilesystemPath,
-  filesystemPathToFileUri
-} from '../../../../shared/file-links/file-uri-path'
+import { fileUriToFilesystemPath, filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
 import { codexCommandPresentation, redactCodexCommand } from './codex-command-presentation'
 
 const ITEM_TYPES = new Map(

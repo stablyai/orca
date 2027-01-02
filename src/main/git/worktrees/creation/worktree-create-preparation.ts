@@ -1,10 +1,11 @@
 import { dirname } from 'node:path'
 import { runStandalonePreparation } from './worktree-preparation-standalone'
 import { performPreparedWorktreeFinalization } from './worktree-preparation-finalization-work'
+import { readPreparedCheckoutConfig } from './worktree-cow-config-fingerprint'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { seedPreparedCheckoutFromCowTemplate } from './worktree-cow-add'
 import { getReadyCowTemplate } from './worktree-cow-template'
-import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
+import { resolveWorktreeAddBaseRef } from '#shared/worktree/base-refs/base-ref'
 import type {
   AddWorktreeOptions,
   AddWorktreeResult,
@@ -33,7 +34,10 @@ import {
   unlockWorktreePreparation,
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
-import { addLockedWorktreePreparation } from './worktree-preparation-add'
+import {
+  addLockedWorktreePreparation,
+  WORKTREE_PREPARATION_NO_HOOKS_ARGS
+} from './worktree-preparation-add'
 
 type WorktreeCreateCheckout = {
   repoPath: string
@@ -106,6 +110,8 @@ export async function prepareWorktreeCreateCheckout({
           materializationBase = stdout.trim()
           await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
         }
+        // Read before the files are written, so a change during the checkout also counts as one.
+        operation.checkoutConfig = await readPreparedCheckoutConfig(worktreePath, lockPath, options)
         const workers = await checkoutWorkersArgs
         options.signal?.throwIfAborted()
         // Prepared paths live under `<workspaceRoot>/.orca-preparing/<id>`.
@@ -122,12 +128,22 @@ export async function prepareWorktreeCreateCheckout({
             })
           : false
         if (!seededFromCow) {
-          // Materialize with reset to defer user post-checkout hooks until submission.
-          await gitExecFileAsync([...workers, 'reset', '--hard', materializationBase], {
-            ...gitExecOptions(worktreePath, options),
-            admissionClass: 'checkout',
-            timeout: resolveWorktreeAddTimeoutMs()
-          })
+          // Materialize with hooks disabled to defer all repo hooks until user submission.
+          await gitExecFileAsync(
+            [
+              ...WORKTREE_PREPARATION_NO_HOOKS_ARGS,
+              ...workers,
+              'reset',
+              '--hard',
+              '--no-recurse-submodules',
+              materializationBase
+            ],
+            {
+              ...gitExecOptions(worktreePath, options),
+              admissionClass: 'checkout',
+              timeout: resolveWorktreeAddTimeoutMs()
+            }
+          )
         }
         await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
       })

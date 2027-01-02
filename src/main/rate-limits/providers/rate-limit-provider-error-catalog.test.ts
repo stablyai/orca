@@ -29,7 +29,7 @@ const AG_NO_QUOTA = `${NA} The Antigravity CLI did not report a quota\${exitDeta
 
 const CASES: Case[] = [
   [
-    'codex/codex-backend-usage-client.ts',
+    'codex/codex-rpc-failure-kind.ts',
     'codexTemporarilyRateLimited',
     'Codex usage is temporarily rate limited.'
   ],
@@ -64,7 +64,7 @@ const CASES: Case[] = [
     COPILOT,
     'copilotCachedGhMismatch',
     "Showing Copilot CLI's cached usage for @work-user. GitHub CLI is signed in as @personal-user.",
-    "Showing Copilot CLI's cached usage for @${expectedLogin}. GitHub CLI is signed in as @${ghResult.login}."
+    "Showing Copilot CLI's cached usage for @${login}. GitHub CLI is signed in as @${ghLogin}."
   ],
   [
     COPILOT,
@@ -232,6 +232,11 @@ const CASES: Case[] = [
     'antigravityUnifiedSessionCliTooOld',
     'Antigravity usage needs agy 1.5.30 or newer for the active unified session (found 1.5.27). Run `agy update` to show accurate quota.',
     'Antigravity usage needs agy ${minVersion} or newer for the active unified session (found ${detectedVersion}). Run \\`agy update\\` to show accurate quota.'
+  ],
+  [
+    '../../../shared/agent-usage/rate-limits/zcode-plan-diagnostic.ts',
+    'zcodeUnsupportedRules',
+    'Custom rules in ZCode keep Orca from reading your plan. Save the plan API key below.'
   ],
   [
     '../service/sibling-providers/zcode-usage.ts',

@@ -36,6 +36,29 @@ it('links an address written in angle brackets and keeps malformed ones literal'
   })
 })
 
+it('links a bare address in angle brackets without the brackets, but not code, sums or tags', async () => {
+  expect(
+    await markdownToDocText(
+      'See <https://example.test/a_b?x=1&amp;y=2> or `<https://x.test>` **now**'
+    )
+  ).toMatchObject({
+    text: 'See https://example.test/a_b?x=1&y=2 or <https://x.test> now',
+    spans: [
+      { start: 4, end: 36, link: 'https://example.test/a_b?x=1&y=2' },
+      { start: 40, end: 56, code: true },
+      { start: 57, end: 60, bold: true }
+    ]
+  })
+  expect(await markdownToDocText(String.raw`<https://example.test/a?x=1\&amp;y=2>`)).toMatchObject({
+    text: String.raw`https://example.test/a?x=1\&y=2`,
+    spans: [{ start: 0, end: 31, link: String.raw`https://example.test/a?x=1\&y=2` }]
+  })
+  expect(await markdownToDocText('a < b > c, <div> **end**')).toMatchObject({
+    text: 'a < b > c, <div> end',
+    spans: [{ start: 17, end: 20, bold: true }]
+  })
+})
+
 it('keeps title delimiters and escapes out of the linked text and URL', async () => {
   const result = await markdownToDocText(
     "[Map](https://example.test/a 'Ada\\'s trip') [API](<https://example.test/b> (Guide))"
@@ -78,4 +101,18 @@ it('links bare and angle-bracket destinations padded with spaces inside parenthe
       { start: 27, end: 30, link: 'https://example.test/ref' }
     ]
   })
+})
+
+it('writes file and heading links as their label, mail links with the address, and keeps other addresses', async () => {
+  expect(
+    await markdownToDocText(
+      '[Ann](mailto:ann@example.test), [Bo@example.test](mailto:bo@example.test), [joann@example.test](mailto:ann@example.test), [a](./a.md), [b](docs/b.md), [Use](#use) **now** [Cy <cy@example.test>](mailto:cy@example.test)'
+    )
+  ).toMatchObject({
+    text: 'Ann (ann@example.test), Bo@example.test, joann@example.test (ann@example.test), a, b, Use now Cy <cy@example.test>',
+    spans: [{ start: 90, end: 93, bold: true }]
+  })
+  const kept =
+    '[Orca](orca.test) [local](localhost:3000) [cdn](//cdn.test/a) [r](README.md) [call](tel:+15550100) [run](javascript:go) run[name](./event)'
+  expect(await markdownToDocText(kept)).toMatchObject({ text: kept, spans: [] })
 })

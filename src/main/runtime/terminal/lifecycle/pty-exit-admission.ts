@@ -12,7 +12,7 @@ import type { TerminalIntentionalStopKind } from '../stop/terminal-intentional-s
 import type { ClosedPaneOfExit } from './closed-pane-of-exited-pty'
 import type { PtyEndingDeps } from './pty-ending-contract'
 
-export type PtyExitReport = {
+type PtyExitReport = {
   ptyId: string
   exitCode: number
   /** The process the host says ended; absent from hosts that do not number them. */
@@ -25,6 +25,8 @@ export type PtyExitReport = {
   viewShown?: boolean
   /** Its host went away (a WSL distro stopped): keep the pane to cold-restore, as after a daemon crash. */
   hostLost?: boolean
+  /** With `hostLost`: only the terminal host died, so the pane can start again now. */
+  hostCrashed?: boolean
   /** Its pane starts again in place because the host no longer had its process (a daemon crash). */
   paneRespawning?: boolean
 }

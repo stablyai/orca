@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { normalizeDesktopTerminalSnapshotRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { normalizeDesktopTerminalSnapshotRows } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { boundSnapshot } from './daemon-durable-history-snapshot'
 import { RecentRestores } from './daemon-recent-restores'
 import type { CheckpointAdmission } from './daemon-checkpoint-admission'
@@ -11,6 +11,7 @@ import type { DaemonPtyCheckpointPersistence } from './daemon-pty-checkpoint-per
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { SNAPSHOT_SERIALIZER_FIDELITY_DAEMON_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { parseSavedKittyImages, type SavedKittyImage } from '../../emulation/kitty-image-screens'
 import { DAEMON_SESSION_SCROLLBACK_ROWS } from '../../sessions/daemon-session-scrollback-window'
 import type { GetSnapshotResult } from '../../protocol/daemon-rpc-contract'
 import type {
@@ -88,6 +89,18 @@ export class DaemonPtyBufferSnapshots {
       return this.toProviderBufferSnapshot(restored)
     } catch {
       return null
+    }
+  }
+
+  async getImages(sessionId: string, paintedSeq?: number): Promise<SavedKittyImage[]> {
+    try {
+      const { images } = await this.parts.client.request<{ images?: unknown }>('getImages', {
+        sessionId,
+        paintedSeq
+      })
+      return parseSavedKittyImages(images)
+    } catch {
+      return []
     }
   }
 

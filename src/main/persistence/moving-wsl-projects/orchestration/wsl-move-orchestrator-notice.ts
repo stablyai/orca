@@ -30,7 +30,11 @@ export function withWslMoveOwnMoveNotice(
   if (context.trigger === 'user' || record.userAsked) {
     // The user's own move got through: what Orca's own moves could not do is moot.
     if (outcome.next === 'done' || outcome.next === 'waiting') {
-      return withoutWslMoveNeedsAttention(next)
+      const settled = withoutWslMoveUsersPart(withoutWslMoveNeedsAttention(next))
+      // Their Retry has no dialog to say that some projects are left.
+      return outcome.later
+        ? withWslMoveNotice(settled, { ...movedNotice(outcome), byUser: true })
+        : settled
     }
     if (outcome.next === 'idle') {
       // Their Retry or Check again has no dialog: what stays is told now, whatever was told before.
@@ -193,20 +197,35 @@ export function withoutWslMoveNeedsAttention(
   return rest
 }
 
+/** A newer move of the user's own says anew what is left. */
+export function withoutWslMoveUsersPart(
+  record: WslMoveOrchestratorRecord
+): WslMoveOrchestratorRecord {
+  const { notice, ...rest } = record
+  return notice?.kind === 'moved' && notice.byUser ? rest : record
+}
+
+function movedNotice(
+  outcome: Extract<WslMoveOutcome, { next: 'done' | 'waiting' }>
+): Extract<WslMoveOrchestratorNotice, { kind: 'moved' }> {
+  const { migrationId, later, skipped, skippedMore } = outcome
+  return {
+    kind: 'moved',
+    migrationId,
+    ...(outcome.next === 'waiting' ? { pending: true as const } : {}),
+    ...(later ? { later } : {}),
+    ...(skipped ? { skipped } : {}),
+    ...(skippedMore ? { skippedMore } : {})
+  }
+}
+
 function earnedNotice(
   record: WslMoveOrchestratorRecord,
   next: WslMoveOrchestratorRecord,
   outcome: WslMoveOutcome
 ): WslMoveOrchestratorNotice | null {
   if (outcome.next === 'done' || outcome.next === 'waiting') {
-    const { migrationId, skipped, skippedMore } = outcome
-    return {
-      kind: 'moved',
-      migrationId,
-      ...(outcome.next === 'waiting' ? { pending: true as const } : {}),
-      ...(skipped ? { skipped } : {}),
-      ...(skippedMore ? { skippedMore } : {})
-    }
+    return movedNotice(outcome)
   }
   if (outcome.next === 'idle') {
     // Nothing it could move, only projects that stay: told when a repo is new to the list.

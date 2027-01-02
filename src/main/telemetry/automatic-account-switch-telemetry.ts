@@ -1,7 +1,7 @@
 // Closed-enum, non-throwing telemetry helpers for automatic account switching.
 // Never copy movedTo, movedFrom, label, email, account id, path, session id or error text into props.
 
-import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
+import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
 import type {
   TerminalMoveOutcome,
   AutomaticAccountSwitchAttemptProps,
@@ -12,7 +12,7 @@ import type {
   AutomaticAccountSwitchRuntime,
   AutomaticAccountSwitchSurface,
   AutomaticAccountSwitchTelemetryProvider
-} from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult
@@ -222,11 +222,13 @@ export function trackTerminalSwitchContinued(
   hop: number,
   continued: boolean,
   reason: TerminalMoveOutcome['reason'],
-  recoverMs: number
+  recoverMs: number,
+  commandsRunning?: boolean
 ): void {
   trackAutomaticAccountSwitchContinued({
     provider,
     surface: 'terminal',
+    commandsRunning,
     hop,
     result: continued ? 'turn_started' : 'not_continued',
     ...(reason && { reason }),
@@ -235,6 +237,7 @@ export function trackTerminalSwitchContinued(
 }
 
 type PendingContinuation = {
+  commandsRunning?: boolean
   provider: string | undefined
   hop: number
   onwardCause?: AutomaticAccountSwitchAttemptProps['onward_cause']
@@ -275,16 +278,38 @@ export class AutomaticSwitchContinuationTracker {
   ): void {
     if (!this.pending.has(key)) {
       this.pending.set(key, {
+        commandsRunning: cut.commandsRunning,
         provider: cut.record?.provider ?? moved?.record?.provider,
         hop: moved?.hop ?? 0,
         onwardCause: cut.cut.signedOut ? (cut.cut.signedOut.cause ?? 'signed-out') : undefined,
-        resetAt: effectiveCutCooldownResetAt(cut.cut, this.now()),
+        resetAt: cut.spentHost ? Infinity : effectiveCutCooldownResetAt(cut.cut, this.now()),
         turnEndedAt: cut.cut.turnEndedAt
       })
     }
   }
 
   has = (key: string) => this.pending.has(key)
+
+  private take(key: string) {
+    const meta = this.pending.get(key)
+    this.pending.delete(key)
+    return meta && this.now() < meta.resetAt ? meta : undefined
+  }
+
+  takeStartReport(key: string, commandsRunning: boolean) {
+    const meta = this.take(key)
+    if (!meta) {
+      return
+    }
+    let reported = false
+    return (result: AutomaticAccountSwitchContinuedResult) => {
+      if (reported) {
+        return
+      }
+      reported = true
+      this.report(meta, result, commandsRunning)
+    }
+  }
 
   emit(
     key: string,
@@ -294,23 +319,28 @@ export class AutomaticSwitchContinuationTracker {
     if (result === 'waiting') {
       return
     }
-    const meta = this.pending.get(key)
-    if (!meta) {
-      return
+    const meta = this.take(key)
+    if (meta) {
+      this.report(meta, result, commandsRunning)
     }
-    this.pending.delete(key)
-    if (this.now() >= meta.resetAt) {
-      return
-    }
+  }
+
+  private report(
+    meta: PendingContinuation,
+    result: AutomaticAccountSwitchContinuedResult,
+    commandsRunning?: boolean
+  ) {
     const includeRecover = result === 'turn_started' || result === 'turn_completed'
     trackAutomaticAccountSwitchContinued({
       provider: meta.provider,
       surface: 'chat',
       hop: meta.hop,
-      commandsRunning,
+      commandsRunning:
+        result === 'turn_started' ? (meta.commandsRunning ?? commandsRunning) : commandsRunning,
       ...(meta.onwardCause && { onwardCause: meta.onwardCause }),
       result,
       ...(result === 'failed_other' && { reason: 'continue_failed' }),
+      ...(result === 'start_unconfirmed' && { reason: 'start_unconfirmed' }),
       ...(result === 'not_continued' && { reason: 'person_or_newer_work' }),
       ...(includeRecover ? { recoverMs: this.now() - meta.turnEndedAt } : {})
     })

@@ -34,3 +34,15 @@ export function mcodeTitleStatus(title: string | null | undefined): AgentStatus 
 export function isMCodeTerminalTitle(title: string | null | undefined): boolean {
   return mcodeTitleStatus(title) !== null
 }
+
+/** Strip MCode's leading `Working | ` status prefix so stale exit titles stop reporting working. */
+export function clearMCodeWorkingTitle(title: string): string | null {
+  if (mcodeTitleStatus(title) !== 'working') {
+    return null
+  }
+  let current = title.trim()
+  while (mcodeTitleStatus(current) === 'working') {
+    current = current.slice(`Working${MCODE_TITLE_SEPARATOR}`.length).trimStart()
+  }
+  return current
+}

@@ -17,7 +17,7 @@ export type NativeCrashEntry = {
   to?: number
   /** Android: when it happened, in ms since 1970. */
   at?: number
-  /** Android: a fatal JS error as Java saw it; the JS handler normally saved its own report. */
+  /** Android marks JS errors true. iOS marks known native exceptions false. Omitted if unknown. */
   jsError?: boolean
   /** Hand this to `acknowledgeNativeCrashes` once the entry's report is saved. */
   ack?: string

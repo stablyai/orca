@@ -196,7 +196,7 @@ export const PluginShotChromeParams = lazyZodSchema(() =>
 )
 
 // Why the render lane's cap: the same bytes a live panel may send Orca for one tree.
-export const PLUGIN_SHOT_REPLAY_MAX_TREE_BYTES = PLUGIN_DECLARATIVE_RENDER_LANE.maxBytes
+const PLUGIN_SHOT_REPLAY_MAX_TREE_BYTES = PLUGIN_DECLARATIVE_RENDER_LANE.maxBytes
 
 function jsonBytes(value: unknown): number {
   try {

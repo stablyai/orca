@@ -1,6 +1,6 @@
 import type { JournalOpenRecoveryResult } from './writing/journal-sql-open-command'
 import type { JournalItemEcho } from './projection/journal-item-echo'
-import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalDispatchRejection } from '#shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentJournalAnsweredTurnIdentity,
   AgentJournalItemBody,
@@ -12,23 +12,23 @@ import type {
   AgentJournalResetReason,
   AgentJournalRowAttribution,
   AgentJournalTurnItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentJournalCursor,
   AgentJournalItemIdentity,
   AgentSessionJournalIdentity
-} from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type { AgentSessionMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentSessionMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalSqlDatabase } from './database/journal-sql-database'
 import type { JournalLifecycleMutationInput } from './writing/journal-lifecycle-mutation'
 import type { JournalRowsRead } from './replay/journal-read-row'
 import type { JournalOperationReceipt } from './writing/journal-row-writer'
-import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type { UsageLimitContinueIdentity } from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { JournalStopEvent } from './durable-rows/journal-row-schema'
-import type { structuredAgentSessionCommandTurn } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import type { structuredAgentSessionCommandTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
 import type { StaleStructuredAgentSessionStateInput } from '../agent-session-wire/termination/structured-agent-session-stale-state-settlement'
 import type { StructuredAgentSessionExitSettlement } from '../agent-session-wire/termination/structured-agent-session-leftover-settlement'
@@ -85,6 +85,7 @@ export type AgentSessionJournalOptions = {
   recover?: { fence: number }
   /** The last run's writer is still running (kept by the terminal host), so its live work is too. */
   keptWriter?: true
+  locked?: true
   onRecoveryFailure?: (failure: JournalOpenRecoveryResult['failures'][number]) => void
   /** Saves a person's Stop of limited work in the same commit as the rows that reveal it. */
   withdrawStoppedCut?: (cut: UsageLimitContinueIdentity) => JournalOperationReceipt | undefined
@@ -114,6 +115,8 @@ export type ResolveDispatchInput = {
         state: 'pending'
         turnScope: AgentJournalTurnScope
         carries?: readonly string[]
+        /** When its preparation began; the row's own time otherwise. */
+        handedOverAt?: number
       }
     /** Generate both legacy reason text and typed rejection with agentSessionFailureWords. */
     | ({
@@ -139,6 +142,8 @@ export type JournalItemAppendOptions = AgentJournalRowAttribution & {
   onlyBetweenTurns?: true
   stoppedTurnId?: string
   echoOf?: JournalItemEcho['echoOf']
+  /** A new row goes where this message was handed over, ahead of everything the agent did with it. */
+  atHandoverOf?: string
   fence: number
   /** Provider execution provenance; host bookkeeping omits it to retain the item's owner. */
   ownerFence?: number
@@ -169,6 +174,8 @@ export type JournalLifecycleBatchInput = {
   /** Atomically reject queued sends before the batch; skip the batch when none remain. */
   rejectsQueued?: AgentJournalDispatchRejection
   keepFailedStart?: boolean
+  /** Preparation exhausted without writing, even if the handover was already saved. */
+  returnCard?: true
 }
 
 export type JournalSubmissionInput = {
@@ -181,6 +188,7 @@ export type JournalSubmissionInput = {
   /** Derived from consume; caller-provided values must match. */
   queuedMessageId?: string
   origin?: 'client' | 'host'
+  continuesTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Persist only the sender kind. */
   source?: Pick<AgentSessionMessageSource, 'kind'>
@@ -214,10 +222,21 @@ export type JournalCommandOpenInput = Pick<
   'clientMessageId' | 'fence' | 'turnScope'
 > & { submittedAt: number }
 
+/** Reads what a queued send will carry; only its claim marks the send handed over. */
 export type JournalHandoverInput = Pick<
   Extract<ResolveDispatchInput, { state: 'pending' }>,
   'clientMessageId' | 'fence' | 'turnScope'
 > & { body: AgentJournalMessageItem }
+
+export type JournalHandoverClaimInput = Pick<
+  Required<Extract<ResolveDispatchInput, { state: 'pending' }>>,
+  'clientMessageId' | 'fence' | 'turnScope' | 'carries' | 'handedOverAt'
+> & {
+  /** Names the attempt: a later one can reuse the message id. */
+  acceptedSequence: number | undefined
+  /** The same owner's claim, moved to its new agent process. */
+  renew: boolean
+}
 
 export type JournalCommandSettlementInput = {
   dispatch: Extract<ResolveDispatchInput, { state: 'rejected' | 'unknown' }>

@@ -1,5 +1,5 @@
-import type { AutomationUpdateInput } from '../../shared/automations/automation-definition'
-import type { WorkspaceRunContext } from '../../shared/work-items/task-source-context'
+import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
+import type { WorkspaceRunContext } from '#shared/work-items/task-source-context'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatAutomationList,
@@ -54,9 +54,9 @@ import {
   createBotAutomation,
   editedBotTarget,
   editNeedsBot,
-  getBotAgentSetupEdit,
   getBotTargetEditFlags,
-  getBotTargetFlags
+  getBotTargetFlags,
+  resolveBotAgentSetupEdit
 } from './automation-bot-create'
 import { findBot } from '../bots/bot-client'
 import { writeStdoutLine } from '../output/stdout-line'
@@ -128,7 +128,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     }
     if (bot) {
       const saved = await createBotAutomation(client, flags, bot, schedule, on, once)
-      printSavedAutomation(saved, json, on)
+      await printSavedAutomation(client, saved, json, on)
       return
     }
     const target = await resolveDefaultTarget(flags, cwd, client)
@@ -175,15 +175,14 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // `--trigger none` on edit leaves only the automation's events to start it.
     const schedule = getScheduleFlag(flags, { allowEventOnly: true })
     const on = getEventTriggersFlag(flags)
-    const once = getOnceFlags(flags)
     const botEdits = getBotTargetEditFlags(flags)
-    const agentEdit = getBotAgentSetupEdit(flags)
+    const agentEdit = await resolveBotAgentSetupEdit(client, flags)
     const sourceContext = getSourceContextFlag(flags)
     const id = getRequiredStringFlag(flags, 'id')
     // Built before the owner read so a contradictory flag still fails without a runtime call.
     const precheckFlags = readPrecheckFlags(flags)
     const updates = {
-      name: getOptionalStringFlag(flags, 'name'),
+      name: getPresentStringFlag(flags, 'name'),
       prompt: getOptionalPromptFlag(flags),
       agentId: getOptionalProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
@@ -199,7 +198,6 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...(on ? { on } : {}),
-      ...(once ? { once } : {}),
       ...schedule
     } satisfies AutomationUpdateParams
     await assertAutomationFieldsSupported(client, updates)
@@ -208,6 +206,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       id
     )
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
+    const once = getOnceFlags(flags, current)
     assertAutomationSetupMode(
       setupDecision,
       updates.workspaceMode ?? (target.workspace ? 'existing' : current.workspaceMode)
@@ -229,11 +228,12 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       updates: {
         ...updates,
         ...(precheck !== undefined ? { precheck } : {}),
+        ...(once ? { once } : {}),
         ...(bot ? { bot } : {})
       },
       ...callerChat()
     })
-    printSavedAutomation(result, json, on, current)
+    await printSavedAutomation(client, result, json, on, current)
     const pinned = result.result.automation.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.
     if (liveBot && pinned?.agent === liveBot.agent && !json) {

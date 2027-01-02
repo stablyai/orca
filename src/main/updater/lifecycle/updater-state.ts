@@ -1,8 +1,6 @@
-import { createRequire } from 'node:module'
 import { AUTO_UPDATE_CHECK_INTERVAL_MS } from '#shared/updater/automatic-update-mode'
 import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
-import type { ElectronAutoUpdater } from '../electron-updater-loader'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import type { UpdateCheckVariant } from './updater-types'
 
 export { AUTO_UPDATE_CHECK_INTERVAL_MS }
@@ -24,14 +22,25 @@ export const UPDATE_CHECK_STALL_TIMEOUT_MS = 45_000
 export const MAC_DEFERRED_STAGING_TIMEOUT_MS = 120_000
 
 export type CheckFailureSource = 'event' | 'promise' | 'fallback-promise'
-export type ReleaseFeedPreflightFailure = 'manifest-unavailable' | 'release-not-ready'
+type ReleaseFeedPreflightFailure = 'manifest-unavailable' | 'release-not-ready'
 export type UpdateInstallMode =
   | 'interactive'
   | 'supervised-headless-serve'
   | 'unsupported-headless-serve'
 export type PreQuitCleanupFailureMode = 'continue' | 'abort'
-/** 'manual' is the local window's preload, which checkpoints the renderer before invoking; every other trigger needs main to. */
-export type UpdateInstallTrigger = 'manual' | 'remote' | 'automatic' | 'team-policy'
+export type UpdateInstallTrigger =
+  | 'manual'
+  | 'after-download'
+  /** A window's restart that first had to wait for Squirrel. */
+  | 'after-staging'
+  | 'remote'
+  | 'automatic'
+  | 'team-policy'
+
+/** The local window's preload checkpoints the renderer before invoking; every other trigger needs main to. */
+export function isLocalWindowInstall(trigger: UpdateInstallTrigger): boolean {
+  return trigger === 'manual' || trigger === 'after-download' || trigger === 'after-staging'
+}
 
 export function isPendingTeamRestart(status: UpdateStatus): boolean {
   return (
@@ -66,30 +75,5 @@ export function recordUpdaterOutcome(outcome: AppUpdateOutcome): void {
     updaterOutcomeSink?.(outcome)
   } catch {
     // Telemetry failures must never interrupt update download, restart, or quit bookkeeping.
-  }
-}
-
-export type DownloadCancellationToken = Parameters<ElectronAutoUpdater['downloadUpdate']>[0]
-
-function isCancellationToken(value: unknown): value is NonNullable<DownloadCancellationToken> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'cancel' in value &&
-    typeof value.cancel === 'function' &&
-    'dispose' in value &&
-    typeof value.dispose === 'function'
-  )
-}
-
-export function createDownloadCancellationToken(): DownloadCancellationToken {
-  try {
-    const rt: unknown = createRequire(require.resolve('electron-updater'))('builder-util-runtime')
-    const Ctor =
-      rt && typeof rt === 'object' && 'CancellationToken' in rt ? rt.CancellationToken : null
-    const token: unknown = typeof Ctor === 'function' ? Reflect.construct(Ctor, []) : undefined
-    return isCancellationToken(token) ? token : undefined
-  } catch {
-    return undefined
   }
 }

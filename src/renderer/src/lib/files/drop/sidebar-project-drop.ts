@@ -1,20 +1,20 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { classifyRejectedWindowsPath } from '../../../../../shared/file-access/windows-path-access'
-import { windowsPathOfWslDrvfsUncPath } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+} from '#shared/execution-host/execution-host'
+import { classifyRejectedWindowsPath } from '#shared/file-access/windows-path-access'
+import { windowsPathOfWslDrvfsUncPath } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import type { WslHostWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type SidebarProjectDropPathResolution =
+type SidebarProjectDropPathResolution =
   | { status: 'ready'; path: string }
   | { status: 'empty' }
   | { status: 'multiple'; count: number }
 
-export type SidebarProjectDropAffordance =
+type SidebarProjectDropAffordance =
   | { visible: false }
   | { visible: true; tone: 'ready' | 'blocked' | 'busy'; label: string; description: string }
 

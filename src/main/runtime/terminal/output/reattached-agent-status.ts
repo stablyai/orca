@@ -15,7 +15,7 @@ import {
 import type { TerminalScreens } from './terminal-screens'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 
-export type ReattachedAgentStatusHost = {
+type ReattachedAgentStatusHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getModel(ptyId: string): RuntimeHeadlessTerminal | undefined
   getLifecycleGeneration(ptyId: string): number

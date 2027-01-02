@@ -1,5 +1,5 @@
 import { Languages } from 'lucide-react'
-import type { PluginLanguagePackRegistration } from '../../../../../shared/plugins/artifacts/plugin-language-pack-artifact'
+import type { PluginLanguagePackRegistration } from '#shared/plugins/artifacts/plugin-language-pack-artifact'
 import type { CatalogLanguagePack } from '@/components/languages/language-pack-options'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { translate } from '@/i18n/i18n'
@@ -34,6 +34,7 @@ function installedPack(publisher: string, locale: string): PluginLanguagePackReg
     pluginKey,
     locale,
     catalog: {},
+    official: publisher === 'stablyai',
     coverage: 94
   }
 }

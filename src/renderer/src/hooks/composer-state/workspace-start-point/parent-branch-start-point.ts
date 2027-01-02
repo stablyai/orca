@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { sameExecutionHostId } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import { getRuntimeRepoBaseRefDefault } from '@/runtime/source-control/references/runtime-repo-client'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { DEFAULT_BASE_REF_PROBES } from '../../../../../shared/git/refs/git-default-base-ref'
-import { gitRefTargetsBranchName } from '../../../../../shared/git/remotes/git-remote-branch-name'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { DEFAULT_BASE_REF_PROBES } from '#shared/git/refs/git-default-base-ref'
+import { gitRefTargetsBranchName } from '#shared/git/remotes/git-remote-branch-name'
 import type { ComposerGroups } from '../composer-groups'
 
 /** Set while the base is still the parent's branch as prefilled; any pick drops it. */
-export type ParentBranchPrefill = 'undecided' | 'kept'
+type ParentBranchPrefill = 'undecided' | 'kept'
 
 type ComposerBase = {
   branch: string | undefined

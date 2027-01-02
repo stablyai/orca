@@ -36,20 +36,22 @@ const REGENERABLE_DIRECTORY_NAMES: ReadonlySet<string> = new Set([
   'coverage',
   '.nyc_output'
 ])
-const DISPOSABLE_FILE_NAMES: ReadonlySet<string> = new Set([
+export const SYSTEM_FILE_NAMES: ReadonlySet<string> = new Set([
   '.DS_Store',
   'Thumbs.db',
-  'desktop.ini',
-  '.eslintcache'
+  'desktop.ini'
 ])
+const DISPOSABLE_FILE_NAMES: ReadonlySet<string> = new Set([...SYSTEM_FILE_NAMES, '.eslintcache'])
 const DISPOSABLE_FILE_SUFFIXES = ['.pyc', '.pyo', '.tsbuildinfo', '.log']
 
 export function isRegenerablePath(relativePath: string): boolean {
   const isDirectory = relativePath.endsWith('/')
   const segments = relativePath.split('/').filter((segment) => segment.length > 0)
   const name = segments.pop() ?? ''
+  // Git collapses wholly ignored folders, so a listed env file sits beside source, not build output.
+  const isEnvFile = !isDirectory && name.startsWith('.env')
   return (
-    segments.some((segment) => REGENERABLE_DIRECTORY_NAMES.has(segment)) ||
+    (!isEnvFile && segments.some((segment) => REGENERABLE_DIRECTORY_NAMES.has(segment))) ||
     isRegenerableEntry(name, isDirectory)
   )
 }

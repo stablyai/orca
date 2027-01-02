@@ -23,7 +23,7 @@ export type GitCommonPollingSubscription = WorktreeBaseSubscription & {
   poke: () => boolean
 }
 
-export type GitCommonPollingOptions = {
+type GitCommonPollingOptions = {
   /** Reconciliation directly probes in-place leaves each tick and forces a full sweep every N ticks. */
   reconciliationFullScanEveryTicks?: number
   /** Missing snapshots can outlive the native owner they originally retired. */
@@ -115,7 +115,8 @@ export async function startGitCommonPolling(
     ].map((path): WorktreeBasePollEvent => ({ type: 'update', path }))
     events.unshift({
       type: rootChanged ? 'delete' : 'update',
-      path: join(commonDirPath, 'worktrees')
+      path: join(commonDirPath, 'worktrees'),
+      resync: true
     })
     return events
   }

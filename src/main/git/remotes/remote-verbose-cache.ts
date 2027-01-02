@@ -2,6 +2,7 @@ import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-pla
 import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { readEffectiveLocalGitConfigSignature } from './effective-git-config-signature'
+import { isNonGitHostDirectory } from '../../github/repositories/local-git-config-signature'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
 import { withRepositoryGitCause } from '../repository-git-cause'
@@ -18,7 +19,7 @@ type CachedRemoteVerbose = {
   expiresAt: number
 }
 
-export type RemoteVerboseReadOptions = {
+type RemoteVerboseReadOptions = {
   wslDistro?: string
   hostGit?: true
   admissionTier?: GitAdmissionTier
@@ -90,6 +91,13 @@ export async function readCachedRemoteVerbose(
       ? undefined
       : await readEffectiveLocalGitConfigSignature(configContext)
   options.signal?.throwIfAborted()
+  if (
+    !hostGit &&
+    configSignatureBefore === undefined &&
+    (await isNonGitHostDirectory(configContext))
+  ) {
+    throw new Error('fatal: not a git repository')
+  }
   const cached = remoteVerboseCache.get(cacheKey)
   if (cached && cached.expiresAt > now) {
     if (configSignatureBefore !== undefined && configSignatureBefore === cached.configSignature) {

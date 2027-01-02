@@ -7,8 +7,8 @@ import {
   localZcodeCredentialHost,
   type ZcodeCredentialHost
 } from '../../../zcode/zcode-v2-plan-credentials'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { asPlainRecord } from '../../../../shared/validation/plain-record'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const SUPPORTED_HOSTS = new Set(['api.z.ai', 'open.bigmodel.cn', 'dev.bigmodel.cn'])
 const CREDENTIAL_IDENTITY_KEY = randomBytes(32)
@@ -20,7 +20,7 @@ export type ZcodeUsageCredentialOptions = {
   credentialHost?: ZcodeCredentialHost
 }
 export type ZcodeUsageCredentialRead =
-  | { status: 'unavailable' }
+  | { status: 'unavailable'; reason?: 'unsupported-rules' }
   | { status: 'error'; reason?: 'os-keychain' }
   | { status: 'ok'; credentials: ZcodeUsageCredentials; source: string }
 
@@ -108,7 +108,7 @@ export function readZcodeUsageCredentials(
     return v2.reason ? { status: 'error', reason: v2.reason } : { status: 'error' }
   }
   if (v2.status === 'unavailable') {
-    return { status: 'unavailable' }
+    return v2
   }
   const credentials =
     v2.status === 'ok'

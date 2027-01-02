@@ -4,9 +4,14 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname, posix, win32 } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { isHtmlFilePath } from '#shared/file-links/html-file-url'
+import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFilePathResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '#shared/shell/opening/shell-open-types'
@@ -21,12 +26,14 @@ import {
   launchExternalEditor,
   resolveExternalEditorLaunchSpec
 } from '../../external-editors/external-editor-launch'
+import { openHtmlFragmentInSystemBrowser } from '../../system/open-html-fragment-in-system-browser'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import {
   openInDefaultCodeEditor,
   openPathInDefaultApp
 } from '../../external-editors/default-app-location-open'
+import { SYSTEM_OPEN_UNCONFIRMED } from '../../system-default-open-path'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
 import { safeMailtoUrl } from './safe-mailto-url'
 import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
@@ -112,7 +119,8 @@ async function openWithSystemDefault(
   pathValue: string,
   ownerHostId: unknown,
   textInEditor: boolean,
-  location?: RuntimeFileOpenPosition
+  location?: RuntimeFileOpenPosition,
+  htmlHash?: unknown
 ): Promise<ShellOpenFileResult> {
   // Why owned resolution: a WSL host's file opens in place, through its share or its Windows drive.
   const target = await resolveOwnedPathTarget(pathValue, ownerHostId, core)
@@ -132,7 +140,25 @@ async function openWithSystemDefault(
     if (action !== 'open') {
       return (await openInFileManager(core, pathValue, ownerHostId)).ok ? 'revealed' : 'failed'
     }
+    if (htmlHash !== undefined) {
+      if (
+        typeof htmlHash !== 'string' ||
+        !htmlHash.startsWith('#') ||
+        target.isDirectory ||
+        !isHtmlFilePath(target.path) ||
+        /\p{Cc}/u.test(decodeURIComponent(escapeLiteralPercent(htmlHash)))
+      ) {
+        return 'failed'
+      }
+      // The inspected path stays a filesystem path until the OS browser handoff.
+      const url = pathToFileURL(target.path)
+      url.hash = htmlHash
+      return (await openHtmlFragmentInSystemBrowser(url)) ? 'opened' : 'failed'
+    }
     const errorMessage = await openPathInDefaultApp(target.path, location)
+    if (errorMessage === SYSTEM_OPEN_UNCONFIRMED) {
+      return 'unconfirmed'
+    }
     return errorMessage.length === 0 ? 'opened' : 'failed'
   } catch {
     return 'failed'
@@ -178,7 +204,7 @@ export function registerShellHandlers(
       return
     }
 
-    return shell.openExternal(parsed.toString())
+    return shell.openExternal(redactKagiSessionToken(parsed.toString()))
   })
 
   ipc.handle('shell:openMailto', (_event, rawUrl: string) => {
@@ -192,9 +218,19 @@ export function registerShellHandlers(
       _event,
       filePath: string,
       ownerHostId: unknown,
-      location?: RuntimeFileOpenPosition
-    ): Promise<boolean> =>
-      (await openWithSystemDefault(core, filePath, ownerHostId, false, location)) !== 'failed'
+      location?: RuntimeFileOpenPosition,
+      htmlHash?: unknown
+    ): Promise<ShellOpenFilePathResult> => {
+      const result = await openWithSystemDefault(
+        core,
+        filePath,
+        ownerHostId,
+        false,
+        location,
+        htmlHash
+      )
+      return result === 'unconfirmed' ? null : result !== 'failed'
+    }
   )
 
   ipc.handle(

@@ -34,7 +34,7 @@ import {
 } from '../login/agy-non-google-auth'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { agentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 
 export type AntigravityAgySignIn = 'signedIn' | 'signedOut' | 'unknown' | 'notInstalled'
 
@@ -140,12 +140,15 @@ async function hasLiveSignInProof(
   if (!proven.configFingerprint || !context.configFingerprint) {
     return proven.configFingerprint === context.configFingerprint
   }
-  const [a, b] = await Promise.all([proven.configFingerprint, context.configFingerprint])
+  const [provenConfig, currentConfig] = await Promise.all([
+    proven.configFingerprint,
+    context.configFingerprint
+  ])
   return (
     provenSignedInContext === proven &&
     lastAgySignIn === 'signedIn' &&
     now() < provenSignedInUntil &&
-    a === b
+    provenConfig === currentConfig
   )
 }
 

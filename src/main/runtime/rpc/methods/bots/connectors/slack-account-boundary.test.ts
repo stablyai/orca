@@ -151,7 +151,7 @@ function setupOnHost(cloud: ConnectorCloud) {
         bots: {
           notifyConnectorStatusChanged: () => {},
           getConnectorCloud: () => cloud,
-          records: { assertEnabled: () => {} }
+          records: { assertEnabled: () => {}, list: () => [] }
         }
       }
     }

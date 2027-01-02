@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { normalize } from 'node:path'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConfigHost } from '../config/ssh-config-parser'
 import {
   resolveWithSshG,
@@ -14,7 +14,7 @@ import {
   isImplicitDefaultIdentityList,
   resolveIdentityFilePaths
 } from '../authentication/ssh-auth-resolution'
-import { isPlainShellWord } from '../../../shared/shell/launch/shell-argument-quoting'
+import { isPlainShellWord } from '#shared/shell/launch/shell-argument-quoting'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import { sshRouteKey, type SshRoute } from './ssh-target-identity'
@@ -25,7 +25,7 @@ import {
   isOpenSshConfigBackedTarget
 } from '../system-transport/system-ssh-args'
 
-export type SshConfigResolver = (
+type SshConfigResolver = (
   alias: string,
   options: { username?: string }
 ) => Promise<SshResolvedConfig | null>
@@ -204,6 +204,49 @@ export function sshRouteSnapshotFingerprint(input: {
     .digest('hex')
 }
 
+/** Labels of the targets on one route: the first of all, the first without a pinned key, and the first for each pin. */
+type RouteLabels = {
+  first: string
+  unpinned?: string
+  byPin: Map<string, string>
+}
+
+function addRouteLabel(
+  labelsByRoute: Map<string, RouteLabels>,
+  { key, pinnedIdentity }: ResolvedSshRoute,
+  label: string
+): void {
+  if (!key) {
+    return
+  }
+  let labels = labelsByRoute.get(key)
+  if (!labels) {
+    labels = { first: label, byPin: new Map() }
+    labelsByRoute.set(key, labels)
+  }
+  // The first unpinned target matches every pin, so later labels can never win.
+  if (labels.unpinned !== undefined) {
+    return
+  }
+  if (!pinnedIdentity) {
+    labels.unpinned = label
+  } else if (!labels.byPin.has(pinnedIdentity)) {
+    labels.byPin.set(pinnedIdentity, label)
+  }
+}
+
+/** A target without a pin may offer any key, so it matches every other target on its route. */
+function labelOnSameRoute(
+  labelsByRoute: ReadonlyMap<string, RouteLabels>,
+  { key, pinnedIdentity }: ResolvedSshRoute
+): string | undefined {
+  const labels = labelsByRoute.get(key)
+  if (!labels) {
+    return undefined
+  }
+  return pinnedIdentity ? (labels.byPin.get(pinnedIdentity) ?? labels.unpinned) : labels.first
+}
+
 /** Insert candidates whose route an existing target already has, mapped to that target's label. */
 export async function findSshRouteDuplicates(
   inserts: readonly { alias: string; candidate: SshTarget }[],
@@ -222,41 +265,12 @@ export async function findSshRouteDuplicates(
     ],
     resolvers
   )
-  type RouteLabels = {
-    first: string
-    unpinned?: string
-    byPin: Map<string, string>
-  }
   const existingByRoute = new Map<string, RouteLabels>()
   existingTargets.forEach((target, index) => {
-    const { key, pinnedIdentity } = routes[inserts.length + index]!
-    if (!key) {
-      return
-    }
-    let labels = existingByRoute.get(key)
-    if (!labels) {
-      labels = { first: target.label, byPin: new Map() }
-      existingByRoute.set(key, labels)
-    }
-    // The first unpinned target matches every pin, so later labels can never win.
-    if (labels.unpinned !== undefined) {
-      return
-    }
-    if (!pinnedIdentity) {
-      labels.unpinned = target.label
-    } else if (!labels.byPin.has(pinnedIdentity)) {
-      labels.byPin.set(pinnedIdentity, target.label)
-    }
+    addRouteLabel(existingByRoute, routes[inserts.length + index]!, target.label)
   })
   inserts.forEach(({ alias }, index) => {
-    const { key, pinnedIdentity } = routes[index]!
-    const labels = existingByRoute.get(key)
-    if (!labels) {
-      return
-    }
-    const label = pinnedIdentity
-      ? (labels.byPin.get(pinnedIdentity) ?? labels.unpinned)
-      : labels.first
+    const label = labelOnSameRoute(existingByRoute, routes[index]!)
     if (label !== undefined) {
       duplicates.set(alias, label)
     }

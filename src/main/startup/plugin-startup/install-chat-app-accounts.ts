@@ -5,10 +5,10 @@ import { persistBotStore } from '../../bots/core/bot-controller-store'
 import { runtimeConversationHost } from '../../external-conversations/external-conversation-runtime-host'
 import { localReplyJournal } from '../../local-connectors/disconnect-replies'
 import { runtimeBotOwnerNotice } from '../../bots/automations/bot-could-not-finish'
-import { botOwnerNoticeText } from '../../bots/core/bot-owner-notice-copy'
+import { botOwnerNoticeText, type BotOwnerNoticeCode } from '../../bots/core/bot-owner-notice-copy'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import type { ChatAppOwnerNotice } from '../../plugins/chat-apps/chat-app-outbox'
+import type { ChatAppOwnerNotice } from '../../plugins/chat-apps/chat-app-answer-rows'
 import type { Store } from '../../persistence/loading-store/store'
 import { installChatAppHost } from '../../plugins/chat-apps/chat-app-host-install'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -41,6 +41,7 @@ export function installChatAppAccounts(
         await persistBotStore(store)
       },
       bot: (botId) => store.getBots().find((bot) => bot.id === botId),
+      turnsAway: (botId) => runtime.parts.bots.records.departures.turnsAway(botId),
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       journal: async () => {
@@ -53,6 +54,11 @@ export function installChatAppAccounts(
   })
 }
 
+const TITLES: Partial<Record<ChatAppOwnerNotice['code'], BotOwnerNoticeCode>> = {
+  answerUnsure: 'answerMayMiss',
+  chatClosed: 'chatStopped'
+}
+
 function tellOwner(
   runtime: OrcaRuntimeService,
   store: Store,
@@ -63,14 +69,11 @@ function tellOwner(
     const body = botOwnerNoticeText(code, { app: appName })
     runtimeBotOwnerNotice(runtime).notify({
       id: `chat-app-answer:${about}`,
-      title: botOwnerNoticeText(code === 'answerUnsure' ? 'answerMayMiss' : 'answerNotSent', {
-        bot: bot.name,
-        app: appName
-      }),
+      title: botOwnerNoticeText(TITLES[code] ?? 'answerNotSent', { bot: bot.name, app: appName }),
       body: detail ? `${body} “${detail}”` : body,
       worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
       botId,
-      paneKey: chatPaneKey(sessionId)
+      ...(sessionId ? { paneKey: chatPaneKey(sessionId) } : {})
     })
   }
 }

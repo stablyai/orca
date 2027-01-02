@@ -3,8 +3,8 @@
 // bot-eval-stand-in-contract.test.ts (beside the runtime's worker methods) holds it to their lifecycle.
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
-import { BotSuggest } from '../../shared/rpc-contract/bots-look-around-params'
-import { errorMessage } from '../../shared/errors/error-message'
+import { BotSuggest } from '#shared/rpc-contract/bots-look-around-params'
+import { errorMessage } from '#shared/errors/error-message'
 import { beginRun, suggest } from '../../main/bots/look-around/bot-look-around-state'
 import { check, reply, send } from './bot-orchestration-eval-mail'
 import { listed, release, retain, shown, stop } from './bot-orchestration-eval-worker-control'
@@ -20,7 +20,7 @@ export type StandInIo = {
   save: (state: EvalHostState) => void
 }
 
-export function findWorktree(state: EvalHostState, selector: unknown) {
+function findWorktree(state: EvalHostState, selector: unknown) {
   const text = String(selector ?? '').replace(/^(id|path|name):/, '')
   const found = (state.worktrees ?? []).find(
     (row) => row.worktreeId === text || row.path === text || row.displayName === text
@@ -94,6 +94,8 @@ export function serveOrchestration(
       const row = findWorktree(state, params.worktree)
       return { worktree: { ...row, id: row.worktreeId } }
     }
+    case 'git.atRiskLocalFiles':
+      return { count: 0, samplePaths: [], paths: [], complete: true }
     case 'worktree.rm':
       return write(() => {
         const target = findWorktree(state, params.worktree)

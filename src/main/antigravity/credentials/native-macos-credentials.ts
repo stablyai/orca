@@ -8,9 +8,9 @@ import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
 } from './native-credential-codec'
-import { ANTIGRAVITY_KEYCHAIN_PROMPT_WAIT_MS } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { ANTIGRAVITY_KEYCHAIN_PROMPT_WAIT_MS } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { markPublishedError } from './native-file-credential-stage'
-import { HostCopyError } from '../../../shared/host-copy/host-copy-error'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import {
   antigravityKeyringAccountForSlot,
   type AntigravityCredentialSlot

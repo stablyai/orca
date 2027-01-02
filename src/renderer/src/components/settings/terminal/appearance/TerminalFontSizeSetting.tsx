@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
@@ -8,6 +8,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { useTranslate } from '@/i18n/use-translate'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 
 const MIN_TERMINAL_FONT_SIZE = 10
 const MAX_TERMINAL_FONT_SIZE = 24
@@ -91,7 +92,7 @@ export function TerminalFontSizeSetting({
                   updateSettings({ terminalFontSize: value })
                 }
               }}
-              onBlur={commitDraft}
+              onBlur={(e) => runOnFieldLeave(e.currentTarget, commitDraft)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   commitDraft()

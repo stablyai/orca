@@ -7,7 +7,7 @@ import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   canStopWorkspacePort,
   killWorkspacePortForTarget,
@@ -20,7 +20,7 @@ import {
 } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
 import { addressForPort, copyAddressForPort } from '@/lib/workspace-ports/workspace-port-urls'
-import type { WorkspacePort } from '../../../../../../shared/workspace/ports/workspace-ports'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
 import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
 import {
   WorktreeCardDetailSection,

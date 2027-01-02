@@ -76,6 +76,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const on = getPresentStringFlag(flags, 'on')
     const onClient = getPresentStringFlag(flags, 'on-client')
     const files = attachedFiles(flags, cwd)
+    // A whitespace-only subject passes the server's presence check and becomes a blank task title.
+    const subject = getRequiredStringFlag(flags, 'subject')
+    if (!subject.trim()) {
+      throw new RuntimeClientError('invalid_argument', 'Missing required --subject')
+    }
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
     // Older runtimes read '' as no body and complete the Task without its report.
     if (type === 'worker_done' && body?.trim() === '') {
@@ -94,7 +99,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       )
     }
     // Read before any runtime call so a blank or shell-mangled --payload fails without touching the host.
-    const payload = getOptionalStructuredMessagePayload(flags)
+    const payload = getOptionalStructuredMessagePayload(flags, cwd)
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
     // With --on the recipient lives on that server, so this Orca's tabs cannot name it.
@@ -138,7 +143,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       run,
       on,
       onClient,
-      subject: getRequiredStringFlag(flags, 'subject'),
+      subject,
       body,
       type,
       priority: getOptionalStringFlag(flags, 'priority'),

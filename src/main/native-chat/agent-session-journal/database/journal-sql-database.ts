@@ -1,7 +1,8 @@
+import type { ReceivedChat } from '../forks/chat-move-file-check'
 import { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
 import type { JournalForkPreparationInput } from '../forks/journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
-import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { LoadedAgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { JournalSqlOwner } from '../journal-sql-owner'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
@@ -18,6 +19,11 @@ import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
 import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { JournalSqlStoredRecords } from '../chat-reads/journal-sql-database-read'
+import {
+  JournalRunOnlyChatsCache,
+  journalRunOnlyInvalidationTarget
+} from '../chat-reads/journal-run-only-chats-cache'
+import type { JournalRunOnlyChat } from '../chat-reads/journal-sql-run-only-chats'
 
 type InstalledRecords = LoadedAgentSessionStoreState &
   Pick<JournalSqlStoredRecords, 'deletedChats' | 'hasSavedChats'>
@@ -37,6 +43,7 @@ export class JournalSqlDatabase {
   isSessionActive = (sessionId: string): boolean => this.activity.isSessionActive(sessionId)
   private readonly maintenance: JournalSqlBackgroundMaintenance
   private readonly sessions = new Map<string, Promise<unknown>>()
+  private readonly runOnlyChats = new JournalRunOnlyChatsCache()
   readonly sending = new JournalSqlSendingChats((sessionId) => this.writer.promote(sessionId))
   private closing: Promise<void> | undefined
   private closed = false
@@ -52,7 +59,7 @@ export class JournalSqlDatabase {
       journalDatabasePath(stateDirectory),
       options.readerPath,
       (cache) => {
-        if (!this.readOnly && !this.closed && !this.activity.isSessionActive(cache.sessionId)) {
+        if (!this.readOnly && !this.closed) {
           void this.writer.maintain({ kind: 'outline-cache', cache }).catch((error: unknown) => {
             if (!this.closed) {
               options.onMaintenanceError(error, cache.sessionId)
@@ -73,6 +80,12 @@ export class JournalSqlDatabase {
       this.readOnly ? null : stateDirectory
     )
     writer.isBusy = () => this.activity.active || this.sending.active || this.maintenance.active
+    writer.onMutationSettled = (command) => {
+      const target = command === null ? null : journalRunOnlyInvalidationTarget(command)
+      if (target !== undefined) {
+        this.runOnlyChats.invalidate(target)
+      }
+    }
   }
 
   static async open(
@@ -144,6 +157,8 @@ export class JournalSqlDatabase {
     )
   }
 
+  checkReceivedChat = (chat: ReceivedChat): Promise<void> => this.readers.checkReceivedChat(chat)
+
   loadRecords = (): Promise<LoadedAgentSessionStoreState> => this.observeRecords(this.readOnly)
 
   /** One installation transaction owns both invalidation and the rows exposed to this host. */
@@ -208,6 +223,21 @@ export class JournalSqlDatabase {
     return result.epoch
   }
 
+  async readRunOnlyChats(sessionIds: readonly string[]): Promise<Map<string, JournalRunOnlyChat>> {
+    this.assertOpen()
+    if (sessionIds.length === 0) {
+      return new Map()
+    }
+    const readFresh = async (ids: readonly string[]) => {
+      const result = await this.readers.database({ kind: 'run-only-chats', sessionIds: ids })
+      if (result.kind !== 'run-only-chats') {
+        throw new Error('journal reader returned no run-only chats')
+      }
+      return new Map(result.chats)
+    }
+    return this.readOnly ? readFresh(sessionIds) : this.runOnlyChats.read(sessionIds, readFresh)
+  }
+
   /** In the chat's lane: a fork install moves the physical epoch that later opens must target. */
   rememberSessionEpoch(sessionId: string, epoch: string): void {
     this.conversions.rememberReady(sessionId, epoch)
@@ -222,13 +252,16 @@ export class JournalSqlDatabase {
   openSession(
     { sessionId, workspaceId, agent }: AgentSessionJournalIdentity,
     savedAt = Date.now(),
-    recover?: JournalOpenRecovery,
+    recover?: JournalOpenRecovery | 'locked',
     signal?: AbortSignal
   ) {
     signal?.throwIfAborted()
     return this.serialize(sessionId, async () => {
       signal?.throwIfAborted()
       assertJournalChatReadable(this.readOnly)
+      if (recover === 'locked') {
+        return this.openSnapshot(sessionId)
+      }
       let epoch = await this.conversions.ensure(sessionId)
       if (epoch === null) {
         signal?.throwIfAborted()
@@ -266,14 +299,26 @@ export class JournalSqlDatabase {
           throw error
         }
       }
-      const head = await this.readers.point({ sessionId, operation: { kind: 'metadata' } })
-      if (head.kind !== 'metadata') {
-        throw new Error('journal reader returned no opening head')
-      }
-      const { cursor, queueRevision, queueWaitingCount, physicalCursor: value } = head
-      const empty = { inputChanged: false, items: [], keys: [], inputKeys: [], effects: [] }
-      return { target, commit: { cursor, queueRevision, queueWaitingCount, value, ...empty } }
+      return this.openSnapshot(sessionId, target.ownerToken)
     })
+  }
+
+  private async openSnapshot(sessionId: string, ownerToken = randomUUID()) {
+    const head = await this.readers.point({ sessionId, operation: { kind: 'metadata' } })
+    if (head.kind !== 'metadata') {
+      throw new Error('journal reader returned no opening head')
+    }
+    const { cursor, queueRevision, queueWaitingCount, physicalCursor: value } = head
+    const empty = { inputChanged: false, items: [], keys: [], inputKeys: [], effects: [] }
+    const target = { sessionId, epoch: value.epoch, ownerToken }
+    const commit: JournalWriterCommit = {
+      cursor,
+      queueRevision,
+      queueWaitingCount,
+      value,
+      ...empty
+    }
+    return { target, commit }
   }
 
   /** In the chat's lane after any conversion. Its epoch stays remembered as ready, so a conversion
@@ -331,6 +376,7 @@ export class JournalSqlDatabase {
 
   private async finishClose(): Promise<void> {
     this.closed = true
+    this.runOnlyChats.invalidate(null)
     this.maintenance.stop()
     await Promise.allSettled(this.sessions.values())
     await this.conversions.close()

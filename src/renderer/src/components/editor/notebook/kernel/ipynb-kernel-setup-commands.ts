@@ -1,10 +1,14 @@
+import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { quotePosixShell } from '../../../../../../shared/shell/launch/shell-argument-quoting'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { venvInterpreterSegments } from '../../../../../../shared/editor/notebooks/notebook-venv-location'
 import { quotePowerShellLiteral } from '../../../../../../shared/shell/launch/powershell-native-argument'
 
 function shellQuote(path: string, windows: boolean): string {
-  return windows ? quotePowerShellLiteral(path) : quotePosixShell(path)
+  if (windows) {
+    return quotePowerShellLiteral(path)
+  }
+  return path.includes('\\') ? quoteStartupArg(path, 'posix') : quotePosixShell(path)
 }
 
 /** PowerShell runs a quoted program path only through `&`. */

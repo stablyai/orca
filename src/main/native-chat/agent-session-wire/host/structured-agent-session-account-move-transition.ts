@@ -12,6 +12,7 @@ import { structuredAgentAccountRoute } from '../../../runtime/agent-session/laun
 import { isDeepStrictEqual } from 'node:util'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionCloseEvidence } from '../providers/structured-agent-session-adapter-stop'
 import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionHostDeps as Deps,
@@ -135,7 +136,17 @@ export type AccountMove = {
 
 export const moving = new WeakMap<
   object,
-  { send: (queued: boolean) => void; cancel: AbortController; turn?: MoveTurn }
+  {
+    send: (queued: boolean) => void
+    cancel: AbortController
+    turn?: MoveTurn
+    /** The id of its move to another computer: any Stop of this chat is a Stop of the move. */
+    chatMove?: string
+    /** A message taken while its stop runs is handed back, so it doesn't end the move. */
+    stopping?: boolean
+    /** What the agent's close for that move reported. */
+    closed?: AgentSessionCloseEvidence
+  }
 >()
 export function workerMoveCurrent(input: AccountMove, deps: Deps, worker?: WorkerMove | null) {
   if (worker?.assigned) {

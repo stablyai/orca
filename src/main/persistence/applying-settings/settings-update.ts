@@ -22,6 +22,7 @@ import { normalizeTerminalCursorStyleDefault } from '../../../shared/terminal/ap
 import { normalizeDesktopTerminalScrollbackRows } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 import { normalizeTerminalMinimumContrastRatio } from '../../../shared/terminal-themes/terminal-minimum-contrast-settings'
 import { normalizeTaskProviderSettings } from '../../../shared/work-items/task-providers'
+import { normalizePinnedWebsites } from '#shared/browser/pinned-websites'
 import { normalizeOpenInApplications } from '../../../shared/editor/launch/open-in-applications'
 import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings/effective'
 import { normalizeSourceControlGroupOrder } from '../../../shared/source-control/listing/source-control-group-order'
@@ -69,6 +70,8 @@ export function updateSettings(
   if (
     Object.keys(updates).length === 1 &&
     (('providerAccountOrder' in updates && sanitizedUpdates.providerAccountOrder === undefined) ||
+      ('automaticAccountSwitchingByProvider' in updates &&
+        sanitizedUpdates.automaticAccountSwitchingByProvider === undefined) ||
       ('pausedAccounts' in updates && sanitizedUpdates.pausedAccounts === undefined))
   ) {
     return operations.state.settings
@@ -167,6 +170,9 @@ export function updateSettings(
     const terminalQuickCommands = normalizeTerminalQuickCommands(updates.terminalQuickCommands)
     assertTerminalQuickCommandsStorable(terminalQuickCommands)
     sanitizedUpdates.terminalQuickCommands = terminalQuickCommands
+  }
+  if ('pinnedWebsites' in updates) {
+    sanitizedUpdates.pinnedWebsites = normalizePinnedWebsites(updates.pinnedWebsites)
   }
   if ('terminalDefaultShell' in updates) {
     sanitizedUpdates.terminalDefaultShell = normalizeTerminalDefaultShell(

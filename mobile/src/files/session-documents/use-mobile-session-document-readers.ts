@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { translate } from '../../i18n/mobile-i18n'
 import { resolveMobileFileTabDoc } from './mobile-file-tab-doc'
-import { shouldIgnoreTrimWhitespace } from '../../../../src/shared/source-control/diff/diff-whitespace'
+import { shouldIgnoreTrimWhitespace } from '#shared/source-control/diff/diff-whitespace'
 import { useMobileSourceControlSettings } from '../../source-control/settings/mobile-source-control-settings'
 import { filePreviewTextRead } from '../preview/mobile-file-preview-operations'
 import { markdownTabRead } from './mobile-markdown-tab-operations'
@@ -16,16 +16,21 @@ import {
 } from './mobile-markdown-disk-fallback'
 import {
   claimDocumentRead,
+  claimPendingMediaRefresh,
+  clearPendingMediaRefresh,
   commitDocumentRead,
   documentReadIsCurrent,
   installDocumentReadPlaceholder,
+  isRefreshableMediaDoc,
   keepFileVisibleDuringRead,
   keepMarkdownVisibleDuringRead,
   settleFileRead,
-  settleMarkdownRead
+  settleMarkdownRead,
+  type PendingMediaRefresh
 } from './mobile-session-document-read-settlement'
 import type { FileDocState, MarkdownDocState } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
+import { askableRead } from '../../query/askable-reads'
 
 export function useMobileSessionDocumentReaders(
   scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'tabState' | 'documents'>
@@ -70,11 +75,16 @@ export function useMobileSessionDocumentReaders(
     })
   }, [diffShowWhitespace, setFileDocs])
   const fileReadSeqRef = useRef(new Map<string, number>())
+  const pendingMediaRefreshRef = useRef(new Map<string, PendingMediaRefresh>())
   useEffect(() => {
     const fileReadSeqs = fileReadSeqRef.current
     // Unmounting retires every read still in flight.
     return () => fileReadSeqs.clear()
   }, [])
+  useEffect(() => {
+    const pendingMediaRefreshes = pendingMediaRefreshRef.current
+    return () => pendingMediaRefreshes.clear()
+  }, [client, hostId, worktreeId])
   const readMarkdownTab = useCallback(
     async (tab: Extract<MobileSessionTab, { type: 'markdown' }>) => {
       if (!client) {
@@ -103,10 +113,9 @@ export function useMobileSessionDocumentReaders(
         })
       }
       try {
-        const response = await markdownTabRead.request(client, {
-          worktree: `id:${worktreeId}`,
-          tabId: tab.id
-        })
+        const response = await askableRead(() =>
+          markdownTabRead.request(client, { worktree: `id:${worktreeId}`, tabId: tab.id })
+        )
         if (response.ok) {
           const result = markdownTabRead.interpret(response)
           publish({
@@ -157,23 +166,42 @@ export function useMobileSessionDocumentReaders(
     [client, worktreeId, tabPath]
   )
 
+  /** Answers with what it read; null once a newer read of the tab has taken over. */
   const readFileTab = useCallback(
     async (
       tab: Extract<MobileSessionTab, { type: 'file' }>,
       /** Set for a tap or Refresh; a restored or landed-on tab stays passive. */
-      wakeWslDistro = false
-    ) => {
+      wakeWslDistro = false,
+      options?: { refreshMedia?: boolean }
+    ): Promise<FileDocState | null> => {
       if (!client) {
-        return
+        return null
       }
       const seq = claimDocumentRead(fileReadSeqRef.current, tab.id)
+      const refreshSeq = claimPendingMediaRefresh(
+        pendingMediaRefreshRef.current,
+        tab.id,
+        fileTabDocumentKey(worktreeId, tab),
+        seq,
+        options?.refreshMedia
+      )
+      const isNewest = () => documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq)
       const loading: FileDocState = { status: 'loading' }
       setFileDocs((prev) =>
         installDocumentReadPlaceholder(prev, tab.id, loading, keepFileVisibleDuringRead)
       )
       const publish = (nextDoc: FileDocState, diffTooLarge = false) => {
+        const effectiveRefreshSeq =
+          refreshSeq !== undefined && client.getState() === 'connected' ? refreshSeq : undefined
+        const settledNonRefreshable = nextDoc.status === 'ready' && !isRefreshableMediaDoc(nextDoc)
+        // Only the manual read clears on its own failure/offline settle; an inheriting auto read leaves it for retry.
+        const ownReadUnrefreshed =
+          seq === refreshSeq && (effectiveRefreshSeq === undefined || nextDoc.status !== 'ready')
+        if (isNewest() && (settledNonRefreshable || ownReadUnrefreshed)) {
+          clearPendingMediaRefresh(pendingMediaRefreshRef.current, tab.id, refreshSeq)
+        }
         setFileDocs((prev) => {
-          if (!documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq)) {
+          if (!isNewest()) {
             return prev
           }
           // A confirmed size limit supersedes stale lines. Transient failures keep the preview.
@@ -182,26 +210,31 @@ export function useMobileSessionDocumentReaders(
             tab.id,
             loading,
             nextDoc,
-            diffTooLarge ? () => nextDoc : settleFileRead
+            (current, placeholder, result) =>
+              diffTooLarge
+                ? result
+                : settleFileRead(current, placeholder, result, effectiveRefreshSeq)
           )
         })
       }
       let resolvedPath: string | undefined
       try {
         resolvedPath = await tabPath(tab)
-        const doc = await resolveMobileFileTabDoc(client, {
-          worktreeId,
-          relativePath: resolvedPath,
-          diffSource: tab.diffSource,
-          stagedInSubmodule: tab.stagedInSubmodule,
-          ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
-          ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
-          wakeWslDistro,
-          isCurrent: () =>
-            documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
-            sessionTabsRef.current.some((open) => open.id === tab.id)
-        })
+        const relativePath = resolvedPath
+        const doc = await askableRead(() =>
+          resolveMobileFileTabDoc(client, {
+            worktreeId,
+            relativePath,
+            diffSource: tab.diffSource,
+            stagedInSubmodule: tab.stagedInSubmodule,
+            ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
+            ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
+            wakeWslDistro,
+            isCurrent: () => isNewest() && sessionTabsRef.current.some((open) => open.id === tab.id)
+          })
+        )
         publish(doc)
+        return isNewest() ? doc : null
       } catch (err) {
         const gitDiff = tab.diffSource === 'staged' || tab.diffSource === 'unstaged'
         const previewMessage = documentReadErrorMessage(
@@ -214,14 +247,13 @@ export function useMobileSessionDocumentReaders(
         // Why: diff tabs show git revisions, so only a plain file tab can share its bytes on disk.
         const shareable =
           !tab.diffSource && (refusal === 'binary_file' || refusal === 'file_too_large')
-        publish(
-          {
-            status: 'error',
-            message: previewMessage,
-            ...(shareable && resolvedPath ? { sharePath: resolvedPath } : {})
-          },
-          gitDiff && refusal === 'file_too_large'
-        )
+        const failed: FileDocState = {
+          status: 'error',
+          message: previewMessage,
+          ...(shareable && resolvedPath ? { sharePath: resolvedPath } : {})
+        }
+        publish(failed, gitDiff && refusal === 'file_too_large')
+        return isNewest() ? failed : null
       }
     },
     [client, diffShowWhitespace, sessionTabsRef, worktreeId, tabPath]
@@ -230,6 +262,19 @@ export function useMobileSessionDocumentReaders(
     readMarkdownTab,
     readFileTab
   }
+}
+
+function fileTabDocumentKey(
+  worktreeId: string,
+  tab: Extract<MobileSessionTab, { type: 'file' }>
+): string {
+  return JSON.stringify([
+    worktreeId,
+    tab.relativePath,
+    tab.diffSource ?? null,
+    tab.oldPath ?? null,
+    tab.stagedInSubmodule === true
+  ])
 }
 
 // Why: older desktops refuse oversize markdown as a bare runtime_error whose message is the code.
@@ -245,7 +290,7 @@ function documentReadErrorMessage(err: unknown, fallback: string): string {
   if (message === 'invalid_relative_path') {
     return translate(
       'session.documentReaders.outsideWorkspace',
-      'This file is outside the workspace. Open it on desktop to view it.'
+      'This file is outside the workspace. Open it on your computer to view it.'
     )
   }
   return fallback

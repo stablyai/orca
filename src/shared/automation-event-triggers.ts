@@ -38,7 +38,8 @@ export const AUTOMATION_EVENT_KINDS = {
     'issue_closed',
     'deploy_finished',
     'security_alert',
-    'workflow_finished'
+    'workflow_finished',
+    'release_published'
   ],
   linear: ['assigned', 'mentioned', 'issue_created', 'issue_moved'],
   // Only where the host's Orca Cloud lists `triggers.teams`.
@@ -183,6 +184,10 @@ export type AutomationWebhookTrigger = WebhookFilters & {
   /** Raised on each filter edit; the id, and so the URL, stays. */
   rev: number
 }
+
+/** Whether these rules ask the host for a webhook it has yet to make. */
+export const asksForNewWebhook = (on: readonly AutomationEventTrigger[] | undefined): boolean =>
+  on?.some((trigger) => isWebhookTrigger(trigger) && trigger.id === '') ?? false
 
 export function isWebhookTrigger(
   trigger: AutomationEventTrigger
@@ -378,7 +383,7 @@ export function assertAutomationEventTriggers(automation: Automation): void {
   }
 }
 
-// Its filters and size are checked in main, beside the one matcher (automation-webhook-rule.ts).
+// Its filters and size are checked in main, beside the one matcher (webhook-rule-check.ts).
 function assertWebhookTrigger(
   trigger: AutomationWebhookTrigger,
   triggers: readonly AutomationEventTrigger[]
