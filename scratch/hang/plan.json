@@ -31,14 +31,14 @@
   {
     "arch": "x64",
     "part": "pilot-broken",
-    "rows": "broken_node",
+    "rows": "broken_node+refused_node",
     "rounds": 1,
     "first": 1
   },
   {
     "arch": "arm64",
     "part": "pilot-broken",
-    "rows": "broken_node",
+    "rows": "broken_node+refused_node",
     "rounds": 1,
     "first": 1
   }

@@ -217,14 +217,16 @@ def judge(directory):
                 answer = woken['answer'] or {}
                 demands |= {'wrote nothing': not woken['changed'] and not woken['state_changed'] and not woken['stages_left'] and not woken['install_lock'], 'its next command was refused on the host': bool(refused),
                             'told as taken over': answer.get('name') == 'OrcadFenceLostError' and answer.get('startFailure') is False and 'took over' in answer.get('text', '')}
-    elif kind.startswith('broken'):
+    elif kind.startswith(('broken', 'refused')):
         end, back = one(events, 'given-up'), one(events, 'back')
         if not end or not back:
             return name, 'INVALID', {**facts, 'bad': bad + ['ended early']}
         node = [s for s in end['servers'] if s[0] == 'node']
-        facts |= {'node starts': [round(s[2] - end['began'], 1) for s in node], 'watched': end['watched'], 'tries': end['tries'], 'said': end['said']}
+        facts |= {'starts sent': [round(t - end['began'], 1) for t in end['sent']], 'node starts': [round(s[2] - end['began'], 1) for s in node], 'watched': end['watched'], 'tries': end['tries'], 'said': end['said']}
         if end['tries'] < 8: bad.append('the new path hardly ran')
-        demands |= {'at most three starts': 1 <= len(node) <= 3, 'no start': end['later'] == 0, 'Connect still starts it': back['ok'] and bool(back['answer'] and back['answer']['ok'])}
+        if end['how'] == 'refused' and node: bad.append('the host did not refuse')
+        if end['how'] == 'broken' and len(node) != len(end['sent']): bad.append('the host refused a start')
+        demands |= {'at most three starts': 1 <= len(end['sent']) <= 3 and len(node) <= 3, 'no start': end['later'] == 0 and end['sent_later'] == 0, 'Connect still starts it': back['ok'] and bool(back['answer'] and back['answer']['ok'])}
     elif kind.startswith('handover'):
         up, quiet = one(events, 'handover'), one(events, 'quiet')
         scene = up or quiet

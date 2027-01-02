@@ -1031,8 +1031,8 @@ def handover(case, how):
         last_look(case, case.desktops[0], before, ok, soon)
     guarded(case, body)
 
-def broken(case):
-    """A Bun server gave up and the Node server cannot start either. Nobody asks for 25 minutes; then it can start again and the user clicks Connect."""
+def broken(case, how):
+    """A Bun server gave up and the Node server cannot start either: it ends at once (`broken`), or the host refuses each launch before anything runs (`refused`). Nobody asks for 25 minutes; then it can start again and the user clicks Connect."""
     def body():
         case.prepare()
         case.first_server(terminals=False)
@@ -1040,18 +1040,30 @@ def broken(case):
         case.connected(d)
         case.stop_first()
         case.install_hang('gaveup')
-        open(f'{case.home}/fake/broken', 'w').close()
+        if how == 'broken':
+            open(f'{case.home}/fake/broken', 'w').close()
+        else:
+            # What another start of that server would hold.
+            lock = f'{case.home}/.orca-remote/orcad-{NODE}/.orcad-launch.lock.flk'
+            sh(f'install -o {case.user} -m 600 /dev/null {lock}')
+            holder = subprocess.Popen(['flock', '-x', lock, 'sleep', '100000'], start_new_session=True)
+            case.procs.append(holder)
         case.connect(d)
         case.second_server()
         helper(case, lambda: case.watch('gaveup', 0))
-        if not wait(lambda: any(s[0] == 'node' for s in case.servers()), 300):
+        if not wait(lambda: started(case.pid) != case.ticks, 120):
+            raise RuntimeError('the server did not give up')
+        ended = time.time()
+        sent = lambda: [e['t'] for e in list(d.events) if e['kind'] == 'exec' and e['what'] == 'start' and e['t'] > ended]
+        if not wait(sent, 300):
             raise RuntimeError('the Node server was never tried')
         at = time.time()
         time.sleep(1500)
-        servers = case.servers()
-        os.remove(f'{case.home}/fake/broken')
+        servers, asked = case.servers(), sent()
+        if how == 'broken': os.remove(f'{case.home}/fake/broken')
+        else: os.killpg(holder.pid, signal.SIGKILL)
         time.sleep(330)
-        case.note('given-up', began=at, watched=round(time.time() - at), servers=servers, later=len(case.servers()) - len(servers), tries=len([t for t in tried(d) if t >= at]),
+        case.note('given-up', how=how, sent=asked, sent_later=len(sent()) - len(asked), began=at, watched=round(time.time() - at), servers=servers, later=len(case.servers()) - len(servers), tries=len([t for t in tried(d) if t >= at]),
                   said=[[round(e['t'] - at, 1), e['text'][:160]] for e in d.events if e['kind'] == 'console' and e['t'] >= at - 60 and ('Node server' in e['text'] or 'hung start' in e['text'])])
         back = bring_up(case, d)
         case.note('back', ok=back, answer=d.ask())
@@ -1074,8 +1086,8 @@ def run(row, n):
         updating(Retry(row, n), part[1])
     elif part[0] == 'finish':
         updating(Retry(row, n), 'quits', part[1])
-    elif part[0] == 'broken':
-        broken(Retry(row, n))
+    elif part[0] in ('broken', 'refused'):
+        broken(Retry(row, n), part[0])
     elif part[0] == 'handover':
         handover(Retry(row, n), part[1])
     elif part[0] in ('repair', 'main'):
