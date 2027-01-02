@@ -666,7 +666,7 @@ describe.skipIf(process.platform === 'win32')(
           await vi.waitFor(() =>
             expect(source.host.listSessions().map((s) => s.sessionId)).toEqual(['counter'])
           )
-          // Outlasts the owner recheck.
+          // ast-grep-ignore: test-no-real-time-wait -- the owner recheck runs 1 s later and must change nothing
           await new Promise((resolve) => setTimeout(resolve, 1_200))
           expect(await readFile(ownerFilePath, 'utf8')).toMatch(/^daemon-source pid:\d+\n$/)
         } finally {
