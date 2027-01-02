@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
-import { botGroupMemberBots, resolveRemoteMemberInCatalog } from './bot-group-roster'
+import {
+  botGroupDeletionCandidates,
+  botGroupMemberBots,
+  resolveRemoteMemberInCatalog
+} from './bot-group-roster'
 
 function makeRemoteMember(overrides: Partial<BotGroupRemoteMember> = {}): BotGroupRemoteMember {
   return {
@@ -31,6 +35,31 @@ function makeGroup(overrides: Partial<BotGroup> = {}): BotGroup {
     ...overrides
   }
 }
+
+it('keeps guest bots and members of another group out of a group deletion', () => {
+  const group = makeGroup({
+    members: [
+      { botId: 'writer', sessionId: 'w' },
+      { botId: 'editor', sessionId: 'e' },
+      { botId: 'reviewer', sessionId: 'r' }
+    ]
+  })
+  const bots = [
+    { id: 'writer', hostId: 'local' },
+    { id: 'writer', hostId: 'runtime:other' },
+    { id: 'editor', hostId: 'local' },
+    { id: 'reviewer', hostId: 'local' },
+    { id: 'bot-r1', hostId: 'runtime:env-a-to-r1' }
+  ]
+  const other = makeGroup({ id: 'other', members: [{ botId: 'editor', sessionId: 'e2' }] })
+  const paired = {
+    ...makeGroup({ members: [], remoteMembers: [makeRemoteMember({ botId: 'reviewer' })] }),
+    hostId: 'runtime:other'
+  }
+  expect(botGroupDeletionCandidates(group, bots, [group, other, paired])).toEqual([
+    { id: 'writer', hostId: 'local' }
+  ])
+})
 
 describe('resolveRemoteMemberInCatalog', () => {
   it('finds remote members under this viewer pairings, also after their Home Chat was replaced', () => {
