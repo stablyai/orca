@@ -49,6 +49,8 @@ export const WorktreeSet = lazyZodSchema(() =>
     linkedItems: WorkspaceAttachmentsSchema.optional(),
     linkedItemsBase: WorkspaceAttachmentsSchema.optional(),
     linkedItemsSelectionChanged: z.boolean().optional(),
+    /** The branch a review was created from, which may not be checked out any more; older hosts strip it. */
+    createdReviewBranch: OptionalString,
     linkedTaskSourceContext: TaskSourceContextSchema.nullable().optional(),
     isArchived: OptionalBoolean,
     isUnread: OptionalBoolean,

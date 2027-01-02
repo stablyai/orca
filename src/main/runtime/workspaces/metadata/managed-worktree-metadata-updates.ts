@@ -48,7 +48,9 @@ export class ManagedWorktreeMetadataUpdates {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
+    const { createdReviewBranch, ...updates } = ownsHostReadMarks(writer)
+      ? requested
+      : { ...requested, isUnread: undefined }
     // A folder workspace takes its workspace link and its read state; other fields stay git-only as before.
     const { lineage, handedOverBotOwner, ...rest } = updates
     const { isUnread, ...gitOnly } = rest
@@ -80,26 +82,26 @@ export class ManagedWorktreeMetadataUpdates {
       return this.ports.showWorktree(worktreeSelector)
     }
     let nextUpdates = updates
-    let currentBranch: string | null = null
+    let reviewBranch = createdReviewBranch ?? null
     if (updates.pushTarget && !updates.pushTarget.localBranchName) {
-      currentBranch = await this.readCurrentBranch(worktreeSelector)
-      if (currentBranch) {
+      reviewBranch ??= await this.readCurrentBranch(worktreeSelector)
+      if (reviewBranch) {
         nextUpdates = {
           ...updates,
-          pushTarget: pushTargetWithLocalBranch(updates.pushTarget, currentBranch)
+          pushTarget: pushTargetWithLocalBranch(updates.pushTarget, reviewBranch)
         }
       }
     } else if (
-      updates.pushTarget == null &&
-      (hasHostedReviewLink(updates) || updates.linkedItems?.some((item) => item.type !== 'issue'))
+      hasHostedReviewLink(updates) ||
+      updates.linkedItems?.some((item) => item.type !== 'issue')
     ) {
-      // The listed branch can predate a terminal checkout.
-      currentBranch = await this.readCurrentBranch(worktreeSelector)
+      // The listed branch, or one an older window sent, can predate a terminal checkout.
+      reviewBranch ??= await this.readCurrentBranch(worktreeSelector)
     }
     return updateRuntimeManagedWorktreeMetadata({
       selector: worktreeSelector,
       updates: nextUpdates,
-      currentBranch,
+      reviewBranch,
       store: this.store,
       ports: this.ports
     })

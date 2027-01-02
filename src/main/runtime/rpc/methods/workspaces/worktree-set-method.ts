@@ -66,6 +66,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
           ...(params.linkedItemsSelectionChanged !== undefined
             ? { linkedItemsSelectionChanged: params.linkedItemsSelectionChanged }
             : {}),
+          createdReviewBranch: params.createdReviewBranch,
           linkedTaskSourceContext: params.linkedTaskSourceContext,
           comment: params.comment,
           isArchived: params.isArchived,

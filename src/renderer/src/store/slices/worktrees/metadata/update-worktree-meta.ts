@@ -17,8 +17,12 @@ import {
 } from '../listing/detected-worktree-meta'
 import {
   bumpHostedReviewLinkMutationGeneration,
+  getHostedReviewLinkMutationGeneration,
+  getHostedReviewLinkUpdates,
   hasHostedReviewLinkUpdates
 } from './hosted-review-link-mutation'
+import { linksNewHostedReview } from '#shared/worktree/hosted-review/hosted-review-links'
+import { savedHostedReviewOwner } from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import { resolveGitHubReviewPushTarget } from './hosted-review-push-target'
 import { beginRowWrite, endRowWrite, failRowWrite } from './unsaved-row-writes'
 import { persistWorktreeMeta } from './worktree-meta-persist'
@@ -79,7 +83,7 @@ export function createUpdateWorktreeMeta(
     if (shouldApply && !shouldApply(worktree)) {
       return { ok: true }
     }
-    const plan = planWorktreeMetaUpdate({
+    let plan = planWorktreeMetaUpdate({
       worktree,
       mutation,
       linkedPullRequest,
@@ -88,8 +92,11 @@ export function createUpdateWorktreeMeta(
     })
 
     // A failed save must leave the error visible even when the recovery fetch also fails.
+    // A new link also waits, as only the host knows the branch it belongs to.
+    const linksReview = worktree !== undefined && linksNewHostedReview(plan.updates, worktree)
     const showOnlyOnceSaved =
-      mutation.firstAgentMessageRenameError === null && mutation.displayName === undefined
+      linksReview ||
+      (mutation.firstAgentMessageRenameError === null && mutation.displayName === undefined)
     let didApply = false
     const applyPlan = (s: AppState) => {
       if (shouldApply && !shouldApply(findKnownWorktreeById(s, worktreeId, executionHostId))) {
@@ -108,12 +115,13 @@ export function createUpdateWorktreeMeta(
     if (hasHostedReviewLinkUpdates(plan.updates)) {
       bumpHostedReviewLinkMutationGeneration(worktreeId, worktree)
     }
+    const linkGeneration = getHostedReviewLinkMutationGeneration(worktreeId)
     const rowWrite = shouldApply
       ? null
       : beginRowWrite(before, { worktreeId, updates: plan.updates, executionHostId })
 
     try {
-      await persistWorktreeMeta(
+      const saved = await persistWorktreeMeta(
         runtimeTargetForWorktreeOwner(get(), worktreeId, executionHostId),
         worktreeId,
         getWorkspaceReviewPersistenceUpdates(mutation, plan.updates),
@@ -121,6 +129,19 @@ export function createUpdateWorktreeMeta(
         worktree?.identity?.key
       )
       endRowWrite(rowWrite, true)
+      if (linksReview) {
+        if (getHostedReviewLinkMutationGeneration(worktreeId) !== linkGeneration) {
+          // Edited again meanwhile, so this answer may be out of date.
+          void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
+          return { ok: true }
+        }
+        const links = saved ? getHostedReviewLinkUpdates(saved) : {}
+        const updates = { reviewLinkBranch: undefined, ...plan.updates, ...links }
+        const reviewBranch = savedHostedReviewOwner(updates)?.branch ?? plan.reviewBranch
+        plan = { ...plan, updates, reviewBranch }
+        // A branch switch seen during the save cleared the previous review, not this one.
+        bumpHostedReviewLinkMutationGeneration(worktreeId, worktree)
+      }
       if (showOnlyOnceSaved) {
         set(applyPlan)
       }
@@ -258,7 +279,7 @@ function refreshHostedReview(
     repoId: reviewRepo.id,
     repoOwnerExecutionHostId,
     ...getWorkspaceReviewRefreshHints(updates, worktree),
-    currentHeadOid: worktree?.head ?? null,
+    currentHeadOid: worktree && branchNameOf(worktree) === reviewBranch ? worktree.head : null,
     force: true
   })
 }

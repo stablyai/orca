@@ -102,7 +102,10 @@ export function useSourceControlHostedReviewCreated({
       try {
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
         if (worktreeId && result.provider !== 'unsupported') {
-          await updateWorktreeMeta(worktreeId, createdLink.worktree)
+          await updateWorktreeMeta(worktreeId, {
+            ...createdLink.worktree,
+            reviewLinkBranch: branch
+          })
         }
         const linkedReviewNumbers = {
           linkedGitHubPR,

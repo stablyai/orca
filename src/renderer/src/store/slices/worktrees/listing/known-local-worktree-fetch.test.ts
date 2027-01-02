@@ -37,7 +37,9 @@ function windowWith(
   listDetected?: () => Promise<DetectedWorktreeListResult>
 ) {
   const listKnownLocal = vi.fn(known)
-  const updateMeta = vi.fn(async (_args: { updates: Partial<Worktree> }): Promise<void> => {})
+  const updateMeta = vi.fn(
+    async (_args: { updates: Partial<Worktree> }): Promise<Worktree | void> => {}
+  )
   vi.stubGlobal('window', {
     ...globalThis.window,
     api: { worktrees: { listKnownLocal, listDetected, updateMeta } }
@@ -152,6 +154,45 @@ it('keeps a review linked beside the push target of the branch checked out befor
   expect(view.rows()?.[0]?.pushTarget).toBeUndefined()
   expect(saved.linkedPR).toBe(99)
 })
+
+// A terminal checkout reaches Git before the window, which still shows the old branch.
+it.each([
+  ['the window catches up', 'catches-up', false],
+  ['a restart', 'restarts', true]
+])(
+  'keeps a review linked before the window saw its branch once %s',
+  async (_when, name, restart) => {
+    const now = { branch: 'refs/heads/new', head: 'bbb' }
+    const id = `${repoId}::/repo1/${name}`
+    let saved = detected(name, { branch: 'refs/heads/old', head: 'aaa' })
+    const open = () =>
+      windowWith(
+        async () => [listing([saved])],
+        async () => listing([saved], { authoritative: true })
+      )
+    let view = open()
+    // The host stamps the checked-out branch on a link that names none.
+    view.updateMeta.mockImplementation(async ({ updates }) => {
+      saved = { ...saved, reviewLinkBranch: 'new', ...updates }
+      return saved
+    })
+    await view.show()
+    const linkedItems = [{ provider: 'gitlab' as const, type: 'mr' as const, number: 12 }]
+    await view.store
+      .getState()
+      .updateWorktreeMeta(id, { linkedItems }, { suppressHostedReviewRefresh: true })
+    expect(saved.linkedGitLabMR).toBe(12)
+    saved = { ...saved, ...now }
+    if (restart) {
+      view = open()
+      await view.show()
+    }
+    view.store.getState().updateWorktreeGitIdentity(id, now, 'local')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(view.rows()?.[0]).toMatchObject({ ...now, linkedGitLabMR: 12 })
+    expect(saved.linkedGitLabMR).toBe(12)
+  }
+)
 
 // Each status poll repeats the update; a repo whose listing keeps failing must not be listed each time.
 it.each([

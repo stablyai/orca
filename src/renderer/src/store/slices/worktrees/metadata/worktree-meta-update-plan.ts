@@ -56,10 +56,6 @@ export function planWorktreeMetaUpdate({
       ...requested,
       ...renameFields(requested),
       ...pushTargetFields(worktree, requested, linkedPullRequest),
-      // For a switch made while Orca is closed, before the push target is known.
-      ...(worktree && linksNewHostedReview(requested, worktree)
-        ? { reviewLinkBranch: branchNameOf(worktree) || undefined }
-        : {}),
       // Why: bump on comment edits so the time-decay sort doesn't drop a just-touched worktree, but only
       // until the host owns the stamps: then a comment edit is not a Recent event.
       ...('comment' in requested && !ORCA_SIDEBAR_INPUTS_IS_MAIN ? { lastActivityAt: now } : {})
@@ -90,6 +86,9 @@ function pushTargetFields(
     return {}
   }
   const branch = branchNameOf(worktree)
+  const linksNew = linksNewHostedReview(requested, worktree)
+  // This row can lag a terminal checkout: the host stamps a new link unless its creation named a branch.
+  const owner = linksNew ? requested.reviewLinkBranch : branch
   // The lookup can finish after the user switched branches or picked another review.
   const lookedUp =
     linkedPullRequest &&
@@ -98,18 +97,15 @@ function pushTargetFields(
       ? linkedPullRequest.pushTarget
       : undefined
   if (lookedUp) {
-    return { pushTarget: branch ? { ...lookedUp, localBranchName: branch } : lookedUp }
+    return { pushTarget: owner ? { ...lookedUp, localBranchName: owner } : lookedUp }
   }
   if (requested.pushTarget !== undefined) {
-    return branch && !requested.pushTarget.localBranchName
-      ? { pushTarget: { ...requested.pushTarget, localBranchName: branch } }
+    return owner && !requested.pushTarget.localBranchName
+      ? { pushTarget: { ...requested.pushTarget, localBranchName: owner } }
       : {}
   }
   // Beside the previous branch's target, the new link would be cleared as that branch's.
-  if (
-    linksNewHostedReview(requested, worktree) &&
-    belongsToAnotherBranch(worktree, worktree.branch)
-  ) {
+  if (linksNew && belongsToAnotherBranch(worktree, owner ?? branch)) {
     return { pushTarget: undefined }
   }
   const currentReview = getHostedReviewPushTargetLookup(worktree)

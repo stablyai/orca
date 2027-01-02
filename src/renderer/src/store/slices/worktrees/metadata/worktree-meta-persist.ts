@@ -17,6 +17,7 @@ import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runti
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { encodeMetaClearsForRuntimeRpc } from './hosted-review-link-update-encoding'
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -59,7 +60,7 @@ function hasPendingWorktreeMetaWrite(
 
 function trackPendingWorktreeMetaWrite(
   writes: Set<PendingWorktreeMetaWrite>,
-  operation: Promise<void>,
+  operation: Promise<unknown>,
   write: PendingWorktreeMetaWrite
 ): void {
   writes.add(write)
@@ -97,7 +98,7 @@ export function persistWorktreeMeta(
   updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
   executionHostId?: ExecutionHostId,
   identityKey?: string
-): Promise<void> {
+): Promise<Worktree | null | void> {
   const operation = persistWorktreeMetaUntracked(
     target,
     worktreeId,
@@ -129,14 +130,13 @@ async function persistWorktreeMetaUntracked(
   updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
   executionHostId?: ExecutionHostId,
   identityKey?: string
-): Promise<void> {
+): Promise<Worktree | null | void> {
   if (target.kind === 'local') {
-    await window.api.worktrees.updateMeta({
+    return window.api.worktrees.updateMeta({
       worktreeId,
       ...(executionHostId ? { executionHostId } : {}),
       updates
     })
-    return
   }
   // Shared-agent unread marks stay local; the owner's host refuses writes and owns its own marks.
   if (sharedBotHostFor(target) !== null && isLocalSharedUnreadUpdate(updates)) {
@@ -213,13 +213,17 @@ async function persistWorktreeMetaUntracked(
       compatibleUpdates = olderHostUpdates
     }
   }
-  await callRuntimeRpc<unknown>(
+  const { reviewLinkBranch, ...wireUpdates } = encodeMetaClearsForRuntimeRpc(compatibleUpdates)
+  const reply = await callRuntimeRpc<{ worktree: Worktree } | undefined>(
     target,
     'worktree.set',
     {
       worktree: identityKey ? `identity:${identityKey}` : toRuntimeWorktreeSelector(worktreeId),
-      ...encodeMetaClearsForRuntimeRpc(compatibleUpdates)
+      ...wireUpdates,
+      // Older windows send a guess as `reviewLinkBranch`, so hosts never read that key.
+      ...(reviewLinkBranch ? { createdReviewBranch: reviewLinkBranch } : {})
     },
     { timeoutMs: 15_000 }
   )
+  return reply?.worktree
 }
