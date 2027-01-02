@@ -7,6 +7,7 @@ import type {
   BotDiscordLink,
   BotLarkLink,
   BotLinearLink,
+  BotMember,
   BotSlackLink,
   BotTeamsLink,
   BotTelegramLink,
@@ -184,6 +185,10 @@ export function botShareListedBots(
       ...botShareConnectorFields(bot),
       ...(readsNoAddresses(scope)
         ? {
+            members: bot.members.map((member) => ({
+              ...botShareMember(member),
+              name: nameForBot(member.name) ?? ''
+            })),
             googleAccounts: undefined,
             pluginAccounts: bot.pluginAccounts?.map(({ id, pluginKey, appName, name }) => ({
               id,
@@ -225,6 +230,15 @@ const botShareSettingsFields = (bot: Bot) => ({
   skillProjects: bot.skillProjects
 })
 
+const botShareMember = (member: BotMember): BotMember => ({
+  id: member.id,
+  name: member.name,
+  ...(member.source !== undefined ? { source: member.source } : {}),
+  ...(member.workspaceId !== undefined ? { workspaceId: member.workspaceId } : {}),
+  ...(member.avatarUrl !== undefined ? { avatarUrl: member.avatarUrl } : {}),
+  ...(member.kind !== undefined ? { kind: member.kind } : {})
+})
+
 /** Where the agent is connected and who may ask it there, as the owner's Connectors list reads it;
  *  field by field, without the account each link was made under. */
 function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'googleAccounts'> & {
@@ -260,14 +274,7 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
     ...(link.tenantName !== undefined ? { tenantName: link.tenantName } : {})
   })
   return {
-    members: bot.members.map((member) => ({
-      id: member.id,
-      name: member.name,
-      ...(member.source !== undefined ? { source: member.source } : {}),
-      ...(member.workspaceId !== undefined ? { workspaceId: member.workspaceId } : {}),
-      ...(member.avatarUrl !== undefined ? { avatarUrl: member.avatarUrl } : {}),
-      ...(member.kind !== undefined ? { kind: member.kind } : {})
-    })),
+    members: bot.members.map(botShareMember),
     slack: bot.slack ? slackLink(bot.slack) : null,
     slackApps: bot.slackApps?.map(slackLink),
     linear: bot.linear ? linearLink(bot.linear) : null,
