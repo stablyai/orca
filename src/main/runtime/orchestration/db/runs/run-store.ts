@@ -160,8 +160,15 @@ export class RunStore extends OrchestrationStore {
     return [...new Set(runIds)].sort()
   }
 
-  listRuns(params: { limit?: number; cursor?: string } = {}): RunListPage {
-    if (params.limit === undefined && params.cursor === undefined) {
+  listRuns(
+    params: { limit?: number; cursor?: string; coordinatorHandle?: string } = {}
+  ): RunListPage {
+    const { coordinatorHandle } = params
+    if (
+      params.limit === undefined &&
+      params.cursor === undefined &&
+      coordinatorHandle === undefined
+    ) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RUN_COLUMN_LIST names every column of RunRow, enabling statement caching.
       const rows = this.db
         .prepare(`SELECT ${RUN_COLUMN_LIST} FROM runs ORDER BY created_at DESC, id DESC`)
@@ -173,24 +180,24 @@ export class RunStore extends OrchestrationStore {
       ORCHESTRATION_RUN_PAGE_LIMIT
     )
     const cursor = params.cursor ? decodeRunListCursor(params.cursor) : undefined
+    const predicates: string[] = []
+    const values: string[] = []
+    if (coordinatorHandle !== undefined) {
+      predicates.push('coordinator_handle = ?')
+      values.push(coordinatorHandle)
+    }
+    if (cursor) {
+      // A row value seeks the (created_at, id) index; the OR form scans every Run.
+      predicates.push('(created_at, id) < (?, ?)')
+      values.push(cursor.createdAt, cursor.id)
+    }
+    const where = predicates.length ? `WHERE ${predicates.join(' AND ')}` : ''
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RUN_COLUMN_LIST names every column of RunRow, enabling statement caching.
-    const rows = (
-      cursor
-        ? this.db
-            .prepare(
-              // A row value seeks the (created_at, id) index; the OR form scans every Run.
-              `SELECT ${RUN_COLUMN_LIST} FROM runs
-           WHERE (created_at, id) < (?, ?)
-           ORDER BY created_at DESC, id DESC
-           LIMIT ?`
-            )
-            .all(cursor.createdAt, cursor.id, limit + 1)
-        : this.db
-            .prepare(
-              `SELECT ${RUN_COLUMN_LIST} FROM runs ORDER BY created_at DESC, id DESC LIMIT ?`
-            )
-            .all(limit + 1)
-    ) as RunRow[]
+    const rows = this.db
+      .prepare(
+        `SELECT ${RUN_COLUMN_LIST} FROM runs ${where} ORDER BY created_at DESC, id DESC LIMIT ?`
+      )
+      .all(...values, limit + 1) as RunRow[]
     const hasMore = rows.length > limit
     const pageRows = hasMore ? rows.slice(0, limit) : rows
     return {

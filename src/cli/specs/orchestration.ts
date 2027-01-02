@@ -55,8 +55,14 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'run-list'],
     summary: 'List lightweight orchestration Runs',
     rootHelp: { section: 'Orchestration', order: -2 },
-    usage: 'orca orchestration run-list [--limit <n>] [--cursor <cursor>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'cursor']
+    usage:
+      'orca orchestration run-list [--coordinator <terminal-handle>] [--limit <n>] [--cursor <cursor>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'coordinator', 'limit', 'cursor'],
+    notes: [
+      '--coordinator lists Runs currently bound to that terminal on the selected server. Repeat the filter with --cursor.',
+      'For a recognized local session or terminal, the coordinator must be in the same workspace. Standalone scripts use the normal Run list scope.',
+      'After a server restart, an old handle may no longer resolve to a workspace. To check stored handles, use orca orchestration run-list --full --json without --coordinator.'
+    ]
   },
   {
     path: ['orchestration', 'run-show'],

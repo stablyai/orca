@@ -166,7 +166,9 @@ export type OrchestrationRpcResults = {
   'orchestration.runCreate': { run: BoundRun }
   'orchestration.runCurrent': { run: RunSummary | null; next?: string }
   'orchestration.runList': {
-    runs: (RunSummary & { legacy: number })[]
+    runs: (RunSummary & { legacy: number; coordinator_handle?: string | null })[]
+    /** Only hosts that applied a coordinator filter echo it, including on empty pages. */
+    coordinatorHandle?: string
     /** Hosts before v1.4.163 answer every Run at once, without it. */
     nextCursor?: string | null
   }
