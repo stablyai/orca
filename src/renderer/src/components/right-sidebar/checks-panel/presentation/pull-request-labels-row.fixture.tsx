@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import {
   defineFixture,
   type ComponentFixture
@@ -130,6 +131,7 @@ async function pickThenClose(frame: HTMLElement): Promise<void> {
 
 // A toast sits in the window's corner, outside the picture, so it moves into the frame.
 async function pickRefused(frame: HTMLElement): Promise<void> {
+  toast.dismiss()
   await pickThenClose(frame)
   const toaster = document.querySelector<HTMLElement>('[data-sonner-toaster]')
   if (!toaster?.querySelector('[data-sonner-toast]')) {
