@@ -108,6 +108,8 @@ export type WorktreeMeta = {
   branchNameIsUserChosen?: boolean
   /** See {@link Worktree.pushTarget}. Persisted so refreshed worktree lists keep the target. */
   pushTarget?: GitPushTarget
+  /** See {@link Worktree.reviewLinkBranch}. Lives and dies with the review links. */
+  reviewLinkBranch?: string
   /** Explicit marker stamped when Orca creates the worktree. */
   orcaCreatedAt?: number
   orcaCreationSource?: 'desktop' | 'runtime' | 'cli' | 'ssh'
