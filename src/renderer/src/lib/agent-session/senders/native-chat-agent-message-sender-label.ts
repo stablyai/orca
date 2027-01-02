@@ -18,6 +18,7 @@ import {
   resolveAgentMessageSenderName
 } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { translate } from '@/i18n/i18n'
+import { REPLY_DEADLINE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { pairedLabelParts } from '../../../../../shared/orchestration/mailbox/sender-address-name'
 import {
@@ -45,6 +46,8 @@ import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 export function systemSenderDisplayLabel(address: string, t: Translate = translate): string | null {
   const { own, suffix } = pairedLabelParts(address)
   switch (own) {
+    case REPLY_DEADLINE_SENDER:
+      return `Orca${suffix}`
     case 'orca:automations':
       return `${t('components.native-chat.agentMessage.automationsSender', 'Automations')}${suffix}`
     case 'orca:background-tasks':

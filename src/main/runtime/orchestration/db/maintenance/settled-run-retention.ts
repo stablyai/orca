@@ -43,7 +43,9 @@ export const RETIRED_DISPATCH_BLOCKER_SQL = `(d.status IN ('pending', 'dispatche
     SELECT 1 FROM federation_relay_items i WHERE i.dispatch_id = d.id
       AND (i.acked_at IS NULL OR ${recent('i.acked_at')})))`
 
-export const RETIRED_MESSAGE_BLOCKER_SQL = recent('m.created_at')
+// A read request can still owe its sender a reminder days after the Run settled.
+export const RETIRED_MESSAGE_BLOCKER_SQL = `(${recent('m.created_at')}
+  OR EXISTS (SELECT 1 FROM reply_deadlines rd WHERE rd.message_id = m.id AND rd.next_at IS NOT NULL))`
 
 export const RETIRED_DELIVERY_BLOCKER_SQL = `(${recent('v.created_at')} OR ${recent('v.acknowledged_at')})`
 

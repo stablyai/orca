@@ -44,6 +44,7 @@ import type {
 import {
   buildSendCallOptions,
   formatSendAgentReceipt,
+  replyDeadline,
   resolveSendDeliveryOptions
 } from './send-interrupt-options'
 
@@ -121,6 +122,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       throwNoActiveSenderTerminal()
     }
 
+    const deadline = replyDeadline(flags)
     const {
       interrupt,
       delivery,
@@ -134,6 +136,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const sendParams = {
+      ...deadline,
       from,
       to,
       chat,
@@ -192,6 +195,14 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       interrupt && !response.result.interrupt
         ? { ...response, result: { ...response.result, interrupt: INTERRUPT_UNAVAILABLE } }
         : response
+    if (deadline.deadlineMs !== undefined && 'message' in result.result) {
+      const sent = result.result
+      const instruction =
+        'duplicate' in sent
+          ? 'The original clock, if any, is unchanged.'
+          : `After reviewing the result, run orca orchestration resolve --id ${sent.message.id}. A reply alone keeps the deadline active.`
+      sent.next = [sent.next, instruction].filter(Boolean).join(' ')
+    }
     await requireWorkerDoneSettlement(client, type, sendParams.payload, result.result)
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
       throw new RuntimeClientError(result.result.lifecycle.code, result.result.lifecycle.reason)

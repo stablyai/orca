@@ -83,6 +83,16 @@ export const ORCHESTRATION_SEND_METHODS = [
       } = context
       const db = runtime.parts.orchestration.getOrchestrationDb()
       const from = params.from ?? 'unknown'
+      if (
+        params.deadlineMs !== undefined &&
+        (sessionCallerOf(orchestrationCaller)?.address !== from || params.to === from)
+      ) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          'Set a deadline from the chat that needs a reply from another chat.',
+          { effectsApplied: false }
+        )
+      }
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
         authority: orchestrationCompatibilityCallerAuthority,

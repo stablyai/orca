@@ -36,6 +36,7 @@ import type {
   RestoredOrchestrationAuthorityReceipt
 } from './terminal-authority/orchestration-compatibility-authority'
 import { OrchestrationSshAttachments } from './terminal-authority/orchestration-ssh-attachments'
+import { startReplyDeadlines } from './mailbox/notifications/reply-deadlines'
 import { getWorkerTerminalAutoReleaseScheduler } from './terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { retireOrchestrationAuthorityAbsentFromInventory } from './terminal-authority/runtime-restored-orchestration-authority-sweep'
 import { StartupWorkerAuthorityRestore } from './terminal-authority/startup-worker-authority-restore'
@@ -290,22 +291,27 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     return this.agentReads.fleetStatus(context, rows)
   }
 
+  private stopReplyDeadlines?: () => void
+
   private startDatabaseServices(db: OrchestrationDb): void {
     this.deps.crew().bindOrchestrationReaders(db)
     // Recover deadlines armed before a restart.
     getWorkerTerminalAutoReleaseScheduler(this.deps.host.service).rearm()
+    this.stopReplyDeadlines = startReplyDeadlines(this.deps.host.service, db)
     this.deps.crew().continueRestoredWorkerMail(db)
     // No terminal prompt's hold survives a restart; its card must not stay answerable.
     closeOrphanedTerminalApprovals(db)
   }
 
   private stopDatabaseDelivery(): void {
+    this.stopReplyDeadlines?.()
     this.deps.mail().restoredMailRedrive.stop()
     this.deps.mail().mailPointerRepointScheduler.clear()
     disposeStrandedWorkerMailMonitor(this.deps.host.key)
   }
 
   private releaseDatabaseTimers(): void {
+    this.stopReplyDeadlines?.()
     this.deps.mail().restoredMailRedrive.stop()
     this.deps.workers().disposeChatWorkerModelWaits()
     this.deps.workers().releaseUsageLimitStalls()

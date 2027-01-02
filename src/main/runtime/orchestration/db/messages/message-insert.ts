@@ -1,3 +1,4 @@
+import type { PendingReplyDeadline } from './reply-deadline'
 import { notifyCrewOfMessage } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type { WorkerSettings } from '#shared/orchestration/workers/worker-settings'
@@ -26,9 +27,7 @@ import { recordMessageSenderDispatch } from './message-sender-dispatch'
 import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
 import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
 
-const MESSAGE_INSERT_SAVEPOINT = 'message_insert_batch'
 const MESSAGE_MUTATION_SAVEPOINT = 'message_mutation_commit'
-const HANDOFF_INSERT_SAVEPOINT = 'handoff_message_insert'
 
 export type MessageInsert = {
   id?: string
@@ -39,6 +38,9 @@ export type MessageInsert = {
   type?: MessageType
   priority?: MessagePriority
   threadId?: string
+  /** Only the sender can request this clock, never an untrusted message payload. */
+  deadlineMs?: number
+  remindAfterMs?: number
   payload?: string
   workerSettings?: WorkerSettings
   senderPaneKey?: string
@@ -92,13 +94,8 @@ export class MessageStore extends OrchestrationStore {
       (isStructuredWorkerHandle(msg.from) || parseOrcaSessionAddress(msg.from))
         ? msg.senderDispatchId
         : undefined
-    // A handoff, its Run and sender rows, and the relation it records commit together: one savepoint around all.
-    const handoff = type === 'handoff'
-    if (handoff) {
-      this.db.exec(`SAVEPOINT ${HANDOFF_INSERT_SAVEPOINT}`)
-    }
-    let delegated: string | null = null
-    try {
+    // A handoff's delegation and any reply clock must commit with the mail they describe.
+    const store = () => {
       // Unbound senders get a lazily created unbound Run; the legacy Run denotes pre-Runs data to skew probes.
       const runId = msg.runId ?? UNBOUND_RUN_ID
       if (msg.runId == null) {
@@ -152,19 +149,15 @@ export class MessageStore extends OrchestrationStore {
           sequence: lastInsertRowid
         })
       }
-      // A handoff to another chat is remembered with the mail, so the sender's island can show its work.
-      delegated = recordWorkerDockDelegation(this.orchestration, { ...msg, type }, id)
-      if (handoff) {
-        this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
+      if (msg.deadlineMs !== undefined) {
+        this.startReplyDeadline(id, msg.deadlineMs, msg.remindAfterMs)
       }
-    } catch (error) {
-      // An I/O error can end the whole transaction first; rolling back then would hide it.
-      if (handoff && this.db.isTransaction) {
-        this.db.exec(`ROLLBACK TO ${HANDOFF_INSERT_SAVEPOINT}`)
-        this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
-      }
-      throw error
+      return recordWorkerDockDelegation(this.orchestration, { ...msg, type }, id)
     }
+    const delegated =
+      type === 'handoff' || msg.deadlineMs !== undefined
+        ? this.commitMessageMutation(store)
+        : store()
     if (
       type !== 'heartbeat' &&
       msg.from !== BACKGROUND_WAKE_SENDER &&
@@ -189,16 +182,55 @@ export class MessageStore extends OrchestrationStore {
   }
 
   insertMessages(messages: MessageInsert[]): MessageRow[] {
-    this.db.exec(`SAVEPOINT ${MESSAGE_INSERT_SAVEPOINT}`)
-    try {
-      const inserted = messages.map((message) => this.insertMessage(message))
-      this.db.exec(`RELEASE ${MESSAGE_INSERT_SAVEPOINT}`)
-      return inserted
-    } catch (error) {
-      this.db.exec(`ROLLBACK TO ${MESSAGE_INSERT_SAVEPOINT}`)
-      this.db.exec(`RELEASE ${MESSAGE_INSERT_SAVEPOINT}`)
-      throw error
-    }
+    return this.commitMessageMutation(() => messages.map((message) => this.insertMessage(message)))
+  }
+
+  /** Armed only for opted-in sends. A rollback before the microtask merely causes an early reread. */
+  onReplyDeadline?: (nextAt: number) => void
+
+  private startReplyDeadline(id: string, deadlineMs: number, remindAfterMs?: number): void {
+    const accepted = Date.now()
+    const next = accepted + (remindAfterMs ?? deadlineMs)
+    this.db
+      .prepare(
+        'INSERT INTO reply_deadlines (message_id, accepted_at, deadline_at, next_at) VALUES (?, ?, ?, ?)'
+      )
+      .run(id, accepted, accepted + deadlineMs, next)
+    queueMicrotask(() => this.onReplyDeadline?.(next))
+  }
+
+  nextReplyDeadline(): PendingReplyDeadline | undefined {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema and predicate guarantee these five columns and a non-null next_at.
+    return this.db
+      .prepare(
+        `SELECT message_id, accepted_at, deadline_at, next_at, notice_id FROM reply_deadlines
+       WHERE next_at IS NOT NULL ORDER BY next_at LIMIT 1`
+      )
+      .get() as PendingReplyDeadline | undefined
+  }
+
+  /** Claim inside the notice's transaction. A concurrent resolution or another timer wins only once. */
+  advanceReplyDeadline(
+    row: PendingReplyDeadline,
+    next: number | null,
+    noticeId: string | null
+  ): boolean {
+    return (
+      this.db
+        .prepare(
+          'UPDATE reply_deadlines SET next_at = ?, notice_id = ? WHERE message_id = ? AND next_at = ? AND resolved_at IS NULL'
+        )
+        .run(next, noticeId, row.message_id, row.next_at).changes > 0
+    )
+  }
+
+  resolveReplyDeadline(id: string): { notice_id: string | null } | undefined {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RETURNING selects the nullable TEXT notice_id or no row.
+    return this.db
+      .prepare(
+        'UPDATE reply_deadlines SET next_at = NULL, resolved_at = coalesce(resolved_at, ?) WHERE message_id = ? RETURNING notice_id'
+      )
+      .get(Date.now(), id) as { notice_id: string | null } | undefined
   }
 
   commitMessageMutation<T>(mutation: () => T): T {

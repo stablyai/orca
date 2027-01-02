@@ -69,6 +69,13 @@ export class OrchestrationLegacyCompatibility {
     }
     const values = params as Record<string, unknown>
     if (CURRENT_AUTHORITY_PREFLIGHT_METHODS.has(request.method)) {
+      // Only a bound chat can own a deadline. Never downgrade it to legacy terminal mail.
+      if (
+        request.method === 'orchestration.send' &&
+        (values?.deadlineMs !== undefined || values?.remindAfterMs !== undefined)
+      ) {
+        return { handled: false }
+      }
       const callerAuthority = this.resolveCurrentAuthority(request, values)
       if (callerAuthority) {
         return {

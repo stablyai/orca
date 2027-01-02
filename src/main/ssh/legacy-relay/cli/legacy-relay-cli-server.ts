@@ -118,6 +118,9 @@ function buildCall(
         params: { ...self, limit: cappedInboxLimit(numberFlag(flags, 'limit')) }
       }
     case 'orchestration send':
+      if (has('deadline') || has('remind-after')) {
+        throw new Error('Only a chat on the sending computer can set a reply deadline.')
+      }
       return {
         method: 'orchestration.send',
         params: {

@@ -296,6 +296,26 @@ describe('settled Run retention', () => {
     expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
   })
 
+  it('keeps read mail until its last pending reply deadline is resolved', () => {
+    db = new OrchestrationDb(':memory:')
+    const mail = db.messages.insertMessage({
+      from: 'orca_session_id:11111111-1111-4111-8111-111111111111',
+      to: 'orca_session_id:22222222-2222-4222-8222-222222222222',
+      type: 'question',
+      subject: 'Review the patch',
+      deadlineMs: 72 * 60 * 60 * 1000
+    })
+    db.inbox.markAsRead([mail.id], { kind: 'orca' })
+    // The mail is old enough to retire, but its sender still expects a result.
+    db.db.exec(`UPDATE runs SET created_at = '${LONG_AGO}', updated_at = '${LONG_AGO}';
+      UPDATE messages SET created_at = '${LONG_AGO}'`)
+
+    expect(deleteRetiredRun(db, mail.run_id, nobodyIsLive)).toBe(false)
+    expect(db.messages.nextReplyDeadline()?.message_id).toBe(mail.id)
+    db.messages.resolveReplyDeadline(mail.id)
+    expect(deleteRetiredRun(db, mail.run_id, nobodyIsLive)).toBe(true)
+  })
+
   function askChatDirectly(ownership: 'owned' | 'external') {
     const { run, dispatchId } = createRunWithWorker('asking')
     const { message } = db!.questions.createQuestion({

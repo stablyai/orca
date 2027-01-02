@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mailPayloadDisplayText } from '#shared/agent-session/view/messages/mail-payload-display-text'
+import { publishSystemResume } from '../../../../../power/system-power-lifecycle'
+import { startReplyDeadlines } from '../../../../orchestration/mailbox/notifications/reply-deadlines'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots/requests/request-outcome'
 import type * as RecipientRouting from './recipient-routing'
 import {
+  caller,
   DOCS_CHAT,
   dispatchWorker,
   memoryBotItemsRemote,
@@ -141,6 +144,55 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(messageCount()).toEqual({ n: 3 })
     expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(2)
     expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The fix is ready' })
+  })
+
+  it('cancels an in-flight deadline only when the sender resolves, even after an acknowledgment', async () => {
+    const { db, runtime } = mail
+    const {
+      message: { id }
+    } = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Docs',
+      type: 'handoff',
+      body: 'Review the patch',
+      remindAfterMs: 10_000,
+      deadlineMs: 30_000
+    })
+    await mail.reply(DOCS_CHAT, { id, body: 'On it' })
+    const resolve = (session: string) =>
+      harness.call(
+        'orchestration.resolve',
+        { id, from: caller(session).address },
+        {
+          runtime,
+          orchestrationCaller: caller(session)
+        }
+      )
+    await expect(resolve(DOCS_CHAT)).rejects.toMatchObject({ code: 'forbidden' })
+
+    const notices = () =>
+      db.inbox
+        .getUnreadMessages(RANGER_HOME_ADDRESS)
+        .filter((message) => message.from_handle === 'orca:reply-deadlines')
+    vi.useFakeTimers()
+    const stop = startReplyDeadlines(runtime, db)
+    try {
+      // Sleep advances the wall clock without advancing the running timer.
+      vi.setSystemTime(Date.now() + 10_000)
+      publishSystemResume()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(notices()).toMatchObject([{ body: expect.stringContaining(id) }])
+      // Start the overdue check, then resolve while it is reading the host. The held reminder
+      // must be withdrawn, and the older check must not post an overdue notice in its place.
+      vi.advanceTimersByTime(20_000)
+      await expect(resolve(RANGER_THREAD)).resolves.toEqual({ messageId: id, resolved: true })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(notices()).toEqual([])
+    } finally {
+      stop()
+      vi.useRealTimers()
+    }
+    await mail.reply(DOCS_CHAT, { id, body: 'Findings attached' })
+    expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'Findings attached' })
   })
 
   it.each([

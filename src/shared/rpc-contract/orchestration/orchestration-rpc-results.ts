@@ -162,6 +162,7 @@ export type OrchestrationRpcResults = {
     next?: string
   }
   'orchestration.requestShow': OrchestrationMutationRequestShowResult
+  'orchestration.resolve': { messageId: string; resolved: true }
   'orchestration.reset': { reset: string; removed?: ResetRemovedWork }
   'orchestration.runCreate': { run: BoundRun }
   'orchestration.runCurrent': { run: RunSummary | null; next?: string }
