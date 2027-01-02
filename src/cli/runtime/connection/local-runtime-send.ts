@@ -14,6 +14,7 @@ import {
   type RuntimeRestartWait
 } from './runtime-restart-wait'
 import {
+  runtimeBacklogFullError,
   runtimeNotRunningError,
   runtimeRestartedSincePreflightError,
   runtimeRestartingError
@@ -128,6 +129,9 @@ export async function sendLocalRuntimeRequest<TResult>(
         // Stale metadata from an app that exited: say plainly it isn't running, not "busy, retry".
         if (!isProcessRunning(metadata.pid)) {
           throw runtimeNotRunningError()
+        }
+        if (socketErrorCode === 'ECONNREFUSED') {
+          throw runtimeBacklogFullError()
         }
       }
       // A pre-send refusal has no outcome to recover; retry advice would resend the same bytes.

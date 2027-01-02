@@ -68,3 +68,18 @@ export function runtimeNotRunningError(): RuntimeClientError {
     { requestSent: false }
   )
 }
+
+/** A refused connect to a live PID is usually a full accept queue on a stalled Orca; PID reuse can also cause it. */
+export function runtimeBacklogFullError(): RuntimeClientError {
+  return new RuntimeClientError(
+    'runtime_unavailable',
+    'Orca refused the connection. Usually this means too many requests are queued while it is busy, often from heavy load on this machine. Nothing was sent.',
+    {
+      requestSent: false,
+      nextSteps: [
+        'Wait about 30 seconds, then run the same command again; nothing was sent, so it cannot apply twice.',
+        "Do not run 'orca open' to recover. Run it only if the user asks, or if 'orca status --json' reports Orca is not running or connects still fail after about 30 seconds of retries."
+      ]
+    }
+  )
+}

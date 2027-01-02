@@ -88,8 +88,10 @@ export async function sendRequest<TResult>(
       reject(
         new RuntimeClientError(
           'runtime_timeout',
-          'Timed out waiting for the Orca runtime to respond.',
-          requestWritten ? undefined : { requestSent: false }
+          `Orca is running but did not answer ${method} within ${Math.round(timeoutMs / 1000)}s: its main thread is busy, often from heavy load on this machine.`,
+          requestWritten
+            ? { nextSteps: TRANSIENT_DISCONNECT_NEXT_STEPS }
+            : { requestSent: false, nextSteps: TRANSIENT_DISCONNECT_NEXT_STEPS }
         )
       )
     }, timeoutMs)
