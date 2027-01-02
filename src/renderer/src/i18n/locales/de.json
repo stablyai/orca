@@ -25862,7 +25862,6 @@
         "titleWeeklyModelReset": "{{agent}}: Wochenlimit für das Modell zurückgesetzt",
         "titleCreditsReset": "{{agent}}: Limit für zusätzliche Nutzung zurückgesetzt",
         "titleLimitReset": "{{agent}}: Limit zurückgesetzt",
-        "titleModelReset": "{{agent}}: Limit für {{model}} zurückgesetzt",
         "backAt": "Wieder da um {{time}}",
         "backOn": "Wieder da: {{time}}",
         "autoAt": "Auto um {{time}}",

@@ -23863,7 +23863,6 @@
         "titleWeeklyModelReset": "{{agent}} 모델별 주간 한도가 초기화되었습니다",
         "titleCreditsReset": "{{agent}} 추가 사용량 한도가 초기화되었습니다",
         "titleLimitReset": "{{agent}} 한도가 초기화되었습니다",
-        "titleModelReset": "{{agent}} {{model}} 한도가 초기화되었습니다",
         "backAt": "{{time}}에 다시 사용 가능",
         "backOn": "{{time}}에 다시 사용 가능",
         "autoAt": "{{time}}에 자동 재개",

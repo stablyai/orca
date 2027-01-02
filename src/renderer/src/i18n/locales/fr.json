@@ -24920,7 +24920,6 @@
         "titleWeeklyModelReset": "{{agent}} : limite hebdomadaire du modèle réinitialisée",
         "titleCreditsReset": "{{agent}} : limite d’utilisation supplémentaire réinitialisée",
         "titleLimitReset": "{{agent}} : limite réinitialisée",
-        "titleModelReset": "{{agent}} : limite de {{model}} réinitialisée",
         "backAt": "De retour à {{time}}",
         "backOn": "De retour : {{time}}",
         "autoAt": "Auto à {{time}}",

@@ -26992,7 +26992,6 @@
         "titleWeeklyModelReset": "{{agent}}: limite semanal do modelo redefinido",
         "titleCreditsReset": "{{agent}}: limite de uso extra redefinido",
         "titleLimitReset": "{{agent}}: limite redefinido",
-        "titleModelReset": "{{agent}}: limite de {{model}} redefinido",
         "backAt": "Disponível às {{time}}",
         "backOn": "Disponível: {{time}}",
         "autoAt": "Auto às {{time}}",

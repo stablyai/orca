@@ -25864,7 +25864,6 @@
         "titleWeeklyModelReset": "{{agent}} haftalık model sınırı sıfırlandı",
         "titleCreditsReset": "{{agent}} ek kullanım sınırı sıfırlandı",
         "titleLimitReset": "{{agent}} sınırı sıfırlandı",
-        "titleModelReset": "{{agent}} {{model}} sınırı sıfırlandı",
         "backAt": "Yeniden kullanılabilir: {{time}}",
         "backOn": "Yeniden kullanılabilir: {{time}}",
         "autoAt": "Otomatik devam: {{time}}",

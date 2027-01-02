@@ -23715,7 +23715,6 @@
         "titleWeeklyModelReset": "{{agent}} 的模型每周上限已重置",
         "titleCreditsReset": "{{agent}} 的额外用量上限已重置",
         "titleLimitReset": "{{agent}} 的上限已重置",
-        "titleModelReset": "{{agent}} 的 {{model}} 上限已重置",
         "backAt": "{{time}} 恢复",
         "backOn": "{{time}} 恢复",
         "autoAt": "{{time}} 自动继续",

@@ -26751,7 +26751,6 @@
         "titleWeeklyModelReset": "{{agent}}: недельный лимит для модели сброшен",
         "titleCreditsReset": "{{agent}}: лимит дополнительного использования сброшен",
         "titleLimitReset": "{{agent}}: лимит сброшен",
-        "titleModelReset": "{{agent}}: лимит {{model}} сброшен",
         "backAt": "Снова доступен в {{time}}",
         "backOn": "Снова доступен: {{time}}",
         "autoAt": "Авто в {{time}}",

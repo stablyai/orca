@@ -281,16 +281,9 @@ function limitHitTitle(input: UsageLimitRowWordsInput, t: Translate): string {
     : t('components.native-chat.usageLimitActions.titleUnnamedModelLimitHit', 'Model limit hit')
 }
 
+/** Names no model: the host may not say which, and the chat may be on another by now. */
 function limitResetTitle(input: UsageLimitRowWordsInput, t: Translate): string {
   const { agent } = input
-  const model = input.modelLimit?.family
-  if (model) {
-    return t(
-      'components.native-chat.usageLimitActions.titleModelReset',
-      "{{agent}}'s {{model}} limit has reset",
-      { agent, model }
-    )
-  }
   switch (input.window) {
     case 'session':
       return t(

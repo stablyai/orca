@@ -23877,7 +23877,6 @@
         "titleWeeklyModelReset": "{{agent}} のモデル別の週間上限がリセットされました",
         "titleCreditsReset": "{{agent}} の追加使用量の上限がリセットされました",
         "titleLimitReset": "{{agent}} の上限がリセットされました",
-        "titleModelReset": "{{agent}} の {{model}} の上限がリセットされました",
         "backAt": "{{time}} に利用可能",
         "backOn": "{{time}} に利用可能",
         "autoAt": "{{time}} に自動続行",

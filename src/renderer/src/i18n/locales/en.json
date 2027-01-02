@@ -25276,7 +25276,6 @@
         "titleWeeklyModelReset": "{{agent}}'s weekly model limit has reset",
         "titleCreditsReset": "{{agent}}'s extra usage limit has reset",
         "titleLimitReset": "{{agent}}'s limit has reset",
-        "titleModelReset": "{{agent}}'s {{model}} limit has reset",
         "backAt": "Back at {{time}}",
         "backOn": "Back {{time}}",
         "autoAt": "Auto at {{time}}",
