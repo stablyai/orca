@@ -57,6 +57,28 @@ it('keeps a trailing-whitespace draft of a mixed-ending Markdown file across a r
   expect(useAppStore.getState().editorDrafts.a).toBe(draft)
 })
 
+it('keeps a diff marked as deleted when its missing file reads as empty text', () => {
+  useAppStore.setState({
+    openFiles: [
+      {
+        id: 'diff',
+        filePath: '/repo/a.ts',
+        relativePath: 'a.ts',
+        worktreeId: 'wt-1',
+        language: 'typescript',
+        isDirty: true,
+        mode: 'diff',
+        diffSource: 'unstaged',
+        externalMutation: 'deleted',
+        lastKnownDiskSignature: getDiskBaselineSignature('text')
+      }
+    ],
+    editorDrafts: { diff: 'text typed' }
+  })
+  stampCleanTabDiskBaseline('diff', { content: '', isBinary: false })
+  expect(useAppStore.getState().openFiles[0].externalMutation).toBe('deleted')
+})
+
 describe('a local log with an unfinished line', () => {
   const state = useAppStore.getState
   let path: string

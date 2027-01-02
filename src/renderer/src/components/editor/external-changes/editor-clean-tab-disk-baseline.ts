@@ -58,7 +58,10 @@ export function stampCleanTabDiskBaseline(
       )?.lastKnownDiskSignature
       if (modelBaseline !== undefined) {
         setEditorDiskBaseline(state, id, modelBaseline)
-        if (diskSignature !== modelBaseline) {
+        // A diff reads a deleted file as empty text; the tab already says that the file is gone.
+        const isMarkedGone =
+          loadedFile.externalMutation === 'deleted' || loadedFile.externalMutation === 'renamed'
+        if (diskSignature !== modelBaseline && !isMarkedGone) {
           setModelExternalMutation(state, id, 'changed')
         }
       }

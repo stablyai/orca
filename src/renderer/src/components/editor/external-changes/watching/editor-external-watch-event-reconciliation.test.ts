@@ -114,6 +114,18 @@ describe('editor external watch folder deletes', () => {
     useAppStore.setState(initial, true)
   })
 
+  // Data loss: a diff stayed marked after its file came back, so autosave never wrote the text typed in it.
+  it('marks the file tab and the unstaged diff of a file until it is back', async () => {
+    const open = (): void => {
+      openEditTab('a.ts')
+      useAppStore.setState(({ openFiles: [tab] }) => ({
+        openFiles: [tab, { ...tab, id: 'diff', mode: 'diff', diffSource: 'unstaged' }]
+      }))
+    }
+    expect(await marksAfter(open, [[del('a.ts')]])).toEqual(['a.ts:deleted', 'a.ts:deleted'])
+    expect(await marksAfter([], [[create('a.ts')]])).toEqual([])
+  })
+
   it('marks every tab below a folder moved away, but not tabs in prefix siblings', async () => {
     // The @parcel/watcher fallback reports `mv dir dir2` as exactly these two events.
     const open = ['dir/a.ts', 'dir/sub/b.ts', 'dir2/c.ts', 'dirx.ts', 'other/dir/d.ts']

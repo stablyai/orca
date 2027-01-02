@@ -1,3 +1,4 @@
+import { followsWorkingFileMove } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
 import { useAppStore } from '@/store'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -66,6 +67,11 @@ export function supersedeOverflowProbesForBatch(
   for (const fileId of touched) {
     probeGenerationByFileId.delete(fileId)
   }
+}
+
+/** The tabs that save the working file; a Markdown preview shows it too, but its source carries the mark. */
+export function takesDeletedMark(file: OpenFile): boolean {
+  return file.mode !== 'markdown-preview' && followsWorkingFileMove(file)
 }
 
 type OverflowTarget = Pick<EditorExternalWatchTarget, 'worktreeId' | 'worktreePath'> &
@@ -287,7 +293,7 @@ function settleTabsFromDisk(
     const state = useAppStore.getState()
     const isMarkedGone = live.externalMutation === 'deleted' || live.externalMutation === 'renamed'
     if (!exists) {
-      if (!isMarkedGone && live.mode === 'edit') {
+      if (!isMarkedGone && takesDeletedMark(live)) {
         state.setExternalMutation(live.id, 'deleted')
       }
       return
