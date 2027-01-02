@@ -22,7 +22,7 @@ type HandedText = {
 }
 
 /** A bare key names no host: it means every copy. */
-function isFileOnHostOf(workspace: WorkspaceIdentity, file: OpenFile): boolean {
+export function isFileOnHostOf(workspace: WorkspaceIdentity, file: OpenFile): boolean {
   const hostId = getExecutionHostIdFromWorktreeHostIdentity(workspace)
   return (
     hostId === undefined ||

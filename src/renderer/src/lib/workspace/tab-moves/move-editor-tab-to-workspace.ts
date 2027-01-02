@@ -1,6 +1,7 @@
 import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { pendingTabsOfFileAnswered } from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
+import { flushEditorViewsForSave } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { getWorkspacePath } from '@/lib/workspace/ownership/workspace-path'
@@ -125,6 +126,10 @@ export async function moveEditorTabToWorkspace(
     await requestEditorSaveQuiesce({ fileId })
     await pendingTabsOfFileAnswered(tab.worktreeId, fileId)
     keepAbsolute = await linkLeavesWorkspace(before, source, workspaceKey)
+    if (!(await flushEditorViewsForSave(useAppStore.getState, fileId))) {
+      release()
+      return { failed: 'call_failed' }
+    }
   } catch {
     release()
     return { failed: 'call_failed' }

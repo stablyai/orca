@@ -19,6 +19,7 @@ import {
 import { markEditorSaveRefusal } from '../queue/editor-save-rebaseline'
 import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { isKeptEditorBufferView } from '@/store/slices/editor/buffers/editor-buffer-kept'
 import {
   bytesDocumentBoxes,
   bytesEditingViews as editingViews,
@@ -45,7 +46,8 @@ function dropSettledDrafts(state: AppState, previous: AppState): void {
     !boxesChangedSinceSweep &&
     state.openFiles === previous.openFiles &&
     state.editorBufferIdOf === previous.editorBufferIdOf &&
-    state.editorBufferViews === previous.editorBufferViews
+    state.editorBufferViews === previous.editorBufferViews &&
+    state.editorBufferKept === previous.editorBufferKept
   ) {
     return
   }
@@ -55,6 +57,9 @@ function dropSettledDrafts(state: AppState, previous: AppState): void {
   for (const [fileId, box] of bytesDocumentBoxes) {
     const tab = state.openFiles.find((file) => file.id === fileId)
     if (!tab) {
+      if (isKeptEditorBufferView(state.editorBufferKept, fileId)) {
+        continue
+      }
       bytesDocumentBoxes.delete(fileId)
       // Why: a twin still open keeps the record dirty, so it inherits the draft even if not yet shown.
       const heir = box.current.draft
@@ -70,7 +75,10 @@ function dropSettledDrafts(state: AppState, previous: AppState): void {
     }
   }
   for (const [fileId] of editingViews) {
-    if (!state.openFiles.find((file) => file.id === fileId)?.isDirty) {
+    if (
+      !state.openFiles.find((file) => file.id === fileId)?.isDirty &&
+      !isKeptEditorBufferView(state.editorBufferKept, fileId)
+    ) {
       editingViews.delete(fileId)
       changed = true
     }

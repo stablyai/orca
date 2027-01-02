@@ -2,7 +2,10 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
-import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import {
+  filesWithUnsavedEdits,
+  hasLocalBytes
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { canAutoSaveOpenFile, requestEditorFileClose } from '@/lib/editor/autosave/editor-autosave'
 import {
   flushEditorViewsForSave,
@@ -149,9 +152,12 @@ export function createEditorRestartSaveHandlers({
 
   const handleCheckRestartLoss = (event: Event): void => {
     const state = store.getState()
-    // The saved session holds the text of edit tabs only. Without a draft, a paired host has the text.
+    // The saved session holds the text of edit tabs only. Without a draft or local bytes, a paired host has the edits.
     for (const file of filesWithUnsavedEdits(state)) {
-      if (file.mode !== 'edit' && state.editorDrafts[file.id] !== undefined) {
+      if (
+        hasLocalBytes(state, file.id) ||
+        (file.mode !== 'edit' && state.editorDrafts[file.id] !== undefined)
+      ) {
         event.preventDefault()
         requestEditorFileClose(file.id)
       }

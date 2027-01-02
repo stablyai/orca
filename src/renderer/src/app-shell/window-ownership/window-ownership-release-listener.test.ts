@@ -75,6 +75,10 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { drawTabsFromMain } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import {
+  bytesDocumentBoxes,
+  bytesEditingViews
+} from '@/store/slices/editor/buffers/editor-bytes-document-boxes'
 
 describe('window ownership release listener draft flush budget', () => {
   let onReleaseHandler: ((request: OwnershipReleaseRequest) => void) | null = null
@@ -507,6 +511,81 @@ describe('window ownership release listener draft flush budget', () => {
       ])
     } finally {
       warnSpy.mockRestore()
+    }
+  })
+
+  it('refuses window handover while unsaved bytes have no surviving view here, and allows clean or split-kept moves', async () => {
+    const ws = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')
+    const baseState = {
+      openFiles: [
+        {
+          id: '/w1/form.pdf',
+          mode: 'edit',
+          filePath: '/w1/form.pdf',
+          worktreeId: 'repo::/w1',
+          isDirty: true
+        }
+      ],
+      tabsByWorktree: {},
+      unifiedTabsByWorktree: {
+        'repo::/w1': [
+          {
+            id: 't1',
+            entityId: '/w1/form.pdf',
+            groupId: 'g1',
+            contentType: 'editor',
+            worktreeId: 'repo::/w1'
+          },
+          {
+            id: 't2',
+            entityId: '/w1/form.pdf',
+            groupId: 'g2',
+            contentType: 'editor',
+            worktreeId: 'repo::/w1'
+          }
+        ]
+      },
+      terminalLayoutsByTabId: {}
+    }
+    const spy = vi.spyOn(useAppStore, 'getState').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listener reads only openFiles, tabsByWorktree, unifiedTabsByWorktree, terminalLayoutsByTabId.
+      () => baseState as unknown as AppState
+    )
+    dispose = installWindowOwnershipReleaseListener({ flushPendingSessionWrite: async () => {} })
+    try {
+      // Host-only dirty (no local bytes) moves freely.
+      onReleaseHandler?.({ transferId: 'tx-host', workspaces: [ws] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(replies.at(-1)?.flushIncomplete).toBeUndefined()
+
+      // Local bytes: whole workspace refuses; moving only g1 while g2 stays here succeeds.
+      bytesDocumentBoxes.set('/w1/form.pdf', {
+        current: {
+          saved: { fileType: 'pdf', bytes: new Uint8Array([1]) },
+          savedSha256: 'base',
+          draft: { fileType: 'pdf', bytes: new Uint8Array([2]) }
+        },
+        edits: 1
+      })
+      onReleaseHandler?.({ transferId: 'tx-ws', workspaces: [ws] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(replies.at(-1)?.flushIncomplete).toBe(true)
+
+      onReleaseHandler?.({ transferId: 'tx-g1', workspaces: [ws], groupIds: ['g1'] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(replies.at(-1)?.flushIncomplete).toBeUndefined()
+
+      // Single remaining tab in g1 refuses group move.
+      baseState.unifiedTabsByWorktree = {
+        'repo::/w1': [baseState.unifiedTabsByWorktree['repo::/w1'][0]]
+      }
+      onReleaseHandler?.({ transferId: 'tx-g1-last', workspaces: [ws], groupIds: ['g1'] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(replies.at(-1)?.flushIncomplete).toBe(true)
+    } finally {
+      spy.mockRestore()
+      bytesDocumentBoxes.clear()
+      bytesEditingViews.clear()
     }
   })
 })
