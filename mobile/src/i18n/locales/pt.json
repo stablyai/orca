@@ -89,7 +89,7 @@
       "title": "Contas",
       "useReset": "Redefinir agora",
       "antigravitySaved": "Conta Google salva",
-      "antigravityLaunchesUse": "Novos terminais do Antigravity usam esta conta",
+      "antigravityLaunchesUse": "Novos terminais usam esta conta",
       "antigravityChatsUse": "Os chats usam esta conta",
       "antigravityChanged": "A conta do Antigravity mudou. Selecione uma conta salva para voltar a ela.",
       "antigravitySwitched": "Conta alterada para {{account}}. Os novos chats já usam essa conta. Os chats com um turno em andamento mudam na próxima mensagem.",

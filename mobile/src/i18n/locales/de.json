@@ -89,7 +89,7 @@
       "title": "Konten",
       "useReset": "Jetzt zurücksetzen",
       "antigravitySaved": "Gespeichertes Google-Konto",
-      "antigravityLaunchesUse": "Neue Antigravity-Terminals verwenden dieses Konto",
+      "antigravityLaunchesUse": "Neue Terminals verwenden dieses Konto",
       "antigravityChatsUse": "Chats verwenden dieses Konto",
       "antigravityChanged": "Das Antigravity-Konto hat sich geändert. Wähle ein gespeichertes aus, um zurückzuwechseln.",
       "antigravitySwitched": "Zu {{account}} gewechselt. Neue Chats verwenden ab jetzt dieses Konto. Chats mit laufendem Durchgang wechseln bei ihrer nächsten Nachricht.",

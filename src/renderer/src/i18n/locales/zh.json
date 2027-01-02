@@ -28899,7 +28899,7 @@
       "agentPlatform": "Google Agent Platform",
       "locationGlobal": "global",
       "signInGoogle": "使用 Google 登录",
-      "launchesUse": "新的 Antigravity 终端使用此账户",
+      "launchesUse": "新的终端使用此账户",
       "chatsUse": "对话使用此账户",
       "chatBillingDetail": "按量付费",
       "chatBillingShort": "GCP",

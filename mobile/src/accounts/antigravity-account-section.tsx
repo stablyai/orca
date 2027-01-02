@@ -186,10 +186,7 @@ export function AntigravityAccountSection({
           const title = getOptionalEmailAccountPrimaryLabel(row, savedLabel)
           const noteText =
             row.note === 'launchesUse'
-              ? t(
-                  'accounts.screen.antigravityLaunchesUse',
-                  'New Antigravity terminals use this account'
-                )
+              ? t('accounts.screen.antigravityLaunchesUse', 'New terminals use this account')
               : row.note === 'chatsUse'
                 ? t('accounts.screen.antigravityChatsUse', 'Chats use this account')
                 : null

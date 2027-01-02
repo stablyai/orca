@@ -4,5 +4,5 @@ import type { Translate } from '@/i18n/use-translate'
 export function antigravityAccountUseNote(chatsUseIt: boolean, t: Translate): string {
   return chatsUseIt
     ? t('accounts.antigravity.chatsUse', 'Chats use this account')
-    : t('accounts.antigravity.launchesUse', 'New Antigravity terminals use this account')
+    : t('accounts.antigravity.launchesUse', 'New terminals use this account')
 }

@@ -17,7 +17,7 @@
       "title": "Hesaplar",
       "useReset": "Sıfırlama hakkını kullan",
       "antigravitySaved": "Kaydedilmiş Google hesabı",
-      "antigravityLaunchesUse": "Yeni Antigravity terminalleri bu hesabı kullanır",
+      "antigravityLaunchesUse": "Yeni terminaller bu hesabı kullanır",
       "antigravityChatsUse": "Sohbetler bu hesabı kullanır",
       "antigravityChanged": "Antigravity hesabı değişti. Geri dönmek için kayıtlı bir hesap seçin.",
       "antigravitySwitched": "Hesap değiştirildi: {{account}}. Yeni sohbetler artık bu hesabı kullanıyor. Devam eden bir tur varsa sohbet bir sonraki mesajda bu hesaba geçer.",

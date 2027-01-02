@@ -594,7 +594,7 @@
       "manageAccountsHint": "Add or re-authenticate accounts from desktop Settings → Accounts.",
       "useReset": "Use reset",
       "antigravitySaved": "Saved Google account",
-      "antigravityLaunchesUse": "New Antigravity terminals use this account",
+      "antigravityLaunchesUse": "New terminals use this account",
       "antigravityChatsUse": "Chats use this account",
       "antigravityChanged": "Antigravity's account changed. Select a saved one to switch back.",
       "antigravitySwitched": "Switched to {{account}}. New chats use it now. Chats running a turn switch at their next message.",

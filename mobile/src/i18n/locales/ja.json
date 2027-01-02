@@ -89,7 +89,7 @@
       "title": "アカウント",
       "useReset": "リセット枠を使用",
       "antigravitySaved": "保存済みの Google アカウント",
-      "antigravityLaunchesUse": "新しい Antigravity ターミナルはこのアカウントを使用します",
+      "antigravityLaunchesUse": "新しいターミナルはこのアカウントを使用します",
       "antigravityChatsUse": "チャットはこのアカウントを使用します",
       "antigravityChanged": "Antigravity のアカウントが変更されました。元に戻すには、保存済みのアカウントを選択してください。",
       "antigravitySwitched": "{{account}} に切り替えました。新規チャットではすぐに使用されます。ターンを実行中のチャットは、次のメッセージから切り替わります。",
