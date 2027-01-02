@@ -82,12 +82,14 @@ describe.skipIf(process.platform === 'win32')("the name on a bot's commit", () =
     })
   }
 
-  it("pushes past the person's SSH key for a bot that is never them", async ({ skip }) => {
-    skip(!gitNamesItsSystemSettings(), 'needs Git 2.41')
+  it.runIf(gitNamesItsSystemSettings()).each([
+    ["a team's bot", true],
+    ["a person's own bot without gh", false]
+  ])("pushes past the person's SSH key for %s", async (_, neverPerson) => {
     const rules = ['insteadOf', 'pushInsteadOf'].map((rule) => `\t${rule} = https://github.com/\n`)
     await writeFile(join(home, '.gitconfig'), `[url "git@github.com:"]\n${rules.join('')}`)
     expect(
-      await pushesTo(true, [
+      await pushesTo(neverPerson, [
         'git@github.com:',
         'ssh://git@github.com/',
         'https://github.com/',
@@ -99,11 +101,6 @@ describe.skipIf(process.platform === 'win32')("the name on a bot's commit", () =
       'https://github.com/',
       'git@gitlab.com:'
     ])
-  })
-
-  it("leaves a person's own bot their SSH key, without gh too", async () => {
-    const addresses = ['git@github.com:', 'ssh://git@github.com/', 'https://github.com/']
-    expect(await pushesTo(false, addresses)).toEqual(addresses)
   })
 })
 
@@ -357,6 +354,23 @@ it("knows an open chat that started with another account than its bot's", async 
     await rm(home, { recursive: true, force: true })
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  "keeps git from the person's saved login for their own bot only while gh is signed out",
+  async () => {
+    const signIn = (gh: 'missing' | 'signed-in', taskOver = false) =>
+      new BotGitHubSignIns({
+        cloudFeatures: () => new Set([CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE]),
+        account: () => 'ada',
+        onTeam: () => false,
+        ask: vi.fn(),
+        ghSignIn: async () => gh
+      }).signIn({ id: 'own' }, null, taskOver)
+    expect(await signIn('missing')).toMatchObject({ as: 'nobody', never: true })
+    expect(await signIn('missing', true)).not.toHaveProperty('never')
+    expect(await signIn('signed-in')).toEqual({ as: 'computer' })
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'waits for the cloud to hear of a new bot, and takes any other refusal at once',

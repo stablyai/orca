@@ -1,6 +1,6 @@
 // Git's credential helper in a bot's chat that doesn't work with the computer's own gh. An account
-// connected to the bot is the only one it uses, and a team's bot has the Orca app's. Otherwise the
-// person's own helpers answer first, so a git that works today goes on as it is; only then the app.
+// connected to the bot is the only one it uses, and otherwise it has the Orca app's. The person's own
+// helpers answer only in a chat that is theirs again: after a worker's task, or once gh is signed in.
 import { runProcess } from '@orca/process-host'
 import { readFileSync } from 'node:fs'
 import type { BotGitHubSignIn } from '#shared/bots/connectors/bot-github-sign-in'

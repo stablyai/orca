@@ -135,7 +135,7 @@ export class BotGitHubSignIns {
       return { as: 'nobody', message: TASK_OVER }
     }
     if (repository === null) {
-      return { as: 'nobody', message: NAME_ONE, ...never }
+      return { as: 'nobody', message: NAME_ONE, never: true }
     }
     const account = this.deps.account()
     const key = JSON.stringify([account, bot.id, repository.toLowerCase()])
