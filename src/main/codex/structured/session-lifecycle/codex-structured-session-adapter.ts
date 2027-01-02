@@ -260,7 +260,12 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
           input,
           () => this.sessions.get(input.sessionId) === session
         ),
-        this.deps.requestTimeoutMs
+        this.deps.requestTimeoutMs,
+        session.connection instanceof CodexSharedServerLease
+          ? 'shared'
+          : this.deps.sharedServers?.() === true
+            ? 'fallback'
+            : 'dedicated'
       )
       this.deps.onEvent?.({
         type: 'options-reported',

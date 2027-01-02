@@ -5,6 +5,7 @@ import {
   providerDiagnosticOf
 } from '#shared/agent-session/failures/agent-session-failure'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-session'
 import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
 import { stopCodexDedicatedSubtree } from '../../app-server/shared-servers/codex-thread-subtree-stop'
 import { closeProcessRegistry } from '@orca/process-host/close-process-registry'
@@ -37,17 +38,22 @@ export function handleCodexSessionExit(input: {
   session.exitObservedAt ??= Date.now()
   // Release waits even if terminal journal rows are refused.
   session.turnOpenWaits.releaseAll()
+  const closeReason = (input.closedByOrca && session.orcaClose?.reason) || input.error
+  const providerTimedOut =
+    input.closedByOrca === true &&
+    session.orcaClose?.requested === false &&
+    session.orcaClose.reason instanceof CodexAppServerTimeoutError
   const event: StructuredAgentSessionEndedEvent = {
     type: 'ended',
     sessionId: input.sessionId,
     // Preserve the initiating close reason when its exit arrives.
-    reason: ((input.closedByOrca && session.orcaClose?.reason) || input.error).message,
-    // Orca-initiated closes are host faults, regardless of the exit report. No spawn ENOENT reaches
-    // here: a session registers only after the CLI answered thread/start, so the acquire path owns it.
+    reason: closeReason.message,
+    // Orca-initiated closes are host faults, except when retiring a timed-out Codex. No spawn
+    // ENOENT reaches here: a session registers only after thread/start, so acquire owns it.
     failure:
-      input.closedByOrca || providerOutcomeLost(input.error)
+      (input.closedByOrca && !providerTimedOut) || providerOutcomeLost(input.error)
         ? agentSessionFailureFact('hostFault')
-        : agentSessionFailureFact('providerExited', { detail: providerDiagnosticOf(input.error) }),
+        : agentSessionFailureFact('providerExited', { detail: providerDiagnosticOf(closeReason) }),
     cause: session.orcaClose?.requested ? 'requested-close' : 'unexpected-exit',
     ...(input.closedByOrca && input.connection?.closeResult
       ? {
@@ -127,8 +133,12 @@ export async function closeCodexPublishedSession(
     requested: options?.requestedClose ?? true,
     reason: options?.unexpectedReason ?? new Error('codex session closed')
   }
-  // Keep unproven closes indexed for a safe retry.
-  const exited = await session.connection.close()
+  // Keep unproven closes indexed for a safe retry; unexpected shared-lease closes keep retrying
+  // until pending starts or turns settle so the chat never stays wedged in closing.
+  const exited =
+    session.connection instanceof CodexSharedServerLease && options?.requestedClose === false
+      ? await session.connection.fail(session.orcaClose.reason, true)
+      : await session.connection.close()
   if (exited !== true) {
     return false
   }

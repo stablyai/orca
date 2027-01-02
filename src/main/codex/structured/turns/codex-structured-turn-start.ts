@@ -20,7 +20,17 @@ import {
 import type { AgentJournalTurnJoin } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
-import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
+import {
+  CodexAppServerTimeoutError,
+  isCodexAppServerUnsupportedError
+} from '../../app-server/codex-app-server-session'
+import { CODEX_SHARED_SERVER_HUNG_MS } from '../../app-server/shared-servers/codex-shared-server-hang-watch'
+import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
+import { codexSharedServerProblemFacts } from '../../app-server/shared-servers/codex-shared-server-problem-facts'
+import {
+  reportCodexSharedServerProblem,
+  type CodexServerMode
+} from '../../app-server/codex-server-launch-telemetry'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
@@ -66,7 +76,8 @@ export async function startCodexTurn(
   host: CodexTurnHost,
   input: TargetedTurnInput & {
     timeoutMs?: number
-    onReply?: () => void
+    onReply?: (reply?: unknown) => void
+    onStartEnqueued?: () => void
   }
 ): Promise<{ turnId: string | null; via: AgentJournalTurnJoin } | false> {
   // Steering has no model override either; reject cross-provider input before it can be sent.
@@ -184,6 +195,7 @@ export async function startCodexTurn(
     host.appliedTurnInputOptions = knownInput
     discardSettingsAttempt = host.appliedSettings?.attempt(sent)
     enqueued = true
+    input.onStartEnqueued?.()
     // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
     // start: an echo in one of these joined it.
     const open = host.activeTurnIds ?? new Set<string>()
@@ -212,14 +224,14 @@ export async function startCodexTurn(
           collaborationMode
         },
         {
-          timeoutMs: input.timeoutMs,
+          timeoutMs: input.timeoutMs ?? CODEX_SHARED_SERVER_HUNG_MS,
           onReply: (reply) => {
             // Record before the rest of the reply's stdout chunk is translated.
             const turnId = readCodexTurnId(reply)
             if (turnId) {
               host.dispatchEchoes.repliedTurn(input.clientMessageId, host.threadId, turnId)
             }
-            input.onReply?.()
+            input.onReply?.(reply)
           }
         }
       )
@@ -288,13 +300,24 @@ export async function startCodexTurn(
 export async function dispatchCodexTurn(
   session: CodexTurnHost,
   input: TargetedTurnInput & { sessionId: string },
-  timeoutMs: number | undefined
+  timeoutMs: number | undefined,
+  serverMode?: CodexServerMode
 ): Promise<AgentSessionDispatchOutcome> {
   let answer: { turnId: string | null; via: AgentJournalTurnJoin } | false
   // Capture wire order at reply receipt, before async continuations run.
   let answeredAt: number | undefined
-  const onReply = (): void => {
+  let replied = false
+  let startEnqueued = false
+  let openedBefore = 0
+  const onReply = (reply?: unknown): void => {
     answeredAt = session.dispatchEchoes.tick()
+    if (reply !== undefined) {
+      replied = true
+    }
+  }
+  const onStartEnqueued = (): void => {
+    startEnqueued = true
+    openedBefore = session.dispatchEchoes.openedCount()
   }
   // Taken only once the write may have reached Codex; a send admitted again carries it then.
   const context = peekMcpAppModelContext(input.sessionId)
@@ -303,7 +326,8 @@ export async function dispatchCodexTurn(
       ...input,
       ...(context ? { mcpAppContext: context.text } : {}),
       timeoutMs,
-      onReply
+      onReply,
+      onStartEnqueued
     })
   } catch (error) {
     if (error instanceof StructuredAgentSessionInputNotAdmitted) {
@@ -325,6 +349,52 @@ export async function dispatchCodexTurn(
     }
     // Transport failure may follow a successful write; keep correlation for a later echo.
     context?.delivered()
+    if (startEnqueued && error instanceof CodexAppServerTimeoutError) {
+      // A timeout is not an answer: keep the send held until reply, echo, refusal or process exit.
+      const unanswered =
+        !replied &&
+        session.dispatchEchoes.heldSends().has(input.clientMessageId) &&
+        session.dispatchEchoes.openedCount() === openedBefore &&
+        !session.activeTurnIds?.size
+      if (!unanswered) {
+        // A turn opened without a reply or echo; release the hold so it cannot wait forever after the turn ends.
+        session.dispatchEchoes.answered(
+          input.clientMessageId,
+          answeredAt ?? session.dispatchEchoes.tick()
+        )
+        throw error
+      }
+      const watchedBySharedServer =
+        session.connection instanceof CodexSharedServerLease &&
+        session.connection.watchingUnanswered(session.threadId)
+      if (!watchedBySharedServer) {
+        const mode: CodexServerMode =
+          serverMode ??
+          (session.connection instanceof CodexSharedServerLease ? 'shared' : 'dedicated')
+        reportCodexSharedServerProblem(
+          'hang_retired',
+          codexSharedServerProblemFacts(null, 'turn_start_unanswered', {
+            error,
+            ...(session.codexHome
+              ? {
+                  launch: {
+                    command: '',
+                    args: [],
+                    cwd: '',
+                    env: { CODEX_HOME: session.codexHome }
+                  }
+                }
+              : {}),
+            codexVersion: session.launchedCli?.runningVersion ?? undefined,
+            mode,
+            relayed: Boolean(session.connection.relay),
+            reattached: session.connection.relay?.reattached === true
+          })
+        )
+        await session.forceCloseUnexpected?.(error)
+      }
+      throw error
+    }
     session.dispatchEchoes.answered(
       input.clientMessageId,
       answeredAt ?? session.dispatchEchoes.tick()

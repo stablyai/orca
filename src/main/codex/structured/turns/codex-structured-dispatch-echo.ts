@@ -49,6 +49,8 @@ export type CodexDispatchEchoes = Pick<
   answeredUnopenedTurn: (threadId: string, openTurnIds: ReadonlySet<string>) => string | null
   /** Mark a timed-out open wait so later sends do not wait again. */
   leftUnopened: (threadId: string, turnId: string) => void
+  /** Number of turns opened on this session, used to tell whether a turn arrived during a wait. */
+  openedCount: () => number
   opened: (threadId: string, turnId: string) => void
   /** The turn's admitted journal writes landed; receipt observation alone cannot release work. */
   published: (threadId: string, turnId: string) => void
@@ -138,6 +140,7 @@ export function createCodexDispatchEchoes(
   const endedTurns = new Map<string, CodexTurnEnd>()
   const unopenedTurns = new Set<string>()
   const openedTurns = new Set<string>()
+  let openedTotal = 0
   const turnKey = (threadId: string, turnId: string): string => JSON.stringify([threadId, turnId])
   const settles = (end: CodexTurnEnd): boolean => end.status !== 'completed'
   const leftUnopened = (threadId: string, turnId: string): void => {
@@ -231,7 +234,9 @@ export function createCodexDispatchEchoes(
     answeredTurnLeftUnopened: (threadId, openTurnIds) =>
       answeredTurn(threadId, openTurnIds, (key) => unopenedTurns.has(key)),
     leftUnopened,
+    openedCount: () => openedTotal,
     opened: (threadId, turnId) => {
+      openedTotal += 1
       openedTurns.add(turnKey(threadId, turnId))
       for (const oldest of openedTurns) {
         if (openedTurns.size <= MAX_CODEX_RECORDED_TURN_ENDS) {
@@ -312,6 +317,7 @@ export function createCodexDispatchEchoes(
       receiptCorrelation.clear()
       unopenedTurns.clear()
       openedTurns.clear()
+      openedTotal = 0
       publishedTurns.clear()
       nextSequence = 0
     },
