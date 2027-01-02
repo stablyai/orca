@@ -1,9 +1,13 @@
 import { access } from 'node:fs/promises'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import type { OrchestrationDb } from './orchestration-db'
+import type { OrchestrationDb, OrchestrationDbOptions } from './orchestration-db'
 import { orchestrationDbFile } from './orchestration-db-file'
+import { prepareOrchestrationSchemaOffMain } from './schema-prep/orchestration-schema-prep-client'
 
-type OrchestrationDbClass = new (dbPath: (string & {}) | ':memory:') => OrchestrationDb
+type OrchestrationDbClass = new (
+  dbPath: (string & {}) | ':memory:',
+  options?: OrchestrationDbOptions
+) => OrchestrationDb
 
 let loadedClass: OrchestrationDbClass | null = null
 let loading: Promise<OrchestrationDbClass> | null = null
@@ -29,12 +33,15 @@ export function orchestrationDbClassLoaded(): boolean {
 }
 
 /** A path that did not await the load gets a refusal it can retry. */
-export function constructOrchestrationDb(dbPath: string): OrchestrationDb {
+export function constructOrchestrationDb(
+  dbPath: string,
+  options?: OrchestrationDbOptions
+): OrchestrationDb {
   if (!loadedClass) {
     void loadOrchestrationDbClass().catch(() => undefined)
     throw new Error('The orchestration database is still loading. Try again.')
   }
-  return new loadedClass(dbPath)
+  return new loadedClass(dbPath, options)
 }
 
 /** For sync hooks that may create the database: runs now, or once its code has loaded. */
@@ -70,15 +77,17 @@ export function loadOrchestrationDbClass(): Promise<OrchestrationDbClass> {
 }
 
 /** Before a host constructs its runtime: restart recovery opens an existing database, and bots'
- *  connector turns may create one, synchronously. */
+ *  connector turns may create one, synchronously. Prepare existing DB schemas off main in parallel. */
 export async function loadOrchestrationDbClassIfPresent(
   store: { getBots?: () => readonly unknown[] },
   userDataPath: string = getAppEnvironment().getPath('userData')
 ): Promise<void> {
-  if (
-    (store.getBots?.().length ?? 0) > 0 ||
-    (await fileExists(orchestrationDbFile(userDataPath)))
-  ) {
+  const dbPath = orchestrationDbFile(userDataPath)
+  if (await fileExists(dbPath)) {
+    await Promise.all([loadOrchestrationDbClass(), prepareOrchestrationSchemaOffMain(dbPath)])
+    return
+  }
+  if ((store.getBots?.().length ?? 0) > 0) {
     await loadOrchestrationDbClass()
   }
 }

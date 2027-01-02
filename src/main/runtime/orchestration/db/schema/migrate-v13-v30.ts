@@ -9,14 +9,11 @@ import {
   DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL,
   REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL
 } from '../pane-key-match'
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
 import { potentiallyLiveRemoteAttachmentSql } from '../federation/remote-attachment-liveness'
+import { backfillWorkerTerminalResources } from '../worker-terminal/backfill-worker-terminal-resources'
 
-export function applySchemaMigrationsV13ToV30(
-  orchestration: OrchestrationDb,
-  current: number
-): void {
-  const { db } = orchestration
+export function applySchemaMigrationsV13ToV30(db: Database.Database, current: number): void {
   if (current < 13 && !hasColumn(db, 'worker_dispatches', 'runtime_epoch')) {
     db.exec('ALTER TABLE worker_dispatches ADD COLUMN runtime_epoch TEXT')
   }
@@ -117,10 +114,10 @@ export function applySchemaMigrationsV13ToV30(
     migrateLegacyContractStorage(db)
   }
   if (current < 20) {
-    backfillLegacyQuestionThreads(orchestration)
+    backfillLegacyQuestionThreads(db)
   }
   if (current < 21) {
-    migrateLegacySchedulerLossProvenance(orchestration)
+    migrateLegacySchedulerLossProvenance(db)
   }
   if (current < 22) {
     db.exec(`
@@ -129,7 +126,7 @@ export function applySchemaMigrationsV13ToV30(
       `)
   }
   if (current < 23) {
-    orchestration.workerTerminals.backfillWorkerTerminalResources()
+    backfillWorkerTerminalResources(db)
   }
   if (current < 24) {
     if (!hasColumn(db, 'tasks', 'created_by_pane_key')) {

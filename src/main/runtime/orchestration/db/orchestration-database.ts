@@ -13,6 +13,10 @@ import {
 import { isReleasedChatReadable } from './maintenance/released-chat-readable'
 import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
 import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
+import {
+  cancelOrchestrationSchemaPreparation,
+  takePreparedOrchestrationSchema
+} from './schema-prep/orchestration-schema-prep-client'
 
 type MaintenanceArguments = ConstructorParameters<typeof OrchestrationDbMaintenance>
 
@@ -58,7 +62,9 @@ export class OrchestrationDatabase {
     }
     // Defer until userData is final; tests can inject an in-memory DB.
     if (!this.current) {
-      const db = constructOrchestrationDb(this.host.path())
+      const db = constructOrchestrationDb(this.host.path(), {
+        preinitialized: takePreparedOrchestrationSchema(this.host.path())
+      })
       this.current = db
       // Preserve off-main-thread WAL checkpointing for receipt writes without arming an idle 5s poll timer.
       const checkpoints = checkpointOffMainThread(db, { pollWhenIdle: false })
@@ -138,6 +144,7 @@ export class OrchestrationDatabase {
    * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum (3 tries per file).
    */
   async maintainForQuit(convert: boolean): Promise<IncrementalConversion> {
+    cancelOrchestrationSchemaPreparation(this.host.path())
     this.host.stopDelivery()
     const db = this.current
     if (!db || db.db.isTransaction) {
@@ -171,6 +178,7 @@ export class OrchestrationDatabase {
   }
 
   private stopMaintenance(): Promise<unknown> {
+    cancelOrchestrationSchemaPreparation(this.host.path())
     const maintenance = this.maintenance?.stop() ?? Promise.resolve()
     const checkpoints = this.checkpoints?.stop() ?? Promise.resolve()
     this.maintenance = undefined

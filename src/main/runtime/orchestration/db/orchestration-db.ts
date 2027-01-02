@@ -4,34 +4,12 @@ import { notifyCrewAfter } from '../crew/crew-mutation-notifications'
 import type { CrewMutation } from '../crew/crew-mutation-scopes'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
 import { setAsideUnusableOrchestrationDb } from './orchestration-db-file'
-import { backfillFederatedStubHomeRuns } from './federation/federated-stub-home-run-backfill'
-import { migratePairedServerAccessFromAllowances } from './federation/paired-server-access-migration'
+import { RunCoordinatorMailStore } from './runs/run-coordinator-mail-routing'
 import {
-  installRemovedWorkCapture,
-  isRemovedWorkCaptureIntact
-} from './reset/removed-orchestration-work-store'
-import {
-  createCoordinatorMailRoutingTrigger,
-  createRunCoordinatorAddressTriggers,
-  rememberCurrentRunCoordinatorHandles,
-  RunCoordinatorMailStore
-} from './runs/run-coordinator-mail-routing'
-import { createTables } from './schema/create-tables'
-import { createPeerRunQueueTriggers } from './peer-runs/peer-run-queue-sql'
-import { migrate } from './schema/migrate'
-import { backfillStructuredWorkerOrcaSessionIds } from './schema/structured-worker-orca-session-backfill'
-import { reconcileSettledWorkerDispatches } from './worker-dispatch/worker-dispatch-settlement'
-import { installWorkerTerminalPriorOwnerIndex } from './worker-terminal/worker-terminal-prior-owner-index'
-import { installWorkerTerminalReleaseAttempts } from './worker-terminal/worker-terminal-release-attempt'
-import { refreshOutstandingDeliveryTrigger } from './schema/migrate-v41'
-import {
-  ensurePostMigrationColumns,
-  ensureRuntimeIndexesAndTriggers
-} from './schema/ensure-runtime-schema-indexes'
-import { installWorkerDockSchema } from './schema/worker-dock-schema'
-import { installOrchestrationCacheRevisions } from './cache-revisions/orchestration-cache-revisions'
-import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
-import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
+  matchesOrchestrationSchemaFingerprint,
+  prepareOrchestrationSchema,
+  type OrchestrationSchemaFingerprint
+} from './schema/prepare-orchestration-schema'
 import { BotGroupDb } from './bot-groups/bot-group-store-db'
 import { BotChatShareStore } from './bot-requests/bot-chat-share-store'
 import { BotConversationActsForStore } from './bot-requests/bot-conversation-acts-for-store'
@@ -111,7 +89,13 @@ import { FederationRelayAckStore } from './federation/federation-relay-ack'
 import { FederationRelayImportStore } from '../legacy-remote-home/federation-relay-import'
 import { OrchestrationResetStore } from './reset/orchestration-reset'
 
+export type OrchestrationDbOptions = {
+  /** Verified fingerprint of a schema prepared off main; skipped only on an exact match. */
+  preinitialized?: OrchestrationSchemaFingerprint
+}
+
 export class OrchestrationDb extends OrchestrationConnection {
+  private preinitialized: OrchestrationSchemaFingerprint | undefined
   readonly runs = new RunStore(this)
   readonly runBindings = new RunBindingStore(this)
   readonly runDeliveries = new RunDeliveryStore(this)
@@ -189,8 +173,12 @@ export class OrchestrationDb extends OrchestrationConnection {
   readonly peerRuns: PeerRunStore
   readonly mutationReceipts: MutationReceiptStore
 
-  constructor(readonly dbPath: (string & {}) | ':memory:') {
+  constructor(
+    readonly dbPath: (string & {}) | ':memory:',
+    options?: OrchestrationDbOptions
+  ) {
     super()
+    this.preinitialized = options?.preinitialized
     try {
       this.open(dbPath)
     } catch (error) {
@@ -236,30 +224,16 @@ export class OrchestrationDb extends OrchestrationConnection {
 
   private open(dbPath: string): void {
     this.connect(dbPath)
-    createTables(this.db)
-    // Read before migrate, which drops the capture triggers it may need to rebuild around.
-    const removedWorkCaptureWasIntact = isRemovedWorkCaptureIntact(this.db)
-    migrate(this)
-    migratePairedServerAccessFromAllowances(this.db)
-    installWorkerDockSchema(this.db)
+    const preinitialized = this.preinitialized
+    this.preinitialized = undefined
+    if (
+      dbPath === ':memory:' ||
+      !preinitialized ||
+      !matchesOrchestrationSchemaFingerprint(this.db, preinitialized)
+    ) {
+      prepareOrchestrationSchema(this.db)
+    }
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
-    refreshOutstandingDeliveryTrigger(this.db)
-    installWorkerTerminalPriorOwnerIndex(this)
-    installWorkerTerminalReleaseAttempts(this)
-    ensurePostMigrationColumns(this.db)
-    createRunCoordinatorAddressTriggers(this.db)
-    createPeerRunQueueTriggers(this.db)
-    backfillFederatedStubHomeRuns(this.db)
-    // After every open step that creates Runs, before any step that deletes work.
-    installRemovedWorkCapture(this.db, removedWorkCaptureWasIntact)
-    backfillStructuredWorkerOrcaSessionIds(this.db)
-    ensureRuntimeIndexesAndTriggers(this.db)
-    installUnreadWorkerReportDispatchesSchema(this.db)
-    installOpenBotRequestsSchema(this.db)
-    reconcileSettledWorkerDispatches(this.db)
-    createCoordinatorMailRoutingTrigger(this.db)
-    rememberCurrentRunCoordinatorHandles(this.db)
-    installOrchestrationCacheRevisions(this.db)
     this.installNotices()
     hardenOrchestrationDatabaseFiles(dbPath)
     this.watchIdleness()

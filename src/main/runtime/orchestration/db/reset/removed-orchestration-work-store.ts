@@ -1,4 +1,5 @@
 import type Database from '../../../../sqlite/sync-database'
+import { storedSchemaSql } from '../schema/stored-schema-sql'
 import {
   REMOVED_WORK_INT_FIELD,
   REMOVED_WORK_LINEAGE_FIELDS,
@@ -185,14 +186,30 @@ BEGIN
 END;`
 }
 
-export function isRemovedWorkCaptureIntact(db: Database.Database): boolean {
-  const names = CAPTURE_KINDS.map((kind) => `'${triggerName(kind)}'`).join(', ')
-  const row = db
+function removedWorkCaptureState(db: Database.Database): {
+  bodiesCurrent: boolean
+  coverageExists: boolean
+} {
+  const names = CAPTURE_KINDS.map(triggerName)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sqlite_master SELECT returns exact name, sql, and integer has_coverage columns.
+  const rows = db
     .prepare(
-      `SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name IN (${names})`
+      `SELECT name, sql, EXISTS (SELECT 1 FROM removed_orchestration_work_coverage) AS has_coverage
+       FROM sqlite_master WHERE type = 'trigger' AND name IN (${names.map(() => '?').join(',')})`
     )
-    .get()
-  return Number(row?.n) === CAPTURE_KINDS.length
+    .all(...names) as { name: string; sql: string | null; has_coverage: number }[]
+  const stored = new Map(rows.map((row) => [row.name, row.sql]))
+  return {
+    bodiesCurrent: CAPTURE_KINDS.every(
+      (kind) =>
+        storedSchemaSql(stored.get(triggerName(kind))) === storedSchemaSql(captureTriggerSql(kind))
+    ),
+    coverageExists: rows.length > 0 && Number(rows[0]?.has_coverage) === 1
+  }
+}
+
+export function isRemovedWorkCaptureIntact(db: Database.Database): boolean {
+  return removedWorkCaptureState(db).bodiesCurrent
 }
 
 // A moved marker sorts after every existing non-legacy Run, so none of them reads complete.
@@ -200,19 +217,25 @@ const MOVED_RECORDED_SINCE_SQL = `MAX(datetime('now'), COALESCE(
   (SELECT datetime(MAX(created_at), '+1 second') FROM runs WHERE legacy = 0), ''))`
 
 /**
- * Recreated on every open, after every open step that creates Runs and before any that deletes work:
- * the bodies name columns, so a body stamped once would keep an older build's columns. Coverage moves
- * whenever any trigger was missing before this open, so a record never claims removals it did not see.
+ * After every open step that creates Runs and before any that deletes work: the bodies name
+ * columns, so a body stamped once would keep an older build's columns. Missing or differing
+ * triggers are recreated, and coverage moves whenever a trigger was missing or stale, or its
+ * coverage row was gone, so a record never claims removals it did not see.
  */
 export function installRemovedWorkCapture(db: Database.Database, captureWasIntact: boolean): void {
+  const { bodiesCurrent, coverageExists } = removedWorkCaptureState(db)
+  if (bodiesCurrent && captureWasIntact && coverageExists) {
+    return
+  }
+  const preserveCoverage = captureWasIntact && coverageExists
   db.exec('BEGIN IMMEDIATE')
   try {
     db.exec(`
       ${DROP_REMOVED_WORK_TRIGGERS_SQL}
       ${CAPTURE_KINDS.map(captureTriggerSql).join('\n')}
-      INSERT OR ${captureWasIntact ? 'IGNORE' : 'REPLACE'} INTO removed_orchestration_work_coverage
+      INSERT OR ${preserveCoverage ? 'IGNORE' : 'REPLACE'} INTO removed_orchestration_work_coverage
         (singleton, recorded_since)
-        VALUES (1, ${captureWasIntact ? "datetime('now')" : MOVED_RECORDED_SINCE_SQL});
+        VALUES (1, ${preserveCoverage ? "datetime('now')" : MOVED_RECORDED_SINCE_SQL});
     `)
     db.exec('COMMIT')
   } catch (error) {
