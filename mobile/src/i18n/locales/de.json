@@ -1106,7 +1106,11 @@
       "switchAccount": "Konto wechseln",
       "accounts": "Konten",
       "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben.",
-      "metaReset": "Zurückgesetzt",
+      "sessionHasReset": "{{agent}}: Sitzungslimit zurückgesetzt",
+      "weeklyHasReset": "{{agent}}: Wochenlimit zurückgesetzt",
+      "weeklyModelHasReset": "{{agent}}: Wochenlimit für das Modell zurückgesetzt",
+      "creditsHasReset": "{{agent}}: Limit für zusätzliche Nutzung zurückgesetzt",
+      "limitHasReset": "{{agent}}: Limit zurückgesetzt",
       "metaResets": "Zurücksetzung: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Automatisch fortsetzen",
@@ -1296,7 +1300,9 @@
     },
     "selectionQuote": {
       "action": "Zitieren",
-      "hint": "Fügt den markierten Text als Zitat in die Nachricht ein"
+      "hint": "Fügt den markierten Text als Zitat in die Nachricht ein",
+      "reply": "Antworten",
+      "replyHint": "Zitiert den markierten Text in der Nachricht und öffnet die Tastatur"
     },
     "botCards": {
       "step": {
@@ -5157,7 +5163,7 @@
       "historyUnusable": "Dieser Chat konnte nicht geladen werden.",
       "hostReconciling": "Orca prüft diesen Chat nach dem Neustart noch.",
       "messageNotSaved": "Die Nachricht konnte nicht gespeichert werden.",
-      "messageTooLarge": "Sie überschreitet das Limit von 256 KB pro Nachricht.",
+      "messageTooLarge": "Nachricht zu lang.",
       "messagesUnsettled": "Eine zuvor gesendete Nachricht ist noch nicht bestätigt.",
       "notAvailable": "Dies ist in diesem Chat nicht verfügbar.",
       "notDoneAnswer": "Die Antwort wurde nicht gesendet.",
@@ -5192,7 +5198,7 @@
       "savedByNewerOrca": "Die Chats wurden mit einer neueren Orca-Version gespeichert.",
       "sendOutcomeLost": "Orca konnte nicht bestätigen, dass die Nachricht den Agenten erreicht hat. Den Chat prüfen und die Nachricht bei Bedarf erneut senden.",
       "settleEarlierMessage": "Warten, bis die vorherige Nachricht übermittelt wurde, oder sie erneut senden.",
-      "shortenMessage": "Die Nachricht kürzen oder aufteilen und anschließend erneut senden.",
+      "shortenMessage": "Kürzen oder aufteilen.",
       "shrinkQueue": "Eine Nachricht aus der Warteschlange löschen oder warten, bis eine Nachricht übermittelt wurde, und anschließend erneut versuchen.",
       "startNewChat": "Zum Fortfahren einen neuen Chat starten.",
       "terminalAgentHoldsChat": "Dieser Chat ist noch in einem Terminal-Agenten geöffnet.",
@@ -7125,6 +7131,10 @@
       "discardChangesMessage": "Nicht gespeicherte Änderungen an dieser Automatisierung gehen verloren.",
       "discard": "Verwerfen",
       "keepEditing": "Weiter bearbeiten",
+      "replaceUnsavedEditsTitle": "Nicht gespeicherte Änderungen ersetzen?",
+      "replaceUnsavedEditsMessage": "„{{name}}“ wurde bereits erstellt und enthält andere nicht gespeicherte Änderungen. Wenn du deinen neuen Entwurf öffnest, werden widersprüchliche Änderungen ersetzt.",
+      "replaceEdits": "Änderungen ersetzen",
+      "openExistingEdits": "Vorhandene Änderungen öffnen",
       "on": "Ein",
       "repeats": "Wiederholung",
       "moreActions": "Weitere Aktionen",

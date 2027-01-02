@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
-import type { RpcCallerIdentity } from './rpc-caller-identity'
+import { isAgentRpcCaller, type RpcCallerIdentity } from './rpc-caller-identity'
 
 export type ActiveRpcDesktopBridgeRequester = {
   peerKey?: string
@@ -106,10 +106,20 @@ export function getActiveRpcDesktopBridgeRequester(): ActiveRpcDesktopBridgeRequ
   return activeCall.getStore()?.desktopBridgeRequester
 }
 
-/** Who acts in this call: a teammate's account, or the owner; undefined outside any call. */
-export function getActiveRpcPerson(): { teammate: string | null } | undefined {
+/** Who acts in this call: an agent or a typed command, a teammate's account, or the owner; undefined outside
+ *  any call. */
+export function getActiveRpcActor():
+  | { kind: 'agent' | 'owner' }
+  | { kind: 'teammate'; accountId: string }
+  | undefined {
   const call = activeCall.getStore()
-  return call && { teammate: call.teammate ?? null }
+  if (!call) {
+    return undefined
+  }
+  if (isAgentRpcCaller(call.caller)) {
+    return { kind: 'agent' }
+  }
+  return call.teammate ? { kind: 'teammate', accountId: call.teammate } : { kind: 'owner' }
 }
 
 /** Runs what no caller asked for now, such as a delivery handled by a loop that a call once started. */

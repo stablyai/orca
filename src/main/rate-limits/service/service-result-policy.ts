@@ -1,4 +1,9 @@
-import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { overageCarriesTurns } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
@@ -118,6 +123,49 @@ export function keepKnownFullReading(
     : { ...previous, usageMetadata: { ...previous.usageMetadata, retryAtMs } }
 }
 
+function spentFutureWindow(
+  window: RateLimitWindow | null | undefined,
+  now: number
+): RateLimitWindow | null {
+  if (!window || !(window.usedPercent >= 100)) {
+    return null
+  }
+  const resetAt = validResetAt(window.resetsAt)
+  return resetAt !== null && resetAt > now ? window : null
+}
+
+function retainPreviousForError(
+  fresh: ProviderRateLimits,
+  previous: ProviderRateLimits,
+  staleThresholdMs: number,
+  now: number
+): ProviderRateLimits | null {
+  if (now - previous.updatedAt <= staleThresholdMs) {
+    const current = withoutResetWindows(previous, now)
+    return hasUsageData(current) ? current : null
+  }
+  if (fresh.provider !== 'claude' || overageCarriesTurns(previous.extraUsage)) {
+    return null
+  }
+  const session = spentFutureWindow(previous.session, now)
+  const weekly = spentFutureWindow(previous.weekly, now)
+  const fableWeekly =
+    previous.fableWeekly === undefined ? undefined : spentFutureWindow(previous.fableWeekly, now)
+  const monthly =
+    previous.monthly === undefined ? undefined : spentFutureWindow(previous.monthly, now)
+  if (!session && !weekly && !fableWeekly && !monthly) {
+    return null
+  }
+  return {
+    ...previous,
+    session,
+    weekly,
+    ...(fableWeekly !== undefined ? { fableWeekly } : {}),
+    ...(monthly !== undefined ? { monthly } : {}),
+    extraUsage: null
+  }
+}
+
 function mergeWithPrevious(
   fresh: ProviderRateLimits,
   previous: ProviderRateLimits | null
@@ -169,13 +217,8 @@ function mergeWithPrevious(
     isCodexUsageWaitingForCodex(fresh)
       ? LONG_STALE_THRESHOLD_MS
       : STALE_THRESHOLD_MS
-  const now = Date.now()
-  if (now - previous.updatedAt > staleThresholdMs) {
-    return fresh
-  }
-
-  const current = withoutResetWindows(previous, now)
-  if (!hasUsageData(current)) {
+  const current = retainPreviousForError(fresh, previous, staleThresholdMs, Date.now())
+  if (!current) {
     return fresh
   }
 
