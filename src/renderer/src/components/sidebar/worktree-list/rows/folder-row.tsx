@@ -197,6 +197,7 @@ export function renderFolderWorkspaceOption(args: {
           onContextMenuSelect={ctx.onContextMenuSelect}
           statusPrDisplay={folderPrDisplay}
           hostContextLabel={row.hostContextLabel}
+          lineOwnerHostId={row.hostContextLabel ? undefined : folderWorktree.hostId}
           lineageChildCount={row.lineageChildCount}
           lineageChildRefs={row.lineageChildRefs}
           lineageDescendantIdentities={row.lineageDescendantIdentities}

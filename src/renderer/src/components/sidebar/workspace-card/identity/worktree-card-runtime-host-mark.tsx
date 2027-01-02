@@ -110,30 +110,35 @@ export function WorktreeCardRuntimeHostMark({
   disconnected,
   hostLabel,
   hideWhenConnected = false,
-  className
+  narrowWhenConnected = false
 }: {
   hostId: ExecutionHostId | null
   disconnected: boolean
   hostLabel: string | null
   hideWhenConnected?: boolean
-  className?: string
+  /** Show a confirmed connection only where a narrow card drops its host chip. */
+  narrowWhenConnected?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const host = hostId ? parseExecutionHostId(hostId) : null
   const environmentId = host?.kind === 'runtime' ? host.environmentId : null
   const state = useRuntimeHostMarkState(environmentId, disconnected)
-  // The mark state folds checking, reconnecting and unavailable into 'connected'; only a confirmed connection hides it.
+  // The mark state folds checking, reconnecting and unavailable into 'connected'; only a confirmed connection is quieted.
   const confirmedConnected = useRuntimeHostConfirmedConnected(
-    hideWhenConnected ? environmentId : null
+    hideWhenConnected || narrowWhenConnected ? environmentId : null
   )
-  if (hideWhenConnected && state === 'connected' && confirmedConnected) {
+  const quietable = state === 'connected' && confirmedConnected
+  if (hideWhenConnected && quietable) {
     return null
   }
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
-          className={cn('shrink-0 inline-flex items-center', className)}
+          className={cn(
+            'shrink-0 inline-flex items-center',
+            narrowWhenConnected && quietable && 'hidden @max-[260px]/card-body:inline-flex'
+          )}
           data-runtime-host-mark={state}
         >
           {/* This surface shows runtime state passively; reconnect controls belong to host management. */}

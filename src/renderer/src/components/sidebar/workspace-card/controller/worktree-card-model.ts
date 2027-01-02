@@ -40,7 +40,8 @@ export type WorktreeCardProps = {
   showProjectNameBadge?: boolean
   /** One Compact line whatever the card setting, the project as muted text at its end. */
   compactLine?: boolean
-  /** A line under a bot: the bot's computer. A line on another paired server names that server. */
+  /** The host named above this card: a bot's computer, or an unlabelled list row's own host.
+   *  A compact line on another paired server names that server. */
   lineOwnerHostId?: ExecutionHostId
   /** A line under a bot's chat: a muted note after its name, such as "handed over". */
   lineNote?: string
