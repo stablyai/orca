@@ -149,14 +149,13 @@ export function MobileSessionActiveContent(props: {
     onSignedIn: showToast,
     openAccounts: openNativeChatAccounts
   })
-  const { router } = controller.route
+  const { router, isFloatingWorkspaceRoute } = controller.route
   const { worktreeName } = controller.workspace
   const { hostCapabilities } = controller.connection
-  const { showAgentSessionHistoryAction } = controller.panelRoutes
   const colors = useMobileColors()
   const openHandoff = useMemo(
     () =>
-      showAgentSessionHistoryAction
+      !isFloatingWorkspaceRoute
         ? buildWorktreeNavigationActions({
             hostId,
             worktreeId,
@@ -170,7 +169,7 @@ export function MobileSessionActiveContent(props: {
           }).find(({ id }) => id === 'handoffAgentSession')?.onPress
         : undefined,
     [
-      showAgentSessionHistoryAction,
+      isFloatingWorkspaceRoute,
       hostId,
       worktreeId,
       worktreeName,
