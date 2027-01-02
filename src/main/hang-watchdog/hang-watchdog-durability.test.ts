@@ -182,9 +182,11 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
     expect(hangs).toEqual([])
   })
 
-  it('darwin: records one gap when a starved watchdog outlasts the timeout in short gaps, none when main answers each wake', () => {
-    const gapsWhen = (mainAnswers: boolean): [number, number][] => {
-      let wall = 1_000
+  it('darwin: counts only late checks in a row that main never answered, never a single sleep', () => {
+    type Step = ['tick' | 'answer' | 'power', number]
+    const ticks = (...at: number[]): Step[] => at.map((second) => ['tick', second])
+    const gapsOf = (steps: Step[]): [number, number][] => {
+      let wall = 0
       const gaps: [number, number][] = []
       const loop = createHangWatchdogDetectionLoop({
         timeoutMs: 45_000,
@@ -194,20 +196,72 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
         onStallDetected: () => true,
         onHangDetected: () => {},
         onHangResolved: () => {},
-        onWatchdogGap: (ms, startedAt) => gaps.push([ms, startedAt])
+        onWatchdogGap: (ms, startedAt) => gaps.push([ms / 1_000, startedAt / 1_000])
       })
-      for (let check = 0; check < 27; check += 1) {
-        wall += 20_000
-        loop.tick()
-        if (mainAnswers) {
+      for (const [step, second] of steps) {
+        wall = second * 1_000
+        if (step === 'tick') {
+          loop.tick()
+        } else if (step === 'answer') {
           loop.recordHeartbeat()
+        } else {
+          loop.restartLateChecks()
         }
       }
       return gaps
     }
 
-    expect(gapsWhen(false)).toEqual([[60_000, 1_000]])
-    expect(gapsWhen(true)).toEqual([])
+    expect(gapsOf([['answer', 4], ...ticks(5, 49.5)])).toEqual([])
+    expect(gapsOf(ticks(20, 40, 60, 80, 100, 120, 140, 160))).toEqual([[60, 20]])
+    expect(gapsOf([...ticks(20, 40), ['power', 41], ...ticks(60, 80, 100)])).toEqual([])
+    expect(gapsOf([['answer', 60], ...ticks(60.001, 80, 100, 120, 140)])).toEqual([
+      [60.001, 0],
+      [60, 80]
+    ])
+    expect(gapsOf(ticks(20, 40, 60, 110, 130))).toEqual([[50, 60]])
+  })
+
+  it('darwin: keeps a silence across late checks apart from an already recovered stall, and a known sleep out of it', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+    })
+    const recordsWhen = async (sleeping: boolean): Promise<string[]> => {
+      vi.setSystemTime(4_200_000)
+      const markerPath = tempMarkerPath()
+      const { port, send } = createFakePort()
+      const writes = createWriteTracker(markerPath)
+      runWatchdog(
+        { parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000, stallMs: 8_000 },
+        port,
+        {
+          renameFile: writes.renameFile,
+          captures: { capture: () => {}, shutdown: () => {} },
+          readCompletedContext: async () => null,
+          collectMachineSnapshot: () => new Promise<never>(() => {})
+        }
+      )
+      await vi.advanceTimersByTimeAsync(12_000)
+      send({ type: 'heartbeat' })
+      await vi.advanceTimersByTimeAsync(3_000)
+      for (let check = 0; check < 5; check += 1) {
+        if (sleeping) {
+          send({ type: 'power-event', event: 'suspend', observedAt: Date.now() })
+        }
+        vi.setSystemTime(Date.now() + 15_000)
+        await vi.advanceTimersByTimeAsync(5_000)
+      }
+      await stores.at(-1)?.waitSettled(5_000)
+      const observations = writes.readObservations()?.observations ?? []
+      send({ type: 'shutdown' })
+      return observations.map(
+        (item) => `${item.kind}:${item.durationMs}:${item.watchdogGap?.durationMs ?? 'no gap'}`
+      )
+    }
+
+    const recovered = 'heartbeat-stall:10000:no gap'
+    expect(await recordsWhen(false)).toEqual([recovered, 'watchdog-gap:60000:no gap'])
+    expect(await recordsWhen(true)).toEqual([recovered])
   })
 
   it('darwin: does not record a freeze on a second 15-minute sleep gap without a new suspend notice (tick-first and heartbeat-first)', async () => {
