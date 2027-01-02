@@ -14,10 +14,7 @@ import type { WslMoveConnectWait, WslMoveHostDrop } from './wsl-move-host-drop'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
 import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
 import type { WslMoveExportReason } from './wsl-move-export-reason'
-import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
-import type { WslMoveMissingWorkspaceReason, WslMovePauseReason } from './wsl-move-pause-reason'
-import type { WslMoveLiveTerminalKind } from './wsl-move-live-terminal'
-import type { WslMoveTerminalStopCause } from './wsl-move-terminal-stop-cause'
+import type { WslMovePauseFacts } from './wsl-move-pause-facts'
 import type {
   WslMovePathConflictWith,
   WslMoveUnverifiableReason
@@ -160,7 +157,8 @@ export type WslMoveChangedPart = (typeof WSL_MOVE_CHANGED_PART_VALUES)[number]
 
 export type WslMoveScopeCounts = { workspaces: number; terminals: number; chats: number }
 
-export type WslMoveRefusal = {
+/** The pause facts come with `wsl_move_pause_failed`. */
+export type WslMoveRefusal = WslMovePauseFacts & {
   outcome: 'refused'
   code: WslMoveRefusalCode
   /** User-facing, for `connect_failed`. */
@@ -185,20 +183,6 @@ export type WslMoveRefusal = {
   errorCode?: string
   /** With `wsl_move_host_unavailable`, for telemetry. */
   hostFailure?: WslHostFailureReason
-  /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
-  pauseReason?: WslMovePauseReason
-  /** With the pause reason `terminals_live`, for telemetry. */
-  liveTerminal?: WslMoveLiveTerminalKind
-  /** With the pause reason `terminal_stop`, for telemetry. */
-  terminalStopCause?: WslMoveTerminalStopCause
-  /** With the pause reason `workspace_not_found`, for telemetry. */
-  missingWorkspaceReason?: WslMoveMissingWorkspaceReason
-  /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
-  terminalNames?: string[]
-  /** With `wsl_move_pause_failed`: the second window that could not pause, for the user only. */
-  windowTitle?: string
-  /** With `exit_other_daemon`. */
-  otherDaemon?: WslMoveOtherDaemon
   /** With `wsl_move_cancelled`: the move had already paused the projects' terminals. */
   afterPause?: true
   /** With `wsl_move_nothing_new`, or when no project of the distro exports: which stay, and why. */

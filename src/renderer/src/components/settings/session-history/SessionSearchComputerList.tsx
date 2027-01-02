@@ -6,7 +6,7 @@ import { visibleWithOverflow } from '#shared/list-overflow'
 
 const VISIBLE_COMPUTER_LIMIT = 6
 
-type SessionSearchServerRowEntry = { id: string; node: React.ReactNode }
+type SessionSearchServerRowEntry = { id: string; render: (collapsed: boolean) => React.ReactNode }
 
 export function SessionSearchComputerList({
   local,
@@ -18,7 +18,7 @@ export function SessionSearchComputerList({
   const t = useTranslate()
   const [expanded, setExpanded] = useState(false)
   const { visible, hiddenCount } = visibleWithOverflow(servers, VISIBLE_COMPUTER_LIMIT - 1)
-  const shownServers = expanded ? servers : visible
+  const shownCount = expanded ? servers.length : visible.length
   // Show paired subheads only when servers exist; one local row needs no heading.
   const showSubheads = servers.length > 0
   return (
@@ -34,8 +34,8 @@ export function SessionSearchComputerList({
           {t('sessionHistory.settings.remoteServers', 'Orca remote servers')}
         </p>
       ) : null}
-      {shownServers.map((server) => (
-        <div key={server.id}>{server.node}</div>
+      {servers.map((server, index) => (
+        <div key={server.id}>{server.render(index >= shownCount)}</div>
       ))}
       {hiddenCount > 0 ? (
         <Button

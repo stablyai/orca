@@ -15,6 +15,19 @@ function sshChannelOpenTimeoutError(message: string): Error {
   return Object.assign(new Error(message), { name: 'SshChannelOpenTimeoutError' })
 }
 
+/** Resolves early when `signal` aborts. */
+function waitBeforeRetry(signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve) => {
+    const onDelayDone = (): void => {
+      clearTimeout(delayTimer)
+      signal?.removeEventListener('abort', onDelayDone)
+      resolve()
+    }
+    const delayTimer = setTimeout(onDelayDone, SESSION_LIMIT_OPEN_RETRY_DELAY_MS)
+    signal?.addEventListener('abort', onDelayDone, { once: true })
+  })
+}
+
 export async function openSshSessionChannelWithRetry<T>(
   open: () => Promise<T>,
   signal?: AbortSignal
@@ -24,15 +37,7 @@ export async function openSshSessionChannelWithRetry<T>(
     if (attempt > 0) {
       // Abort must interrupt backoff immediately.
       if (!signal?.aborted) {
-        await new Promise<void>((resolve) => {
-          const onDelayDone = (): void => {
-            clearTimeout(delayTimer)
-            signal?.removeEventListener('abort', onDelayDone)
-            resolve()
-          }
-          const delayTimer = setTimeout(onDelayDone, SESSION_LIMIT_OPEN_RETRY_DELAY_MS)
-          signal?.addEventListener('abort', onDelayDone, { once: true })
-        })
+        await waitBeforeRetry(signal)
       }
       if (signal?.aborted) {
         throw createSshOperationAbortError()
@@ -50,6 +55,66 @@ export async function openSshSessionChannelWithRetry<T>(
   throw lastError
 }
 
+type DiscardableChannel = Partial<NodeJS.EventEmitter> & {
+  resume?: () => void
+  stderr?: Partial<NodeJS.EventEmitter> & { resume?: () => void }
+}
+
+/** Closes a channel no caller will ever get. */
+function discardChannel(
+  channel: DiscardableChannel,
+  close: () => void,
+  onClosed?: () => void
+): void {
+  const swallowLateError = (): void => {}
+  channel.on?.('error', swallowLateError)
+  channel.stderr?.on?.('error', swallowLateError)
+  if (onClosed) {
+    channel.once?.('close', onClosed)
+  }
+  // Drain discarded streams for CHANNEL_CLOSE and own errors no caller can observe.
+  channel.resume?.()
+  channel.stderr?.resume?.()
+  try {
+    close()
+  } catch {
+    // Nobody holds this channel, so nobody can act on a failed close.
+  }
+}
+
+/** Discards the channel of an aborted open; `done` runs once the host closed it, or after a grace time without `onClosed`. */
+function discardAbortedChannel(
+  channel: DiscardableChannel,
+  close: () => void,
+  onClosed: () => void,
+  done: () => void
+): void {
+  let finished = false
+  const finish = (): void => {
+    if (finished) {
+      return
+    }
+    finished = true
+    clearTimeout(closeGraceTimer)
+    channel.removeListener?.('close', confirmAndFinish)
+    done()
+  }
+  const confirmAndFinish = (): void => {
+    onClosed()
+    finish()
+  }
+  // Bound waiting when the host never confirms close.
+  const closeGraceTimer = setTimeout(finish, ABORTED_CHANNEL_CLOSE_GRACE_MS)
+  if (typeof channel.once === 'function') {
+    channel.once('close', confirmAndFinish)
+  }
+  // Drain before waiting for close because ssh2 withholds it until streams are consumed.
+  discardChannel(channel, close)
+  if (typeof channel.once !== 'function') {
+    finish()
+  }
+}
+
 export function waitForSshChannelOpen<T>(
   timeoutMessage: string,
   register: (callback: (error: Error | undefined, value: T) => void) => void,
@@ -62,6 +127,11 @@ export function waitForSshChannelOpen<T>(
     type ChannelOpenTerminationError = Error & { sshChannelCloseConfirmed: boolean }
     let settled = false
     let unconfirmedOpenError: ChannelOpenTerminationError | null = null
+    const confirmChannelClosed = (): void => {
+      if (unconfirmedOpenError) {
+        unconfirmedOpenError.sshChannelCloseConfirmed = true
+      }
+    }
     const markOpenUnconfirmed = (error: Error): Error => {
       if (!trackRemoteCommandTermination) {
         return error
@@ -97,58 +167,9 @@ export function waitForSshChannelOpen<T>(
         )
       )
     }, CONNECT_TIMEOUT_MS)
-    const discardLateValue = (value: T, onClose?: () => void): void => {
-      const emitter = value as Partial<NodeJS.EventEmitter> & {
-        resume?: () => void
-        stderr?: Partial<NodeJS.EventEmitter> & { resume?: () => void }
-      }
-      const swallowLateError = (): void => {}
-      emitter.on?.('error', swallowLateError)
-      emitter.stderr?.on?.('error', swallowLateError)
-      if (onClose) {
-        emitter.once?.('close', onClose)
-      }
-      // Drain discarded streams for CHANNEL_CLOSE and own errors no caller can observe.
-      emitter.resume?.()
-      emitter.stderr?.resume?.()
-      try {
-        cleanupLateValue?.(value)
-      } catch {}
-    }
-    const rejectAfterClose = (value: T): void => {
-      const abortError = markOpenUnconfirmed(createSshOperationAbortError())
-      const emitter = value as Partial<NodeJS.EventEmitter> & {
-        resume?: () => void
-        stderr?: { resume?: () => void }
-      }
-      let finished = false
-      const done = (): void => {
-        if (finished) {
-          return
-        }
-        finished = true
-        clearTimeout(closeGraceTimer)
-        emitter.removeListener?.('close', confirmAndDone)
-        reject(abortError)
-      }
-      const confirmAndDone = (): void => {
-        if (unconfirmedOpenError === abortError) {
-          unconfirmedOpenError.sshChannelCloseConfirmed = true
-        }
-        done()
-      }
-      // Bound waiting when the host never confirms close.
-      const closeGraceTimer = setTimeout(done, ABORTED_CHANNEL_CLOSE_GRACE_MS)
-      if (typeof emitter.once === 'function') {
-        emitter.once('close', confirmAndDone)
-      }
-      // Drain before waiting for close because ssh2 withholds it until streams are consumed.
-      discardLateValue(value)
-      if (typeof emitter.once !== 'function') {
-        done()
-      }
-    }
     const finish = (error: Error | undefined, value?: T): void => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every member is optional and checked before use.
+      const channel = value as DiscardableChannel
       // Late channels still need lifetime error ownership after caller timeout.
       if (!error && value !== undefined) {
         trackSshConnectionChannelLifetime(value, onUnhandledError)
@@ -156,11 +177,7 @@ export function waitForSshChannelOpen<T>(
       if (settled) {
         // Close channels opened after timeout so no unowned session leaks.
         if (!error && value !== undefined) {
-          discardLateValue(value, () => {
-            if (unconfirmedOpenError) {
-              unconfirmedOpenError.sshChannelCloseConfirmed = true
-            }
-          })
+          discardChannel(channel, () => cleanupLateValue?.(value), confirmChannelClosed)
         }
         return
       }
@@ -168,7 +185,13 @@ export function waitForSshChannelOpen<T>(
       cleanup()
       if (abortRequested) {
         if (!error && value !== undefined) {
-          rejectAfterClose(value)
+          const abortError = markOpenUnconfirmed(createSshOperationAbortError())
+          discardAbortedChannel(
+            channel,
+            () => cleanupLateValue?.(value),
+            confirmChannelClosed,
+            () => reject(abortError)
+          )
         } else {
           reject(createSshOperationAbortError())
         }
