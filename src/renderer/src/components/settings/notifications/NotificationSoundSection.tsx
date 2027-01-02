@@ -176,6 +176,14 @@ export function NotificationSoundSection({
           </span>
         </div>
       ) : null}
+      {selectedSoundId === 'system' ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'settings.notifications.systemSoundVolume',
+            'Your system sets the volume of this sound. Choose another sound to set its volume here.'
+          )}
+        </p>
+      ) : null}
     </div>
   )
 }
