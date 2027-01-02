@@ -229,18 +229,28 @@ const stall = async () => {
 
 // ---- hunt: does a start ever leave a visible prompt without a live daemon, and why
 const events = (since) => ps(`$t=[DateTimeOffset]::FromUnixTimeMilliseconds(${since}).LocalDateTime; @(Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Application Error','Windows Error Reporting','.NET Runtime';StartTime=$t} -EA SilentlyContinue) + @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational';Id=1116,1117,1121,1122,1123;StartTime=$t} -EA SilentlyContinue) | % { "$($_.TimeCreated.ToString('HH:mm:ss.fff')) $($_.ProviderName) $($_.Id) $($_.Message)" }`)
+// Failures made on purpose: each must be caught, kept and name its own cause, or the hunt proves nothing.
+const PROVOKED = {
+  'daemon ended': { arms: ['bun', 'node'], after: (o, d) => L.kill(d.pid), want: /Daemon process \d+ exited|Daemon process died/ },
+  'daemon crashed': { arms: ['bun', 'node'], after: (o, d) => ps(`Add-Type 'using System; using System.Runtime.InteropServices; public class X { [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint a, bool b, int p); [DllImport("kernel32.dll")] public static extern IntPtr CreateRemoteThread(IntPtr h, IntPtr a, IntPtr s, IntPtr f, IntPtr q, uint c, IntPtr t); }'; [X]::CreateRemoteThread([X]::OpenProcess(0x1F0FFF, $false, ${d.pid}), 0, 0, [IntPtr]16, 0, 0, 0)`), want: /Daemon process \d+ exited|Daemon process died/, events: 1 },
+  'no daemon can start': { arms: ['bun', 'node'], before: (o) => fs.writeFileSync(join(o.ud, 'daemon'), 'x'), want: /STARTUP FAILED/, inApp: 1 },
+  'bun cannot start': { arms: ['bun'], before: (o) => { const d = join(profileDir(o), L.appVersion(), 'bun-aot'); fs.mkdirSync(d, { recursive: true }); const r = spawnSync('icacls.exe', [d, '/deny', 'Everyone:(OI)(CI)(X)'], { encoding: 'utf8' }); need(r.status === 0, r.stdout) }, want: /Bun AOT launch failed/ }
+}
 const hunt = async () => {
+  const plan = process.env.CASE === 'provoke' ? Object.entries(PROVOKED).flatMap(([name, x]) => x.arms.map((arm) => ({ name, arm, ...x }))) : null
   const DUMPS = join(OUT, 'dumps'); fs.mkdirSync(DUMPS, { recursive: true })
   for (const n of ['orca-runtime.exe', 'Orca.exe', 'orca-terminal-host.exe']) ps(`$k='HKLM:\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\${n}'; New-Item $k -Force | Out-Null; Set-ItemProperty $k DumpFolder '${DUMPS}'; Set-ItemProperty $k DumpType 1 -Type DWord`)
   const stop = Date.now() + (TRIAL ? 6 : 145) * 60000
-  for (let s = 0; Date.now() < stop && s < (TRIAL ? 2 : 1e4); s++) for (const arm of rotate(['bun', 'node'], s + ROUND)) {
+  for (let s = 0; plan ? s < plan.length : Date.now() < stop && s < (TRIAL ? 2 : 1e4); s++) for (const arm of plan ? [plan[s].arm] : rotate(['bun', 'node'], s + ROUND)) {
+    const bad = plan?.[s]
     const from = Date.now(), o = new Orca(newProfile(arm, { terminalWindowsShell: 'cmd.exe', terminalGpuAcceleration: 'off', sidebarSectionsIntro: 'dismissed', uiLanguage: 'en' }))
     const at = () => Date.now() - from, dir = join(o.ud, 'daemon'), line = []
     const list = () => { try { return fs.readdirSync(dir).filter((f) => !/^history/.test(f)).toSorted() } catch { return ['(no folder)'] } }
     let last = ''
     const watch = setInterval(() => { const now = list().join(' '); if (now !== last) line.push([at(), (last = now)]) }, 25)
-    const r = { arm, session: s, runner: ROUND, step: 'open' }
+    const r = { arm, session: s, runner: ROUND, step: 'open', ...(bad && { provoked: bad.name }) }
     try {
+      bad?.before?.(o)
       await o.open(); r.opened = at()
       await o.app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1500, 950); w.show() })
       const u = ui(o), row = u.p.locator('[role=option][data-worktree-id]').first()
@@ -248,7 +258,8 @@ const hunt = async () => {
       await row.waitFor({ timeout: 30000 }); await sleep(1500); await u.clear(); await row.click(); await sleep(2500); await u.clear()
       while ((await u.tabs().count()) < 2) { const n = await u.tabs().count(); await u.p.keyboard.press('Control+t'); await until('tab', async () => (await u.tabs().count()) > n); await sleep(1500) }
       await u.pick(0); await u.see(/>\s*$/m); r.prompt = at(); r.step = 'daemon'
-      const look = () => { const all = procs(); try { return o.daemon(all) } catch (e) { return { missing: e.message, records: o.records().map((x) => [x.file, x.pid]), procs: all.filter((p) => /orca/i.test(p.name)).map((p) => [p.pid, p.ppid, p.name, (p.cmd ?? '').slice(0, 120)]) } } }
+      const look = () => { const all = procs(); try { return o.daemon(all) } catch (e) { return { missing: e.message, records: o.records().map((x) => [x.file, x.pid]), procs: all.filter((p) => /orca|^(cmd|conhost|openconsole)\.exe$/i.test(p.name)).map((p) => [p.pid, p.ppid, p.name, (p.cmd ?? '').slice(0, 120)]) } } }
+      if (bad?.after) { bad.after(o, o.daemon()); await sleep(1500) }
       let d = look(); r.daemon = d.missing ? null : { pid: d.pid, kind: d.kind, readyMs: d.readyMs, live: d.live }
       if (d.missing) {
         r.looks = [[at(), d]]; await u.p.screenshot({ path: join(OUT, `hunt-${s}-${arm}.png`), timeout: 8000 }).catch(() => {})
@@ -256,13 +267,20 @@ const hunt = async () => {
       } else { await sleep(3000); const e = look(); if (e.pid !== d.pid) r.changed = e }
       r.step = 'end'
     } catch (e) { r.error = String(e.stack ?? e).slice(0, 1500); await o.page?.screenshot({ path: join(OUT, `hunt-${s}-${arm}.png`), timeout: 8000 }).catch(() => {}) }
-    const good = r.step === 'end' && r.daemon?.kind === arm && r.daemon.live === 1 && !r.changed && !markers(o).length
+    try { const all = procs(); r.inApp = all.filter((p) => p.name === 'cmd.exe' && p.ppid === o.main).length } catch {}
+    const good = !r.inApp && r.step === 'end' && r.daemon?.kind === arm && r.daemon.live === 1 && !r.changed && !markers(o).length
     r.failedLines = o.log.split('\n').filter((l) => /STARTUP FAILED|Bun AOT launch failed|crashed|exited|respawning|not answering/i.test(l)).slice(0, 12)
     r.good = good && !r.failedLines.length
     if (!r.good) {
       r.line = line; r.markers = markers(o); r.events = events(from).slice(0, 6000)
       const save = join(OUT, `hunt-${ROUND}-${s}-${arm}`); fs.mkdirSync(save, { recursive: true }); fs.writeFileSync(join(save, 'app.log'), o.log)
       for (const d of ['logs', 'daemon', 'runtime']) try { fs.cpSync(join(o.ud, d), join(save, d), { recursive: true, filter: (f) => !/token|history/i.test(f) && (fs.statSync(f).isDirectory() || fs.statSync(f).size < 5e6) }) } catch (e) { r.saveError = e.message }
+    }
+    if (bad) {
+      const save = join(OUT, `hunt-${ROUND}-${s}-${arm}`), has = (f) => fs.existsSync(join(save, f))
+      r.proof = { caught: !r.good, cause: has('app.log') && bad.want.test(fs.readFileSync(join(save, 'app.log'), 'utf8')), appLog: has('app.log'), daemonLog: has('logs/daemon.log'), runFiles: has('daemon') ? fs.readdirSync(join(save, 'daemon')) : [], timeline: r.line?.length, inApp: r.inApp, crashEvent: /orca-runtime|Orca\.exe/i.test(r.events ?? ''), dumps: fs.readdirSync(DUMPS) }
+      r.good = r.proof.caught && r.proof.cause && (!bad.inApp || r.inApp > 0) && (!bad.events || r.proof.crashEvent || r.proof.dumps.length > 0)
+      say('PROOF', bad.name, arm, r.good ? 'caught and explained' : 'NOT PROVEN', j(r.proof))
     }
     clearInterval(watch); keep('hunt', r)
     say(r.good ? 'ok' : 'NOT GOOD', s, arm, j(r.good ? { opened: r.opened, prompt: r.prompt, readyMs: r.daemon.readyMs } : r, 6000))
@@ -354,7 +372,7 @@ const trace = async () => {
     o.destroy(); await sleep(1000)
   }
 }
-const which = process.argv[2]
+const which = process.argv[2] === 'provoke' ? ((process.env.CASE = 'provoke'), 'hunt') : process.argv[2]
 const r = L.install(process.env.SETUP)
 need(r.exit === 0, j(r))
 say('installed', j(r), 'runtime', fs.statSync(RUNTIME).size, L.sha(RUNTIME), j([L.signature(L.EXE), L.signature(RUNTIME)]))
