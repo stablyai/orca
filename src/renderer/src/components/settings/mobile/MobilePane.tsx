@@ -259,7 +259,7 @@ export function MobilePane(): React.JSX.Element {
     signedIn,
     setRelayMintFailure,
     qrDisplayedRef,
-    loadingRef,
+    loading,
     invalidatePairing,
     generateQR
   })
