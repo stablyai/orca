@@ -10,6 +10,8 @@ import { trackedSourceEntries } from '../ratchet-baseline/ratchet-baseline.mjs'
 /** Tests may import across areas. In mobile/, other test support may not: the phone's type check reads it. */
 const TEST_FILE =
   /\.(?:test|spec|bench|eval|test-fixture)\.tsx?$|^src\/.*(?:\/testing\/[^/]*|-test)-fixture\.tsx?$/
+/** Plain JavaScript elsewhere is build scripts. */
+const SOURCE_FILE = /\.[cm]?tsx?$|^src\/renderer\/.*\.[cm]?jsx?$/
 const AREA = /^(?:src\/(shared|main|preload|renderer|cli|packages)|(mobile))\//
 /** `typesFrom` areas may be imported for their types. */
 const RULES = {
@@ -109,10 +111,22 @@ const FOLDER_RULES = [
     forbidden: ['src/main/runtime/rpc/methods/'],
     advice:
       'An RPC method calls the runtime, not the other way round. Move the logic both need into the runtime folder that owns it, and let the method call it there.'
+  },
+  {
+    name: 'The store',
+    folders: ['src/renderer/src/store/'],
+    forbidden: [
+      'src/renderer/src/components/',
+      'src/renderer/src/app-shell/app-commands/',
+      'src/renderer/src/app-shell/ipc-events/',
+      'src/renderer/src/app-shell/window-ownership/'
+    ],
+    advice:
+      'Move the rule or type the store needs to src/renderer/src/lib and import it from both sides, or, if the store must call up, add the import with its reason to EXCEPTIONS in this check.'
   }
 ]
 
-/** A path that ends in `/` stands for the whole folder. */
+/** A path that ends in `/` stands for the whole folder; a list of files makes one exception for each. */
 const EXCEPTIONS = [
   {
     from: 'src/main/browser/extensions/profile-sessions/browser-extension-offscreen-media-guard.ts',
@@ -148,8 +162,107 @@ const EXCEPTIONS = [
     from: 'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts',
     to: 'src/main/worker-threads/worker-send-ledger',
     why: 'the worker above reports its large messages as every other worker does'
+  },
+  {
+    from: 'src/renderer/src/store/folder-workspaces/folder-workspace-removal.ts',
+    to: 'src/renderer/src/components/sidebar/workspace-actions/deletion/folder-workspace-delete',
+    why: 'loads the delete action that its failure notice offers'
+  },
+  {
+    from: 'src/renderer/src/store/folder-workspaces/folder-workspace-removal.ts',
+    to: 'src/renderer/src/components/sidebar/workspace-actions/deletion/load-delete-worktree-failure-toast',
+    why: 'shows a notice that draws, when the action ends'
+  },
+  {
+    from: 'src/renderer/src/store/projects/project-wsl-filesystem-boundary-advisory.ts',
+    to: 'src/renderer/src/components/wsl-move/start-move/wsl-mapped-drive-advisory-move',
+    why: 'loads the move dialog that its notice offers'
+  },
+  {
+    from: 'src/renderer/src/store/slices/worktrees/create/create-worktree.ts',
+    to: 'src/renderer/src/components/sidebar/workspace-creation/base-ref-update/created-worktree-base-ref-notices',
+    why: 'shows a notice that draws, when the action ends'
+  },
+  {
+    from: 'src/renderer/src/store/slices/worktrees/teardown/complete-preserved-branch-cleanup.ts',
+    to: 'src/renderer/src/components/sidebar/workspace-actions/deletion/preserved-branches/preserved-branch-toast',
+    why: 'shows a notice that draws, when the action ends'
+  },
+  {
+    from: 'src/renderer/src/store/slices/worktrees/teardown/force-delete-preserved-branch.ts',
+    to: 'src/renderer/src/components/sidebar/workspace-actions/deletion/preserved-branches/preserved-branch-failure-rows',
+    why: 'shows a notice that draws, when the action ends'
+  },
+  {
+    from: [
+      'src/renderer/src/store/slices/ui/ui-slice-contract-contextual.ts',
+      'src/renderer/src/store/slices/ui/ui-slice-settings-actions.ts'
+    ],
+    to: 'src/renderer/src/components/settings/navigation/settings-navigation-types',
+    why: 'the list of Settings pages, kept beside the pages'
+  },
+  {
+    from: [
+      'src/renderer/src/store/slices/worktrees/session/worktree-identity-rename-state.ts',
+      'src/renderer/src/store/slices/worktrees/teardown/purge/worktree-purge-state.ts',
+      'src/renderer/src/store/slices/worktrees/teardown/remove-worktree-store-cleanup.ts'
+    ],
+    to: 'src/renderer/src/components/editor/combined-diff/remember-view/combined-diff-view-cache',
+    why: 'a renamed or removed workspace must move or clear the view that the combined diff remembers'
+  },
+  {
+    from: 'src/renderer/src/store/slices/worktrees/session/set-active-worktree.ts',
+    to: 'src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals',
+    why: 'can move to runtime/ once the open pull requests in remote-runtime-pty-transport.ts have landed'
+  },
+  {
+    from: 'src/renderer/src/store/index.ts',
+    to: 'src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-notice-exit',
+    why: 'the terminal transport asks the store which shutdowns are pending'
+  },
+  {
+    from: [
+      'src/renderer/src/store/terminals/sleep/terminal-pane-hibernation.ts',
+      'src/renderer/src/store/terminals/sleep/terminal-shutdown-guards.ts'
+    ],
+    to: 'src/renderer/src/components/terminal-pane/pty-transport/shutdown/pty-shutdown-data-suspension',
+    why: 'the terminal transport keeps the exits and output that arrive during a shutdown'
+  },
+  {
+    from: [
+      'src/renderer/src/store/terminals/sleep/terminal-shutdown-guards.ts',
+      'src/renderer/src/store/terminals/sleep/terminal-shutdown-state.ts'
+    ],
+    to: 'src/renderer/src/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral',
+    why: 'the terminal transport keeps the exits and output that arrive during a shutdown'
+  },
+  {
+    from: 'src/renderer/src/store/terminals/sleep/terminal-shutdown-guards.ts',
+    to: 'src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer',
+    why: 'a shutdown drops what the transport still holds for a pane that never listened'
+  },
+  {
+    from: 'src/renderer/src/store/workspace-layout/frames/frame-closed-terminal-tabs.ts',
+    to: 'src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-dispatcher',
+    why: "the window's one PTY exit fan-out lives with the terminal panes"
+  },
+  {
+    from: 'src/renderer/src/store/workspace-layout/frames/frame-closed-terminal-tabs.ts',
+    to: 'src/renderer/src/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer',
+    why: "an exit heard before the close's frame is kept only there"
+  },
+  {
+    from: [
+      'src/renderer/src/store/slices/worktrees/teardown/removed-worktree-renderer-teardown.ts',
+      'src/renderer/src/store/terminals/parking/terminal-parking-input-owner.ts',
+      'src/renderer/src/store/terminals/retirement/retired-terminal-tab-state-sweep.ts',
+      'src/renderer/src/store/terminals/retirement/terminal-tab-close.ts',
+      'src/renderer/src/store/terminals/sleep/terminal-shutdown-guards.ts'
+    ],
+    to: 'src/renderer/src/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry',
+    why: 'closing a terminal must stop the watcher that stands in for its parked pane'
   }
-]
+].flatMap(({ from, ...rest }) => [from].flat().map((file) => ({ from: file, ...rest })))
 
 // Parsing every file takes ten times as long, so only those with a quoted path into a forbidden area are parsed.
 const QUOTED_PATH = /['"`](?=((?:\.|#shared\/|@\/|@renderer\/|@orca\/test-host\/)[^'"`\n]*))/g
@@ -160,7 +273,7 @@ function areaOf(file) {
 }
 
 function isCheckedSource(file) {
-  return Boolean(areaOf(file)) && /\.tsx?$/.test(file) && !TEST_FILE.test(file)
+  return Boolean(areaOf(file)) && SOURCE_FILE.test(file) && !TEST_FILE.test(file)
 }
 
 /** mobile/ has its own aliases: `@/` stays inside it, and `@orca/test-host/` is this repo's `src/`. */
@@ -218,6 +331,7 @@ function moduleRequests(file, text) {
     ExportNamedDeclaration: addStatement,
     ExportAllDeclaration: addStatement,
     TSImportType: ({ source }) => add(source, true),
+    TSModuleDeclaration: ({ id }) => add(id, true),
     TSImportEqualsDeclaration: ({ moduleReference, importKind }) =>
       add(moduleReference.expression, importKind === 'type'),
     ImportExpression: ({ source }) => add(source),
@@ -239,6 +353,13 @@ function moduleRequests(file, text) {
   return requests
 }
 
+/** The text a path starts with, as far as the code spells it out. */
+function pathStart(node) {
+  return node?.type === 'BinaryExpression'
+    ? pathStart(node.left)
+    : (node?.value ?? node?.quasis?.[0].value.cooked)
+}
+
 /** Imports that `file` may not have, as `{ file, line, to, rule, advice }`. */
 function forbiddenImports(file, text) {
   if (![...text.matchAll(QUOTED_PATH)].some(([, path]) => forbiddenTarget(file, path))) {
@@ -246,7 +367,7 @@ function forbiddenImports(file, text) {
   }
   const { typesFrom = [] } = RULES[areaOf(file)]
   return moduleRequests(file, text).flatMap(({ source, typeOnly }) => {
-    const specifier = source?.value ?? source?.quasis?.[0].value.cooked
+    const specifier = pathStart(source)
     const target = typeof specifier === 'string' ? forbiddenTarget(file, specifier) : null
     if (!target || (typeOnly && typesFrom.includes(target.area))) {
       return []
