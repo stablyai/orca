@@ -105,7 +105,7 @@ export function claudeManagedSettingsRefuse(error: unknown, option: string): boo
 const MAX_REMEMBERED = 32
 
 // A script or version manager's shim stays the same file when the Claude behind it changes.
-const INSTALLED_VERSION_TTL_MS = 10_000
+export const INSTALLED_VERSION_TTL_MS = 10_000
 const UNREAD_VERSION_RETRY_MS = 10 * 60_000
 
 export type ClaudeCliLaunch = {
@@ -146,8 +146,10 @@ export type ClaudeCliFlagSupport = {
   ) => Promise<ClaudeCliFlagFact>
   /** Warm the version cache without waiting; failures remain retryable. */
   prewarm: (launch: ClaudeCliLaunch) => void
-  /** The version this launch would start, read again after a moment or an update. */
-  installed: (launch: ClaudeCliLaunch) => Promise<{ program: string; version: string | null }>
+  /** The version this launch would start, read again after a moment or an update; `current` until then. */
+  installed: (
+    launch: ClaudeCliLaunch
+  ) => Promise<{ program: string; version: string | null; current: () => boolean }>
   /** An update ended, so `installed` trusts no read that began before now. */
   noteCliUpdateFinished: () => void
   /** Remember explicit flag rejection for this binary and cwd, and for the account if policy refused it. */
@@ -321,7 +323,7 @@ export function createClaudeCliFlagSupport(
     installed: async (launch) => {
       const key = await keyOf(launch)
       if (key === null) {
-        return { program: launch.command, version: null }
+        return { program: launch.command, version: null, current: () => false }
       }
       const current = () => {
         const read = known.get(key)?.read
@@ -332,7 +334,8 @@ export function createClaudeCliFlagSupport(
       for (let reads = 0; reads < 2 && !current(); reads += 1) {
         await within((probing.get(key) ?? probe(key, launch)).settled, deps.budgetMs)
       }
-      return { program: key, version: current()?.version ?? null }
+      const version = current()?.version ?? null
+      return { program: key, version, current: () => !!version && current()?.version === version }
     },
     observeExit: (launch, error) => {
       const { options, perAccount } = refusedOptions(error.message)

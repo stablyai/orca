@@ -430,6 +430,31 @@ describe('a bot that gets a new owner on the same computer', () => {
     await vi.waitFor(() => expect(rests()).toBe(false))
   })
 
+  // Else the next sign-in of that person gets bots they said no to.
+  it('counts no yes of a cancelled sign-in, also while that can’t be saved', async () => {
+    const { bots, owners, store, cloud, again } = start()
+    const ids: string[] = []
+    for (const name of ['Scout', 'Ledger']) {
+      ids.push((await bots.create({ name, agent: 'claude' })).id)
+    }
+    const over = await owners.begin(MAYA, ids)
+    const saves = vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValue(new Error('full'))
+    await over(false)
+    await vi.waitFor(() => expect(again).toHaveLength(2))
+    expect(
+      ids.map((id) => [owners.of(id)?.to, owners.letsIn(id), owners.letsIn(id, 'lea')])
+    ).toEqual(ids.map(() => ['lea', false, false]))
+    cloud.account = 'lea'
+    saves.mockRestore()
+    again.splice(0).forEach((ask) => ask())
+    const phases = () => ids.map((id) => owners.of(id)?.phase)
+    await vi.waitFor(() => expect(phases()).toEqual(['rests', 'rests']))
+    expect(cloud.asked).toEqual([])
+    cloud.account = 'maya'
+    owners.settle()
+    await vi.waitFor(() => expect(phases()).toEqual([undefined, undefined]))
+  })
+
   it('rests and asks nothing while sharing with teams is off', async () => {
     const { id, cloud, owners, rests, signIn } = await office()
     cloud.sharing = false
