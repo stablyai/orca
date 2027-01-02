@@ -38,6 +38,8 @@ export const takerOf = ({ account, taker }: BotMoveIdentity): string => taker?.a
  *  cloud may not know it yet. */
 export type BotOwnerOffer = {
   offerId: string
+  /** Whose offer it is at the cloud. */
+  accountId: string
   orgId: string
   orgName?: string
   to: string

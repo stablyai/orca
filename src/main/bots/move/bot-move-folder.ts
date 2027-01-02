@@ -5,28 +5,18 @@
 import { createHash } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
-import {
-  chmod,
-  link,
-  mkdir,
-  readFile,
-  readlink,
-  realpath,
-  symlink,
-  writeFile
-} from 'node:fs/promises'
-import { basename, join, posix } from 'node:path'
+import { chmod, link, mkdir, readFile, readlink, symlink, writeFile } from 'node:fs/promises'
+import { join, posix } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
-import { BOT_AGENT_SKILLS_FOLDERS, BOT_OWN_SKILLS_FOLDER } from '#shared/bots/sharing/bot-package'
+import { BOT_AGENT_SKILLS_FOLDERS } from '#shared/bots/sharing/bot-package'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { lstat, open, readdir } from '../../filesystem/asar-transparent-fs'
 import { readFileHandleBytes } from '../../filesystem/local-file-io/local-regular-file-read'
 import { isWindowsUnusableEntryName, usesWindowsPaths } from '../../filesystem/windows-entry-name'
-import { botOwnSkillFolders } from '../skills/bot-own-skills'
-import { linksTo } from '../skills/bot-own-skills-dir-link'
+import { isOwnSkillsLink } from './bot-own-skills-link'
 import { NATIVE_CHAT_VISUAL_OPEN_FLAGS } from '../../native-chat/conversation-files/native-chat-visual-file-read'
 
 const PIECE = 1024 * 1024
@@ -97,28 +87,6 @@ function leftOutOf() {
 /** A link that says by its words alone that it stays in its folder. */
 const isPlainLink = (to: string): boolean => !posix.isAbsolute(to) && !to.split('/').includes('..')
 
-/** A link Orca keeps from an agent's folder to the bot's skills, or to one of them under its own name. It
- *  makes these again wherever the bot is (linkBotOwnSkills). */
-async function isOwnSkillsLink(home: string, path: string): Promise<boolean> {
-  const folder = Object.values(BOT_AGENT_SKILLS_FOLDERS).find(
-    (each) => path === each || posix.dirname(path) === each
-  )
-  if (!folder) {
-    return false
-  }
-  if (path !== folder) {
-    const own = (await botOwnSkillFolders(home)).map((skill) => basename(skill))
-    if (!own.includes(posix.basename(path))) {
-      return false
-    }
-  }
-  const skills = join(BOT_OWN_SKILLS_FOLDER, path.slice(folder.length))
-  const links = [home, await realpath(home)].map((each) =>
-    linksTo(join(home, path), join(each, skills), process.platform)
-  )
-  return (await Promise.all(links)).includes(true)
-}
-
 const modeOf = (stat: Stats): number => stat.mode & 0o777
 const isSameFile = (a: Stats, b: Stats): boolean =>
   a.ino === b.ino && a.size === b.size && a.ctimeMs === b.ctimeMs
@@ -161,6 +129,18 @@ async function listHome(
 ) {
   const index: Pick<Index, 'folders' | 'files' | 'links'> = { folders: [], files: [], links: [] }
   const listed = new Map<string, Stats>()
+  const walkAgentSkills = async (skills: string) => {
+    const folders = await Promise.all(
+      [posix.dirname(skills), skills].map(async (path) => ({
+        path,
+        stat: await lstat(join(home, path)).catch(unreadable)
+      }))
+    )
+    if (folders.every(({ stat }) => stat?.isDirectory())) {
+      index.folders.push(...folders.map(({ path, stat }) => ({ path, mode: modeOf(stat!) })))
+      await walk(skills)
+    }
+  }
   const walk = async (folder: string): Promise<void> => {
     const names = await readdir(join(home, folder)).catch(unreadable)
     if (!names) {
@@ -171,6 +151,12 @@ async function listHome(
       if (only && folder === '.' && !only.includes(name)) {
         if (!name.startsWith('.') && !ORCAS_OWN.includes(name)) {
           leave(path)
+        }
+        // Skills can lie in an agent's own folder too, beside settings that stay.
+        for (const skills of Object.values(BOT_AGENT_SKILLS_FOLDERS)) {
+          if (posix.dirname(skills) === name) {
+            await walkAgentSkills(skills)
+          }
         }
         continue
       }

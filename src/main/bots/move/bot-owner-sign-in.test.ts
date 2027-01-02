@@ -243,18 +243,26 @@ it('opens the move of an offer whatever team its owner has selected, and asks an
   opens = () => ({ status: 409, body: { error: 'not_offered' } })
   const refused = step({ action: 'open', move })
   await vi.waitFor(() => expect(late).toHaveBeenCalled())
-  const newer = { ...offer, offerId: THERE }
+  const newer = { ...offer, accountId: 'maya', offerId: THERE }
   store.parts.bots.saveBotOfferRow('botOwnerOffer', bot.id, newer)
   answered.resolve()
   expect(await refused).toEqual({ reason: 'cancelled' })
   expect(records.ownerOffers.of(bot.id)).toEqual(newer)
-  store.parts.bots.saveBotOfferRow('botOwnerOffer', bot.id, { ...offer, offerId })
+  store.parts.bots.saveBotOfferRow('botOwnerOffer', bot.id, {
+    ...offer,
+    accountId: 'maya',
+    offerId
+  })
   late.mockRestore()
   expect(await step({ action: 'open', move })).toEqual({ reason: 'cancelled' })
   expect(records.ownerOffers.of(bot.id)).toBeUndefined()
   expect(records.departures.moveOf(bot.id)).toBeUndefined()
 
-  store.parts.bots.saveBotOfferRow('botOwnerOffer', bot.id, { ...offer, offerId })
+  store.parts.bots.saveBotOfferRow('botOwnerOffer', bot.id, {
+    ...offer,
+    accountId: 'maya',
+    offerId
+  })
   signOut()
   expect(await step({ action: 'account', installationId })).toEqual({ account: null })
 })

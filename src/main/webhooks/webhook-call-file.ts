@@ -21,6 +21,8 @@ import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 const CALLS_DIR = 'webhook-calls'
 const TRUNCATED = '… (cut; the stored copy is in its file)'
 const CALL_FILE = /^call_[A-Za-z0-9]{20}\.untrusted\.json$/
+// Its first part is written beside it, and stays there when Orca is cut off before the rename (writeSecureFile).
+const CALL_FILE_OR_PART = /^call_[A-Za-z0-9]{20}\.untrusted\.json(\.\d+\.\d+\.[0-9a-f]{8}\.tmp)?$/
 // A file no ledger row owns is left this long, so one just written isn't raced.
 const UNOWNED_GRACE_MS = 60 * 60 * 1000
 
@@ -118,7 +120,7 @@ export async function removeWebhookCallFiles(botFolder: string): Promise<void> {
     return
   }
   const entries = await readdir(dir, { withFileTypes: true })
-  const calls = entries.filter((entry) => entry.isFile() && CALL_FILE.test(entry.name))
+  const calls = entries.filter((entry) => entry.isFile() && CALL_FILE_OR_PART.test(entry.name))
   await Promise.all(calls.map(({ name }) => rm(join(dir, name), { force: true })))
   if (calls.length === entries.length) {
     await rmdir(dir).catch(() => {})

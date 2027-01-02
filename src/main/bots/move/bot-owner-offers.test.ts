@@ -120,10 +120,33 @@ it('opens the bot’s computer to the one person of its open offer, for that bot
   const next = { orgId: ACME, to: 'lea', installationId: INSTALLATION }
   expect(await ownerOffers.make(bot.id, next)).toBe('unreachable')
   expect(here.store.parts.bots.getBotOfferRow('botOwnerOffer', bot.id)?.offerId).toBe(offerId)
-  answers.mockImplementation(async () => ({ ok: true, value: { state: 'ended' } }))
+  // What was packed for it is still dropped.
+  const release = { action: 'release' } as const
+  const drop = { installationId: INSTALLATION, id: move.moveId, step: release }
+  expect(may({ method: 'chatMove.transfer', params: drop })).toBe(true)
+  // Asked as somebody else, the cloud doesn't know it, and it would stay open there.
+  answers.mockImplementation(async () => ({ ok: false, status: 404, error: 'unknown_offer' }))
+  Object.assign(cloud!, { signedInAccount: () => 'ben' })
+  await ownerOffers.settle()
+  expect(here.store.parts.bots.getBotOwnerOffers()).toHaveLength(1)
+  Object.assign(cloud!, { signedInAccount: () => 'ada' })
   await ownerOffers.settle()
   expect(here.store.parts.bots.getBotOwnerOffers()).toEqual([])
   expect(sent).toEqual([`PUT bot-offers/ada`])
+
+  // Two windows ask at once.
+  const open = new Set<string>()
+  answers.mockImplementation(async (path, _body, _schema, how) => {
+    const id = path.split('/').at(-1)!
+    await (Reflect.get(how ?? {}, 'method') === 'PUT' ? open.add(id) : open.delete(id))
+    return { ok: true, value: { state: 'offered' } }
+  })
+  await Promise.all([ownerOffers.make(bot.id, next), ownerOffers.make(bot.id, next)])
+  expect([...open]).toEqual([ownerOffers.of(bot.id)?.offerId])
+  // It got another owner here, who can't end the offer of the old one.
+  Object.assign(cloud!, { signedInAccount: () => 'ben' })
+  await ownerOffers.forget(bot.id)
+  expect(here.store.parts.bots.getBotOwnerOffers()).toEqual([])
 })
 
 const offered = {

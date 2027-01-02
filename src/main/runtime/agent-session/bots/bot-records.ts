@@ -79,7 +79,7 @@ export function createBotRecords(
       }
     },
     closeOldOwner: async (botId, old) => {
-      await records.ownerOffers.end(botId)
+      await records.ownerOffers.forget(botId)
       await parts.forgetLogins(botId)
       const { closeForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
       const { removeWebhookCallFiles } = await import('../../../webhooks/webhook-call-file')
@@ -109,7 +109,7 @@ export function createBotRecords(
       await parts.leaveGroups(botId, () => departed() !== undefined)
       const { endBotChats } = await import('../../rpc/methods/chat-move')
       await endBotChats({ runtime: host.service }, moveId, 'arrived')
-      await records.ownerOffers.end(botId)
+      await (departed() && records.ownerOffers.end(botId))
       const bot = taker && departed()?.bot
       if (bot) {
         // First, as it waits for the plugins that hold some of the logins.

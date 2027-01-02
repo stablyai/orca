@@ -473,6 +473,8 @@ describe('a second copy of the folder', () => {
   it('sends a new owner only what is theirs, and names what else the bot has there', async () => {
     write('memory/work.md', 'remembered')
     write('skills/notes/SKILL.md', 'a skill')
+    write('.claude/skills/triage/SKILL.md', 'a skill of Claude')
+    write('.claude/settings.json', 'a secret')
     write('.orca/bot-tools.json', 'a secret')
     write('webhook-calls/call_1.untrusted.json', 'a secret')
     write('report.md', 'a secret')
@@ -480,6 +482,7 @@ describe('a second copy of the folder', () => {
     const { packed, leftOut } = await packBotFolder(home, packedAt(), {}, undefined, only)
     expect(readFileSync(packedAt(), 'latin1')).not.toContain('a secret')
     expect([...packed.files.keys()].toSorted()).toEqual([
+      '.claude/skills/triage/SKILL.md',
       'MEMORY.md',
       'SOUL.md',
       'bot.json',

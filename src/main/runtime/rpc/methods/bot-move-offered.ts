@@ -21,6 +21,10 @@ export function mayStepOffered(ctx: RpcContext, { offerId, call }: BotMoveOffere
   if (callerScope?.kind !== 'bot-share' || callerScope.viewedBy) {
     return false
   }
+  if (call.method === 'chatMove.transfer' && call.params.step.action === 'release') {
+    // It drops only what this caller's own steps packed, also once the offer is over.
+    return true
+  }
   const { botId, accountId } = callerScope
   const offer = records.ownerOffers.of(botId)
   if (offer?.offerId !== offerId || offer.to !== accountId) {

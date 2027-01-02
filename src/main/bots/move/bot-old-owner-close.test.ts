@@ -121,6 +121,8 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
   const call = webhookCallFileIn(folder, 'call_aaaaaaaaaaaaaaaaaaaa')
   mkdirSync(dirname(call), { recursive: true })
   writeFileSync(call, 'sent to maya')
+  const part = `${call}.4711.1700000000000.0a1b2c3d.tmp`
+  writeFileSync(part, 'sent to')
   const summary = join(dirname(call), 'summary.md')
   writeFileSync(summary, 'what Scout made of it')
   const link = (source: 'slack' | 'telegram') => ({
@@ -176,7 +178,7 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
       ])
     )
     expect(store.listAutomations()).toHaveLength(2)
-    expect([existsSync(call), existsSync(summary)]).toEqual([false, true])
+    expect([call, part, summary].map((path) => existsSync(path))).toEqual([false, false, true])
     const home = store.getFolderWorkspaces().find(({ id }) => id === bot.folderWorkspaceId)
     expect(home?.externalConversations).toMatchObject([{ source: 'slack' }])
     expect(readBotToolCredential(folder, credential)).toBeNull()
