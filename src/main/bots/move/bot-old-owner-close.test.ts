@@ -31,7 +31,7 @@ vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', async (load) => ({
     return { stdout: what === 'auth' ? `token-${gh.login}` : gh.login, stderr: '' }
   }
 }))
-const codex = vi.hoisted(() => ({ code: 0, ran: [] as string[] }))
+const codex: { code: number; ran: string[] } = vi.hoisted(() => ({ code: 0, ran: [] }))
 vi.mock('../tools/bot-tools-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   runBotToolsCli: async (_cli: unknown, args: string[]) => {
