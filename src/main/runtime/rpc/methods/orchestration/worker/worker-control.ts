@@ -1,4 +1,4 @@
-import { notShared } from '../../../core'
+import { notShared, type RpcContext } from '../../../core'
 import { cancelWorkerStartWait } from './start/readiness/worker-start-waits'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -29,6 +29,7 @@ import { readStructuredWorkerOutput } from '../structured-workers/orchestration-
 import { releaseStructuredWorkerSession } from '../structured-workers/orchestration-structured-worker-session'
 import { sessionIdFromStructuredWorkerIncarnation } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { readExactWorkerOutput } from './output/worker-output'
+import { readWorkerToolCalls, unavailableToolCalls } from './observation/worker-tool-outcomes'
 import { projectWorkerShowCustody } from './observation/worker-show-custody'
 import {
   liveWorkerTerminalAutoReleaseAt,
@@ -43,6 +44,21 @@ import {
   WorkerReadParams
 } from '#shared/rpc-contract/orchestration/orchestration-worker-control-params'
 
+function toolOutcomeRestriction(
+  { runtime, orchestrationCaller: caller }: RpcContext,
+  runId: string
+) {
+  // Paired status reads are host-wide. Only attach tool outcomes for the Run the peer coordinates.
+  if (caller?.kind === 'peer') {
+    return caller.peerRun.run_id === runId
+      ? null
+      : 'A paired coordinator can only see tool outcomes for its own Run.'
+  }
+  return caller && runtime.parts.bots.lookAround.botOfLook(caller.sessionId) !== null
+    ? 'Look Around can check worker status but cannot read the journal.'
+    : null
+}
+
 export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerShow',
@@ -50,7 +66,8 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, ctx) => {
+      const { runtime } = ctx
       const db = runtime.parts.orchestration.getOrchestrationDb()
       const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
       let worker = db.workerDispatches.getWorkerDispatch(params.dispatch)
@@ -62,16 +79,20 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       }
       const federated = db.federatedDispatches.getFederatedDispatch(params.dispatch)
       if (federated) {
-        return showFederatedWorker({
+        const remote = await showFederatedWorker({
           runtime,
           db,
           dispatchId: params.dispatch,
           dispatch,
           federated
         })
+        return { ...remote, ...unavailableToolCalls('This worker runs on a paired server.') }
       }
       if (!worker) {
-        return showContextOnlyWorker(runtime, db, dispatch)
+        return {
+          ...(await showContextOnlyWorker(runtime, db, dispatch)),
+          ...unavailableToolCalls('This dispatch has no supervised worker.')
+        }
       }
       if (worker.state === 'starting') {
         worker = settleRestartCutStart(db, params.dispatch, runtime, runtime.parts.mail) ?? worker
@@ -85,9 +106,13 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           'The runtime restarted before worker-stop reached a terminal receipt.'
         )
       }
+      const restriction = toolOutcomeRestriction(ctx, dispatch.run_id)
       const successor = await readDispatchSuccessor(db, params.dispatch)
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
       const statuses = await readShownWorkerStatuses(runtime, db, params.dispatch)
+      const tools = restriction
+        ? unavailableToolCalls(restriction)
+        : await readWorkerToolCalls(runtime.parts.chatHost, db, dispatch, worker)
       // Both rows after the waits, so their states match.
       const shownDispatch = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
       worker = db.workerDispatches.getWorkerDispatch(params.dispatch) ?? worker
@@ -95,6 +120,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       return {
         dispatch: { ...exposeDispatchContext(shownDispatch), ...successor },
         worker: exposeWorker(worker),
+        ...tools,
         ...projectWorkerShowCustody(runtime, db, params.dispatch, resource, statuses),
         terminal: observation.exact ? observation.terminal : null,
         observation: exposeObservation(observation),

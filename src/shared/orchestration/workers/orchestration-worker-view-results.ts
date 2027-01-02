@@ -24,6 +24,16 @@ export type WorkerProjection = {
 }
 
 export type WorkerShowResult = {
+  /** Older hosts do not report journal coverage. Counts describe only the listed calls. */
+  toolCallSummary?: {
+    coverage: 'complete' | 'partial' | 'unavailable'
+    reason?: string
+    completed?: number
+    failed?: number
+    running?: number
+    interrupted?: number
+  }
+  toolCalls?: { tool_name: string; status: string }[]
   dispatch: {
     id: string
     /** Hosts before v1.4.199 name it `task_id`. */

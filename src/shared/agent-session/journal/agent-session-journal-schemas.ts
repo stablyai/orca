@@ -181,6 +181,8 @@ const KnownItemBody = lazyZodSchema(() => {
       // See the tool-call block: the key itself is lost when `input` is undefined.
       input: z.unknown().optional(),
       callId: ProviderCallId.optional(),
+      backgroundLaunch: z.literal(true).optional(),
+      commandPreview: z.literal(true).optional(),
       codexHelperTurnId: z.string().nullish(),
       codexHelperPreview: z.literal(true).optional(),
       codexHelperSnapshot: z.literal(true).optional(),

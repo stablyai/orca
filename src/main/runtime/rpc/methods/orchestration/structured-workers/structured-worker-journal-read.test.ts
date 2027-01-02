@@ -6,11 +6,17 @@ import {
   agentSessionRecordFixture
 } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { endedRunningAgentJournalToolCall } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { backgroundTaskJournalBody } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { claudeToolBody } from '../../../../../claude/structured/journal/claude-structured-item-translation'
+import { journalPayload } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { subagentJournalBody } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   decodeWorkerOutputCursor,
   encodeWorkerOutputCursor
 } from '../../../../orchestration/workers/transcripts/worker-output-cursor'
+import { readStructuredToolCalls } from '../worker/observation/worker-tool-outcomes'
 import { readStructuredWorkerJournal } from './orchestration-structured-worker-lifecycle'
 
 const SESSION_ID = 'session-tail-1'
@@ -56,6 +62,7 @@ function installJournalHost(state: { items: AgentJournalRenderItem[]; hasOlder?:
           )
       }
     },
+    journalReads: async () => ({ canonicalItemIds: async () => [] }),
     history: async () => ({
       ok: true,
       page: { items: state.items, hasOlder: state.hasOlder ?? false }
@@ -65,6 +72,200 @@ function installJournalHost(state: { items: AgentJournalRenderItem[]; hasOlder?:
 
 afterEach(() => {
   setStructuredAgentSessionHost(null)
+})
+
+const TASK = { id: DISPATCH_ID, run_id: 'run', task_id: 'task' }
+
+function taskMessage(): AgentJournalRenderItem {
+  return {
+    ...journalMessage(1),
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [],
+      from: {
+        kind: 'agent',
+        senders: [],
+        orchestration: {
+          message: 'task',
+          dispatchId: DISPATCH_ID,
+          taskId: 'task',
+          runId: 'run'
+        }
+      }
+    }
+  }
+}
+
+it('reports a gap when a turn ends without a tool result or history clips the tool name', async () => {
+  const turn = { kind: 'turn', turnId: 'a', userItemId: 'i1' } as const
+  const call = {
+    ...journalMessage(3),
+    turnScope: { kind: 'turn', turnItemId: 'i2' },
+    body: { kind: 'tool-call', name: 'Write', state: 'running', input: {} }
+  } as const
+  const open = { ...journalMessage(2), body: { ...turn, state: 'running' } } as const
+  const read = () => readStructuredToolCalls(SESSION_ID, TASK, false)
+  installJournalHost({ items: [taskMessage(), open, call] })
+  expect(await read()).toMatchObject({
+    toolCallSummary: { coverage: 'complete', running: 1 },
+    toolCalls: [{ tool_name: 'Write', status: 'running' }]
+  })
+
+  const closed = { ...journalMessage(2), body: { ...turn, state: 'completed' } } as const
+  installJournalHost({ items: [taskMessage(), closed, call] })
+  expect(await read()).toMatchObject({
+    toolCallSummary: { coverage: 'partial', running: 0, interrupted: 0 },
+    toolCalls: []
+  })
+
+  const preview = endedRunningAgentJournalToolCall(
+    { ...call.body, name: 'Bash', commandPreview: true, output: journalPayload('writing…') },
+    'completed'
+  )
+  installJournalHost({ items: [taskMessage(), closed, { ...call, body: preview }] })
+  expect(await read()).toMatchObject({
+    toolCallSummary: { coverage: 'partial', failed: 0 },
+    toolCalls: []
+  })
+
+  const clipped = {
+    ...journalMessage(4),
+    turnScope: call.turnScope,
+    shortened: true,
+    body: { ...call.body, name: 'mcp__workspace__…' }
+  } as const
+  installJournalHost({ items: [taskMessage(), open, { ...call, shortened: true }, clipped] })
+  expect(await read()).toMatchObject({
+    toolCallSummary: { coverage: 'partial', running: 1 },
+    toolCalls: [{ tool_name: 'Write', status: 'running' }]
+  })
+})
+
+it('does not mistake a background launch receipt for a successful write on retry', async () => {
+  const turnScope = { kind: 'turn', turnItemId: 'i2' } as const
+  const launch = (index: number, id: string, name = 'Bash', background = true) => ({
+    ...journalMessage(index),
+    turnScope,
+    body: claudeToolBody({
+      tool: { id, name, input: { run_in_background: background } },
+      result: { toolUseId: id, output: 'ok', failed: false }
+    })
+  })
+  const command = (index: number, id: string, state: 'blocked' | 'unverifiable' | 'done') => ({
+    ...journalMessage(index),
+    turnScope,
+    body: backgroundTaskJournalBody({
+      type: 'background-task',
+      taskId: `task-${id}`,
+      kind: 'command',
+      parentToolUseId: id,
+      label: 'private',
+      state
+    })
+  })
+  const items: AgentJournalRenderItem[] = [
+    taskMessage(),
+    {
+      ...journalMessage(2),
+      body: { kind: 'turn', turnId: 'a', state: 'completed', userItemId: 'i1' }
+    },
+    launch(3, 'tests'),
+    launch(4, 'wait', 'Bash', false),
+    launch(5, 'write'),
+    launch(6, 'review', 'Agent'),
+    command(7, 'tests', 'blocked'),
+    {
+      ...journalMessage(8),
+      turnScope,
+      body: subagentJournalBody({
+        type: 'subagent',
+        id: 'child',
+        run: 'review',
+        groupId: 'i2',
+        label: 'private',
+        background: true,
+        state: 'working'
+      })
+    }
+  ]
+  const read = (write?: 'unverifiable' | 'done') => {
+    installJournalHost({ items: write ? [...items, command(9, 'write', write)] : items })
+    return readStructuredToolCalls(SESSION_ID, TASK, false)
+  }
+  const tests = { tool_name: 'Bash', status: 'failed' }
+  const wait = { tool_name: 'Bash', status: 'completed' }
+  const review = { tool_name: 'Agent', status: 'running' }
+  expect(await read()).toMatchObject({
+    toolCallSummary: { coverage: 'partial', completed: 1, failed: 1, running: 1 },
+    toolCalls: [tests, wait, review]
+  })
+  expect(await read('unverifiable')).toMatchObject({
+    toolCallSummary: { coverage: 'partial' },
+    toolCalls: [tests, wait, review]
+  })
+  expect(await read('done')).toMatchObject({
+    toolCallSummary: { coverage: 'complete', completed: 2, failed: 1, running: 1 },
+    toolCalls: [tests, wait, { tool_name: 'Bash', status: 'completed' }, review]
+  })
+})
+
+it('keeps a later human turn and an unverified end out of the dispatch retry evidence', async () => {
+  const write = {
+    kind: 'tool-call',
+    name: 'Write',
+    callId: 'same',
+    input: { path: 'private' }
+  } as const
+  const scope = { kind: 'turn', turnItemId: 'i2' } as const
+  const user = { kind: 'message', role: 'user' } as const
+  installJournalHost({
+    items: [
+      taskMessage(),
+      {
+        ...journalMessage(2),
+        body: { kind: 'turn', turnId: 'a', state: 'interrupted', userItemId: 'i1' }
+      },
+      {
+        ...journalMessage(3),
+        turnScope: scope,
+        body: { ...write, state: 'failed', endedAs: 'interrupted' }
+      },
+      {
+        ...journalMessage(4),
+        turnScope: scope,
+        body: { ...write, state: 'failed', endedAs: 'unverifiable' }
+      },
+      // A human can also steer the dispatch's own turn before opening a new one.
+      { ...journalMessage(5), turnScope: scope, body: { ...user, blocks: [] } },
+      {
+        ...journalMessage(6),
+        turnScope: scope,
+        body: { ...write, state: 'failed', endedAs: 'interrupted' }
+      },
+      { ...journalMessage(7), body: { ...user, blocks: [] } },
+      {
+        ...journalMessage(8),
+        body: { kind: 'turn', turnId: 'b', state: 'running', userItemId: 'i7' }
+      },
+      {
+        ...journalMessage(9),
+        turnScope: { kind: 'turn', turnItemId: 'i8' },
+        body: { ...write, state: 'running' }
+      }
+    ]
+  })
+  const result = await readStructuredToolCalls(SESSION_ID, TASK, false)
+  expect(result.toolCallSummary).toMatchObject({
+    coverage: 'partial',
+    completed: 0,
+    failed: 0,
+    running: 0,
+    interrupted: 1
+  })
+  expect('toolCalls' in result && result.toolCalls).toEqual([
+    { tool_name: 'Write', status: 'interrupted' }
+  ])
 })
 
 describe('structured worker journal tailing and cursor continuation', () => {
