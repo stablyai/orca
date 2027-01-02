@@ -104,6 +104,9 @@ export class UpdateCheckSchedule {
     } else if (delayMs === AUTO_UPDATE_CHECK_INTERVAL_MS) {
       effectiveDelayMs = this.routineCheckIntervalMs()
     }
+    const isRoutine =
+      !this.teamPolicyCheckPending &&
+      (options?.isRetry === false || delayMs === AUTO_UPDATE_CHECK_INTERVAL_MS)
     if (this.teamPolicyCheckPending) {
       effectiveDelayMs = Math.min(effectiveDelayMs, TEAM_POLICY_CHECK_RETRY_MS)
     }
@@ -115,6 +118,12 @@ export class UpdateCheckSchedule {
     this.timer = setTimeout(() => {
       this.timer = null
       this.nextRetryAt = null
+      // An answer, offer or setting since this was armed can have moved the next check later.
+      const waitMs = isRoutine ? this.nextCheckDelayMs(this.updater.settings.lastCheckAt()) : 0
+      if (waitMs > 0) {
+        this.scheduleIn(waitMs, { isRetry: false })
+        return
+      }
       // Long-running apps need main-process timers independent of renderer/relaunch lifetime.
       this.updater.runBackgroundCheck()
       // Deferred checks and checks claimed by the user may leave the schedule untouched.

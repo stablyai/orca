@@ -24,14 +24,18 @@ export async function runOrcadUpdateSchedule(options: {
   let waitMs = FIRST_CHECK_DELAY_MS
   let keepFailure = true
   let checkAt = 0
+  let answeredAt = -Infinity
   while (await waited(waitMs, options.signal)) {
+    const intervalMs = options.hasUpdateDelay()
+      ? AUTO_UPDATE_CHECK_INTERVAL_MS
+      : AUTO_UPDATE_HOURLY_CHECK_INTERVAL_MS
+    // A delay set since the last answer moves the next check later.
+    checkAt = Math.max(checkAt, answeredAt + intervalMs)
     if (performance.now() >= checkAt) {
       const answered =
         !options.checksEnabled() || (await options.check({ keepFailure }).catch(() => false))
       keepFailure = false
-      const intervalMs = options.hasUpdateDelay()
-        ? AUTO_UPDATE_CHECK_INTERVAL_MS
-        : AUTO_UPDATE_HOURLY_CHECK_INTERVAL_MS
+      answeredAt = answered ? performance.now() : -Infinity
       checkAt = performance.now() + (answered ? intervalMs : FAILED_CHECK_RETRY_MS)
     }
     const step = await options.install().catch((error: unknown): OrcadSelfUpdateStep => {

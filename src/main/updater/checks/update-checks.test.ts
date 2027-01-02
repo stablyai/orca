@@ -97,17 +97,22 @@ it('enforces retry backoff across focus and resume events until expiry or succes
 it('checks hourly for regular stable, keeps 6h when delayed or offering, and still retries failures after 1h', () => {
   vi.useFakeTimers()
   vi.setSystemTime(100 * HOUR)
-  const cases: [UpdateStatus, number | undefined, number][] = [
+  const offer: UpdateStatus = { state: 'available', version: '1.6.0', changelog: null }
+  const cases: [UpdateStatus, number | undefined, number, UpdateStatus?][] = [
     [{ state: 'idle' }, undefined, 1],
     [{ state: 'idle' }, 7, 6],
-    [{ state: 'available', version: '1.6.0', changelog: null }, undefined, 6]
+    [offer, undefined, 6],
+    [{ state: 'idle' }, undefined, 6, offer]
   ]
-  for (const [status, delayDays, hours] of cases) {
+  for (const [status, delayDays, hours, arriving] of cases) {
     const now = Date.now()
     const { u } = makeHarness(status, now, delayDays)
     const runSpy = vi.spyOn(u.checks, 'runInBackground').mockReturnValue(true)
     u.monitors.start({ lastUpdateCheckAt: now })
     expect(u.schedule.isRetryBackoffActive()).toBe(false)
+    if (arriving) {
+      u.status.send(arriving)
+    }
     vi.advanceTimersByTime(hours * HOUR - 1)
     expect(runSpy).toHaveBeenCalledTimes(0)
     vi.advanceTimersByTime(1)
