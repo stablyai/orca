@@ -2,7 +2,6 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../../bots/core/profile-state-root'
-import { writeSealedConnectorCredentials } from '../../connector-cloud/local-connector-host-lifecycle'
 import { CredentialRecordFile } from '../../credentials/credential-record-file'
 
 const chatAppAccountSchema = lazyZodSchema(() =>
@@ -42,9 +41,17 @@ export function chatAppAccountsPath(userDataPath?: string): string {
   return join(connectorStateFolder('chat-apps', userDataPath), 'accounts.enc')
 }
 
-/** Sealed logins that nobody can open any more make room for a new one. */
-export const dropUnreadableChatAppAccounts = (path: string): Promise<void> =>
-  writeSealedConnectorCredentials('chat app', path, JSON.stringify({ version: 1, accounts: {} }))
+const accountsFile = (path: string) =>
+  new CredentialRecordFile(path, 'chat app', 'accounts', chatAppAccountSchema)
+
+/** Saved logins that don't open any more make room for a new one; a copy of them is kept. */
+export function dropUnreadableChatAppAccounts(path: string): Promise<void> {
+  const file = accountsFile(path)
+  return file.serialized(async () => {
+    const { records } = await file.readOrSetAside()
+    await file.write(records, { sealed: true })
+  })
+}
 
 type Rows = Readonly<Record<string, ChatAppAccount>>
 
@@ -55,7 +62,7 @@ export class ChatAppAccountStore {
   rows: Rows = {}
 
   constructor(path: string) {
-    this.file = new CredentialRecordFile(path, 'chat app', 'accounts', chatAppAccountSchema)
+    this.file = accountsFile(path)
   }
 
   /** The only way to write. Each change sees the one before it; the same rows write nothing. */

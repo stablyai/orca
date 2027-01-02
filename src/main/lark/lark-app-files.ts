@@ -1,6 +1,5 @@
 import type * as z from 'zod'
 import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
-import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { CredentialRecordFile } from '../credentials/credential-record-file'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 
@@ -48,19 +47,51 @@ export class LarkAppFiles<T extends { appId: string }> {
   /** Writes only the files of the `changed` apps: the other one may just be unreadable for now. */
   async write(apps: Apps<T>, changed: readonly string[]): Promise<void> {
     for (const own of new Set(changed.map(isOwnServer))) {
-      const kept = Object.entries(apps).filter(([key]) => isOwnServer(key) === own)
-      await (own ? this.ownServerApps : this.publicApps).write(Object.fromEntries(kept))
+      const file = own ? this.ownServerApps : this.publicApps
+      // Read again: `read` leaves out the apps of a file of own servers that doesn't open.
+      const kept = await file.read()
+      for (const key of changed.filter((one) => isOwnServer(one) === own)) {
+        delete kept[key]
+        if (apps[key]) {
+          kept[key] = apps[key]
+        }
+      }
+      await file.write(kept)
     }
   }
 
-  /** Saves `app` when `apps.enc` can't be read, which is lost with it. */
-  async overwriteWith(app: T): Promise<void> {
-    const own = isOwnServer(app.appId)
-    const apps = { ...(own ? await this.readOwnServerApps() : {}), [app.appId]: app }
-    const { path } = own ? this.ownServerApps : this.publicApps
-    await writeSealedConnectorCredentials('Lark', path, JSON.stringify({ version: 1, apps }))
-    if (own) {
-      await this.publicApps.write({})
+  private fileOf(key: string): CredentialRecordFile<T> {
+    return isOwnServer(key) ? this.ownServerApps : this.publicApps
+  }
+
+  /** Saves what `next` makes of the app, if anything, from the same read that is written back. */
+  async save<R extends T | null>(key: string, next: (current?: T) => R): Promise<R> {
+    if (isOwnServer(key)) {
+      // No app can be read while `apps.enc` doesn't open.
+      await this.publicApps.read()
     }
+    const file = this.fileOf(key)
+    const records = await file.read()
+    const app = next(records[key])
+    if (app) {
+      await file.write({ ...records, [key]: app })
+    }
+    return app
+  }
+
+  /** `save`, also over files that don't open; a copy of each is kept. */
+  async overwriteWith<R extends T | null>(key: string, next: (current?: T) => R): Promise<R> {
+    const { setAside } = isOwnServer(key) ? await this.publicApps.readOrSetAside() : {}
+    const file = this.fileOf(key)
+    const { records } = await file.readOrSetAside()
+    const app = next(records[key])
+    if (!app) {
+      return app
+    }
+    await file.write({ ...records, [key]: app }, { sealed: true })
+    if (setAside) {
+      await this.publicApps.removeSetAside(setAside)
+    }
+    return app
   }
 }

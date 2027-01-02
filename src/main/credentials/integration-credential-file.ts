@@ -25,10 +25,14 @@ export async function writeEncryptedCredential(
   service: IntegrationCredentialService,
   path: string,
   value: string,
-  shouldPublish?: () => boolean
+  shouldPublish?: () => boolean,
+  requireSealed = false
 ): Promise<boolean> {
   if (isElectronSyncEncryptionAvailable()) {
     return await writeCredentialFileAtomic(path, await sealElectronSyncSecret(value), shouldPublish)
+  }
+  if (requireSealed) {
+    throw new CredentialDecryptionError(service)
   }
   console.warn(
     `[${service.toLowerCase()}] secret encryption unavailable — storing credential in plaintext`

@@ -8,6 +8,7 @@ import {
   LarkCredentialStore,
   type LarkAppCredential
 } from './lark-credential-store'
+import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import type { InstalledLarkHost } from './lark-host-install'
 import type { LarkHostService } from './lark-host-service'
 
@@ -48,10 +49,17 @@ export async function keepLarkApps(
   const added: { saved: LarkAppCredential; link: LarkAppOnMove['link'] }[] = []
   for (const { credential, link, state } of sent) {
     const { appId, botId } = credential
-    const here = await host.credentialStore.getApp(appId)
+    const here = await host.credentialStore.getApp(appId).catch((error: unknown) => {
+      if (error instanceof CredentialDecryptionError) {
+        return null
+      }
+      throw error
+    })
     if (here?.botId !== botId || !botLarkApps(bot).some((app) => app.appId === appId)) {
       // First, as another bot may connect to it meanwhile.
-      const saved = await host.credentialStore.saveAppUnlessTaken(credential)
+      const saved = host.isRunByAnother(appId, botId)
+        ? null
+        : await host.credentialStore.saveAppUnlessTaken(credential)
       if (!saved) {
         continue
       }

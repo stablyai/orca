@@ -317,7 +317,8 @@ export async function saveAndConnectLarkApp(
     // A concurrent recovery can return its ready host without writing these credentials.
     signal?.throwIfAborted()
   }
-  const saved = storedMatches ? stored : await host.credentialStore.saveApp(credInput)
+  // The host also runs while the logins of own servers don't open. Connecting one replaces them.
+  const saved = storedMatches ? stored : await host.credentialStore.saveAppOrReplace(credInput)
   await updateBotRecord(input.botId, (existing) => ({
     larkApps: [
       ...(existing.larkApps ?? []).filter((entry) => entry.appId !== saved.appId),
@@ -332,6 +333,8 @@ export async function saveAndConnectLarkApp(
     ]
   }))
   await host.connectAppWithRetry(saved)
+  // Apps of own servers that did not open when the host started may open by now.
+  await host.syncSavedApps()
   const pairingCode = !ownerOpenId ? host.router.ensurePairingCode(saved.appId) : undefined
   const states = await host.listAppStates(input.botId)
   const app = toLarkAppStatus(

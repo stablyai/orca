@@ -32,6 +32,8 @@ export type LarkHostServiceDeps = {
   userDataPath: string
   getBots: () => readonly Bot[]
   turnsAway?: (botId: string) => boolean
+  /** Only asks: `turnsAway` also ends the move. */
+  isMoving?: (botId: string) => boolean
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   replyJournal?: () => ConnectorReplyJournal | null
