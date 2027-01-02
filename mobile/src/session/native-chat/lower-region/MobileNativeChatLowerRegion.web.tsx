@@ -1,7 +1,6 @@
 import {
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -77,8 +76,8 @@ export function MobileNativeChatLowerRegion({
       connected.dispose()
     }
   }, [getViewport, getContent, scopeKey])
-  // A selected passage that leaves the page fires no selectionchange.
-  useEffect(() => clearMobileNativeChatSelection, [scopeKey])
+  // A passage that leaves the page fires no selectionchange. Cleared before the next field focuses.
+  useLayoutEffect(() => clearMobileNativeChatSelection, [scopeKey])
   useLayoutEffect(layoutChanged)
   const dock = useContext(ChatDockHeightContext)
   const { viewportHeight } = geometry
