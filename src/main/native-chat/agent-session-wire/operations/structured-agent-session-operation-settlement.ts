@@ -135,13 +135,13 @@ export async function settleRejectedInput(
 ): Promise<void> {
   const { returnCard, ...refusal } = outcome
   const dispatch = { clientMessageId, fence, ...refusal }
-  const refusedModel = outcome.rejection?.cliTooOld?.agent === 'claude'
+  const refusedModel = outcome.rejection?.cliTooOld !== undefined
   if (!refusedModel && !returnCard && (claimed || outcome.rejection?.kind === 'cancelled')) {
     await journal.resolveDispatch(dispatch)
     return
   }
   const key = refusedModel
-    ? `claude-model-refused:${clientMessageId}`
+    ? `${outcome.rejection?.cliTooOld?.agent ?? 'agent'}-model-refused:${clientMessageId}`
     : `unwritten:${clientMessageId}`
   await journal.appendLifecycleBatch({
     settlementId: key,

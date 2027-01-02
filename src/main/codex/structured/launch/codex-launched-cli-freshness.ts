@@ -26,6 +26,7 @@ import type {
   CodexStructuredLaunch
 } from '../session-lifecycle/codex-structured-session-state'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { codexModelCliRequirement } from '../turns/codex-structured-turn-model'
 
 const MAX_UPDATE_RECHECK_FAILURES = 2
 
@@ -43,6 +44,7 @@ export type CodexLaunchedCli = CodexFreshnessProbeTarget & {
   readonly runningVersion: string | null
   readonly versionBaseline: string | null
   readonly reattached: boolean
+  readonly stuckSameRelay: boolean
   diskKnownAtAttach: boolean
   confirmedOutdated: boolean
   observedSequenceAtLaunch: number
@@ -142,6 +144,7 @@ export class CodexCliFreshnessTracker {
       versionBaseline: runningVersion ?? diskVer,
       diskKnownAtAttach: diskVer !== null,
       reattached,
+      stuckSameRelay,
       confirmedOutdated: reattached && initVer !== null && diskVer !== null && initVer !== diskVer,
       observedSequenceAtLaunch,
       updateEpoch,
@@ -150,7 +153,10 @@ export class CodexCliFreshnessTracker {
     }
   }
 
-  async isOutdated(l: CodexLaunchedCli): Promise<boolean> {
+  async isOutdated(
+    l: CodexLaunchedCli,
+    options?: { checkCachedVersion?: boolean }
+  ): Promise<boolean> {
     if (l.confirmedOutdated) {
       return true
     }
@@ -192,7 +198,7 @@ export class CodexCliFreshnessTracker {
     }
     const updatePending = this.epoch !== l.updateEpoch
     const recheckDue = l.versionRecheckDue
-    if (!updatePending && !recheckDue) {
+    if (!updatePending && !recheckDue && !options?.checkCachedVersion) {
       return false
     }
     if (recheckDue && l.reattached && l.runningVersion === null) {
@@ -281,17 +287,22 @@ export function observeCodexNotificationModelNotFound(
   }
 }
 export function codexCliUpgradeRestart(
-  sessions: ReadonlyMap<string, CodexSession>
+  sessions: ReadonlyMap<string, CodexSession>,
+  freshnessTracker: CodexCliFreshnessTracker = tracker
 ): NonNullable<StructuredAgentSessionAdapter['requiresCliUpgradeRestart']> {
-  return async (sessionId, fence, owesWork) => {
+  return async (sessionId, fence, owesWork, model) => {
     const session = sessions.get(sessionId)
-    if (
-      !session ||
-      session.ended ||
-      session.fence !== fence ||
-      !session.launchedCli ||
-      !(await tracker.isOutdated(session.launchedCli))
-    ) {
+    if (!session || session.ended || session.fence !== fence || !session.launchedCli) {
+      return false
+    }
+    const targetModel =
+      model ||
+      session.options.get('model') ||
+      session.appliedTurnOptions?.model ||
+      session.reportedOptions?.model
+    const checkCachedVersion =
+      !session.launchedCli.stuckSameRelay && codexModelCliRequirement(session, targetModel) !== null
+    if (!(await freshnessTracker.isOutdated(session.launchedCli, { checkCachedVersion }))) {
       return false
     }
     session.connection.markOutdated?.()
@@ -302,7 +313,7 @@ export function codexCliUpgradeRestart(
     if (settleReplay && !(await settleReplay())) {
       return 'pending'
     }
-    tracker.noteRelayRetired(sessionId, session.connection.relay?.relayId)
+    freshnessTracker.noteRelayRetired(sessionId, session.connection.relay?.relayId)
     return true
   }
 }

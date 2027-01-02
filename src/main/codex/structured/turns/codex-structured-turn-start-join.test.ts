@@ -2,6 +2,11 @@
 // its echo there records the join, as a steer's does, so whom the turn answered (and who typed in
 // it) includes it. A start that opens its own fresh turn records no join.
 import { describe, expect, it, vi } from 'vitest'
+import {
+  commitInputDecision,
+  StructuredAgentSessionInputNotAdmitted,
+  type StructuredAgentSessionAdmitFreshInput
+} from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { readCodexDispatchEcho } from './codex-dispatch-receipt-correlation'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { codexAcquisitionNotificationHandler } from '../acquisition/codex-structured-acquisition-notification'
@@ -23,9 +28,18 @@ vi.mock('./codex-structured-turn-open-wait', () => ({
 vi.mock('./codex-structured-turn-permission', () => ({
   admitCodexTurnPermission: async (
     _host: unknown,
-    _admit: unknown,
+    admit: StructuredAgentSessionAdmitFreshInput | undefined,
     write: (permission: Record<string, unknown>) => { response: Promise<unknown> }
-  ) => write({}).response
+  ) => {
+    if (!admit) {
+      return write({}).response
+    }
+    const admission = await admit(() => ({ kind: 'write', send: () => write({}).response }))
+    if (admission.kind !== 'sent') {
+      throw new Error(`unexpected admission: ${admission.kind}`)
+    }
+    return admission.response
+  }
 }))
 
 import { dispatchCodexTurn, startCodexTurn } from './codex-structured-turn-start'
@@ -276,5 +290,139 @@ describe('a turn/start written while a turn runs', () => {
     expect(codexEchoVia(echoes, 'a', identity('turn-2'))).toBe('start')
     // A steer is a join wherever it lands, first or not.
     expect(codexEchoVia(echoes, 's', identity('turn-1'))).toBe('steer')
+  })
+})
+
+describe('Codex pre-turn CLI version guard', () => {
+  const versionHost = (
+    overrides: Partial<Parameters<typeof startCodexTurn>[0]> = {},
+    initialOptions: [string, string][] = [['model', 'gpt-5']]
+  ) => {
+    running.turnId = null
+    const dispatchEchoes = createCodexDispatchEchoes()
+    const request = vi.fn(async () => ({ turn: { id: 'turn-1' } }))
+    const host = {
+      threadId: 'thread',
+      modelProvider: 'openai',
+      modelProviderDefaultEndpoint: true,
+      launchedCli: { runningVersion: '0.172.0', owner: 'own' as const },
+      permissions: {
+        acquiredMode: 'ask' as const,
+        launchSandboxIntact: true,
+        cwd: '/work'
+      },
+      options: new Map<string, string>(initialOptions),
+      dispatchEchoes,
+      connection: { request },
+      ...overrides
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: startCodexTurn reads only these host fields here.
+    const codexHost = host as unknown as Parameters<typeof startCodexTurn>[0]
+    return { host: codexHost, request, dispatchEchoes }
+  }
+
+  it('rejects before owner.claim and state mutation when the running Codex CLI is too old', async () => {
+    const { host, request, dispatchEchoes } = versionHost()
+    const claim = vi.fn(async () => {})
+    const admitFreshInput: StructuredAgentSessionAdmitFreshInput = async (decide) => {
+      const decision = decide('ask', false, body)
+      if (decision.kind !== 'write') {
+        return decision
+      }
+      await claim()
+      return commitInputDecision(decision)
+    }
+    const caught = await startCodexTurn(host, {
+      clientMessageId: 'msg-1',
+      body,
+      requestedAt: 1,
+      turnOptions: { model: 'gpt-6.3-astra' },
+      admitFreshInput
+    }).catch((error: unknown) => error)
+
+    expect(caught).toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
+    if (!(caught instanceof StructuredAgentSessionInputNotAdmitted)) {
+      throw new Error('expected StructuredAgentSessionInputNotAdmitted')
+    }
+    expect(caught.outcome).toMatchObject({
+      state: 'rejected',
+      returnCard: true,
+      rejection: {
+        kind: 'modelUnavailable',
+        neverReachedAgent: true,
+        cliTooOld: {
+          model: 'GPT-6.3 Astra',
+          agent: 'codex',
+          minVersion: '0.177.0',
+          cliVersion: '0.172.0'
+        }
+      }
+    })
+    expect(claim).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
+    expect(host.options.get('model')).toBe('gpt-5')
+    expect(host.permissions?.launchSandboxIntact).toBe(true)
+    expect(dispatchEchoes.arm('msg-1', 2)).toBe(true)
+  })
+
+  it.each(['orca', 'unknown'] as const)(
+    'omits agent and version fields from cliTooOld when launchedCli owner is %s',
+    async (owner) => {
+      const { host, request } = versionHost({
+        launchedCli: { runningVersion: '0.172.0', owner }
+      })
+      const caught = await startCodexTurn(host, {
+        clientMessageId: `msg-${owner}`,
+        body,
+        requestedAt: 1,
+        turnOptions: { model: 'gpt-6.3-astra' }
+      }).catch((error: unknown) => error)
+
+      expect(caught).toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
+      if (!(caught instanceof StructuredAgentSessionInputNotAdmitted)) {
+        throw new Error('expected StructuredAgentSessionInputNotAdmitted')
+      }
+      expect(caught.outcome?.returnCard).toBe(true)
+      expect(caught.outcome?.rejection?.cliTooOld).toEqual({ model: 'GPT-6.3 Astra' })
+      expect(request).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['0.177.0', '0.180.0'])('allows turn/start when running Codex CLI is %s', async (ver) => {
+    const { host, request } = versionHost({
+      launchedCli: { runningVersion: ver, owner: 'own' }
+    })
+    await expect(
+      startCodexTurn(host, {
+        clientMessageId: `msg-${ver}`,
+        body,
+        requestedAt: 1,
+        turnOptions: { model: 'gpt-6.3-astra' }
+      })
+    ).resolves.toMatchObject({ turnId: 'turn-1', via: 'start' })
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['unconfirmed endpoint', { modelProviderDefaultEndpoint: undefined }, 'gpt-6.3-astra'],
+    ['custom OpenAI endpoint', { modelProviderDefaultEndpoint: false }, 'gpt-6.3-astra'],
+    ['custom model provider', { modelProvider: 'custom' }, 'gpt-6.3-astra'],
+    ['local model catalog override', { usesLocalModelCatalog: true }, 'gpt-6.3-astra'],
+    [
+      'provider-prefixed model',
+      { selectedModelProvider: 'local' },
+      'codex-provider:local/gpt-6.3-astra'
+    ]
+  ])('fails open for %s', async (_label, overrides, model) => {
+    const { host, request } = versionHost(overrides)
+    await expect(
+      startCodexTurn(host, {
+        clientMessageId: `msg-${model}`,
+        body,
+        requestedAt: 1,
+        turnOptions: { model }
+      })
+    ).resolves.toMatchObject({ turnId: 'turn-1', via: 'start' })
+    expect(request).toHaveBeenCalledTimes(1)
   })
 })

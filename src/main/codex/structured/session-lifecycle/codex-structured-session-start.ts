@@ -220,6 +220,7 @@ export async function openCodexStructuredSession(
     modelProvider: opened.modelProvider,
     selectedModelProvider: opened.selectedModelProvider,
     modelProviderDefaultEndpoint: opened.modelProviderDefaultEndpoint,
+    usesLocalModelCatalog: opened.usesLocalModelCatalog,
     historyMode: opened.historyMode,
     permissions: {
       acquiredMode: input.permissionMode ?? 'ask',

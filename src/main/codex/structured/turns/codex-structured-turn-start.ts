@@ -24,7 +24,7 @@ import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-ser
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
-import { codexTurnModel } from './codex-structured-turn-model'
+import { assertCodexCliSupportsModel, codexTurnModel } from './codex-structured-turn-model'
 
 type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
 
@@ -59,6 +59,28 @@ function reconcileCarriedEffort(
     delete retained.effort
   }
   return undefined
+}
+
+/** Runs `check` once the host decides to write, before it claims the input. */
+function withFreshWriteCheck(
+  admit: CodexTurnInput['admitFreshInput'],
+  check: () => void
+): CodexTurnInput['admitFreshInput'] {
+  return (
+    admit &&
+    ((decide, signal, kind) =>
+      admit(
+        (mode, inheritRunning, body) => {
+          const decision = decide(mode, inheritRunning, body)
+          if (decision.kind === 'write') {
+            check()
+          }
+          return decision
+        },
+        signal,
+        kind
+      ))
+  )
 }
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
@@ -245,9 +267,22 @@ export async function startCodexTurn(
         })
     }
   }
+  const checkCliSupportsModel = (): void => {
+    const choices = input.turnOptions ?? Object.fromEntries(host.options)
+    const compilerInputs = captureCodexMessageCompilerInputs(host, kickoffModels)
+    const effectiveModel =
+      compileCodexMessageOptions(compilerInputs, choices).model ??
+      host.appliedTurnOptions?.model ??
+      host.reportedOptions?.model
+    assertCodexCliSupportsModel(host, codexTurnModel(host, effectiveModel))
+  }
+  const admitFreshInput = withFreshWriteCheck(input.admitFreshInput, checkCliSupportsModel)
   let answer: unknown
   try {
-    answer = await admitCodexTurnPermission(host, input.admitFreshInput, enqueue, input.signal)
+    if (!admitFreshInput) {
+      checkCliSupportsModel()
+    }
+    answer = await admitCodexTurnPermission(host, admitFreshInput, enqueue, input.signal)
   } catch (error) {
     if (!enqueued) {
       host.dispatchEchoes.disarm(input.clientMessageId)
