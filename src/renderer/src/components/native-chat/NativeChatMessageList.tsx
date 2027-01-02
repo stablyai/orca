@@ -65,11 +65,11 @@ import {
   useNativeChatNavigation,
   useNativeChatNavigationRequest
 } from './viewport/navigation/use-native-chat-transcript-navigation'
+import type { ReaderGesture } from './viewport/scroll/native-chat-autoscroll'
 import {
-  readerGestureDirection,
-  type ReaderGesture
-} from './viewport/scroll/native-chat-autoscroll'
-import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-reader-scroll-input'
+  handleHistoryScrollIntent,
+  useNativeChatReaderScrollInput
+} from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 
 import { useNativeChatTurnDiffs } from './tools/diffs/use-native-chat-turn-diffs'
@@ -358,15 +358,14 @@ export function NativeChatMessageList({
     }
   })
   const { askForOlder } = historyRetention
+  const { onTopScrollIntent } = olderHistory
   const onReaderScroll = useCallback(
-    (gesture?: ReaderGesture) => {
+    (gesture?: ReaderGesture): boolean => {
       navigation.beginNavigation()
       transcriptScroll.recordReaderScroll()
-      if (gesture && readerGestureDirection(gesture) !== 1) {
-        askForOlder()
-      }
+      return handleHistoryScrollIntent(gesture, scrollRef.current, askForOlder, onTopScrollIntent)
     },
-    [navigation, transcriptScroll, askForOlder]
+    [navigation, transcriptScroll, askForOlder, onTopScrollIntent]
   )
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,

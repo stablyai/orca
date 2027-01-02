@@ -18,22 +18,22 @@ import {
   nativeChatFirstScreenSignIn,
   type NativeChatFirstScreen
 } from '#shared/bots/create/bot-first-screen'
-import { useNativeChatHostSetupView } from '../../native-chat/host-access/native-chat-host-setup'
+import { useNativeChatHostSetupView } from '@/components/native-chat/host-access/native-chat-host-setup'
 import {
   nativeChatSignInNoticeView,
   type NativeChatSignInNoticeView
-} from '../../native-chat/host-access/native-chat-sign-in-notice'
+} from '@/components/native-chat/host-access/native-chat-sign-in-notice'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
-import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
-import { NativeChatDetailsDisclosure } from '../../native-chat/messages/diagnostics/NativeChatProviderDetails'
-import { openAgentSettingsAction } from '../../settings/navigation/open-agent-settings'
-import { useStructuredAgentSessionHostExecutionPhase } from '../../native-chat/session/status/structured-agent-session-status-hooks'
-import { NativeChatLiveSweep } from '../../native-chat/conversation/turns/NativeChatLiveClock'
-import { useNativeChatNoticeAuthRecovery } from '../../native-chat/antigravity-auth/NativeChatAntigravityAuthRecovery'
-import { NativeChatInstallStrip } from '../../native-chat/host-access/NativeChatInstallStrip'
-import { NativeChatSignInStrip } from '../../native-chat/host-access/NativeChatSignInStrip'
+import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
+import { NativeChatDetailsDisclosure } from '@/components/native-chat/messages/diagnostics/NativeChatProviderDetails'
+import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
+import { useStructuredAgentSessionHostExecutionPhase } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
+import { NativeChatLiveSweep } from '@/components/native-chat/conversation/turns/NativeChatLiveClock'
+import { useNativeChatNoticeAuthRecovery } from '@/components/native-chat/antigravity-auth/NativeChatAntigravityAuthRecovery'
+import { NativeChatInstallStrip } from '@/components/native-chat/host-access/NativeChatInstallStrip'
+import { NativeChatSignInStrip } from '@/components/native-chat/host-access/NativeChatSignInStrip'
 import { useBotSetupInstall } from './BotSetupInstall'
 import { useBotSignInWhere } from '../hosts/bot-sign-in-where'
 

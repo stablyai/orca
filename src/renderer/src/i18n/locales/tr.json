@@ -476,8 +476,7 @@
         "backTitle": "İstediğiniz zaman geri dönün",
         "settingPath": "Ayarlar › Deneysel › Birleşik kenar çubuğu",
         "close": "Kapat",
-        "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin.",
-        "laterTitle": "İleti dizileri görünümünü istediğiniz zaman deneyin"
+        "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin."
       }
     },
     "agentElsewhere": "{{workspace}} içinde"
@@ -6651,7 +6650,6 @@
         "48565a32bc": "İndirmeyi Yeniden Dene",
         "933c6fdf5b": "Etkinleştir ve Yeniden Başlat",
         "1339b82cee": "HTTP/2 İndirmesi Engellendi",
-        "7274ef6e59": "İpucunu kapat",
         "a726967bd3": "Kapat",
         "e944c2de43": "Güncelleme Doğrulaması Engellendi",
         "5b309b19f3": "Güncelleme Kurulmadı",
@@ -27984,6 +27982,7 @@
       "cta": "Oturum aramasını etkinleştir"
     },
     "eyebrowNew": "Yeni",
+    "showMe": "Göster",
     "eyebrowTip": "İpucu",
     "orcaCli": {
       "title": "Ajanların Orca CLI ile Orca'yı yönetmesini sağlayın",
@@ -28496,6 +28495,10 @@
     "stalledDetail": "Orca, bir çökmeden sonra pencereyi yeniden yükledi ancak yükleme hiç tamamlanmadı.",
     "crashLoopDetail": "Orca art arda {{recoveryCount}} kez kurtarma denedi ama başarılı olamadı.",
     "driverFallback": "Bu yardımcı olmazsa, nedeni genellikle bir ekran kartı sürücüsüdür.",
+    "childrenEndedDetail": "Güvenlik yazılımı veya Orca’yı açan uygulama, Orca’nın işlemlerini sonlandırıyor olabilir.",
+    "childrenEndedRestart": "Orca’yı yeniden başlatın. Bu işe yaramazsa Orca’dan çıkıp Başlat menüsünden açın. Yeniden başlatma tüm Orca pencerelerini kapatır.",
+    "childrenEndedRestartFailed": "Orca yeniden başlatılamadı. Orca’dan çıkın, ardından Başlat menüsünden açın.",
+    "childrenEndedReopen": "Orca’dan çıkın, ardından Başlat menüsünden açın.",
     "genericDetail": "Bu genellikle bir ekran kartı sürücüsü veya kurulum sorunudur. Tekrar denemek için yeniden yükleyin veya çıkıp Orca'yı yeniden başlatın.",
     "title": "Orca yüklenmeyi sürekli başaramıyor",
     "stalledMessage": "Uygulama penceresi, bir çökmeden sonra yeniden yüklenirken yanıt vermeyi durdurdu.",
@@ -33913,6 +33916,8 @@
       "openFileFailed": "{{name}} klasörü açılamadı.",
       "accountChecking": "Kontrol ediliyor…",
       "noHome": "{{name}} botunun kişilik ve bellek dosyaları buradan açılamıyor. Bu dosyalar {{path}} konumundaki klasöründe tutulur.",
+      "noHomeShared": "{{name}} botunun kişilik ve bellek dosyaları buradan açılamıyor.",
+      "notYours": "{{name}} botunun ayarlarını değiştiremezsiniz.",
       "unreadOffline": "{{host}} yeniden bağlandığında {{file}} açılır.",
       "tidyUpShort": {
         "day": "Her gün",
@@ -36516,7 +36521,8 @@
       "everyone": "{{name}} kullanan herkes",
       "note": "Tamamını okuyabilir ve yazabilirler.",
       "share": "Sohbeti paylaş",
-      "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi"
+      "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi",
+      "ended": "“{{title}}” artık sizinle paylaşılmıyor."
     }
   },
   "plugins": {

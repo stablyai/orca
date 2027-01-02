@@ -5405,7 +5405,6 @@
         "48565a32bc": "Reintentar descargar",
         "933c6fdf5b": "Habilitar y reiniciar",
         "1339b82cee": "Descarga HTTP/2 bloqueada",
-        "7274ef6e59": "Descartar consejo",
         "a726967bd3": "Descartar",
         "e944c2de43": "Verificación de actualización bloqueada",
         "5b309b19f3": "La actualización no se instaló",
@@ -27924,6 +27923,7 @@
       "demoReply": "Añadí logos de pago al pie del checkout."
     },
     "eyebrowNew": "Nuevo",
+    "showMe": "Ver cómo",
     "eyebrowTip": "Consejo",
     "orcaCli": {
       "title": "Deja que los agentes controlen Orca con Orca CLI",
@@ -29145,8 +29145,7 @@
         "backTitle": "Vuelve atrás cuando quieras",
         "settingPath": "Ajustes › Experimental › Barra lateral unificada",
         "close": "Cerrar",
-        "failed": "No se pudo guardar la nueva barra lateral. Inténtalo de nuevo.",
-        "laterTitle": "Prueba la vista Hilos cuando quieras"
+        "failed": "No se pudo guardar la nueva barra lateral. Inténtalo de nuevo."
       }
     },
     "agentElsewhere": "en {{workspace}}"
@@ -29161,6 +29160,10 @@
     "stalledDetail": "Orca recargó la ventana tras un fallo, pero nunca terminó de cargar.",
     "crashLoopDetail": "Orca intentó recuperarse {{recoveryCount}} veces seguidas sin éxito.",
     "driverFallback": "Si eso no ayuda, la causa suele ser un controlador de gráficos.",
+    "childrenEndedDetail": "Es posible que un programa de seguridad o la aplicación que abrió Orca esté cerrando los procesos de Orca.",
+    "childrenEndedRestart": "Reinicia Orca. Si eso no ayuda, sal de Orca y ábrelo desde el menú Inicio. Al reiniciar se cerrarán todas las ventanas de Orca.",
+    "childrenEndedRestartFailed": "No se pudo reiniciar Orca. Sal de Orca y ábrelo desde el menú Inicio.",
+    "childrenEndedReopen": "Sal de Orca y ábrelo desde el menú Inicio.",
     "genericDetail": "A menudo es un problema del controlador de gráficos o de la instalación. Recarga para reintentar, o sal y vuelve a iniciar Orca.",
     "title": "Orca sigue sin poder cargarse",
     "stalledMessage": "La ventana de la app dejó de responder mientras se recargaba tras un fallo.",
@@ -36077,6 +36080,8 @@
       "openFileFailed": "No se pudo abrir la carpeta de {{name}}.",
       "accountChecking": "Comprobando…",
       "noHome": "No se puede abrir aquí el alma y la memoria de {{name}}. Permanecen en su carpeta en {{path}}.",
+      "noHomeShared": "No se puede abrir aquí el alma y la memoria de {{name}}.",
+      "notYours": "No puedes cambiar los ajustes de {{name}}.",
       "unreadOffline": "{{file}} se abrirá cuando {{host}} vuelva.",
       "itemsStale": {
         "days": "{{days}} días",
@@ -37440,7 +37445,8 @@
       "everyone": "Todos los que tienen {{name}}",
       "note": "Pueden leerlo todo y escribir en él.",
       "share": "Compartir chat",
-      "failed": "No se pudo cambiar con quién se comparte este chat"
+      "failed": "No se pudo cambiar con quién se comparte este chat",
+      "ended": "«{{title}}» ya no se comparte contigo."
     }
   },
   "plugins": {
