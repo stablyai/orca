@@ -111,9 +111,6 @@ export function buildShortcutLocalSearchMatcher(
     return () => false
   }
   const words = toSearchWords(query)
-  if (words.length === 0) {
-    return () => true
-  }
   // `command` alone is on half the shortcuts, so titles that contain the word win over keys.
   const searchesKeys =
     !isModifierSearchName(query, platform) ||
@@ -123,16 +120,13 @@ export function buildShortcutLocalSearchMatcher(
   const searchesLabels = !isWholeChordSearch(query, platform)
   return (row) => {
     const searchableText = foldSearchText(
-      [
-        row.item.title,
-        row.item.id,
-        row.groupTitle,
-        ...row.item.searchKeywords,
-        ...(searchesLabels ? [formatKeybindingList(row.effective, platform)] : [])
-      ].join(' ')
+      [row.item.title, row.item.id, row.groupTitle, ...row.item.searchKeywords].join(' ')
     )
     return (
       words.every((word) => includesComposedSearchText(searchableText, word)) ||
+      // By word, `ctrl k` would list every Ctrl shortcut with a k in its name.
+      (searchesLabels &&
+        foldDottedI(formatKeybindingList(row.effective, platform).toLowerCase()).includes(query)) ||
       // Labels show glyphs (⌘⇧R), so typed names like `cmd+shift+r` need the keybinding parser.
       matchesKeys(row.item.id, row.effective)
     )
