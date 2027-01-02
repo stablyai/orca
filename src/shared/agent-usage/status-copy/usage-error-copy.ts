@@ -114,6 +114,9 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.failureKind === 'usage-not-reported') {
     return getMuseUsageNotReportedLabel(t)
   }
+  if (p.usageMetadata?.failureKind === 'keychain-permission-needed') {
+    return t('auto.components.status.bar.tooltip.cursor.permission.label', 'Not read yet')
+  }
   if (p.provider === 'claude') {
     switch (p.usageMetadata?.failureKind) {
       // Why: only an older host, which still defers a refresh for a live session, reports this.
@@ -194,6 +197,7 @@ export function isUsageStatusNotice(p: UsageStatusCopySource): boolean {
     Boolean(p.usageMetadata?.ownerNotSetUp || p.usageMetadata?.unverifiableOwner) ||
     kind === 'no-subscription' ||
     kind === 'usage-not-reported' ||
+    kind === 'keychain-permission-needed' ||
     isCodexUsageUnavailable(p) ||
     (p.provider === 'claude' && kind !== undefined && CLAUDE_NOTICE_FAILURE_KINDS.has(kind))
   )
@@ -240,6 +244,12 @@ export function getProviderUsageErrorMessage(
     return t(
       'auto.components.status.bar.tooltip.codex.waiting.message',
       'Codex usage updates the next time Codex runs.'
+    )
+  }
+  if (p.usageMetadata?.failureKind === 'keychain-permission-needed') {
+    return t(
+      'auto.components.status.bar.tooltip.cursor.permission.message',
+      "Refresh Cursor usage in Orca on the Mac to read it. macOS may ask about Cursor's Keychain entry. Choose Always Allow to be asked only once."
     )
   }
   if (p.provider === 'cursor' && p.usageMetadata?.failureKind === 'stale-token') {

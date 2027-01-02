@@ -374,7 +374,6 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
         tokenPath,
         appVersion
       })
-      await run?.saved
       if (process.platform === 'win32') {
         await expect
           .poll(async () => (await readBunDaemonRuns(runtimeDir))[0]?.windowsLogonId)
@@ -414,5 +413,77 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     expect(await launchAfter()).toBe('failed')
     await startApp('1.4.326')
     expect(daemonJitSelection()).toBe('failed')
+  })
+
+  it('ends Bun for one app version only at the second daemon start in a row without an answer', async () => {
+    const userDataPath = await mkdtemp(join(tmpdir(), 'bun-daemon-slow-'))
+    dirs.push(userDataPath)
+    const helper = DAEMON_JIT_HELPERS[process.platform]!
+    await writeFile(
+      join(userDataPath, 'bun-aot-staged-helpers-policy-stable.json'),
+      JSON.stringify({ revision: 1, helpers: { [helper]: { rolloutPercent: 0 } } })
+    )
+    const rows: BunAotRuntimeHealthPayload[] = []
+    const isMarked = (version: string) =>
+      exists(join(userDataPath, 'runtime', 'bun-aot-failures', `${version}.${helper}-unproven`))
+    const startApp = async (appVersion: string) => {
+      resetBunAotRuntimeHealthForTests()
+      setBunAotRuntimeHealthSink({
+        isEnabled: () => true,
+        track: (row) => {
+          rows.push(row)
+          return true
+        }
+      })
+      await prepareStagedBunAotHelpers({
+        userDataPath,
+        appVersion,
+        resourcesPath: undefined,
+        isPackaged: true,
+        enrollment: 'opt_in',
+        bucket: null,
+        isOptedOut: () => false
+      })
+    }
+    const miss = (missedStart: 'not_started' | 'no_answer') => {
+      recordBunAotFallback('jit_daemon', 'launchd_deadline', { missedStart })
+      return rows.at(-1)?.failure_counted
+    }
+
+    // A start that never got its turn leaves no trace, however often.
+    await startApp('1.4.330')
+    expect(miss('not_started')).toBe('no')
+    await startApp('1.4.330')
+    expect(miss('not_started')).toBe('no')
+    expect(await isMarked('1.4.330')).toBe(false)
+
+    await startApp('1.4.330')
+    expect(miss('no_answer')).toBe('first')
+    expect(daemonJitSelection()).toBe('on')
+    await expect.poll(() => isMarked('1.4.330')).toBe(true)
+
+    // Another version starts its own count.
+    await startApp('1.4.331')
+    expect(miss('no_answer')).toBe('first')
+    await expect.poll(() => isMarked('1.4.331')).toBe(true)
+
+    // A good start in between clears it.
+    await startApp('1.4.331')
+    startBunAotHelperHealthProbe('jit_daemon', true, 'terminal').markReady()
+    await expect.poll(() => isMarked('1.4.331')).toBe(false)
+    expect(rows.at(-1)?.after_slow_start).toBe(true)
+    expect(miss('no_answer')).toBe('first')
+    expect(daemonJitSelection()).toBe('on')
+
+    await startApp('1.4.330')
+    expect(daemonJitSelection()).toBe('on')
+    expect(miss('no_answer')).toBe('off')
+    expect(daemonJitSelection()).toBe('failed')
+    await expect
+      .poll(async () => {
+        await startApp('1.4.330')
+        return daemonJitSelection()
+      })
+      .toBe('failed')
   })
 })

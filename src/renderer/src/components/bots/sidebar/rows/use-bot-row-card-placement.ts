@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { inHoverCardGraceArea, type Point } from '@/lib/hover-card-grace-area'
+import { inHoverCardGraceArea, type Point } from '@/lib/overlay-interaction/hover-card-grace-area'
 
 /** The right sidebar's panel; a row's card opens outside its left edge. */
 const SIDE_PANEL = '[data-right-sidebar-panel]'

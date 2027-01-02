@@ -1,30 +1,25 @@
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
-import { toast } from 'sonner'
 import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
-import { track } from '@/diagnostics/telemetry/telemetry'
 import { translate } from '@/i18n/i18n'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { useAppStore } from '@/store/index'
-import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { launchOnboardingCompletionAgent } from './onboarding-completion-agent-launch'
 import { ONBOARDING_FINAL_STEP } from '#shared/onboarding/onboarding-defaults'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { buildWindowsTerminalSnapshotPayload } from './windows-terminal-onboarding-telemetry'
+import { persistStep, type PersistCurrentStepResult } from './use-onboarding-flow-persistence'
 import {
-  onboardingPermissionSettingsUpdate,
-  persistStep,
-  type PersistCurrentStepResult
-} from './use-onboarding-flow-persistence'
-import { savedYoloPermissions } from './use-onboarding-yolo-permissions'
+  executionHostIdFor,
+  notifyProgressNotSaved,
+  permissionOptOutUpdate,
+  trackStepSkipped,
+  type TrackTaskSourcesSnapshot
+} from './onboarding-step-exit'
 import { STEPS, type AgentSurface, type StepNumber } from './use-onboarding-flow-types'
 import { captureThemeLookSettings } from './onboarding-theme-look-settings'
 import {
   prepareSkippedOnboardingPreferences,
   resolveStepIndex,
-  type OnboardingStepSkipOptions,
-  type TaskSourcesExitAction
+  type OnboardingStepSkipOptions
 } from './onboarding-flow-state'
 
 type CloseWith = (
@@ -42,11 +37,7 @@ type OnboardingFlowActionsArgs = {
   currentStep: (typeof STEPS)[number]
   trackCurrentStepCompleted: (advancedVia: 'button' | 'keyboard') => void
   consumeStepDurationMs: () => number
-  trackTaskSourcesSnapshot: (
-    exitAction: TaskSourcesExitAction,
-    durationMs: number,
-    advancedVia: 'button' | 'keyboard'
-  ) => void
+  trackTaskSourcesSnapshot: TrackTaskSourcesSnapshot
   settings: GlobalSettings | null
   persistCurrentStep: () => Promise<PersistCurrentStepResult>
   selectedWorkspaceId: string | null
@@ -66,6 +57,14 @@ type OnboardingFlowActionsArgs = {
   setTheme: Dispatch<SetStateAction<GlobalSettings['theme']>>
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
   skipOptions: OnboardingStepSkipOptions
+}
+
+function continueLabel(): string {
+  return translate('components.onboarding.flow.actions.continue', 'Continue')
+}
+
+function openingAddProjectLabel(): string {
+  return translate('components.onboarding.flow.actions.openingAddProject', 'Opening Add Project...')
 }
 
 export function useOnboardingFlowActions({
@@ -122,22 +121,13 @@ export function useOnboardingFlowActions({
       }
       nextInFlightRef.current = true
       const agent = selectedAgent
-      const workspaceExecutionHostId = worktreeId
-        ? getExecutionHostIdForWorktree(useAppStore.getState(), worktreeId)
-        : undefined
+      const workspaceExecutionHostId = executionHostIdFor(worktreeId)
       try {
         const result = await persistCurrentStep()
         if (result.ok && canNavigate()) {
           trackCurrentStepCompleted(advancedVia)
           if (currentStep.id === 'notifications') {
-            setBusyLabel(
-              needsProject
-                ? translate(
-                    'components.onboarding.flow.actions.openingAddProject',
-                    'Opening Add Project...'
-                  )
-                : translate('components.onboarding.flow.actions.continue', 'Continue')
-            )
+            setBusyLabel(needsProject ? openingAddProjectLabel() : continueLabel())
             await complete(
               workspaceExecutionHostId,
               needsProject ? 'add_project_modal' : 'workspace',
@@ -152,15 +142,7 @@ export function useOnboardingFlowActions({
             try {
               onOnboardingChange(await persistStep(skippedThroughStepNumber))
             } catch (err) {
-              toast.error(
-                translate(
-                  'auto.components.onboarding.use.onboarding.flow.52acfbef51',
-                  'Could not save progress'
-                ),
-                {
-                  description: readIpcErrorDetail(err) ?? String(err)
-                }
-              )
+              notifyProgressNotSaved(err)
             }
           }
           if (canNavigate()) {
@@ -202,32 +184,22 @@ export function useOnboardingFlowActions({
       return
     }
     nextInFlightRef.current = true
-    const workspaceExecutionHostId = worktreeId
-      ? getExecutionHostIdForWorktree(useAppStore.getState(), worktreeId)
-      : undefined
+    const workspaceExecutionHostId = executionHostIdFor(worktreeId)
     const agent = currentStep.id === 'agent' ? selectedAgent : undefined
     const durationMs = consumeStepDurationMs()
-    const stepId = currentStep.id
-    const stepNumber = currentStep.stepNumber
-    const valueKind = currentStep.valueKind
     setError(null)
-    setBusyLabel(translate('components.onboarding.flow.actions.continue', 'Continue'))
+    setBusyLabel(continueLabel())
     try {
       const preferencesSaved = await prepareSkippedOnboardingPreferences({
-        currentStepId: stepId,
+        currentStepId: currentStep.id,
         lookBeforePreview: themeLookBaseline ? captureThemeLookSettings(themeLookBaseline) : null,
         settingsTheme: settings?.theme,
         selectedAgent,
         agentSurface,
         settings,
         permissionUpdate:
-          // Setting up later saves an opt-out, but never grants more access than was saved.
-          stepId === 'agent' && settings && !yoloPermissions && savedYoloPermissions(settings)
-            ? onboardingPermissionSettingsUpdate(
-                settings,
-                yoloPermissions,
-                yoloPermissionsChosen.current
-              )
+          currentStep.id === 'agent'
+            ? permissionOptOutUpdate(settings, yoloPermissions, yoloPermissionsChosen)
             : {},
         setTheme,
         applyTheme: applyDocumentTheme,
@@ -241,26 +213,7 @@ export function useOnboardingFlowActions({
       ) {
         return
       }
-      track('onboarding_step_skipped', {
-        step: stepNumber,
-        value_kind: valueKind,
-        duration_ms: durationMs,
-        advanced_via: 'button'
-      })
-      if (stepId === 'integrations') {
-        trackTaskSourcesSnapshot('skip_to_project_setup', durationMs, 'button')
-      }
-      if (stepId === 'windows_terminal') {
-        track(
-          'onboarding_windows_terminal_snapshot',
-          buildWindowsTerminalSnapshotPayload({
-            settings,
-            exitAction: 'skip_to_project_setup',
-            durationMs,
-            advancedVia: 'button'
-          })
-        )
-      }
+      trackStepSkipped({ step: currentStep, settings, durationMs, trackTaskSourcesSnapshot })
     } finally {
       setBusyLabel(null)
       nextInFlightRef.current = false
@@ -270,9 +223,7 @@ export function useOnboardingFlowActions({
     canNavigate,
     complete,
     consumeStepDurationMs,
-    currentStep.id,
-    currentStep.stepNumber,
-    currentStep.valueKind,
+    currentStep,
     agentSurface,
     selectedAgent,
     settings,

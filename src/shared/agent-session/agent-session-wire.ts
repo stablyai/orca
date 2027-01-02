@@ -222,7 +222,12 @@ export type AgentSessionSubscribeEvent =
 // ─── Status feed ────────────────────────────────────────────────────────────
 
 /** An open approval: the tool it asks to run and its command's first line, bounded like a status preview. */
-export type AgentSessionAwaitedApproval = { tool: string; input?: string }
+export type AgentSessionAwaitedApproval = {
+  tool: string
+  input?: string
+  /** `input` is the heading of the plan to approve. Older hosts omit it. */
+  inputIsPlanTitle?: true
+}
 
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
 export type AgentSessionStatusSummary = {
@@ -231,6 +236,8 @@ export type AgentSessionStatusSummary = {
   sessionId: string
   workspaceId: string
   agent: AgentSessionRecord['provider']
+  /** Switch fence of `agent` (`0` for a known never-switched record). Absent from older hosts. */
+  providerSwitchedAtFence?: number
   /** Null until the journal holds a persisted user or assistant message. */
   status: StructuredAgentSessionProjectedStatus | null
   /** Working only for a conversation command (e.g. /compact), never a request turn. */
@@ -277,6 +284,8 @@ export type AgentSessionStatusSummary = {
   stopping?: true
   /** The agent is compacting its conversation, while its turn or a send waits on it. Older hosts omit it. */
   compacting?: true
+  /** Why the agent is retrying its model provider, while it does. Older hosts omit it. */
+  retrying?: NonNullable<AgentSessionTurnActivity['retry']>['kind']
   /** The item events (`e41`) whose mail the running reply has. Older hosts omit it. */
   replyItemEvents?: readonly string[]
   /** The agent asked a question its turn does not wait on (Codex's async question), and the person
@@ -313,11 +322,16 @@ export type AgentSessionStatusSummary = {
   forkedFrom?: AgentSessionForkNaming | null
   /** Where this chat went on another computer. */
   movedTo?: AgentSessionMovedTo
+  /** Instead of `movedTo`, for a reader that isn't told where. */
+  moveState?: AgentSessionMovedTo['state']
   /** The chat on another computer this one continues. */
   movedFrom?: string
   /** The host's record shows no name, turn, clear or rewind. Older hosts omit it, so its absence
    *  does not prove use. */
   unused?: true
+  /** The host's record shows no turn, provider handle, clear or rewind yet, even if user-named.
+   *  Older hosts omit it. */
+  noPrompt?: true
   /** Why the host could not name this chat, kept in memory only while the chat still has the
    *  name the failed run would have replaced. Absent from older hosts; older clients ignore it. */
   namingError?: AgentSessionNamingError
@@ -353,8 +367,29 @@ export type AgentSessionConversationName = {
   agent?: AgentSessionStatusSummary['agent']
 } & Pick<
   AgentSessionStatusSummary,
-  'conversationNameSource' | 'forkedFrom' | 'movedTo' | 'movedFrom' | 'unused'
+  | 'conversationNameSource'
+  | 'forkedFrom'
+  | 'movedTo'
+  | 'moveState'
+  | 'movedFrom'
+  | 'unused'
+  | 'noPrompt'
 >
+
+/** Where a chat lives (null: not on this computer, or never started) and when its last turn started or
+ *  ended, or its creation before any. A status's `updatedAt` is another clock. */
+export type AgentSessionChatPlace = { workspaceId: string | null; lastUsedAt: number }
+
+/** Where each chat in `conversationNames` lives and when it was last used, for desktop readers. */
+export type AgentSessionChatPlaces = {
+  workspaces: string[]
+  /** Two numbers per note, in order: index into `workspaces` (-1: no place), then `lastUsedAt`.
+   *  Flat because the preload bridge copies every nested array on its own. */
+  positions: number[]
+  /** Which part of a subscription's opening list this is; once the last is in, the list stands for all
+   *  the places there are. Absent on a change sent at any other time, also between two parts. */
+  part?: 'only' | 'first' | 'middle' | 'last'
+}
 
 /** Retain projections after child eviction; idle remains idle. Tabs decide list membership, never this feed. */
 export type AgentSessionStatusEvent =
@@ -363,11 +398,15 @@ export type AgentSessionStatusEvent =
       sessions: AgentSessionStatusSummary[]
       namingActiveSessionIds?: string[]
       conversationNames?: AgentSessionConversationName[]
+      chatPlaces?: AgentSessionChatPlaces
     }
   | { type: 'status'; session: AgentSessionStatusSummary }
   /** Deleted chats' sessions: readers drop their rows. Older hosts never send it; older readers
    *  ignore the unknown type and keep the rows until they reload. */
-  | { type: 'removed'; sessionIds: string[] }
+  | { type: 'removed'; sessionIds: string[]; deletedSessionIds?: string[] }
+  /** One chat's place after it started or its last turn moved, for desktop readers. It says nothing of
+   *  names or naming. Older hosts never send it; older readers ignore the unknown type. */
+  | ({ type: 'place'; sessionId: string } & AgentSessionChatPlace)
   | { type: 'end' }
 
 // ─── Mutation envelope ──────────────────────────────────────────────────────

@@ -38,6 +38,10 @@ export function buildClaudeStatusPayload(
 
   // Read mainAgent/verdict/turn stamp from one lead record; keep interruption there while child-held rows omit it.
   const mainAgentRecord = state.claudeLeadStateByPaneKey.get(paneKey)
+  const tasks =
+    options.workingMode === 'monitoring'
+      ? state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
+      : undefined
   // Validate directly to avoid hot-path stringify/parse overhead.
   return normalizeAgentStatusPayload({
     state: options.stateName,
@@ -63,12 +67,11 @@ export function buildClaudeStatusPayload(
       state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)
     ),
     // Only a row its background shells hold open names them; a turn in progress does not.
-    backgroundCommands:
-      options.workingMode === 'monitoring'
-        ? state.claudeRunningNonAgentTasksByPaneKey
-            .get(paneKey)
-            ?.flatMap(({ command }) => command ?? [])
-        : undefined,
+    backgroundCommands: tasks?.flatMap(({ command }) => command ?? []),
+    claudeCommandsOnly:
+      !!tasks?.length &&
+      !state.claudeActiveSessionCronPaneKeys.has(paneKey) &&
+      tasks.every((task) => task.interruptible),
     mainAgent: mainAgentRecord ? claudeMainAgentStatusForPayload(mainAgentRecord) : undefined
   })
 }

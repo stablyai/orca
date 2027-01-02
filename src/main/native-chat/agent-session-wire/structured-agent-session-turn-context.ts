@@ -91,12 +91,19 @@ export type StructuredAgentSessionTurnContext = {
    *  it whatever the turn, attachments too. Null adds nothing. */
   mentions?: (sessionId: string, message: AgentJournalMessageItem) => Promise<string | null>
   /** What a message needs said about who writes it, once per writer; `joins` when it is added to the
-   *  running turn. Rides with every message but a command. Null adds nothing. */
+   *  running turn. Asked of every message, rides with all but a command. Null adds nothing. */
   writerLine?: (
     sessionId: string,
     message: AgentJournalMessageItem,
     joins: boolean
   ) => Promise<{ text: string; given: () => void } | null>
+  /** How to answer agent mail, for mail to a chat not known to hold it in this `context`
+   *  (`agentSessionInstructionsContext`). Rides on a running turn too. Null adds nothing. */
+  mailRule?: (
+    sessionId: string,
+    message: AgentJournalMessageItem,
+    chat: { agent: string | undefined; context: string }
+  ) => { text: string; given: () => void } | null
   /** A person's message started a turn, whether or not it carries the plan (attachments don't). */
   handedOver?: (sessionId: string, message: AgentJournalMessageItem) => void
   /** Releases host-scoped background watchers and timers on runtime teardown. */

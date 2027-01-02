@@ -157,8 +157,7 @@ export function MobileHomeFeedTab(
           {...tabTitle.scrollProps}
           {...orderHold.scrollProps}
           contentContainerStyle={[
-            // The search bar's height already counts the tab bar it stands on.
-            { paddingBottom: Math.max(props.bottomInset, props.barHeight + spacing.xl) },
+            { paddingBottom: props.bottomInset + props.barHeight },
             isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
           ]}
           refreshControl={
@@ -192,6 +191,7 @@ export function MobileHomeFeedTab(
               bleed
             >
               <MobileHomeFeedAgents
+                active={props.active}
                 rows={data.activeAgents}
                 pending={!agentsDone}
                 answers={data.answers}

@@ -119,6 +119,8 @@ export class DaemonPtyAdapter implements IPtyProvider {
   prepareInput = (id: string): Promise<void> | undefined => this.parts.input.prepareInput(id)
   getPtyAvailability = (id: string): boolean | null => this.parts.input.getPtyAvailability(id)
   write = (id: string, data: string): boolean => this.parts.input.write(id, data)
+  writeNumbered: NonNullable<IPtyProvider['writeNumbered']> = (id, data, frame, reply) =>
+    this.parts.input.writeNumbered(id, data, frame, reply)
   writeWithSettlement = (id: string, data: string, policy?: 'typing') =>
     this.parts.input.writeWithSettlement(id, data, policy)
   resize = (id: string, cols: number, rows: number, cell?: PtyCellSize): void =>
@@ -163,6 +165,7 @@ export class DaemonPtyAdapter implements IPtyProvider {
   // What is on a terminal's screen, and what runs in it
   getBufferSnapshot = (id: string, opts?: PtyProviderBufferSnapshotOptions) =>
     this.parts.snapshots.getBufferSnapshot(id, opts)
+  getImages = (id: string, paintedSeq?: number) => this.parts.snapshots.getImages(id, paintedSeq)
   hasChildProcesses = (id: string): Promise<boolean> => this.parts.inspection.hasChildProcesses(id)
   inspectProcess = (id: string, options?: PtyProcessInspectionOptions) =>
     this.parts.inspection.inspectProcess(id, options)

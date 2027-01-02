@@ -317,7 +317,7 @@ export class ChatTurns {
             (!mirror || slackMirrorMayPost({ ...now, mirrorBlocked: undefined }))
           )
         },
-        news,
+        news: this.deps.turnNews?.({ news, ended }, linked.link) ?? news,
         agent: liveLinkAgent(this.deps.agentOf, linked.link),
         emit: this.deps.emit,
         turnFor: chatTurnFor(origin, this.deps.actsForOf?.(news.sessionId)),

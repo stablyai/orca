@@ -394,12 +394,12 @@ function offerBar(
     quiet: { label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: actions.onDiscard },
     primary: offer.baseMatches
       ? {
-          id: 'restore',
+          id: `restore:${offer.savedAt}`,
           label: t('files.unsavedEditsOffer.restore', 'Restore'),
           onPress: actions.onRestore
         }
       : {
-          id: 'copy',
+          id: `copy:${offer.savedAt}`,
           label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'),
           onPress: actions.onCopy
         }

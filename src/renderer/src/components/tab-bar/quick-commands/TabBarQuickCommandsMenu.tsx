@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react'
 import { ChevronDown, Play } from 'lucide-react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithLocalRetry } from '@/app-shell/startup/lazy-with-retry'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -19,7 +20,7 @@ import type {
   TerminalQuickCommandHost
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 
-const LazyTabBarQuickCommandsMenuContent = lazyWithRetry(
+const LazyTabBarQuickCommandsMenuContent = lazyWithLocalRetry(
   () =>
     import('./TabBarQuickCommandsMenuContent').then((module) => ({
       default: module.TabBarQuickCommandsMenuContent
@@ -204,8 +205,13 @@ export function TabBarQuickCommandsMenu({
           </TooltipContent>
         </Tooltip>
         {hasOpenedMenu ? (
-          <React.Suspense fallback={null}>
+          <LazyOverlayBoundary
+            boundaryId="tab-bar.quick-commands-menu-content"
+            openKey={menuOpen}
+            onFail={closeMenu}
+          >
             <LazyTabBarQuickCommandsMenuContent
+              fallback={null}
               isFocused={isFocused}
               menuOpen={menuOpen}
               repoCommands={repoCommands}
@@ -224,7 +230,7 @@ export function TabBarQuickCommandsMenu({
               onEditCommand={onEditCommand}
               onDeleteCommand={onDeleteCommand}
             />
-          </React.Suspense>
+          </LazyOverlayBoundary>
         ) : null}
       </DropdownMenu>
     </div>

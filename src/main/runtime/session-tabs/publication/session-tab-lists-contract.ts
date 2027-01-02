@@ -62,6 +62,7 @@ import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import type { PublishedHeadlessTabs } from '../layout/published-headless-tabs'
 import type { SavedHeadlessTabs } from '../layout/saved-headless-tabs'
 import type { ClientReadRuns } from '../person/client-read-runs'
+import type { ViewedHomeRow } from '../person/viewed-home-row'
 import type { ClientTabListReads } from '../person/client-tab-list-reads'
 import type { SessionTabListOwners } from '../person/session-tab-list-owners'
 import type { TeammateWorkspaceFrames } from '../person/teammate-workspace-frame'
@@ -82,6 +83,7 @@ export type SessionTabLists = {
   readonly acceptedWindowSnapshots: Map<string, AcceptedRendererMobileSnapshot>
   readonly clientSessionTabSelections: ClientSessionTabSelectionStore
   readonly readRuns: ClientReadRuns
+  readonly viewedHome: ViewedHomeRow
   readonly pendingTerminalCreates: Map<string, PendingMobileTerminalCreate>
   readonly agentStatusHeartbeat: MobileSessionTabsAgentStatusHeartbeat
   readonly teammateWorkspaceFrames: TeammateWorkspaceFrames

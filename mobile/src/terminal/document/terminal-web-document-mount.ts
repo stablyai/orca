@@ -31,6 +31,7 @@ import {
 } from './terminal-text-unzoom'
 import type { TerminalWebViewCommand } from '../webview/terminal-webview-messages'
 import type { TerminalScreenRows } from '../webview/terminal-webview-contract'
+import { readTerminalQuestion } from '#shared/terminal/input/terminal-question'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 // Mount the native document factory with page-owned seams and fresh scope so overlapping terminals cannot share state.
@@ -118,6 +119,15 @@ export function mountTerminalWebDocument(
 }
 
 const HIDE_CURSOR = '\u001b[?25l'
+
+function questionOnScreen({ buffer: { active }, rows }: TerminalDocumentTerminal) {
+  const screen = Array.from(
+    { length: rows },
+    (_row, at) => active.getLine(active.baseY + at)?.translateToString(true) ?? ''
+  )
+  const readable = active.viewportY === active.baseY && screen.some((row) => row.trim() !== '')
+  return { type: 'question', asks: readTerminalQuestion(screen), readable }
+}
 
 /** The rows on screen in their colours, without the modes that would make a repaint of them take input. */
 function serializeScreen(term: TerminalDocumentTerminal | null): TerminalScreenRows | null {
@@ -250,6 +260,7 @@ function startPageDocument(
         terminalTextZoom(host.ownerDocument)
       )
       registerTerminalRedraw(host, term)
+      term.onRender?.(() => receive(questionOnScreen(term)))
       return term
     },
     createUnicode11Addon: () => new Unicode11Addon(),

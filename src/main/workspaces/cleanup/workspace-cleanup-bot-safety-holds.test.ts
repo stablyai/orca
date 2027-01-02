@@ -20,6 +20,7 @@ import {
   WORKSPACE_CLEANUP_RULE_GRACE_MS
 } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { BotItemsStore } from '../../bots/items/bot-items-store'
+import { botHomeFolder } from '../../bots/workspaces/bot-home'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -30,7 +31,10 @@ import {
   hasOpenOrUnverifiedReviewHold,
   normalizePathForContainment
 } from './scan/workspace-cleanup-bot-holds'
-import { readBotItemsCleanupHolds } from './scan/workspace-cleanup-bot-item-holds'
+import {
+  readBotItemsBotFolders,
+  readBotItemsCleanupHolds
+} from './scan/workspace-cleanup-bot-item-holds'
 import {
   readCleanupUsageLimitWaitForController,
   resolvePublishedUsageLimitState
@@ -468,6 +472,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       dispatches: ['disp-1'],
       prs: collectedPrRefs,
       automations: [],
+      readBotFolders: async () => [],
       includeFiles: true
     })
     expect(whileOpen.status).toBe('ok')
@@ -603,6 +608,45 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     expect(evaluations).toEqual([
       { action: 'keep', cause: 'bot-storage-unverified', reason: 'bot-workspace' }
     ])
+  })
+
+  it('holds a worktree in a bot folder while an open item links a file in it by its path there', async () => {
+    const itemsStore = BotItemsStore.open(':memory:')
+    openDbs.push({ dispose: () => itemsStore.dispose() })
+    const bot = { id: 'bot-1', folder: 'bot-one' }
+    const worktreePath = join(botHomeFolder(bot), 'checkouts', 'fix')
+    const readHeld = async (bots: Pick<Bot, 'id' | 'folder'>[]) => {
+      const holds = await readBotItemsCleanupHolds({
+        existingStore: async () => ({
+          activeCleanupHolds: async (query) => itemsStore.activeCleanupHolds(query)
+        }),
+        dispatches: [],
+        prs: [],
+        automations: [],
+        worktreePaths: [worktreePath, `${worktreePath}-other`],
+        readBotFolders: () => readBotItemsBotFolders(bots)
+      })
+      return holds.status === 'ok' ? [...holds.heldWorktreePaths] : holds.status
+    }
+    const item = itemsStore.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: 'Home' },
+        title: 'Plan',
+        status: 'working',
+        links: [{ kind: 'file', ref: 'checkouts/fix/docs/plan.md' }]
+      },
+      { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
+    )
+    expect(await readHeld([{ id: 'bot-1', folder: 'bot-moved' }])).toEqual([])
+    expect(await readHeld([bot])).toEqual([worktreePath])
+
+    itemsStore.ownerStatus({ uids: [item.uid], to: 'done' }, { kind: 'owner' })
+    for (const mail of itemsStore.owedMail(0).mails) {
+      itemsStore.markMailSent(mail.changes.map((change) => change.event.id))
+    }
+    expect(await readHeld([bot])).toEqual([])
   })
 
   it('fails closed when chat host is null with refusal or persisted DB, and skips exhausted/cancelled usage-limit cuts', async () => {

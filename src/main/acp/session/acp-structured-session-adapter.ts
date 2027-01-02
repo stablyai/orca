@@ -1,3 +1,4 @@
+import { withInputOffer } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { assertLiveInputTurn } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
@@ -108,7 +109,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   retireStartup: NonNullable<SessionAdapter['retireStartup']> = (sessionId, generation) =>
     this.children.endings.retire(sessionId, generation)
 
-  async dispatch(input: Parameters<SessionAdapter['dispatch']>[0]): Promise<DispatchOutcome> {
+  dispatch = withInputOffer(async (input) => {
     const lost = this.children.sessions.get(input.sessionId)
     if (lost && lost.journalClosed !== null) {
       // Protocol loss prevents dispatch even before exit is proven.
@@ -116,7 +117,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     }
     const session = this.live(input.sessionId)
     return this.dispatchGates.track(session, input, (mail) => this.dispatchTo(session, input, mail))
-  }
+  })
 
   private async dispatchTo(
     session: AcpStructuredSession,
@@ -182,6 +183,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
           {
             clientMessageId: input.clientMessageId,
             liveTurnId,
+            automaticRelease: input.automaticRelease,
+            unwatched: input.unwatched,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
@@ -316,6 +319,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       : 'queue'
   }
 
+  takesMailNow = (id: string): boolean => {
+    const session = this.children.sessions.get(id)
+    return (
+      childState.isAcpReadySession(session) &&
+      session.turns.takesMailNow &&
+      !this.dispatchGates.preparing(session)
+    )
+  }
+
   takesSendNow = (id: string) => childState.takesSteer(this.children.sessions.get(id))
 
   queueBoundaryState = (id: string) =>
@@ -354,6 +366,13 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   backgroundTaskStops = (sessionId: string) =>
     childStop.acpChildStopCapabilities(this.children.sessions.get(sessionId))
+
+  helperBackgroundCommand: SessionAdapter['helperBackgroundCommand'] = (sessionId) => {
+    const session = this.children.sessions.get(sessionId)
+    return session && !session.ended && session.spec.dialect.inTurnBackgroundExecute
+      ? session.helperBackgroundCommand?.()
+      : undefined
+  }
 
   // A released or closed session's start has no reader left for its ending.
   closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observe, options) => {

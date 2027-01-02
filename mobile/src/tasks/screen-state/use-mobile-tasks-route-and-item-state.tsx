@@ -15,10 +15,7 @@ import { useHostConnectionInputs } from '../../transport/connection/client-conte
 import { useLocalSearchParams } from 'expo-router'
 import { useRouteHandoff as useRouter } from '../../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import {
-  type TaskProvider,
-  normalizeVisibleTaskProviders
-} from '../../../../src/shared/work-items/task-providers'
+import { type TaskProvider, normalizeVisibleTaskProviders } from '#shared/work-items/task-providers'
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useTaskHostRepos } from '../repositories/use-task-host-repos'
 import { DEFAULT_LINEAR_DISPLAY_PROPERTIES } from '../task-list/mobile-tasks-options'
@@ -51,7 +48,7 @@ import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-it
 import { useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
-import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
+import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '#shared/work-items/task-source-runtime-capabilities'
 
 export function useMobileTasksRouteAndItemState() {
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
@@ -84,7 +81,7 @@ export function useMobileTasksRouteAndItemState() {
   const { hiddenSources, setHiddenSources } = useHiddenTaskSources()
   // GitHub's paged list backs Issues and Pull requests; a board names its own source.
   const [provider, setProvider] = useState<TaskProvider>('github')
-  const [createSource, setCreateSource] = useState<TaskProvider>('github')
+  const [pickedCreateSource, setCreateSource] = useState<TaskProvider>('github')
   const [githubMissing, setGithubMissing] = useState(false)
   const [gitlabMissing, setGitlabMissing] = useState(false)
   const [visibleProviders, setVisibleProviders] = useState<TaskProvider[]>(() =>
@@ -179,8 +176,13 @@ export function useMobileTasksRouteAndItemState() {
   const [showFilterSheet, setShowFilterSheet] = useState(false)
   const [showCreateTask, setShowCreateTask] = useState(false)
   const [showCreateTargetPicker, setShowCreateTargetPicker] = useState(false)
-  const { createDraftRepoId, setCreateDraftRepoId, ...createDraft } =
-    useTaskCreateDraft(showCreateTask)
+  const {
+    createDraftRepoId,
+    setCreateDraftRepoId,
+    createDraftTeamId,
+    setCreateDraftTeamId,
+    ...createDraft
+  } = useTaskCreateDraft(hostId, showCreateTask)
   const [pickedCreateRepoId, setCreateRepoId] = useState<string | null>(null)
   // Kept text goes to the repository it was typed for, not to the first one after Tasks opens again.
   const createRepoId = createDraftRepoId || pickedCreateRepoId
@@ -191,7 +193,16 @@ export function useMobileTasksRouteAndItemState() {
     },
     [setCreateDraftRepoId]
   )
-  const [createTeamId, setCreateTeamId] = useState<string | null>(null)
+  const [pickedCreateTeamId, setCreateTeamId] = useState<string | null>(null)
+  // An issue sent again goes to the team it was sent to, not to the first one after Tasks opens again.
+  const createTeamId = createDraftTeamId || pickedCreateTeamId
+  const keepCreateTeamId = useCallback(
+    (teamId: string) => {
+      setCreateTeamId(teamId)
+      setCreateDraftTeamId(teamId)
+    },
+    [setCreateDraftTeamId]
+  )
   const [creatingTask, setCreatingTask] = useState(false)
   const [loading, setLoading] = useState(false)
   // False until a list read settles, so an unread list is not shown as an empty one.
@@ -261,7 +272,7 @@ export function useMobileTasksRouteAndItemState() {
     setTaskState,
     hiddenSources,
     setHiddenSources,
-    createSource,
+    createSource: createDraft.createDraftSource ?? pickedCreateSource,
     setCreateSource,
     githubMissing,
     setGithubMissing,
@@ -355,6 +366,7 @@ export function useMobileTasksRouteAndItemState() {
     keepCreateRepoId,
     createTeamId,
     setCreateTeamId,
+    keepCreateTeamId,
     linearTeams,
     setLinearTeams,
     creatingTask,

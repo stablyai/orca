@@ -91,6 +91,7 @@ export class UsageLifecycle {
       }
     }
     polling.sync()
+    void this.deps.inactiveClaude.hydrateFromReadings().catch(() => {})
   }
 
   stop(): void {

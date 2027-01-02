@@ -87,14 +87,27 @@ export function requireDriveRef(ref: string): DriveRef {
   return driveRef(requireDriveId(ref), URL.parse(ref.trim())?.searchParams.get('resourcekey'))
 }
 
+const RESOURCE_KEY_HEADER = 'X-Goog-Drive-Resource-Keys'
+
 export function driveRef(id: string, key?: string | null): DriveRef {
   return key && /^[A-Za-z0-9_-]+$/.test(key)
     ? {
         id,
         link: `https://drive.google.com/file/d/${id}/view?resourcekey=${key}`,
-        headers: { 'X-Goog-Drive-Resource-Keys': `${id}/${key}` }
+        headers: { [RESOURCE_KEY_HEADER]: `${id}/${key}` }
       }
     : { id }
+}
+
+export function resourceKeyHeaders(
+  ...sources: (Record<string, string> | undefined)[]
+): Record<string, string> | undefined {
+  const pairs = [
+    ...new Set(
+      sources.flatMap((headers) => headers?.[RESOURCE_KEY_HEADER]?.split(',') ?? []).filter(Boolean)
+    )
+  ]
+  return pairs.length > 0 ? { [RESOURCE_KEY_HEADER]: pairs.join(',') } : undefined
 }
 
 export const driveQuoted = (text: string) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
@@ -148,8 +161,7 @@ export async function resolveFolder(
   const id = driveIdOf(trimmed)
   if (id) {
     // A bare id-shaped ref may be a folder's name instead; a link only ever names an id.
-    const headers =
-      purpose === 'search' && id !== trimmed ? requireDriveRef(trimmed).headers : undefined
+    const headers = id !== trimmed ? requireDriveRef(trimmed).headers : undefined
     const file =
       id === trimmed ? await findDriveFile(api, id) : await getDriveFile(api, id, headers)
     if (file) {

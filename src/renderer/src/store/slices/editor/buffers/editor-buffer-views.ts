@@ -12,7 +12,7 @@ export const EMPTY_EDITOR_BUFFER_VIEW_INDEX: EditorBufferViewIndex = {
 }
 
 /** Detach divergent drafts until one side cleans; retired-machine views never rejoin. key remembers excluded identity. */
-export type EditorBufferDetachment = { recordId: string; key: string; retired?: true }
+type EditorBufferDetachment = { recordId: string; key: string; retired?: true }
 
 export type EditorBufferDetachments = Record<string, EditorBufferDetachment>
 

@@ -5,7 +5,12 @@ import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yam
 import { replaceRuntimeEnvironmentRevisions } from '../rpc/environment-revisions/runtime-environment-revision'
 import { ensureHooksApproved, reviewOrcaYamlApproval } from './ensure-hooks-confirmed'
 import { hashOrcaHookScript } from './orca-hook-trust'
-import { isPairedHookTrustPairing } from './remote-orca-hook-trust'
+import {
+  applyOrcaHookTrustMutation,
+  isPairedHookTrustPairing,
+  mutatePairedHostOrcaHookTrust,
+  readPairedHostOrcaHookTrust
+} from './remote-orca-hook-trust'
 import { confirmWorkspaceSetupDecision } from '../../lib/workspace/creation/setup/workspace-setup-trust'
 
 const { callRuntimeRpcMock, toastErrorSpy } = vi.hoisted(() => ({
@@ -289,6 +294,54 @@ describe('paired host orca.yaml hook trust isolation and persistence (#72334)', 
     expect(store.getState().trustedOrcaHooks).toEqual({
       'other-local-repo': { all: { approvedAt: 9 } }
     })
+  })
+
+  it('files a folder group approval under the name its host uses, for that host only', async () => {
+    const approved = { all: { approvedAt: 1 } }
+    const hosts: Record<string, PersistedTrustedOrcaHooks> = {
+      'srv-1': { 'group-hooks:["runtime:srv-1","team"]': approved },
+      'srv-2': {
+        'group-hooks:["runtime:srv-2","team"]': approved,
+        'group-hooks:["runtime:srv-1","team"]': approved,
+        'group-hooks:[ "local" , "team" ]': approved
+      }
+    }
+    callRuntimeRpcMock.mockImplementation(async (target, method, params) => {
+      if (method === 'ui.mutateOrcaHookTrust') {
+        hosts[target.environmentId] = applyOrcaHookTrustMutation(
+          hosts[target.environmentId]!,
+          params
+        )
+      }
+      return { ui: { trustedOrcaHooks: hosts[target.environmentId] } }
+    })
+    const savedOnSecond = structuredClone(hosts['srv-2'])
+
+    await mutatePairedHostOrcaHookTrust('runtime:srv-1', {
+      action: 'alwaysTrust',
+      repoId: 'group-hooks:["runtime:srv-1","team"]'
+    })
+    expect(Object.keys(hosts['srv-1']!)).toEqual([
+      'group-hooks:["runtime:srv-1","team"]',
+      'group-hooks:["local","team"]'
+    ])
+    expect(Object.keys((await readPairedHostOrcaHookTrust('runtime:srv-1'))!)).toEqual([
+      'group-hooks:["runtime:srv-1","team"]'
+    ])
+    expect(await readPairedHostOrcaHookTrust('runtime:srv-2')).toEqual({})
+
+    for (const repoId of ['group-hooks:["local","team"]', 'group-hooks:["runtime:srv-1","team"]']) {
+      await expect(
+        mutatePairedHostOrcaHookTrust('runtime:srv-2', { action: 'alwaysTrust', repoId })
+      ).rejects.toThrow()
+    }
+    expect(hosts['srv-2']).toEqual(savedOnSecond)
+
+    await mutatePairedHostOrcaHookTrust('runtime:srv-1', {
+      action: 'clear',
+      repoId: 'group-hooks:["runtime:srv-1","team"]'
+    })
+    expect(hosts['srv-1']).toEqual({})
   })
 
   it('awaits exact mutation persistence, fails closed on write failure, and never rejects unhandled on abort', async () => {
