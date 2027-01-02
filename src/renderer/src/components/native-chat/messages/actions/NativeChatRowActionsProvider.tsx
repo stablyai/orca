@@ -10,6 +10,7 @@ import {
 } from '@/components/native-chat/messages/actions/native-chat-fork-context'
 import { NativeChatRewindContext } from '@/components/native-chat/messages/actions/native-chat-rewind-context'
 import { useNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/use-native-chat-tab-owner'
+import { NativeChatCommandLogChatContext } from '@/components/native-chat/tools/tasks/native-chat-command-log-chat'
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
 import type { NativeChatRewindSurface } from '@/components/native-chat/messages/actions/use-native-chat-rewind-host'
 import type { NativeChatPaneForks } from '@/components/native-chat/messages/actions/use-native-chat-fork'
@@ -20,14 +21,15 @@ import {
 } from '@/components/native-chat/queue/NativeChatWaitingAgentMailActions'
 
 /** What the pane's transcript rows offer: rewind on prompts, fork on responses, the chat a
- *  "Forked from" divider opens, and Steer and Delete on other agents' waiting mail. */
+ *  "Forked from" divider opens, Steer and Delete on other agents' waiting mail, and the logs of
+ *  Claude's background commands. */
 export function NativeChatRowActionsProvider({
   pane,
   chat,
   forks,
   children
 }: {
-  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target'>
+  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'sessionId' | 'agent' | 'target'>
   chat: {
     rewind: { surface: NativeChatRewindSurface | undefined }
     waitingAgentMail: NativeChatWaitingAgentMail
@@ -38,7 +40,11 @@ export function NativeChatRowActionsProvider({
   children: React.ReactNode
 }): React.JSX.Element {
   const worktreeId = useNativeChatTabOwnerWorktreeId(pane.tabId)
-  const { agent, target } = pane
+  const { agent, sessionId, target } = pane
+  const commandLogChat = useMemo(
+    () => (agent === 'claude' ? { target, sessionId } : null),
+    [agent, sessionId, target]
+  )
   // An unreachable host cannot open the source, so its divider shows plain words until it returns.
   const sourceOpenable = useAppStoreWithHostStatuses(
     (state, statuses) =>
@@ -67,7 +73,9 @@ export function NativeChatRowActionsProvider({
           <NativeChatForkedFromContext.Provider value={openSource}>
             <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
               <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
-                {children}
+                <NativeChatCommandLogChatContext.Provider value={commandLogChat}>
+                  {children}
+                </NativeChatCommandLogChatContext.Provider>
               </NativeChatWaitingAgentMailRowsContext.Provider>
             </NativeChatWaitingAgentMailContext.Provider>
           </NativeChatForkedFromContext.Provider>

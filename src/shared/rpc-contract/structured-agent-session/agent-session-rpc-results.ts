@@ -15,6 +15,7 @@ import type {
   AgentSessionAttachmentUploadCommitResult,
   AgentSessionAttachmentUploadStartResult
 } from '../../agent-session/agent-session-attachments'
+import type { AgentSessionBackgroundTaskOutput } from '../../agent-session/background-tasks/background-task-output-file'
 import type { AgentSessionWorkflowAgentTranscript } from '../../agent-session/background-tasks/agent-session-workflow-agent-transcript'
 import type { OrcaChatDeleteResult } from '../../agent-session/chat-deletion/orca-chat-delete'
 import type { AgentSessionConversationCommandResult } from '../../agent-session/conversation-context/agent-session-conversation-command'
@@ -86,6 +87,7 @@ export type AgentSessionRpcResults = {
   'agentSession.adoptCodexThreadNames': Record<string, never>
   'agentSession.approveAutoReviewDenial': AgentSessionAutoReviewApprovalResult
   'agentSession.backgroundCommand': { command: string | null }
+  'agentSession.backgroundTaskOutput': AgentSessionBackgroundTaskOutput
   'agentSession.cancel': AgentSessionMutationResult<AgentSessionCancelResult>
   'agentSession.cancelUsageLimitContinue': { ok: true }
   'agentSession.close': { ok: true }
