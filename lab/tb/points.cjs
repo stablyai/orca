@@ -2,6 +2,8 @@
 const P = `function __pt(n){let t=0;try{const a=process.argv,fs=require('fs'),p=require('path'),T=a[a.indexOf('--token')+1],d=p.dirname(T),f=p.join(d,'lab-do');const note=(m)=>fs.appendFileSync(p.join(d,'lab-points'),JSON.stringify({n:m,at:performance.timeOrigin+performance.now(),pid:process.pid})+'\\n');note(n);
 if(n[0]!=='o'&&/^\\.ho-|v78/.test(p.basename(T))&&fs.existsSync(f)){const[s,what,ms]=fs.readFileSync(f,'utf8').split('|');if(s===n){fs.renameSync(f,p.join(d,'lab-did'));fs.writeFileSync(p.join(d,'lab-go'),'');if(ms)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,Number(ms));note('lab: '+what);if(what==='app')process.kill(Number(fs.readFileSync(p.join(d,'lab-app'),'utf8')),'SIGKILL');if(what==='throw')t=1;else if(what!=='hold-go'){process.kill(process.pid,'SIGKILL');Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5000)}}}}catch(e){}if(t)throw new Error('lab: failed after the claim')}
 `
+const R = `let __rd;function __rec(id,b){try{const fs=require('fs'),p=require('path');if(__rd===undefined){const a=process.argv,d=p.dirname(a[a.indexOf('--token')+1]);__rd=fs.existsSync(p.join(d,'lab-rec'))?d:null}if(__rd)fs.appendFileSync(p.join(__rd,'lab-bytes'),JSON.stringify([performance.timeOrigin+performance.now(),process.pid,id,b.toString('base64')])+'\\n')}catch(e){}}
+`
 const S = [
   ['old: asks the host to fence', /(?=(?:const|let) fenced = await rustClient\.prepareHandover\()/],
   ['1 before the claim', /(?=rustClient\d* = await adoptSharedRustPtyHostClient\()/],
@@ -21,5 +23,11 @@ module.exports = (s) => {
     }
     s = s.replace(re, () => `__pt(${JSON.stringify(n)});`)
   }
-  return s.replace(/^("use strict";\n)?/, (x) => x + P)
+  // With the file lab-rec beside the token, every byte the host hands this daemon is kept, per terminal.
+  const n = s.split(/handleData\(fgPgid, bytes\) \{/).length - 1
+  if (n !== 1) {
+    throw new Error(`handleData: ${n} places`)
+  }
+  s = s.replace(/handleData\(fgPgid, bytes\) \{/, (x) => `${x}__rec(this.handleId, bytes);`)
+  return s.replace(/^("use strict";\n)?/, (x) => x + P + R)
 }

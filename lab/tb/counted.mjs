@@ -148,6 +148,38 @@ const points = (d) =>
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l))
+/** What the host sent for the terminal that counts, all daemons together: lines that came twice, and who read them. */
+const stream = (d) => {
+  const all = (read(join(d, 'lab-bytes')) ?? '')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l))
+    .filter((x) => x[2] === 1)
+  let text = ''
+  const from = []
+  for (const [at, pid, , data] of all) {
+    from.push([text.length, at, pid])
+    text += Buffer.from(data, 'base64').toString('latin1')
+  }
+  const seen = new Map()
+  for (const m of text.matchAll(/N (\d+) \./g)) {
+    seen.set(m[1], [...(seen.get(m[1]) ?? []), m.index])
+  }
+  const twice = [...seen].filter(([, l]) => l.length > 1)
+  return {
+    lines: seen.size,
+    twice: twice.length,
+    where: twice
+      .slice(0, 3)
+      .map(([n, l]) => [
+        n,
+        ...l.map((i) => [
+          from.findLast((f) => f[0] <= i)?.slice(1),
+          text.slice(Math.max(0, i - 60), i + 60)
+        ])
+      ])
+  }
+}
 const rows = []
 const keep = (v) => {
   rows.push(v)
@@ -206,6 +238,10 @@ const one = async (step, rep, from, to) => {
     try {
       fs.rmSync(ud, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
     } catch {}
+  }
+  if (STEP[step]) {
+    fs.mkdirSync(d, { recursive: true })
+    fs.writeFileSync(join(d, 'lab-rec'), '')
   }
   const a = await app(from, ud, '1.0.0', 'make')
   if (a.bad || !a.pids) {
@@ -305,6 +341,9 @@ const one = async (step, rep, from, to) => {
       await wait()
       v.at75 = await living()
     }
+  }
+  if (STEP[step]) {
+    v.stream = stream(d)
   }
   v.log = [d, join(ud, 'logs')]
     .flatMap((x) => (fs.existsSync(x) ? fs.readdirSync(x).map((f) => join(x, f)) : []))
