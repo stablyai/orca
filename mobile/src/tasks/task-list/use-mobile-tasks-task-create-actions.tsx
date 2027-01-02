@@ -9,8 +9,13 @@ import {
 } from '../../transport/rpc/remembered-write'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import { draftTextHash } from '../../drafts/durable-draft-rows'
-import { keepSentTaskCreate, loadSentTaskCreate } from '../item-detail/task-draft-rows'
+import {
+  flushDurableDraftFields,
+  loadDurableDraftFields,
+  readDurableDraftFields,
+  updateDurableDraftField
+} from '../../drafts/durable-draft-fields'
+import { draftTextHash, durableDraftRowKey } from '../../drafts/durable-draft-rows'
 import type { LinearItemActionsModel } from '../providers/linear/use-mobile-tasks-linear-item-actions'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
@@ -36,22 +41,25 @@ async function sendTaskCreate(
   { method, repo, words }: { method: string; repo?: string; words: readonly unknown[] },
   send: (host: RpcClient, clientWriteId: string) => Promise<RpcResponse>
 ): Promise<RpcResponse> {
+  // One field per text sent: another create must not replace or clear this one's write id.
+  const sentKey = durableDraftRowKey(hostId, 'taskCreateSent', '', '')
   const content = draftTextHash(JSON.stringify([method, repo, ...words]))
-  const lostId = await loadSentTaskCreate(hostId, content)
-  const answer =
-    lostId &&
-    (await readRememberedWrite(rememberedWriteHost(client, repo), method, lostId, {
-      failWhenDisconnected: true
-    }))
-  const reply =
-    answer ||
-    (
-      await sendRememberedWrite(client, { method, repo }, async (host, id) => {
-        await keepSentTaskCreate(hostId, { id, content })
-        return send(host, id)
+  await loadDurableDraftFields(sentKey, undefined, 'retry')
+  let writeId = readDurableDraftFields(sentKey)[content]
+  let reply = writeId
+    ? await readRememberedWrite(rememberedWriteHost(client, repo), method, writeId, {
+        failWhenDisconnected: true
       })
-    ).reply
-  await keepSentTaskCreate(hostId, null)
+    : null
+  if (!reply) {
+    ;({ reply } = await sendRememberedWrite(client, { method, repo }, async (host, id) => {
+      writeId = id
+      updateDurableDraftField(sentKey, content, id)
+      await flushDurableDraftFields(sentKey)
+      return send(host, id)
+    }))
+  }
+  updateDurableDraftField(sentKey, content, (saved) => (saved === writeId ? '' : saved))
   return reply
 }
 
@@ -68,6 +76,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     hostedRepos,
     hostId,
     invalidateTaskStreams,
+    keepCreateTeamId,
     linearTeams,
     loadTasks,
     createSource,
@@ -168,6 +177,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
             translate('tasks.listErrors.selectLinearTeam', 'Select a Linear team first.')
           )
         }
+        keepCreateTeamId(team.id)
         const reply = await sendTaskCreate(
           client,
           hostId,
@@ -253,6 +263,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     hostedRepos,
     hostId,
     invalidateTaskStreams,
+    keepCreateTeamId,
     linearTeams,
     createSource,
     taskStateHydrated,

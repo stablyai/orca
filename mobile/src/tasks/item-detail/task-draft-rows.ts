@@ -88,13 +88,18 @@ export function updateTaskCreateText(
   if (!title && !body) {
     updateDurableDraftField(key, 'source', '')
     updateDurableDraftField(key, 'repo', '')
+    updateDurableDraftField(key, 'team', '')
   } else if (source) {
     updateDurableDraftField(key, 'source', source)
   }
 }
 
 // A keystroke may just have added the first character or removed the last one.
-function keepTaskCreateTarget(key: string | null, field: 'repo' | 'source', value: string) {
+function keepTaskCreateTarget(
+  key: string | null,
+  field: 'repo' | 'team' | 'source',
+  value: string
+) {
   if (!key) {
     return
   }
@@ -104,35 +109,12 @@ function keepTaskCreateTarget(key: string | null, field: 'repo' | 'source', valu
   }
 }
 
-const sentTaskCreateKey = (hostId: string) => durableDraftRowKey(hostId, 'taskCreateSent', '', '')
-
-/** The write id of the last issue sent without an answer, when it was `content`; a row of its own, so
- *  it can't push a long draft over the store's cap. */
-export async function loadSentTaskCreate(hostId: string, content: string): Promise<string | null> {
-  const key = sentTaskCreateKey(hostId)
-  if (!(await loadDurableDraftFields(key, undefined, 'retry'))) {
-    return null
-  }
-  const sent = readDurableDraftFields(key)
-  return sent.id && sent.content === content ? sent.id : null
-}
-
-/** Saved before the issue goes out and dropped with its answer. */
-export async function keepSentTaskCreate(
-  hostId: string,
-  sent: { id: string; content: string } | null
-): Promise<void> {
-  const key = sentTaskCreateKey(hostId)
-  updateDurableDraftField(key, 'id', sent?.id ?? '')
-  updateDurableDraftField(key, 'content', sent?.content ?? '')
-  await persistDurableDraftFields(key)
-}
-
 export function useTaskCreateDraft(hostId: string, open: boolean) {
   const key = open ? durableDraftRowKey(hostId, 'taskCreate', '', '') : null
   const [createTitle] = useDurableDraftField(key, 'title')
   const [createBody] = useDurableDraftField(key, 'body')
   const [repoId] = useDurableDraftField(key, 'repo')
+  const [teamId] = useDurableDraftField(key, 'team')
   const [source] = useDurableDraftField(key, 'source')
   const [lastKey, setLastKey] = useState<string | null>(key)
   const [loadResult, setLoadResult] = useState<{
@@ -173,6 +155,10 @@ export function useTaskCreateDraft(hostId: string, open: boolean) {
     (repo: string) => keepTaskCreateTarget(key, 'repo', repo),
     [key]
   )
+  const setCreateDraftTeamId = useCallback(
+    (team: string) => keepTaskCreateTarget(key, 'team', team),
+    [key]
+  )
   const hasText = createTitle || createBody
   return {
     createDraftPending,
@@ -187,6 +173,8 @@ export function useTaskCreateDraft(hostId: string, open: boolean) {
     createDraftSource: hasText && isTaskProvider(source) && source !== 'jira' ? source : undefined,
     setCreateDraftSource: (tracker: TaskProvider) => keepTaskCreateTarget(key, 'source', tracker),
     createDraftRepoId: hasText ? repoId : '',
-    setCreateDraftRepoId
+    setCreateDraftRepoId,
+    createDraftTeamId: hasText ? teamId : '',
+    setCreateDraftTeamId
   }
 }
