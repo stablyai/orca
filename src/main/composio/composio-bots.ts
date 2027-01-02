@@ -269,11 +269,11 @@ export class ComposioBots extends ComposioKeyAccess {
     this.deps.onChange()
   }
 
-  /** Of a bot that gets a new owner: ends its connections and triggers there. A key that is refused or gone
-   *  reaches none of them. */
+  /** Of a bot that gets a new owner: ends its connections and triggers there. It fails while the key is refused
+   *  or can't be read, as another one of the same project would reach them again. */
   async signOutBot(botId: string): Promise<void> {
     this.waits.cancelAll(botId)
-    if ((await this.keyState()) === 'ok') {
+    if ((await this.keyState()) !== 'none') {
       await this.withKey((api) => removeComposioUser(api, composioUserOfBot(botId)))
     }
   }
