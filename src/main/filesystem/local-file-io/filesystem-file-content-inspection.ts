@@ -87,11 +87,12 @@ export async function readLocalLogSnapshot(filePath: string): Promise<LocalFileC
     if (isBinaryBuffer(buffer)) {
       return { content: '', isBinary: true }
     }
+    const contentByteLength = buffer.lastIndexOf('\n') + 1
     return {
-      content: buffer.toString('utf8'),
+      content: buffer.toString('utf8', 0, contentByteLength),
       isBinary: false,
       fileIdentity: localLogFileIdentity(stats),
-      completeLinesBytes: buffer.lastIndexOf('\n') + 1
+      contentByteLength
     }
   } finally {
     await handle.close()

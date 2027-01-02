@@ -32,9 +32,9 @@ describe('readLocalLogTailRange', () => {
 
   it('reads on from a snapshot whose text holds a cut-off character', async () => {
     const filePath = await makeLog(Buffer.from('cut off: \xe9\x9b\nunfinished', 'latin1'))
-    const { completeLinesBytes } = await readLocalLogSnapshot(filePath)
+    const { contentByteLength } = await readLocalLogSnapshot(filePath)
 
-    const result = await readLocalLogTailRange(filePath, completeLinesBytes!)
+    const result = await readLocalLogTailRange(filePath, contentByteLength!)
     expect(Buffer.from(result.contentBase64, 'base64').toString('utf8')).toBe('unfinished')
   })
 

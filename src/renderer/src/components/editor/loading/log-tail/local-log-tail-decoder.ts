@@ -9,26 +9,15 @@ type LocalLogTailDecodeResult =
   | { kind: 'limit' }
 
 export class LocalLogTailDecoder {
-  readonly initialVisibleContent: string
-  private byteOffset: number
-  private fileIdentity: string
   private readonly decoder = new TextDecoder('utf-8')
   private lineCarry = ''
   // Why from reads only: re-encoding the snapshot need not give the file's bytes (BOM, bad UTF-8).
   private tail: string | undefined
 
   constructor(
-    snapshotContent: string,
-    /** Where the visible text ends in the file; the unfinished line after it stays hidden. */
-    public completeLinesBytes: number,
-    fileIdentity: string
-  ) {
-    const lastCompleteLineEnd = snapshotContent.lastIndexOf('\n') + 1
-    this.initialVisibleContent = snapshotContent.slice(0, lastCompleteLineEnd)
-    // Reread the trailing record as bytes to preserve UTF-8 code points split at snapshot EOF.
-    this.byteOffset = completeLinesBytes
-    this.fileIdentity = fileIdentity
-  }
+    private byteOffset: number,
+    private fileIdentity: string
+  ) {}
 
   get nextByteOffset(): number {
     return this.byteOffset
@@ -53,12 +42,7 @@ export class LocalLogTailDecoder {
     this.byteOffset = result.nextByteOffset
     this.fileIdentity = result.fileIdentity
     this.tail = result.tail
-    const bytes = decodeBase64Bytes(result.contentBase64)
-    const lastNewline = bytes.lastIndexOf(0x0a)
-    if (lastNewline !== -1) {
-      this.completeLinesBytes = result.nextByteOffset - bytes.length + lastNewline + 1
-    }
-    const decoded = this.decoder.decode(bytes, { stream: true })
+    const decoded = this.decoder.decode(decodeBase64Bytes(result.contentBase64), { stream: true })
     const chunkLineEnd = decoded.lastIndexOf('\n') + 1
     const previousCarryLength = this.lineCarry.length
     this.lineCarry += decoded

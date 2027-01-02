@@ -30,7 +30,7 @@ function isLocalLiveLog(
   content: FileContent | undefined
 ): content is FileContent & {
   fileIdentity: string
-  completeLinesBytes: number
+  contentByteLength: number
 } {
   return (
     file.mode === 'edit' &&
@@ -41,9 +41,11 @@ function isLocalLiveLog(
     content !== undefined &&
     content.isBinary === false &&
     !content.loadError &&
+    // Stale text is about to be read again, and may hold more lines than its byte length counts.
+    content.isStale !== true &&
     typeof content.fileIdentity === 'string' &&
     content.fileIdentity.length > 0 &&
-    content.completeLinesBytes !== undefined
+    content.contentByteLength !== undefined
   )
 }
 
@@ -136,8 +138,6 @@ export function useLocalLogTail({
       } finally {
         session.reading = false
         if (appendedContent && !discardAppends && !session.closed) {
-          // Read now: a later read can move the decoder before React runs this update.
-          const { completeLinesBytes } = session.decoder
           setFileContents((previous) => {
             const current = previous[session.fileId]
             if (!current || current.isBinary || current.loadError) {
@@ -145,11 +145,7 @@ export function useLocalLogTail({
             }
             return {
               ...previous,
-              [session.fileId]: {
-                ...current,
-                content: current.content + appendedContent,
-                completeLinesBytes
-              }
+              [session.fileId]: { ...current, content: current.content + appendedContent }
             }
           })
         }
@@ -222,11 +218,7 @@ export function useLocalLogTail({
         continue
       }
 
-      const decoder = new LocalLogTailDecoder(
-        content.content,
-        content.completeLinesBytes,
-        content.fileIdentity
-      )
+      const decoder = new LocalLogTailDecoder(content.contentByteLength, content.fileIdentity)
       const subscriptionId = `local-log-tail-${++nextSubscriptionId}`
       const session: TailSession = {
         fileId: file.id,
@@ -240,18 +232,6 @@ export function useLocalLogTail({
         startPromise: Promise.resolve()
       }
       sessionsRef.current.set(file.id, session)
-
-      if (decoder.initialVisibleContent !== content.content) {
-        setFileContents((previous) => {
-          const current = previous[file.id]
-          return current
-            ? {
-                ...previous,
-                [file.id]: { ...current, content: decoder.initialVisibleContent }
-              }
-            : previous
-        })
-      }
 
       session.startPromise = window.api.fs.startLocalLogTail({
         filePath: file.filePath,
@@ -278,7 +258,7 @@ export function useLocalLogTail({
         sessionsRef.current.delete(fileId)
       }
     }
-  }, [drain, fileContents, openFiles, setFileContents])
+  }, [drain, fileContents, openFiles])
 
   useEffect(
     () => () => {
