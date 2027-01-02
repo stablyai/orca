@@ -131,9 +131,9 @@ export async function closeGitHubIssue(
   }
 }
 
-// Why: gh reads --add-label/--remove-label as CSV, so a comma would split one label in two.
+// Why: gh reads --add-label/--remove-label as CSV, so a comma or quote would split one label in two.
 function ghLabelFlagValue(label: string): string {
-  return /[",]/.test(label) ? `"${label.replaceAll('"', '""')}"` : label
+  return /[",\r\n]/.test(label) ? `"${label.replaceAll('"', '""')}"` : label
 }
 
 /** The body to write for an edit, with what others wrote since it started. */

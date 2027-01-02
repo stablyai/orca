@@ -83,10 +83,10 @@ function activateFromDownload(buildId: string): MobileWebShellSession {
   return s5.session
 }
 
-function activateFromCache(buildId: string): MobileWebShellSession {
+function activateFromCache(buildId: string, initialGates = gates()): MobileWebShellSession {
   const s1 = reduceMobileWebShellSession(createMobileWebShellSession('/h/host-1'), {
     type: 'gates-changed',
-    gates: gates()
+    gates: initialGates
   })
   const s2 = reduceMobileWebShellSession(s1.session, {
     type: 'cache-read',
@@ -106,6 +106,35 @@ function activateFromCache(buildId: string): MobileWebShellSession {
 }
 
 describe('shell failure recovery invariants', () => {
+  it('keeps the cached document through a first status retry until the probe settles', () => {
+    const ready = activateFromCache(
+      'build-a',
+      gates({ statusPending: true, statusReadable: false })
+    )
+    const unreadable = gates({ statusReadable: false, hostCapabilities: [] })
+    const waiting = reduceMobileWebShellSession(ready, {
+      type: 'gates-changed',
+      gates: { ...unreadable, statusRetrying: true }
+    })
+    expect(waiting.session.state).toBe(ready.state)
+    expect(waiting.session.verdicted).toBe(false)
+    expect(waiting.effects).toEqual([])
+
+    const recovered = reduceMobileWebShellSession(waiting.session, {
+      type: 'gates-changed',
+      gates: gates()
+    })
+    expect(recovered.session.state).toBe(ready.state)
+    expect(recovered.session.verdicted).toBe(true)
+    expect(recovered.effects).toEqual([{ kind: 'read-manifest' }])
+
+    const undecodable = reduceMobileWebShellSession(waiting.session, {
+      type: 'gates-changed',
+      gates: unreadable
+    })
+    expect(undecodable.session.state).toMatchObject({ kind: 'failed', reason: 'status-unreadable' })
+  })
+
   it('allows at most one fresh redownload for a previously-cached build after checking the manifest, then switches to no-redownload handling', () => {
     const ready = activateFromCache('build-a')
     const remount = reduceMobileWebShellSession(ready, {

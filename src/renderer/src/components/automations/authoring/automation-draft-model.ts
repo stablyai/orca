@@ -1,7 +1,6 @@
 import { buildAutomationRrule } from '#shared/automations/scheduling/automation-schedule-occurrences'
 import { automationLaunchInputs } from '#shared/automations/launch/automation-launch-choices'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import type { Automation, AutomationPrecheck } from '#shared/automations/automation-definition'
 import type { Worktree } from '#shared/worktree/types'
 import {
@@ -51,8 +50,6 @@ export function buildDraftPrecheck(
   }
 }
 
-const DRAFT_SCHEDULE_FIELDS = ['preset', 'time', 'dayOfWeek', 'customSchedule'] as const
-
 /** What changed since the editor opened; with no opened draft, every field counts as changed. */
 export function draftEdits(
   draft: AutomationDraft,
@@ -60,7 +57,20 @@ export function draftEdits(
 ): { edited: (key: keyof AutomationDraft) => boolean; scheduleEdited: boolean } {
   const edited = (key: keyof AutomationDraft): boolean =>
     !draftAtOpen || draft[key] !== draftAtOpen[key]
-  return { edited, scheduleEdited: DRAFT_SCHEDULE_FIELDS.some(edited) }
+  // Fields the chosen preset ignores can hold leftovers from browsing other presets.
+  const minuteOf = (time: string): string => time.split(':')[1] ?? ''
+  const timeEdited =
+    draft.preset === 'hourly'
+      ? !draftAtOpen || minuteOf(draft.time) !== minuteOf(draftAtOpen.time)
+      : draft.preset !== 'custom' && edited('time')
+  // Picking a schedule clears the warning, which confirms the shown preset even when it looks unchanged.
+  const scheduleEdited =
+    edited('scheduleWarning') ||
+    edited('preset') ||
+    timeEdited ||
+    (draft.preset === 'weekly' && edited('dayOfWeek')) ||
+    (draft.preset === 'custom' && edited('customSchedule'))
+  return { edited, scheduleEdited }
 }
 
 /** The rule and grace a save sends, plus this computer's zone for a new schedule. */
@@ -82,10 +92,6 @@ export function buildDraftSchedule(
           }),
     missedRunGraceMinutes: Number.isFinite(rawGrace) ? Math.max(0, rawGrace) : 720
   }
-}
-
-export function getAgentLabel(agentId: string): string {
-  return getAgentCatalog().find((agent) => agent.id === agentId)?.label ?? agentId
 }
 
 /** The field's error, or null when the draft's extras can be saved. */

@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import { openPluginsSettings } from '@/components/settings/navigation/open-plugins-settings'
+import { openPluginsSettings } from '@/lib/settings/open-plugins-settings'
 import { selectAppRailVisible } from './app-rail-layout'
 import { activateRailDestination, isRailDestinationShown } from './app-rail-destinations'
 

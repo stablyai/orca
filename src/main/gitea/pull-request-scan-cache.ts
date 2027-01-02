@@ -1,8 +1,8 @@
 import { noteProviderCacheAnswer } from '../source-control/hosted-review-provider-read'
 import type { RawGiteaPullRequest } from './pull-request-mappers'
 
-export type GiteaPullRequestPage = { list: RawGiteaPullRequest[]; hasMore?: boolean }
-export type GiteaPullRequestPageFetcher = (page: number) => Promise<GiteaPullRequestPage | null>
+type GiteaPullRequestPage = { list: RawGiteaPullRequest[]; hasMore?: boolean }
+type GiteaPullRequestPageFetcher = (page: number) => Promise<GiteaPullRequestPage | null>
 
 export type GiteaPullRequestScanResult = {
   pullRequests: RawGiteaPullRequest[]

@@ -26,6 +26,7 @@ Then add a case to the existing test file, not a new file per fix. A one-line fi
 - Count internal work or assert timing, except in perf contracts.
 - Reach into private state, or need production code that exists only for tests.
 - Wait on real time or networks, or pass only because another import preloaded a lazy module.
+- Use `vi.waitFor`, `vi.waitUntil` or `expect.poll` under fake timers before an exact "not yet" check: they move the fake clock by their interval (50 ms by default), the first two before every check and `expect.poll` after each failed one.
 
 ## Perf contracts
 

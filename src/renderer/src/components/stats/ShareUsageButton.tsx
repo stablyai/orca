@@ -113,7 +113,7 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
     const lines = [
       `My ${rangeLabel} ${providerName} usage via @orca_build`,
       '',
-      `${formatTokens(totalTokens)} tokens · ${costStr} est. cost`,
+      `${formatTokens(totalTokens, 'en-US')} tokens · ${costStr} est. cost`,
       '',
       'github.com/stablyai/orca'
     ]

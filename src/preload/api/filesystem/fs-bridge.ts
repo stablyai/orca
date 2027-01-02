@@ -136,6 +136,7 @@ export const fsApi = {
       connectionId?: string
       access?: LocalFileAccess
       diskPrecondition?: FileWriteDiskPrecondition
+      recoverLostReply?: boolean
     } & SshMutationExpectation
   ): Promise<FileWriteResult> => ipcRenderer.invoke('fs:writeFile', args),
   writeFileBytes: (
@@ -261,6 +262,7 @@ export const fsApi = {
   stageExternalPathsForRuntimeUpload: (args: {
     sourcePaths: string[]
     nameExtensionlessImages?: boolean
+    skipNestedSymlinks?: boolean
   }): Promise<{ sources: StagedExternalImportSource[] }> =>
     ipcRenderer.invoke('fs:stageExternalPathsForRuntimeUpload', args),
   uploadExternalFileToRuntime: (

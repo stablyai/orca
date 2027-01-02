@@ -1,5 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { getStandardEmojiShortcodeEntries } from '#shared/text/emoji-shortcode-catalog'
 import '@/lib/workspace/display/workspace-emoji-shortcode-dataset-eager'
 import { cn } from '@/lib/class-names'
@@ -102,6 +106,7 @@ export function EmojiPicker({
 }: EmojiPickerProps): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [scrollTop, setScrollTop] = useState(0)
+  const scrollViewportRef = useRef<HTMLDivElement>(null)
   const [hovered, setHovered] = useState<EmojiOption | null>(null)
 
   const normalizedSelectedEmoji = selectedEmoji ? stripVariationSelector(selectedEmoji) : ''
@@ -112,11 +117,11 @@ export function EmojiPicker({
     if (!trimmed) {
       return all
     }
-    const normalizedQuery = trimmed.toLowerCase().replaceAll('_', ' ')
+    const words = toSearchWords(trimmed.replaceAll('_', ' '))
     const normalizedEmojiQuery = stripVariationSelector(trimmed)
     return all.filter(
       (option) =>
-        option.searchText.includes(normalizedQuery) ||
+        words.every((word) => includesComposedSearchText(option.searchText, word)) ||
         option.normalizedEmoji === normalizedEmojiQuery
     )
   }, [query])
@@ -154,6 +159,10 @@ export function EmojiPicker({
             value={query}
             onChange={(event) => {
               setQuery(event.target.value)
+              // Keep the actual viewport and virtualized row state in sync when filtering.
+              if (scrollViewportRef.current) {
+                scrollViewportRef.current.scrollTop = 0
+              }
               setScrollTop(0)
             }}
             placeholder={searchPlaceholder}
@@ -169,6 +178,7 @@ export function EmojiPicker({
       </div>
 
       <div
+        ref={scrollViewportRef}
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         className={cn(
           'scrollbar-sleek min-h-0 flex-1 overflow-y-auto',

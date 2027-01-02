@@ -1,4 +1,5 @@
 import { readReduceMotion } from '../../platform/accessibility/use-reduced-motion.web'
+import { noteRowsMoving } from '../../platform/repeat-tap.web'
 import type { ListMotion } from './list-moves'
 import { MOTION_ROLES } from './motion-roles'
 import { cubicBezierCss, EASE_OUT_CSS, SHEET_CURVE } from './sheet-motion-values'
@@ -54,7 +55,7 @@ class PageListMotion implements ListMotion {
     const scrollTop = this.before?.scrollTop ?? 0
     this.before = null
     const content = this.content()
-    if (!before || !content) {
+    if (!before || !content || getComputedStyle(content).visibility === 'hidden') {
       return
     }
     this.slides.forEach((animations) => animations.forEach((animation) => animation.cancel()))
@@ -84,6 +85,7 @@ class PageListMotion implements ListMotion {
     }
     const still = readReduceMotion()
     if (!still) {
+      noteRowsMoving(MOVE.duration)
       this.fold(content, gone, before, after, scrolled)
       this.slide(content, slides, kept)
     }
@@ -179,10 +181,13 @@ class PageListMotion implements ListMotion {
 
   private measure(): Map<HTMLElement, Drawn> {
     const content = this.content()
-    const origin = content?.getBoundingClientRect()
     const drawn = new Map<HTMLElement, Drawn>()
-    // A hidden tab's list lays out at nothing.
-    if (!content || !origin || origin.height === 0) {
+    // A hidden tab's list stays laid out on web, so bail before forcing geometry reads.
+    if (!content || getComputedStyle(content).visibility === 'hidden') {
+      return drawn
+    }
+    const origin = content.getBoundingClientRect()
+    if (origin.height === 0) {
       return drawn
     }
     for (const node of content.children) {

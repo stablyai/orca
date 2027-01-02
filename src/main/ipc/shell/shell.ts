@@ -7,9 +7,11 @@ import { basename, extname, posix, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isHtmlFilePath } from '#shared/file-links/html-file-url'
 import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFilePathResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '#shared/shell/opening/shell-open-types'
@@ -31,6 +33,7 @@ import {
   openInDefaultCodeEditor,
   openPathInDefaultApp
 } from '../../external-editors/default-app-location-open'
+import { SYSTEM_OPEN_UNCONFIRMED } from '../../system-default-open-path'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
 import { downloadUrlThroughElectron, httpUrl } from './shell-url-download'
 import { safeMailtoUrl } from './safe-mailto-url'
@@ -154,6 +157,9 @@ async function openWithSystemDefault(
       return (await openHtmlFragmentInSystemBrowser(url)) ? 'opened' : 'failed'
     }
     const errorMessage = await openPathInDefaultApp(target.path, location)
+    if (errorMessage === SYSTEM_OPEN_UNCONFIRMED) {
+      return 'unconfirmed'
+    }
     return errorMessage.length === 0 ? 'opened' : 'failed'
   } catch {
     return 'failed'
@@ -189,7 +195,7 @@ export function registerShellHandlers(
 
   ipc.handle('shell:openUrl', (_event, rawUrl: string) => {
     const url = httpUrl(rawUrl)
-    return url ? shell.openExternal(url) : undefined
+    return url ? shell.openExternal(redactKagiSessionToken(url)) : undefined
   })
 
   ipc.handle('shell:downloadUrl', (event, rawUrl: string, suggestedName?: unknown) =>
@@ -208,9 +214,17 @@ export function registerShellHandlers(
       ownerHostId: unknown,
       location?: RuntimeFileOpenPosition,
       htmlHash?: unknown
-    ): Promise<boolean> =>
-      (await openWithSystemDefault(core, filePath, ownerHostId, false, location, htmlHash)) !==
-      'failed'
+    ): Promise<ShellOpenFilePathResult> => {
+      const result = await openWithSystemDefault(
+        core,
+        filePath,
+        ownerHostId,
+        false,
+        location,
+        htmlHash
+      )
+      return result === 'unconfirmed' ? null : result !== 'failed'
+    }
   )
 
   ipc.handle(

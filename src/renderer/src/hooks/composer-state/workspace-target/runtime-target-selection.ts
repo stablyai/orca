@@ -22,6 +22,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { repoIsRemote } from '#shared/agent-launch/startup/agent-launch-remote'
 import { getRuntimeEnvironmentIdForRepo } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { useEphemeralVmRecipeOptions } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
+import { sameExecutionHostId } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
+import { getSharedIdGroupHostId } from './composer-picker-repos'
 import { selectProjectFirstReason } from './runtime-target-selection-copy'
 import type { ComposerGroups } from '../composer-groups'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
@@ -49,6 +51,7 @@ export function useComposerRuntimeTargetSelection(
     pendingInitialWorkspaceTarget,
     skipDefaultRepo,
     requestedRepoId,
+    requestedRepoHostId,
     selectedProjectGroup,
     selectedProjectHostSetupOverrideId,
     selectedProjectHostSetupOverrideHostId
@@ -107,39 +110,49 @@ export function useComposerRuntimeTargetSelection(
     [folderDetectedIds]
   )
 
+  const groupHostId = getSharedIdGroupHostId(selectedProjectGroup, eligibleRepos, requestedRepoId)
+  const targetRepos = groupHostId ? folderSourceRepos : eligibleRepos
+  const setupOverrideId = groupHostId ? null : selectedProjectHostSetupOverrideId
+
   const selectedWorkspaceTarget = useMemo(
     () =>
       resolveWorkspaceCreationTarget({
-        eligibleRepos: skipDefaultRepo ? [] : eligibleRepos,
+        eligibleRepos: skipDefaultRepo ? [] : targetRepos,
         projects,
-        projectHostSetups,
+        projectHostSetups: groupHostId
+          ? projectHostSetups.filter((setup) => sameExecutionHostId(setup.hostId, groupHostId))
+          : projectHostSetups,
         draftRepoId: requestedRepoId,
         projectId: pendingInitialWorkspaceTarget?.projectId,
         hostId: pendingInitialWorkspaceTarget?.hostId,
-        projectHostSetupId:
-          pendingInitialWorkspaceTarget?.projectHostSetupId ?? selectedProjectHostSetupOverrideId,
+        projectHostSetupId: pendingInitialWorkspaceTarget?.projectHostSetupId ?? setupOverrideId,
         projectHostSetupHostId:
           pendingInitialWorkspaceTarget?.hostId ??
-          (selectedProjectHostSetupOverrideId ? selectedProjectHostSetupOverrideHostId : null),
+          (setupOverrideId ? selectedProjectHostSetupOverrideHostId : null),
         focusedHostScope: workspaceHostScope,
         // Retarget to default host only while unseeded; an already-chosen repo/override stays stable.
-        preferredHostId: requestedRepoId ? null : defaultWorktreeHostId,
+        preferredHostId: requestedRepoId ? requestedRepoHostId : defaultWorktreeHostId,
         actionableHostIds
       }),
     [
       actionableHostIds,
       defaultWorktreeHostId,
-      eligibleRepos,
+      targetRepos,
       pendingInitialWorkspaceTarget,
       skipDefaultRepo,
       projectHostSetups,
       projects,
       requestedRepoId,
-      selectedProjectHostSetupOverrideId,
+      requestedRepoHostId,
+      groupHostId,
+      setupOverrideId,
       selectedProjectHostSetupOverrideHostId,
       workspaceHostScope
     ]
   )
+
+  // The host picked before a group still leads the next project.
+  const keptHostId = groupHostId ? selectedProjectHostSetupOverrideHostId : null
 
   const resolvedRepoId = skipDefaultRepo
     ? ''
@@ -150,7 +163,7 @@ export function useComposerRuntimeTargetSelection(
       : requestedRepoId
 
   const selectedRepo = isProjectGroupTarget
-    ? eligibleRepos.find((repo) => repo.id === resolvedRepoId)
+    ? targetRepos.find((repo) => repo.id === resolvedRepoId)
     : selectedWorkspaceTarget.status === 'ready' &&
         selectedWorkspaceTarget.target.repoId === resolvedRepoId
       ? selectedWorkspaceTarget.target.repo
@@ -314,6 +327,7 @@ export function useComposerRuntimeTargetSelection(
     pathStatusProjectError,
     folderDetectedAgentIds,
     selectedWorkspaceTarget,
+    keptHostId,
     repoId: resolvedRepoId,
     selectedRepo,
     selectedRepoIsGit,

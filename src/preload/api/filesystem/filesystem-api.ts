@@ -263,6 +263,7 @@ export type FilesystemApi = {
     stageExternalPathsForRuntimeUpload: (args: {
       sourcePaths: string[]
       nameExtensionlessImages?: boolean
+      skipNestedSymlinks?: boolean
     }) => Promise<{ sources: StagedExternalImportSource[] }>
     uploadExternalFileToRuntime: (
       args: RuntimeUploadFileStreamRequest

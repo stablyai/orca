@@ -1,6 +1,7 @@
 import { nativeChatLocationHref, routeNativeChatHref } from './native-chat-href-routing'
+import { isHtmlFilePath } from '../../file-links/html-file-url'
 import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
-import { parseFileLinkLocation } from '../../file-links/file-link-location'
+import { parseFileLinkLocation, parseLineColumn } from '../../file-links/file-link-location'
 import {
   extractTerminalFileLinkReadings,
   type ParsedTerminalFileLink
@@ -135,11 +136,27 @@ function isSafeTrailingBoundary(value: string, endIndex: number): boolean {
   return false
 }
 
+// Why: tsc and MSBuild write `src/app.ts(12,5): error`. Same number forms as the terminal's reader.
+const PAREN_LOCATION_PATTERN = /\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)/y
+
+/** Where the location stops: after the `(line,col)` it was read from, else at the path's end. */
+function locationEnd(value: string, link: ParsedTerminalFileLink): number {
+  PAREN_LOCATION_PATTERN.lastIndex = link.endIndex
+  const match = PAREN_LOCATION_PATTERN.exec(value)
+  if (!match) {
+    return link.endIndex
+  }
+  const { line, column } = parseLineColumn(match[1], match[2])
+  return line !== null && line === link.line && column === link.column
+    ? PAREN_LOCATION_PATTERN.lastIndex
+    : link.endIndex
+}
+
 function hasPartialPathBoundary(value: string, link: ParsedTerminalFileLink): boolean {
   const before = value[link.startIndex - 1]
   return (
     (before !== undefined && !SAFE_LEADING_BOUNDARY_PATTERN.test(before)) ||
-    !isSafeTrailingBoundary(value, link.endIndex)
+    (locationEnd(value, link) === link.endIndex && !isSafeTrailingBoundary(value, link.endIndex))
   )
 }
 
@@ -159,8 +176,9 @@ function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): 
   }
 }
 
+const CHAT_FILE_LINK_OPTIONS = { acceptsFileAnchor: isHtmlFilePath }
 // Prose only links paths with a separator. Inline code can still name a bare file.
-const PROSE_OPTIONS = { skipBareFilenames: true }
+const PROSE_OPTIONS = { ...CHAT_FILE_LINK_OPTIONS, skipBareFilenames: true }
 
 function appendTextSegment(
   value: string,
@@ -224,7 +242,7 @@ function exactFileLink(
   value: string,
   find: FindFileLink,
   windowsHost: boolean,
-  readings = extractTerminalFileLinkReadings(value, windowsHost)
+  readings = extractTerminalFileLinkReadings(value, windowsHost, CHAT_FILE_LINK_OPTIONS)
 ): ParsedTerminalFileLink | null {
   const { links, guesses } = readings
   // Literal paths with an unmatched `)` are returned as guesses so host verification decides.
@@ -305,7 +323,7 @@ function inlineCodeFileLink(
   if (!value) {
     return null
   }
-  const readings = extractTerminalFileLinkReadings(value, windowsHost)
+  const readings = extractTerminalFileLinkReadings(value, windowsHost, CHAT_FILE_LINK_OPTIONS)
   // Dotted bare words still need separators, keeping versions/model names plain.
   const bare = [...readings.links, ...readings.guesses].find(
     (candidate) =>
@@ -315,7 +333,20 @@ function inlineCodeFileLink(
       (!candidate.pathText.includes('.') || looksLikeFilePath(candidate, false))
   )
   const link = bare ? find(bare) : exactFileLink(value, find, windowsHost, readings)
-  return link ? createFileLinkNode(link, node) : null
+  if (link) {
+    return createFileLinkNode(link, node)
+  }
+  // Why last: a spaced name such as `my app.ts(12,5)` links as written above. A bare `log(1)`
+  // is a call and stays code.
+  const positioned = [...readings.links, ...readings.guesses].find(
+    (candidate) =>
+      candidate.startIndex === 0 &&
+      candidate.endIndex < value.length &&
+      locationEnd(value, candidate) === value.length &&
+      isLinkifiableFile(candidate, false)
+  )
+  const found = positioned ? find(positioned) : null
+  return found ? createFileLinkNode(found, node) : null
 }
 
 type GroupProse = (children: MarkdownNode[]) => MarkdownNode

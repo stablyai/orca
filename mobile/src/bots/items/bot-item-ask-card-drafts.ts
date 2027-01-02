@@ -1,36 +1,39 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import * as z from 'zod'
 import {
   botItemHostWaitingAsk,
   botItemQuestionPairing
 } from '#shared/bots/items/bot-item-question-answers'
 import { parseBotItemEventId, type BotItem, type BotItemEvent } from '#shared/bots/items/bot-items'
+import {
+  botItemReplyTargetKey,
+  sessionBotItemReplyTargets
+} from '#shared/bots/items/bot-item-reply-target'
 import { stripHiddenCharactersFromEdit } from '#shared/text/prompt-hidden-characters'
 import {
   insertDictationText,
   type MobileDictationAnchor
 } from '../../dictation/mobile-dictation-text-insertion'
 import {
-  loadDurableDraftFields,
   readDurableDraftFields,
+  releaseDurableDraftFieldSlot,
+  subscribeDurableDraftFields,
   updateDurableDraftField
 } from '../../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
-import type {
-  AskAnswerEditor,
-  MobileNativeChatAskDraft
+import { pairedHostIdOfBotsKey } from '../core/host-bots-read'
+import {
+  ASK_OTHER_PICK,
+  type AskAnswerEditor,
+  type MobileNativeChatAskDraft
 } from '../../session/native-chat/input/prompts/use-mobile-native-chat-ask-answers'
 
 // Each item's unsent answer card: leaving the item, or closing the app, and opening it again shows
 // the picks and typed words as they were. One per item, for the ask it answers: it goes when the
 // host's read names a newer ask or the item closes, and a newer ask's card takes its place.
-// An open item page reads the host for its own card; the bot's item list reads every item's state,
-// so a card whose item closed elsewhere after you left it goes with the next list read. No count
-// cap: a card can only drop on the host's word, so an open item's unsent words are never lost, and
-// what stays is one card per item still open when last read.
-// What the list can't retire, as it holds no waiting ask: a card whose ask was answered or replaced
-// elsewhere on an item that stays open (until that item's page opens again or it closes), and cards
-// of items closed past the Closed pages read since, deleted, or on a host removed.
+// An open item page reads the host for its own card and rescues unsent typed words into the comment
+// box when the ask ends; off-page list reads retire cards explicitly returned as closed or replaced
+// only when they hold no unsent words to rescue, keeping cards omitted from a list read intact.
 // Each is one entry per item ever typed into (about 1 KiB), with a saved row that goes when it does.
 // The clock counts what the phone saw in order, not the host's: a slow page read that still shows
 // the ask waiting re-stamps its card, so a list read asked before that can't drop it.
@@ -40,10 +43,14 @@ type Draft = {
   recording?: { owner: symbol; question: string; editors: Set<AskAnswerEditor> }
   askId: string
   questions: Readonly<Record<string, MobileNativeChatAskDraft>>
+  /** They went out as a comment, which keeps their words from then on. */
+  sent?: boolean
   /** When the card was last saved or shown waiting, so a list read asked earlier can't drop it. */
   at: number
 }
 const drafts = new Map<string, Map<string, Draft>>()
+/** Cards on an open item page, whose own read gives their words back as it drops them. */
+const onPage = new Set<string>()
 let clock = 0
 
 function botCardsKey(hostKey: string, botId: string): string {
@@ -73,44 +80,77 @@ function dropDraft(itemKey: string): void {
     drafts.delete(bot)
   }
   saveCard(itemKey, '')
+  if (!onPage.has(itemKey)) {
+    releaseDurableDraftFieldSlot(cardRow(itemKey))
+  }
 }
 
 const savedCardSchema = z.object({
   askId: z.string(),
-  questions: z.record(z.string(), z.object({ picks: z.array(z.number()), other: z.string() }))
+  questions: z.record(z.string(), z.object({ picks: z.array(z.number()), other: z.string() })),
+  sent: z.boolean().optional()
 })
 
-const cardRow = (itemKey: string): string => durableDraftRowKey('itemAnswerCard', '', itemKey)
+const cardRow = (itemKey: string): string =>
+  durableDraftRowKey(pairedHostIdOfBotsKey(itemKey) ?? '', 'itemAnswerCard', '', itemKey)
+
+const cardOf = ({ askId, questions, sent }: Draft): string =>
+  Object.keys(questions).length > 0 ? JSON.stringify({ askId, questions, sent }) : ''
 
 function saveCard(itemKey: string, card: string): void {
   updateDurableDraftField(cardRow(itemKey), 'card', card)
 }
 
+/** The saved card where it isn't the one held here: from an earlier run, or since changed or answered by another page. */
+function movedCard(itemKey: string): string | null {
+  const { card = '' } = readDurableDraftFields(cardRow(itemKey))
+  const held = findDraft(itemKey)
+  return held?.recording || card === (held ? cardOf(held) : '') ? null : card
+}
+
 /** Reads the item's card as an earlier run of the app left it; changes once it is there to draw. */
-export function useSavedBotItemAskCard(itemKey: string | null): number {
+export function useSavedBotItemAskCard(itemKey: string): number {
   const [restored, setRestored] = useState(0)
+  // Not the card itself, which would draw the page again at every key press.
+  const moved = useSyncExternalStore(
+    useCallback((onChange) => subscribeDurableDraftFields(cardRow(itemKey), onChange), [itemKey]),
+    () => movedCard(itemKey) !== null
+  )
   useEffect(() => {
-    if (itemKey === null) {
+    onPage.add(itemKey)
+    return () => {
+      onPage.delete(itemKey)
+      releaseDurableDraftFieldSlot(cardRow(itemKey))
+    }
+  }, [itemKey])
+  useEffect(() => {
+    const card = moved ? movedCard(itemKey) : null
+    if (card === null) {
       return
     }
-    void loadDurableDraftFields(cardRow(itemKey)).then(() => {
-      const { card } = readDurableDraftFields(cardRow(itemKey))
-      if (!card || findDraft(itemKey)) {
-        return
-      }
-      const saved = savedCardSchema.safeParse(JSON.parse(card))
-      if (saved.success) {
-        keepDraft(itemKey, { ...saved.data, at: ++clock })
-        setRestored((count) => count + 1)
-      }
-    })
-  }, [itemKey])
+    const saved = card ? savedCardSchema.safeParse(JSON.parse(card)) : null
+    if (saved?.success) {
+      keepDraft(itemKey, { ...saved.data, at: ++clock })
+    } else {
+      dropDraft(itemKey)
+    }
+    setRestored((count) => count + 1)
+  }, [itemKey, moved])
   return restored
 }
 
 /** Taken before a list read is asked: cards saved after it are newer than what the read says. */
 export function botItemAskCardDraftsClock(): number {
   return clock
+}
+
+/** Advances the shared read-order clock for sibling item draft stores. */
+export function bumpBotItemDraftClock(): number {
+  return ++clock
+}
+
+export function isBotItemAskCardOnPage(itemKey: string): boolean {
+  return onPage.has(itemKey)
 }
 
 /** The card's answers for `askId` on the item `itemKey` names on its host. */
@@ -139,7 +179,7 @@ export function saveBotItemAskCardDraft(
   )
   const current = findDraft(itemKey)
   if (owner && current?.askId === askId && current.recording?.owner === owner) {
-    keepDraft(itemKey, Object.assign(current, { questions: kept, at: ++clock }))
+    keepDraft(itemKey, Object.assign(current, { questions: kept, sent: false, at: ++clock }))
     return
   }
   if (Object.keys(kept).length === 0) {
@@ -157,8 +197,32 @@ function keepDraft(itemKey: string, draft: Draft): void {
     drafts.set(bot, cards)
   }
   cards.set(uid, draft)
-  const { askId, questions } = draft
-  saveCard(itemKey, Object.keys(questions).length > 0 ? JSON.stringify({ askId, questions }) : '')
+  saveCard(itemKey, cardOf(draft))
+}
+
+/** The card's answers went out as a comment. */
+export function markBotItemAskCardSent(itemKey: string, askId: string): void {
+  const draft = findDraft(itemKey)
+  if (draft?.askId === askId) {
+    keepDraft(itemKey, Object.assign(draft, { sent: true }))
+  }
+}
+
+/** Words typed under a picked Other…, or where typing is the only answer, and never sent. */
+function unsentWords({ questions, sent }: Draft): string {
+  return sent
+    ? ''
+    : Object.values(questions)
+        .filter(({ picks }) => picks.length === 0 || picks.includes(ASK_OTHER_PICK))
+        .map(({ other }) => other.trim())
+        .filter(Boolean)
+        .join('\n')
+}
+
+/** Whether the item's card still holds unsent words for an ask other than `askId`. */
+export function hasBotItemAnswerWordsFromBefore(itemKey: string, askId: string): boolean {
+  const draft = findDraft(itemKey)
+  return draft !== undefined && draft.askId !== askId && unsentWords(draft) !== ''
 }
 
 // Reserve even a blank answer. Editing another copy replaces the draft, and closing the ask retires it.
@@ -211,16 +275,17 @@ export function captureBotItemAnswer(
 /** Drops the item's card once the host's read shows its ask over: the item closed, the read names
  *  a newer ask, or it names none and the loaded events hold the ask with no line still waiting.
  *  An ask whose event isn't loaded yet (older history still reading) keeps its card, and so does
- *  one newer than the ask an older item read still names (a read split across two moments). */
+ *  one newer than the ask an older item read still names (a read split across two moments).
+ *  Returns the dropped card's unsent words; `replaced`: a newer ask took its place. */
 export function retireBotItemAskCardDraft(
   itemKey: string,
   item: BotItem,
   events: readonly BotItemEvent[],
   ask: { askId: string; open: readonly number[] } | null
-): void {
+): { words: string; replaced: boolean } | null {
   const draft = findDraft(itemKey)
   if (!draft) {
-    return
+    return null
   }
   if (
     draft.recording !== undefined &&
@@ -230,41 +295,71 @@ export function retireBotItemAskCardDraft(
     draft.recording = undefined
   }
   const named = botItemHostWaitingAsk(item)
-  const over =
-    item.status === 'done' ||
-    item.status === 'canceled' ||
-    (named !== null
-      ? (parseBotItemEventId(named) ?? 0) > (parseBotItemEventId(draft.askId) ?? 0)
-      : botItemQuestionPairing(item, events).questions.get(draft.askId)?.waiting === false)
-  if (over) {
+  const closed = item.status === 'done' || item.status === 'canceled'
+  const replaced =
+    !closed &&
+    named !== null &&
+    (parseBotItemEventId(named) ?? 0) > (parseBotItemEventId(draft.askId) ?? 0)
+  const answered =
+    named === null &&
+    botItemQuestionPairing(item, events).questions.get(draft.askId)?.waiting === false
+  if (closed || replaced || answered) {
+    const words = unsentWords(draft)
     dropDraft(itemKey)
-  } else {
-    // Still waiting, on a page open now: a list read asked before this one can't drop it.
-    draft.at = ++clock
+    return words ? { words, replaced } : null
   }
+  // Still waiting, on a page open now: a list read asked before this one can't drop it.
+  draft.at = ++clock
+  return null
 }
 
-/** Drops the cards of the bot's items a list read shows closed. The list holds no waiting ask, so
- *  an open item's card stays for its page's read to judge; a card saved or shown waiting after the
- *  read was asked (`askedAt`, from `botItemAskCardDraftsClock`) stays, as the item may have reopened. */
+export type ListedBotItem = Pick<BotItem, 'uid' | 'status'> & Partial<Pick<BotItem, 'question'>>
+
+function listedBotItemRetireReason(
+  item: ListedBotItem,
+  askId: string
+): 'closed' | 'replaced' | null {
+  if (item.status === 'done' || item.status === 'canceled') {
+    return 'closed'
+  }
+  const question = item.status === 'needs_you' ? item.question : null
+  if (!question || !question.decisions?.length) {
+    return null
+  }
+  const nextId = parseBotItemEventId(question.eventId)
+  const draftId = parseBotItemEventId(askId)
+  return nextId !== null && draftId !== null && nextId > draftId ? 'replaced' : null
+}
+
+/** Retires off-page cards explicitly returned as closed or replaced when they hold no unsent words. */
 export function retireClosedBotItemAskCardDrafts(
   hostKey: string,
   botId: string,
-  items: readonly Pick<BotItem, 'uid' | 'status'>[],
+  items: readonly ListedBotItem[],
   askedAt: number
 ): void {
-  const bot = botCardsKey(hostKey, botId)
-  const cards = drafts.get(bot)
-  if (!cards) {
+  const cards = drafts.get(botCardsKey(hostKey, botId))
+  if (!cards || cards.size === 0) {
     return
   }
   for (const item of items) {
-    if (item.status !== 'done' && item.status !== 'canceled') {
+    const draft = cards.get(item.uid)
+    if (!draft || draft.at > askedAt || draft.recording !== undefined) {
       continue
     }
-    const draft = cards.get(item.uid)
-    if (draft && draft.at <= askedAt) {
-      dropDraft(botItemAskCardKey(hostKey, botId, item.uid))
+    const itemKey = botItemAskCardKey(hostKey, botId, item.uid)
+    if (onPage.has(itemKey)) {
+      continue
+    }
+    const reason = listedBotItemRetireReason(item, draft.askId)
+    if (reason === null) {
+      continue
+    }
+    if (reason === 'closed') {
+      sessionBotItemReplyTargets.write(botItemReplyTargetKey(itemKey), '')
+    }
+    if (unsentWords(draft) === '') {
+      dropDraft(itemKey)
     }
   }
 }

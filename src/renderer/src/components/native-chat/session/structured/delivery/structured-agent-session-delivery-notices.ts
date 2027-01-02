@@ -73,6 +73,7 @@ export function structuredAgentSessionDeliveryNotices(args: {
   pending: readonly StructuredAgentSessionPendingSend[]
   submissions: readonly AgentJournalSubmission[]
   agentName: string
+  executionHostId?: string
   startFailures: readonly AgentSessionFailureFact[]
   commandItemIds?: ReadonlySet<string>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
@@ -81,7 +82,19 @@ export function structuredAgentSessionDeliveryNotices(args: {
   // A row under the id is the host's to describe, before the sender settles from it.
   const recorded = new Set(submissions.map((submission) => submission.clientMessageId))
   for (const entry of args.pending) {
-    if (entry.phase !== 'unconfirmed' && !recorded.has(entry.clientMessageId)) {
+    if (
+      entry.phase === 'unconfirmed' &&
+      entry.checkingLostSend &&
+      !recorded.has(entry.clientMessageId)
+    ) {
+      const targetAgent = entry.targetSelection?.agent
+      notices.set(agentJournalSubmissionKey(entry.clientMessageId), {
+        sending: true,
+        ...(targetAgent ? { targetAgent } : {}),
+        waiting: true,
+        text: translate('components.native-chat.question.sending', 'Sending…')
+      })
+    } else if (entry.phase !== 'unconfirmed' && !recorded.has(entry.clientMessageId)) {
       const id = agentJournalSubmissionKey(entry.clientMessageId)
       const targetAgent = entry.targetSelection?.agent
       const uploadNotice = nativeChatUploadDeliveryNotice({
@@ -119,7 +132,9 @@ export function structuredAgentSessionDeliveryNotices(args: {
       const fact = readWholeAgentSessionFailureFact(submission.rejection)
       const target = submission.targetSelection?.agent
       const rejectionAgent =
-        fact?.kind === 'attachmentInvalid' && target ? structuredAgentLabel(target) : agentName
+        fact?.kind === 'attachmentInvalid' && target
+          ? structuredAgentLabel(target, args.executionHostId)
+          : agentName
       const statedByRow = agentSessionFailureStatedByRow(fact, args.startFailures)
       const detail =
         fact &&

@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { sweepUnclaimedCodexPaneRestarts } from './detached/codex-detached-pane-restart'
 import { useAppStore } from '@/store/index'
@@ -10,8 +11,11 @@ import * as hostFacts from '@/runtime/hosts/platform/execution-host-facts'
 import type { CodexRestartConsent } from '@/store/terminals/terminal-contracts'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { installCodexDetachedPaneRestartExecutor } from './detached/codex-detached-pane-restart-scheduler'
+import * as typingHold from '@/lib/provider-accounts/restart-typing-hold'
+import { confirmQueuedAccountRestart } from './pane-account-restart-readiness'
 import {
   otherProgramInFront,
+  pickRestartableCodexPanes,
   recheckLateCodexRestart,
   restartCodexPanes
 } from './codex-restart-foreground-check'
@@ -147,6 +151,100 @@ describe('restartCodexPanes', () => {
     expect(pending()).toEqual([])
     expect(toast.getToasts().slice(before)).toMatchObject([{ type: 'warning' }])
   })
+
+  it.each(['claude', 'antigravity', 'codex'] as const)(
+    'holds %s for unsent text while its prompt editor is open and restarts it after close',
+    async (agent) => {
+      const editing = { p1: true }
+      vi.stubGlobal('api', {
+        pty: {
+          confirmForegroundProcess: async () => (agent === 'claude' ? 'claude' : 'agy'),
+          isPromptEditorOpen: async (id: string) => id === 'p1' && editing.p1
+        }
+      })
+      const announce = vi.spyOn(typingHold, 'announceHeldTerminal').mockReturnValue()
+      const restart = async () => {
+        if (agent === 'codex') {
+          const picked = pickRestartableCodexPanes(['p1'])
+          answers.p1(read('codex'))
+          return (await picked).includes('p1')
+        }
+        useAppStore.getState().queuePaneAccountRestarts(['p1'], agent)
+        return confirmQueuedAccountRestart('p1', useAppStore.getState().tabsByWorktree.wt[0])
+      }
+      expect(await restart()).toBe(false)
+      expect(announce.mock.calls).toEqual([[{ agent, worktreeId: 'wt' }]])
+      expect(pending()).toEqual([])
+      expect(notices().p1).toEqual(notice)
+      editing.p1 = false
+      expect(await restart()).toBe(true)
+      vi.unstubAllGlobals()
+    }
+  )
+
+  it('never answers a queued agy restart with the read of the Claude it replaced', async () => {
+    const reads: ((name: string) => void)[] = []
+    const confirmForegroundProcess = () => new Promise<string>((done) => reads.push(done))
+    vi.stubGlobal('api', { pty: { confirmForegroundProcess } })
+    const state = useAppStore.getState()
+    const [tab] = state.tabsByWorktree.wt
+    state.queuePaneAccountRestarts(['p1'], 'claude')
+    const claude = confirmQueuedAccountRestart('p1', tab)
+    state.consumePendingPaneAccountRestart('p1')
+    state.queuePaneAccountRestarts(['p1'], 'antigravity')
+    const agy = confirmQueuedAccountRestart('p1', tab)
+    await vi.advanceTimersByTimeAsync(0)
+    reads.forEach((done) => done('claude'))
+    expect(await Promise.all([claude, agy])).toEqual([false, false])
+    vi.unstubAllGlobals()
+  })
+
+  it.each(['history sharing off', 'no known conversation', 'detached'])(
+    'stops and starts nothing for Codex with an open prompt editor (%s)',
+    async (way) => {
+      const pty = { isPromptEditorOpen: async () => true, spawn: vi.fn(), kill: vi.fn() }
+      vi.stubGlobal('api', { pty })
+      const announce = vi.spyOn(typingHold, 'announceHeldTerminal').mockReturnValue()
+      const { settings } = useAppStore.getState()
+      if (way === 'history sharing off') {
+        useAppStore.setState({
+          settings: { ...getDefaultSettings('/tmp'), codexShareHistoryAcrossAccounts: false }
+        })
+      }
+      if (way !== 'no known conversation') {
+        const paneKey = makePaneKey('tab-p1', leaf(0))
+        useAppStore.setState({
+          sleepingAgentSessionsByPaneKey: {
+            [paneKey]: {
+              paneKey,
+              tabId: 'tab-p1',
+              worktreeId: 'wt',
+              agent: 'codex',
+              providerSession: { key: 'session_id', id: '019a0000-0000-7000-8000-000000000001' },
+              prompt: '',
+              state: 'done',
+              capturedAt: 1,
+              updatedAt: 1,
+              origin: 'live'
+            }
+          }
+        })
+      }
+      const uninstall = installCodexDetachedPaneRestartExecutor()
+      void restartCodexPanes(['p1'])
+      answers.p1(read('codex'))
+      await vi.runAllTimersAsync()
+      if (way === 'detached') {
+        await sweepUnclaimedCodexPaneRestarts()
+      }
+      uninstall()
+      vi.unstubAllGlobals()
+      useAppStore.setState({ settings, sleepingAgentSessionsByPaneKey: {} })
+      expect([pty.spawn.mock.calls, pty.kill.mock.calls, pending()]).toEqual([[], [], []])
+      expect(announce.mock.calls).toEqual([[{ agent: 'codex', worktreeId: 'wt' }]])
+      expect(notices().p1).toEqual(notice)
+    }
+  )
 
   it('restarts every unopened terminal once, one more while four are starting included', async () => {
     const spawned: string[] = []

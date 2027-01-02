@@ -178,6 +178,8 @@ export const richMarkdownTableCells = [TableHeader, TableCell].map((cell) =>
   })
 )
 
+const LIST_TYPES = new Set(['bulletList', 'orderedList', 'taskList'])
+
 function preserveInsertedRowAlignment(
   addRow: () => Command,
   edge: 'top' | 'bottom'
@@ -292,9 +294,11 @@ export function createRichMarkdownTable(htmlSuperscriptLinks: boolean) {
       const table = renderTableToMarkdown(splitMergedCells(node), {
         ...h,
         renderChildren: (nodes, separator) => {
+          // Tiptap passes each block of a multi-block cell bare, which renders a list's items without the list.
+          const isBareList = !Array.isArray(nodes) && LIST_TYPES.has(nodes.type ?? '')
           const markdown = ensureSpaceAfterLeadingCellCheckbox(
             nodes,
-            h.renderChildren(nodes, separator)
+            h.renderChildren(isBareList ? [nodes] : nodes, separator)
           )
           return markdown.includes('|') ||
             (markdown.includes('`') && /  |[^\S \r\n]/.test(markdown))

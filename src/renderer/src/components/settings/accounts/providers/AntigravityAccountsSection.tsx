@@ -1,3 +1,4 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useContext, useEffect, useRef, useState } from 'react'
@@ -22,12 +23,16 @@ import type {
   AntigravityAccountSummary,
   AntigravityAccountTarget
 } from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import { getOptionalEmailAccountInlineLabel } from '#shared/agent-accounts/managed-account-display-names'
 import { antigravityAddDisabledReason } from './antigravity-add-disabled-reason'
 import { AntigravityAccountSignIn, useSignInRefresh } from './AntigravityAccountSignIn'
 import { AntigravityAddAccountMenu } from './AntigravityAddAccountMenu'
 import { clearAntigravityChatSignInError } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
 import { AntigravityChatAuthMethodRow } from '../../../provider-accounts/AntigravityChatAuthMethodRow'
-import { useAntigravityChatAuth } from '../../../provider-accounts/use-antigravity-chat-auth'
+import {
+  useAntigravityChatAuth,
+  type AntigravityOtherChatAuthMethod
+} from '../../../provider-accounts/use-antigravity-chat-auth'
 import { useAntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { ChatUnavailableOnWindowsNote } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { structuredChatUnavailableOnPlatform } from '#shared/agent-session/capabilities/structured-chat-platform-support'
@@ -41,6 +46,7 @@ import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-accou
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SignInAgainButton } from '../account-problem'
+import { RemoveAntigravityAccountDialog } from '../accounts-pane-removal-dialogs'
 import { AccountRowActionButton } from '../provider-account-list'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
@@ -86,9 +92,11 @@ export function AntigravityAccountsSection({
   const locale = useIntlLocale()
   const name = t('accounts.antigravity.title', 'Antigravity')
   const { query, match } = useAccountFilter(name)
+  const [choosing, setChoosing] = useState(false)
   const [actionError, setActionError] = useState<AntigravityAccountError | null>(null)
   const [selectingId, setSelectingId] = useState<string | null>(null)
   const [renameTarget, setRenameTarget] = useState<AntigravityAccountSummary | null>(null)
+  const [removeId, setRemoveId] = useState<string | null>(null)
   const [renamingAccountIds, setRenamingAccountIds] = useState<ReadonlySet<string>>(() => new Set())
   const mounted = useRef(true)
   const { busy, run } = useAntigravityAccountRun(perform, mounted)
@@ -143,6 +151,8 @@ export function AntigravityAccountsSection({
     owner,
     label,
     disabled: !chatsHere || agyInstalled !== true,
+    // Web popups need a click once the host has supplied the URL.
+    openBrowser: !isWebClientLocation(),
     onStart: () => setActionError(null)
   })
   const directory = useContext(ProviderDirectory)
@@ -252,7 +262,7 @@ export function AntigravityAccountsSection({
     )
   }
 
-  const finishingSignIn = useSignInRefresh(signIn, chats && shown, reread)
+  useSignInRefresh(signIn, chats && shown, reread)
   useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', () => void reread())
   const view = agyAccountView(state, limits, accountUsage, inactiveReads)
   const login = state?.currentAccount
@@ -265,10 +275,30 @@ export function AntigravityAccountsSection({
   const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
+  const removing = state?.accounts.find((account) => account.id === removeId)
   const reorder =
     reorderEnabled && (ownerKind === 'local' || remoteCanReorder)
       ? (ids: string[]) => void run('Reorder', ids)
       : undefined
+
+  const googleBlocked = antigravityAddDisabledReason(t, {
+    chats,
+    chatsHere,
+    state,
+    listFailed: Boolean(listError),
+    agyInstalled,
+    expired: view.currentExpiredAt !== undefined,
+    busy,
+    signIn
+  })
+  const pickOther = (method: AntigravityOtherChatAuthMethod): void => {
+    directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
+    chatAuth.edit(method)
+  }
+  const startGoogle = (): void => {
+    setChoosing(false)
+    signIn.startForAccount({ changeAccount: Boolean(state?.currentAccount) })
+  }
 
   return (
     <AccountProvider
@@ -284,26 +314,19 @@ export function AntigravityAccountsSection({
       headerAction={
         <AntigravityAddAccountMenu
           provider={name}
-          googleBlocked={antigravityAddDisabledReason(t, {
-            chats,
-            chatsHere,
-            state,
-            listFailed: Boolean(listError),
-            agyInstalled,
-            expired: view.currentExpiredAt !== undefined,
-            busy,
-            signIn
-          })}
+          googleBlocked={googleBlocked}
+          working={busy || signIn.ownFlow || signIn.pending}
           gateway={chatAuth.gateway}
           otherMethods={chatsHere ? chatAuth.otherMethods : []}
           onSignIn={() => {
             directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
-            signIn.startForAccount({ changeAccount: Boolean(state?.currentAccount) })
+            if (chatAuth.gateway) {
+              startGoogle()
+            } else {
+              setChoosing(true)
+            }
           }}
-          onPick={(method) => {
-            directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
-            chatAuth.edit(method)
-          }}
+          onPick={pickOther}
         />
       }
       refreshAction={
@@ -325,7 +348,6 @@ export function AntigravityAccountsSection({
             problem={{ lines: [expiredText] }}
             disabled={busy || signIn.signInDisabled}
             onSignIn={() => {
-              // The link, the pasted code and Cancel show inside the open provider.
               directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
               signIn.addAccount()
             }}
@@ -334,8 +356,21 @@ export function AntigravityAccountsSection({
           <span className="text-xs text-muted-foreground">{expiredText}</span>
         )
       }
-      signIn={google && <AntigravityAccountSignIn signIn={signIn} busy={busy} />}
-      finishingSignIn={finishingSignIn}
+      signIn={
+        google && (
+          <AntigravityAccountSignIn
+            signIn={signIn}
+            busy={busy}
+            otherMethods={chatAuth.otherMethods}
+            choice={
+              choosing
+                ? { blocked: googleBlocked, start: startGoogle, close: () => setChoosing(false) }
+                : undefined
+            }
+            onPickOther={pickOther}
+          />
+        )
+      }
       current={current}
       configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
       limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
@@ -360,6 +395,7 @@ export function AntigravityAccountsSection({
         busy={busy}
         windowsHost={windowsHost}
         run={(action, accountId) => void run(action, accountId)}
+        onRemove={setRemoveId}
         reorder={reorder}
         rename={{
           editingId: renameTarget?.id ?? null,
@@ -391,6 +427,19 @@ export function AntigravityAccountsSection({
         />
       ) : null}
       {chats && !chatsHere && showSetup ? <ChatUnavailableOnWindowsNote label={name} /> : null}
+      <RemoveAntigravityAccountDialog
+        open={removing !== undefined}
+        account={removing ? getOptionalEmailAccountInlineLabel(removing, fallback) : ''}
+        host={label}
+        onClose={() => setRemoveId(null)}
+        onRemove={() => {
+          if (!removing) {
+            return
+          }
+          setRemoveId(null)
+          void run('Remove', removing.id)
+        }}
+      />
     </AccountProvider>
   )
 }

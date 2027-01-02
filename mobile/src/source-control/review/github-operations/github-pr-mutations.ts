@@ -1,3 +1,4 @@
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import type { GitHubPRMergeMethod } from '../../../../../src/shared/github/pull-requests/pull-request-types'
 import type { GitHubDescriptionEdit } from '#shared/work-items/issue-mutation-types'
 import {
@@ -36,6 +37,7 @@ export function fetchMergePR(
     method?: GitHubPRMergeMethod
     prRepo?: GitHubPrRepoSlug | null
     expectedHeadSha?: string | null
+    expectedBaseRefName?: string | null
   }
 ): Promise<GitHubPrMutationOutcome> {
   const params: Record<string, unknown> = { prNumber: args.prNumber }
@@ -45,12 +47,16 @@ export function fetchMergePR(
   if (args.expectedHeadSha) {
     params.expectedHeadSha = args.expectedHeadSha
   }
+  if (args.expectedBaseRefName) {
+    params.expectedBaseRefName = args.expectedBaseRefName
+  }
   return settleGithubPrMutation(githubPrMergeRun, () =>
     githubPrMergeRun.request(
       client,
       githubPrRequestParams(githubPrMergeRun.operation.method, worktreeId, params, {
         prRepo: args.prRepo
-      })
+      }),
+      { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
     )
   )
 }
@@ -177,6 +183,7 @@ export function fetchRerunPRChecks(
   args: {
     prNumber: number
     headSha?: string | null
+    expectedHeadSha?: string | null
     failedOnly?: boolean
     prRepo?: GitHubPrRepoSlug | null
   }
@@ -187,6 +194,9 @@ export function fetchRerunPRChecks(
   }
   if (args.headSha) {
     params.headSha = args.headSha
+  }
+  if (args.expectedHeadSha) {
+    params.expectedHeadSha = args.expectedHeadSha
   }
   return settleGithubPrMutation(githubPrChecksRerun, () =>
     githubPrChecksRerun.request(

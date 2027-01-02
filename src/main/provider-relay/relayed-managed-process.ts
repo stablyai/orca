@@ -24,7 +24,7 @@ const RELAY_FAILURE_WORDS: Record<ProviderRelayFailure, string> = {
 }
 
 /** Visible words for why the terminal host ended a chat's agent itself; null for an ordinary exit. */
-export function providerRelayFailureWords(error: ProviderRelayFailure | undefined): string | null {
+function providerRelayFailureWords(error: ProviderRelayFailure | undefined): string | null {
   return error ? RELAY_FAILURE_WORDS[error] : null
 }
 

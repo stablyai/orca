@@ -11,11 +11,14 @@ import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-la
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
-import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
-import { AgentLaunchSetupSearchInput } from './AgentLaunchSetupSearchInput'
-import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
-import { offeredSurface } from './AgentLaunchOpenIn'
-import { AgentPickerCatalogStatus, AgentPickerModelSkeleton } from './AgentPickerCatalogStatus'
+import { AgentLaunchInstallPrompt } from './launch-setup/AgentLaunchInstallPrompt'
+import { AgentLaunchSetupSearchInput } from './launch-setup/AgentLaunchSetupSearchInput'
+import { useScrollRevealScrollbar } from './launch-picker/agent-picker-rail-scroll'
+import { offeredSurface } from './launch-setup/AgentLaunchOpenIn'
+import {
+  AgentPickerCatalogStatus,
+  AgentPickerModelSkeleton
+} from './picker-catalog/AgentPickerCatalogStatus'
 import {
   AgentPickerChoiceRows,
   AgentPickerCommandChoices,
@@ -76,6 +79,8 @@ export type AgentLaunchSetupPanelProps = {
   density?: 'model' | 'switcher'
   /** Switcher pane showing an agent other than the committed one: suppress ✓ until a model is picked. */
   browsing?: boolean
+  /** The form holds an agent outside this pane: no model or effort level looks picked. */
+  unpicked?: boolean
   /** Rail tabs and search agent rows only browse; empty settled catalogs offer a default row. */
   browseOnTab?: boolean
   /** Lists older models with the rest instead of folding them. */
@@ -202,7 +207,7 @@ export function AgentLaunchModelList(props: ModelListProps) {
   const listScrollReveal = useScrollRevealScrollbar()
   const highlight = useSetupModelHighlight(
     modelList,
-    searching ? startKey : modelRows.start,
+    searching ? startKey : props.unpicked ? undefined : modelRows.start,
     searching ? '' : modelQuery,
     models.length,
     searching
@@ -438,6 +443,7 @@ export function AgentLaunchModelList(props: ModelListProps) {
         {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
         {...{ density, onEdit: props.onEdit, optionWriteInFlight: props.optionWriteInFlight }}
         effortSlot={isSwitcher ? null : props.effortSlot}
+        unpicked={props.unpicked}
       >
         {props.children}
       </AgentLaunchSetupSelectFooter>

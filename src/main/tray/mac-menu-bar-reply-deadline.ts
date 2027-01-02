@@ -1,5 +1,5 @@
 // Only an outstanding reply (state or an event-driven probe) arms a deadline: no idle timer in either process.
-export const REPLY_TIMEOUT = 15_000
+const REPLY_TIMEOUT = 15_000
 
 /** One pending-reply deadline; paused across system sleep so a sleeping helper isn't killed. */
 export class MenuBarReplyDeadline {

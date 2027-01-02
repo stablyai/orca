@@ -1,6 +1,7 @@
 import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { folderWorkspaceRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { getEffectiveProjectGroupManualRank } from '#shared/project/groups/project-groups'
 import { walkProjectGroupTree } from '#shared/sidebar-list/sections/project-group-tree'
 import {
   buildProjectGroupingIndex,
@@ -23,9 +24,9 @@ import type { Worktree } from '../../worktree/workspace-list/workspace-list-type
 import { homeRepoKey } from './use-home-repo-catalogs'
 
 /** A computer's repo ids in its sidebar's manual order, each group's folder workspaces at its header. */
-function servedSidebarOrder({ sections, groups }: HostProjectSections): string[] {
+function servedSidebarOrder({ sections, groups }: HostProjectSections) {
   if (!sections) {
-    return []
+    return null
   }
   const { repos, grouping, projectGroups, repoOrder } = buildProjectSectionCatalog(
     sections,
@@ -44,15 +45,22 @@ function servedSidebarOrder({ sections, groups }: HostProjectSections): string[]
     projectOrderBy: 'manual'
   })
   const ids: string[] = []
+  const memberships: [string, string][] = []
   const addProjects = (projects: typeof entries): void => {
-    for (const [, { repoIds }] of projects) {
-      ids.push(...repoIds)
+    for (const [, { repo, repoIds }] of projects) {
+      // The desktop groups every checkout of a project under its chosen anchor.
+      for (const id of repoIds) {
+        ids.push(id)
+        if (repo?.projectGroupId) {
+          memberships.push([id, repo.projectGroupId])
+        }
+      }
     }
   }
   // Without groups the sidebar ignores a leftover projectGroupOrder.
   if (projectGroups.length === 0) {
     addProjects(entries)
-    return ids
+    return { ids, projectGroups, memberships }
   }
   walkProjectGroupTree(
     {
@@ -64,13 +72,15 @@ function servedSidebarOrder({ sections, groups }: HostProjectSections): string[]
     },
     {
       group: (group) => {
-        ids.push(folderWorkspaceRepoId(group.id))
+        const folder = folderWorkspaceRepoId(group.id)
+        ids.push(folder)
+        memberships.push([folder, group.id])
         return true
       },
       projects: addProjects
     }
   )
-  return ids
+  return { ids, projectGroups, memberships }
 }
 
 /** repo.list order is the sidebar's only while no drag has gone to group ranks instead. */
@@ -81,16 +91,18 @@ function ungroupedCatalogOrder(catalog: HostRepoCatalog['catalog'] | null): stri
   return catalog && !grouped ? catalog.map((repo) => repo.id) : []
 }
 
+type ServedOrder = ReturnType<typeof servedSidebarOrder>
+
 function homeProjectOrder(
   catalogs: Readonly<Record<string, { catalog: HostRepoCatalog['catalog'] | null }>>,
-  servedOrders: Readonly<Record<string, readonly string[]>>
+  servedOrders: Readonly<Record<string, ServedOrder>>
 ): Map<string, number> | undefined {
-  if (!Object.values(servedOrders).some((order) => order.length > 0)) {
+  if (!Object.values(servedOrders).some((order) => order?.ids.length)) {
     return undefined
   }
   return getLogicalRepoOrderRankById(
     Object.entries(catalogs).flatMap(([computer, { catalog }]) => {
-      const served = servedOrders[computer]
+      const served = servedOrders[computer]?.ids
       return (served?.length ? served : ungroupedCatalogOrder(catalog)).map((id) =>
         homeRepoKey(computer, id)
       )
@@ -98,15 +110,14 @@ function homeProjectOrder(
   )
 }
 
-/** Each computer's sidebar project order, one computer after another; undefined until one is known. */
+/** Group ids and manual ranks from two computers can coincide. Scope both like the projects. */
 export function useHomeProjectOrder(args: {
   targets: readonly { hostId: string; client: RpcClient | null }[]
   catalogs: Parameters<typeof homeProjectOrder>[0]
   active: boolean
-  /** Whether the list is drawn in manual project order. */
-  manual: boolean
-}): ReadonlyMap<string, number> | undefined {
-  const { targets, catalogs, active, manual } = args
+  byProject: boolean
+}) {
+  const { targets, catalogs, active, byProject } = args
   const queries = useMemo(
     () =>
       targets.map(({ hostId, client }) => ({
@@ -118,18 +129,37 @@ export function useHomeProjectOrder(args: {
           NO_HOST_LIST_INPUT
         ),
         select: servedSidebarOrder,
-        enabled: active && manual
+        enabled: active && byProject
       })),
-    [targets, active, manual]
+    [targets, active, byProject]
   )
   const combine = useCallback(
-    (results: QueryObserverResult<string[]>[]) =>
-      Object.fromEntries(targets.map(({ hostId }, i) => [hostId, results[i]?.data ?? []])),
+    (results: QueryObserverResult<ServedOrder>[]) =>
+      Object.fromEntries(targets.map(({ hostId }, i) => [hostId, results[i]?.data ?? null])),
     [targets]
   )
   const servedOrders = useQueries({ queries, combine, subscribed: active })
-  return useMemo(
-    () => (manual ? homeProjectOrder(catalogs, servedOrders) : undefined),
-    [manual, catalogs, servedOrders]
-  )
+  return useMemo(() => {
+    const repoOrder = byProject ? homeProjectOrder(catalogs, servedOrders) : undefined
+    const groupByRepo = new Map<string, string>()
+    const projectGroups = Object.entries(servedOrders).flatMap(([computer, sidebar]) => {
+      if (!byProject || !sidebar?.projectGroups.length) {
+        return []
+      }
+      const scope = (id: string) => homeRepoKey(computer, id)
+      for (const [repo, group] of sidebar.memberships) {
+        groupByRepo.set(scope(repo), scope(group))
+      }
+      return sidebar.projectGroups.map((group) => ({
+        ...group,
+        id: scope(group.id),
+        parentGroupId: group.parentGroupId ? scope(group.parentGroupId) : null,
+        rootProjectOrder: getEffectiveProjectGroupManualRank(
+          { id: scope(folderWorkspaceRepoId(group.id)) },
+          repoOrder
+        )
+      }))
+    })
+    return { repoOrder, projectGroups, groupByRepo }
+  }, [byProject, catalogs, servedOrders])
 }

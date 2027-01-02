@@ -19,8 +19,10 @@ export function useTransientToast() {
   const [action, setAction] = useState<TransientToastAction | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // A plain toast (such as an unrelated error) queues behind an active action toast so Undo stays reachable.
-  const activeAction = useRef(false)
+  const activeAction = useRef<ToastContent | null>(null)
   const queuedMessage = useRef<ToastContent | null>(null)
+  // One with an action that a failure took the place of; it comes back after.
+  const suspended = useRef<ToastContent | null>(null)
   const announce = useToastAnnouncer()
   const generation = useRef(0)
   const onScreen = useRef(true)
@@ -32,13 +34,14 @@ export function useTransientToast() {
     }
   }, [])
   const present = useCallback(
-    (toast: ToastContent) => {
+    (toast: ToastContent, after: ToastContent | null = null) => {
       const { message: text, action: next } = toast
       clearTimeout(timer.current)
+      suspended.current = after
       generation.current += 1
       const gen = generation.current
       const finishAction = () => {
-        activeAction.current = false
+        activeAction.current = null
         const queued = queuedMessage.current
         queuedMessage.current = null
         if (queued !== null) {
@@ -49,11 +52,11 @@ export function useTransientToast() {
         }
       }
       if (next) {
-        activeAction.current = true
+        activeAction.current = toast
         const wrapped: TransientToastAction = {
           label: next.label,
           onPress: () => {
-            activeAction.current = false
+            activeAction.current = null
             clearTimeout(timer.current)
             const before = generation.current
             next.onPress()
@@ -75,15 +78,19 @@ export function useTransientToast() {
         }, 5_000)
         return
       }
-      activeAction.current = false
+      activeAction.current = null
       queuedMessage.current = null
       setMessage(text)
       setAction(null)
       announce(toast)
       timer.current = setTimeout(() => {
         if (generation.current === gen) {
-          setMessage(null)
-          setAction(null)
+          if (after) {
+            present(after)
+          } else {
+            setMessage(null)
+            setAction(null)
+          }
         }
       }, 3_000)
     },
@@ -97,7 +104,8 @@ export function useTransientToast() {
     }
     clearTimeout(timer.current)
     generation.current += 1
-    activeAction.current = false
+    activeAction.current = null
+    suspended.current = null
     setMessage(null)
     setAction(null)
   }, [present])
@@ -105,10 +113,12 @@ export function useTransientToast() {
   const showToast = useCallback(
     (toast: string | ToastContent): boolean => {
       const content = toastContent(toast)
-      if (!content.action && activeAction.current) {
+      if (content.failure) {
+        present(content, activeAction.current ?? suspended.current)
+      } else if (!content.action && activeAction.current) {
         queuedMessage.current = content
       } else {
-        present(content)
+        present(content, content.action ? null : suspended.current)
       }
       return onScreen.current
     },
@@ -190,14 +200,9 @@ export function TransientToast({
       pointerEvents={pointerEvents}
       style={[transientToastStyles.toast, { bottom: bottomInset + spacing.lg }, follow]}
     >
-      {/* The pill fades itself: glass under a fading wrapper loses its blur until the end. */}
-      <MotionView
-        ref={motion.ref}
-        style={[drawn && transientToastStyles.pill, motion.style]}
-        pointerEvents={pointerEvents}
-      >
+      <MotionView ref={motion.ref} style={motion.style} pointerEvents={pointerEvents}>
         {drawn?.action ? (
-          <View style={transientToastStyles.withAction}>
+          <View style={[transientToastStyles.toastText, transientToastStyles.withAction]}>
             <Text style={transientToastStyles.message}>{drawn.message}</Text>
             <Pressable
               onPress={() => {

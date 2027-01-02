@@ -44,7 +44,8 @@ import { isWorkspaceSelectorNotFound } from '../catalog/workspace-selector-candi
 
 export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime & {
   parts: {
-    ptyHost: Pick<PtyHostPart, 'getPtyLivenessVerdict'>
+    ptyHost: Pick<PtyHostPart, 'getPtyLivenessVerdict'> &
+      Partial<Pick<PtyHostPart, 'ptyController'>>
     stops: Pick<TerminalStops, 'stopTerminalsForWorktree'>
   }
 }

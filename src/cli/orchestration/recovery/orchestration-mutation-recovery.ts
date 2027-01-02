@@ -1,4 +1,5 @@
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
 import { rewordClientError } from '../../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -305,7 +306,9 @@ function shellQuote(value: string): string {
   if (/^[A-Za-z0-9_./:@%+=,-]+$/.test(value)) {
     return value
   }
-  return quotePosixShellDoubleQuotedApostrophe(value)
+  return value.includes('\\')
+    ? quoteStartupArg(value, 'posix')
+    : quotePosixShellDoubleQuotedApostrophe(value)
 }
 
 function stripUnsafeRetryAdvice(message: string, requestId: string): string {

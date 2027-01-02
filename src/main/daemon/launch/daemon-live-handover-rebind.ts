@@ -16,10 +16,10 @@ import type {
 import { DaemonClient } from '../transport/client/daemon-client'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
-import {
-  ensureDaemonSocketDirAsync,
-  resolveDaemonUnixSocketPath
-} from '../endpoint/publication/daemon-socket-endpoint-path'
+import { classifyHandoverFailureDetail } from './daemon-live-handover-gate'
+import type { NotMovedAsideReason } from './daemon-spawner-types'
+import { ensureDaemonSocketDirAsync } from '../endpoint/publication/daemon-socket-endpoint-path'
+import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-unix-socket-path'
 
 const REBIND_TIMEOUT_MS = 8_000
 const REBIND_RETRY_MS = 40
@@ -36,6 +36,41 @@ export function trackHandover(
     reason: outcome === 'handover_succeeded' ? 'ok' : 'handover_failed',
     ...(detail ? { detail } : {})
   })
+}
+
+const EXPORT_DECLINE_DETAILS: Readonly<Record<string, RustNativeDaemonLaunchDetail | null>> = {
+  no_live_sessions: null,
+  session_export_incomplete: 'export_incomplete',
+  provider_relays_active: 'chats_active',
+  spawns_in_flight: 'spawns_in_flight',
+  other_clients_connected: 'other_clients_connected',
+  session_transitioning: 'session_transitioning'
+}
+
+/** A refused export keeps the user on the old daemon, so each reason must be countable. */
+export function trackExportDeclined(
+  reason: string | undefined,
+  notMoved?: NotMovedAsideReason
+): void {
+  if (notMoved === 'no_free_address' && reason === 'provider_relays_active') {
+    trackHandover('fallback_node', 'chats_active_no_address')
+    return
+  }
+  const known = reason === undefined ? undefined : EXPORT_DECLINE_DETAILS[reason]
+  if (known !== null) {
+    trackHandover('fallback_node', known ?? 'export_declined')
+  }
+}
+
+/** Without a free launchd slot the staged launch cannot start, whatever error it ends with. */
+export function sameProtocolFailureDetail(
+  error: unknown,
+  stage: Parameters<typeof classifyHandoverFailureDetail>[1],
+  notMoved?: NotMovedAsideReason
+): RustNativeDaemonLaunchDetail {
+  return notMoved === 'no_launch_slot' && stage === 'staged_launch'
+    ? 'no_launch_slot'
+    : classifyHandoverFailureDetail(error, stage)
 }
 
 export function reportHandoverSucceeded(
@@ -240,7 +275,7 @@ export async function rebindCanonicalEndpoint(
     : new Error('Timed out rebinding canonical daemon socket after live handover')
 }
 
-export async function recoverAmbiguousSameProtocolHandover(params: {
+async function recoverAmbiguousSameProtocolHandover(params: {
   incumbent: Pick<DaemonClient, 'request' | 'disconnect'>
   stagedClient: Pick<DaemonClient, 'request' | 'disconnect'> & {
     ensureConnectedWithin?: DaemonClient['ensureConnectedWithin']

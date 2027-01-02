@@ -7,6 +7,7 @@ import {
   SSH_SIGN_IN_AWAITED_SUFFIX,
   SSH_SIGN_IN_CANCELLED_SUFFIX
 } from '#shared/remote-runtime/ssh/ssh-sign-in-required-copy'
+import { SshConnectHeldError } from '../connection/ssh-connect-held-error'
 
 /** Suppress automatic prompts after decline until explicit connect; background status/tunnels/reconnects would otherwise reopen the modal repeatedly. */
 // The declining attempt may try other methods; only later attempts are barred. awaitingSignIn records credentials not yet supplied this launch.
@@ -22,10 +23,10 @@ export function recordSshCredentialDeclined(targetId: string, attempt?: AbortSig
   sshHoldsChanged()
 }
 
-/** Remember required sign-in at launch so background reconnect cannot open prompts before user interaction. */
-export function recordSshSignInAwaited(targetId: string): void {
+/** Background reconnect waits for the user: at launch, or once the host refused the user's askpass helper during sign-in. */
+export function recordSshSignInAwaited(targetId: string, attempt?: AbortSignal): void {
   if (!declinedTargets.has(targetId)) {
-    declinedTargets.set(targetId, { attempt: undefined, awaitingSignIn: true })
+    declinedTargets.set(targetId, { attempt, awaitingSignIn: true })
     sshHoldsChanged()
   }
 }
@@ -62,5 +63,5 @@ export function createSshCredentialDeclinedError(targetId: string, label: string
     declinedTargets.get(targetId)?.awaitingSignIn === true
       ? `${label} ${SSH_SIGN_IN_AWAITED_SUFFIX}`
       : `SSH sign-in for ${label} ${SSH_SIGN_IN_CANCELLED_SUFFIX}`
-  return Object.assign(new Error(message), { level: 'client-authentication' })
+  return Object.assign(new SshConnectHeldError(message), { level: 'client-authentication' })
 }

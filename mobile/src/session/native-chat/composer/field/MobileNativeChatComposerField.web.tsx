@@ -228,6 +228,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         }
       }
     })
+    // A focus nobody aimed, as when a queued message opens for editing, goes on after its text.
+    const { tr } = instance.state
+    tr.setSelection(TextSelection.atEnd(tr.doc)).setMeta(promptDoc.DRAFT_SYNC, true)
+    instance.view.dispatch(tr)
     const { dom } = instance.view
     // Android WebView puts the caret of a bare focus() at the start; ProseMirror's focus restores its own.
     const focus = dom.focus.bind(dom)
@@ -365,7 +369,6 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       touchAction: props.onAcceptSuggestion !== undefined ? 'pan-y' : ''
     })
     field.style.setProperty('--mobile-skill-token', colors.skillToken)
-    field.style.setProperty('--mobile-skill-surface', colors.skillTokenSurface)
     field.setAttribute('aria-label', props.accessibilityLabel ?? placeholder ?? '')
     field.setAttribute('aria-readonly', String(editable === false))
     if (props.accessibilityHint) {

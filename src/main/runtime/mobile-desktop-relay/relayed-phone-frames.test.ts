@@ -8,7 +8,12 @@ import {
   BrowserScreencastOpcode,
   encodeBrowserScreencastFrame
 } from '#shared/browser/screencast/browser-screencast-protocol'
-import { RelayedPhoneReplies, rewriteRelayedPhoneRequest } from './relayed-phone-frames'
+import {
+  RelayedPhoneReplies,
+  relayedPhoneCapabilities,
+  rewriteRelayedPhoneRequest
+} from './relayed-phone-frames'
+
 const DESKTOP_TOKEN = 'a'.repeat(48)
 const HOST_TOKEN = 'b'.repeat(48)
 
@@ -39,6 +44,12 @@ describe('rewriteRelayedPhoneRequest', () => {
       }
     })
   })
+})
+
+it('strips transport.paced-frames.v1 because the passthrough socket does not join parts', () => {
+  expect(relayedPhoneCapabilities(['transport.paced-frames.v1'])).not.toContain(
+    'transport.paced-frames.v1'
+  )
 })
 
 describe('RelayedPhoneReplies', () => {

@@ -93,7 +93,7 @@ export function ownerPrecondition(owner: AutomationOwnerRef): AutomationOwnerPre
 }
 
 /** `Arm` picks the replies the params allow; it cannot name one the method does not give. */
-async function callAuthority<
+export async function callAuthority<
   Method extends Extract<TypedReplyMethod, `automation.${string}`>,
   Arm = RpcResultByMethod[Method]
 >(

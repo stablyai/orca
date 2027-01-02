@@ -193,7 +193,7 @@ export function isMoveSchedulable(
   return (
     Number.isFinite(resetsAt) &&
     resetsAt >= moved.at &&
-    now - resetsAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+    now - Math.max(cut.resetsAt, resetsAt) <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
   )
 }
 
@@ -224,7 +224,7 @@ export function timedQuota(
   ) {
     return cut
   }
-  const failed = usageLimitCutLaunch(record, failure.fence).accountId
+  const failed = usageLimitCutLaunch(record, failure.fence, failure.launchAccount).accountId
   const adapter = auto.automaticSwitchAdapters?.get(record.provider)
   if (
     !failed ||
@@ -238,8 +238,10 @@ export function timedQuota(
   }
   return {
     turnItemId: failure.turnItemId,
+    replyTurnItemId: cut.turnItemId,
     turnEndedAt: failure.at,
     fence: failure.fence,
+    launchAccount: failure.launchAccount,
     resetsAt: failure.resetsAt,
     chain: 1
   }
@@ -264,7 +266,8 @@ export function followMove(
     record,
     cut.signedOut?.cause === 'model-unavailable'
       ? failedContinueFence(record, cut)
-      : (cut.signedOut?.fence ?? cut.fence)
+      : (cut.signedOut?.fence ?? cut.fence),
+    (cut.signedOut ?? cut).launchAccount
   ).accountId
   const adapter = deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   return (

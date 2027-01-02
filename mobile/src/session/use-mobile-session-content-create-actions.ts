@@ -9,16 +9,14 @@ import {
   unmarkPhoneOpenedBrowserPage
 } from '../browser/pane-view/mobile-browser-view-mode-state'
 import { translate } from '../i18n/mobile-i18n'
-import { captureMobileFileMutationOwnership } from '../files/mutation-ownership/mobile-file-mutation-ownership'
 import { browserReload } from '../browser/page-interaction/mobile-browser-command-operations'
-import { sourceFileOpenRun } from '../files/session-documents/mobile-source-file-open-operations'
 import { sessionBrowserTabCreate } from '../browser/tab-navigation/mobile-session-browser-operations'
-import { sessionMarkdownNoteCreate } from '../files/session-documents/mobile-markdown-tab-operations'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
+import { reconnectedAfterLostReply } from '../transport/rpc/lost-reply'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
-import { isFileExistsErrorMessage } from '../files/mutation-ownership/file-exists-error'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
-import { dropPendingTab } from './tabs/pending-new-tab'
+import { dropPendingTab, lostTabDeadline } from './tabs/pending-new-tab'
+import { useCreateMarkdownNote } from './use-create-markdown-note'
 import { failToast } from '../components/feedback/fail-toast'
 
 const PENDING_BROWSER_FOCUS_TIMEOUT_MS = 15_000
@@ -63,6 +61,21 @@ function useCurrentBrowserRoute(
   }
 }
 
+/** Older hosts drop tabCreate.page and mint their own id, so the mark follows the page that was made. */
+function keepPhoneOpenedMark(
+  worktreeId: string,
+  provisionalPageId: string,
+  createdPageId: string | null | undefined
+) {
+  if (createdPageId === provisionalPageId) {
+    return
+  }
+  unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
+  if (createdPageId) {
+    markPhoneOpenedBrowserPage(worktreeId, createdPageId)
+  }
+}
+
 export function useMobileSessionContentCreateActions(
   scope: Pick<
     MobileSessionGroups,
@@ -80,13 +93,7 @@ export function useMobileSessionContentCreateActions(
   const { client, workspaceServer } = scope.connection
   const currentBrowserRoute = useCurrentBrowserRoute(scope)
   const { tabSwitchSeqRef, sessionTabsRef, activeSessionTabIdRef } = scope.tabState
-  const {
-    setCreatingBrowser,
-    creatingMarkdown,
-    setCreatingMarkdown,
-    setCreateError,
-    setPendingTab
-  } = scope.creation
+  const { setCreatingBrowser, setCreateError, setPendingTab } = scope.creation
   const { pendingBrowserFocusPageIdRef, switchSessionTabRef, handleCreateBrowserRef, linkTabRef } =
     scope.selection
   const { browserScreencastSupportedRef } = scope.hostFeatures
@@ -94,66 +101,51 @@ export function useMobileSessionContentCreateActions(
   const { fetchSessionTabs, fetchPendingBrowserSessionTabs } = scope.tabReconciliation
   const creatingPageIdRef = useRef<string | null>(null)
   const waitingForBrowser = useRef<((canRetry: boolean) => void)[]>([])
-  async function handleCreateMarkdownNote() {
-    if (!client || creatingMarkdown) {
-      return
-    }
-
-    setCreatingMarkdown(true)
-    setCreateError('')
-
-    try {
-      const worktree = `id:${worktreeId}`
-      const mutationOwnership = await captureMobileFileMutationOwnership(client, worktree)
-      for (let attempt = 1; attempt <= 100; attempt += 1) {
-        const relativePath = attempt === 1 ? 'untitled.md' : `untitled-${attempt}.md`
-        const createResponse = await sessionMarkdownNoteCreate.request(
-          client,
-          { worktree, relativePath, ...mutationOwnership },
-          { timeoutMs: 15_000 }
-        )
-        if (!createResponse.ok) {
-          const message = createResponse.error.message
-          if (isFileExistsErrorMessage(message) && attempt < 100) {
-            continue
-          }
-          throw new Error(
-            message ||
-              translate(
-                'session.useContentCreateActions.noteCreateFailed',
-                'Failed to create markdown note'
-              )
+  const handleCreateMarkdownNote = useCreateMarkdownNote(scope)
+  function reportFailure(err: unknown) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : translate(
+            'session.useContentCreateActions.browserCreateFailed',
+            'Failed to create browser'
           )
-        }
+    setCreateError(message)
+    failToast(showToast, message, 1800)
+  }
 
-        const openResponse = await sourceFileOpenRun.request(
-          client,
-          { worktree, relativePath },
-          { timeoutMs: 15_000 }
-        )
-        interpretOrThrowRefusalMessage(() => sourceFileOpenRun.interpret(openResponse), '')
-        scheduleDelayedAction(() => void fetchSessionTabs(), 300)
-        return
-      }
-      throw new Error(
-        translate(
-          'session.useContentCreateActions.untitledNoteCreateFailed',
-          'Unable to create untitled markdown note'
-        )
-      )
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : translate(
-              'session.useContentCreateActions.noteCreateFailed',
-              'Failed to create markdown note'
-            )
-      setCreateError(message)
-      failToast(showToast, message, 1800)
-    } finally {
-      setCreatingMarkdown(false)
+  function pollForCreatedTab() {
+    void fetchSessionTabs()
+    scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 400)
+    scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 1200)
+  }
+
+  /** The computer may be making it still: it opens once the list names it. */
+  function waitForUnconfirmedTab({
+    pageId,
+    sentAt,
+    focusAddress,
+    giveUp
+  }: {
+    pageId: string
+    sentAt: number
+    focusAddress: boolean
+    giveUp: () => void
+  }) {
+    pendingBrowserFocusPageIdRef.current = pageId
+    if (focusAddress) {
+      markNewBrowserTabForAddressFocus(pageId)
     }
+    void fetchPendingBrowserSessionTabs()
+    scheduleDelayedAction(
+      () => {
+        if (pendingBrowserFocusPageIdRef.current === pageId) {
+          pendingBrowserFocusPageIdRef.current = null
+          giveUp()
+        }
+      },
+      lostTabDeadline(sentAt) - Date.now()
+    )
   }
 
   async function handleCreateBrowser(
@@ -191,7 +183,7 @@ export function useMobileSessionContentCreateActions(
     markPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
     // The renderer can publish a link tab long before its guest registers. A blank tab needs address focus.
     const isLink = !isBlankBrowserUrl(url)
-    const blankSwitchSeq = isLink ? null : tabSwitchSeqRef.current
+    const blankSwitchSeq = isLink ? null : ++tabSwitchSeqRef.current
     route.provisionalFocusId = isLink ? provisionalPageId : null
     pendingBrowserFocusPageIdRef.current = route.provisionalFocusId
     linkTabRef.current.pageId = tappedLink ? route.provisionalFocusId : null
@@ -212,6 +204,7 @@ export function useMobileSessionContentCreateActions(
       scheduleDelayedAction(dropPending, PENDING_BROWSER_FOCUS_TIMEOUT_MS)
     }
     let responseReceived = false
+    const sentAt = Date.now()
     try {
       const response = await sessionBrowserTabCreate.request(
         client,
@@ -235,15 +228,7 @@ export function useMobileSessionContentCreateActions(
         ''
       )
       // Reconcile module-level mobile origin marks even if the screen unmounted while create was in flight.
-      if (created.browserPageId) {
-        if (created.browserPageId !== provisionalPageId) {
-          // Older hosts drop tabCreate.page and mint their own id.
-          unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
-          markPhoneOpenedBrowserPage(worktreeId, created.browserPageId)
-        }
-      } else {
-        unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
-      }
+      keepPhoneOpenedMark(worktreeId, provisionalPageId, created.browserPageId)
       // A snapshot consumed the request or a newer selection replaced it.
       if (
         currentBrowserRoute() !== route ||
@@ -251,48 +236,67 @@ export function useMobileSessionContentCreateActions(
       ) {
         return true
       }
-      if (created.browserPageId) {
-        const createdPageId = created.browserPageId
-        const publishedTab = sessionTabsRef?.current?.find(
-          (tab) => tab.type === 'browser' && tab.browserPageId === createdPageId
-        )
-        if (!isLink) {
-          if (!useHomePage || !created.homePageUsed) {
-            markNewBrowserTabForAddressFocus(createdPageId)
-          }
-          if (tabSwitchSeqRef.current !== blankSwitchSeq) {
-            if (!publishedTab) {
-              void fetchSessionTabs()
-            }
-            return true
-          }
-        }
-        if (linkTabRef.current.pageId !== null) {
-          linkTabRef.current.pageId = createdPageId
-        }
-        if (publishedTab) {
-          // Still awaited as the switch asks whether a tapped link opened it.
-          pendingBrowserFocusPageIdRef.current = createdPageId
-          switchSessionTabRef?.current?.(publishedTab)
+      const createdPageId = created.browserPageId
+      if (!createdPageId) {
+        if (isLink) {
           pendingBrowserFocusPageIdRef.current = null
+        }
+        pollForCreatedTab()
+        return true
+      }
+      const publishedTab = sessionTabsRef?.current?.find(
+        (tab) => tab.type === 'browser' && tab.browserPageId === createdPageId
+      )
+      if (!isLink) {
+        if (!useHomePage || !created.homePageUsed) {
+          markNewBrowserTabForAddressFocus(createdPageId)
+        }
+        if (tabSwitchSeqRef.current !== blankSwitchSeq) {
+          if (!publishedTab) {
+            void fetchSessionTabs()
+          }
           return true
         }
-        route.provisionalFocusId = null
-        pendingBrowserFocusPageIdRef.current = createdPageId
-        // Stop waiting if the page closes before a snapshot publishes it, so recovery polling does not run forever.
-        scheduleDelayedAction(() => {
-          if (pendingBrowserFocusPageIdRef.current === createdPageId) {
-            pendingBrowserFocusPageIdRef.current = null
-          }
-        }, PENDING_BROWSER_FOCUS_TIMEOUT_MS)
-      } else if (isLink) {
-        pendingBrowserFocusPageIdRef.current = null
       }
-      void fetchSessionTabs()
-      scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 400)
-      scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 1200)
+      if (linkTabRef.current.pageId !== null) {
+        linkTabRef.current.pageId = createdPageId
+      }
+      if (publishedTab) {
+        // Still awaited as the switch asks whether a tapped link opened it.
+        pendingBrowserFocusPageIdRef.current = createdPageId
+        switchSessionTabRef?.current?.(publishedTab)
+        pendingBrowserFocusPageIdRef.current = null
+        return true
+      }
+      route.provisionalFocusId = null
+      pendingBrowserFocusPageIdRef.current = createdPageId
+      // Stop waiting if the page closes before a snapshot publishes it, so recovery polling does not run forever.
+      scheduleDelayedAction(() => {
+        if (pendingBrowserFocusPageIdRef.current === createdPageId) {
+          pendingBrowserFocusPageIdRef.current = null
+        }
+      }, PENDING_BROWSER_FOCUS_TIMEOUT_MS)
+      pollForCreatedTab()
       return true
     } catch (err) {
+      const answersPick = () =>
+        isLink
+          ? pendingBrowserFocusPageIdRef.current === provisionalPageId
+          : tabSwitchSeqRef.current === blankSwitchSeq
+      if (!responseReceived && (await reconnectedAfterLostReply(client, err, sentAt))) {
+        if (currentBrowserRoute() && answersPick()) {
+          waitForUnconfirmedTab({
+            pageId: provisionalPageId,
+            sentAt,
+            focusAddress: !isLink && !useHomePage,
+            giveUp: () => {
+              dropPending()
+              reportFailure(err)
+            }
+          })
+        }
+        return true
+      }
       dropPending()
       // Clear provisional marks on known-unsent pre-send errors; keep them when delivery is ambiguous.
       if (!responseReceived && !isRpcDeliveryUnknown(err)) {
@@ -304,15 +308,7 @@ export function useMobileSessionContentCreateActions(
       if (!currentBrowserRoute()) {
         return false
       }
-      const message =
-        err instanceof Error
-          ? err.message
-          : translate(
-              'session.useContentCreateActions.browserCreateFailed',
-              'Failed to create browser'
-            )
-      setCreateError(message)
-      failToast(showToast, message, 1800)
+      reportFailure(err)
       return false
     } finally {
       creatingPageIdRef.current = null

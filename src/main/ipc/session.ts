@@ -65,7 +65,8 @@ export function registerSessionHandlers(
   store: Store,
   runtime: OrcaRuntimeService,
   ipc: IpcHandleRegistrar,
-  resolveSender: SessionSenderResolver = defaultMainSessionSender
+  resolveSender: SessionSenderResolver = defaultMainSessionSender,
+  reportPatchStatus = false
 ): void {
   // Why: renderer saves would change a fenced host's frozen source partition, or write back what a
   // WSL move rewrote under this window before main reloads it.
@@ -87,7 +88,8 @@ export function registerSessionHandlers(
     }
   }
 
-  const fencer = createWindowSessionFencer(runtime.parts.window.windowOwnership, store)
+  const { windowOwnership } = runtime.parts.window
+  const fencer = createWindowSessionFencer(windowOwnership, store)
   const historyEdits = registerBrowserHistoryEdits(
     store,
     ipc,
@@ -98,6 +100,15 @@ export function registerSessionHandlers(
   checkpointHistoryFilters.set(store, (state, windowKey) =>
     historyEdits.withoutRemoved(state, windowKey, true)
   )
+  // Once main is the only window, its saves replace the history instead of merging into it.
+  let wasMerging = windowOwnership?.hasSecondaryClaims() ?? false
+  windowOwnership?.onStateChanged?.(() => {
+    const isMerging = windowOwnership.hasSecondaryClaims()
+    if (wasMerging && !isMerging) {
+      historyEdits.shareSaved()
+    }
+    wasMerging = isMerging
+  })
   registerSessionReadAndFlushHandlers(
     store,
     runtime,
@@ -268,6 +279,7 @@ export function registerSessionHandlers(
         sender,
         rejectedForeign
       })
+      return reportPatchStatus ? result.status : undefined
     }
   )
 

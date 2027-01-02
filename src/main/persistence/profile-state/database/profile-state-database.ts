@@ -131,13 +131,17 @@ export function openProfileStateDatabase(
 
 type OpenProfileStateDatabaseReadOnlyOptions = {
   verifyIntegrity?: boolean
+  busyTimeoutMs?: number
 }
 
 /** No migrations or journal changes; GC must fail closed when an authoritative database cannot be read. */
 export function openProfileStateDatabaseReadOnly(
   dbPath: string,
   profileId: string,
-  { verifyIntegrity = true }: OpenProfileStateDatabaseReadOnlyOptions = {}
+  {
+    verifyIntegrity = true,
+    busyTimeoutMs = PROFILE_STATE_BUSY_TIMEOUT_MS
+  }: OpenProfileStateDatabaseReadOnlyOptions = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')
@@ -154,7 +158,7 @@ export function openProfileStateDatabaseReadOnly(
     db = new Database(dbPath, {
       readonly: true,
       fileMustExist: true,
-      timeout: PROFILE_STATE_BUSY_TIMEOUT_MS
+      timeout: busyTimeoutMs
     })
   } catch (error) {
     throw toProfileStateOpenError(

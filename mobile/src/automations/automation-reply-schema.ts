@@ -30,6 +30,7 @@ export const automationSchema = z.looseObject({
   bot: salvagedOptional('bot', z.looseObject({ botId: z.string() })),
   once: salvagedOptional('once', z.looseObject({ by: z.number().optional() })),
   createdAt: salvagedOptional('createdAt', z.number()),
+  updatedAt: z.number().catch(0),
   baseBranch: z.string().nullable(),
   reuseSession: z.boolean(),
   precheck: z.object({ command: z.string(), timeoutSeconds: z.number() }).nullable(),
@@ -80,6 +81,9 @@ export const runSchema = z.looseObject({
   status: z.string(),
   trigger: z.string(),
   scheduledFor: z.number(),
+  // Repeats fold into one run; absent when it happened once.
+  occurrenceCount: z.number().optional().catch(undefined),
+  lastOccurrenceAt: z.number().optional().catch(undefined),
   createdAt: z.number(),
   startedAt: z.number().nullable(),
   dispatchedAt: z.number().nullable(),

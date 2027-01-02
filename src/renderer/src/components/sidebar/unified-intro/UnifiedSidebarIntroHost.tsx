@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { selectProjectsListed, sidebarSectionVisibility } from '../sidebar-section-visibility'
 import { appStoreActions } from '@/store/actions'
@@ -11,7 +12,15 @@ import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
-import { finishLauncherIntro, showIntroSaveError, useLauncherIntro } from './launcher-intro'
+import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
+import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
+import { PromoCardImpression, trackPromoCard } from '@/lib/notifications/promo-card-telemetry'
+import {
+  closeOutro,
+  finishLauncherIntro,
+  showIntroSaveError,
+  useLauncherIntro
+} from './launcher-intro'
 
 const UnifiedSidebarIntroCard = lazy(() =>
   import('./UnifiedSidebarIntroCard').then((module) => ({
@@ -53,35 +62,55 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
     }
   }, [open, answered])
   const blocked = useAppStoreFields(
-    [
-      'activeView',
-      'activeContextualTourId',
-      'activeModal',
-      'appRailIntroStage',
-      'worktreeCardsIntroChoice',
-      'worktreeCardsMinimalDisplayIntroOpen'
-    ],
+    ['activeView', 'activeContextualTourId', 'activeModal', 'appRailIntroStage'],
     (s) =>
       s.activeView !== 'terminal' ||
       s.activeContextualTourId !== null ||
       s.activeModal !== 'none' ||
-      s.appRailIntroStage !== null ||
-      s.worktreeCardsIntroChoice !== null ||
-      s.worktreeCardsMinimalDisplayIntroOpen
+      s.appRailIntroStage === 'preview'
   )
-  if (outro && !blocked) {
+  const optionsButtonShown = useAppStoreFields(
+    [
+      'settings',
+      'orcaProfileAuthStatus',
+      'activeView',
+      'sidebarOpen',
+      'sidebarBody',
+      'appRailIntroStage',
+      'worktreeCardsIntroKeptHintOpen'
+    ],
+    (s) =>
+      selectWorkspaceListShown(s) &&
+      s.settings?.experimentalUnifiedSidebar === true &&
+      selectProjectsListed(s) &&
+      !selectSidebarShowingAgents(s) &&
+      !s.worktreeCardsIntroKeptHintOpen
+  )
+  const hasTurn = useCornerCardTurn(
+    'unified-sidebar-intro',
+    !blocked && !sectionsPreviewed && offersUnifiedSidebar(settings)
+  )
+  const unified = settings?.experimentalUnifiedSidebar
+  useEffect(() => {
+    if (outro && unified === false) {
+      closeOutro()
+    }
+  }, [outro, unified])
+  // Without its button, the way back shows in the corner.
+  if (outro && unified && !blocked && !optionsButtonShown) {
     return (
       <Suspense fallback={null}>
         <UnifiedSidebarOutroCard />
       </Suspense>
     )
   }
-  if (blocked || sectionsPreviewed || !offersUnifiedSidebar(settings)) {
+  if (!hasTurn) {
     return null
   }
 
   return (
     <Suspense fallback={null}>
+      <PromoCardImpression card="unified-sidebar-intro" />
       <UnifiedSidebarIntroCard
         saving={saving}
         onDismiss={() => void answer(false)}
@@ -129,8 +158,8 @@ async function answer(accept: boolean): Promise<void> {
       showIntroSaveError()
       return
     }
+    trackPromoCard('unified-sidebar-intro', accept ? 'accepted' : 'dismissed')
     if (!accept) {
-      useLauncherIntro.setState({ outro: true })
       return
     }
     if (

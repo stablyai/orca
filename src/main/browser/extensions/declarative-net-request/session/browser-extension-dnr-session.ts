@@ -30,7 +30,7 @@ export type DnrSessionExtension = {
 
 const DNR_PERMISSIONS = ['declarativeNetRequest', 'declarativeNetRequestWithHostAccess']
 
-export function usesDeclarativeNetRequest(
+function usesDeclarativeNetRequest(
   extension: Electron.Extension,
   session: Electron.Session
 ): boolean {

@@ -43,6 +43,7 @@ export type E2EEChannelOptions = {
   onReady: (channel: E2EEChannel, device: E2EEAuthenticatedDevice) => void
   onError: (code: number, reason: string) => void
   transportContext?: DesktopMobileE2EEV2Context
+  transportOwnsHandshakeDeadline?: boolean
   requireV2?: boolean
   outboundMemoryBudget?: MobileE2EEOutboundMemoryBudget
   /** Pre-completed v2 hello/ready from relay upgrade headers; skips awaiting_hello. */
@@ -98,6 +99,7 @@ export class E2EEChannel {
       () => Boolean(this.sharedKey),
       (close) => this.closeForOutboundBudget(close),
       this.capabilitySource,
+      this.transportContext.transport,
       options.outboundMemoryBudget
     )
 
@@ -106,9 +108,15 @@ export class E2EEChannel {
       this.state = 'awaiting_auth'
     }
 
-    this.handshakeTimer = setTimeout(() => {
-      this.onError(4002, 'E2EE handshake timeout')
-    }, PAIRED_E2EE_HANDSHAKE_DEADLINE_MS)
+    if (!options.transportOwnsHandshakeDeadline) {
+      this.handshakeTimer = setTimeout(() => {
+        this.onError(4002, 'E2EE handshake timeout')
+      }, PAIRED_E2EE_HANDSHAKE_DEADLINE_MS)
+    }
+  }
+
+  get awaitingAuth(): boolean {
+    return this.state === 'awaiting_auth'
   }
 
   onMessage(handler: E2EEMessageHandler): void {
@@ -284,7 +292,7 @@ export class E2EEChannel {
       onDecryptFailure: () => this.trackDecryptFailure(),
       onDecryptSuccess: () => (this.consecutiveFailures = 0),
       onAuth: (plaintext) => this.handleAuth(plaintext),
-      onBinary: (plaintext) => this.binaryMessageHandler?.(plaintext),
+      onBinary: (plaintext) => this.outbound.receive(plaintext, this.binaryMessageHandler),
       onText: (plaintext) => {
         const method = mobileE2EEReplyMethod(plaintext)
         const send = (

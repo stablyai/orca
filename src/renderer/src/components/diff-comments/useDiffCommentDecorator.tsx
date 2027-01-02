@@ -17,6 +17,8 @@ import {
 } from './diff-comment-add-button-overlay'
 import { installDiffCommentAddNoteShortcut } from './diff-comment-add-note-shortcut'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
+import { keepDiffCommentsInView } from './keep-diff-comments-in-view'
+import { findDiffCommentLine } from './diff-comment-excerpt'
 import { getRenderSignature, renderDiffCommentZoneCard } from './diff-comment-zone-card'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
 import { NotesViewTabContext } from '../editor/review-note-delivery/notes-placement-workspace'
@@ -26,6 +28,8 @@ import {
   ZONE_CHROME_PX,
   ZONE_LINE_PX,
   ZONE_MIN_PX,
+  type DraftZoneEntry,
+  type NoteZoneDelegate,
   type ZoneEntry
 } from './diff-comment-view-zone-entry'
 import type { DiffCommentLineRange, DiffCommentLineTarget } from './diff-comment-line-range'
@@ -46,11 +50,7 @@ type DecoratorArgs = {
   pendingCommentTarget?: DiffCommentLineTarget | null
   // Markdown editors already bind this chord through their input bindings.
   addNoteShortcutEnabled?: boolean
-  onCreateComment?: (args: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  onCreateComment?: DraftZoneEntry['createComment']
   imageUploadAddress?: GitHubImageIntake['address']
   draftPlaceholder?: string
   draftSubmitLabel?: string
@@ -187,6 +187,11 @@ export function useDiffCommentDecorator({
     onAddCommentClickRef
   ])
 
+  useEffect(
+    () => (editor ? keepDiffCommentsInView(editor) : undefined),
+    [editor, monacoModelIdentity]
+  )
+
   const pendingLineNumber = pendingCommentTarget?.lineNumber ?? null
   const pendingStartLine = pendingCommentTarget?.startLine ?? null
   useEffect(() => {
@@ -288,12 +293,16 @@ export function useDiffCommentDecorator({
     // Unmounting a root inside changeViewZones races Monaco's zone bookkeeping; collect roots and unmount after the batch.
     const rootsToUnmount: Root[] = []
 
+    const findNoteLine = (comment: DecoratedDiffComment): number => {
+      const model = editor.getModel()
+      return model ? findDiffCommentLine(model, comment) : comment.lineNumber
+    }
+
     const resizeZone = (commentId: string): void => {
       const entry = zones.get(commentId)
-      if (!entry) {
-        return
+      if (entry) {
+        resizeDiffCommentZone(editor, entry)
       }
-      resizeDiffCommentZone(editor, entry)
     }
 
     // Center on the line/card pair with includeZones=true; defer past DiffViewer’s restore frame so cached scroll cannot override this request.
@@ -308,6 +317,8 @@ export function useDiffCommentDecorator({
         if (pendingScrollRef.current !== commentId) {
           return
         }
+        // Lay the card out at the line read below, in case its code moved since.
+        editor.changeViewZones((accessor) => accessor.layoutZone(entry.zoneId))
         const top = editor.getTopForLineNumber(entry.delegate.afterLineNumber, true)
         const editorHeight = editor.getLayoutInfo().height
         editor.setScrollTop(Math.max(0, top - editorHeight / 2))
@@ -317,8 +328,9 @@ export function useDiffCommentDecorator({
     }
     scrollToZoneRef.current = scrollToZone
 
-    const renderCard = (root: Root, comment: DecoratedDiffComment): void => {
+    const renderCard = (root: Root, comment: DecoratedDiffComment, line: number): void => {
       renderDiffCommentZoneCard(root, comment, {
+        line,
         owner: commentOwner,
         worktreeId,
         filePath,
@@ -363,12 +375,26 @@ export function useDiffCommentDecorator({
 
         // Let card DOM receive mouse events instead of routing them to Monaco.
         const commentId = c.id
-        const delegate: monacoEditor.IViewZone = {
-          afterLineNumber: c.lineNumber,
+        const delegate: NoteZoneDelegate = {
+          // Monaco reads this again when wrapping or folding changes, and the code may have moved.
+          get afterLineNumber() {
+            const line = findNoteLine(c)
+            const entry = zones.get(commentId)
+            // Monaco may have carried the card here with an edit, and then reports no new layout.
+            if (entry && entry.shownLine !== line) {
+              entry.showAtLine?.(line)
+            }
+            return line
+          },
           ordinal: NOTE_ZONE_ORDINAL,
+          // Before or inside folded lines Monaco would hide the note without a hint.
+          showInHiddenAreas: true,
           heightInPx,
           domNode: dom,
           suppressMouseDown: false,
+          onComputedHeight: () => {
+            delegate.laidOutLine = delegate.afterLineNumber
+          },
           // The first layout callback resolves waiting scroll requests without polling.
           onDomNodeTop: () => {
             const entry = zones.get(commentId)
@@ -389,10 +415,9 @@ export function useDiffCommentDecorator({
           delegate,
           root,
           disposeMouseDownStopper,
-          lastRenderSignature: getRenderSignature(c, formatCommentPrompt),
+          lastRenderSignature: '',
           laidOut: false
         })
-        renderCard(root, c)
       }
 
       for (const c of relevantComments) {
@@ -400,12 +425,16 @@ export function useDiffCommentDecorator({
         if (!entry) {
           continue
         }
+        entry.showAtLine = (line) => {
+          entry.shownLine = line
+          renderCard(entry.root, c, line)
+        }
         const renderSignature = getRenderSignature(c, formatCommentPrompt)
         if (entry.lastRenderSignature === renderSignature) {
           continue
         }
         entry.lastRenderSignature = renderSignature
-        renderCard(entry.root, c)
+        entry.showAtLine(findNoteLine(c))
       }
     })
 

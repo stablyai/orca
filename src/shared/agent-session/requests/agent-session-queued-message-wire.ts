@@ -89,6 +89,9 @@ export type AgentSessionQueuedMessage = {
   paused?: true
   /** Whether a queue pause blocks automatic delivery of this card. Older hosts omit it. */
   queuePaused?: boolean
+  /** A Stop or a restart holds it, which a rewind leaves in force; a failed turn's pause goes with the turn.
+   *  Older hosts omit it. */
+  heldThroughRewind?: true
   /** A usage limit, which `queuePause` leaves out, holds the queue. Older hosts omit it. */
   limitHeld?: true
   /** The host admitted this card as background work. */
@@ -112,8 +115,12 @@ export type AgentSessionQueuedMessage = {
 export type AgentSessionQueuedMessageDeleteResult =
   | { deleted: true; messageId: string }
   /** `dispatched` means it already became a submission; `missing` covers a
-   *  pruned tombstone. Replays answer from tombstone receipts. */
-  | { deleted: false; messageId: string; disposition: 'dispatched' | 'withdrawn' | 'missing' }
+   *  pruned tombstone; `changed` means another edit superseded expectedBodyFingerprint. */
+  | {
+      deleted: false
+      messageId: string
+      disposition: 'dispatched' | 'withdrawn' | 'missing' | 'changed'
+    }
 
 /** queuedMessageUpdate: unchanged also acknowledges a lost-reply Save retry; changed means a competing edit won without being overwritten. */
 export type AgentSessionQueuedMessageUpdateResult =

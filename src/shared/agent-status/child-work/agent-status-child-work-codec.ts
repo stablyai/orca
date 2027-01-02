@@ -134,61 +134,92 @@ function parseOptionalLabel(
   return value === undefined ? '' : isChildWorkText(value, maxLength) ? value : null
 }
 
+const REQUIRED_KEYS = [
+  'childWorkId',
+  'parent',
+  'provider',
+  'kind',
+  'state',
+  'membership',
+  'firstObservedAt',
+  'observedAt',
+  'stoppable',
+  'invocation',
+  'provenance'
+] as const
+const OPTIONAL_KEYS = [
+  'outcome',
+  'outcomeBasis',
+  'name',
+  'description',
+  'agentType',
+  'model',
+  'effort',
+  'totalTokens',
+  'providerTiming',
+  'parentChildWorkId',
+  'residency',
+  'startUnsaved',
+  'operation',
+  'lastMessage',
+  'workflow',
+  'settledAt',
+  'previousInvocations'
+] as const
+
+type OwnFacts = Record<string, unknown> &
+  Pick<
+    AgentChildWorkInput,
+    | 'childWorkId'
+    | 'provider'
+    | 'kind'
+    | 'state'
+    | 'membership'
+    | 'outcome'
+    | 'settledAt'
+    | 'firstObservedAt'
+    | 'observedAt'
+    | 'stoppable'
+    | 'totalTokens'
+  >
+
+/** Checks the keys and every plain value; nested records have parsers of their own. */
+function hasValidOwnFacts(value: Record<string, unknown>): value is OwnFacts {
+  return (
+    hasOnlyKeys(value, REQUIRED_KEYS, OPTIONAL_KEYS) &&
+    isBoundedString(value.childWorkId) &&
+    isBoundedString(value.provider) &&
+    isKind(value.kind) &&
+    isState(value.state) &&
+    isMembership(value.membership) &&
+    (value.outcome === undefined || isOutcome(value.outcome)) &&
+    (value.outcomeBasis === undefined ||
+      (value.outcomeBasis === 'stop-acknowledged' && value.membership === 'settled')) &&
+    (value.startUnsaved === undefined || value.startUnsaved === true) &&
+    (value.settledAt === undefined || isTimestamp(value.settledAt)) &&
+    isTimestamp(value.firstObservedAt) &&
+    isTimestamp(value.observedAt) &&
+    value.firstObservedAt <= value.observedAt &&
+    typeof value.stoppable === 'boolean' &&
+    (value.totalTokens === undefined || isChildWorkTokenCount(value.totalTokens))
+  )
+}
+
+/** An invocation has one place: the current one, or one entry in the history. */
+function repeatsInvocation(
+  history: readonly AgentChildWorkInvocationHistory[],
+  invocation: AgentChildWorkInvocationFence
+): boolean {
+  const fenceKeys = history.map((entry) => `${entry.fence.invocationId}\0${entry.fence.generation}`)
+  return (
+    new Set(fenceKeys).size !== fenceKeys.length ||
+    history.some((entry) => agentChildWorkFencesEqual(entry.fence, invocation))
+  )
+}
+
 /** Strict host-store integrity gate, never a cross-version decoder: unknown keys/arms or malformed facts reject the record as a writer bug. Admission drops bad provider facts first. Foreign records/views need permissive decoding or negotiation. */
 export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | null {
-  if (
-    !isPlainRecord(value) ||
-    !hasOnlyKeys(
-      value,
-      [
-        'childWorkId',
-        'parent',
-        'provider',
-        'kind',
-        'state',
-        'membership',
-        'firstObservedAt',
-        'observedAt',
-        'stoppable',
-        'invocation',
-        'provenance'
-      ],
-      [
-        'outcome',
-        'outcomeBasis',
-        'name',
-        'description',
-        'agentType',
-        'model',
-        'effort',
-        'totalTokens',
-        'providerTiming',
-        'parentChildWorkId',
-        'residency',
-        'startUnsaved',
-        'operation',
-        'lastMessage',
-        'workflow',
-        'settledAt',
-        'previousInvocations'
-      ]
-    ) ||
-    !isBoundedString(value.childWorkId) ||
-    !isBoundedString(value.provider) ||
-    !isKind(value.kind) ||
-    !isState(value.state) ||
-    !isMembership(value.membership) ||
-    (value.outcome !== undefined && !isOutcome(value.outcome)) ||
-    (value.outcomeBasis !== undefined &&
-      (value.outcomeBasis !== 'stop-acknowledged' || value.membership !== 'settled')) ||
-    (value.startUnsaved !== undefined && value.startUnsaved !== true) ||
-    (value.settledAt !== undefined && !isTimestamp(value.settledAt)) ||
-    !isTimestamp(value.firstObservedAt) ||
-    !isTimestamp(value.observedAt) ||
-    value.firstObservedAt > value.observedAt ||
-    typeof value.stoppable !== 'boolean' ||
-    (value.totalTokens !== undefined && !isChildWorkTokenCount(value.totalTokens))
-  ) {
+  if (!isPlainRecord(value) || !hasValidOwnFacts(value)) {
     return null
   }
   const parent = parseAgentStatusSubject(value.parent)
@@ -230,12 +261,8 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
   }
   // Legacy settled records missing outcome/time remain unknown at their last evidence, never success.
   const settled = value.membership === 'settled'
-  const outcome = isOutcome(value.outcome) ? value.outcome : settled ? 'unknown' : undefined
-  const settledAt = isTimestamp(value.settledAt)
-    ? value.settledAt
-    : settled
-      ? value.observedAt
-      : undefined
+  const outcome = value.outcome ?? (settled ? 'unknown' : undefined)
+  const settledAt = value.settledAt ?? (settled ? value.observedAt : undefined)
   if (
     !isAgentChildWorkLifecycleLegal({
       kind: value.kind,
@@ -250,15 +277,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
   ) {
     return null
   }
-  const historyFenceKeys = history?.map(
-    (entry) => `${entry.fence.invocationId}\0${entry.fence.generation}`
-  )
-  if (
-    history &&
-    historyFenceKeys &&
-    (new Set(historyFenceKeys).size !== historyFenceKeys.length ||
-      history.some((entry) => agentChildWorkFencesEqual(entry.fence, invocation)))
-  ) {
+  if (history && repeatsInvocation(history, invocation)) {
     return null
   }
   return {
@@ -275,7 +294,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
     ...(labels.agentType ? { agentType: labels.agentType } : {}),
     ...(labels.model ? { model: labels.model } : {}),
     ...(labels.effort ? { effort: labels.effort } : {}),
-    ...(typeof value.totalTokens === 'number' ? { totalTokens: value.totalTokens } : {}),
+    ...(value.totalTokens !== undefined ? { totalTokens: value.totalTokens } : {}),
     ...(timing ? { providerTiming: timing } : {}),
     ...activity,
     ...(workflow ? { workflow } : {}),

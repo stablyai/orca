@@ -9,6 +9,7 @@ const SWEEP_MS = 60_000
 export class WebhookRecoverySweep {
   private timer: NodeJS.Timeout | null = null
   private sweeping = false
+  private hooksUnchecked = false
   private started = false
   // Call files the last pass left, owned or still in their grace.
   private callFilesLeft = 0
@@ -33,12 +34,13 @@ export class WebhookRecoverySweep {
     this.arm()
   }
 
-  /** Runs the timer while a call, intent, unconfirmed hook change or call file is left. */
+  /** Runs the timer while the ledger is unread, or a call, intent, unconfirmed hook change or call file is left. */
   arm(): void {
     const { ledger } = this.deps
     const needed =
       this.started &&
-      (this.callFilesLeft > 0 ||
+      (ledger.isUnread() ||
+        this.callFilesLeft > 0 ||
         ledger.calls().length > 0 ||
         ledger.intents().length > 0 ||
         ledger.hooks().some((hook) => hook.change))
@@ -58,6 +60,10 @@ export class WebhookRecoverySweep {
     this.sweeping = true
     const { ledger } = this.deps
     try {
+      if (ledger.isUnread()) {
+        this.hooksUnchecked = true
+        return
+      }
       this.deps.settleRuns()
       const now = Date.now()
       ledger.prune(now, isSettledWebhookCall)
@@ -67,7 +73,8 @@ export class WebhookRecoverySweep {
         left += await sweepWebhookCallFiles(folder, owned, now, WEBHOOK_LEDGER_RETENTION_MS)
       }
       this.callFilesLeft = left
-      if (ledger.hooks().some((hook) => hook.change)) {
+      if (this.hooksUnchecked || ledger.hooks().some((hook) => hook.change)) {
+        this.hooksUnchecked = false
         this.deps.reconcileHooks()
       }
     } finally {

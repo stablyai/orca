@@ -7,6 +7,7 @@ import {
   EASE_OUT_CSS,
   SHEET_CURVE
 } from '../../components/motion/sheet-motion-values'
+import { noteRowsMoving } from '../../platform/repeat-tap.web'
 
 // As the rows in the section above it, so nothing opens between them.
 export const SECTION_MOVE_MS = MOTION_ROLES.listChange.ms
@@ -62,11 +63,14 @@ export function GlidingSection(props: {
     scroller?.addEventListener('scroll', noteScroll, { passive: true })
     // Runs between layout and paint, for a change in this section or any above it, so none is seen to jump.
     const observer = new ResizeObserver(() => {
+      if (list.offsetHeight === 0) {
+        return
+      }
       const next = node.offsetTop
       const moved = top - next + (scroller?.scrollTop ?? 0) - scrolled
       top = next
       noteScroll()
-      if (moved === 0 || !latest.current.glides || list.offsetHeight === 0) {
+      if (moved === 0 || !latest.current.glides) {
         return
       }
       if (Math.abs(moved) > SECTION_GLIDE_MAX) {
@@ -79,6 +83,7 @@ export function GlidingSection(props: {
         [{ transform: `translateY(${String(moved + m42)}px)` }, { transform: 'translateY(0)' }],
         MOVE
       )
+      noteRowsMoving(MOVE.duration)
       gliding?.cancel()
       gliding = glide
     })

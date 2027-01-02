@@ -23,6 +23,7 @@ type FakeThread = {
   spawnOnInterrupt?: { turnId: string; childId: string; childTurnId: string }
   /** True simulates a turn that ignores turn/interrupt (never emits turn/completed). */
   ignoreInterrupt?: boolean
+  backgroundTerminals?: { processId: string }[]
 }
 
 function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
@@ -103,7 +104,7 @@ function scriptedCodexServer(initialThreads: Record<string, FakeThread>) {
           }
         }
       } else if (method === 'thread/backgroundTerminals/list') {
-        result = { data: [], nextCursor: null }
+        result = { data: threads.get(threadId)?.backgroundTerminals ?? [], nextCursor: null }
       } else if (method === 'thread/unsubscribe') {
         if (failUnsubscribe) {
           throw new Error('temporary unsubscribe failure')
@@ -289,6 +290,65 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     expect(fake.threads.get('kept-leaf')!.runningTurnId).toBeNull()
     expect(fake.threads.get('late-child')!.runningTurnId).toBeNull()
     expect(fake.loaded.size).toBe(0)
+  })
+
+  it('leaves the turn running when the chat reopens while its threads are read', async () => {
+    const fake = scriptedCodexServer({
+      'kept-root': { parentThreadId: null, runningTurnId: 'turn-root' }
+    })
+    const server = new CodexSharedServer(
+      { key: 'k-reopened', launch: launch(), chatEnv: {} },
+      () => {},
+      fake.connect,
+      async () => true
+    )
+    await server.ready
+
+    const stopped = await stopUnopenedKeptCodexChat(server, {
+      sessionId: 'reopened',
+      workload: 'w-reopened',
+      rootThreadIds: ['kept-root'],
+      current: () => !fake.requests.some((r) => r.method === 'thread/turns/list')
+    })
+
+    expect(stopped).toBe(false)
+    expect(fake.requests.filter((r) => r.method === 'turn/interrupt')).toEqual([])
+    expect(server.draining).toBe(false)
+  })
+
+  it('leaves background commands running when the chat reopens while they are listed', async () => {
+    const fake = scriptedCodexServer({
+      'kept-root': {
+        parentThreadId: null,
+        runningTurnId: null,
+        backgroundTerminals: [{ processId: 'dev-server' }]
+      }
+    })
+    const server = new CodexSharedServer(
+      { key: 'k-listing', launch: launch(), chatEnv: {} },
+      () => {},
+      fake.connect,
+      async () => true
+    )
+    await server.ready
+    const partials: string[] = []
+    server.keep.recordPartial = (sessionId) => void partials.push(sessionId)
+
+    const stopped = await stopUnopenedKeptCodexChat(server, {
+      sessionId: 'reopened',
+      workload: 'w-listing',
+      rootThreadIds: ['kept-root'],
+      current: () => !fake.requests.some((r) => r.method === 'thread/backgroundTerminals/list')
+    })
+
+    expect(stopped).toBe(false)
+    const methods = fake.requests.map((r) => r.method)
+    expect(methods).toContain('thread/backgroundTerminals/list')
+    expect(methods).not.toContain('thread/backgroundTerminals/terminate')
+    expect(methods).not.toContain('thread/unsubscribe')
+    // A partial cleanup on record would refuse the reopened chat's reattach.
+    expect(partials).toEqual([])
+    expect(server.draining).toBe(false)
   })
 
   it('fails closed when ancestor traversal exhausts its hop cap before resolving a running leaf', async () => {

@@ -57,6 +57,7 @@ import {
   assertOrcadPinnedVersionAllowed,
   orcadPolicyErrorStatus,
   orcadRemoteUpdateSupport,
+  orcadTeamUpdateDelayDays,
   watchOrcadEmergencyFloor
 } from './orcad-update-team-policy'
 
@@ -101,13 +102,15 @@ export async function createOrcadRemoteUpdaterController(
   let operation: Operation | null = null
   let intentAccepted = false
 
+  const support: RemoteServerUpdateSupport = { ...SUPPORT, distribution: { kind: 'server', arch } }
+
   // Memory only: status is polled, and a poll must cost no file or network read.
   const getSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => {
     const appVersion = getAppVersion()
     return {
       appVersion,
       runtimeId,
-      support: orcadRemoteUpdateSupport(appVersion, SUPPORT),
+      support: orcadRemoteUpdateSupport(appVersion, support),
       status,
       ...(ADVERTISES_CAPABILITY ? { pinnedVersionSupported: true as const } : {})
     }
@@ -349,6 +352,8 @@ export async function createOrcadRemoteUpdaterController(
       schedule ??= runOrcadUpdateSchedule({
         ...createOrcadSelfUpdate(scheduleHost, selfUpdatePorts, failedVersions),
         checksEnabled: scheduleHost.checksEnabled,
+        hasUpdateDelay: () =>
+          scheduleHost.delayDays() > 0 || orcadTeamUpdateDelayDays(getAppVersion()) > 0,
         signal
       })
     },

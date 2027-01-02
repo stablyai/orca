@@ -90,8 +90,8 @@ export async function addMRInlineComment(
     connectionId,
     projectRef,
     async (projectRef) => {
-      const body = input.body.trim()
-      if (!body) {
+      const { body } = input
+      if (!body.trim()) {
         return codeHostFailure('gitlab.commentBodyRequired')
       }
       await acquire()
@@ -250,7 +250,8 @@ export async function updateMRReviewers(
             'PUT',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`,
             '-f',
-            `reviewer_ids=${reviewerIds.join(',')}`
+            // An empty value doesn't clear on every GitLab; 0 is the documented "no reviewers".
+            `reviewer_ids=${reviewerIds.length ? reviewerIds.join(',') : '0'}`
           ],
           glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )

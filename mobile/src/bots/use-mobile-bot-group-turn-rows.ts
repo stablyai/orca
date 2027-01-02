@@ -161,75 +161,113 @@ export function useMobileBotGroupTurnRows({
   }
 }
 
+function groupTurnStatusLabel(
+  {
+    membershipEnded,
+    waiting,
+    queued,
+    notStarted,
+    savedEnded
+  }: {
+    membershipEnded: boolean | undefined
+    waiting: boolean
+    queued: boolean | undefined
+    notStarted: boolean
+    savedEnded: boolean
+  },
+  t: Translate
+): string | undefined {
+  if (membershipEnded) {
+    return t('bots.groups.memberRemoved', 'Member removed')
+  }
+  if (waiting) {
+    return queued
+      ? t('chat.queuedMessages.queuedState', 'Queued')
+      : t('bots.groups.starting', 'Starting…')
+  }
+  if (notStarted) {
+    return t('bots.groups.notStarted', 'Not started')
+  }
+  return savedEnded ? t('session.agentChildRow.ended', 'Ended') : undefined
+}
+
+function settledClockMs({ durationMs, startedAt, completedAt }: AgentJournalTurnItem): number {
+  if (durationMs != null) {
+    return durationMs
+  }
+  return completedAt !== undefined && startedAt !== undefined ? completedAt - startedAt : 0
+}
+
+/** The host's own clock first, then what the turn saved. `workedSeconds` is null while it runs. */
+function groupTurnResult(
+  clock: AgentJournalTurnItem | null,
+  savedStatus: ReturnType<typeof botGroupSavedTurnStatus>,
+  working: boolean
+) {
+  if (clock && clock.state !== 'running') {
+    return { workedSeconds: settledClockMs(clock) / 1000, verdict: clock.outcome }
+  }
+  if (savedStatus && 'workedSeconds' in savedStatus) {
+    return { workedSeconds: savedStatus.workedSeconds, verdict: savedStatus.verdict }
+  }
+  return { workedSeconds: working ? null : 0, verdict: clock?.outcome }
+}
+
 export function deriveMobileBotGroupTurnHeader({
   turn,
   clock,
   queued,
+  refused,
   t
 }: {
   turn: BotGroupTurn
   clock: AgentJournalTurnItem | null
   queued: boolean | undefined
+  /** The turn's message was refused and Orca does not send it again. */
+  refused: boolean
   t: Translate
 }) {
-  const settledClock = clock && clock.state !== 'running' ? clock : null
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && clock?.state === 'running' && !turn.revoked
-  const savedStatus = !settledClock && !turn.error ? botGroupSavedTurnStatus(turn) : null
-  const savedEnded = savedStatus !== null && 'ended' in savedStatus
-  const waiting = !finished && !clock && !turn.error
-  const membershipEnded = turn.revoked && !finished && clock?.state !== 'completed'
-  const pendingLabel = membershipEnded
-    ? t('bots.groups.memberRemoved', 'Member removed')
-    : waiting
-      ? queued
-        ? t('chat.queuedMessages.queuedState', 'Queued')
-        : t('bots.groups.starting', 'Starting…')
-      : turn.error
-        ? t('bots.groups.notStarted', 'Not started')
-        : savedEnded
-          ? t('session.agentChildRow.ended', 'Ended')
-          : undefined
-  const workedSeconds = settledClock
-    ? (settledClock.durationMs ??
-        (settledClock.completedAt !== undefined && settledClock.startedAt !== undefined
-          ? settledClock.completedAt - settledClock.startedAt
-          : 0)) / 1000
-    : savedStatus && 'workedSeconds' in savedStatus
-      ? savedStatus.workedSeconds
-      : working
-        ? null
-        : 0
-  const verdict = settledClock
-    ? settledClock.outcome
-    : savedStatus && 'workedSeconds' in savedStatus
-      ? savedStatus.verdict
-      : clock?.outcome
+  const notStarted = refused || Boolean(turn.error)
+  const clockSettled = clock ? clock.state !== 'running' : false
+  const savedStatus = !clockSettled && !notStarted ? botGroupSavedTurnStatus(turn) : null
   return {
     finished,
     working,
     settled: finished || (clock !== null && !working),
+    notStarted,
     hasSavedStatus: savedStatus !== null,
-    pendingLabel,
-    workedSeconds,
-    verdict
+    pendingLabel: groupTurnStatusLabel(
+      {
+        membershipEnded: turn.revoked && !finished && clock?.state !== 'completed',
+        waiting: !finished && !clock && !notStarted,
+        queued,
+        notStarted,
+        savedEnded: savedStatus !== null && 'ended' in savedStatus
+      },
+      t
+    ),
+    ...groupTurnResult(clock, savedStatus, working)
   }
 }
 
 export function deriveMobileBotGroupTurnNoReply({
   turn,
   clock,
+  notStarted,
   shownCount,
   t
 }: {
   turn: BotGroupTurn
   clock: AgentJournalTurnItem | null
+  notStarted: boolean
   shownCount: number
   t: Translate
 }): string | null {
   const settledClock = clock && clock.state !== 'running' ? clock : null
   const noReplyKind =
-    (!settledClock || turn.continuedBy !== undefined) && !turn.error && shownCount === 0
+    (!settledClock || turn.continuedBy !== undefined) && !notStarted && shownCount === 0
       ? botGroupSavedTurnNoReplyKind(turn)
       : null
   return noReplyKind === 'stopped'

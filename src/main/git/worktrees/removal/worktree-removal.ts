@@ -51,6 +51,7 @@ import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-spars
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import {
   UNFORCED_WORKTREE_REMOVE_ARGS,
+  assertNoUninitializedSubmoduleFile,
   recheckSubmoduleCheckoutBeforeForce
 } from './worktree-removal-preflight'
 import { removeUnusedSharedLinkExcludes } from '../content-paths/shared-link-excludes'
@@ -192,7 +193,7 @@ async function performRemoveWorktree(
         }
       })
     } else if (usesNativeWindowsRemoval(worktreePath, options)) {
-      await removeWindowsCheckout(repoPath, worktreePath, force, {
+      const submodulesChecked = await removeWindowsCheckout(repoPath, worktreePath, force, {
         ...options,
         knownRemovedWorktree: await includeCommitsSinceListing(
           repoPath,
@@ -204,10 +205,16 @@ async function performRemoveWorktree(
       // Release only this administrative entry, and never override a newly acquired Git lock.
       if (await needsWindowsWorktreeRegistrationRemoval(repoPath, worktreePath, options)) {
         await assertWindowsCheckoutMissing(worktreePath)
-        await removeMissingWorktreeRegistration(repoPath, worktreePath, { ...options, force })
+        await removeMissingWorktreeRegistration(repoPath, worktreePath, {
+          ...options,
+          force: submodulesChecked
+        })
       }
     } else {
       const { hadMarker, expectedRoot } = await captureHostPreGitRemoveState(targetPath, options)
+      if (!force) {
+        await assertNoUninitializedSubmoduleFile(targetPath, cleanupOptions)
+      }
       try {
         await gitExecFileAsync(args, execOptions)
       } catch (error) {

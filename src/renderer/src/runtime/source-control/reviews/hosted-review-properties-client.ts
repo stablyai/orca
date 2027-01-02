@@ -2,18 +2,29 @@ import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import type {
+  HostedReviewLabel,
   HostedReviewPropertiesParams,
-  HostedReviewPropertiesResult
+  HostedReviewPropertiesResult,
+  HostedReviewReviewerCandidates
 } from '#shared/rpc-contract/source-control/hosted-review-params'
 import {
+  HOSTED_REVIEW_LABEL_CANDIDATES_RUNTIME_CAPABILITY,
   HOSTED_REVIEW_PROPERTIES_RUNTIME_CAPABILITY,
+  HOSTED_REVIEW_REVIEWER_CANDIDATES_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY
 } from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
 import { forgeCredentialTarget } from '../forge/forge-credential-target'
 
-type HostedReviewPropertiesMethod = 'hostedReview.properties' | 'github.markPRDraft'
+/** The owner's server predates the method; callers keep offering its older writes. */
+export class HostedReviewUpdateRequiredError extends Error {}
+
+type HostedReviewPropertiesMethod =
+  | 'hostedReview.properties'
+  | 'hostedReview.labelCandidates'
+  | 'hostedReview.reviewerCandidates'
+  | 'github.markPRDraft'
 
 async function callHostedReview<TResult>(
   repo: Repo,
@@ -40,7 +51,7 @@ async function callHostedReview<TResult>(
     { background }
   )
   if (!proof.supported) {
-    throw new Error(updateRequired)
+    throw new HostedReviewUpdateRequiredError(updateRequired)
   }
   return callRuntimeRpc<TResult>(target, method, params, {
     timeoutMs,
@@ -50,9 +61,11 @@ async function callHostedReview<TResult>(
   })
 }
 
+/** `userAction`: Refresh or Retry, which may wake an idle host; automatic reads never do. */
 export function readHostedReviewProperties(
   repo: Repo,
-  target: HostedReviewPropertiesParams['target']
+  target: HostedReviewPropertiesParams['target'],
+  { userAction = false }: { userAction?: boolean } = {}
 ): Promise<HostedReviewPropertiesResult> {
   return callHostedReview(
     repo,
@@ -60,7 +73,35 @@ export function readHostedReviewProperties(
     { repo: repo.id, target } satisfies HostedReviewPropertiesParams,
     HOSTED_REVIEW_PROPERTIES_RUNTIME_CAPABILITY,
     'Reading review access requires a newer Orca server. Update the server and try again.',
-    true
+    !userAction
+  )
+}
+
+/** Every label the review's repository or project offers; read only when the picker opens. */
+export function readHostedReviewLabelCandidates(
+  repo: Repo,
+  target: HostedReviewPropertiesParams['target']
+): Promise<HostedReviewLabel[]> {
+  return callHostedReview(
+    repo,
+    'hostedReview.labelCandidates',
+    { repo: repo.id, target } satisfies HostedReviewPropertiesParams,
+    HOSTED_REVIEW_LABEL_CANDIDATES_RUNTIME_CAPABILITY,
+    'Editing labels requires a newer Orca server. Update the server and try again.'
+  )
+}
+
+/** People (and GitHub teams, when listable) who may review; read only when the picker opens. */
+export function readHostedReviewReviewerCandidates(
+  repo: Repo,
+  target: HostedReviewPropertiesParams['target']
+): Promise<HostedReviewReviewerCandidates> {
+  return callHostedReview(
+    repo,
+    'hostedReview.reviewerCandidates',
+    { repo: repo.id, target } satisfies HostedReviewPropertiesParams,
+    HOSTED_REVIEW_REVIEWER_CANDIDATES_RUNTIME_CAPABILITY,
+    'Requesting reviewers requires a newer Orca server. Update the server and try again.'
   )
 }
 

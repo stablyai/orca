@@ -16,16 +16,29 @@ import { watchBunDaemonCrashes } from './bun-daemon-crash'
 import * as serverHost from '../executable-host/linux/orcad-bun-daemon'
 import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch'
 import * as generationLaunch from '../executable-host/linux/daemon-appimage-generation-launch'
-import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
+import {
+  getAppImageCopyProblem,
+  waitForAppImageCopyPreExtraction
+} from '../../cli/appimage/appimage-copy-pre-extraction'
+import { trackAppImageCopyMissing } from '../../telemetry/appimage-copy-telemetry'
 import { setRunningAppImageGenerationRoot } from '../../cli/appimage/appimage-running-generation'
 import * as macFork from '../executable-host/macos/macos-daemon-fork-reason'
 import type { MacDaemonStartTrace } from '../executable-host/macos/macos-daemon-launch-job'
 import * as macLaunch from '../executable-host/macos/macos-stable-daemon-launch'
 import { trackMacDaemonStart } from '../observability/mac-daemon-start-telemetry-event'
+import { noteMacDaemonEnd } from '../observability/mac-daemon-end'
+import { helperForDaemon } from '../observability/daemon-runtime-health'
+import {
+  hasFreeMacDaemonSlot,
+  type ReleasedMacDaemonJob
+} from '../executable-host/macos/macos-daemon-job-state'
 import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
+import type { AsideChatDaemon } from './daemon-spawner-types'
 import { getDaemonPidPath, type DaemonLauncher, type DaemonProcessHandle } from './daemon-spawner'
 import { type DaemonLaunchPolicy, prepareDaemonReplacement } from './daemon-replacement-preflight'
 import { createSameProtocolHandoverAttempt } from './daemon-live-handover'
+import { moveChatDaemonBack } from './daemon-move-aside'
+import { wantedDaemonRuntime } from './daemon-wanted-runtime'
 import { resolveDaemonFdClosingExec } from './daemon-fd-closing-exec'
 import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
@@ -81,6 +94,7 @@ export function createOutOfProcessLauncher(
           (id) => createPreservedDaemonHandle(runtimeDir, pidPath, id, mode),
           { ...leaseBase, connectedClient: reusedClient ?? takeAdoptionClient() ?? undefined }
         )
+      let movedAside: AsideChatDaemon | undefined
       try {
         const isTerminalDaemon = policy.entryFileName !== 'daemon-relay-entry.js'
         const noteStage = isTerminalDaemon ? noteDaemonStartStage : () => {}
@@ -88,7 +102,8 @@ export function createOutOfProcessLauncher(
           ? await watchBunDaemonCrashes(
               runtimeDir,
               Boolean(replaceReason || restartOwner),
-              onIncumbentReplaced
+              onIncumbentReplaced,
+              adoptionIdentity?.launchNonce
             )
           : null
         const environment = getAppEnvironment()
@@ -124,10 +139,10 @@ export function createOutOfProcessLauncher(
             macLabelSuffix?: string
             stagedMacHandover?: boolean
             incumbentIsMacLaunchd?: boolean
-            macDeadlineMs: number
             gen: typeof extractedGeneration
             pruneStaging?: boolean
             checkLiveGuard?: boolean
+            onPreviousJob?: (job: ReleasedMacDaemonJob) => void
           }
         ) => {
           signal?.throwIfAborted()
@@ -156,6 +171,7 @@ export function createOutOfProcessLauncher(
             {
               ...targetParams,
               recovery: macRecovery,
+              onProgress: policy.onMacDaemonProgress,
               runtimeDir,
               macLaunchdLabelSuffix: overrides.macLabelSuffix,
               stagedMacHandover: overrides.stagedMacHandover,
@@ -164,8 +180,14 @@ export function createOutOfProcessLauncher(
               beforeSpawn: overrides.checkLiveGuard ? guard.assertNoLive : undefined,
               onLiveOwnerObserved: overrides.stagedMacHandover ? undefined : onLiveOwnerObserved
             },
-            overrides.macDeadlineMs,
+            // A desktop profile gate precedes the signed launch, including staged handovers.
+            policy.beforeDaemonSpawn
+              ? undefined
+              : launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
             signal
+          )
+          policy.onMacDaemonProgress?.(
+            macResult.kind === 'launched' ? 'daemon-ready' : 'daemon-fallback'
           )
           if (macResult.kind === 'launched') {
             noteMacStart('launchd')
@@ -210,13 +232,22 @@ export function createOutOfProcessLauncher(
           if (
             generation &&
             'fallback' in generation &&
-            generation.fallback === 'no-extracted-copy' &&
-            (await waitForAppImageCopyPreExtraction())
+            generation.fallback === 'no-extracted-copy'
           ) {
-            generation = resolveGeneration()
+            if (await waitForAppImageCopyPreExtraction()) {
+              generation = resolveGeneration()
+            } else {
+              trackAppImageCopyMissing(getAppImageCopyProblem())
+            }
           }
           return generation && 'launch' in generation ? generation.launch : null
         }
+        // A relaunch while the app runs does not scan for older daemons, so nothing would fetch its terminals.
+        const mayMoveAside = !getKnownOwner && restartOwner === undefined && !replaceReason
+        const incumbentIsMacLaunchd = macFork.isMacLaunchdIncumbentIdentity(
+          adoptionIdentity,
+          launchParams.userDataPath
+        )
         const tryLiveHandover =
           policy.entryFileName === 'daemon-relay-entry.js'
             ? undefined
@@ -226,6 +257,10 @@ export function createOutOfProcessLauncher(
                 tokenPath,
                 pidPath,
                 leaseHandle,
+                mayMoveAside,
+                hasLaunchSlot: async () =>
+                  !incumbentIsMacLaunchd ||
+                  hasFreeMacDaemonSlot(launchParams.userDataPath, policy.macLaunchdLabelSuffix),
                 launchStaged: async (sPath, tPath, pPath, launchOpts) => {
                   if (policy.beforeDaemonSpawn) {
                     await policy.beforeDaemonSpawn()
@@ -241,7 +276,6 @@ export function createOutOfProcessLauncher(
                       launchOpts?.incumbentIdentity,
                       launchParams.userDataPath
                     ),
-                    macDeadlineMs: launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
                     gen: await refreshAppImageGeneration()
                   })
                   if (staged.kind === 'declined') {
@@ -282,7 +316,17 @@ export function createOutOfProcessLauncher(
           releaseAdoptionClient,
           takeAdoptionClient,
           preserveDaemon,
-          tryLiveHandover,
+          tryLiveHandover:
+            tryLiveHandover &&
+            (async (handoverOptions) => {
+              const result = await tryLiveHandover(handoverOptions)
+              movedAside = result.status === 'moved-aside' ? result.aside : undefined
+              return result
+            }),
+          wantedRuntime: () =>
+            isTerminalDaemon && !server && !generation && !appImage
+              ? wantedDaemonRuntime(policy, entryPath)
+              : Promise.resolve(null),
           launchNonce,
           signal,
           onIncumbentReplaced: hang.onIncumbentReplaced
@@ -295,7 +339,7 @@ export function createOutOfProcessLauncher(
           signal.throwIfAborted()
         }
         await guard.settle()
-        if (await crashes?.beforeSpawn(initialOwner)) {
+        if (await crashes?.beforeSpawn(movedAside ? null : initialOwner)) {
           generation = resolveGeneration()
         }
 
@@ -303,14 +347,19 @@ export function createOutOfProcessLauncher(
         const launchGeneration = await refreshAppImageGeneration()
         generationLaunch.warnAppImageGenerationFallback(generation, appImage !== null)
         let launched: launchedChild.LaunchedDaemonChild
+        let previousJob: ReleasedMacDaemonJob | undefined
         try {
           const spawned = await spawnDaemonProcess({
             ...(await hang.nodeHost()),
             macLabelSuffix: policy.macLaunchdLabelSuffix,
-            macDeadlineMs: launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
+            // The moved daemon still holds a launchd slot, and a fork must not succeed it.
+            ...(movedAside ? { stagedMacHandover: true, incumbentIsMacLaunchd } : {}),
             gen: launchGeneration,
             pruneStaging: true,
-            checkLiveGuard: true
+            checkLiveGuard: true,
+            onPreviousJob: (job) => {
+              previousJob ??= job
+            }
           })
           if (spawned.kind === 'mac') {
             return spawned.handle
@@ -327,6 +376,11 @@ export function createOutOfProcessLauncher(
             '[daemon] Endpoint was taken by another daemon during startup — adopting it instead'
           )
           return await preserveDaemon()
+        } finally {
+          if (crashes && !movedAside) {
+            const how = crashes.howEnded(initialOwner)
+            noteMacDaemonEnd(initialOwner, previousJob, how, (nonce) => !!helperForDaemon(nonce))
+          }
         }
         return await preflightGuard.leaseOrCleanupLaunchedChild({
           launched,
@@ -336,6 +390,12 @@ export function createOutOfProcessLauncher(
         })
       } catch (error) {
         releaseAdoptionClient()
+        if (movedAside) {
+          await moveChatDaemonBack(runtimeDir, movedAside)
+          signal.throwIfAborted()
+          console.warn('[daemon] Keeping the running terminal daemon: its successor failed', error)
+          return await preserveDaemon()
+        }
         const rescued = await preflightGuard.rescuePreserveAfterLaunchError({
           socketPath,
           signal,
