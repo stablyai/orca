@@ -1,6 +1,15 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type * as NodeFs from 'node:fs'
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createRequire, Module } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +22,7 @@ const updaterRequire = createRequire(requireHere.resolve('electron-updater'))
 const electronId = updaterRequire.resolve('electron')
 const runtime: {
   CancellationError: new () => Error
-  CancellationToken: new () => { cancel: () => void; dispose: () => void }
+  CancellationToken: new () => EventEmitter & { cancel: () => void; dispose: () => void }
 } = updaterRequire('builder-util-runtime')
 const { CancellationError, CancellationToken } = runtime
 const executorModule: {
@@ -286,4 +295,63 @@ it('aborts a cancelled full download before headers so a retry writes the expect
   fullHandler = (req) => respond(req, NEW_BYTES)
   await updater.downloadUpdate(new CancellationToken())
   expectDownloadedBytes(2)
+})
+
+it('does not start a copy after a same-tick cancel at range 100', async () => {
+  const oldBytes = Buffer.from('A')
+  const newBytes = Buffer.from('BA'.repeat(101))
+  const sizes = Array.from({ length: 202 }, () => 1)
+  const checksums = Array.from({ length: 202 }, (_, i) => (i % 2 === 0 ? `new-${i}` : 'same'))
+  await setFixture(oldBytes, newBytes, blockMap([1], ['same']), blockMap(sizes, checksums))
+
+  const token = new CancellationToken()
+  let ranges = 0
+  rangeHandler = (req) => {
+    respond(req, Buffer.from('B'), 206)
+    if (++ranges === 100) {
+      token.cancel()
+    }
+  }
+
+  const download = updater.downloadUpdate(token)
+  await expect(download).rejects.toBeInstanceOf(CancellationError)
+  expect(ranges).toBe(100)
+
+  const sentinelPath = join(root, 'sentinel')
+  writeFileSync(sentinelPath, 'Z'.repeat(64))
+  const sentinelFd = openSync(sentinelPath, 'r')
+  const nodeFs: typeof NodeFs = requireHere('node:fs')
+  const readSpy = vi.spyOn(nodeFs, 'read')
+  try {
+    vi.advanceTimersByTime(1000)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(readSpy).not.toHaveBeenCalled()
+  } finally {
+    readSpy.mockRestore()
+    closeSync(sentinelFd)
+    token.dispose()
+  }
+})
+
+it('detaches the cancel listener after an HTTP or request error', async () => {
+  fullHandler = (req) => req.emit('error', new Error('fallback failed'))
+
+  const httpToken = new CancellationToken()
+  rangeHandler = (req) => respond(req, Buffer.alloc(0), 500)
+  await expect(updater.downloadUpdate(httpToken)).rejects.toThrow('fallback failed')
+
+  const requestErrorToken = new CancellationToken()
+  rangeHandler = (req) => req.emit('error', new Error('connection reset'))
+  await expect(updater.downloadUpdate(requestErrorToken)).rejects.toThrow('fallback failed')
+
+  try {
+    expect({
+      httpError: httpToken.listenerCount('cancel'),
+      requestError: requestErrorToken.listenerCount('cancel')
+    }).toEqual({ httpError: 0, requestError: 0 })
+  } finally {
+    httpToken.dispose()
+    requestErrorToken.dispose()
+  }
 })

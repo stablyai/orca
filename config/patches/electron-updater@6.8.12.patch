@@ -202,7 +202,18 @@ index 78b89a7ac91d2158583f642f6c608cbef8d5e711..77726b0b380f3cf9d2795ee0cf7499e9
 diff --git a/out/differentialDownloader/DifferentialDownloader.js b/out/differentialDownloader/DifferentialDownloader.js
 --- a/out/differentialDownloader/DifferentialDownloader.js
 +++ b/out/differentialDownloader/DifferentialDownloader.js
-@@ -218,7 +218,19 @@ class DifferentialDownloader {
+@@ -170,6 +170,10 @@ class DifferentialDownloader {
+                     firstStream.end();
+                     return;
+                 }
++                if (this.options.cancellationToken.cancelled) {
++                    reject(new builder_util_runtime_1.CancellationError());
++                    return;
++                }
+                 const operation = tasks[index++];
+                 if (operation.kind === downloadPlanBuilder_1.OperationKind.COPY) {
+                     // We are copying, let's not send status updates to the UI
+@@ -218,7 +222,19 @@ class DifferentialDownloader {
                  }, reject);
              };
              w(0);
@@ -226,26 +237,30 @@ diff --git a/out/differentialDownloader/DifferentialDownloader.js b/out/differen
 diff --git a/out/differentialDownloader/multipleRangeDownloader.js b/out/differentialDownloader/multipleRangeDownloader.js
 --- a/out/differentialDownloader/multipleRangeDownloader.js
 +++ b/out/differentialDownloader/multipleRangeDownloader.js
-@@ -127,9 +127,21 @@
+@@ -127,9 +127,24 @@
   * redirect target. `onResponse` gets the request that was answered.
   */
  function requestRange(differentialDownloader, target, range, onResponse, reject) {
 -    const { httpExecutor } = differentialDownloader;
 +    const { httpExecutor, options: { cancellationToken } } = differentialDownloader;
      const send = (requestOptions, redirectCount) => {
+-        const request = httpExecutor.createRequest(requestOptions, (response) => onResponse(response, request));
 +        if (cancellationToken.cancelled) {
 +            reject(new builder_util_runtime_1.CancellationError());
 +            return;
 +        }
-         const request = httpExecutor.createRequest(requestOptions, (response) => onResponse(response, request));
 +        const cancel = () => {
 +            request.abort();
 +            reject(new builder_util_runtime_1.CancellationError());
 +        };
 +        const forget = () => cancellationToken.removeListener("cancel", cancel);
++        const request = httpExecutor.createRequest(requestOptions, (response) => {
++            for (const event of ["end", "error", "aborted", "close"]) response.once(event, forget);
++            onResponse(response, request);
++        });
 +        cancellationToken.once("cancel", cancel);
 +        request.once("abort", forget);
-+        request.on("response", response => response.once("end", forget));
++        request.once("error", forget);
          // an event listener: whatever goes wrong is passed to reject, a throw would escape as an uncaught exception
          request.on("redirect", (_statusCode, _method, redirectUrl) => {
              var _a;
