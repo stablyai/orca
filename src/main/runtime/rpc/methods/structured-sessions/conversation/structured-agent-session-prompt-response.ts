@@ -17,7 +17,9 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { decodeAgentSessionQuestionAnswers } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
+import { assertConfinedTeammateAttachmentPaths } from '../attachments/confined-teammate-attachment-admission'
 
 function requirePersonInteractionCaller(ctx: RpcContext, action: string): void {
   if (!isPersonRpcCaller(ctx) || ctx.orchestrationCaller !== undefined) {
@@ -51,13 +53,19 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     params: RespondToQuestionParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.respondToQuestion']> => {
       requirePersonInteractionCaller(ctx, 'answer agent session prompts')
-      return requireSessionHost(ctx, params.envelope.sessionId).mutations.respondToPrompt(
-        callerFor(ctx),
-        {
-          ...params,
-          kind: 'question'
-        }
-      )
+      const host = requireSessionHost(ctx, params.envelope.sessionId)
+      const answers =
+        params.answers ??
+        (params.optionId ? decodeAgentSessionQuestionAnswers(params.optionId) : null) ??
+        []
+      const attachmentPaths = answers.flatMap((answer) => answer.attachments ?? [])
+      if (attachmentPaths.length > 0) {
+        await assertConfinedTeammateAttachmentPaths(ctx, attachmentPaths)
+      }
+      return host.mutations.respondToPrompt(callerFor(ctx), {
+        ...params,
+        kind: 'question'
+      })
     }
   }),
   defineMethod({

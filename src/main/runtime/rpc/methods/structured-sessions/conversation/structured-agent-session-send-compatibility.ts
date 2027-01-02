@@ -14,6 +14,7 @@ import {
 } from '../creation/structured-agent-session-gate'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
+import { assertConfinedTeammateImageBlocks } from '../attachments/confined-teammate-attachment-admission'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
 import {
@@ -38,6 +39,7 @@ export async function sendStructuredAgentSessionForClient(
   if (params.targetSelection && isAgentSessionProviderSwitchReleased()) {
     requireStructuredAgentAudience(context, params.targetSelection.agent)
   }
+  await assertConfinedTeammateImageBlocks(context, params.body.blocks)
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)
   const result = await host.send(structuredSendCallerFor(context), {
