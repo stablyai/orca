@@ -1088,6 +1088,11 @@
         "settingPath": "Configurações › Experimental › Barra lateral unificada",
         "close": "Fechar",
         "failed": "Não foi possível salvar a nova barra lateral. Tente novamente."
+      },
+      "statusTip": {
+        "title": "Agrupar threads por status",
+        "body": "Veja rapidamente o que precisa da sua atenção e o que já foi concluído. Altere quando quiser em Opções de threads.",
+        "accept": "Agrupar por status"
       }
     },
     "agentElsewhere": "em {{workspace}}"
@@ -20873,8 +20878,8 @@
           "TerminalContextMenu": {
             "b4cdd9314e": "Limpar Tela",
             "8c17d6786d": "Fechar Painel",
-            "copyTerminalId": "Copiar ID do Terminal",
-            "2cf85a6a55": "Copiar ID do Painel",
+            "copyTerminalId": "ID do Terminal",
+            "2cf85a6a55": "ID do Painel",
             "06c2b0f043": "Equalizar Tamanhos de Painel",
             "98bccf4fa2": "Dividir Painel para Baixo",
             "20e565d865": "Dividir Painel para a Direita",
@@ -21751,9 +21756,7 @@
             "cb3eadefd2": "Azul",
             "20baa43c05": "Nenhuma",
             "60f958ec75": "Fixar Aba",
-            "417722e9c2": "Desafixar Aba",
-            "splitTerminalRight": "Dividir painel à direita",
-            "splitTerminalDown": "Dividir painel para baixo"
+            "417722e9c2": "Desafixar Aba"
           },
           "TabBarQuickCommandsButton": {
             "20bbd75896": "Nenhum comando",
@@ -21852,7 +21855,7 @@
             "left": "Esquerda",
             "down": "Baixo",
             "up": "Cima",
-            "moveToPaneColumn": "Mover Aba para Divisão"
+            "moveToPaneColumn": "Divisão"
           },
           "SortableTab": {
             "ab19f603eb": "Renomear aba {{value0}}",
@@ -21878,9 +21881,6 @@
           },
           "EditorFileTab": {
             "3da7445c84": "Renomear arquivo {{value0}}"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Dividir terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Conclusão de agente não lida"
@@ -27550,8 +27550,7 @@
         "BrowserTab": {
           "closeOthers": "Fechar Outras",
           "muteTab": "Silenciar",
-          "unmuteTab": "Reativar som",
-          "moveToSplit": "Mover para divisão"
+          "unmuteTab": "Reativar som"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fechar Outras"
@@ -27861,11 +27860,11 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyId": "Copiar ID",
-        "copySessionId": "Copiar ID da Sessão",
+        "copySessionId": "ID da Sessão",
         "copySessionIdSuccess": "ID da sessão copiado",
         "copySessionIdError": "Não foi possível copiar o ID da sessão",
         "copySessionIdUnavailable": "Nenhum ID de sessão para copiar",
-        "copyOrcaSessionId": "Copiar ID de Sessão do Orca",
+        "copyOrcaSessionId": "ID de Sessão do Orca",
         "orcaSessionIdTooltip": "O ID do Orca para este agente, separado do ID de sessão da própria CLI do agente. Os agentes o usam para se referir uns aos outros pelo Orca.",
         "orcaSessionIdCopied": "ID de sessão do Orca copiado",
         "orcaSessionIdCopyFailed": "Não foi possível copiar o ID de sessão do Orca"
@@ -38411,8 +38410,8 @@
     "claimFailed": "Não foi possível mover o terminal flutuante para esta janela."
   },
   "tabWindow": {
-    "moveToNewWindow": "Mover para Nova Janela",
-    "moveToWindow": "Mover para Janela",
+    "moveToNewWindow": "Nova Janela",
+    "moveToWindow": "Janela",
     "moveGroupToNewWindow": "Mover Grupo para Nova Janela",
     "moveGroupToWindow": "Mover Grupo para Janela",
     "busy": "Este espaço de trabalho já está sendo movido entre janelas.",
@@ -38997,13 +38996,14 @@
     }
   },
   "tabMove": {
+    "moveTo": "Mover para…",
     "busy": "Esta aba ainda está iniciando. Tente novamente em instantes.",
     "stays": "Esta aba pertence ao seu espaço de trabalho.",
     "unsaved": "Salve este arquivo antes de movê-lo para outra janela.",
     "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
     "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
     "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host.",
-    "menuItem": "Mover para Espaço de Trabalho"
+    "menuItem": "Espaço de Trabalho"
   },
   "pullRequestSidebar": {
     "changes": "Alterações",
