@@ -23,6 +23,7 @@ import type { UsageTelemetryHost } from '../usage/usage-store-host'
 import type { OrcadProfileStateAuthoritySelection } from '../orcad/profile-state/orcad-profile-state-telemetry'
 import { activateBackendServices, type BackendServiceCleanup } from './service-composition'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
+import { installWindowsProcessPerformancePolicy } from '../power/windows-process-power'
 
 export type BackendExposedCoreServices = {
   plugins?: PluginStartupState & { desktop: ReturnType<typeof createPluginDesktop> }
@@ -94,6 +95,7 @@ export type BackendCoreHost = {
 }
 
 export async function startBackendCore(host: BackendCoreHost): Promise<OrcadHandle> {
+  installWindowsProcessPerformancePolicy()
   const { userDataPath } = host
   let closeObservability = (): Promise<void> => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()

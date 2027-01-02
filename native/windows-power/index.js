@@ -26,5 +26,7 @@ module.exports = {
     return typeof addon.optOutOfPowerThrottlingForProcess === 'function'
       ? addon.optOutOfPowerThrottlingForProcess(pid)
       : { throttlingDisabled: false, priorityRaised: false }
-  }
+  },
+  // Reads the binding this package resolved, so a build probe tests the binary the app loads.
+  hasNativeExport: (name) => typeof getAddon()[name] === 'function'
 }

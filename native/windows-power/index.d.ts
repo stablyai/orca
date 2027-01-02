@@ -29,3 +29,6 @@ export declare function optOutOfPowerThrottling(): PowerThrottlingOptOutResult
 
 /** Same opt-out for another process; an exited or inaccessible process yields both flags false. */
 export declare function optOutOfPowerThrottlingForProcess(pid: number): PowerThrottlingOptOutResult
+
+/** Whether the resolved native .node binding exports `name` directly (not only a JS wrapper). */
+export declare function hasNativeExport(name: string): boolean

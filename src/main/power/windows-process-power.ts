@@ -31,14 +31,24 @@ function warnAddonUnavailable(detail: string): void {
 }
 
 function isProcessPowerAddon(value: unknown): value is ProcessPowerAddon {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'optOutOfPowerThrottling' in value &&
-    typeof value.optOutOfPowerThrottling === 'function' &&
-    'optOutOfPowerThrottlingForProcess' in value &&
-    typeof value.optOutOfPowerThrottlingForProcess === 'function'
-  )
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('optOutOfPowerThrottling' in value) ||
+    typeof value.optOutOfPowerThrottling !== 'function' ||
+    !('optOutOfPowerThrottlingForProcess' in value) ||
+    typeof value.optOutOfPowerThrottlingForProcess !== 'function'
+  ) {
+    return false
+  }
+  if ('hasNativeExport' in value) {
+    return (
+      typeof value.hasNativeExport === 'function' &&
+      value.hasNativeExport('optOutOfPowerThrottling') === true &&
+      value.hasNativeExport('optOutOfPowerThrottlingForProcess') === true
+    )
+  }
+  return true
 }
 
 function loadProcessPowerAddon(): ProcessPowerAddon | null {

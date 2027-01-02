@@ -594,10 +594,7 @@ function loadNativeModule(moduleName) {
   if (moduleName === '@orca/windows-power') {
     const power = projectRequire(moduleName)
     power.isModernStandbyCapable()
-    const exports = ['optOutOfPowerThrottling', 'optOutOfPowerThrottlingForProcess']
-    if (!exports.every((name) => typeof power[name] === 'function')) {
-      throw new Error('stale build without the newest export; rebuild it')
-    }
+    if (!power.hasNativeExport?.('optOutOfPowerThrottling') || !power.hasNativeExport?.('optOutOfPowerThrottlingForProcess')) throw new Error('stale build without the newest export; rebuild it')
     return
   }
   if (moduleName === '@orca/windows-registry') {

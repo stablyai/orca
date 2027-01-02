@@ -345,8 +345,9 @@ function loadNativeModule(moduleName) {
     const power = require(moduleName)
     power.isModernStandbyCapable()
     if (
-      typeof power.optOutOfPowerThrottling !== 'function' ||
-      typeof power.optOutOfPowerThrottlingForProcess !== 'function'
+      typeof power.hasNativeExport !== 'function' ||
+      !power.hasNativeExport('optOutOfPowerThrottling') ||
+      !power.hasNativeExport('optOutOfPowerThrottlingForProcess')
     ) {
       throw new Error('stale build without the newest export; rebuild it')
     }
