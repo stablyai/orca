@@ -38386,7 +38386,14 @@
     "linkCopied": "Link copied",
     "notLinked": "This {{review}} isn't linked to this workspace.",
     "openedAt": "Opened {{date}}",
-    "refreshing": "Refreshing…"
+    "refreshing": "Refreshing…",
+    "removeFromQueue": "Remove from queue",
+    "replyPlaceholder": "Reply…",
+    "resolveConversation": "Resolve conversation",
+    "unresolveConversation": "Unresolve conversation",
+    "couldNotUpdateConversation": "Couldn't update conversation",
+    "couldNotSaveComment": "Couldn't save comment",
+    "outdated": "Outdated"
   },
   "announcements": {
     "dismiss": "Dismiss",

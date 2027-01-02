@@ -18,7 +18,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isReviewThreadResolutionInFlight } from '@/store/github/review-threads/review-thread-resolution-in-flight'
 import {
   isGitLabDiscussionResolutionInFlight,
@@ -101,6 +101,21 @@ export function CopyButton({
   )
 }
 
+/** Kept outside the button, because the optimistic move to or from the resolved state remounts it. */
+export function useReviewThreadResolutionInFlight(threadId: string | undefined): boolean {
+  const gitHubInFlight = useAppStoreKey(
+    'reviewThreadResolutionsInFlight',
+    (reviewThreadResolutionsInFlight) =>
+      threadId !== undefined &&
+      isReviewThreadResolutionInFlight({ reviewThreadResolutionsInFlight }, threadId)
+  )
+  const gitLabInFlight = useSyncExternalStore(
+    subscribeGitLabDiscussionResolutionsInFlight,
+    () => threadId !== undefined && isGitLabDiscussionResolutionInFlight(threadId)
+  )
+  return gitHubInFlight || gitLabInFlight
+}
+
 export function ResolveButton({
   threadId,
   isResolved,
@@ -112,12 +127,7 @@ export function ResolveButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const [loading, setLoading] = useState(false)
-  // Why: the optimistic move remounts this button in the other section, losing local loading state.
-  const gitHubInFlight = useAppStore((s) => isReviewThreadResolutionInFlight(s, threadId))
-  const gitLabInFlight = useSyncExternalStore(subscribeGitLabDiscussionResolutionsInFlight, () =>
-    isGitLabDiscussionResolutionInFlight(threadId)
-  )
-  const inFlight = gitHubInFlight || gitLabInFlight
+  const inFlight = useReviewThreadResolutionInFlight(threadId)
   const loadingResetTimerRef = useRef<number | null>(null)
 
   const clearLoadingResetTimer = useCallback((): void => {
@@ -225,13 +235,18 @@ export function CommentMoreMenu({
   botAuthorOverrides,
   onStartEdit,
   onDelete,
-  onQueueForAgent
+  onQueueForAgent,
+  leadingItems,
+  onCloseAutoFocus
 }: {
   comment: PRComment
   botAuthorOverrides: ReadonlySet<string>
   onStartEdit?: () => void
   onDelete?: () => void | Promise<void>
   onQueueForAgent?: () => void
+  /** Items above the menu's own, on a card; its button matches the 16px icons there. */
+  leadingItems?: React.ReactNode
+  onCloseAutoFocus?: (event: Event) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const authorLogin = normalizePRCommentAuthorLogin(comment.author)
@@ -242,7 +257,7 @@ export function CommentMoreMenu({
   const hasEdit = Boolean(onStartEdit)
   const hasDelete = Boolean(onDelete)
   const hasQueue = Boolean(onQueueForAgent)
-  if (!hasGoToComment && !hasEdit && !hasDelete && !hasQueue && !hasMarkAsBot) {
+  if (!leadingItems && !hasGoToComment && !hasEdit && !hasDelete && !hasQueue && !hasMarkAsBot) {
     return null
   }
 
@@ -251,7 +266,12 @@ export function CommentMoreMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="shrink-0 rounded p-1 text-muted-foreground/40 transition-colors hover:bg-accent hover:text-foreground"
+          className={cn(
+            'shrink-0 rounded p-1 transition-colors hover:text-foreground',
+            leadingItems
+              ? 'text-muted-foreground hover:bg-foreground/8 aria-expanded:bg-foreground/8 aria-expanded:text-foreground'
+              : 'text-muted-foreground/40 hover:bg-accent'
+          )}
           aria-label={t(
             'auto.components.right.sidebar.checks.panel.content.74c6885b8a',
             'More comment actions'
@@ -259,10 +279,11 @@ export function CommentMoreMenu({
           title={t('auto.components.right.sidebar.checks.panel.content.1abb17aac9', 'More')}
           onClick={(event) => event.stopPropagation()}
         >
-          <MoreHorizontal className="size-3" />
+          <MoreHorizontal className={leadingItems ? 'size-4' : 'size-3'} />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={4}>
+      <DropdownMenuContent align="end" sideOffset={4} onCloseAutoFocus={onCloseAutoFocus}>
+        {leadingItems}
         {hasQueue ? (
           <DropdownMenuItem onSelect={() => onQueueForAgent?.()}>
             <Sparkles />

@@ -50,6 +50,9 @@ const buttonVariants = cva(
         // `outline-muted` that fills over its hover (see rich-markdown-editor.css), then turns grey with no transition, which would blink.
         'page-starter': `${outlineMutedClasses} relative isolate data-preview:border-muted-foreground/35 data-preview:text-foreground data-preview:transition-none data-[preview=shown]:bg-accent dark:data-[preview=shown]:bg-input/50`,
         'orchestration-tab': `${outlineButtonClasses} border-(--crew-border) bg-(--crew-surface) text-card-foreground shadow-floating dark:border-(--crew-border) dark:bg-(--crew-surface) dark:hover:bg-accent dark:hover:text-accent-foreground`,
+        // `outline` with no fill of its own, on a comment card.
+        'outline-clear':
+          'border border-border text-foreground hover:bg-foreground/6 dark:border-input',
         // An outline that must read as a control on a card: its border reaches 3:1 in both themes.
         'outline-strong': `${outlineButtonClasses} border-muted-foreground/75 hover:border-muted-foreground dark:border-muted-foreground/60 dark:hover:border-muted-foreground`,
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
@@ -72,6 +75,9 @@ const buttonVariants = cva(
           'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[Highlight]',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
+        // `ghost-muted` that turns full foreground on hover, for a lone icon.
+        'ghost-muted-strong':
+          'text-muted-foreground hover:bg-accent hover:text-foreground dark:hover:bg-accent/50',
         // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
         'ghost-muted-inset': `${mutedGhostButtonClasses} ${insetFocusRingClasses}`,
         // `ghost-muted` for a quiet Remove that turns red only while hovered.
@@ -234,6 +240,7 @@ const buttonVariants = cva(
         // 28px and 32px form controls in the Pull request sidebar, on its 13px text.
         'sidebar-field': 'h-7 gap-1.5 rounded-md px-2 text-[13px] font-normal',
         'sidebar-action': 'h-8 gap-1.5 rounded-md px-3 text-[13px]',
+        'sidebar-form': 'h-7 gap-1.5 rounded-md px-2 text-[13px]',
         lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
         icon: 'size-9',
         'icon-xs': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",

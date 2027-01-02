@@ -66,6 +66,9 @@
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-header-menu.tsx # pull request sidebar header, pending wiring after PR #73515
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-header-title.tsx # pull request sidebar header, pending wiring after PR #73515
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-inline-diff-body.tsx # pull request Changes tab inline diffs, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-review-comment.tsx # pull request Activity tab comment card, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-review-text-box.tsx # pull request Activity tab comment card, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-review-thread.tsx # pull request Activity tab comment card, pending wiring in PR #69606
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/pull-request-sidebar-header.tsx # pull request sidebar header, pending wiring after PR #73515
 1 src/renderer/src/components/right-sidebar/checks-panel/pull-request-sidebar-telemetry.ts # pull request sidebar telemetry, pending wiring in PRs #69606 and #89683
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/load-changed-file-diff.ts # pull request Changes tab inline diffs, pending wiring in PR #69606
