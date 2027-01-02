@@ -162,7 +162,7 @@ export const pickAutomaticSwitchSkipReason = (flags: {
     : flags.coolingDown || flags.missingModel
       ? flags.missingModel
         ? 'no-other-account'
-        : flags.notSignedIn || flags.paused
+        : flags.notSignedIn || flags.couldNotCheck || flags.paused
           ? 'available-cooling-down'
           : 'all-cooling-down'
       : flags.couldNotCheck

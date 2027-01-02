@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -88,4 +88,8 @@ it('reports why each blocked account was cooling down', async () => {
   const index = vi.spyOn(codec, 'indexProviderCooldowns')
   expect(await resolve(full)).toMatchObject({ candidate: { id: 'charlie' } })
   expect(index).toHaveBeenCalledTimes(1)
+
+  // A half-written login can't be checked, so nobody knows that Charlie is out.
+  writeFileSync(join(accounts[2].managedHomePath, 'auth.json'), '{')
+  expect(await resolve(full)).toMatchObject({ reason: 'available-cooling-down' })
 })
