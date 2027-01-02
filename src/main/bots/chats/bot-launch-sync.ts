@@ -147,6 +147,7 @@ export function syncBotGroupSeats(
   })
 }
 
+/** After an edit of the bot itself: its other chats too, where a Home pick uses syncBotGroupSeats. */
 export function syncBotLaunchOptions(
   runtime: OrcaRuntimeService,
   botId: string,

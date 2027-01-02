@@ -156,6 +156,7 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
     const processExitState =
       session.processExitStateByPtyId.get(ptyId) ?? session.currentProcessExitState
     session.processExitStateByPtyId.delete(ptyId)
+    // For good: the next terminal in this pane needs installPaneAgentCompletion first.
     session.agentCompletionCoordinator.dispose()
     session.dropSideEffectFactConsumer()
     // Clear the local mark too so a rebound PTY cannot skip hidden gating.

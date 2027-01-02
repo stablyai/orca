@@ -11,6 +11,7 @@ import { getChatBehaviorKeyboardEntries } from './chat-behavior-keyboard-search'
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
   t('components.settings.nativeChat.behaviorTitle', 'Behavior')
 
+/** Also add a new entry to `rows` in ChatBehaviorSetting, or a search for it hides the group. */
 export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
   resumeOnRestart: {
     targetSectionId: NATIVE_CHAT_RESUME_SETTING_SECTION_ID,
