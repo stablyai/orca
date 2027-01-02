@@ -162,7 +162,10 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
 }: Props) {
   const t = useTranslate()
   const revision = useUiLanguageRevision()
-  const { revision: agentsRevision, statuses } = useHostAgentCatalogRevision(executionHostId)
+  const { revision: agentsRevision, statuses } = useHostAgentCatalogRevision(
+    executionHostId,
+    agent.rowSource === 'subagent' ? null : agent.agentType
+  )
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
   const hasChildDisclosure =
