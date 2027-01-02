@@ -56,11 +56,24 @@ export async function applyPendingBrowserCookieImports({
   metadataPath,
   defaultPartition,
   activeOrcaProfileId,
-  snapshot
+  snapshot,
+  partitions
 }: PendingCookieImportTarget & {
   activeOrcaProfileId: string
   snapshot: BrowserSessionSnapshot
+  /** When set, replay only these partitions while preserving all other pending imports in metadata. */
+  partitions?: ReadonlySet<string>
 }): Promise<void> {
+  const pendingCookieImports = partitions
+    ? Object.fromEntries(
+        Object.entries(snapshot.meta.pendingCookieImports).filter(([partition]) =>
+          partitions.has(partition)
+        )
+      )
+    : snapshot.meta.pendingCookieImports
+  if (Object.keys(pendingCookieImports).length === 0) {
+    return
+  }
   // Partition-derived write paths must pass the same validation as the webview allowlist.
   const knownPartitions = new Set([defaultPartition])
   for (const profile of snapshot.meta.profiles) {
@@ -71,7 +84,7 @@ export async function applyPendingBrowserCookieImports({
   const completed = await replayStagedCookiesInWorker({
     userDataPath: app.getPath('userData'),
     knownPartitions,
-    pendingCookieImports: snapshot.meta.pendingCookieImports
+    pendingCookieImports
   })
   await persistCompletedBrowserCookieImports(metadataPath, defaultPartition, snapshot, completed)
 }

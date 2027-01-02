@@ -36,6 +36,7 @@ export type BrowserPageAttachFailureReason =
   | 'cookies_unread'
   | 'cookies_incomplete'
   | 'partition_unavailable'
+  | 'profile_deleted'
 
 /** Electron prefixes errors rejected by preparePageAttach with the IPC method name. */
 export function browserPageAttachFailureReason(
@@ -50,10 +51,10 @@ export function browserPageAttachFailureReason(
   if (message.endsWith('browser_session_cookie_restore_incomplete')) {
     return 'cookies_incomplete'
   }
-  if (
-    message.endsWith('browser_page_partition_unavailable') ||
-    message.endsWith('browser_profile_deleted')
-  ) {
+  if (message.endsWith('browser_profile_deleted')) {
+    return 'profile_deleted'
+  }
+  if (message.endsWith('browser_page_partition_unavailable')) {
     return 'partition_unavailable'
   }
   return message.includes('browser_session_cookie_restore_unread') ? 'cookies_unread' : undefined

@@ -13,6 +13,7 @@ import {
   buildBrowserPage,
   buildWorkspaceFromPage
 } from './slices/browser/pages/browser-page-records'
+import { hasCompleteBrowserProfilesForHost } from './slices/browser/hosts/browser-host-state'
 
 // Each pinned website's browser lives as long as the window: leaving the page only hides it. It is a browser record
 // with no tab and no workspace, so it is not part of any workspace's layout.
@@ -32,18 +33,16 @@ export const pageKeyOfWebsiteBrowser = (target: {
 export const websiteBrowserPage = (websiteId: string): BrowserPage | undefined =>
   useAppStore.getState().browserPagesByWorkspace[websiteBrowserId(websiteId)]?.[0]
 
-const hasLoadedLocalProfiles = (state: Pick<AppState, 'browserSessionProfilesByHostId'>): boolean =>
-  Boolean(
-    state.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]?.some(
-      (candidate) => candidate.id === 'default'
-    )
-  )
+const hasLoadedLocalProfiles = (
+  state: Pick<AppState, 'browserSessionProfilesByHostId' | 'browserSessionProfilesCompleteByHostId'>
+): boolean => hasCompleteBrowserProfilesForHost(state, LOCAL_EXECUTION_HOST_ID)
 
 /** A new pin keeps the logins of a personal default profile, never a repo/workspace-owned or removed one. */
 export function resolveProfileIdForNewWebsite(
   state: {
     settings: Pick<NonNullable<AppState['settings']>, 'browserDefaultProfileIdByHostId'> | null
     browserSessionProfilesByHostId: AppState['browserSessionProfilesByHostId']
+    browserSessionProfilesCompleteByHostId: AppState['browserSessionProfilesCompleteByHostId']
   },
   options?: { requireLoaded?: boolean }
 ): string | null {

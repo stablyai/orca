@@ -28,9 +28,12 @@ export function WebsiteOptions({
   const { choose, iconUpload } = form
   const ids = { profile: useId(), links: useId() }
   const profiles = useAppStoreEntry('browserSessionProfilesByHostId', LOCAL_EXECUTION_HOST_ID)
+  const profilesComplete =
+    useAppStoreEntry('browserSessionProfilesCompleteByHostId', LOCAL_EXECUTION_HOST_ID) === true
   const { selectableProfiles, loadingProfileId, removedProfileId, visible } =
     resolveWebsiteProfileOptions({
       profiles,
+      profilesComplete,
       draftProfileId: draft.profileId,
       savedProfileId: form.saved?.profileId
     })
