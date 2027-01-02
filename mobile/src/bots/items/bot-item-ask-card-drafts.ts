@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import * as z from 'zod'
 import {
   botItemHostWaitingAsk,
@@ -11,11 +11,12 @@ import {
   type MobileDictationAnchor
 } from '../../dictation/mobile-dictation-text-insertion'
 import {
-  loadDurableDraftFields,
   readDurableDraftFields,
+  subscribeDurableDraftFields,
   updateDurableDraftField
 } from '../../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
+import { pairedHostIdOfBotsKey } from '../core/host-bots-read'
 import {
   ASK_OTHER_PICK,
   type AskAnswerEditor,
@@ -86,30 +87,48 @@ const savedCardSchema = z.object({
   sent: z.boolean().optional()
 })
 
-const cardRow = (itemKey: string): string => durableDraftRowKey('itemAnswerCard', '', itemKey)
+const cardRow = (itemKey: string): string =>
+  durableDraftRowKey(pairedHostIdOfBotsKey(itemKey) ?? '', 'itemAnswerCard', '', itemKey)
+
+const cardOf = ({ askId, questions, sent }: Draft): string =>
+  Object.keys(questions).length > 0 ? JSON.stringify({ askId, questions, sent }) : ''
 
 function saveCard(itemKey: string, card: string): void {
   updateDurableDraftField(cardRow(itemKey), 'card', card)
 }
 
+/** The saved card where it isn't the one held here: from an earlier run, or since changed or answered by another page. */
+function movedCard(itemKey: string): string | null {
+  const { card = '' } = readDurableDraftFields(cardRow(itemKey))
+  const held = findDraft(itemKey)
+  return held?.recording || card === (held ? cardOf(held) : '') ? null : card
+}
+
 /** Reads the item's card as an earlier run of the app left it; changes once it is there to draw. */
 export function useSavedBotItemAskCard(itemKey: string): number {
   const [restored, setRestored] = useState(0)
+  // Not the card itself, which would draw the page again at every key press.
+  const moved = useSyncExternalStore(
+    useCallback((onChange) => subscribeDurableDraftFields(cardRow(itemKey), onChange), [itemKey]),
+    () => movedCard(itemKey) !== null
+  )
   useEffect(() => {
     onPage.add(itemKey)
-    void loadDurableDraftFields(cardRow(itemKey)).then(() => {
-      const { card } = readDurableDraftFields(cardRow(itemKey))
-      if (!card || findDraft(itemKey)) {
-        return
-      }
-      const saved = savedCardSchema.safeParse(JSON.parse(card))
-      if (saved.success) {
-        keepDraft(itemKey, { ...saved.data, at: ++clock })
-        setRestored((count) => count + 1)
-      }
-    })
     return () => void onPage.delete(itemKey)
   }, [itemKey])
+  useEffect(() => {
+    const card = moved ? movedCard(itemKey) : null
+    if (card === null) {
+      return
+    }
+    const saved = card ? savedCardSchema.safeParse(JSON.parse(card)) : null
+    if (saved?.success) {
+      keepDraft(itemKey, { ...saved.data, at: ++clock })
+    } else {
+      dropDraft(itemKey)
+    }
+    setRestored((count) => count + 1)
+  }, [itemKey, moved])
   return restored
 }
 
@@ -162,11 +181,7 @@ function keepDraft(itemKey: string, draft: Draft): void {
     drafts.set(bot, cards)
   }
   cards.set(uid, draft)
-  const { askId, questions, sent } = draft
-  saveCard(
-    itemKey,
-    Object.keys(questions).length > 0 ? JSON.stringify({ askId, questions, sent }) : ''
-  )
+  saveCard(itemKey, cardOf(draft))
 }
 
 /** The card's answers went out as a comment. */

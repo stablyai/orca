@@ -1,3 +1,7 @@
+import {
+  MAX_INPUT_PREPARATION_PASSES,
+  refuseUnstableInput
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-entry'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
@@ -16,6 +20,7 @@ import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-cont
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -89,31 +94,39 @@ function withPickedSkillRefresh(
   let budget = 3_000
   let attempted: number | undefined
   return async (enqueue, signal, kind) => {
-    for (;;) {
+    for (let attempt = 0; attempt < MAX_INPUT_PREPARATION_PASSES; attempt += 1) {
       let refresh = false
       const write: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (mode, inherit, body) => {
         const picks = (body ?? input.body).skills
-        const generation = skillReport.pendingGeneration(picks)
-        if (
-          budget > 0 &&
-          generation !== undefined &&
-          generation > 0 &&
-          generation !== attempted &&
-          picks?.length
-        ) {
+        if (!picks?.length || budget <= 0) {
+          return enqueue(mode, inherit, body)
+        }
+        const skillsReady = () => {
+          const generation = skillReport.pendingGeneration(picks)
+          if (!generation || generation === attempted) {
+            return true
+          }
           refresh = true
           attempted = generation
+          return false
+        }
+        if (!skillsReady()) {
           return { kind: 'prepare' }
         }
-        return enqueue(mode, inherit, body)
+        const decision = enqueue(mode, inherit, body)
+        return decision.kind === 'write'
+          ? { ...decision, canWrite: () => skillsReady() && decision.canWrite?.() !== false }
+          : decision
       }
       const admission = input.admitFreshInput
         ? await input.admitFreshInput(write, signal, kind)
-        : write(
-            (kind === 'steer' ? session.permissions?.appliedMode : undefined) ??
-              session.permissions?.acquiredMode ??
-              'ask',
-            false
+        : commitInputDecision(
+            write(
+              (kind === 'steer' ? session.permissions?.appliedMode : undefined) ??
+                session.permissions?.acquiredMode ??
+                'ask',
+              false
+            )
           )
       if (!refresh || admission.kind !== 'prepare') {
         return admission
@@ -126,6 +139,7 @@ function withPickedSkillRefresh(
       )
       budget -= performance.now() - start
     }
+    refuseUnstableInput()
   }
 }
 
@@ -200,9 +214,9 @@ export function codexTurnParams(
       }
     }
   }
-  const blocks = apart
-    ? [...(fits ? [] : [{ type: 'text' as const, text: apart.text ?? '' }]), ...apart.blocks]
-    : ((mail && body.beside?.blocks) ?? body.blocks)
+  const words = (mail && body.beside?.blocks) ?? apart?.blocks ?? body.blocks
+  const blocks =
+    apart && !fits ? [{ type: 'text' as const, text: apart.text ?? '' }, ...words] : words
   // A set replaces the last one, so each carries the last standing entries along; Codex skips a repeat.
   const kept = apart ? host.sentStanding?.entries : earlier
   const additionalContext: typeof mail = apart || mail ? { ...mail, ...kept } : null

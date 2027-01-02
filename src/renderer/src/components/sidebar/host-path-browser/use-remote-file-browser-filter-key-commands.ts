@@ -4,6 +4,7 @@ import {
   decideEnterAction,
   decideEscAction,
   filterEntries,
+  isUnfinishedUncShare,
   parsePathInput,
   typedBrowsePath,
   type DirEntry
@@ -25,6 +26,7 @@ type RemoteFileBrowserFilterKeyCommandsArgs = {
   listParentPath: string
   preview: PreviewState | null
   previewMatchesInput: (raw: string) => boolean
+  resolvePathInput: (raw: string) => Promise<void>
   discardPreview: () => void
   resolvedPath: string
   pathFlavor: FilesystemPathFlavor
@@ -48,6 +50,7 @@ export function useRemoteFileBrowserFilterKeyCommands({
   listParentPath,
   preview,
   previewMatchesInput,
+  resolvePathInput,
   discardPreview,
   resolvedPath,
   pathFlavor,
@@ -70,6 +73,13 @@ export function useRemoteFileBrowserFilterKeyCommands({
       if (!path) {
         return
       }
+      if (pathFlavor === 'win32' && isUnfinishedUncShare(raw)) {
+        // Typing alone never lists a bare share, so its progress and errors show from here.
+        await resolvePathInput(raw)
+        if (!previewMatchesInput(raw)) {
+          return
+        }
+      }
       try {
         await fetchListing(path)
       } catch {
@@ -80,7 +90,15 @@ export function useRemoteFileBrowserFilterKeyCommands({
         navigate(path)
       }
     },
-    [fetchListing, loading, navigate, pathFlavor, resolvedPath]
+    [
+      fetchListing,
+      loading,
+      navigate,
+      pathFlavor,
+      previewMatchesInput,
+      resolvePathInput,
+      resolvedPath
+    ]
   )
 
   return useCallback(

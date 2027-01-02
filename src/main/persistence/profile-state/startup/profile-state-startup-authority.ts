@@ -24,6 +24,7 @@ export type ProfileStateStartupAuthorityOptions = Omit<
   'storageAuthority'
 > & {
   runtime: ProfileStateStartupRuntime
+  desktopProfile?: boolean
   /** See StoreRuntimeOptions.leaveUsageSharingUnset. */
   leaveUsageSharingUnset?: boolean
   /** See StoreRuntimeOptions.serverProfile. */
@@ -70,6 +71,7 @@ export async function createProfileStateStoreForStartup(
     options.runtime === 'desktop' && options.storageAuthority === 'desktop'
       ? getOnboardingAgentSurfaceAssignment(options.onboardingAgentSurfaceLaunch)
       : undefined
+  const desktopProfile = options.runtime === 'desktop' || options.desktopProfile
   const result = await createLiveProfileStateStore(
     {
       ...options,
@@ -79,10 +81,10 @@ export async function createProfileStateStoreForStartup(
       onSaveDelayChanged: options.onPersistenceSaveDelayChanged,
       writerIdleStopMs:
         options.writerIdleStopMs ??
-        (options.runtime === 'desktop' ? DESKTOP_PROFILE_WRITER_IDLE_STOP_MS : undefined),
+        (desktopProfile ? DESKTOP_PROFILE_WRITER_IDLE_STOP_MS : undefined),
       writerIdleStopMaxMs:
         options.writerIdleStopMaxMs ??
-        (options.runtime === 'desktop' && options.writerIdleStopMs === undefined
+        (desktopProfile && options.writerIdleStopMs === undefined
           ? DESKTOP_PROFILE_WRITER_IDLE_STOP_MAX_MS
           : undefined),
       onFailure:

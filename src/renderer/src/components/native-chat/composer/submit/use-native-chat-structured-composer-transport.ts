@@ -1,3 +1,4 @@
+import { clearEndedChatSharesOnceSent } from '@/components/bots/chat-tree/ended-chat-shares'
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useBotHomeNewChat } from '@/components/bots/use-bot-home-new-chat'
@@ -201,6 +202,7 @@ export function useNativeChatStructuredComposerTransport(args: {
             ...request
           )
         })
+        clearEndedChatSharesOnceSent(props.sessionId, admission)
         // Until launch hands the message to the sender, no send slot can recover it on reload.
         const handBack = request[0]?.onLaunchAbandoned
         if (!(admission instanceof Promise) || !handBack) {

@@ -11,6 +11,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import {
   formatQualifiedWindowClaimLabel,
@@ -31,6 +32,8 @@ type ClaimDescriberState = Pick<
   | 'runtimeEnvironments'
   | 'getKnownWorktreeById'
 >
+
+type BotClaim = Extract<WindowClaim, { kind: 'bot' }>
 
 function basenameOfPath(rawPath: string | undefined | null): string | null {
   if (!rawPath) {
@@ -76,6 +79,65 @@ function resolveRepoName(
   return matched.displayName?.trim() || basenameOfPath(matched.path) || matched.id
 }
 
+function findFolderOnHost(
+  hostId: ExecutionHostId,
+  folderWorkspaceId: string,
+  state: ClaimDescriberState
+): FolderWorkspace | undefined {
+  return selectFolderWorkspaces(state).find(
+    (candidate) =>
+      candidate.id === folderWorkspaceId &&
+      getFolderWorkspaceHostId(candidate, state.projectGroups) === hostId
+  )
+}
+
+function findByIdOrHome<T extends { id: string; folderWorkspaceId: string }>(
+  entries: readonly T[],
+  claim: BotClaim
+): T | undefined {
+  return (
+    entries.find((entry) => entry.id === claim.botId) ??
+    entries.find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === claim.homeWorkspaceKey)
+  )
+}
+
+/** The bot's own name, else its group's, else its home folder's. */
+function resolveBotName(claim: BotClaim, state: ClaimDescriberState): string | null {
+  const botName = findByIdOrHome(readHostBots(claim.hostId), claim)?.name?.trim()
+  if (botName) {
+    return botName
+  }
+  const groupName = findByIdOrHome(readBotGroupsOnHost(claim.hostId) ?? [], claim)?.name?.trim()
+  if (groupName) {
+    return groupName
+  }
+  const home = parseWorkspaceKey(claim.homeWorkspaceKey)
+  return home?.type === 'folder'
+    ? findFolderOnHost(claim.hostId, home.folderWorkspaceId, state)?.name?.trim() || null
+    : null
+}
+
+function describeWorktreeClaim(
+  hostId: ExecutionHostId,
+  workspaceKey: string,
+  hostLabel: string | null,
+  state: ClaimDescriberState
+): string | null {
+  const worktree = state.getKnownWorktreeById(workspaceKey, hostId)
+  const workspaceLabel =
+    worktree?.displayName?.trim() ||
+    worktree?.branch?.replace(/^refs\/heads\//, '') ||
+    basenameOfPath(worktree?.path) ||
+    getWorktreePathBasenameFromId(workspaceKey) ||
+    null
+  if (!workspaceLabel) {
+    return null
+  }
+  const repoId = worktree?.repoId ?? splitWorktreeIdForFilesystem(workspaceKey)?.repoId
+  const repoName = repoId ? resolveRepoName(hostId, repoId, state) : null
+  return formatWorkspaceWindowClaimLabel({ workspaceLabel, repoName, hostLabel })
+}
+
 /** Shared renderer claim describer matching main's `window-claim-title.ts` (`repo · branch`, host qualifiers). */
 export function describeRendererWindowClaim(
   claim: WindowClaim,
@@ -83,76 +145,28 @@ export function describeRendererWindowClaim(
   t: Translate = translate
 ): string | null {
   const hostLabel = resolveHostLabel(claim.hostId, state)
+  const qualified = (name: string | null): string | null =>
+    name ? formatQualifiedWindowClaimLabel(name, hostLabel) : null
 
   if (claim.kind === 'project') {
-    const repoName = resolveRepoName(claim.hostId, claim.repoId, state)
-    return repoName ? formatQualifiedWindowClaimLabel(repoName, hostLabel) : null
+    return qualified(resolveRepoName(claim.hostId, claim.repoId, state))
   }
-
   if (claim.kind === 'bot') {
-    const bots = readHostBots(claim.hostId)
-    const matchedBot =
-      bots.find((candidate) => candidate.id === claim.botId) ??
-      bots.find(
-        (candidate) => folderWorkspaceKey(candidate.folderWorkspaceId) === claim.homeWorkspaceKey
-      )
-    let name = matchedBot?.name?.trim() || null
-    if (!name) {
-      const groups = readBotGroupsOnHost(claim.hostId) ?? []
-      const matchedGroup =
-        groups.find((candidate) => candidate.id === claim.botId) ??
-        groups.find(
-          (candidate) => folderWorkspaceKey(candidate.folderWorkspaceId) === claim.homeWorkspaceKey
-        )
-      name = matchedGroup?.name?.trim() || null
-    }
-    if (!name) {
-      const parsedScope = parseWorkspaceKey(claim.homeWorkspaceKey)
-      if (parsedScope?.type === 'folder') {
-        const folder = selectFolderWorkspaces(state).find(
-          (candidate) =>
-            candidate.id === parsedScope.folderWorkspaceId &&
-            getFolderWorkspaceHostId(candidate, state.projectGroups) === claim.hostId
-        )
-        name = folder?.name?.trim() || null
-      }
-    }
-    return name ? formatQualifiedWindowClaimLabel(name, hostLabel) : null
+    return qualified(resolveBotName(claim, state))
   }
-
-  if (claim.kind === 'workspace' || claim.kind === 'group') {
-    if (claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
-      return t('sidebar.windowMenu.floatingTerminal', 'Floating Terminal')
-    }
-    const parsedScope = parseWorkspaceKey(claim.workspaceKey)
-    if (parsedScope?.type === 'folder') {
-      const folder = selectFolderWorkspaces(state).find(
-        (candidate) =>
-          candidate.id === parsedScope.folderWorkspaceId &&
-          getFolderWorkspaceHostId(candidate, state.projectGroups) === claim.hostId
-      )
-      if (folder) {
-        const label = folder.name?.trim() || basenameOfPath(folder.folderPath) || claim.workspaceKey
-        return formatQualifiedWindowClaimLabel(label, hostLabel)
-      }
-    }
-    const worktree = state.getKnownWorktreeById(claim.workspaceKey, claim.hostId)
-    const branchLabel = worktree?.branch ? worktree.branch.replace(/^refs\/heads\//, '') : ''
-    const workspaceLabel =
-      worktree?.displayName?.trim() ||
-      branchLabel ||
-      basenameOfPath(worktree?.path) ||
-      getWorktreePathBasenameFromId(claim.workspaceKey) ||
-      null
-    if (!workspaceLabel) {
-      return null
-    }
-    const repoId = worktree?.repoId ?? splitWorktreeIdForFilesystem(claim.workspaceKey)?.repoId
-    const repoName = repoId ? resolveRepoName(claim.hostId, repoId, state) : null
-    return formatWorkspaceWindowClaimLabel({ workspaceLabel, repoName, hostLabel })
+  if (claim.kind !== 'workspace' && claim.kind !== 'group') {
+    return null
   }
-
-  return null
+  const { hostId, workspaceKey } = claim
+  if (workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
+    return t('sidebar.windowMenu.floatingTerminal', 'Floating Terminal')
+  }
+  const scope = parseWorkspaceKey(workspaceKey)
+  const folder =
+    scope?.type === 'folder' ? findFolderOnHost(hostId, scope.folderWorkspaceId, state) : null
+  return folder
+    ? qualified(folder.name?.trim() || basenameOfPath(folder.folderPath) || workspaceKey)
+    : describeWorktreeClaim(hostId, workspaceKey, hostLabel, state)
 }
 
 export function formatRendererWindowClaimsOverflow(

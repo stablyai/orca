@@ -12,7 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
-import { refreshBotSlack } from '@/lib/bot-slack-state'
+import { refreshBotSlack } from '@/lib/bots/connectors/bot-slack-state'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '#shared/bot-types'
 import type {

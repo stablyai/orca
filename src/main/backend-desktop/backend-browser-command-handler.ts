@@ -5,6 +5,7 @@ import {
   type BrowserCommandReply
 } from '../backend/backend-browser-commands'
 import { runDesktopBrowserScreencast } from './backend-browser-screencast'
+import { runDesktopBrowserGrabWatch } from './backend-browser-grab'
 import { acknowledgeBrowserScreencastFrame } from '../runtime/browser/screencast/browser-screencast-frame-credit'
 import { respondToStreamedBrowserPagePrompt } from '../browser/guest-lifecycle/prompts/browser-page-prompts'
 import { BrowserError } from '../browser/browser-error'
@@ -25,8 +26,67 @@ import type { BrowserHostSnapshot } from '../backend/backend-browser-host'
 import { getRuntimeBrowserExtensions } from '../runtime/browser/installation/runtime-browser-commands-factory'
 import { hostIdentity } from '../runtime/rpc/methods/browser/browser-identity-rpc'
 import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
+import { mainProcessState } from '../startup/main-process-state'
 
+// A removal can arrive while the first start is still loading the hub.
+const openings = new Set<{ id: string }>()
 async function runBrowserService(request: BrowserServiceRequest, signal: AbortSignal) {
+  if (request.service === 'startHost') {
+    const sockets = mainProcessState.backend?.hostedBrowser
+    if (!sockets) {
+      browserHostUnavailable()
+    }
+    const opening = { id: request.args[0].environment.id }
+    openings.add(opening)
+    try {
+      const [host] = await Promise.all([
+        import('../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'),
+        loadBrowserHub()
+      ])
+      signal.throwIfAborted()
+      if (!openings.has(opening)) {
+        throw new Error('browser_client_host_pairing_changed')
+      }
+      return await host.startPairedRuntimeBrowserClientHost({
+        isCurrent: () => openings.has(opening),
+        ...request.args[0],
+        sockets: {
+          ...sockets,
+          viewHost: request.args[1],
+          viewer: request.args[2]
+        }
+      })
+    } finally {
+      openings.delete(opening)
+    }
+  }
+  if (request.service === 'closeHost' || request.service === 'retireHost') {
+    for (const opening of openings) {
+      if (opening.id === request.args[0]) {
+        openings.delete(opening)
+      }
+    }
+    const { hasLoadedPairedRuntimeBrowserClientHosts } =
+      await import('../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state')
+    if (!hasLoadedPairedRuntimeBrowserClientHosts()) {
+      return false
+    }
+    const host =
+      await import('../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
+    signal.throwIfAborted()
+    const [id, message] = request.args
+    if (request.service === 'retireHost') {
+      await host.retirePairedRuntimeBrowserClientHostEnvironment(
+        id,
+        new Error('Runtime environment transport was invalidated')
+      )
+      return
+    }
+    return host.closePairedRuntimeBrowserClientHostEnvironment(
+      id,
+      message ? new Error(message) : undefined
+    )
+  }
   if (request.service === 'deleteManagedProfile') {
     const [profiles] = await Promise.all([
       import('../browser/sessions/profiles/browser-managed-session-profiles'),
@@ -61,6 +121,12 @@ async function runBrowserService(request: BrowserServiceRequest, signal: AbortSi
   throw new Error('Invalid browser service')
 }
 
+function endBackendGrabs(): void {
+  void import('./backend-browser-command-host')
+    .then((host) => host.endBackendBrowserGrabs())
+    .catch(() => console.warn('[browser] Could not end element picking'))
+}
+
 export const desktopBrowserCall = new AsyncLocalStorage<{
   snapshot: BrowserHostSnapshot
   control: BackendPortRpc
@@ -90,12 +156,7 @@ export async function handleBrowserCommand(
     const method = browserRuntimeMethodName(command)
     assertTeamAllowsBrowserRpc(method, caller?.caller)
     const kind = browserCommandArguments[command]
-    if (
-      kind === 'watch' ||
-      kind === 'host' ||
-      command === 'browserOpenUrlOnClient' ||
-      command.startsWith('browserGrab')
-    ) {
+    if (kind === 'host' || command === 'browserOpenUrlOnClient') {
       browserHostUnavailable()
     }
     if (kind === 'options') {
@@ -108,16 +169,21 @@ export async function handleBrowserCommand(
     const commands = await load()
     signal.throwIfAborted()
     assertTeamAllowsBrowserRpc(method, caller?.caller)
+    if (command === 'browserGrabSetMode') {
+      // Listening again with the same function adds nothing.
+      connection.addEventListener('abort', endBackendGrabs, { once: true })
+    }
+    const viewerCall =
+      kind === 'stream'
+        ? runDesktopBrowserScreencast
+        : kind === 'watch'
+          ? runDesktopBrowserGrabWatch
+          : undefined
     const run = () =>
       runWithBrowserRpcCall(caller, connection, () =>
         runWithRequestedPageUrl(args[0], () =>
-          kind === 'stream'
-            ? runDesktopBrowserScreencast(
-                commands,
-                request,
-                control ?? browserHostUnavailable(),
-                signal
-              )
+          viewerCall
+            ? viewerCall(commands, request, control ?? browserHostUnavailable(), signal)
             : Reflect.apply(commands[command], commands, args)
         )
       )

@@ -7,7 +7,6 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '#shared/workspace/creation/workspace-source'
 import type { WorkspaceStatus } from '#shared/worktree/types'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
@@ -20,7 +19,7 @@ import type { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-
 
 /** A picked agent as a draft keeps it: what its launch needs, without the menu it was picked from. */
 export type ComposerAgentPick = {
-  agent: TuiAgent | null
+  agent: string | null
   surface?: AgentLaunchSurface
   /** The owner of the launch inputs, even while the form is waiting for its project. */
   target?: {

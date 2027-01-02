@@ -14,6 +14,10 @@ import type { SharedRuntimeAuthProvenance } from './shared-runtime-auth-provenan
 import { resolveSystemDefaultMirrorClaim } from './system-default-mirror-claim'
 import { parseSystemDefaultSnapshot } from './system-default-snapshot'
 
+type SystemDefaultMirrorStatus =
+  | { kind: 'missing' }
+  | { kind: 'committed'; authJson: string | null }
+
 /** Keeps the shared mirror's login and its snapshot in step with ~/.codex, both ways. */
 export class SystemDefaultAuthMirror {
   constructor(
@@ -129,118 +133,113 @@ export class SystemDefaultAuthMirror {
   refreshForRetainedPanes(): void {
     const runtimeAuthPath = this.layout.getRuntimeAuthPath()
     try {
-      let provenanceStatus = this.provenance.resolveStatus()
-      if (
-        provenanceStatus.kind === 'committed' &&
-        provenanceStatus.provenance.owner === 'managed'
-      ) {
-        const restoredProvenance = this.provenance.restoreUntouchedSystemDefault(
-          provenanceStatus.provenance
-        )
-        if (restoredProvenance) {
-          provenanceStatus = { kind: 'committed', provenance: restoredProvenance }
-        }
-      }
-      if (
-        provenanceStatus.kind === 'fenced' ||
-        (provenanceStatus.kind === 'committed' && provenanceStatus.provenance.owner === 'managed')
-      ) {
+      const status = this.resolveStatusForRetainedPanes()
+      if (!status) {
         return
       }
       const systemAuth = this.runtimeAuth.readSystemDefaultAuth()
-      if (!existsSync(runtimeAuthPath)) {
-        const logoutMarkerStatus = this.runtimeAuth.getLogoutMarkerStatus()
-        const snapshot = this.readSystemDefaultSnapshot(this.layout.getSystemDefaultSnapshotPath())
-        const knownSystemAuthBaseline =
-          provenanceStatus.kind === 'committed' &&
-          provenanceStatus.provenance.owner === 'system-default'
-            ? provenanceStatus.provenance.authJson
-            : provenanceStatus.kind === 'missing'
-              ? (this.runtimeAuth.lastWrittenAuthJson ?? snapshot?.authJson)
-              : undefined
-        if (systemAuth === null) {
-          if (!this.runtimeAuth.systemDefaultAuthIsGone()) {
-            return
-          }
-          if (
-            provenanceStatus.kind === 'committed' &&
-            provenanceStatus.provenance.owner === 'system-default' &&
-            provenanceStatus.provenance.authJson === null &&
-            logoutMarkerStatus.kind === 'applies' &&
-            snapshot?.authJson === null
-          ) {
-            this.runtimeAuth.lastWrittenAuthJson = null
-            return
-          }
-          // Commit a crashed logout before a managed transition discards its recovery baseline.
-          this.captureSystemDefaultSnapshot({ force: true })
-          this.recordRuntimeLogout(null)
-          return
-        }
-        if (
-          logoutMarkerStatus.kind === 'system-default-changed' ||
-          (knownSystemAuthBaseline !== undefined && knownSystemAuthBaseline !== systemAuth)
-        ) {
-          const replaced = this.runtimeAuth.write(
-            systemAuth,
-            { owner: 'system-default' },
-            { expectedContents: null }
-          )
-          if (replaced) {
-            this.captureSystemDefaultSnapshot({ force: true })
-          }
-        }
-        return
-      }
-      const runtimeAuthBeforeSync = readFileSync(runtimeAuthPath, 'utf-8')
-      const snapshot = this.readSystemDefaultSnapshot(this.layout.getSystemDefaultSnapshotPath())
-      const provenance = provenanceStatus.kind === 'committed' ? provenanceStatus.provenance : null
-      const knownSharedAuth =
-        provenance?.owner === 'system-default'
-          ? provenance.authJson
-          : provenanceStatus.kind === 'missing'
-            ? (this.runtimeAuth.lastWrittenAuthJson ?? snapshot?.authJson ?? null)
-            : null
-      // Only proven mirror bytes are safe to replace; other values may belong to retained panes.
-      if (knownSharedAuth === null) {
-        return
-      }
-      const sharedAuthOwnedBySystemDefault =
-        runtimeAuthBeforeSync === knownSharedAuth ||
-        (provenance?.owner === 'system-default' &&
-          systemAuth === null &&
-          codexAuthMatchesSystemDefaultIdentity(runtimeAuthBeforeSync, knownSharedAuth))
-      if (
-        !sharedAuthOwnedBySystemDefault ||
-        (systemAuth === null && !this.runtimeAuth.systemDefaultAuthIsGone())
-      ) {
-        return
-      }
-      if (systemAuth === null) {
-        removeFileAtomicallyIfUnchanged(runtimeAuthPath, runtimeAuthBeforeSync, {
-          credential: true
-        })
-        if (existsSync(runtimeAuthPath)) {
-          this.provenance.persist({ owner: 'fenced' })
-          return
-        }
-        this.captureSystemDefaultSnapshot({ force: true })
-        this.recordRuntimeLogout(null)
-        return
-      }
-      if (runtimeAuthBeforeSync !== knownSharedAuth) {
-        return
-      }
-      const replaced = this.runtimeAuth.write(
-        systemAuth,
-        { owner: 'system-default' },
-        { expectedContents: runtimeAuthBeforeSync }
-      )
-      if (replaced) {
-        this.captureSystemDefaultSnapshot({ force: true })
+      if (existsSync(runtimeAuthPath)) {
+        this.refreshRuntimeAuth(runtimeAuthPath, status, systemAuth)
+      } else {
+        this.refreshMissingRuntimeAuth(status, systemAuth)
       }
     } catch (error) {
       console.warn('[codex-runtime-home] Failed to refresh retained-pane auth:', error)
+    }
+  }
+
+  /** Null when the mirror is a managed account's, or nobody can tell whose it is. */
+  private resolveStatusForRetainedPanes(): SystemDefaultMirrorStatus | null {
+    const status = this.provenance.resolveStatus()
+    if (status.kind !== 'committed') {
+      return status.kind === 'missing' ? { kind: 'missing' } : null
+    }
+    const provenance =
+      status.provenance.owner === 'managed'
+        ? this.provenance.restoreUntouchedSystemDefault(status.provenance)
+        : status.provenance
+    return provenance && { kind: 'committed', authJson: provenance.authJson }
+  }
+
+  /** The login the mirror last held; undefined when nothing recorded one. */
+  private lastKnownMirrorAuth(
+    status: SystemDefaultMirrorStatus,
+    snapshot: CodexSystemDefaultSnapshot | null
+  ): string | null | undefined {
+    return status.kind === 'committed'
+      ? status.authJson
+      : (this.runtimeAuth.lastWrittenAuthJson ?? snapshot?.authJson)
+  }
+
+  private refreshMissingRuntimeAuth(
+    status: SystemDefaultMirrorStatus,
+    systemAuth: string | null
+  ): void {
+    const logoutMarkerStatus = this.runtimeAuth.getLogoutMarkerStatus()
+    const snapshot = this.readSystemDefaultSnapshot(this.layout.getSystemDefaultSnapshotPath())
+    if (systemAuth === null) {
+      if (!this.runtimeAuth.systemDefaultAuthIsGone()) {
+        return
+      }
+      if (
+        status.kind === 'committed' &&
+        status.authJson === null &&
+        logoutMarkerStatus.kind === 'applies' &&
+        snapshot?.authJson === null
+      ) {
+        this.runtimeAuth.lastWrittenAuthJson = null
+        return
+      }
+      // Commit a crashed logout before a managed transition discards its recovery baseline.
+      this.captureSystemDefaultSnapshot({ force: true })
+      this.recordRuntimeLogout(null)
+      return
+    }
+    const knownAuth = this.lastKnownMirrorAuth(status, snapshot)
+    if (
+      logoutMarkerStatus.kind === 'system-default-changed' ||
+      (knownAuth !== undefined && knownAuth !== systemAuth)
+    ) {
+      this.replaceRuntimeAuth(systemAuth, null)
+    }
+  }
+
+  private refreshRuntimeAuth(
+    runtimeAuthPath: string,
+    status: SystemDefaultMirrorStatus,
+    systemAuth: string | null
+  ): void {
+    const runtimeAuth = readFileSync(runtimeAuthPath, 'utf-8')
+    const snapshot = this.readSystemDefaultSnapshot(this.layout.getSystemDefaultSnapshotPath())
+    const knownAuth = this.lastKnownMirrorAuth(status, snapshot) ?? null
+    // Only proven mirror bytes are safe to replace; other values may belong to retained panes.
+    if (knownAuth === null) {
+      return
+    }
+    if (systemAuth !== null) {
+      if (runtimeAuth === knownAuth) {
+        this.replaceRuntimeAuth(systemAuth, runtimeAuth)
+      }
+      return
+    }
+    const ownedBySystemDefault =
+      runtimeAuth === knownAuth ||
+      (status.kind === 'committed' && codexAuthMatchesSystemDefaultIdentity(runtimeAuth, knownAuth))
+    if (!ownedBySystemDefault || !this.runtimeAuth.systemDefaultAuthIsGone()) {
+      return
+    }
+    removeFileAtomicallyIfUnchanged(runtimeAuthPath, runtimeAuth, { credential: true })
+    if (existsSync(runtimeAuthPath)) {
+      this.provenance.persist({ owner: 'fenced' })
+      return
+    }
+    this.captureSystemDefaultSnapshot({ force: true })
+    this.recordRuntimeLogout(null)
+  }
+
+  private replaceRuntimeAuth(systemAuth: string, expectedContents: string | null): void {
+    if (this.runtimeAuth.write(systemAuth, { owner: 'system-default' }, { expectedContents })) {
+      this.captureSystemDefaultSnapshot({ force: true })
     }
   }
 

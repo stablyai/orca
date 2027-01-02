@@ -95,18 +95,31 @@ function structuredAgentSessionHandsOver(
   )
 }
 
-/** A reattached kept writer has run since before the replaced run's fence: its turn is current. */
+/** A reattached kept writer has run since before the replaced run's fence: its turn and held sends are current. */
 function keptWriterLiveFence(
-  facts: Pick<StructuredAgentSessionWorkFacts, 'runningTurn' | 'itemFence'>,
+  facts: Pick<
+    StructuredAgentSessionWorkFacts,
+    'runningTurn' | 'itemFence' | 'recoverableSubmissions'
+  >,
   liveFence: number | null,
-  replaced: StructuredAgentSessionReplacedEnd | undefined
+  replaced: StructuredAgentSessionReplacedEnd | undefined,
+  heldSends: (() => ReadonlySet<string> | undefined) | undefined
 ): number | null {
   if (liveFence === null || !replaced?.kept) {
     return liveFence
   }
   const running = facts.runningTurn()
   const turnFence = running ? facts.itemFence(running.item.itemId) : undefined
-  return Math.min(liveFence, replaced.fence, turnFence ?? replaced.fence)
+  let floor = Math.min(liveFence, replaced.fence, turnFence ?? replaced.fence)
+  const held = heldSends?.()
+  if (held?.size) {
+    for (const send of facts.recoverableSubmissions()) {
+      if (held.has(send.clientMessageId) && send.fence < floor) {
+        floor = send.fence
+      }
+    }
+  }
+  return floor
 }
 
 /** Live-work policy reads only named facts from its caller's snapshot. */
@@ -130,7 +143,7 @@ export class StructuredAgentSessionWorkPolicy {
     /** Missing child evidence conservatively holds every unanswered send. */
     private readonly heldSends?: () => ReadonlySet<string> | undefined
   ) {
-    this.liveFence = keptWriterLiveFence(facts, liveFence, replaced)
+    this.liveFence = keptWriterLiveFence(facts, liveFence, replaced, heldSends)
     if (!replaced?.kept) {
       this.replaced = replaced
     }
@@ -220,6 +233,11 @@ export class StructuredAgentSessionWorkPolicy {
   handsOver(submission: AgentJournalSubmission): boolean {
     return structuredAgentSessionHandsOver(this.facts, submission)
   }
+
+  /** A live owner is handing this send over; until its claim the row alone still reads queued. */
+  handingOver = (submission: AgentJournalSubmission): boolean =>
+    !isQueuedAgentJournalSubmission(submission) ||
+    this.facts.finalizingInput(submission.clientMessageId)
 
   /** Work means admissible queued sends or unanswered sends the live child still holds, never stale delivery rows. */
   owesSend(submission: AgentJournalSubmission): boolean {

@@ -85,7 +85,7 @@ function currentLabel(session: UnifiedSessionRow): string {
 }
 
 // The row keeps one element type whether or not its label is live, so a sample never remounts it.
-export function SessionRow({
+function SessionRow({
   session,
   worktreeId,
   level,

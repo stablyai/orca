@@ -251,6 +251,7 @@ struct ServerHubState {
     active: Option<ActiveController>,
     pending: HashMap<u32, SessionReconnectBuffer>,
     replay_buffers: HashMap<u32, ReplayRingBuffer>,
+    retain_replay_buffers: bool,
     exited_unacked: HashMap<u32, ExitedUnackedEntry>,
     last_idle_since: Option<Instant>,
     shutting_down: bool,
@@ -295,6 +296,7 @@ pub struct ControllerRegistration<'a> {
     pub claim_controller: bool,
     pub handover_id: Option<String>,
     pub start_buffered: bool,
+    pub retain_replay_buffers: bool,
     pub writer: Box<dyn Write + Send>,
     pub cancel: Arc<dyn Fn() + Send + Sync>,
     pub sessions_snapshot: &'a [SessionSummary],
@@ -437,6 +439,7 @@ impl OutboundHub {
                 active: None,
                 pending: HashMap::new(),
                 replay_buffers: HashMap::new(),
+                retain_replay_buffers: true,
                 exited_unacked: HashMap::new(),
                 last_idle_since: None,
                 shutting_down: false,
@@ -477,7 +480,7 @@ impl OutboundHub {
                 // Only one PTY writer competes with controller commands for state at a time.
                 let _writer = data_writers.lock().unwrap_or_else(|e| e.into_inner());
                 let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
-                if !bytes.is_empty() {
+                if guard.retain_replay_buffers && !bytes.is_empty() {
                     guard.replay_buffers.entry(pty_id).or_default().push(bytes);
                 }
                 if let Some(ctrl) = guard.active.as_mut() {
@@ -845,6 +848,7 @@ impl OutboundHub {
             return Err("not in server mode".to_string());
         };
         let mut evicted_cancel: Option<Arc<dyn Fn() + Send + Sync>> = None;
+        let mut cleared_replays = false;
         let epoch = {
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
             if guard.shutting_down {
@@ -902,6 +906,12 @@ impl OutboundHub {
             }
             guard.controller_epoch = epoch;
             guard.last_idle_since = None;
+            guard.retain_replay_buffers = reg.retain_replay_buffers;
+            if !reg.retain_replay_buffers && !guard.replay_buffers.is_empty() {
+                guard.replay_buffers.clear();
+                guard.replay_buffers.shrink_to_fit();
+                cleared_replays = true;
+            }
             guard.active = Some(ActiveController {
                 epoch,
                 writer: buf_writer,
@@ -912,6 +922,9 @@ impl OutboundHub {
         };
         if let Some(cancel_old) = evicted_cancel {
             cancel_old();
+        }
+        if cleared_replays {
+            crate::pty_session::release_allocator_memory();
         }
         Ok(epoch)
     }
@@ -1199,6 +1212,7 @@ mod tests {
             claim_controller: false,
             handover_id: None,
             start_buffered: false,
+            retain_replay_buffers: true,
             writer,
             cancel: Arc::new(|| {}),
             sessions_snapshot,

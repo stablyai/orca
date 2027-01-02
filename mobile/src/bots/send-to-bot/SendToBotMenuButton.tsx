@@ -7,6 +7,20 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
+
+/** "Send to bot…" as a menu's row. */
+export function useSendToBotAction(onSend: () => void): ActionSheetAction {
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  return {
+    label: t('bots.sendTask.menu', 'Send to bot…'),
+    renderIcon: () => <MobileBotFaceIcon size={17} color={colors.textPrimary} />,
+    closeBeforePress: true,
+    onPress: onSend
+  }
+}
+
 type MenuProps = { attachedTo: 'button' | 'row'; onSend: () => void }
 export function SendToBotMenuButton({ attachedTo, onSend }: MenuProps) {
   const colors = useMobileColors()
@@ -17,12 +31,7 @@ export function SendToBotMenuButton({ attachedTo, onSend }: MenuProps) {
   const onButton = attachedTo === 'button'
   const color = onButton ? colors.onAccent : colors.textPrimary
   const close = () => setOpen(false)
-  const action = {
-    label: t('bots.sendTask.menu', 'Send to bot…'),
-    renderIcon: () => <MobileBotFaceIcon size={17} color={colors.textPrimary} />,
-    closeBeforePress: true,
-    onPress: onSend
-  }
+  const action = useSendToBotAction(onSend)
   return (
     <>
       <Pressable

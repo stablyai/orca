@@ -21,7 +21,7 @@ import {
   resolveAvailableBunAotBinary,
   resolveBunAotTarget
 } from './bun-aot-runtime-download'
-import { clearUnprovenScannerStart } from './bun-aot-scanner-slow-start'
+import { clearUnprovenStart } from './bun-aot-slow-start'
 import { clearStagedBunAotHelperFailures } from './bun-aot-staged-rollout'
 
 export {
@@ -193,7 +193,7 @@ export class BunAotRuntimeManager {
   async clearFailureCircuitBreaker(): Promise<void> {
     await Promise.all([
       clearBunAotDisabledAfterFailureMarker(this.userDataPath, this.appVersion),
-      clearUnprovenScannerStart(this.userDataPath, this.appVersion),
+      clearUnprovenStart(this.userDataPath, this.appVersion, 'scanner'),
       clearStagedBunAotHelperFailures(this.userDataPath, this.appVersion)
     ])
     this.options?.onCircuitBreakerCleared?.()

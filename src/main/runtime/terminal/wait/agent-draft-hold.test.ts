@@ -54,7 +54,7 @@ async function hold(
     facts,
     state: {
       emulator,
-      placeholderImages: new KittyPlaceholderImages(emulator.responderParser),
+      placeholderImages: new KittyPlaceholderImages(emulator),
       outputSequence: 0,
       writeChain: Promise.resolve(),
       ownership: new PtyShellOwnershipMirror(async () => false)

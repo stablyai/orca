@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import {
   pluginExecutionAllows,
@@ -15,7 +16,7 @@ import {
   pluginContributionSummaryKey,
   pluginContributionSummarySchema
 } from '../contributions/plugin-contribution-summary'
-import { pluginCatalogReleaseDetailFields } from './plugin-detail-fields'
+import { createPluginCatalogReleaseDetailFields } from './plugin-detail-fields'
 import { pluginCatalogImagesSchema } from '../images/plugin-image-fields'
 import {
   pluginEditorFileTypes,
@@ -38,166 +39,168 @@ const hexColor = (description: string) =>
 
 /** The exact release a catalog vouches for. Unknown keys are stripped so a newer catalog
  *  can add optional fields without breaking clients that predate them. */
-export const pluginCatalogReleaseSchema = z
-  .object({
-    version: z
-      .string()
-      .min(1)
-      .max(128)
-      .meta(pluginFieldDoc("The manifest's `version` for this release.", NEXT, ['1.2.0'])),
-    // Why SHA-1 only: plugin materialization rejects SHA-256 repositories.
-    commit: z
-      .string()
-      .regex(/^[0-9a-f]{40}$/, 'must be a full lowercase SHA-1 commit')
-      .meta(pluginFieldDoc('Full SHA-1 commit Orca checks out for this release.', NEXT)),
-    contentHash: z
-      .string()
-      .regex(/^[0-9a-f]{64}$/, 'must be a lowercase SHA-256 hex digest')
-      .meta(
-        pluginFieldDoc(
-          "SHA-256 of the plugin's installed files, as Orca computes it at install.",
-          NEXT
-        )
-      ),
-    execution: pluginExecutionProfileSchema.meta(
-      pluginFieldDoc("The manifest's `execution` profile.", NEXT, ['data'])
-    ),
-    minimumOrca: z
-      .string()
-      .regex(/^\d+\.\d+\.\d+$/, 'must be an x.y.z version')
-      .meta(
-        pluginFieldDoc(
-          "The manifest's `engines.orca` without `>=`. Older Orca lists the plugin but will not install it.",
-          NEXT,
-          [NEXT]
-        )
-      ),
-    types: z
-      .array(z.enum(PLUGIN_CATALOG_TYPES))
-      .min(1)
-      .max(PLUGIN_CATALOG_TYPES.length)
-      .refine((types) => new Set(types).size === types.length, 'duplicate contribution type')
-      .optional()
-      .meta({
-        ...pluginFieldDoc(
-          'Optional; Orca derives it from `contributes` and `execution`. When present, every kind of contribution the release carries, matching its manifest exactly. `instructions` needs the `declarative` profile or higher, `panel` and `editor` need `sandboxed-ui`, and `worker` needs `trusted-worker`.',
-          NEXT,
-          [['syntax']]
+export const pluginCatalogReleaseSchema = lazyZodSchema(() =>
+  z
+    .object({
+      version: z
+        .string()
+        .min(1)
+        .max(128)
+        .meta(pluginFieldDoc("The manifest's `version` for this release.", NEXT, ['1.2.0'])),
+      // Why SHA-1 only: plugin materialization rejects SHA-256 repositories.
+      commit: z
+        .string()
+        .regex(/^[0-9a-f]{40}$/, 'must be a full lowercase SHA-1 commit')
+        .meta(pluginFieldDoc('Full SHA-1 commit Orca checks out for this release.', NEXT)),
+      contentHash: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/, 'must be a lowercase SHA-256 hex digest')
+        .meta(
+          pluginFieldDoc(
+            "SHA-256 of the plugin's installed files, as Orca computes it at install.",
+            NEXT
+          )
         ),
-        uniqueItems: true
-      }),
-    name: safePluginDisplayText(z.string().min(1).max(128))
-      .optional()
-      .meta(
-        pluginFieldDoc(
-          "The manifest's `name`, so Orca can suggest the plugin before downloading it.",
-          NEXT,
-          ['Gleam']
-        )
+      execution: pluginExecutionProfileSchema.meta(
+        pluginFieldDoc("The manifest's `execution` profile.", NEXT, ['data'])
       ),
-    ...pluginCatalogReleaseDetailFields,
-    images: pluginCatalogImagesSchema
-      .optional()
-      .catch(undefined)
-      .meta(
-        pluginFieldDoc(
-          'Icon, cover and screenshots for the listing, shown before anything is downloaded.',
-          NEXT
+      minimumOrca: z
+        .string()
+        .regex(/^\d+\.\d+\.\d+$/, 'must be an x.y.z version')
+        .meta(
+          pluginFieldDoc(
+            "The manifest's `engines.orca` without `>=`. Older Orca lists the plugin but will not install it.",
+            NEXT,
+            [NEXT]
+          )
+        ),
+      types: z
+        .array(z.enum(PLUGIN_CATALOG_TYPES))
+        .min(1)
+        .max(PLUGIN_CATALOG_TYPES.length)
+        .refine((types) => new Set(types).size === types.length, 'duplicate contribution type')
+        .optional()
+        .meta({
+          ...pluginFieldDoc(
+            'Optional; Orca derives it from `contributes` and `execution`. When present, every kind of contribution the release carries, matching its manifest exactly. `instructions` needs the `declarative` profile or higher, `panel` and `editor` need `sandboxed-ui`, and `worker` needs `trusted-worker`.',
+            NEXT,
+            [['syntax']]
+          ),
+          uniqueItems: true
+        }),
+      name: safePluginDisplayText(z.string().min(1).max(128))
+        .optional()
+        .meta(
+          pluginFieldDoc(
+            "The manifest's `name`, so Orca can suggest the plugin before downloading it.",
+            NEXT,
+            ['Gleam']
+          )
+        ),
+      ...createPluginCatalogReleaseDetailFields(),
+      images: pluginCatalogImagesSchema
+        .optional()
+        .catch(undefined)
+        .meta(
+          pluginFieldDoc(
+            'Icon, cover and screenshots for the listing, shown before anything is downloaded.',
+            NEXT
+          )
+        ),
+      themePreview: z
+        .array(
+          z
+            .strictObject({
+              label: safePluginDisplayText(z.string().min(1).max(128)).meta(
+                pluginFieldDoc('Theme name.', NEXT, ['Dusk'])
+              ),
+              base: z.enum(['light', 'dark']).meta(pluginFieldDoc('Light or dark theme.', NEXT)),
+              background: hexColor('Window background.'),
+              foreground: hexColor('Main text.'),
+              accent: hexColor('Accent, such as buttons.'),
+              surface: hexColor('Cards and sidebars.')
+            })
+            .meta({
+              id: 'CatalogThemePreview',
+              description: 'Colors to draw a theme card before install.'
+            })
         )
-      ),
-    themePreview: z
-      .array(
-        z
-          .strictObject({
-            label: safePluginDisplayText(z.string().min(1).max(128)).meta(
-              pluginFieldDoc('Theme name.', NEXT, ['Dusk'])
-            ),
-            base: z.enum(['light', 'dark']).meta(pluginFieldDoc('Light or dark theme.', NEXT)),
-            background: hexColor('Window background.'),
-            foreground: hexColor('Main text.'),
-            accent: hexColor('Accent, such as buttons.'),
-            surface: hexColor('Cards and sidebars.')
+        .max(4)
+        .optional()
+        .catch(undefined)
+        .meta(
+          pluginFieldDoc(
+            'Up to 4 theme palettes for listing art. Display only; the installed theme files decide the real colors.',
+            NEXT
+          )
+        ),
+      contributes: pluginContributionSummarySchema
+        .optional()
+        .catch(undefined)
+        .meta(
+          pluginFieldDoc(
+            'What the release adds, as the listing shows it. Generate it with the catalog tooling; Orca refuses an install whose manifest says otherwise.',
+            NEXT
+          )
+        ),
+      capabilities: z
+        .array(z.enum(PLUGIN_CAPABILITY_KINDS))
+        .max(PLUGIN_CAPABILITY_KINDS.length)
+        .optional()
+        .catch(undefined)
+        .meta(
+          pluginFieldDoc(
+            'Every capability the release asks for. Orca refuses an install whose manifest asks for different ones.',
+            NEXT,
+            [['notifications:show']]
+          )
+        ),
+      /** Invalid entries are dropped, not fatal, so a newer catalog never hides the plugin. */
+      fileTypes: z
+        .array(pluginFileTypeSchema.optional().catch(undefined))
+        .transform((entries) =>
+          [...new Set(entries)].filter((entry): entry is string => entry !== undefined).slice(0, 32)
+        )
+        .optional()
+        .meta(
+          pluginFieldDoc(
+            'Extensions, without the dot, that this release opens. Orca suggests the plugin when such a file has no viewer.',
+            NEXT,
+            [['gleam']]
+          )
+        ),
+      /** Invalid entries are dropped, not fatal, so a newer catalog never hides the plugin. */
+      editorFileTypes: z
+        .array(pluginFileTypeSchema.optional().catch(undefined))
+        .transform((entries) =>
+          [...new Set(entries)].filter((entry): entry is string => entry !== undefined).slice(0, 32)
+        )
+        .optional()
+        .meta(
+          pluginFieldDoc(
+            'The `fileTypes` this release opens in a custom editor. Orca suggests the plugin for such a file even when it already opens it as text.',
+            NEXT,
+            [['excalidraw']]
+          )
+        )
+    })
+    .superRefine((release, ctx) => {
+      for (const [index, type] of (release.types ?? []).entries()) {
+        const required = PLUGIN_CATALOG_TYPE_PROFILE[type]
+        if (required && !pluginExecutionAllows(release.execution, required)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['types', index],
+            message: `${release.execution} cannot declare ${type}`
           })
-          .meta({
-            id: 'CatalogThemePreview',
-            description: 'Colors to draw a theme card before install.'
-          })
-      )
-      .max(4)
-      .optional()
-      .catch(undefined)
-      .meta(
-        pluginFieldDoc(
-          'Up to 4 theme palettes for listing art. Display only; the installed theme files decide the real colors.',
-          NEXT
-        )
-      ),
-    contributes: pluginContributionSummarySchema
-      .optional()
-      .catch(undefined)
-      .meta(
-        pluginFieldDoc(
-          'What the release adds, as the listing shows it. Generate it with the catalog tooling; Orca refuses an install whose manifest says otherwise.',
-          NEXT
-        )
-      ),
-    capabilities: z
-      .array(z.enum(PLUGIN_CAPABILITY_KINDS))
-      .max(PLUGIN_CAPABILITY_KINDS.length)
-      .optional()
-      .catch(undefined)
-      .meta(
-        pluginFieldDoc(
-          'Every capability the release asks for. Orca refuses an install whose manifest asks for different ones.',
-          NEXT,
-          [['notifications:show']]
-        )
-      ),
-    /** Invalid entries are dropped, not fatal, so a newer catalog never hides the plugin. */
-    fileTypes: z
-      .array(pluginFileTypeSchema.optional().catch(undefined))
-      .transform((entries) =>
-        [...new Set(entries)].filter((entry): entry is string => entry !== undefined).slice(0, 32)
-      )
-      .optional()
-      .meta(
-        pluginFieldDoc(
-          'Extensions, without the dot, that this release opens. Orca suggests the plugin when such a file has no viewer.',
-          NEXT,
-          [['gleam']]
-        )
-      ),
-    /** Invalid entries are dropped, not fatal, so a newer catalog never hides the plugin. */
-    editorFileTypes: z
-      .array(pluginFileTypeSchema.optional().catch(undefined))
-      .transform((entries) =>
-        [...new Set(entries)].filter((entry): entry is string => entry !== undefined).slice(0, 32)
-      )
-      .optional()
-      .meta(
-        pluginFieldDoc(
-          'The `fileTypes` this release opens in a custom editor. Orca suggests the plugin for such a file even when it already opens it as text.',
-          NEXT,
-          [['excalidraw']]
-        )
-      )
-  })
-  .superRefine((release, ctx) => {
-    for (const [index, type] of (release.types ?? []).entries()) {
-      const required = PLUGIN_CATALOG_TYPE_PROFILE[type]
-      if (required && !pluginExecutionAllows(release.execution, required)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['types', index],
-          message: `${release.execution} cannot declare ${type}`
-        })
+        }
       }
-    }
-  })
-  .meta({
-    id: 'CatalogRelease',
-    description: 'The exact release the catalog vouches for. Orca refuses bytes that differ.'
-  })
+    })
+    .meta({
+      id: 'CatalogRelease',
+      description: 'The exact release the catalog vouches for. Orca refuses bytes that differ.'
+    })
+)
 
 export type PluginCatalogRelease = z.infer<typeof pluginCatalogReleaseSchema>
 

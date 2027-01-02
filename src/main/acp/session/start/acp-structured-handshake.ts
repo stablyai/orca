@@ -299,6 +299,8 @@ export async function initializeAcpStructuredSession(
   child.turns = new AcpStructuredTurns({
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
+    requestsOpen: () => prompts.size > 0,
+    agentKept: Boolean(connection.kept),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
