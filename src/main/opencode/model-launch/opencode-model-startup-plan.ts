@@ -160,7 +160,11 @@ export async function prepareOpenCodeModelStartupInputs(
     inputs: {
       ...inputs,
       agentArgs: '--standalone',
-      agentEnv: { ...inputs.agentEnv, OPENCODE_CONFIG_CONTENT: configContent },
+      agentEnv: {
+        ...inputs.agentEnv,
+        OPENCODE_CONFIG_CONTENT: configContent,
+        ORCA_OPENCODE_LAUNCH_MODEL: model
+      },
       sessionOptions: undefined
     },
     launchConfig: buildSleepingAgentLaunchConfig({
