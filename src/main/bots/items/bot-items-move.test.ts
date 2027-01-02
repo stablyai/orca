@@ -41,7 +41,7 @@ describe('the items of a bot that moves', () => {
     }
     return { store, rows, path }
   }
-  const add = (store: BotItemsStore, by: BotItemBotActor, title: string) =>
+  const add = (store: BotItemsStore, by: BotItemBotActor, title: string, keyHash?: string) =>
     store.add(
       {
         ownerBotId: by.botId,
@@ -50,6 +50,7 @@ describe('the items of a bot that moves', () => {
         title,
         status: 'working',
         links: [],
+        ...(keyHash ? { idempotency: { keyHash, requestHash: title } } : {}),
         ...(by === robin
           ? {}
           : {
@@ -196,6 +197,21 @@ describe('the items of a bot that moves', () => {
     const since = all()
     expect(store.writeMovedItems(MOVE, sent(old.store), IDS)).toEqual(first)
     expect(all()).toEqual(since)
+  })
+
+  it('keep creation keys with the original bot even when it gave an item away', () => {
+    const old = computer().store
+    const here = computer().store
+    const kept = add(old, scout('old-chat'), 'Kept', 'first')
+    const given = add(old, scout('old-chat'), 'Given', 'second')
+    old.reassign(given, { kind: 'bot', botId: 'robin', name: 'Robin' }, OWNER)
+    add(here, robin, 'Local', 'first')
+    here.writeMovedItems(MOVE, sent(old), IDS)
+
+    expect(add(here, scout('new-chat'), 'Kept', 'first')).toBe(kept)
+    expect(() => add(here, scout('new-chat'), 'Given', 'second')).toThrow(
+      expect.objectContaining({ code: 'not_owner' })
+    )
   })
 
   it('replace what it left here when it comes back', () => {

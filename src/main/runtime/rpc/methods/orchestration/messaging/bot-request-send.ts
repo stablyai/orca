@@ -69,7 +69,13 @@ export async function sendToBot(
     holdNudge?: boolean
   } & Pick<
       SendBotRequestArgs,
-      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
+      | 'senderSnapshot'
+      | 'pairedSender'
+      | 'images'
+      | 'onAdmitted'
+      | 'chatPicked'
+      | 'homeOnceClosed'
+      | 'itemCreation'
     >
 ): Promise<{ receipt: BotSendReceipt; nudge: () => void } | null> {
   const { runtime } = context
@@ -150,6 +156,10 @@ async function admitBotRequestMail(
   }
   const namesOtherChat = toOtherChat(receiving, acting.sessionId)
   const { bot: target, purpose } = check(namesOtherChat)
+  const { itemCreation } = args
+  if (itemCreation && target.id !== itemCreation.ownerBotId) {
+    throw new Error('The recipient changed before the item request was accepted.')
+  }
   // Lets the asking worker's turn stop wait for the bot's answer.
   const senderDispatchId =
     purpose === 'question' && !args.pairedSender && !args.pairedDevice
@@ -203,9 +213,11 @@ async function admitBotRequestMail(
     rootKey: chain.rootKey ?? `send:${randomUUID()}`,
     // A send is keyed by the chat it lands in: only this same send to that chat again is a duplicate;
     // a new request to a bot the chain reached is delivered.
-    ...(sendTurn
-      ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params, item?.uid) }
-      : {}),
+    ...(itemCreation
+      ? { sendKey: itemCreation.sendKey }
+      : sendTurn
+        ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params, item?.uid) }
+        : {}),
     toBotId: target.id,
     purpose
   }
@@ -248,7 +260,14 @@ async function admitBotRequestMail(
     ...key,
     fromBotId: record.fromBotId,
     depth: record.depth,
-    record: JSON.stringify(record)
+    record: JSON.stringify(
+      itemCreation
+        ? {
+            ...record,
+            itemCreation: { uid: itemCreation.uid, requestHash: itemCreation.requestHash }
+          }
+        : record
+    )
   }
   /** `reserved`: the request's place is already held, so only its mail is stored. */
   /** `held`: the chat a failed turn holds that this request queues in, named to the sender. */

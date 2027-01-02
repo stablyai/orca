@@ -121,6 +121,10 @@ export type OrchestrationReads = {
       reasons: Map<string, string>
     }
   }
+  botItemHandoff: {
+    args: { ownerBotId: string; sendKey: string }
+    value: { uid: string; requestHash: string; fromBotId: string; from: string; to: string } | null
+  }
   botItemCommentMail: {
     args: { messageId: string }
     value: { to_handle: string; read: number } | null

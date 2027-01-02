@@ -39,7 +39,14 @@ export const BotItemsAdd = lazyZodSchema(() =>
     title: requiredString('Missing --title'),
     description: OptionalString,
     doneMeans: OptionalString,
-    status: z.enum(['planned', 'working']).optional(),
+    status: z.enum(['planned', 'working', 'needs_you']).optional(),
+    idempotencyKey: z
+      .string()
+      .max(256)
+      .refine((key) => key.trim().length > 0, 'Provide a nonblank idempotency key.')
+      .optional(),
+    comment: OptionalString,
+    ask: BotItemAskSchema.optional(),
     links: z.array(z.string()).optional(),
     /** `--for bot:<name>`: the item is made for that bot, through its request mail. */
     forBot: OptionalString,

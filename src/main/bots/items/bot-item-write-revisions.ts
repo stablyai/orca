@@ -15,6 +15,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   get: 'none',
   getStatus: 'none',
   byNumber: 'none',
+  replayAdd: 'none',
   newestNumber: 'none',
   links: 'none',
   events: 'none',

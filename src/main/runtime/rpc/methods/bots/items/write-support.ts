@@ -134,28 +134,31 @@ export async function writeResult(
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const store = runtime.parts.bots.botItems.store()
-  const record = await store.get(outcome.uid)
+  const { uid, eventId, asked, replayed, ...rest } = outcome
+  const record = replayed ?? (await store.get(uid))
   if (!record) {
     throw new BotItemError('not_found', 'The item is gone.')
   }
-  runtime.parts.bots.botItems.numbers.saw(record.number)
-  runtime.parts.bots.botItems.changed([record])
-  if (outcome.asked) {
-    runtime.parts.bots.botChangeNotices.hurry()
+  if (outcome.created !== false) {
+    runtime.parts.bots.botItems.numbers.saw(record.number)
+    runtime.parts.bots.botItems.changed([record])
+    if (asked) {
+      runtime.parts.bots.botChangeNotices.hurry()
+    }
   }
   const [view] = await runtime.parts.bots.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
-  if (outcome.eventId !== null) {
+  if (eventId !== null) {
     const write = await noteBotItemWrite(
       store,
       writer.sessionId,
       record,
-      outcome.eventId,
+      eventId,
       item!.links,
       linkCommand
     )
     // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
-    const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
+    const later = askingMove(write) ? await store.events(record.uid, eventId, 16) : []
     if (!later.some((event) => event.kind === 'status')) {
       const owner = runtime.parts.bots.records.list().find((bot) => bot.id === record.ownerBotId)
       notifyBotItemQuestion(
@@ -168,8 +171,9 @@ export async function writeResult(
     }
   }
   // A write from another chat of the bot owes the item's chat a mail.
-  await runtime.parts.bots.botItems.sendOwedMail()
-  const { uid: _uid, eventId, asked: _asked, ...rest } = outcome
+  if (outcome.created !== false) {
+    await runtime.parts.bots.botItems.sendOwedMail()
+  }
   return {
     item: item!,
     eventId: eventId === null ? null : botItemEventId(eventId),

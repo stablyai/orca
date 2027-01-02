@@ -31,6 +31,16 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
+    status: '--status <state>       Start as planned, in-progress or needs-you',
+    'idempotency-key':
+      '--idempotency-key <key> Retry the same request without creating a second item',
+    comment: '--comment <text>       Ask your owner a question or add context for --ask',
+    'comment-file': '--comment-file <path>  Read --comment from a file or - for stdin',
+    ask: '--ask <question>       Ask your owner a question with --status needs-you',
+    option: '--option <choice>      Add a choice to the preceding question (repeatable)',
+    recommended: '--recommended <n>      Recommend a choice by number, starting at 1',
+    multi:
+      '--multi                Let your owner select several choices for the preceding question',
     for: '--for bot:<name>       Make the item for another bot'
   },
   'bot item set': {

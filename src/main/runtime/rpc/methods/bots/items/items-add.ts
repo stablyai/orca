@@ -1,8 +1,8 @@
 // `bots.items.add`: an item in the caller's chat, or (`--for`, `--chat`) for another bot or another of
 // its own chats. The second goes as ordinary bot request mail from the calling chat; the item is made
-// in the chat the request landed in, right after it is stored and before that chat is woken. A crash
-// between the two leaves mail naming an item never made.
-import { randomUUID } from 'node:crypto'
+// in the chat the request landed in, right after it is stored and before that chat is woken.
+import { createHash, randomUUID } from 'node:crypto'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { BotItemsAddParams } from '#shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { BOT_ITEM_LIMITS } from '#shared/bots/items/bot-items'
@@ -10,23 +10,31 @@ import { botItemHandoffMailId } from '#shared/bots/items/bot-item-note-runs'
 import { botItemRequestMail } from '../../../../../bots/items/bot-items-mail-text'
 import {
   assertBotItemAddable,
+  botItemCommentData,
+  linkWords,
   uniqueBotItemLinks,
+  type BotItemAddInput,
+  type BotItemAddKey,
+  type BotItemWriteOutcome,
   type BotItemLinkInput
 } from '../../../../../bots/items/bot-items-input'
 import {
   failureHeldChat,
   heldChatWaitsUntil
 } from '../../../../../bots/chats/bot-held-chat-request'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type { SendBotRequestArgs } from '../../orchestration/messaging/bot-request-send-args'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../../../core'
 import { decideBotWorkIntro } from '../work-intro'
-import type { BotItemWriter } from './items-caller'
+import { itemsAccess, type BotItemWriter } from './items-caller'
 import { readBotTurnStart } from '../../orchestration/messaging/bot-turn-origin'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
 import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import { keptAskers } from './close-acts-for'
-import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
+import { botChatAddress, parseBotChatId } from '../../orchestration/messaging/bot-chat-address'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { sendToBot } from '../../orchestration/messaging/bot-request-send'
 import {
   botNamed,
@@ -38,40 +46,176 @@ import {
   writerOf,
   type BotItemWriteResult
 } from './write-support'
-import { botItemPeopleOfChat } from '../../../../../bots/items/bot-item-access'
+import { assertBotItemSetInput } from '../../../../../bots/items/bot-items-edits'
+import { botItemListScope, botItemPeopleOfChat } from '../../../../../bots/items/bot-item-access'
+
+const adding = new Map<string, Promise<void>>()
+
+function digest(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
+}
+
+type PrepareInitialQuestion = (
+  writer: BotItemWriter,
+  item: { chatId: string; origin: BotItemSlackOrigin | null },
+  askedFor: BotItemAddInput['workIsFor']
+) => Promise<{
+  fields: NonNullable<BotItemAddInput['question']>
+  finish: (outcome: BotItemWriteOutcome) => Promise<BotItemWriteResult>
+}>
 
 export async function addItem(
   params: BotItemsAddParams,
-  context: RpcContext
+  context: RpcContext,
+  prepareQuestion: PrepareInitialQuestion
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const writer = writerOf(params, context)
-  // Before the first item is there, which would read as earlier use.
-  await decideBotWorkIntro(runtime, runtime.parts.bots.records.list())
-  const store = runtime.parts.bots.botItems.store()
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.parts.bots.records.list())
     : writer.bot
+  const keyHash =
+    params.idempotencyKey === undefined ? undefined : digest([target.id, params.idempotencyKey])
+  const create = () => addToBot(params, context, writer, target, keyHash, prepareQuestion)
+  // A handoff sends mail before the item transaction. Queue only retries of the same create.
+  return keyHash ? runKeyedSerializedOperation(adding, keyHash, create) : create()
+}
+
+function initialQuestion(params: BotItemsAddParams, own: boolean): boolean {
+  const asks = params.status === 'needs_you'
+  if (asks !== Boolean(params.ask || params.comment?.trim())) {
+    throw new BotItemError(
+      'invalid_argument',
+      'Use --status needs-you together with --ask or a nonblank --comment.'
+    )
+  }
+  if (asks && !own) {
+    throw new BotItemError('not_owner', 'Only the owning bot can ask its owner a question.')
+  }
+  if (asks) {
+    assertBotItemSetInput({ status: 'needs_you', comment: params.comment, ask: params.ask })
+    botItemCommentData(params.comment, params.ask)
+  }
+  return asks
+}
+
+function creationKey(
+  context: RpcContext,
+  params: BotItemsAddParams,
+  ownerBotId: string,
+  links: BotItemLinkInput[],
+  keyHash: string
+): BotItemAddKey {
+  const chatId = params.chat && parseBotChatId(params.chat)
+  return {
+    keyHash,
+    // Only caller inputs are stable across retries. The current turn's origin can change.
+    requestHash: digest([
+      params.title,
+      params.description,
+      params.doneMeans,
+      params.status ?? 'planned',
+      uniqueBotItemLinks(links).map(linkWords).sort(),
+      ownerBotId,
+      chatId ? formatOrcaSessionAddress(chatId) : params.chat,
+      params.ask ?? params.comment
+    ]),
+    ...botItemListScope(itemsAccess(context))
+  }
+}
+
+const itemSendKey = (identity: BotItemAddKey): string => `item-add:${identity.keyHash}`
+
+/** Mail landed but the item transaction never finished. Only its sender can finish the handoff. */
+async function acceptedHandoff(
+  context: RpcContext,
+  writer: BotItemWriter,
+  ownerBotId: string,
+  identity: BotItemAddKey
+) {
+  const prior = await orchestrationReader().read(
+    context.runtime.parts.orchestration.getOrchestrationDb(),
+    'botItemHandoff',
+    { ownerBotId, sendKey: itemSendKey(identity) }
+  )
+  if (!prior) {
+    return undefined
+  }
+  if (
+    prior.fromBotId !== writer.bot.id ||
+    prior.from !== sessionCallerOf(context.orchestrationCaller)?.address
+  ) {
+    throw new BotItemError('not_owner', 'This chat cannot reuse that creation key.')
+  }
+  if (prior.requestHash !== identity.requestHash) {
+    throw new BotItemError(
+      'idempotency_key_conflict',
+      'That key belongs to a different item request.'
+    )
+  }
+  return { uid: prior.uid, landed: landedChat(prior.to) }
+}
+
+async function addToBot(
+  params: BotItemsAddParams,
+  context: RpcContext,
+  writer: BotItemWriter,
+  target: BotItemWriter['bot'],
+  keyHash: string | undefined,
+  prepareQuestion: PrepareInitialQuestion
+): Promise<BotItemWriteResult> {
+  const { runtime } = context
+  const store = runtime.parts.bots.botItems.store()
+  const asks = initialQuestion(params, writer.bot.id === target.id)
   const typed = await Promise.all(
     (params.links ?? []).map((ref) =>
       itemLinkInBotFolder(parseWritableItemLink(ref, '<n>'), target)
     )
   )
+  const idempotency = keyHash ? creationKey(context, params, target.id, typed, keyHash) : undefined
+  if (idempotency) {
+    const replay = await store.replayAdd(target.id, idempotency, writer.actor)
+    if (replay) {
+      return writeResult(context, replay, writer)
+    }
+  }
+  // A retained item can outlive the chat that accepted the request.
+  const chat = params.chat
+    ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
+    : undefined
+  const admitted = idempotency && (await acceptedHandoff(context, writer, target.id, idempotency))
   await assertLinkedItemsExist(store, typed)
+  // Before the first item is there, which would read as earlier use.
+  await decideBotWorkIntro(runtime, runtime.parts.bots.records.list())
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
   const workIsFor = await startedWorkIsFor(runtime, writer.sessionId)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
+  const here = target.id === writer.bot.id && chat === undefined
+  const question = asks
+    ? await prepareQuestion(
+        writer,
+        {
+          chatId: chat ?? writer.actor.chatId,
+          origin: here ? slackOrigin : null
+        },
+        workIsFor
+      )
+    : null
   const fields = {
+    ...(idempotency ? { idempotency } : {}),
+    ...(question ? { question: question.fields } : {}),
     title: params.title,
     ...(params.description !== undefined ? { description: params.description } : {}),
     ...(params.doneMeans !== undefined ? { doneMeans: params.doneMeans } : {}),
-    status: params.status ?? 'planned',
+    status: params.status === 'working' ? 'working' : 'planned',
     links,
     ...(startedIn ? { startedIn } : {}),
     ...(actsFor ? { actsFor } : {}),
     ...(workIsFor ? { workIsFor } : {})
-  }
-  if (target.id === writer.bot.id && params.chat === undefined) {
+  } satisfies Partial<BotItemAddInput>
+  const finish =
+    question?.finish ?? ((outcome: BotItemWriteOutcome) => writeResult(context, outcome, writer))
+  if (here) {
     const outcome = await store.add(
       {
         ...fields,
@@ -83,19 +227,32 @@ export async function addItem(
       },
       writer.actor
     )
-    return writeResult(context, outcome, writer)
+    return finish(outcome)
   }
   assertBotItemAddable(fields)
-  const uid = randomUUID()
-  const to = params.chat
-    ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
-    : `bot:${target.name}`
-  const sent = await sendItemRequest(context, {
-    type: 'handoff',
-    to,
-    messageId: botItemHandoffMailId(uid),
-    ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
-  })
+  const uid = admitted?.uid ?? randomUUID()
+  const messageId = botItemHandoffMailId(uid)
+  const sent =
+    admitted ??
+    (await sendItemRequest(context, {
+      type: 'handoff',
+      to: chat ?? `bot:${target.name}`,
+      messageId,
+      itemCreation: idempotency
+        ? {
+            ownerBotId: target.id,
+            sendKey: itemSendKey(idempotency),
+            requestHash: idempotency.requestHash,
+            uid
+          }
+        : undefined,
+      ...botItemRequestMail({
+        uid,
+        title: params.title,
+        doneMeans: params.doneMeans ?? null,
+        keyed: !!idempotency
+      })
+    }))
   try {
     const home = sent.landed === target.chatSessionId
     const held = home ? await failureHeldChat(runtime, sent.landed, home) : null
@@ -119,11 +276,13 @@ export async function addItem(
       },
       writer.actor
     )
-    const result = await writeResult(context, outcome, writer)
+    const result = await finish(outcome)
     const waits = heldChatWaitsUntil(target.name, held)
     return waits ? { ...result, waits } : result
   } finally {
-    sent.nudge()
+    if ('nudge' in sent) {
+      sent.nudge()
+    }
   }
 }
 
@@ -183,6 +342,7 @@ export async function sendItemRequest(
     subject: string
     body: string
     chatPicked?: boolean
+    itemCreation?: SendBotRequestArgs['itemCreation']
   }
 ): Promise<{ landed: string; nudge: () => void }> {
   const { runtime } = context
@@ -201,6 +361,7 @@ export async function sendItemRequest(
       routing: { run: undefined },
       messageId: mail.messageId,
       holdNudge: true,
+      itemCreation: mail.itemCreation,
       chatPicked: mail.chatPicked
     }
   )
@@ -215,11 +376,10 @@ export async function sendItemRequest(
       'That bot already has this request, so nothing was written.'
     )
   }
+  return { landed: landedChat(message.to_handle), nudge: sent.nudge }
+}
+
+function landedChat(address: string): string {
   const prefix = 'orca_session_id:'
-  return {
-    landed: message.to_handle.startsWith(prefix)
-      ? message.to_handle.slice(prefix.length)
-      : message.to_handle,
-    nudge: sent.nudge
-  }
+  return address.startsWith(prefix) ? address.slice(prefix.length) : address
 }

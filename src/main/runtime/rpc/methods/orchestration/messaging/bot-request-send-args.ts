@@ -22,6 +22,8 @@ export type SendBotRequestArgs = ActingMail & {
   senderPaneKey: string | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   messageId?: string
+  /** Host-only recovery data for keyed item creations, committed with the accepted request. */
+  itemCreation?: { ownerBotId: string; sendKey: string; uid: string; requestHash: string }
   /** Who sent it as the card shows them, for a sender this Orca has no record of (another computer's). */
   senderSnapshot?: string
   /** Store images claimed for the receiving chat (`send --item --file`). */

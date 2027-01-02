@@ -137,6 +137,9 @@ export async function checkMovedRecords(
   if (!takesWork(stores, botId, work, chats)) {
     throw new BotFolderRefused('invalid', 'automations')
   }
+  if (items?.rows.item_add_keys.some((key) => key.owner_bot_id !== botId)) {
+    throw new BotFolderRefused('invalid', 'items')
+  }
   await checkMovedFiles(stores, botId, files)
   if (items && !(await stores.botItems.store(false).takesMovedItems(items))) {
     throw new BotFolderRefused('needs-update', 'items')

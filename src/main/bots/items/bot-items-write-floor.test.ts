@@ -132,6 +132,44 @@ describe('items write floor', () => {
     )
   })
 
+  it('keeps a closed handoff replayable by its maker chat outside the receiving audience after restart', () => {
+    const { path } = itemsFile()
+    const madeBy = { botId: 'sender', chatId: 'team' }
+    const maker = { kind: 'bot' as const, ...madeBy }
+    const request = {
+      ownerBotId: BOT.botId,
+      chatId: BOT.chatId,
+      madeBy,
+      source: { kind: 'home' as const, title: null },
+      title: 'Review the proposal',
+      status: 'planned' as const,
+      links: [],
+      idempotency: { keyHash: 'review', requestHash: 'original', actsForAccounts: ['teammate'] }
+    }
+    const store = BotItemsStore.open(path)
+    try {
+      const { uid } = store.add(request, maker)
+      store.set(uid, { title: 'Reviewed', status: 'done', note: 'Approved.' }, BOT)
+    } finally {
+      store.dispose()
+    }
+    const reopened = BotItemsStore.open(path)
+    try {
+      expect(() => reopened.add(request, { ...maker, chatId: 'other' })).toThrow(
+        expect.objectContaining({ code: 'not_owner' })
+      )
+      const replay = reopened.add(request, maker)
+      expect(replay).toMatchObject({ created: false, eventId: null })
+      expect(reopened.get(replay.uid)).toMatchObject({
+        number: 2,
+        title: 'Reviewed',
+        status: 'done'
+      })
+    } finally {
+      reopened.dispose()
+    }
+  })
+
   it('keeps writing a file one additive step ahead, leaves its schema alone, and its rows round-trip', () => {
     const { path, uid: kept } = itemsFile()
     migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE])

@@ -102,7 +102,24 @@ export function assertCheckedLinksUnchanged(
   }
 }
 
+export type BotItemAddKey = {
+  keyHash: string
+  requestHash: string
+  /** The verified caller's read scope, as for item list. */
+  actsForAccounts?: readonly string[] | null
+}
+
 export type BotItemAddInput = {
+  idempotency?: BotItemAddKey
+  question?: Pick<
+    BotItemSetInput,
+    | 'comment'
+    | 'ask'
+    | 'askedInConversation'
+    | 'askedFor'
+    | 'chatQuestion'
+    | 'suppressSlackOriginCard'
+  >
   ownerBotId: string
   chatId: string
   source: BotItemSource
@@ -179,6 +196,8 @@ export type BotItemSetInput = {
 /** What a write did. */
 export type BotItemWriteOutcome = {
   uid: string
+  /** Read with the key's access check, before a reassignment could change who sees it. */
+  replayed?: BotItemRecord
   /** The event it wrote; null when nothing changed. */
   eventId: number | null
   created?: boolean

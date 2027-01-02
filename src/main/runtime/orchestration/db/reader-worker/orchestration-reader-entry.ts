@@ -158,6 +158,36 @@ function runRead(
         reports: batchDispatchReports(connection, request.args.reportDispatchIds),
         reasons: readWorkerDockReasons(connection, request.args.reasonDispatchIds)
       }
+    case 'botItemHandoff': {
+      const row = connection.db
+        .prepare(
+          `SELECT json_extract(r.record, '$.itemCreation.uid') AS uid,
+                  json_extract(r.record, '$.itemCreation.requestHash') AS request_hash,
+                  r.from_bot_id, m.from_handle, m.to_handle
+           FROM bot_requests r LEFT JOIN messages m ON m.id = r.message_id
+           WHERE r.send_key = ? AND r.to_bot_id = ? AND r.purpose = 'handoff'`
+        )
+        .get(request.args.sendKey, request.args.ownerBotId)
+      if (!row) {
+        return null
+      }
+      if (
+        typeof row.uid !== 'string' ||
+        typeof row.request_hash !== 'string' ||
+        typeof row.from_bot_id !== 'string' ||
+        typeof row.from_handle !== 'string' ||
+        typeof row.to_handle !== 'string'
+      ) {
+        throw new Error('The original item handoff is unavailable.')
+      }
+      return {
+        uid: row.uid,
+        requestHash: row.request_hash,
+        fromBotId: row.from_bot_id,
+        from: row.from_handle,
+        to: row.to_handle
+      }
+    }
     case 'botItemCommentMail': {
       const row = connection.db
         .prepare('SELECT to_handle, read FROM messages WHERE id = ?')

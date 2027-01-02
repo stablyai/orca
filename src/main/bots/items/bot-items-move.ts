@@ -8,7 +8,7 @@ import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { reconcileSlackIntents } from './bot-item-slack-intents'
 import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
-import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
+import { BOT_ITEMS_MIGRATIONS, prepareMovedItemKeys } from './bot-items-schema'
 import {
   movedUploadIds,
   moveText,
@@ -27,6 +27,8 @@ const TABLES: Record<Table, { of: string; json: string[]; events: string[] }> = 
     json: ['made_by'],
     events: 'question_event wait_event reassign_event last_event_id others_last_event_id'.split(' ')
   },
+  // The original owner's keys stay reserved even for items it gave away.
+  item_add_keys: { of: 'owner_bot_id = ?', json: [], events: [] },
   item_events: { of: OF_ITEMS, json: ['actor', 'data'], events: ['id', 'action'] },
   item_links: { of: OF_ITEMS, json: [], events: ['added_event'] },
   bot_pr_watches: { of: OF_ITEMS, json: ['data'], events: [] },
@@ -63,6 +65,7 @@ export function readMovingItems(db: SyncDatabase, botId: string, homes: string[]
     version: Number(db.pragma('user_version', { simple: true })),
     rows: {
       items: read('items'),
+      item_add_keys: hasTable(db, 'item_add_keys') ? read('item_add_keys') : [],
       item_events: read('item_events'),
       item_links: read('item_links').map(inHome),
       bot_pr_watches: read('bot_pr_watches'),
@@ -138,7 +141,14 @@ export function writeMovedItems(
       ])
   )
   const derived = hasKeptWaitingAsks(db) ? ['item_waiting_asks'] : []
+  prepareMovedItemKeys(db)
   for (const table of [...NAMES.filter((name) => name !== 'items'), ...derived, 'items']) {
+    if (table === 'item_add_keys') {
+      if (rows.item_add_keys.length) {
+        db.prepare('DELETE FROM item_add_keys WHERE owner_bot_id = ?').run(botId)
+      }
+      continue
+    }
     const uid = table === 'items' ? 'uid' : 'item_uid'
     db.prepare(`DELETE FROM ${table} WHERE ${uid} ${among}`).run(uids)
   }

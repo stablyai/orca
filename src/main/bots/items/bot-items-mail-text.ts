@@ -311,12 +311,16 @@ function reassignedFromName(e: BotItemEventRecord | undefined, botId: string) {
 export function botItemRequestMail(item: {
   uid: string
   title: string
+  keyed?: boolean
   doneMeans: string | null
 }): { subject: string; body: string } {
   const doneMeans = item.doneMeans ? `\nDone means: ${inlineUntrusted(item.doneMeans, 400)}` : ''
+  const missing = item.keyed
+    ? 'If the item is missing, ask the sender to retry the same request. Do not create another item.'
+    : 'If show says it was never made, add it yourself if it is still wanted.'
   return {
     subject: `New item: ${inlineUntrusted(item.title)}`,
-    body: `An item was added for you: "${inlineUntrusted(item.title)}".${doneMeans}\nRead it with \`orca bot item show ${item.uid}\`, then do it and keep the item current. If show says it was never made, add it yourself if it is still wanted.`
+    body: `An item was added for you: "${inlineUntrusted(item.title)}".${doneMeans}\nRead it with \`orca bot item show ${item.uid}\`, then do it and keep the item current. ${missing}`
   }
 }
 

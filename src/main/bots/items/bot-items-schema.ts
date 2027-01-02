@@ -159,16 +159,51 @@ const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
   }
 ]
 
+const ITEM_ADD_KEYS_SQL = `CREATE TABLE IF NOT EXISTS item_add_keys (
+  owner_bot_id TEXT NOT NULL,
+  key_hash TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  maker_bot_id TEXT NOT NULL,
+  item_uid TEXT NOT NULL UNIQUE,
+  PRIMARY KEY (owner_bot_id, key_hash)
+) WITHOUT ROWID;`
+
+/** A preview tied keys to the item row. A move can leave reassigned items behind. */
+export function prepareMovedItemKeys(db: SyncDatabase): void {
+  if (db.prepare("SELECT 1 FROM pragma_foreign_key_list('item_add_keys')").get()) {
+    db.exec(`ALTER TABLE item_add_keys RENAME TO item_add_keys_preview;
+      ${ITEM_ADD_KEYS_SQL}
+      INSERT INTO item_add_keys SELECT * FROM item_add_keys_preview;
+      DROP TABLE item_add_keys_preview;`)
+  }
+}
+
 /** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files;
  *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts; step 9 lets an item
- *  link another. */
+ *  link another. Step 10 adds creation keys without raising the write floor. */
 export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ...BOT_ITEMS_STEPS_THROUGH_4,
   BOT_ITEMS_REASSIGN_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   SHARING_PREVIEW_CATCHUP_STEP,
   BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
-  BOT_ITEMS_ITEM_LINK_STEP
+  BOT_ITEMS_ITEM_LINK_STEP,
+  {
+    raisesWriteFloor: false,
+    sql: ITEM_ADD_KEYS_SQL,
+    apply(db) {
+      // A v9 preview had creation keys in place of the item-link migration.
+      if (
+        db.pragma('user_version', { simple: true }) === 9 &&
+        db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'item_add_keys'")
+          .get()
+      ) {
+        db.exec(BOT_ITEMS_ITEM_LINK_STEP.sql)
+      }
+      db.exec(ITEM_ADD_KEYS_SQL)
+    }
+  }
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only

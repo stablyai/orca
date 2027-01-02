@@ -17,7 +17,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: 'Track a deliverable or a decision for your owner as an item',
     usage:
-      'orca bot item add --title <text> [--description <markdown>] [--done-means <text>] [--status planned|in-progress] [--link <ref>]... [--for bot:<name>] [--chat <id>] [--json]',
+      'orca bot item add --title <text> [--description <markdown>] [--done-means <text>] [--idempotency-key <key>] [--status planned|in-progress|needs-you] [--comment <text>] [--ask <question> [--option <choice>]... [--recommended <n>] [--multi]]... [--link <ref>]... [--for bot:<name>] [--chat <id>] [--json]',
     allowedFlags: [
       ...WRITE_FLAGS,
       'title',
@@ -26,13 +26,24 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       'done-means',
       'done-means-file',
       'status',
+      'idempotency-key',
+      'comment',
+      'comment-file',
+      'ask',
+      'option',
+      'recommended',
+      'multi',
       'link',
       'for',
       'chat'
     ],
-    repeatableFlags: ['link'],
+    repeatableFlags: ['link', 'ask', 'option', 'recommended'],
+    booleanFlags: [...BOT_ITEM_ASK_BOOLEAN_FLAGS],
     notes: [
       ...ITEM_NOTES,
+      '--idempotency-key <key> makes retries safe for the owning bot. Reuse the same nonblank key (up to 256 characters) and inputs to get the same item, even after it closes. JSON reports created as true or false. A different request with that key fails.',
+      'With --idempotency-key, use an explicit path like --link ./term_report or --link file:term_report for a filename that looks like a worker handle.',
+      'To ask your owner immediately, use --status needs-you with --comment or --ask and its options as in bot item set. Only the owning bot may ask.',
       'Before adding an item about a PR, issue or thread, run `orca bot item list --link <it>`; if one already covers it, update that item.',
       'For work already underway, --link its workers (dispatch:<ctx_id>) and its PR by full URL when known; workers started later with `worker-start --item <n>` link themselves.',
       '--for bot:<name> makes the item for another bot, in its Home Chat or --chat; --chat alone makes it in another of your own chats. Either is sent as a request, carrying whom your turn is for, and a refused request makes no item.'

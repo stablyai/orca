@@ -121,8 +121,7 @@ async function chatUnlessClosed(
   if (!bot) {
     return chat
   }
-  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
-  const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+  const sessionId = parseBotChatId(chat)
   if (!sessionId) {
     return chat
   }
@@ -184,6 +183,12 @@ function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, ite
   return botOfAddress(bots, name) ?? refuse(botNotFound(name, bots))
 }
 
+/** `orca bot chats` prints `chat:<id>`; the bare id and a session address name it too. */
+export function parseBotChatId(chat: string) {
+  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
+  return parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+}
+
 /** `--to bot:<name> --chat <id>`: the address of that chat, refused unless it is one of that bot's. */
 export async function botChatAddress(
   runtime: OrcaRuntimeService,
@@ -192,9 +197,7 @@ export async function botChatAddress(
 ): Promise<OrcaSessionAddress> {
   const bot = addressedBot(runtime, to, '--chat')
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
-  // `orca bot chats` prints `chat:<id>`; the bare id and a session address name it too.
-  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
-  const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+  const sessionId = parseBotChatId(chat)
   if (!sessionId || botOfSession(runtime.parts.bots.records, sessionId)?.id !== bot.id) {
     return refuse({
       code: 'bot_chat_not_found',

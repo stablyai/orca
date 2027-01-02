@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
+import type { BotItemCreationKeys } from './bot-item-creation-keys'
 import { botItemStillAsks } from './bot-item-still-asks'
 import {
   assertBotItemAddable,
@@ -49,13 +50,30 @@ export class BotItemsEdits {
     private readonly steps: Pick<
       BotItemSteps,
       'closedLinksAdvice' | 'insertLinks' | 'moveToWait' | 'writeStatus'
-    >
+    >,
+    private readonly creationKeys: BotItemCreationKeys
   ) {}
 
   add(input: BotItemAddInput, actor: BotItemBotActor, now = Date.now()): BotItemWriteOutcome {
     const links = uniqueBotItemLinks(input.links)
     assertBotItemAddable({ ...input, links })
-    return this.transactions.run(() => this.insertItem({ ...input, links }, actor, now))
+    return this.transactions.run(() => {
+      const { ownerBotId, idempotency, question } = input
+      const replay = idempotency && this.creationKeys.replayAdd(ownerBotId, idempotency, actor)
+      if (replay) {
+        return replay
+      }
+      const made = this.insertItem({ ...input, links }, actor, now)
+      if (idempotency) {
+        this.creationKeys.record(ownerBotId, idempotency, actor, made.uid)
+      }
+      if (!question) {
+        return made
+      }
+      const changes = { ...question, status: 'needs_you' as const }
+      assertBotItemSetInput(changes)
+      return { ...made, ...this.applySet(made.uid, changes, actor, now) }
+    })
   }
 
   private insertItem(

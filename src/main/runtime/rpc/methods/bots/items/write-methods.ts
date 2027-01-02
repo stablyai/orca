@@ -28,6 +28,8 @@ import {
 import {
   assertBotItemLinkRoom,
   uniqueBotItemLinks,
+  type BotItemSetInput,
+  type BotItemWriteOutcome,
   type BotItemLinkInput
 } from '../../../../../bots/items/bot-items-input'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -35,6 +37,10 @@ import type { Bot } from '#shared/bot-types'
 import type { RuntimeAutomationCommands } from '../../../../integrations/automations/runtime-automation-commands'
 import { itemWaitFacts, type ItemWaitFacts } from '#shared/automations/item-wait-events'
 import { commentAsMaker, requireMakerCommentChat } from './maker-comment'
+import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
+import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
+import type { BotItemWriter } from './items-caller'
+import { withNeedsYouTip } from './needs-you-tip'
 import {
   currentChat,
   runtimeChatHost
@@ -43,18 +49,15 @@ import { pendingAsyncQuestionPrompt } from '../../../../../external-conversation
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { localItemCards } from '../../../../../bots/items/bot-item-local-cards'
+
 import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
-import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
-import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
-import { withNeedsYouTip } from './needs-you-tip'
 import {
   itemOfBot,
   assertLinkedItemsExist,
   itemLinkInBotFolder,
   parseWritableItemLink,
-  type resolveItem,
   writeResult,
   writerOf
 } from './write-support'
@@ -65,7 +68,18 @@ const ADD = defineMethod({
   share: 'not-shared',
   callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsAdd,
-  handler: addItem
+  handler: (params, context) =>
+    addItem(params, context, async (writer, item, askedFor) => {
+      const question = await prepareItemQuestion(context, writer, item, {
+        comment: params.comment,
+        ask: params.ask,
+        askedFor
+      })
+      return {
+        fields: question.fields,
+        finish: (outcome) => writeItemQuestionResult(context, writer, outcome, question)
+      }
+    })
 })
 
 const SET = defineMethod({
@@ -102,28 +116,18 @@ const SET = defineMethod({
       comment = attached.text
     }
     const images = attached.images.length > 0 ? attached.images : undefined
-    // Asked by the item's own thread chat while its thread's turn ran, the owner's answer, mailed to
-    // that chat, goes back to that thread. Home Chat, which the bot's direct messages share with its
-    // owner in Orca, keeps it in Orca, as does an ask about another chat's item.
-    const asked =
-      ask &&
-      writer.source.kind === 'thread' &&
-      writer.actor.chatId === item.chatId &&
-      context.runtime.parts.bots
-        .getExternalConversationSeam()
-        ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
-        ? { askedInConversation: writer.sessionId }
-        : {}
-    // The chat's open async question rides this ask, so the owner's answer here settles it there.
-    const chat = ask
-      ? getStructuredAgentSessionHost()?.readStatusSummary(writer.sessionId)
-      : undefined
-    const awaited = chat?.awaitsAnswer && chat.awaitsQuestion?.itemId
-    const chatQuestion = awaited
-      ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
-      : {}
     const asks = status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))
-    const question = asks ? await questionInItsChat(context, writer, item) : null
+    const question = asks
+      ? await prepareItemQuestion(
+          context,
+          writer,
+          {
+            chatId: item.chatId,
+            origin: await store.itemSlackOrigin(item.uid)
+          },
+          { ask, comment, askedFor: await startedWorkIsFor(context.runtime, writer.sessionId) }
+        )
+      : null
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -138,28 +142,22 @@ const SET = defineMethod({
       comment,
       ask,
       images,
-      ...asked,
-      ...(asks ? { askedFor: await startedWorkIsFor(context.runtime, writer.sessionId) } : {}),
-      ...chatQuestion,
-      suppressSlackOriginCard: question && question.state !== 'ask' ? true : undefined
+      ...question?.fields
     }
     const defined = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined)
     )
     const outcome = await store.set(item.uid, defined, writer.actor)
-    const slackQuestion = question && (await questionNotice(context, item.uid, question))
-    const written = await writeResult(context, outcome, writer)
-    const result =
-      slackQuestion && written.eventId !== null ? { ...written, slackQuestion } : written
+    if (status === 'needs_you') {
+      return writeItemQuestionResult(context, writer, outcome, question)
+    }
+    const result = await writeResult(context, outcome, writer)
     if (closing && !outcome.unchanged) {
       void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)
       )
     }
-    const wrote = outcome.asked || Boolean(comment?.trim()) || ask !== undefined
-    return status === 'needs_you'
-      ? withNeedsYouTip(context, writer, result, { comment, ask, wrote })
-      : result
+    return result
   }
 })
 
@@ -326,7 +324,69 @@ function startersOf(
   )
 }
 
-/** What `item set` tells an assistant whose question belongs in the Slack thread it works in. */
+export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]
+
+async function prepareItemQuestion(
+  context: RpcContext,
+  writer: BotItemWriter,
+  item: { chatId: string; origin: BotItemSlackOrigin | null },
+  { ask, comment, askedFor }: Pick<BotItemSetInput, 'comment' | 'ask' | 'askedFor'>
+) {
+  // Asked by the item's own thread chat while its thread's turn ran, the owner's answer, mailed to
+  // that chat, goes back to that thread. Home Chat, which the bot's direct messages share with its
+  // owner in Orca, keeps it in Orca, as does an ask about another chat's item.
+  const asked =
+    ask &&
+    writer.source.kind === 'thread' &&
+    writer.actor.chatId === item.chatId &&
+    context.runtime.parts.bots
+      .getExternalConversationSeam()
+      ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
+      ? { askedInConversation: writer.sessionId }
+      : {}
+  // The chat's open async question rides this ask, so the owner's answer here settles it there.
+  const chat = ask
+    ? getStructuredAgentSessionHost()?.readStatusSummary(writer.sessionId)
+    : undefined
+  const awaited = chat?.awaitsAnswer && chat.awaitsQuestion?.itemId
+  const chatQuestion = awaited
+    ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
+    : {}
+  const notice = await questionInItsChat(context, writer, item)
+  return {
+    fields: {
+      comment,
+      ask,
+      askedFor,
+      ...asked,
+      ...chatQuestion,
+      ...(notice && notice.state !== 'ask' ? { suppressSlackOriginCard: true as const } : {})
+    },
+    notice
+  }
+}
+
+async function writeItemQuestionResult(
+  context: RpcContext,
+  writer: BotItemWriter,
+  outcome: BotItemWriteOutcome,
+  question: Awaited<ReturnType<typeof prepareItemQuestion>> | null
+) {
+  if (outcome.created === false) {
+    return writeResult(context, outcome, writer)
+  }
+  const slackQuestion =
+    question?.notice && (await questionNotice(context, outcome.uid, question.notice))
+  const written = await writeResult(context, outcome, writer)
+  const result = slackQuestion && written.eventId !== null ? { ...written, slackQuestion } : written
+  return withNeedsYouTip(context, writer, result, {
+    comment: question?.fields.comment,
+    ask: question?.fields.ask,
+    wrote: Boolean(outcome.asked || question)
+  })
+}
+
+/** What an item write tells an assistant whose question belongs in the Slack thread it works in. */
 const SLACK_QUESTION_WORDS = {
   card: "Orca posts this question in the Slack thread as a card, after your reply. Don't repeat it there.",
   ask: 'Orca posts no card for this question: ask it in your reply there, in plain words, with its options. Slack shows file names without their folders, so tell such options apart in words.',
@@ -343,10 +403,10 @@ type ChatQuestion = {
  *  elsewhere, already stands there, or is the assistant's to ask unless its card comes. */
 async function questionInItsChat(
   { runtime }: RpcContext,
-  { actor, sessionId }: ReturnType<typeof writerOf>,
-  item: Awaited<ReturnType<typeof resolveItem>>
+  { actor, sessionId }: BotItemWriter,
+  item: { chatId: string; origin: BotItemSlackOrigin | null }
 ): Promise<ChatQuestion | null> {
-  const origin = await runtime.parts.bots.botItems.store().itemSlackOrigin(item.uid)
+  const { origin } = item
   if (!origin || actor.chatId !== item.chatId) {
     return null
   }
@@ -379,5 +439,3 @@ async function questionNotice(
     ? words
     : words.replace('the Slack thread', `the ${name} chat`).replace('Slack', name)
 }
-
-export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]

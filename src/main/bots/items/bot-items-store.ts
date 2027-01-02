@@ -21,6 +21,7 @@ import { BotItemSlackIntentQueue } from './bot-item-slack-intent-queue'
 import { BotItemSteps } from './bot-item-steps'
 import { BotItemTransactions } from './bot-item-transactions'
 import { BotItemsEdits } from './bot-items-edits'
+import { BotItemCreationKeys } from './bot-item-creation-keys'
 import { openBotItemsFile, openBotItemsFileReadOnly } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
 import { siblingChatOfAsk } from './bot-item-chat-questions'
@@ -45,6 +46,7 @@ export class BotItemsStore {
   private readonly tables: BotItemsTables
   private readonly reads: BotItemsReads
   private readonly transactions: BotItemTransactions
+  private readonly creationKeys: BotItemCreationKeys
   private readonly edits: BotItemsEdits
   private readonly writes: BotItemsWrites
   private readonly orcaWrites: BotItemOrcaWrites
@@ -74,7 +76,8 @@ export class BotItemsStore {
     this.tables = tables
     this.transactions = transactions
     this.reads = new BotItemsReads(db, readOnly, canMutateSchema, tables, transactions)
-    this.edits = new BotItemsEdits(db, tables, transactions, steps)
+    this.creationKeys = new BotItemCreationKeys(db, tables)
+    this.edits = new BotItemsEdits(db, tables, transactions, steps, this.creationKeys)
     this.writes = new BotItemsWrites(db, tables, transactions, steps)
     this.orcaWrites = new BotItemOrcaWrites(db, readOnly, tables, this.reads, transactions, steps)
     this.ownerWrites = new BotItemsOwner(db, tables, transactions, steps)
@@ -210,6 +213,7 @@ export class BotItemsStore {
   }
 
   // A bot's writes
+  replayAdd: BotItemCreationKeys['replayAdd'] = (...args) => this.creationKeys.replayAdd(...args)
   add: BotItemsEdits['add'] = (...args) => this.edits.add(...args)
   set: BotItemsEdits['set'] = (...args) => this.edits.set(...args)
   comment: BotItemsWrites['comment'] = (...args) => this.writes.comment(...args)

@@ -99,6 +99,9 @@ const IN_PLACE: {
     reports: batchDispatchReports(connection, args.reportDispatchIds),
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
+  botItemHandoff: () => {
+    throw new Error('botItemHandoff needs an orchestration database file')
+  },
   botItemCommentMail: () => {
     throw new Error('botItemCommentMail needs an orchestration database file')
   },

@@ -8,6 +8,7 @@ export const MovedItems = lazyZodSchema(() => {
     version: z.number(),
     rows: z.strictObject({
       items: rows,
+      item_add_keys: rows.default([]),
       item_events: rows,
       item_links: rows,
       bot_pr_watches: rows,
