@@ -10,7 +10,8 @@ import {
 } from './writing/journal-writer-host-facts'
 import {
   QueuedMessageNotConsumableError,
-  QueuedMessageNotOwedError
+  QueuedMessageNotOwedError,
+  type QueuedMessageNotOwedReason
 } from './queued-messages/queued-message-consume-error'
 import {
   AgentSessionRefusalError,
@@ -29,7 +30,11 @@ export type JournalSqlFailure = {
   expired?: AgentSessionAttachmentExpiredError['expired']
   needs?: JournalHostFactsNeeded
   /** Queue refusals keep their identity for the host's retry and refusal paths. */
-  queued?: { messageId: string; expected?: 'waiting' | 'returned'; owed?: 'stale' | 'unavailable' }
+  queued?: {
+    messageId: string
+    expected?: 'waiting' | 'returned'
+    owed?: QueuedMessageNotOwedReason
+  }
 }
 
 type JournalSourceContent = 'journalCorrupt' | 'journalWrittenByNewerOrca'

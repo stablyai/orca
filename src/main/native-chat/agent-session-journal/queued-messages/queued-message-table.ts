@@ -73,6 +73,8 @@ export type QueuedMessageRow = {
   /** Nobody chose this message's model: it runs on the chat's at delivery, not the one in `options`. */
   followsChatModel?: true
   deliveryMode?: 'queue' | 'steer'
+  /** Opaque conversation token from `agent read`; card is refused at handover if the chat moved on. */
+  expectedConversationToken?: string
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean
 }

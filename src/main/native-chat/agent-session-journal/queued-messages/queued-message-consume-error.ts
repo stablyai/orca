@@ -12,10 +12,12 @@ export class QueuedMessageNotConsumableError extends Error {
  *  means whoever decides cannot say now, so the card waits rather than run or vanish. */
 export type QueuedMessageOwed = 'owed' | 'stale' | 'unavailable'
 
+export type QueuedMessageNotOwedReason = Exclude<QueuedMessageOwed, 'owed'> | 'conversation_changed'
+
 export class QueuedMessageNotOwedError extends Error {
   constructor(
     readonly messageId: string,
-    readonly owed: Exclude<QueuedMessageOwed, 'owed'>
+    readonly owed: QueuedMessageNotOwedReason
   ) {
     super(`queued message ${messageId} is ${owed}`)
     this.name = 'QueuedMessageNotOwedError'

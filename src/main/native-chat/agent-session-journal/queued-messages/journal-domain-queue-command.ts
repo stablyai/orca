@@ -146,6 +146,9 @@ export function applyJournalDomainQueueCommand(
         ...(input.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
         ...(input.followsChatModel ? { followsChatModel: true } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
+        ...(input.expectedConversationToken !== undefined
+          ? { expectedConversationToken: input.expectedConversationToken }
+          : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }
       extendDraftMailHold(db, target, card, cursor.sequence + 1)
@@ -215,7 +218,19 @@ export function applyJournalDomainQueueCommand(
         isUnsettledQueuedMessage(prior.card) &&
         (operation.expectedBodyFingerprint === undefined ||
           prior.card.fingerprint === operation.expectedBodyFingerprint)
-          ? [{ prior, card: { ...prior.card, state: 'withdrawn' as const, holdReason: null } }]
+          ? [
+              {
+                prior,
+                card: {
+                  ...prior.card,
+                  state: 'withdrawn' as const,
+                  holdReason: null,
+                  ...(operation.returnedReason !== undefined
+                    ? { returnedReason: operation.returnedReason }
+                    : {})
+                }
+              }
+            ]
           : []
       )
       retire = changes.map(({ card }) => card.messageId)

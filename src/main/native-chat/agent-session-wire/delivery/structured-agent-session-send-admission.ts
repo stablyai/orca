@@ -49,6 +49,7 @@ type JournalSendParams = Pick<
   | 'steerWithRunningTurnOptions'
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
+  | 'expectedConversationToken'
   | 'queueBehindFailure'
 >
 
@@ -261,7 +262,10 @@ export async function admitStructuredAgentSessionSend(
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
           : {}),
-        ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {})
+        ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {}),
+        ...(params.expectedConversationToken !== undefined
+          ? { expectedConversationToken: params.expectedConversationToken }
+          : {})
       },
       () => {
         try {

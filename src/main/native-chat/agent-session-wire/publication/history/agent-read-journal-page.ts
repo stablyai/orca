@@ -31,6 +31,7 @@ export type AgentReadJournalPage = {
   limited: boolean
   state?: AgentStatusState
   retry?: AgentReadRetry
+  conversationToken?: string
 }
 
 /** One bounded root-only history window, from one snapshot. Stop at its latest `/clear`
@@ -79,7 +80,8 @@ export async function readAgentJournalPage(
   const result: AgentReadJournalPage = {
     entries: shown.entries,
     limited: shown.limited,
-    ...(state ? { state } : {})
+    ...(state ? { state } : {}),
+    ...(frame.conversationToken ? { conversationToken: frame.conversationToken } : {})
   }
   // A retry row outlives the disconnect. Only the live line for this running turn is current.
   const turn = page.latestTurn?.turn

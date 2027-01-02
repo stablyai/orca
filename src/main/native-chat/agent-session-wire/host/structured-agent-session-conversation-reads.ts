@@ -145,7 +145,11 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         ((record && agentSessionLeaseOwnerVerdict(record.lease) === 'exited') ||
           (ended?.rootGone && stillLastProviderChild(session, ended)))
       ) {
-        return { entries: page.entries, limited: page.limited }
+        return {
+          entries: page.entries,
+          limited: page.limited,
+          ...(page.conversationToken ? { conversationToken: page.conversationToken } : {})
+        }
       }
       return page
     },

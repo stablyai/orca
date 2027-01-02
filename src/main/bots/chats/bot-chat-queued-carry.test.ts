@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
+import { queueBatchCompatibility } from '#shared/agent-session/view/structured-agent-session-queue-batch'
+import { captureMoveQueue } from '../../native-chat/agent-session-journal/forks/chat-move-queue'
+import { withTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import type { Bot } from '../../../shared/bot-types'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
@@ -220,6 +223,59 @@ describe('replacing a chat carries its unsent queued messages', () => {
     const next = await chats.reset('bot-1', 'owner')
     expect((await received(next)).map(textOf)).not.toContain('/compact focus on tests')
     expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toContain('/compact focus on tests')
+  })
+
+  it('withdraws a guarded card on replacement, omits it from chat move, and blocks Send all batching', async () => {
+    const { chats } = await setup()
+    const { queuedMessages } = (await rig!.host.conversation(HOST_TEST_SESSION)).journal
+    await queuedMessages.insert({
+      messageId: 'guarded',
+      body: hostTestMessage('guarded message'),
+      expectedConversationToken: 'conv-v1:test'
+    })
+    const card = await queuedMessages.get('guarded')
+    expect(
+      queueBatchCompatibility(
+        [
+          card!,
+          {
+            holdReason: null,
+            queuedAt: { epoch: 'e1', sequence: 2 },
+            body: hostTestMessage('plain')
+          }
+        ],
+        'codex'
+      )
+    ).toEqual({ block: 'separate' })
+    const next = await chats.reset('bot-1', 'owner')
+    expect((await received(next)).map(textOf)).not.toContain('guarded message')
+    expect(await queuedMessages.get('guarded')).toMatchObject({
+      state: 'withdrawn',
+      returnedReason: 'agent_conversation_changed'
+    })
+    const nextQueue = (await rig!.host.conversation(next)).journal.queuedMessages
+    await nextQueue.withdraw((await nextQueue.list()).map((row) => row.messageId))
+    await nextQueue.insert({
+      messageId: 'guarded-move',
+      body: hostTestMessage('do not move'),
+      expectedConversationToken: 'conv-v1:test',
+      unattended: false
+    })
+    await nextQueue.insert({
+      messageId: 'plain-move',
+      body: hostTestMessage('plain move'),
+      unattended: false
+    })
+    await withTestAgentSessionDatabase(rig!.root, (sql) => {
+      const head = sql
+        .prepare('SELECT epoch FROM journal_chat_state WHERE session_id = ?')
+        .get(next)
+      const ids = captureMoveQueue(sql, { sessionId: next, epoch: String(head!.epoch) }).cards.map(
+        (entry) => entry.card.messageId
+      )
+      expect(ids).toContain('plain-move')
+      expect(ids).not.toContain('guarded-move')
+    })
   })
 
   it('keeps them in the old chat when the new chat cannot be made', async () => {

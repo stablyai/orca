@@ -60,6 +60,7 @@ export type JournalSqlQueueWrite =
         steerWithRunningTurnOptions?: true
         followsChatModel?: true
         deliveryMode?: 'queue' | 'steer'
+        expectedConversationToken?: string
         unattended?: boolean
       }
     }
@@ -72,6 +73,7 @@ export type JournalSqlQueueWrite =
       messageIds: readonly string[]
       systemMail?: true
       expectedBodyFingerprint?: string
+      returnedReason?: string
     }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
   /** Sends the card into the running turn once the agent can take it. */
@@ -264,7 +266,8 @@ export class SqlJournalQueuedMessages {
     messageIds: readonly string[],
     receipt?: JournalOperationReceipt,
     systemMail = false,
-    expectedBodyFingerprint?: string
+    expectedBodyFingerprint?: string,
+    returnedReason?: string
   ): Promise<QueuedMessageRow[]> {
     if (messageIds.length === 0) {
       return []
@@ -275,7 +278,8 @@ export class SqlJournalQueuedMessages {
         kind: 'queue-withdraw',
         messageIds,
         ...(systemMail ? { systemMail: true } : {}),
-        ...(expectedBodyFingerprint !== undefined ? { expectedBodyFingerprint } : {})
+        ...(expectedBodyFingerprint !== undefined ? { expectedBodyFingerprint } : {}),
+        ...(returnedReason !== undefined ? { returnedReason } : {})
       },
       receipt
     )) as QueuedMessageRow[]

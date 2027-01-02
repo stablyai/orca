@@ -1,3 +1,4 @@
+import { AGENT_CONVERSATION_CHANGED_MESSAGE } from '#shared/agent-conversations/agent-conversation-contracts'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type Database from '../../sqlite/sync-database'
 import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
@@ -24,6 +25,7 @@ import {
 } from './queued-messages/journal-domain-carried-cards'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import { journalDomainPublicCursor } from './context-epochs/journal-domain-context-replacement'
+import { journalConversationTokenMatches } from './context-epochs/journal-context-epoch'
 import {
   queuedMessagePublishedBytesRefusal,
   publishedQueuedBodyBytes
@@ -108,6 +110,15 @@ export function applyJournalSqlSendAdmission(
           )
         )
       : empty({ kind: 'admitted', value: { clientMessageId: id, submission: existing } })
+  }
+  if (!journalConversationTokenMatches(db, target, operation.expectedConversationToken)) {
+    return refused(
+      refuse(
+        'agent_session_operation_invalid',
+        { reason: 'continuationSuperseded' },
+        AGENT_CONVERSATION_CHANGED_MESSAGE
+      )
+    )
   }
   if (
     operation.expectedEpoch !== undefined &&
@@ -248,6 +259,9 @@ export function applyJournalSqlSendAdmission(
             : {}),
           targetSelection: input.targetSelection,
           deliveryMode: operation.deliveryMode,
+          ...(operation.expectedConversationToken !== undefined
+            ? { expectedConversationToken: operation.expectedConversationToken }
+            : {}),
           steerIntoTurnItemId: operation.steerIntoTurnItemId,
           steerWithRunningTurnOptions: operation.steerWithRunningTurnOptions,
           followsChatModel: operation.followsChatModel,
@@ -288,7 +302,13 @@ export function applyJournalSqlSendAdmission(
     : switches
       ? { ...input, options: undefined }
       : input
-  const subOp = { kind: 'submission' as const, input: submissionInput }
+  const subOp = {
+    kind: 'submission' as const,
+    input:
+      operation.expectedConversationToken !== undefined
+        ? { ...submissionInput, expectedConversationToken: operation.expectedConversationToken }
+        : submissionInput
+  }
   const result = applyJournalDomainSubmission(db, stateDirectory, target, subOp, facts, savedAt)
   const submission = journalDomainSubmission(scope, id)
   if (!submission) {

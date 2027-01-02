@@ -1,7 +1,9 @@
-import type {
-  AgentSendChatTarget,
-  AgentWaitVerdict as WaitVerdict
-} from '../../../shared/agent-conversations/agent-conversation-contracts'
+import {
+  AGENT_CONVERSATION_CHANGED_MESSAGE,
+  AGENT_CONVERSATION_REFUSAL_CODES as CODES,
+  type AgentSendChatTarget,
+  type AgentWaitVerdict as WaitVerdict
+} from '#shared/agent-conversations/agent-conversation-contracts'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { readAgentJournalTurnOutcome } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
@@ -78,6 +80,21 @@ export async function readAgentSendVerdict(
     { throughAnchoredTurns: true, withoutToolOutput: true, sendTurnEvidence: true },
     signal ? { signal } : undefined
   )
+  const staleCard =
+    observed.card?.expectedConversationToken !== undefined &&
+    observed.conversationToken !== undefined &&
+    observed.card.expectedConversationToken !== observed.conversationToken
+  if (observed.withdrawnRefusal === CODES.conversationChanged || staleCard) {
+    const inspected = staleCard ? observed.card : observed.withdrawnCard
+    if (inspected && agentSessionSendBodyFingerprint(sessionId, inspected.body) !== fingerprint) {
+      return { status: 'unproven', reason: 'edited' }
+    }
+    return {
+      status: 'refused',
+      reason: 'conversation_changed',
+      message: AGENT_CONVERSATION_CHANGED_MESSAGE
+    }
+  }
   if (observed.journal.cursor.epoch !== chat.epoch) {
     return { status: 'fenced', reason: 'context_replaced' }
   }

@@ -130,6 +130,8 @@ export function applyJournalDomainSubmission(
   pauses.protectDraftsOnOrchestrationRelease(db, target, sequence, facts, input.body.from)
   const cursor = { epoch: target.epoch, sequence }
   const familyId = operation.consume?.messageId ?? input.queuedMessageId
+  const expectedConversationToken =
+    input.expectedConversationToken ?? selected?.card.expectedConversationToken
   const options = readAgentSessionExecutionOptions(input.options)
   const submission: AgentJournalSubmission = {
     clientMessageId: input.clientMessageId,
@@ -223,6 +225,7 @@ export function applyJournalDomainSubmission(
         origin: input.origin ?? null,
         sourceKind: input.source?.kind ?? null,
         options: input.options ?? null,
+        ...(expectedConversationToken !== undefined ? { expectedConversationToken } : {}),
         ...(batch && batch.length > 1
           ? { batchMessageIds: batch.map(({ card }) => card.messageId) }
           : {})

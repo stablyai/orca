@@ -187,6 +187,7 @@ type QueueBatchRow = {
   optionsAgent?: string
   unattended?: boolean
   recovers?: string
+  expectedConversationToken?: string
   targetSelection?: StructuredAgentSessionTargetSelection
 }
 
@@ -254,6 +255,7 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
     if (
       card.unattended ||
       card.recovers ||
+      card.expectedConversationToken !== undefined ||
       Object.entries(card.body).some(
         ([field, value]) => Boolean(value) && !Object.hasOwn(ordinaryBatchFields, field)
       )

@@ -237,7 +237,11 @@ export class JournalSqlStatusContext {
     const facts = row
       ? this.scope.decode<JournalDomainSubmissionStoredFacts>(this.scope.examined(row).facts_json)
       : null
-    return { fence: facts?.handover?.fence ?? facts?.admission.fence, ended: facts?.ended === true }
+    return {
+      fence: facts?.handover?.fence ?? facts?.admission.fence,
+      ended: facts?.ended === true,
+      guarded: facts?.admission.expectedConversationToken !== undefined
+    }
   }
 
   inputOrdinal = (id: string) => {
