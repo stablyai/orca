@@ -1,3 +1,19 @@
+/* Centered, with each side as wide as the pane's buttons, however many are pinned. */
+.pane-title-bar:has(> [data-native-chat-title]) {
+  anchor-scope: --chat-pane-actions;
+
+  > .pane-title-actions {
+    anchor-name: --chat-pane-actions;
+  }
+
+  /* 32rem: where the title moves under the header and needs no side room. */
+  @container (width >= 32rem) {
+    > [data-native-chat-title] {
+      inset-inline: calc(anchor-size(--chat-pane-actions width, 0px) + var(--spacing) * 5);
+    }
+  }
+}
+
 /* The worker banner sits where the title would, so the banner wins. */
 .pane-title-bar:has(~ .native-chat-worker-banner) > [data-native-chat-title] {
   display: none;

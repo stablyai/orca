@@ -171,16 +171,18 @@ export const NativeChatPaneHeader = memo(function NativeChatPaneHeader({
     >
       {homeOf !== null && bot ? (
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
-      ) : title !== 'none' ? (
+      ) : null}
+      <PaneHeaderButtons surface="chat" actions={buttons} className="ml-auto gap-0">
+        <PaneHeaderEndButtons expansion={actions.expansion} close={actions.close} />
+      </PaneHeaderButtons>
+      {/* After the buttons: anchor positioning only sizes from an element laid out first. */}
+      {homeOf === null && title !== 'none' ? (
         <NativeChatSessionTitle
           tabId={tabId}
           worktreeId={worktreeId}
           concealed={title === 'concealed'}
         />
       ) : null}
-      <PaneHeaderButtons surface="chat" actions={buttons} className="ml-auto gap-0">
-        <PaneHeaderEndButtons expansion={actions.expansion} close={actions.close} />
-      </PaneHeaderButtons>
     </div>
   )
 })

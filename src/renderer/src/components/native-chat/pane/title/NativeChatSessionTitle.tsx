@@ -41,7 +41,7 @@ export const NativeChatSessionTitle = memo(function NativeChatSessionTitle({
     <div
       data-native-chat-title=""
       className={cn(
-        'pointer-events-none absolute inset-x-0 top-0 flex h-full items-center justify-center px-32 @max-lg:top-full @max-lg:h-auto @max-lg:px-2 [[data-native-chat-dock-fit~=transcript]_&]:hidden',
+        'pointer-events-none absolute inset-x-0 top-0 flex h-full items-center justify-center @max-lg:top-full @max-lg:h-auto @max-lg:px-2 [[data-native-chat-dock-fit~=transcript]_&]:hidden',
         concealed && 'invisible'
       )}
     >
