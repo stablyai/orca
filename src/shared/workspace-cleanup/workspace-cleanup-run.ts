@@ -87,6 +87,11 @@ export type WorkspaceCleanupRun = {
     freedBytes: number
     codexReconciliation?: WorkspaceCleanupCodexReconciliationSummary
   }
+  /** Disposable app caches, logs, crash dumps, and orphaned non-git scratch folders reclaimed in this run. */
+  appStorage?: {
+    removed: number
+    freedBytes: number
+  }
   /** Removed, archived and failed rows, then kept ones, capped at WORKSPACE_CLEANUP_REPORT_ROW_LIMIT. */
   rows: WorkspaceCleanupRunRow[]
   /** Set when the run itself could not finish, in plain words. */
