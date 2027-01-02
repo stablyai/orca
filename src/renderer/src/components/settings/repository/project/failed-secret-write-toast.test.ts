@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 async function failedSave(statusReply: unknown, saveReply: unknown): Promise<unknown[]> {
-  const shown = vi.spyOn(toast, 'error').mockReturnValue('')
+  const shown = vi.spyOn(toast, 'error').mockClear().mockReturnValue('')
   call.mockImplementation(async ({ method }) => {
     const reply = method === 'status.get' ? statusReply : saveReply
     if (reply instanceof Error) {
