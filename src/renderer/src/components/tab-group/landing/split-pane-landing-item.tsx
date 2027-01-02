@@ -18,12 +18,8 @@ export function LandingItemShortcut({ label }: { label: string | null }): React.
 }
 
 export function landingQueryMatches(label: string, query: string): boolean {
-  const words = toSearchWords(query)
-  if (words.length === 0) {
-    return true
-  }
-  const folded = foldSearchText(label)
-  return words.every((word) => includesComposedSearchText(folded, word))
+  const text = foldSearchText(label)
+  return toSearchWords(query).every((word) => includesComposedSearchText(text, word))
 }
 
 /** Fires after a result group commits a different set of rows, never on a re-render that
