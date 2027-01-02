@@ -25771,6 +25771,9 @@
       "claudeSignIn": {
         "signingIn": "Вход…"
       },
+      "artifactsCommand": {
+        "description": "Открыть Claude Artifacts в браузере"
+      },
       "resumeCommand": {
         "description": "Открыть историю сессий агентов",
         "argumentHint": "[поиск]",

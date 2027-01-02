@@ -23558,6 +23558,9 @@
       "promptSuggestion": {
         "accept": "候補を使用"
       },
+      "artifactsCommand": {
+        "description": "ブラウザーで Claude Artifacts を開く"
+      },
       "resumeCommand": {
         "description": "Agent セッション履歴を開く",
         "argumentHint": "[検索]",

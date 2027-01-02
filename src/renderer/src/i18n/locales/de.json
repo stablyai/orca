@@ -24912,6 +24912,9 @@
       "claudeSignIn": {
         "signingIn": "Anmeldung läuft…"
       },
+      "artifactsCommand": {
+        "description": "Claude Artifacts im Browser öffnen"
+      },
       "resumeCommand": {
         "description": "Agenten-Sitzungsverlauf öffnen",
         "argumentHint": "[Suche]",

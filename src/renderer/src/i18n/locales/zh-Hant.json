@@ -24909,6 +24909,9 @@
       "claudeSignIn": {
         "signingIn": "正在登入…"
       },
+      "artifactsCommand": {
+        "description": "在瀏覽器中開啟 Claude Artifacts"
+      },
       "resumeCommand": {
         "description": "開啟代理程式工作階段歷史記錄",
         "argumentHint": "[搜尋]",

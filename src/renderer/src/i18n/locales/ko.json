@@ -23547,6 +23547,9 @@
       "promptSuggestion": {
         "accept": "추천 문구 사용"
       },
+      "artifactsCommand": {
+        "description": "브라우저에서 Claude Artifacts 열기"
+      },
       "resumeCommand": {
         "description": "에이전트 세션 기록 열기",
         "argumentHint": "[검색]",

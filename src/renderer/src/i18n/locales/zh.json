@@ -23449,6 +23449,9 @@
       "promptSuggestion": {
         "accept": "接受建议"
       },
+      "artifactsCommand": {
+        "description": "在浏览器中打开 Claude Artifacts"
+      },
       "resumeCommand": {
         "description": "打开智能体会话历史",
         "argumentHint": "[搜索]",
