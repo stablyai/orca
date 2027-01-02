@@ -47,12 +47,16 @@ export function renderListItem(
       ...helpers,
       indent: (line) => ' '.repeat(marker.length) + line,
       renderChildren: (children) => encodeEdges(helpers.renderChildren(children)),
-      renderChild: (child, index) =>
-        separateFromText(
+      renderChild: (child, index) => {
+        const markdown = separateFromText(
           encodeEdges(helpers.renderChild?.(child, index) ?? helpers.renderChildren([child])),
           child,
           node.content?.[index - 1]
         )
+        // A table starts with a blank line, which ends an item that has nothing after its marker.
+        const followsBareMarker = index === 1 && !checkbox && !node.content?.[0]?.content?.length
+        return followsBareMarker ? markdown.replace(/^\n/, '') : markdown
+      }
     },
     `${marker}${checkbox}`,
     undefined,

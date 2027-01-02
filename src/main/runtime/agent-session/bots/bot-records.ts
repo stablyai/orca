@@ -79,9 +79,11 @@ export function createBotRecords(
       }
     },
     closeOldOwner: async (botId, old) => {
+      await records.ownerOffers.forget(botId)
       await parts.forgetLogins(botId)
       const { closeForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
-      await closeForOldOwner(host.service, botId, old)
+      const { removeWebhookCallFiles } = await import('../../../webhooks/webhook-call-file')
+      await closeForOldOwner(host.service, botId, old, removeWebhookCallFiles)
     },
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
@@ -99,13 +101,23 @@ export function createBotRecords(
       const { changedInMovingBot } = await import('../../rpc/methods/bot-move-copy')
       return changedInMovingBot({ runtime: host.service }, move)
     },
-    endDepartedChats: async ({ moveId, botId }) => {
-      await parts.leaveGroups(
-        botId,
-        () => host.store?.parts.bots.getBotOfferRow('botDeparture', botId)?.move.moveId === moveId
-      )
+    endDepartedChats: async ({ moveId, botId, taker }) => {
+      const departed = () => {
+        const row = host.store?.parts.bots.getBotOfferRow('botDeparture', botId)
+        return row?.move.moveId === moveId ? row : undefined
+      }
+      await parts.leaveGroups(botId, () => departed() !== undefined)
       const { endBotChats } = await import('../../rpc/methods/chat-move')
       await endBotChats({ runtime: host.service }, moveId, 'arrived')
+      await (departed() && records.ownerOffers.end(botId))
+      const bot = taker && departed()?.bot
+      if (bot) {
+        // First, as it waits for the plugins that hold some of the logins.
+        const { closeAccounts } = await import('../../../bots/move/bot-old-owner-close')
+        await closeAccounts(host.service, bot)
+        // One that came back meanwhile may have new ones.
+        await (departed() && parts.forgetLogins(botId))
+      }
     },
     forgetLogins: parts.forgetLogins,
     leaveBotGroups: (botId) => parts.leaveGroups(botId),

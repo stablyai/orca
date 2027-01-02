@@ -313,14 +313,16 @@ async function readLegacyRelativeDshStatus(
     return null
   }
   const missing = DSH_HOOK_EVENTS.filter((event) => !present.has(event))
-  return missing.length === 0
-    ? status(target.configPath, 'installed', null, true)
-    : status(
-        target.configPath,
-        'partial',
-        `Managed hook missing for events: ${missing.join(', ')}`,
-        true
-      )
+  if (missing.length === 0) {
+    const { detail } = await checkDshHookPackages(dirname(target.configPath))
+    return status(target.configPath, detail === null ? 'installed' : 'partial', detail, true)
+  }
+  return status(
+    target.configPath,
+    'partial',
+    `Managed hook missing for events: ${missing.join(', ')}`,
+    true
+  )
 }
 
 const FLOW_STYLE_DETAIL =

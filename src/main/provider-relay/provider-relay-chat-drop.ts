@@ -4,9 +4,12 @@ import {
   keptProviderRelay,
   keptProviderRelayUnread
 } from './provider-relay-launch-inventory'
+import { providerRelayChannel } from './provider-relay-channel'
+import { providerRelayRoute } from './provider-relay-route'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
 import { forgetKeptSharedToolChat } from '../runtime/agent-session/environment/shared-tool-process-callers'
 import {
+  providerRelayAgentShared,
   sharedProviderRelayChatDropped,
   sharedProviderRelayDropped
 } from './provider-relay-shared-agents'
@@ -103,4 +106,35 @@ export function dropListedProviderRelay(chatKey: string, keepUnread = false): vo
       void relay.channel.close(relay.info.relayId).catch(() => {})
     }
   }
+}
+
+/** Ended agents of a deleted chat's earlier runs: no record names them, but unread output keeps their daemon up. */
+export async function closeDeletedChatEndedRelays(chatKeys: readonly string[]): Promise<void> {
+  const clients = (await providerRelayRoute()?.all()) ?? []
+  await Promise.allSettled(
+    clients.map(async (client) => {
+      const identity = client.isConnected() ? client.getDaemonIdentity() : null
+      if (!identity?.providerRelay) {
+        return
+      }
+      const channel = providerRelayChannel(client)
+      const reply = await channel.listChats(chatKeys)
+      if (reply.daemonInstance !== identity.launchNonce) {
+        return
+      }
+      const ended = reply.relays.filter(
+        (info) =>
+          chatKeys.includes(info.chatKey) &&
+          info.exit !== null &&
+          !info.attached &&
+          !providerRelayAgentShared(info.agent)
+      )
+      for (const info of ended) {
+        if (channel.daemonInstance !== identity.launchNonce) {
+          return
+        }
+        await channel.close(info.relayId).catch(() => {})
+      }
+    })
+  )
 }
