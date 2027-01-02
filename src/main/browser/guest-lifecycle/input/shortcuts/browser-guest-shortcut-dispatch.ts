@@ -1,3 +1,4 @@
+import { windowOfSender } from '../../../../window/app-window-registry'
 import type {
   WindowShortcutAction,
   WindowShortcutInput
@@ -8,6 +9,7 @@ import type { KeybindingOverrides } from '../../../../../shared/keybindings/type
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
+import { rendererWorkspaceShortcutGeneration } from '../../../../window/renderer-focus-mirror'
 import {
   claimChordForPlugin,
   pluginBindsNonEditingChord
@@ -98,6 +100,32 @@ function replaysRightSidebar({ input, action, page, keybindings, pageChord }: Gu
   )
 }
 
+// Deselect only the workspace the key came from, even if selection changes before replay.
+function workspaceDeselectSource({ ctx, input, page, keybindings, action }: GuestKeyPress) {
+  if (
+    !page ||
+    action !== null ||
+    keybindings?.['workspace.deselect'] === undefined ||
+    textInputOwnsComposition(input) ||
+    shortcutProducesText(input, process.platform) ||
+    !keybindingMatchesAction('workspace.deselect', input, process.platform, keybindings) ||
+    keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)
+  ) {
+    return undefined
+  }
+  const renderer = ctx.resolveRenderer(ctx.browserTabId)
+  // Scoped windows have no landing page. Leave their keys (including repeats) with the guest.
+  const kind = renderer && windowOfSender(renderer)?.kind
+  if (kind !== 'main' && kind !== 'project') {
+    return undefined
+  }
+  const generation = renderer && rendererWorkspaceShortcutGeneration(renderer)
+  const worktreeId = ctx.resolveWorktreeId?.(ctx.browserTabId)
+  return generation && worktreeId && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
+    ? { browserPageId: ctx.browserTabId, worktreeId, generation }
+    : undefined
+}
+
 /** A chord only a plugin binds replays too, unless the page may be typing, saving or picking an element with it. */
 function replaysPluginChord({ input, action, keybindings }: GuestKeyPress): boolean {
   return (
@@ -150,11 +178,12 @@ function pageKeepsAction(
 
 /** Sends the action the guest's key stands for; false when none does. */
 function sendOrcaAction(
-  { input, action, page, keybindings, ctx }: GuestKeyPress,
+  press: GuestKeyPress,
   renderer: Electron.WebContents,
   isFloatingGuest: boolean,
   dictates: boolean
 ): boolean {
+  const { input, action, page, keybindings, ctx } = press
   if (keybindingMatchesAction('tab.close', input, process.platform, keybindings)) {
     if (page) {
       // Guest focus may leave active-tab state stale in splits; close by source ID.
@@ -187,6 +216,11 @@ function sendOrcaAction(
         action.index
       )
     }
+    return true
+  }
+  const workspaceSource = workspaceDeselectSource(press)
+  if (workspaceSource) {
+    renderer.send('ui:browserPageTabShortcut', { ...replayableShortcut(input), workspaceSource })
     return true
   }
   const channel = action && ACTION_CHANNELS[action.type]
@@ -279,7 +313,8 @@ export function forwardGuestShortcutInput(
       dictates ||
       action?.type === 'toggleLeftSidebar' ||
       action?.type === 'openNewWorkspace' ||
-      replaysInRenderer()
+      replaysInRenderer() ||
+      !!workspaceDeselectSource(press)
     if (claimsRepeat) {
       event.preventDefault()
     }

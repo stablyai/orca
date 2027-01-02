@@ -124,6 +124,16 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     allowInTerminal: true
   },
   {
+    id: 'workspace.deselect',
+    title: 'Deselect workspace',
+    group: 'Global',
+    scope: 'global',
+    conflictGroup: 'workspace-shell',
+    searchKeywords: ['workspace', 'worktree', 'deselect', 'home', 'leave', 'landing'],
+    allowInTextField: 'non-default-chords',
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'dashboard.toggle',
     title: 'Toggle Agent Dashboard',
     group: 'Global',

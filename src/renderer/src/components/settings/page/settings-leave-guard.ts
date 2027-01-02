@@ -1,4 +1,6 @@
-type ConfirmLeave = (signal: AbortSignal) => Promise<boolean>
+// Only defer discard for commands that either unmount Settings or cancel the exit altogether.
+export type SettingsDiscardMode = 'on-approval' | 'on-unmount'
+type ConfirmLeave = (signal: AbortSignal, discard: SettingsDiscardMode) => Promise<boolean>
 
 type Registration = { confirmLeave: ConfirmLeave }
 
@@ -29,7 +31,8 @@ export function registerSettingsLeaveGuard(confirmLeave: ConfirmLeave): () => vo
  */
 export async function leaveSettingsThen(
   isOnSettings: () => boolean,
-  leave: () => void
+  leave: () => void,
+  discard: SettingsDiscardMode = 'on-approval'
 ): Promise<void> {
   const registration = current
   if (!isOnSettings() || !registration) {
@@ -44,7 +47,7 @@ export async function leaveSettingsThen(
   pending = request
   let approved = false
   try {
-    approved = await registration.confirmLeave(controller.signal)
+    approved = await registration.confirmLeave(controller.signal, discard)
   } finally {
     if (pending === request) {
       pending = null
