@@ -9,7 +9,6 @@ import {
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
-  hostTestOperationId,
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   hostTestOperationId
