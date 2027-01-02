@@ -35,6 +35,7 @@ import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
 import { withClaudeNeverPromptedFreshStart } from './claude-never-prompted-resume'
 import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { REMOTE_VIEWER_CLIPBOARD_ENV } from '#shared/clipboard/remote-viewer-clipboard-env'
 import type { PtySpawnIpcArgs } from './spawn-types'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
@@ -226,9 +227,14 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   })
   const command = noDaemonLaunch ? await noDaemonLaunch : launchCommand
   if (command !== undefined) {
+    const includeKittyHint = inlineImagesEnabled && !input.envToDelete.includes('KITTY_WINDOW_ID')
+    const includeSshMarker =
+      !input.envToDelete.includes('SSH_CONNECTION') &&
+      !input.envToDelete.includes(REMOTE_VIEWER_CLIPBOARD_ENV) &&
+      env[REMOTE_VIEWER_CLIPBOARD_ENV] !== '0'
     spawnOptions.command =
-      !connectionId && inlineImagesEnabled && !input.envToDelete.includes('KITTY_WINDOW_ID')
-        ? withCodexStartupImageCommand(command, shell)
+      !connectionId && (includeKittyHint || includeSshMarker)
+        ? withCodexStartupImageCommand(command, shell, { includeKittyHint, includeSshMarker })
         : command
   }
   if (args.startupCommandDelivery !== undefined) {

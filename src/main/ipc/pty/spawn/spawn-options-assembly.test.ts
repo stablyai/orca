@@ -25,6 +25,8 @@ import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { unwrapCodexStartupImageCommand } from '#shared/agent-launch/startup/codex-startup-image-command'
+import { applyRemoteViewerClipboardEnv } from '../../../pty/host-env/remote-viewer-clipboard-env'
 
 const realProvider = getLocalPtyProvider()
 
@@ -542,4 +544,135 @@ it('leaves an unchanged reader on disk across launches', async () => {
   await utimes(path, 1, 1)
   await launchPi('pi')
   expect((await stat(path)).mtimeMs).toBe(1000)
+})
+
+describe('remote-viewer SSH marker for full-path Codex launches', () => {
+  it('scopes SSH_CONNECTION and clears it for children on POSIX and PowerShell full-path launches', async () => {
+    const posixEnv: Record<string, string> = {}
+    applyRemoteViewerClipboardEnv(posixEnv, {
+      launchAgent: 'codex',
+      viewerIsRemote: false,
+      hasPairedRemoteClients: true,
+      hostAllowsOsc52Clipboard: true,
+      shellPath: '/bin/zsh',
+      inheritedEnv: {}
+    })
+    expect(posixEnv).toMatchObject({ ORCA_REMOTE_VIEWER_CLIPBOARD: '1' })
+    expect(posixEnv).not.toHaveProperty('SSH_CONNECTION')
+
+    stubPlatform('darwin')
+    const posixFull = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'codex' },
+      launchCommand: '/nonexistent/bin/codex --no-daemon --model o3',
+      env: posixEnv,
+      getSettings: () => hooksOff
+    })
+    expect(posixFull.spawnOptions.command).toContain('ORCA_REMOTE_VIEWER_CLIPBOARD')
+    expect(posixFull.spawnOptions.command).toContain('127.0.0.1 0 127.0.0.1 0')
+    expect(posixFull.spawnOptions.command).toContain('shell_environment_policy.set.SSH_CONNECTION=')
+    expect(unwrapCodexStartupImageCommand(posixFull.spawnOptions.command!)).toBe(
+      '/nonexistent/bin/codex --no-daemon --model o3'
+    )
+
+    // Still scopes SSH_CONNECTION when inline terminal images are disabled.
+    const posixNoImages = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'codex' },
+      launchCommand: '/nonexistent/bin/codex',
+      env: posixEnv,
+      getSettings: () => ({ ...hooksOff, terminalInlineImages: false })
+    })
+    expect(posixNoImages.spawnOptions.command).toContain('ORCA_REMOTE_VIEWER_CLIPBOARD')
+    expect(posixNoImages.spawnOptions.command).not.toContain('KITTY_WINDOW_ID')
+
+    // Bare codex stays untouched so the interactive shell function handles scoping.
+    const barePosix = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'codex' },
+      launchCommand: 'codex --model o3',
+      env: posixEnv,
+      getSettings: () => hooksOff
+    })
+    expect(barePosix.spawnOptions.command).toBe('codex --model o3')
+
+    // Respects explicit opt-out and env deletions.
+    const optedOut = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'codex' },
+      launchCommand: '/nonexistent/bin/codex',
+      env: { ORCA_REMOTE_VIEWER_CLIPBOARD: '0' },
+      getSettings: () => ({ ...hooksOff, terminalInlineImages: false })
+    })
+    expect(optedOut.spawnOptions.command).toBe('/nonexistent/bin/codex')
+
+    const sshDeleted = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'codex' },
+      launchCommand: '/nonexistent/bin/codex',
+      env: posixEnv,
+      envToDelete: ['SSH_CONNECTION'],
+      getSettings: () => ({ ...hooksOff, terminalInlineImages: false })
+    })
+    expect(sshDeleted.spawnOptions.command).toBe('/nonexistent/bin/codex')
+
+    // Windows PowerShell full-path codex.exe.
+    stubPlatform('win32')
+    const pwshEnv: Record<string, string> = {}
+    applyRemoteViewerClipboardEnv(pwshEnv, {
+      launchAgent: 'codex',
+      viewerIsRemote: false,
+      hasPairedRemoteClients: true,
+      hostAllowsOsc52Clipboard: true,
+      shellPath: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe',
+      inheritedEnv: {}
+    })
+    expect(pwshEnv).not.toHaveProperty('SSH_CONNECTION')
+
+    const pwshFull = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'codex' },
+      launchCommand: '& "C:\\Users\\me\\codex.exe" --model o3',
+      env: pwshEnv,
+      shellOverride: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe',
+      getSettings: () => hooksOff
+    })
+    expect(pwshFull.spawnOptions.command).toContain('$orcaSsh')
+    expect(pwshFull.spawnOptions.command).toContain('127.0.0.1 0 127.0.0.1 0')
+    expect(pwshFull.spawnOptions.command).toContain(
+      "shell_environment_policy.set.SSH_CONNECTION=''"
+    )
+    expect(pwshFull.spawnOptions.command).toContain('Remove-Item Env:SSH_CONNECTION')
+    expect(unwrapCodexStartupImageCommand(pwshFull.spawnOptions.command!)).toBe(
+      '& "C:\\Users\\me\\codex.exe" --model o3'
+    )
+
+    // Shared-server subcommand skips -c while keeping SSH_CONNECTION scoped.
+    const pwshShared = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'codex' },
+      launchCommand: '& "C:\\Users\\me\\codex.exe" agents',
+      env: pwshEnv,
+      shellOverride: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe',
+      getSettings: () => hooksOff
+    })
+    expect(pwshShared.spawnOptions.command).toContain('$orcaSsh')
+    expect(pwshShared.spawnOptions.command).not.toContain('shell_environment_policy')
+    expect(unwrapCodexStartupImageCommand(pwshShared.spawnOptions.command!)).toBe(
+      '& "C:\\Users\\me\\codex.exe" agents'
+    )
+
+    // Existing SSH_CONNECTION / SSH_TTY / hostAllowsOsc52Clipboard=false are respected.
+    for (const opts of [
+      { inheritedEnv: { SSH_CONNECTION: '10.0.0.1 50000 10.0.0.2 22' } },
+      { inheritedEnv: { SSH_TTY: '/dev/pts/0' } },
+      { hostAllowsOsc52Clipboard: false }
+    ]) {
+      const env: Record<string, string> = {}
+      applyRemoteViewerClipboardEnv(env, {
+        launchAgent: 'codex',
+        viewerIsRemote: false,
+        hasPairedRemoteClients: true,
+        shellPath: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe',
+        ...opts
+      })
+      expect(env).not.toHaveProperty('SSH_CONNECTION')
+      if (opts.hostAllowsOsc52Clipboard === false) {
+        expect(env).not.toHaveProperty('ORCA_REMOTE_VIEWER_CLIPBOARD')
+      }
+    }
+  })
 })
