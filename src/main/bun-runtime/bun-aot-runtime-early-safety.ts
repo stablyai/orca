@@ -36,7 +36,6 @@ import {
 import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
 import { bindBunAotCircuitBreakerObservers, BunAotCircuitBreaker } from './bun-aot-circuit-breaker'
 import { hasUnprovenStart } from './bun-aot-slow-start'
-import { setInstalledLinuxPackageType } from './installed-daemon-helper'
 import {
   prepareStagedBunAotHelpers,
   startStagedBunAotHelperPolicyLiveUpdates
@@ -177,7 +176,7 @@ export async function runBunAotBootPreparation(options: {
   appVersion: string
   resourcesPath: string | undefined
   isPackaged: boolean
-  linuxPackageType: Promise<string>
+  linuxPackageTypeKnown: Promise<void>
 }): Promise<PreparedBunAotBootOutcome> {
   const { state, store, userDataPath, appVersion, resourcesPath, isPackaged } = options
   const policy = isPackaged
@@ -212,7 +211,7 @@ export async function runBunAotBootPreparation(options: {
     state.breaker.trip()
   }
   if (decision.enrollment !== 'off') {
-    setInstalledLinuxPackageType(await options.linuxPackageType)
+    await options.linuxPackageTypeKnown
     await prepareStagedBunAotHelpers({
       userDataPath,
       appVersion,
