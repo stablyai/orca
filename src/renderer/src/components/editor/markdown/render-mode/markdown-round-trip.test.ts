@@ -750,12 +750,15 @@ describe('rich markdown entity references', () => {
 })
 
 describe('stripMarkdownCode', () => {
-  it('hides a closed fence in a nested list but keeps real HTML after a heredoc fence', () => {
+  it('hides a closed fence in a nested list but keeps real HTML after a fence its list item cut short', () => {
     expect(stripMarkdownCode('- a\n  - b\n\n    ```html\n    <i>code</i>\n    ```')).not.toContain(
       '<i>'
     )
     expect(
       stripMarkdownCode('- step\n\n  ```sh\n  cat <<EOF\nfoo\nEOF\n  ```\n\n<b>z</b>')
     ).toContain('<b>z</b>')
+    expect(
+      stripMarkdownCode('- a\n  ```sh\n  x\n- b\n  ```\n\n    ```\n    <b>x</b>\n    ```\n')
+    ).toContain('<b>x</b>')
   })
 })

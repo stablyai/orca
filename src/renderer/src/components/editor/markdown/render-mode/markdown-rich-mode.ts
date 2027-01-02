@@ -237,6 +237,8 @@ export function stripMarkdownCode(content: string): string {
     const lineEnd = index > lineStart && content.charCodeAt(index - 1) === 13 ? index - 1 : index
     const wasInside = tracker.insideFence
     const isFenceLine = tracker.consumeRange(content, lineStart, lineEnd)
+    // A list item can end its own fence early, which the tracker cannot see.
+    mayHideIndentedFence &&= !isFenceLine || content[lineStart] !== ' '
     if (mayHideIndentedFence && !wasInside && lineStart >= indentedFenceEnd) {
       INDENTED_FENCE.lastIndex = lineStart
       INDENTED_FENCE.test(content)
