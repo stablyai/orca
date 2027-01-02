@@ -138,7 +138,7 @@ function PickerStatusMessage(props: {
       data-slot="command-empty"
       cmdk-empty=""
       role="presentation"
-      className="px-3 py-2 text-center text-xs text-muted-foreground wrap-anywhere"
+      className="px-3 py-2 text-xs text-muted-foreground wrap-anywhere"
     >
       {message}
     </div>
@@ -261,16 +261,16 @@ export function SingleSelectList({
             </CommandItem>
           )
         })}
-        <PickerStatusMessage
-          hasItems={Boolean(customValue || activeValue || filtered.length > 0)}
-          hasMatches={filtered.length > 0}
-          customValue={customValue}
-          loading={loading}
-          queryTooLarge={queryTooLarge}
-          error={error}
-          emptyText={emptyText}
-        />
       </CommandList>
+      <PickerStatusMessage
+        hasItems={Boolean(customValue || activeValue || filtered.length > 0)}
+        hasMatches={filtered.length > 0}
+        customValue={customValue}
+        loading={loading}
+        queryTooLarge={queryTooLarge}
+        error={error}
+        emptyText={emptyText}
+      />
     </Command>
   )
 }
@@ -364,16 +364,16 @@ export function MultiSelectList({
             </CommandItem>
           )
         })}
-        <PickerStatusMessage
-          hasItems={Boolean(customValue || selected.length > 0 || filtered.length > 0)}
-          hasMatches={filtered.length > 0}
-          customValue={customValue}
-          loading={loading}
-          queryTooLarge={queryTooLarge}
-          error={error}
-          emptyText={emptyText}
-        />
       </CommandList>
+      <PickerStatusMessage
+        hasItems={Boolean(customValue || selected.length > 0 || filtered.length > 0)}
+        hasMatches={filtered.length > 0}
+        customValue={customValue}
+        loading={loading}
+        queryTooLarge={queryTooLarge}
+        error={error}
+        emptyText={emptyText}
+      />
     </Command>
   )
 }
