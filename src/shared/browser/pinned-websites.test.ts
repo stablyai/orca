@@ -61,6 +61,11 @@ describe('pinned websites', () => {
     const damaged = [good[0], site('bad', 'javascript:alert(1)'), good[1]]
     const loaded = sanitizeLoadedGlobalSettings({ ...defaults, pinnedWebsites: damaged }, defaults)
     expect(loaded.settings.pinnedWebsites).toEqual(good)
+    const nameless = Object.assign(site('a', 'https://a.example/'), { name: 7 })
+    expect(
+      sanitizeLoadedGlobalSettings({ ...defaults, pinnedWebsites: [nameless, good[1]] }, defaults)
+        .settings.pinnedWebsites?.[0].name
+    ).toBe('A')
     expect(() => validateDesktopSettingsUpdate({ pinnedWebsites: damaged })).toThrow(
       'pinnedWebsites'
     )

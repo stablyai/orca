@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef } from 'react'
 import { ImageUp } from 'lucide-react'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
 import { Button } from '@/components/ui/button'
@@ -7,10 +7,7 @@ import {
   prepareBrowserHistoryEntries,
   rankBrowserTopSites
 } from '@/lib/browser/history/browser-history-match'
-import {
-  WEBSITE_ICON_FILE_TYPES,
-  readWebsiteIconFile
-} from '@/lib/websites/pinned-website-identity'
+import { WEBSITE_ICON_FILE_TYPES } from '@/lib/websites/pinned-website-identity'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parsePinnedWebsiteAddress,
@@ -21,6 +18,7 @@ import {
 } from '#shared/browser/pinned-websites'
 import { AUTO_REPO_COLORS } from '#shared/repository/appearance/repo-badge-color'
 import { WebsiteIcon } from '@/components/plugins/pages/WebsiteIcon'
+import type { WebsiteForm } from './use-website-form'
 
 const SUGGESTION_LIMIT = 4
 
@@ -110,25 +108,16 @@ function IconSwatch({
 /** The site's icon, an image of your own, or a letter. An uploaded image stays available next to the others. */
 export function IconChoices({
   site,
+  upload,
   onChoose
 }: {
   site: IconSite
-  onChoose: (choice: Partial<Pick<PinnedWebsite, 'icon' | 'customIconUrl' | 'color'>>) => void
+  upload: Pick<WebsiteForm['iconUpload'], 'status' | 'upload'>
+  onChoose: (choice: Partial<Pick<PinnedWebsite, 'icon' | 'color'>>) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const fileInput = useRef<HTMLInputElement>(null)
-  const [failed, setFailed] = useState(false)
   const showsImage = pinnedWebsiteImage(site) !== null
-  const readFile = async (file: File | undefined): Promise<void> => {
-    if (!file) {
-      return
-    }
-    const customIconUrl = await readWebsiteIconFile(file)
-    setFailed(customIconUrl === null)
-    if (customIconUrl) {
-      onChoose({ icon: 'custom', customIconUrl })
-    }
-  }
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
@@ -137,6 +126,7 @@ export function IconChoices({
           type="button"
           variant="ghost-muted"
           size="xs"
+          aria-busy={upload.status === 'reading'}
           onClick={() => fileInput.current?.click()}
         >
           <ImageUp />
@@ -148,7 +138,10 @@ export function IconChoices({
           hidden
           accept={WEBSITE_ICON_FILE_TYPES}
           onChange={(event) => {
-            void readFile(event.target.files?.[0])
+            const file = event.target.files?.[0]
+            if (file) {
+              void upload.upload(file)
+            }
             // The same file can be picked again after a failure.
             event.target.value = ''
           }}
@@ -181,7 +174,7 @@ export function IconChoices({
           />
         ))}
       </div>
-      {failed ? (
+      {upload.status === 'failed' ? (
         <p role="alert" className="text-xs text-destructive">
           {t(
             'websites.iconFailed',

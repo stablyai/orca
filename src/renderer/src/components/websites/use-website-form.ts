@@ -1,22 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { openPluginPage } from '@/components/plugins/pages/plugin-pages'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   loadPinnedWebsiteIdentity,
+  readWebsiteIconFile,
   type PinnedWebsiteIdentity
 } from '@/lib/websites/pinned-website-identity'
 import {
   closeWebsiteDialog,
   pinWebsite,
-  savePinnedWebsiteChange,
+  savePinnedWebsiteIdentity,
   updatePinnedWebsite,
+  useWebsiteDialogStore,
   type WebsiteDialogRequest
 } from '@/lib/websites/pinned-websites'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parsePinnedWebsiteAddress,
   pinnedWebsiteColor,
-  pinnedWebsiteDisplayUrl,
   pinnedWebsiteNameFromUrl,
   websitePageKey,
   type PinnedWebsite,
@@ -28,7 +29,7 @@ const NO_WEBSITES: readonly PinnedWebsite[] = []
 
 export type WebsiteDraft = Omit<PinnedWebsite, 'id'>
 /** What the person chose; everything left out follows the address. */
-export type WebsiteChoices = Partial<
+type WebsiteChoices = Partial<
   Pick<PinnedWebsite, 'name' | 'icon' | 'customIconUrl' | 'color' | 'profileId' | 'links'>
 >
 type LoadedIdentity = PinnedWebsiteIdentity & { url: string }
@@ -85,9 +86,38 @@ function buildDraft(
   }
 }
 
-export function openPinnedWebsite(websiteId: string): void {
-  closeWebsiteDialog()
+export function openPinnedWebsite(websiteId: string, session?: number): void {
+  // Cancelled while it saved: the pin stays, but the person has moved on.
+  if (!closeWebsiteDialog(session)) {
+    return
+  }
   void openPluginPage(websitePageKey(websiteId))
+}
+
+/** Reads a chosen image. Save waits for it, and an icon picked meanwhile stays picked. */
+function useIconUpload(choose: (choice: WebsiteChoices) => void) {
+  const [status, setStatus] = useState<'idle' | 'reading' | 'failed'>('idle')
+  const latestUpload = useRef(0)
+  const pickedSince = useRef(false)
+  return {
+    status,
+    notePicked: (): void => {
+      pickedSince.current = true
+    },
+    upload: async (file: File): Promise<void> => {
+      const upload = ++latestUpload.current
+      pickedSince.current = false
+      setStatus('reading')
+      const customIconUrl = await readWebsiteIconFile(file)
+      if (upload !== latestUpload.current) {
+        return
+      }
+      setStatus(customIconUrl ? 'idle' : 'failed')
+      if (customIconUrl) {
+        choose({ customIconUrl, ...(pickedSince.current ? {} : { icon: 'custom' }) })
+      }
+    }
+  }
 }
 
 export function useWebsiteForm(request: WebsiteDialogRequest) {
@@ -96,14 +126,12 @@ export function useWebsiteForm(request: WebsiteDialogRequest) {
   const editedId = request.kind === 'edit' ? request.websiteId : null
   // The form keeps what it opened with; the saved entry can gain an icon meanwhile.
   const [saved] = useState(() => sites.find((site) => site.id === editedId))
-  const [text, setText] = useState(saved ? pinnedWebsiteDisplayUrl(saved.url) : '')
+  const [text, setText] = useState(saved?.url ?? '')
   const [choices, setChoices] = useState<WebsiteChoices>({})
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
 
-  // Left as it opened, the field stands for the saved address; it shows no scheme, which may be http.
-  const untouched = saved && text === pinnedWebsiteDisplayUrl(saved.url)
-  const address = parsePinnedWebsiteAddress(untouched ? saved.url : text)
+  const address = parsePinnedWebsiteAddress(text)
   const { identity, looking } = useWebsiteIdentity(address, saved)
   const duplicate =
     address.kind === 'ok'
@@ -112,31 +140,36 @@ export function useWebsiteForm(request: WebsiteDialogRequest) {
   const draft =
     address.kind === 'ok' && !duplicate ? buildDraft(address.url, choices, saved, identity) : null
 
-  const save = async (site: WebsiteDraft): Promise<void> => {
+  const choose = (choice: WebsiteChoices): void =>
+    setChoices((current) => ({ ...current, ...choice }))
+  const iconUpload = useIconUpload(choose)
+
+  const save = async (site: WebsiteDraft, session: number): Promise<void> => {
     if (editedId) {
       await updatePinnedWebsite(editedId, site)
-      closeWebsiteDialog()
+      closeWebsiteDialog(session)
       return
     }
     const pinned = await pinWebsite(site)
-    openPinnedWebsite(pinned.id)
+    openPinnedWebsite(pinned.id, session)
     // Enter never waits for the site, so its name and icon can still be on the way.
     if (looking) {
       const late = await loadPinnedWebsiteIdentity(pinned.url)
-      savePinnedWebsiteChange(pinned.id, {
-        ...(late.iconUrl ? { iconUrl: late.iconUrl } : {}),
-        ...(late.name && choices.name === undefined ? { name: late.name } : {})
-      })
+      savePinnedWebsiteIdentity(pinned, late, choices.name === undefined)
     }
   }
+  const ready = draft !== null && !saving && iconUpload.status !== 'reading'
   const submit = async (): Promise<void> => {
-    if (!draft || saving) {
+    if (!draft || !ready) {
       return
     }
     setSaving(true)
     setFailure(null)
     try {
-      await save({ ...draft, name: draft.name.trim() || pinnedWebsiteNameFromUrl(draft.url) })
+      await save(
+        { ...draft, name: draft.name.trim() || pinnedWebsiteNameFromUrl(draft.url) },
+        useWebsiteDialogStore.getState().session
+      )
     } catch (error) {
       console.error('[websites] could not save:', error)
       setFailure(t('websites.saveFailed', 'Couldn’t save your pinned websites. Try again.'))
@@ -152,14 +185,15 @@ export function useWebsiteForm(request: WebsiteDialogRequest) {
     looking,
     duplicate,
     draft,
-    saving,
+    ready,
+    iconUpload,
     failure,
     submit,
     edit: (value: string): void => {
       setText(value)
       setFailure(null)
     },
-    choose: (choice: WebsiteChoices): void => setChoices((current) => ({ ...current, ...choice }))
+    choose
   }
 }
 

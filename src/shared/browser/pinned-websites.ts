@@ -192,6 +192,20 @@ function normalizePinnedWebsite(value: unknown): PinnedWebsite | null {
   }
 }
 
+/** Whether every entry is already as it would be saved, field by field. */
+export function arePinnedWebsitesIntact(value: unknown): boolean {
+  if (!Array.isArray(value)) {
+    return false
+  }
+  const sites = normalizePinnedWebsites(value)
+  return (
+    sites.length === value.length &&
+    sites.every((site, index) =>
+      Object.entries(site).every(([field, saved]) => Reflect.get(value[index], field) === saved)
+    )
+  )
+}
+
 /** Drops entries that can't be opened and repeated ids, so one bad entry never costs the others. */
 export function normalizePinnedWebsites(value: unknown): PinnedWebsite[] {
   const sites = new Map<string, PinnedWebsite>()

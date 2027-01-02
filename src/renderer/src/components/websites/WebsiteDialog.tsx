@@ -214,7 +214,7 @@ function DraftSection({
         open={optionsOpen}
         onOpenChange={setOptionsOpen}
       >
-        <WebsiteOptions draft={draft} choose={form.choose} />
+        <WebsiteOptions draft={draft} form={form} />
       </DialogDisclosure>
     </>
   )
@@ -252,7 +252,7 @@ function WebsiteFormContent({ request }: { request: WebsiteDialogRequest }): Rea
       {form.failure ? <DialogError>{form.failure}</DialogError> : null}
       <DialogFooter>
         <DialogCancel />
-        <Button type="submit" size="sm" disabled={!draft || form.saving}>
+        <Button type="submit" size="sm" disabled={!form.ready}>
           {saved ? t('websites.save', 'Save') : t('websites.pin', 'Pin')}
         </Button>
       </DialogFooter>
@@ -266,7 +266,7 @@ export default function WebsiteDialog(): React.JSX.Element {
   const request = useWebsiteDialogStore((state) => state.request)
   const session = useWebsiteDialogStore((state) => state.session)
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? undefined : closeWebsiteDialog())}>
+    <Dialog open={open} onOpenChange={(next) => void (next || closeWebsiteDialog())}>
       <DialogContent
         size="form"
         scrollable

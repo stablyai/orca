@@ -39,7 +39,8 @@ export function openLinkFromPinnedWebsite(
   )
   const worktreeId = site?.links === 'system' ? null : localWorkspaceForLinks()
   if (!worktreeId) {
-    openAppHttpLink(link.url, { destination: 'system' })
+    // A website browses from this computer, so its localhost is never the open remote workspace's.
+    openAppHttpLink(link.url, { destination: 'system', localSource: true })
     return null
   }
   const opened = openUrlInTabBesideBrowserPage({ ...link, sourcePageId: page.id, worktreeId })

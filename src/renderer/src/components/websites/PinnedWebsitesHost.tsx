@@ -23,12 +23,15 @@ export function PinnedWebsitesHost(): React.JSX.Element {
   const openKey = useOpenPluginPage()?.tabKey
   const openId = openKey && isWebsitePageKey(openKey) ? websiteIdOfPageKey(openKey) : null
   const openSite = sites?.find((site) => site.id === openId)
+  const openBrowserMissing =
+    openSite !== undefined &&
+    !browsers?.some((browser) => websiteIdOfBrowser(browser) === openSite.id)
   const dialogUsed = useWebsiteDialogStore((state) => state.session > 0)
   useLayoutEffect(() => {
-    if (openSite) {
+    if (openSite && openBrowserMissing) {
       ensureWebsiteBrowser(openSite)
     }
-  }, [openSite])
+  }, [openBrowserMissing, openSite])
   return (
     <Suspense fallback={null}>
       {browsers?.map((browser) => {
@@ -44,7 +47,8 @@ export function PinnedWebsitesHost(): React.JSX.Element {
           </RecoverableRenderErrorBoundary>
         ) : null
       })}
-      {dialogUsed ? <WebsiteDialog /> : null}
+      {/* Its own boundary: sharing one, loading the dialog would hide every open site and drop its page. */}
+      <Suspense fallback={null}>{dialogUsed ? <WebsiteDialog /> : null}</Suspense>
     </Suspense>
   )
 }

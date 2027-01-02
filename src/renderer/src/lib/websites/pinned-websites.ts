@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { toast } from 'sonner'
 import {
   MAX_PINNED_WEBSITES,
+  normalizePinnedWebsites,
   websitePageKey,
   type PinnedWebsite
 } from '#shared/browser/pinned-websites'
@@ -22,8 +23,22 @@ const NO_WEBSITES: readonly PinnedWebsite[] = []
 export const readPinnedWebsites = (): readonly PinnedWebsite[] =>
   useAppStore.getState().settings?.pinnedWebsites ?? NO_WEBSITES
 
-const savePinnedWebsites = (pinnedWebsites: PinnedWebsite[]): Promise<void> =>
-  appStoreActions.updateSettingsOrThrow({ pinnedWebsites })
+let lastChange: Promise<unknown> = Promise.resolve()
+
+/** Every change saves the whole list, so each one waits its turn and starts from the list the last one left. */
+function changePinnedWebsites(
+  change: (sites: readonly PinnedWebsite[]) => readonly PinnedWebsite[]
+): Promise<void> {
+  const next = lastChange.then(() => {
+    const sites = readPinnedWebsites()
+    const changed = change(sites)
+    return changed === sites
+      ? undefined
+      : appStoreActions.updateSettingsOrThrow({ pinnedWebsites: normalizePinnedWebsites(changed) })
+  })
+  lastChange = next.catch(() => {})
+  return next
+}
 
 export function reloadWebsite(websiteId: string): void {
   const page = websiteBrowserPage(websiteId)
@@ -44,8 +59,7 @@ export function showPinnedAddress(site: PinnedWebsite): void {
 // --- The saved list ---
 
 export async function pinWebsite(site: Omit<PinnedWebsite, 'id'>): Promise<PinnedWebsite> {
-  const sites = readPinnedWebsites()
-  if (sites.length >= MAX_PINNED_WEBSITES) {
+  if (readPinnedWebsites().length >= MAX_PINNED_WEBSITES) {
     throw new Error(
       translate('websites.limit', 'You can pin up to {{count}} websites.', {
         count: MAX_PINNED_WEBSITES
@@ -53,7 +67,7 @@ export async function pinWebsite(site: Omit<PinnedWebsite, 'id'>): Promise<Pinne
     )
   }
   const pinned = { ...site, id: createNonSecureContextUuid() }
-  await savePinnedWebsites([...sites, pinned])
+  await changePinnedWebsites((sites) => [...sites, pinned])
   return pinned
 }
 
@@ -61,14 +75,17 @@ export async function updatePinnedWebsite(
   websiteId: string,
   patch: Partial<Omit<PinnedWebsite, 'id'>>
 ): Promise<void> {
-  const before = readPinnedWebsites().find((site) => site.id === websiteId)
-  if (!before) {
+  let before: PinnedWebsite | undefined
+  await changePinnedWebsites((sites) => {
+    before = sites.find((site) => site.id === websiteId)
+    return before
+      ? sites.map((site) => (site.id === websiteId ? { ...site, ...patch } : site))
+      : sites
+  })
+  const after = readPinnedWebsites().find((site) => site.id === websiteId)
+  if (!before || !after) {
     return
   }
-  const after = { ...before, ...patch }
-  await savePinnedWebsites(
-    readPinnedWebsites().map((site) => (site.id === websiteId ? { ...site, ...patch } : site))
-  )
   if (after.profileId !== before.profileId && websiteBrowserPage(websiteId)) {
     appStoreActions.switchBrowserTabProfile(websiteBrowserId(websiteId), after.profileId)
   }
@@ -91,6 +108,26 @@ export function savePinnedWebsiteChange(
   void updatePinnedWebsite(websiteId, patch).catch(reportSaveFailure)
 }
 
+/** A name and icon that arrived after pinning. They never replace a name or address changed since. */
+export function savePinnedWebsiteIdentity(
+  pinned: PinnedWebsite,
+  identity: { name: string | null; iconUrl: string | null },
+  mayRename = true
+): void {
+  const current = readPinnedWebsites().find((site) => site.id === pinned.id)
+  if (current?.url !== pinned.url) {
+    return
+  }
+  const name = mayRename && current.name === pinned.name ? identity.name : null
+  const iconUrl = current.iconUrl === null ? identity.iconUrl : null
+  if (name || iconUrl) {
+    savePinnedWebsiteChange(pinned.id, {
+      ...(name ? { name } : {}),
+      ...(iconUrl ? { iconUrl } : {})
+    })
+  }
+}
+
 /** No confirmation: Undo puts it back in its place, and logins stay in the browser. */
 export async function unpinWebsite(websiteId: string): Promise<void> {
   const sites = readPinnedWebsites()
@@ -103,7 +140,7 @@ export async function unpinWebsite(websiteId: string): Promise<void> {
     appStoreActions.closePluginsPage()
   }
   try {
-    await savePinnedWebsites(sites.filter((other) => other.id !== websiteId))
+    await changePinnedWebsites((current) => current.filter((other) => other.id !== websiteId))
   } catch (error) {
     reportSaveFailure(error)
     return
@@ -113,11 +150,11 @@ export async function unpinWebsite(websiteId: string): Promise<void> {
     action: {
       label: translate('websites.undo', 'Undo'),
       onClick: () => {
-        const next = [...readPinnedWebsites()]
-        if (!next.some((other) => other.id === websiteId)) {
-          next.splice(index, 0, site)
-          void savePinnedWebsites(next).catch(reportSaveFailure)
-        }
+        void changePinnedWebsites((current) =>
+          current.some((other) => other.id === websiteId)
+            ? current
+            : current.toSpliced(index, 0, site)
+        ).catch(reportSaveFailure)
       }
     }
   })
@@ -144,4 +181,12 @@ export function openWebsiteDialog(request: WebsiteDialogRequest): void {
   useWebsiteDialogStore.setState(({ session }) => ({ open: true, request, session: session + 1 }))
 }
 
-export const closeWebsiteDialog = (): void => useWebsiteDialogStore.setState({ open: false })
+/** With a session, closes only the dialog that began it. Returns whether that one was still open. */
+export function closeWebsiteDialog(session?: number): boolean {
+  const current = useWebsiteDialogStore.getState()
+  if (session !== undefined && (!current.open || current.session !== session)) {
+    return false
+  }
+  useWebsiteDialogStore.setState({ open: false })
+  return true
+}
