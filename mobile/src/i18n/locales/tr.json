@@ -9036,7 +9036,7 @@
       },
       "tab": "Öğeler",
       "activity": {
-        "notSent": "Gönderilmedi.",
+        "notSent": "Gönderilmedi",
         "retry": "Yeniden dene",
         "discard": "Vazgeç",
         "mayHaveArrived": "Ulaşmış olabilir.",
@@ -9102,7 +9102,7 @@
         "links": "Bağlantılar",
         "activity": "Etkinlik",
         "showEarlier": "Öncekileri göster",
-        "earlierFailed": "Öncekiler gösterilemedi.",
+        "earlierFailed": "Önceki etkinlik yüklenemedi",
         "showLess": "Daha az göster",
         "showMore": "Daha fazla göster",
         "showEarlierCount": "Önceki {{count}} kaydı göster"

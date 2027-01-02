@@ -8,11 +8,13 @@ import { botItemPendingWordsBesideAnswers } from './bot-item-sent-answers'
 import { isBotItemSentComment, type BotItemSentAnswers } from './use-bot-item-question-steps'
 
 export type BotItemPendingCommentNotice =
-  | { kind: 'uploading' }
-  | { kind: 'sending'; showAt: number }
+  | { kind: 'uploading'; retry?: true }
+  | { kind: 'sending'; showAt: number; retry?: true }
   | { kind: 'failure'; canRetry: boolean; uploadFailed?: true; uploadFailureReason?: 'stalled' }
 
 export const SENDING_CUE_DELAY_MS = 1000
+/** Sooner than a first send: someone just pressed Retry and watches for an answer. */
+export const RETRY_CUE_DELAY_MS = 200
 
 export function botItemPendingCommentNotice(
   entry: BotItemPendingComment
@@ -25,12 +27,25 @@ export function botItemPendingCommentNotice(
       ...(entry.uploadFailureReason ? { uploadFailureReason: entry.uploadFailureReason } : {})
     }
   }
+  const retry = entry.retriedAt === undefined ? {} : { retry: true as const }
   if (entry.uploadState === 'uploading') {
-    return { kind: 'uploading' }
+    return { kind: 'uploading', ...retry }
   }
-  return entry.eventId === null
-    ? { kind: 'sending', showAt: (entry.retriedAt ?? entry.event.at) + SENDING_CUE_DELAY_MS }
-    : null
+  if (entry.eventId !== null) {
+    return null
+  }
+  const showAt =
+    entry.retriedAt === undefined
+      ? entry.event.at + SENDING_CUE_DELAY_MS
+      : entry.retriedAt + RETRY_CUE_DELAY_MS
+  return { kind: 'sending', showAt, ...retry }
+}
+
+/** A comment that failed, or is being retried, shows no time: with one it reads as posted. */
+export function isBotItemCommentUnsent(
+  notice: BotItemPendingCommentNotice | null | undefined
+): boolean {
+  return notice?.kind === 'failure' || notice?.retry === true
 }
 
 export function createBotItemSendingCueHook({

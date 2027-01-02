@@ -8,7 +8,7 @@ import {
   type BotItemPendingCommentDelivery,
   type BotItemPendingComments
 } from './bot-item-pending-comments'
-import { botItemPendingCommentNotice } from './bot-item-pending-comment-row'
+import { botItemPendingCommentNotice, isBotItemCommentUnsent } from './bot-item-pending-comment-row'
 import { rereadBotItemViews } from './bot-item-view-rereads'
 
 const readPendingComments = createBotItemPendingCommentsHook({
@@ -56,6 +56,7 @@ it('retries a failed send from a new deadline with its original comment time and
   pending().send('Yes', [], 'e2', 'e2')
   const first = firstPending(pending())
   expect(botItemPendingCommentNotice(first)).toEqual({ kind: 'sending', showAt: 11_000 })
+  expect(isBotItemCommentUnsent(botItemPendingCommentNotice(first))).toBe(false)
   expect(first.requestId).toEqual(expect.any(String))
 
   await setImmediate()
@@ -68,7 +69,9 @@ it('retries a failed send from a new deadline with its original comment time and
   vi.setSystemTime(60_000)
   pending().retry(first.event.id)
   const retry = firstPending(pending())
-  expect(botItemPendingCommentNotice(retry)).toEqual({ kind: 'sending', showAt: 61_000 })
+  const retryNotice = botItemPendingCommentNotice(retry)
+  expect(retryNotice).toEqual({ kind: 'sending', showAt: 60_200, retry: true })
+  expect(isBotItemCommentUnsent(retryNotice)).toBe(true)
   expect(retry.event.at).toBe(10_000)
   expect(retry.requestId).toBe(first.requestId)
 
@@ -190,7 +193,10 @@ it('marks upload stalled after 30s without mayHaveArrived, keeps lease, and retr
   })
 
   pending().retry(stalled.event.id)
-  expect(botItemPendingCommentNotice(firstPending(pending()))).toEqual({ kind: 'uploading' })
+  expect(botItemPendingCommentNotice(firstPending(pending()))).toEqual({
+    kind: 'uploading',
+    retry: true
+  })
   await vi.runAllTimersAsync()
 
   expect(attempts).toBe(2)
