@@ -110,6 +110,16 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
+    if (!existingProfile && !this.runtime.serverProfile) {
+      this.runtime.load.requestSave()
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          agentDefaultSurface: NEW_PROFILE_COHORT_SEEDS.agentDefaultSurface
+        }
+      }
+    }
     if (!fileExistedOnLoad) {
       state = {
         ...state,

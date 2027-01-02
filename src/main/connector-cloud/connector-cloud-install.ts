@@ -113,7 +113,9 @@ export function createConnectorCloud({
     {
       list: () => store.listAutomations(),
       update: (id, patch, unchangedSince) =>
-        runtime.parts.commands.automations.update(id, patch, { unchangedSince })
+        outsideActiveRpcCall(() =>
+          runtime.parts.commands.automations.update(id, patch, { unchangedSince })
+        )
     },
     () => runtime.parts.bots.getConnectorCloud()?.refResolver() ?? null
   )
@@ -336,6 +338,8 @@ export function createConnectorCloud({
         onHelloAnswered?.()
       },
       wantsConnection: () =>
+        // The cloud lets a bot go only from a computer that it hears from.
+        runtime.parts.bots.records.departures.leaving().size > 0 ||
         hostNeedsConnector(
           sharedBots(),
           connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))

@@ -78,6 +78,10 @@ function absoluteHttpUrl(value: string, siteUrl: string): string | null {
   }
 }
 
+function linkMark(href: string): AdfMark {
+  return { type: 'link', attrs: { href } }
+}
+
 /** `shot 1.png` for `/secure/attachment/5/5_shot+1.png`. */
 function attachmentName(href: string): string | null {
   const encoded = /\/\d+_([^/?#]+)$/.exec(href)?.[1]
@@ -110,12 +114,40 @@ function imageNodes(image: Element, target: BodyTarget, marks: AdfMark[]): AdfRe
     return [{ type: 'mediaInline', attrs: { url, alt: property(image, 'alt') } }]
   }
   // A thumbnail's own name is generated; the link around it leads to the file.
-  const link = outerLink ?? { type: 'link', attrs: { href: url } }
+  const link = outerLink ?? linkMark(url)
   const href = link.attrs?.href ?? url
   const text = attachmentName(href) ?? (property(image, 'alt') || 'Image')
   return attachmentId && target.mediaFormat
     ? [{ type: 'mediaInline', attrs: { id: attachmentId, alt: text, href } }]
     : [{ type: 'text', text, marks: [...marks.filter((mark) => mark !== link), link] }]
+}
+
+/** An embedded file as a link to it, or null when its address is no web address. */
+function embeddedFileNodes(element: Element, target: BodyTarget): AdfRecord[] | null {
+  const source = property(element, element.tagName === 'object' ? 'data' : 'src')
+  const href = absoluteHttpUrl(source, target.siteUrl)
+  return href
+    ? [{ type: 'text', text: attachmentName(href) ?? href, marks: [linkMark(href)] }]
+    : null
+}
+
+/** What a link shows. Jira strikes through the keys of resolved issues; the author did not. */
+function anchorChildren(anchor: Element): HtmlNode[] {
+  const [first] = anchor.children
+  return property(anchor, 'className').includes('issue-link') &&
+    first?.type === 'element' &&
+    first.tagName === 'del'
+    ? first.children
+    : anchor.children
+}
+
+/** Orca opens no other kind of link, so its address stays readable, as in `Share (file://srv/a)`. */
+function unopenedAddressNodes(anchor: Element, marks: AdfMark[]): AdfRecord[] {
+  const address = property(anchor, 'href')
+  const shown = rawText(anchor).trim()
+  return /^(?:#|$)/.test(address) || [address, address.replace(/^\w+:/, '')].includes(shown)
+    ? []
+    : [{ type: 'text', text: shown ? ` (${address})` : address, marks }]
 }
 
 function inlineNodes(nodes: HtmlNode[], target: BodyTarget, marks: AdfMark[] = []): AdfRecord[] {
@@ -133,32 +165,19 @@ function inlineNodes(nodes: HtmlNode[], target: BodyTarget, marks: AdfMark[] = [
       return imageNodes(node, target, marks)
     }
     if (node.tagName === 'object' || node.tagName === 'embed') {
-      const source = property(node, node.tagName === 'object' ? 'data' : 'src')
-      const href = absoluteHttpUrl(source, target.siteUrl)
-      if (href) {
-        const link = { type: 'link', attrs: { href } }
-        return [{ type: 'text', text: attachmentName(href) ?? href, marks: [link] }]
+      const file = embeddedFileNodes(node, target)
+      if (file) {
+        return file
       }
     }
     if (node.tagName === 'a') {
-      const address = property(node, 'href')
-      const href = absoluteHttpUrl(address, target.siteUrl)
-      // Jira strikes through the keys of resolved issues; the author did not.
-      const children =
-        property(node, 'className').includes('issue-link') &&
-        node.children[0]?.type === 'element' &&
-        node.children[0].tagName === 'del'
-          ? node.children[0].children
-          : node.children
-      const link = href ? [{ type: 'link', attrs: { href } }] : []
-      const label = inlineNodes(children, target, [...marks, ...link])
-      const shown = rawText(node).trim()
-      // Orca opens no other kind of link, so its address stays readable, as in `Share (file://srv/a)`.
-      return href ||
-        /^(?:#|$)/.test(address) ||
-        [address, address.replace(/^\w+:/, '')].includes(shown)
-        ? label
-        : [...label, { type: 'text', text: shown ? ` (${address})` : address, marks }]
+      const href = absoluteHttpUrl(property(node, 'href'), target.siteUrl)
+      return href
+        ? inlineNodes(anchorChildren(node), target, [...marks, linkMark(href)])
+        : [
+            ...inlineNodes(anchorChildren(node), target, marks),
+            ...unopenedAddressNodes(node, marks)
+          ]
     }
     const mark = TEXT_MARKS.get(node.tagName)
     const content = inlineNodes(node.children, target, mark ? [...marks, { type: mark }] : marks)
@@ -196,10 +215,23 @@ function paragraph(content: AdfRecord[]): AdfRecord | null {
   return blank ? null : { type: 'paragraph', content: kept }
 }
 
+function childElements(node: Element): Element[] {
+  return node.children.filter((child) => child.type === 'element')
+}
+
 function tableRows(node: Element): Element[] {
-  return node.children.flatMap((child) =>
-    child.type !== 'element' ? [] : child.tagName === 'tr' ? [child] : tableRows(child)
+  return childElements(node).flatMap((child) =>
+    child.tagName === 'tr' ? [child] : tableRows(child)
   )
+}
+
+function tableCellNode(cell: Element, target: BodyTarget): AdfRecord {
+  const content = blockNodes(cell.children, target)
+  return {
+    type: cell.tagName === 'th' ? 'tableHeader' : 'tableCell',
+    // An empty cell still holds its column.
+    content: content.length > 0 ? content : [{ type: 'paragraph', content: [] }]
+  }
 }
 
 function blockNode(element: Element, target: BodyTarget): AdfRecord[] {
@@ -220,39 +252,20 @@ function blockNode(element: Element, target: BodyTarget): AdfRecord[] {
     case 'blockquote':
       return [{ type: 'blockquote', content: blockNodes(children, target) }]
     case 'ul':
-    case 'ol':
-      return [
-        {
-          type: tagName === 'ol' ? 'orderedList' : 'bulletList',
-          content: children.flatMap((child) =>
-            child.type === 'element'
-              ? [{ type: 'listItem', content: blockNodes([child], target) }]
-              : []
-          )
-        }
-      ]
-    case 'table':
-      return [
-        {
-          type: 'table',
-          content: tableRows(element).map((row) => ({
-            type: 'tableRow',
-            content: row.children.flatMap((cell) => {
-              if (cell.type !== 'element') {
-                return []
-              }
-              const content = blockNodes(cell.children, target)
-              return [
-                {
-                  type: cell.tagName === 'th' ? 'tableHeader' : 'tableCell',
-                  // An empty cell still holds its column.
-                  content: content.length > 0 ? content : [{ type: 'paragraph', content: [] }]
-                }
-              ]
-            })
-          }))
-        }
-      ]
+    case 'ol': {
+      const items = childElements(element).map((child) => ({
+        type: 'listItem',
+        content: blockNodes([child], target)
+      }))
+      return [{ type: tagName === 'ol' ? 'orderedList' : 'bulletList', content: items }]
+    }
+    case 'table': {
+      const rows = tableRows(element).map((row) => ({
+        type: 'tableRow',
+        content: childElements(row).map((cell) => tableCellNode(cell, target))
+      }))
+      return [{ type: 'table', content: rows }]
+    }
     default:
       return blockNodes(children, target)
   }

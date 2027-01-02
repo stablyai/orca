@@ -13,6 +13,7 @@ import {
   waitForActiveWorktree,
   waitForSessionReady
 } from '../desktop/renderer-probes/store'
+import { startClaudeChatFromNewTabMenu } from './golden-claude-chat'
 import { installClaudeStubForGolden } from './multi-window/multi-window-bot-golden-setup'
 
 const SLOW = { timeout: 30_000 }
@@ -27,18 +28,7 @@ test.use({
 test.afterAll(() => rmSync(stubRoot, { recursive: true, force: true }))
 
 async function openClaudeChat(page: Page): Promise<Locator> {
-  await page.evaluate(async (claude) => {
-    await window.__store?.getState().updateSettings({
-      nativeChatProviders: { claude: true, codex: true },
-      defaultTuiAgent: 'claude',
-      claudeCodeThemeSyncOffer: 'settled',
-      agentCmdOverrides: { claude }
-    })
-  }, stub.wrapperPath)
-  await page.getByRole('button', { name: 'New tab', exact: true }).last().click({ force: true })
-  const claudeItem = page.getByRole('menuitem', { name: /^Claude(?:\s|$)/i }).first()
-  await expect(claudeItem).toBeVisible(SLOW)
-  await claudeItem.click({ force: true })
+  await startClaudeChatFromNewTabMenu(page, stub.wrapperPath)
   const chat = page.locator('[data-native-chat-root="true"]:visible')
   await expect(chat.getByRole('textbox')).toBeVisible(SLOW)
   return chat

@@ -47,8 +47,9 @@ const darkColors = {
   cardPillFill: '#262626',
   // A text field's edge, 3:1 on the screen, a sheet and a sheet group (WCAG 1.4.11): desktop's dark --ring.
   inputBorder: '#737373',
-  skillToken: '#8ab4f8',
-  skillTokenSurface: 'rgba(59, 130, 246, 0.2)',
+  // A command or skill in chat text: desktop's --chat-invocation.
+  skillToken: '#d2a8ff',
+  accentBlueSurface: 'rgba(59, 130, 246, 0.2)',
   // Your own message: --chat-user-surface and --chat-user-border over --chat-canvas, text in --chat-foreground-strong.
   chatUserSurface: '#262626',
   chatUserBorder: 'rgba(250, 250, 250, 0.06)',
@@ -184,8 +185,8 @@ const lightColors: MobilePalette = {
   cardPillFill: 'rgba(120, 120, 128, 0.16)',
   // Desktop's light --ring (#a1a1a1) is under 3:1 on white, so both schemes share the dark one.
   inputBorder: '#737373',
-  skillToken: '#1d4ed8',
-  skillTokenSurface: 'rgba(59, 130, 246, 0.12)',
+  skillToken: '#6639ba',
+  accentBlueSurface: 'rgba(59, 130, 246, 0.12)',
   chatUserSurface: '#f5f5f5',
   chatUserBorder: 'rgba(10, 10, 10, 0.07)',
   chatForegroundStrong: '#1e1e1e',
