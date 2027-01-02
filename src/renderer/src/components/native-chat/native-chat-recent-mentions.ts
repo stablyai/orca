@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   CLOSED_MENTION_RECENCY_SNAPSHOT,
   buildNativeChatMentionRecencySnapshot,
+  mergeNativeChatMentionRecencyMaps,
   parseNativeChatMentionRecency,
   recordNativeChatMentionRecencyEntry,
   serializeNativeChatMentionRecency,
@@ -15,6 +16,7 @@ import {
 export const NATIVE_CHAT_RECENT_MENTIONS_STORAGE_KEY = 'orca.nativeChat.recentMentions'
 
 let fallbackCache: NativeChatMentionRecencyMap = {}
+let unpersistedCache: NativeChatMentionRecencyMap = {}
 
 function readStorageMap(): NativeChatMentionRecencyMap {
   let raw: string | null
@@ -24,21 +26,18 @@ function readStorageMap(): NativeChatMentionRecencyMap {
     // Storage unavailable or blocked: keep the in-memory recency for this session.
     return fallbackCache
   }
-  if (!raw) {
-    fallbackCache = {}
-    return fallbackCache
+  let parsed: NativeChatMentionRecencyMap = {}
+  if (raw) {
+    try {
+      parsed = parseNativeChatMentionRecency(JSON.parse(raw))
+    } catch {
+      // Corrupt JSON degrades cleanly to empty rather than throwing or reviving stale cache.
+      parsed = {}
+    }
   }
-  let parsedJson: unknown
-  try {
-    parsedJson = JSON.parse(raw)
-  } catch {
-    // Corrupt JSON degrades cleanly to empty rather than throwing or reviving stale cache.
-    fallbackCache = {}
-    return fallbackCache
-  }
-  const parsed = parseNativeChatMentionRecency(parsedJson)
-  fallbackCache = parsed
-  return parsed
+  const merged = mergeNativeChatMentionRecencyMaps(parsed, unpersistedCache)
+  fallbackCache = merged
+  return merged
 }
 
 export function readNativeChatMentionRecency(): NativeChatMentionRecencyMap {
@@ -58,8 +57,10 @@ function recordInteraction(key: string, kind: NativeChatMentionRecencyKind, at =
       NATIVE_CHAT_RECENT_MENTIONS_STORAGE_KEY,
       serializeNativeChatMentionRecency(next)
     )
+    unpersistedCache = {}
   } catch {
-    // Storage full or blocked: the order still holds for this session.
+    // Storage full or blocked: keep unpersisted writes so subsequent reads retain them.
+    unpersistedCache = recordNativeChatMentionRecencyEntry(unpersistedCache, key, kind, at)
   }
 }
 
@@ -73,6 +74,7 @@ export function recordNativeChatRecentChat(key: string, at?: number): void {
 
 export function resetNativeChatMentionRecencyForTest(): void {
   fallbackCache = {}
+  unpersistedCache = {}
 }
 
 /** Snapshots recency and reference clock once when `@` opens; stays fixed while open so live updates never shift rows. */

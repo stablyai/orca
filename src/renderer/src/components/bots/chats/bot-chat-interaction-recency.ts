@@ -47,3 +47,22 @@ export function recordBotChatSendOnAdmission({
     recordIfBot(sent)
   }
 }
+
+/** Wraps a bot-item pending-comment send so comments, quick replies, and hover-card answers record recency once accepted. */
+export function wrapBotItemPendingCommentSend<Args extends readonly unknown[], Result>(
+  send: (...args: Args) => Result,
+  getBot: () => BotRef,
+  options?: {
+    isAccepted?: (result: Result) => boolean
+    now?: () => number
+  }
+): (...args: Args) => Result {
+  return (...args) => {
+    const result = send(...args)
+    const accepted = options?.isAccepted ? options.isAccepted(result) : result !== false
+    if (accepted) {
+      recordBotChatInteraction(getBot(), options?.now?.())
+    }
+    return result
+  }
+}

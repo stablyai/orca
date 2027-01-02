@@ -45,6 +45,30 @@ function validLegacyOrder(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
 }
 
+function maxTimestamp(left: number | undefined, right: number | undefined): number | undefined {
+  const a = validTimestamp(left)
+  const b = validTimestamp(right)
+  if (a === undefined) {
+    return b
+  }
+  if (b === undefined) {
+    return a
+  }
+  return Math.max(a, b)
+}
+
+function minLegacyOrder(left: number | undefined, right: number | undefined): number | undefined {
+  const a = validLegacyOrder(left)
+  const b = validLegacyOrder(right)
+  if (a === undefined) {
+    return b
+  }
+  if (b === undefined) {
+    return a
+  }
+  return Math.min(a, b)
+}
+
 /** Winning interaction kind and timestamp for a member; null when only legacy order is known. */
 export function resolveNativeChatMentionRecency(
   entry: NativeChatMentionRecencyEntry | undefined
@@ -157,6 +181,40 @@ export function recordNativeChatMentionRecencyEntry(
     ...(mentionedAt !== undefined ? { mentionedAt } : {})
   }
   return pruneNativeChatMentionRecency({ ...current, [key]: nextEntry }, maxEntries)
+}
+
+/** Merges persisted and unpersisted recency maps, keeping newest timestamps per kind and bounded size. */
+export function mergeNativeChatMentionRecencyMaps(
+  persisted: NativeChatMentionRecencyMap,
+  unpersisted: NativeChatMentionRecencyMap,
+  maxEntries = MAX_NATIVE_CHAT_MENTION_RECENCY_ENTRIES
+): NativeChatMentionRecencyMap {
+  const unpersistedEntries = Object.entries(unpersisted)
+  if (unpersistedEntries.length === 0) {
+    return persisted
+  }
+  const merged: Record<string, NativeChatMentionRecencyEntry> = { ...persisted }
+  for (const [key, entry] of unpersistedEntries) {
+    const existing = merged[key]
+    if (!existing) {
+      merged[key] = entry
+      continue
+    }
+    const chattedAt = maxTimestamp(existing.chattedAt, entry.chattedAt)
+    const mentionedAt = maxTimestamp(existing.mentionedAt, entry.mentionedAt)
+    if (chattedAt !== undefined || mentionedAt !== undefined) {
+      merged[key] = {
+        ...(chattedAt !== undefined ? { chattedAt } : {}),
+        ...(mentionedAt !== undefined ? { mentionedAt } : {})
+      }
+      continue
+    }
+    const legacyOrder = minLegacyOrder(existing.legacyOrder, entry.legacyOrder)
+    if (legacyOrder !== undefined) {
+      merged[key] = { legacyOrder }
+    }
+  }
+  return pruneNativeChatMentionRecency(merged, maxEntries)
 }
 
 /** Projects a recency map into ordered member keys and winning reasons for a fixed reference time. */

@@ -10,7 +10,10 @@ import {
   resetNativeChatMentionRecencyForTest
 } from './native-chat-recent-mentions'
 import { formatNativeChatMentionRecencyReason } from './native-chat-mention-recency-reason'
-import { recordBotChatSendOnAdmission } from '../bots/chats/bot-chat-interaction-recency'
+import {
+  recordBotChatSendOnAdmission,
+  wrapBotItemPendingCommentSend
+} from '../bots/chats/bot-chat-interaction-recency'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -106,6 +109,63 @@ describe('native-chat recent mentions storage, formatting, and user-only recordi
     })
     recordNativeChatRecentChat('local\0fallback', NOW)
     expect(readNativeChatMentionRecency()['local\0fallback']).toEqual({ chattedAt: NOW })
+  })
+
+  it('preserves unpersisted interactions when getItem succeeds but setItem throws, and clears on recovery', () => {
+    let failWrites = true
+    const backing = new Map<string, string>()
+    const flakyStorage: Storage = {
+      get length() {
+        return backing.size
+      },
+      clear() {
+        backing.clear()
+      },
+      getItem(key: string) {
+        return backing.get(key) ?? null
+      },
+      key(index: number) {
+        return [...backing.keys()][index] ?? null
+      },
+      removeItem(key: string) {
+        backing.delete(key)
+      },
+      setItem(key: string, value: string) {
+        if (failWrites) {
+          throw new Error('QuotaExceededError')
+        }
+        backing.set(key, value)
+      }
+    }
+    vi.stubGlobal('localStorage', flakyStorage)
+
+    // Case 1: getItem returns null, setItem throws -> recorded interaction survives later reads.
+    recordNativeChatRecentChat('bot:alpha', 1000)
+    expect(readNativeChatMentionRecency()['bot:alpha']).toEqual({ chattedAt: 1000 })
+
+    // Case 2: getItem returns stale persisted JSON, setItem throws -> persisted and unpersisted merge.
+    resetNativeChatMentionRecencyForTest()
+    backing.set(
+      NATIVE_CHAT_RECENT_MENTIONS_STORAGE_KEY,
+      JSON.stringify({ v: 2, entries: { 'bot:old': { chattedAt: 500 } } })
+    )
+    recordNativeChatRecentChat('bot:new', 2000)
+    recordNativeChatRecentMention('bot:old', 1500)
+    expect(readNativeChatMentionRecency()).toEqual({
+      'bot:new': { chattedAt: 2000 },
+      'bot:old': { chattedAt: 500, mentionedAt: 1500 }
+    })
+
+    // Case 3: once setItem succeeds again, merged state persists and external clear yields {}.
+    failWrites = false
+    recordNativeChatRecentChat('bot:recovered', 3000)
+    expect(readNativeChatMentionRecency()).toEqual({
+      'bot:recovered': { chattedAt: 3000 },
+      'bot:new': { chattedAt: 2000 },
+      'bot:old': { chattedAt: 500, mentionedAt: 1500 }
+    })
+    flakyStorage.clear()
+    expect(readNativeChatMentionRecency()).toEqual({})
   })
 
   it('formats concise localized reasons and omits them when no real timestamp exists', () => {
@@ -243,5 +303,42 @@ describe('native-chat recent mentions storage, formatting, and user-only recordi
     })
     await Promise.resolve()
     expect(readNativeChatMentionRecency()['local\0bot-1']).toEqual({ chattedAt: NOW + MINUTE })
+  })
+
+  it('records chatted recency across comment box, quick reply, and hover-card sends at the shared boundary', () => {
+    let activeBot: BotRef = { id: 'bot-a', hostId: LOCAL_EXECUTION_HOST_ID }
+    let tick = NOW
+    const dispatched: string[] = []
+    const send = wrapBotItemPendingCommentSend(
+      (text: string, refused = false) => {
+        if (refused) {
+          return false
+        }
+        dispatched.push(text)
+        return true
+      },
+      () => activeBot,
+      { now: () => tick }
+    )
+
+    // Refused send does not record recency.
+    expect(send('over-limit answer', true)).toBe(false)
+    expect(readNativeChatMentionRecency()).toEqual({})
+
+    // Comment box send records recency.
+    send('comment box reply')
+    expect(readNativeChatMentionRecency()['local\0bot-a']).toEqual({ chattedAt: NOW })
+
+    // Quick reply / question-step answer updates recency.
+    tick = NOW + MINUTE
+    send('quick reply choice')
+    expect(readNativeChatMentionRecency()['local\0bot-a']).toEqual({ chattedAt: NOW + MINUTE })
+
+    // Hover-card answer after item handover to bot-b records against the current target bot.
+    activeBot = { id: 'bot-b', hostId: LOCAL_EXECUTION_HOST_ID }
+    tick = NOW + 2 * MINUTE
+    send('hover card answer')
+    expect(readNativeChatMentionRecency()['local\0bot-b']).toEqual({ chattedAt: NOW + 2 * MINUTE })
+    expect(dispatched).toEqual(['comment box reply', 'quick reply choice', 'hover card answer'])
   })
 })

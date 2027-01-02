@@ -4,6 +4,7 @@ import {
   CLOSED_MENTION_RECENCY_SNAPSHOT,
   MAX_NATIVE_CHAT_MENTION_RECENCY_ENTRIES,
   buildNativeChatMentionRecencySnapshot,
+  mergeNativeChatMentionRecencyMaps,
   parseNativeChatMentionRecency,
   recordNativeChatMentionRecencyEntry,
   resolveNativeChatMentionRecency,
@@ -223,5 +224,31 @@ describe('native-chat mention recency & room ranking', () => {
     expect(keys).toHaveLength(MAX_NATIVE_CHAT_MENTION_RECENCY_ENTRIES)
     expect(capped[`local\0bot-${total - 1}`]?.chattedAt).toBe(NOW + total - 1)
     expect(capped['local\0bot-0']).toBeUndefined()
+  })
+
+  it('merges persisted and unpersisted recency maps keeping newest timestamps and bounded cap', () => {
+    const persisted: NativeChatMentionRecencyMap = {
+      'local\0old': { chattedAt: 500 },
+      'local\0legacy': { legacyOrder: 2 },
+      'local\0upgraded': { legacyOrder: 0 }
+    }
+    // Empty unpersisted map returns persisted unchanged without copying.
+    expect(mergeNativeChatMentionRecencyMaps(persisted, {})).toBe(persisted)
+
+    const unpersisted: NativeChatMentionRecencyMap = {
+      'local\0old': { chattedAt: 400, mentionedAt: 1500 },
+      'local\0new': { chattedAt: 2000 },
+      'local\0legacy': { legacyOrder: 0 },
+      'local\0upgraded': { chattedAt: 1000 }
+    }
+    const merged = mergeNativeChatMentionRecencyMaps(persisted, unpersisted)
+    expect(merged['local\0old']).toEqual({ chattedAt: 500, mentionedAt: 1500 })
+    expect(merged['local\0new']).toEqual({ chattedAt: 2000 })
+    expect(merged['local\0legacy']).toEqual({ legacyOrder: 0 })
+    expect(merged['local\0upgraded']).toEqual({ chattedAt: 1000 })
+
+    // Prunes to maxEntries keeping newest interactions.
+    const pruned = mergeNativeChatMentionRecencyMaps(persisted, unpersisted, 2)
+    expect(Object.keys(pruned)).toEqual(['local\0new', 'local\0old'])
   })
 })

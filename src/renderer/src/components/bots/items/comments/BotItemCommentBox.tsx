@@ -66,7 +66,6 @@ import {
 import { cn } from '@/lib/class-names'
 import { useBotItemCommentStacked } from './use-bot-item-comment-stacked'
 import { BotItemCommentRoom, useBotItemCommentPickers } from './bot-item-comment-pickers'
-import { recordBotChatInteraction } from '../../chats/bot-chat-interaction-recency'
 import { useBotItemHostOffline } from '../bot-item-offline-context'
 import type { useBotItemQuestionSteps } from '../questions/use-bot-item-question-steps'
 import {
@@ -289,7 +288,6 @@ function BotItemCommentField({
       setNotice(botItemHeldAnswersLimitNotice(t, result))
       return
     }
-    recordBotChatInteraction(bot)
     if (clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)) {
       attachments.clearImageAttachments()
       if (result) {

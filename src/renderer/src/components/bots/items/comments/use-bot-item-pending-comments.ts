@@ -24,6 +24,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { botErrorMessage } from '../../core/bot-presentation'
 import { botHostTakes } from '../../hosts/bot-host-capability'
+import { wrapBotItemPendingCommentSend } from '../../chats/bot-chat-interaction-recency'
 import { commentOnBotItem } from '../list/use-bot-items'
 import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'
 import {
@@ -113,7 +114,7 @@ export function useBotItemPendingComments(
   // An answer refused after a handover goes back to the box of the bot that has the item now.
   const currentBot = useLatestHandler(() => bot)
   // Not by bot: a comment sent as the item goes to another bot stays with the item.
-  return usePendingComments(`${bot.hostId}\0${uid}`, events, {
+  const pending = usePendingComments(`${bot.hostId}\0${uid}`, events, {
     prepareAttachments: (entry) => {
       if (
         !attachSession?.runtimeEnvironmentId ||
@@ -202,4 +203,8 @@ export function useBotItemPendingComments(
     skipped: botHostTakes(bot, BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY),
     ...(person ? { person } : {})
   })
+  return {
+    ...pending,
+    send: wrapBotItemPendingCommentSend(pending.send, currentBot)
+  }
 }
