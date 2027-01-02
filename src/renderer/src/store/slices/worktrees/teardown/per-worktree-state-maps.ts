@@ -41,7 +41,8 @@ const DIRECT_PER_WORKTREE_RECORD_KEYS = [
   'recentlyClosedTerminalTabsByWorktree',
   'recentlyClosedTabKindsByWorktree',
   'recentlyClosedChatTabsByWorktree',
-  'defaultTerminalTabsAppliedByWorktreeId'
+  'defaultTerminalTabsAppliedByWorktreeId',
+  'sourceControlVisibleRowsByWorktree'
 ] as const satisfies readonly (keyof AppState)[]
 
 type DirectPerWorktreeRecordKey = (typeof DIRECT_PER_WORKTREE_RECORD_KEYS)[number]

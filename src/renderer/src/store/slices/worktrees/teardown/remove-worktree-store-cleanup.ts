@@ -175,6 +175,7 @@ export function applyRemoveWorktreeSuccessState(
       gitBranchCompareRequestStatusHeadByWorktree: omitByWorktree(
         s.gitBranchCompareRequestStatusHeadByWorktree
       ),
+      sourceControlVisibleRowsByWorktree: omitByWorktree(s.sourceControlVisibleRowsByWorktree),
       everActivatedWorktreeIds: s.everActivatedWorktreeIds.has(worktreeId)
         ? new Set([...s.everActivatedWorktreeIds].filter((id) => id !== worktreeId))
         : s.everActivatedWorktreeIds,

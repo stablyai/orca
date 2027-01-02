@@ -54,7 +54,8 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'expandedDirs',
   'defaultTerminalTabsAppliedByWorktreeId',
   'recentlyClosedTabKindsByWorktree',
-  'recentlyClosedChatTabsByWorktree'
+  'recentlyClosedChatTabsByWorktree',
+  'sourceControlVisibleRowsByWorktree'
 ] as const satisfies readonly (keyof AppState)[]
 
 const HOST_QUALIFIED_MAP_KEYS = [

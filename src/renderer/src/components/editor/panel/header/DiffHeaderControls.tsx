@@ -80,40 +80,49 @@ function DiffChangeButton({
 
 export function DiffHeaderControls({
   sideBySide,
-  onToggleSideBySide
+  onToggleSideBySide,
+  showSideBySideToggle = true,
+  canNavigate
 }: {
   sideBySide: boolean
   onToggleSideBySide: () => void
+  /** The toggle only applies to real diff surfaces; change arrows can also cross files. */
+  showSideBySideToggle?: boolean
+  /** Defaults to having changes in the current file. */
+  canNavigate?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { changeCount, goToPreviousDiff, goToNextDiff } = useDiffNavigation()
+  const changeDisabled = !(canNavigate ?? changeCount > 0)
   return (
     <TooltipProvider>
-      <EditorHeaderIconButton
-        label={
-          sideBySide
-            ? t('auto.components.editor.EditorPanelHeader.94756f08ba', 'Switch to inline diff')
-            : t(
-                'auto.components.editor.EditorPanelHeader.e836faacfa',
-                'Switch to side-by-side diff'
-              )
-        }
-        icon={sideBySide ? Rows2 : Columns2}
-        onClick={onToggleSideBySide}
-      />
+      {showSideBySideToggle && (
+        <EditorHeaderIconButton
+          label={
+            sideBySide
+              ? t('auto.components.editor.EditorPanelHeader.94756f08ba', 'Switch to inline diff')
+              : t(
+                  'auto.components.editor.EditorPanelHeader.e836faacfa',
+                  'Switch to side-by-side diff'
+                )
+          }
+          icon={sideBySide ? Rows2 : Columns2}
+          onClick={onToggleSideBySide}
+        />
+      )}
       <DiffChangeButton
         label={t('auto.components.editor.EditorPanelHeader.2076ecfc9c', 'Previous change')}
         shortcutAction="editor.previousChange"
         icon={ArrowUp}
         onClick={goToPreviousDiff}
-        disabled={changeCount === 0}
+        disabled={changeDisabled}
       />
       <DiffChangeButton
         label={t('auto.components.editor.EditorPanelHeader.631dab0df3', 'Next change')}
         shortcutAction="editor.nextChange"
         icon={ArrowDown}
         onClick={goToNextDiff}
-        disabled={changeCount === 0}
+        disabled={changeDisabled}
       />
     </TooltipProvider>
   )

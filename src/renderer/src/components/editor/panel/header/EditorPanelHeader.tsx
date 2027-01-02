@@ -7,6 +7,7 @@ import { Copy, Eye } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
+import { useDiffNavigation } from '../../diff/review/diff-navigation-context'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import EditorViewToggle, {
@@ -41,6 +42,8 @@ type EditorPanelHeaderProps = GitExecutableBitChange & {
   copiedPathVisible: boolean
   isSingleDiff: boolean
   isDiffSurface: boolean
+  /** F7/Shift+F7 and the arrows can cross into an adjacent worktree file at the change boundary. */
+  hasWorktreeDiffNavigation?: boolean
   isMarkdown: boolean
   isCsv: boolean
   isNotebook: boolean
@@ -81,6 +84,7 @@ export function EditorPanelHeader({
   copiedPathVisible,
   isSingleDiff,
   isDiffSurface,
+  hasWorktreeDiffNavigation = false,
   isMarkdown,
   isCsv,
   isNotebook,
@@ -140,6 +144,7 @@ export function EditorPanelHeader({
     (settings) => settings?.editorWordWrap !== false
   )
   const updateSettings = appStoreActions.updateSettings
+  const { canNavigate } = useDiffNavigation()
 
   // Why: Markdown edit tabs expose the default view on right-click; other files keep a plain switcher.
   const canSetMarkdownDefaultView = isMarkdown && activeFile.mode === 'edit'
@@ -209,8 +214,13 @@ export function EditorPanelHeader({
           onOpen={onOpenDiffTargetFile}
         />
       )}
-      {isDiffSurface && (
-        <DiffHeaderControls sideBySide={sideBySide} onToggleSideBySide={onToggleSideBySide} />
+      {(isDiffSurface || hasWorktreeDiffNavigation) && (
+        <DiffHeaderControls
+          sideBySide={sideBySide}
+          onToggleSideBySide={onToggleSideBySide}
+          showSideBySideToggle={isDiffSurface}
+          canNavigate={canNavigate}
+        />
       )}
       {hasEditorToggle &&
         !activeFile.csvPreviewOnly &&
