@@ -14,7 +14,10 @@ import { useServerPageOpenExternalResolver } from '../../describe-page/use-serve
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
 import BrowserAddressBar from '../address-bar/BrowserAddressBar'
 import type { BrowserAddressBarEditSessionBinding } from '../address-bar/use-browser-address-bar-edit-session'
-import { BrowserPageStateChips } from '../address-bar/browser-address-chips'
+import {
+  BrowserOpenExternalButton,
+  BrowserPageStateChips
+} from '../address-bar/browser-address-chips'
 import { BrowserPasswordSaveButton } from '../../passwords/BrowserPasswordSaveButton'
 import { RemoteRuntimeEgressIndicator } from '../feedback/browser-egress-indicator'
 import { BrowserPagePasskeyBanner } from '../feedback/BrowserPasskeyRequestBanner'
@@ -138,6 +141,7 @@ export function ClientHostedBrowserPageToolbar({
                   onApplyViewportPreset={applyViewportPreset}
                   isActive={isActive}
                 />
+                {onOpenExternal ? <BrowserOpenExternalButton onOpen={onOpenExternal} /> : null}
               </>
             }
             loading={loading}

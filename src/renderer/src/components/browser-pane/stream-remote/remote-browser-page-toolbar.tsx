@@ -10,7 +10,10 @@ import { BrowserChromeToolbar } from '../assemble-chrome/toolbar/browser-chrome-
 import { BrowserToolbarMenu } from '../assemble-chrome/toolbar/BrowserToolbarMenu'
 import { BrowserPageDeviceMoveItem } from '../navigate/device-move/browser-page-device-move-item'
 import type { BrowserPageSiteDisplaySource } from '../assemble-chrome/toolbar/browser-page-site-display-source'
-import { BrowserPageStateChips } from '../assemble-chrome/address-bar/browser-address-chips'
+import {
+  BrowserOpenExternalButton,
+  BrowserPageStateChips
+} from '../assemble-chrome/address-bar/browser-address-chips'
 import { toDisplayUrl } from '../describe-page/browser-page-url-display'
 import { useServerPageOpenExternal } from '../describe-page/use-server-page-open-external'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
@@ -161,14 +164,17 @@ export function RemoteBrowserPageToolbar({
             />
           }
           trailing={
-            <BrowserPageStateChips
-              browserPageId={browserPageId}
-              siteDisplaySource={siteDisplaySource}
-              url={toDisplayUrl(pageUrl)}
-              viewportPresetId={viewportPresetId}
-              onApplyViewportPreset={applyViewportPreset}
-              isActive={isActive}
-            />
+            <>
+              <BrowserPageStateChips
+                browserPageId={browserPageId}
+                siteDisplaySource={siteDisplaySource}
+                url={toDisplayUrl(pageUrl)}
+                viewportPresetId={viewportPresetId}
+                onApplyViewportPreset={applyViewportPreset}
+                isActive={isActive}
+              />
+              {onOpenExternal ? <BrowserOpenExternalButton onOpen={onOpenExternal} /> : null}
+            </>
           }
           loading={busy || loading}
           navigationPending={loading || addressSubmission === 'pending'}

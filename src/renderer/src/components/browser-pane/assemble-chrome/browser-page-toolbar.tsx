@@ -18,6 +18,7 @@ import {
   BrowserExtensionsMenuSub
 } from './extensions/browser-extension-toolbar'
 import {
+  BrowserOpenExternalButton,
   BrowserOpenSourceFileButton,
   BrowserPageStateChips
 } from './address-bar/browser-address-chips'
@@ -204,6 +205,7 @@ export function BrowserPageToolbar({
                 onApplyViewportPreset={applyViewportPreset}
                 isActive={isActive}
               />
+              {onOpenExternal ? <BrowserOpenExternalButton onOpen={onOpenExternal} /> : null}
               {openSourceFile ? <BrowserOpenSourceFileButton onOpen={openSourceFile} /> : null}
               {shareableArtifactFile ? (
                 <ArtifactPublishButton

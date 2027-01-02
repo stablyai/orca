@@ -15,6 +15,7 @@ const HOST = 'host-1'
 const ATTACHMENT = '/srv/attachments/report.html'
 const initialState = useAppStore.getState()
 const openFilePath = vi.fn(async () => true)
+const downloadFile = vi.fn(async () => ({ canceled: false, destinationPath: 'C:\\report.docx' }))
 const callHost = vi.fn()
 let pairingRevision = 1
 
@@ -77,6 +78,7 @@ beforeEach(() => {
       runtimeEnvironments: { call: callHost },
       shell: { openFilePath },
       fs: {
+        downloadFile,
         startDownloadedFile: async () => ({ canceled: false, transferId: 't1' }),
         appendDownloadedFileChunk: async () => {},
         finishDownloadedFile: async () => ({ canceled: false, destinationPath: 'C:\\report.html' }),
@@ -146,6 +148,26 @@ it('never opens the file of a host re-paired under the same id while the open wa
     expect([...openFilePath.mock.calls, ...vi.mocked(toast.error).mock.calls]).toHaveLength(1)
   )
   expect(openFilePath).not.toHaveBeenCalled()
+})
+
+it('downloads a file-level SSH file even when its workspace owner is unknown', async () => {
+  openDocPreviewExternally({
+    filePath: '/srv/repo/report.docx',
+    relativePath: 'report.docx',
+    worktreeId: 'repo-missing::/srv/repo',
+    runtimeEnvironmentId: null,
+    externalSshTargetId: 'ssh-prod'
+  })
+
+  await vi.waitFor(() =>
+    expect([...openFilePath.mock.calls, ...vi.mocked(toast.error).mock.calls]).toHaveLength(1)
+  )
+  expect(toast.error).not.toHaveBeenCalled()
+  expect(downloadFile).toHaveBeenCalledWith({
+    filePath: '/srv/repo/report.docx',
+    connectionId: 'ssh-prod'
+  })
+  expect(openFilePath).toHaveBeenCalledWith('C:\\report.docx', LOCAL_EXECUTION_HOST_ID)
 })
 
 it('offers Start for a stopped WSL host instead of asking it for a grant', async () => {

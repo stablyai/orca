@@ -1,4 +1,5 @@
 import { useCallback, useContext, useMemo } from 'react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import {
@@ -7,6 +8,7 @@ import {
 } from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isAbsoluteChatPath } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
@@ -27,7 +29,7 @@ import {
 } from '../images/native-chat-markdown-image-owner'
 
 export type NativeChatAttachmentPreviewMenuAction = {
-  id: 'orca-browser' | 'system-browser' | 'editor'
+  id: 'orca-browser' | 'system-browser' | 'editor' | 'default-app'
   label: string
   onSelect: () => void
 }
@@ -43,6 +45,7 @@ function buildPreviewMenuActions({
   target,
   fileLinkContext,
   canEditInApp,
+  canOpenDefaultApp,
   t,
   onOpened
 }: {
@@ -51,6 +54,7 @@ function buildPreviewMenuActions({
   target: NativeChatResolvedFileLink
   fileLinkContext: NativeChatFileLinkContext
   canEditInApp: boolean
+  canOpenDefaultApp: boolean
   t: Translate
   onOpened: () => void
 }): NativeChatAttachmentPreviewMenuAction[] {
@@ -132,6 +136,19 @@ function buildPreviewMenuActions({
     return actions
   }
 
+  // Why: a paired web client has no local disk, and an SSH host refuses paths outside its worktree, so the download-first open fails there.
+  if (linkActions.alternate && canOpenDefaultApp) {
+    const alternate = linkActions.alternate
+    actions.push({
+      id: 'default-app',
+      label: alternate.label,
+      onSelect: () => {
+        void alternate.run()
+        onOpened()
+      }
+    })
+  }
+
   if (canEditInApp) {
     actions.push({
       id: 'editor',
@@ -195,8 +212,32 @@ export function useNativeChatAttachmentPreviewActions({
     [fileLinkContext, href, isClientFile, isUnsavedPaste, path]
   )
 
+  // Non-HTML files get a default-app action (Office/archives have no in-app preview at all).
+  const terminalFileContext = fileLinkContext
+    ? getTerminalFileContext(
+        fileLinkContext.worktreeId,
+        fileLinkContext.worktreePath,
+        fileLinkContext.runtimeEnvironmentId
+      )
+    : null
+  // Why: an SSH host rejects paths outside the worktree, which is where stored attachments live.
+  const defaultAppReachable =
+    terminalFileContext !== null &&
+    terminalFileContext.sourceHostResolved &&
+    !(
+      terminalFileContext.connectionId &&
+      getRelativePathInsideWorktree(fileLinkContext?.worktreePath, path) === null
+    )
+  const canOpenDefaultApp =
+    resolvedTarget !== null &&
+    fileLinkContext !== null &&
+    !isPairedWebClientWindow() &&
+    !isHtmlFilePath(path) &&
+    defaultAppReachable
   const hasMenu =
-    Boolean(resolvedTarget) && Boolean(effectiveTarget) && (canEditInApp || isHtmlFilePath(path))
+    Boolean(resolvedTarget) &&
+    Boolean(effectiveTarget) &&
+    (canEditInApp || isHtmlFilePath(path) || canOpenDefaultApp)
 
   const getActions = useCallback(
     () =>
@@ -207,11 +248,22 @@ export function useNativeChatAttachmentPreviewActions({
             target: resolvedTarget,
             fileLinkContext,
             canEditInApp,
+            canOpenDefaultApp,
             t,
             onOpened
           })
         : [],
-    [canEditInApp, fileLinkContext, hasMenu, href, onOpened, path, resolvedTarget, t]
+    [
+      canEditInApp,
+      canOpenDefaultApp,
+      fileLinkContext,
+      hasMenu,
+      href,
+      onOpened,
+      path,
+      resolvedTarget,
+      t
+    ]
   )
 
   return { hasMenu, getActions }

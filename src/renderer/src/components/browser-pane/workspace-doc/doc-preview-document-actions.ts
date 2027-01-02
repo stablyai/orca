@@ -26,7 +26,7 @@ export type DocPreviewDocument = {
   relativePath: string
   worktreeId: string
   runtimeEnvironmentId: string | null
-  /** Source-tab routing only today; any preview opener setting this must also pass expectedExternalSshTargetId to external-open reads. */
+  /** File-level SSH owner; takes precedence over workspace ownership for external opens. */
   externalSshTargetId: string | null
 }
 
@@ -49,21 +49,25 @@ export function openDocPreviewExternally(document: DocPreviewDocument): void {
   const state = useAppStore.getState()
   const worktreeRoot = state.getKnownWorktreeById(document.worktreeId)?.path ?? null
   // Resolve per-file ownership: folder workspaces may span hosts, and unresolved workspace ownership could open a same-named local file.
-  const connectionId = getConnectionIdForFileFromState(
-    state,
-    document.worktreeId,
-    document.filePath
-  )
+  // A file-level SSH target outranks the workspace owner, matching how the editor header resolves Reveal.
+  const externalSshTargetId = document.externalSshTargetId?.trim() || null
+  const connectionId =
+    externalSshTargetId ??
+    getConnectionIdForFileFromState(state, document.worktreeId, document.filePath)
   // Resolve the owner used by the grant; restored tabs may still carry null from before ownership was known.
   const runtimeEnvironmentId =
     runtimeEnvironmentIdOrLocalUnlessTwin(state, document.worktreeId) ??
     document.runtimeEnvironmentId
-  const fileContext = buildWorkspaceFileContextForFile(
-    document.worktreeId,
-    worktreeRoot ?? '',
-    document.filePath,
-    runtimeEnvironmentId
-  )
+  const fileContext = {
+    ...buildWorkspaceFileContextForFile(
+      document.worktreeId,
+      worktreeRoot ?? '',
+      document.filePath,
+      runtimeEnvironmentId
+    ),
+    ...(connectionId ? { connectionId } : {}),
+    ...(externalSshTargetId ? { expectedExternalSshTargetId: externalSshTargetId } : {})
+  }
   // Prove local ownership before OS-open; the shared predicate alone treats unknown owners/roots and paths outside runtime roots as local.
   const ownedByThisMachine =
     connectionId === null &&
