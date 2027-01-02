@@ -15,6 +15,35 @@ import type { PairedRuntimeTunnelSubscribe } from '../browser/network/execution-
 import type { BrowserClientNetworkRoute } from '../browser/network/client-routes/browser-client-network-route-registry'
 import type { BrowserClientNetworkRouteAddress } from '../browser/network/client-routes/browser-client-network-route-address'
 
+import type { RpcResponse } from '../runtime/rpc/core'
+import type { HostedAutomation } from '../backend/backend-browser-commands'
+import { browserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-rpc'
+
+const automationGuards = new Map<string, () => void>()
+
+export function checkHostedAutomation(id: string) {
+  const guard = automationGuards.get(id)
+  if (!guard) {
+    throw disconnected()
+  }
+  guard()
+}
+
+export function hostedAutomation(backend: Pick<Backend, 'callRuntimeControl'>) {
+  return browserClientPageAutomationRpc(
+    async ({ id, method, params }, { caller, signal, beforeInvoke }) => {
+      automationGuards.set(id, beforeInvoke)
+      try {
+        const call: HostedAutomation = { op: 'automation', id, method, args: params, caller }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The backend returns its dispatcher's response on the private control port.
+        return (await backend.callRuntimeControl(HOSTED_BROWSER, call, signal)) as RpcResponse
+      } finally {
+        automationGuards.delete(id)
+      }
+    }
+  )
+}
+
 type Backend = Pick<
   BackendSupervisor,
   'callRuntimeControl' | 'onConnectionStateChanged' | 'getConnectionState'
@@ -22,6 +51,59 @@ type Backend = Pick<
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
 type Receiver = (event: HostedEvent) => unknown
 const receivers = new Map<string, Receiver>()
+const servers = new Map<string, string | undefined>()
+let booting: string[] = []
+let flushing: { backend: Backend; off: () => void } | undefined
+
+export function hostedBrowserServers() {
+  booting = [...servers.keys()]
+  return Array.from(servers, ([environmentId, viewHost]) => ({ environmentId, viewHost }))
+}
+
+function hostedBrowserChange(
+  backend: Backend,
+  environmentId: string,
+  page?: string,
+  held?: boolean,
+  refresh?: () => void
+) {
+  const { connected, incarnation } = backend.getConnectionState()
+  if (!connected) {
+    return
+  }
+  void backend
+    .callRuntimeControl(HOSTED_BROWSER, { op: 'change', environmentId, page, held })
+    .catch(() => {
+      const now = backend.getConnectionState()
+      if (now.connected && now.incarnation === incarnation) {
+        refresh?.()
+      }
+    })
+}
+
+function syncBootingFlush(backend: Backend) {
+  if (!servers.size && !booting.length) {
+    flushing?.off()
+    flushing = undefined
+    return
+  }
+  if (flushing?.backend === backend) {
+    return
+  }
+  flushing?.off()
+  const off = backend.onConnectionStateChanged(({ connected }) => {
+    if (connected) {
+      booting.splice(0).forEach((id) => !servers.has(id) && hostedBrowserChange(backend, id))
+    }
+    if (!servers.size && !booting.length) {
+      off()
+      if (flushing?.off === off) {
+        flushing = undefined
+      }
+    }
+  })
+  flushing = { backend, off }
+}
 
 export function hostedBrowserEvent(params: unknown): unknown {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private backend control port, one UUID per handle.
@@ -86,17 +168,39 @@ function openHostedHandle(backend: Backend, receive: Receiver, lost: () => void)
 
 export function createHostedBrowserAdapters(backend: Backend) {
   return {
-    hostedLease: (server: HostedServer) => hostedLease(backend, server),
+    hostedLease: (
+      server: HostedServer,
+      pages?: { hostedPageIds(): string[]; hostsPage(id: string): boolean }
+    ) => hostedLease(backend, server, pages),
     hostedRoute: (
       server: HostedServer,
       lease: BrowserHostLeaseAuthority,
       executionHost: BrowserNetworkExecutionHost,
       unavailable: (error: Error) => void
-    ) => hostedRoute(backend, server, lease, executionHost, unavailable)
+    ) => hostedRoute(backend, server, lease, executionHost, unavailable),
+    registerHostedServer(environmentId: string, viewHost?: string) {
+      servers.set(environmentId, viewHost)
+      syncBootingFlush(backend)
+      return () => {
+        servers.delete(environmentId)
+        hostedBrowserChange(backend, environmentId)
+        syncBootingFlush(backend)
+      }
+    },
+    hostedBrowserChange: (
+      environmentId: string,
+      page?: string,
+      held?: boolean,
+      refresh?: () => void
+    ) => hostedBrowserChange(backend, environmentId, page, held, refresh)
   }
 }
 
-function hostedLease(backend: Backend, { environmentId, pairingRevision }: HostedServer) {
+function hostedLease(
+  backend: Backend,
+  { environmentId, pairingRevision }: HostedServer,
+  pages?: { hostedPageIds(): string[]; hostsPage(id: string): boolean }
+) {
   const subscribe: PairedRuntimeTunnelSubscribe = async (...args) => {
     const [, params, timeoutMs, callbacks, options] = args
     // The first event can beat the open reply. Deliver it only after the lease installs sendRequest.
@@ -127,6 +231,7 @@ function hostedLease(backend: Backend, { environmentId, pairingRevision }: Hoste
       const result = await handle.call<string | { code: string; message: string }>(
         {
           op: 'lease',
+          heldPages: pages?.hostedPageIds() ?? [],
           environmentId,
           pairingRevision,
           params,
@@ -144,10 +249,19 @@ function hostedLease(backend: Backend, { environmentId, pairingRevision }: Hoste
         sendBinary: () => false,
         activate: () => ready.resolve(),
         sendRequest: async (method, params, timeoutMs, idlePassive) => {
+          const page =
+            method === 'browser.clientHost.commandResult' &&
+            params &&
+            typeof params === 'object' &&
+            'browserPageId' in params
+              ? params.browserPageId
+              : undefined
           const reply = await handle.call<
             RuntimeRpcResponse<unknown> | { code: string; message: string }
           >({
             op: 'request',
+            membership:
+              typeof page === 'string' && pages ? { page, held: pages.hostsPage(page) } : undefined,
             method,
             params,
             timeoutMs,

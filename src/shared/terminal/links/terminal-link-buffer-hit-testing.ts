@@ -1,6 +1,7 @@
 import { buildTerminalHttpLogicalLines, hasHardWrappedRows } from './terminal-http-logical-lines'
 import { extractTerminalHttpLinks } from './terminal-http-url-extraction'
 import { NAMED_RELATIVE_FOLDER_PATTERN } from './terminal-file-link-detection-ranges'
+import { isTrailingProseFileUriGuess } from './terminal-file-uri-link'
 import { readLineStartLocation } from './terminal-spaced-path-candidates'
 import { dedupeLogicalLines } from './terminal-link-logical-line-deduplication'
 import { rangeForParsedLinkOnRow } from './terminal-link-row-range'
@@ -147,6 +148,16 @@ export function extractLogicalLineFileLinkReadings(
   }
 }
 
+/** Unverified guesses specific enough to probe on a direct tap or cold click without a primary link covering the cell. */
+export function isDirectTerminalFileLinkGuess(
+  guess: Pick<ParsedTerminalFileLink, 'pathText' | 'displayText'>
+): boolean {
+  return (
+    (guess.pathText.includes('$') && !/\s/.test(guess.pathText)) ||
+    isTrailingProseFileUriGuess(guess.displayText)
+  )
+}
+
 /** The readings covering the cell; a guess needs the host to find its file before anyone acts on it. */
 export function findTerminalFileLinksAtBufferPosition(
   buffer: TerminalLinkBuffer,
@@ -176,11 +187,13 @@ export function findTerminalFileLinksAtBufferPosition(
   // Leave the clicked URI or line-start location and any shorter paths inside it to xterm.
   if (
     terminalRangeHasOscLink(buffer, { start: position, end: position }) &&
-    (links.some((link) => /^file:\//i.test(link.displayText)) ||
-      [...links, ...guesses].some(({ logicalLine, startIndex, endIndex }) => {
-        const location = readLineStartLocation(logicalLine.text)
-        return location?.startIndex === startIndex && location.endIndex === endIndex
-      }))
+    [...links, ...guesses].some(({ displayText, logicalLine, startIndex, endIndex }) => {
+      if (/^file:\//i.test(displayText)) {
+        return true
+      }
+      const location = readLineStartLocation(logicalLine.text)
+      return location?.startIndex === startIndex && location.endIndex === endIndex
+    })
   ) {
     return { links: [], guesses: [], repoRootGuesses: [] }
   }

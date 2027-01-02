@@ -6659,7 +6659,8 @@
       "connectLinear": "Linear 연결",
       "source": "만들 위치",
       "linearTeamsEmpty": "Linear 팀을 찾을 수 없습니다. 컴퓨터에서 Linear 연결을 확인하세요.",
-      "linearTeamsFailed": "Linear 팀을 불러오지 못했습니다."
+      "linearTeamsFailed": "Linear 팀을 불러오지 못했습니다.",
+      "draftLoadFailed": "초안을 불러올 수 없습니다"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "빈 터미널"
@@ -10607,6 +10608,18 @@
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
+    },
+    "people": {
+      "title": "사람",
+      "admin": "관리자",
+      "member": "멤버",
+      "declined": "거절됨",
+      "emailNotSent": "이메일이 전송되지 않음",
+      "invited": "초대됨"
+    },
+    "member": {
+      "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
+      "adminOnly": "관리자만 할 수 있습니다."
     }
   },
   "sidebar": {
