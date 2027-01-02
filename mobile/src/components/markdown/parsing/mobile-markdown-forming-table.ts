@@ -147,6 +147,26 @@ function probeBlockLines(all: readonly string[], offset: number, lastLine: numbe
   return lines
 }
 
+/** Whether a nested block's last line, given a delimiter row of its own, opens a table. */
+function readsAsHeaderRow(
+  probe: string[],
+  row: string,
+  hasBlockTableAt: (source: string, line: number) => boolean
+): boolean {
+  const headerLine = probe.length - 1
+  const rawLine = probe[headerLine]!
+  const pipePos = rawLine.indexOf('|')
+  if (pipePos === -1) {
+    return false
+  }
+  const columns = tableHeaderColumns(row)
+  if (columns === 0) {
+    probe[headerLine] = `${rawLine} x`
+  }
+  probe.push(`${rawLine.slice(0, pipePos)}|${' --- |'.repeat(Math.max(1, columns))}`)
+  return hasBlockTableAt(probe.join('\n'), headerLine)
+}
+
 /** How many trailing rows of a paragraph (or setext `-` heading whose underline is a forming
  *  delimiter row) belong to a still-forming GFM pipe table (0, 1, or 2). */
 export function formingTableRows(
@@ -167,82 +187,47 @@ export function formingTableRows(
   const pipeStart = nested ? NESTED_PIPE_ROW : PIPE_ROW
   const delimStart = nested ? NESTED_DELIMITER_START : DELIMITER_ROW_START
 
-  if (isSetextDash) {
-    const prevBreak = content.lastIndexOf('\n')
-    const prev = prevBreak === -1 ? content : content.slice(prevBreak + 1)
-    if (!pipeStart.test(prev)) {
-      return 0
-    }
-    const columns = tableHeaderColumns(prev)
+  const formsDelimiterUnder = (header: string, delimiter: string, tableRows: number): boolean => {
+    const columns = pipeStart.test(header) ? tableHeaderColumns(header) : 0
     if (columns === 0) {
-      return 0
+      return false
     }
-    const underline = stripTrailingCr(all[lastLine]!)
-      .replace(/^[ \t>]*/, '')
-      .trim()
-    const completion = incompleteDelimiterCompletion(underline, columns, trailingSpace)
-    if (completion === null || rowsAfterWrappedCode(content) < 1) {
-      return 0
+    const completion = incompleteDelimiterCompletion(delimiter, columns, trailingSpace)
+    if (completion === null || rowsAfterWrappedCode(content) < tableRows) {
+      return false
     }
-    if (nested) {
-      const probe = probeBlockLines(all, offset, lastLine)
-      probe[probe.length - 1] += completion
-      if (!hasBlockTableAt(probe.join('\n'), lastLine - 1 - offset)) {
-        return 0
-      }
+    if (!nested) {
+      return true
     }
-    return 2
+    const probe = probeBlockLines(all, offset, lastLine)
+    probe[probe.length - 1] += completion
+    return hasBlockTableAt(probe.join('\n'), lastLine - 1 - offset)
   }
 
   const lastBreak = content.lastIndexOf('\n')
-  const last = lastBreak === -1 ? content : content.slice(lastBreak + 1)
+  const last = content.slice(lastBreak + 1)
+  if (isSetextDash) {
+    // markdown-it took the forming delimiter row as the heading's underline, so `content` ends at the header row.
+    const underline = stripTrailingCr(all[lastLine]!)
+      .replace(/^[ \t>]*/, '')
+      .trim()
+    return formsDelimiterUnder(last, underline, 1) ? 2 : 0
+  }
   if (!delimStart.test(last)) {
     return 0
   }
-  let available: number | undefined
-  const afterCode = (): number => {
-    available ??= rowsAfterWrappedCode(content)
-    return available
-  }
   if (trailingBlankLines === 0 && lastBreak !== -1) {
-    const prevBreak = content.lastIndexOf('\n', lastBreak - 1)
-    const prev =
-      prevBreak === -1 ? content.slice(0, lastBreak) : content.slice(prevBreak + 1, lastBreak)
-    if (pipeStart.test(prev)) {
-      const columns = tableHeaderColumns(prev)
-      if (columns > 0) {
-        const completion = incompleteDelimiterCompletion(last, columns, trailingSpace)
-        if (completion !== null && afterCode() >= 2) {
-          if (!nested) {
-            return 2
-          }
-          const probe = probeBlockLines(all, offset, lastLine)
-          probe[probe.length - 1] += completion
-          if (hasBlockTableAt(probe.join('\n'), lastLine - 1 - offset)) {
-            return 2
-          }
-        }
-      }
+    const header = content.slice(content.lastIndexOf('\n', lastBreak - 1) + 1, lastBreak)
+    if (formsDelimiterUnder(header, last, 2)) {
+      return 2
     }
   }
-  if (pipeStart.test(last) && afterCode() >= 1) {
-    // Line 0 of a paragraph already passed markdown-it's blkIndent <= sCount < blkIndent + 4 check.
-    if (!nested || lastLine === holder.map![0]) {
-      return 1
-    }
-    const probe = probeBlockLines(all, offset, lastLine)
-    const rawLine = probe.at(-1)!
-    const pipePos = rawLine.indexOf('|')
-    if (pipePos === -1) {
-      return 0
-    }
-    const prefix = rawLine.slice(0, pipePos)
-    const cols = tableHeaderColumns(last)
-    if (cols === 0) {
-      probe[probe.length - 1] = `${rawLine} x`
-    }
-    probe.push(`${prefix}|${' --- |'.repeat(Math.max(1, cols))}`)
-    return hasBlockTableAt(probe.join('\n'), lastLine - offset) ? 1 : 0
+  if (!pipeStart.test(last) || rowsAfterWrappedCode(content) < 1) {
+    return 0
   }
-  return 0
+  // Line 0 of a paragraph already passed markdown-it's blkIndent <= sCount < blkIndent + 4 check.
+  if (!nested || lastLine === holder.map![0]) {
+    return 1
+  }
+  return readsAsHeaderRow(probeBlockLines(all, offset, lastLine), last, hasBlockTableAt) ? 1 : 0
 }
