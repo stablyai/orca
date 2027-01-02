@@ -79,7 +79,9 @@ export const EphemeralVmRuntimeRecordSchema = lazyZodSchema(() =>
     createdAt: z.number().finite(),
     updatedAt: z.number().finite(),
     /** Absent only on write-ahead records persisted before `create` returned a result. */
-    recipeResult: EphemeralVmRecipeResultSchema.optional()
+    recipeResult: EphemeralVmRecipeResultSchema.optional(),
+    /** On disk only: older builds refuse the whole store if the recipe's SSH target has this field. */
+    sshAllowRemoteCliControl: z.boolean().optional()
   })
 )
 

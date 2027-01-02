@@ -7,6 +7,7 @@ import {
   EphemeralVmRuntimeStoreSchema,
   type EphemeralVmRuntimeRecord
 } from './ephemeral-vm-runtimes'
+import { restoreSshBrowserControl } from './ephemeral-vm-runtime-rollback-projection'
 import { isFileMissing } from '../../errors/errno-code'
 
 const readUtf8 = (p: string, max: number) =>
@@ -36,7 +37,9 @@ async function readRuntimesAsync(
   )
   let primaryMissing = false
   let main = await readUtf8(mainPath, mainStore.MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES)
-    .then((text) => EphemeralVmRuntimeStoreSchema.parse(JSON.parse(text)).runtimes)
+    .then((text) =>
+      restoreSshBrowserControl(EphemeralVmRuntimeStoreSchema.parse(JSON.parse(text)).runtimes)
+    )
     .catch((e: unknown): EphemeralVmRuntimeRecord[] => {
       if (isFileMissing(e)) {
         primaryMissing = true
