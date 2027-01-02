@@ -31,13 +31,12 @@ const sameCell = (a: IpynbCell, b: IpynbCell): boolean =>
 function uniqueMatchIndex(cells: readonly IpynbCell[], target: IpynbCell): number {
   let matchIndex = -1
   for (let i = 0; i < cells.length; i += 1) {
-    if (!sameCell(cells[i], target)) {
-      continue
+    if (sameCell(cells[i], target)) {
+      if (matchIndex !== -1) {
+        return -1
+      }
+      matchIndex = i
     }
-    if (matchIndex !== -1) {
-      return -1
-    }
-    matchIndex = i
   }
   return matchIndex
 }
@@ -49,20 +48,21 @@ export function followIpynbEditingCell(
   latest: ParsedIpynb,
   viewState: IpynbEditingCell['viewState']
 ): IpynbEditingCell | null {
-  if (!editing) {
-    return null
-  }
-  const index = earlier.cells.findIndex((cell, at) => getIpynbCellKey(cell, at) === editing.key)
+  const index = editing
+    ? earlier.cells.findIndex((cell, at) => getIpynbCellKey(cell, at) === editing.key)
+    : -1
   const edited = earlier.cells[index]
-  if (!edited) {
+  if (!editing || !edited) {
     return null
   }
   if (edited.id !== null) {
-    return latest.cells.some((cell) => cell.id === edited.id) ? editing : null
+    return uniqueMatchIndex(latest.cells, edited) !== -1 ? editing : null
   }
 
   const prev = earlier.cells
   const next = latest.cells
+  const followIndex = (nextIndex: number): IpynbEditingCell =>
+    nextIndex === index ? editing : { key: getIpynbCellKey(next[nextIndex], nextIndex), viewState }
   const shorter = Math.min(prev.length, next.length)
 
   let above = 0
@@ -73,39 +73,31 @@ export function followIpynbEditingCell(
     return editing
   }
 
-  const maxBelow = shorter - above
   let below = 0
   while (
-    below < maxBelow &&
+    below < shorter - above &&
     sameCell(prev[prev.length - 1 - below], next[next.length - 1 - below])
   ) {
     below += 1
   }
   if (index >= prev.length - below) {
-    const nextIndex = index + (next.length - prev.length)
-    return nextIndex === index
-      ? editing
-      : { key: getIpynbCellKey(next[nextIndex], nextIndex), viewState }
+    return followIndex(index + (next.length - prev.length))
   }
 
-  if (uniqueMatchIndex(prev, edited) !== -1) {
-    const matchIndex = uniqueMatchIndex(next, edited)
-    if (matchIndex !== -1) {
-      return matchIndex === index
-        ? editing
-        : { key: getIpynbCellKey(next[matchIndex], matchIndex), viewState }
-    }
+  const matchIndex = uniqueMatchIndex(prev, edited) !== -1 ? uniqueMatchIndex(next, edited) : -1
+  if (matchIndex !== -1) {
+    return followIndex(matchIndex)
   }
 
-  if (prev.length === next.length) {
-    const here = next[index]
-    if (
-      here &&
-      getIpynbCellKey(here, index) === editing.key &&
-      !prev.some((cell, i) => i !== index && sameCell(cell, here) && !sameCell(cell, next[i]))
-    ) {
-      return editing
-    }
+  const here = prev.length === next.length ? next[index] : undefined
+  if (
+    here &&
+    getIpynbCellKey(here, index) === editing.key &&
+    !sameCell(edited, here) &&
+    !next.some((cell, i) => i !== index && sameCell(cell, edited) && !sameCell(prev[i], cell)) &&
+    !prev.some((cell, i) => i !== index && sameCell(cell, here) && !sameCell(cell, next[i]))
+  ) {
+    return editing
   }
 
   return null
