@@ -14,7 +14,6 @@ import {
   type GitRemoteExec
 } from './worktree-push-target-cleanup'
 import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
-import { followForkRemoteRename, isPushTargetHostInUse } from './fork-push-route'
 import {
   buildNarrowForkFetchRefspec,
   ensureRemoteAlsoTracksBranch,
@@ -45,11 +44,18 @@ async function isKnownPushTargetHost(
   if (!host) {
     return false
   }
-  return (
-    isPushTargetHostInUse(parseGitRemoteFetchUrls(remotesVerbose).values(), remoteUrl) ||
-    // SSH Host aliases hide the API host from remote URLs; the PR lookup already required gh auth for it.
-    isAuthenticatedGitHubHost(host)
-  )
+  if (host === 'github.com') {
+    return true
+  }
+  for (const url of parseGitRemoteFetchUrls(remotesVerbose).values()) {
+    const knownHost = parseGitHubRemoteIdentity(url)?.host
+    // Enterprise SSH-over-443 remotes use ssh.<host> while the API reports <host>.
+    if (knownHost === host || knownHost === `ssh.${host}`) {
+      return true
+    }
+  }
+  // SSH Host aliases hide the API host from remote URLs; the PR lookup already required gh auth for it.
+  return isAuthenticatedGitHubHost(host)
 }
 
 // Named-remote probes keep repeated materialization independent of remote-table size.
@@ -277,7 +283,6 @@ export async function restoreUpstreamAfterMaterialize(
   ) {
     return target
   }
-  await followForkRemoteRename(execGit, worktreePath, checkedOutBranch, target)
   return configureCreatedWorktreePushTargetWithExec(execGit, worktreePath, checkedOutBranch, target)
 }
 

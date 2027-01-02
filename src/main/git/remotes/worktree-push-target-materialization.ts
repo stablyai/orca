@@ -49,13 +49,6 @@ function forkRemoteConfigQueue(configKey: string): ForkRemoteConfigQueue {
   return (write) => runKeyedSerializedOperation(forkRemoteConfigQueues, configKey, write)
 }
 
-export async function forkRemoteConfigQueueFor(
-  repoPath: string,
-  gitOptions: { wslDistro?: string }
-): Promise<ForkRemoteConfigQueue> {
-  return forkRemoteConfigQueue(await resolveForkRemoteConfigKey(repoPath, gitOptions))
-}
-
 // Bound only network fetch; local remote/config probes retain normal untimed behavior.
 function forkRemoteGitExec(gitOptions: { wslDistro?: string }): GitRemoteExec {
   return (args, cwd) =>
@@ -76,7 +69,7 @@ export async function prepareWorktreePushTarget(
   hostId?: ExecutionHostId
 ): Promise<GitPushTarget> {
   await validateGitPushTarget(repoPath, target, gitOptions)
-  const queueConfig = await forkRemoteConfigQueueFor(repoPath, gitOptions)
+  const queueConfig = forkRemoteConfigQueue(await resolveForkRemoteConfigKey(repoPath, gitOptions))
   const prepared = await prepareWorktreePushTargetWithExec(
     forkRemoteGitExec(gitOptions),
     repoPath,

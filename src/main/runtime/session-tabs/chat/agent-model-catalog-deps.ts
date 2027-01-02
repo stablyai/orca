@@ -9,14 +9,10 @@ import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/des
 import { resolveStructuredCodexAccountKind } from '../../agent-session/environment/structured-agent-account-home'
 import type { StructuredAgentModelCatalogDeps } from '../../agent-session/installation/structured-agent-runtime-registration-types'
 import type { StructuredAgentSessionRuntimeDeps } from '../../agent-session/installation/structured-agent-session-runtime-contract'
-import { triggerLocalWorktreePushTargetMaterialization } from '../../terminal/launch/runtime-terminal-spawn-push-target-materialization'
 import type { StructuredChatHost, StructuredChatHostDeps } from './structured-chat-host-contract'
 
 type AgentModelCatalogDeps = StructuredAgentModelCatalogDeps &
-  Pick<
-    StructuredAgentSessionRuntimeDeps,
-    'bindClaudeRateLimits' | 'createWorkspacePathResolver' | 'requestSessionPushTarget'
-  >
+  Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits' | 'createWorkspacePathResolver'>
 
 /** How the chat host and the model catalog both start an agent: its command, arguments, account and folder. */
 export function agentModelCatalogDeps(
@@ -35,11 +31,6 @@ export function agentModelCatalogDeps(
       wslMovedChatFolder(host.store, workspaceId) ??
       catalog.resolveRuntimeWorkspacePath(workspaceId),
     createWorkspacePathResolver: () => catalog.createRuntimeWorkspacePathResolver(),
-    // A chat can start without a user act, so it never wakes a stopped WSL distro for this.
-    requestSessionPushTarget: ({ location }) =>
-      triggerLocalWorktreePushTargetMaterialization(location.workspaceId, host.requireStore(), {
-        wslUserStart: false
-      }),
     resolveClaudeCommand: (options) =>
       resolveStructuredAgentCommandAsync('claude', getSettings(), options),
     claudeCliFlags: claudeCliFlagSupport,

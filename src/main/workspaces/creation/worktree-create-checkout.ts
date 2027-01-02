@@ -1,11 +1,11 @@
+import { readGitConfigSnapshot } from '#shared/git/commands/git-config-snapshot-runner'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { validateGitPushTarget } from '../../git/remotes/push-target-validation'
 import { configureCreatedWorktreePushTargetWithExec } from '../../git/remotes/worktree-push-target-setup'
-import { prepareCreatedWorktreePushRoute } from '../../git/remotes/worktree-fork-push-route'
-import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
-import { createsBranchOfUnknownFork } from '../../github/pull-requests/start-points/unknown-pull-request-forks'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
+import { gitConfigWrite } from '../../git/worktrees/creation/worktree-config-write'
 import type { WorktreeCheckoutProgressListener } from '../../git/worktrees/creation/worktree-checkout-progress'
 import type {
   AddWorktreeOptions,
@@ -53,8 +53,6 @@ export type LocalWorktreeCheckoutArgs = {
   verifiedBase: VerifiedWorktreeBase | undefined
   sparseDirectories: string[]
   pushTarget: GitPushTarget | undefined
-  /** The request's own values, before the create settles them. */
-  review: { linkedPR?: number | null; baseBranch?: string; branchNameOverride?: string }
   generatedNameToRetire: string | undefined
   gitOptions: LocalGitExecOptions
   onCheckoutProgress: WorktreeCheckoutProgressListener | undefined
@@ -107,7 +105,7 @@ export async function addLocalWorktreeCheckout(
   // Retire the generated name before fallible metadata work can leave a real workspace name reusable.
   await retireGeneratedName()
 
-  // Upstream assignment needs an existing remote; fork remotes materialize at first use (#17828).
+  // Upstream assignment needs an existing remote; fork remotes materialize at first push/pull/fetch (#17828).
   const configuredPushTarget =
     args.pushTarget && !args.pushTarget.remoteUrl
       ? await configureCreatedWorktreePushTargetWithExec(
@@ -117,24 +115,48 @@ export async function addLocalWorktreeCheckout(
           args.pushTarget
         )
       : args.pushTarget
+  if (args.pushTarget?.remoteUrl) {
+    await trackForkByUrl(worktreePath, branchName, args.pushTarget, gitOptions)
+  }
   const { created, worktrees, listingComplete } = await timing.time('list_created_worktree', () =>
     resolveCreatedWorktree(repo.path, worktreePath, branchName, gitOptions)
   )
   if (listingComplete) {
     timing.recordWorktreeCount(worktrees.length)
   }
-  // Setup scripts and agents can push before the fork's remote exists.
-  await prepareCreatedWorktreePushRoute(
-    worktreePath,
-    {
-      pushTarget:
-        configuredPushTarget && pushTargetWithLocalBranch(configuredPushTarget, created.branch),
-      forkIsUnknown: createsBranchOfUnknownFork(repo.path, args.review),
-      reusesUnlinkedBranch: args.checkoutExistingBranch && args.review.linkedPR == null
-    },
-    { repo, gitOptions }
-  )
   return { addResult, configuredPushTarget, created, worktrees, listingComplete }
+}
+
+/** Setup replaces the URL once it adds the fork's remote; until then a plain push would create the branch on origin. */
+async function trackForkByUrl(
+  worktreePath: string,
+  branchName: string,
+  pushTarget: GitPushTarget,
+  gitOptions: LocalGitExecOptions
+): Promise<void> {
+  try {
+    const target = await validateGitPushTarget(worktreePath, pushTarget, gitOptions)
+    const config = await readGitConfigSnapshot((gitArgs) =>
+      gitExecFileAsync(gitArgs, { cwd: worktreePath, ...gitOptions })
+    )
+    // With a push remote set, naming the fork here would make Git push to that remote even where it refuses now.
+    if (config.has('remote.pushdefault') || config.has(`branch.${branchName}.pushremote`)) {
+      return
+    }
+    // `remote` goes first: with only `merge`, Git would still push to origin.
+    for (const [key, value] of [
+      ['remote', target.remoteUrl ?? ''],
+      ['merge', `refs/heads/${target.branchName}`]
+    ]) {
+      await gitConfigWrite(
+        ['config', '--local', '--replace-all', `branch.${branchName}.${key}`, value],
+        worktreePath,
+        gitOptions
+      )
+    }
+  } catch (error) {
+    console.warn(`[worktrees] failed to track the fork of ${branchName} in ${worktreePath}`, error)
+  }
 }
 
 async function runWorktreeAdd(args: LocalWorktreeCheckoutArgs): Promise<AddWorktreeResult> {

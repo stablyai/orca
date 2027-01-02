@@ -123,8 +123,6 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
   /** See `StructuredAgentLaunchSources.suggestFromLook`. */
   suggestFromLook?: StructuredAgentLaunchSources['suggestFromLook']
-  /** See `StructuredAgentLaunchSources.requestPushTarget`. */
-  requestSessionPushTarget?: StructuredAgentLaunchSources['requestPushTarget']
   /** See `StructuredAgentLaunchSources.prepareLaunch`. */
   prepareSessionLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
   /** See `StructuredAgentLaunchSources.resolveToolServers`. */

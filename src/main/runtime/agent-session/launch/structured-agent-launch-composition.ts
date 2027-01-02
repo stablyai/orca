@@ -61,8 +61,6 @@ export type StructuredAgentLaunchSources = {
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
   /** Saves a look-around run's suggestion; it refuses any other session. */
   suggestFromLook?: (sessionId: string, input: SuggestInput) => SuggestOutcome
-  /** Points a plain `git push` at the PR's fork and starts adding its remote; waits only for the first. */
-  requestPushTarget?: (record: AgentSessionRecord) => Promise<void> | undefined
   /** Work every launch of this session waits for, read-only ones too; a rejection stops the launch. */
   prepareLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
   /** The MCP servers Orca adds to the session: a bot's own, and the host's list; absent adds none. */
@@ -268,9 +266,6 @@ async function composedPart<L>(
   }
   // A launch that resolves no tools leaves no earlier launch's pin behind.
   pin(null)
-  if (!read && !readOnly) {
-    await sources.requestPushTarget?.(record)
-  }
   await sources.prepareLaunch?.(record, await launchDirectory())
   const composed = await part(basis, identity)
   return {
@@ -373,7 +368,6 @@ export function structuredAgentLaunchSources(
     ...(deps.resolveSessionToolServers
       ? { resolveToolServers: deps.resolveSessionToolServers }
       : {}),
-    ...(deps.requestSessionPushTarget ? { requestPushTarget: deps.requestSessionPushTarget } : {}),
     ...(deps.prepareSessionLaunch ? { prepareLaunch: deps.prepareSessionLaunch } : {}),
     ...(deps.resolveSessionLinkedSkills
       ? { resolveLinkedSkills: deps.resolveSessionLinkedSkills }
