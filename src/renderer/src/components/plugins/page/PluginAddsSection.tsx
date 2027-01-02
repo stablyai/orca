@@ -108,7 +108,8 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   mcpServers: <Plug />,
   chatApps: <MessageSquare />,
   newFiles: <FilePlus />,
-  statusBarItems: <PanelBottom />
+  statusBarItems: <PanelBottom />,
+  composerItems: <MessageSquare />
 }
 
 type AddsCommand = {
@@ -279,6 +280,7 @@ function useContributionRowActions(
       case 'mcpServers':
       case 'chatApps':
       case 'statusBarItems':
+      case 'composerItems':
         // Themes have "Use now" above; fonts are picked in Settings; the rest has nothing to try here.
         return null
     }
