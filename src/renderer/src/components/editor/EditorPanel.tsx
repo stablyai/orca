@@ -9,16 +9,15 @@ import { useEditorCopyPathToast } from './panel/use-editor-copy-path-toast'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { exportActiveMarkdownToPdf } from './markdown/export/export-active-markdown'
 import type { EditorToggleValue } from './view-mode/EditorViewToggle'
+import { EditorViewCommands } from './EditorViewCommands'
+import { applyEditorViewToggle } from './apply-editor-view-toggle'
 import { EditorPanelShell } from './panel/EditorPanelShell'
 import { DiffNavigationProvider } from './diff/review/diff-navigation-context'
 import {
   EditorAutoFocusOwnerContext,
   EditorCommandOwnerContext
 } from './commands/editor-command-owner-context'
-import {
-  retirePendingEditorFocusRequest,
-  useInvalidateEditorFocusOnOwnershipLoss
-} from './commands/pending-editor-focus-request'
+import { useInvalidateEditorFocusOnOwnershipLoss } from './commands/pending-editor-focus-request'
 import { canUseChangesModeForFile } from './view-mode/editor-panel-file-mode'
 import { repoFileHasGitBaseline } from './view-mode/changes-mode-git-baseline'
 import { useFolderGitMarkerPresent } from './view-mode/folder-git-marker'
@@ -42,12 +41,11 @@ import {
 import { useEditorPanelSave } from './save/commands/useEditorPanelSave'
 import { isMarkdownReviewNotesEnabled } from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
 import { useFileCustomEditors } from '@/store/plugins/file-editors/plugin-custom-editors'
-import { applyCustomEditorToggle } from './view-mode/custom-editor-toggle'
 import { editorPanelFileActions } from './panel/editor-panel-file-actions'
-import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useEditorPanelReloadFromDisk } from './external-changes/reload-from-disk/useEditorPanelReloadFromDisk'
 import { appStoreActions } from '@/store/actions'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
+import { useEditorViewSwitch } from './useEditorViewSwitch'
 
 function EditorPanelInner({
   activeFileId: activeFileIdProp,
@@ -113,6 +111,7 @@ function EditorPanelInner({
   const markdownReviewNotesEnabled = useAppStoreKey('settings', (settings) =>
     isMarkdownReviewNotesEnabled(settings)
   )
+  const viewSwitch = useEditorViewSwitch(activeFile, activeViewStateId)
   const { panelRef, setPanelRef, copiedPathVisible, handleCopyPath } =
     useEditorCopyPathToast(activeFile)
   const sideBySide = diffDefaultView === 'side-by-side'
@@ -237,29 +236,15 @@ function EditorPanelInner({
       void openEditorHtmlPreview(activeFile.id, activeViewStateId)
     }
   }
-  const handleEditorToggleChange = (next: EditorToggleValue): void => {
-    // Why: leaving a custom editor unmounts its frame, which may still hold debounced edits.
-    runAfterEditorFramesFlush(useAppStore.getState(), [activeFile.id], () =>
-      applyEditorToggle(next)
-    )
-  }
-  const applyEditorToggle = (next: EditorToggleValue): void => {
-    const fileId = activeFile.id
-    retirePendingEditorFocusRequest(fileId)
-    if (activeFile.mode === 'diff' && model.isMarkdown && next === 'rich') {
-      handleOpenDiffTargetFile('rich')
-      return
-    }
-    if (next === 'changes') {
-      setEditorViewMode(fileId, 'changes')
-      return
-    }
-    setEditorViewMode(fileId, 'edit')
-    const markdownMode = applyCustomEditorToggle(fileId, next, model.customEditors.length > 0)
-    if (markdownMode) {
-      setMarkdownViewMode(fileId, markdownMode)
-    }
-  }
+  const applyEditorToggle = (next: EditorToggleValue): void =>
+    applyEditorViewToggle({
+      next,
+      activeFile,
+      model,
+      setEditorViewMode,
+      setMarkdownViewMode,
+      handleOpenDiffTargetFile
+    })
   const disableRenameBrowse = Boolean(
     renameDialogFileOffClient ||
     (renameDialogFile ? getConnectionId(renameDialogFile.worktreeId) : null)
@@ -318,6 +303,16 @@ function EditorPanelInner({
   return (
     <EditorCommandOwnerContext value={isCmdSaveOwner}>
       <EditorAutoFocusOwnerContext value={isCmdSaveOwner}>
+        <EditorViewCommands
+          viewSwitch={viewSwitch}
+          applyToggle={applyEditorToggle}
+          enabled={
+            isVisible && isCmdSaveOwner && model.hasEditorToggle && !activeFile.csvPreviewOnly
+          }
+          panelRef={panelRef}
+          value={model.effectiveToggleValue}
+          modes={model.availableEditorToggleModes}
+        />
         {/* Split panes need independent bridges between diff editors and header controls. */}
         <DiffNavigationProvider>
           <EditorPanelShell
@@ -349,7 +344,7 @@ function EditorPanelInner({
                 diffDefaultView: sideBySide ? 'inline' : 'side-by-side'
               })
             }
-            onEditorToggleChange={handleEditorToggleChange}
+            onEditorToggleChange={viewSwitch.handleChange}
             onToggleMarkdownTableOfContents={() =>
               appStoreActions.setMarkdownTableOfContentsVisible(
                 activeMarkdownDocumentStateFileId,
