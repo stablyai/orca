@@ -2,6 +2,7 @@
 
 !include "${__FILEDIR__}\orca-command-line-flags.nsh"
 !define ORCA_OLD_VERSION_REMOVAL "${__FILEDIR__}\orca-old-version-removal.nsh"
+!include "${__FILEDIR__}\orca-relaunch.nsh"
 !include "${__FILEDIR__}\orca-process-check.nsh"
 !include "${__FILEDIR__}\orca-user-path-cleanup.nsh"
 !include "${__FILEDIR__}\orca-other-install-check.nsh"
@@ -158,6 +159,9 @@
     ${endIf}
   !endif
   !insertmacro ORCA_REMOVE_INSTALL_LOCK
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro ORCA_SILENT_ADMINISTRATOR_RELAUNCH
+  !endif
 !macroend
 
 ; Relocated hosts escape $INSTDIR’s process/file sweep, surviving updates but requiring real-uninstall cleanup.
