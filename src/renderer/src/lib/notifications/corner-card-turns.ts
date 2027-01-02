@@ -301,7 +301,13 @@ function noteUse(id: CornerCardId): void {
   const now = Date.now()
   const showing = memory().showings[id]
   const elapsed = now - lastTickAt
-  if (showing && elapsed > 0 && lastInputAt !== null && lastInputAt > lastTickAt) {
+  if (
+    showing &&
+    showing.usedMs < NOTICED_AFTER_MS &&
+    elapsed > 0 &&
+    lastInputAt !== null &&
+    lastInputAt > lastTickAt
+  ) {
     remember({
       showings: {
         ...memory().showings,
@@ -445,7 +451,9 @@ function settle(waiting: ReadonlySet<CornerCardId> = useCornerCards.getState().w
     }
   }
   const unsettled = [...waiting].some((id) => id !== current)
-  if (unsettled && visible) {
+  // A prepared star request polls from outside the queue, so even a lone card needs usage credit.
+  const measuring = current !== null && (memory().showings[current]?.usedMs ?? 0) < NOTICED_AFTER_MS
+  if ((unsettled || measuring) && visible) {
     timer = window.setTimeout(() => settle(), Math.max(IN_USE_RECHECK_MS, recheck))
   }
   useCornerCards.setState({ current, waiting })
