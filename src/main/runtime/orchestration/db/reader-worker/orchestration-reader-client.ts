@@ -121,6 +121,9 @@ const IN_PLACE: {
   },
   automationRunsDailyOutcomes: () => {
     throw new Error('automationRunsDailyOutcomes must run on the reader worker thread')
+  },
+  runningWorkerDispatchesForUsageCutoff: () => {
+    throw new Error('runningWorkerDispatchesForUsageCutoff must run on the reader worker thread')
   }
 }
 

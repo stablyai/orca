@@ -12,9 +12,10 @@ import {
   orcadHasEnabledAutomation,
   startOrcadAutomations
 } from './orcad-automations'
+import { armWorkerDispatchUsageCutoff } from '../../runtime/orchestration/workers/usage/worker-dispatch-usage-cutoff-arming'
 import type { OrcadUsageClients } from './orcad-usage-service'
 
-/** The host's own background jobs: automation schedules and workspace cleanup rules. */
+/** The host's own background jobs: automation schedules, workspace cleanup rules and the worker usage cap. */
 export function startOrcadSchedulers(
   runtime: OrcaRuntimeService,
   store: Store,
@@ -33,6 +34,9 @@ export function startOrcadSchedulers(
     registerCleanup,
     !host?.desktopProfile,
     host?.getAutomationTelemetryTick?.()
+  )
+  registerCleanup(
+    armWorkerDispatchUsageCutoff(runtime, { claude: usage.claudeUsage, codex: usage.codexUsage })
   )
   const cleanupRunner = startWorkspaceCleanupRunner(runtime, store)
   registerCleanup(() => cleanupRunner?.stop())

@@ -6,6 +6,7 @@ import type {
   WorkerTerminalListRow
 } from '../worker-terminal/worker-terminal-list-page-read'
 import type { WorkerCreatedWorktree } from '../worker-dispatch/worker-created-worktrees'
+import type { RunningWorkerDispatchForCutoff } from '../worker-dispatch/running-worker-dispatches-read'
 import type { BatchedDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import type {
   DispatchWorkerListing,
@@ -144,6 +145,10 @@ export type OrchestrationReads = {
   orchestrationDailyOutcomes: {
     args: Parameters<typeof readOrchestrationDailyOutcomes>[1]
     value: ReturnType<typeof readOrchestrationDailyOutcomes>
+  }
+  runningWorkerDispatchesForUsageCutoff: {
+    args: Record<never, never>
+    value: RunningWorkerDispatchForCutoff[]
   }
   automationRunsDailyOutcomes: {
     args: Parameters<typeof readAutomationRunsDailyOutcomes>[1]

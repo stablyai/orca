@@ -31,6 +31,7 @@ import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import { readRemoteWorkPending, readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
+import { readRunningWorkerDispatchesForUsageCutoff } from '../worker-dispatch/running-worker-dispatches-read'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
   readAutomationRunsDailyOutcomes,
@@ -176,6 +177,8 @@ function runRead(
       return readMailboxesHoldingMail(connection, request.args)
     case 'orchestrationDailyOutcomes':
       return readOrchestrationDailyOutcomes(connection, request.args)
+    case 'runningWorkerDispatchesForUsageCutoff':
+      return readRunningWorkerDispatchesForUsageCutoff(connection)
     case 'automationRunsDailyOutcomes':
       return readAutomationRunsDailyOutcomes(connection.db, request.args)
   }

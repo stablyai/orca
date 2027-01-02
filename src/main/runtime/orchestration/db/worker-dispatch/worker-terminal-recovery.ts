@@ -12,6 +12,7 @@ import {
 } from '../dispatch-context/task-dispatch-reconciliation'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { isStopTurnUnproven } from './worker-stop-turn-proof'
+import { forgetPendingStopReason, readPendingStopReason } from './pending-stop-reason'
 
 export class WorkerTerminalRecoveryStore extends OrchestrationStore {
   listLegacyWorkerTerminalRecoveryRows(
@@ -87,14 +88,16 @@ export class WorkerTerminalRecoveryStore extends OrchestrationStore {
           this.orchestration.questions.closeQuestionsForDispatch(dispatchId)
         }
         const turnUnproven = isStopTurnUnproven(worker)
+        const stopProven = stopWasPending && !turnUnproven
         transitionLifecycleWithDb(this.db, {
           entity: 'worker',
           id: dispatchId,
           from: worker.state,
-          to: stopWasPending && !turnUnproven ? 'stopped' : 'abandoned',
+          to: stopProven ? 'stopped' : 'abandoned',
           projection: {
             stage: turnUnproven ? worker.stage : 'terminal_missing',
-            last_error: reason,
+            last_error: (stopProven ? readPendingStopReason(worker.start_options) : null) ?? reason,
+            ...forgetPendingStopReason(worker.start_options),
             updated_at: new Date().toISOString()
           }
         })

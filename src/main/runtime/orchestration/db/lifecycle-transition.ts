@@ -121,6 +121,7 @@ const PROJECTION_COLUMNS = new Set([
   'setup_state',
   'effects',
   'residual_resources',
+  'start_options',
   'last_error',
   'updated_at',
   'runtime_epoch'

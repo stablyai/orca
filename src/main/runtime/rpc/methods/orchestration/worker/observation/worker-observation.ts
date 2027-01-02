@@ -1,3 +1,4 @@
+import { PENDING_STOP_REASON_OPTION } from '../../../../../orchestration/db/worker-dispatch/pending-stop-reason'
 import { parseWorkerTerminalHostScope } from '../../../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type {
   RuntimeTerminalInteractiveWait,
@@ -217,8 +218,10 @@ export async function showContextOnlyWorker(
 // Decode residual_resources once and emit only residualResources; competing raw/parsed forms obscure authority.
 export function exposeWorker(worker: WorkerDispatchRow) {
   const startOptions: unknown = JSON.parse(worker.start_options)
-  if (startOptions && typeof startOptions === 'object' && 'itemWaitEvent' in startOptions) {
-    delete startOptions.itemWaitEvent
+  if (startOptions && typeof startOptions === 'object') {
+    // Orca's own bookkeeping, not how the worker was started.
+    Reflect.deleteProperty(startOptions, 'itemWaitEvent')
+    Reflect.deleteProperty(startOptions, PENDING_STOP_REASON_OPTION)
   }
   return {
     dispatchId: worker.dispatch_id,
