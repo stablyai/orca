@@ -1,6 +1,12 @@
 import { splitOpenCodeSqliteCandidate } from '../lifecycle/provider-handles/opencode-sqlite-session-path'
 import { buildBoundedSessionTranscript } from './agent-session-fork-context'
 import {
+  CHAT_CONTEXT_HEADING,
+  CHAT_RECORD_INSTRUCTION,
+  CONTINUE_CLOSING,
+  READ_IN_PARTS
+} from './agent-session-chat-handoff'
+import {
   AGENT_LABEL,
   CONTINUE_OPENING,
   NEXT_MESSAGE_OPENING,
@@ -44,9 +50,6 @@ export type AgentSessionContinuationRequest = {
     resetsAt?: number
   }
 }
-
-const READ_IN_PARTS =
-  'Read it to recover details omitted above. If you have a file-reading tool, use only that on this file, in several parts if it is long: shell commands such as grep can stop to ask me for permission. Path:'
 
 function markdownFenceFor(value: string): string {
   const matches = value.match(/`+/g)
@@ -133,9 +136,7 @@ export function buildAgentSessionContinuationPrompt(
       ? 'Treat workspace files as authoritative if they differ from the transcript.'
       : 'Inspect the current repository state, including git status and the relevant files. Treat workspace files as authoritative if they differ from the transcript.',
     '',
-    withNextMessage
-      ? 'Use the current user message for instructions.'
-      : 'Briefly state where the previous session stopped. If work remains, continue it. If the prior task appears complete, say so and wait for my next instruction. Ask me only if the session context and workspace do not provide enough information to proceed.'
+    withNextMessage ? 'Use the current user message for instructions.' : CONTINUE_CLOSING
   ].join('\n')
 }
 
@@ -153,7 +154,7 @@ function buildContextSection(args: {
       const transcript = args.capturedTranscript ?? ''
       const textFence = markdownFenceFor(transcript)
       return [
-        'Recent saved chat context (earlier messages may be omitted below):',
+        CHAT_CONTEXT_HEADING,
         `${textFence}text`,
         transcript,
         textFence,
@@ -162,9 +163,7 @@ function buildContextSection(args: {
           ? args.mode === 'full'
             ? 'Read the recent saved chat history excerpt from this path before continuing (older messages or oversized blocks were omitted):'
             : `A truncated recent saved chat history excerpt is at this path (older messages or oversized blocks were omitted). ${READ_IN_PARTS}`
-          : args.mode === 'full'
-            ? 'Read the complete saved chat record from this path before continuing:'
-            : `The complete saved chat record is at this path. ${READ_IN_PARTS}`,
+          : CHAT_RECORD_INSTRUCTION[args.mode],
         ...pathBlock,
         args.transcriptTruncated
           ? 'This snapshot contains a bounded recent excerpt of the saved chat record at hand-off preparation, not the full history. Do not modify or delete the snapshot file.'

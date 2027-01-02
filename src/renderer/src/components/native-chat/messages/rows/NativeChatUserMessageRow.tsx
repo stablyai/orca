@@ -1,4 +1,5 @@
-import { useContext } from 'react'
+import { useContext, useMemo } from 'react'
+import { readChatHandoffMode } from '#shared/agent-session/conversation-context/agent-session-chat-handoff'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
@@ -159,6 +160,13 @@ export function NativeChatUserMessageRow({
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   // A Slack message draws its markup; copy keeps `markdown`, its readable form.
   const drawn = message.drawnMarkdown
+  const handoffMode = useMemo(
+    () =>
+      from || message.asker || message.itemOwner || drawn !== undefined
+        ? null
+        : readChatHandoffMode(markdown),
+    [from, message.asker, message.itemOwner, drawn, markdown]
+  )
   if (folded && !unfoldedForFind) {
     return <div ref={rowRef} hidden />
   }
@@ -222,6 +230,16 @@ export function NativeChatUserMessageRow({
         />
       ) : (
         <NativeChatUserBubble className="select-text">
+          {handoffMode ? (
+            <div
+              data-native-chat-find-skip
+              className="mb-1.5 select-none text-xs font-medium text-chat-foreground-faint"
+            >
+              {handoffMode === 'full'
+                ? t('components.agentSessionContinuation.handoffFull', 'Handoff · Full transcript')
+                : t('components.agentSessionContinuation.handoffLatest', 'Handoff · Latest status')}
+            </div>
+          ) : null}
           {temporary ? (
             <PendingUserBubbleContent
               messageId={message.id}

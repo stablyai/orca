@@ -26469,6 +26469,8 @@
       "meta": "{{session}} · original stays unchanged",
       "modeLatestStatus": "Latest status (recommended)",
       "modeFullTranscript": "Full transcript",
+      "handoffLatest": "Handoff · Latest status",
+      "handoffFull": "Handoff · Full transcript",
       "modeFullCost": "Slower, and uses more of your plan or API credits.",
       "startSessionSentence": "Start session",
       "sentShort": "Context sent to {{agent}}",
