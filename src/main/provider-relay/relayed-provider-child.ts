@@ -10,7 +10,11 @@ import type {
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { sendRelayedProviderDetach, type RelayedDetachPolicy } from './relayed-provider-detach'
 import { RelayedProviderAttachSnapshot } from './relayed-provider-attach-snapshot'
-import { RelayedProviderInput, type RelayState } from './relayed-provider-input'
+import {
+  RelayedHandOffWrites,
+  RelayedProviderInput,
+  type RelayState
+} from './relayed-provider-input'
 import { RelayedProviderExitCleanup } from './relayed-provider-exit'
 import type { RelayedProviderOutput, ProviderRelayAckFloor } from './relayed-provider-output'
 import type { ProviderRelayRecordTaking } from './relayed-provider-consumption'
@@ -86,6 +90,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   /** Settles once a dropped stream is attached again (or given up), so input waits for it. */
   private reattached: Promise<void> = Promise.resolve()
   private handingOff = false
+  private readonly handOffWrites = new RelayedHandOffWrites()
   private readonly exitCleanup: RelayedProviderExitCleanup
   private transportEpoch = 0
   /** Whether the work its daemon tracked at the attach still holds (an unopened hand-back). */
@@ -118,7 +123,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
         state: () => this.state,
         ready: () => this.ready,
         reattached: () => this.reattached,
-        write: (data) => options.channel.write(this.relayId, data)
+        write: (data) => this.handOffWrites.send(() => options.channel.write(this.relayId, data))
       },
       () => this.close()
     )
@@ -278,6 +283,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     const epoch = this.transportEpoch
     // Nothing more is read first: a line read during the last ack would be saved but not acked.
     this.output.beginHandOff()
+    this.handOffWrites.start()
     await this.settle(true, waitMs)
     await this.handOff(epoch === this.transportEpoch, policy)
   }

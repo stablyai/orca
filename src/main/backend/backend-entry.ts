@@ -71,14 +71,14 @@ let usage: ReturnType<typeof createUsageService> | undefined
 let runtimeHost: DesktopBackendRuntimeHost | undefined
 const documents = new BackendDocumentPeers(
   incarnation,
-  async (binding, method, params, signal) => {
+  async (binding, method, params, signal, ports) => {
     if (runtimeHost) {
       if (
         (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD ||
           method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) &&
         process.parentPort
       ) {
-        return runtimeHost.invokeControl(method, params, signal, binding)
+        return runtimeHost.invokeControl(method, params, signal, binding, ports)
       }
       return runtimeHost.invokeDocument(binding, method, params, signal)
     }
@@ -240,11 +240,13 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           !__ORCA_DESKTOP_AOT_USAGE_ONLY__
         ) {
           if (process.versions.electron) {
+            const { installMainProcessLaunchers } =
+              await import('../startup/main-process-launchers')
+            installMainProcessLaunchers()
             // Main loads startup and login-shell code before changing the V8 flags baked into cached bytecode.
-            const { enableLinearRegexpFallback } =
-              await import('../startup/chromium-policy/linear-regexp-fallback')
+            const { setMainV8Flags } = await import('../startup/chromium-policy/v8-runtime-flags')
             await import('../shell-environment/hydrate-shell-path')
-            enableLinearRegexpFallback()
+            setMainV8Flags()
           }
           const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
           runtimeHost = await startDesktopBackendRuntimeHost({

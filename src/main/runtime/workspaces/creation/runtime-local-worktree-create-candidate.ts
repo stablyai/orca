@@ -17,7 +17,8 @@ import {
   getGeneratedWorktreeCreateCandidate,
   getSuffixAfterHighestTakenBranch,
   getWorktreeCreateCandidate,
-  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
+  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS,
+  type CompanionRepo
 } from '../../../workspaces/creation/worktree-create-candidates'
 import { isGeneratedWorktreeCreateName } from '#shared/new-workspace/worktree-create-retry-policy'
 import {
@@ -62,7 +63,7 @@ type CreateCandidateArgs = {
   worktreePathSettings: ReturnType<typeof getWorktreePathSettings>
   workspaceRoot: string
   username: string
-  hasGitCompanion?: boolean
+  companions?: readonly CompanionRepo[]
   store?: RuntimeStore
   baseBranch: string
   remoteTrackingBase?: RemoteTrackingBase | null
@@ -89,7 +90,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(
   const sanitizedName = sanitizeWorktreeName(args.request.name, gitPlatform)
   const branchSafeName = sanitizeWorktreeBranchName(args.request.name, gitPlatform)
   const branchSettings =
-    args.request.branchNameOverride || args.hasGitCompanion
+    args.request.branchNameOverride || args.companions?.length
       ? args.settings
       : await withStoredBranchPrefixCase(
           args.repo.path,
@@ -150,7 +151,7 @@ async function findFreeCandidate(
     reusedBranch: ReusedBranch | null
   }
 ): Promise<FreeCandidate> {
-  const { request, repo, settings, localWorktreeGitOptions: gitOptions } = args
+  const { request, repo, settings, localWorktreeGitOptions: gitOptions, companions = [] } = args
   const exactName = request.branchIntent === 'create-exact'
   const isRetiredName = retiredNameRegistry ? createRetiredNameLookup(retiredNameRegistry) : null
   const maxAttempts =
@@ -166,7 +167,13 @@ async function findFreeCandidate(
       throw exactNameTakenError(request.name)
     }
     if (attempts === WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS) {
-      suffix = await getSuffixAfterHighestTakenBranch(repo.path, branchName, suffix - 1, gitOptions)
+      suffix = await getSuffixAfterHighestTakenBranch(
+        repo.path,
+        branchName,
+        suffix - 1,
+        gitOptions,
+        companions
+      )
     }
     const candidate = shouldRetireGeneratedName
       ? getGeneratedWorktreeCreateCandidate(
@@ -213,7 +220,8 @@ async function findFreeCandidate(
       exactName,
       preferExistingBranch: Boolean(request.branchNameOverride || adoptedBranch),
       allowImplicitReuse: allowsImplicitBranchReuse(request),
-      gitOptions
+      gitOptions,
+      companions
     })
     branchName = resolvedBranch.branchName
     const { checkoutExistingBranch } = resolvedBranch

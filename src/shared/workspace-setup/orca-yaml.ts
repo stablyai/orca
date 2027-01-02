@@ -61,7 +61,7 @@ function normalizeSharedDirectories(value: unknown): string[] {
       segments.includes('..') ||
       segments.includes('.') ||
       segments.includes('') ||
-      segments.includes('.git')
+      segments.some((segment) => segment.toLowerCase() === '.git')
     ) {
       continue
     }
@@ -222,7 +222,8 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
       merge: true,
       logLevel: 'silent',
       prettyErrors: false,
-      uniqueKeys: true
+      // isOrcaYamlConversionWithinLimit finds duplicates, in less time.
+      uniqueKeys: false
     })
     if (document.errors.length > 0 || !isOrcaYamlConversionWithinLimit(document)) {
       return undefined

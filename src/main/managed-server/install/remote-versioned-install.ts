@@ -11,9 +11,9 @@ import { remoteInstallDirName, type RemoteInstallModel } from './remote-install-
 import {
   completeProbeSucceeded,
   probeRemoteInstallCompleteCommands
-} from './remote-install-completeness-command'
-import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
-import type { InstallLockOwnerFile } from './remote-install-lock-commands'
+} from './upload/remote-install-completeness-command'
+import { removeOwnedInstallLockCommand } from './install-lock/remote-install-lock-owner-commands'
+import type { InstallLockOwnerFile } from './install-lock/remote-install-lock-commands'
 import {
   removeRemoteTreeCommand,
   writeRemoteEmptyFileCommand

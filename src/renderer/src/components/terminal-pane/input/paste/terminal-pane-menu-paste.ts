@@ -25,7 +25,7 @@ import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { requestNativePasteForUnreadWindowsClipboard } from './terminal-unread-clipboard-native-paste'
 
-export type TerminalPaneMenuPasteContext = {
+type TerminalPaneMenuPasteContext = {
   managerRef: React.RefObject<PaneManager | null>
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   tabId: string
@@ -39,7 +39,8 @@ const isPanePasteTargetMounted = (
   context: TerminalPaneMenuPasteContext,
   pane: ManagedPane,
   transport: PtyTransport | undefined,
-  ptyId: string | null
+  ptyId: string | null,
+  mayBeUnconnected?: boolean
 ): boolean => {
   return isTerminalPanePasteTargetCurrent({
     manager: context.managerRef.current,
@@ -47,6 +48,7 @@ const isPanePasteTargetMounted = (
     paneId: pane.id,
     leafId: pane.leafId,
     transport,
+    mayBeUnconnected,
     ptyId
   })
 }
@@ -60,7 +62,8 @@ const executeTerminalPaneMenuPasteText = async (
 ): Promise<boolean> => {
   const transport = context.paneTransportsRef.current.get(pane.id)
   const ptyId = transport?.getPtyId() ?? null
-  const isTargetMounted = (): boolean => isPanePasteTargetMounted(context, pane, transport, ptyId)
+  const isTargetMounted = (mayBeUnconnected?: boolean): boolean =>
+    isPanePasteTargetMounted(context, pane, transport, ptyId, mayBeUnconnected)
   const execution = await pasteTextIntoTerminalPane({
     pane,
     text,
@@ -99,6 +102,8 @@ export const pasteTerminalPaneMenuClipboard = async (
   if (requestNativeChatCoverPaste(pane)) {
     return
   }
+  // Focus before the upload: the user may work elsewhere by the time it ends.
+  pane.terminal.focus()
   const { tabId, worktreeId, forceBracketedMultilineTextPaste, onPasteError } = context
   const connectionId = getConnectionId(worktreeId) ?? null
   const state = useAppStore.getState()
@@ -137,8 +142,5 @@ export const pasteTerminalPaneMenuClipboard = async (
   })
   if (result.status !== 'pasted') {
     requestNativePasteForUnreadWindowsClipboard(result, pane)
-    return
   }
-  // Refocus after completed paste only; a rejected async target must not steal focus from a newer control.
-  pane.terminal.focus()
 }

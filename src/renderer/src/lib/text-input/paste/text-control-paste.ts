@@ -20,7 +20,8 @@ import {
   type TextControlPasteByteLengthMeasurement,
   type TextControlPasteOptions,
   type TextControlPastePayloadMeasurement,
-  type TextControlPasteResult
+  type TextControlPasteResult,
+  type TextControlPasteSource
 } from './text-control-paste-model'
 
 const pendingTextControlPastes = new WeakMap<
@@ -157,6 +158,73 @@ function trimEdgeLineBreaks(text: string): string {
   return text.slice(start, end)
 }
 
+/** Types dictated words as one step that Undo takes back; setRangeText leaves Undo with positions in text
+ *  that is gone. False where typing would drop words: past maxLength, or in a number field. */
+function typeIntoTextControl(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  text: string,
+  start: number,
+  end: number
+): boolean {
+  if (
+    target.selectionStart === null ||
+    target.ownerDocument.activeElement !== target ||
+    clampToMaxLength(target, text, end - start) !== text
+  ) {
+    return false
+  }
+  // Even to the same place, this ends the step being typed, so Undo keeps the words before it.
+  target.setSelectionRange(start, end)
+  return target.ownerDocument.execCommand('insertText', false, text)
+}
+
+/** Inserts the whole text in one step. */
+function insertDirectly(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  insertText: string,
+  storedText: string,
+  { start, end }: { start: number; end: number },
+  inputType: string
+): void {
+  if (inputType === 'insertText' && typeIntoTextControl(target, storedText, start, end)) {
+    return
+  }
+  // setRangeText places the caret by the raw length, so convert line breaks first.
+  target.setRangeText(storedText, start, end, 'end')
+  dispatchTextControlInputEvent(target, insertText, inputType)
+}
+
+/** Email inputs lack setRangeText support, but Chromium can edit their native selection. */
+function insertIntoEmailInput(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  text: string
+): boolean {
+  const { ownerDocument } = target
+  return (
+    ownerDocument.activeElement === target && ownerDocument.execCommand('insertText', false, text)
+  )
+}
+
+/** Inserts the chunk that starts at `textIndex` at the caret and returns where the next one starts. */
+function insertNextChunk(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  insertText: string,
+  textIndex: number,
+  chunkMaxBytes: number,
+  source: TextControlPasteSource
+): number {
+  let nextIndex = getUtf8ChunkEndIndex(insertText, textIndex, chunkMaxBytes)
+  if (insertText[nextIndex - 1] === '\r' && insertText[nextIndex] === '\n') {
+    nextIndex += 1
+  }
+  const stored = toStoredLineBreaks(target, insertText.slice(textIndex, nextIndex))
+  // Typing during a yield uses up room, so re-check before each chunk.
+  const chunk = source === 'programmatic' ? stored : clampToMaxLength(target, stored, 0)
+  const caret = target.selectionStart ?? target.value.length
+  target.setRangeText(chunk, caret, caret, 'end')
+  return chunk.length < stored.length ? insertText.length : nextIndex
+}
+
 function defaultNow(): number {
   return globalThis.performance?.now?.() ?? Date.now()
 }
@@ -190,13 +258,10 @@ async function executeTextControlPaste(
     yieldToEventLoop: options.yieldToEventLoop
   })
   const { byteLength } = pastePayloadMeasurement
+  const reject = (reason: 'empty' | 'target-unavailable' | 'too-large'): TextControlPasteResult =>
+    createTextControlRejectedResult(reason, pastePayloadMeasurement, source, getDurationMs())
   if (byteLength === 0) {
-    return createTextControlRejectedResult(
-      'empty',
-      pastePayloadMeasurement,
-      source,
-      getDurationMs()
-    )
+    return reject('empty')
   }
 
   const chunkMaxBytes = options.chunkMaxBytes ?? TEXT_CONTROL_PASTE_CHUNK_MAX_BYTES
@@ -205,23 +270,19 @@ async function executeTextControlPaste(
   const isEmailInput = target.type === 'email'
 
   if (pastePayloadMeasurement.exceededLimit || (isEmailInput && byteLength > directMaxBytes)) {
-    return createTextControlRejectedResult(
-      'too-large',
-      pastePayloadMeasurement,
-      source,
-      getDurationMs()
-    )
+    return reject('too-large')
   }
 
   if (!isTextControlPasteTargetAvailable(target, continuePaste)) {
-    return createTextControlRejectedResult(
-      'target-unavailable',
-      pastePayloadMeasurement,
-      source,
-      getDurationMs()
-    )
+    return reject('target-unavailable')
   }
 
+  const pasteFacts = {
+    byteLength,
+    hasControlSequences: pastePayloadMeasurement.hasControlSequences,
+    lineCount: pastePayloadMeasurement.lineCount,
+    source
+  }
   try {
     target.focus()
 
@@ -232,32 +293,16 @@ async function executeTextControlPaste(
       source === 'programmatic' ? controlText : clampToMaxLength(target, controlText, end - start)
 
     if (byteLength <= directMaxBytes) {
-      if (isEmailInput) {
-        // Email inputs lack setRangeText support, but Chromium can edit their native selection.
-        const { ownerDocument } = target
-        if (
-          ownerDocument.activeElement !== target ||
-          !ownerDocument.execCommand('insertText', false, text)
-        ) {
-          return createTextControlRejectedResult(
-            'target-unavailable',
-            pastePayloadMeasurement,
-            source,
-            getDurationMs()
-          )
-        }
-      } else {
-        // setRangeText places the caret by the raw length, so convert line breaks first.
-        target.setRangeText(toStoredLineBreaks(target, insertText), start, end, 'end')
-        dispatchTextControlInputEvent(target, insertText, inputType)
+      const storedText = toStoredLineBreaks(target, insertText)
+      if (!isEmailInput) {
+        insertDirectly(target, insertText, storedText, { start, end }, inputType)
+      } else if (!insertIntoEmailInput(target, text)) {
+        return reject('target-unavailable')
       }
       return createTextControlPastedResult({
-        byteLength,
+        ...pasteFacts,
         chunksWritten: 1,
-        hasControlSequences: pastePayloadMeasurement.hasControlSequences,
-        lineCount: pastePayloadMeasurement.lineCount,
         mode: 'direct',
-        source,
         durationMs: getDurationMs()
       })
     }
@@ -275,25 +320,13 @@ async function executeTextControlPaste(
           dispatchTextControlInputEvent(target, null, inputType)
         }
         return createTextControlCancelledResult({
-          byteLength,
+          ...pasteFacts,
           chunksWritten,
-          hasControlSequences: pastePayloadMeasurement.hasControlSequences,
-          lineCount: pastePayloadMeasurement.lineCount,
-          source,
           durationMs: getDurationMs()
         })
       }
 
-      let nextIndex = getUtf8ChunkEndIndex(insertText, textIndex, chunkMaxBytes)
-      if (insertText[nextIndex - 1] === '\r' && insertText[nextIndex] === '\n') {
-        nextIndex += 1
-      }
-      const stored = toStoredLineBreaks(target, insertText.slice(textIndex, nextIndex))
-      // Typing during a yield uses up room, so re-check before each chunk.
-      const chunk = source === 'programmatic' ? stored : clampToMaxLength(target, stored, 0)
-      const caret = target.selectionStart ?? target.value.length
-      target.setRangeText(chunk, caret, caret, 'end')
-      textIndex = chunk.length < stored.length ? insertText.length : nextIndex
+      textIndex = insertNextChunk(target, insertText, textIndex, chunkMaxBytes, source)
       chunksWritten += 1
 
       if (textIndex < insertText.length) {
@@ -303,20 +336,12 @@ async function executeTextControlPaste(
 
     dispatchTextControlInputEvent(target, null, inputType)
     return createTextControlPastedResult({
-      byteLength,
+      ...pasteFacts,
       chunksWritten,
-      hasControlSequences: pastePayloadMeasurement.hasControlSequences,
-      lineCount: pastePayloadMeasurement.lineCount,
       mode: 'chunked',
-      source,
       durationMs: getDurationMs()
     })
   } catch {
-    return createTextControlRejectedResult(
-      'target-unavailable',
-      pastePayloadMeasurement,
-      source,
-      getDurationMs()
-    )
+    return reject('target-unavailable')
   }
 }

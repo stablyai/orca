@@ -3,11 +3,14 @@ import { z } from 'zod'
 import type { CoreDiagnostics } from '../../observability'
 import { RelayHistoryRecordSchema } from '../../observability/relay-history'
 import type { AppearanceSetting } from '#shared/settings/appearance-menu'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
 } from '#shared/backend/backend-control-lane'
 import {
+  UpdateBlockersSchema,
+  type UpdateBlockers,
   BotLinkResultSchema,
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
@@ -38,18 +41,25 @@ export type BackendDesktopCoreClient = {
   prestageBunAotRuntime(version: string): Promise<void>
   trustFloatingDirectory(path: string): Promise<void>
   toggleAppearance(key: AppearanceSetting): Promise<void>
+  verifyLocalEditorSave(
+    args: Extract<BackendDesktopCoreCall, { call: 'verifyLocalEditorSave' }>['args'],
+    signal: AbortSignal
+  ): Promise<boolean>
+  setPluginShortcuts(overrides: KeybindingOverrides, floating: boolean): Promise<void>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(reason?: 'windows-administrator'): Promise<void>
+  getUpdateBlockers(): Promise<UpdateBlockers>
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
   recordSystemSessionEnd(): Promise<void>
   flushDiagnostics(cutoffMs: number, signal: AbortSignal): Promise<CoreDiagnostics>
   settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
-  getSshTarget(connectionId: string): Promise<GetSshTargetResult>
+  getSshTarget(connectionId: string, signal?: AbortSignal): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
-  listLocalSshTargetIds(): Promise<ListLocalSshTargetIdsResult>
+  listLocalSshTargetIds(signal?: AbortSignal): Promise<ListLocalSshTargetIdsResult>
+  watchSavedBrowserTabs(watching: boolean): Promise<void>
   getBrowserStartupState(): Promise<BrowserStartupStateResult>
   canStopAllSessions(): Promise<boolean>
   confirmNoDaemonSessionsRemain(): Promise<boolean>
@@ -68,12 +78,26 @@ export function createBackendDesktopCoreCalls(
       senderId: 0,
       args: [call]
     }
-    return (call.call === 'restoreTerminals' || call.call === 'openBotDeepLink') && signal
+    if (call.call === 'getSshTarget' || call.call === 'listLocalSshTargetIds') {
+      const limit = AbortSignal.timeout(60_000)
+      return backend.readRuntimeControl(
+        BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+        params,
+        signal ? AbortSignal.any([signal, limit]) : limit
+      )
+    }
+    return (call.call === 'restoreTerminals' ||
+      call.call === 'openBotDeepLink' ||
+      call.call === 'verifyLocalEditorSave') &&
+      signal
       ? backend.readRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
       : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
   }
 
   return {
+    async verifyLocalEditorSave(args, signal) {
+      return (await invoke({ call: 'verifyLocalEditorSave', args }, signal)) === true
+    },
     async openBotDeepLink(link, signal) {
       return BotLinkResultSchema.parse(
         await invoke({ call: 'openBotDeepLink', args: link }, signal)
@@ -99,6 +123,9 @@ export function createBackendDesktopCoreCalls(
     async toggleAppearance(key) {
       await invoke({ call: 'toggleAppearance', args: { key } })
     },
+    async setPluginShortcuts(overrides, floating) {
+      await invoke({ call: 'setPluginShortcuts', args: { overrides, floating } })
+    },
     async authorizeLocalPath(path) {
       const raw = await invoke({ call: 'authorizeLocalPath', args: { path } })
       const parsed = AuthorizeLocalPathResultSchema.safeParse(raw)
@@ -121,6 +148,10 @@ export function createBackendDesktopCoreCalls(
       if ((await invoke({ call: 'saveNativeUiState', args: { updates } })) !== true) {
         throw new Error('Backend did not confirm the saved window state.')
       }
+    },
+
+    async getUpdateBlockers() {
+      return UpdateBlockersSchema.parse(await invoke({ call: 'getUpdateBlockers' }))
     },
 
     async restoreTerminals(step, signal) {
@@ -162,8 +193,8 @@ export function createBackendDesktopCoreCalls(
       return parsed.data
     },
 
-    async getSshTarget(connectionId) {
-      const raw = await invoke({ call: 'getSshTarget', args: { connectionId } })
+    async getSshTarget(connectionId, signal) {
+      const raw = await invoke({ call: 'getSshTarget', args: { connectionId } }, signal)
       const parsed = GetSshTargetResultSchema.safeParse(raw)
       if (!parsed.success) {
         throw new Error('Backend returned an invalid SSH target.')
@@ -180,8 +211,8 @@ export function createBackendDesktopCoreCalls(
       return parsed.data
     },
 
-    async listLocalSshTargetIds() {
-      const raw = await invoke({ call: 'listLocalSshTargetIds' })
+    async listLocalSshTargetIds(signal) {
+      const raw = await invoke({ call: 'listLocalSshTargetIds' }, signal)
       const parsed = ListLocalSshTargetIdsResultSchema.safeParse(raw)
       if (!parsed.success) {
         throw new Error('Backend returned an invalid SSH target id list.')
@@ -189,6 +220,9 @@ export function createBackendDesktopCoreCalls(
       return parsed.data
     },
 
+    async watchSavedBrowserTabs(watching) {
+      await invoke({ call: 'watchSavedBrowserTabs', watching })
+    },
     async getBrowserStartupState() {
       const raw = await invoke({ call: 'getBrowserStartupState' })
       const parsed = BrowserStartupStateResultSchema.safeParse(raw)

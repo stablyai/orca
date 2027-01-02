@@ -1,5 +1,6 @@
+import { pluginOfficialPacksLabel } from '../plugins/presentation/plugin-official-label'
 import { useId } from 'react'
-import { MessageSquarePlus, Puzzle, RotateCw } from 'lucide-react'
+import { BadgeCheck, MessageSquarePlus, Puzzle, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -11,6 +12,7 @@ type LanguageCatalogStatus = 'loading' | 'error' | 'ready'
 export type LanguageListProps = {
   query: string
   builtIns: LanguageRowModel[]
+  official: LanguageRowModel[]
   community: LanguageRowModel[]
   /** The device-match community pack, pinned above every group with no header of its own. */
   pinned: LanguageRowModel | null
@@ -40,15 +42,20 @@ function showCommunityGroup(props: LanguageListProps): boolean {
     return props.community.length > 0 || (props.catalogSupported && props.catalogStatus !== 'ready')
   }
   // Why: when the pinned row is the only pack, an empty group would read as "none".
-  return !(props.pinned && props.community.length === 0 && props.catalogStatus === 'ready')
+  return !(
+    props.community.length === 0 &&
+    (props.official.length > 0 || props.pinned) &&
+    props.catalogStatus === 'ready'
+  )
 }
 
 /** True when a search matched nothing, so the list shows its own next steps. */
 export function isLanguageSearchEmpty(props: LanguageListProps): boolean {
   return (
     props.query.trim() !== '' &&
-    !props.pinned &&
+    (!props.pinned || props.pluginsDisabled) &&
     props.builtIns.length === 0 &&
+    (props.pluginsDisabled || props.official.length === 0) &&
     !showCommunityGroup(props)
   )
 }
@@ -59,12 +66,13 @@ export function LanguageList(props: LanguageListProps): React.JSX.Element {
   }
   return (
     <div className="flex flex-col gap-3">
-      {props.pinned && (
+      {props.pinned && !props.pluginsDisabled && (
         <ul className="flex flex-col">
           <LanguagePackRow row={props.pinned} />
         </ul>
       )}
       {props.builtIns.length > 0 && <BuiltInGroup rows={props.builtIns} />}
+      {!props.pluginsDisabled && props.official.length > 0 && <OfficialGroup {...props} />}
       {showCommunityGroup(props) && <CommunityGroup {...props} />}
     </div>
   )
@@ -80,6 +88,45 @@ function BuiltInGroup({ rows }: { rows: LanguageRowModel[] }): React.JSX.Element
       </h3>
       <ul className="flex flex-col">
         {rows.map((row) => (
+          <LanguagePackRow key={row.id} row={row} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function OfficialGroup(props: LanguageListProps): React.JSX.Element {
+  const t = useTranslate()
+  const headingId = useId()
+  const refreshLabel = t('languages.refresh', 'Check for new translations')
+  const showRefresh =
+    !showCommunityGroup(props) && props.catalogSupported && props.catalogStatus === 'ready'
+  return (
+    <section aria-labelledby={headingId} className="group/community">
+      <div className="flex items-center justify-between gap-2 pr-1">
+        <h3 id={headingId} className={groupLabel}>
+          <span className="plugin-security-chrome -ml-1.5 inline-flex items-center gap-1.5 rounded-sm bg-dialog-surface px-1.5 py-0.5 text-muted-foreground">
+            <BadgeCheck className="size-3.5" aria-hidden="true" />
+            {pluginOfficialPacksLabel(t)}
+          </span>
+        </h3>
+        {showRefresh && (
+          <span className="opacity-0 transition-opacity group-hover/community:opacity-100 group-focus-within/community:opacity-100">
+            <Button
+              size="icon-xs"
+              variant="muted-field-icon"
+              aria-label={refreshLabel}
+              title={refreshLabel}
+              disabled={props.refreshing || props.busy}
+              onClick={props.onRefresh}
+            >
+              {props.refreshing ? <LoadingSpinner className="size-3" /> : <RotateCw />}
+            </Button>
+          </span>
+        )}
+      </div>
+      <ul className="flex flex-col">
+        {props.official.map((row) => (
           <LanguagePackRow key={row.id} row={row} />
         ))}
       </ul>

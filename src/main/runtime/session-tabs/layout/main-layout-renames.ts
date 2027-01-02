@@ -12,6 +12,7 @@ import type { LayoutApplyReply } from '../../../../shared/workspace-layout/works
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { paneTitlesForDesktopWindow } from '../publication/desktop-pane-title-forwarding'
 import { botHomeChatPinRefusal, type botHomeSessionId } from '../chat/bot-home-snapshot'
+import { windowOwns } from '../person/person-workspace-target'
 import { renameStructuredSessionConversation } from '../chat/structured-session-tab-rename'
 
 type MainOwnedPane = {
@@ -163,7 +164,9 @@ export class MainLayoutRenames {
       const pinRefusal = botHomeChatPinRefusal(
         this.host.homeSessionId(worktreeId),
         ownedTab.entityId,
-        props.isPinned
+        props.isPinned,
+        // Main's setTabProps layout command keeps the owner's Home first via leadChatOf, not a teammate's.
+        { allowSideChatPin: windowOwns(worktreeId) }
       )
       if (pinRefusal) {
         throw Object.assign(new Error(pinRefusal), { code: 'capability_unsupported' })

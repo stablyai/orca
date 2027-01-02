@@ -17,6 +17,10 @@ import {
   resolveBunAotTarget
 } from '../bun-runtime/bun-aot-runtime-download'
 import { writeBunAotDisabledAfterFailureMarker } from '../bun-runtime/bun-aot-runtime-boot'
+import { selectDaemonJitForOptIn } from '../bun-runtime/bun-aot-staged-rollout'
+import { readLinuxPackageType } from '../updater/linux-package/linux-update-package-type'
+import { setInstalledLinuxPackageType } from '../bun-runtime/installed-daemon-helper'
+import { deliverDaemonJitNow } from '../bun-runtime/daemon-jit-delivery'
 import {
   createInitialEarlyBunAotSafetyState,
   disableBunAotForFutureSpawns,
@@ -87,6 +91,8 @@ function getOrCreateBootState(store: Store): BootState {
     resourcesPath,
     preparePromise: Promise.resolve(EMPTY_BUN_AOT_BOOT_OUTCOME)
   }
+  // Also when Bun is off now: turning it on later picks and clears this install's switch.
+  const linuxPackageTypeKnown = readLinuxPackageType().then(setInstalledLinuxPackageType)
   if (!checkedAtBoot) {
     disableBunAotForFutureSpawns()
   } else {
@@ -96,7 +102,8 @@ function getOrCreateBootState(store: Store): BootState {
       userDataPath,
       appVersion,
       resourcesPath,
-      isPackaged: app.isPackaged()
+      isPackaged: app.isPackaged(),
+      linuxPackageTypeKnown
     })
   }
   bootState = state
@@ -246,6 +253,15 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
       policyChannel,
       isEnabled,
       isExplicitOptOut,
+      onOptedIn: async () => {
+        await selectDaemonJitForOptIn({
+          userDataPath,
+          appVersion,
+          isPackaged: app.isPackaged(),
+          isOptedOut: isExplicitOptOut
+        })
+        await deliverDaemonJitNow()
+      },
       hydrateCachedPolicy,
       syncMarker
     })

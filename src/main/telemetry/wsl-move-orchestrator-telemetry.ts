@@ -147,6 +147,10 @@ export function wslMoveOrchestratorEventProps(
           host_failure: event.reason,
           host_failed_again: (record.failing?.tries ?? 0) > 1,
           ...(event.step ? { host_failed_step: event.step } : {}),
+          ...(event.reason === 'distro_start' && event.wslError
+            ? { host_wsl_error: event.wslError }
+            : {}),
+          ...(event.sharedServer ? { host_shared_server: event.sharedServer } : {}),
           ...(event.hang
             ? { host_hang_where: event.hang.where, host_hang_timer: event.hang.timer }
             : {})

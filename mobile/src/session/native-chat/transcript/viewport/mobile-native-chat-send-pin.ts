@@ -1,3 +1,4 @@
+import { roomAround } from '../../../../components/motion/room-around'
 import { scrollEase, scrollEaseMs } from '../../../../components/motion/scroll-ease.web'
 import {
   newestUserRow,
@@ -20,7 +21,14 @@ export type MobileNativeChatPinScroller = {
   getBoundingClientRect: () => { top: number; bottom: number }
 }
 type Box = HTMLElement
-type Room = { key: string; messageId?: string; content: Box; count: number; answered: boolean }
+type Room = {
+  key: string
+  messageId?: string
+  content: Box
+  count: number
+  answered: boolean
+  height: number
+}
 type Expected = {
   after: string | null
   count: number
@@ -64,10 +72,8 @@ const topPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingTop) || 0
 const bottomPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingBottom) || 0
-
-/** What the composer covers of the view: the scroller runs on under it by its own padding. */
-export const underComposer = (s: MobileNativeChatPinScroller): number =>
-  s instanceof HTMLElement ? Number.parseFloat(s.style.paddingBottom) || 0 : 0
+/** A row's own top padding is its gap from the row above, so its message starts below that. */
+const messageTop = (row: Box): number => row.getBoundingClientRect().top + topPadding(row)
 
 function sentRoom(
   key: string,
@@ -80,7 +86,7 @@ function sentRoom(
   const answered =
     row?.pendingSend !== undefined ||
     (row !== undefined && expected?.settledIds?.has(row.id) === true)
-  return { key, messageId: row?.id, content, count: userRowCount(cur), answered }
+  return { key, messageId: row?.id, content, count: userRowCount(cur), answered, height: 0 }
 }
 
 /** A shortened chat clamps the scroll; go on from there so regrowth cannot throw the ease back up. */
@@ -167,10 +173,12 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     }
     room.key = found.key
     const { content } = room
-    const top = found.el.getBoundingClientRect().top - content.getBoundingClientRect().top
-    const next = `${Math.round(top + s.clientHeight - underComposer(s) - topPadding(content))}px`
-    if (content.style.minHeight !== next) {
-      content.style.minHeight = next
+    const { above } = roomAround(found.el, content)
+    const height = above + topPadding(found.el) + s.clientHeight - topPadding(content)
+    // The same place reads a hair apart while the chat moves; rounded, it would flip between two heights.
+    if (Math.abs(height - room.height) >= 0.1) {
+      room.height = height
+      content.style.minHeight = `${height}px`
     }
   }
 
@@ -208,7 +216,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       if (found) {
         ease.key = found.key
         const y = ease.from + (ease.to - ease.from) * at
-        const now = found.el.getBoundingClientRect().top - s.getBoundingClientRect().top
+        const now = messageTop(found.el) - s.getBoundingClientRect().top
         deps.write(s, s.scrollTop + now - y)
         lift?.follow(found.el)
       }
@@ -243,7 +251,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       return
     }
     const inset = topPadding(content)
-    const top = el.getBoundingClientRect().top - s.getBoundingClientRect().top
+    const top = messageTop(el) - s.getBoundingClientRect().top
     // At the end, this layout's growth already pushed the chat up: start from the last painted place, so the row glides in.
     const pushed = s.scrollTop > -1 && extent !== null ? Math.max(0, reach(s) - extent) : 0
     const from = Math.min(Math.max(top + pushed, inset), s.clientHeight)
@@ -263,7 +271,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     deps.anchorWindow()
     step(s)
     if (ease) {
-      lift = liftMobileNativeChatSentRow(el, s, () => underComposer(s) + bottomPadding(content))
+      lift = liftMobileNativeChatSentRow(el, s, bottomPadding(content))
       lift?.follow(el)
       run()
     }
@@ -331,10 +339,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     if (!content || !end || ease || deps.turnLive() || !deps.resting()) {
       return false
     }
-    if (
-      end.getBoundingClientRect().bottom <
-      s.getBoundingClientRect().bottom - underComposer(s) - 0.5
-    ) {
+    if (end.getBoundingClientRect().bottom < s.getBoundingClientRect().bottom - 0.5) {
       return false
     }
     clearRoom()

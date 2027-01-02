@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { createStructuredMailboxPointerHost } from '../../../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
@@ -115,6 +116,42 @@ it('holds Send now while the queue opens a turn, then requeues a mismatched stee
 
   await finish()
   await expectSentWithEffort(current, 'mismatched', 'high')
+})
+
+it('keeps a retried card of another effort for its own turn when the queue is opening one', async () => {
+  const current = await createQueuedMessageTestRig({ reportsEffort: 'xhigh', starting: true })
+  rig = current
+  await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  for (const [messageId, effort] of [
+    ['opener', 'xhigh'],
+    ['retried', 'high']
+  ]) {
+    await current.journal().queuedMessages.insert({
+      messageId,
+      body: hostTestMessage(messageId),
+      unattended: false,
+      deliveryMode: 'queue',
+      options: { effort },
+      optionsAgent: 'codex'
+    })
+  }
+  await eventually(async () =>
+    expect(await current.journal().queuedMessages.get('opener')).toMatchObject({
+      state: 'dispatched'
+    })
+  )
+  await current.journal().queuedMessages.returnStopped(['retried'])
+  expect(await current.sendNow('retried')).toMatchObject({ ok: true })
+
+  await current.proveStart()
+  await expectSentWithEffort(current, 'opener', 'xhigh')
+  const finish = await openTurnFor(current, await current.handoffId('opener'))
+  for (let look = 0; look < 5; look += 1) {
+    await current.host.serialize(SESSION, async () => {})
+  }
+  expect((await current.handoff('retried'))?.handedOverAt).toBeFalsy()
+  await finish()
+  await expectSentWithEffort(current, 'retried', 'high')
 })
 
 /** A card queued with `carried` while a gpt-6.1-sol turn runs. */
@@ -250,3 +287,38 @@ it.each<{ differs: string; saved: Record<string, string>; approval?: 'full-acces
     )
   }
 )
+
+it('publishes status after delayed options-reported commits an owed turn model', async () => {
+  let ranObserved = false
+  const current = await createQueuedMessageTestRig({
+    hostDeps: {
+      bindWorkerRuntime: () => () => {
+        ranObserved = true
+      }
+    }
+  })
+  rig = current
+  current.dispatch.mockResolvedValueOnce({ state: 'admitted', ranOptions: {} })
+  const events: AgentSessionStatusSummary[] = []
+  current.host.subscribeStatus({
+    id: 'listener',
+    emit: (event) => {
+      if (event.type === 'status' && event.session.sessionId === SESSION) {
+        events.push(event.session)
+      }
+    }
+  })
+  await current.workingSend()
+  await eventually(() => expect(ranObserved).toBe(true))
+  await current.host.serialize(SESSION, async () => {})
+
+  await current.host.handleAdapterEvent({
+    type: 'options-reported',
+    sessionId: SESSION,
+    fence: 1,
+    acquisitionGeneration: 'generation-1',
+    reportedOptions: { model: 'gpt-6.3-astra' }
+  })
+  await eventually(() => expect(events.at(-1)?.model).toBe('gpt-6.3-astra'))
+  expect(current.host.readStatusSummary(SESSION)?.model).toBe('gpt-6.3-astra')
+})

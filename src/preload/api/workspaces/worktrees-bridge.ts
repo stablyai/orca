@@ -35,6 +35,8 @@ export const worktreesApi = {
 
   runApprovedSetup: (args) => ipcRenderer.invoke('worktrees:runApprovedSetup', args),
 
+  runSetupBeforeChat: (args) => ipcRenderer.invoke('worktrees:runSetupBeforeChat', args),
+
   onCreateProgress: (callback: (data: CreateWorktreeProgressEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: CreateWorktreeProgressEvent) =>
       callback(data)

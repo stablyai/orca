@@ -5,6 +5,7 @@ import { callBotRpc } from '@/lib/bot-hosts'
 import { useEffect, useState } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
 import { openBotSession } from '../bots/chats/bot-session-open'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
@@ -17,11 +18,11 @@ import {
 } from '#shared/bots/requests/bot-request-card'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { foldBotRequestMail } from './bot-request-folded-mail'
-import { NativeChatMarkdown } from './markdown/NativeChatMarkdown'
-import { NativeChatCodeBlock } from './markdown/code/NativeChatCodeBlock'
+import { askedBotFace, botRequestDetails, useAnswerLine } from './bot-request-answer-details'
 import {
   BOT_REQUEST_CARD_COPY,
   botRequestCardView,
+  sentRequestHeading,
   type BotRequestCardSay
 } from '#shared/bots/requests/bot-request-card-view'
 import type { BotCardCopyValues } from '#shared/native-chat/bot-cards/bot-card-copy'
@@ -30,7 +31,6 @@ import { NativeChatClientAskRequestCard } from './NativeChatClientAskRequestCard
 import { NATIVE_CHAT_INLINE_NAME } from './messages/events/native-chat-inline-chip'
 import {
   NativeChatRequestSubject,
-  REQUEST_ICON,
   sentRequestCopy
 } from './messages/events/NativeChatSentSessionRequest'
 
@@ -53,21 +53,6 @@ const lastReadings = new BoundedMap<string, BotRequestCardReading>({
   maxBytes: 4_000_000,
   sizeOf: (reading) => (reading.answer?.length ?? 0) * 2
 })
-
-/** Well past the lines a cut answer shows, and cheap to parse as each card mounts. */
-const ANSWER_PREVIEW_MAX_CHARS = 1_000
-
-function answerPreview(answer: string): string | null {
-  if (answer.length <= ANSWER_PREVIEW_MAX_CHARS) {
-    return null
-  }
-  const lineBreak = answer.lastIndexOf('\n', ANSWER_PREVIEW_MAX_CHARS)
-  // An early break before one long paragraph would leave the cut box nearly empty.
-  return answer.slice(
-    0,
-    lineBreak > ANSWER_PREVIEW_MAX_CHARS / 2 ? lineBreak : ANSWER_PREVIEW_MAX_CHARS
-  )
-}
 
 /** Nothing to read for a request Orca refused to send. */
 function useOutcome(
@@ -109,15 +94,12 @@ function useOutcome(
 export function NativeChatBotRequestCard({
   card,
   cardId,
-  timestamp,
-  fallback
+  timestamp
 }: {
   card: BotRequestCard
   /** The transcript item carrying the card, so its fold outlives the row. */
   cardId: string
   timestamp: number | null
-  /** The host's line, for a bot this window doesn't list. */
-  fallback: string
 }): React.JSX.Element {
   useUiLanguageRevision()
   const bot = useBots().find((entry) => entry.id === card.toBotId)
@@ -135,11 +117,17 @@ export function NativeChatBotRequestCard({
   if (!bot) {
     return (
       <NativeChatEventRow
-        icon={REQUEST_ICON}
+        icon={askedBotFace(undefined, card.toBotName)}
         badge={card.messageId ? null : 'failed'}
         timestamp={timestamp}
       >
-        {fallback}
+        <span className="shrink-0">
+          {say(card.messageId ? sentRequestHeading(card.purpose) : 'notSentTo')}
+        </span>
+        <span className={NATIVE_CHAT_INLINE_NAME} title={card.toBotName}>
+          {card.toBotName}
+        </span>
+        <NativeChatRequestSubject subject={card.subject} />
       </NativeChatEventRow>
     )
   }
@@ -157,6 +145,7 @@ function KnownBotRequestCard({
   cardId: string
   timestamp: number | null
 }): React.JSX.Element {
+  const t = useTranslate()
   const status = useWorktreeActivityStatus(folderWorkspaceKey(bot.folderWorkspaceId))
   const reading = useOutcome(bot, card.messageId, status, timestamp)
   // The chat the request went to, unless that is Home now; Home until it's known.
@@ -166,33 +155,25 @@ function KnownBotRequestCard({
   const view = botRequestCardView(card, reading, status, say)
   const subject = view.sent ? card.subject : ''
   // Bot chats fold reply mail into this card; project chats already show the reply separately.
-  const showAnswer = view.answer !== null && (reading.mailIds?.length ?? 0) > 0
-  const preview = view.sent && view.answer ? answerPreview(view.answer) : null
-  // A preview may end mid-block, so it draws as text still arriving, with no button to copy cut code.
-  const answerMarkdown = (content: string, streaming = false) => (
-    <NativeChatMarkdown
-      rowKey={cardId}
-      content={content}
-      streaming={streaming}
-      variant="document"
-      className="text-sm [&>:first-child]:mt-0 [&>:last-child]:mb-0"
-      renderCodeBlock={streaming ? undefined : NativeChatCodeBlock}
-    />
-  )
+  const answer = view.dot === 'done' && reading.mailIds?.length ? view.answer : null
+  const answered = answer && t('components.native-chat.botRequest.answered', 'answered')
+  const line = useAnswerLine(answer) ?? subject
+  const state =
+    view.dot === 'interrupted'
+      ? t('components.native-chat.clientAsk.notAnswered', 'Not answered')
+      : null
+  const words = answered ? `${bot.name} ${answered}` : `${view.heading} ${bot.name}`
   return (
     <NativeChatEventRow
-      icon={REQUEST_ICON}
+      icon={askedBotFace(bot, bot.name)}
       badge={view.badge}
-      label={[`${view.heading} ${bot.name}`, subject].filter(Boolean).join(' · ')}
+      label={[words, line, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
-      defaultOpen={showAnswer}
-      detailsPreview={preview === null ? undefined : answerMarkdown(preview, true)}
+      clampDetails={false}
       details={
         view.sent ? (
-          view.answer ? (
-            answerMarkdown(view.answer)
-          ) : null
+          botRequestDetails(cardId, subject, view.answer)
         ) : (
           <>
             <p>{view.line}</p>
@@ -201,7 +182,7 @@ function KnownBotRequestCard({
         )
       }
     >
-      <span className="shrink-0">{view.heading}</span>
+      {answered ? null : <span className="shrink-0">{view.heading}</span>}
       {view.sent ? (
         <button
           type="button"
@@ -219,7 +200,9 @@ function KnownBotRequestCard({
           {bot.name}
         </span>
       )}
-      <NativeChatRequestSubject subject={subject} />
+      {answered ? <span className="shrink-0">{answered}</span> : null}
+      <NativeChatRequestSubject subject={line} />
+      {state ? <span className="shrink-0">· {state}</span> : null}
     </NativeChatEventRow>
   )
 }

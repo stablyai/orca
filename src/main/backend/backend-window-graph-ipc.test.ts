@@ -134,6 +134,7 @@ function makeFakeWindow(
     id: id * 10,
     mainFrame,
     isDestroyed: () => destroyed,
+    getType: () => 'window',
     getURL: () => 'http://localhost:5173/index.html',
     isLoadingMainFrame: () => false,
     send: vi.fn()
@@ -397,6 +398,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     })
     const core = createBackendCoreIpcHost()
     const host = installBackendWindowHost({
+      userDataPath: '/profile',
       runtime,
       registrar: core.registrar,
       callHost: async () => null,
@@ -479,6 +481,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       onWindowLifecycle: relays.onWindowLifecycle
     })
     const windowHost = installBackendWindowHost({
+      userDataPath: '/profile',
       runtime,
       registrar: coreHost.registrar,
       callHost,

@@ -1,6 +1,6 @@
 import { restoreOpenCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import { rememberPtyCellSize } from '../../pty/resize-native-pty'
-import type { FileHandle, open } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
@@ -30,21 +30,6 @@ export type TerminalHostHandoverBundle =
       killedTombstones: string[]
       automaticSessionIds?: string[]
     }
-
-export async function writeAllHandoverText(
-  handle: Awaited<ReturnType<typeof open>>,
-  text: string
-): Promise<void> {
-  const buf = Buffer.from(text, 'utf8')
-  let offset = 0
-  while (offset < buf.length) {
-    const { bytesWritten } = await handle.write(buf, offset, buf.length - offset)
-    if (bytesWritten <= 0) {
-      throw new Error('Short write while writing handover bundle')
-    }
-    offset += bytesWritten
-  }
-}
 
 export function isHandoverPathInsideDir(candidatePath: string, expectedDir: string): boolean {
   const resolvedCandidate = resolve(candidatePath)

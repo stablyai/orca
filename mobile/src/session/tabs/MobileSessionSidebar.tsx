@@ -11,11 +11,9 @@ import {
   type NativeSyntheticEvent,
   type ScrollViewInstance
 } from 'react-native'
-import { useHoldFoldingRows } from '../../components/bottom-drawer/second-tap-guard'
 import { MotionView } from '../../components/motion/css-transition'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus } from 'lucide-react-native'
-import { glassSurface } from '../../components/glass/glass-surface'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { DIM_FADE } from '../../components/motion/dim-fade'
 import { StatusDot } from '../../components/feedback/StatusDot'
@@ -125,18 +123,13 @@ export function MobileSessionSidebar({
   const handlers = {
     pick,
     ask: stopConfirm.ask,
-    askNote: askAboutUnsavedNote,
-    close: handleCloseSessionTab
+    askNote: askAboutUnsavedNote
   }
   const latest = useRef(handlers)
   useEffect(() => {
     latest.current = handlers
   })
   const onPick = useCallback((tab: MobileSessionTabSummary['tab']) => latest.current.pick(tab), [])
-  const closeTab = useCallback<typeof handleCloseSessionTab>(
-    (tab, closingTogether) => latest.current.close(tab, closingTogether),
-    []
-  )
   const askNote = useCallback<typeof askAboutUnsavedNote>((tab) => latest.current.askNote(tab), [])
   const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, tabs)
   const holdsUnsent = useCallback(
@@ -145,7 +138,6 @@ export function MobileSessionSidebar({
     [hostId, worktreeId]
   )
   const onStopTabs = useCallback((stop: MobileSessionTabStop) => latest.current.ask(stop), [])
-  const [rowsHeld, holdRows] = useHoldFoldingRows()
   const createDisabled = createTabBusy || presentedConnState !== 'connected'
   const pillBottom = insets.bottom + spacing.md
   const reduceMotion = useReduceMotion()
@@ -236,18 +228,17 @@ export function MobileSessionSidebar({
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View ref={contentRef} pointerEvents={rowsHeld ? 'none' : undefined}>
+        <View ref={contentRef}>
           <MobileSessionSidebarPlaces controller={controller} sidebar={sidebar} />
           <MobileSessionSidebarTabs
             activeSessionTabId={activeSessionTabId}
             askAboutUnsavedNote={askNote}
-            handleCloseSessionTab={closeTab}
+            handleCloseSessionTab={handleCloseSessionTab}
             tabs={tabs}
             now={now}
             frozen={!sidebar.docked}
             onPick={onPick}
             onStopTabs={onStopTabs}
-            onRowClosing={holdRows}
             keepsRunningOnClose={keepsRunningOnClose}
             holdsUnsent={holdsUnsent}
             onCurrentLayout={revealCurrent}
@@ -278,14 +269,14 @@ export function MobileSessionSidebar({
           <MotionView
             style={[
               styles.pill,
-              pressFeedbackStyle('glass', pressed, {
+              pressFeedbackStyle('surface', pressed, {
                 fill: colors.translucentFill,
                 reduceMotion
               }),
               createDisabled && styles.pillDisabled
             ]}
           >
-            <Plus size={20} color={colors.textPrimary} strokeWidth={2} />
+            <Plus size={18} color={colors.onCreateActionFill} strokeWidth={2.4} />
             <Text style={styles.pillText}>{t('session.sheets.newTab', 'New tab')}</Text>
           </MotionView>
         )}
@@ -316,7 +307,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, minWidth: 0 },
   placeText: { fontSize: 13, lineHeight: 18, flexShrink: 1, color: colors.textMuted },
   pillAnchor: { position: 'absolute', right: spacing.lg },
-  // Home's create button, as a labelled pill.
+  // Home's create button, as a labelled pill: the app's one create colour.
   pill: {
     height: PILL_HEIGHT,
     flexDirection: 'row',
@@ -325,12 +316,13 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     paddingLeft: spacing.lg,
     paddingRight: spacing.lgx,
     borderRadius: radii.pill,
-    ...glassSurface('control', scheme, {
-      backgroundColor: colors.sheetGroup,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.composerBorder
-    })
+    backgroundColor: colors.createActionFill,
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 6
   },
   pillDisabled: { opacity: feedback.disabledOpacity, ...DIM_FADE },
-  pillText: { ...type.button, color: colors.textPrimary }
+  pillText: { ...type.button, color: colors.onCreateActionFill }
 }))

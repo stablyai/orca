@@ -65,7 +65,7 @@ export async function readWorkingSubmoduleHead(
 ): Promise<string> {
   try {
     const { stdout } = await gitExecFileAsync(
-      ['rev-parse', 'HEAD'],
+      ['-c', 'safe.bareRepository=explicit', 'rev-parse', 'HEAD'],
       gitOptionsForWorktree(submoduleWorktreePath, options)
     )
     return stdout.trim()
@@ -80,7 +80,14 @@ export async function readWorkingSubmoduleHeadAtRoot(
   options: GitRuntimeOptions
 ): Promise<string> {
   const { stdout } = await gitExecFileAsync(
-    ['rev-parse', '--show-prefix', '--verify', 'HEAD^{commit}'],
+    [
+      '-c',
+      'safe.bareRepository=explicit',
+      'rev-parse',
+      '--show-prefix',
+      '--verify',
+      'HEAD^{commit}'
+    ],
     gitOptionsForWorktree(submoduleWorktreePath, options)
   )
   const lines = stdout.replace(/\r/g, '').replace(/\n$/, '').split('\n')

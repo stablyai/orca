@@ -18,6 +18,7 @@ import { AutoHeight, Presence } from '../../components/motion/AutoHeight'
 import { CONTENT_RESIZE_MS } from '../../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { noteRowsMoving } from '../../platform/repeat-tap'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -56,7 +57,6 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   frozen,
   onPick,
   onStopTabs,
-  onRowClosing,
   keepsRunningOnClose,
   holdsUnsent,
   onCurrentLayout
@@ -71,8 +71,6 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   onPick: (tab: MobileSessionTabSummary['tab']) => void
   /** Asks before a close that needs it. */
   onStopTabs: (stop: MobileSessionTabStop) => void
-  /** A row is about to fold away, and the ones below to slide up. */
-  onRowClosing: () => void
   /** Chats whose close only hides the tab (the host's `runsForBot`) skip the stop confirm. */
   keepsRunningOnClose: (tab: MobileSessionTabSummary['tab']) => boolean
   /** Tabs with an unsent message ask before it is deleted. */
@@ -133,7 +131,8 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         onStopTabs(stop)
         return
       }
-      onRowClosing()
+      // From now, not from the fold's first frame: a slow phone may drop the row before it has folded.
+      noteRowsMoving(CONTENT_RESIZE_MS)
       closingKeysRef.current.add(key)
       const ids = closing.map((row) => row.tab.id)
       const keys = [key, ...ids]
@@ -162,14 +161,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         })()
       }, CONTENT_RESIZE_MS)
     },
-    [
-      askAboutUnsavedNote,
-      handleCloseSessionTab,
-      holdsUnsent,
-      keepsRunningOnClose,
-      onRowClosing,
-      onStopTabs
-    ]
+    [askAboutUnsavedNote, handleCloseSessionTab, holdsUnsent, keepsRunningOnClose, onStopTabs]
   )
 
   // Only mount Presence/AutoHeight when a row is actually closing so opening the sidebar triggers zero per-row ResizeObservers.

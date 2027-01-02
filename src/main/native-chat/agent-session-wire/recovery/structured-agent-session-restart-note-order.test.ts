@@ -90,7 +90,8 @@ it.each([
   ]
 ] as const)('saves one %s note above everything the agent already did', async (state, note) => {
   const { current, cut } = await interruptedChat()
-  current.dispatch.mockImplementationOnce(async () => {
+  current.dispatch.mockImplementationOnce(async ({ admitFreshInput }) => {
+    await admitFreshInput!(() => ({ kind: 'write', send: async () => {} }))
     const identity = { provider: 'codex' as const, threadId, turnId: 'next', ordinal: 1 }
     await current.journal().appendItem(
       identity,

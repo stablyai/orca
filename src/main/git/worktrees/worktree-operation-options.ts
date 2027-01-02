@@ -38,6 +38,10 @@ export type GitWorktreeExecOptions = {
 export type WorktreeRemovalPreflightOptions = GitWorktreeExecOptions & {
   ignoredUntrackedPaths?: readonly string[]
   discardSubmoduleWork?: boolean
+  /** Refuse only over what the delete confirm counts: Git's submodule ignore settings apply. */
+  onlyShownChanges?: boolean
+  /** With `onlyShownChanges`: status rows that do not refuse. */
+  toleratedRows?: ReadonlySet<string>
 }
 
 /** Exact base ref and commit the create's availability probe verified for `baseBranch`. */
@@ -53,7 +57,7 @@ export type AddWorktreeOptions = GitWorktreeExecOptions & {
   noCheckoutGitConfig?: readonly string[]
   /** Recheck the directory reserved by an archive restore before Git writes or rolls it back. */
   verifyCheckoutRoot?: () => Promise<void>
-  /** The caller saw the target path absent and claimed it, so a failed `-b` add may remove its checkout. */
+  /** The caller saw the target path absent and claimed it, so a failed add may remove its checkout. */
   pathProvenAbsent?: boolean
   /** Require a remote-tracking start point; set its upstream after creation when Git permits it. */
   trackRemoteBranch?: boolean

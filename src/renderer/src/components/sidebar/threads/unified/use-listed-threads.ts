@@ -1,6 +1,7 @@
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useCallback, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
@@ -47,6 +48,7 @@ import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
 import type { SidebarThread } from '../thread-record'
 import { useKeptWorkspace } from '../use-kept-workspace'
+import { useListedOpenThreads } from '../use-used-chats'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { createAwakeSelector, createSnoozeScope } from '../snooze/closed-snoozes'
 import { isSectionKey } from './unified-thread-rows'
@@ -72,6 +74,7 @@ function useOpenableWorkspaces(): readonly Worktree[] {
   const threadHomes = useListedThreadHomes()
   const bots = useBots()
   const botGroups = useBotGroups()
+  const hiddenFromProjects = useBotHiddenWorktreeIdentities()
   return useMemo(
     () =>
       [
@@ -89,10 +92,10 @@ function useOpenableWorkspaces(): readonly Worktree[] {
         (worktree) =>
           !worktree.isArchived &&
           !worktree.isBare &&
-          !worktree.botOwner &&
+          !hiddenFromProjects.has(getWorktreeHostIdentity(worktree)) &&
           !worktree.orchestrationProvenance
       ),
-    [worktreesByRepo, folderWorkspaces, threadHomes, bots, botGroups]
+    [worktreesByRepo, folderWorkspaces, threadHomes, bots, botGroups, hiddenFromProjects]
   )
 }
 
@@ -140,8 +143,9 @@ function createLayoutSelector(
     ) {
       return true
     }
+    const sameRecords = previous.records === state.records
     if (previous.threads === state.threads) {
-      if (previous.records === state.records) {
+      if (sameRecords) {
         return false
       }
       const changes = changedClosedRecords(previous.records, state.records)
@@ -154,7 +158,7 @@ function createLayoutSelector(
         })
       }
     }
-    if (previous.records !== state.records) {
+    if (!sameRecords) {
       // A batch may wake both open and closed threads, bypassing the closed-only delta.
       if (previous.records.closedRecords?.choices !== state.records.closedRecords?.choices) {
         return true
@@ -176,21 +180,20 @@ function createLayoutSelector(
     const old = openThreadIndex(previous.threads)
     return state.threads.some((thread) => {
       const prior = old.get(thread.paneKey)
-      if (
-        prior === thread &&
-        previous.records === state.records &&
-        previous.present === state.present
-      ) {
+      if (prior === thread && sameRecords && previous.present === state.present) {
         return false
       }
       return (
         !prior ||
         prior.worktree !== thread.worktree ||
         prior.repo !== thread.repo ||
+        prior.untitledChat !== thread.untitledChat ||
+        (thread.untitledChat &&
+          previous.records.get(thread.paneKey) !== state.records.get(thread.paneKey)) ||
         threadTitleWraps(prior, above) !== threadTitleWraps(thread, above) ||
         before(prior) !== after(thread) ||
         (groupBy !== 'none' &&
-          previous.records !== state.records &&
+          !sameRecords &&
           (previous.records.hasWoke !== false || state.records.hasWoke !== false) &&
           previous.records.get(prior.paneKey)?.wokeAt !==
             state.records.get(thread.paneKey)?.wokeAt) ||
@@ -244,7 +247,7 @@ export function useListedThreads(
     [groupBy, hasFolds, above]
   )
   const {
-    threads,
+    threads: open,
     awake,
     terminals,
     closedSnoozes,
@@ -276,6 +279,7 @@ export function useListedThreads(
       getActiveSidebarWorkspaceId(activeWorkspaceKey, activeWorktreeId)
   )
   const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const threads = useListedOpenThreads(open, records, activeId)
   const shown = useMemo(() => {
     const scope: ActivityScopeFilter = {
       visibleHostIds: hostIds,
@@ -330,7 +334,7 @@ export function useListedThreads(
     (thread: SidebarThread) => inWorkspaceOf(presentLatest(thread), thread),
     [presentLatest]
   )
-  const active = useMemo(() => {
+  const { active, openThreadCount } = useMemo(() => {
     const active: SidebarThread[] = []
     const add = (row: SidebarThread) => {
       const thread = placed(row)
@@ -339,9 +343,10 @@ export function useListedThreads(
       }
     }
     threads.forEach(add)
+    const openThreadCount = active.length
     awake.forEach(add)
     terminals.forEach(add)
-    return active
+    return { active, openThreadCount }
   }, [threads, awake, terminals, placed, shown])
   const shownArchived = useMemo(() => archived.map(placed).filter(shown), [archived, placed, shown])
   const scopeSnoozes = useMemo(() => createSnoozeScope(placed, shown), [placed, shown])
@@ -491,6 +496,7 @@ export function useListedThreads(
     present,
     records,
     active,
+    openThreadCount,
     snoozed: shownSnoozed,
     archived: shownArchived,
     workspaces: listedWorkspaces,

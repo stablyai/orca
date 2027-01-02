@@ -1,4 +1,5 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 import {
   Dialog,
   DialogContent,
@@ -22,6 +23,8 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
   const confirmPinnedTabClose = appStoreActions.confirmPinnedTabClose
   const dismissPinnedTabClose = appStoreActions.dismissPinnedTabClose
   const updateSettings = appStoreActions.updateSettings
+  const confirmRef = useRef<HTMLButtonElement>(null)
+  const { markCancelled, focusProps } = useCancelledDialogFocus()
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [previousRequest, setPreviousRequest] = useState(request)
 
@@ -48,11 +51,22 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
       open={request !== null}
       onOpenChange={(isOpen) => {
         if (!isOpen) {
+          markCancelled()
           dismissPinnedTabClose()
         }
       }}
     >
-      <DialogContent size="confirm" {...(tabLabel ? {} : { 'aria-describedby': undefined })}>
+      <DialogContent
+        size="confirm"
+        {...(tabLabel ? {} : { 'aria-describedby': undefined })}
+        onOpenAutoFocus={(event) => {
+          // `autoFocus` would take the keyboard before its owner is known.
+          focusProps.onOpenAutoFocus()
+          event.preventDefault()
+          confirmRef.current?.focus()
+        }}
+        onCloseAutoFocus={focusProps.onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>
             {unsentNotes
@@ -92,7 +106,13 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
           <DialogCancel variant="ghost">
             {t('auto.components.terminal.pane.PinnedTabCloseDialog.0b38ee2f86', 'Cancel')}
           </DialogCancel>
-          <Button type="button" variant="destructive" size="sm" autoFocus onClick={handleConfirm}>
+          <Button
+            ref={confirmRef}
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={handleConfirm}
+          >
             {unsentNotes
               ? t(
                   'auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_discard',

@@ -10,6 +10,13 @@ import {
   probeTerminalProviderGoneSessions
 } from '@/components/terminal/provider-snapshots/terminal-provider-gone-sessions'
 import { terminalProviderAllowsParking } from '@/components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
+import { registerRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
+import { selectColdParkedTerminalTabs } from '@/store/terminals/parking/terminal-hidden-view-parking'
+import { collectTerminalParkingPassCandidates } from '@/components/terminal/workspace-mounting/terminal-parking-pass-candidates'
+import type { TerminalParkingFoundation } from '@/components/terminal/workspace-mounting/use-terminal-parking-foundation'
+import { buildTerminalTabColdParkCandidates } from '../retention/terminal-tab-park-candidates'
+import { createTerminalTabActivationOrder } from '../retention/terminal-tab-activation-order'
+import { selectRetentionForceParkedTerminalWorktrees } from '../retention/terminal-hidden-worktree-retention'
 import { isEvictionExemptTerminalTab } from '../retention/terminal-eviction-exempt-tabs'
 import { startParkedTerminalByteWatcher } from './parked-terminal-byte-watcher'
 import {
@@ -53,6 +60,17 @@ function seedTwoParkedTabs(settings: Partial<GlobalSettings> | null): void {
   })
 }
 
+const registerMountedPairedTab = (hasUndeliveredInput: () => boolean) =>
+  registerRuntimeTerminalTab({
+    tabId: 'paired',
+    worktreeId: 'wt',
+    getManager: () => null,
+    getContainer: () => null,
+    getPtyIdForPane: () => null,
+    getTabWideAgentHintLeafId: () => null,
+    hasUndeliveredInput
+  })
+
 afterEach(() => {
   flushPendingTerminalSideEffectBatches()
   vi.useRealTimers()
@@ -88,6 +106,99 @@ describe('parked terminal byte-watcher ownership', () => {
     expect(isEvictionExemptTerminalTab(tab, worktreeId)).toBe(true)
     markTerminalProviderSessionBound(ptyId)
     expect(exempt()).toBe(true)
+  })
+
+  it('keeps a hidden tab mounted until its undelivered typing is gone', ({ onTestFinished }) => {
+    let undelivered = true
+    onTestFinished(registerMountedPairedTab(() => undelivered))
+    const hiddenSinceByTabId = new Map<string, number>()
+    const activationOrder = createTerminalTabActivationOrder()
+    const parkedAt = (nowMs: number, visibleTabId?: string) => [
+      ...selectColdParkedTerminalTabs({
+        worktreeId: 'wt',
+        terminalTabs: buildTerminalTabColdParkCandidates({
+          terminalTabs: ['paired', 'other'].map((id) =>
+            makeTab({ id, worktreeId: 'wt', ptyId: `remote:env-1@@${id}` })
+          ),
+          assignments: new Map(
+            visibleTabId ? [[visibleTabId, { isActiveInGroup: true }]] : undefined
+          ),
+          isWorktreeActive: true,
+          activeTerminalTabId: visibleTabId ?? null,
+          portalTabIds: new Set(),
+          shouldMeasureHiddenWorktree: false,
+          hiddenSinceByTabId,
+          activationOrder,
+          nowMs
+        }),
+        pendingStartupByTabId: {},
+        parkingEnabled: true,
+        nowMs,
+        hotRetainLimit: 1,
+        restorePolicy: { pairedRuntimeParkingEnvironmentIds: new Set(['env-1']) }
+      })
+    ]
+
+    parkedAt(0, 'other')
+    parkedAt(1_000)
+    expect(parkedAt(31_500)).not.toContain('paired')
+    undelivered = false
+    parkedAt(40_000, 'other')
+    parkedAt(41_000)
+    expect(parkedAt(71_500)).toEqual(['paired'])
+  })
+
+  it('force-parks a workspace with undelivered typing only once the typing is gone', ({
+    onTestFinished
+  }) => {
+    vi.useFakeTimers()
+    let undelivered = true
+    onTestFinished(registerMountedPairedTab(() => undelivered))
+    const ids = ['wt', 'other']
+    const controller = {
+      activeView: 'terminal',
+      activityTerminalPortals: [],
+      measurableBackgroundWorktreeIdsRef: { current: new Set() },
+      measuringTerminalWorktreeIdsRef: { current: new Set() },
+      mountedWorktreeIdsRef: { current: new Set(ids) },
+      pairedRuntimeParkingEnvironmentIds: new Set(),
+      pendingStartupByTabId: {},
+      renderedActiveWorktreeId: null,
+      tabsByWorktree: {
+        wt: [makeTab({ id: 'paired', worktreeId: 'wt', ptyId: 'remote:env-1@@term_1' })],
+        other: [makeTab({ id: 'tab', worktreeId: 'other', ptyId: 'remote:env-1@@term_2' })]
+      },
+      terminalParkingEnabled: true,
+      terminalSshParkingEnabled: true,
+      terminalWorktreeHiddenSinceRef: { current: new Map() },
+      terminalWorktreeParkCooldownUntilRef: { current: new Map() },
+      terminalWorktreeParkingTimersRef: { current: new Map() },
+      workspaceSurfaceIdSet: new Set(ids)
+    }
+    const forceParkedAfter = (nowMs: number, changed: string[]) => {
+      vi.setSystemTime(nowMs)
+      const pass = collectTerminalParkingPassCandidates(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: passes every TerminalParkingFoundation field collectTerminalParkingPassCandidates reads.
+        controller as unknown as TerminalParkingFoundation,
+        new Set(changed)
+      )
+      return [
+        ...selectRetentionForceParkedTerminalWorktrees({
+          worktrees: pass.retentionBudgetCandidates,
+          parkingEnabled: true,
+          retentionBudgetEnabled: true,
+          nowMs: pass.nowMs,
+          retentionLimit: 1
+        })
+      ]
+    }
+
+    forceParkedAfter(0, ['wt'])
+    forceParkedAfter(1_000, ['other'])
+    expect(forceParkedAfter(31_500, ['other'])).toEqual([])
+    expect(forceParkedAfter(32_000, ['wt'])).toEqual([])
+    undelivered = false
+    expect(forceParkedAfter(932_000, ['wt'])).toContain('wt')
   })
 
   it('delivers queued burst title facts across shared-PTY handoff and solo dispose without bouncing the hidden gate (STA-21584)', async () => {

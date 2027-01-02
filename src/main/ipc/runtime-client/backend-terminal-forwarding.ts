@@ -1,6 +1,5 @@
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import {
-  BACKEND_RUNTIME_UNAVAILABLE_CODE,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
   BACKEND_TERMINAL_INVOKE_CHANNELS,
@@ -13,11 +12,16 @@ import {
   type TerminalViewAttributes
 } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { isFullTrustWindowSender } from '../../window/app-window-registry'
+import {
+  isFullTrustRendererSender,
+  isRegisteredAppWindowSender
+} from '../renderer-requests/main-renderer-sender-trust'
 import { admitResourceView } from './backend-resource-view'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
+import { coreIpcError } from '#shared/backend/backend-document-ipc'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
+import { isPersonsAct } from './backend-repeatable-reads'
 
 type BackendTerminalForwarder = {
   register(): void
@@ -50,10 +54,18 @@ function isTrustedTerminalAttentionSender(
   )
 }
 
+/** Only a person closing a terminal marks its check; the timed checks on this channel never wait. */
+const isCloseCheck = (channel: BackendTerminalInvokeChannel, arg: unknown): boolean =>
+  channel === 'pty:inspectProcess' &&
+  typeof arg === 'object' &&
+  arg !== null &&
+  'closing' in arg &&
+  arg.closing === true
+
 /**
- * Forwards Row 5 terminal process identity, spawn/attach, inspection, and restoration IPC channels
+ * Forwards terminal process identity, spawn/attach, inspection, and restoration IPC channels
  * from Electron main to the backend utility process behind `ORCA_DESKTOP_CORE_OWNER=backend`.
- * In-flight calls fail once when the backend dies and are never replayed.
+ * A call already sent when the backend dies fails once and is never replayed; an unsent one waits.
  */
 export function createBackendTerminalForwarder(
   backend: BackendRuntimeControlClient,
@@ -71,6 +83,13 @@ export function createBackendTerminalForwarder(
   ): Promise<unknown> => {
     if (event.sender.isDestroyed() || !isCurrentMainFrame(event)) {
       throw new Error(`Terminal IPC call (${channel}) must originate from the current main frame`)
+    }
+    if (
+      channel === 'pty:spawn'
+        ? !isFullTrustRendererSender(event.sender)
+        : !isRegisteredAppWindowSender(event.sender)
+    ) {
+      throw new Error(`Terminal IPC call (${channel}) requires a trusted Orca window`)
     }
     options.trackSender(event.sender)
 
@@ -111,7 +130,8 @@ export function createBackendTerminalForwarder(
           ...(watchedResourceWindow ? { resourceViewVisible: true } : {}),
           ...(isMainWindow !== undefined ? { isMainWindow } : {})
         },
-        controller.signal
+        controller.signal,
+        { holdUntilBack: isPersonsAct(channel) || isCloseCheck(channel, args[0]) }
       )
     } catch (error) {
       if (
@@ -122,12 +142,7 @@ export function createBackendTerminalForwarder(
       ) {
         throw controller.signal.reason
       }
-      if (isBackendUnavailable(error)) {
-        throw Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
-          code: BACKEND_RUNTIME_UNAVAILABLE_CODE
-        })
-      }
-      throw error
+      throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime.signal.removeEventListener('abort', abortCall)
@@ -155,7 +170,11 @@ export function createBackendTerminalForwarder(
     event: IpcMainEvent,
     args: unknown[]
   ): void => {
-    if (event.sender.isDestroyed() || !isCurrentMainFrame(event)) {
+    if (
+      event.sender.isDestroyed() ||
+      !isCurrentMainFrame(event) ||
+      !isRegisteredAppWindowSender(event.sender)
+    ) {
       return
     }
     options.trackSender(event.sender)

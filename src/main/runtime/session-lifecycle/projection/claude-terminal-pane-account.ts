@@ -3,6 +3,7 @@ import {
   resolveClaudePaneFolder,
   type ClaudeHostFolders
 } from '#shared/agent-accounts/claude/claude-pane-account-folder'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AutomaticTerminalRuntime } from './automatic-terminal-adapters'
 
@@ -26,7 +27,9 @@ export function claudeTerminalPaneAccount(
   if (!claudeTranscriptConfigDir(pane.session?.transcriptPath)) {
     return undefined
   }
-  const rows = rt.getAgentStatusRowsForPane(pane.paneKey).filter((c) => c.agentType === 'claude')
+  const rows = rt
+    .getAgentStatusRowsForPane(pane.paneKey)
+    .filter((c) => conversationAgentOf(c.agentType, c.harness) === 'claude')
   if (
     rows.some((row) => row.providerSessionOnly) ||
     // Only the new conversation's own hook proves which folder it runs in.

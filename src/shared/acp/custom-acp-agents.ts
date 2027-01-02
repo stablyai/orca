@@ -3,10 +3,13 @@ import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
 } from '../agent-launch/permissions/agent-chat-permission-mode'
+import { matchCustomAgents } from '../agent-launch/custom-agent-selector-match'
 import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { foldLatinAccents } from '../text/latin-accent-folding'
 import { isValidCustomAcpHttpsUrl, isValidCustomAcpIconUrl } from './custom-acp-agent-icon'
 import { isReservedCustomAcpAgentId, isValidCustomAcpAgentId } from './custom-acp-agent-id'
+import { splitKnownKeys } from '../validation/settings-object-guards'
 
 export { isReservedCustomAcpAgentId, isValidCustomAcpAgentId }
 
@@ -141,23 +144,43 @@ function canonicalizeCustomAcpAgent(config: CustomAcpAgentConfig): CustomAcpAgen
   }
 }
 
+export const customAcpAgentNestedShapes = () => ({
+  permissionModes: customAcpAgentPermissionModesSchema.shape,
+  registry: customAcpAgentRegistrySchema.shape
+})
+
 /** Keeps valid, unique custom ACP agents up to the limit; invalid rows drop individually. */
-export function normalizeCustomAcpAgents(value: unknown): CustomAcpAgentConfig[] {
+export function normalizeCustomAcpAgents(value: unknown, keep = true): CustomAcpAgentConfig[] {
   if (!Array.isArray(value)) {
     return []
   }
   const seen = new Set<string>()
   const result: CustomAcpAgentConfig[] = []
+  const nested = customAcpAgentNestedShapes()
   for (const item of value) {
     if (result.length >= CUSTOM_ACP_AGENT_LIMIT) {
       break
     }
-    const parsed = customAcpAgentConfigSchema.safeParse(item)
-    if (!parsed.success || seen.has(parsed.data.id)) {
+    const split = splitKnownKeys(item, customAcpAgentConfigSchema.shape, nested)
+    const parsed = split ? customAcpAgentConfigSchema.safeParse(split.known) : null
+    if (!parsed?.success || seen.has(parsed.data.id)) {
       continue
     }
     seen.add(parsed.data.id)
-    result.push(canonicalizeCustomAcpAgent(parsed.data))
+    const c = canonicalizeCustomAcpAgent(parsed.data)
+    const ne = split!.nestedExtras
+    if (!keep) {
+      result.push(c)
+      continue
+    }
+    result.push({
+      ...split!.extras,
+      ...c,
+      ...(c.permissionModes
+        ? { permissionModes: { ...ne.permissionModes, ...c.permissionModes } }
+        : {}),
+      ...(c.registry ? { registry: { ...ne.registry, ...c.registry } } : {})
+    })
   }
   return result
 }
@@ -166,7 +189,7 @@ export const customAcpAgentsSchema = lazyZodSchema(() =>
   z
     .array(customAcpAgentConfigSchema)
     .max(CUSTOM_ACP_AGENT_LIMIT)
-    .transform(normalizeCustomAcpAgents)
+    .transform((v) => normalizeCustomAcpAgents(v, false))
 )
 
 /** Permission modes offered for a custom ACP agent: declared mode map, or Orca-enforced Ask / Full access. */
@@ -183,8 +206,8 @@ export function customAcpAgentPermissionModes(
 /** Derives a clean slug id matching `isStructuredAgentId` without shadowing built-in agents. */
 export function customAcpAgentIdFromName(name: string, existingIds?: Iterable<string>): string {
   const taken = new Set(existingIds ?? [])
-  const rawSlug = name
-    .trim()
+  // Accented Latin letters fold to ASCII first, or the filter below would cut them out of the id.
+  const rawSlug = foldLatinAccents(name.trim())
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -315,6 +338,32 @@ export function parseCustomAcpEnvText(input: string): {
     env[key] = unquoteCustomAcpEnvValue(value)
   }
   return { env, invalidLines }
+}
+
+export function resolveCustomAcpAgentSelector<T extends { id: string; name: string }>(
+  entries: readonly T[],
+  selector: string,
+  foldNames = true
+): { ok: true; entry: T } | { ok: false; error: string; ambiguous?: true } {
+  const trimmed = selector.trim()
+  const matches = matchCustomAgents(entries, trimmed, foldNames)
+  const [first] = matches
+  if (!first) {
+    return {
+      ok: false,
+      error: `Unknown custom ACP agent "${trimmed}" on this host (and not a built-in agent id). Pass a built-in agent id or configure a custom ACP agent in Settings → Agents.`
+    }
+  }
+  if (matches.length > 1) {
+    return {
+      ok: false,
+      ambiguous: true,
+      error: `Custom ACP agent name "${trimmed}" is ambiguous. Pass one of these ids: ${matches
+        .map((entry) => entry.id)
+        .join(', ')}.`
+    }
+  }
+  return { ok: true, entry: first }
 }
 
 export function formatCustomAcpEnvText(env: Readonly<Record<string, string>> | undefined): string {

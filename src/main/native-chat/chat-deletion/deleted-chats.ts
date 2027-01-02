@@ -18,17 +18,22 @@ const conversationKey = (conversation: DeletedChatConversation): string =>
 export class DeletedChats {
   private readonly sessions = new Set<string>()
   private readonly conversations = new Set<string>()
+  private readonly chats = new Map<string, DeletedChat>()
 
   constructor(chats: readonly DeletedChat[] = []) {
     chats.forEach(this.add)
   }
 
   add = (chat: DeletedChat): void => {
+    this.chats.set(chat.chatId, chat)
     chat.sessionIds.forEach((id) => this.sessions.add(id))
     chat.conversations.forEach((conversation) =>
       this.conversations.add(conversationKey(conversation))
     )
   }
+
+  of = (chatIds: readonly string[]): DeletedChat[] =>
+    chatIds.flatMap((chatId) => this.chats.get(chatId) ?? [])
 
   sessionIds = (): string[] => [...this.sessions]
 

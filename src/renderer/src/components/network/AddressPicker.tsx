@@ -10,6 +10,14 @@ import {
   type CustomAddressDialogCopy,
   type CustomAddressValidator
 } from './CustomAddressDialog'
+import {
+  ADD_CUSTOM_ADDRESS_COMMAND,
+  customAddressCommand,
+  detectedAddressCommand,
+  firstAddressCommand,
+  isListedAddressCommand
+} from './address-picker-commands'
+import { EMPTY_TYPEAHEAD, extendTypeahead, findTypeaheadMatch } from './address-picker-typeahead'
 
 export type AddressOption = {
   value: string
@@ -77,7 +85,7 @@ function AddressPickerItem({
   )
 }
 
-export type AddressPickerProps = {
+type AddressPickerProps = {
   options: readonly AddressOption[]
   customOptions?: readonly AddressOption[]
   value: string | undefined
@@ -129,7 +137,7 @@ export function AddressPicker({
   const [listId, setListId] = useState<string>()
   const listRef = useRef<HTMLDivElement>(null)
   const restoreFocusAfterRemovalRef = useRef(false)
-  const typeaheadRef = useRef({ query: '', updatedAt: 0 })
+  const typeaheadRef = useRef(EMPTY_TYPEAHEAD)
   const handleListRef = useCallback((node: HTMLDivElement | null) => {
     listRef.current = node
     setListId(node?.id)
@@ -153,25 +161,20 @@ export function AddressPicker({
       ? displayedCustomOptions.find((option) => option.value === value)
       : options.find((option) => option.value === value)) ??
     displayedCustomOptions.find((option) => option.value === value)
-  const selectedCommandValue = value ? `${isCustomSelection ? 'custom' : 'detected'}:${value}` : ''
+  const selectedCommandValue = value
+    ? isCustomSelection
+      ? customAddressCommand(value)
+      : detectedAddressCommand(value)
+    : ''
   const customValueChange = onCustomValueChange ?? onValueChange
   const firstCommandValue =
-    selectedCommandValue ||
-    (options[0]
-      ? `detected:${options[0].value}`
-      : displayedCustomOptions[0]
-        ? `custom:${displayedCustomOptions[0].value}`
-        : 'add-custom-address')
+    selectedCommandValue || firstAddressCommand(options[0], displayedCustomOptions[0])
 
   useEffect(() => {
     if (!pickerOpen) {
       return
     }
-    const commandValueExists =
-      commandValue === 'add-custom-address' ||
-      options.some((option) => commandValue === `detected:${option.value}`) ||
-      displayedCustomOptions.some((option) => commandValue === `custom:${option.value}`)
-    if (!commandValueExists) {
+    if (!isListedAddressCommand(commandValue, options, displayedCustomOptions)) {
       setCommandValue(firstCommandValue)
     }
   }, [commandValue, displayedCustomOptions, firstCommandValue, options, pickerOpen])
@@ -199,7 +202,7 @@ export function AddressPicker({
   }, [commandValue, displayedCustomOptions, options, pickerOpen])
 
   const handlePickerOpenChange = (nextOpen: boolean): void => {
-    typeaheadRef.current = { query: '', updatedAt: 0 }
+    typeaheadRef.current = EMPTY_TYPEAHEAD
     if (nextOpen) {
       setCommandValue(firstCommandValue)
     }
@@ -222,24 +225,19 @@ export function AddressPicker({
       return
     }
     event.preventDefault()
-    const now = Date.now()
-    const previous = typeaheadRef.current
-    const query = now - previous.updatedAt > 700 ? event.key : previous.query + event.key
-    typeaheadRef.current = { query, updatedAt: now }
-    const repeatedKey = [...query].every((character) => character === query[0])
-    const prefix = (repeatedKey ? event.key : query).toLowerCase()
+    typeaheadRef.current = extendTypeahead(typeaheadRef.current, event.key, Date.now())
     const items = [
-      ...options.map((option) => ({ command: `detected:${option.value}`, label: option.label })),
-      ...displayedCustomOptions.map((option) => ({
-        command: `custom:${option.value}`,
+      ...options.map((option) => ({
+        command: detectedAddressCommand(option.value),
         label: option.label
       })),
-      { command: 'add-custom-address', label: addCustomLabel }
+      ...displayedCustomOptions.map((option) => ({
+        command: customAddressCommand(option.value),
+        label: option.label
+      })),
+      { command: ADD_CUSTOM_ADDRESS_COMMAND, label: addCustomLabel }
     ]
-    const currentIndex = items.findIndex((item) => item.command === commandValue)
-    const nextItem = [...items.slice(currentIndex + 1), ...items.slice(0, currentIndex + 1)].find(
-      (item) => item.label.toLowerCase().startsWith(prefix)
-    )
+    const nextItem = findTypeaheadMatch(items, commandValue, typeaheadRef.current.query)
     if (nextItem) {
       setCommandValue(nextItem.command)
     }
@@ -308,7 +306,7 @@ export function AddressPicker({
                       key={option.value}
                       option={option}
                       selected={!isCustomSelection && option.value === value}
-                      commandValue={`detected:${option.value}`}
+                      commandValue={detectedAddressCommand(option.value)}
                       onSelect={() => selectValue(option.value, false)}
                     />
                   ))}
@@ -324,7 +322,7 @@ export function AddressPicker({
                       key={option.value}
                       option={option}
                       selected={isCustomSelection && option.value === value}
-                      commandValue={`custom:${option.value}`}
+                      commandValue={customAddressCommand(option.value)}
                       onSelect={() => selectValue(option.value, true)}
                       onRemove={
                         onCustomRemove
@@ -346,7 +344,7 @@ export function AddressPicker({
                 )}
               >
                 <CommandItem
-                  value="add-custom-address"
+                  value={ADD_CUSTOM_ADDRESS_COMMAND}
                   onSelect={() => {
                     setPickerOpen(false)
                     setDialogOpen(true)

@@ -3,6 +3,7 @@
 // ends once, as interrupted, so the conversation offers Resume.
 
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
+import type { SlackNotice } from './external-conversation-reply-recovery'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   StructuredAgentSessionRestartCut,
@@ -172,7 +173,12 @@ export function restoreSlackPause(
   tell: (end: TurnEnded) => void,
   signal?: AbortSignal
 ) {
-  return async (id: string, turn: string, rows: JournalConnectorReplyRow[]) => {
+  return async (
+    id: string,
+    turn: string,
+    rows: JournalConnectorReplyRow[],
+    notice: SlackNotice
+  ) => {
     const owed = rows.filter(
       (r) =>
         r.conversation.source === 'slack' &&
@@ -184,7 +190,7 @@ export function restoreSlackPause(
     if (!host || !owed.length) {
       return
     }
-    const at = await host.usageLimitContinue.noticeAt(id, turn).catch(() => undefined)
+    const at = await notice(id, turn)
     if (signal?.aborted || host !== getStructuredAgentSessionHost() || at === 'superseded') {
       return
     }

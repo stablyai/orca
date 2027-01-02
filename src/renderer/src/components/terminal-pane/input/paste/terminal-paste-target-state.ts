@@ -1,4 +1,5 @@
 import { isEditableKeyboardTarget } from '@/components/browser-pane/host-guest/input/browser-keyboard'
+import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 
 type TerminalPastePaneIdentity = {
   id: number
@@ -9,12 +10,10 @@ type TerminalPastePaneManager = {
   getPanes: () => readonly TerminalPastePaneIdentity[]
 }
 
-type TerminalPasteTransport = {
-  getPtyId: () => string | null
-  isConnected: () => boolean
-  isHoldingInput?: () => boolean
-  takesInput?: () => boolean
-}
+type TerminalPasteTransport = Pick<
+  PtyTransport,
+  'getPtyId' | 'isConnected' | 'isHoldingInput' | 'takesInput'
+>
 
 type TerminalPasteTargetState = {
   manager: TerminalPastePaneManager | null
@@ -23,6 +22,7 @@ type TerminalPasteTargetState = {
   leafId: string
   transport: TerminalPasteTransport | undefined
   ptyId: string | null
+  mayBeUnconnected?: boolean
 }
 
 export function isTerminalPanePasteTargetCurrent({
@@ -31,6 +31,7 @@ export function isTerminalPanePasteTargetCurrent({
   paneId,
   leafId,
   transport,
+  mayBeUnconnected = false,
   ptyId
 }: TerminalPasteTargetState): boolean {
   if (
@@ -44,7 +45,8 @@ export function isTerminalPanePasteTargetCurrent({
   const livePtyId = transport.getPtyId()
   return (
     (livePtyId === ptyId || ptyId === null) &&
-    (transport.isConnected() ||
+    (mayBeUnconnected ||
+      transport.isConnected() ||
       transport.isHoldingInput?.() === true ||
       transport.takesInput?.() === true)
   )

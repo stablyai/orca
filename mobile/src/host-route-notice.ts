@@ -4,7 +4,8 @@ import { toastHostName } from './host-update-notice/toast-host-name'
 // Carry the notice with navigation because the bouncing session screen unmounts before a toast can survive.
 
 const HOST_ROUTE_NOTICES = {
-  'worktree-missing': 'That workspace no longer exists on this host.'
+  'worktree-missing': 'That workspace no longer exists on this host.',
+  'bot-moved': 'This bot is on another computer now.'
 } as const
 
 type HostRouteNotice = keyof typeof HOST_ROUTE_NOTICES
@@ -14,8 +15,9 @@ function hostRouteNoticeMessage(t: Translate, notice: string | undefined): strin
   if (!notice || !Object.hasOwn(HOST_ROUTE_NOTICES, notice)) {
     return null
   }
-  // 'worktree-missing' is the only notice.
-  return t('host.routeNotice.worktreeMissing', 'That workspace no longer exists on this host.')
+  return notice === 'bot-moved'
+    ? t('host.routeNotice.botMoved', 'This bot is on another computer now.')
+    : t('host.routeNotice.worktreeMissing', 'That workspace no longer exists on this host.')
 }
 
 export function hostRouteWithNotice(hostId: string, notice: HostRouteNotice): string {

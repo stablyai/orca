@@ -1,3 +1,5 @@
+import { hostedBrowserServers } from './backend-hosted-browser'
+import { peekBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import {
   hasPendingElevatedTerminalRestart,
   clearElevatedTerminalRestart
@@ -60,7 +62,8 @@ export function sendBackendBootstrap(
   role: BackendSupervisorRole,
   options: BackendSupervisorOptions | undefined,
   onFailure: () => void,
-  windowRestoresTerminals: boolean
+  windowRestoresTerminals: boolean,
+  coreReadyAt?: number
 ): () => void {
   const restartElevatedTerminals =
     role === 'runtime' && !hasBootstrappedRuntime && hasPendingElevatedTerminalRestart()
@@ -99,6 +102,8 @@ export function sendBackendBootstrap(
           ...(role === 'runtime'
             ? {
                 desktopLaunchId,
+                heldBrowserServers: hostedBrowserServers(),
+                browserHostClientId: peekBrowserClientHostId() ?? undefined,
                 ...(restartElevatedTerminals ? { restartElevatedTerminals } : {}),
                 desktopPid: process.pid,
                 orcaRootTrace: orcaRootTraceAtEntry(),
@@ -106,7 +111,9 @@ export function sendBackendBootstrap(
                 terminalViewAttributes: options?.readTerminalViewAttributes?.(),
                 windowRestore: options?.readWindowRestore?.(),
                 windowRestoresTerminals,
-                sshHolds: backendSshHolds
+                coreReadyAt,
+                sshHolds: backendSshHolds,
+                pluginShortcuts: options?.readPluginShortcuts?.()
               }
             : {}),
           ...(role === 'runtime' && hasBootstrappedRuntime ? { backendRestarted: true } : {}),

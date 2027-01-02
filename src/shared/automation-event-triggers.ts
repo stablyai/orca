@@ -38,7 +38,8 @@ export const AUTOMATION_EVENT_KINDS = {
     'issue_closed',
     'deploy_finished',
     'security_alert',
-    'workflow_finished'
+    'workflow_finished',
+    'release_published'
   ],
   linear: ['assigned', 'mentioned', 'issue_created', 'issue_moved'],
   // Only where the host's Orca Cloud lists `triggers.teams`.
@@ -382,7 +383,7 @@ export function assertAutomationEventTriggers(automation: Automation): void {
   }
 }
 
-// Its filters and size are checked in main, beside the one matcher (automation-webhook-rule.ts).
+// Its filters and size are checked in main, beside the one matcher (webhook-rule-check.ts).
 function assertWebhookTrigger(
   trigger: AutomationWebhookTrigger,
   triggers: readonly AutomationEventTrigger[]
