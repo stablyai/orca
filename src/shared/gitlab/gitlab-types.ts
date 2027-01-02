@@ -317,6 +317,9 @@ export type GitLabMRUpdate = {
   removeLabels?: string[]
   readyForReview?: true
   draft?: true
+  approval?: 'approve' | 'unapprove'
+  /** Required with `approve`: the head the reviewer saw. */
+  expectedHeadSha?: string
 }
 
 export type GitLabMRUpdateResult =

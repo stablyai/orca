@@ -511,3 +511,44 @@ it('keeps unrelated branch-cache entries warm after successful and rejected GitL
     }
   }
 })
+
+it('never lets an approval value pick another GitLab endpoint', async () => {
+  const updates = JSON.parse('{"approval":"../../../projects/1/merge_requests/2/approve"}')
+
+  await expect(
+    updateMR('/repo', 1, updates, undefined, null, { host: 'git.internal', path: 'g/p' })
+  ).resolves.toEqual({ ok: false, error: 'Unknown merge request approval action' })
+  expect(glabExecFileAsync).not.toHaveBeenCalled()
+})
+
+it('never approves without the commit the reviewer saw', async () => {
+  const project = { host: 'git.internal', path: 'g/p' }
+  for (const expectedHeadSha of [undefined, '', 'abc123']) {
+    await expect(
+      updateMR('/repo', 1, { approval: 'approve', expectedHeadSha }, undefined, null, project)
+    ).resolves.toEqual({
+      ok: false,
+      error: 'The reviewed commit is unknown. Refresh the merge request, then approve again.'
+    })
+  }
+  expect(glabExecFileAsync).not.toHaveBeenCalled()
+})
+
+it("approves on the review's host, not the one the checkout points at", async () => {
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => ({
+    stdout:
+      args[0] === 'auth' ? 'git.internal\n  ✓ Logged in to git.internal as dev (keyring)' : '{}',
+    stderr: ''
+  }))
+  const expectedHeadSha = 'a'.repeat(40)
+
+  await expect(
+    updateMR('/repo', 1, { approval: 'approve', expectedHeadSha }, undefined, null, {
+      host: 'git.internal',
+      path: 'g/p'
+    })
+  ).resolves.toEqual({ ok: true })
+  expect(vi.mocked(glabExecFileAsync).mock.lastCall?.[0]).toEqual(
+    expect.arrayContaining(['--hostname', 'git.internal', `sha=${expectedHeadSha}`])
+  )
+})

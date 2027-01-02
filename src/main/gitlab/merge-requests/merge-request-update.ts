@@ -9,6 +9,7 @@ import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { stripGitLabDraftTitlePrefix } from './merge-request-draft-title'
 import { resolveExactGitLabReviewProject, withProjectRef } from './merge-request-project-resolution'
+import { setMRApproval } from './merge-request-approval'
 import { mergeRequestSetDraft } from './merge-request-ready'
 import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
 import { errorMessage } from '#shared/errors/error-message'
@@ -27,6 +28,9 @@ export async function updateMR(
   projectRef?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabMRUpdateResult> {
+  if (updates.approval !== undefined) {
+    return setMRApproval(repoPath, iid, updates, connectionId, projectRef, localGitOptions)
+  }
   if (updates.draft) {
     if (
       updates.readyForReview ||

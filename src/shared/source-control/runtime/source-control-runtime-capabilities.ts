@@ -44,6 +44,10 @@ export const GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE =
 export const GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY = 'gitlab.listIssues.query.v1' as const
 export const GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE =
   'Searching issues requires a newer Orca server. Update the server and try again.'
+// Hosts with this capability approve only the head the reviewer saw.
+export const GITLAB_MR_APPROVAL_RUNTIME_CAPABILITY = 'gitlab.updateMR.approvalAtHead.v1' as const
+export const GITLAB_MR_APPROVAL_UPDATE_REQUIRED_MESSAGE =
+  'Approving a merge request requires a newer Orca server. Update the server and try again.'
 // Commit-message generation: the host plans Antigravity with the model the user configured.
 // Kept for pre-#50123 clients; v1.4.286 also advertised it while retiring agy -p, so do not gate on it.
 export const ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY =
@@ -80,5 +84,6 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GITLAB_MARK_MR_DRAFT_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY,
-  BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY
+  BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY,
+  GITLAB_MR_APPROVAL_RUNTIME_CAPABILITY
 ] as const

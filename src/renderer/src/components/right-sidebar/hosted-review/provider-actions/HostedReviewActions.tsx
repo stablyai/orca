@@ -27,6 +27,7 @@ import {
 import { runWorktreeDelete } from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { presentGitLabMRMergeState } from './gitlab-mr-merge-state'
+import { GitLabApprovalButton, GitLabApprovalProgress } from './GitLabApprovalAction'
 import {
   canDeleteReviewWorkspace,
   ClosedReviewActions,
@@ -167,7 +168,7 @@ export function useHostedReviewActionModel({
     (method: GitHubPRMergeMethod) => setChosen({ key: reviewKey, method }),
     [reviewKey]
   )
-  const { merging, readying, stateUpdating, actionError } = actionState
+  const { merging, readying, approving, stateUpdating, actionError } = actionState
   const hostedActions = useHostedReviewActions({
     review,
     githubPR,
@@ -189,6 +190,7 @@ export function useHostedReviewActionModel({
     ...hostedActions,
     merging,
     readying,
+    approving,
     stateUpdating,
     actionError,
     isGitLab,
@@ -379,8 +381,16 @@ export default function HostedReviewActions(props: {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <GitLabApprovalButton
+              approval={review.approval}
+              headSha={review.headSha}
+              disabled={menuDisabled}
+              pending={model.approving}
+              onApprovalChange={(change) => void model.handleApproval(change)}
+            />
           </div>
         </TooltipProvider>
+        <GitLabApprovalProgress approval={review.approval} />
         <HostedReviewActionError message={model.actionError} />
       </div>
     )
