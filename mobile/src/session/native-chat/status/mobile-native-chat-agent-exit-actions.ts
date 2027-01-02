@@ -30,6 +30,7 @@ export function mobileNativeChatAgentExitActions(args: {
   if (watchdog?.phase === 'restarting' && !restarting) {
     return [
       {
+        id: 'stop-retrying',
         label: t('chat.agentWatchdog.stopRetrying', 'Stop retrying'),
         onPress: restart.stopRetrying
       }
@@ -38,6 +39,7 @@ export function mobileNativeChatAgentExitActions(args: {
   const blocked = mobileNativeChatAgentResumeBlocker(restart, watchdog) !== null
   const transcriptPath = watchdog?.sessionFileMissing ? undefined : watchdog?.transcriptPath
   const resume: MobileNativeChatAgentNoticeAction = {
+    id: 'resume',
     label: t('chat.agentPresence.resumeSession', 'Resume session'),
     onPress: () => restart.restart('resume'),
     disabled: restarting || blocked
@@ -45,6 +47,7 @@ export function mobileNativeChatAgentExitActions(args: {
   const history: MobileNativeChatAgentNoticeAction | null =
     holdFirst && (transcriptPath || watchdog?.savedHistory)
       ? {
+          id: 'history',
           label: t('chat.agentWatchdog.restartWithHistory', 'Restart with history'),
           onPress: () => {
             if (transcriptPath) {
@@ -67,11 +70,13 @@ export function mobileNativeChatAgentExitActions(args: {
         }
       : null
   const fresh: MobileNativeChatAgentNoticeAction = {
+    id: 'fresh',
     label: t('chat.agentWatchdog.startFresh', 'Start fresh'),
     onPress: () => restart.restart('fresh'),
     disabled: restarting
   }
   const close: MobileNativeChatAgentNoticeAction = {
+    id: 'close',
     label: t('chat.agentWatchdog.closeChat', 'Close chat'),
     onPress: restart.close
   }

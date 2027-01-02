@@ -38,7 +38,11 @@ export function MobileNativeChatInputLockStatus({
   const notice = lockReason === 'waiting' || outage ? null : agentNotice
   const text = lockReason === 'waiting' ? waitingText : (outage?.text ?? notice?.text ?? null)
   const reconnect = outage?.onReconnect
-    ? { label: t('common.offline.reconnect', 'Reconnect'), onPress: outage.onReconnect }
+    ? {
+        id: 'reconnect',
+        label: t('common.offline.reconnect', 'Reconnect'),
+        onPress: outage.onReconnect
+      }
     : null
   const actions = reconnect ? [reconnect] : (notice?.actions ?? [])
   // Why always mounted: the polite live region must exist before its text changes.
@@ -57,7 +61,7 @@ export function MobileNativeChatInputLockStatus({
             {actions.length > 1 ? (
               <View style={styles.agentNoticeActions}>
                 {actions.map((action) => (
-                  <LockStatusAction key={action.label} action={action} />
+                  <LockStatusAction key={action.id} action={action} />
                 ))}
               </View>
             ) : null}

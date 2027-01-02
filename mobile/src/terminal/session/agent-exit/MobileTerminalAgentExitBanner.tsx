@@ -10,7 +10,14 @@ import {
 } from '../../../session/native-chat/status/mobile-native-chat-agent-restart-copy'
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 
-type BannerAction = { label: string; onPress: () => void; primary?: boolean; disabled?: boolean }
+type BannerAction = {
+  /** Untranslated identity for keys; the label is display text. */
+  id: 'resume' | 'fresh' | 'close'
+  label: string
+  onPress: () => void
+  primary?: boolean
+  disabled?: boolean
+}
 
 /** Offers a terminal's exited agent back from the terminal view; the host's read carries no exit code. */
 export function MobileTerminalAgentExitBanner({
@@ -42,6 +49,7 @@ export function MobileTerminalAgentExitBanner({
     ...(restart.canResume
       ? [
           {
+            id: 'resume' as const,
             label: t('terminal.agentExit.resumePreviousChat', 'Resume previous chat'),
             onPress: () => restart.restart('resume'),
             primary: true,
@@ -50,6 +58,7 @@ export function MobileTerminalAgentExitBanner({
         ]
       : []),
     {
+      id: 'fresh',
       label: t('chat.agentPresence.startNewSession', 'Start new session'),
       onPress: () => restart.restart('fresh'),
       primary: !restart.canResume,
@@ -57,7 +66,13 @@ export function MobileTerminalAgentExitBanner({
     },
     ...(restarting
       ? []
-      : [{ label: t('common.close', 'Close'), onPress: () => setDismissedAt(exit.at) }])
+      : [
+          {
+            id: 'close' as const,
+            label: t('common.close', 'Close'),
+            onPress: () => setDismissedAt(exit.at)
+          }
+        ])
   ]
   return (
     <View style={styles.banner}>
@@ -67,7 +82,7 @@ export function MobileTerminalAgentExitBanner({
       <View style={styles.actions}>
         {actions.map((action) => (
           <Pressable
-            key={action.label}
+            key={action.id}
             accessibilityRole="button"
             accessibilityState={{ disabled: action.disabled === true }}
             disabled={action.disabled}
