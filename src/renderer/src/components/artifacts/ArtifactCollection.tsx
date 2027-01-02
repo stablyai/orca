@@ -196,7 +196,6 @@ export function ArtifactCollection({
           <ArtifactListFilterPills
             ref={filterPillsRef}
             filter={filter}
-            typeOptions={typeOptions}
             onChange={(next) => {
               const focusedInPills = focusWithin(filterPillsRef.current)
               setFilter(next)

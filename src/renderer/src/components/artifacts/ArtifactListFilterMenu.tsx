@@ -174,25 +174,17 @@ export function ArtifactListFilterMenu({
 export function ArtifactListFilterPills({
   ref,
   filter,
-  typeOptions,
   onChange
 }: {
   ref?: React.Ref<HTMLDivElement>
   filter: ArtifactListFilter
-  typeOptions: readonly ArtifactTypeOption[]
   onChange: (next: ArtifactListFilter) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (countArtifactListFilters(filter) === 0) {
     return null
   }
-  const typeValue = filter.types
-    .map(
-      (type) =>
-        typeOptions.find((option) => option.type === type)?.label ??
-        artifactContentTypeLabel(type, t)
-    )
-    .join(', ')
+  const typeValue = filter.types.map((type) => artifactContentTypeLabel(type, t)).join(', ')
   const updatedValue = updatedOptions(t).find((option) => option.value === filter.updated)?.label
   const expiresValue = expiresOptions(t).find((option) => option.value === filter.expires)?.label
   return (
