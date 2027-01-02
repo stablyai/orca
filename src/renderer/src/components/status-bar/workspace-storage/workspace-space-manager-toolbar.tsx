@@ -4,6 +4,7 @@ import { Input } from '../../ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { formatBytes } from '#shared/text/format-bytes'
 import { useTranslate } from '@/i18n/use-translate'
+import { getWorkspaceSpaceFilteredSummary } from './manager/workspace-space-filtered-summary'
 import type { WorkspaceSpaceSortKey } from './manager/workspace-space-presentation'
 import type { useWorkspaceSpaceManagerPanel } from './manager/use-workspace-space-manager-panel'
 
@@ -25,6 +26,7 @@ export function WorkspaceSpaceManagerToolbar({
     hasRows,
     onlyDeletable,
     query,
+    rows,
     selectedDeletableIds,
     selectedReclaimableBytes,
     selectSortKey,
@@ -35,6 +37,7 @@ export function WorkspaceSpaceManagerToolbar({
     toggleVisibleSelection,
     visibleDeletableIds
   } = model
+  const filteredSummary = getWorkspaceSpaceFilteredSummary(rows, query, onlyDeletable)
   return (
     <>
       {selectedDeletableIds.length > 0 ? (
@@ -166,6 +169,45 @@ export function WorkspaceSpaceManagerToolbar({
               ? t('auto.components.status.bar.WorkspaceSpaceManagerPanel.e4a12c455b', 'Clear')
               : t('auto.components.status.bar.WorkspaceSpaceManagerPanel.f39d291997', 'Select')}
           </Button>
+        </div>
+      ) : null}
+
+      {hasRows && filteredSummary.isFiltered ? (
+        <div
+          data-testid="workspace-space-filtered-summary"
+          className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground"
+        >
+          <span>
+            {t('workspaceSpace.filtered.matchingCount', 'Matching workspaces: {{count}}', {
+              count: filteredSummary.matchingCount
+            })}
+          </span>
+          {filteredSummary.matchingCount > 0 ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>
+                {filteredSummary.measuredCount === 0
+                  ? t(
+                      'workspaceSpace.filtered.measuredUnavailable',
+                      'Measured size: — (0 of {{total}} scanned)',
+                      { total: filteredSummary.matchingCount }
+                    )
+                  : filteredSummary.measuredCount < filteredSummary.matchingCount
+                    ? t(
+                        'workspaceSpace.filtered.measuredPartial',
+                        'Measured size: {{size}} ({{measured}} of {{total}} scanned)',
+                        {
+                          size: formatBytes(filteredSummary.measuredBytes),
+                          measured: filteredSummary.measuredCount,
+                          total: filteredSummary.matchingCount
+                        }
+                      )
+                    : t('workspaceSpace.filtered.measuredSize', 'Measured size: {{size}}', {
+                        size: formatBytes(filteredSummary.measuredBytes)
+                      })}
+              </span>
+            </>
+          ) : null}
         </div>
       ) : null}
     </>
