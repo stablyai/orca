@@ -14,6 +14,7 @@ import {
 } from '@/lib/agent-session/launch/shortcuts/agent-tab-shortcuts'
 import { chosenAgentChatUnlearned } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 
 export type TerminalAgentTabShortcut = {
   actionId: KeybindingActionId | null
@@ -66,20 +67,39 @@ export function resolveAgentTabShortcutAction(
   return actions.find(({ actionId }) => matchShortcut(actionId))
 }
 
+// Why: a focused text field or editor owns its chords; Monaco binds Mod+Shift+K to delete line on Windows/Linux.
+function textFocusOwnsAgentTabShortcut(): boolean {
+  const active = document.activeElement
+  if (isEditableTarget(active)) {
+    return true
+  }
+  // Monaco's native EditContext focuses a plain div inside the editor instead of a textarea.
+  return (
+    active instanceof Element && active.closest('.monaco-editor, .native-edit-context') !== null
+  )
+}
+
 export function resolveTerminalAgentTabShortcut({
   activeWorktreeId,
   keybindings,
   matchShortcut,
-  includeTerminal = false
+  includeTerminal = false,
+  respectTextFocus = true
 }: {
   activeWorktreeId: string
   keybindings: KeybindingOverrides
   matchShortcut: (actionId: KeybindingActionId) => boolean
   includeTerminal?: boolean
+  /** Explicit command selections (landing page rows) still run while a search input has focus. */
+  respectTextFocus?: boolean
 }): TerminalAgentTabShortcut {
+  const textFocusOwnsChord = respectTextFocus && textFocusOwnsAgentTabShortcut()
   const action = resolveAgentTabShortcutAction(
     readAgentTabShortcutActions(activeWorktreeId, keybindings),
-    (actionId) => (includeTerminal || actionId !== 'tab.newTerminal') && matchShortcut(actionId)
+    (actionId) =>
+      (includeTerminal || actionId !== 'tab.newTerminal') &&
+      (actionId === 'tab.newTerminal' || !textFocusOwnsChord) &&
+      matchShortcut(actionId)
   )
   if (!action) {
     return { actionId: null, agent: null }
