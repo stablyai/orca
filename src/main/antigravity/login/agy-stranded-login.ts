@@ -5,7 +5,7 @@
 // run outside Orca leaves it and every agy finds it.
 
 import type { Dirent } from 'node:fs'
-import { readdir, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { inCredentialFileOrder } from '../../credentials/credential-file-io'
 import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
@@ -20,7 +20,9 @@ import {
   readAntigravityMacOSCredentialPresence
 } from '../credentials/native-macos-credentials'
 import {
+  ANTIGRAVITY_LEGACY_TOKEN_FILE,
   ANTIGRAVITY_UNIFIED_SESSION_FILE,
+  ANTIGRAVITY_UNIFIED_TOKEN_FILE,
   resolveActiveAntigravitySlot
 } from '../credentials/native-credential-slot'
 
@@ -61,6 +63,17 @@ export async function markAgyLoginAbsent(
       }
     }
   )
+}
+
+/** For an app-data `folder` Orca deletes after one run: with a directory in the token file's place,
+ *  agy can't move the shared login there, and keeps the keyring item instead. */
+export async function keepAgyLoginOutOf(folder: string): Promise<void> {
+  const files = [ANTIGRAVITY_LEGACY_TOKEN_FILE, ANTIGRAVITY_UNIFIED_TOKEN_FILE]
+  const names = await readdir(folder)
+  // Beside a copied login agy may still need to renew that copy.
+  if (!files.some((name) => names.includes(name))) {
+    await Promise.all(files.map((name) => mkdir(join(folder, name))))
+  }
 }
 
 /** For a `folder` whose later login isn't to be recovered: a copy Orca is about to make, or what

@@ -29,6 +29,7 @@ import {
   resolveActiveAntigravitySlot,
   writeUnifiedSessionFlag
 } from '../credentials/native-credential-slot'
+import { keepAgyLoginOutOf } from '../login/agy-stranded-login'
 import { resolveAgyCopySlot } from '../login/agy-login-copy-slot'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
@@ -205,5 +206,6 @@ export async function agyDiscoveryHomeArgs(
       dereference: true
     }).catch(ignoreMissing)
   }
+  await keepAgyLoginOutOf(target)
   return ['--gemini-dir', home, '--app-data-dir', appData]
 }

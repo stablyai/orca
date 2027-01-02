@@ -329,7 +329,10 @@ describe.skipIf(process.platform === 'win32')('POSIX Antigravity token-file cras
     const args = await agyDiscoveryHomeArgs(discoveryFolder, discoveryHome.geminiDir)
     const copiedHome = args[args.indexOf('--gemini-dir') + 1]!
     expect(existsSync(discoveryHome.tokenPath)).toBe(false)
-    expect(existsSync(join(copiedHome, 'antigravity-cli', 'antigravity-oauth-token'))).toBe(false)
+    // Nor can agy move the shared login there, where it would go with the folder.
+    for (const name of ['antigravity-oauth-token', 'antigravity-oauth-token-unified']) {
+      expect(() => writeFileSync(join(copiedHome, 'antigravity-cli', name), expected)).toThrow()
+    }
     assertArchivedOffPath(discoveryHome.stageDir)
 
     // 4) agyCredentialPresence() reports 'absent' and never resurrects `expected`.

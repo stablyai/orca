@@ -29,6 +29,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { hasAntigravityChatApiKey } from '../chat/antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from '../chat/antigravity-chat-credential'
 import { copyAgyLoginIntoOrcaHome } from '../login/agy-login-copy'
+import { keepAgyLoginOutOf } from '../login/agy-stranded-login'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   agyUserConfigPath,
@@ -269,7 +270,9 @@ export function antigravityAgyNamingAccount(
           ANTIGRAVITY_ACP_HOME
         ]).prepare?.({ [VARIABLE]: chatOrcaHome })
       }
-      await shareAntigravityInstallationId(chatAppDataDir(env), join(home, ANTIGRAVITY_ACP_HOME))
+      const appData = join(home, ANTIGRAVITY_ACP_HOME)
+      await shareAntigravityInstallationId(chatAppDataDir(env), appData)
+      await keepAgyLoginOutOf(appData)
       return prepared
     }
   }

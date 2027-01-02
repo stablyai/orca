@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   utimesSync,
   writeFileSync
 } from 'node:fs'
@@ -35,6 +36,8 @@ vi.mock('../accounts/native-account-launch', () => ({
 vi.mock('../chat/antigravity-chat-api-key-store', () => ({
   readAntigravityChatApiKey: async () => null
 }))
+
+const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false
 
 const roots: string[] = []
 afterEach(() => {
@@ -86,7 +89,7 @@ function connect(launch: ProviderProcessLaunch) {
     const configPath = join(home, 'config', 'config.json')
     const hasConfigGateway =
       existsSync(configPath) && Boolean(JSON.parse(readFileSync(configPath, 'utf8')).gateway?.url)
-    if (existsSync(join(data, 'antigravity-oauth-token')) || hasConfigGateway) {
+    if (isFile(join(data, 'antigravity-oauth-token')) || hasConfigGateway) {
       child.agent.reply(frame, { sessions: [] })
     } else {
       child.agent.fail(frame, -32000, 'Authentication required')
@@ -97,10 +100,7 @@ function connect(launch: ProviderProcessLaunch) {
     const key =
       existsSync(join(data, 'settings.json')) &&
       JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8')).auth?.type === 'gemini-api-key'
-    if (
-      !(key && launch.env?.GEMINI_API_KEY) &&
-      !existsSync(join(data, 'antigravity-oauth-token'))
-    ) {
+    if (!(key && launch.env?.GEMINI_API_KEY) && !isFile(join(data, 'antigravity-oauth-token'))) {
       child.agent.fail(frame, -32000, 'Authentication required')
       return
     }
@@ -223,7 +223,7 @@ it.skipIf(process.platform === 'win32')(
     const unknownFolder = join(root, 'probe-unknown')
     await agyDiscoveryHomeArgs(unknownFolder, sourceHome, { env: {}, userHome: root })
     const stagedUnknown = join(unknownFolder, 'agy-home', 'antigravity-cli')
-    expect(existsSync(join(stagedUnknown, ANTIGRAVITY_UNIFIED_TOKEN_FILE))).toBe(false)
+    expect(isFile(join(stagedUnknown, ANTIGRAVITY_UNIFIED_TOKEN_FILE))).toBe(false)
     expect(existsSync(join(stagedUnknown, ANTIGRAVITY_UNIFIED_SESSION_FILE))).toBe(false)
 
     // A locked keyring must not break discovery; it falls back to agy's own active slot.
