@@ -125,16 +125,36 @@ export function saveBrowserScreenshot(
   return { ...response, result: { ...result, ...saved } }
 }
 
+type SavedBrowserPdf = Omit<BrowserPdfResult, 'data'> & {
+  path: string
+  expiresAt: string
+}
+
 export function saveBrowserPdf(
   response: RuntimeRpcSuccess<BrowserPdfResult>
-): RuntimeRpcSuccess<{ path: string; expiresAt: string }> {
-  const saved = writeCliScreenshotTempFile(
-    BROWSER_SCREENSHOT_TEMP_DIR,
-    response.id,
-    response.result.data,
-    'pdf'
-  )
-  return { ...response, result: saved }
+): RuntimeRpcSuccess<SavedBrowserPdf> {
+  const { data, omittedFrames } = response.result
+  const saved = writeCliScreenshotTempFile(BROWSER_SCREENSHOT_TEMP_DIR, response.id, data, 'pdf')
+  return {
+    ...response,
+    result: {
+      ...saved,
+      ...(typeof omittedFrames === 'number' && Number.isInteger(omittedFrames) && omittedFrames > 0
+        ? { omittedFrames }
+        : {})
+    }
+  }
+}
+
+export function formatPdf(result: SavedBrowserPdf): string {
+  const line = `PDF saved to ${result.path}`
+  const omitted = result.omittedFrames
+  if (!omitted || omitted <= 0) {
+    return line
+  }
+  const noun = omitted === 1 ? 'frame' : 'frames'
+  const pronoun = omitted === 1 ? 'it' : 'them'
+  return `${line}\nWarning: omitted ${omitted} cross-site embedded ${noun} from the PDF (use full-screenshot or open the ${noun} directly to capture ${pronoun}).`
 }
 
 export function formatScreenshot(result: SavedBrowserScreenshot): string {

@@ -1,4 +1,4 @@
-// Chinese phrase fixes from high-visibility UI audit round 5.
+// Chinese phrase fixes.
 export const ZH_PHRASE_FIXES_ROUND5 = [
   { pattern: /Orca集成开发环境/g, replacement: 'Orca IDE', whenEnIncludes: 'Orca IDE' },
   { pattern: /Orca第一/g, replacement: 'Orca 优先', whenEnIncludes: 'Orca first' },

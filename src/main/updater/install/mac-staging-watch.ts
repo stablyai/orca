@@ -27,7 +27,7 @@ export class MacStagingWatch {
         // Squirrel may still finish this attempt. Keep its version fenced until a native result.
         this.status.send({
           state: 'error',
-          failurePhase: 'download',
+          failurePhase: 'install',
           version,
           retryable: false,
           ...updaterCodedMessage('macStagingTimeout')

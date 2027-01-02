@@ -1,15 +1,27 @@
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
+import { linkRecordWrite } from '@/store/record-transitions/keyed-record-transitions'
 import {
   canonicalOrchestrationForRow,
   recordOrchestrationProducer,
   orchestrationProducer
 } from '@/runtime/agent-orchestration/visible-agent-orchestration'
+import {
+  aliasKey,
+  hasSharedRowAlias,
+  rowIdentities,
+  type RowIdentities
+} from '@/runtime/agent-orchestration/orchestration-row-identities'
+import { remoteRowContextsFor } from '@/runtime/agent-orchestration/remote-row-orchestration'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
 } from '#shared/agent-status/contracts/agent-status-types'
-import type { AgentStatusSlice } from '../contracts/agent-status-slice-contract'
+import type { AppState } from '@/store/types'
+import type {
+  AgentStatusSlice,
+  RuntimeAgentOrchestrationUpdateOptions
+} from '../contracts/agent-status-slice-contract'
 import type { AgentStatusRuntime } from '../status-ownership/agent-status-runtime'
 import {
   getAgentRowGeneratedTitleText,
@@ -21,6 +33,75 @@ import {
 } from './agent-status-orchestration-context'
 
 const EMPTY_CONTEXTS: Record<string, AgentStatusOrchestrationContext> = {}
+const EMPTY_KEY_SET: ReadonlySet<string> = new Set()
+const reconciledProducer = new WeakMap<Record<string, AgentStatusOrchestrationContext>, string>()
+
+function reconcileHostContexts(
+  previous: Record<string, AgentStatusOrchestrationContext>,
+  entries: Record<string, AgentStatusOrchestrationContext>,
+  producerHost: string,
+  options?: RuntimeAgentOrchestrationUpdateOptions
+) {
+  if (entries === previous && reconciledProducer.get(entries) === producerHost) {
+    return { reconciled: previous, runtimeMapChanged: false, changedKeys: EMPTY_KEY_SET }
+  }
+  if (options && options.base === previous && reconciledProducer.get(previous) === producerHost) {
+    for (const key of options.changedKeys) {
+      if (Object.hasOwn(entries, key)) {
+        recordOrchestrationProducer(entries[key], producerHost)
+      }
+    }
+    const runtimeMapChanged = options.changedKeys.size > 0
+    const reconciled = runtimeMapChanged
+      ? linkRecordWrite(entries, previous, options.changedKeys)
+      : previous
+    reconciledProducer.set(reconciled, producerHost)
+    return { reconciled, runtimeMapChanged, changedKeys: options.changedKeys }
+  }
+  const reconciled: Record<string, AgentStatusOrchestrationContext> = Object.fromEntries([])
+  let runtimeMapChanged = Object.keys(previous).length !== Object.keys(entries).length
+  for (const [key, context] of Object.entries(entries)) {
+    const old = Object.hasOwn(previous, key) ? previous[key] : undefined
+    const value =
+      old !== undefined &&
+      orchestrationProducer(old) === producerHost &&
+      orchestrationContextsEqual(old, context)
+        ? old
+        : context
+    reconciled[key] = value
+    recordOrchestrationProducer(value, producerHost)
+    if (value !== old) {
+      runtimeMapChanged = true
+    }
+  }
+  const next = runtimeMapChanged ? reconciled : previous
+  reconciledProducer.set(next, producerHost)
+  const changedKeys = runtimeMapChanged ? null : EMPTY_KEY_SET
+  return { reconciled: next, runtimeMapChanged, changedKeys }
+}
+
+function collectIncrementalPaneKeys(
+  statusDiff: ReadonlySet<string>,
+  changedKeys: ReadonlySet<string>,
+  rows: RowIdentities
+): Iterable<string> | null {
+  if (changedKeys.size === 0) {
+    return statusDiff
+  }
+  const paneKeys = new Set(statusDiff)
+  for (const key of changedKeys) {
+    const alias = aliasKey(LOCAL_EXECUTION_HOST_ID, key)
+    if (hasSharedRowAlias(rows, alias)) {
+      return null
+    }
+    paneKeys.add(key)
+    const aliased = rows.aliases.get(alias)
+    if (aliased) {
+      paneKeys.add(aliased)
+    }
+  }
+  return paneKeys
+}
 
 /** A host with no contexts left drops out, as when it is removed or unpaired. */
 function withHost(
@@ -39,34 +120,33 @@ export function createAgentStatusOrchestrationActions(
   runtime: AgentStatusRuntime
 ): Pick<AgentStatusSlice, 'setRuntimeAgentOrchestrationByPaneKey'> {
   const { get, set } = runtime
+  let lastEnriched: {
+    status: AppState['agentStatusByPaneKey']
+    rows: RowIdentities
+    remoteRows: Record<string, AgentStatusOrchestrationContext>
+    local: AppState['runtimeAgentOrchestrationByPaneKey']
+    remoteByHost: AppState['remoteAgentOrchestrationByHost']
+  } | null = null
   return {
     setRuntimeAgentOrchestrationByPaneKey: (
       entries: Record<string, AgentStatusOrchestrationContext>,
-      producerHost = LOCAL_EXECUTION_HOST_ID
+      producerHost = LOCAL_EXECUTION_HOST_ID,
+      options?: RuntimeAgentOrchestrationUpdateOptions
     ) => {
       const generatedTitleUpdates: AgentStatusEntry[] = []
+      const stagedEnriched: { value: typeof lastEnriched } = { value: null }
       set((s, changedPaneKeys) => {
         // Each host's contexts live apart, so one host's reply never overwrites another's same pane key.
         const local = producerHost === LOCAL_EXECUTION_HOST_ID
         const previous = local
           ? s.runtimeAgentOrchestrationByPaneKey
           : (s.remoteAgentOrchestrationByHost[producerHost] ?? EMPTY_CONTEXTS)
-        const reconciled: Record<string, AgentStatusOrchestrationContext> = Object.fromEntries([])
-        let runtimeMapChanged = Object.keys(previous).length !== Object.keys(entries).length
-        for (const [key, context] of Object.entries(entries)) {
-          const old = previous[key]
-          const value =
-            old &&
-            orchestrationProducer(old) === producerHost &&
-            orchestrationContextsEqual(old, context)
-              ? old
-              : context
-          reconciled[key] = value
-          recordOrchestrationProducer(value, producerHost)
-          if (value !== old) {
-            runtimeMapChanged = true
-          }
-        }
+        const { reconciled, runtimeMapChanged, changedKeys } = reconcileHostContexts(
+          previous,
+          entries,
+          producerHost,
+          options
+        )
         const remoteByHost =
           !local && runtimeMapChanged
             ? withHost(s, producerHost, reconciled)
@@ -82,14 +162,40 @@ export function createAgentStatusOrchestrationActions(
           : s
         let nextLive = s.agentStatusByPaneKey
         let liveChanged = false
-
-        for (const paneKey of s.agentStatusByPaneKey.keys()) {
-          const runtimeOrchestration = canonicalOrchestrationForRow(canonicalState, paneKey)
-          if (!runtimeOrchestration) {
-            continue
+        let paneKeysToCheck: Iterable<string> | null = EMPTY_KEY_SET
+        if (s.agentStatusByPaneKey.size > 0) {
+          const rows = rowIdentities(canonicalState)
+          const remoteRows = remoteRowContextsFor(canonicalState)
+          const statusDiff = lastEnriched
+            ? s.agentStatusByPaneKey.rowChangesSince(lastEnriched.status)
+            : null
+          paneKeysToCheck =
+            changedKeys &&
+            lastEnriched &&
+            statusDiff &&
+            lastEnriched.rows === rows &&
+            lastEnriched.remoteRows === remoteRows &&
+            lastEnriched.local === s.runtimeAgentOrchestrationByPaneKey &&
+            lastEnriched.remoteByHost === s.remoteAgentOrchestrationByHost &&
+            (local || !runtimeMapChanged)
+              ? collectIncrementalPaneKeys(statusDiff, changedKeys, rows)
+              : null
+          stagedEnriched.value = {
+            status: nextLive,
+            rows,
+            remoteRows,
+            local: local ? reconciled : s.runtimeAgentOrchestrationByPaneKey,
+            remoteByHost
           }
+        }
+
+        for (const paneKey of paneKeysToCheck ?? s.agentStatusByPaneKey.keys()) {
           const liveEntry = nextLive.get(paneKey)
           if (liveEntry) {
+            const runtimeOrchestration = canonicalOrchestrationForRow(canonicalState, paneKey)
+            if (!runtimeOrchestration) {
+              continue
+            }
             const merged = mergeCurrentOrchestrationContext(
               liveEntry.orchestration,
               runtimeOrchestration
@@ -113,6 +219,9 @@ export function createAgentStatusOrchestrationActions(
           }
         }
 
+        if (stagedEnriched.value) {
+          stagedEnriched.value.status = nextLive
+        }
         if (!runtimeMapChanged && !liveChanged) {
           return s
         }
@@ -127,6 +236,17 @@ export function createAgentStatusOrchestrationActions(
           ...(liveChanged ? { agentStatusEpoch: s.agentStatusEpoch + 1 } : {})
         }
       })
+      const nextEnriched = stagedEnriched.value
+      const committed = nextEnriched ? get() : null
+      lastEnriched =
+        nextEnriched &&
+        committed &&
+        committed.agentStatusByPaneKey === nextEnriched.status &&
+        committed.agentStatusByPaneKey.rowChangesSince(committed.agentStatusByPaneKey) !== null &&
+        committed.runtimeAgentOrchestrationByPaneKey === nextEnriched.local &&
+        committed.remoteAgentOrchestrationByHost === nextEnriched.remoteByHost
+          ? nextEnriched
+          : null
       for (const entry of generatedTitleUpdates) {
         get().setGeneratedTabTitleFromAgentPrompt(
           entry.paneKey,

@@ -260,11 +260,10 @@ function inferProtocol(port: number): 'http' | 'https' | 'unknown' {
   return HTTP_PORTS.has(port) ? 'http' : 'unknown'
 }
 
-export function isContainerProcess(
-  port: Pick<RawListeningPort, 'processName' | 'commandLine'>
-): boolean {
+function isContainerProcess(port: Pick<RawListeningPort, 'processName' | 'commandLine'>): boolean {
   const haystack = `${port.processName ?? ''} ${port.commandLine ?? ''}`.toLowerCase()
-  return /\b(com\.[\w.-]+\.backend|com\.container\w*|container\w*)\b/.test(haystack)
+  // The length limit keeps a long dotted Java command line from freezing the main thread.
+  return /\b(com\.[\w.-]{1,64}\.backend|com\.container\w*|container\w*)\b/.test(haystack)
 }
 
 function toOwner(match: WorkspacePortMatch | undefined): WorkspacePortOwner | undefined {

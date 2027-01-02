@@ -140,7 +140,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.sm,
-    borderRadius: radii.button
+    borderRadius: radii.control
   },
   card: {
     minHeight: MIN_TOUCH_TARGET
@@ -267,6 +267,6 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   // The lit row's Send fills like the composer's primary (orca #40820).
   litAction: {
-    backgroundColor: colors.accentBlue
+    backgroundColor: colors.surfaceBright
   }
 }))

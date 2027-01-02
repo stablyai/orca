@@ -14,7 +14,7 @@ const MAX_DIFF_TO_FULL_RATIO = 0.5
 type ComputerTreeDiff = { text: string; changed: number; added: number; removed: number }
 
 // Added or moved controls need the full tree so omitted lines cannot hide their location.
-export function diffComputerTreeText(previous: string, next: string): ComputerTreeDiff | null {
+function diffComputerTreeText(previous: string, next: string): ComputerTreeDiff | null {
   const before = parseComputerTreeText(previous)
   const after = parseComputerTreeText(next)
   if (before.elements.length === 0 || after.elements.length === 0) {

@@ -90,10 +90,15 @@ type DirectLaunchOwnerRow = {
 /** Share one repo owner across setup, PR start, trust and creation; null/ambiguous owner goes to the modal rather than focus-based guessing. */
 export function resolveDirectLaunchOwnerRow(
   repos: readonly Repo[],
-  repoId: string
+  repoId: string,
+  ownerHostId?: ExecutionHostId
 ): DirectLaunchOwnerRow | null {
-  const rows = repos.filter((r) => r.id === repoId)
-  if (rows.length !== 1) {
+  const twins = repos.filter((r) => r.id === repoId)
+  const rows = ownerHostId ? twins.filter((r) => getRepoExecutionHostId(r) === ownerHostId) : twins
+  const usesAppIpc = (r: Repo): boolean =>
+    ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(r))?.kind === 'local'
+  // App IPC takes a bare repo id: a local/SSH twin pair would create on whichever row is first.
+  if (rows.length !== 1 || (usesAppIpc(rows[0]) && twins.filter(usesAppIpc).length > 1)) {
     return null
   }
   const executionHostId = getRepoExecutionHostId(rows[0])
@@ -221,9 +226,12 @@ export function directWorkItemAgentArgsError(
 
 export function prepareDirectLaunchContext(
   store: AppState,
-  args: Pick<LaunchWorkItemDirectArgs, 'repoId' | 'launchPlatform' | 'openModalFallback'>
+  args: Pick<
+    LaunchWorkItemDirectArgs,
+    'repoId' | 'launchPlatform' | 'openModalFallback' | 'ownerHostId'
+  >
 ) {
-  const owner = resolveDirectLaunchOwnerRow(store.repos, args.repoId)
+  const owner = resolveDirectLaunchOwnerRow(store.repos, args.repoId, args.ownerHostId)
   if (!owner) {
     args.openModalFallback()
     return null

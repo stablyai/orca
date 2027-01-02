@@ -235,6 +235,8 @@ export type BrowserTabProfileCloneResult = {
 
 export type BrowserProfileListResult = {
   profiles: BrowserSessionProfile[]
+  /** False when persisted profile metadata could not be read; older runtimes omit it. */
+  profilesComplete?: boolean
   /** Configured default profile for new tabs (`null` = built-in `'default'`). Older runtimes omit it. */
   defaultProfileId?: string | null
   executorRuntimeId?: string
@@ -266,7 +268,8 @@ export type BrowserFocusResult = { focused: string }
 export type BrowserClearResult = { cleared: string }
 export type BrowserSelectAllResult = { selected: string }
 export type BrowserKeypressResult = { pressed: string; clipboardText?: string }
-export type BrowserPdfResult = { data: string }
+/** `omittedFrames` is set only when Electron had to hide visible cross-site frames so printing could finish; older hosts omit it. */
+export type BrowserPdfResult = { data: string; omittedFrames?: number }
 /** One slice of a print handed to the viewer; the last slice releases it on the host. */
 export type BrowserReadPrintPdfResult = RuntimeFileReadChunkResult
 

@@ -15,7 +15,7 @@ export type BrowserHistoryRemovalScope =
   | { normalizedUrl: string }
   | { docLocation: BrowserPageDocLocation }
 
-/** What a window took out of the history: visits up to `at`, so later ones stay. */
+/** What a window took out of the history: visits up to `at` (or dated ahead of `now`), so later ones stay. */
 export type BrowserHistoryRemoval = { id: string; at: number } & BrowserHistoryRemovalScope
 
 /** The rows of one removal; its id keeps an Undo from reverting any other removal. */
@@ -33,16 +33,35 @@ export type BrowserHistoryRequest =
 
 export type BrowserHistoryRow = BrowserHistoryEntry | WorkspaceDocHistoryEntry
 
-export function removalCovers(removal: BrowserHistoryRemoval, row: BrowserHistoryRow): boolean {
-  if (row.lastVisitedAt > removal.at) {
-    return false
-  }
+export function removalCoversTimestamp(
+  removal: Pick<BrowserHistoryRemoval, 'at'> & { since: number },
+  lastVisitedAt: number,
+  now = Date.now()
+): boolean {
+  return lastVisitedAt >= removal.since && (lastVisitedAt <= removal.at || lastVisitedAt > now)
+}
+
+export function removalMatchesScope(
+  removal: BrowserHistoryRemovalScope,
+  row: BrowserHistoryRow
+): boolean {
   if ('since' in removal) {
     return row.lastVisitedAt >= removal.since
   }
   return 'normalizedUrl' in removal
     ? 'normalizedUrl' in row && row.normalizedUrl === removal.normalizedUrl
     : 'docLocation' in row && browserPageDocLocationsEqual(row.docLocation, removal.docLocation)
+}
+
+export function removalCovers(
+  removal: BrowserHistoryRemoval,
+  row: BrowserHistoryRow,
+  now = Date.now()
+): boolean {
+  if (row.lastVisitedAt > removal.at && row.lastVisitedAt <= now) {
+    return false
+  }
+  return removalMatchesScope(removal, row)
 }
 
 export function filterBrowserHistory<T extends Partial<BrowserHistoryRows>>(

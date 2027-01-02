@@ -1,6 +1,7 @@
 import { constants, closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import process from 'node:process'
+import { orcadLockPidWasReused } from './orcad-lock-reused-pid'
 import { ORCAD_STOP_REQUESTS_CAPABILITY } from '../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
   ORCAD_STDIO_BRIDGE_READY,
@@ -110,6 +111,17 @@ export function runOrcadInternalReadReadinessPid(readinessPath: string | undefin
   }
 }
 
+type OwnerRecord = {
+  pid?: unknown
+  machineIdentity?: unknown
+  bootId?: unknown
+  linuxStartTicks?: unknown
+  linuxPidNs?: unknown
+  startedAtMs?: unknown
+  acquiredAt?: unknown
+  startedAt?: unknown
+}
+
 /** Mirrors `buildPosixOwnerAdmissionProbeScript` without `BUN_BE_BUN=1`. */
 export function runOrcadInternalOwnerAdmission(ownersJson: string | undefined): void {
   let owners: { name: string; path: string }[]
@@ -137,6 +149,8 @@ export function runOrcadInternalOwnerAdmission(ownersJson: string | undefined): 
   }
   const hostMachineId = readHostMachineId()
   const hostBootId = readHostBootId()
+
+  let gone: OwnerRecord | null = null
 
   const probe = (owner: { name: string; path: string }): string | null => {
     let fd: number | undefined
@@ -168,13 +182,7 @@ export function runOrcadInternalOwnerAdmission(ownersJson: string | undefined): 
       ) {
         return invalid(owner)
       }
-      const record: {
-        pid?: unknown
-        machineIdentity?: unknown
-        bootId?: unknown
-        acquiredAt?: unknown
-        startedAt?: unknown
-      } = JSON.parse(buffer.subarray(0, bytes).toString('utf8'))
+      const record: OwnerRecord = JSON.parse(buffer.subarray(0, bytes).toString('utf8'))
       const pid = record?.pid
       if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 0) {
         return invalid(owner)
@@ -195,6 +203,14 @@ export function runOrcadInternalOwnerAdmission(ownersJson: string | undefined): 
         ) {
           return null
         }
+        if (orcadLockPidWasReused(pid, record, after.mtimeMs, hostBootId)) {
+          gone = record
+          return null
+        }
+      }
+      // The runtime file of the same dead server holds no start time of its own.
+      if (gone?.pid === pid && orcadLockPidWasReused(pid, gone, after.mtimeMs, hostBootId)) {
+        return null
       }
       const rawStart =
         typeof record?.acquiredAt === 'string' && record.acquiredAt

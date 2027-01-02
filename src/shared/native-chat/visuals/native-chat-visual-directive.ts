@@ -291,15 +291,26 @@ export function nativeChatVisualDirectiveLines(text: string): string[] {
   })
 }
 
-/** Collect visual filenames referenced outside fenced code blocks in message text. */
-export function collectNativeChatVisualFiles(text: string, out: Set<string>): void {
+/** Collect the visual filenames one message shows, least recently shown first. */
+export function collectNativeChatVisualFiles(
+  text: string,
+  out: Set<string>,
+  maxPerMessage = NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE
+): void {
   if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
     return
   }
+  let counted = 0
   for (const line of nativeChatVisualDirectiveLines(text)) {
+    if (counted >= maxPerMessage) {
+      return
+    }
     const parsed = parseNativeChatVisualDirectiveLine(line)
     if (parsed) {
+      out.delete(parsed.file)
       out.add(parsed.file)
+      // Desktop doesn't count one nested in a list, so an indented line must not displace a shown one.
+      counted += line.startsWith(' ') ? 0 : 1
     }
   }
 }

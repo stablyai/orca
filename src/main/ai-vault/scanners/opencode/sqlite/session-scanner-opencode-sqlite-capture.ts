@@ -5,6 +5,7 @@ import {
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { timestampIso } from '../../../parsing/session-scanner-accumulator'
 import { asRecord } from '../../../parsing/session-record-fields'
+import { withoutOtherChats } from '../../../parsing/session-scanner-text-normalization'
 import { extractPartText, readOpenCodeSqliteSession } from './session-scanner-opencode-sqlite'
 import { openCodeToolInput, openCodeToolOutcome } from '../session-scanner-opencode-tool-state'
 import { readOpenCodeDatabase } from './session-scanner-opencode-sqlite-open'
@@ -184,7 +185,8 @@ function readOpenCodeSessionMessages(
       }
       continue
     }
-    const text = extractPartText(row.partData)
+    const part = extractPartText(row.partData)
+    const text = part && openRole === 'user' ? withoutOtherChats(part) : part
     if (text) {
       openWords.push(text)
     }

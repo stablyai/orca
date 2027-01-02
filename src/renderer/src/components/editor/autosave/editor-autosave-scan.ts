@@ -45,15 +45,19 @@ export function createEditorAutoSaveScan(
       }
     }
     const delay = normalizeAutoSaveDelayMs(state.settings?.editorAutoSaveDelayMs)
-    for (const [key, { file, draft }] of due) {
-      if (timers.has(key) && scheduledContent.get(key) === draft) {
+    for (const [key, { file, draft, hasPendingAutosave }] of due) {
+      const scheduleKey = hasPendingAutosave ? `pending:${draft}` : `draft:${draft}`
+      if (timers.has(key) && scheduledContent.get(key) === scheduleKey) {
         continue
       }
       const request = capture(file, draft, 'autosave')
       const currentDraft = store.getState().editorDrafts[request.fileId] ?? draft
+      const currentScheduleKey = hasPendingAutosave
+        ? `pending:${currentDraft}`
+        : `draft:${currentDraft}`
       clearScheduled(key)
       clearScheduled(request.recordId)
-      scheduledContent.set(request.recordId, currentDraft)
+      scheduledContent.set(request.recordId, currentScheduleKey)
       timers.set(
         request.recordId,
         window.setTimeout(() => {

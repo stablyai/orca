@@ -1,3 +1,5 @@
+import type { AgentSessionModelCatalogResult } from '../../agent-session-wire'
+
 const PREFIX = 'codex-provider:'
 
 // Plain text a shell passes to --model unchanged; the provider is escaped so the first slash ends it.
@@ -50,5 +52,25 @@ export function codexModelIdRefusal(id: string): string | undefined {
     return undefined
   } catch {
     return `Agent codex needs a configured model id as \`orca agent models --agent codex\` lists it, such as codex-provider:local/my-model; got ${id}.`
+  }
+}
+
+/** What a client that can't show other providers' models is told of a listing. */
+export function catalogWithoutCodexProviderModels(
+  catalog: AgentSessionModelCatalogResult
+): AgentSessionModelCatalogResult {
+  if (catalog.origin === 'unknown') {
+    return catalog
+  }
+  const models = catalog.models.filter(({ id }) => !isCodexProviderModelId(id))
+  if (models.length > 0) {
+    return { ...catalog, models }
+  }
+  const { listingInProgress, waitExpired, unavailable } = catalog
+  return {
+    origin: 'unknown',
+    ...(listingInProgress ? { listingInProgress } : {}),
+    ...(waitExpired ? { waitExpired } : {}),
+    ...(unavailable ? { unavailable } : {})
   }
 }

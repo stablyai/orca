@@ -60,6 +60,8 @@ type FakeRemote = {
   childCpuPerSecond: number
   childLeavesAfterMs: number
   threadState: string
+  /** The kernel function that thread sleeps in. */
+  threadWait: string
   /** What /proc/<pid>/io counted after so many seconds. */
   written: (seconds: number) => { calls: number; disk: number }
   childWritten: (seconds: number) => { calls: number; disk: number }
@@ -79,6 +81,7 @@ const remote = vi.hoisted((): FakeRemote => ({
   childCpuPerSecond: 0,
   childLeavesAfterMs: Infinity,
   threadState: 'S',
+  threadWait: 'futex_wait_queue',
   written: () => ({ calls: 0, disk: 0 }),
   childWritten: () => ({ calls: 90, disk: 4096 })
 }))
@@ -118,7 +121,9 @@ function runHostCheck(script: string): Promise<string> {
       [`/proc/${PID}/io`]: io(remote.written(now / 1000)),
       [`/proc/${CHILD_PID}/io`]: io(remote.childWritten(now / 1000)),
       [`/proc/${PID}/task/${PID}/stat`]: stat('S', 1, 0),
-      [`/proc/${PID}/task/77/stat`]: stat(remote.threadState, 1, 0)
+      [`/proc/${PID}/task/${PID}/wchan`]: 'ep_poll',
+      [`/proc/${PID}/task/77/stat`]: stat(remote.threadState, 1, 0),
+      [`/proc/${PID}/task/77/wchan`]: remote.threadWait
     }
     return files[path]
   }
@@ -267,6 +272,7 @@ beforeEach(() => {
     childCpuPerSecond: 0,
     childLeavesAfterMs: Infinity,
     threadState: 'S',
+    threadWait: 'futex_wait_queue',
     written: () => ({ calls: 0, disk: 0 }),
     childWritten: () => ({ calls: 90, disk: 4096 })
   })
@@ -345,13 +351,15 @@ it.each([
     'its child process writes to a disk',
     {
       readiness: '',
-      childWritten: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 4096 })
+      childWritten: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 65_536 })
     }
   ],
   [
-    'it writes one log line to its disk',
-    { readiness: '', written: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 4096 }) }
+    'it writes through a mapped file to its disk',
+    { readiness: '', written: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 65_536 }) }
   ],
+  ['a thread waits for a file lock', { readiness: '', threadWait: 'locks_lock_inode_wait' }],
+  ['a thread sleeps where the kernel does not say', { readiness: '', threadWait: '0' }],
   ['a thread waits for the disk', { readiness: '', threadState: 'D' }],
   ['a thread waits for its turn on a busy host', { readiness: '', threadState: 'R' }],
   ['it is younger than 3 minutes', { readiness: '', uptimeSeconds: 170 }],

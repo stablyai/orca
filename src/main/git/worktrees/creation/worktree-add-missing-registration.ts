@@ -10,7 +10,6 @@ import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-wo
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { removeMissingWorktreeRegistration } from '../removal/missing-worktree-registration-removal'
-import { removeWorktree } from '../removal/worktree-removal'
 import {
   getErrorCode,
   gitExecOptions,
@@ -19,6 +18,7 @@ import {
   type AddWorktreeOptions,
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
+import { runGitKeepingFailedHook } from './checkout-hook-failure'
 import { findRegisteredWorktreeAtPath } from './worktree-registered-at-path'
 
 const MISSING_REGISTERED_WORKTREE_ADD_PATTERN =
@@ -27,6 +27,8 @@ const MISSING_LOCKED_WORKTREE_ADD_PATTERN = /fatal: .* is a missing but locked w
 // Git validates start-point commits before invoking `git branch` (`builtin/worktree.c:962-996`).
 const PRE_BRANCH_CREATION_ERROR_PATTERN =
   /fatal: (?:invalid reference:|not a valid object name:|'.*' is not a commit|ambiguous argument |'.*' matched multiple \(\d+\) remote tracking branches)/
+// Git prints this to stdout after writing the files and before the hook, whose own output goes to stderr.
+const CHECKOUT_WRITTEN_PATTERN = /^HEAD is now at /m
 const FULL_COMMIT_OID_PATTERN = /^[0-9a-f]{40,}$/i
 
 function matchesWorktreeAddStderr(error: unknown, pattern: RegExp): boolean {
@@ -134,7 +136,7 @@ async function deleteStrayCreatedBranch(
   }
 }
 
-/** Run `git worktree add`: clear one stale missing registration and retry once, or roll back what a failed `-b` add left behind. */
+/** Run `git worktree add`: clear one stale missing registration and retry once. Resolves to a warning when only the checkout hook failed. */
 export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   repoPath: string
   worktreePath: string
@@ -147,7 +149,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   /** Let the add run as long as its checkout hooks need. */
   noTimeout?: boolean
   onStderr?: (stderrChunk: string) => void
-}): Promise<void> {
+}): Promise<string | undefined> {
   const {
     repoPath,
     worktreePath,
@@ -192,20 +194,48 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
       return false
     }
   }
-  /** Undo a `git worktree add -b` that failed halfway, e.g. a failing checkout filter or post-checkout hook. */
-  const rollBackFailedAdd = async (error: unknown): Promise<void> => {
-    // A refused `git branch` step, e.g. the branch already exists, exits 255 and created nothing.
+  const isTargetMissing = (): Promise<boolean> =>
+    isWorktreePathMissing(worktreePath, getLocalWorktreePathAccess(options, worktreePath).statPath)
+  /** Whether this add wrote its files. Exit codes cannot tell: a hook can end with any of Git's own. */
+  const isCheckedOut = async (error: unknown): Promise<boolean> => {
+    const timedOut = error instanceof GitCommandTimeoutError
+    const wroteFiles = CHECKOUT_WRITTEN_PATTERN.test(String(Object(error).stdout))
+    if (noCheckout || (!wroteFiles && !(timedOut && options.pathProvenAbsent))) {
+      return false
+    }
+    try {
+      const created = await findRegisteredWorktreeAtPath(
+        repoPath,
+        worktreePath,
+        detachedCleanupOptions(options)
+      )
+      if (!created || (await isTargetMissing())) {
+        return false
+      }
+      // A timeout on Windows returns no output, but Git keeps the folder locked until its files are written.
+      return (
+        wroteFiles ||
+        (!created.locked &&
+          normalizeLocalBranchRef(created.branch).normalize('NFC') === branch.normalize('NFC'))
+      )
+    } catch (inspectError) {
+      console.warn(`addWorktree: could not inspect ${worktreePath} after failed add`, inspectError)
+      return false
+    }
+  }
+  /** Git clears the folder of a failed checkout but keeps the branch it created. */
+  const clearBranchOfFailedAdd = async (error: unknown): Promise<void> => {
     if (
       !createsNewBranch ||
       options.signal?.aborted ||
       error instanceof GitCommandTimeoutError ||
-      getErrorCode(error) === '255'
+      // A refused `git branch` step, e.g. the branch already exists, exits 255 and created nothing.
+      getErrorCode(error) !== '128'
     ) {
       return
     }
     try {
-      const { statPath } = getLocalWorktreePathAccess(options, worktreePath)
-      if (await isWorktreePathMissing(worktreePath, statPath)) {
+      if (await isTargetMissing()) {
         // Pre-branch start-point errors precede "Preparing worktree" and created nothing; never touch a concurrent branch.
         const stderr = readGitCommandFailureStderr(error) ?? ''
         if (
@@ -214,30 +244,9 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
         ) {
           return
         }
-        // Git junk-cleans a failed checkout (exit 128) but keeps the new branch.
-        if (getErrorCode(error) === '128') {
-          // No OID shortcut: the branch must also have the single "Created from <start>" reflog entry.
-          await deleteStrayCreatedBranch(repoPath, branch, commandStartPoint, undefined, options)
-        }
-        return
+        // No OID shortcut: the branch must also have the single "Created from <start>" reflog entry.
+        await deleteStrayCreatedBranch(repoPath, branch, commandStartPoint, undefined, options)
       }
-      // A path the caller did not prove absent, even an empty folder Git checked out into, is not ours.
-      if (!options.pathProvenAbsent) {
-        return
-      }
-      const cleanupOptions = detachedCleanupOptions(options)
-      const created = await findRegisteredWorktreeAtPath(repoPath, worktreePath, cleanupOptions)
-      // `-b` refuses an existing branch, so a new checkout on this branch is the one this call just made.
-      if (!created || normalizeLocalBranchRef(created.branch) !== branch) {
-        return
-      }
-      await removeWorktree(repoPath, created.path, true, {
-        ...cleanupOptions,
-        deleteBranch: false,
-        knownRemovedWorktree: created
-      })
-      // Require the single literal creation reflog entry so commits written by a failing hook are preserved.
-      await deleteStrayCreatedBranch(repoPath, branch, commandStartPoint, undefined, options)
     } catch (cleanupError) {
       console.warn(
         `addWorktree: failed to roll back ${worktreePath} after failed add`,
@@ -245,12 +254,14 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
       )
     }
   }
-  const runGitWorktreeAdd = async (): Promise<void> => {
+  const runGitWorktreeAdd = async (): Promise<string | undefined> => {
     const workers = options.noCheckoutGitConfig ?? (await checkoutWorkersArgs)
     if (options.verifyCheckoutRoot) {
       await options.verifyCheckoutRoot()
     }
-    await gitExecFileAsync([...workers, ...addArgs], {
+    // Git before 2.36 drops the line `isCheckedOut` reads when reset.quiet is set.
+    const config = noCheckout ? workers : [...workers, '-c', 'reset.quiet=false']
+    return runGitKeepingFailedHook(isCheckedOut, [...config, ...addArgs], {
       ...gitExecOptions(repoPath, options),
       ...(!noCheckout ? { admissionClass: 'checkout' as const } : {}),
       // Resolve per call so later environment overrides take effect.
@@ -259,7 +270,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
     })
   }
   try {
-    await runGitWorktreeAdd()
+    return await runGitWorktreeAdd()
   } catch (firstError) {
     if (options.signal?.aborted || options.noCheckoutGitConfig) {
       throw firstError
@@ -277,7 +288,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
       !matchesWorktreeAddStderr(firstError, MISSING_REGISTERED_WORKTREE_ADD_PATTERN) ||
       !(await hasStaleRegistrationAtTarget())
     ) {
-      await rollBackFailedAdd(firstError)
+      await clearBranchOfFailedAdd(firstError)
       throw firstError
     }
     // `git worktree add -b` creates the branch before checking for a stale registration.
@@ -312,14 +323,14 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
       throw firstError
     }
     try {
-      await runGitWorktreeAdd()
+      return await runGitWorktreeAdd()
     } catch (retryError) {
       const isTargetMissingRegistration =
         (matchesWorktreeAddStderr(retryError, MISSING_REGISTERED_WORKTREE_ADD_PATTERN) ||
           matchesWorktreeAddStderr(retryError, MISSING_LOCKED_WORKTREE_ADD_PATTERN)) &&
         (await hasStaleRegistrationAtTarget())
       if (!isTargetMissingRegistration) {
-        await rollBackFailedAdd(retryError)
+        await clearBranchOfFailedAdd(retryError)
       } else if (createsNewBranch && !options.signal?.aborted) {
         await clearStrayBranch()
       }

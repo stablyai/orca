@@ -40,6 +40,7 @@ import { withMcpAgentProblems } from '../../../../mcp-servers/mcp-agent-problems
 import { mcpServerConnection } from '../../../../mcp-servers/mcp-server-connection'
 import { sharedMcpProcesses } from '../../../../mcp-servers/shared-process/shared-mcp-processes'
 import { defineMethod, type RpcContext, notShared } from '../../core'
+import { requirePersonInteractionCaller } from '../../callers/require-person-caller'
 import { MCP_STALE_SESSIONS_METHOD } from './mcp-stale-sessions'
 import { toolsHomeFor } from '../bots/tools/bots-tools'
 import { problemsClient } from '../problems-client'
@@ -80,6 +81,16 @@ export async function onHost<T>(
   }
 }
 
+/** `onHost` for what only a person may change: the host's list and the agents' own MCP files. */
+export async function changeOnHost<T>(
+  context: RpcContext,
+  work: () => Promise<T>,
+  changes: true | 'written'
+): Promise<T> {
+  requirePersonInteractionCaller(context, 'change host MCP servers')
+  return onHost(context, work, changes)
+}
+
 export const changed = (server: McpServer) => ({ server })
 
 export const MCP_SERVER_METHODS = [
@@ -108,7 +119,7 @@ export const MCP_SERVER_METHODS = [
     params: McpServerAdd,
     handler: (params, context): Promise<RpcResultByMethod['mcpServers.add']> =>
       rememberClientWrite('mcpServers.add', params.clientWriteId, context, () =>
-        onHost(
+        changeOnHost(
           context,
           async () => {
             const given =
@@ -144,7 +155,7 @@ export const MCP_SERVER_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerUpdate,
     handler: (params, context): Promise<RpcResultByMethod['mcpServers.update']> =>
-      onHost(
+      changeOnHost(
         context,
         async () =>
           changed(
@@ -161,7 +172,7 @@ export const MCP_SERVER_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerTarget,
     handler: (params, context): Promise<RpcResultByMethod['mcpServers.remove']> =>
-      onHost(
+      changeOnHost(
         context,
         async () => {
           await removeMcpServer(params.id)
@@ -228,7 +239,7 @@ export const MCP_SERVER_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSetAgentEnabled,
     handler: (params, context): Promise<RpcResultByMethod['mcpServers.setAgentEnabled']> =>
-      onHost(
+      changeOnHost(
         context,
         async () =>
           changed(await setMcpServerAgentEnabled(params.id, params.agent, params.enabled)),
@@ -241,7 +252,7 @@ export const MCP_SERVER_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSetWorkspaces,
     handler: (params, context): Promise<RpcResultByMethod['mcpServers.setWorkspaces']> =>
-      onHost(
+      changeOnHost(
         context,
         async () =>
           changed(
@@ -256,7 +267,7 @@ export const MCP_SERVER_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSetSharedProcess,
     handler: (params, context): Promise<RpcResultByMethod['mcpServers.setSharedProcess']> =>
-      onHost(
+      changeOnHost(
         context,
         async () => changed(await setMcpServerSharedProcess(params.id, params.enabled)),
         'written'
@@ -273,6 +284,10 @@ export const MCP_SERVER_METHODS = [
       onHost(context, () =>
         mcpServerConnection(context.runtime, {
           ...params,
+          // The session Orca injected wins, so a read-only run can't pass as another by naming or omitting one.
+          ...(context.orchestrationCompatibilityEvidence?.agentSessionId
+            ? { callerSessionId: context.orchestrationCompatibilityEvidence.agentSessionId }
+            : {}),
           ...(context.pairedDeviceId !== undefined
             ? { pairedDeviceId: context.pairedDeviceId }
             : {})

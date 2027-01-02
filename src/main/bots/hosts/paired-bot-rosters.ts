@@ -8,12 +8,13 @@ import {
   type BotRosterEntry,
   type BotRosterServer
 } from '../../../shared/bot-roster'
-import { BOT_AGENTS } from '../../../shared/bot-types'
+import { BotAgentSchema } from '../../../shared/bot-types'
 import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { isSafeDisplayText, toSafeDisplayLine } from '#shared/text/display-text-safety'
+import { onRuntimeEnvironmentRemoved } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
 import type { OrchestrationEnvironmentCallOptions } from '../../runtime/orchestration/federation/environment-transport'
 
 const ROSTER_READ_TIMEOUT_MS = 4_000
@@ -33,7 +34,7 @@ const PairedRosterEntry = lazyZodSchema(() =>
   z.object({
     id: z.string().regex(PLAIN_BOT_ID_PATTERN),
     name: z.string().min(1).max(PAIRED_ROSTER_NAME_MAX_LENGTH),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     paused: z.boolean(),
     specialty: z
       .string()
@@ -143,6 +144,10 @@ export type PairedBotRosterCache = {
 export function pairedBotRosterCache(orchestration: PairedBotServers): PairedBotRosterCache {
   const known = new Map<string, CachedPairedBotRoster>()
   const reading = new Set<string>()
+  onRuntimeEnvironmentRemoved((id) => {
+    known.delete(id)
+    reading.delete(id)
+  })
   const remember: PairedBotRosterCache['remember'] = (rosters, options) => {
     // An empty list may be a failed server listing, so it keeps what is known.
     if (options?.complete && rosters.length > 0) {
@@ -171,7 +176,8 @@ export function pairedBotRosterCache(orchestration: PairedBotServers): PairedBot
     }
     stale.forEach((id) => reading.add(id))
     void readPairedBotRosters(orchestration, new Set(stale))
-      .then((rosters) => remember(rosters))
+      // One unpaired meanwhile is no longer being read.
+      .then((rosters) => remember(rosters.filter((roster) => reading.has(roster.environmentId))))
       .catch(() => {})
       .finally(() => stale.forEach((id) => reading.delete(id)))
   }

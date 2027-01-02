@@ -235,6 +235,18 @@ export function clearPaneStartFailure(session: PaneSessionBase, reason: string):
   }
 }
 
+/** Main keeps the pane's later terminal ended: its Restart and Close stand, so nothing starts on show. */
+export function replacementEnded(session: PaneSessionBase, replacedPtyId: string): boolean {
+  const state = useAppStore.getState()
+  const tabId = resolveTerminalTabId(state, session.deps.tabId)
+  const ptyId = state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[session.pane.leafId]
+  return (
+    ptyId !== undefined &&
+    ptyId !== replacedPtyId &&
+    state.terminalPaneStartsByPaneKey[session.cacheKey]?.status === 'exited'
+  )
+}
+
 /** Main's start of the pane ran its course and its terminal ended: the pane offers Restart and Close. */
 export function showPaneTerminalEnded(session: PaneSessionBase): void {
   if (session.disposed) {

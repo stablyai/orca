@@ -12,9 +12,7 @@ import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { ComposerBaseRefPicker } from '../new-workspace/branch-selection/ComposerBaseRefPicker'
 import { ComposerBranchToggle } from '../new-workspace/branch-selection/ComposerBranchToggle'
-import { shouldShowComposerBaseRefPicker } from '../new-workspace/branch-selection/base-ref-picker-visibility'
 import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPicker'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
@@ -29,11 +27,11 @@ import type {
 } from '../new-workspace/composer/new-workspace-composer-card-props'
 import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { getComposerMemberDraft } from '@/lib/workspace/creation/composer-member-base-branches-draft'
-import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import { useStartPageContactPicker } from './start-page-contact-choices'
 import { BotWorkspaceChatRoom } from '../bots/chats/use-bot-chat-composer-room'
 import { StartPageNotices } from './StartPageNotices'
+import { startPageWorkspaceOptions } from './start-page-workspace-options'
 import { StartPageOptionsFields } from './StartPageOptionsPanel'
 import { StartPageQuickOpen } from './StartPageQuickOpen'
 import { MovableElementSlot, useMovableElement } from './MovableElementSlot'
@@ -42,6 +40,8 @@ import { StartPageHostUpdateLine } from './StartPageHostUpdateLine'
 import { useSendAfterHostUpdate } from './use-send-after-host-update'
 import { StartPageAddButton } from './StartPageAddButton'
 import { useStartPageSourceMenu } from './use-start-page-source-menu'
+import { rememberSentPrompt } from '../native-chat/prompt-history/prompt-history'
+import { useStartPagePromptHistory } from './prompt-history/use-start-page-prompt-history'
 import type { StartPageHostUpdate } from '@/lib/workspace/creation/start-page-host-update'
 import './start-page.css'
 
@@ -60,64 +60,6 @@ function createActionLabel(
   return hasTask
     ? t('startPage.send', 'Send')
     : t('startPage.openAgent', 'Open {{agent}}', { agent: getAgentLabel(agent) })
-}
-
-/** Whether the user chose any of the options; what the project or the linked item filled in is not theirs. */
-function changesWorkspaceOptions(props: NewWorkspaceComposerCardProps): boolean {
-  const { linkedWorkItem, smartNameSelection } = props
-  const note = props.note.trim()
-  const filledInNote =
-    linkedWorkItem?.type === 'pr' || linkedWorkItem?.type === 'mr'
-      ? linkedReviewNote(linkedWorkItem.type, linkedWorkItem.number, linkedWorkItem.title).trim()
-      : ''
-  // The other sources name the branch themselves, and the options leave it out.
-  const asksForBranch =
-    !props.canReuseSelectedBranch &&
-    (!smartNameSelection ||
-      smartNameSelection.kind === 'branch' ||
-      smartNameSelection.kind === 'jira')
-  return Boolean(
-    (note && note !== filledInNote) ||
-    props.parentWorktreeId ||
-    props.sparseSelectedPresetId ||
-    (props.setupConfig &&
-      props.setupDecision &&
-      !props.shouldWaitForSetupCheck &&
-      props.setupDecision !== props.defaultSetupDecision) ||
-    (asksForBranch && props.branchNameOverride?.trim())
-  )
-}
-
-function workspaceOptions(props: NewWorkspaceComposerCardProps, startsThread: boolean) {
-  const { smartNameSelection } = props
-  const choosesBase = shouldShowComposerBaseRefPicker({
-    selectedRepoIsGit: props.selectedRepoIsGit,
-    branchesEnabled: props.branchesEnabled ?? true,
-    // The Branch list closes here, so its mode says nothing about the start.
-    smartNameMode: 'smart',
-    smartNameSelectionKind: smartNameSelection?.kind ?? null
-  })
-  // A new branch from a picked one starts there; choosing another start drops the pick.
-  const basePicker =
-    props.onBaseBranchChange &&
-    (choosesBase || (props.canReuseSelectedBranch && !props.reuseSelectedBranch)) ? (
-      <ComposerBaseRefPicker
-        repoId={props.repoId}
-        repo={props.selectedRepo}
-        baseBranch={props.baseBranch}
-        onBaseBranchChange={props.onBaseBranchChange}
-        resetHint={null}
-        readOnly={props.selectedRepoRequiresConnection}
-        row
-      />
-    ) : null
-  const base = choosesBase && props.onBaseBranchChange ? props.baseBranch : undefined
-  return {
-    open: !startsThread && props.advancedOpen,
-    base,
-    changed: Boolean(base) || changesWorkspaceOptions(props),
-    basePicker
-  }
 }
 
 /** Until then, a chat could still turn into a terminal. */
@@ -218,6 +160,14 @@ export function StartPageComposer({
       if (!createDisabled && !submitting) {
         // The create reads the task from the form, so it has to be there first.
         flushSync(() => prompt.onChange(text, images, submitted))
+        rememberSentPrompt(
+          draftScopeKey,
+          submitted,
+          contact?.name ??
+            (props.noProject?.selected
+              ? undefined
+              : props.projectOptions?.find(({ id }) => id === props.selectedProjectId)?.displayName)
+        )
         void create()
       }
       // The box keeps it until the page closes, in case the create fails.
@@ -302,6 +252,7 @@ export function StartPageComposer({
     box,
     hasTaskBox: taskAgent !== null
   })
+  const history = useStartPagePromptHistory(draftScopeKey, busy)
   const describedBy = disabledReason ? disabledReasonId : undefined
   const sendsAfterUpdate =
     waitsForUpdate || (hostUpdate !== null && hostUpdateTakesSend(hostUpdate))
@@ -336,7 +287,7 @@ export function StartPageComposer({
       </TooltipContent>
     </Tooltip>
   )
-  const { basePicker, ...options } = workspaceOptions(props, startsThread)
+  const { basePicker, ...options } = startPageWorkspaceOptions(props, startsThread)
   const form = (
     // The card around this refuses dropped files; the task box takes them.
     <NativeChatPaneFileDropSurface className="relative flex min-w-0 flex-col gap-2">
@@ -358,7 +309,10 @@ export function StartPageComposer({
         ref={box}
         data-start-page-box=""
         data-native-chat-notes-root=""
-        onKeyDownCapture={sources.onKeyDownCapture}
+        onKeyDownCapture={(event) => {
+          sources.onKeyDownCapture(event)
+          history.onKeyDownCapture(event)
+        }}
         className="@container rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs"
       >
         {agentPickerContent}
@@ -391,28 +345,36 @@ export function StartPageComposer({
         ) : null}
         {taskAgent !== null ? (
           <BotWorkspaceChatRoom workspaceId={worktreeId} hostId={botMentionHostId} sessionId={null}>
-            {task.render({
-              disabled: createDisabled || submitting,
-              agent: taskAgent,
-              contactName: contact?.name,
-              worktreeId,
-              skillHostId: task.skillHostId,
-              skillRepoId: task.skillRepoId,
-              hostId: task.hostId,
-              holdsFiles: task.holdsFiles,
-              handle: task.box,
-              agentPicker,
-              stepEffortRef,
-              attach: sources.attach,
-              findsSources: canFindSources,
-              linkedSource: source?.inTask ?? null,
-              onUnlinkSource: sources.unlink,
-              onCaret: sources.onCaret,
-              primary,
-              onUploadingChange: task.onUploadingChange,
-              onUploadFailed: task.onUploadFailed,
-              onSend: send
-            })}
+            <div
+              className={cn(
+                'relative',
+                history.visible && '[&_[data-native-chat-prompt-editor]]:pr-9'
+              )}
+            >
+              {task.render({
+                disabled: createDisabled || submitting,
+                agent: taskAgent,
+                contactName: contact?.name,
+                worktreeId,
+                skillHostId: task.skillHostId,
+                skillRepoId: task.skillRepoId,
+                hostId: task.hostId,
+                holdsFiles: task.holdsFiles,
+                handle: task.box,
+                agentPicker,
+                stepEffortRef,
+                attach: sources.attach,
+                findsSources: canFindSources,
+                linkedSource: source?.inTask ?? null,
+                onUnlinkSource: sources.unlink,
+                onCaret: sources.onCaret,
+                primary,
+                onUploadingChange: task.onUploadingChange,
+                onUploadFailed: task.onUploadFailed,
+                onSend: send
+              })}
+              {history.button}
+            </div>
           </BotWorkspaceChatRoom>
         ) : (
           <div className="p-1.5">

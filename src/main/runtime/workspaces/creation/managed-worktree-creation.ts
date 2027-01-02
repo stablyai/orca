@@ -230,7 +230,12 @@ export class ManagedWorktreeCreation {
       gitBashProbe: startup.gitBashProbe,
       shouldUseSetupRunner: this.host.canShowSetupTerminal() || Boolean(startup.effectiveStartup),
       warning:
-        [localCreate.staleBaseWarning, localCreate.includeCopyWarning, addResult.upstreamWarning]
+        [
+          localCreate.staleBaseWarning,
+          localCreate.includeCopyWarning,
+          addResult.upstreamWarning,
+          addResult.checkoutHookWarning
+        ]
           .filter(Boolean)
           .join(' ') || undefined
     })

@@ -1535,7 +1535,8 @@
           "wslClaudeConfigUnavailable": "WSL Claude config unavailable for {{distro}}",
           "wslCodexHomeUnavailable": "WSL Codex home unavailable for {{distro}}",
           "wslKimiHomeUnavailable": "WSL Kimi home unavailable for {{distro}}",
-          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
+          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh",
+          "zcodeUnsupportedRules": "Custom rules in ZCode keep Orca from reading your plan. Save the plan API key below."
         }
       }
     },
@@ -1745,6 +1746,7 @@
       "reachDiscord": "Post in Discord as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
+      "reachGitHubAsBots": "Work on GitHub as orca-bots",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDocs": "Read and edit your Docs",
       "reachGoogleDrive": "Use your Drive files",
@@ -1864,6 +1866,9 @@
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
       "moreRuns_one": "{{count}} more run",
       "moreRuns_other": "{{count}} more runs",
+      "needsYouCount": "{{count}} need you",
+      "needsYouCount_one": "{{count}} needs you",
+      "needsYouCount_other": "{{count}} need you",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
@@ -2359,6 +2364,7 @@
         "autoMergeAlreadyMergeable": "This pull request can already be merged. Use Merge instead of auto-merge.",
         "autoMergeDisableFailed": "Failed to disable auto-merge for pull request: {{detail}}",
         "autoMergeEnableFailed": "Failed to enable auto-merge for pull request: {{detail}}",
+        "checksHeadChanged": "The pull request updated to a newer commit. Review the latest checks before rerunning.",
         "issuePermissionDenied": "You don't have permission to edit this issue. Check your GitHub token scopes.",
         "issuesDisabled": "Issues are disabled on this repository.",
         "mergeQueueAddFailed": "Failed to add pull request to the merge queue: {{detail}}",
@@ -2575,6 +2581,7 @@
             "pr_opened": "Pull request opened",
             "pr_pushed": "Push",
             "pr_ready": "Ready for review",
+            "release_published": "Release published",
             "review": "Review",
             "review_comment": "Review comment",
             "review_requested": "Review requested",
@@ -2710,6 +2717,7 @@
         "accountSwitchInProgress": "{{agent}}'s setup is changing on this host. Try again after it finishes.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
+        "agentCommandNotPlain": "{{agent}}'s Command in Settings → Agents must be a plain program, without pipes or variables. Variables go under Environment.",
         "agentCommandNotSignedIn": "Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.",
         "agentNotSignedIn": "Sign in to {{agent}}.",
         "agentSwitchDropsApprovals": "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
@@ -2777,7 +2785,6 @@
         "contextFull": "Context is full.",
         "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
-        "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "couldNotRestart": "{{agent}} couldn't restart.",
         "couldNotStart": "{{agent}} couldn't start.",
@@ -2814,6 +2821,9 @@
         "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
         "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
         "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
+        "promptAnswerInvalidDate": "\"{{field}}\" needs a valid date (YYYY-MM-DD).",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).",
+        "promptAnswerInvalidValue": "\"{{field}}\" isn't a valid answer.",
         "providerExitedAnswer": "{{agent}} has stopped, so your answer was not sent. Send a message to continue.",
         "providerExitedRejection": "{{agent}} stopped before this message was sent.",
         "providerExitedRow": "{{agent}} stopped while this response was in progress. You can continue in this conversation.",
@@ -2831,6 +2841,7 @@
         "providerSafetyStoppedInChat": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.",
         "providerSafetyStoppedInGroup": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.",
         "providerStartFailed": "{{agent}} stopped before it finished starting.",
+        "providerStoppedWhileStarting": "{{agent}} stopped while starting.",
         "providerUnavailable": "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
         "queueFull": "Too many messages were waiting for the agent, so this one was not sent.",
         "runCommandAgain": "Run /{{command}} again.",
@@ -2852,6 +2863,7 @@
         "signInThenSend": "Sign in, then send your message again.",
         "startFolderNotPrivate": "The {{folder}} folder in Orca's data folder isn't private.",
         "startFolderNotPrivateStep": "Let only the user who runs Orca own and open it, then send your message again.",
+        "startModelProviderMissing": "{{agent}} can't find this chat's model provider. Add it back to config.toml, or start a new chat.",
         "startNoAnswer": "The computer running this chat took too long.",
         "startNoAnswerHint": "On Linux, its user service (systemd) may not be answering.",
         "startNoAnswerStep": "Check whether it is overloaded, then send your message again.",
@@ -3179,6 +3191,9 @@
         "elsewhereRow_other": "{{chat}}, {{count}} workers running, opens chat",
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
+        "needsYouCount": "{{count}} need you",
+        "needsYouCount_one": "{{count}} needs you",
+        "needsYouCount_other": "{{count}} need you",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
         "subagentCount_one": "{{count}} subagent",
@@ -3241,6 +3256,7 @@
         "pendingWork": "Wait for pending work and messages to finish before using this command.",
         "pickDropsApprovals": "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",
         "pickUnavailable": "That agent isn't available on the computer running this chat, so this chat stays on its agent. Install it there or pick another agent.",
+        "promptAnswerInvalid": "This answer isn't valid.",
         "promptPending": "The agent is waiting for an answer to a question or approval.",
         "questionChanged": "This question was already answered or has changed.",
         "queueTooLarge": "Too much text is waiting in the queue.",
@@ -4206,6 +4222,11 @@
       "sectionTitle_one": "Hiding {{count}} project",
       "sectionTitle_other": "Hiding {{count}} projects"
     },
+    "windowMarker": {
+      "aggregateNeedsYou": "{{count}} need you",
+      "aggregateNeedsYou_one": "{{count}} needs you",
+      "aggregateNeedsYou_other": "{{count}} need you"
+    },
     "windowMenu": {
       "andMore_one": "and {{count}} more",
       "andMore_other": "and {{count}} more",
@@ -4485,6 +4506,10 @@
       "confirmTitle_other": "Restart {{count}} Codex sessions?",
       "confirmWorkspaces_one": "{{count}} workspace",
       "confirmWorkspaces_other": "{{count}} workspaces"
+    },
+    "fileDrop": {
+      "skippedSymlinkOnlyFolders_one": "Skipped {{count}} folder.",
+      "skippedSymlinkOnlyFolders_other": "Skipped {{count}} folders."
     },
     "newerDaemonBanner": {
       "reopenTerminal": "Reopen {{count}} terminals",

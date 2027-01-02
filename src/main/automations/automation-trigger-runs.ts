@@ -1,5 +1,6 @@
 import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { Automation } from '../../shared/automations/automation-definition'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
@@ -30,7 +31,10 @@ export type AutomationOnceEffects = {
 export type AutomationTriggerRunContext = {
   store: Pick<Store, 'listAutomations' | 'listAutomationRuns'> &
     StorePartsPick<{
-      automations: 'getLatestAutomationOccurrence' | 'getAutomationScheduleSpreadMs'
+      automations:
+        | 'getLatestAutomationOccurrence'
+        | 'getAutomationScheduleSpreadMs'
+        | 'leavesWithBot'
     }> &
     Partial<Pick<Store, 'listAutomationRunsByAutomation'>>
   runs: AutomationRunWriter
@@ -58,6 +62,12 @@ export type AutomationTriggerRunContext = {
   ): void
   once: AutomationOnceEffects | null
 }
+
+export const isAutomationHeld = (
+  { store }: Pick<AutomationTriggerRunContext, 'store'>,
+  automation: Automation
+): boolean =>
+  isAutomationMovingToWsl(automation) || store.parts.automations.leavesWithBot(automation)
 
 export async function runScheduledOccurrence(
   ctx: AutomationTriggerRunContext,
@@ -95,7 +105,7 @@ export async function runScheduledOccurrence(
   const target = ctx.resolveTarget(automation)
   const refusal = await ctx.describeRefusal(target, automation, 'scheduled')
   // The move can have locked the project during that check.
-  if (isAutomationMovingToWsl(automation)) {
+  if (isAutomationHeld(ctx, automation)) {
     return
   }
   // Once WSL owns the schedule, avoid churning skips on the retained local copy.
@@ -145,7 +155,7 @@ export async function retryScheduledStart(
   // A refusal records nothing: the failed run already shows, and a later tick asks again.
   if (
     (await ctx.describeRefusal(target, automation, 'scheduled')) ||
-    isAutomationMovingToWsl(automation)
+    isAutomationHeld(ctx, automation)
   ) {
     return
   }
@@ -198,9 +208,11 @@ async function recordQueuedSkip(
  * Asked inside the automation's lane just before an event would start a new run, never for a fold, a
  * miss or a refusal. reserve may hold the event until a time (it starts nothing and is offered again
  * then), refuse it (it starts nothing), or give the event to start with and the id the run must have;
- * created sees the run before it is launched.
+ * created sees the run before it is launched. check throws where the event is no longer this host's: asked
+ * before anything of it is written, also for a fold, a miss or a refusal.
  */
 export type EventStartGate = {
+  check?(): void
   reserve(
     automation: Automation
   ): Promise<{ retryAt: number } | { refused: true } | { event: AutomationRunEvent; runId: string }>
@@ -281,6 +293,7 @@ async function admitEvent(
       active &&
       !(active.status === 'dispatched' && (await runWaitsAtLimit(active).catch(() => true)))
     ) {
+      gate?.check?.()
       folded = await ctx.runs.foldEvent(automationId, active.id, event)
     }
   }
@@ -290,20 +303,33 @@ async function admitEvent(
   const scheduledFor = event.occurredAt
   // Events are never wake-gated, so no settle wait is credited.
   if (missedBeyondGrace({ automation, scheduledFor, now: Date.now(), wakeGateDelayMs: 0 })) {
+    gate?.check?.()
     return { run: await recordMissedRun({ runs: ctx.runs, automation, scheduledFor, event }) }
   }
   const target = ctx.resolveTarget(automation)
   const refusal = await ctx.describeRefusal(target, automation, 'event')
+  gate?.check?.()
   const repeated = refusal
     ? await ctx.runs.repeatSkip(automationId, refusal.error, scheduledFor, event)
     : null
   if (repeated) {
     return { run: repeated }
   }
+  // It came while the event was looked at: left to come again.
+  const waitForMove = () => {
+    if (ctx.store.parts.automations.leavesWithBot(automation)) {
+      throw new DeliverAgainError('its bot is being moved')
+    }
+  }
+  waitForMove()
   const reserved = refusal || !gate ? null : await gate.reserve(automation)
   if (reserved && !('event' in reserved)) {
     return null
   }
+  if (reserved) {
+    waitForMove()
+  }
+  gate?.check?.()
   const run = await ctx.runs.createRun(
     automation,
     scheduledFor,

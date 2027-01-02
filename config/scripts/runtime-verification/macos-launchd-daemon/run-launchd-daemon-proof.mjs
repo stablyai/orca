@@ -17,6 +17,7 @@ import {
 import { createRequire } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
 import { build } from 'esbuild'
+import { buildProviderExec } from '../../native-build/posix/build-provider-exec.mjs'
 import { packDaemonJitAsset } from '../../desktop-build/daemon-jit-release-asset.mjs'
 import { buildProofAssets } from './jit-proof-assets.mjs'
 import { timeHelperCopies } from './helper-copy-timing.mjs'
@@ -229,6 +230,7 @@ async function assembleApp(scratch, identity, entitlementsPath, name) {
     join(root, `native/process-query-macos/.build/darwin-${arch}/orca-process-query`),
     join(macos, 'orca-process-query')
   )
+  cpSync(buildProviderExec({ target: `darwin-${arch}` }), join(macos, 'orca-provider-exec'))
   const signCode = signerFor(identity)
   const common = {
     appPath,
@@ -242,6 +244,7 @@ async function assembleApp(scratch, identity, entitlementsPath, name) {
   await verifyPackagedMacTerminalHostBoots(appPath, { arch, required: true })
   await terminalHost.verifyMacTerminalHost(common)
   signCode(join(macos, 'orca-process-query'))
+  signCode(join(macos, 'orca-provider-exec'))
   signCode(join(resources, 'bin', 'orca-terminal-host'))
   signCode(appPath, { entitlements: entitlementsPath })
   run('/usr/bin/codesign', ['--verify', '--deep', '--strict', appPath])
@@ -302,6 +305,13 @@ const runPhase = (phase) =>
     phase,
     join(process.env.RUNNER_TEMP, `launchd-proof-${phase}.json`)
   ])
+/** Chats open across updates; each update is its own process on one profile. */
+function proveSlots() {
+  process.env.ORCA_PROOF_SLOTS_PROFILE = join(scratch, 'slots')
+  for (let update = 1; update <= 9; update++) {
+    runPhase(`slots-${update}`)
+  }
+}
 function measureColdLaunches() {
   for (let pair = 0; pair < 12; pair++) {
     const order = pair % 2 === 0 ? ['node', 'bun-jit'] : ['bun-jit', 'node']
@@ -319,17 +329,21 @@ function proveBehavior() {
     'strike-planted',
     'strike-exits',
     'strike-hangs',
+    'killed-start',
     'crash-kill',
     'crash-segv'
   ]) {
     runPhase(phase)
   }
+  proveSlots()
   measureColdLaunches()
 }
-if (process.argv[2] === 'performance' || process.argv[2] === 'memory') {
+if (['performance', 'memory', 'killed-start'].includes(process.argv[2])) {
   runPhase(process.argv[2])
 } else if (process.argv[2] === 'cold') {
   measureColdLaunches()
+} else if (process.argv[2] === 'slots') {
+  proveSlots()
 } else if (process.argv[2] === 'short') {
   for (const phase of ['trust', 'delivery', 'strike-planted', 'crash-kill']) {
     runPhase(phase)

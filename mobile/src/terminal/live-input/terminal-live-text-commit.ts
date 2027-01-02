@@ -1,11 +1,6 @@
 import { getTerminalLiveSpecialKeyBytes } from './terminal-live-input'
 import { readUtf8CodePointAt } from '#shared/text/utf8-byte-limits'
-import {
-  encodeModifyOtherKeysEnter,
-  TERMINAL_CSI_U_CTRL_ENTER_INPUT,
-  TERMINAL_KITTY_ALT_ENTER_INPUT,
-  TERMINAL_KITTY_SHIFT_ENTER_INPUT
-} from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+import { isEncodedModifiedEnter } from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 
 type TerminalLiveSpecialKeyDecision =
   | { readonly kind: 'ignore' }
@@ -82,17 +77,13 @@ export function getTerminalLiveSpecialKeyDecision({
   return { kind: 'send-now', bytes }
 }
 
-// An ending Return, Shift+Enter, Ctrl+Enter or Alt+Enter gives echoed text to the terminal and resets the field mirror.
+// An ending Return or modified Enter gives echoed text to the terminal and resets the field mirror.
 // Use endsWith because custom keys can contain command plus Return; an internal Return does not end this payload.
-export function terminalLiveAccessoryInputEndsLine(bytes: string): boolean {
-  return (
-    bytes.endsWith('\r') ||
-    bytes === TERMINAL_KITTY_SHIFT_ENTER_INPUT ||
-    bytes === TERMINAL_KITTY_ALT_ENTER_INPUT ||
-    bytes === TERMINAL_CSI_U_CTRL_ENTER_INPUT ||
-    bytes === encodeModifyOtherKeysEnter(1, 2) ||
-    bytes === encodeModifyOtherKeysEnter(1, 3)
-  )
+export function terminalLiveAccessoryInputEndsLine(
+  bytes: string,
+  options?: { readonly verbatim?: boolean }
+): boolean {
+  return bytes.endsWith('\r') || (!options?.verbatim && isEncodedModifiedEnter(bytes))
 }
 
 export function getTerminalLiveAccessoryBytesDecision({

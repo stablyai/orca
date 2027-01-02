@@ -147,18 +147,21 @@ describe('materializeCompanionMembersForWorktree', () => {
   })
 
   // Runs dozens of real Git processes, which take over 5 s on a busy Windows machine.
-  it('undoes a companion whose post-checkout hook fails, so the same name works next time', async () => {
+  it('keeps a companion whose post-checkout hook fails, with the files the hook wrote', async () => {
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
     tempDirs.push(root)
     const [webPath, apiPath, docsPath] = ['web', 'api', 'docs'].map((name) => path.join(root, name))
     await Promise.all([initRepo(webPath, {}), initRepo(apiPath, {}), initRepo(docsPath, {})])
     const hookPath = path.join(apiPath, '.git', 'hooks', 'post-checkout')
     await fs.mkdir(path.dirname(hookPath), { recursive: true })
-    await fs.writeFile(hookPath, '#!/bin/sh\necho "hook failed" >&2\nexit 1\n', { mode: 0o755 })
+    await fs.writeFile(hookPath, '#!/bin/sh\necho mine > .env\necho "hook failed" >&2\nexit 1\n', {
+      mode: 0o755
+    })
     const taskRoot = path.join(root, 'task')
     const anchorCheckout = path.join(taskRoot, 'web')
     git(webPath, 'worktree', 'add', '-b', 'feat/x', anchorCheckout)
-    const materialize = () =>
+
+    await expect(
       materializeCompanionMembersForWorktree({
         plan: {
           projectId: 'proj',
@@ -169,16 +172,12 @@ describe('materializeCompanionMembersForWorktree', () => {
         anchorCheckoutPath: anchorCheckout,
         branchName: 'feat/x'
       })
+    ).resolves.toMatchObject({
+      members: { length: 3 },
+      staleBaseWarning: expect.stringMatching(/^api: .*hook failed$/)
+    })
 
-    await expect(materialize()).rejects.toThrow(/hook failed/)
-
-    expect(await fs.readdir(taskRoot)).toEqual(['web'])
-    for (const repoPath of [apiPath, docsPath]) {
-      expect(git(repoPath, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
-      expect(git(repoPath, 'branch', '--format=%(refname:short)')).toBe('main')
-    }
-    await fs.rm(hookPath)
-    await expect(materialize()).resolves.toMatchObject({ members: { length: 3 } })
+    expect(await fs.readFile(path.join(taskRoot, 'api', '.env'), 'utf8')).toBe('mine\n')
   }, 30_000)
 
   // Runs dozens of real Git processes, which take over 5 s on a busy Windows machine.
@@ -391,6 +390,50 @@ describe('cleanupCompanionMembersForWorktree', () => {
         .map((head) => `refs/heads/detached-web-${head.slice(0, 7)} ${head}`)
         .toSorted()
     )
+  })
+
+  it('keeps a worktree that someone added inside an ignored folder of a companion', async () => {
+    const { webPath, createWorkspace } = await createWorkspaces()
+    const { checkClean, checkout, remove } = await createWorkspace('holds-worktree')
+    await fs.writeFile(path.join(webPath, '.git', 'info', 'exclude'), '.worktrees/\n')
+    const worktreesDir = path.join(checkout, '.worktrees')
+    const nested = path.join(worktreesDir, 'agents', 'helper')
+    git(checkout, 'worktree', 'add', '-b', 'helper', nested)
+    const unsaved = path.join(nested, 'unsaved.txt')
+    await fs.writeFile(unsaved, 'only copy')
+    const refusal = `web contains another registered worktree: ${nested}`
+
+    await expect(checkClean()).rejects.toThrow(refusal)
+    await expect(remove({ force: true })).rejects.toThrow(refusal)
+    expect(await fs.readFile(unsaved, 'utf8')).toBe('only copy')
+
+    // Registered through a link, and unreadable at the moment.
+    const alias = `${checkout}-alias`
+    await fs.symlink(worktreesDir, alias, 'junction')
+    const registration = path.join(webPath, '.git', 'worktrees', 'helper', 'gitdir')
+    const registered = await fs.readFile(registration, 'utf8')
+    await fs.writeFile(registration, `${alias}/agents/helper/.git\n`)
+    await fs.chmod(worktreesDir, 0)
+    try {
+      await expect(remove({ force: true })).rejects.toThrow(
+        'web contains another registered worktree:'
+      )
+    } finally {
+      await fs.chmod(worktreesDir, 0o755)
+      await fs.writeFile(registration, registered)
+    }
+    expect(await fs.readFile(unsaved, 'utf8')).toBe('only copy')
+
+    // Neither an entry without its folder nor one moved outside with a link left behind is at risk.
+    const gone = path.join(checkout, '.worktrees', 'gone')
+    git(checkout, 'worktree', 'add', '-b', 'gone', gone)
+    await fs.rm(gone, { recursive: true })
+    const outside = `${checkout}-helper`
+    await fs.rename(nested, outside)
+    await fs.symlink(outside, nested, 'junction')
+    await remove({ force: true })
+    await expectRemoved(checkout)
+    expect(await fs.readFile(path.join(outside, 'unsaved.txt'), 'utf8')).toBe('only copy')
   })
 
   it('keeps the checkout when Git refuses the branch, even forced, and saves it on retry', async () => {

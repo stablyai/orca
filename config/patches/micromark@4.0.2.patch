@@ -50,6 +50,55 @@ index 7192e70a0972e808d779999e57153bf3ed7bfc3a..c8437c79481e691ae964628ee0c73862
  
      return extraResolver ? extraResolver(events, context) : events
    }
+diff --git a/dev/lib/parse.js b/dev/lib/parse.js
+index ffb0f88a2b90ab4605f4961617bd766f5c3af1e0..2fe7154a17154944136a2293764a67be6610703b 100644
+--- a/dev/lib/parse.js
++++ b/dev/lib/parse.js
+@@ -16,6 +16,33 @@ import {string, text} from './initialize/text.js'
+ import * as defaultConstructs from './constructs.js'
+ import {createTokenizer} from './create-tokenizer.js'
+ 
++/**
++ * Combined constructs by extension list. Only the tokenizer reads them, so parses can share them.
++ *
++ * @type {WeakMap<ReadonlyArray<unknown>, {items: Array<unknown>, constructs: FullNormalizedExtension}>}
++ */
++const combined = new WeakMap()
++
++/**
++ * @param {ReadonlyArray<import('micromark-util-types').Extension>} extensions
++ * @returns {FullNormalizedExtension}
++ */
++function combineOnce(extensions) {
++  const known = combined.get(extensions)
++  // The list may have changed since.
++  if (known && known.items.length === extensions.length && known.items.every((item, index) => item === extensions[index])) {
++    return known.constructs
++  }
++  const constructs = /** @type {FullNormalizedExtension} */ (
++    combineExtensions([defaultConstructs, ...extensions])
++  )
++  combined.set(extensions, {items: [...extensions], constructs})
++  return constructs
++}
++
++/** @type {ReadonlyArray<never>} */
++const noExtensions = []
++
+ /**
+  * @param {ParseOptions | null | undefined} [options]
+  *   Configuration (optional).
+@@ -24,9 +51,7 @@ import {createTokenizer} from './create-tokenizer.js'
+  */
+ export function parse(options) {
+   const settings = options || {}
+-  const constructs = /** @type {FullNormalizedExtension} */ (
+-    combineExtensions([defaultConstructs, ...(settings.extensions || [])])
+-  )
++  const constructs = combineOnce(settings.extensions || noExtensions)
+ 
+   /** @type {ParseContext} */
+   const parser = {
 diff --git a/lib/initialize/text.js b/lib/initialize/text.js
 index b9383cb721b95c68bd0e684da6cbf441ed82b8eb..e3410fc7933e8dedeaef4c21de632a877bc15ac7 100644
 --- a/lib/initialize/text.js
@@ -102,3 +151,51 @@ index b9383cb721b95c68bd0e684da6cbf441ed82b8eb..e3410fc7933e8dedeaef4c21de632a87
      return extraResolver ? extraResolver(events, context) : events;
    }
  }
+diff --git a/lib/parse.js b/lib/parse.js
+index 468231986a450bae77540807dba5b655ab3becfd..68489ac9a2046a350ee418fd385e20469ef5ec36 100644
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -16,6 +16,33 @@ import { string, text } from './initialize/text.js';
+ import * as defaultConstructs from './constructs.js';
+ import { createTokenizer } from './create-tokenizer.js';
+ 
++/**
++ * Combined constructs by extension list. Only the tokenizer reads them, so parses can share them.
++ *
++ * @type {WeakMap<ReadonlyArray<unknown>, {items: Array<unknown>, constructs: FullNormalizedExtension}>}
++ */
++const combined = new WeakMap();
++
++/**
++ * @param {ReadonlyArray<import('micromark-util-types').Extension>} extensions
++ * @returns {FullNormalizedExtension}
++ */
++function combineOnce(extensions) {
++  const known = combined.get(extensions);
++  // The list may have changed since.
++  if (known && known.items.length === extensions.length && known.items.every((item, index) => item === extensions[index])) {
++    return known.constructs;
++  }
++  const constructs = /** @type {FullNormalizedExtension} */ (
++    combineExtensions([defaultConstructs, ...extensions])
++  );
++  combined.set(extensions, {items: [...extensions], constructs});
++  return constructs;
++}
++
++/** @type {ReadonlyArray<never>} */
++const noExtensions = [];
++
+ /**
+  * @param {ParseOptions | null | undefined} [options]
+  *   Configuration (optional).
+@@ -24,8 +51,7 @@ import { createTokenizer } from './create-tokenizer.js';
+  */
+ export function parse(options) {
+   const settings = options || {};
+-  const constructs = /** @type {FullNormalizedExtension} */
+-  combineExtensions([defaultConstructs, ...(settings.extensions || [])]);
++  const constructs = combineOnce(settings.extensions || noExtensions);
+ 
+   /** @type {ParseContext} */
+   const parser = {

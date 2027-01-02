@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { DeliverAgainError } from '../../connector-cloud/connector-deliver-again'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import { sendingFile } from './bot-note-sent-files'
 import { answerOffer, dropAllOffers, dropOffers, keepOffer } from './bot-offered-files'
 

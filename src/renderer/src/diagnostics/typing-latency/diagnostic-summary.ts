@@ -137,7 +137,6 @@ type TypingCensusStoreView = {
 }
 
 type TypingSettingsCensus = {
-  /** Question 1 from the field report: is auto tab-title generation on? */
   tabAutoGenerateTitle: boolean | null
   compactWorktreeCards: boolean | null
   agentActivityDisplayMode: string | null

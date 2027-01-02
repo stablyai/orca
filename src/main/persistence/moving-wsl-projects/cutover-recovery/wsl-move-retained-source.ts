@@ -1,5 +1,5 @@
 /**
- * A committed WSL move's source rows, as this build keeps them (mover design, section 4.5). The
+ * A committed WSL move's source rows, as this build keeps them. The
  * journal hides them; the `orcadRetained` mark records, on the row itself, which move took it and
  * whether an older build changed it since. Only identity counts as a change, as for SSH: an older
  * build's tabs and edits inside a moved project stay in the retained rows.

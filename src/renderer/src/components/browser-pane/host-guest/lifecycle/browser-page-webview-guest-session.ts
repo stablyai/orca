@@ -4,6 +4,7 @@ import {
   readBrowserGuestId,
   refreshBrowserGuestMetadata
 } from '@/lib/browser/guest/browser-guest-metadata-cache'
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type {
@@ -12,6 +13,7 @@ import type {
 } from '#shared/browser/workspaces/browser-workspace-types'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { hasCompleteBrowserProfilesForHost } from '@/store/slices/browser/hosts/browser-host-state'
 import { findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
 import {
   BROWSER_GUEST_RECOVERY_ERROR_CODE,
@@ -26,7 +28,8 @@ import {
 import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
 import {
   browserPageExists,
-  describeBrowserPageAttachFailure
+  describeBrowserPageAttachFailure,
+  isConfirmedRemovedLocalBrowserProfile
 } from '../../describe-page/browser-page-load-error'
 import { reapplyBrowserPageViewportOnLoad } from '../viewport/browser-page-viewport-load-reapply'
 import type {
@@ -196,20 +199,40 @@ export function createBrowserPageWebviewGuestSession({
       return ownsGuest(webContentsId) ? repaired : null
     },
     replaceGuest: () => replacePersistentWebview(browserTabId),
-    onExplicitRetry: () => markBrowserPageExplicitAttachRetry(browserTabId, webview),
+    onExplicitRetry: () => {
+      markBrowserPageExplicitAttachRetry(browserTabId, webview)
+      if (
+        sessionProfileId &&
+        sessionProfileId !== 'default' &&
+        !hasCompleteBrowserProfilesForHost(useAppStore.getState(), LOCAL_EXECUTION_HOST_ID)
+      ) {
+        void useAppStore.getState().fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
+      }
+    },
     onReplacementReady: () => setGuestRecoveryGeneration((generation) => generation + 1),
     onRecoveryFailed: (reason) => {
-      const profile =
-        reason &&
-        useAppStore
-          .getState()
-          .browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]?.find(
-            (candidate) => candidate.partition === webview.getAttribute('partition')
-          )
+      const partition = webview.getAttribute('partition')
+      const state = useAppStore.getState()
+      const localProfiles = state.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]
+      const profile = reason
+        ? localProfiles?.find((candidate) => candidate.partition === partition)
+        : undefined
       const loadError = {
         code: BROWSER_GUEST_RECOVERY_ERROR_CODE,
         description: reason
-          ? describeBrowserPageAttachFailure(reason, profile)
+          ? describeBrowserPageAttachFailure(reason, profile, {
+              isPinnedWebsite: worktreeId === PINNED_WEBSITES_OWNER_ID,
+              removedProfile: isConfirmedRemovedLocalBrowserProfile({
+                reason,
+                sessionProfileId,
+                partition,
+                localProfiles,
+                localProfilesComplete: hasCompleteBrowserProfilesForHost(
+                  state,
+                  LOCAL_EXECUTION_HOST_ID
+                )
+              })
+            })
           : translate(
               'browser.guestRecovery.failed',
               'The browser page stopped unexpectedly. Retry to restore it.'

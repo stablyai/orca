@@ -1,8 +1,11 @@
+import { readGitConfigSnapshot } from '#shared/git/commands/git-config-snapshot-runner'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { validateGitPushTarget } from '../../git/remotes/push-target-validation'
 import { configureCreatedWorktreePushTargetWithExec } from '../../git/remotes/worktree-push-target-setup'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
+import { gitConfigWrite } from '../../git/worktrees/creation/worktree-config-write'
 import type { WorktreeCheckoutProgressListener } from '../../git/worktrees/creation/worktree-checkout-progress'
 import type {
   AddWorktreeOptions,
@@ -10,7 +13,11 @@ import type {
   VerifiedWorktreeBase
 } from '../../git/worktrees/worktree-operation-options'
 import { resolveCreatedWorktree } from './created-worktree-reconciliation'
-import { runOrcaWorktreeMutation } from '../catalog/orca-worktree-mutation-echo'
+import {
+  recordOrcaWorktreeFinalizedPreparation,
+  runOrcaWorktreeMutation,
+  WORKTREE_CREATE_MUTATION_MAX_HOLD_MS
+} from '../catalog/orca-worktree-mutation-echo'
 import type { RemoteTrackingBase } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import type { Repo } from '#shared/repository/repo-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -26,6 +33,7 @@ import {
 } from './preparation/worktree-create-preparation'
 import type { WorktreeCreateTimingRecorder } from './worktree-create-timing'
 import { exactNameLateCollision } from './worktree-create-exact-name'
+import { resolveWorktreeCreateTargetPaths } from './worktree-create-in-flight'
 
 export type LocalWorktreeCheckoutArgs = {
   repo: Repo
@@ -74,11 +82,14 @@ export async function addLocalWorktreeCheckout(
       await retireGeneratedWorktreeName(args.store, repo, args.settings, generatedNameToRetire)
     }
   }
+  const targetPaths = await resolveWorktreeCreateTargetPaths(worktreePath, gitOptions)
   let addResult: AddWorktreeResult
   try {
     // The mutation's trailing invalidation drops scans started before the new worktree appeared.
-    addResult = await runOrcaWorktreeMutation(repo.id, () =>
-      timing.time('git_worktree_add', () => runWorktreeAdd(args))
+    addResult = await runOrcaWorktreeMutation(
+      repo.id,
+      () => timing.time('git_worktree_add', () => runWorktreeAdd(args)),
+      { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS, targetPaths }
     )
   } catch (error) {
     if (failedWorktreeCreationNeedsRetirement(error)) {
@@ -105,6 +116,7 @@ export async function addLocalWorktreeCheckout(
           args.pushTarget
         )
       : args.pushTarget
+  await pushToForkByUrl(worktreePath, branchName, args.pushTarget, gitOptions)
   const { created, worktrees, listingComplete } = await timing.time('list_created_worktree', () =>
     resolveCreatedWorktree(repo.path, worktreePath, branchName, gitOptions)
   )
@@ -112,6 +124,42 @@ export async function addLocalWorktreeCheckout(
     timing.recordWorktreeCount(worktrees.length)
   }
   return { addResult, configuredPushTarget, created, worktrees, listingComplete }
+}
+
+/** Until setup adds the fork's remote and drops this, a plain push would create the branch on origin. */
+async function pushToForkByUrl(
+  worktreePath: string,
+  branchName: string,
+  pushTarget: GitPushTarget | undefined,
+  gitOptions: LocalGitExecOptions
+): Promise<void> {
+  if (!pushTarget?.remoteUrl) {
+    return
+  }
+  try {
+    await validateGitPushTarget(worktreePath, pushTarget, gitOptions)
+    const config = await readGitConfigSnapshot((gitArgs) =>
+      gitExecFileAsync(gitArgs, { cwd: worktreePath, ...gitOptions })
+    )
+    if (config.has('remote.pushdefault') || config.has(`branch.${branchName}.pushremote`)) {
+      return
+    }
+    const upstreamRemote = config.get(`branch.${branchName}.remote`)?.at(-1)
+    // A reused branch may already track another named remote, where a plain push works today.
+    if (upstreamRemote !== 'origin' && config.has(`remote.${upstreamRemote}.url`)) {
+      return
+    }
+    await gitConfigWrite(
+      ['config', '--local', `branch.${branchName}.pushRemote`, pushTarget.remoteUrl],
+      worktreePath,
+      gitOptions
+    )
+  } catch (error) {
+    console.warn(
+      `[worktrees] failed to set the fork as push remote of ${branchName} in ${worktreePath}`,
+      error
+    )
+  }
 }
 
 async function runWorktreeAdd(args: LocalWorktreeCheckoutArgs): Promise<AddWorktreeResult> {
@@ -159,6 +207,7 @@ async function runWorktreeAdd(args: LocalWorktreeCheckoutArgs): Promise<AddWorkt
       args.rearm.fire = prepared.rearm
     }
     if (prepared.status === 'hit') {
+      recordOrcaWorktreeFinalizedPreparation(repo.id, prepared.preparedPath)
       return prepared.result
     }
   } else {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert } from 'react-native'
-import { botDeleteText, copiesLeftText } from '#shared/bots/deletion/bot-delete-copy'
+import { botDeleteText, botOnlyDeleteText } from '#shared/bots/deletion/bot-delete-copy'
 import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { BOT_DELETE_REPLY_TIMEOUT_MS } from '#shared/bots/deletion/bot-delete-reply-timeout'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
@@ -9,19 +9,22 @@ import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { formatList } from '../../i18n/list-format'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { triggerError } from '../../platform/haptics/haptics'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { HostContextPill } from '../../worktree/row-presentation/HostContextPill'
 import { botFailureMessage } from '../core/bot-failure-message'
 import { botDelete, readBotDeletePlan, type SheetBot } from '../core/bot-sheet-operations'
-import { botAgentLabel, botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
+import { botSaveErrorMessage, useBotAgentLabels } from '../core/mobile-bot-sheet-copy'
 
 /** Delete bot… in Settings: reads what a delete does now, asks, and asks again when that changed. */
 export function useMobileBotDelete(props: {
   bot: SheetBot
   client: RpcClient | null
   hostName: string
-  home: { folderPath: string | null; onDeleted: () => void }
+  hostNameKnown: boolean
+  home: { onDeleted: () => void }
   setSaving: (saving: boolean) => void
   showToast: (message: string, durationMs?: number) => void
   /** The page Settings shows; null is its list, the only place a question may open. */
@@ -29,6 +32,7 @@ export function useMobileBotDelete(props: {
 }): { ask: () => void; question: ReactNode } {
   const t = useMobileTranslation()
   const { bot, setSaving, page } = props
+  const executionHost = useWorkspaceExecutionHost()
   const [deleting, setDeleting] = useState<{
     plan: BotDeletePlan | null
     again?: boolean
@@ -39,8 +43,9 @@ export function useMobileBotDelete(props: {
   }, [page])
 
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const agentLabel = useBotAgentLabels()
   const nameAgents = (agents: readonly string[]) =>
-    formatList(t, agents.map(botAgentLabel), intlLocale, { type: 'conjunction' })
+    formatList(t, agents.map(agentLabel), intlLocale, { type: 'conjunction' })
   const deleteErrorMessage = (error: unknown) =>
     isHostNotConnectedError(error)
       ? botSaveErrorMessage(error, props.hostName)
@@ -80,7 +85,12 @@ export function useMobileBotDelete(props: {
       )
       if (copiesLeft?.length) {
         // The page and its messages close with the bot.
-        Alert.alert(bot.name, copiesLeftText(t, copiesLeft, nameAgents))
+        Alert.alert(
+          bot.name,
+          t('bots.delete.copiesLeft', 'Some chats may still be in {{agents}}.', {
+            agents: nameAgents(copiesLeft)
+          })
+        )
       }
       if (changed) {
         setDeleting({ plan: changed, again: true })
@@ -102,20 +112,20 @@ export function useMobileBotDelete(props: {
         // Asked again while another page shows: the question waits for the list.
         visible={deleting !== null && page === null}
         title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
+        subtitle={
+          // The stand-in for a name not known yet says nothing in a pill.
+          props.hostNameKnown ? (
+            <HostContextPill
+              hostId={executionHost}
+              label={props.hostName}
+              healthLabel={undefined}
+            />
+          ) : undefined
+        }
         message={
           deleting?.plan
             ? botDeleteText(t, bot.name, deleting.plan, nameAgents, deleting.again)
-            : props.home.folderPath
-              ? t(
-                  'bots.settings.deleteDetail',
-                  'Its folder stays at {{path}}, with its soul and memory.',
-                  { path: props.home.folderPath }
-                )
-              : t(
-                  'bots.settings.deleteDetailNoPath',
-                  'Its folder stays on {{host}}, with its soul and memory.',
-                  { host: props.hostName }
-                )
+            : botOnlyDeleteText(t, bot.name)
         }
         confirmLabel={t('bots.settings.deleteConfirm', 'Delete bot')}
         destructive

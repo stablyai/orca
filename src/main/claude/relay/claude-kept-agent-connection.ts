@@ -33,6 +33,7 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 export type ClaudeKeptAgentRelay = {
   /** Lets the kept output through once the chat can route it. */
   releaseOutput: () => void
+  pendingReplay: () => Promise<void> | undefined
   /** Background tasks open when the last app let go, and those that ended since: this app never
    *  saw them start, so each is restated and the replayed end settles one that ended. */
   taskIds: readonly string[]
@@ -301,6 +302,7 @@ export async function openKeptClaudeAgentConnection(
     ...createClaudeControlSurface(keptQuery),
     kept: {
       releaseOutput: () => child.releaseOutput(),
+      pendingReplay: child.pendingReplay,
       ...claudeRelayAttachTaskIds(child.attachResult),
       workCarried:
         child.attachResult?.openWork !== undefined && child.attachResult.openWorkTracked === true,

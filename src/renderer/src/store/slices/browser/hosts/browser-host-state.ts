@@ -1,3 +1,4 @@
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import type { AppState } from '../../../types'
 import type {
   BrowserCookieImportResult,
@@ -148,20 +149,50 @@ export function isDesktopActiveTrackedBrowserPage(
   return Boolean(handle && isClientHostedBrowserPageHandle(handle))
 }
 
+export function hasCompleteBrowserProfilesForHost(
+  state: Pick<
+    AppState,
+    'browserSessionProfilesByHostId' | 'browserSessionProfilesCompleteByHostId'
+  >,
+  hostId: ExecutionHostId
+): boolean {
+  return (
+    state.browserSessionProfilesCompleteByHostId[hostId] === true &&
+    Boolean(
+      state.browserSessionProfilesByHostId[hostId]?.some((profile) => profile.id === 'default')
+    )
+  )
+}
+
 export function profileListByHostUpdate(
   state: Pick<
     AppState,
-    'browserSessionHostIdOverride' | 'browserSessionProfilesByHostId' | 'settings'
+    | 'browserSessionHostIdOverride'
+    | 'browserSessionProfilesByHostId'
+    | 'browserSessionProfilesCompleteByHostId'
+    | 'settings'
   >,
   profiles: BrowserSessionProfile[],
-  hostId: ExecutionHostId = getBrowserSettingsHostId(state)
+  hostId: ExecutionHostId = getBrowserSettingsHostId(state),
+  options?: { complete?: boolean }
 ): Partial<BrowserSlice> {
+  const completenessUpdate =
+    options?.complete === undefined ||
+    Boolean(state.browserSessionProfilesCompleteByHostId[hostId]) === options.complete
+      ? {}
+      : {
+          browserSessionProfilesCompleteByHostId: replaceRecordEntries<true | undefined>(
+            state.browserSessionProfilesCompleteByHostId,
+            [[hostId, options.complete ? true : null]]
+          )
+        }
   return {
     ...(getBrowserSettingsHostId(state) === hostId ? { browserSessionProfiles: profiles } : {}),
     browserSessionProfilesByHostId: {
       ...state.browserSessionProfilesByHostId,
       [hostId]: profiles
-    }
+    },
+    ...completenessUpdate
   }
 }
 
