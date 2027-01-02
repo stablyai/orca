@@ -45,6 +45,7 @@ import type { WindowMaterialSettings } from '../app-lifecycle/windows/window-mat
 import type { EditorSaveSettings } from '../editor/saving/editor-save-settings'
 import type { NestedWorkerDepthSettings } from '../orchestration/workers/nested-worker-depth'
 import type { SshRemoteControlSettings } from '../remote-runtime/ssh/ssh-remote-control-settings'
+import type { SshConfigSettings } from '../remote-runtime/ssh/ssh-types'
 import type { AgentWorkspaceTrustSettings } from '../agent-launch/permissions/agent-workspace-trust-decision'
 import type { KeybindingGlobalSettings } from '../keybindings/global-settings'
 import type { AgentHookConsentGlobalSettings } from '../agent-hook-listener/configuration/agent-hook-consent'
@@ -97,6 +98,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   EmulatorOpeningSettings &
   EmulatorClipboardSettings &
   EmulatorBootSettings &
+  SshConfigSettings &
   SshRemoteControlSettings &
   ClaudeAgentViewSettings &
   NativeChatGlobalSettings &

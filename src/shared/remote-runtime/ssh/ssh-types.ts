@@ -161,6 +161,16 @@ export type SshTargetAddResult = {
   repoReadoptions: SshRepoReadoption[]
 }
 
+export type SshConfigSettings = {
+  sshAutoImportConfigHosts?: boolean
+}
+
+export type SshConfigImportArgs = {
+  /** Background sync respects the desktop's choice about adding new aliases. */
+  automatic?: boolean
+  reAdopt?: boolean
+}
+
 export type SshConfigImportResult = { targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }
 
 /** Concrete Host entry from ~/.ssh/config, for pickers that prefill the add-host form. */

@@ -1,6 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Store } from '../../persistence/loading-store/store'
-import type { SshRepoReadoption, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import type {
+  SshConfigImportArgs,
+  SshConfigImportResult,
+  SshRepoReadoption,
+  SshTarget
+} from '#shared/remote-runtime/ssh/ssh-types'
 
 import { normalizeSshConfigAlias } from '#shared/remote-runtime/ssh/ssh-config-alias'
 import { isLegacyConfigImportTarget } from '#shared/remote-runtime/ssh/ssh-target-source'
@@ -191,13 +196,11 @@ export class SshConnectionStore {
    * Sync config-managed targets in place, including rotated ports; reserve manual aliases untouched.
    * Skips a new alias whose resolved route an existing target already has. Returns its own readoptions.
    */
-  importFromSshConfig(options?: {
-    reAdopt?: boolean
-  }): Promise<{ targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }> {
+  importFromSshConfig(options?: SshConfigImportArgs): Promise<SshConfigImportResult> {
     return this.enqueueRouteRun(async (configText) => {
       // Explicit Import clears tombstones; passive on-open sync preserves them.
       const restoredAliases = new Set<string>()
-      if (options?.reAdopt) {
+      if (options?.reAdopt && !options.automatic) {
         // An alias this config lacks stays removed, or a later sync would bring it back.
         const configAliases = new Set(
           parseUserSshConfig(configText).map(({ host }) => normalizeSshConfigAlias(host))
@@ -210,14 +213,16 @@ export class SshConnectionStore {
           }
         }
       }
-      const snapshot = await this.buildSshRouteSnapshot(configText)
-      const routeDuplicates = new Set(snapshot.duplicateOf.keys())
-      // Restore asked for these hosts by name, so it brings them back even when another target shares the route.
-      for (const alias of restoredAliases) {
-        routeDuplicates.delete(alias)
-      }
-      const result = this.reconcileSshConfig(snapshot.configHosts, routeDuplicates)
-      if (result.targets.length > 0) {
+      // Skip route probes for updates alone. The user may also switch off imports while ssh -G runs.
+      const canAdd = () =>
+        !options?.automatic || this.store.getSettings().sshAutoImportConfigHosts !== false
+      const snapshot = canAdd() ? await this.buildSshRouteSnapshot(configText) : null
+      const addNew = snapshot !== null && canAdd()
+      const result = this.reconcileSshConfig(
+        snapshot?.configHosts ?? parseUserSshConfig(configText),
+        (alias) => addNew && (restoredAliases.has(alias) || !snapshot.duplicateOf.has(alias))
+      )
+      if (addNew && result.targets.length > 0) {
         // Its own changes outdate the snapshot; rebuild next so the picker keeps the flags it just acted on.
         void this.refreshSshRouteSnapshot().catch(() => {})
       }
@@ -328,8 +333,8 @@ export class SshConnectionStore {
 
   private reconcileSshConfig(
     configHosts: SshConfigHost[],
-    routeDuplicates: ReadonlySet<string>
-  ): { targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] } {
+    shouldAdd: (alias: string) => boolean
+  ): SshConfigImportResult {
     const readoptions: SshRepoReadoption[] = []
     const { candidates, syncableByAlias } = this.planSshConfigImport(configHosts)
     const changed: SshTarget[] = []
@@ -367,10 +372,7 @@ export class SshConnectionStore {
         if (updated) {
           changed.push(updated)
         }
-      } else if (routeDuplicates.has(alias)) {
-        // Another name for a machine already in Orca; inserting it would show its sessions twice.
-        continue
-      } else {
+      } else if (shouldAdd(alias)) {
         const inserted: SshTarget = {
           ...candidate,
           source: 'ssh-config',

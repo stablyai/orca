@@ -1,13 +1,34 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const SSH_SETTING_ANCHORS = {
   hosts: 'ssh-hosts',
+  autoImport: 'ssh-auto-import',
   headerActions: 'ssh-host-actions'
 } as const
 
+export function getSshAutoImportSearchEntry(t: Translate = translate) {
+  return {
+    title: t('settings.ssh.autoImportTitle', 'Automatically add new SSH hosts'),
+    description: t(
+      'settings.ssh.autoImportDescription',
+      'Turn off to choose which hosts to add from ~/.ssh/config. Orca still updates hosts you already imported.'
+    ),
+    keywords: searchKeywords(
+      [
+        ['auto.components.settings.ssh.search.3b12e064a4', 'import'],
+        ['auto.components.settings.ssh.search.5220501141', 'config'],
+        ['settings.ssh.autoImportSyncKeyword', 'sync']
+      ],
+      t
+    )
+  }
+}
+
 export const getSshPaneSearchEntries = createLocalizedCatalog(() => [
+  { targetSectionId: SSH_SETTING_ANCHORS.autoImport, ...getSshAutoImportSearchEntry() },
   {
     targetSectionId: SSH_SETTING_ANCHORS.hosts,
     title: translate('auto.components.settings.ssh.search.53ae83cb55', 'SSH connections'),

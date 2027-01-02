@@ -194,6 +194,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 
 ## SSH
 
+- **Automatically add new SSH hosts** is on by default. Turn it off to choose which hosts to add from `~/.ssh/config`. Orca still updates previously imported hosts. **Sync ~/.ssh/config** imports new hosts on demand. In `settings.json`, set `"ssh.autoImportConfigHosts": false` to start with automatic imports off.
 - SSH worktrees, targets, passphrases, default identity file, and bulk host management. Select several hosts to **Test** or **Remove** them together; hosts removed from the OpenSSH-config list stay removed until you choose **Restore removed hosts…**.
 - Advanced: proxy / jump host; **Reuse SSH connection for faster setup** (system OpenSSH multiplexing; default on); **Reconnect on launch**; per-host **Browser tab control**.
 - **Orca on your SSH hosts** — Orca installs and runs its own managed server on each SSH host and keeps it up to date; view its version and terminals, **Update**, **Roll back**, **Recover**, or **Stop…** / **Forget…** each one. Every SSH host runs on this managed server — the old Runtime selector is gone, and a host it cannot run on shows the reason and does not connect. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
@@ -272,6 +273,12 @@ A missing line means the default.
 | `sidebar.showSkills`               | `true`, `false`                                        | `false`       |
 | `sidebar.keepPinnedInLists`        | `true`, `false`                                        | `false`       |
 | `sidebar.compactCards`             | `true`, `false`                                        | `false`       |
+
+### SSH hosts
+
+| Name                        | Values          | Default |
+| --------------------------- | --------------- | ------- |
+| `ssh.autoImportConfigHosts` | `true`, `false` | `true`  |
 
 ### Terminal
 

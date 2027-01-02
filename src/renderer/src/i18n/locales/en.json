@@ -2288,7 +2288,10 @@
         "passphraseRequired": "Cannot parse privateKey: Encrypted private OpenSSH key detected, but no passphrase given",
         "permissionDenied": "Permission denied",
         "permissionDeniedPublickey": "Permission denied (publickey)"
-      }
+      },
+      "autoImportTitle": "Automatically add new SSH hosts",
+      "autoImportDescription": "Turn off to choose which hosts to add from ~/.ssh/config. Orca still updates hosts you already imported.",
+      "autoImportSyncKeyword": "sync"
     },
     "shortcuts": {
       "parseFailed": "Unable to parse shortcut.",
