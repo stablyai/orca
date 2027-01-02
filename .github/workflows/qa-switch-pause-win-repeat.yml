@@ -1,0 +1,197 @@
+name: Switch pause Windows repeat check
+on:
+  push:
+    branches: [qa-switch-pause-win-repeat]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: main
+            sha: 06fc85f40fe4581571e02a51c12df700d23960c2
+            suite: cc-d
+          - version: pr
+            sha: 80570d2af10bd2090c081b6407d90a79ae6d5e10
+            suite: cc-d
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_BUILD_OUTPUT_CACHE: '0'
+      ORCA_TELEMETRY_DISABLED: '1'
+      EXPECTED_SHA: ${{ matrix.sha }}
+      QA_SUITE: ${{ matrix.suite }}
+      QA_VERSION: ${{ matrix.version }}
+    steps:
+      - name: Parallelize Windows checkout
+        shell: bash
+        run: git config --global checkout.workers 0
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Stage harness and checkout exact commit
+        shell: bash
+        run: |
+          cp -R qa-switch-pause-win-repeat "$RUNNER_TEMP/check"
+          mkdir -p "$RUNNER_TEMP/results"
+          git fetch --quiet --depth=1 https://github.com/stablyai/orca.git "$EXPECTED_SHA"
+          git checkout -q --detach "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+          cache-pnpm-store: 'false'
+          persist-native-cache: 'false'
+      - name: Build app and test binaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ((git rev-parse HEAD).Trim() -ne $env:EXPECTED_SHA) { throw "HEAD mismatch" }
+          pnpm run build:packages
+          if ($LASTEXITCODE) { throw "build:packages failed" }
+          pnpm run ensure:electron-runtime
+          if ($LASTEXITCODE) { throw "ensure:electron-runtime failed" }
+          pnpm run build:electron-vite --mode e2e
+          if ($LASTEXITCODE) { throw "build:electron-vite failed" }
+
+          $check = "$env:RUNNER_TEMP\check"
+          $prep = @"
+          const p = require('path');
+          const esbuild = require('module').createRequire(process.cwd() + '/x.js')('esbuild');
+          esbuild.buildSync({
+            stdin: {
+              resolveDir: process.cwd(),
+              contents: "export {getE2ECompletedOnboardingProfile} from './tests/e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile';export {resolveCodexCommand,resolveCodexCommandAsync,resolveClaudeCommand} from './src/main/codex-cli/command'"
+            },
+            bundle: true,
+            platform: 'node',
+            packages: 'external',
+            outfile: p.join(process.cwd(), 'qa-fixture.cjs'),
+            logLevel: 'error'
+          });
+          const x = require(p.join(process.cwd(), 'qa-fixture.cjs')).getE2ECompletedOnboardingProfile();
+          require('fs').writeFileSync(process.argv[2], JSON.stringify(x));
+          "@
+          Set-Content "$check\prep.cjs" $prep
+          node "$check\prep.cjs" "$check\profile.json"
+          if ($LASTEXITCODE) { throw "profile prep failed" }
+
+          $nodeSrc = (Get-Command node.exe).Source
+          Copy-Item $nodeSrc "$check\test-node.exe" -Force
+          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+
+          if ($env:QA_SUITE -eq "agy") {
+            $agyBin = "$env:RUNNER_TEMP\agy-bin"
+            New-Item -ItemType Directory -Force -Path $agyBin | Out-Null
+            & $csc /nologo /optimize /out:"$agyBin\cred.exe" "$check\cred.cs"
+            if ($LASTEXITCODE) { throw "csc cred.cs failed" }
+            Copy-Item "$agyBin\cred.exe" "$check\cred.exe" -Force
+            & $csc /nologo /optimize /out:"$agyBin\agy.exe" "$check\agy.cs"
+            if ($LASTEXITCODE) { throw "csc agy.cs failed" }
+            Copy-Item $nodeSrc "$agyBin\run-agy.exe" -Force
+            Copy-Item "$check\agy.mjs" "$agyBin\agy.mjs" -Force
+          } else {
+            $realDir = "$env:RUNNER_TEMP\real"
+            $realBin = "$env:RUNNER_TEMP\real-bin"
+            New-Item -ItemType Directory -Force -Path $realDir, $realBin | Out-Null
+            Set-Content "$realDir\package.json" '{"private":true}'
+            Push-Location $realDir
+            npm install --no-audit --no-fund @openai/codex@0.177.3 @anthropic-ai/claude-code@2.1.354
+            if ($LASTEXITCODE) { Pop-Location; throw "npm install agents failed" }
+            Pop-Location
+
+            $codexExe = Get-ChildItem "$realDir\node_modules" -Recurse -Filter "codex.exe" | Sort-Object Length -Descending | Select-Object -First 1
+            if (-not $codexExe) { throw "codex.exe not found in @openai/codex" }
+            Copy-Item $codexExe.FullName "$realBin\codex.exe" -Force
+            $cmHost = Get-ChildItem "$realDir\node_modules" -Recurse -Filter "codex-code-mode-host.exe" | Sort-Object Length -Descending | Select-Object -First 1
+            if ($cmHost) { Copy-Item $cmHost.FullName "$realBin\codex-code-mode-host.exe" -Force }
+
+            $claudeExe = Get-ChildItem "$realDir\node_modules" -Recurse -Filter "claude.exe" | Sort-Object Length -Descending | Select-Object -First 1
+            if (-not $claudeExe) {
+              Get-ChildItem "$realDir\node_modules\@anthropic-ai" -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+              throw "claude.exe not found in @anthropic-ai/claude-code"
+            }
+            Copy-Item $claudeExe.FullName "$realBin\claude.exe" -Force
+
+            $tmpHome = "$env:RUNNER_TEMP\ver-home"
+            New-Item -ItemType Directory -Force -Path $tmpHome | Out-Null
+            $oldHome = $env:HOME; $oldProf = $env:USERPROFILE
+            $env:HOME = $tmpHome; $env:USERPROFILE = $tmpHome
+            $cv = & "$realBin\codex.exe" --version
+            $lv = & "$realBin\claude.exe" --version
+            $env:HOME = $oldHome; $env:USERPROFILE = $oldProf
+            Write-Host "codex: $cv"
+            Write-Host "claude: $lv"
+            Set-Content "$env:RUNNER_TEMP\results\versions-$env:QA_VERSION-$env:QA_SUITE.txt" "codex=$cv`nclaude=$lv"
+          }
+      - name: Block external network and run cases
+        shell: pwsh
+        env:
+          OUT_DIR: ${{ runner.temp }}\results
+        run: |
+          $ErrorActionPreference = "Stop"
+          $check = "$env:RUNNER_TEMP\check"
+          $testNode = "$check\test-node.exe"
+          $electronExe = "$env:GITHUB_WORKSPACE\node_modules\electron\dist\electron.exe"
+          $fwLog = "$env:OUT_DIR\firewall-$env:QA_VERSION-$env:QA_SUITE.txt"
+
+          $probeIp = ([System.Net.Dns]::GetHostAddresses("github.com") | Where-Object { $_.AddressFamily -eq "InterNetwork" } | Select-Object -First 1).IPAddressToString
+          if (-not $probeIp) { throw "Failed to resolve github.com" }
+          $probeCode = "const n=require('net');const s=n.connect(443,'$probeIp');s.setTimeout(4000);s.on('connect',()=>{console.log('OPEN');s.destroy()});s.on('error',e=>console.log('ERR:'+e.code));s.on('timeout',()=>{console.log('TIMEOUT');s.destroy()})"
+          $before = (& $testNode -e $probeCode) -join ""
+          if ($before -ne "OPEN") { throw "Expected OPEN before firewall, got: $before" }
+
+          Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True -DefaultOutboundAction Allow
+          $progs = @($testNode, $electronExe)
+          if ($env:QA_SUITE -eq "agy") {
+            $progs += @("$env:RUNNER_TEMP\agy-bin\agy.exe", "$env:RUNNER_TEMP\agy-bin\run-agy.exe")
+          } else {
+            $progs += @("$env:RUNNER_TEMP\real-bin\codex.exe", "$env:RUNNER_TEMP\real-bin\claude.exe")
+            if (Test-Path "$env:RUNNER_TEMP\real-bin\codex-code-mode-host.exe") {
+              $progs += "$env:RUNNER_TEMP\real-bin\codex-code-mode-host.exe"
+            }
+          }
+          $i = 0
+          foreach ($prog in $progs) {
+            if (Test-Path $prog) {
+              $i++
+              New-NetFirewallRule -DisplayName "QA-Block-V4-$i" -Direction Outbound -Action Block -Program $prog -RemoteAddress @("0.0.0.0-126.255.255.255","128.0.0.0-255.255.255.255") -Profile Any | Out-Null
+              New-NetFirewallRule -DisplayName "QA-Block-V6-$i" -Direction Outbound -Action Block -Program $prog -RemoteAddress @("::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff") -Profile Any | Out-Null
+            }
+          }
+
+          try {
+            $afterTest = (& $testNode -e $probeCode) -join ""
+            $afterRunner = (& node -e $probeCode) -join ""
+            $loopCode = "const n=require('net');const srv=n.createServer(c=>c.end()).listen(0,'127.0.0.1',()=>{const c=n.connect(srv.address().port,'127.0.0.1',()=>{console.log('LOOP_OK');c.destroy();srv.close()});c.on('error',e=>{console.log('LOOP_ERR:'+e.code);srv.close()})})"
+            $loopTest = (& $testNode -e $loopCode) -join ""
+            $summary = "probeIp=$probeIp`nbefore=$before`nafterTest=$afterTest`nafterRunner=$afterRunner`nloopTest=$loopTest`nrules=$i"
+            Set-Content $fwLog $summary
+            Write-Host $summary
+            if ($afterTest -eq "OPEN") { throw "Firewall did not block test-node.exe" }
+            if ($afterRunner -ne "OPEN") { throw "Firewall affected runner node.exe: $afterRunner" }
+            if ($loopTest -ne "LOOP_OK") { throw "Loopback failed under firewall: $loopTest" }
+
+            if ($env:QA_SUITE -eq "agy") {
+              & $testNode "$check\agy-run.mjs" "$env:QA_VERSION"
+              if ($LASTEXITCODE) { throw "agy-run.mjs failed with $LASTEXITCODE" }
+            } else {
+              & $testNode "$check\cc-preflight.mjs" "$env:QA_VERSION"
+              if ($LASTEXITCODE) { throw "cc-preflight.mjs failed with $LASTEXITCODE" }
+              $part = $env:QA_SUITE.Substring(3)
+              & $testNode "$check\cc-run.mjs" "$env:QA_VERSION" "$part"
+              if ($LASTEXITCODE) { throw "cc-run.mjs failed with $LASTEXITCODE" }
+            }
+          } finally {
+            Remove-NetFirewallRule -DisplayName "QA-Block-*" -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.version }}-${{ matrix.suite }}
+          path: ${{ runner.temp }}/results
+          retention-days: 2
