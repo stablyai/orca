@@ -102,6 +102,19 @@ describe('nextNativeChatAgentPresence', () => {
     expect(suspended.restartFrom).toEqual({ sessionId: 'a' })
   })
 
+  it('offers the newer session when the host names another exit than the one shown', () => {
+    const gone = { agentGone: true, agentRunning: false, hostNamedExit: true, exitCode: 1 }
+    const exitedA = nextNativeChatAgentPresence(NATIVE_CHAT_AGENT_PRESENT, {
+      ...gone,
+      sessionId: 'a',
+      now: 10
+    })
+    const again = nextNativeChatAgentPresence(exitedA, { ...gone, sessionId: 'a', now: 20 })
+    expect(again).toBe(exitedA)
+    const exitedB = nextNativeChatAgentPresence(exitedA, { ...gone, sessionId: 'b', now: 30 })
+    expect(exitedB.exit).toEqual({ at: 30, exitCode: 1, sessionId: 'b' })
+  })
+
   it('names SIGKILL as a kill and other signal deaths by signal', () => {
     expect(nativeChatAgentExitWording(137)).toEqual({ kind: 'killed', code: 137 })
     expect(nativeChatAgentExitWording(143)).toEqual({

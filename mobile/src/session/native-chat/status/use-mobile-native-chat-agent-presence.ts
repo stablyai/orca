@@ -125,6 +125,7 @@ export function useMobileNativeChatAgentPresence(args: {
           ...(exitedSession?.transcriptPath
             ? { transcriptPath: exitedSession.transcriptPath }
             : {}),
+          ...(exitedSession ? { hostNamedExit: true } : {}),
           now: Date.now()
         })
       )
