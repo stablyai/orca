@@ -4,19 +4,14 @@ const state = vi.hoisted(() => ({
   terminated: 0,
   released: 0,
   terminateReturns: true,
-  releaseReturns: true,
-  holds: (_pid: number): boolean | null => true,
-  creationTime: (_pid: number): number | null => null,
-  readTable: async (): Promise<
-    { pid: number; ppid: number; name: string; creationTimeMs?: number }[]
-  > => []
+  releaseReturns: true
 }))
 
 vi.mock('../../windows/windows-job-object', () => ({
   windowsJobObjectApi: () => ({
     createKillOnCloseJob: () => ({}),
     assignProcessToJob: () => true,
-    isProcessInJob: (_job: unknown, pid: number) => state.holds(pid),
+    isProcessInJob: () => true,
     terminateJob: () => {
       state.terminated += 1
       return state.terminateReturns
@@ -28,9 +23,8 @@ vi.mock('../../windows/windows-job-object', () => ({
   })
 }))
 vi.mock('../../windows/windows-process-table', () => ({
-  readWindowsProcessCreationTime: (pid: number) => state.creationTime(pid),
-  windowsProcessTreeAddon: () => null,
-  readWindowsProcessIdentityTableFresh: () => state.readTable()
+  readWindowsProcessCreationTime: () => null,
+  windowsProcessTreeAddon: () => null
 }))
 
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
@@ -49,9 +43,6 @@ function makeHarness(overrides: Partial<FakeRelay> = {}) {
   state.released = 0
   state.terminateReturns = true
   state.releaseReturns = true
-  state.holds = () => true
-  state.creationTime = () => null
-  state.readTable = async () => []
   const relay: FakeRelay = {
     live: true,
     attachedClientId: null,
@@ -142,8 +133,6 @@ describe('Windows relay job lifetime', () => {
   })
 
   it('records endExited only after positive pre-assignment ownership and successful job termination', async () => {
-    const ROOT = { pid: 7, ppid: 1, name: 'agent.exe', creationTimeMs: 1_000 }
-    const CHILD = { pid: 8, ppid: 7, name: 'node.exe', creationTimeMs: 1_001 }
     const runCase = async (setup: (job: ReturnType<typeof makeHarness>['job']) => void) => {
       const { relay, relays, jobs, job, managed } = makeHarness({
         live: false,
@@ -156,7 +145,6 @@ describe('Windows relay job lifetime', () => {
       return jobs.endExited('r1')
     }
 
-    const pendingRead = Promise.withResolvers<(typeof ROOT)[]>()
     expect({
       'suspended spawn before run': await runCase((job) => {
         job.assignedBeforeRun = true
@@ -165,46 +153,11 @@ describe('Windows relay job lifetime', () => {
         job.assignedBeforeRun = true
         state.terminateReturns = false
       }),
-      'strict catch-up verified root and child in job': await runCase(() => {
-        state.creationTime = (pid) => (pid === 7 ? 1_000 : null)
-        state.readTable = async () => [ROOT, CHILD]
-      }),
-      'skipped catch-up (no root creation time)': await runCase(() => {}),
-      'unreadable catch-up table': await runCase(() => {
-        state.creationTime = () => 1_000
-        state.readTable = async () => {
-          throw new Error('timed out')
-        }
-      }),
-      'incomplete catch-up at close': await runCase(() => {
-        state.creationTime = () => 1_000
-        state.readTable = () => pendingRead.promise
-      }),
-      'unknown-age descendant in catch-up': await runCase(() => {
-        state.creationTime = () => 1_000
-        state.readTable = async () => [ROOT, { pid: 8, ppid: 7, name: 'node.exe' }]
-      }),
-      'unopenable descendant in catch-up': await runCase(() => {
-        state.creationTime = () => 1_000
-        state.readTable = async () => [ROOT, CHILD]
-        state.holds = (pid) => (pid === 8 ? null : true)
-      }),
-      'outside descendant reassigned during catch-up': await runCase(() => {
-        state.creationTime = () => 1_000
-        state.readTable = async () => [ROOT, CHILD]
-        state.holds = (pid) => pid !== 8
-      })
+      'unowned spawn': await runCase(() => {})
     }).toEqual({
       'suspended spawn before run': true,
       'suspended spawn with failed terminateJob': false,
-      'strict catch-up verified root and child in job': true,
-      'skipped catch-up (no root creation time)': false,
-      'unreadable catch-up table': false,
-      'incomplete catch-up at close': false,
-      'unknown-age descendant in catch-up': false,
-      'unopenable descendant in catch-up': false,
-      'outside descendant reassigned during catch-up': false
+      'unowned spawn': false
     })
-    pendingRead.resolve([ROOT])
   })
 })

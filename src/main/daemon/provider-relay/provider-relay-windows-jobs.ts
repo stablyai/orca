@@ -2,14 +2,10 @@ import type { ManagedProviderProcess } from '../../provider-process/managed-prov
 import { windowsJobObjectApi } from '../../windows/windows-job-object'
 import { WindowsKillOnCloseJob } from '../../windows/windows-kill-on-close-job'
 import { waitAtMost } from './provider-relay-bounded-wait'
-import {
-  readWindowsProcessCreationTime,
-  readWindowsProcessIdentityTableFresh
-} from '../../windows/windows-process-table'
-import {
-  windowsProcessDescendants,
-  type WindowsProcessIdentity,
-  type WindowsProcessTreeJobControls
+import { readWindowsProcessCreationTime } from '../../windows/windows-process-table'
+import type {
+  WindowsProcessIdentity,
+  WindowsProcessTreeJobControls
 } from '../../windows/windows-process-tree-identity'
 
 export type AdoptedWindowsRelay = {
@@ -22,9 +18,8 @@ export type AdoptedWindowsRelay = {
 type HeldJob = {
   job: WindowsKillOnCloseJob
   exited: Promise<void>
-  /** Positive pre-assignment ownership: root joined suspended, or catch-up verified every child. */
+  /** Positive pre-assignment ownership: root joined the job while suspended. */
   owned: boolean
-  catchingUp?: Promise<void>
   /** Captured once registered so shutdown still knows a relay's state after `relays.clear()`. */
   relay: RelayView | undefined
 }
@@ -133,9 +128,6 @@ export class ProviderRelayWindowsJobs {
         held.relay ??= this.relays.get(relayId)
       })
     }
-    if (!held.owned && rootIdentity) {
-      held.catchingUp = this.catchUp(relayId, job, rootIdentity.pid, rootIdentity.born, log)
-    }
     // Preserve descendants as soon as the root exits naturally, so a later daemon crash or stop
     // cannot end them; an explicit close still terminates the whole job.
     void managed.exitPromise.then(() => this.settleExitedJob(relayId, held))
@@ -144,9 +136,7 @@ export class ProviderRelayWindowsJobs {
 
   /** True off Windows, or once this relay's Windows job holds its spawned tree. */
   async owns(relayId: string): Promise<boolean> {
-    const held = this.held.get(relayId)
-    await held?.catchingUp
-    return this.platform !== 'win32' || held?.owned === true
+    return this.platform !== 'win32' || this.held.get(relayId)?.owned === true
   }
 
   /** Job controls for a relay's forced close: check membership, check prior end, and end once verified. */
@@ -225,57 +215,6 @@ export class ProviderRelayWindowsJobs {
       this.end(relayId, held)
     }
     return this.ended.has(relayId)
-  }
-
-  /**
-   * Puts in the job whatever the root started before its own assignment. Windows keeps a child's
-   * parent pid and creation time, so one is found even after the root exited. One that still can't
-   * be held means this daemon's jobs can't be trusted, so it relays no more Windows launches.
-   * Every pid is matched to its creation time first, so a reused one is never taken.
-   */
-  private async catchUp(
-    relayId: string,
-    job: WindowsKillOnCloseJob,
-    rootPid: number,
-    rootBorn: number,
-    log: (event: string, details?: Record<string, unknown>) => void
-  ): Promise<void> {
-    const rows = await readWindowsProcessIdentityTableFresh().catch(() => null)
-    const held = this.held.get(relayId)
-    if (!rows || held?.job !== job) {
-      return
-    }
-    const strictTree = windowsProcessDescendants(rows, { pid: rootPid, born: rootBorn }, true)
-    // A child of unknown age is never taken: it may be a stranger's.
-    const tree =
-      strictTree ?? windowsProcessDescendants(rows, { pid: rootPid, born: rootBorn }, false)
-    if (!tree) {
-      return
-    }
-    const rootPresent = rows.some((row) => row.pid === rootPid && row.creationTimeMs === rootBorn)
-    const outside: number[] = []
-    let allInJob = strictTree !== null && rootPresent && job.holds(rootPid) === true
-    for (const { pid, born } of tree) {
-      const heldNow = job.holds(pid)
-      if (heldNow === true) {
-        continue
-      }
-      allInJob = false
-      if (
-        heldNow === false &&
-        readWindowsProcessCreationTime(pid) === born &&
-        !job.assign(pid) &&
-        job.holds(pid) === false
-      ) {
-        outside.push(pid)
-      }
-    }
-    if (outside.length > 0) {
-      this.refuse()
-      log('relay-tree-unowned', { relayId, pids: outside })
-    } else if (allInJob) {
-      held.owned = true
-    }
   }
 
   /**

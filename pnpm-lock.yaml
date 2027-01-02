@@ -207,7 +207,7 @@ pnpmfileChecksum: sha256-YKYPSRJBXMuAT8LA5TRsoetc/EOg37LxVs4xRg2anhQ=
 patchedDependencies:
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
   '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
-  '@vscode/windows-process-tree@0.8.0': 67450c573f1c72742e4e9ae27deb1379b63104d45110a75a970cc6ad3a006bf1
+  '@vscode/windows-process-tree@0.8.0': 0a39c1472aad951d62065929aa3d3c2631167ae49d47832569a2b3e8e8ae4481
   builder-util-runtime@9.7.1: 57472cb4b96b58da2875b75c8c793a3c4247f457681a8346c42b6c0d8a0b9631
   electron-updater@6.8.12: 0b2e54ac89ba87aaf64f3cf286c6c12746f0393e4b4fb80a238e4e9c00ca0e43
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
@@ -762,7 +762,7 @@ importers:
         version: 0.6.0
       '@vscode/windows-process-tree':
         specifier: 0.8.0
-        version: 0.8.0(patch_hash=67450c573f1c72742e4e9ae27deb1379b63104d45110a75a970cc6ad3a006bf1)
+        version: 0.8.0(patch_hash=0a39c1472aad951d62065929aa3d3c2631167ae49d47832569a2b3e8e8ae4481)
       transcribe-cpp:
         specifier: 0.6.0
         version: 0.6.0
@@ -11218,7 +11218,7 @@ snapshots:
 
   '@vscode/tree-sitter-wasm@0.3.1(patch_hash=5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd)': {}
 
-  '@vscode/windows-process-tree@0.8.0(patch_hash=67450c573f1c72742e4e9ae27deb1379b63104d45110a75a970cc6ad3a006bf1)':
+  '@vscode/windows-process-tree@0.8.0(patch_hash=0a39c1472aad951d62065929aa3d3c2631167ae49d47832569a2b3e8e8ae4481)':
     dependencies:
       node-addon-api: 7.1.0
     optional: true

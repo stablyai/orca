@@ -121,9 +121,6 @@ vi.mock('../../../pty/process-retirement/windows-process-tree-kill', () => ({
 
 vi.mock('../../../windows/windows-job-suspended-child', () => ({
   spawnSuspendedChildInJob: () => {
-    if (!osBoundary.suspendedSpawn) {
-      return null
-    }
     let releasedAtMs: number | null = null
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake spawnProcess ignores its spec arg.
     const child = ProcessHost.spawnProcess({} as never)

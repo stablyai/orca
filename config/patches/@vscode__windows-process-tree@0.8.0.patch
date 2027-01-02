@@ -1,5 +1,5 @@
 diff --git a/binding.gyp b/binding.gyp
-index 11a5e71..12cc7a6 100644
+index 855bd4b86f0a3c18c7594212c0e42b6e35bc4001..2aef15df4af154909282303c5e654d32ff901be2 100644
 --- a/binding.gyp
 +++ b/binding.gyp
 @@ -3,7 +3,6 @@
@@ -33,7 +33,7 @@ index 11a5e71..12cc7a6 100644
                  "/guard:cf",
                  "/sdl",
 diff --git a/lib/index.js b/lib/index.js
-index e586cd6..458e087 100644
+index 9747a7402600cd252859144d32580ed45c8c93f7..cc77625753fcee642dc042d2a99ef36f1ef3b79b 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -6,12 +6,29 @@
@@ -67,7 +67,7 @@ index e586cd6..458e087 100644
  })(ProcessDataFlag = exports.ProcessDataFlag || (exports.ProcessDataFlag = {}));
  // requestInProgress is used for any function that uses CreateToolhelp32Snapshot, as multiple calls
  // to this cannot be done at the same time.
-@@ -66,11 +82,12 @@
+@@ -66,11 +83,12 @@ function buildProcessTree(rootPid, processList, maxDepth = MAX_FILTER_DEPTH) {
      // • the properties are inlined/splatted
      // • the 'ppid' field is omitted
      // • the depth of the tree is limited by `maxDepth`
@@ -82,7 +82,7 @@ index e586cd6..458e087 100644
      });
      return buildNode(root, maxDepth);
 diff --git a/lib/index.ts b/lib/index.ts
-index 7b53aad..10f51c3 100644
+index 7b53aad05c3682a5c7d814d81a39c3f391ae97e3..85cd52f75dc83b89fb5de9edf04ab7a1dbb93221 100644
 --- a/lib/index.ts
 +++ b/lib/index.ts
 @@ -5,13 +5,36 @@
@@ -124,7 +124,7 @@ index 7b53aad..10f51c3 100644
  }
  
  type RequestCallback = (processList: IProcessInfo[]) => void;
-@@ -81,11 +103,12 @@
+@@ -81,11 +104,12 @@ export function buildProcessTree(rootPid: number, processList: Iterable<IProcess
    // • the properties are inlined/splatted
    // • the 'ppid' field is omitted
    // • the depth of the tree is limited by `maxDepth`
@@ -139,7 +139,7 @@ index 7b53aad..10f51c3 100644
    });
  
 diff --git a/src/addon.cc b/src/addon.cc
-index 5253960..da7acb8 100644
+index 9214aff281251e797a70ecb9f6e0b52932a0503f..9f2fa86d29dcd76a503f1ffdc95bcf7c22e00164 100644
 --- a/src/addon.cc
 +++ b/src/addon.cc
 @@ -6,6 +6,8 @@
@@ -151,7 +151,7 @@ index 5253960..da7acb8 100644
  
  void GetProcessList(const Napi::CallbackInfo& args) {
    Napi::Env env(args.Env());
-@@ -50,9 +52,55 @@
+@@ -50,9 +52,55 @@ void GetProcessCpuUsage(const Napi::CallbackInfo& args) {
    worker->Queue();
  }
  
@@ -208,7 +208,7 @@ index 5253960..da7acb8 100644
  }
  
 diff --git a/src/process.cc b/src/process.cc
-index ad63727..23c5044 100644
+index 3eea92077c4d1d433119361d5c432881859131e9..2401f7b51ed200b539d747bf26be3f7b63cdacad 100644
 --- a/src/process.cc
 +++ b/src/process.cc
 @@ -6,50 +6,191 @@
@@ -370,13 +370,13 @@ index ad63727..23c5044 100644
 +      if ((COMMANDLINE & process_data_flags) && !WithholdsCommandLine(pinfo.name)) {
 +        GetProcessCommandLine(pinfo);
 +      }
- 
--  CloseHandle(snapshot_handle);
++
 +      if (CREATIONTIME & process_data_flags) {
 +        pinfo.creationTimeMs =
 +            UnixMsFromFileTime(static_cast<ULONGLONG>(entry.CreateTime.QuadPart));
 +      }
-+
+ 
+-  CloseHandle(snapshot_handle);
 +      process_info.push_back(std::move(pinfo));
 +      process_count++;
 +    }
@@ -432,7 +432,7 @@ index ad63727..23c5044 100644
  
    if (hProcess == NULL) {
      return;
-@@ -81,7 +222,8 @@
+@@ -81,7 +222,8 @@ void GetCpuUsage(Cpu& cpu_info, bool first_pass) {
    DWORD pid = cpu_info.pid;
    HANDLE hProcess;
  
@@ -443,10 +443,10 @@ index ad63727..23c5044 100644
    if (hProcess == NULL) {
      return;
 diff --git a/src/process.h b/src/process.h
-index 3c9b852..96aac99 100644
+index 82f8e4bcfa742551e5d874a7632736a7611d7aa7..9070c588f7448adc8106b5d8bcb6d4cfb9f3b058 100644
 --- a/src/process.h
 +++ b/src/process.h
-@@ -22,18 +22,24 @@
+@@ -22,18 +22,24 @@ struct ProcessInfo {
    DWORD ppid;
    DWORD memory; // Reported in bytes
    std::string commandLine;
@@ -474,7 +474,7 @@ index 3c9b852..96aac99 100644
  
  #endif  // SRC_PROCESS_H_
 diff --git a/src/process_commandline.cc b/src/process_commandline.cc
-index 716051d..25907c0 100644
+index ea822b120e8038a4803e34647042f08f4aaf5ca1..1d7a87d506d8d173f831069e17a85b0c44cb2699 100644
 --- a/src/process_commandline.cc
 +++ b/src/process_commandline.cc
 @@ -7,61 +7,119 @@
@@ -641,10 +641,10 @@ index 716051d..25907c0 100644
  }
 diff --git a/src/process_job.cc b/src/process_job.cc
 new file mode 100644
-index 0000000..77778b2
+index 0000000000000000000000000000000000000000..7bad6f5bfb6388707d2a9411216f1d454fa9eabe
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,615 @@
+@@ -0,0 +1,770 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -920,6 +920,172 @@ index 0000000..77778b2
 +  return result;
 +}
 +
++void EndProcess(HANDLE& proc, HANDLE& thr) {
++  if (proc != nullptr) {
++    TerminateProcess(proc, 1);
++    CloseHandle(proc);
++    proc = nullptr;
++  }
++  if (thr != nullptr) {
++    CloseHandle(thr);
++    thr = nullptr;
++  }
++}
++
++class ProcThreadAttributeList {
++ public:
++  ~ProcThreadAttributeList() {
++    if (initialized_) {
++      DeleteProcThreadAttributeList(list_);
++    }
++  }
++  bool Init(DWORD count) {
++    SIZE_T size = 0;
++    InitializeProcThreadAttributeList(nullptr, count, 0, &size);
++    if (size == 0) {
++      return false;
++    }
++    storage_.resize(size);
++    list_ = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage_.data());
++    initialized_ = InitializeProcThreadAttributeList(list_, count, 0, &size) != FALSE;
++    return initialized_;
++  }
++  bool Update(DWORD_PTR attribute, PVOID value, SIZE_T size) {
++    return initialized_ &&
++           UpdateProcThreadAttribute(list_, 0, attribute, value, size, nullptr, nullptr) != FALSE;
++  }
++  LPPROC_THREAD_ATTRIBUTE_LIST get() const { return list_; }
++
++ private:
++  std::vector<unsigned char> storage_;
++  LPPROC_THREAD_ATTRIBUTE_LIST list_ = nullptr;
++  bool initialized_ = false;
++};
++
++bool IsMissingPathError(DWORD code) {
++  return code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND || code == ERROR_DIRECTORY;
++}
++
++struct CreateAttemptResult {
++  bool ok = false;
++  DWORD pid = 0;
++  HANDLE process = nullptr;
++  HANDLE thread = nullptr;
++  bool broke_away = false;
++  bool assigned = false;
++  const char* error_step = "create-process";
++  DWORD error_code = ERROR_GEN_FAILURE;
++};
++
++// Order of attempts for relay launches:
++// 1. breakaway + handle list + job list at creation
++// 2. breakaway + handle list + join while paused
++// 3. no breakaway + handle list + join while paused
++// 4. plain STARTUPINFOW (no attribute list, inherit on) + try to join while paused (keep if refused)
++CreateAttemptResult RunSuspendedAttempts(const std::wstring& application,
++                                         const std::wstring& command_line,
++                                         const std::wstring& cwd,
++                                         std::vector<wchar_t>& environment_buffer,
++                                         HANDLE (&pipes)[3], HANDLE job_handle,
++                                         bool (*is_cancelled)(void*) = nullptr,
++                                         void* cancel_ctx = nullptr) {
++  CreateAttemptResult out{};
++  const auto cancelled = [&]() { return is_cancelled != nullptr && is_cancelled(cancel_ctx); };
++  int step = job_handle != nullptr ? 1 : 4;
++
++  while (step <= 3) {
++    if (cancelled()) {
++      return out;
++    }
++    const bool with_breakaway = step <= 2;
++    const bool with_job_list = step == 1;
++    ProcThreadAttributeList attrs;
++    if (!attrs.Init(with_job_list ? 2 : 1) ||
++        !attrs.Update(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, pipes, sizeof(pipes))) {
++      step = 4;
++      break;
++    }
++    if (with_job_list &&
++        !attrs.Update(PROC_THREAD_ATTRIBUTE_JOB_LIST, &job_handle, sizeof(job_handle))) {
++      step = 2;
++      continue;
++    }
++    STARTUPINFOEXW startup{};
++    startup.StartupInfo.cb = sizeof(startup);
++    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
++    startup.StartupInfo.wShowWindow = SW_HIDE;
++    startup.StartupInfo.hStdInput = pipes[0];
++    startup.StartupInfo.hStdOutput = pipes[1];
++    startup.StartupInfo.hStdError = pipes[2];
++    startup.lpAttributeList = attrs.get();
++    std::vector<wchar_t> cmd(command_line.begin(), command_line.end());
++    cmd.push_back(L'\0');
++    const DWORD flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW |
++                        EXTENDED_STARTUPINFO_PRESENT |
++                        (with_breakaway ? CREATE_BREAKAWAY_FROM_JOB : 0);
++    PROCESS_INFORMATION info{};
++    if (CreateProcessW(application.c_str(), cmd.data(), nullptr, nullptr, TRUE, flags,
++                       environment_buffer.data(), cwd.empty() ? nullptr : cwd.c_str(),
++                       &startup.StartupInfo, &info)) {
++      if (with_job_list || AssignProcessToJobObject(job_handle, info.hProcess) != FALSE) {
++        out.ok = true;
++        out.pid = info.dwProcessId;
++        out.process = info.hProcess;
++        out.thread = info.hThread;
++        out.broke_away = with_breakaway;
++        out.assigned = true;
++        return out;
++      }
++      EndProcess(info.hProcess, info.hThread);
++      step = 4;
++      continue;
++    }
++    const DWORD err = GetLastError();
++    if (IsMissingPathError(err)) {
++      out.error_step = "create-process";
++      out.error_code = err;
++      return out;
++    }
++    if (step == 1 && (err == ERROR_ACCESS_DENIED || err == ERROR_NOT_SUPPORTED ||
++                      err == ERROR_INVALID_PARAMETER)) {
++      step = 2;
++    } else if (step == 2 && err == ERROR_ACCESS_DENIED) {
++      step = 3;
++    } else {
++      step = 4;
++    }
++  }
++
++  if (!cancelled()) {
++    STARTUPINFOW startup{};
++    startup.cb = sizeof(startup);
++    startup.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
++    startup.wShowWindow = SW_HIDE;
++    startup.hStdInput = pipes[0];
++    startup.hStdOutput = pipes[1];
++    startup.hStdError = pipes[2];
++    std::vector<wchar_t> cmd(command_line.begin(), command_line.end());
++    cmd.push_back(L'\0');
++    const DWORD flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW;
++    PROCESS_INFORMATION info{};
++    if (CreateProcessW(application.c_str(), cmd.data(), nullptr, nullptr, TRUE, flags,
++                       environment_buffer.data(), cwd.empty() ? nullptr : cwd.c_str(), &startup,
++                       &info)) {
++      out.ok = true;
++      out.pid = info.dwProcessId;
++      out.process = info.hProcess;
++      out.thread = info.hThread;
++      out.broke_away = false;
++      out.assigned = job_handle != nullptr &&
++                     AssignProcessToJobObject(job_handle, info.hProcess) != FALSE;
++    } else {
++      out.error_step = "create-process";
++      out.error_code = GetLastError();
++    }
++  }
++  return out;
++}
++
 +}  // namespace
 +
 +// createKillOnCloseJob(allowBreakaway?: boolean): job | null
@@ -1074,74 +1240,60 @@ index 0000000..77778b2
 +    }
 +  }
 +
-+  const DWORD attribute_count = request_breakaway ? 1 : 2;
-+  SIZE_T attribute_size = 0;
-+  InitializeProcThreadAttributeList(nullptr, attribute_count, 0, &attribute_size);
-+  std::vector<unsigned char> attribute_storage(attribute_size);
-+  auto* attribute_list =
-+      reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attribute_storage.data());
-+  if (!InitializeProcThreadAttributeList(attribute_list, attribute_count, 0, &attribute_size)) {
-+    const DWORD code = GetLastError();
-+    close_pipes();
-+    return SpawnFailure(env, "attribute-list", code);
-+  }
-+  // Inherit exactly these three, as libuv does for a piped child.
-+  if (!UpdateProcThreadAttribute(attribute_list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, pipes,
-+                                 sizeof(pipes), nullptr, nullptr)) {
-+    const DWORD code = GetLastError();
-+    DeleteProcThreadAttributeList(attribute_list);
-+    close_pipes();
-+    return SpawnFailure(env, "handle-list", code);
-+  }
-+  // Enroll the probe at creation so host death cannot strand a suspended root.
-+  if (!request_breakaway &&
-+      !UpdateProcThreadAttribute(attribute_list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST,
-+                                 &job->handle, sizeof(job->handle), nullptr, nullptr)) {
-+    const DWORD code = GetLastError();
-+    DeleteProcThreadAttributeList(attribute_list);
-+    close_pipes();
-+    return SpawnFailure(env, "job-list", code);
-+  }
-+  STARTUPINFOEXW startup{};
-+  startup.StartupInfo.cb = sizeof(startup);
-+  startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
-+  startup.StartupInfo.wShowWindow = SW_HIDE;
-+  startup.StartupInfo.hStdInput = pipes[0];
-+  startup.StartupInfo.hStdOutput = pipes[1];
-+  startup.StartupInfo.hStdError = pipes[2];
-+  startup.lpAttributeList = attribute_list;
-+  // As libuv starts a hidden child: one hidden console its console children share.
-+  const DWORD flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW |
-+                      EXTENDED_STARTUPINFO_PRESENT;
 +  PROCESS_INFORMATION info{};
-+  bool broke_away = request_breakaway;
-+  BOOL created = CreateProcessW(application.c_str(), command_buffer.data(), nullptr, nullptr,
-+                                TRUE, flags | (request_breakaway ? CREATE_BREAKAWAY_FROM_JOB : 0),
-+                                environment_buffer.data(), cwd.empty() ? nullptr : cwd.c_str(),
-+                                &startup.StartupInfo, &info);
-+  // A caller's job that forbids breakaway refuses the whole launch; start it inside, as before.
-+  if (!created && request_breakaway && GetLastError() == ERROR_ACCESS_DENIED) {
-+    broke_away = false;
-+    command_buffer.assign(command_line.begin(), command_line.end());
-+    command_buffer.push_back(L'\0');
-+    created = CreateProcessW(application.c_str(), command_buffer.data(), nullptr, nullptr, TRUE,
-+                             flags, environment_buffer.data(),
-+                             cwd.empty() ? nullptr : cwd.c_str(), &startup.StartupInfo, &info);
-+  }
-+  const DWORD create_error = created ? ERROR_SUCCESS : GetLastError();
-+  DeleteProcThreadAttributeList(attribute_list);
-+  close_pipes();
-+  if (!created) {
-+    return SpawnFailure(env, "create-process", create_error);
-+  }
-+
-+  // Only relay launches still need assignment after creation.
-+  if (request_breakaway && !AssignToJob(job, info.hProcess)) {
-+    const DWORD code = GetLastError();
-+    TerminateProcess(info.hProcess, 1);
-+    CloseHandle(info.hThread);
-+    CloseHandle(info.hProcess);
-+    return SpawnFailure(env, "assign", code);
++  bool broke_away = false;
++  bool assigned = true;
++  if (request_breakaway) {
++    CreateAttemptResult attempt = RunSuspendedAttempts(application, command_line, cwd,
++                                                       environment_buffer, pipes, job->handle);
++    close_pipes();
++    if (!attempt.ok) {
++      return SpawnFailure(env, attempt.error_step, attempt.error_code);
++    }
++    info.dwProcessId = attempt.pid;
++    info.hProcess = attempt.process;
++    info.hThread = attempt.thread;
++    broke_away = attempt.broke_away;
++    assigned = attempt.assigned;
++  } else {
++    ProcThreadAttributeList attrs;
++    if (!attrs.Init(2)) {
++      const DWORD code = GetLastError();
++      close_pipes();
++      return SpawnFailure(env, "attribute-list", code);
++    }
++    // Inherit exactly these three, as libuv does for a piped child.
++    if (!attrs.Update(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, pipes, sizeof(pipes))) {
++      const DWORD code = GetLastError();
++      close_pipes();
++      return SpawnFailure(env, "handle-list", code);
++    }
++    // Enroll the probe at creation so host death cannot strand a suspended root.
++    if (!attrs.Update(PROC_THREAD_ATTRIBUTE_JOB_LIST, &job->handle, sizeof(job->handle))) {
++      const DWORD code = GetLastError();
++      close_pipes();
++      return SpawnFailure(env, "job-list", code);
++    }
++    STARTUPINFOEXW startup{};
++    startup.StartupInfo.cb = sizeof(startup);
++    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
++    startup.StartupInfo.wShowWindow = SW_HIDE;
++    startup.StartupInfo.hStdInput = pipes[0];
++    startup.StartupInfo.hStdOutput = pipes[1];
++    startup.StartupInfo.hStdError = pipes[2];
++    startup.lpAttributeList = attrs.get();
++    // As libuv starts a hidden child: one hidden console its console children share.
++    const DWORD flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW |
++                        EXTENDED_STARTUPINFO_PRESENT;
++    const BOOL created = CreateProcessW(application.c_str(), command_buffer.data(), nullptr,
++                                        nullptr, TRUE, flags, environment_buffer.data(),
++                                        cwd.empty() ? nullptr : cwd.c_str(),
++                                        &startup.StartupInfo, &info);
++    const DWORD create_error = created ? ERROR_SUCCESS : GetLastError();
++    close_pipes();
++    if (!created) {
++      return SpawnFailure(env, "create-process", create_error);
++    }
 +  }
 +  auto* spawned = new SpawnedProcess();
 +  spawned->process = info.hProcess;
@@ -1173,7 +1325,7 @@ index 0000000..77778b2
 +  result.Set("pid", static_cast<double>(info.dwProcessId));
 +  result.Set("process", Napi::External<SpawnedProcess>::New(env, spawned, FinalizeSpawned));
 +  result.Set("brokeAway", broke_away);
-+  result.Set("assigned", true);
++  result.Set("assigned", assigned);
 +  return result;
 +}
 +
@@ -1195,6 +1347,9 @@ index 0000000..77778b2
 +  const bool resumed = ResumeThread(spawned->thread) != static_cast<DWORD>(-1);
 +  CloseHandle(spawned->thread);
 +  spawned->thread = nullptr;
++  if (!resumed && spawned->process != nullptr) {
++    TerminateProcess(spawned->process, 1);
++  }
 +  return Napi::Boolean::New(env, resumed);
 +}
 +
@@ -1262,7 +1417,7 @@ index 0000000..77778b2
 +}
 diff --git a/src/process_job.h b/src/process_job.h
 new file mode 100644
-index 0000000..e93d028
+index 0000000000000000000000000000000000000000..c24e4eb96e51f49995666d6e67c966621b122f05
 --- /dev/null
 +++ b/src/process_job.h
 @@ -0,0 +1,20 @@
@@ -1288,7 +1443,7 @@ index 0000000..e93d028
 +#endif  // SRC_PROCESS_JOB_H_
 diff --git a/src/process_launch.cc b/src/process_launch.cc
 new file mode 100644
-index 0000000..e3141c5
+index 0000000000000000000000000000000000000000..e3141c59d6b6e31f8e93166019e0332950fc15dd
 --- /dev/null
 +++ b/src/process_launch.cc
 @@ -0,0 +1,140 @@
@@ -1434,7 +1589,7 @@ index 0000000..e3141c5
 +}
 diff --git a/src/process_launch.h b/src/process_launch.h
 new file mode 100644
-index 0000000..88872a1
+index 0000000000000000000000000000000000000000..88872a16e2521fb06df68d66e844230b3dd369dd
 --- /dev/null
 +++ b/src/process_launch.h
 @@ -0,0 +1,10 @@
@@ -1449,10 +1604,10 @@ index 0000000..88872a1
 +
 +#endif  // SRC_PROCESS_LAUNCH_H_
 diff --git a/src/process_worker.cc b/src/process_worker.cc
-index f59559d..9ab65fe 100644
+index c9e3457a759c1acaa2644231a4917d45aed951f8..e0417acadae4338084e469cb66c5160173187273 100644
 --- a/src/process_worker.cc
 +++ b/src/process_worker.cc
-@@ -14,7 +14,12 @@
+@@ -14,7 +14,12 @@ GetProcessesWorker::GetProcessesWorker(
  GetProcessesWorker::~GetProcessesWorker() = default;
  
  void GetProcessesWorker::Execute() {
@@ -1466,7 +1621,7 @@ index f59559d..9ab65fe 100644
  }
  
  void GetProcessesWorker::OnOK() {
-@@ -43,6 +48,11 @@
+@@ -43,6 +48,11 @@ void GetProcessesWorker::OnOK() {
            Napi::String::New(env, pinfo.commandLine));
      }
  
@@ -1479,10 +1634,10 @@ index f59559d..9ab65fe 100644
    }
  
 diff --git a/typings/windows-process-tree.d.ts b/typings/windows-process-tree.d.ts
-index 70e242b..bea544b 100644
+index 70e242b123e76d43c452007be1ce92a6d224c8bb..159b15c1f5509f2b79f9f81180df7b5230a9b8cc 100644
 --- a/typings/windows-process-tree.d.ts
 +++ b/typings/windows-process-tree.d.ts
-@@ -7,9 +7,31 @@
+@@ -7,9 +7,31 @@ declare module '@vscode/windows-process-tree' {
    export enum ProcessDataFlag {
      None = 0,
      Memory = 1,
@@ -1515,7 +1670,7 @@ index 70e242b..bea544b 100644
    export interface IProcessInfo {
      pid: number;
      ppid: number;
-@@ -24,6 +45,9 @@
+@@ -24,6 +46,9 @@ declare module '@vscode/windows-process-tree' {
       * The string returned is at most 512 chars, strings exceeding this length are truncated.
       */
      commandLine?: string;
@@ -1525,7 +1680,7 @@ index 70e242b..bea544b 100644
    }
  
    export interface IProcessCpuInfo extends IProcessInfo {
-@@ -35,6 +59,7 @@
+@@ -35,6 +60,7 @@ declare module '@vscode/windows-process-tree' {
      name: string;
      memory?: number;
      commandLine?: string;

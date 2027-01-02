@@ -1,7 +1,8 @@
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { connect, type Socket } from 'node:net'
+import { connect, Socket } from 'node:net'
+import { PassThrough } from 'node:stream'
 import { resolveSpawn } from '@orca/process-host/spawn-resolution'
 import { quoteWindowsArgumentLikeLibuv } from '@orca/process-host/windows-command-line'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
@@ -86,10 +87,14 @@ function searchPath(env: NodeJS.ProcessEnv): string {
 /** A started child as Node's ChildProcess presents it: pipes, exit and close, kill. */
 class SuspendedJobChild extends EventEmitter {
   pid: number | undefined
-  stdin: Socket | null = null
-  stdout: Socket | null = null
-  stderr: Socket | null = null
-  stdio: [Socket | null, Socket | null, Socket | null] = [null, null, null]
+  stdin: Socket | PassThrough | null = null
+  stdout: Socket | PassThrough | null = null
+  stderr: Socket | PassThrough | null = null
+  stdio: [Socket | PassThrough | null, Socket | PassThrough | null, Socket | PassThrough | null] = [
+    null,
+    null,
+    null
+  ]
   exitCode: number | null = null
   signalCode: NodeJS.Signals | null = null
   killed = false
@@ -147,6 +152,27 @@ class SuspendedJobChild extends EventEmitter {
       socket.once('end', destroyEndedSocket)
       socket.once('close', this.onSocketClose)
     }
+  }
+
+  failSyncStart(step: string, code: number): void {
+    const stdin = new PassThrough()
+    const stdout = new PassThrough()
+    const stderr = new PassThrough()
+    this.stdin = stdin
+    this.stdout = stdout
+    this.stderr = stderr
+    this.stdio = [stdin, stdout, stderr]
+    const error = Object.assign(
+      new Error(`Suspended process launch failed at ${step} (Windows error ${code})`),
+      { code: step === 'search' || MISSING_PATH_ERRORS.has(code) ? 'ENOENT' : 'UNKNOWN' }
+    )
+    queueMicrotask(() => {
+      stdin.destroy()
+      stdout.destroy()
+      stderr.destroy()
+      this.emit('error', error)
+      this.emit('close', null, null)
+    })
   }
 
   /** Detaches this child from an inherited pipe once its owner retires, leaving the pipe open and draining. */
@@ -221,13 +247,17 @@ class SuspendedJobChild extends EventEmitter {
   // The exit watch keeps the loop alive until exit, as a running child's handle does.
   ref(): void {
     for (const socket of this.stdio) {
-      socket?.ref()
+      if (socket instanceof Socket) {
+        socket.ref()
+      }
     }
   }
 
   unref(): void {
     for (const socket of this.stdio) {
-      socket?.unref()
+      if (socket instanceof Socket) {
+        socket.unref()
+      }
     }
   }
 }
@@ -292,7 +322,13 @@ export function spawnSuspendedChildInJob(
       }
       throw error
     }
-    return null
+    child.failSyncStart(result.step, result.code)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SuspendedJobChild carries the ChildProcess members provider launches read.
+    return {
+      child: child as unknown as ChildProcess,
+      assigned: false,
+      handleReleasedAtMs: () => child.handleReleasedAtMs
+    }
   }
   child.start(result.pid, result.process, pipePrefix)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SuspendedJobChild carries the ChildProcess members provider launches read (pid, stdio, exit/close/error/spawn, kill).

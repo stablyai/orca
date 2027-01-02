@@ -45,18 +45,19 @@ export class WindowsKillOnCloseJob {
     this.unassigned = false
     this.assignedBeforeRun = false
     this.lastRootHandleReleasedAtMs = () => null
-    const started =
-      requireNestedJob || this.outsideCallerJob
-        ? spawnSuspendedChildInJob(this.api, this.job, spec, { requireNestedJob })
-        : null
-    if (started) {
+    if (requireNestedJob || this.outsideCallerJob) {
+      const started = spawnSuspendedChildInJob(this.api, this.job, spec, { requireNestedJob })
+      if (!started) {
+        throw new Error(
+          requireNestedJob
+            ? 'Suspended nested Windows job launch unavailable'
+            : 'Suspended Windows job launch unavailable'
+        )
+      }
       this.unassigned = !started.assigned
       this.assignedBeforeRun = started.assigned
       this.lastRootHandleReleasedAtMs = started.handleReleasedAtMs
       return started.child
-    }
-    if (requireNestedJob) {
-      throw new Error('Suspended nested Windows job launch unavailable')
     }
     const child = spawnProcess(spec)
     if (child.pid !== undefined) {
