@@ -2,7 +2,7 @@ import type { GitBranchCompareSummary } from '#shared/git/diff/git-diff-compare-
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-function formatAheadOfTitle(count: number, ref: string, t: Translate = translate): string {
+export function formatAheadOfTitle(count: number, ref: string, t: Translate = translate): string {
   return t(
     'auto.components.right.sidebar.SourceControl.compareBaseCommitsAhead',
     '{{count}} commits ahead of {{ref}}',
@@ -10,7 +10,7 @@ function formatAheadOfTitle(count: number, ref: string, t: Translate = translate
   )
 }
 
-function formatBehindOfTitle(count: number, ref: string, t: Translate = translate): string {
+export function formatBehindOfTitle(count: number, ref: string, t: Translate = translate): string {
   return t(
     'auto.components.right.sidebar.SourceControl.compareBaseCommitsBehind',
     '{{count}} commits behind {{ref}}',

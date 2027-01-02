@@ -1,7 +1,20 @@
-import { ArrowDown, ArrowUp, ArrowUpRight, ChevronRight, FolderGit2, GitBranch } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  ChevronRight,
+  FolderGit2,
+  GitBranch,
+  type LucideIcon
+} from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  formatAheadOfTitle,
+  formatBehindOfTitle,
+  formatSourceControlRefLabel
+} from '../source-control/panel/branch-context-stats'
 
 // Each attached worktree is an embedded card so its groups and COMMITS dock never read as another repo's.
 export const FOLDER_WORKTREE_CARD_CLASS =
@@ -14,6 +27,7 @@ type FolderWorktreeSectionHeaderProps = {
   branchIdentity?: string
   ahead?: number
   behind?: number
+  upstreamName?: string
   changeCount: number
   expanded: boolean
   showBranchInHeader?: boolean
@@ -24,20 +38,71 @@ type FolderWorktreeSectionHeaderProps = {
   actionsSlotRef: (element: HTMLDivElement | null) => void
 }
 
-function AheadBehind({ ahead, behind }: { ahead?: number; behind?: number }): React.JSX.Element {
+function UpstreamCount({
+  icon: Icon,
+  count,
+  label,
+  onToggle
+}: {
+  icon: LucideIcon
+  count: number
+  label: string
+  onToggle: () => void
+}): React.JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {/* Sits above the toggle's ::after to receive hover, so it forwards clicks itself. */}
+        <span
+          className="relative z-10 flex shrink-0 cursor-pointer items-center rounded-sm tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          tabIndex={0}
+          aria-label={label}
+          onClick={onToggle}
+        >
+          <Icon className="size-3" />
+          {count}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+function AheadBehind({
+  ahead,
+  behind,
+  upstreamName,
+  onToggle
+}: Pick<
+  FolderWorktreeSectionHeaderProps,
+  'ahead' | 'behind' | 'upstreamName' | 'onToggle'
+>): React.JSX.Element {
+  const t = useTranslate()
+  const upstream = upstreamName
+    ? formatSourceControlRefLabel(upstreamName)
+    : t(
+        'auto.components.right.sidebar.source.control.dropdown.items.remoteBranchFallback',
+        'the remote branch'
+      )
   return (
     <>
       {!!ahead && (
-        <span className="flex shrink-0 items-center tabular-nums">
-          <ArrowUp className="size-3" />
-          {ahead}
-        </span>
+        <UpstreamCount
+          icon={ArrowUp}
+          count={ahead}
+          label={formatAheadOfTitle(ahead, upstream, t)}
+          onToggle={onToggle}
+        />
       )}
       {!!behind && (
-        <span className="flex shrink-0 items-center tabular-nums">
-          <ArrowDown className="size-3" />
-          {behind}
-        </span>
+        <UpstreamCount
+          icon={ArrowDown}
+          count={behind}
+          label={formatBehindOfTitle(behind, upstream, t)}
+          onToggle={onToggle}
+        />
       )}
     </>
   )
@@ -50,6 +115,7 @@ export function FolderWorktreeSectionHeader({
   branchIdentity = branch,
   ahead,
   behind,
+  upstreamName,
   changeCount,
   expanded,
   showBranchInHeader = !expanded,
@@ -66,6 +132,9 @@ export function FolderWorktreeSectionHeader({
   const showWorktreeName = !!worktreeName && worktreeName !== branchIdentity
   // Expanded cards show the branch once, in the body's picker; collapsed cards have no body.
   const showSummaryRow = showBranchInHeader && (!!branch || !!ahead || !!behind || changeCount > 0)
+  const upstreamCounts = (
+    <AheadBehind ahead={ahead} behind={behind} upstreamName={upstreamName} onToggle={onToggle} />
+  )
   return (
     // Pinned within its own card, above the panel's sticky COMMITS dock.
     <div
@@ -113,7 +182,7 @@ export function FolderWorktreeSectionHeader({
         <span className="min-w-0 flex-1" />
         {expanded && (
           <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
-            <AheadBehind ahead={ahead} behind={behind} />
+            {upstreamCounts}
           </span>
         )}
         <div
@@ -134,7 +203,7 @@ export function FolderWorktreeSectionHeader({
             </span>
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1">
-            {!expanded && <AheadBehind ahead={ahead} behind={behind} />}
+            {!expanded && upstreamCounts}
             {!expanded && changeCount > 0 && (
               <span className="text-2xs tabular-nums">
                 {t(
