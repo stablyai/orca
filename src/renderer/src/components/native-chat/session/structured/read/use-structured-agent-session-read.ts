@@ -6,6 +6,7 @@ import {
   NativeChatViewTabContext
 } from '../../../pane/ownership/native-chat-view-memory'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
+import { subscribeBackendReady } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import { notifyStructuredAttentionView } from '@/attention/agent-subject-read-actions'
 import { structuredAttentionReadObservation } from '#shared/agent-session/view/structured-attention-read-observation'
@@ -31,6 +32,21 @@ function useReadOwnerSnapshot(
   useNativeChatPaneLifetimeEffect(useCallback(() => owner.retain(), [owner]))
   const snapshot = useHeldReadSnapshot(owner, mayHoldReply)
   return { owner, snapshot }
+}
+
+export function subscribeStructuredSessionRetryNow(
+  environmentId: string | null,
+  retry: () => void
+): () => void {
+  if (environmentId) {
+    return subscribeRuntimeHostContactRegained(environmentId, retry)
+  }
+  const stopReady = subscribeBackendReady(retry)
+  const stopPort = window.api?.fs?.onPortReplaced?.(retry)
+  return () => {
+    stopReady()
+    stopPort?.()
+  }
 }
 
 export function useStructuredAgentSessionRead(args: {
@@ -64,8 +80,7 @@ export function useStructuredAgentSessionRead(args: {
         hasReadingPosition: tab
           ? () => hasNativeChatViewMemoryPrefix(tab, 'reading-position:')
           : undefined,
-        subscribeRetryNow: (retry) =>
-          environmentId ? subscribeRuntimeHostContactRegained(environmentId, retry) : () => {}
+        subscribeRetryNow: (retry) => subscribeStructuredSessionRetryNow(environmentId, retry)
       })
       if (!watchOpen) {
         return deactivate

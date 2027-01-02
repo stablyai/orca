@@ -39,6 +39,8 @@ let connecting:
       resolve(client: BackendPortRpc): void
       reject(error: Error): void
       abort: AbortController
+      retryAfterConnected: boolean
+      retriedAfterConnected: boolean
     }
   | undefined
 const connectionListeners = new Set<BackendConnectionListener>()
@@ -76,6 +78,7 @@ function runAttempt(
   const abort = new AbortController()
   entry.purpose = purpose
   entry.abort = abort
+  entry.retryAfterConnected = false
   void acquireBackendPort({
     ipc: ipcRenderer,
     purpose,
@@ -162,6 +165,11 @@ function runAttempt(
       if (connecting !== entry || entry.abort !== abort) {
         return
       }
+      if (entry.retryAfterConnected) {
+        entry.retriedAfterConnected = true
+        runAttempt(entry, entry.purpose)
+        return
+      }
       connecting = undefined
       entry.reject(error instanceof Error ? error : new Error(String(error)))
     }
@@ -193,7 +201,9 @@ function connect(
     promise,
     resolve,
     reject,
-    abort: new AbortController()
+    abort: new AbortController(),
+    retryAfterConnected: false,
+    retriedAfterConnected: false
   }
   connecting = entry
   runAttempt(entry, purpose)
@@ -202,6 +212,9 @@ function connect(
 
 ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStatus) => {
   publishConnection(state.connected)
+  if (documentIpcEnabled && state.connected && connecting && !connecting.retriedAfterConnected) {
+    connecting.retryAfterConnected = true
+  }
   if (state.connected && (streamListeners.size || (credited && lastIncarnation)) && !connection) {
     void connect().catch(() => {})
   }
