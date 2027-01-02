@@ -48,7 +48,7 @@ function fail(message: string): never {
   throw new RuntimeClientError('invalid_argument', message)
 }
 
-function option(value: string): { label: string; detail?: string } {
+export function botItemAskOption(value: string): { label: string; detail?: string } {
   const bar = value.indexOf('|')
   const label = (bar === -1 ? value : value.slice(0, bar)).trim()
   const detail = bar === -1 ? '' : value.slice(bar + 1).trim()
@@ -88,7 +88,7 @@ export function botItemAskFromFlags(
     } else if (value === true) {
       fail(`--${name} needs a value.`)
     } else if (name === 'option') {
-      question.options.push(option(value))
+      question.options.push(botItemAskOption(value))
     } else {
       const index = Number(value)
       if (!Number.isInteger(index) || index < 1 || index > question.options.length) {

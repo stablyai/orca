@@ -7,6 +7,13 @@ export function isActivityInboxEntryNews(entry: ActivityInboxEntry): boolean {
   return entry.kind !== 'access' && !entry.todo && !entry.gone
 }
 
+/** Access requests and agent questions are never marked read: they stay until answered or cleared. */
+export function hasActivityInboxReadState(
+  entry: ActivityInboxEntry
+): entry is Exclude<ActivityInboxEntry, { kind: 'access' | 'question' }> {
+  return entry.kind !== 'access' && entry.kind !== 'question'
+}
+
 export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
   return entry.kind !== 'access' && !entry.read
 }

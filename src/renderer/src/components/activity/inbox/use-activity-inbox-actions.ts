@@ -6,7 +6,8 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
   isActivityInboxEntryClearable,
   isActivityInboxEntryNews,
-  isActivityInboxEntryUnread
+  isActivityInboxEntryUnread,
+  hasActivityInboxReadState
 } from './activity-inbox-entry-state'
 import { clearActivityInboxEntries } from './activity-inbox-clear'
 import { isListedUnderUnreads } from './activity-inbox-filters'
@@ -197,15 +198,12 @@ export function useActivityInboxActions(inputs: Inputs) {
     toggleReadByKey: useCallback(
       (key: string) => {
         const entry = byKey(key)
-        if (!entry || !isActivityInboxEntryNews(entry)) {
+        if (!entry || !isActivityInboxEntryNews(entry) || !hasActivityInboxReadState(entry)) {
           return false
         }
         const { unreadsOnly, openedKey } = ref.current
         const leaves =
-          unreadsOnly &&
-          entry.kind !== 'access' &&
-          !entry.read &&
-          !isListedUnderUnreads({ ...entry, read: true }, openedKey)
+          unreadsOnly && !entry.read && !isListedUnderUnreads({ ...entry, read: true }, openedKey)
         toggleRead(entry)
         return leaves
       },

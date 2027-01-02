@@ -242,6 +242,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'terminal close': {
     tab: '--tab                  Close the whole tab and wait for durable persistence'
   },
+  'question add': {
+    title: '--title <question>     The question, one line',
+    context: '--context <text>       What your user needs to know to answer',
+    option: "--option '<choice> | <consequence>' One choice; repeat for each",
+    recommended: '--recommended <n>      The option you recommend, counting from 1'
+  },
   'terminal set-pane-title': {
     title: '--title <text>         Custom title for one pane (pass "" to reset)'
   },

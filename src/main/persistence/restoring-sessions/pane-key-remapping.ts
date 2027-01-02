@@ -52,7 +52,7 @@ function remapPaneKeys<T extends number>(
   return { values: next, changed: true }
 }
 
-/** Every person's Activity marks with their pane keys remapped; the same `ui` when none moved. */
+/** Every person's Activity marks and this host's agent questions with their pane keys remapped; the same `ui` when none moved. */
 export function remapActivityMarkPaneKeys(
   ui: PersistedState['ui'] | undefined,
   leafIdByInputLeafIdByTabId: PaneLeafRemap
@@ -60,7 +60,7 @@ export function remapActivityMarkPaneKeys(
   if (!ui) {
     return ui
   }
-  return rewriteEveryPersonsActivityMarks(ui, (marks) => {
+  const marked = rewriteEveryPersonsActivityMarks(ui, (marks) => {
     let next = marks
     for (const field of ACTIVITY_MARK_FIELDS) {
       const remapped = remapPaneKeys(marks[field], leafIdByInputLeafIdByTabId)
@@ -70,4 +70,25 @@ export function remapActivityMarkPaneKeys(
     }
     return next
   })
+  return remapAgentQuestionPaneKeys(marked, (paneKey) =>
+    resolveRemappedPaneKey(paneKey, leafIdByInputLeafIdByTabId)
+  )
+}
+
+/** Agent questions with each moved pane's new key; the same `ui` when none moved. */
+export function remapAgentQuestionPaneKeys(
+  ui: PersistedState['ui'],
+  resolve: (paneKey: string) => string | null
+): PersistedState['ui'] {
+  const questions = ui.agentQuestions
+  if (!questions?.some((question) => resolve(question.paneKey) !== null)) {
+    return ui
+  }
+  return {
+    ...ui,
+    agentQuestions: questions.map((question) => {
+      const paneKey = resolve(question.paneKey)
+      return paneKey ? { ...question, paneKey } : question
+    })
+  }
 }

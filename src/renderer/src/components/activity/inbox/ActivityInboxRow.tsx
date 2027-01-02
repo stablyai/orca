@@ -38,6 +38,8 @@ export function ActivityInboxRow({
   rowKey,
   avatar,
   title,
+  detail,
+  detailTitle,
   timestamp,
   line,
   contextIcon,
@@ -59,6 +61,9 @@ export function ActivityInboxRow({
   rowKey: string
   avatar: React.ReactNode
   title: string
+  /** One muted line under the title, such as a question's choices; detailTitle is its hover text. */
+  detail?: string | null
+  detailTitle?: string
   timestamp?: number
   line: string | null
   contextIcon: React.ReactNode
@@ -253,6 +258,14 @@ export function ActivityInboxRow({
                 />
               )}
             </span>
+            {detail ? (
+              <span
+                title={detailTitle}
+                className="block min-w-0 truncate text-xs leading-4 text-muted-foreground"
+              >
+                {detail}
+              </span>
+            ) : null}
             {line ? (
               <span
                 className={cn(

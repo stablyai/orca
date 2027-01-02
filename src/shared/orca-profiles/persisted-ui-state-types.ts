@@ -42,6 +42,18 @@ import type { PersistedAutomationHostFilter } from '../automations/ownership/aut
 import type { PendingRuntimeRepoRemoval } from '../remote-runtime/host-catalog/pending-runtime-repo-removal'
 import type { BotFolderMirror } from '../bots/folders/bot-folder-mirror'
 import type { BotSidebarView } from '../bots/sidebar/bot-sidebar-view'
+import type { BotItemAsk } from '../bots/items/bot-item-ask'
+
+/** A question an agent in an Orca terminal left for its owner; listed in Activity until cleared. */
+export type AgentQuestion = {
+  id: string
+  at: number
+  paneKey: string
+  worktreeId: string | null
+  /** As the pane's agent hooks report it. */
+  agentType?: string
+  ask: BotItemAsk
+}
 
 export type PersistedUIState = {
   gitGraphFiltersByWorktree?: Record<string, GitHistoryRefs>
@@ -112,6 +124,8 @@ export type PersistedUIState = {
   threadNotificationSnoozes?: Record<string, ThreadNotificationSnooze | number>
   /** Done and closed threads of the agents this host runs, by thread key. */
   threadRecords?: ThreadRecords
+  /** Questions agents in this host's terminals left for you, oldest first. */
+  agentQuestions?: AgentQuestion[]
   /** The newest thread dropped to make room: a computer with an older copy must not bring one back. */
   threadRecordsFloor?: number
   /** Orca Mobile's What's new announcements this person has had, on whichever of their phones. */

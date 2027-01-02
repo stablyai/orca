@@ -1,4 +1,9 @@
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import type {
+  AgentQuestion,
+  PersistedUIState
+} from '#shared/orca-profiles/persisted-ui-state-types'
+import { AgentQuestionSchema } from '#shared/rpc-contract/agent-questions/agent-questions-params'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { AppState } from '../../types'
 import type { ManualRepoOrderEntry } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import {
@@ -21,7 +26,10 @@ import {
 
 export function hydrateWorkspaceFilters(
   ui: PersistedUIState,
-  s: Pick<AppState, 'agentsVisibleHostIds' | 'agentsFilterRepoIds' | 'botsVisibleHostIds'>,
+  s: Pick<
+    AppState,
+    'agentsVisibleHostIds' | 'agentsFilterRepoIds' | 'botsVisibleHostIds' | 'agentQuestions'
+  >,
   validRepoIds: ReadonlySet<string>,
   {
     persistedFilterRepoIds,
@@ -83,6 +91,35 @@ export function hydrateWorkspaceFilters(
     agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
     agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
     agentsCollapsedGroups: new Set(ui.agentsCollapsedGroups ?? []),
-    activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter)
+    activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter),
+    agentQuestions: hydrateAgentQuestions(s.agentQuestions, ui.agentQuestions)
   }
+}
+
+// A malformed saved question must not break Activity; an unchanged list keeps the array, so the inbox doesn't rebuild.
+function hydrateAgentQuestions(
+  current: readonly AgentQuestion[],
+  stored: unknown
+): readonly AgentQuestion[] {
+  const list: unknown[] = Array.isArray(stored) ? stored : []
+  if (list.length === current.length && list.every((raw, i) => sameQuestion(raw, current[i]))) {
+    return current
+  }
+  return list.flatMap((raw) => {
+    const parsed = AgentQuestionSchema.safeParse(raw)
+    return parsed.success ? [parsed.data] : []
+  })
+}
+
+// The ask never changes after add; a pane move rewrites paneKey on the host.
+function sameQuestion(raw: unknown, question: AgentQuestion | undefined): boolean {
+  return (
+    isPlainRecord(raw) &&
+    question !== undefined &&
+    raw.id === question.id &&
+    raw.paneKey === question.paneKey &&
+    raw.worktreeId === question.worktreeId &&
+    raw.agentType === question.agentType &&
+    raw.at === question.at
+  )
 }

@@ -100,6 +100,7 @@ export function readActivityInboxAttention(state: AppState): boolean {
   const enabled = selectBotsEnabled(state)
   const bots = enabled ? readBots() : []
   return (
+    state.agentQuestions.length > 0 ||
     hasActivityInboxAgentAttention(
       state,
       getAgentStatusEpochNow(state.agentStatusEpoch),
@@ -126,8 +127,8 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   const botWorkspaceKey = useAppStoreWithHostStatuses((s, statuses) =>
     bots ? selectBotWorkspaceIdsKey(s, statuses, bots) : ''
   )
-  const agents = useAppStoreWithHostStatuses((state) =>
-    selectAgentAttention(state, botWorkspaceKey)
+  const agents = useAppStoreWithHostStatuses(
+    (state) => selectAgentAttention(state, botWorkspaceKey) || state.agentQuestions.length > 0
   )
   // Never useBots(): it would start a bots.list. The snapshot notifies only when its lists change.
   const botTasks = useSyncExternalStore(subscribeToBotsAndSeen, () =>

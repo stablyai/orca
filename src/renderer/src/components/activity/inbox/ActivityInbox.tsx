@@ -13,6 +13,9 @@ import React, {
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
+import type { AgentQuestion } from '#shared/orca-profiles/persisted-ui-state-types'
+import { locateAskingPane } from './ActivityInboxQuestionRow'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -50,7 +53,7 @@ import {
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
 import { holdActivityInboxOpen } from './activity-inbox-open'
-import { isActivityInboxEntryNews } from './activity-inbox-entry-state'
+import { hasActivityInboxReadState, isActivityInboxEntryNews } from './activity-inbox-entry-state'
 import {
   createActivityInboxSelection,
   useActivityInboxPickedKeys
@@ -90,6 +93,7 @@ export default function ActivityInbox({
   const sources = useActivityInboxBotSources()
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
   const itemMarks = useAppStoreKey('botItemActivityMarks')
+  const questions = useAppStoreKey('agentQuestions')
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
   const [popoverItem, setPopoverItem] = useState<OpenItem | null>(null)
   const openedKey = opened?.key ?? null
@@ -153,9 +157,20 @@ export default function ActivityInbox({
               bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId) ?? null
           })
         }
+        for (const question of questions) {
+          all.push({
+            kind: 'question',
+            key: `question:${question.id}`,
+            at: question.at,
+            question,
+            where: questionWhere(question),
+            read: false
+          })
+        }
         return all
       }),
     [
+      questions,
       agentEntries,
       itemsByBot,
       countedBotsByKey,
@@ -364,7 +379,9 @@ export default function ActivityInbox({
     [actions]
   )
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
-  const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
+  const readCount = pickableEntries.filter(
+    (entry) => hasActivityInboxReadState(entry) && entry.read
+  ).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
   const filtersApplied = statusFilter !== 'all' || searchQuery.trim().length > 0
   return (
@@ -384,8 +401,12 @@ export default function ActivityInbox({
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
           readCount={readCount}
-          pickedHasRead={pickedEntries.some((entry) => entry.kind !== 'access' && entry.read)}
-          pickedHasUnread={pickedEntries.some((entry) => entry.kind !== 'access' && !entry.read)}
+          pickedHasRead={pickedEntries.some(
+            (entry) => hasActivityInboxReadState(entry) && entry.read
+          )}
+          pickedHasUnread={pickedEntries.some(
+            (entry) => hasActivityInboxReadState(entry) && !entry.read
+          )}
           pickedHasClearable={actions.hasClearable(pickedEntries)}
           unreadsOnly={unreadsOnly}
           onUnreadsOnlyChange={setUnreadsOnly}
@@ -439,4 +460,16 @@ export default function ActivityInbox({
       </div>
     </div>
   )
+}
+
+// Read when the list rebuilds; a rename or tab move shows on the next rebuild.
+function questionWhere(question: AgentQuestion): string {
+  const state = useAppStore.getState()
+  const pane = locateAskingPane(state, question.paneKey)
+  const worktreeId = pane && pane !== 'gone' ? pane.worktreeId : question.worktreeId
+  if (!worktreeId) {
+    return ''
+  }
+  const labels = getNotificationWorkspaceLabels(state, worktreeId)
+  return [labels.repoLabel, labels.worktreeLabel].filter(Boolean).join(' · ')
 }

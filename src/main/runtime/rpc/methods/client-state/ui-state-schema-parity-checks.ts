@@ -51,6 +51,8 @@ type MainOnlyReadOnlyUIState =
   | 'threadNotificationSnoozes'
   // Written by the execution host itself as threads close, and through the threads methods.
   | 'threadRecords'
+  // Written only through agentQuestions.add and agentQuestions.clear.
+  | 'agentQuestions'
   | 'threadRecordsFloor'
   // Written only through mobileAnnouncements.seen.
   | 'mobileAnnouncementsSeen'

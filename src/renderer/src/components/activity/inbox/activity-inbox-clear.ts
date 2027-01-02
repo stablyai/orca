@@ -1,6 +1,9 @@
 // Clear for inbox rows: an agent row through its pane's cleared-at cutoff, a bot item through its own mark or, for
 // many items of one bot, one clear of every item through an event (a host keeps only so many marks per bot).
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { botRefKey } from '@/lib/bot-hosts'
 import { markBotItemsCleared, readBotItemsCleared } from '@/lib/bot-items-seen'
 import { botHostTakes } from '@/components/bots/hosts/bot-host-capability'
@@ -83,9 +86,21 @@ export function clearActivityInboxEntries(
   // Entries were already judged clearable: a quiet ask is clearable here though "Clear completed" skips it.
   const plan = planClearCompletedActivity(threads, state, Date.now(), () => true)
   const items = clearable.filter((entry): entry is ItemEntry => entry.kind === 'item')
-  const count = plan.clearedThreadCount + items.length
+  const questionIds = clearable.flatMap((entry) =>
+    entry.kind === 'question' ? [entry.question.id] : []
+  )
+  const count = plan.clearedThreadCount + items.length + questionIds.length
   if (count === 0) {
     return 0
+  }
+  if (questionIds.length > 0) {
+    // The question stays listed when the host refuses, so the user can retry.
+    void callRuntimeRpc({ kind: 'local' }, 'agentQuestions.clear', { ids: questionIds }).catch(
+      (error: unknown) => {
+        console.error(error)
+        toast.error(translate('activityInbox.questionClearFailed', 'Could not clear the question'))
+      }
+    )
   }
   const covered = clearBotItemsThrough(items, itemsByBot, state.botItemActivityMarks)
   const itemPatch: Record<string, BotItemActivityMark> = {}

@@ -34,6 +34,7 @@ import type { BotSidebarView } from '../../../../../shared/bots/sidebar/bot-side
 import type { BotChatFold } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import type { BotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope'
 import type { BotItemActivityMark } from '../../../../../shared/bots/items/bot-item-activity-marks'
+import type { AgentQuestion } from '#shared/orca-profiles/persisted-ui-state-types'
 
 export type UISlicePreferences = {
   gitGraphFiltersByWorktree?: PersistedUIState['gitGraphFiltersByWorktree']
@@ -133,6 +134,8 @@ export type UISlicePreferences = {
   /** Activity inbox status filter; kept while Activity is closed so reopening it shows the same filter. */
   activityInboxStatusFilter: ActivityInboxStatusFilter
   setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
+  /** Main owns it: written by agentQuestions.add and .clear, arriving through the UI broadcast. */
+  agentQuestions: readonly AgentQuestion[]
   collapsedGroups: Set<string>
   toggleCollapsedGroup: (key: string) => void
   setCollapsedGroups: (keys: Set<string>) => void

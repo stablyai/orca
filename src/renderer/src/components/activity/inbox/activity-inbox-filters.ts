@@ -2,6 +2,7 @@
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { formatBotItemNumber } from '../../../../../shared/bots/items/bot-items'
+import { botItemAskText } from '#shared/bots/items/bot-item-ask'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   type ComposedSearchQuery,
@@ -16,6 +17,8 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 
 export type { ActivityInboxStatusFilter }
 
@@ -57,7 +60,7 @@ export function matchesActivityInboxStatusFilter(
   if (filter === 'all') {
     return true
   }
-  if (entry.kind === 'access' || entry.kind === 'item') {
+  if (entry.kind === 'access' || entry.kind === 'item' || entry.kind === 'question') {
     return filter === 'attention'
   }
   const status = activityThreadStatusId(entry.result ?? entry.thread)
@@ -136,6 +139,14 @@ function matchesActivityInboxSearch(
         request.source
       ])
     }
+    case 'question':
+      // The row shows the context as plain text, so match that as well as the raw markdown.
+      return includesAllWords(searchWords, [
+        botItemAskText(entry.question.ask),
+        entry.question.ask.context ? markdownPlainText(entry.question.ask.context) : null,
+        formatAgentTypeLabel(entry.question.agentType),
+        entry.where
+      ])
   }
 }
 

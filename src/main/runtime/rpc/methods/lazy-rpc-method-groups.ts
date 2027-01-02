@@ -231,6 +231,10 @@ const SESSION_GROUPS = [
     ['agentActivity.'],
     async () => (await import('./workspaces/agent-activity-methods')).AGENT_ACTIVITY_METHODS
   ),
+  group(
+    ['agentQuestions.'],
+    async () => (await import('./agent-questions/agent-questions-methods')).AGENT_QUESTION_METHODS
+  ),
   group(['threads.'], async () => (await import('./threads/threads')).THREAD_METHODS),
   group(
     ['mobileAnnouncements.'],

@@ -122,6 +122,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     ],
     load: async () => (await import('../terminals/terminal.js')).TERMINAL_HANDLERS
   },
+  {
+    name: 'question',
+    keys: ['question add'],
+    load: async () => (await import('../questions/question.js')).QUESTION_HANDLERS
+  },
   ...BROWSER_HANDLER_GROUPS,
   {
     name: 'orchestration',

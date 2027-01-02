@@ -9,6 +9,7 @@ import { isGitHistoryRefName } from '../git/history/git-history-revisions'
 import { normalizeJiraQuickFilterState } from '../jira/jira-quick-filters'
 import { normalizeJiraSavedFilterState } from '../jira/jira-saved-filters'
 import { PendingRuntimeRepoRemovalSchema } from '../remote-runtime/host-catalog/pending-runtime-repo-removal'
+import { AgentQuestionSchema } from '../rpc-contract/agent-questions/agent-questions-params'
 import { KNOWN_STATUS_BAR_ITEM_SET } from '../rpc-contract/client-ui/client-ui-status-bar-params'
 import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
@@ -294,6 +295,8 @@ const pendingRemoval: UiCheck = (v, s, st) => {
     (!s || G.splitMatchesStored(sp, G.isActualPlainObject(st) ? st : undefined))
   )
 }
+const agentQuestion: UiCheck = (v) =>
+  G.noReservedDeep(v) && AgentQuestionSchema.safeParse(v).success
 const SNOOZE = 'until:nn revision:pi setAt:nn? returnedAt:nn? standing:s[]? seen:t? undone:t?'
 
 export const SHARED_UI_OVERRIDES: Partial<Record<keyof PersistedUIState, UiCheck>> = {
@@ -411,6 +414,8 @@ export const MAIN_ONLY_READ_ONLY_UI_CHECKS = {
       )
     )
   ),
+  // Written only through agentQuestions.add and .clear; a malformed question is dropped on load.
+  agentQuestions: arr(agentQuestion),
   threadRecords: rec(
     isNE,
     sfb('workspace:ne agent:ne pane:ne chat:s? provider:s? reopenedAt:nn?', {
