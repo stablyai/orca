@@ -28,7 +28,7 @@ export function autoFocusRichEditor(
     }
     const active = document.activeElement
     // Only explicit opens may steal focus from unrelated inputs or dialogs, or from a note on this text.
-    const isInNote = active?.closest('.orca-diff-comment-popover') != null
+    const isInNote = active?.closest('.orca-diff-comment-popover, .orca-diff-comment-card') != null
     const canTakeFocus =
       force ||
       active === null ||

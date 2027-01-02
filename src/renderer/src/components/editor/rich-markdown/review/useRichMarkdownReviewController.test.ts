@@ -39,6 +39,7 @@ function openView(viewKey: string, source: string) {
       markdownSourceLineOffset: 0,
       rootRef: scrollContainerRef,
       scrollContainerRef,
+      noteOwner: null,
       noteSource: NO_RESOURCE_EVIDENCE,
       viewKey,
       worktreeId: 'wt',

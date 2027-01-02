@@ -14,7 +14,11 @@ import {
   hasUnsentReviewText,
   useUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
-import { takeInterruptedNoteEditCaret, trackNoteEditFocus } from './note-edit-focus'
+import {
+  mayTakeFocusBack,
+  takeInterruptedNoteEditCaret,
+  trackNoteEditFocus
+} from './note-edit-focus'
 import { fitNoteField, refitNoteField } from './note-field-height'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
@@ -96,7 +100,7 @@ export function DiffCommentCard({
     restoringEditRef.current = false
     fitNoteField(el)
     const caret = takeInterruptedNoteEditCaret(editKey)
-    if (caret && document.activeElement === document.body) {
+    if (caret && mayTakeFocusBack(el)) {
       el.focus({ preventScroll: true })
       el.setSelectionRange(...caret)
     }

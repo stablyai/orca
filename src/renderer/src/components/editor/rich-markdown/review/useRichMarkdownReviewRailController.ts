@@ -15,6 +15,11 @@ import type { RichMarkdownReviewNotePosition } from './rich-markdown-review-note
 import { measureRichMarkdownReviewNotePositions } from './rich-markdown-review-note-positioning'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
+import { hasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import {
+  diffCommentEditKey,
+  type DiffCommentOwner
+} from '@/store/slices/diff-comments/diff-comment-owner'
 
 type UseRichMarkdownReviewRailControllerOptions = {
   canAnnotateRichMarkdown: boolean
@@ -23,6 +28,7 @@ type UseRichMarkdownReviewRailControllerOptions = {
   markdownComments: DiffComment[]
   markdownSourceLineOffset: number
   markdownSourceLineOffsetRef: MutableRefObject<number>
+  noteOwner: DiffCommentOwner | null
   scrollContainerRef: MutableRefObject<HTMLDivElement | null>
 }
 
@@ -33,9 +39,13 @@ export function useRichMarkdownReviewRailController({
   markdownComments,
   markdownSourceLineOffset,
   markdownSourceLineOffsetRef,
+  noteOwner,
   scrollContainerRef
 }: UseRichMarkdownReviewRailControllerOptions) {
-  const [reviewRailOpen, setReviewRailOpen] = useState(false)
+  // A view that comes back while a note is being changed shows it again.
+  const [reviewRailOpen, setReviewRailOpen] = useState(() =>
+    markdownComments.some(({ id }) => hasUnsentReviewText(diffCommentEditKey(noteOwner, id)))
+  )
   const [activeReviewCommentId, setActiveReviewCommentId] = useState<string | null>(null)
   const [attentionReviewCommentId, setAttentionReviewCommentId] = useState<string | null>(null)
   const [notePositions, setNotePositions] = useState<RichMarkdownReviewNotePosition[]>([])

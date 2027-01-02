@@ -136,6 +136,7 @@ export default function RichMarkdownEditor({
     markdownSourceLineOffset,
     rootRef,
     scrollContainerRef,
+    noteOwner: commentOwner,
     noteSource,
     // A scroll key can be a bare path, which copies on two hosts share.
     viewKey: commentOwner
