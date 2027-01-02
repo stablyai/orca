@@ -10,6 +10,7 @@ import { botItemQuestionView } from '../../../shared/bots/items/bot-item-questio
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrchestrationReaderClient } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readBotItemCommentMail } from './bot-item-comment-mail'
+import type { BotItemNowLines } from './bot-item-now'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemOwnerShowQuery } from './bot-items-reads'
@@ -20,6 +21,7 @@ export type BotItemViewDeps = {
   join: BotItemLinkJoin
   bots: () => readonly Bot[]
   owningChat: (item: Pick<BotItemRecord, 'chatId' | 'ownerBotId' | 'source'>) => BotItem['chat']
+  nowLines?: Pick<BotItemNowLines, 'read'>
 }
 
 export type OwnerShowBotItemOptions = {
@@ -116,7 +118,7 @@ export async function ownerShowBotItem(
 }> {
   const signal = options?.signal
   signal?.throwIfAborted()
-  const { record, rows, events, recent } = await store.ownerShowRows(query, signal)
+  const { record, rows, events, recent, owesMail } = await store.ownerShowRows(query, signal)
   signal?.throwIfAborted()
   if (!rows) {
     return { record, item: null, events: events.map(eventViewOf), recent: [] }
@@ -139,10 +141,11 @@ export async function ownerShowBotItem(
       signal
     )
   ])
+  const now = await deps.nowLines?.read(view!, owesMail)
   signal?.throwIfAborted()
   return {
     record,
-    item: view!,
+    item: now ? { ...view!, now } : view!,
     events: events.map(eventViewOf),
     recent: recentViews,
     ...(commentMail ? { commentMail } : {}),

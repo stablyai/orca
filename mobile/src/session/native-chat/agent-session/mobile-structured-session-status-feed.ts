@@ -17,8 +17,6 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 type MobileStructuredSessionStatusFeed = {
   subscribe: (listener: () => void) => () => void
   getSnapshot: () => AgentSessionStatusSnapshot
-  /** The open stream has sent its snapshot; false while `getSnapshot` is only what an ended one left. */
-  isLive: () => boolean
   getNamingSnapshot: () => AgentSessionConversationNames
   getAssociationRevision: () => number
 }
@@ -67,26 +65,22 @@ function createFeed(client: RpcClient): MobileStructuredSessionStatusFeed {
     releaseStream = () => {}
     pending()
   }
-  let live = false
   const listeners = new Set<() => void>()
   const setSnapshot = (
     next: AgentSessionStatusSnapshot,
     nextNames = names,
-    associationChanged = false,
-    nextLive = live
+    associationChanged = false
   ): void => {
-    if (!associationChanged && nextLive === live && next === snapshot && nextNames === names) {
+    if (!associationChanged && next === snapshot && nextNames === names) {
       return
     }
     snapshot = next
     names = nextNames
-    live = nextLive
     for (const listener of listeners) {
       listener()
     }
   }
-  const revokeLive = (): void =>
-    setSnapshot(revokeAgentSessionStatusLive(snapshot), names, false, false)
+  const revokeLive = (): void => setSnapshot(revokeAgentSessionStatusLive(snapshot))
   const onFrame = (raw: unknown): void => {
     if (isStatusEvent(raw)) {
       if (raw.type === 'end') {
@@ -99,8 +93,7 @@ function createFeed(client: RpcClient): MobileStructuredSessionStatusFeed {
       setSnapshot(
         foldAgentSessionStatusEvent(snapshot, raw),
         foldAgentSessionConversationNames(names, raw),
-        associationChanged,
-        live || raw.type === 'snapshot'
+        associationChanged
       )
       return
     }
@@ -149,7 +142,6 @@ function createFeed(client: RpcClient): MobileStructuredSessionStatusFeed {
       }
     },
     getSnapshot: () => snapshot,
-    isLive: () => live,
     getNamingSnapshot: () => names,
     getAssociationRevision: () => associations.revision
   }

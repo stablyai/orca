@@ -36,7 +36,7 @@ import { useBotItemOffline } from '../bot-item-offline-context'
 import { WorkerStateIcon } from '../../chat-tree/BotChatTreeWorkerRow'
 import { botItemWorkerState } from '../../../../../../shared/bots/items/bot-item-link-rows'
 import { BotItemWaitCard } from './BotItemWaitCard'
-import { BotItemNowRow, useBotItemNow } from './BotItemNowRow'
+import { BotItemNowRow } from './BotItemNowRow'
 import { BotItemCommentWaitCard } from './BotItemCommentWaitCard'
 import {
   botItemAnswerTo,
@@ -255,7 +255,6 @@ export function BotItemActivityList({
   item,
   events,
   early = false,
-  current = false,
   pending,
   quickReplies,
   onWindowDrawn
@@ -265,8 +264,6 @@ export function BotItemActivityList({
   events: readonly BotItemEvent[]
   /** `events` is only the open question: the rest is not read yet. */
   early?: boolean
-  /** The host's latest read of `item` landed: what it shows as now is so. */
-  current?: boolean
   /** Comments sent from the box the host's read doesn't show yet: last, as they were sent. */
   pending?: BotItemPendingComments
   /** What the waiting question's quick replies do; absent where the item takes no comment (deleted). */
@@ -287,7 +284,6 @@ export function BotItemActivityList({
   const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
   const askId = item.waitingAsk ?? item.question?.eventId
   const wait = item.status === 'waiting' ? item.wait : null
-  const nowLine = useBotItemNow(bot, item, current, pending)
   const rows = shown.map((entry) => ({
     key: entry.key,
     estimate:
@@ -337,7 +333,7 @@ export function BotItemActivityList({
   const rail = (at: number): string =>
     cn(
       at > 0 && BOT_ITEM_RAIL_OVER,
-      (at < lastAt || waitShown || nowLine) && BOT_ITEM_RAIL_UNDER,
+      (at < lastAt || waitShown || item.now) && BOT_ITEM_RAIL_UNDER,
       at === lastAt && unanswered && BOT_ITEM_RAIL_FADES
     )
   const activityRow = (entry: BotItemActivityEntry): React.JSX.Element => {
@@ -449,22 +445,22 @@ export function BotItemActivityList({
           )
         })}
         {unanswered ? (
-          <div className={cn(nowLine && BOT_ITEM_RAIL_UNDER)}>
+          <div className={cn(item.now && BOT_ITEM_RAIL_UNDER)}>
             <BotItemCommentWaitCard
               key={unanswered.id}
               bot={bot}
               item={item}
               comment={unanswered}
               held={unanswered.id !== openedOn}
-              room={nowLine === null}
+              room={!item.now}
               onShown={onWaitShown}
             />
           </div>
         ) : null}
-        <BotItemNowRow line={nowLine} first={lastAt < 0} />
+        <BotItemNowRow now={item.now} first={lastAt < 0} />
       </div>
       {/* Only an empty timeline says so: event and worker rows already show what is going on. */}
-      {shown.length > 0 || wait || nowLine || pending?.shown.length ? null : (
+      {shown.length > 0 || wait || item.now || pending?.shown.length ? null : (
         <p className="pt-0.5 text-xs leading-[18px] text-muted-foreground">
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </p>

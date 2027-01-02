@@ -269,6 +269,8 @@ export type BotItemOwnerShowRows = {
   rows: BotItemViewRows | null
   events: BotItemEventRecord[]
   recent: BotItemEventRecord[]
+  /** A change of the item is still to be mailed to a chat. */
+  owesMail: boolean
 }
 
 /** One consistent read transaction for `bots.items.owner.show`. */
@@ -318,7 +320,12 @@ export function readOwnerShowRows(
       : query.newest && query.before === 0 && query.limit + 1 >= query.recentLimit
         ? events.slice(-query.recentLimit)
         : tables.eventsBefore(record.uid, 0, query.recentLimit)
-    result = { record, rows, events, recent }
+    const owesMail =
+      rows !== null &&
+      db
+        .prepare("SELECT 1 FROM item_events WHERE item_uid = ? AND mail = 'owed' LIMIT 1")
+        .get(record.uid) !== undefined
+    result = { record, rows, events, recent, owesMail }
   } finally {
     if (db.isTransaction) {
       db.exec('ROLLBACK')

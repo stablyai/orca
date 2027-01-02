@@ -5,11 +5,6 @@
 // stops when the page closes.
 import { useEffect, useMemo } from 'react'
 import { useGitHubLinkPeekPrState } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
-import {
-  useGitHubLinkPeekPrReads,
-  type GitHubLinkPeekPrRead
-} from '@/components/native-chat/links/previews/use-github-link-peek-pr-reads'
-import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { BotItemGitHubRow, BotItemLinkRow } from '#shared/bots/items/bot-item-link-rows'
@@ -68,10 +63,11 @@ function prReads(cache: AppState['prCache']): ReadonlyMap<string, PrRead> {
   return reads
 }
 
-/** The host's row, or this window's read of the PR unless that is older: a check run again changes the
- *  window's read without a new time. */
-function newestPrRow(row: BotItemGitHubRow, read: PrRead | null): BotItemGitHubRow {
-  const newer = read !== null && (row.checkedAt === null || read.at >= row.checkedAt)
+export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotItemGitHubRow {
+  const read = useAppStoreKey('prCache', (prCache) =>
+    row.type === 'pr' ? (prReads(prCache).get(row.url.toLowerCase()) ?? null) : null
+  )
+  const newer = read !== null && (row.checkedAt === null || read.at > row.checkedAt)
   const fresh = newer
     ? {
         ...row,
@@ -83,43 +79,7 @@ function newestPrRow(row: BotItemGitHubRow, read: PrRead | null): BotItemGitHubR
     : row
   // Merged can't change: a merged read from any source beats open or draft, whatever the clocks.
   const merged = fresh.state !== 'merged' && (row.state === 'merged' || read?.state === 'merged')
-  return merged ? { ...fresh, state: 'merged' as const, checks: null } : fresh
-}
-
-/** The row, or the link card's read of the PR where that is newer. The card reads no checks. */
-function peekedPrRow(
-  row: BotItemGitHubRow,
-  peek: GitHubLinkPeekPrRead | undefined
-): BotItemGitHubRow {
-  if (!peek || row.state === 'merged' || row.state === peek.state) {
-    return row
-  }
-  return peek.state === 'merged' || row.checkedAt === null || peek.at > row.checkedAt
-    ? { ...row, state: peek.state, checks: null, checkedAt: peek.at }
-    : row
-}
-
-/** These PR rows as fresh as this window has them, asking for nothing. */
-export function useBotItemNewestPrs(rows: readonly BotItemGitHubRow[]): BotItemGitHubRow[] {
-  const reads = useAppStoreKey(
-    'prCache',
-    useShallow((prCache: AppState['prCache']) =>
-      rows.map((row) => prReads(prCache).get(row.url.toLowerCase()) ?? null)
-    )
-  )
-  const peeks = useGitHubLinkPeekPrReads(useMemo(() => rows.map((row) => row.url), [rows]))
-  return useMemo(
-    () =>
-      rows.map((row, index) => peekedPrRow(newestPrRow(row, reads[index] ?? null), peeks[index])),
-    [rows, reads, peeks]
-  )
-}
-
-export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotItemGitHubRow {
-  const read = useAppStoreKey('prCache', (prCache) =>
-    row.type === 'pr' ? (prReads(prCache).get(row.url.toLowerCase()) ?? null) : null
-  )
-  const live = newestPrRow(row, read)
+  const live = merged ? { ...fresh, state: 'merged' as const, checks: null } : fresh
   // A PR that may still change is read once on screen through the link card's lookup. Its answer
   // fills a state neither cache has read; merged can't change, so it also beats open or draft.
   const asks = live.type === 'pr' && live.state !== 'merged' && live.state !== 'closed'

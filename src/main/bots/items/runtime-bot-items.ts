@@ -1,12 +1,15 @@
 // The runtime's items host, wired to its stores, chat records and bots.
-import { onBotItemMail } from './bot-item-comment-mail'
+import { onBotItemMail, wakingMailWaits } from './bot-item-comment-mail'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotChangeScope } from '../../../shared/bots/core/bot-change-scope'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { allLinks } from '../../external-conversations/external-conversation-links'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BotItemsHost, warn, type BotItemsHostDeps } from './bot-items-runtime'
 import { BotItemNumbers } from './bot-item-numbers'
 import {
@@ -95,6 +98,13 @@ export function runtimeBotItems(runtime: {
       if (scope.itemUids) {
         retireAnswered(Object.values(scope.itemUids).flat())
       }
+    },
+    now: {
+      sessionOf: (chatId) => {
+        const running = resolveLineageRunningSession(readAgentSessionRecordStore(), chatId)
+        return running.kind === 'here' ? running.record.sessionId : null
+      },
+      mailWaits: (sessionId) => wakingMailWaits(runtime.orchestrationDb(), sessionId)
     },
     sendMail: runtime.sendMail
   })

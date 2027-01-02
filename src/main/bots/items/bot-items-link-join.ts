@@ -221,6 +221,15 @@ export class BotItemLinkJoin {
     )
   }
 
+  /** Changes with what the cache says of these pull requests, and when it learns of a new one. */
+  prFacts(urls: readonly string[]): string {
+    const states = urls.map((url) => {
+      const pr = this.cacheEntryByUrl(url)?.data
+      return [pr?.state, pr?.checksStatus]
+    })
+    return JSON.stringify([prsByUrl(this.githubCache().pr).size, ...states])
+  }
+
   private cacheEntryByUrl(url: string): CacheEntry<PRInfo> | null {
     return prsByUrl(this.githubCache().pr).get(url.toLowerCase()) ?? null
   }

@@ -34,11 +34,7 @@ import { MobileBotItemFoldedAskCard } from './MobileBotItemFoldedAskCard'
 import { MobileBotItemEventLine, MobileBotItemWorkerLine } from './MobileBotItemActivityEventLine'
 import { botItemUnansweredComment } from '../../../../src/shared/bots/items/bot-item-comment-wait'
 import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
-import {
-  MobileBotItemNowLine,
-  MobileBotItemWaitLine,
-  useMobileBotItemNow
-} from './MobileBotItemNowLine'
+import { MobileBotItemNowLine, MobileBotItemWaitLine } from './MobileBotItemNowLine'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemPendingComments } from './MobileBotItemPendingComments'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
@@ -59,7 +55,6 @@ export function MobileBotItemActivity({
   sent,
   answeredThisVisit,
   asking,
-  current,
   hasEarlier = false,
   earlierFailed = false,
   onLoadEarlier,
@@ -84,8 +79,6 @@ export function MobileBotItemActivity({
   answeredThisVisit?: ReadonlySet<string>
   /** The docked answer card asks the waiting question now, so its comment doesn't repeat it. */
   asking: boolean
-  /** The host answers and its latest read of the item landed, so what the item shows as now is so. */
-  current: boolean
   /** Host has older activity pages beyond the loaded events. */
   hasEarlier?: boolean
   /** The last ask for those pages failed. */
@@ -114,11 +107,6 @@ export function MobileBotItemActivity({
   // Its move shows after the other entries while the item waits.
   const waitKey = botItemWaitEntryKey(item, entries)
   const wait = item.status === 'waiting' ? item.wait : null
-  const nowLine = useMobileBotItemNow(
-    current ? attachments.client : null,
-    item,
-    pending.shown.some((comment) => !comment.failed)
-  )
   const visibleEntries = waitKey ? entries.filter((entry) => entry.key !== waitKey) : entries
   const liveAsk = botItemLiveAskKey(visibleEntries)
   const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(
@@ -335,11 +323,11 @@ export function MobileBotItemActivity({
           comment={unanswered}
           botAvatar={botAvatar}
           held={unanswered.id !== openedOn}
-          room={nowLine === null}
+          room={!item.now}
         />
       ) : null}
-      {nowLine ? <MobileBotItemNowLine line={nowLine} /> : null}
-      {entries.length > 0 || pending.shown.length > 0 || wait || nowLine ? null : (
+      {item.now ? <MobileBotItemNowLine now={item.now} /> : null}
+      {entries.length > 0 || pending.shown.length > 0 || wait || item.now ? null : (
         <Text style={[styles.line, styles.none]}>
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </Text>

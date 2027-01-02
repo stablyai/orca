@@ -388,7 +388,6 @@ export function BotItemBody(
                                   item={early ? { ...item, links: [] } : item}
                                   events={events}
                                   early={early !== null}
-                                  current={view.refreshed && !view.failed && !deleted}
                                   pending={pending}
                                   quickReplies={quickReplies}
                                   onWindowDrawn={follow.repinIfFollowing}

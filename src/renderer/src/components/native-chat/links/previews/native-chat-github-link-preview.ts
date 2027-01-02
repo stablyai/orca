@@ -30,7 +30,6 @@ const RESTARTED = Symbol('restarted')
 
 export const subscribeGitHubLinkPreview = previews.subscribe
 export const readGitHubLinkPreviewByKey = previews.read
-export const gitHubLinkPreviewAnsweredAt = previews.answeredAt
 
 /** Repo ids repeat across hosts, and each host answers with its own GitHub account. */
 export function githubLinkPreviewKey(repo: Repo, link: GitHubIssueOrPRLink): string {

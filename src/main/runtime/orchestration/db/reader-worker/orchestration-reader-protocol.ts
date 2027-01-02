@@ -125,6 +125,10 @@ export type OrchestrationReads = {
     args: { messageId: string }
     value: { to_handle: string; read: number } | null
   }
+  wakingMailUnread: {
+    args: { mailbox: string; itemMailPrefix: string }
+    value: boolean
+  }
   inboxReply: {
     args: InboxReplyArgs
     value: InboxReplyPage

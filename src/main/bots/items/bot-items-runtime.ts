@@ -16,6 +16,7 @@ import {
   type BotItemViewDeps,
   type OwnerShowBotItemOptions
 } from './bot-item-views'
+import { BotItemNowLines, type BotItemNowDeps } from './bot-item-now'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
@@ -65,6 +66,8 @@ export type BotItemsHostDeps = {
   /** Bots another computer has now: what is changed in their items here, it would never see. */
   goneBots?: () => ReadonlySet<string>
   notify: (scope: BotChangeScope) => void
+  /** What tells an open item what it waits for now; without it no item says. */
+  now?: Pick<BotItemNowDeps, 'sessionOf' | 'mailWaits'>
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
 }
@@ -101,6 +104,7 @@ export class BotItemsHost {
   private mailing: Promise<void> | null = null
   private readonly usageLimitWaits: BotItemUsageLimitWaits
   private readonly waitingCheckBacks: BotItemWaitingCheckBacks
+  private readonly nowLines: BotItemNowLines | undefined
   private mailAgain = false
   slackDrain: BotItemSlackDrain | null = null
 
@@ -127,6 +131,13 @@ export class BotItemsHost {
       root: deps.chatRoot,
       changed: (items) => this.notifyChanged(items)
     })
+    this.nowLines =
+      deps.now &&
+      new BotItemNowLines({
+        ...deps.now,
+        prFacts: (urls) => this.join.prFacts(urls),
+        notify: (item) => this.notifyChanged([item], false)
+      })
     this.waitingCheckBacks = new BotItemWaitingCheckBacks({
       bots: deps.restingBots ?? deps.bots,
       automations: deps.automations,
@@ -232,6 +243,7 @@ export class BotItemsHost {
     this.listRevisions.clear()
     this.usageLimitWaits.stop()
     this.waitingCheckBacks.reset()
+    this.nowLines?.stop()
     this.stores.clear()
   }
 
@@ -410,7 +422,8 @@ export class BotItemsHost {
     return {
       join: this.join,
       bots: () => this.deps.bots(),
-      owningChat: (item) => this.owningChat(item)
+      owningChat: (item) => this.owningChat(item),
+      nowLines: this.nowLines
     }
   }
 

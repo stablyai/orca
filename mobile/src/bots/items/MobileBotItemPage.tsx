@@ -472,7 +472,6 @@ export function MobileBotItemPage({
                     sent={sent}
                     answeredThisVisit={answered.ids}
                     asking={askOpen || answeringEarlier}
-                    current={online && view.refreshed}
                     hasEarlier={view.hasEarlier}
                     earlierFailed={view.earlierFailed}
                     onLoadEarlier={view.loadEarlier}
