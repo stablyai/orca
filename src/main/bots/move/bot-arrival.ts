@@ -67,7 +67,17 @@ function nameHere(store: BotStore, name: string): string {
 }
 
 /** Nothing is there, not even a link that leads nowhere. */
-const isFree = (path: string) => lstat(path).then(() => false, isDefinitiveAbsence)
+const isFree = (path: string) =>
+  lstat(path).then(
+    () => false,
+    (error: unknown) => {
+      // A folder that can't be read is no answer; a search for a free name would never end.
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+      return true
+    }
+  )
 
 /** What a go-live cannot get past, now or at any later start, is refused while nothing is decided. */
 async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
