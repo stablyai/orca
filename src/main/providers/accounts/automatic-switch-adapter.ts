@@ -304,7 +304,6 @@ export type AutomaticSwitchAdapter = {
     now: number,
     local?: LocalCooldown
   ): number | null | undefined
-  /** True when an automatically picked host account has a fresh list that lacks `model`. */
   modelHold?(
     account: string | null | undefined,
     model: string | undefined,

@@ -46,7 +46,6 @@ import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
-
 import { codexModelRanking, type CodexModelCache } from './codex-model-catalog'
 
 export type AccountCandidateSettings = Partial<
