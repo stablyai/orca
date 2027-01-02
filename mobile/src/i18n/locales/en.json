@@ -444,7 +444,8 @@
       "useAppHostList": "Remove this host from the host list in the Orca app."
     },
     "routeNotice": {
-      "worktreeMissing": "That workspace no longer exists on this host."
+      "worktreeMissing": "That workspace no longer exists on this host.",
+      "botMoved": "This bot is on another computer now."
     }
   },
   "app": {
@@ -8610,6 +8611,14 @@
       "toolsMany": "{{count}} MCP servers: {{names}}",
       "settingUp": "Setting up {{name}}",
       "fewMoments": "This takes a few moments."
+    },
+    "move": {
+      "row": {
+        "moving": "Moving to {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} is moving to {{computer}}. You can write to it there in a moment."
+      }
     },
     "accessRequest": {
       "review": "Review"
