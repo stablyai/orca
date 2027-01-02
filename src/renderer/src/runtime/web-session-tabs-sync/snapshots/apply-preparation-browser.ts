@@ -11,7 +11,7 @@ import {
 } from '../tab-projection/terminal-surfaces'
 import { hostSnapshotAffirmsAgentSessions } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type { prepareWebSessionTabsSnapshotBase } from './apply-preparation-base'
-import { hasLocalDraft } from '../../../store/slices/editor/closing/edits-dropped-on-close'
+import { hasLocalDraft } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import {
   advanceWebSessionOpenFilesIndex,
   webSessionOpenFilesForWorktree
