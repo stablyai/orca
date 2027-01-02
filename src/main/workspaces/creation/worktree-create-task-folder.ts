@@ -1,6 +1,8 @@
 import { rmdir } from 'node:fs/promises'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
+import { findRegisteredWorktreeAtPath } from '../../git/worktrees/creation/worktree-registered-at-path'
 import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
+import { normalizeLocalBranchRef } from '../../git/worktrees/worktree-operation-options'
 import {
   cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree
@@ -14,6 +16,7 @@ export type MaterializedTaskFolder = Awaited<
 type AnchorCheckout = {
   repoPath: string
   checkoutPath: string
+  branchName: string
   checkoutExistingBranch: boolean
   gitOptions: LocalGitExecOptions
 }
@@ -51,9 +54,19 @@ export async function rollBackMaterializedTaskFolder(
 }
 
 async function removeAnchorCheckout(anchor: AnchorCheckout): Promise<void> {
-  await removeWorktree(anchor.repoPath, anchor.checkoutPath, true, {
-    ...anchor.gitOptions,
-    deleteBranch: !anchor.checkoutExistingBranch,
-    forceBranchDelete: !anchor.checkoutExistingBranch
-  }).catch(() => undefined)
+  const { repoPath, checkoutPath, gitOptions } = anchor
+  const createdBranch = !anchor.checkoutExistingBranch
+  try {
+    const registered = await findRegisteredWorktreeAtPath(repoPath, checkoutPath, gitOptions)
+    const checkedOut = normalizeLocalBranchRef(registered?.branch ?? '').normalize('NFC')
+    await removeWorktree(repoPath, checkoutPath, true, {
+      ...gitOptions,
+      knownRemovedWorktree: registered,
+      // A hook can have switched the folder to a branch that was there before.
+      deleteBranch: createdBranch && checkedOut === anchor.branchName.normalize('NFC'),
+      forceBranchDelete: createdBranch
+    })
+  } catch {
+    // The create's own error matters more than a leftover folder.
+  }
 }

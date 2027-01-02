@@ -79,6 +79,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   const anchorCheckout = {
     repoPath: repo.path,
     checkoutPath: created.path,
+    branchName,
     checkoutExistingBranch,
     gitOptions: localWorktreeGitOptions
   }
