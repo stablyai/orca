@@ -4,7 +4,12 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AGENT_PERMISSION_CHOICES } from '../../agent-launch/permissions/tui-agent-permission-choice'
 import { BotAgentSchema } from '../core/bot-agents'
-import { BOT_SHARE_LEVELS, BotShareViewerRoleFields, botShareOwnLevel } from './bot-share-role'
+import {
+  BOT_SHARE_LEVELS,
+  BotShareViewerRoleFields,
+  botShareOwnLevel,
+  type BotShareLevel
+} from './bot-share-role'
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
@@ -28,6 +33,14 @@ export const BotShareEmailSchema = lazyZodSchema(() =>
 /** Read through `botShareOwnLevel`. A row with one this Orca doesn't know is not read: it gives nothing. */
 const BotShareLevelField = lazyZodSchema(() => z.enum(BOT_SHARE_LEVELS).optional())
 
+/** The Admin who added them or last asked them again, as they were called then; absent for the owner. */
+const AddedByField = lazyZodSchema(() =>
+  z
+    .object({ name: z.string().min(1), email: z.string() })
+    .optional()
+    .catch(undefined)
+)
+
 // shareId is minted on Add and kept when the invite resolves, so the cloud's row and a teammate's
 // accept name the same share throughout.
 const BotShareRowSchema = lazyZodSchema(() =>
@@ -40,6 +53,7 @@ const BotShareRowSchema = lazyZodSchema(() =>
       email: BotShareEmailSchema,
       level: BotShareLevelField,
       addedAt: z.number(),
+      addedBy: AddedByField,
       /** It became an account's before its invite email went out, so Resend may still send it; an
        *  older host's entry never says. */
       unemailed: z.literal(true).optional().catch(undefined),
@@ -63,6 +77,7 @@ const BotShareRowSchema = lazyZodSchema(() =>
       email: BotShareEmailSchema,
       level: BotShareLevelField,
       addedAt: z.number(),
+      addedBy: AddedByField,
       /** When its invite email last went out; absent while none has (its hourly limit, signed out). */
       emailedAt: z.number().optional()
     })
@@ -137,6 +152,8 @@ export const BotSharePeopleFields = {
           })
           .optional()
           .catch(undefined),
+        /** With full access: everybody it is shared with, whose Members they add and remove. */
+        people: lazyZodSchema(() => BotSharesSchema.optional().catch(undefined)),
         ownerName: z
           .string()
           .nullable()
@@ -181,7 +198,7 @@ export const BOT_SHARES_FULL = `An agent can be shared with up to ${BOT_MAX_SHAR
 export function withBotShareInvites(
   shares: readonly BotShare[],
   emails: readonly string[],
-  mint: () => { shareId: string; addedAt: number }
+  mint: () => Pick<BotShare, 'shareId' | 'addedAt' | 'level' | 'addedBy'>
 ): BotShare[] {
   const next = [...shares]
   for (const email of emails.map(normalizeShareEmail)) {
@@ -195,6 +212,29 @@ export function withBotShareInvites(
     next.push({ kind: 'invite', email, ...mint() })
   }
   return next
+}
+
+/** The bot with each person's level as `before` has it; who is on the list stays as it is now. */
+export function withShareLevelsOf<T extends { shares?: BotShare[] }>(
+  bot: T,
+  before: { shares?: readonly BotShare[] }
+): T {
+  const shares = bot.shares?.map((share) => {
+    const had = before.shares?.find((entry) => entry.shareId === share.shareId)
+    return had && had.level !== share.level ? { ...share, level: had.level } : share
+  })
+  return shares ? { ...bot, shares } : bot
+}
+
+/** The list with that share at `level`: theirs from now on, also where it stood on the team alone. */
+export function withBotShareLevel(
+  shares: readonly BotShare[],
+  shareId: string,
+  level: BotShareLevel
+): BotShare[] {
+  return shares.map((share) =>
+    share.shareId === shareId && botShareOwnLevel(share) !== level ? { ...share, level } : share
+  )
 }
 
 /** Whether its invite email is still to go out, as far as the list tells. */
@@ -221,7 +261,8 @@ export function withBotSharesEmailed(
 /**
  * An invite signed in as an Orca account, applied to the list as the host has it now: null when
  * the share is gone or no longer that email's (removed while the cloud resolved it). An account
- * already on the list by hand keeps its own share, and the invite goes. A repeat for the account share, by
+ * already on the list by hand keeps its own share, and the invite goes; an Admin's invite to a Member
+ * also leaves one from the team as it is. A repeat for the account share, by
  * its account, gives it the name it carries. The same list back: nothing to write.
  */
 export function withBotShareResolved(
@@ -241,10 +282,13 @@ export function withBotShareResolved(
     (entry): entry is BotAccountShare =>
       entry.kind === 'account' && entry.accountId === resolved.accountId
   )
-  if (theirs && botShareOwnLevel(theirs)) {
-    // Asked twice by the owner: the higher level counts.
+  const membersByAdmin = share.addedBy !== undefined && botShareOwnLevel(share) === 'member'
+  if (theirs && (botShareOwnLevel(theirs) || membersByAdmin)) {
+    // Asked twice by the owner: the higher level counts. One who declined is asked again at the level shown.
     const kept =
-      botShareOwnLevel(share) === 'admin' && theirs.level === 'member'
+      theirs.declinedAt === undefined &&
+      botShareOwnLevel(share) === 'admin' &&
+      theirs.level === 'member'
         ? { ...theirs, level: 'admin' as const }
         : theirs
     return shares.flatMap((entry) => (entry === share ? [] : entry === theirs ? kept : entry))
@@ -257,6 +301,7 @@ export function withBotShareResolved(
     email: share.email,
     ...(share.level ? { level: share.level } : {}),
     addedAt: share.addedAt,
+    ...(share.addedBy ? { addedBy: share.addedBy } : {}),
     ...(botShareUnemailed(share) ? { unemailed: true } : {}),
     ...(theirs?.homeSessionId
       ? {
@@ -354,7 +399,7 @@ export function withBotSharesReached(
 export function withBotShareRenewed(
   shares: readonly BotShare[],
   shareId: string,
-  mint: () => { shareId: string; addedAt: number }
+  mint: () => Pick<BotShare, 'shareId' | 'addedAt' | 'addedBy'>
 ): readonly BotShare[] {
   return shares.map((share) => {
     if (share.shareId !== shareId || share.kind !== 'account' || share.declinedAt === undefined) {

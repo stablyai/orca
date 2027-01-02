@@ -6,7 +6,14 @@ import type {
 } from './plugin-view-protocol'
 
 export type PluginViewOpenResult =
-  | { pluginKey: string; kind: 'panel'; panelId: string; title: string }
+  | {
+      pluginKey: string
+      kind: 'panel'
+      panelId: string
+      title: string
+      /** A full-width page instead of a right-sidebar tab. Absent for tabs, and on older hosts. */
+      placement?: 'page'
+    }
   | { pluginKey: string; kind: 'editor'; editorId: string; title: string; filePath: string }
 
 export type PluginShotResult = {
