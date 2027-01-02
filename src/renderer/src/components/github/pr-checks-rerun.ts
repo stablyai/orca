@@ -1,46 +1,31 @@
 import { toast } from 'sonner'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import {
-  getGitHubRuntimeRepoId,
-  type GitHubRuntimeHost
-} from '@/lib/work-items/github/github-source-runtime-context'
-import { translate } from '@/i18n/i18n'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
-import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '#shared/github/checks/check-types'
-import type { TaskSourceContext } from '#shared/work-items/task-source-context'
-import type { GitHubChecksTabState } from '../../github/github-checks-tab-state'
+import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
+import type { PRCheckRequestContext } from './pr-check-request-context'
+import type { GitHubChecksContextOwner } from './github-checks-tab-state'
 import {
   codeHostErrorText,
   isCodeHostUnavailable
 } from '@/lib/source-control/remote/code-host-error-copy'
 
-/** The checks tab mints one of these per context; only its reference identity is ever read. */
-type ChecksContextOwner = GitHubChecksTabState['contextOwner']
-
-export async function rerunPullRequestChecks(args: {
-  canUseChecksRepoContext: boolean
+type PRChecksRerun = PRCheckRequestContext & {
   rerunning: boolean
-  committedChecksContextOwnerRef: { current: ChecksContextOwner }
-  setRerunningOwner: (
-    value:
-      | ChecksContextOwner
-      | null
-      | ((current: ChecksContextOwner | null) => ChecksContextOwner | null)
-  ) => void
-  runtimeHost: GitHubRuntimeHost | null
-  sourceContext?: TaskSourceContext | null
-  repoId: string | null
-  repoPath: string | null
-  item: GitHubWorkItem
+  failedOnly: boolean
   headSha: string | undefined
   expectedHeadSha: string | undefined
-  prRepo: GitHubOwnerRepo | null
-  failedOnly: boolean
-  mountedRef: { current: boolean }
-  handleRefresh: (expectedContextOwner?: ChecksContextOwner) => Promise<PRCheckDetail[] | null>
-}): Promise<void> {
+  committedChecksContextOwnerRef: { current: GitHubChecksContextOwner }
+  setRerunningOwner: (
+    value:
+      | GitHubChecksContextOwner
+      | null
+      | ((current: GitHubChecksContextOwner | null) => GitHubChecksContextOwner | null)
+  ) => void
+  handleRefresh: (expectedContextOwner?: GitHubChecksContextOwner) => Promise<unknown>
+}
+
+/** Asks GitHub to run the checks again, then reads them anew. */
+export async function rerunPRChecks(args: PRChecksRerun): Promise<void> {
   if (!args.canUseChecksRepoContext || args.rerunning) {
     return
   }
@@ -85,21 +70,14 @@ export async function rerunPullRequestChecks(args: {
       }
       return
     }
-    toast.success(
-      result.count === 1
-        ? translate('auto.components.PullRequestPage.5963a6a852', 'Check rerun requested')
-        : translate('auto.components.PullRequestPage.18f2af42ac', 'Check reruns requested')
-    )
+    toast.success(result.count === 1 ? args.texts.rerunRequested() : args.texts.rerunsRequested())
     await args.handleRefresh(rerunContextOwner)
   } catch (err) {
     if (
       args.mountedRef.current &&
       args.committedChecksContextOwnerRef.current === rerunContextOwner
     ) {
-      toast.error(
-        readIpcErrorDetail(err) ??
-          translate('auto.components.PullRequestPage.788a782bb0', 'Failed to rerun checks')
-      )
+      toast.error(readIpcErrorDetail(err) ?? args.texts.rerunFailed())
     }
   } finally {
     if (args.mountedRef.current) {

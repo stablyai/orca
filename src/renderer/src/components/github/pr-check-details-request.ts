@@ -12,30 +12,20 @@ import {
   type CheckDetailsLoadState,
   type GitHubChecksTabState
 } from '@/components/github/github-checks-tab-state'
-import {
-  getGitHubRuntimeRepoId,
-  type GitHubRuntimeHost
-} from '@/lib/work-items/github/github-source-runtime-context'
+import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
 import { translate } from '@/i18n/i18n'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
-import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { PRCheckRequestContext } from './pr-check-request-context'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
-import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
-export function requestPullRequestCheckDetails(args: {
-  canUseChecksRepoContext: boolean
+type PRCheckDetailsRequest = PRCheckRequestContext & {
   check: PRCheckDetail
   key: string
   nextCheckDetailsRequestIdRef: { current: number }
-  mountedRef: { current: boolean }
   setChecksState: (updater: (current: GitHubChecksTabState) => GitHubChecksTabState) => void
-  runtimeHost: GitHubRuntimeHost | null
-  sourceContext?: TaskSourceContext | null
-  repoId: string | null
-  repoPath: string | null
-  item: GitHubWorkItem
-  prRepo: GitHubOwnerRepo | null
-}): void {
+}
+
+/** Loads one check's details into the tab, unless a later request for the same check overtakes it. */
+export function requestPRCheckDetails(args: PRCheckDetailsRequest): void {
   if (
     !args.canUseChecksRepoContext ||
     (!args.check.checkRunId && !args.check.workflowRunId && !args.check.url)
@@ -87,12 +77,7 @@ export function requestPullRequestCheckDetails(args: {
       commit({
         loading: false,
         details,
-        error: details
-          ? null
-          : translate(
-              'auto.components.PullRequestPage.6b1d5ee3e4',
-              'No inline details are available for this check.'
-            )
+        error: details ? null : args.texts.noDetails()
       })
     })
     .catch((err) => {
@@ -109,10 +94,7 @@ export function requestPullRequestCheckDetails(args: {
           ? timeoutMessage
           : err instanceof Error && err.name === 'AbortError'
             ? createRuntimeRpcAbortError().message
-            : translate(
-                'auto.components.PullRequestPage.e04c027d98',
-                'Failed to load check details.'
-              )
+            : args.texts.detailsFailed()
       })
     })
 }

@@ -2,54 +2,37 @@ import { readPRCheckRefreshOwner } from '@/lib/source-control/checks/pr-check-re
 import { toast } from 'sonner'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import {
-  getGitHubRuntimeRepoId,
-  type GitHubRuntimeHost
-} from '@/lib/work-items/github/github-source-runtime-context'
+import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
 import {
   resetGitHubChecksTabForSource,
   updateGitHubChecksTabLocalChecks,
+  type GitHubChecksContextOwner,
   type GitHubChecksTabState
 } from '@/components/github/github-checks-tab-state'
-import { translate } from '@/i18n/i18n'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { PRCheckRequestContext } from './pr-check-request-context'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
-import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
-export async function refreshPullRequestChecks(args: {
-  canUseChecksRepoContext: boolean
-  expectedContextOwner?: object
-  committedChecksContextOwnerRef: { current: object }
+type RefreshingOwner = { contextOwner: GitHubChecksContextOwner; requestId: number } | null
+
+type PRChecksRefresh = PRCheckRequestContext & {
+  expectedContextOwner?: GitHubChecksContextOwner
+  committedChecksContextOwnerRef: { current: GitHubChecksContextOwner }
   nextChecksRefreshRequestIdRef: { current: number }
   activeChecksRefreshRequestIdRef: { current: number | null }
   setRefreshingOwner: (
-    value:
-      | { contextOwner: object; requestId: number }
-      | null
-      | ((
-          current: { contextOwner: object; requestId: number } | null
-        ) => { contextOwner: object; requestId: number } | null)
+    value: RefreshingOwner | ((current: RefreshingOwner) => RefreshingOwner)
   ) => void
   setChecksState: (updater: (current: GitHubChecksTabState) => GitHubChecksTabState) => void
-  runtimeHost: GitHubRuntimeHost | null
-  sourceContext?: TaskSourceContext | null
-  repoId: string | null
-  repoPath: string | null
-  item: GitHubWorkItem
   headSha: string | undefined
-  prRepo: GitHubOwnerRepo | null
-  mountedRef: { current: boolean }
   onOwnerUpdated?: (item: GitHubWorkItem) => void
   onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
-}): Promise<PRCheckDetail[] | null> {
+}
+
+/** Reads the checks anew; null when the tab moved on, a newer refresh started or the read failed. */
+export async function refreshPRChecks(args: PRChecksRefresh): Promise<PRCheckDetail[] | null> {
   if (!args.canUseChecksRepoContext) {
-    toast.error(
-      translate(
-        'auto.components.PullRequestPage.c057f2fcb0',
-        'Unable to refresh checks without a repository path.'
-      )
-    )
+    toast.error(args.texts.refreshNeedsRepository())
     return null
   }
   const refreshContextOwner =
@@ -125,10 +108,7 @@ export async function refreshPullRequestChecks(args: {
       args.committedChecksContextOwnerRef.current === refreshContextOwner &&
       args.activeChecksRefreshRequestIdRef.current === refreshRequestId
     ) {
-      toast.error(
-        readIpcErrorDetail(err) ??
-          translate('auto.components.PullRequestPage.246b2c6456', 'Failed to refresh checks')
-      )
+      toast.error(readIpcErrorDetail(err) ?? args.texts.refreshFailed())
     }
     return null
   } finally {
