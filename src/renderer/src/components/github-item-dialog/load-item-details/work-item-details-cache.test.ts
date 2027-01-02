@@ -6,6 +6,7 @@ import type {
 import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 import {
   patchCachedPRChecks,
+  patchCachedPRReviewRequests,
   patchCachedWorkItemBody,
   workItemDetailsCache
 } from './work-item-details-cache'
@@ -80,6 +81,66 @@ describe('patchCachedPRChecks', () => {
 
     expect(workItemDetailsCache.get(KEY)?.details?.item.state).toBe('open')
     ensureWorkItemDetailsFetch(KEY, async () => draft)
+    expect(workItemDetailsCache.get(KEY)?.pending).toBeDefined()
+  })
+})
+
+describe('pull request reviews', () => {
+  afterEach(() => workItemDetailsCache.clear())
+
+  const sam = { login: 'sam', name: 'Sam', avatarUrl: '' }
+  const approved = (): GitHubWorkItemDetails => {
+    const details = prDetails('body')
+    return {
+      ...details,
+      item: {
+        ...details.item,
+        headSha: 'head-1',
+        reviewDecision: 'APPROVED',
+        reviewRequests: [],
+        latestReviews: [{ login: 'sam', state: 'APPROVED' }]
+      }
+    }
+  }
+  const limited = (headSha: string): GitHubWorkItemDetails => {
+    const details = prDetails('body')
+    return { ...details, item: { ...details.item, headSha, reviewRequests: [] } }
+  }
+  const reviews = () => {
+    const item = workItemDetailsCache.get(KEY)?.details?.item
+    return [item?.reviewDecision, item?.latestReviews?.map((review) => review.login)]
+  }
+
+  it('keeps an approval when a limited read of the same commit leaves it out', async () => {
+    await startWorkItemDetailsFetch(KEY, async () => approved()).settled
+    await startWorkItemDetailsFetch(KEY, async () => limited('head-1')).settled
+    expect(reviews()).toEqual(['APPROVED', ['sam']])
+  })
+
+  it('drops an approval that a full read no longer has, or that is for an older commit', async () => {
+    await startWorkItemDetailsFetch(KEY, async () => approved()).settled
+    await startWorkItemDetailsFetch(KEY, async () => limited('head-2')).settled
+    expect(reviews()).toEqual([undefined, undefined])
+
+    await startWorkItemDetailsFetch(KEY, async () => approved()).settled
+    const dismissed = approved()
+    dismissed.item = { ...dismissed.item, reviewDecision: null, latestReviews: [] }
+    await startWorkItemDetailsFetch(KEY, async () => dismissed).settled
+    expect(reviews()).toEqual([null, []])
+  })
+
+  it('keeps a just-requested reviewer when a read started before the request lands after it', async () => {
+    await startWorkItemDetailsFetch(KEY, async () => approved()).settled
+    const reply = Promise.withResolvers<GitHubWorkItemDetails>()
+    const stale = startWorkItemDetailsFetch(KEY, () => reply.promise)
+    await Promise.resolve()
+
+    patchCachedPRReviewRequests(KEY, [sam])
+    reply.resolve(approved())
+    await stale.settled
+
+    expect(workItemDetailsCache.get(KEY)?.details?.item.reviewRequests).toEqual([sam])
+    ensureWorkItemDetailsFetch(KEY, async () => approved())
     expect(workItemDetailsCache.get(KEY)?.pending).toBeDefined()
   })
 })
