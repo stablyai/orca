@@ -10,6 +10,8 @@ import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isDefaultMacOSKeychainLocked } from '../../../antigravity/credentials/macos-default-keychain-lock'
+import { readMistralVibeAccountViaAppServer } from './mistral-vibe-app-server-usage'
 import { readMistralVibeCredential, type MistralVibeCredential } from './mistral-vibe-credentials'
 
 // Vibe's footer gauge reads this public billing endpoint (vibe/app_server/_billing.py).
@@ -18,6 +20,7 @@ const API_TIMEOUT_MS = 10_000
 const MONTHLY_WINDOW_MINUTES = 43_200
 // Vibe treats an ID token as stale 30s before expiry; it refreshes, Orca only reads.
 const ID_TOKEN_SKEW_SECONDS = 30
+const RUN_VIBE = 'Mistral Vibe session expired — run vibe, then retry usage.'
 
 function result(
   status: ProviderRateLimits['status'],
@@ -63,6 +66,10 @@ export function mapMistralVibeBudgetResponse(data: unknown): ProviderRateLimits 
   if (initial <= 0) {
     return result('unavailable', 'No Mistral Vibe budget on this account')
   }
+  return monthlyBudget(usage, resetAt)
+}
+
+function monthlyBudget(usage: number, resetAt: unknown): ProviderRateLimits {
   const parsedReset = typeof resetAt === 'string' ? Date.parse(resetAt) : Number.NaN
   const resetsAt = Number.isFinite(parsedReset) ? parsedReset : null
   const monthly: RateLimitWindow = {
@@ -72,6 +79,36 @@ export function mapMistralVibeBudgetResponse(data: unknown): ProviderRateLimits 
     resetDescription: resetDescription(resetsAt)
   }
   return { ...result('ok', null, { source: 'web' }), monthly }
+}
+
+/** Map the `AccountView` that vibe-app-server's `account/read` returns. */
+export function mapMistralVibeAccountView(account: unknown): ProviderRateLimits {
+  if (!isPlainRecord(account) || typeof account.status !== 'string') {
+    return result('error', 'Mistral Vibe usage response was invalid', { failureKind: 'parse' })
+  }
+  if (account.status === 'missing_key') {
+    return result('unavailable', 'Not signed in to Mistral Vibe', {
+      failureKind: 'missing-credentials'
+    })
+  }
+  if (account.status === 'unauthorized') {
+    return result('error', RUN_VIBE, { failureKind: 'delegated-refresh-required' })
+  }
+  if (account.status !== 'ready') {
+    return result('error', 'Mistral Vibe could not read its account', { failureKind: 'network' })
+  }
+  const budget = account.budget
+  if (budget == null) {
+    return result('unavailable', 'No Mistral Vibe budget on this account')
+  }
+  if (
+    !isPlainRecord(budget) ||
+    typeof budget.usagePercentage !== 'number' ||
+    !Number.isFinite(budget.usagePercentage)
+  ) {
+    return result('error', 'Mistral Vibe usage response was invalid', { failureKind: 'parse' })
+  }
+  return monthlyBudget(budget.usagePercentage, budget.resetAt)
 }
 
 /** Always defined, so a switch to a sign-in Orca can't read still drops another account's reading. */
@@ -90,9 +127,54 @@ function isIdTokenFresh(expiresAt: number | null): boolean {
   return expiresAt === null || expiresAt - Date.now() / 1000 > ID_TOKEN_SKEW_SECONDS
 }
 
-const RUN_VIBE = 'Mistral Vibe session expired — run vibe, then retry usage.'
-const MACOS_OIDC_UNREADABLE =
-  'Signed in to Mistral Vibe with a browser login, which Orca cannot read on macOS without a Keychain prompt. Set MISTRAL_API_KEY or sign in to Vibe with an API key.'
+// A Keychain dialog the user ignored or denied would come back on every poll.
+let heldRead: { itemAttributes: string; reading: ProviderRateLimits } | null = null
+
+/** macOS browser sign-in: Vibe reads its own Keychain item, which may ask for access or to unlock it. */
+async function readBudgetViaVibe(
+  itemAttributes: string,
+  options?: { signal?: AbortSignal; force?: boolean }
+): Promise<ProviderRateLimits> {
+  if (heldRead?.itemAttributes === itemAttributes && !options?.force) {
+    return { ...heldRead.reading, updatedAt: Date.now() }
+  }
+  if (await isDefaultMacOSKeychainLocked()) {
+    return result(
+      'error',
+      'Mistral Vibe usage is not available while the macOS Keychain is locked. Unlock it, then refresh usage.',
+      { failureKind: 'keychain-unavailable' }
+    )
+  }
+  const read = await readMistralVibeAccountViaAppServer(options?.signal)
+  heldRead = null
+  switch (read.status) {
+    case 'ok':
+      return mapMistralVibeAccountView(read.account)
+    case 'unsupported':
+      return result(
+        'error',
+        'Mistral Vibe usage needs Vibe 3.2.2 or newer. Update Vibe, then refresh usage.',
+        { failureKind: 'cli-unavailable' }
+      )
+    case 'failed':
+      return result('error', 'Mistral Vibe usage request failed', {
+        failureKind: 'cli-unavailable'
+      })
+    case 'signed-out':
+    case 'sign-in-stalled': {
+      const reading =
+        read.status === 'signed-out'
+          ? result('error', RUN_VIBE, { failureKind: 'delegated-refresh-required' })
+          : result(
+              'error',
+              'Vibe is still waiting for the macOS Keychain. Allow access if macOS asks, then refresh usage.',
+              { failureKind: 'keychain-unavailable' }
+            )
+      heldRead = { itemAttributes, reading }
+      return reading
+    }
+  }
+}
 
 /** Read the Vibe Code monthly budget with the credential the Vibe CLI uses.
  * Vibe owns OIDC refresh-token rotation: never refresh or write its keyring slot. */
@@ -124,7 +206,9 @@ export async function fetchMistralVibeRateLimits(options?: {
     ...extra
   })
   if (credential.kind === 'oidc-unreadable') {
-    return result('error', MACOS_OIDC_UNREADABLE, metadata({ failureKind: 'keychain-unavailable' }))
+    const viaVibe = await readBudgetViaVibe(credential.itemAttributes, options)
+    // Every outcome here carries one marker, so a failed read never looks like an account switch.
+    return { ...viaVibe, usageMetadata: { ...viaVibe.usageMetadata, ...metadata() } }
   }
   if (
     credential.kind === 'oidc-without-tenant' ||

@@ -28,8 +28,8 @@ export type MistralVibeCredential =
   | { kind: 'oidc'; session: MistralVibeOidcSession }
   /** Signed in with OIDC but Vibe has not yet stored the workspace the token acts in. */
   | { kind: 'oidc-without-tenant' }
-  /** macOS: the OIDC item exists, but its ACL trusts only Vibe's Python, so reading it would prompt. */
-  | { kind: 'oidc-unreadable' }
+  /** macOS: the OIDC item exists, but reading one saved before Vibe 3.2.1 would prompt. */
+  | { kind: 'oidc-unreadable'; itemAttributes: string }
 
 export type MistralVibeCredentialRead =
   | { status: 'missing' }
@@ -151,7 +151,7 @@ async function readKeyringCredential(signal?: AbortSignal): Promise<KeyringCrede
       }
     }
   }
-  // macOS: the item's ACL trusts only Vibe's Python, so reading it would prompt on every poll.
+  // macOS: an item saved before Vibe 3.2.1 trusts only Vibe's Python, so reading it would prompt on every poll.
   if (process.platform === 'darwin') {
     const lookup = await readMacOSKeychain(OIDC_SERVICE, OIDC_ENTRY, true, signal)
     if (lookup.status === 'aborted') {
@@ -161,7 +161,10 @@ async function readKeyringCredential(signal?: AbortSignal): Promise<KeyringCrede
       kind: 'settled',
       result:
         lookup.status === 'found'
-          ? { status: 'ok', credential: { kind: 'oidc-unreadable' } }
+          ? {
+              status: 'ok',
+              credential: { kind: 'oidc-unreadable', itemAttributes: lookup.value }
+            }
           : { status: 'missing' }
     }
   }
