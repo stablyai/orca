@@ -73,7 +73,10 @@ const SHAPES = {
   'sentry-token': `sntrys_eyJ[\\w=+/-]{80,}`,
   'tailscale-key': `tskey-(?:api|auth|client|scim|webhook)-[A-Za-z0-9]{10,}-${either(WORD, 18)}`,
   'doppler-token': `dp\\.(?:ct|pt|sa|said|scim|audit|st(?:\\.[a-z0-9_-]{2,35})?)\\.${mixed(WORD, 40)}`,
-  '1password-token': `ops_eyJ[\\w=+/-]{200,}`
+  '1password-token': `ops_eyJ[\\w=+/-]{200,}`,
+  // Radius's OAuth access token is opaque: a short version part then three long base64url parts.
+  // Four parts and mixed characters keep it apart from a JWT, dotted versions and host names.
+  'radius-gateway-token': `(?=[\\w.-]{256,})(?=[\\w.-]{0,160}[a-z])(?=[\\w.-]{0,160}[A-Z])(?=[\\w.-]{0,160}[0-9])[\\w-]{3,16}(?:\\.[\\w-]{32,}){3}(?![\\w-])(?!\\.[\\w-])`
 }
 
 export type SecretKeyKind = keyof typeof SHAPES | 'jwt'

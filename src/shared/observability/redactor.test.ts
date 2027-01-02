@@ -820,3 +820,33 @@ describe('redactor - Linear API keys', () => {
     }
   )
 })
+
+describe('redactor - Radius gateway tokens', () => {
+  // The opaque OAuth access token: a short version part then three long base64url parts.
+  const part = (length: number, chars = 'aB3xY7qW') =>
+    chars.repeat(Math.ceil(length / chars.length)).slice(0, length)
+  const access = [part(4), part(68), part(380), part(43)].join('.')
+  const repeated = [part(4, 'x'), part(68, 'x'), part(380, 'x'), part(43, 'x')].join('.')
+
+  it.each([
+    [
+      `GET /v1/context failed with ${access}. Retry.`,
+      'GET /v1/context failed with [redacted:radius-gateway-token]. Retry.'
+    ],
+    [
+      'RADIUS_API_KEY=synthetic-radius-key\nRADIUS_REFRESH_TOKEN=synthetic-refresh-token\nPI_RADIUS_GATEWAY=https://radius.example.test',
+      'RADIUS_API_KEY=[redacted:env-value]\nRADIUS_REFRESH_TOKEN=[redacted:env-value]\nPI_RADIUS_GATEWAY=[redacted:env-value]'
+    ],
+    [
+      `dotted version 1.2.3.4, package app.module.core.util, word ${repeated} here`,
+      `dotted version 1.2.3.4, package app.module.core.util, word ${repeated} here`
+    ]
+  ])(
+    'redacts only the opaque gateway access token shape %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})

@@ -85,6 +85,18 @@ type ProviderPattern =
   | { tag: string; re: RegExp }
   | { tag: string; replace: (input: string, marker: string) => string }
 
+// Radius reads its gateway credential from these names. The label stays readable, the value does not.
+const RADIUS_ENV_ASSIGNMENT =
+  /(?<![A-Za-z0-9_])(RADIUS_API_KEY|RADIUS_REFRESH_TOKEN|PI_RADIUS_GATEWAY)([ \t]*=[ \t]*)((?:"[^"\r\n]*"|'[^'\r\n]*'|(?:Bearer[ \t]+)?\S+))/g
+
+function replaceRadiusEnvValues(input: string, marker: string): string {
+  return input.replace(
+    RADIUS_ENV_ASSIGNMENT,
+    (match, name: string, separator: string, value: string) =>
+      value.startsWith('[redacted:') ? match : `${name}${separator}${marker}`
+  )
+}
+
 // Looser than the shared key list, which runs first. sk-ant- before sk-, so it keeps its tag.
 const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'anthropic-key', re: /sk-ant-[a-zA-Z0-9_-]{40,}/g },
@@ -100,6 +112,7 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
     tag: 'aws-secret-access-key',
     re: /aws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{40}/gi
   },
+  { tag: 'env-value', replace: replaceRadiusEnvValues },
   { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
   { tag: 'slack-token', re: /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g },
   {

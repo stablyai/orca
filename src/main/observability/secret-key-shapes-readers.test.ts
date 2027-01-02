@@ -18,6 +18,13 @@ const SLACK_HOOK = [
 ].join('.')
 // Invented, and joined from parts so no scanner takes them for real. Orca Cloud keeps the same list in its test.
 const MIXED = 'aB3dE5gH7jK9mN2pQ4rS6tU8vW1xY0zCaB3dE5gH7jK9mN2pQ4rS6tU8vW1xY0zC'
+// Radius's opaque gateway OAuth access token: four dot-separated base64url parts, not a JWT.
+const RADIUS = [
+  'aB3d',
+  `${MIXED}aB3d`,
+  MIXED.repeat(6).slice(0, 380),
+  MIXED.slice(0, 43)
+].join('.')
 const FLOW_URL = 'https://prod-01.westus.logic.azure.com:443/workflows/0a1b/triggers/manual/invoke'
 const POST_EXAMPLES: [string[], string][] = [
   [
@@ -69,7 +76,7 @@ it.each<[string, (text: string) => string]>([
   ],
   ['shown Codex commands', redactCodexCommand]
 ])('finds keys of the shared list in %s', (_list, shown) => {
-  for (const key of [TELEGRAM, SLACK_HOOK]) {
+  for (const key of [TELEGRAM, SLACK_HOOK, RADIUS]) {
     for (const before of [' ', '\\n', '\\u0022', '%2F', '%252F']) {
       const text = shown(`echo${before}${key} done`)
       expect(text).not.toContain(key.slice(-20))
