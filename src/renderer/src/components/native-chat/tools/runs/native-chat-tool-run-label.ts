@@ -10,7 +10,7 @@ import type {
   NativeChatToolCallBlock
 } from '#shared/native-chat/native-chat-types'
 import {
-  describeLiveToolCall,
+  formatNativeChatLiveToolLabel,
   nativeChatToolLineLabel
 } from '#shared/native-chat/tools/native-chat-tool-line-label'
 import type { NativeChatToolRunHeader } from '#shared/native-chat/tools/native-chat-tool-run-header'
@@ -60,7 +60,14 @@ export function nativeChatRunCallWords(
   return {
     ownWords,
     callLabel:
-      ownWords === null ? described || command || describeLiveToolCall(running).label : null,
+      ownWords === null
+        ? described ||
+          command ||
+          formatNativeChatLiveToolLabel(running, {
+            running: true,
+            translateVerb: (verb) => nativeChatToolRowVerb(verb, t)
+          }).label
+        : null,
     callCommand: fullCommand,
     clock: true
   }

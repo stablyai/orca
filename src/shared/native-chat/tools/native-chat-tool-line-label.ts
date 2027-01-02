@@ -4,7 +4,6 @@ import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text
 import { extractString } from '../../text/trimmed-string'
 import { nativeChatCommandLanguage } from './native-chat-command-language'
 import { isNativeChatFileCountPath } from './native-chat-edit-patch-files'
-import { describeLatestToolCall } from './native-chat-tool-activity'
 import { nativeChatToolCategory } from './native-chat-tool-icon'
 import { nativeChatCommandRow } from './native-chat-command-row'
 import { nativeChatPlainCommandInput, nativeChatToolInputText } from './native-chat-tool-input-text'
@@ -20,7 +19,7 @@ import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../nati
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Shared desktop/mobile tool verbs; desktop translates the English record. */
-const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
+export const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
   running: 'Running',
   ran: 'Ran',
   reading: 'Reading',
@@ -201,17 +200,6 @@ function antigravityTaskRow(call: NativeChatToolCallBlock): NativeChatTaskRow | 
     : ANTIGRAVITY_TASK_ROWS.get(call.name.trim().toLowerCase())
 }
 
-/** `describeLatestToolCall`, with a task tool's target in place of its JSON input. */
-export function describeLiveToolCall(
-  call: NativeChatToolCallBlock
-): ReturnType<typeof describeLatestToolCall> {
-  if (!antigravityTaskRow(call)) {
-    return describeLatestToolCall(call)
-  }
-  const { target } = nativeChatToolLineLabel(call)
-  return { label: target ? `${call.name} ${target}` : call.name, command: null }
-}
-
 // Claude's WebFetch, Grok/Copilot's web_fetch, and Antigravity's read_url_content fetch one URL.
 const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'web_fetch', 'read_url_content'])
 
@@ -349,5 +337,44 @@ export function nativeChatToolLineLabel(
     fullCommand,
     commandDetail,
     commandLanguage
+  }
+}
+
+/** Formats a live run header call using structured task/tool labels instead of raw JSON previews. */
+export function formatNativeChatLiveToolLabel(
+  call: NativeChatToolCallBlock,
+  {
+    running = call.state === 'running',
+    result,
+    translateVerb = (verb: NativeChatToolRowVerb) => NATIVE_CHAT_TOOL_ROW_VERB_COPY[verb]
+  }: {
+    running?: boolean
+    result?: NativeChatToolResultBlock
+    translateVerb?: (verb: NativeChatToolRowVerb) => string
+  } = {}
+): { label: string; command: string | null } {
+  const line = nativeChatToolLineLabel(
+    {
+      ...call,
+      state: running ? 'running' : (call.state ?? (result?.isError ? 'failed' : 'completed'))
+    },
+    result
+  )
+  if (line.command) {
+    const row = nativeChatCommandRow(call.name, call.input)
+    return {
+      label: row?.text || line.target || call.name,
+      command: row?.command ?? line.fullCommand
+    }
+  }
+  const verbText = line.verb !== null ? translateVerb(line.verb) : call.name
+  const label = line.target ? `${verbText} ${line.target}` : verbText
+  const searchable =
+    line.commandDetail ??
+    line.filePath ??
+    (line.title && line.title !== line.target ? line.title : null)
+  return {
+    label,
+    command: searchable
   }
 }
