@@ -28,6 +28,7 @@ export const WSL_PROJECTS_NEED_APP_MESSAGES: Record<RuntimeWslProjectsNeedAppRea
 }
 
 export type RuntimeBrowserUnavailableReason =
+  | 'disabled'
   | 'unconfigured'
   | 'driver_missing'
   | 'executable_not_found'

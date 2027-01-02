@@ -42,6 +42,16 @@ const LOGICAL_TAB_QUERIES = [
   'browserTabSwitch'
 ] as const
 
+const dormantEngineTabs: BrowserEngineTabs = {
+  list: async () => ({ tabs: [] }),
+  current: async () => {
+    throw new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
+  },
+  switchTo: async ({ page }) => {
+    throw new BrowserError('browser_tab_not_found', `Browser page ${page} was not found`)
+  }
+}
+
 export function orcadClientPageCommand<
   K extends
     | 'browserTabCreate'
@@ -54,7 +64,8 @@ export function orcadClientPageCommand<
   forward: Forward,
   engineAvailable: () => boolean,
   engineCanStream?: () => boolean,
-  getEngineDefaultProfileId?: () => Promise<string | null>
+  getEngineDefaultProfileId?: () => Promise<string | null>,
+  engineDormant?: () => boolean
 ): RuntimeBrowserCommands[K] | undefined
 export function orcadClientPageCommand(
   host: RuntimeBrowserCommandHost,
@@ -62,7 +73,8 @@ export function orcadClientPageCommand(
   forward: Forward,
   engineAvailable: () => boolean,
   engineCanStream?: () => boolean,
-  getEngineDefaultProfileId?: () => Promise<string | null>
+  getEngineDefaultProfileId?: () => Promise<string | null>,
+  engineDormant?: () => boolean
 ): ((...args: never[]) => unknown) | undefined
 export function orcadClientPageCommand(
   host: RuntimeBrowserCommandHost,
@@ -70,13 +82,14 @@ export function orcadClientPageCommand(
   forward: Forward,
   engineAvailable: () => boolean,
   engineCanStream: () => boolean = () => false,
-  getEngineDefaultProfileId?: () => Promise<string | null>
+  getEngineDefaultProfileId?: () => Promise<string | null>,
+  engineDormant: () => boolean = () => false
 ): ((...args: never[]) => unknown) | undefined {
   const logicalTabs = (): BrowserClientPageQueries =>
     new BrowserClientPageQueries(
       host,
       orcadProfileLabel,
-      engineAvailable() ? engineTabs(forward) : null
+      engineDormant() ? dormantEngineTabs : engineAvailable() ? engineTabs(forward) : null
     )
   if (name === 'browserOwnListTabs') {
     // A teammate's own list never reaches the engine.
@@ -119,12 +132,12 @@ export function orcadClientPageCommand(
       if (page) {
         return retireRuntimeBrowserClientPage(host, page)
       }
-      return engineAvailable()
+      return engineAvailable() && !engineDormant()
         ? forward(args)
         : closeBrowserPageWithoutEngine(
             host,
             params,
-            canPlacePairedPage(host)
+            canPlacePairedPage(host) || engineDormant()
               ? () =>
                   params.page
                     ? new BrowserError(
@@ -197,7 +210,7 @@ export function orcadClientPageCommand(
   if (query) {
     return (...args: unknown[]) => {
       const hasClientPages = host.getRuntimeBrowserPageRegistry().everyPage().length > 0
-      if (!hasClientPages && (engineAvailable() || !canPlacePairedPage(host))) {
+      if (!hasClientPages && !engineDormant() && (engineAvailable() || !canPlacePairedPage(host))) {
         return forward(args)
       }
       return callTabQuery(logicalTabs(), query, args)

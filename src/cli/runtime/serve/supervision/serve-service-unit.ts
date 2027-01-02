@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { SERVE_LAUNCHD_LABEL_PREFIX } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { SERVE_LAUNCHD_LABEL_PREFIX } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import type { OrcadBrowserSidecarMode } from '#shared/remote-runtime/serve-supervisor/orcad-browser-sidecar-config'
 import { resolveServeBindValue } from '../../commands/serve-bind-flag'
 import { getOptionalServePort } from '../../commands/serve-port-flag'
 
@@ -30,13 +31,14 @@ export type ServeServiceInput = {
   pairingAddress?: string | null
   allowPublic?: boolean
   refusePublic?: boolean
+  browserSidecar?: OrcadBrowserSidecarMode | null
 }
 
 /** Service logs must never contain a live pairing offer. */
 export function serveServiceArgs(
   input: Pick<
     ServeServiceInput,
-    'port' | 'bind' | 'pairingAddress' | 'allowPublic' | 'refusePublic'
+    'port' | 'bind' | 'pairingAddress' | 'allowPublic' | 'refusePublic' | 'browserSidecar'
   >
 ): string[] {
   return [
@@ -47,7 +49,8 @@ export function serveServiceArgs(
     ...(input.bind ? ['--bind', input.bind] : []),
     ...(input.pairingAddress ? ['--pairing-address', input.pairingAddress] : []),
     ...(input.allowPublic ? ['--allow-public'] : []),
-    ...(input.refusePublic ? ['--refuse-public'] : [])
+    ...(input.refusePublic ? ['--refuse-public'] : []),
+    ...(input.browserSidecar ? ['--browser-sidecar', input.browserSidecar] : [])
   ]
 }
 

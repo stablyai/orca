@@ -40,6 +40,7 @@ export class ExternalChromiumBrowserProcess {
   private readonly childFrameScopedPages = new Set<string>()
   private readonly intercepts = new ExternalChromiumIntercepts()
   private readonly heldButtons = { mask: 0 }
+  private readonly activityListeners = new Set<() => void>()
   private queue: Promise<void> = Promise.resolve()
   private available = false
 
@@ -55,7 +56,12 @@ export class ExternalChromiumBrowserProcess {
       this.session,
       (agentPageId) => this.childFrameScopedPages.delete(agentPageId),
       () => this.childFrameScopedPages.clear(),
-      notifyRuntimeBrowserEngineTabsChanged
+      () => {
+        notifyRuntimeBrowserEngineTabsChanged()
+        for (const listener of this.activityListeners) {
+          listener()
+        }
+      }
     )
   }
 
@@ -84,6 +90,17 @@ export class ExternalChromiumBrowserProcess {
 
   getWorktreeIdForTab(browserPageId: string): string | undefined {
     return this.tabs.getWorktreeIdForTab(browserPageId)
+  }
+
+  getOpenPageCount(): number {
+    return this.tabs.openPageCount()
+  }
+
+  onActivityChanged(listener: () => void): () => void {
+    this.activityListeners.add(listener)
+    return () => {
+      this.activityListeners.delete(listener)
+    }
   }
 
   async stop(): Promise<void> {

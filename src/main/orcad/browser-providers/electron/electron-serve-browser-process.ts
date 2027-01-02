@@ -61,7 +61,14 @@ const EMPTY_SIDECAR_SESSION_TABS: readonly RuntimeMobileSessionBrowserTab[] = Ob
 export class ElectronServeBrowserProcess {
   private child: ReturnType<typeof spawnProcess> | null = null
   private metadata: RuntimeMetadata | null = null
-  private readonly tabs = new ElectronSidecarTabRegistry(notifyRuntimeBrowserEngineTabsChanged)
+  private readonly activityListeners = new Set<() => void>()
+  private readonly exitListeners = new Set<() => void>()
+  private readonly tabs = new ElectronSidecarTabRegistry(() => {
+    notifyRuntimeBrowserEngineTabsChanged()
+    for (const listener of this.activityListeners) {
+      listener()
+    }
+  })
   private readonly hosts = new Set<RuntimeBrowserCommandHost>()
   private sidecarCapabilities: readonly string[] = []
   private sidecarProfile: ElectronSidecarProfile | null = null
@@ -100,7 +107,17 @@ export class ElectronServeBrowserProcess {
     this.metadata = launched.metadata
     launched.child.once('exit', () => {
       if (this.child === launched.child && !this.isAvailable()) {
+        const retiredPages = [...this.tabs.allPages()]
+        this.child = null
+        this.metadata = null
+        this.sidecarCapabilities = []
+        this.defaultProfileCache.reset()
+        this.tabs.clear()
+        retireSidecarPages(this.hosts, retiredPages)
         notifyRuntimeBrowserEngineTabsChanged()
+        for (const listener of this.exitListeners) {
+          listener()
+        }
       }
     })
   }
@@ -157,6 +174,24 @@ export class ElectronServeBrowserProcess {
   }
 
   getWorktreeIdForTab = (id: string): string | undefined => this.tabs.find(id)?.worktreeId
+
+  getOpenPageCount(): number {
+    return this.tabs.openPageCount()
+  }
+
+  onActivityChanged(listener: () => void): () => void {
+    this.activityListeners.add(listener)
+    return () => {
+      this.activityListeners.delete(listener)
+    }
+  }
+
+  onUnexpectedExit(listener: () => void): () => void {
+    this.exitListeners.add(listener)
+    return () => {
+      this.exitListeners.delete(listener)
+    }
+  }
 
   /** Read child exit state so recycled PIDs cannot identify an unrelated process. */
   pid(): number | null {

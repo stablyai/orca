@@ -81,6 +81,10 @@ export class ExternalChromiumTabRegistry {
     return this.pagesByPublicId.get(browserPageId)?.worktreeId
   }
 
+  openPageCount(): number {
+    return this.pagesByPublicId.size
+  }
+
   async createTab(
     host: RuntimeBrowserCommandHost,
     params: Record<string, unknown>

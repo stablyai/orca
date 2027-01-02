@@ -28,6 +28,7 @@ import { emitServeBrowserIdentityActionLine } from '../../server/serve-stdout-bo
 import { getBrowserIdentityModeStatus } from '../../browser/identity/mode/browser-identity-mode-store'
 import { chatJournalHostServing } from './chat-journal-startup'
 import { e2eHeadlessServeWithoutBrowser } from '../serve-launch/e2e-headless-serve-without-browser'
+import { disableServeBrowserSidecarIfOff } from '../serve-launch/serve-browser-sidecar-policy'
 import { settleDesktopActivation } from './runtime-launch-activation'
 import { setRepoRemoteClientNotifier } from '../../runtime/events/repos-changed-notification'
 import { startLazyFolderRepoGitUpgradeWatch } from '../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade'
@@ -73,7 +74,9 @@ export async function launchServeMode(
   await placeUnshownLiveTerminalsBestEffort(runtime.parts.queries)
 
   // Headless hosts need display-backed offscreen WebContents; advertise browser capability only when usable.
-  if (state.headlessBrowserDisplayAvailable && !e2eHeadlessServeWithoutBrowser()) {
+  if (disableServeBrowserSidecarIfOff(serveOptions.browserSidecar)) {
+    // Electron's preflight browser factory was cleared and unavailable cause recorded as 'disabled'.
+  } else if (state.headlessBrowserDisplayAvailable && !e2eHeadlessServeWithoutBrowser()) {
     const { OffscreenBrowserBackend, browserManager, memorySaverIdleMs } = await loadBrowserHub()
     runtime.parts.browser.setOffscreenBrowserBackend(
       new OffscreenBrowserBackend(browserManager, {

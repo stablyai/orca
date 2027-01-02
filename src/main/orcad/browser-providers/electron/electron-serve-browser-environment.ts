@@ -1,3 +1,8 @@
+import {
+  ORCA_BROWSER_IDLE_TIMEOUT_ENV,
+  ORCA_BROWSER_SIDECAR_ENV
+} from '#shared/remote-runtime/serve-supervisor/orcad-browser-sidecar-config'
+
 /** Strip orcad-owned user-data and browser overrides from the helper environment. */
 export function electronServeEnvironment(userDataPath: string): NodeJS.ProcessEnv {
   const environment = { ...process.env }
@@ -5,6 +10,8 @@ export function electronServeEnvironment(userDataPath: string): NodeJS.ProcessEn
     'ORCA_E2E_USER_DATA_DIR',
     'ORCA_USER_DATA',
     'ORCA_USER_DATA_PATH',
+    ORCA_BROWSER_SIDECAR_ENV,
+    ORCA_BROWSER_IDLE_TIMEOUT_ENV,
     'AGENT_BROWSER_ARGS',
     'AGENT_BROWSER_AUTO_CONNECT',
     'AGENT_BROWSER_CDP',

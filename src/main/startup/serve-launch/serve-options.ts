@@ -2,6 +2,10 @@ import {
   getServeFlagTypoError,
   getServeOptionValidationError
 } from '#shared/remote-runtime/serve-supervisor/serve-option-validation'
+import {
+  parseOrcadBrowserSidecarMode,
+  type OrcadBrowserSidecarMode
+} from '#shared/remote-runtime/serve-supervisor/orcad-browser-sidecar-config'
 import { resolveOrcadBindHost } from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
 import { isCliSwitchValueOn } from '#shared/cli/cli-argument-boundary'
 
@@ -15,6 +19,7 @@ export type ServeOptions = {
   grantDesktopControl: boolean
   allowPublic: boolean
   refusePublic: boolean
+  browserSidecar?: OrcadBrowserSidecarMode
   recipeJson: boolean
   projectRoot: string | null
 }
@@ -114,6 +119,13 @@ export function getServeOptions(argv: readonly string[]): ServeOptions {
 
   const rawBind = valueAfter(optionsArgv, ['--serve-bind', '--bind'], true, '--serve-bind')
   const bind = rawBind === null ? undefined : resolveOrcadBindHost(rawBind)
+  const noBrowser = lastBooleanValue(optionsArgv, ['--serve-no-browser', '--no-browser'])
+  const rawBrowserSidecar = valueAfter(
+    optionsArgv,
+    ['--serve-browser-sidecar', '--browser-sidecar'],
+    true,
+    '--serve-browser-sidecar'
+  )
 
   const options: ServeOptions = {
     // Read like the CLI's global switches, so `--json=false` is off.
@@ -142,9 +154,21 @@ export function getServeOptions(argv: readonly string[]): ServeOptions {
       '--serve-project-root'
     )
   }
-  const validationError = getServeOptionValidationError(options)
+  const validationError = getServeOptionValidationError({
+    ...options,
+    noBrowser,
+    browserSidecar: rawBrowserSidecar
+  })
   if (validationError) {
     throw new Error(validationError)
+  }
+  if (noBrowser) {
+    options.browserSidecar = 'off'
+  } else if (rawBrowserSidecar !== null) {
+    options.browserSidecar = parseOrcadBrowserSidecarMode(
+      rawBrowserSidecar,
+      '--serve-browser-sidecar'
+    )
   }
   return options
 }

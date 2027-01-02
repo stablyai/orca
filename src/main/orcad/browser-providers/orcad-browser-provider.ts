@@ -12,7 +12,10 @@ import {
 import { ExternalChromiumBrowserProcess } from './chromium/external-chromium-browser-process'
 import type { ExternalChromiumLaunch } from './chromium/external-chromium-browser-session'
 import { windowsRegisteredInstallDirectories } from '../../windows/windows-registered-install-directories'
-import { resolveOrcadAgentBrowserBinary } from './orcad-agent-browser-binary'
+import {
+  resolveOrcadAgentBrowserBinary,
+  resolveOrcadAgentBrowserBinaryAsync
+} from './orcad-agent-browser-binary'
 import { ElectronServeBrowserProcess } from './electron/electron-serve-browser-process'
 import { electronSidecarIdentity } from './electron/electron-sidecar-identity'
 import {
@@ -44,15 +47,25 @@ export type OrcadBrowserProvider = {
   /** Owning workspace of a live tab registered in this browser provider. */
   getWorktreeIdForTab?(browserPageId: string): string | undefined
   identity?(): RuntimeBrowserIdentity | null
+  /** Live open page count owned by this provider; 0 permits idle shutdown in on-demand mode. */
+  getOpenPageCount?(): number
+  /** Subscribe to open-page changes so idle shutdown can arm or cancel reactively. */
+  onActivityChanged?(listener: () => void): () => void
+  /** Subscribe to unexpected process exit so the controller resets cleanly to stopped. */
+  onUnexpectedExit?(listener: () => void): () => void
   stop(): Promise<void>
 }
+
+export type OrcadBrowserProbeResult =
+  | { available: true; kind: 'electron' | 'chromium'; executablePath: string }
+  | { available: false; kind: null; cause: RuntimeBrowserUnavailableCause | null }
 
 export type OrcadBrowserProviderOptions = {
   userDataPath: string
   signal?: AbortSignal
   environment?: NodeJS.ProcessEnv
   resolveInstalledElectronExecutable?: () => Promise<string | null>
-  resolveAgentBrowserBinary?: () => string | null
+  resolveAgentBrowserBinary?: () => string | null | Promise<string | null>
 }
 
 type ExecutableProbe = 'ok' | 'missing' | 'not_executable'
@@ -175,6 +188,8 @@ async function startProvider(
     kind: launch.provider,
     factory: (host) => processHandle.createCommands(host),
     getWorktreeIdForTab: (browserPageId) => processHandle.getWorktreeIdForTab(browserPageId),
+    getOpenPageCount: () => processHandle.getOpenPageCount(),
+    onActivityChanged: (listener) => processHandle.onActivityChanged(listener),
     isAvailable: () => processHandle.isAvailable(),
     stop: () => processHandle.stop()
   }
@@ -226,6 +241,9 @@ async function startElectronServeProvider(
     listEngineSessionTabs: (worktreeId) => processHandle.sessionTabsForWorktree(worktreeId),
     createEngineSessionTabsReader: () => processHandle.createSessionTabsReader(),
     getWorktreeIdForTab: (browserPageId) => processHandle.getWorktreeIdForTab(browserPageId),
+    getOpenPageCount: () => processHandle.getOpenPageCount(),
+    onActivityChanged: (listener) => processHandle.onActivityChanged(listener),
+    onUnexpectedExit: (listener) => processHandle.onUnexpectedExit(listener),
     identity: () => electronSidecarIdentity(processHandle),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),
@@ -234,6 +252,59 @@ async function startElectronServeProvider(
       await processHandle.stop()
     }
   }
+}
+
+/** Check browser binary availability asynchronously without spawning Electron, Xvfb, or Chromium. */
+export async function probeOrcadBrowserProvider(
+  options: OrcadBrowserProviderOptions
+): Promise<OrcadBrowserProbeResult> {
+  const environment = options.environment ?? process.env
+  if (options.signal?.aborted) {
+    return { available: false, kind: null, cause: null }
+  }
+  const unavailable = (cause: RuntimeBrowserUnavailableCause): OrcadBrowserProbeResult => {
+    setRuntimeBrowserUnavailableCause(cause)
+    return { available: false, kind: null, cause }
+  }
+
+  const installedElectronExecutable = await (
+    options.resolveInstalledElectronExecutable ?? resolveInstalledElectronExecutable
+  )()
+  if (options.signal?.aborted) {
+    return { available: false, kind: null, cause: null }
+  }
+  if (installedElectronExecutable) {
+    setRuntimeBrowserUnavailableCause(null)
+    return { available: true, kind: 'electron', executablePath: installedElectronExecutable }
+  }
+
+  const chromiumExecutable = environment.ORCA_BROWSER_EXECUTABLE?.trim()
+  if (!chromiumExecutable) {
+    return unavailable({ reason: 'unconfigured' })
+  }
+
+  const agentBrowserPath = await (
+    options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinaryAsync
+  )()
+  if (options.signal?.aborted) {
+    return { available: false, kind: null, cause: null }
+  }
+  if (!agentBrowserPath) {
+    return unavailable({ reason: 'driver_missing' })
+  }
+
+  const probe = await probeExecutable(chromiumExecutable)
+  if (options.signal?.aborted) {
+    return { available: false, kind: null, cause: null }
+  }
+  if (probe !== 'ok') {
+    return unavailable({
+      reason: probe === 'missing' ? 'executable_not_found' : 'executable_not_executable',
+      detail: chromiumExecutable
+    })
+  }
+  setRuntimeBrowserUnavailableCause(null)
+  return { available: true, kind: 'chromium', executablePath: chromiumExecutable }
 }
 
 export async function resolveOrcadBrowserProvider(
@@ -288,7 +359,9 @@ export async function resolveOrcadBrowserProvider(
     return declined(electronFailure ?? { reason: 'unconfigured' })
   }
 
-  const agentBrowserPath = (options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary)()
+  const agentBrowserPath = await (
+    options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary
+  )()
   if (!agentBrowserPath) {
     return declined({ reason: 'driver_missing' })
   }

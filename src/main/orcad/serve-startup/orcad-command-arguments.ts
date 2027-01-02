@@ -2,6 +2,7 @@ import type { OrcadOptions } from './orcad-start-contract'
 import { DEFAULT_WS_PORT } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
 import { ORCAD_LOOPBACK_BIND_HOST } from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
 import { getServeOptionValidationError } from '#shared/remote-runtime/serve-supervisor/serve-option-validation'
+import { parseOrcadBrowserSidecarMode } from '#shared/remote-runtime/serve-supervisor/orcad-browser-sidecar-config'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { WEB_CLIENT_INDEX_FILENAME } from '#shared/web-client/bundled-web-client-root'
@@ -28,6 +29,9 @@ Options:
   --mobile-pairing         Create a mobile-scoped pairing offer with a QR code.
   --grant-desktop-control  Allow desktop control in the default runtime offer;
                            cannot combine with --no-pairing or --mobile-pairing.
+  --no-browser             Disable the browser sidecar completely (same as
+                           --browser-sidecar off).
+  --browser-sidecar <mode> Browser sidecar mode: on-demand (default), eager, or off.
   --recipe-json            Print only the VM recipe line; requires --project-root.
   --project-root <dir>     Existing absolute project directory for --recipe-json.
   --web-client-root <dir>  Serve the browser client from this directory (holds web-index.html).
@@ -41,6 +45,10 @@ Options:
 
 Environment:
   ORCA_USER_DATA           Data directory for this instance's profile and state.
+  ORCA_BROWSER_SIDECAR     Browser sidecar mode: on-demand (default), eager, or off.
+  ORCA_BROWSER_IDLE_TIMEOUT_MS
+                           Idle shutdown timeout in ms for on-demand sidecar
+                           (default 300000; 0 disables idle shutdown).
   NODE_USE_SYSTEM_CA       Set to 0 to stop orcad from adding host OS
                            certificates to its own HTTPS calls (does not
                            remove the runtime's own trust).
@@ -51,6 +59,8 @@ type OrcadCommandArguments = OrcadOptions & { help?: boolean; version?: boolean 
 /** Value-taking flags consume the next token even if it resembles another flag. */
 export function parseArgs(argv: string[]): OrcadCommandArguments {
   const options: OrcadCommandArguments = {}
+  let noBrowser = false
+  let rawBrowserSidecar: string | undefined
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--help' || arg === '-h') {
@@ -77,6 +87,15 @@ export function parseArgs(argv: string[]): OrcadCommandArguments {
       options.mobilePairing = true
     } else if (arg === '--grant-desktop-control') {
       options.grantDesktopControl = true
+    } else if (arg === '--no-browser') {
+      noBrowser = true
+    } else if (arg === '--browser-sidecar') {
+      const value = argv[i + 1]
+      if (!value) {
+        throw new Error('--browser-sidecar expects a value (on-demand, eager, or off)')
+      }
+      rawBrowserSidecar = value
+      i += 1
     } else if (arg === '--recipe-json') {
       options.recipeJson = true
     } else if (arg === '--project-root') {
@@ -118,11 +137,18 @@ export function parseArgs(argv: string[]): OrcadCommandArguments {
     grantDesktopControl: options.grantDesktopControl,
     allowPublic: options.allowPublic,
     refusePublic: options.refusePublic,
+    noBrowser,
+    browserSidecar: rawBrowserSidecar,
     recipeJson: options.recipeJson === true,
     projectRoot: options.projectRoot
   })
   if (validationError) {
     throw new Error(validationError)
+  }
+  if (noBrowser) {
+    options.browserSidecar = 'off'
+  } else if (rawBrowserSidecar !== undefined) {
+    options.browserSidecar = parseOrcadBrowserSidecarMode(rawBrowserSidecar, '--browser-sidecar')
   }
   return options
 }
