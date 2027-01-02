@@ -7,6 +7,7 @@ import type { ToolCallUpdate } from '../acp/generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../acp/protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../acp/requests/acp-timeline-requests'
 import { AcpAgentError } from '../acp/transport/acp-errors'
+import { MINIMAX_CODE_MODEL_VARIANT_FAMILIES } from './minimax-code-model-families'
 
 const steerMethod = 'mcode/session/steer'
 const extensions = lazyZodSchema(() => z.object({ methods: z.array(z.string()) }))
@@ -109,6 +110,8 @@ export const MINIMAX_CODE_ACP_DIALECT: AcpDialect = {
         : {})
     }
   },
+  // A model that can think or not is listed as a variant pair; one row's effort is its switch.
+  modelVariantFamilies: MINIMAX_CODE_MODEL_VARIANT_FAMILIES,
   toolName,
   normalizeToolUpdate,
   request: approvalRequest,
