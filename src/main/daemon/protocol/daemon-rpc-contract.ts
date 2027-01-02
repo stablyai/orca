@@ -56,6 +56,8 @@ export type CreateOrAttachRequest = {
     /** Optional; an old daemon ignores it. */
     startupNotice?: string
     startupCommandDelivery?: StartupCommandDelivery
+    /** Optional; an old daemon ignores it and leaves the shell's history alone. */
+    userWroteCommand?: true
     launchAgent?: TuiAgent
     /** Canonical agent-command classification from main so `orca-terminal-host` enforces exact root-cwd parity. */
     isRecognizedAgentLaunch?: boolean

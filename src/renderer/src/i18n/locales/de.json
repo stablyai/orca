@@ -16945,7 +16945,7 @@
           "typeIconTheme": "Dateisymbol-Design",
           "typeSyntax": "Syntaxhervorhebung",
           "typeInstructions": "Agent-Anweisungen",
-          "typePanel": "Seitenleisten-Panel",
+          "typePanel": "Panel",
           "typeWorker": "Hintergrundcode",
           "adds": "Ergänzungen für Orca",
           "replaces": "Ersetzt dein Tastenkürzel für {{value0}}",
@@ -23782,7 +23782,7 @@
         "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
         "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
         "autoPermissionUnavailable": "{{agent}} bietet „Genehmigen lassen“ auf diesem Computer oder in diesem Konto nicht an. Wähle eine andere Berechtigung und sende deine Nachricht dann erneut.",
-        "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
+        "conversationOpenElsewhere": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort und versuche es erneut.",
         "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
         "sessionSignInChanged": "Die Anmeldeeinstellung hat sich geändert. Deshalb wird dieser Chat in einer neuen Antigravity-Unterhaltung fortgesetzt.",
         "sessionModels": "Die verfügbaren Antigravity-Modelle passten nicht zur bisherigen Unterhaltung. Deshalb wird dieser Chat in einer neuen Unterhaltung fortgesetzt.",
@@ -25211,7 +25211,7 @@
       "fork": {
         "action": "Ab dieser Antwort abzweigen",
         "lockedAction": "Chat abzweigen",
-        "lockedHint": "Oder zweige den Chat ab der letzten Antwort ab und sende deine Nachricht im neuen Chat.",
+        "lockedHint": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort oder zweige ihn ab.",
         "pending": "Chat wird abgezweigt…",
         "checking": "Es wird geprüft, ob dieser Chat abgezweigt werden kann…",
         "tooltip": "Ab dieser Antwort abzweigen. Der neue Chat enthält diese vollständige Antwort bis zum Ende des Durchgangs.",
@@ -25660,7 +25660,7 @@
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",
-        "waitingOn": "Wartet auf Genehmigung ({{computer}})"
+        "waitingForApproval": "Wartet auf Genehmigung"
       },
       "dock": {
         "label": "Nachrichtenfeld und Abfragen"
@@ -25885,6 +25885,7 @@
       "botRequest": {
         "notSentTo": "Nicht gesendet an",
         "asked": "Anfrage an",
+        "answered": "hat geantwortet",
         "handedTo": "Übergeben an",
         "paused": "{{bot}} ist pausiert.",
         "botsOff": "Bots sind ausgeschaltet.",
@@ -29425,6 +29426,18 @@
       "openBrowser": "Browser öffnen",
       "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst."
     },
+    "googleSignIn": {
+      "title": "Bei Antigravity anmelden",
+      "openDetail": "Melde dich mit Google an und füge dann den Code ein, den Google dir gibt.",
+      "continue": "Mit Google fortfahren",
+      "opening": "Google wird geöffnet…",
+      "pasteTitle": "Code einfügen",
+      "pasteDetail": "Google zeigt ihn an, sobald du angemeldet bist.",
+      "verifyDetail": "Antigravity prüft deinen Code.",
+      "openAgain": "Google erneut öffnen",
+      "failedTitle": "Anmeldung nicht abgeschlossen",
+      "retry": "Erneut versuchen"
+    },
     "mistralVibe": {
       "title": "Mistral Vibe",
       "description": "Zeigt dein monatliches Vibe Code-Budget mit derselben Anmeldung wie die vibe-CLI an.",
@@ -32510,6 +32523,7 @@
         "expired": "Der Code ist abgelaufen.",
         "denied": "Die Anmeldung wurde auf GitHub abgebrochen.",
         "failed": "GitHub war nicht erreichbar.",
+        "notSaved": "Orca konnte das Konto nicht speichern.",
         "open": "GitHub öffnen",
         "newCode": "Neuen Code anfordern",
         "copyCode": "Code kopieren",

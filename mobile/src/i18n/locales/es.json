@@ -1301,7 +1301,6 @@
         "notConnected": "No estaba conectado",
         "declined": "Rechazada",
         "waitingOn": "Esperando aprobación en {{computer}}",
-        "couldNotReach": "No se pudo conectar con {{name}}",
         "waiting": "Esperando una respuesta"
       },
       "offer": {
@@ -2615,6 +2614,7 @@
       },
       "botRequest": {
         "asked": "Le preguntó a",
+        "answered": "respondió",
         "handedTo": "Se lo pasó a"
       },
       "clientAsk": {
@@ -4828,7 +4828,7 @@
       "startServerLog": "El registro del servidor tiene más información: logs/orcad.trace.ndjson en la carpeta de datos de Orca de ese equipo.",
       "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
       "codexSystemHomeMissing": "Faltaba la carpeta del inicio de sesión de Codex CLI cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
-      "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
+      "conversationOpenElsewhere": "Este chat está abierto en otra aplicación, terminal o chat. Ciérralo allí e inténtalo de nuevo.",
       "conversationHeldByOrcaServer": "El servidor de Codex propio de Orca aún tiene abierta esta conversación. Cierra tus otros chats de Codex, espera unos dos minutos e inténtalo de nuevo.",
       "permissionCheckUnavailable": "{{agent}} no pudo comprobar los permisos de las herramientas. Algunas acciones no se ejecutaron. Puedes continuar en este chat.",
       "antigravityAuthUnreachable": "Antigravity no pudo comunicarse con Google para verificar tu inicio de sesión."
@@ -10585,6 +10585,7 @@
         "expired": "El código caducó.",
         "denied": "Se canceló el inicio de sesión en GitHub.",
         "failed": "No se pudo contactar con GitHub.",
+        "notSaved": "Orca no pudo guardar la cuenta.",
         "newCode": "Obtener un código nuevo",
         "useTitle": "Sesión iniciada como @{{login}}",
         "useNote": "¿Usar esta cuenta para {{bot}}?",

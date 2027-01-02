@@ -15822,7 +15822,7 @@
           "typeIconTheme": "Tema de iconos de archivo",
           "typeSyntax": "Resaltado de sintaxis",
           "typeInstructions": "Instrucciones para agentes",
-          "typePanel": "Panel lateral",
+          "typePanel": "Panel",
           "typeWorker": "Código en segundo plano",
           "adds": "Añade a Orca",
           "replaces": "Sustituye tu atajo de {{value0}}",
@@ -22682,7 +22682,7 @@
         "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
         "codexSystemHomeMissing": "Faltaba la carpeta del inicio de sesión de Codex CLI cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
         "autoPermissionUnavailable": "{{agent}} no ofrece Aprobar por mí en este equipo o con esta cuenta. Elige otro permiso y vuelve a enviar tu mensaje.",
-        "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
+        "conversationOpenElsewhere": "Este chat está abierto en otra aplicación, terminal o chat. Ciérralo allí e inténtalo de nuevo.",
         "conversationHeldByOrcaServer": "El servidor de Codex propio de Orca aún tiene abierta esta conversación. Cierra tus otros chats de Codex, espera unos dos minutos e inténtalo de nuevo.",
         "sessionSignInChanged": "Cambió la configuración de inicio de sesión, así que este chat continúa en una nueva conversación de Antigravity.",
         "sessionModels": "Los modelos disponibles en Antigravity no coincidían con la conversación anterior de este chat, así que el chat continúa en una nueva.",
@@ -24154,6 +24154,7 @@
       "botRequest": {
         "notSentTo": "No enviado a",
         "asked": "Le preguntó a",
+        "answered": "respondió",
         "handedTo": "Se lo pasó a",
         "paused": "{{bot}} está en pausa.",
         "botsOff": "Los bots están desactivados.",
@@ -24194,7 +24195,7 @@
       "fork": {
         "action": "Crear una rama desde esta respuesta",
         "lockedAction": "Crear rama del chat",
-        "lockedHint": "O crea una rama desde la última respuesta y envía tu mensaje en el chat nuevo.",
+        "lockedHint": "Este chat está abierto en otra aplicación, terminal o chat. Ciérralo allí o crea una rama.",
         "pending": "Creando una rama de este chat…",
         "checking": "Comprobando si se puede crear una rama de este chat…",
         "tooltip": "Crear una rama desde esta respuesta. El nuevo chat incluye esta respuesta completa, hasta el final de su turno.",
@@ -24651,7 +24652,7 @@
         "notConnected": "No estaba conectado",
         "pairedComputer": "Equipo emparejado",
         "waitingForYou": "Esperándote",
-        "waitingOn": "Esperando aprobación en {{computer}}"
+        "waitingForApproval": "Esperando aprobación"
       },
       "dock": {
         "label": "Cuadro de mensaje y solicitudes"
@@ -28661,6 +28662,18 @@
       "usageOnly": "Solo uso",
       "openBrowser": "Abrir navegador",
       "approveAccess": "Orca añade la cuenta cuando autorizas el acceso."
+    },
+    "googleSignIn": {
+      "title": "Iniciar sesión en Antigravity",
+      "openDetail": "Inicia sesión con Google y luego pega el código que te dé.",
+      "continue": "Continuar con Google",
+      "opening": "Abriendo Google…",
+      "pasteTitle": "Pega tu código",
+      "pasteDetail": "Google lo muestra una vez que inicias sesión.",
+      "verifyDetail": "Antigravity está comprobando tu código.",
+      "openAgain": "Volver a abrir Google",
+      "failedTitle": "No se completó el inicio de sesión",
+      "retry": "Reintentar"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -33296,6 +33309,7 @@
         "expired": "El código caducó.",
         "denied": "Se canceló el inicio de sesión en GitHub.",
         "failed": "No se pudo contactar con GitHub.",
+        "notSaved": "Orca no pudo guardar la cuenta.",
         "open": "Abrir GitHub",
         "newCode": "Obtener un código nuevo",
         "copyCode": "Copiar código",
