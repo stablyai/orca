@@ -132,6 +132,65 @@ describe('automation terminal reuse candidate classification', () => {
       })
     ).toEqual({ kind: 'busy', session: 'pane-new' })
   })
+
+  it('reuses a live idle pane whose newest run stopped on a sign-in prompt, but not other failures', () => {
+    const done = { pane: { state: 'done' as const, agentType: 'claude' as const } }
+    const olderCompleted = makeRun({ id: 'old', status: 'completed', dispatchedAt: 100 })
+    const signInBlocked = makeRun({
+      id: 'new',
+      status: 'dispatch_failed',
+      error: 'Automation agent is blocked: agent-sign-in-prompt.',
+      dispatchedAt: 200
+    })
+    expect(classify([olderCompleted, signInBlocked], done)).toEqual({
+      kind: 'reuse',
+      session: 'pane'
+    })
+    expect(
+      classify(
+        [
+          olderCompleted,
+          makeRun({
+            id: 'new',
+            status: 'dispatch_failed',
+            error: 'Automation agent is blocked: agent-hooks-review-prompt.',
+            dispatchedAt: 200
+          })
+        ],
+        done
+      )
+    ).toEqual({ kind: 'none' })
+    expect(
+      classify(
+        [
+          olderCompleted,
+          makeRun({
+            id: 'new',
+            status: 'dispatch_failed',
+            errorCode: 'agentNoCompletion',
+            error: 'Automation agent did not report completion.',
+            dispatchedAt: 200
+          })
+        ],
+        done
+      )
+    ).toEqual({ kind: 'none' })
+    expect(
+      classify(
+        [
+          olderCompleted,
+          makeRun({
+            id: 'new',
+            status: 'dispatch_failed',
+            errorCode: 'agentNoCompletion',
+            error: 'Automation agent is blocked: agent-sign-in-prompt.',
+            dispatchedAt: 200
+          })
+        ],
+        done
+      )
+    ).toEqual({ kind: 'none' })
+  })
 })
 
 describe('automation terminal reuse of a pane its last run left watching', () => {
