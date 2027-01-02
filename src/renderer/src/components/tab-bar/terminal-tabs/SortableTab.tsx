@@ -78,6 +78,7 @@ export default function SortableTab({
   onToggleViewMode,
   canSplitTerminal = true,
   nativeChat,
+  canDeleteChat,
   namingFailure,
   closable = true,
   canPin = true,
@@ -430,6 +431,7 @@ export default function SortableTab({
             isChatView={isChatView}
             onToggleViewMode={onToggleViewMode}
             nativeChat={nativeChat}
+            canDeleteChat={canDeleteChat}
           />
         </LazyOverlayBoundary>
       ) : null}

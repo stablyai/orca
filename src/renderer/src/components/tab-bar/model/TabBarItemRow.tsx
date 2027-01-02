@@ -298,6 +298,7 @@ function TabBarItemRow({
         onToggleExpand={actions.togglePaneExpand}
         canSplitTerminal={false}
         nativeChat={nativeChat}
+        canDeleteChat={!isBotChat && !ownHome && teammateOf === null}
         // A legacy tab alias hides the host name, so hide its naming failure too; host renames clear failures on the host.
         namingFailure={customLabel ? null : namingFailure}
         fork={fork}

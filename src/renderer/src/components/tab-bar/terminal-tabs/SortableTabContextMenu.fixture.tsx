@@ -2,10 +2,31 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { FixtureCodeBackdrop } from '../../../component-fixtures/FixtureCodeBackdrop'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { SortableTabContextMenu } from './SortableTabContextMenu'
 
 const noop = (): void => {}
+
+const chatStore: ComponentFixture['store'] = {
+  unifiedTabsByWorktree: {
+    'wt-1': [
+      {
+        id: 'tab-1',
+        entityId: 'chat-1',
+        groupId: 'group-1',
+        worktreeId: 'wt-1',
+        contentType: 'agent-session',
+        executionHostId: 'local',
+        label: 'Fix the login test',
+        customLabel: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 0
+      }
+    ]
+  }
+}
 
 function makeMenuFixture(
   color: string | null,
@@ -15,6 +36,7 @@ function makeMenuFixture(
   const regenerating = options?.regenerating === true
   return defineFixture({
     width: 320,
+    store: isNativeChat ? chatStore : undefined,
     setup: isNativeChat
       ? () => {
           setLocalRuntimeCapabilitiesForTests([
@@ -46,36 +68,39 @@ function makeMenuFixture(
         }
       : undefined,
     render: () => (
-      <div className="relative h-[420px] overflow-hidden bg-background">
-        <FixtureCodeBackdrop />
-        <ContextMenu>
-          <ContextMenuTrigger asChild>
-            <button type="button" data-menu-trigger="">
-              Tab
-            </button>
-          </ContextMenuTrigger>
-          <SortableTabContextMenu
-            open
-            tab={{ id: 'tab-1', worktreeId: 'wt-1', color }}
-            executionHostId={isNativeChat ? 'local' : undefined}
-            unifiedTabId="tab-1"
-            groupId="group-1"
-            tabCount={3}
-            hasTabsToRight
-            hasTabsToLeft={false}
-            isPinned={false}
-            canContinueInTerminal={!isNativeChat}
-            nativeChat={isNativeChat ? { sessionId: 'chat-1', agent: 'claude' } : undefined}
-            onClose={noop}
-            onCloseOthers={noop}
-            onCloseToRight={noop}
-            onCloseToLeft={noop}
-            onRenameOpen={noop}
-            onSetTabColor={noop}
-            onTogglePin={noop}
-          />
-        </ContextMenu>
-      </div>
+      <ConfirmationDialogProvider>
+        <div className="relative h-[420px] overflow-hidden bg-background">
+          <FixtureCodeBackdrop />
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <button type="button" data-menu-trigger="">
+                Tab
+              </button>
+            </ContextMenuTrigger>
+            <SortableTabContextMenu
+              open
+              tab={{ id: 'tab-1', worktreeId: 'wt-1', color }}
+              executionHostId={isNativeChat ? 'local' : undefined}
+              unifiedTabId="tab-1"
+              groupId="group-1"
+              tabCount={3}
+              hasTabsToRight
+              hasTabsToLeft={false}
+              isPinned={false}
+              canContinueInTerminal={!isNativeChat}
+              nativeChat={isNativeChat ? { sessionId: 'chat-1', agent: 'claude' } : undefined}
+              onClose={noop}
+              onCloseOthers={noop}
+              onCloseToRight={noop}
+              onCloseToLeft={noop}
+              onRenameOpen={noop}
+              onSetTabColor={noop}
+              onTogglePin={noop}
+              canDeleteChat={isNativeChat}
+            />
+          </ContextMenu>
+        </div>
+      </ConfirmationDialogProvider>
     ),
     interact: async (frame) => {
       const trigger = frame.querySelector<HTMLButtonElement>('[data-menu-trigger]')
