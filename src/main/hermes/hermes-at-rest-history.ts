@@ -8,11 +8,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readHermesChatTranscriptWithAliasesViaWorker } from '../ai-vault/scanners/hermes/session-scanner-hermes-worker'
-import { journalKeyBatches } from '../native-chat/agent-session-journal/history/journal-key-batches'
 import { legacyItemBody } from '../native-chat/agent-session-journal/history-import/journal-replacement-items'
 import { LEGACY_IMPORT_BLOCK_LIMITS } from '../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { journalLifecycleItemMutation } from '../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
@@ -20,12 +17,23 @@ import { createAtRestHistorySink } from '../native-chat/agent-session-wire/acqui
 import {
   captureHistoryCatchUpView,
   runHistoryCatchUp,
+  type HistoryCatchUpBatchEntry,
   type HistoryCatchUpJournalView
 } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { HistoryCatchUpGroup } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batch'
 import { createHistoryCatchUpBatches } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { StructuredAgentSessionGoneRun } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { admitTranscriptPath } from '../native-chat/transcript-discovery/transcript-path-admission'
+import {
+  candidateEntriesFor,
+  hermesLegacyIdentity,
+  planFoldedToolResultRevisions,
+  readSavedKeys,
+  type HermesOverlapPlan,
+  type OverlapPage,
+  type ToolRevision
+} from './hermes-at-rest-folded-tool-results'
 
 const RECONCILE_TIMEOUT_MS = 10_000
 const CACHE_MAX_ENTRIES = 256
@@ -50,10 +58,6 @@ type HermesJournalView = HistoryCatchUpJournalView & {
 }
 
 const cache = new BoundedMap<string, CacheEntry>({ maxEntries: CACHE_MAX_ENTRIES })
-
-function hermesLegacyIdentity(sessionId: string, recordId: string): AgentJournalItemIdentity {
-  return { provider: 'legacy', agent: 'hermes', sessionId, recordId }
-}
 
 function cursorStamp(cursor: { epoch: string; sequence: number }): string {
   return `${cursor.epoch}:${cursor.sequence}`
@@ -82,19 +86,121 @@ function resolveHermesHomePath(record: StructuredAgentSessionGoneRun['record']):
   return isLegacyAgentSessionAccountHome(record.accountHome) ? record.accountHome.path : null
 }
 
+function hermesMessageMutation(
+  providerSessionId: string,
+  rowId: string,
+  message: NativeChatMessage
+) {
+  const identity = hermesLegacyIdentity(providerSessionId, rowId)
+  const body = legacyItemBody(message, LEGACY_IMPORT_BLOCK_LIMITS)
+  return journalLifecycleItemMutation(
+    {
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+      observedAt: message.timestamp ?? undefined,
+      // Imported user turns must never enter Orca delivery recovery.
+      ...(body.kind === 'message' && body.role === 'user' ? { echoOf: null } : {})
+    },
+    identity,
+    body
+  )
+}
+
+const isBatchLimitError = (error: unknown): boolean =>
+  error instanceof Error &&
+  (error.message === 'too-large' || error.message === 'history-import-full')
+
+/** Stages saved-only revisions first, then pending-coupled revisions grouped atomically by pending index. */
+async function stageRevisionsAndPending(
+  batch: ReturnType<typeof createHistoryCatchUpBatches>,
+  providerSessionId: string,
+  revisions: readonly ToolRevision[],
+  pending: readonly NativeChatMessage[],
+  check: () => void
+): Promise<{ stagedRevisions: ToolRevision[]; stagedPending: NativeChatMessage[] }> {
+  const stagedRevisions: ToolRevision[] = []
+  const buckets = new Map<number, ToolRevision[]>()
+  for (const rev of revisions) {
+    if (rev.requiredPendingIndex === undefined) {
+      await batch.pause()
+      check()
+      batch.revise(hermesMessageMutation(providerSessionId, rev.rowId, rev.message), {
+        canonicalItemId: rev.canonicalItemId,
+        revision: rev.revision
+      })
+      stagedRevisions.push(rev)
+    } else {
+      const list = buckets.get(rev.requiredPendingIndex)
+      if (list) {
+        list.push(rev)
+      } else {
+        buckets.set(rev.requiredPendingIndex, [rev])
+      }
+    }
+  }
+
+  let stagedPendingEnd = 0
+  let pendingLimit = pending.length
+  const sortedIndexes = [...buckets.keys()].toSorted((a, b) => a - b)
+  for (const requiredPendingIndex of sortedIndexes) {
+    const bucketRevs = buckets.get(requiredPendingIndex)!
+    const targetEnd = requiredPendingIndex + 1
+    const entries: HistoryCatchUpBatchEntry[] = bucketRevs.map((rev) => ({
+      mutation: hermesMessageMutation(providerSessionId, rev.rowId, rev.message),
+      expected: { canonicalItemId: rev.canonicalItemId, revision: rev.revision }
+    }))
+    for (let index = stagedPendingEnd; index < targetEnd; index++) {
+      check()
+      const message = pending[index]!
+      entries.push({ mutation: hermesMessageMutation(providerSessionId, message.id, message) })
+    }
+    let group: HistoryCatchUpGroup
+    try {
+      group = HistoryCatchUpGroup.prepare(entries)
+    } catch (error) {
+      if (isBatchLimitError(error)) {
+        pendingLimit = requiredPendingIndex
+        break
+      }
+      throw error
+    }
+    try {
+      batch.pushGroup(group)
+    } catch (error) {
+      if (isBatchLimitError(error)) {
+        pendingLimit = stagedPendingEnd
+        break
+      }
+      throw error
+    }
+    await batch.pause()
+    check()
+    stagedRevisions.push(...bucketRevs)
+    stagedPendingEnd = targetEnd
+  }
+
+  for (let index = stagedPendingEnd; index < pendingLimit; index++) {
+    await batch.pause()
+    check()
+    const message = pending[index]!
+    batch.push(hermesMessageMutation(providerSessionId, message.id, message))
+    stagedPendingEnd = index + 1
+  }
+  return { stagedRevisions, stagedPending: pending.slice(0, stagedPendingEnd) }
+}
+
 /** Stored messages newer than the newest one the journal holds, oldest first. Reads newest page first. */
 async function readMessagesAfterOverlap(input: {
   dbPath: string
   sessionId: string
   hasRows: boolean
-  reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'savedItemIds'>
+  reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'savedItemIds' | 'item'>
   signal: AbortSignal
   check: () => void
-}): Promise<NativeChatMessage[]> {
+}): Promise<HermesOverlapPlan> {
   const { dbPath, sessionId, hasRows, reads, signal, check } = input
   const newestPagesFirst: NativeChatMessage[][] = []
   let bytes = 0
-  let overlapped = false
+  let overlap: OverlapPage | null = null
   let olderThan: string | undefined
   do {
     const page = await readHermesChatTranscriptWithAliasesViaWorker(
@@ -108,32 +214,51 @@ async function readMessagesAfterOverlap(input: {
     )
     check()
     if (!page) {
-      return []
+      return { revisions: [], pending: [] }
     }
     const { messages, aliasIdsByMessageId } = page
     bytes += page.bytes
     if (bytes > MAX_READ_BYTES && olderThan !== undefined) {
       break
     }
-    const candidateKeys = messages.map(({ id }) =>
-      [id, ...(aliasIdsByMessageId[id] ?? [])].map((rowId) =>
-        agentJournalItemKey(hermesLegacyIdentity(sessionId, rowId))
-      )
+    const candidateEntries = messages.map((message) =>
+      candidateEntriesFor(sessionId, message, aliasIdsByMessageId)
     )
-    const saved = new Set<string>()
-    for (const keyBatch of journalKeyBatches(candidateKeys.flat())) {
-      for (const key of await reads.savedItemIds(keyBatch)) {
-        saved.add(key)
-      }
-      check()
-    }
-    const lastSavedIndex = candidateKeys.findLastIndex((keys) => keys.some((key) => saved.has(key)))
+    const saved = await readSavedKeys(reads, candidateEntries, check)
+    const lastSavedIndex = candidateEntries.findLastIndex((entries) =>
+      entries.some((entry) => saved.has(entry.key))
+    )
     newestPagesFirst.push(messages.slice(lastSavedIndex + 1))
-    overlapped = lastSavedIndex !== -1
+    if (lastSavedIndex !== -1) {
+      overlap = {
+        messages,
+        candidateEntries,
+        saved,
+        lastSavedIndex,
+        nextCursor: page.nextCursor,
+        bytes
+      }
+    }
     olderThan = page.nextCursor ?? undefined
-  } while (!overlapped && olderThan !== undefined)
+  } while (!overlap && olderThan !== undefined)
   // Fail closed if the journal holds rows with no proven overlap in state.db.
-  return hasRows && !overlapped ? [] : newestPagesFirst.toReversed().flat()
+  if (hasRows && !overlap) {
+    return { revisions: [], pending: [] }
+  }
+  const pending = newestPagesFirst.toReversed().flat()
+  return overlap
+    ? planFoldedToolResultRevisions({
+        dbPath,
+        sessionId,
+        overlap,
+        pending,
+        olderPageMessages: OLDER_PAGE_MESSAGES,
+        maxReadBytes: MAX_READ_BYTES,
+        reads,
+        signal,
+        check
+      })
+    : { revisions: [], pending }
 }
 
 export function forgetHermesAtRestHistory(sessionId: string): void {
@@ -262,14 +387,15 @@ export async function reconcileHermesAtRestHistory(
         },
         viewSignal
       ),
-    prepare: async ({ view, history, signal: catchUpSignal, check }) => {
+    prepare: async ({ view, history, signal: catchUpSignal, check, warn }) => {
+      cacheClean = false
       const baseline = await view()
       check()
       if (baseline.hasOwnWork) {
         cacheClean = true
         return null
       }
-      const pendingMessages = await readMessagesAfterOverlap({
+      const { revisions, pending, incomplete } = await readMessagesAfterOverlap({
         dbPath,
         sessionId: providerSessionId,
         hasRows: baseline.hasRows,
@@ -277,40 +403,42 @@ export async function reconcileHermesAtRestHistory(
         signal: catchUpSignal,
         check
       })
-      if (pendingMessages.length === 0) {
+      if (incomplete) {
+        warn('folded-tool-straddle-incomplete')
+        cacheClean = true
+        return null
+      }
+      if (revisions.length === 0 && pending.length === 0) {
         cacheClean = true
         return null
       }
       const batch = createHistoryCatchUpBatches(() => {})
-      for (const message of pendingMessages) {
-        await batch.pause()
-        check()
-        const identity = hermesLegacyIdentity(providerSessionId, message.id)
-        const body = legacyItemBody(message, LEGACY_IMPORT_BLOCK_LIMITS)
-        batch.push(
-          journalLifecycleItemMutation(
-            {
-              turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-              observedAt: message.timestamp ?? undefined,
-              // Imported user turns must never enter Orca delivery recovery.
-              ...(body.kind === 'message' && body.role === 'user' ? { echoOf: null } : {})
-            },
-            identity,
-            body
-          )
-        )
+      const { stagedRevisions, stagedPending } = await stageRevisionsAndPending(
+        batch,
+        providerSessionId,
+        revisions,
+        pending,
+        check
+      )
+      if (batch.size === 0) {
+        return null
       }
+      cacheClean =
+        stagedRevisions.length === revisions.length && stagedPending.length === pending.length
+      const firstId = stagedRevisions[0]?.rowId ?? stagedPending[0]!.id
+      const lastId = stagedPending.at(-1)?.id ?? stagedRevisions.at(-1)!.rowId
       return batch.finish('hermes-at-rest-history', [
         baseline.epoch,
         providerSessionId,
-        pendingMessages[0]!.id,
-        pendingMessages.at(-1)!.id,
-        pendingMessages.length
+        firstId,
+        lastId,
+        stagedRevisions.length,
+        stagedPending.length
       ])
     }
   })
 
-  if (!signal?.aborted && (outcome === 'committed' || (outcome === 'nothing' && cacheClean))) {
+  if (!signal?.aborted && cacheClean && (outcome === 'committed' || outcome === 'nothing')) {
     cache.set(record.sessionId, {
       identityKey,
       dbPath,
