@@ -166,8 +166,12 @@ export function minimalBotMark(input: BotRowMarkInput): MinimalBotMark {
     return 'limit'
   }
   const status = botRowBadgeStatus(input)
+  // A failed turn can still have workers running, and its words have no line here.
+  if (status !== 'permission' && input.unresolved) {
+    return input.unresolved
+  }
   if (status === 'permission' || status === 'working') {
     return status
   }
-  return status === 'inactive' ? 'paused' : status === null ? null : (input.unresolved ?? null)
+  return status === 'inactive' ? 'paused' : null
 }
