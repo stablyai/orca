@@ -48,24 +48,33 @@ it.each([
   expect(visited).toBe(0)
 })
 
-// Guards #103792: an inline-link check per label rescanned the rest of a raw HTML block.
-it.each([10, 100])('reads a raw HTML block of %i unfinished links once', (count) => {
-  const label = (index: number): string => `d${String(index).padStart(3, '0')}`
-  const source = repeat(count, (index) => `[${label(index)}](`)
+const label = (index: number): string => `d${String(index).padStart(3, '0')}`
+
+// Guards #103792: finding labels in a raw HTML block reread the rest of it at every bracket.
+it.each([
+  ['unfinished links', 10, 10, (index: number) => `[${label(index)}](`],
+  ['unfinished links', 100, 100, (index: number) => `[${label(index)}](`],
+  ['escaped brackets', 10, 0, () => '\\['],
+  ['escaped brackets', 100, 0, () => '\\['],
+  ['escaped labels', 10, 0, (index: number) => `\\[${label(index)}]`],
+  ['escaped labels', 100, 0, (index: number) => `\\[${label(index)}]`]
+])('finds labels in linear work: %s, %i', (_name, count, expected, fragment) => {
+  const source = repeat(count, fragment)
   const definitions = new Map(
     Array.from({ length: count }, (_, index) => [label(index), { href: `/target${index}` }])
   )
   const { exec } = RegExp.prototype
-  let scanned = 0
+  let work = 0
   const execSpy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
     this: RegExp,
     text: string
   ) {
     const start = this.lastIndex
     const match = exec.call(this, text)
-    // Each `[label]` match reads only up to its end; any other search may read all of `text`.
-    if (text.includes('](')) {
-      scanned += (match && this.global ? this.lastIndex : text.length) - start
+    if (source.endsWith(text)) {
+      // A search may read its whole range again from every `[` in it.
+      const range = text.slice(start, match && this.global ? this.lastIndex : undefined)
+      work += range.length * (range.split('[').length - 1)
     }
     return match
   })
@@ -75,6 +84,6 @@ it.each([10, 100])('reads a raw HTML block of %i unfinished links once', (count)
   } finally {
     execSpy.mockRestore()
   }
-  expect(found).toBe(count)
-  expect(scanned).toBe(source.length)
+  expect(found).toBe(expected)
+  expect(work).toBeLessThanOrEqual(source.length)
 })

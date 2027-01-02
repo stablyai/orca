@@ -15,7 +15,11 @@ export function findUsedDefinitions(
 ): UsedReferenceDefinition[] {
   const used = new Map<string, UsedReferenceDefinition>()
   if (definitions.size > 0) {
-    for (const [, label] of source.matchAll(/\[((?:\\[\s\S]|[^[\]\\])+)\]/g)) {
+    // Matching escapes first keeps `\[` from starting a label, or a rescan to the end of `source`.
+    for (const [, label] of source.matchAll(/\\[\s\S]|\[((?:\\[\s\S]|[^[\]\\])+)\]/g)) {
+      if (label === undefined) {
+        continue
+      }
       const key = normalizeReferenceLabel(label)
       const definition = definitions.get(key)
       if (definition && !used.has(key)) {
