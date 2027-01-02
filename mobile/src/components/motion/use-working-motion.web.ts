@@ -7,6 +7,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TextStyle } from 'react-native'
 import type { WorkingMotion } from './use-working-motion'
+import { useRouteShown } from '../../navigation/route-shown'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 
 // Web Animations on the element run on the compositor, so a busy page cannot stall them the way
@@ -17,13 +18,15 @@ function useElementLoop(
   options: KeyframeAnimationOptions,
   sharePhase = true
 ): (node: unknown) => void {
+  // A covered screen stays laid out, so nothing else stops its loops.
+  const running = useRouteShown() && active
   const [element, setElement] = useState<HTMLElement | null>(null)
   const ref = useCallback(
     (node: unknown) => setElement(node instanceof HTMLElement ? node : null),
     []
   )
   useEffect(() => {
-    if (!active || element === null || typeof element.animate !== 'function') {
+    if (!running || element === null || typeof element.animate !== 'function') {
       return undefined
     }
     const animation = element.animate(keyframes, { ...options, iterations: Infinity })
@@ -52,7 +55,7 @@ function useElementLoop(
       observer?.disconnect()
       animation.cancel()
     }
-  }, [active, element, keyframes, options, sharePhase])
+  }, [running, element, keyframes, options, sharePhase])
   return ref
 }
 

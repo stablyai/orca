@@ -68,6 +68,8 @@ export async function matesComputer(r: Rig, { worksInWorkspaces = true } = {}) {
   const server = new OrcaRuntimeRpcServer({
     runtime: r.runtime,
     userDataPath,
+    // Why: servers that share a runtime and a pid get the same Windows pipe name.
+    pid: process.pid + cleanups.length,
     enableWebSocket: true,
     wsPort: 0
   })

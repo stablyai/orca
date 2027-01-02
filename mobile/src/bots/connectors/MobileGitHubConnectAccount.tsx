@@ -6,6 +6,7 @@ import { CircleAlert } from 'lucide-react-native'
 import { GITHUB_CODE_PAGE } from '#shared/bots/connectors/bot-github-connect'
 import {
   BotGitHubConnectRun,
+  BotRequestUnsent,
   type BotGitHubConnectCalls,
   type BotGitHubConnectView
 } from '#shared/bots/connectors/bot-github-connect-run'
@@ -18,6 +19,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   gitHubCancelConnect,
   gitHubConnectAccount,
@@ -27,11 +29,15 @@ import {
 
 export const NOW_OR_NEVER = { failWhenDisconnected: true }
 
+function unlessUnsent(error: unknown): never {
+  throw isRpcDeliveryUnknown(error) ? error : new BotRequestUnsent()
+}
+
 function connectCalls(client: RpcClient, botId: string): BotGitHubConnectCalls {
   return {
     start: async () =>
       gitHubConnectAccount.interpret(
-        await gitHubConnectAccount.request(client, { botId }, NOW_OR_NEVER)
+        await gitHubConnectAccount.request(client, { botId }, NOW_OR_NEVER).catch(unlessUnsent)
       ),
     state: async (connectId) =>
       gitHubConnectState.interpret(
@@ -39,7 +45,7 @@ function connectCalls(client: RpcClient, botId: string): BotGitHubConnectCalls {
       ),
     use: async (connectId) =>
       gitHubUseAccount.interpret(
-        await gitHubUseAccount.request(client, { connectId }, NOW_OR_NEVER)
+        await gitHubUseAccount.request(client, { connectId }, NOW_OR_NEVER).catch(unlessUnsent)
       ),
     cancel: (connectId) => gitHubCancelConnect.request(client, { connectId }, NOW_OR_NEVER)
   }
@@ -50,35 +56,49 @@ export function MobileGitHubConnectAccount({
   bot,
   banner,
   onClose,
-  onConnected,
-  refresh
+  onDone,
+  refresh,
+  onUnreachable
 }: {
   client: RpcClient
   bot: { id: string; name: string }
   /** Says that the computer is out of reach. */
   banner: ReactNode
   onClose: () => void
-  onConnected: () => void
+  onDone: () => void
   /** Reads the bot's page again: the computer may have saved the account. */
   refresh: () => Promise<void>
+  /** Says so, in passing. */
+  onUnreachable: () => void
 }) {
   const t = useMobileTranslation()
   const [view, setView] = useState<BotGitHubConnectView>({ kind: 'starting' })
   const [run, setRun] = useState<BotGitHubConnectRun | null>(null)
   // Never a dependency: a new one must not start another code.
   const reread = useEffectEvent(() => void refresh())
+  const showNext = useEffectEvent((next: BotGitHubConnectView) => {
+    setView(next)
+    if (next.kind === 'signed-in' && next.unsent) {
+      onUnreachable()
+    }
+  })
   useEffect(() => {
-    const next = new BotGitHubConnectRun(connectCalls(client, bot.id), setView, () => reread())
+    const calls = connectCalls(client, bot.id)
+    const next = new BotGitHubConnectRun(
+      calls,
+      (shown) => showNext(shown),
+      () => reread()
+    )
     setRun(next)
     void next.start()
     return () => next.stop()
   }, [client, bot.id])
-  const isConnected = view.kind === 'connected'
+  const isDone = view.kind === 'done'
   useEffect(() => {
-    if (isConnected) {
-      onConnected()
+    if (isDone) {
+      onDone()
     }
-  }, [isConnected, onConnected])
+  }, [isDone, onDone])
   const again = () => void run?.start()
   return (
     <>
@@ -127,7 +147,7 @@ export function MobileGitHubConnectAccount({
           </SettingsNote>
           <DeviceCodeSteps key={view.userCode} url={GITHUB_CODE_PAGE} userCode={view.userCode} />
         </>
-      ) : view.kind === 'starting' || view.kind === 'connected' ? (
+      ) : view.kind === 'starting' || view.kind === 'done' ? (
         <MobileStateView
           loading
           onRetry={null}
@@ -141,7 +161,11 @@ export function MobileGitHubConnectAccount({
               ? t('bots.github.connectAccount.expired', 'The code expired.')
               : view.reason === 'denied'
                 ? t('bots.github.connectAccount.denied', 'The sign-in was cancelled on GitHub.')
-                : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')
+                : view.reason === 'notSaved'
+                  ? t('bots.github.connectAccount.notSaved', 'Orca couldn’t save the account.')
+                  : view.reason === 'unclear'
+                    ? t('bots.errors.generic', 'Something went wrong. Try again.')
+                    : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')
           }
           action={{
             label: t('bots.github.connectAccount.newCode', 'Get a new code'),
