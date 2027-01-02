@@ -16,11 +16,7 @@ import { botHomeFolder, botsRootFolder } from '../../../../../bots/workspaces/bo
 import { resolveBotMcpWorkspaceKey } from '../../../../../bots/workspaces/bot-project-session-context'
 import { forgetBotToolCredentialsAsync } from '../../../../../bots/tools/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../../../bots/tool-oauth/bot-tool-oauth-revoke'
-import {
-  botOwnTool,
-  changeBotToolServers,
-  readBotToolServers
-} from '../../../../../bots/tools/bot-tools-file'
+import { botOwnTool, readBotToolServers } from '../../../../../bots/tools/bot-tools-file'
 import {
   addSortedBotTool,
   connectOwnedBotTool,
@@ -38,7 +34,11 @@ import {
   type BotToolsFolder,
   type BotToolsHome
 } from '../../../../../bots/tools/bot-tools-host'
-import { forgetBotTools, removeBotTool } from '../../../../../bots/tools/bot-tools-removal'
+import {
+  forgetBotTools,
+  keepBotTools,
+  removeBotTool
+} from '../../../../../bots/tools/bot-tools-removal'
 import {
   botToolSignInStatus,
   connectBotTool,
@@ -155,25 +155,10 @@ export async function forgetDeletedBotTools(
   revokeBotToolSignIns(await forgetBotToolCredentialsAsync(botHomeFolder(bot)))
 }
 
-/** The bot keeps its tools, each without the sign-in, key or variables somebody gave it. */
-export async function signOutBotTools(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
-  const folder = botHomeFolder(bot)
-  forgetBotToolSignIns(bot.id)
-  // A CLI that can't run doesn't keep the rest.
-  await botToolsHome(runtime, bot)
-    .then((home) => forgetBotTools(home))
-    .catch((error: unknown) => console.warn("[bots] signing out a bot's tools failed:", error))
-  await botToolRelay.revoke(bot.id)
-  revokeBotToolSignIns(await forgetBotToolCredentialsAsync(folder))
-  await changeBotToolServers(folder, (servers) =>
-    servers.map((server) => {
-      if ('url' in server) {
-        return server
-      }
-      const { env: _env, ...tool } = server
-      return tool
-    })
-  )
+/** Of a bot that stays: a sign-in that another bot shares would still be this one's through its entry. */
+export async function removeAllBotTools(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
+  await forgetDeletedBotTools(runtime, bot)
+  await keepBotTools(botHomeFolder(bot), () => false)
 }
 
 /** A pasted URL, or the command line that starts a server; its name from the URL or package. */

@@ -3,8 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { GoogleConnect } from '../../google/google-connect'
-import { installGoogleConnect } from '../../google/google-connect-slot'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
@@ -17,20 +15,12 @@ import {
 } from '../tools/bot-tool-credentials'
 import { changeBotToolServers, readBotToolServers } from '../tools/bot-tools-file'
 import { botHomeFolder } from '../workspaces/bot-home'
-import { closeBotForOldOwner, closeForOldOwner } from './bot-old-owner-close'
+import { closeForOldOwner } from './bot-old-owner-close'
 
-const gone = vi.hoisted(() => ({ linear: vi.fn(), jira: vi.fn(), bitbucket: vi.fn() }))
-vi.mock('../../linear/accounts/linear-account-client', async (load) => ({
+const gh: { login: string | null } = vi.hoisted(() => ({ login: 'maya-gh' }))
+vi.mock('../connectors/bot-local-sign-ins', async (load) => ({
   ...(await load<Record<string, unknown>>()),
-  disconnect: gone.linear
-}))
-vi.mock('../../jira/client', async (load) => ({
-  ...(await load<Record<string, unknown>>()),
-  disconnect: gone.jira
-}))
-vi.mock('../../bitbucket/credential-connection', async (load) => ({
-  ...(await load<Record<string, unknown>>()),
-  disconnectBitbucket: gone.bitbucket
+  ghLoginNow: async () => gh.login
 }))
 
 let root: string
@@ -43,7 +33,6 @@ beforeEach(() => {
   useBotToolCredentialsRoot(join(root, 'tool-credentials'))
 })
 afterEach(async () => {
-  installGoogleConnect(null)
   useBotToolCredentialsRoot(null)
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
@@ -51,7 +40,7 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const OLD = { accountId: 'maya', name: 'Maya Lind', orgId: 'org_acme', moveId: 'move-1', at: 1_000 }
+const OLD = { orgId: 'org_acme', to: 'lea' }
 
 async function office() {
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
@@ -65,12 +54,13 @@ async function office() {
 }
 
 // The new owner would read the old one's mail, or change things in their name.
-it('leaves the new owner none of the sign-ins and keys the bot had, and its tools', async () => {
+it('leaves the new owner none of the sign-ins and keys the bot had', async () => {
   const { runtime, bots, bot, folder, set, now } = await office()
   await bots.records.update(bot.id, () => ({
     google: true,
     googleAccounts: ['maya@acme.example'],
-    hostMcpServers: true
+    hostMcpServers: true,
+    pastOwners: [{ accountId: 'maya', name: 'Maya Lind', until: 1 }]
   }))
   const credential = newBotToolCredentialId()
   const url = 'https://tools.example/mcp'
@@ -84,19 +74,19 @@ it('leaves the new owner none of the sign-ins and keys the bot had, and its tool
   )
   expect(readBotToolCredential(folder, credential)?.headers.authorization).toBe('mayas-token')
 
-  await closeBotForOldOwner(runtime, bot.id, OLD, 'lea')
+  await closeForOldOwner(runtime, bot.id, OLD)
   const closed = async () => {
     expect(readBotToolCredential(folder, credential)).toBeNull()
-    expect(await readBotToolServers(folder)).toEqual([
-      { name: 'notes', url, credential },
-      { name: 'files', command: 'files-server', args: ['--all'] }
-    ])
+    expect(await readBotToolServers(folder)).toEqual([])
     expect(now()).toMatchObject({ google: false, googleAccounts: [], hostMcpServers: false })
   }
   await closed()
   expect(set).toHaveBeenCalledWith(bot.id, { orgId: 'org_acme', ownerId: 'lea' }, true)
-  await closeBotForOldOwner(runtime, bot.id, OLD, 'lea')
+  // Once more after a cut, when somebody else may be signed in to gh.
+  gh.login = 'lea-gh'
+  await closeForOldOwner(runtime, bot.id, OLD)
   await closed()
+  expect(now().pastOwners?.[0]?.gh).toBe('maya-gh')
 })
 
 it('keeps the bot’s team under its key, as the new owner’s', async () => {
@@ -112,28 +102,8 @@ it('keeps the bot’s team under its key, as the new owner’s', async () => {
     people: []
   }
   await shareRoles.saveTeams(new Map([[bot.id, team]]))
-  await closeBotForOldOwner(runtime, bot.id, OLD, 'lea')
+  await closeForOldOwner(runtime, bot.id, OLD)
   const { notOnItSince: _since, ...rest } = team
   expect(shareRoles.teamOf(bot.id)).toEqual({ ...rest, ownerId: 'lea' })
   expect(set).not.toHaveBeenCalled()
-})
-
-it('disconnects what was connected on the computer until the new owner said yes, not after', async () => {
-  const { runtime } = await office()
-  const accounts = [
-    { email: 'maya@acme.example', connectedAt: 900 },
-    { email: 'unreadable@acme.example', connectedAt: 0 },
-    { email: 'lea@acme.example', connectedAt: 1_100 }
-  ]
-  const disconnect = vi.fn(async () => {})
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closing uses only these two.
-  installGoogleConnect({ accounts: async () => accounts, disconnect } as unknown as GoogleConnect)
-  await closeForOldOwner(runtime, OLD)
-  expect(disconnect.mock.calls).toEqual([
-    ['maya@acme.example', false],
-    ['unreadable@acme.example', false]
-  ])
-  for (const service of Object.values(gone)) {
-    expect(service).toHaveBeenCalledOnce()
-  }
 })

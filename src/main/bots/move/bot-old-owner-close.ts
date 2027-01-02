@@ -1,70 +1,56 @@
-// What Orca holds for the old owner of the bots on this computer, closed as somebody else takes them over. Only
-// what is Orca's: `gh`, git, Claude, Codex and other programs stay signed in, as for anybody at this computer.
-// Each part is safe to repeat, and one that fails is tried again before the bot goes to work.
-import { disconnectBitbucket } from '../../bitbucket/credential-connection'
-import { resolveGoogleConnect } from '../../google/google-connect-slot'
-import { disconnect as disconnectJira } from '../../jira/client'
-import { disconnect as disconnectLinear } from '../../linear/accounts/linear-account-client'
+// What Orca holds for the old owner of a bot, closed as the bot gets a new one: only what is recorded as this
+// bot's. What belongs to the whole computer stays, as for anybody at it: the accounts in Settings, `gh`, git,
+// Claude, Codex and other programs. Each part is safe to repeat, and one that fails is tried again before the
+// bot goes to work.
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { forgetLocalChatApps } from '../../runtime/agent-session/bots/bot-removal'
-import { composioBotsOf } from '../../runtime/rpc/methods/bots/composio/bots-composio'
-import { signOutBotTools } from '../../runtime/rpc/methods/bots/tools/bots-tools'
+import { removeAllBotTools } from '../../runtime/rpc/methods/bots/tools/bots-tools'
 import type { BotOldOwner } from '#shared/bots/move/bot-move'
-import { endBotShare } from '../team-share/end-bot-share'
+import { imessageConnectorOn } from '../../imessage/imessage-switch'
+import { ghLoginNow } from '../connectors/bot-local-sign-ins'
 
-/** Who connected these isn't kept, so it goes by when: until the new owner said yes. */
 export async function closeForOldOwner(
   runtime: OrcaRuntimeService,
-  { at }: Pick<BotOldOwner, 'at'>
-): Promise<void> {
-  const google = await resolveGoogleConnect()
-  for (const account of (await google?.accounts()) ?? []) {
-    if (account.connectedAt <= at) {
-      await google!.disconnect(account.email, false)
-    }
-  }
-  await disconnectLinear()
-  await disconnectJira()
-  await disconnectBitbucket()
-  const composio = composioBotsOf(runtime)
-  if ((await composio.keyState()) !== 'none') {
-    await composio.removeKey()
-  }
-}
-
-/** `account`: the new owner's, who is signed in here. */
-export async function closeBotForOldOwner(
-  runtime: OrcaRuntimeService,
   botId: string,
-  { orgId }: Pick<BotOldOwner, 'orgId'>,
-  account: string
+  { orgId, to }: Pick<BotOldOwner, 'orgId' | 'to'>
 ): Promise<void> {
   const { bots } = runtime.parts
   const bot = bots.records.list().find(({ id }) => id === botId)
   if (!bot) {
     return
   }
+  const past = bot.pastOwners?.at(-1)
+  if (past && past.gh === undefined) {
+    // Theirs as long as it is this one (BotGitHubRuntime).
+    const gh = await ghLoginNow()
+    const pastOwners = [...bot.pastOwners!.slice(0, -1), { ...past, gh }]
+    await bots.records.update(botId, () => ({ pastOwners }))
+  }
+  // They load after this may run.
+  const isLoading = imessageConnectorOn() && !bots.imessageHost
+  if (isLoading || (bot.pluginAccounts?.length && !bots.chatAppHostLifecycle)) {
+    throw new Error('The chat apps of a bot are not ready yet.')
+  }
   await forgetLocalChatApps(bots, botId)
   if ((await bots.imessageHost?.card())?.botId === botId) {
     await bots.imessageHost!.setup({ action: 'disconnect', botId })
   }
-  await signOutBotTools(runtime, bot)
-  // The new owner chooses anew what the bot may use of theirs.
-  await bots.records.update(botId, () => ({
+  await removeAllBotTools(runtime, bot)
+  // The new owner chooses anew what the bot may use, and has no share of their own bot.
+  await bots.records.update(botId, ({ shares }) => ({
     google: false,
     googleAccounts: [],
     hostMcpServers: false,
     telegramBots: [],
-    larkApps: []
+    larkApps: [],
+    ...(shares
+      ? { shares: shares.filter((share) => share.kind !== 'account' || share.accountId !== to) }
+      : {})
   }))
-  const own = bot.shares?.find((share) => share.kind === 'account' && share.accountId === account)
-  if (own) {
-    await endBotShare(runtime, botId, own.shareId)
-  }
-  await shareWithTeam(runtime, botId, { orgId, ownerId: account })
+  await shareWithTeam(runtime, botId, { orgId, ownerId: to })
 }
 
-/** It stays the team's: on none, it would work with this computer's own GitHub sign-in. */
+/** It stays the team's. */
 async function shareWithTeam(
   runtime: OrcaRuntimeService,
   botId: string,
@@ -76,9 +62,12 @@ async function shareWithTeam(
   if (!botTeamEveryone || !shareRoles.readable()) {
     throw new Error('The team of a bot is not known yet.')
   }
-  if (!team) {
+  if (team?.orgId !== seen.orgId) {
+    if (team) {
+      await shareRoles.saveTeams(new Map([[botId, null]]))
+    }
     await botTeamEveryone.set(botId, seen, true)
-  } else if (team.orgId === seen.orgId && team.ownerId !== seen.ownerId) {
+  } else if (team.ownerId !== seen.ownerId) {
     // Under the same key, so nobody has to accept the bot again.
     const { notOnItSince: _since, ...rest } = team
     await shareRoles.saveTeams(new Map([[botId, { ...rest, ownerId: seen.ownerId }]]))

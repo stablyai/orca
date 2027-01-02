@@ -52,6 +52,7 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   createdAt: 'goes',
   chatStartedAt: 'goes',
   chatAgent: 'goes',
+  pastOwners: 'goes',
   chatSessionId: 'chat',
   homePermissionFollowed: 'chat',
   shares: 'chat',
