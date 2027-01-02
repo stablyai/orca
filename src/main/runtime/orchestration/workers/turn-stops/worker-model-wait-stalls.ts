@@ -4,13 +4,16 @@ import type { FleetModelWait } from '#shared/orchestration/fleet/orchestration-f
  *  them. In memory only: after a restart a worker reads as plain working until its watch sees the
  *  silence again. Owners clear their own entry via the returned disposer on activity or teardown;
  *  reads only project the map without side effects. */
-const stalls = new Map<string, FleetModelWait>()
+type Stall = FleetModelWait & { stillSilent?: () => boolean }
+const stalls = new Map<string, Stall>()
 
-export function recordWorkerModelWaitStall(dispatchId: string, stall: FleetModelWait): () => void {
-  const entry: FleetModelWait =
-    stall.toolReturnedAt === undefined
-      ? { since: stall.since }
-      : { since: stall.since, toolReturnedAt: stall.toolReturnedAt }
+/** `stillSilent` is asked at each read, for a planned sleep that no event announces. */
+export function recordWorkerModelWaitStall(
+  dispatchId: string,
+  stall: FleetModelWait,
+  stillSilent?: () => boolean
+): () => void {
+  const entry: Stall = { ...stall, stillSilent }
   stalls.set(dispatchId, entry)
   return () => {
     if (stalls.get(dispatchId) === entry) {
@@ -30,7 +33,7 @@ export function workerModelWaitStallCount(): number {
 /** The worker's current stall, or undefined once output resumed, its turn ended, or it was never seen. */
 export function readWorkerModelWaitStall(dispatchId: string): FleetModelWait | undefined {
   const entry = stalls.get(dispatchId)
-  if (!entry) {
+  if (!entry || entry.stillSilent?.() === false) {
     return undefined
   }
   return entry.toolReturnedAt === undefined

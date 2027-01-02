@@ -1,4 +1,6 @@
 import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
+import type { OrchestrationReads } from './reader-worker/orchestration-reader-protocol'
 import type { OrchestrationDb } from './orchestration-db'
 import { constructOrchestrationDb, orchestrationDbClassLoaded } from './orchestration-db-class'
 import { hasOrchestrationState } from './orchestration-state-probe'
@@ -11,7 +13,10 @@ import {
   type OrchestrationCheckpointThread
 } from './maintenance/orchestration-checkpoint-thread'
 import { isReleasedChatReadable } from './maintenance/released-chat-readable'
-import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
+import {
+  closeOrchestrationReader,
+  orchestrationReader
+} from './reader-worker/orchestration-reader-client'
 import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
 
 type MaintenanceArguments = ConstructorParameters<typeof OrchestrationDbMaintenance>
@@ -45,6 +50,24 @@ export class OrchestrationDatabase {
 
   get closedForQuit(): boolean {
     return this.closed
+  }
+
+  async botLaunchTargets(args: OrchestrationReads['botLaunchTargets']['args']) {
+    if (this.closed) {
+      throw new Error('The orchestration database is closed for quit.')
+    }
+    const path = this.host.path()
+    if (!this.current) {
+      try {
+        await access(path)
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+          return { excluded: new Set<string>(), seats: [] }
+        }
+        throw error
+      }
+    }
+    return orchestrationReader().readFile(path, 'botLaunchTargets', args)
   }
 
   fileExists(): boolean {

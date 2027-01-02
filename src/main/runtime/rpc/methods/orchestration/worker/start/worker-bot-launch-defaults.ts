@@ -67,9 +67,12 @@ export function withBotWorkerLaunchDefaults(
     return params
   }
   const record = getStructuredAgentSessionHost()?.deps.store.getRecord(session.sessionId)
-  const chat = record
-    ? { agent: record.provider, options: record.options }
-    : { agent: bot.agent, options: botLaunchSeedOptions(bot.launch) }
+  const useShared =
+    bot.beforeSharedPrimary && !params.model && !params.on && !params.agentFallbackFrom
+  const chat =
+    record && !useShared
+      ? { agent: record.provider, options: record.options }
+      : { agent: bot.agent, options: botLaunchSeedOptions(bot.launch) }
   const agent = params.agent ?? chat.agent
   // A paired server resolves its own aliases, so only the agent's id is known to match there.
   const launcher = params.on ? agent : resolveLauncher(parts.workers, agent)

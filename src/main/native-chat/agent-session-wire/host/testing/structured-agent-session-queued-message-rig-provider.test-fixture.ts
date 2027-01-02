@@ -329,6 +329,7 @@ export function eventually(assertion: () => void | Promise<void>): Promise<void>
 }
 
 export type RigSendOptions = {
+  quoted?: AgentJournalMessageItem['quoted']
   internal?: true
   /** With internal: a host send of a person's words, as a bot room delivers one. */
   personsMessage?: true
@@ -336,6 +337,7 @@ export type RigSendOptions = {
   typedBy?: AgentJournalMessageItem['typedBy']
   /** With internal: what Orca writes on a message it delivers, such as a connector's. */
   origin?: AgentJournalMessageItem['origin']
+  asker?: AgentJournalMessageItem['asker']
   carried?: Readonly<Record<string, string>>
   optionsAgent?: 'claude' | 'codex'
   writtenBehindTurn?: true
@@ -351,12 +353,14 @@ export function rigMessage(text: string, options?: RigSendOptions): AgentJournal
   const message = hostTestMessage(text)
   return {
     ...message,
+    ...(options?.quoted ? { quoted: options.quoted } : {}),
     ...(options?.imagePath
       ? { blocks: [...message.blocks, { type: 'image-ref', path: options.imagePath }] }
       : {}),
     ...(options?.from ? { from: options.from } : {}),
     ...(options?.typedBy ? { typedBy: options.typedBy } : {}),
-    ...(options?.origin ? { origin: options.origin } : {})
+    ...(options?.origin ? { origin: options.origin } : {}),
+    ...(options?.asker ? { asker: options.asker } : {})
   }
 }
 

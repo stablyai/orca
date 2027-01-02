@@ -156,13 +156,15 @@ export class ChatWorkerMoves {
     const { clientMessageId, workerRefusal, ...failure } = request
     const pending =
       clientMessageId && request.kind === 'refused-send' && this.pending.get(request.sessionId)
-    if (pending && pending.operationId === clientMessageId) {
+    const moveOwned = !!pending && pending.operationId === clientMessageId
+    if (pending && moveOwned) {
       pending.refusal ??= () => escalate(failure)
     } else if (workerRefusal) {
       workerRefusal()
     } else {
       escalate(failure)
     }
-    bot(failure)
+    // A bot reads a refused send by its message id; the account move reports its own send.
+    bot(clientMessageId && !moveOwned ? { ...failure, clientMessageId } : failure)
   }
 }

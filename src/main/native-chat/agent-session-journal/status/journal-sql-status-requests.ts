@@ -19,6 +19,7 @@ import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { codexBrowserCompletionTitle } from '#shared/agent-session/journal/codex-browser-completion'
@@ -87,7 +88,9 @@ export function readJournalSqlRequestStatus(
   state: JournalSqlStatusContext,
   currentFence?: number | null,
   /** A bot's session, whose quiet-marker answers the preview skips. */
-  botSession = false
+  botSession = false,
+  /** Sends that never count as the latest request. */
+  skipsSend?: (submission: AgentJournalSubmission) => boolean
 ): JournalRequestStatus {
   const order = state
   const selects = state.select
@@ -170,6 +173,9 @@ export function readJournalSqlRequestStatus(
     }
     // A turn supplies its own verdict, regardless of any rejected submission.
     const submission = displayed.body.kind === 'turn' ? undefined : order.inputForItem(item.itemId)
+    if (submission && skipsSend?.(submission)) {
+      continue
+    }
     const current =
       submission && (!floor || (submission.acceptedSequence ?? 0) > floor) ? submission : undefined
     const candidate = structuredAgentSessionRequestFromItem(

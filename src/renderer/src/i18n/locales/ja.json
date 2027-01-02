@@ -1503,6 +1503,18 @@
       }
     },
     "bots": {
+      "sharedPrimary": "共有モデル",
+      "sharedIntro": "このコンピューターの複数のボットに使うモデルを選びます。",
+      "sharedChoose": "ボットを選択",
+      "sharedSavedFailed": "保存しました。既存のチャットの同期が完了しませんでした。",
+      "sharedSavedOffline": "保存しました。チャットホストが利用できないため、既存のチャットは同期されていません。",
+      "sharedSuperseded": "新しい選択が優先されました。",
+      "sharedRefresh": "保存しました。設定を開き直してリストを更新してください。",
+      "sharedProviderWarning": "モデル変更やフォールバックでプロバイダーを切り替えると、メッセージとコンテキストが別のプロバイダーに送られる場合があります。",
+      "sharedHint": "選択したボットは次のターンからこのモデルを使います。選択を外すと元の設定に戻ります。予備は「Agents → Fallback agents」で設定します。",
+      "sharedAll": "すべてのボット",
+      "sharedApply": "変更を適用",
+      "sharedRestore": "元のモデルに戻す",
       "useWorkers": "ワーカー Agent を使う",
       "useWorkersDescription": "ボットが他の Agent にコーディングを任せ、複数のタスクを並行して進めます。オフの場合はボット自身が作業します。",
       "trackTasks": "タスクと質問を追跡する",

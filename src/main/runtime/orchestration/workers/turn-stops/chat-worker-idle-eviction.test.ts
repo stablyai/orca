@@ -169,6 +169,7 @@ async function startWorker(options?: {
   const mail = mailDelivery
     ? new StructuredSessionMail({
         getPointerDelivery: () => mailDelivery,
+        botStatusChanged: () => {},
         getModelWait: () => ({ observe: () => {}, end: () => {} }),
         getTurnStopReportDeps: () => turnStopDeps,
         getExistingDb: () => database,

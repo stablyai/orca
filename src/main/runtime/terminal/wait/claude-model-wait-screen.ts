@@ -61,6 +61,20 @@ function linesAboveComposer(
   return promptIndex !== -1 ? logical.slice(0, promptIndex) : logical
 }
 
+export function claudeRetryProgress(lines: readonly string[]): string | undefined {
+  const body = linesAboveComposer(lines)
+  const spinner = body.findLastIndex((line) => SPINNER_LINE_RE.test(line))
+  const retry = body.findLast(
+    (line, index) =>
+      (index >= spinner && RETRY_COUNTDOWN_RE.test(line)) ||
+      (index === spinner && /\b(?:will retry|retrying)\b/iu.test(line))
+  )
+  return (
+    retry?.match(/(?:retrying in \d+|attempt \d+\/\d+)/giu)?.join(' ') ??
+    (retry ? 'retrying' : undefined)
+  )
+}
+
 /** The screen without what moves when no reply does; the spinner keeps only its received tokens. */
 export function claudeReplyScreen(
   lines: readonly string[],

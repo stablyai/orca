@@ -98,12 +98,11 @@ async function switchRoom() {
   const power = { on: true }
   const made = setup({
     bots: {
-      records: {
+      records: Object.assign(env.bots, {
         departures: NO_MOVING_BOTS,
         assertEnabled() {},
-        enabled: () => power.on,
-        list: () => [env.bot()]
-      }
+        enabled: () => power.on
+      })
     },
     parts: {
       host: { requireStore: () => ({ getSettings: () => ({}) }) },
@@ -241,8 +240,25 @@ it('moves a room to the saved agent once its running turn ends, queued posts too
   expect(ran[3]).toBe('claude:claude-opus-4-6')
 })
 
+it('keeps a superseded model edit when the next save changes only effort', async () => {
+  const { env, groups, rig, save, post, settle } = await switchRoom()
+  await save(codex)
+  await post('Read the plan.')
+  await settle(0)
+  const model = await env.bots.update('scout', { launch: { model: 'gpt-5.3-codex' } })
+  const effort = await env.bots.update('scout', {
+    launch: { model: 'gpt-5.3-codex', options: { effort: 'high' } }
+  })
+  expect(await syncBotLaunchOptions(groups.runtime, 'scout', effort, model)).toBe('synced')
+  expect(await syncBotLaunchOptions(groups.runtime, 'scout', model, codex)).toBe('superseded')
+  expect(rig.store.getRecord(SEAT)?.options).toMatchObject({
+    model: 'gpt-5.3-codex',
+    effort: 'high'
+  })
+})
+
 it('lets a later room edit run after a stalled catalog stamp on clear', async () => {
-  const { groups, rig, save, post, settle } = await switchRoom()
+  const { env, groups, rig, save, post, settle } = await switchRoom()
   await save(codex)
   await post('Read the plan.')
   await settle(0)
@@ -263,17 +279,13 @@ it('lets a later room edit run after a stalled catalog stamp on clear', async ()
   onTestFinished(() => catalog.stop())
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   try {
-    const unpinned = { agent: 'codex' } as const
+    const unpinned = await env.bots.update('scout', { launch: null })
     const clear = syncBotLaunchOptions(groups.runtime, 'scout', unpinned, codex)
     await stamping.promise
-    const pin = syncBotLaunchOptions(
-      groups.runtime,
-      'scout',
-      { agent: 'codex', launch: { model: 'gpt-5.3-codex' } },
-      unpinned
-    )
+    const pinned = await env.bots.update('scout', { launch: { model: 'gpt-5.3-codex' } })
+    const pin = syncBotLaunchOptions(groups.runtime, 'scout', pinned, unpinned)
     await vi.advanceTimersByTimeAsync(3_000)
-    expect(await clear).toBe('synced')
+    expect(await clear).toBe('superseded')
     expect(await pin).toBe('synced')
     expect(rig.store.getRecord(SEAT)?.options?.model).toBe('gpt-5.3-codex')
   } finally {

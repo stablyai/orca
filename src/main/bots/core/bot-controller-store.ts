@@ -1,7 +1,8 @@
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
+import { releaseFallbackHoldsOnAgentChange } from '#shared/bots/fallback/bot-fallback-holds'
 import type { Bot, BotAgent } from '../../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
-import { botOnSetup } from '../../../shared/bots/settings/bot-agent-setup'
+import { botOnSetup, sameBotAgentSetup } from '../../../shared/bots/settings/bot-agent-setup'
 import type { BotLaunch } from '../../../shared/bots/chats/bot-launch'
 import {
   botHome,
@@ -97,6 +98,11 @@ export async function saveBotHomeChange(
   if (!agentChanged && launchChanged) {
     const { launch: _old, ...rest } = updatedBot
     updatedBot = launch ? { ...rest, launch } : rest
+  }
+  updatedBot = releaseFallbackHoldsOnAgentChange(bot, updatedBot)
+  if (!sameBotAgentSetup(bot, updatedBot)) {
+    updatedBot.launchRevision = (bot.launchRevision ?? 0) + 1
+    delete updatedBot.beforeSharedPrimary
   }
   const now = Date.now()
   const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }

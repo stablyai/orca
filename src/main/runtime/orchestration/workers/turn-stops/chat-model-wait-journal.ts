@@ -17,15 +17,28 @@ export type ChatModelWaitJournal = {
       items: readonly AgentJournalRenderItem[] | null,
       removedIds?: readonly string[]
     ) => void,
-    onSeed: (state: 'ready' | 'ended') => void
+    /** `incomplete`: the running tools could not be read, so none running is unproven. */
+    onSeed: (state: 'ready' | 'ended' | 'incomplete') => void,
+    /** `any`: seeds running tools of every agent and scope, not only the root turn's own. */
+    tools?: 'root' | 'any'
   ) => () => void
+  /** Calls `onRetry` on each live retry the chat shows outside its journal (a busy agent retrying). */
+  observeRetries?: (sessionId: string, onRetry: () => void) => () => void
 }
 
 export const hostJournal: ChatModelWaitJournal = {
-  observe: (sessionId, onItems, onSeed) => {
+  observeRetries: (sessionId, onRetry) =>
+    getStructuredAgentSessionHost()?.observeRetries(sessionId, onRetry) ?? (() => {}),
+  observe: (sessionId, onItems, onSeed, tools = 'root') => {
+    const seeds = (item: AgentJournalRenderItem, turnItemId: string | undefined) =>
+      tools === 'any' ||
+      (isRootAgentJournalItem(item) &&
+        item.turnScope?.kind === 'turn' &&
+        item.turnScope.turnItemId === turnItemId)
     const warn = (error: unknown) =>
       console.warn('[orchestration] chat model-wait watch failed', sessionId, error)
     let seed: JournalSeed | undefined
+    let incomplete = false
     const start = async (journal: SqlAgentSessionJournal): Promise<void> => {
       const current: JournalSeed = { abort: new AbortController(), changed: new Set() }
       seed = current
@@ -35,11 +48,13 @@ export const hostJournal: ChatModelWaitJournal = {
         if (signal.aborted) {
           return
         }
-        if (running) {
-          const turnChanged = current.changed.has(running.item.itemId)
+        // Every agent's tools are read even with no root turn yet: one may start during the scan.
+        const rootItemId = running?.item.itemId
+        if (rootItemId !== undefined || tools === 'any') {
+          const turnChanged = rootItemId === undefined || current.changed.has(rootItemId)
           // The tool scan reads changes committed while the running turn was being looked up.
           current.changed.clear()
-          if (!turnChanged) {
+          if (running && !turnChanged) {
             onItems([running.item])
           }
           // A shortened wait drops the helpers it names, so it is read whole after the scan.
@@ -47,13 +62,7 @@ export const hostJournal: ChatModelWaitJournal = {
           await journal.reads.visitItems(
             { kinds: ['tool-call'], running: true, outputs: 'preview', signal },
             (id, _sequence, body, _attribution, item) => {
-              if (
-                !signal.aborted &&
-                !current.changed.has(id) &&
-                isRootAgentJournalItem(item) &&
-                item.turnScope?.kind === 'turn' &&
-                item.turnScope.turnItemId === running.item.itemId
-              ) {
+              if (!signal.aborted && !current.changed.has(id) && seeds(item, rootItemId)) {
                 if (item.shortened && body.kind === 'tool-call' && body.name === 'wait_agent') {
                   shortenedWaits.push(id)
                 } else {
@@ -77,12 +86,14 @@ export const hostJournal: ChatModelWaitJournal = {
           }
         }
         if (!signal.aborted) {
+          incomplete = false
           onSeed('ready')
         }
       } catch (error) {
         if (!signal.aborted) {
           warn(error)
-          onSeed('ready')
+          incomplete = true
+          onSeed('incomplete')
         }
       } finally {
         if (seed === current) {
@@ -114,14 +125,17 @@ export const hostJournal: ChatModelWaitJournal = {
               isRootAgentJournalItem(item) &&
               isRunningAgentJournalTurn(item.body)
           )
-          if (newTurn) {
+          // Tools of any agent outlive a turn, so their scan goes on and reports ready itself.
+          const restartsSeed = newTurn && tools === 'root'
+          if (restartsSeed) {
             seed?.abort.abort()
             seed = undefined
           } else if (seed) {
             for (const item of items) {
               if (
                 item.revision > 1 &&
-                isRootAgentJournalItem(item) &&
+                (isRootAgentJournalItem(item) ||
+                  (tools === 'any' && item.body.kind === 'tool-call')) &&
                 (item.body.kind === 'tool-call' ||
                   item.body.kind === 'turn' ||
                   item.body.kind === 'status')
@@ -136,7 +150,9 @@ export const hostJournal: ChatModelWaitJournal = {
           if (items.length || removedItemIds?.length) {
             onItems(items, removedItemIds)
           }
-          if (newTurn) {
+          if (newTurn && tools === 'any' && incomplete && !seed && journal) {
+            void start(journal)
+          } else if (restartsSeed) {
             onSeed('ready')
           }
         }

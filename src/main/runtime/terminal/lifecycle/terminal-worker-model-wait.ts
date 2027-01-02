@@ -3,6 +3,7 @@ import type { TerminalModelWait } from '../../../agent-hooks/server/turns/termin
 import {
   claudeCompactingOnScreen,
   claudeReplyScreen,
+  claudeRetryProgress,
   claudeToolRunsOnScreen,
   claudeTurnDoneOnScreen
 } from '../wait/claude-model-wait-screen'
@@ -68,7 +69,9 @@ export class TerminalWorkerModelWait {
     if (!wait.stillWaiting()) {
       return true
     }
+    const retries = [first, middle, after].map(claudeRetryProgress)
     if (
+      new Set(retries).size > 1 ||
       claudeTurnDoneOnScreen(after, { logical: true }) ||
       (wait.toolMaybeOpen && claudeToolRunsOnScreen(after))
     ) {

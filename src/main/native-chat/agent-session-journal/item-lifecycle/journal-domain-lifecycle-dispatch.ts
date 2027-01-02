@@ -1,4 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
+import { returnedCardTargetFields } from '../journal-sql-turn-pick'
 import type { JournalLifecycleBatchInput, ResolveDispatchInput } from '../journal-store-contracts'
 import type { JournalDomainLifecycleCommit } from './journal-domain-lifecycle'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
@@ -117,9 +118,7 @@ export function applyJournalDomainLifecycleDispatches(
                 ...(handleAgent ? { optionsAgent: handleAgent } : {})
               }
             : {}),
-          ...(attempt.submission.targetSelection
-            ? { targetSelection: attempt.submission.targetSelection }
-            : {})
+          ...returnedCardTargetFields(attempt.submission)
         }
         insertJournalDomainQueueRow(db, target, card)
         const sequence = result.cursor.sequence + 1

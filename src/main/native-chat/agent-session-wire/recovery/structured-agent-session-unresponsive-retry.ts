@@ -1,0 +1,32 @@
+import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import {
+  FALLBACK_MAX_ATTEMPTS,
+  FALLBACK_RETRY_MS
+} from './structured-agent-session-usage-limit-fallback-move-of'
+
+/** Moves an unresponsive chat again a minute later. A retry whose read fails tries again, up to
+ *  the attempt limit in a row, so a transient failure never leaves the chat without a retry.
+ *  `current` turns false once the runner is cleared, so a late failure never installs one. */
+export function scheduleUnresponsiveRetry(
+  retries: Map<string, ReturnType<typeof setTimeout>>,
+  id: string,
+  move: () => Promise<unknown>,
+  current: () => boolean,
+  logger: UsageLimitContinueDeps['host']['logger'],
+  failures = 0
+): void {
+  const timer = setTimeout(() => {
+    move().catch((error: unknown) => {
+      logger.warn('retrying an unresponsive chat move failed', {
+        scope: 'usage-limit-fallback',
+        sessionId: id,
+        error
+      })
+      if (current() && !retries.has(id) && failures + 1 < FALLBACK_MAX_ATTEMPTS) {
+        scheduleUnresponsiveRetry(retries, id, move, current, logger, failures + 1)
+      }
+    })
+  }, FALLBACK_RETRY_MS)
+  timer.unref?.()
+  retries.set(id, timer)
+}

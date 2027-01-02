@@ -2811,6 +2811,18 @@
       "keywordSupplyChain": "tedarik zinciri"
     },
     "bots": {
+      "sharedPrimary": "Ortak model",
+      "sharedIntro": "Bu bilgisayardaki birden fazla bot için bir model seçin.",
+      "sharedChoose": "Botları seç",
+      "sharedSavedFailed": "Kaydedildi. Mevcut sohbetlerin eşitlenmesi tamamlanamadı.",
+      "sharedSavedOffline": "Kaydedildi. Sohbet ana makinesi kullanılamadığından mevcut sohbetler eşitlenmedi.",
+      "sharedSuperseded": "Bunun yerine daha yeni bir seçim uygulandı.",
+      "sharedRefresh": "Kaydedildi. Listeyi yenilemek için ayarları yeniden açın.",
+      "sharedProviderWarning": "Model değiştirirken veya yedek modele geçerken iletiler ve bağlam başka bir sağlayıcıya gönderilebilir.",
+      "sharedHint": "Seçilen botlar bir sonraki turdan itibaren bu modeli kullanır. Önceki seçimi geri yüklemek için işareti kaldırın. Yedekleri Agents → Fallback agents bölümünde ayarlayın.",
+      "sharedAll": "Tüm botlar",
+      "sharedApply": "Değişiklikleri uygula",
+      "sharedRestore": "Önceki modelleri geri yükle",
       "useWorkers": "İşçi ajanları kullan",
       "useWorkersDescription": "Botlar kod işini diğer ajanlara devreder, böylece birkaç görev aynı anda çalışabilir. Kapalıyken işi kendileri yapar.",
       "trackTasks": "Görevleri ve soruları takip et",

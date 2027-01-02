@@ -36,6 +36,7 @@ type StageOpts = {
   now?: () => number
   publish?: () => void
   botSync?: true
+  isCurrent?: () => boolean
   typedBy?: AgentJournalTypedBy
   confirmedHomeSwitch?: true
 }
@@ -175,6 +176,9 @@ export async function stageTargetOnRecord(
   }
   const now = (opts?.now ?? ctx.now)()
   const commit = async (ts: Staged, dismissedAt?: number | null, confirmedHomeKey?: string) => {
+    if (opts?.isCurrent?.() === false) {
+      return ok(rec.stagedTargetSelection ?? null)
+    }
     await deps.store.updateRecord(sessionId, {
       kind: 'staged-target-selection',
       targetSelection: ts,
@@ -240,15 +244,26 @@ export async function stageTargetOnRecord(
 export async function stageBotLaunchTargets(
   ctx: StructuredAgentSessionMutationContext & { publishRecordNotes: (id: string) => void },
   targets: readonly recOpts.LaunchOptionsStageTarget[] | undefined,
-  changedBy?: ps.AgentSessionChangeOrigin
+  changedBy?: ps.AgentSessionChangeOrigin,
+  isCurrent?: () => boolean,
+  onFailure?: () => void
 ): Promise<void> {
-  const warn = (m: string, sessionId: string, error: unknown) =>
+  const warn = (m: string, sessionId: string, error: unknown) => {
+    onFailure?.()
     ctx.deps.logger.warn(m, { scope: 'bot-launch-sync', sessionId, error })
+  }
   for (const e of targets ?? []) {
-    const o = { publish: () => ctx.publishRecordNotes(e.sessionId), botSync: true as const }
+    const o = {
+      isCurrent,
+      publish: () => ctx.publishRecordNotes(e.sessionId),
+      botSync: true as const
+    }
     await ctx
       .serialize(e.sessionId, async () => {
-        if (ctx.deps.store.getRecord(e.sessionId)?.confirmedHomeKey !== e.expectedHomeKey) {
+        if (
+          isCurrent?.() === false ||
+          ctx.deps.store.getRecord(e.sessionId)?.confirmedHomeKey !== e.expectedHomeKey
+        ) {
           return
         }
         const res = await stageTargetOnRecord(ctx, e.sessionId, e.targetSelection, changedBy, o)

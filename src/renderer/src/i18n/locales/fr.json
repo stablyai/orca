@@ -2108,6 +2108,18 @@
       }
     },
     "bots": {
+      "sharedPrimary": "Modèle partagé",
+      "sharedIntro": "Choisissez un modèle pour plusieurs bots sur cet ordinateur.",
+      "sharedChoose": "Choisir les bots",
+      "sharedSavedFailed": "Enregistré. La synchronisation des discussions existantes reste incomplète.",
+      "sharedSavedOffline": "Enregistré. Les discussions existantes ne sont pas synchronisées car leur hôte était indisponible.",
+      "sharedSuperseded": "Un choix plus récent a remplacé celui-ci.",
+      "sharedRefresh": "Enregistré. Rouvrez les paramètres pour actualiser la liste.",
+      "sharedProviderWarning": "Un changement de modèle ou un basculement peut envoyer les messages et le contexte à un autre fournisseur.",
+      "sharedHint": "Les bots cochés utiliseront ce modèle dès le prochain tour. Décochez un bot pour rétablir son choix précédent. Configurez les alternatives dans Agents → Agents de secours.",
+      "sharedAll": "Tous les bots",
+      "sharedApply": "Appliquer les modifications",
+      "sharedRestore": "Rétablir les modèles précédents",
       "useWorkers": "Utiliser des agents workers",
       "useWorkersDescription": "Les bots confient le travail de code à d’autres agents, pour que plusieurs tâches puissent s’exécuter en parallèle. Lorsque cette option est désactivée, ils le font eux-mêmes.",
       "trackTasks": "Suivre les tâches et les questions",

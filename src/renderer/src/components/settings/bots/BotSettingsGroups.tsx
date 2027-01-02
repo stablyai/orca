@@ -1,5 +1,6 @@
 // Settings › Bots below the switches: each Orca account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
+import { SharedBotPrimary, primarySummary } from './SharedBotPrimary'
 import React, { useSyncExternalStore } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
@@ -200,12 +201,15 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
   const t = useTranslate()
   const { revision, statuses } = useHostAgentCatalogRevision(computer.hostId)
   const bots = useHostBots(computer.hostId)
+  const label = (agent: string) =>
+    recomputeOn([revision, statuses], () => botAgentLabel(agent, computer.hostId, statuses))
   if (bots.length === 0) {
     return null
   }
   const title = t('settings.bots.title', 'Bots')
   return (
     <section className={SETTINGS_GROUP_BLOCK_CLASS}>
+      <SharedBotPrimary bots={bots.filter((bot) => !isOthersBot(bot))} label={label} />
       <SettingsSubsectionHeader title={title} />
       <SettingsGroupInsetList rowCount={bots.length} label={title}>
         {bots.map((bot) => (
@@ -213,15 +217,18 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
             key={bot.id}
             icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
             title={bot.name}
-            detail={[
-              recomputeOn([revision, statuses], () =>
-                botAgentLabel(bot.agent, bot.hostId, statuses)
-              ),
+            detail={
               othersBotText(t, bot) ??
-                (bot.paused
+              [
+                primarySummary(bot, label),
+                bot.beforeSharedPrimary ? t('settings.bots.sharedPrimary', 'Shared model') : null,
+                bot.paused
                   ? t('bots.settingsPage.paused', 'Paused')
-                  : t('bots.settingsPage.active', 'Active'))
-            ].join(' · ')}
+                  : t('bots.settingsPage.active', 'Active')
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            }
             onOpen={isOthersBot(bot) ? undefined : () => openBotSettingsPage(botSettingsKey(bot))}
             className="text-sm"
           />

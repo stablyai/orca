@@ -1,4 +1,8 @@
+import { recordSeatEdits } from '../chats/bot-seat-edits'
+import { saveSharedPrimary } from './shared-primary-write'
+import type { SharedPrimaryEdit } from '#shared/bots/settings/bot-shared-primary'
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import { releaseFallbackHoldsOnAgentChange } from '#shared/bots/fallback/bot-fallback-holds'
 import { withBotSharesEmailed, withShareLevelsOf } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
@@ -359,6 +363,10 @@ export class BotController {
     )
   }
 
+  saveSharedPrimary(edit: SharedPrimaryEdit) {
+    return this.serialize(() => saveSharedPrimary(this, this.deps, edit))
+  }
+
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
   update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
@@ -385,7 +393,10 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      const updated: Bot = {
+        ...releaseFallbackHoldsOnAgentChange(bot, applyBotUpdates(bot, updates)),
+        updatedAt: Date.now()
+      }
       // A change and restore still supersede the previous Home choice if chat sync was offline.
       if (
         (updates.agent !== undefined || updates.launch !== undefined) &&
@@ -412,6 +423,7 @@ export class BotController {
         await this.persistShares(store, stored)
         this.shareRoles.sharesSaved(bot.id, bot.shares, next.shares)
       }
+      recordSeatEdits(this, bot, next)
       this.shareRoles.botSaved(bot, next, () => persistBotStore(store))
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
@@ -494,6 +506,7 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const { previous, next } = await saveBotHomeChange(this.deps, store, id, of, home, agent)
+      recordSeatEdits(this, previous, next)
       // Its owner may have picked another agent or model in the chat itself.
       this.shareRoles.botSaved(previous, next, () => persistBotStore(store))
       this.shareNames.saved(previous, next)
