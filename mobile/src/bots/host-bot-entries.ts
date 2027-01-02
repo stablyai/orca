@@ -157,7 +157,7 @@ export function drawHostBotEntries(
             offline,
             drawnHome: shown(home.row),
             sectionListKey: `bot-group:${identity(home.row)}`,
-            bots: listing.bots,
+            bots: catalog.bots,
             agentByPaneKey,
             homeRow: home.row,
             homeActivityAt: activityAt([home.row])

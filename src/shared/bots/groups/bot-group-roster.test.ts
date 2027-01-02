@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import {
+  botGroupMemberBotEntries,
   botGroupMemberBots,
   botGroupRosterWithoutMember,
   resolveRemoteMemberInCatalog
@@ -96,5 +97,26 @@ describe('resolveRemoteMemberInCatalog', () => {
         }
       ]
     })
+  })
+
+  it('keeps a saved remote identity when the displayed catalog bot resolves on another host', () => {
+    const group = {
+      ...makeGroup(),
+      hostId: 'runtime:host-b',
+      members: [{ botId: 'local-member', sessionId: 'local-session' }],
+      remoteMembers: [
+        makeRemoteMember({ environmentId: 'host-a', botId: 'local-member', name: 'Remote member' })
+      ]
+    }
+    const entries = botGroupMemberBotEntries(group, [
+      { id: 'local-member', hostId: 'runtime:host-b', name: 'Host B member' },
+      { id: 'local-member', hostId: 'local', name: 'Host A member' }
+    ])
+
+    expect(entries.map(({ ref }) => ref)).toEqual([
+      { hostId: 'runtime:host-b', id: 'local-member' },
+      { hostId: 'runtime:host-a', id: 'local-member' }
+    ])
+    expect(entries[1]?.bot.name).toBe('Host A member')
   })
 })

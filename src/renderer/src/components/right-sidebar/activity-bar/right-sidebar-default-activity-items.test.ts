@@ -3,7 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { getDefaultRightSidebarActivityItems } from './right-sidebar-default-activity-items'
 import { getVisibleRightSidebarActivityItems } from './right-sidebar-activity-visibility'
 
-const t = ((_: string, fallback: string) => fallback) as Translate
+const t: Translate = (key, fallback) => fallback ?? key
 
 function items(overrides: Partial<Parameters<typeof getDefaultRightSidebarActivityItems>[0]> = {}) {
   return getDefaultRightSidebarActivityItems({

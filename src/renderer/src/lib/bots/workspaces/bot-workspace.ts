@@ -15,7 +15,10 @@ import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -160,11 +163,21 @@ export function useBotForChatTab(
 }
 
 /** The group whose room lives in this folder workspace; like a bot's home, only with bots on. */
-export function useBotGroupForWorkspace(workspaceId: string | null): BotGroup | null {
+export function useBotGroupForWorkspace(
+  workspaceId: string | null,
+  hostId?: ExecutionHostId
+): BotGroup | null {
   const botsEnabled = useBotsEnabled()
   const physical = workspaceId ? physicalWorkspaceOf(workspaceId) : null
   const groups = useBotGroups(botsEnabled && workspaceMayHaveAgent(workspaceId))
-  return botOfHomeWorkspace(groups, physical)
+  const match = botOfHomeWorkspace(groups, physical)
+  return match && (hostId === undefined || match.hostId === hostId)
+    ? match
+    : (groups.find(
+        (group) =>
+          folderWorkspaceKey(group.folderWorkspaceId) === physical &&
+          (hostId === undefined || group.hostId === hostId)
+      ) ?? null)
 }
 
 /** Whether `tab` is the locked Home of the workspace that holds it, as its row shows it; with agents off there is no Home. */

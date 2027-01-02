@@ -11,6 +11,8 @@ import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/wor
 import { mobileBotGroupFaces } from './host-bot-row-facts'
 import type { ListedBot } from './core/host-bots-operations'
 
+type HostQualifiedListedBot = ListedBot & { hostId: ExecutionHostId }
+
 type AgentRow = NonNullable<Worktree['agents']>[number]
 
 /** Every agent row on one host's page by pane key, where a group's member sessions are found. */
@@ -83,7 +85,7 @@ function hostBotGroupRow(input: {
   offline?: string
   drawnHome: WorkspaceListItem
   sectionListKey: string
-  bots: readonly ListedBot[]
+  bots: readonly HostQualifiedListedBot[]
   agentByPaneKey: ReadonlyMap<string, AgentRow>
 }): WorkspaceListItem {
   const { group, drawnHome } = input

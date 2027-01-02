@@ -103,6 +103,7 @@ export function useRightSidebarActivityItems({
   const physicalActiveWorktreeId = activeWorktreeId ? physicalWorkspaceOf(activeWorktreeId) : null
   const activeWorkspaceScope = parseWorkspaceKey(physicalActiveWorktreeId ?? '')
   const isFolderWorkspace = activeWorkspaceScope?.type === 'folder'
+  const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
   const hasMultiRepoGitMembers =
     Boolean(activeWorktree?.taskFolderRoot) &&
     (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
@@ -110,7 +111,10 @@ export function useRightSidebarActivityItems({
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
   const isBot = bot !== null
-  const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
+  const group = useBotGroupForWorkspace(
+    isFolderWorkspace ? physicalActiveWorktreeId : null,
+    activeHostId
+  )
   const isGroupHome = group !== null
   const groupMembers = useBotGroupMembers(group)
   // A bot's first tab is Home: its badge counts Orca's asks and items in Needs you. A group's counts

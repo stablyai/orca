@@ -1,6 +1,7 @@
 import { parseBotAvatar } from '../../bot-avatar'
 import type { Bot } from '../../bot-types'
 import {
+  canonicalExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -13,6 +14,12 @@ import { structuralValuesEqual } from '../../collections/structural-value-equali
 type ListedBotRef = { id: string; hostId?: string }
 
 type BotGroupRemoteRosterEntry = Omit<BotGroupRemoteMember, 'computer' | 'joinedAfter'>
+
+export type BotGroupMemberBot<B extends ListedBotRef = ListedBotRef> = {
+  bot: B | Bot
+  /** The host-qualified identity saved in the group roster, even when the display bot came from another catalog. */
+  ref: { hostId: ExecutionHostId; id: string }
+}
 
 /** The group update roster after removing one host-qualified member. */
 export function botGroupRosterWithoutMember(
@@ -92,8 +99,31 @@ export function botGroupHostMemberBots<B extends ListedBotRef>(
   group: Pick<BotGroup, 'members'> & { hostId?: string },
   bots: readonly B[]
 ): B[] {
-  const hostId = group.hostId ?? LOCAL_EXECUTION_HOST_ID
+  const hostId = canonicalExecutionHostId(group.hostId) ?? LOCAL_EXECUTION_HOST_ID
   return group.members.flatMap((member) => listedBotOnHost(bots, hostId, member.botId) ?? [])
+}
+
+/** Every member with the host-qualified identity saved by the group. */
+export function botGroupMemberBotEntries<B extends ListedBotRef>(
+  group: Pick<BotGroup, 'members' | 'remoteMembers'> & { hostId?: string },
+  bots: readonly B[]
+): BotGroupMemberBot<B>[] {
+  const hostId = canonicalExecutionHostId(group.hostId) ?? LOCAL_EXECUTION_HOST_ID
+  const local = group.members.flatMap((member) => {
+    const bot = listedBotOnHost(bots, hostId, member.botId)
+    return bot
+      ? [{ bot, ref: { hostId, id: member.botId } satisfies BotGroupMemberBot['ref'] }]
+      : []
+  })
+  const here = hostId === LOCAL_EXECUTION_HOST_ID
+  const remote = (group.remoteMembers ?? []).map((member) => ({
+    bot: resolveRemoteMemberInCatalog(group, member, bots) ?? savedRemoteMemberBot(member, here),
+    ref: {
+      hostId: toRuntimeExecutionHostId(member.environmentId),
+      id: member.botId
+    }
+  }))
+  return [...local, ...remote]
 }
 
 /** The listed bot a saved remote member names. `environmentId` is the group's computer's own pairing, so
@@ -129,18 +159,7 @@ export function botGroupMemberBots<B extends ListedBotRef>(
   group: Pick<BotGroup, 'members' | 'remoteMembers'> & { hostId?: string },
   bots: readonly B[]
 ): (B | Bot)[] {
-  const remote = group.remoteMembers ?? []
-  if (remote.length === 0) {
-    return botGroupHostMemberBots(group, bots)
-  }
-  const here = (group.hostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
-  return [
-    ...botGroupHostMemberBots(group, bots),
-    ...remote.map((member) => {
-      const listed = resolveRemoteMemberInCatalog(group, member, bots)
-      return listed ?? savedRemoteMemberBot(member, here)
-    })
-  ]
+  return botGroupMemberBotEntries(group, bots).map(({ bot }) => bot)
 }
 
 type LookedBot = ListedBotRef & Pick<Bot, 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'>

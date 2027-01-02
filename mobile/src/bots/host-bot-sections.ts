@@ -55,16 +55,28 @@ function markGroupedBotRows(
   listedIdentities: Set<string>,
   rows: readonly Worktree[],
   hostOf: (row: Worktree) => ExecutionHostId,
-  catalog: CombinedHostBotCatalog
+  catalog: CombinedHostBotCatalog,
+  listings: readonly HostBotListing[]
 ): void {
   const listedKeys = new Set(
     botsWithoutGroupMembers(catalog.bots, catalog.groups).map((bot) =>
       botHostKey(bot.hostId, bot.id)
     )
   )
-  const groupedBots = catalog.bots.filter((bot) => !listedKeys.has(botHostKey(bot.hostId, bot.id)))
+  const groupedBotKeys = new Set(
+    catalog.bots
+      .filter((bot) => !listedKeys.has(botHostKey(bot.hostId, bot.id)))
+      .map((bot) => botHostKey(bot.hostId, bot.id))
+  )
   const groupedBotHomeKeys = new Set(
-    groupedBots.map((bot) => botHostKey(bot.hostId, botHomeWorktreeId(bot)))
+    catalog.bots
+      .filter((bot) => groupedBotKeys.has(botHostKey(bot.hostId, bot.id)))
+      .map((bot) => botHostKey(bot.hostId, botHomeWorktreeId(bot)))
+  )
+  const hostsHidingWorkers = new Set(
+    listings.flatMap((listing) =>
+      listing.kind === 'listed' && listing.hideBotCreated ? [listing.hostId] : []
+    )
   )
   for (const row of rows) {
     const rowHost = hostOf(row)
@@ -73,7 +85,8 @@ function markGroupedBotRows(
     const groupedWorker =
       row.botOwner !== undefined &&
       !row.botOwner.released &&
-      !listedKeys.has(botHostKey(rowHost, row.botOwner.botId))
+      hostsHidingWorkers.has(rowHost) &&
+      groupedBotKeys.has(botHostKey(rowHost, row.botOwner.botId))
     if (groupedHome || groupedWorker) {
       listedIdentities.add(composeWorktreeHostIdentity(rowHost, row.worktreeId))
     }
@@ -152,7 +165,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       : { sections: [], listedIdentities }
   }
   const catalog = combinedHostBotCatalog(listings)
-  markGroupedBotRows(listedIdentities, inputs.rows, hostOf, catalog)
+  markGroupedBotRows(listedIdentities, inputs.rows, hostOf, catalog, listings)
   const lineageOf = lazyHostBotLineage(
     inputs.rows,
     inputs.lineageStores,

@@ -82,7 +82,9 @@ vi.mock('../../hosts/bot-window-scope', () => ({
   useBotEntryShortcutWorkersLifecycle: () => {},
   useBotExpandedShortcutWorkersReport: () => {}
 }))
-vi.mock('@/store/actions', () => ({ appStoreActions: { toggleCollapsedGroup: harness.toggleCollapsedGroup } }))
+vi.mock('@/store/actions', () => ({
+  appStoreActions: { toggleCollapsedGroup: harness.toggleCollapsedGroup }
+}))
 vi.mock('@/store', () => ({
   useAppStore: Object.assign(
     (selector: (state: { collapsedGroups: { has: () => boolean } }) => unknown) =>
@@ -149,9 +151,7 @@ const home = {
 }
 
 it('uses the row chevron to expand the existing inline chat tree below the BotRow', () => {
-  const view = render(
-    <BotSidebarEntry bot={bot} home={home} isActive={false} onOpen={() => {}} />
-  )
+  const view = render(<BotSidebarEntry bot={bot} home={home} isActive={false} onOpen={() => {}} />)
   expect(document.querySelector('[data-bot-sidebar-chat-list]')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Expand bot' }))

@@ -10,31 +10,42 @@ import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import {
-  botGroupMemberBots,
-  botGroupRosterWithoutMember
+  botGroupMemberBotEntries,
+  botGroupRosterWithoutMember,
+  type BotGroupMemberBot
 } from '#shared/bots/groups/bot-group-roster'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { botErrorText } from '../core/bot-presentation'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
+import { openBotFromSidebar } from '../sidebar/rows/BotRow'
 
 async function removeGroupMember(
   group: BotGroup,
-  bot: Bot,
+  member: { bot: Bot; ref: { hostId: ExecutionHostId; id: string } },
   onGroupChanged: ((group: BotGroup) => void) | undefined
-): Promise<void> {
-  const roster = botGroupRosterWithoutMember(group, bot)
+): Promise<BotGroup | null> {
+  const roster = botGroupRosterWithoutMember(group, member.ref)
   if (roster.botIds.length === 0) {
-    return
+    return null
   }
+  const { remoteBots, ...localRoster } = roster
+  const removesRemote =
+    remoteBots !== undefined && remoteBots.length !== (group.remoteMembers?.length ?? 0)
   const saved = await callBotGroupRpc(group, 'bots.groups.update', {
     groupId: group.id,
     revision: group.revision,
-    ...roster
+    ...localRoster,
+    ...(removesRemote ? { remoteBots } : {})
   })
   onGroupChanged?.(saved.group)
   await refreshBotHostGroups(group.hostId)
+  return saved.group
 }
 
 /** A group's Home companion tab, with each current member's status and controls. */
@@ -47,19 +58,27 @@ export function BotGroupManagementTab({
 }): React.JSX.Element {
   const t = useTranslate()
   const bots = useBots()
-  const members = useMemo(() => botGroupMemberBots(group, bots), [group, bots])
+  const [optimisticGroup, setOptimisticGroup] = useState<BotGroup | null>(null)
+  const displayGroup =
+    optimisticGroup && optimisticGroup.revision > group.revision ? optimisticGroup : group
+  const members = useMemo(() => botGroupMemberBotEntries(displayGroup, bots), [displayGroup, bots])
   const deleteGroup = useBotGroupDelete()
   const [removing, setRemoving] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const remove = (bot: Bot): void => {
-    const key = botRefKey(bot)
+  const remove = (member: (typeof members)[number]): void => {
+    const key = botRefKey(member.ref)
     if (removing !== null) {
       return
     }
     setError(null)
     setRemoving(key)
-    void removeGroupMember(group, bot, onGroupChanged)
+    void removeGroupMember(displayGroup, member, onGroupChanged)
+      .then((saved) => {
+        if (saved) {
+          setOptimisticGroup(saved)
+        }
+      })
       .catch((caught: unknown) => setError(botErrorText(caught)))
       .finally(() => setRemoving(null))
   }
@@ -76,14 +95,17 @@ export function BotGroupManagementTab({
       </div>
       {members.length > 0 ? (
         <div role="list" className="flex flex-col gap-2">
-          {members.map((bot) => (
+          {members.map((member) => (
             <BotGroupManagementRow
-              key={botRefKey(bot)}
-              bot={bot}
-              group={group}
-              canRemove={!(bot.hostId === group.hostId && group.members.length === 1)}
-              removing={removing === botRefKey(bot)}
-              onRemove={() => void remove(bot)}
+              key={botRefKey(member.ref)}
+              member={member}
+              canRemove={
+                (displayGroup.hostId === LOCAL_EXECUTION_HOST_ID ||
+                  member.ref.hostId === displayGroup.hostId) &&
+                !(member.ref.hostId === displayGroup.hostId && displayGroup.members.length === 1)
+              }
+              removing={removing === botRefKey(member.ref)}
+              onRemove={() => void remove(member)}
             />
           ))}
         </div>
@@ -109,22 +131,20 @@ export function BotGroupManagementTab({
 }
 
 function BotGroupManagementRow({
-  bot,
-  group,
+  member,
   canRemove,
   removing,
   onRemove
 }: {
-  bot: Bot
-  group: BotGroup
+  member: BotGroupMemberBot<Bot>
   canRemove: boolean
   removing: boolean
   onRemove: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const home = useAppStore((state) =>
-    selectFolderWorkspaceOnHost(state, bot.folderWorkspaceId, bot.hostId) ??
-      selectFolderWorkspaceOnHost(state, group.folderWorkspaceId, group.hostId)
+  const { bot } = member
+  const home = useAppStoreFields(['folderWorkspaces', 'repos', 'projectGroups'], (state) =>
+    selectFolderWorkspaceOnHost(state, bot.folderWorkspaceId, bot.hostId)
   )
   if (!home) {
     return null
@@ -134,7 +154,7 @@ function BotGroupManagementRow({
       bot={bot}
       home={home}
       isActive={false}
-      onOpen={() => undefined}
+      onOpen={() => openBotFromSidebar(bot, () => undefined)}
       menuFooterExtra={
         <>
           <ContextMenuSeparator />

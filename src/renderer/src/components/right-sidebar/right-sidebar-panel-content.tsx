@@ -89,8 +89,10 @@ export function RightSidebarPanelContent({
   onVaultSearchFocusHandled
 }: RightSidebarPanelContentProps): React.JSX.Element {
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceExecutionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
   const managementGroup = useBotGroupForWorkspace(
-    effectiveTab === 'bot-group-management' ? activeWorktreeId : null
+    effectiveTab === 'bot-group-management' ? activeWorktreeId : null,
+    activeWorkspaceExecutionHostId ?? undefined
   )
   const isFolderWorkspace = useAppStoreKey('activeWorkspaceKey', (activeWorkspaceKey) =>
     activeWorkspaceKey ? physicalWorkspaceOf(activeWorkspaceKey).startsWith('folder:') : false
@@ -136,7 +138,11 @@ export function RightSidebarPanelContent({
       )}
       {effectiveTab === 'bot-activity' && <BotActivityPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-group-management' && managementGroup && (
-        <BotGroupManagementTab.WithFallback {...loading} group={managementGroup} />
+        <BotGroupManagementTab.WithFallback
+          key={`${managementGroup.hostId}/${managementGroup.id}`}
+          {...loading}
+          group={managementGroup}
+        />
       )}
       {effectiveTab === 'bot-connectors' && <BotConnectorsPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-chats' && <BotChatsPanel.WithFallback {...loading} />}

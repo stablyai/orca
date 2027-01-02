@@ -50,7 +50,7 @@ export function getHostKeyedBotSidebarEntries(
   groups: readonly BotGroup[],
   workspaces: readonly FolderWorkspace[],
   sharedHosts: readonly SharedBotHostView[] = readSharedBotHosts(),
-  hideGroupMembers = true
+  hideGroupMembers = false
 ): BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[] {
   const sharedOf = createSharedHostLookup(sharedHosts)
   const viewedBots =
@@ -78,7 +78,7 @@ export function useHostKeyedBotSidebarEntries(
   bots: readonly Bot[],
   groups: readonly BotGroup[],
   workspaces: readonly FolderWorkspace[],
-  hideGroupMembers = true
+  hideGroupMembers = false
 ): BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[] {
   const sharedHosts = useSharedBotHosts()
   return useMemo(
