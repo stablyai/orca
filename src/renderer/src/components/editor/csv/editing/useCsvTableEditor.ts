@@ -335,6 +335,7 @@ export function useCsvTableEditor({
     if (!document.rows[sourceRow]) {
       return
     }
+    editedDocument.current = document
     setSelected(moveCsvSelection(null, row, column, false))
     setFocusVersion((previous) => previous + 1)
     setCellEditing(createCsvCellEditSession(document, row, column, sourceRow, isDirty))
