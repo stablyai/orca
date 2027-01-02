@@ -21,6 +21,7 @@ import {
 } from '#shared/app-lifecycle/identity/app-icon'
 import { getCustomAppIconPath, getCustomAppIconRevision, hasCustomAppIcon } from './custom-app-icon'
 import { fitAppIconToPlatformShape } from './platform-app-icon-shape'
+import { persistWindowsAppIcon } from './windows-app-icon'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { toError } from '#shared/errors/to-error'
 
@@ -355,4 +356,5 @@ export function applyAppIcon(value: unknown): void {
       window.setIcon(image)
     }
   }
+  void persistWindowsAppIcon(value, image)
 }

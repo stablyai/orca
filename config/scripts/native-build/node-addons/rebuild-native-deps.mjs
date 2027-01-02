@@ -588,7 +588,9 @@ if (failures.length > 0) {
 
 function loadNativeModule(moduleName) {
   if (moduleName === '@orca/windows-notifications') {
-    projectRequire(moduleName).getFocusAssistState()
+    const notifications = projectRequire(moduleName)
+    notifications.getFocusAssistState()
+    if (!notifications.hasNativeExport?.('refreshShortcutIcon')) throw new Error('stale build without refreshShortcutIcon; rebuild it')
     return
   }
   if (moduleName === '@orca/windows-power') {

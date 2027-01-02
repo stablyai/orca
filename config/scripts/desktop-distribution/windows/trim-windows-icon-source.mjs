@@ -180,24 +180,29 @@ export function buildWindowsIcoFromPng(sourcePngBuffer, sizes = ICO_FRAME_SIZES)
   return encodeIco(frames)
 }
 
-function resolveDefaultPaths() {
+function resolveIcons() {
   const scriptDir = import.meta.dirname
-  const projectDir = dirname(dirname(dirname(dirname(scriptDir))))
-  return {
-    sourcePng: join(projectDir, 'resources', 'build', 'icon.png'),
-    outputIco: join(projectDir, 'resources', 'build', 'icon.ico')
-  }
+  const resourcesDir = join(dirname(dirname(dirname(dirname(scriptDir)))), 'resources')
+  return [
+    ['build/icon.png', 'build/icon.ico'],
+    ['app-icons/orca-watercolor.png', 'app-icons/orca-watercolor.ico'],
+    ['app-icons/orca-blue.png', 'app-icons/orca-blue.ico']
+  ].map(([sourcePng, outputIco]) => ({
+    sourcePng: join(resourcesDir, sourcePng),
+    outputIco: join(resourcesDir, outputIco)
+  }))
 }
 
 function main() {
-  const { sourcePng, outputIco } = resolveDefaultPaths()
-  if (!existsSync(sourcePng)) {
-    console.error(`Error: source PNG not found at ${sourcePng}`)
-    process.exit(1)
+  for (const { sourcePng, outputIco } of resolveIcons()) {
+    if (!existsSync(sourcePng)) {
+      console.error(`Error: source PNG not found at ${sourcePng}`)
+      process.exit(1)
+    }
+    const ico = buildWindowsIcoFromPng(readFileSync(sourcePng))
+    writeFileSync(outputIco, ico)
+    console.log(`  -> ${outputIco} (filled multi-size ICO, safe-area inset trimmed)`)
   }
-  const ico = buildWindowsIcoFromPng(readFileSync(sourcePng))
-  writeFileSync(outputIco, ico)
-  console.log(`  -> ${outputIco} (filled multi-size ICO, safe-area inset trimmed)`)
 }
 
 if (
