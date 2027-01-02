@@ -11,7 +11,11 @@ import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-c
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { getTaskPresetQuery } from '#shared/work-items/task-preset-query'
-import { addCreatedIssueToSavedList, withCreatedIssueRow } from './created-issue-row'
+import {
+  addCreatedIssueToSavedList,
+  fillInCreatedIssue,
+  withCreatedIssueRow
+} from './created-issue-row'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function useTaskPageGitHubIssueCreation(
   groups: Pick<
@@ -204,12 +208,7 @@ export function useTaskPageGitHubIssueCreation(
             return
           }
           const state = useAppStore.getState()
-          state.patchWorkItem(
-            stub.id,
-            (row) => ({ ...full, ...row, author: full.author }),
-            stubRepoId,
-            { sourceContext: newIssueSourceContext }
-          )
+          fillInCreatedIssue(stub, full, newIssueSourceContext)
           if (
             state.taskPageData.openGitHubWorkItem === stub &&
             state.githubTaskDrawerWorkItem === stub

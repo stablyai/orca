@@ -56,19 +56,16 @@ export const createWorkItemAggregateActions = (
     let requestFailureCount = 0
     let unavailableFailureCount = 0
     let skippedSourceCount = 0
-    const answeredRepos = new Set<GitHubWorkItemRepoArg>()
     const perProjectResults = await Promise.all(
       repos.map(async (r) => {
         try {
           if (r.hostUnreachable) {
             throw knownUnreachableRuntimeHostError('github.listWorkItems')
           }
-          const items = await fetchWorkItems(r.repoId, r.path, perRepoLimit, query, {
+          return await fetchWorkItems(r.repoId, r.path, perRepoLimit, query, {
             ...options,
             sourceContext: r.sourceContext ?? options?.sourceContext
           })
-          answeredRepos.add(r)
-          return items
         } catch (err) {
           // Why: fall back to any cache entry (stale or not) before declaring this repo failed; only count as failed when it has nothing to contribute.
           // Why: use perRepoLimit (not displayLimit) so the cache key matches what fetchWorkItems wrote.
@@ -100,7 +97,6 @@ export const createWorkItemAggregateActions = (
           const cached = get().workItemsCache[key]?.data
           if (cached && options?.allowStaleFallback !== false) {
             console.warn(`[workItems] ${r.repoId} failed, serving cached:`, err)
-            answeredRepos.add(r)
             return cached
           }
           console.warn(`[workItems] ${r.repoId} failed:`, err)
@@ -113,18 +109,17 @@ export const createWorkItemAggregateActions = (
       return undefined
     }
     // Why: a repo's saved list can gain a created issue while a slower repo is still loading.
-    const latestResults = perProjectResults.map((items, index) => {
+    const latestResults = perProjectResults.map((items = [], index) => {
       const r = repos[index]
       const sourceContext = r.sourceContext ?? options?.sourceContext
-      return answeredRepos.has(r)
-        ? (get().getCachedWorkItems(r.repoId, perRepoLimit, query, r.path, sourceContext) ?? items)
-        : items
+      const saved = get().getCachedWorkItems(r.repoId, perRepoLimit, query, r.path, sourceContext)
+      const created = saved?.filter(
+        (row) => row.namedBySearch && !items.some((item) => item.id === row.id)
+      )
+      return [...(created ?? []), ...items]
     })
     const merged = limitWorkItems(
-      sortWorkItemsByRecency(
-        latestResults.flatMap((result) => result ?? []),
-        (item) => item
-      ),
+      sortWorkItemsByRecency(latestResults.flat(), (item) => item),
       displayLimit
     )
     // Why: only claim global unavailability when every eligible source failed for a reachability reason; skipped SSH repos aren't GitHub sources here.

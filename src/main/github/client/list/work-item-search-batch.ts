@@ -68,9 +68,10 @@ const responses = new BoundedMap<string, { at: number; value: unknown }>({
   sizeOf: (value, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(value))
 })
 
-/** A create makes every saved list older than GitHub. */
+/** A create makes every saved or running search older than GitHub. */
 export function forgetWorkItemSearches(): void {
   responses.clear()
+  inFlight.clear()
 }
 
 let evictExpired: NodeJS.Timeout | undefined

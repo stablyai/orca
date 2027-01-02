@@ -4,7 +4,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { getTaskPageGitHubRepoArgs } from '../../task-page-source-context'
-import { addCreatedIssueToSavedList } from './created-issue-row'
+import { addCreatedIssueToSavedList, fillInCreatedIssue } from './created-issue-row'
 
 const QUERY = 'is:issue is:open'
 const LIMIT = 36
@@ -145,4 +145,61 @@ it("keeps a created issue through its own repo's older answer, but not the next 
 
   listWorkItems.mockResolvedValue(answer('alpha', [2, 1]))
   expect((await fetchList([alpha], true))?.items.map((item) => item.number)).toEqual([2, 1])
+})
+
+it('keeps a created issue when its repo was still waiting for a turn to load', async () => {
+  const repos = Array.from({ length: 9 }, (_, index) => makeRepo(`queued-${index}`))
+  const last = repos[8]
+  useAppStore.setState({ repos })
+  listWorkItems.mockImplementation(async ({ repoId }) => answer(repoId, [1]))
+  await fetchList(repos)
+  const release = Promise.withResolvers<void>()
+  listWorkItems.mockClear()
+  listWorkItems.mockImplementation(async ({ repoId }) => {
+    await release.promise
+    return answer(repoId, [1])
+  })
+
+  const loading = fetchList(repos, true)
+  await vi.waitFor(() => expect(listWorkItems).toHaveBeenCalledTimes(8))
+  expect(listWorkItems.mock.calls.map(([args]) => args.repoId)).not.toContain(last.id)
+  addCreatedIssueToSavedList(makeIssue(last.id, 50, { namedBySearch: true }), last, LIMIT, QUERY)
+  release.resolve()
+
+  expect((await loading)?.items[0]).toMatchObject({ repoId: last.id, number: 50 })
+  expect(savedList(last)?.map((item) => item.number)).toEqual([50, 1])
+})
+
+it("returns GitHub's rows, not edits saved while a slower repo loads", async () => {
+  const slowBeta = Promise.withResolvers<unknown>()
+  listWorkItems.mockImplementation(async ({ repoId }) =>
+    repoId === 'beta' ? slowBeta.promise : answer(repoId, [1])
+  )
+  const loading = fetchList([alpha, beta])
+  await vi.waitFor(() => expect(savedList(alpha)).toHaveLength(1))
+  useAppStore.getState().patchWorkItem('issue:1', { state: 'closed' }, 'alpha')
+  slowBeta.resolve(answer('beta', []))
+
+  expect((await loading)?.items.map((item) => item.state)).toEqual(['open'])
+  expect(savedList(alpha)?.[0].state).toBe('closed')
+})
+
+it('fills in a created issue without touching the same number from another source', async () => {
+  const originIssue = makeIssue('alpha', 50, {
+    url: 'https://github.com/me/alpha/issues/50',
+    author: 'origin-author'
+  })
+  listWorkItems.mockResolvedValue({ ...answer('alpha', []), items: [originIssue] })
+  await useAppStore.getState().fetchWorkItems('alpha', alpha.path, LIMIT, 'is:issue')
+  listWorkItems.mockResolvedValue(answer('alpha', [1]))
+  await fetchList([alpha])
+  addCreatedIssueToSavedList(created, alpha, LIMIT, QUERY)
+
+  fillInCreatedIssue(created, { ...created, author: 'me' }, undefined)
+
+  expect(savedList(alpha)?.[0].author).toBe('me')
+  const originList = useAppStore
+    .getState()
+    .getCachedWorkItems('alpha', LIMIT, 'is:issue', alpha.path)
+  expect(originList?.[0].author).toBe('origin-author')
 })

@@ -147,13 +147,13 @@ export const createWorkItemFetchActions = (
 
     const requestId = nextProviderRequestId()
     const controller = new AbortController()
+    const savedBefore = get().workItemsCache[key]?.data ?? []
     const request = (async () => {
       await acquireWorkItemSlot()
       try {
         if (controller.signal.aborted || !get().githubSourceCollections.current(attempt)) {
           return undefined
         }
-        const savedBefore = get().workItemsCache[key]?.data ?? []
         const envelope = await listGitHubWorkItemsForRepo(
           requestContext,
           {
