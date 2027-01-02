@@ -138,6 +138,7 @@ export function NativeChatComposerField({
   harnessSwitch,
   goalMode,
   agent,
+  executionHostId,
   launchPrompt,
   workspaceFooter,
   sideChat
@@ -468,6 +469,7 @@ export function NativeChatComposerField({
                   onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                   launchPrompt={launchPrompt?.toolbar ?? launch}
                   {...(agent ? { agent } : {})}
+                  {...(executionHostId ? { executionHostId } : {})}
                 />
               </div>
             </div>

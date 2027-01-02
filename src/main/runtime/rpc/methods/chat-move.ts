@@ -319,7 +319,11 @@ async function runStep(
     if (again.stopped) {
       held.cut = undefined
     }
-    return lock(ctx, host, step, held, signal)
+    const save = () => lock(ctx, host, step, held, signal)
+    const { departures } = ctx.runtime.parts.bots.records
+    return step.botMove
+      ? ((await departures.lockChat(step.botMove, save)) ?? { reason: 'cancelled' })
+      : save()
   }
   held.locking = commit()
   const reply = await held.locking
@@ -328,6 +332,27 @@ async function runStep(
     held.locking = undefined
   }
   return reply
+}
+
+/** The bot stays here: its chats go on. Every one is tried, and a failure is told at the end. */
+export async function unlockBotChats(ctx: RpcContext, botMove: string): Promise<void> {
+  const { store } = (await requireInstalledStructuredHost(ctx)).deps
+  const { signal } = new AbortController()
+  const ended = await Promise.allSettled(
+    store
+      .chatsLockedForBot(botMove)
+      .map((chat) =>
+        runStep(
+          ctx,
+          { ...ChatMoveIdentity.strip().parse(chat), action: 'finish', answer: 'cancelled' },
+          signal
+        )
+      )
+  )
+  const failed = ended.find((each) => each.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
 }
 
 export const CHAT_MOVE_METHODS = [

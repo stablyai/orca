@@ -1,4 +1,4 @@
-import { concentricRadius, radii, spacing, typography, type } from '../../theme/mobile-theme'
+import { concentricRadius, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) => ({
@@ -36,7 +36,7 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
   issueSourceBox: {
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup,
     padding: spacing.sm,
     gap: spacing.xs
@@ -82,22 +82,26 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
   },
   inlineSaveButton: {
     alignSelf: 'flex-start',
-    marginTop: spacing.md,
-    minHeight: 40,
-    justifyContent: 'center',
-    borderRadius: radii.button,
-    backgroundColor: colors.translucentFill,
-    paddingHorizontal: spacing.lg
+    marginTop: spacing.sm,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs
   },
   inlineSaveButtonCompact: {
     alignSelf: 'flex-start',
-    minHeight: 36,
-    justifyContent: 'center',
-    borderRadius: radii.button,
-    backgroundColor: colors.translucentFill,
-    paddingHorizontal: spacing.md
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs
   },
-  inlineSaveText: { ...type.button, fontSize: 15, color: colors.textPrimary },
+  inlineSaveText: {
+    color: colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '600'
+  },
   inlineButtonRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -114,7 +118,7 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     paddingVertical: spacing.sm
@@ -130,19 +134,19 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
-    borderRadius: radii.button,
-    backgroundColor: colors.accentBlue,
+    borderRadius: radii.control,
+    backgroundColor: colors.textPrimary,
     paddingVertical: spacing.sm
   },
   primaryActionText: {
-    color: colors.onAccent,
+    color: colors.bgBase,
     fontSize: typography.bodySize,
     fontWeight: '700'
   },
   createButton: {
     marginTop: spacing.sm,
-    backgroundColor: colors.accentBlue,
-    borderRadius: radii.button,
+    backgroundColor: colors.textPrimary,
+    borderRadius: radii.control,
     paddingVertical: spacing.sm + 2,
     alignItems: 'center'
   },
@@ -150,7 +154,7 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
     opacity: 0.5
   },
   createButtonText: {
-    color: colors.onAccent,
+    color: colors.bgBase,
     fontSize: typography.bodySize,
     fontWeight: '700'
   }

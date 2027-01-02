@@ -1088,6 +1088,11 @@
         "settingPath": "Configurações › Experimental › Barra lateral unificada",
         "close": "Fechar",
         "failed": "Não foi possível salvar a nova barra lateral. Tente novamente."
+      },
+      "statusTip": {
+        "title": "Agrupar threads por status",
+        "body": "Veja rapidamente o que precisa da sua atenção e o que já foi concluído. Altere quando quiser em Opções de threads.",
+        "accept": "Agrupar por status"
       }
     },
     "agentElsewhere": "em {{workspace}}"
@@ -1209,7 +1214,7 @@
       "saveFailed": "Não foi possível ativar a interface de chat. Ative-a em Configurações → Chat e voz → Interface de chat.",
       "terminalSaveFailed": "Não foi possível mudar para o terminal. Desative a interface de chat em Configurações → Chat e voz → Interface de chat.",
       "switched": "A interface de chat agora é o padrão para novos agentes. Você pode voltar a qualquer momento em Configurações → Chat e voz → Interface de chat.",
-      "dismiss": "Descartar"
+      "dismiss": "Dispensar"
     },
     "botsTeammate": {
       "activity": "Atividade",
@@ -3272,6 +3277,10 @@
       "approveForMe": "aprovar por mim",
       "agentStatusHooks": {
         "wslDescription": "Mostre quando os agentes estão trabalhando, aguardando ou concluídos. Desativar interrompe os hooks de status do Orca neste host WSL; as entradas de hooks compartilhadas com a ponte do Windows permanecem."
+      },
+      "codexAppVisibility": {
+        "title": "Ocultar chats do Codex no app do ChatGPT",
+        "description": "Novos chats do Codex não aparecem nas listas de chats dos apps Codex e ChatGPT, como já acontece com os de bots e workers. Requer Codex 0.169 ou posterior."
       },
       "codexHistorySharing": {
         "title": "Compartilhar o histórico do Codex entre contas",
@@ -5801,7 +5810,7 @@
         "title": "As permissões do macOS podem não alcançar os terminais do Orca",
         "description": "Os terminais do Orca em execução são hospedados por um daemon iniciado por uma instalação anterior do Orca. O macOS pode não aplicar a eles as permissões de Acessibilidade, Automação ou arquivos protegidos do Orca. Reinicie o daemon em Gerenciar Sessões para restaurar o acesso. Isso encerrará todos os terminais do Orca em execução.",
         "openManageSessions": "Abrir Gerenciar Sessões",
-        "dismiss": "Descartar",
+        "dismiss": "Dispensar",
         "folderAccessTitle": "Os terminais não conseguem ler sua {{folder}}",
         "folderAccessDescription": "O macOS está bloqueando o acesso do serviço de terminal do Orca a esta pasta, então os comandos executados nela podem falhar até que isso seja corrigido.",
         "folderAccessFix": "Corrigir"
@@ -6282,7 +6291,7 @@
         "folderWorkspaceRemoved": "O espaço de trabalho de pasta foi removido.",
         "chatStillStarting": "O chat ainda está iniciando. Tente em breve.",
         "chatOpenFailed": "Não foi possível abrir este chat",
-        "chatOpenDismiss": "Descartar",
+        "chatOpenDismiss": "Dispensar",
         "chatOpenRetry": "Tentar novamente",
         "chatOpenShowDetails": "Mostrar detalhes",
         "chatOpenHideDetails": "Ocultar detalhes",
@@ -8970,7 +8979,6 @@
           "c2ee313198": "Use máquinas existentes via SSH para arquivos, terminais, Git e espaços de trabalho.",
           "7686cb5c36": "Conecte este navegador a um servidor Orca salvo.",
           "8acf3f22e0": "Estatísticas do Orca, além de análises de tokens do Claude, Codex, OpenCode e uso da assinatura do Grok.",
-          "a737a4bb22": "Atalhos de teclado para ações comuns.",
           "23bf7a1ad4": "Atalhos",
           "7210ac09c4": "Notificações nativas do desktop para atividade de agente e eventos de terminal.",
           "9907545fa3": "Notificações",
@@ -11685,8 +11693,6 @@
           "80e9b42a86": "Escolher arquivo de configuração"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "diretamente.",
-          "38e86e206a": "Personalize atalhos visualmente ou edite",
           "f0b35b0b2e": "Desativado enquanto um terminal ou TUI tem o foco do teclado.",
           "5c65d5db9d": "Terminal primeiro",
           "dfa8ff612f": "Também é executado enquanto um terminal ou TUI tem o foco do teclado.",
@@ -11695,9 +11701,7 @@
           "25b0004fbf": "Terminal ativo",
           "781cb74d22": "Executado a partir de painéis de terminal.",
           "cb02e00202": "Terminal",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "O atalho não está mais disponível.",
-          "9a3a3ca03d": "Atalhos de Teclado",
           "errors": {
             "disableFailed": "Falha ao desativar atalho.",
             "launchFailed": "Não foi possível abrir esse editor.",
@@ -12312,7 +12316,6 @@
           "d3dba51b15": "Encerrando…"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Status",
           "8a1e78c14b": "Filtros de status de atalho",
           "df8466f3fc": "Limpar busca de atalho",
           "f733c4b89f": "Pesquisar comando ou teclas",
@@ -12385,7 +12388,6 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "Terminal primeiro",
           "63308571d8": "Orca primeiro",
-          "c43c7ff5f9": "Prioridade dos atalhos",
           "0f55c6f15c": "Escolha quem trata um atalho quando o Orca e o terminal o usam.",
           "7d81bebd89": "Atalhos do terminal"
         },
@@ -15812,7 +15814,7 @@
           "title": "Configurar skill de agente do Linear",
           "remoteCopy": "Isso instala a configuração do host; ambientes de agente remotos podem precisar de configuração separada.",
           "hostCopy": "Instale para transferências de agente do host a partir do trabalho vinculado do Linear.",
-          "dismiss": "Descartar configuração da skill de agente do Linear",
+          "dismiss": "Dispensar configuração da skill de agente do Linear",
           "setup": "Configurar",
           "recheck": "Verificar novamente",
           "successTitle": "O acesso a tickets do Linear está pronto",
@@ -17538,7 +17540,7 @@
           "f338288514": "Carregando conteúdo do conflito...",
           "90d576adb2": "Atualizar",
           "c8ca989aea": "Mostrar árvore de arquivos",
-          "58ad5ad431": "Descartar",
+          "58ad5ad431": "Dispensar",
           "28e7db4a90": "Controle de Código-Fonte",
           "31931dec46": "Este snapshot de revisão não tem mais conflitos não resolvidos ativos.",
           "992145ff5a": "Todos os conflitos resolvidos",
@@ -18277,7 +18279,7 @@
           "dab29e4b54": "{{installed}} instalada(s) · {{updated}} atualizada(s) · {{keptLocal}} mantida(s) local(is)"
         },
         "SkillDelete": {
-          "dismissResults": "Descartar",
+          "dismissResults": "Dispensar",
           "reasonBundled": "Empacotada com o Orca — seria restaurada",
           "reasonPlugin": "Instalada por um plugin — remova o plugin em vez disso",
           "reasonUnowned": "Esta skill está fora das pastas de skills do Orca — exclua-a onde ela está armazenada",
@@ -19092,7 +19094,7 @@
           "c92c9463c6": "Ações da automação"
         },
         "ownerConflict": {
-          "dismiss": "Descartar"
+          "dismiss": "Dispensar"
         },
         "ownerAction": {
           "failed": "Essa ação de automação não foi concluída."
@@ -20876,8 +20878,8 @@
           "TerminalContextMenu": {
             "b4cdd9314e": "Limpar Tela",
             "8c17d6786d": "Fechar Painel",
-            "copyTerminalId": "Copiar ID do Terminal",
-            "2cf85a6a55": "Copiar ID do Painel",
+            "copyTerminalId": "ID do Terminal",
+            "2cf85a6a55": "ID do Painel",
             "06c2b0f043": "Equalizar Tamanhos de Painel",
             "98bccf4fa2": "Dividir Painel para Baixo",
             "20e565d865": "Dividir Painel para a Direita",
@@ -21074,14 +21076,14 @@
             "endedDetail": "O terminal não está mais em execução.",
             "inputClosedTitle": "O terminal parou de aceitar entrada",
             "inputClosedDetail": "O programa dele ainda pode estar em execução, mas a digitação não chega mais até ele. Reiniciar encerra esse programa e abre um novo terminal aqui.",
-            "dismiss": "Descartar",
+            "dismiss": "Dispensar",
             "close": "Fechar",
             "restart": "Reiniciar",
             "inputClosedRestart": "Reiniciar"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Analisador de espaço em disco",
-            "ae20d0ffc2": "Descartar",
+            "ae20d0ffc2": "Dispensar",
             "38c282a2c4": "O analisador abre diretamente daqui. Você também pode abri-lo depois pela barra de status: Gerenciador de Recursos > Limpeza > Espaço."
           },
           "PinnedTabCloseDialog": {
@@ -21754,9 +21756,7 @@
             "cb3eadefd2": "Azul",
             "20baa43c05": "Nenhuma",
             "60f958ec75": "Fixar Aba",
-            "417722e9c2": "Desafixar Aba",
-            "splitTerminalRight": "Dividir painel à direita",
-            "splitTerminalDown": "Dividir painel para baixo"
+            "417722e9c2": "Desafixar Aba"
           },
           "TabBarQuickCommandsButton": {
             "20bbd75896": "Nenhum comando",
@@ -21855,7 +21855,7 @@
             "left": "Esquerda",
             "down": "Baixo",
             "up": "Cima",
-            "moveToPaneColumn": "Mover Aba para Divisão"
+            "moveToPaneColumn": "Divisão"
           },
           "SortableTab": {
             "ab19f603eb": "Renomear aba {{value0}}",
@@ -21881,9 +21881,6 @@
           },
           "EditorFileTab": {
             "3da7445c84": "Renomear arquivo {{value0}}"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Dividir terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Conclusão de agente não lida"
@@ -21956,7 +21953,7 @@
             "ac39b9366b": "Enviar",
             "366bf5d62c": "Nova Aba",
             "781d6459ad": "Tentar novamente",
-            "2fdca7df09": "Descartar",
+            "2fdca7df09": "Dispensar",
             "0f41bf80c7": "Abrir no navegador padrão",
             "ec75d0c412": "Abrir devtools do navegador",
             "fc9be38f6f": "Anotar elemento da página",
@@ -22903,7 +22900,7 @@
             "64fb057667": "Ensina aos agentes os comandos orca emulator para esta worktree."
           },
           "MobileEmulatorTabIntroCallout": {
-            "1924982130": "Descartar",
+            "1924982130": "Dispensar",
             "5789936d9a": "Pré-visualize simuladores iOS enquanto os agentes controlam a tela.",
             "8014b4b80b": "Manter",
             "6e051a40b7": "Ocultar"
@@ -22987,7 +22984,7 @@
           "changeCount_many": "{{count}} alterações"
         },
         "PluginDeclarativePanel": {
-          "dismissLoadError": "Descartar",
+          "dismissLoadError": "Dispensar",
           "invalidTree": "O painel enviou um layout que o Orca não pode mostrar.",
           "loadFailed": "{{value0}} falhou ao carregar.",
           "loadFailedKeptLastGood": "{{value0}} falhou ao carregar. Mostrando a última versão carregada.",
@@ -23108,7 +23105,7 @@
         "48565a32bc": "Tentar Download Novamente",
         "933c6fdf5b": "Ativar e Reiniciar",
         "1339b82cee": "Download HTTP/2 Bloqueado",
-        "a726967bd3": "Descartar",
+        "a726967bd3": "Dispensar",
         "e944c2de43": "Verificação de Atualização Bloqueada",
         "5b309b19f3": "A Atualização Não Foi Instalada",
         "092f09fc14": "O publicador do instalador não corresponde ao Orca, então interrompemos a atualização. Não instale este download; verifique os releases oficiais para uma versão corrigida.",
@@ -23252,7 +23249,7 @@
             "629528690b": "Nova Nota Markdown",
             "3215fc73e9": "Novo Terminal",
             "bbc177f98f": "Ativar",
-            "adc281394d": "Descartar",
+            "adc281394d": "Dispensar",
             "8cf80db43b": "Configure a CLI do Orca e a skill de agente para que os agentes possam se coordenar através do Orca.",
             "2a3c5ddf5e": "Ativar orquestração"
           },
@@ -23638,7 +23635,7 @@
         "0d0ace8861": "Dar estrela no GitHub",
         "ec43b38ba7": "Com estrela no GitHub",
         "157bb5ecbb": "Abrir GitHub",
-        "preflightDismiss": "Descartar",
+        "preflightDismiss": "Dispensar",
         "moveUpWorkspace": "Selecionar espaço de trabalho anterior",
         "moveDownWorkspace": "Selecionar próximo espaço de trabalho",
         "installGit": "Instalar Git",
@@ -23711,7 +23708,7 @@
           "ContextualTourOverlaySurface": {
             "4a9568f773": "Voltar",
             "4f86e2a10b": "Pular tour",
-            "d974f32a83": "Descartar tour",
+            "d974f32a83": "Dispensar tour",
             "complete": "Concluir"
           },
           "ContextualTourProgressDots": {
@@ -23856,7 +23853,7 @@
       },
       "StarNagCard": {
         "30c36231c1": "O Orca é open source. Se ele ajudou hoje, uma estrela no GitHub ajuda outros desenvolvedores a encontrá-lo.",
-        "b5e685e4d9": "Descartar",
+        "b5e685e4d9": "Dispensar",
         "5f6df21046": "Está gostando do Orca?",
         "2d67b6c849": "Dar estrela no GitHub",
         "af3c9bbb37": "Dando estrela…",
@@ -23974,7 +23971,7 @@
       },
       "UnexpectedSignoutCard": {
         "9f2c1a4b7d": "Você foi desconectado",
-        "3e8f5c2a91": "Descartar",
+        "3e8f5c2a91": "Dispensar",
         "7b4d9e1f2a": "Entre novamente como {{value0}} para restaurar o compartilhamento de artefatos, o Orca Relay, e o compartilhamento de skills.",
         "5a1c8d3e6f": "Entre novamente para restaurar o compartilhamento de artefatos, o Orca Relay, e o compartilhamento de skills.",
         "1f6b2c9d4e": "O que você recupera",
@@ -26990,7 +26987,11 @@
         "titleLimitHit": "Limite da conta atingido",
         "titleModelLimitHit": "Limite de {{model}} atingido",
         "titleUnnamedModelLimitHit": "Limite do modelo atingido",
-        "titleIsBack": "{{agent}} está disponível novamente",
+        "titleSessionReset": "{{agent}}: limite da sessão redefinido",
+        "titleWeeklyReset": "{{agent}}: limite semanal redefinido",
+        "titleWeeklyModelReset": "{{agent}}: limite semanal do modelo redefinido",
+        "titleCreditsReset": "{{agent}}: limite de uso extra redefinido",
+        "titleLimitReset": "{{agent}}: limite redefinido",
         "backAt": "Disponível às {{time}}",
         "backOn": "Disponível: {{time}}",
         "autoAt": "Auto às {{time}}",
@@ -27549,8 +27550,7 @@
         "BrowserTab": {
           "closeOthers": "Fechar Outras",
           "muteTab": "Silenciar",
-          "unmuteTab": "Reativar som",
-          "moveToSplit": "Mover para divisão"
+          "unmuteTab": "Reativar som"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fechar Outras"
@@ -27860,11 +27860,11 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyId": "Copiar ID",
-        "copySessionId": "Copiar ID da Sessão",
+        "copySessionId": "ID da Sessão",
         "copySessionIdSuccess": "ID da sessão copiado",
         "copySessionIdError": "Não foi possível copiar o ID da sessão",
         "copySessionIdUnavailable": "Nenhum ID de sessão para copiar",
-        "copyOrcaSessionId": "Copiar ID de Sessão do Orca",
+        "copyOrcaSessionId": "ID de Sessão do Orca",
         "orcaSessionIdTooltip": "O ID do Orca para este agente, separado do ID de sessão da própria CLI do agente. Os agentes o usam para se referir uns aos outros pelo Orca.",
         "orcaSessionIdCopied": "ID de sessão do Orca copiado",
         "orcaSessionIdCopyFailed": "Não foi possível copiar o ID de sessão do Orca"
@@ -27884,8 +27884,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Animar alterações nos painéis",
-        "animateSplitsDescription": "Redimensiona os painéis suavemente ao dividi-los, expandi-los, restaurá-los ou fechar um terminal.",
+        "animateSplits": "Animar divisões de terminal",
+        "animateSplitsDescription": "Redimensiona os painéis suavemente ao dividir ou fechar um terminal.",
         "equalizeSplits": "Igualar divisões de terminal",
         "equalizeSplitsDescription": "Compartilha o espaço igualmente em uma linha ou coluna ao dividir ou fechar um painel.",
         "balance": "equilibrar",
@@ -28072,7 +28072,11 @@
         "bareGitHubReferencesCopy": "Abre as issues e pull requests do projeto. owner/repo#123 e URLs completas continuam sempre vinculados.",
         "bareGitHubReferencesSearchNumber": "número da issue",
         "bareGitHubReferencesSearchAutolink": "link automático",
-        "bareGitHubReferencesSearchPreview": "pré-visualização"
+        "bareGitHubReferencesSearchPreview": "pré-visualização",
+        "promptHistoryTitle": "Histórico de prompts",
+        "promptHistoryCopy": "Mantém neste dispositivo seus últimos 50 prompts de novos chats. Ao desativar, eles são excluídos.",
+        "promptHistorySearchRecent": "prompts recentes",
+        "promptHistorySearchPrivacy": "privacidade"
       },
       "voice": {
         "setupFailed": "Não foi possível configurar o ditado.",
@@ -29350,7 +29354,7 @@
     "codexSharedSettingsNotice": {
       "title": "O Codex no Orca agora usa ~/.codex",
       "description": "O Codex pode pedir novamente para confiar em pastas ou aprovar comandos. Adicione novamente os servidores MCP que você adicionou apenas no Orca.",
-      "dismiss": "Descartar"
+      "dismiss": "Dispensar"
     },
     "codexSharedServerBanner": {
       "title": "Este Codex está compartilhando um servidor com suas outras abas do Codex",
@@ -29497,7 +29501,7 @@
       "title": "Novos terminais são encerrados quando você sai do Orca",
       "body": "O serviço do terminal deste computador não consegue mantê-los em execução. Reinicie-o para corrigir isso. Reiniciar também encerra seus terminais abertos e agentes.",
       "restart": "Reiniciar serviço",
-      "dismiss": "Descartar"
+      "dismiss": "Dispensar"
     }
   },
   "fileExplorer": {
@@ -37684,6 +37688,7 @@
     }
   },
   "languages": {
+    "officialPacks": "Pacotes oficiais de idiomas",
     "orcaOfficial": "Oficial do Orca",
     "search": "Pesquisar idiomas",
     "searchPlaceholder": "Pesquisar idiomas",
@@ -38405,8 +38410,8 @@
     "claimFailed": "Não foi possível mover o terminal flutuante para esta janela."
   },
   "tabWindow": {
-    "moveToNewWindow": "Mover para Nova Janela",
-    "moveToWindow": "Mover para Janela",
+    "moveToNewWindow": "Nova Janela",
+    "moveToWindow": "Janela",
     "moveGroupToNewWindow": "Mover Grupo para Nova Janela",
     "moveGroupToWindow": "Mover Grupo para Janela",
     "busy": "Este espaço de trabalho já está sendo movido entre janelas.",
@@ -38768,7 +38773,7 @@
       "ignoredFiles": "Alguns arquivos ignorados existem apenas nas pastas antigas. Copie os que você precisa.",
       "onlyThere": "Apenas na pasta antiga:",
       "copyOldPath": "Copiar caminho antigo",
-      "dismiss": "Descartar",
+      "dismiss": "Dispensar",
       "moved_one": "Um espaço de trabalho agora está na sua unidade do Windows, e este projeto usa o Git para Windows.",
       "moved_other": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows.",
       "moved_many": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows."
@@ -38972,16 +38977,33 @@
       "notSent": "O Orca em {{host}} foi atualizado, mas sua tarefa não foi enviada. Verifique as opções abaixo da tarefa e envie-a."
     },
     "alwaysStartNew": "Sempre começar em um novo espaço de trabalho?",
-    "alwaysStartLast": "Sempre começar no último espaço de trabalho?"
+    "alwaysStartLast": "Sempre começar no último espaço de trabalho?",
+    "promptHistory": {
+      "clear": "Limpar histórico de prompts",
+      "turnOff": "Desativar histórico de prompts",
+      "label": "Prompts recentes",
+      "search": "Buscar prompts recentes",
+      "noMatches": "Nenhum prompt correspondente",
+      "copy": "Copiar prompt",
+      "remove": "Remover do histórico",
+      "cleared": "Histórico de prompts limpo",
+      "undo": "Desfazer",
+      "turnedOff": "O histórico de prompts está desativado",
+      "turnedOffDetail": "Os prompts salvos foram excluídos. Ative novamente em Configurações > Chat e voz > Interface de chat.",
+      "options": "Opções do histórico de prompts",
+      "changeFailed": "Não foi possível alterar o histórico de prompts",
+      "removed": "Prompt removido do histórico"
+    }
   },
   "tabMove": {
+    "moveTo": "Mover para…",
     "busy": "Esta aba ainda está iniciando. Tente novamente em instantes.",
     "stays": "Esta aba pertence ao seu espaço de trabalho.",
     "unsaved": "Salve este arquivo antes de movê-lo para outra janela.",
     "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
     "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
     "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host.",
-    "menuItem": "Mover para Espaço de Trabalho"
+    "menuItem": "Espaço de Trabalho"
   },
   "pullRequestSidebar": {
     "changes": "Alterações",

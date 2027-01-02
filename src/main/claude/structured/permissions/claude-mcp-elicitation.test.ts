@@ -59,6 +59,40 @@ describe('claudeElicitationForm', () => {
     expect(answer('480')).toEqual({ action: 'accept', content: { duration: 480 } })
   })
 
+  it('keeps invalid dates out of MCP replies and leaves blank optional ones out', () => {
+    const form = claudeElicitationForm({
+      serverName: 'calendar',
+      message: 'Schedule an event',
+      requestedSchema: {
+        type: 'object',
+        properties: {
+          date: { type: 'string', format: 'date' },
+          reminder: { type: 'string', format: 'date-time' }
+        }
+      }
+    })!
+    const answer = (date: string, reminder: string) =>
+      form.reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: [], other: date },
+          { questionId: 'q2', optionIds: [], other: reminder }
+        ]
+      })
+
+    for (const [date, reminder] of [
+      ['2027-02-29', ''],
+      ['2028-02-29', '2028-02-29T09:30:00']
+    ] as const) {
+      expect(() => answer(date, reminder)).toThrow(expect.objectContaining({ code: -32602 }))
+    }
+    expect(answer('2028-02-29', '2028-02-29T09:30:00+08:00')).toEqual({
+      action: 'accept',
+      content: { date: '2028-02-29', reminder: '2028-02-29T09:30:00+08:00' }
+    })
+    expect(answer('', '')).toEqual({ action: 'accept', content: {} })
+  })
+
   it('asks for a yes or no when an ACP form has no fields', () => {
     const request = (requestedSchema: object) => ({
       mode: 'form',
