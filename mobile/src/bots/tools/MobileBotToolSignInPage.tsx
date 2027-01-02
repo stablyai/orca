@@ -36,7 +36,7 @@ export function MobileBotToolSignInPage(props: {
   disabled: boolean
   banner: ReactNode
   onClose: () => void
-  /** Told while a pasted address or a finish would be lost if the sheet closed. */
+  /** Whether closing now would lose a pasted address or a finish. */
   onHoldChange?: (held: boolean) => void
 }) {
   const t = useMobileTranslation()
@@ -50,9 +50,8 @@ export function MobileBotToolSignInPage(props: {
   const { onHoldChange } = props
   useEffect(() => {
     onHoldChange?.(held)
+    return () => onHoldChange?.(false)
   }, [held, onHoldChange])
-  // The hold goes with this page, so a closed sheet or a new server can be dismissed again.
-  useEffect(() => () => onHoldChange?.(false), [onHoldChange])
   const finish = () => {
     if (pasted && attempt && !attempt.finishing) {
       signIn.finish(pasted)
