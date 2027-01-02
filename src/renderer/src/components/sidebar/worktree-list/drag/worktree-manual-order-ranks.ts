@@ -1,3 +1,5 @@
+import { planWorktreeSortOrderUpdates } from '#shared/worktree/metadata/sort-order-update'
+
 export type WorktreeManualOrderUpdate = {
   manualOrder: number
 }
@@ -53,6 +55,8 @@ function getManualOrderRank(
 export function buildSparseManualOrderUpdates(args: {
   orderedIds: readonly string[]
   movedIds: readonly string[]
+  /** The sort on screen when the drop happened. */
+  sortBy: string
   rankByWorktreeId?: ReadonlyMap<string, number>
   /** Current order of every known row, including filtered/collapsed rows. */
   allWorktreeIds: readonly string[]
@@ -62,6 +66,15 @@ export function buildSparseManualOrderUpdates(args: {
   const orderedMovedIds = args.orderedIds.filter((id) => movedSet.has(id))
   if (orderedMovedIds.length === 0) {
     return new Map()
+  }
+  if (args.sortBy !== 'manual') {
+    // Saved ranks describe another order than the one on screen, so re-rank every row out of place.
+    const planned = planWorktreeSortOrderUpdates(
+      mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
+      (id) => ({ sortOrder: args.rankByWorktreeId?.get(id) }),
+      args.now
+    )
+    return new Map(planned.map((row) => [row.worktreeId, { manualOrder: row.sortOrder }]))
   }
   if (!args.rankByWorktreeId) {
     return buildFallbackManualOrderUpdates(

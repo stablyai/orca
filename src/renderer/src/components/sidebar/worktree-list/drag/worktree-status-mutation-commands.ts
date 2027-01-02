@@ -134,7 +134,7 @@ export function moveWorktreeToStatus(
 }
 
 export function moveWorktreesToStatusAtIndex(
-  { workspaceStatuses }: WorktreeStatusMutationContext,
+  { workspaceStatuses, sortBy }: WorktreeStatusMutationContext,
   requestedDrop: WorktreeStatusDropAtIndexArgs
 ): void {
   const { worktreeIds: requestedIds, status, draggedCopies } = requestedDrop
@@ -152,6 +152,7 @@ export function moveWorktreesToStatusAtIndex(
     dropArgs.sourceGroupKey ? getDragGroupHostHeaderKey(dropArgs.sourceGroupKey) : null
   )
   const order = buildManualOrderUpdatesForGroupDrop({
+    sortBy,
     groups: dropArgs.groups,
     targetGroupKey,
     draggedIds: draggedKeys,
@@ -167,12 +168,13 @@ export function moveWorktreesToStatusAtIndex(
     workspaceStatuses,
     orderUpdatesByKey: order.updates
   })
-  if (updates.length === 0) {
-    return
-  }
   // Why: the insertion line promises exact placement, so persist manual order on a cross-status drop.
+  // The saved ranks may already hold that order, leaving nothing to write.
   if (order.changed) {
     switchSortToManualAfterDrop()
+  }
+  if (updates.length === 0) {
+    return
   }
   void useAppStore.getState().updateWorktreesMeta(updates)
 }
@@ -186,11 +188,12 @@ export function pinWorktrees(
 }
 
 export function reorderWorktrees(
-  { workspaceStatuses }: WorktreeStatusMutationContext,
+  { workspaceStatuses, sortBy }: WorktreeStatusMutationContext,
   reorderArgs: WorktreeReorderArgs
 ): void {
   const manualOrderCatalog = readManualOrderCatalog()
   const result = buildManualOrderUpdatesForVisibleGroups({
+    sortBy,
     groups: reorderArgs.groups,
     sourceGroupKey: reorderArgs.sourceGroupKey,
     draggedIds: reorderArgs.draggedKeys,
@@ -206,11 +209,11 @@ export function reorderWorktrees(
     workspaceStatuses,
     orderUpdatesByKey: result.updates
   })
-  if (updates.length === 0) {
-    return
-  }
   if (result.changed) {
     switchSortToManualAfterDrop()
+  }
+  if (updates.length === 0) {
+    return
   }
   void useAppStore.getState().updateWorktreesMeta(updates)
 }
@@ -252,12 +255,12 @@ export function dropWorktreesOnWorkspaceBoard(
     allWorktreeKeys: manualOrderCatalog.orderedKeys,
     rankByKey: manualOrderCatalog.rankByKey
   })
-  if (result.updates.length === 0) {
-    return
-  }
   // Why: switch to Manual when the drop changes order so the placement stays visible.
   if (result.shouldSwitchToManual) {
     switchSortToManualAfterDrop()
+  }
+  if (result.updates.length === 0) {
+    return
   }
   useAppStore.getState().recordFeatureInteraction('workspace-board-actions')
   void useAppStore.getState().updateWorktreesMeta(result.updates)

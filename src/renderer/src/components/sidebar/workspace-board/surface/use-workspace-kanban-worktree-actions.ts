@@ -192,6 +192,7 @@ export function useWorkspaceKanbanWorktreeActions(args: {
         drop.writeManualOrder ?? shouldWriteDropManualOrder(worktreeKeys, drop.status)
       const order = writeManualOrder
         ? buildManualOrderUpdatesForGroupDrop({
+            sortBy: args.sortBy,
             groups: args.boardDragGroups,
             targetGroupKey: drop.status,
             draggedIds: worktreeKeys,
@@ -238,11 +239,11 @@ export function useWorkspaceKanbanWorktreeActions(args: {
       const changed = [...updatesByKey.values()].filter(
         (entry) => Object.keys(entry.updates).length > 0
       )
-      if (changed.length === 0) {
-        return
-      }
       if (writeManualOrder && order.changed) {
         switchSortToManualAfterDrop()
+      }
+      if (changed.length === 0) {
+        return
       }
       recordInteraction()
       const maybeSyncTaskStatuses = args.maybeSyncTaskStatuses
