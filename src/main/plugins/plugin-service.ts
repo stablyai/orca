@@ -307,10 +307,10 @@ export class PluginService {
     )
   }
 
-  emitEvent(event: PluginEventName, payload: unknown): void {
+  emitEvent(event: PluginEventName, payload: unknown, source?: { workspaceRead: number }): void {
     if (this.options.isPluginSystemEnabled() && !this.disposed) {
       deliverPluginEvent({ event, payload, ...this.eventDelivery })
-      this.panelBridge.publishEvent(event, payload)
+      this.panelBridge.publishEvent(event, payload, source)
     }
   }
 

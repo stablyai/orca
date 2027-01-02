@@ -73,9 +73,9 @@ HTML panels and custom editors get these CSS variables from Orca's active theme 
 
 ## Methods
 
-- `workspace.readContext` (capability `workspace:read`; worker, panel, editor; since 1.0): Id, branch, name and terminal ids of the focused workspace, or null when none is focused.
-  `(params?: {}) => { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null`
-- `terminal.sendText` (capability `terminal:send`; worker; since 1.0): Types text into one terminal named by id, optionally pressing Enter.
+- `workspace.readContext` (capability `workspace:read`; worker, panel, editor; since 1.0): Id, branch, name and terminal ids of the focused workspace, or null when no workspace can be resolved. When present, `hostId` identifies the host as in `workspace.list` (local, ssh:… or runtime:…), or is null if unknown.
+  `(params?: {}) => { workspaceId?: string; hostId?: string | null; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null`
+- `terminal.sendText` (capability `terminal:send`; worker; since 1.0): Types text into a terminal in the focused workspace, optionally pressing Enter. When the workspace host is known, the terminal must be confirmed to run on that host.
   `(params: { terminalId: string; text: string; enter?: boolean }) => { accepted: boolean }`
 - `notifications.show` (capability `notifications:show`; worker, panel, editor; since 1.0): Shows a desktop notification.
   `(params: { title: string; body?: string }) => { delivered: boolean }`
@@ -139,7 +139,7 @@ HTML panels and custom editors get these CSS variables from Orca's active theme 
   `(params: { workspaceId: string }) => { terminals: { id: string; title?: string }[]; truncated: boolean }`
 - `terminal.focus` (capability `workspace:write`; worker; since 1.7): Shows any terminal's workspace and focuses its pane, as clicking it does; desktop app only. `focused` is false when a newer focus request won or the window did not move to it.
   `(params: { terminalId: string }) => { focused: boolean }`
-- `terminal.close` (capability `terminal:send`; worker; since 1.7): Closes a terminal of the focused workspace, or one this plugin opened (`terminal.create`, `agent.launch`), stopping what runs in it (local or SSH); closing its last pane closes the tab. Any other terminal is refused with `action_failed`. A plugin keeps its terminals until it is disabled or removed.
+- `terminal.close` (capability `terminal:send`; worker; since 1.7): Closes a terminal in the focused workspace or one this plugin opened (`terminal.create`, `agent.launch`). When the workspace host is known, a terminal must be confirmed to run on that host unless this plugin opened it. Any other terminal is refused with `action_failed`. Closing a terminal stops what runs in it (local or SSH) and closes the tab if it was the last pane. A plugin keeps its terminals until it is disabled or removed.
   `(params: { terminalId: string }) => { closed: true }`
 - `workspace.create` (capability `workspace:create`; `agent` also needs `agent:launch`; worker; since 1.8): Creates a workspace (a new branch and worktree) in a Git project, local or SSH, and returns its id; with `agent`, starts that agent there once setup has run, in the background unless `open`; if the agent fails after the workspace exists, the error names its id. Orca's workspace-create and agent hooks run as for any create.
   `(params: { projectId: string; hostId?: string; name?: string; baseBranch?: string; agent?: string; prompt?: string; setup?: "skip"; open?: boolean }) => { workspaceId: string; terminalId?: string }`

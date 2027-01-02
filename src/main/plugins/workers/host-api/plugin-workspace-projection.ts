@@ -1,5 +1,10 @@
 import type { z } from 'zod'
 import {
+  canonicalExecutionHostId,
+  parseRoutableExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import {
   shortPluginBranchName,
   workspaceChangedPayloadSchema
 } from '../../../../shared/plugins/events/plugin-events'
@@ -29,6 +34,8 @@ export type PluginWorkspaceTerminal = {
   /** The terminal handle plugins call `terminalId`. */
   id: string
   title?: string
+  /** Internal ownership evidence for worktrees that share an id across hosts. */
+  executionHostId?: RuntimeTerminalSummary['executionHostId']
   /** `tabId:leafId`, which agent statuses carry. */
   paneKey?: string
   /** The pane an orphaned live terminal (one no window shows) last recorded; absent if unknown. */
@@ -36,16 +43,49 @@ export type PluginWorkspaceTerminal = {
 }
 
 /** One terminal as the runtime's `listTerminals` returns it. */
-export type PluginListedTerminal = Pick<
+type PluginListedTerminal = Pick<
   RuntimeTerminalSummary,
-  'handle' | 'title' | 'paneTitle' | 'recordedPaneKey'
+  'handle' | 'title' | 'paneTitle' | 'recordedPaneKey' | 'executionHostId'
 > &
   Partial<Pick<RuntimeTerminalSummary, 'tabId' | 'leafId'>>
+
+export type PluginTerminalSource = {
+  listTerminals(
+    worktreeSelector?: string,
+    limit?: number,
+    opts?: { includeVisualLayouts?: boolean; executionHostId?: ExecutionHostId }
+  ): Promise<{ terminals: PluginListedTerminal[] }>
+}
+
+function pluginWorkspaceHostId(hostId?: string): ExecutionHostId | null {
+  return hostId && hostId.length <= PLUGIN_HOST_ID_MAX_LENGTH
+    ? (parseRoutableExecutionHostId(hostId)?.id ?? null)
+    : null
+}
+
+/** Context reads and change events must select the same host before the runtime caps the list. */
+export async function listPluginWorkspaceTerminals(
+  source: PluginTerminalSource,
+  worktreeId: string,
+  hostId?: string
+): Promise<PluginWorkspaceTerminal[]> {
+  const executionHostId = pluginWorkspaceHostId(hostId)
+  if (hostId && !executionHostId) {
+    return []
+  }
+  const { terminals } = await source.listTerminals(
+    `id:${worktreeId}`,
+    PLUGIN_WORKSPACE_TERMINAL_LIMIT,
+    { includeVisualLayouts: false, ...(executionHostId ? { executionHostId } : {}) }
+  )
+  return terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
+}
 
 export function pluginWorkspaceTerminal(terminal: PluginListedTerminal): PluginWorkspaceTerminal {
   return {
     id: terminal.handle,
     title: pluginTerminalTitle(terminal),
+    executionHostId: terminal.executionHostId,
     ...(terminal.tabId && terminal.leafId
       ? { paneKey: `${terminal.tabId}:${terminal.leafId}` }
       : {}),
@@ -70,7 +110,14 @@ export type PluginAgentStatusRow = {
 
 export type PluginWorkspaceContext = z.output<typeof pluginWorkspaceContextSchema>
 
-type Context = { worktreeId: string; identityKey?: string; branch: string; displayName: string }
+export type PluginWorktreeContext = {
+  worktreeId: string
+  hostId?: string
+  /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
+  identityKey?: string
+  branch: string
+  displayName: string
+}
 
 /** The session id a plugin may see: what `agent.resume` accepts, else none. */
 export function pluginAgentSessionId(
@@ -123,7 +170,7 @@ export function pluginFrameEventPayload(event: PluginEventName, payload: unknown
 
 /** Only these public fields reach plugins; the id is the one `workspace.list` gives. */
 export function projectPluginWorkspaceContext(
-  context: Context | null,
+  context: PluginWorktreeContext | null,
   terminals: readonly PluginWorkspaceTerminal[]
 ): PluginWorkspaceContext {
   if (!context) {
@@ -133,14 +180,22 @@ export function projectPluginWorkspaceContext(
     id: context.worktreeId,
     identityKey: context.identityKey
   })
+  const hostId = pluginWorkspaceHostId(context.hostId)
+  const owner = canonicalExecutionHostId(hostId)
   return {
     ...(workspaceId ? { workspaceId } : {}),
+    hostId,
     branch: sliceAtCodeUnitLimit(
       shortPluginBranchName(context.branch),
       PLUGIN_WORKSPACE_LABEL_MAX_LENGTH
     ),
     displayName: sliceAtCodeUnitLimit(context.displayName, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
     terminals: terminals
+      // Only attribute proven matches to a host, even if the delegate returned an unscoped row.
+      .filter(
+        ({ executionHostId }) =>
+          !context.hostId || (owner !== null && canonicalExecutionHostId(executionHostId) === owner)
+      )
       .filter(({ id }) => id.length > 0 && id.length <= PLUGIN_TERMINAL_ID_MAX_LENGTH)
       .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
       .map(({ id, title }) => (title ? { id, title } : { id }))

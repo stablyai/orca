@@ -47,7 +47,9 @@ async function inFocusedWorkspace(
   if (!context) {
     return false
   }
-  const terminals = await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
+  const terminals = await services
+    .listWorktreeTerminals(context.worktreeId, context.hostId)
+    .catch(() => [])
   return terminals.some((terminal) => terminal.id === terminalId)
 }
 

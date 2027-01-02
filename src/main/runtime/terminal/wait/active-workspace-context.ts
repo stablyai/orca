@@ -39,6 +39,7 @@ export class ActiveWorkspaceContextResolver {
         const resolved = await this.host.resolveWorkspaceSelector(`id:${worktreeId}`, scope)
         return {
           worktreeId: resolved.id,
+          hostId: resolved.hostId,
           ...(resolved.identity ? { identityKey: resolved.identity.key } : {}),
           path: resolved.git.path,
           branch: resolved.git.branch,

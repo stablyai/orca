@@ -40,7 +40,7 @@ export function pluginWorkspaceId(row: { id: string; identityKey?: string | null
     : row.id
 }
 
-const pluginHostIdSchema = lazyZodSchema(() => z.string().max(ID_MAX).nullable())
+export const pluginHostIdSchema = lazyZodSchema(() => z.string().max(ID_MAX).nullable())
 
 const workspaceListParams = lazyZodSchema(() =>
   z

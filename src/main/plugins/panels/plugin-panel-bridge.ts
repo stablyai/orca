@@ -34,7 +34,7 @@ import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
-import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
+import { startPluginWorkspaceRead } from '../runtime/plugin-runtime-binding'
 import {
   pluginFrameEventPayload,
   pluginFrameWorkspaceContext
@@ -77,8 +77,8 @@ export class PluginPanelBridge {
   private readonly postBudgets = new Map<string, PanelMessageBudget>()
   // By panel, not channel: a frame may subscribe before its renderer opens the channel.
   private readonly subscriptions = new Map<string, Set<PluginEventName>>()
-  // Subscriptions still owed their current state, delivered once the panel's channel is open.
-  private readonly replays = new Map<string, Set<PluginEventName>>()
+  // A watcher can still be reading an older host after a new subscriber gets its snapshot.
+  private readonly workspaceReads = new Map<string, { order: number; pending: boolean }>()
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
@@ -86,7 +86,7 @@ export class PluginPanelBridge {
   open(caller: PluginPanelCaller, pluginKey: string, deliver: PushChannel['deliver']): () => void {
     const channel: PushChannel = { pluginKey, deliver }
     this.channels.set(caller.id, channel)
-    void this.replay(caller.id)
+    void this.replayWorkspace(caller.id)
     return () => {
       if (this.channels.get(caller.id) === channel) {
         this.channels.delete(caller.id)
@@ -98,7 +98,7 @@ export class PluginPanelBridge {
   close(panelId: string): void {
     this.channels.delete(panelId)
     this.subscriptions.delete(panelId)
-    this.replays.delete(panelId)
+    this.workspaceReads.delete(panelId)
     this.lifetimes.get(panelId)?.abort()
     this.lifetimes.delete(panelId)
   }
@@ -117,32 +117,32 @@ export class PluginPanelBridge {
     // Why: a panel that subscribes after the last change (or before Orca focused a workspace)
     // would otherwise show nothing until the next one.
     if (event === 'workspace.changed') {
-      const owed = this.replays.get(panelId) ?? new Set<PluginEventName>()
-      owed.add(event)
-      this.replays.set(panelId, owed)
-      void this.replay(panelId)
+      this.workspaceReads.set(panelId, { order: 0, pending: true })
+      void this.replayWorkspace(panelId)
     }
   }
 
-  /** Delivers the current state for each subscription still owed it, once the channel is open. */
-  private async replay(panelId: string): Promise<void> {
+  private async replayWorkspace(panelId: string): Promise<void> {
     const channel = this.channels.get(panelId)
-    const owed = this.replays.get(panelId)
+    const replay = this.workspaceReads.get(panelId)
     const delegate = this.deps.runtimeDelegate?.()
-    if (!channel || !owed || !delegate) {
+    if (!channel || !replay?.pending || !delegate) {
       return
     }
-    this.replays.delete(panelId)
-    for (const event of owed) {
-      const { context } = (await readPluginWorkspaceChange(delegate)).change
+    const { order, snapshot } = startPluginWorkspaceRead(delegate)
+    replay.order = order
+    const { context } = (await snapshot).change
+    if (this.channels.get(panelId) !== channel || this.workspaceReads.get(panelId) !== replay) {
+      return
+    }
+    replay.pending = false
+    const event = 'workspace.changed'
+    if (
+      this.subscriptions.get(panelId)?.has(event) &&
+      pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
+    ) {
       const payload = { context: pluginFrameWorkspaceContext(context) }
-      if (
-        this.channels.get(panelId) === channel &&
-        this.subscriptions.get(panelId)?.has(event) &&
-        pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
-      ) {
-        channel.deliver({ kind: 'event', event, payload })
-      }
+      channel.deliver({ kind: 'event', event, payload })
     }
   }
 
@@ -221,13 +221,18 @@ export class PluginPanelBridge {
 
   /** A projected workspace or agent event, to panels that subscribed and may read its domain. */
   /** Returns how many open panels heard it; `pluginKey` limits it to one plugin's panels. */
-  publishEvent(event: PluginEventName, raw: unknown, only?: { pluginKey: string }): number {
+  publishEvent(
+    event: PluginEventName,
+    raw: unknown,
+    source?: { pluginKey: string } | { workspaceRead: number }
+  ): number {
     // Why: payloads are bounded projections, so a malformed one never reaches a panel.
     const projected = PLUGIN_EVENT_PAYLOAD_SCHEMAS[event].safeParse(raw)
     if (!projected.success) {
       return 0
     }
     const payload = pluginFrameEventPayload(event, projected.data)
+    const only = source && 'pluginKey' in source ? source : undefined
     let delivered = 0
     for (const [panelId, channel] of this.channels) {
       if (
@@ -236,6 +241,12 @@ export class PluginPanelBridge {
         this.deps.findApprovedPlugin(channel.pluginKey) &&
         pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(channel.pluginKey))
       ) {
+        if (event === 'workspace.changed' && source && 'workspaceRead' in source) {
+          if (source.workspaceRead < (this.workspaceReads.get(panelId)?.order ?? 0)) {
+            continue
+          }
+          this.workspaceReads.set(panelId, { order: source.workspaceRead, pending: false })
+        }
         channel.deliver({ kind: 'event', event, payload })
         delivered += 1
       }
@@ -258,6 +269,7 @@ export class PluginPanelBridge {
       this.close(id)
     }
     this.channels.clear()
+    this.workspaceReads.clear()
     this.postBudgets.clear()
   }
 

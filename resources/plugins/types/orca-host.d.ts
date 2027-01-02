@@ -34,13 +34,13 @@ declare module 'orca/host' {
   export type HostSurface = 'worker' | 'panel' | 'editor'
 
   export type HostMethods = {
-    /** Id, branch, name and terminal ids of the focused workspace, or null when none is focused. Since host API 1.0. */
+    /** Id, branch, name and terminal ids of the focused workspace, or null when no workspace can be resolved. When present, `hostId` identifies the host as in `workspace.list` (local, ssh:… or runtime:…), or is null if unknown. Since host API 1.0. */
     "workspace.readContext": {
       params: Record<string, never> | undefined
-      result: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null
+      result: { workspaceId?: string; hostId?: string | null; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null
       surfaces: "worker" | "panel" | "editor"
     }
-    /** Types text into one terminal named by id, optionally pressing Enter. Since host API 1.0. */
+    /** Types text into a terminal in the focused workspace, optionally pressing Enter. When the workspace host is known, the terminal must be confirmed to run on that host. Since host API 1.0. */
     "terminal.sendText": {
       params: { terminalId: string; text: string; enter?: boolean }
       result: { accepted: boolean }
@@ -232,7 +232,7 @@ declare module 'orca/host' {
       result: { focused: boolean }
       surfaces: "worker"
     }
-    /** Closes a terminal of the focused workspace, or one this plugin opened (`terminal.create`, `agent.launch`), stopping what runs in it (local or SSH); closing its last pane closes the tab. Any other terminal is refused with `action_failed`. A plugin keeps its terminals until it is disabled or removed. Since host API 1.7. */
+    /** Closes a terminal in the focused workspace or one this plugin opened (`terminal.create`, `agent.launch`). When the workspace host is known, a terminal must be confirmed to run on that host unless this plugin opened it. Any other terminal is refused with `action_failed`. Closing a terminal stops what runs in it (local or SSH) and closes the tab if it was the last pane. A plugin keeps its terminals until it is disabled or removed. Since host API 1.7. */
     "terminal.close": {
       params: { terminalId: string }
       result: { closed: true }
@@ -313,7 +313,7 @@ declare module 'orca/host' {
     /** An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. */
     "agent.status.changed": { workspaceId: string | null; workspaceListId?: string; paneKey: string; terminalId?: string; title?: string; state: "working" | "blocked" | "waiting" | "done"; receivedAt: number; mainAgent?: { state: "working" | "blocked" | "waiting" | "done"; outcome?: "success" | "failure" | "cancellation" | "superseded" | "interruption" | "unconfirmed"; stateStartedAt: number }; sessionId?: string }
     /** The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context. */
-    "workspace.changed": { context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }
+    "workspace.changed": { context: { workspaceId?: string; hostId?: string | null; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }
     /** What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability. */
     "editor.typography.changed": { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }
   }
