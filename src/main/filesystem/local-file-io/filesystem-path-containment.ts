@@ -1,7 +1,9 @@
 import { resolve, relative, isAbsolute, sep, dirname } from 'node:path'
 import { statSync, type Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
+import { lstatBigInt, realpath } from '../asar-transparent-fs'
 import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 /** Check native-path containment; accept Unicode-equivalent spellings only after proving filesystem identity. */
@@ -77,7 +79,44 @@ async function isSameFilesystemObjectAsync(pathA: string, pathB: string): Promis
   }
 }
 
-/** isDescendantOrEqual for event-loop callers: the Unicode identity proof stats without blocking. */
+/** WSL folders are case-sensitive, so their spellings always name different entries. */
+function isWindowsCaseVariant(pathA: string, pathB: string): boolean {
+  return (
+    sep === '\\' &&
+    pathA.length === pathB.length &&
+    pathA.toLowerCase() === pathB.toLowerCase() &&
+    !isWslUncPath(pathA)
+  )
+}
+
+/** Windows reports an unknown file id as 0 or as an unsigned -1, which Node reads as signed. */
+function isKnownWindowsFileId(ino: bigint): boolean {
+  return ino !== 0n && BigInt.asUintN(64, ino) !== 0xffff_ffff_ffff_ffffn
+}
+
+/** lstat, because delete and rename act on the entry itself: a link to the root is not the root. */
+async function isSameDirectoryEntry(pathA: string, pathB: string): Promise<boolean> {
+  try {
+    const [statA, statB] = await Promise.all([lstatBigInt(pathA), lstatBigInt(pathB)])
+    if (
+      !statA.isDirectory() ||
+      !statB.isDirectory() ||
+      statA.dev === 0n ||
+      !isKnownWindowsFileId(statA.ino) ||
+      statA.dev !== statB.dev ||
+      statA.ino !== statB.ino
+    ) {
+      return false
+    }
+    // ReFS and network shares can truncate or repeat a file id.
+    const [canonicalA, canonicalB] = await Promise.all([realpath(pathA), realpath(pathB)])
+    return canonicalA === canonicalB
+  } catch {
+    return false
+  }
+}
+
+/** isDescendantOrEqual for event-loop callers: never blocks, and also proves a Windows root spelled in another letter case. */
 export async function isDescendantOrEqualAsync(
   resolvedTarget: string,
   resolvedBase: string
@@ -106,7 +145,7 @@ function hasExactAncestorInSet(
   }
 }
 
-/** Whether any base contains the target; the I/O-free exact pass runs first so only a Unicode-equivalent spelling waits. */
+/** Whether any base contains the target; the I/O-free exact pass runs first so only an equivalent spelling waits. */
 export async function isDescendantOrEqualToAnyAsync(
   resolvedTarget: string,
   resolvedBases: Iterable<string>
@@ -120,6 +159,12 @@ export async function isDescendantOrEqualToAnyAsync(
     return true
   }
   for (const base of bases) {
+    if (
+      isWindowsCaseVariant(resolvedTarget, base) &&
+      (await isSameDirectoryEntry(resolvedTarget, base))
+    ) {
+      return true
+    }
     const ancestor = foldedContainmentAncestor(resolvedTarget, base)
     if (ancestor !== null && (await isSameFilesystemObjectAsync(ancestor, base))) {
       return true
