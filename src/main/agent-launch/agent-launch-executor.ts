@@ -230,8 +230,14 @@ export async function openAgentLaunch(
 
 function published(execution: AgentLaunchExecution, surface: AgentLaunchResult): AgentLaunchResult {
   warnStructuredLaunchDowngrade(execution.intent.agent, surface.receipt)
-  execution.onSurfacePublished?.(surface)
-  return surface
+  // The provisional receipt and the settled result must replay the same workspace.
+  const { target } = execution.intent
+  const result =
+    target.kind === 'existing' && target.workspaceListId
+      ? { ...surface, workspaceListId: target.workspaceListId }
+      : surface
+  execution.onSurfacePublished?.(result)
+  return result
 }
 
 async function resolveWorkspace(

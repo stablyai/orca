@@ -56,8 +56,12 @@ export function agentLaunchSurfaceFactory(
   callerPresentsSurface = false,
   terminalSpawn: TerminalSpawnDispatch = trackTerminalSpawnDispatch(),
   // Read the early pane at spawn: publication and user close can finish after admission.
-  view: AgentLaunchView = { early: null, presentation: undefined }
+  view: AgentLaunchView = { early: null, presentation: undefined },
+  workspaceListId?: string
 ): AgentLaunchSurfaceFactory {
+  // Keep the resolved checkout when the same raw id names worktrees on different hosts.
+  const selectorOf = (worktreeId: string) =>
+    workspaceListId && workspaceListId !== worktreeId ? workspaceListId : `id:${worktreeId}`
   const movesHostWindow = agentLaunchMovesHostWindow(context)
   const { early: earlyTab, presentation } = view
   const assertActive = context.agentLaunchPolicy?.assertActive
@@ -122,7 +126,7 @@ export function agentLaunchSurfaceFactory(
           // prepare supplies the host fingerprint; this id was host-minted, so no client create-intent conflict needs checking.
           payloadFingerprint: ''
         },
-        worktree: `id:${worktreeId}`,
+        worktree: selectorOf(worktreeId),
         agent,
         person: callerTabPerson(context.callerScope),
         stampsActsFor: true,
@@ -187,12 +191,13 @@ export function agentLaunchSurfaceFactory(
         // The user closed its tab while it waited: nothing is spawned, and that is the answer.
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
+      const selector = selectorOf(worktreeId)
       const holder = await context.runtime.parts.tabs.callerTabLists.holderOf(
-        `id:${worktreeId}`,
+        selector,
         context.callerScope
       )
       const byAgent = await isAgentCommand(context)
-      const created = context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
+      const created = context.runtime.parts.launches.createTerminal(selector, {
         ...(holder ? { holder } : {}),
         // A launch a person asked for (CLI, window or paired client) is the user's act.
         ...(byAgent ? {} : { wslUserAct: true as const }),
