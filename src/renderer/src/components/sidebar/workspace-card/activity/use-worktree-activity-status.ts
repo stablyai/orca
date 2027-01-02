@@ -1,8 +1,10 @@
-import { useAppStore } from '@/store/index'
+import { useCallback, useMemo } from 'react'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import type { AppState } from '@/store/types'
 import { hasAwakeStructuredChat } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 import { resolveWorktreeStatusParts } from '@/lib/workspace/activity/worktree-status'
-import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
+import { worktreeOwnerRowsTokenOf } from '@/lib/workspace/ownership/worktree-owner-rows-token'
 import { EMPTY_BROWSER_TABS, EMPTY_TABS } from './worktree-card-empty-inputs'
 import {
   selectLivePtyIdsForWorktree,
@@ -10,10 +12,53 @@ import {
   selectTerminalLayoutRootsForWorktree,
   selectRuntimePaneTitlesForWorktree
 } from './worktree-card-status-inputs'
-import { selectWorktreeAgentActivitySummary } from './worktree-agent-activity-summary'
+import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import { selectStoppedWslDistro } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { selectWorkspaceRuntimeEnvironmentId } from '../../../../lib/workspace/ownership/workspace-runtime-environment'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '../../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import {
+  isExecutionHostForWorktree,
+  resolveQualifiedWorktreeExecutionOwner
+} from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getSharedWorktreeAgentRowsSelector } from './worktree-agent-rows-projection'
+import { subscribeWorktreeActivityFor, worktreeActivityFields } from './worktree-activity-router'
+import {
+  applyAgentPaneActivityFlags,
+  createAgentPaneActivityFlags,
+  type AgentPaneActivityFlags,
+  type WorktreeStatus
+} from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
+import { useArchivedPanes, withoutArchivedRows } from '../../threads/unified/unarchived-agent-rows'
+import {
+  archivedForWorktree,
+  subscribeArchivedPanes,
+  useUnifiedThreads
+} from '../../threads/unified/unified-threads-store'
+import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+
+export { worktreeActivityFields }
+export type WorktreeActivityInputs = Pick<AppState, (typeof worktreeActivityFields)[number]>
+
+/** Panes the Unified sidebar archived, whose results no longer count; empty while it is off. */
+export const getArchivedPanes = (): ReadonlyMap<string, ReadonlySet<string>> =>
+  useUnifiedThreads.getState().archivedPanes
+
+// Keep the shared snapshot for all workspaces, including forced agent projection updates.
+export const subscribeWorktreeActivity = (listener: () => void): (() => void) => {
+  const stopApp = subscribeAppStoreKeys(worktreeActivityFields, listener)
+  const stopArchived = subscribeArchivedPanes(listener)
+  return () => {
+    stopApp()
+    stopArchived()
+  }
+}
 
 /** The Start card's rule: a pane with no server yet, or on the stopped one, ended with its distro. */
 function withoutStoppedHostPtys(
@@ -45,7 +90,10 @@ function hasStoppedWslHost(state: {
   return false
 }
 
-function selectStoppedWorktreeEnvironmentId(state: AppState, worktreeId: string): string | null {
+function selectStoppedWorktreeEnvironmentId(
+  state: WorktreeActivityInputs,
+  worktreeId: string
+): string | null {
   if (!hasStoppedWslHost(state)) {
     return null
   }
@@ -60,49 +108,91 @@ type StatusMemo = {
   titleStatus: WorktreeStatus
 }
 
-// Carry only the workspaces read in the previous snapshot, regardless of how many were visible.
-let generation: {
-  state: AppState
-  byWorktreeId: Map<string, StatusMemo>
-  carried: ReadonlyMap<string, StatusMemo> | undefined
+const STATUS_MEMO_LRU_LIMIT = 2048
+const memoByKey = new Map<string, StatusMemo>()
+
+// Dedupe repeated reads of the same snapshot while persistent LRU preserves memos across routed updates.
+let snapshotCache: {
+  state: WeakRef<WorktreeActivityInputs>
+  archivedPanes: ReturnType<typeof getArchivedPanes>
+  resolved: Map<string, StatusMemo>
 } | null = null
 
-export function selectWorktreeActivityStatus(
-  statusInputs: AppState,
-  worktreeId: string
-): WorktreeStatus {
-  if (generation?.state !== statusInputs) {
-    generation = {
-      state: statusInputs,
-      byWorktreeId: new Map(),
-      carried: generation?.byWorktreeId
+function resolveCachedStatusMemo(
+  statusInputs: WorktreeActivityInputs,
+  worktreeId: string,
+  hostId?: ExecutionHostId
+): StatusMemo {
+  const archivedPanes = getArchivedPanes()
+  if (
+    snapshotCache?.state.deref() !== statusInputs ||
+    snapshotCache.archivedPanes !== archivedPanes
+  ) {
+    snapshotCache = {
+      state: new WeakRef(statusInputs),
+      archivedPanes,
+      resolved: new Map()
     }
   }
-  const { byWorktreeId, carried } = generation
-  let memo = byWorktreeId.get(worktreeId)
+  const key = hostId ? composeWorktreeHostIdentity(hostId, worktreeId) : worktreeId
+  let memo = snapshotCache.resolved.get(key)
   if (memo === undefined) {
-    memo = resolveMemoizedStatus(statusInputs, worktreeId, carried?.get(worktreeId))
-    byWorktreeId.set(worktreeId, memo)
+    const previous = memoByKey.get(key)
+    memo = resolveMemoizedStatus(statusInputs, worktreeId, previous, hostId)
+    if (previous !== undefined) {
+      memoByKey.delete(key)
+    } else if (memoByKey.size >= STATUS_MEMO_LRU_LIMIT) {
+      memoByKey.delete(memoByKey.keys().next().value!)
+    }
+    memoByKey.set(key, memo)
+    snapshotCache.resolved.set(key, memo)
   }
-  return memo.status
+  return memo
+}
+
+export function selectWorktreeActivityStatus(
+  statusInputs: WorktreeActivityInputs,
+  worktreeId: string,
+  hostId?: ExecutionHostId
+): WorktreeStatus {
+  return resolveCachedStatusMemo(statusInputs, worktreeId, hostId).status
 }
 
 /** What a workspace's terminal titles say before explicit agent rows rank over them: a failed hook on one
  *  pane outranks another tab's working title for the dot, but the work is still there. Same memo. */
 export function selectWorktreeTitleActivityStatus(
-  statusInputs: AppState,
+  statusInputs: WorktreeActivityInputs,
   worktreeId: string
 ): WorktreeStatus {
-  selectWorktreeActivityStatus(statusInputs, worktreeId)
-  return generation!.byWorktreeId.get(worktreeId)!.titleStatus
+  return resolveCachedStatusMemo(statusInputs, worktreeId).titleStatus
 }
 
 function resolveMemoizedStatus(
-  statusInputs: AppState,
+  statusInputs: WorktreeActivityInputs,
   worktreeId: string,
-  memo: StatusMemo | undefined
+  memo: StatusMemo | undefined,
+  hostId?: ExecutionHostId,
+  archivedPanes = archivedForWorktree(useUnifiedThreads.getState(), worktreeId)
 ): StatusMemo {
   const summary = selectWorktreeAgentActivitySummary(statusInputs, worktreeId)
+  const agents =
+    hostId || archivedPanes.size > 0
+      ? getSharedWorktreeAgentRowsSelector(worktreeId, hostId)(statusInputs)
+      : undefined
+  const hasArchived =
+    archivedPanes.size > 0 && agents?.some((row) => archivedPanes.has(row.paneKey)) === true
+  const stoppedOwner = selectStoppedWorktreeEnvironmentId(statusInputs, worktreeId)
+  const stoppedEnvironment =
+    hostId &&
+    stoppedOwner &&
+    !isExecutionHostForWorktree(
+      statusInputs,
+      worktreeId,
+      hostId,
+      toRuntimeExecutionHostId(stoppedOwner)
+    )
+      ? null
+      : stoppedOwner
   const inputs = [
     statusInputs.tabsByWorktree[worktreeId] ?? EMPTY_TABS,
     statusInputs.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS,
@@ -111,25 +201,80 @@ function resolveMemoizedStatus(
       statusInputs.structuredChatSleptAtByPaneKey
     ),
     selectLivePtyIdsForWorktree(statusInputs, worktreeId),
-    selectStoppedWorktreeEnvironmentId(statusInputs, worktreeId),
+    stoppedEnvironment,
     selectRuntimePaneTitlesForWorktree(statusInputs, worktreeId),
     selectTerminalLayoutRootsForWorktree(statusInputs, worktreeId),
     selectPaneForegroundAgentsForWorktree(statusInputs, worktreeId),
-    summary
+    summary,
+    agents,
+    hasArchived ? archivedPanes : undefined,
+    hostId ? statusInputs.unifiedTabsByWorktree[worktreeId] : undefined,
+    hostId ? statusInputs.structuredChatSleptAtByPaneKey : undefined,
+    hostId ? worktreeOwnerRowsTokenOf(selectWorktreesByRepo(statusInputs)) : undefined,
+    hostId ? statusInputs.repos : undefined
   ] as const
   if (memo && inputs.every((input, index) => input === memo.inputs[index])) {
     return memo
   }
   const [
-    tabs,
-    browserTabs,
-    hasStructuredChat,
+    allTabs,
+    allBrowserTabs,
+    anyStructuredChat,
     ptyIdsByTabId,
     stoppedEnvironmentId,
     runtimePaneTitlesByTabId,
     terminalLayoutRootsByTabId,
     paneForegroundAgentByPaneKey
   ] = inputs
+  let tabs = allTabs
+  let browserTabs = allBrowserTabs
+  let hasStructuredChat = anyStructuredChat
+  let flags: AgentPaneActivityFlags = summary
+  if (hostId) {
+    const unifiedTabs = statusInputs.unifiedTabsByWorktree[worktreeId] ?? []
+    const hostByEntityId = new Map(unifiedTabs.map((tab) => [tab.entityId, tab.executionHostId]))
+    const defaultHost = resolveQualifiedWorktreeExecutionOwner(
+      selectWorktreesByRepo(statusInputs),
+      statusInputs.repos,
+      worktreeId
+    )?.hostId
+    const belongs = (sourceHost: ExecutionHostId | 'foreign' | null | undefined): boolean =>
+      isExecutionHostForWorktree(
+        statusInputs,
+        worktreeId,
+        hostId,
+        sourceHost ?? defaultHost ?? null
+      )
+    tabs = allTabs.filter((tab) => {
+      const ptyId = ptyIdsByTabId[tab.id]?.[0] ?? tab.ptyId
+      return belongs(
+        hostByEntityId.get(tab.id) ??
+          getPtyExecutionHost(ptyId) ??
+          defaultHost ??
+          (ptyId ? 'local' : null)
+      )
+    })
+    browserTabs = allBrowserTabs.filter((tab) => belongs(hostByEntityId.get(tab.id)))
+    hasStructuredChat = hasAwakeStructuredChat(
+      unifiedTabs.filter((tab) => belongs(tab.executionHostId)),
+      statusInputs.structuredChatSleptAtByPaneKey
+    )
+  }
+  if (agents && (hostId || hasArchived)) {
+    const ownedFlags = createAgentPaneActivityFlags()
+    const now = Date.now()
+    for (const { entry, state } of withoutArchivedRows(agents, archivedPanes)) {
+      if (
+        state === entry.state &&
+        !entry.restoredUnconfirmed &&
+        !entry.paneSleep &&
+        isAgentStatusFresh(entry, now)
+      ) {
+        applyAgentPaneActivityFlags(ownedFlags, entry)
+      }
+    }
+    flags = ownedFlags
+  }
   const { status, heuristic } = resolveWorktreeStatusParts({
     tabs,
     browserTabs,
@@ -142,17 +287,36 @@ function resolveMemoizedStatus(
     stalePaneIdsByTabId: summary.stalePaneIdsByTabId,
     terminalLayoutRootsByTabId,
     paneForegroundAgentByPaneKey,
-    hasPermission: summary.hasPermission,
-    hasLiveWorking: summary.hasLiveWorking,
-    hasLiveMonitoring: summary.hasLiveMonitoring,
-    hasFailed: summary.hasFailed,
-    hasInterrupted: summary.hasInterrupted,
-    hasUnconfirmed: summary.hasUnconfirmed,
-    hasLiveDone: summary.hasLiveDone
+    hasPermission: flags.hasPermission,
+    hasLiveWorking: flags.hasLiveWorking,
+    hasLiveMonitoring: flags.hasLiveMonitoring,
+    hasFailed: flags.hasFailed,
+    hasInterrupted: flags.hasInterrupted,
+    hasUnconfirmed: flags.hasUnconfirmed,
+    hasLiveDone: flags.hasLiveDone
   })
   return { inputs, status, titleStatus: heuristic }
 }
 
+function createWorktreeActivitySelector(worktreeId: string, archived: ReadonlySet<string>) {
+  let memo: StatusMemo | undefined
+  return (inputs: WorktreeActivityInputs) => {
+    memo = resolveMemoizedStatus(inputs, worktreeId, memo, undefined, archived)
+    return memo.status
+  }
+}
+
 export function useWorktreeActivityStatus(worktreeId: string): WorktreeStatus {
-  return useAppStore((state) => selectWorktreeActivityStatus(state, worktreeId))
+  const view = useAppStateView()
+  // Archiving changes the status without an app store change.
+  const archived = useArchivedPanes(worktreeId)
+  const select = useMemo(
+    () => createWorktreeActivitySelector(worktreeId, archived),
+    [worktreeId, archived]
+  )
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeWorktreeActivityFor(worktreeId, listener),
+    [worktreeId]
+  )
+  return useAppViewExternalStore(subscribe, () => select(view.getState()))
 }

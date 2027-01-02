@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useMemo } from 'react'
 import { Monitor } from 'lucide-react'
-import type { OrcaUninstallHostEntry } from '../../../../../../shared/uninstall/orca-uninstall-types'
+import type { OrcaUninstallHostEntry } from '#shared/uninstall/orca-uninstall-types'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../../ui/badge'
@@ -9,6 +9,7 @@ import { Button } from '../../../ui/button'
 import { useBoundedHostRows } from '../../../host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '../../../host-picker/HostListSearchField'
 import { HostListOverflowNote } from '../../../host-picker/HostListOverflowNote'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 import { isOrcaUninstallProblem } from './orca-uninstall-plan-state'
 import { getOrcaUninstallSlotKind } from './OrcaUninstallStatus'
 import { PATH_CLASS, SUB_ROW_CLASS, SubRowSlot, type RowsModel } from './OrcaUninstallRowLayout'
@@ -40,9 +41,17 @@ export function OrcaUninstallHostSubRows({
   return (
     <>
       {rows.searchable ? <HostListSearchField value={rows.query} onChange={rows.setQuery} /> : null}
-      {rows.shown.map((row) => (
-        <HostSubRow key={row.id} model={model} entry={row.entry} />
-      ))}
+      {/* Past five hosts they scroll under the search field; the cap shows about five and a half rows. */}
+      <div
+        className={cn(
+          rows.shown.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+            'max-h-[10.5rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+        )}
+      >
+        {rows.shown.map((row) => (
+          <HostSubRow key={row.id} model={model} entry={row.entry} />
+        ))}
+      </div>
       <HostListOverflowNote hiddenCount={rows.hiddenCount} />
     </>
   )

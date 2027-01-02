@@ -1,6 +1,8 @@
-import { useState } from 'react'
-import { ChevronRight, Clipboard, Link2Off, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
+import { useCallback, useRef, useState } from 'react'
+import { ChevronRight, Link2Off, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -12,7 +14,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import type { SkillCloudOwnedShare } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
+import type { SkillCloudOwnedShare } from '#shared/skills/sharing/skill-cloud-contract'
 import { skillCountLabel } from '../presentation/skill-display-labels'
 import { isSkillBundleVersion } from './skill-share-version-summary'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -38,11 +41,14 @@ function useShareContents(share: SkillCloudOwnedShare): {
 } {
   const [names, setNames] = useState<string[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const loadingRef = useRef(false)
 
   const load = (): void => {
-    if (names || failed) {
+    if (names || loadingRef.current) {
       return
     }
+    loadingRef.current = true
+    setFailed(false)
     void (async () => {
       try {
         const operation = await window.api.skills.getPackage(share.packageId)
@@ -59,7 +65,9 @@ function useShareContents(share: SkillCloudOwnedShare): {
       } catch {
         setFailed(true)
       }
-    })()
+    })().finally(() => {
+      loadingRef.current = false
+    })
   }
 
   return { names, failed, load }
@@ -78,15 +86,20 @@ export function SkillSharedLinkRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const [confirming, setConfirming] = useState<'revoke' | 'delete' | null>(null)
+  const confirm = useConfirmationDialog()
   const [deleting, setDeleting] = useState(false)
   const { names, failed, load } = useShareContents(share)
+  // One open question or action per row; losing the row or its package drops the question.
+  const asking = useRef<AbortController | null>(null)
+  const abortOnRemoval = useCallback(() => () => asking.current?.abort(), [])
 
   const deletePackage = async (): Promise<void> => {
     setDeleting(true)
     try {
-      const operation = await window.api.skills.deletePackage(share.packageId)
-      if (operation.status !== 'ok') {
+      // Offline and server errors reject; report them like any other failed delete.
+      const operation = await (async () =>
+        window.api.skills.deletePackage(share.packageId))().catch(() => null)
+      if (operation?.status !== 'ok') {
         toast.error(
           t(
             'auto.components.skills.SkillSharedLinkRow.deleteFailed',
@@ -104,13 +117,38 @@ export function SkillSharedLinkRow({
     }
   }
 
-  const copy = async (): Promise<void> => {
-    await window.api.ui.writeClipboardText(share.url)
-    toast.success(t('auto.components.settings.shareSkills.linkCopied', 'Share link copied'))
+  const ask = async (action: 'revoke' | 'delete'): Promise<void> => {
+    if (busy || asking.current) {
+      return
+    }
+    const question = new AbortController()
+    asking.current = question
+    const revoking = action === 'revoke'
+    await confirm({
+      title: revoking
+        ? t('auto.components.settings.shareSkills.unshare', 'Unshare')
+        : t('auto.components.skills.SkillSharedLinkRow.deletePackage', 'Delete from the Cloud'),
+      description: `${share.name}\n${share.url}`,
+      descriptionClassName: 'break-words',
+      confirmLabel: revoking
+        ? t('auto.components.settings.shareSkills.confirmUnshare', 'Confirm unshare')
+        : t('auto.components.skills.SkillSharedLinkRow.deleteWithLinks', 'Delete with all links'),
+      confirmVariant: 'destructive',
+      ignoresOpeningGesture: true,
+      signal: question.signal
+    })
+      .then((confirmed) => {
+        if (confirmed && !question.signal.aborted) {
+          return revoking ? onRevoke() : deletePackage()
+        }
+      })
+      .finally(() => {
+        asking.current = null
+      })
   }
 
   return (
-    <li>
+    <li key={share.packageId} ref={abortOnRemoval}>
       <Collapsible className="group/link" onOpenChange={(open) => open && load()}>
         <div className="flex items-center gap-3 px-3 py-2">
           <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring">
@@ -125,89 +163,61 @@ export function SkillSharedLinkRow({
             </span>
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/link:rotate-90" />
           </CollapsibleTrigger>
+          <CopyTextButton
+            size="icon-sm"
+            text={share.url}
+            writeText={copyLinkText}
+            label={t('auto.components.settings.shareSkills.copyLink', 'Copy link')}
+          />
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
                 size="icon-sm"
                 variant="ghost"
-                className="shrink-0"
-                onClick={() => void copy()}
-                aria-label={t('auto.components.settings.shareSkills.copyLink', 'Copy link')}
+                className="shrink-0 text-muted-foreground hover:text-destructive"
+                aria-disabled={busy || deleting}
+                onClick={() => void ask('revoke')}
+                aria-label={t('auto.components.settings.shareSkills.unshare', 'Unshare')}
               >
-                <Clipboard />
+                {busy ? <Loader2 className="animate-spin" /> : <Link2Off />}
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={4}>
-              {t('auto.components.settings.shareSkills.copyLink', 'Copy link')}
+              {t('auto.components.settings.shareSkills.unshare', 'Unshare')}
             </TooltipContent>
           </Tooltip>
-          {confirming ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="destructive"
-              className="shrink-0"
-              // The icon unmounts on confirmation; explicitly transfer keyboard focus to its replacement.
-              autoFocus
-              disabled={busy || deleting}
-              onClick={() => (confirming === 'revoke' ? onRevoke() : void deletePackage())}
-            >
-              {busy || deleting ? <Loader2 className="animate-spin" /> : null}
-              {confirming === 'revoke'
-                ? t('auto.components.settings.shareSkills.confirmUnshare', 'Confirm unshare')
-                : t('common.delete', 'Delete')}
-            </Button>
-          ) : (
-            <>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    className="shrink-0 text-muted-foreground hover:text-destructive"
-                    disabled={busy}
-                    onClick={() => setConfirming('revoke')}
-                    aria-label={t('auto.components.settings.shareSkills.unshare', 'Unshare')}
-                  >
-                    <Link2Off />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
-                  {t('auto.components.settings.shareSkills.unshare', 'Unshare')}
-                </TooltipContent>
-              </Tooltip>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    className="shrink-0"
-                    disabled={busy}
-                    aria-label={t(
-                      'auto.components.skills.SkillSharedLinkRow.moreActions',
-                      'More actions for {{name}}',
-                      { name: share.name }
-                    )}
-                  >
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {/* Deleting the published package is more destructive than unsharing, so keep it in the nested menu. */}
-                  <DropdownMenuItem variant="destructive" onSelect={() => setConfirming('delete')}>
-                    <Trash2 />
-                    {t(
-                      'auto.components.skills.SkillSharedLinkRow.deletePackage',
-                      'Delete from the Cloud'
-                    )}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
-          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="shrink-0"
+                aria-label={t(
+                  'auto.components.skills.SkillSharedLinkRow.moreActions',
+                  'More actions for {{name}}',
+                  { name: share.name }
+                )}
+              >
+                {deleting ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {/* Deleting the published package is more destructive than unsharing, so keep it in the nested menu. */}
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={busy || deleting}
+                onSelect={() => void ask('delete')}
+              >
+                <Trash2 />
+                {t(
+                  'auto.components.skills.SkillSharedLinkRow.deletePackage',
+                  'Delete from the Cloud'
+                )}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         <CollapsibleContent className="collapsible-height-content px-3 pb-3">
           {failed ? (

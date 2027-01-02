@@ -1,9 +1,12 @@
+import { prefetchDefaultLogin, type ListingRouter } from './selection/claude-listing-logins'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
   ClaudeSignInRequest
 } from '../../shared/agent-accounts/managed-account-types'
 import { ClaudeAccountRegistration } from './sign-in/claude-account-registration'
+import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
+import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
 import {
   ClaudeAccountSelection,
   type ClaudeAccountRuntime,
@@ -17,16 +20,28 @@ import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
+import {
+  HostAccountMutationQueue,
+  markManagedAccountSignedOut
+} from '../providers/accounts/host-account-mutation-queue'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
+import { createSignInTracker } from '../telemetry/account-sign-in-telemetry'
 
-// Sign-in only reads the proxy, so selection and registration never see network fields.
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
-  getSettings: () => ClaudeAccountSettings & NetworkProxySettings
+  getSettings: () => ClaudeAccountSettings &
+    NetworkProxySettings &
+    Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
 }
 
 export class ClaudeAccountService {
-  private mutationQueue: Promise<unknown> = Promise.resolve()
+  private readonly mutations: HostAccountMutationQueue
+  readonly accountMutationIdle = () => this.mutations.idle()
+
+  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
+    return this.mutations.person(operation)
+  }
   private readonly renameListeners = new Set<() => void>()
   private readonly selectionListeners = new Set<(committed: () => boolean) => void>()
   /** Bumped whenever the saved selection settles: taken effect, or failed and restored. */
@@ -38,19 +53,29 @@ export class ClaudeAccountService {
   /** A failed change could not restore the earlier selection either: no check may act on what is
    *  saved until a later change settles. */
   private selectionRouteUnknown = false
-  private cancelPendingClaudeLogin: (() => boolean) | null = null
   private pendingSignInLink: Promise<string | null> | null = null
   private openWslSignInLink: ((signInLink: string) => void) | null = null
+  private readonly signIn = createSignInTracker(
+    'claude',
+    () => this.store.getSettings().claudeManagedAccounts
+  )
+  private readonly supersedePendingLogin = this.signIn.supersede
   private readonly selection: ClaudeAccountSelection
   private readonly registration: ClaudeAccountRegistration
 
   constructor(
     private readonly store: ClaudeAccountServiceStore,
-    rateLimits: ClaudeAccountUsage,
+    private readonly rateLimits: ClaudeAccountUsage,
     private readonly runtimeAuth: ClaudeAccountRuntime &
-      Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'>,
-    private readonly runLoginCommand = runClaudeCommandProcess
+      Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'> & {
+        router: ListingRouter
+      },
+    private readonly runLoginCommand = runClaudeCommandProcess,
+    private readonly resolveBaseEnvironment?: () => Promise<Record<string, string>>
   ) {
+    this.mutations = new HostAccountMutationQueue('claude', store, (id) =>
+      runtimeAuth.router.coveredBySystemDefault(id)
+    )
     this.selection = new ClaudeAccountSelection(store, rateLimits, runtimeAuth, (outcome) =>
       this.selectionSettled(outcome)
     )
@@ -68,16 +93,43 @@ export class ClaudeAccountService {
     timeoutMs,
     options
   ) => {
-    const { httpProxyUrl, httpProxyBypassRules } = this.store.getSettings()
+    const { httpProxyUrl, httpProxyBypassRules, agentCmdOverrides } = this.store.getSettings()
     return this.runLoginCommand(args, config, timeoutMs, {
       ...options,
+      resolveBaseEnvironment: this.resolveBaseEnvironment,
+      configuredCommand: agentCmdOverrides?.claude,
       networkProxySettings: { httpProxyUrl, httpProxyBypassRules }
     })
   }
 
-  listAccounts(): ClaudeRateLimitAccountsState {
-    return this.selection.list()
+  listAccounts(mode?: 'folders'): ClaudeRateLimitAccountsState {
+    return this.selection.list(mode)
   }
+
+  async listAccountsAsync(): Promise<ClaudeRateLimitAccountsState> {
+    const { router } = this.runtimeAuth
+    const accounts = this.store.getSettings().claudeManagedAccounts
+    if (!accounts.length) {
+      const prefetched = await prefetchDefaultLogin(router)
+      return this.withSystemDefaultSignInStatus(this.selection.list(undefined, prefetched))
+    }
+    // Warm the cache, but recheck managed logins before selection can persist metadata.
+    await Promise.allSettled([
+      ...accounts
+        .filter((account) => account.managedAuthRuntime !== 'wsl')
+        .map(async ({ id }) => {
+          const file = await claudeStateFileAsync(router.accountHome(id), router.userHome)
+          return readClaudeFolderLoginAsync(file)
+        }),
+      router.systemDefaultLoginAsync()
+    ])
+    return this.withSystemDefaultSignInStatus(this.selection.list())
+  }
+
+  readonly withSystemDefaultSignInStatus = (
+    state: ClaudeRateLimitAccountsState
+  ): Promise<ClaudeRateLimitAccountsState> =>
+    withClaudeSystemDefaultSignInStatus(state, () => this.runtimeAuth.router.systemDefaultHome())
 
   addAccount(
     target: ClaudeAccountSelectionTarget = {},
@@ -93,19 +145,34 @@ export class ClaudeAccountService {
     return this.signInHidden({ accountId }, copyLink)
   }
 
+  private mutateAccounts(
+    operation: () => Promise<ClaudeRateLimitAccountsState>,
+    kind?: 'select'
+  ): Promise<ClaudeRateLimitAccountsState> {
+    return this.mutations.person(() => operation().then(this.withSystemDefaultSignInStatus), kind)
+  }
+
   /** Adds a host account, or re-authenticates `accountId`, through a code pasted on another device. */
   signInWithPastedCode(
     channel: HostAccountSignInChannel,
     accountId?: string
   ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    return this.serializeMutation(() =>
-      this.registration.signIn(accountId ? { accountId } : { runtime: 'host' }, (folder) =>
-        runClaudePastedCodeLogin(folder, this.runProxiedLoginCommand, channel, (cancel) => {
-          this.cancelPendingClaudeLogin = cancel
+    const attempt = this.signIn.begin()
+    const req: ClaudeSignInRequest = accountId ? { accountId } : { runtime: 'host' }
+    const queued = this.mutateAccounts(() => {
+      const done = () =>
+        this.registration.signIn(req, (f) => {
+          attempt.check()
+          return runClaudePastedCodeLogin(
+            f,
+            this.runProxiedLoginCommand,
+            channel,
+            attempt.setCancel
+          )
         })
-      )
-    )
+      return attempt.watch('pasted_code', req, done, channel)
+    })
+    return queued.finally(attempt.end)
   }
 
   waitForSignInLink(): Promise<string | null> {
@@ -113,7 +180,7 @@ export class ClaudeAccountService {
   }
 
   cancelPendingLogin(): boolean {
-    return this.cancelPendingClaudeLogin?.() ?? false
+    return this.signIn.cancel()
   }
 
   /** The desktop supplies an opener; orcad leaves this unset. */
@@ -128,7 +195,7 @@ export class ClaudeAccountService {
   finishSignIn(
     signIn: Omit<ClaudeAccountSignIn, 'configDir'>
   ): Promise<ClaudeRateLimitAccountsState> {
-    return this.serializeMutation(() => this.registration.finish(signIn))
+    return this.mutateAccounts(() => this.registration.finish(signIn))
   }
 
   /** Preserve saved accounts when cancelling sign-in. */
@@ -138,7 +205,11 @@ export class ClaudeAccountService {
 
   removeAccount(accountId: string): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.trackSelection(() => this.selection.remove(accountId)))
+    return this.mutateAccounts(() =>
+      this.trackSelection(() =>
+        this.registration.removeWithStagedCleanup(accountId, () => this.selection.remove(accountId))
+      )
+    )
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
@@ -164,8 +235,7 @@ export class ClaudeAccountService {
   }
 
   selectAccount(accountId: string | null): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    return this.serializeMutation(() => this.trackSelection(() => this.selection.select(accountId)))
+    return this.selectAccountForTarget(accountId)
   }
 
   selectAccountForTarget(
@@ -173,9 +243,32 @@ export class ClaudeAccountService {
     target?: ClaudeAccountSelectionTarget
   ): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() =>
-      this.trackSelection(() => this.selection.select(accountId, target))
+    return this.mutateAccounts(
+      () => this.trackSelection(() => this.selection.select(accountId, target)),
+      'select'
     )
+  }
+
+  selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
+    return this.mutations.automaticSwitchIfIdle((stillIdle) =>
+      this.trackSelection(() =>
+        this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+      )
+    )
+  }
+
+  markAccountSignedOut(accountId: string, signedOutAt: number): Promise<void> {
+    return this.serializeMutation(async () => {
+      const next = markManagedAccountSignedOut(
+        this.store.getSettings().claudeManagedAccounts,
+        accountId,
+        signedOutAt
+      )
+      if (next) {
+        this.selection.saveSettings({ claudeManagedAccounts: next })
+        this.rateLimits.evictInactiveClaudeCache(accountId)
+      }
+    })
   }
 
   /** Called once a select, or a remove of the selected account, reaches new launches, whichever
@@ -244,46 +337,32 @@ export class ClaudeAccountService {
     request: ClaudeSignInRequest,
     copyLink: boolean
   ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
+    const attempt = this.signIn.begin()
     // Expose the link promise before queueing so the renderer can request it immediately.
     const signInLink = copyLink ? Promise.withResolvers<string | null>() : null
     this.pendingSignInLink = signInLink?.promise ?? null
-    return this.serializeMutation(async () => {
-      try {
-        return await this.registration.signIn(request, (folder) =>
-          runClaudeLoginSession(
+    const queued = this.mutateAccounts(() => {
+      const done = () =>
+        this.registration.signIn(request, (folder) => {
+          attempt.check()
+          return runClaudeLoginSession(
             folder,
             {
               runCommand: this.runProxiedLoginCommand,
-              setCancel: (cancel) => {
-                this.cancelPendingClaudeLogin = cancel
-              },
+              setCancel: attempt.setCancel,
               openWslSignInLink: this.openWslSignInLink
             },
             signInLink?.resolve
           )
-        )
-      } finally {
-        signInLink?.resolve(null)
-        if (signInLink && this.pendingSignInLink === signInLink.promise) {
-          this.pendingSignInLink = null
-        }
+        })
+      return attempt.watch(copyLink ? 'copy_link' : 'browser', request, done)
+    })
+    return queued.finally(() => {
+      attempt.end()
+      signInLink?.resolve(null)
+      if (signInLink && this.pendingSignInLink === signInLink.promise) {
+        this.pendingSignInLink = null
       }
     })
-  }
-
-  // User actions cancel before queueing because the pending login holds the queue slot.
-  private supersedePendingLogin(): void {
-    if (this.cancelPendingLogin()) {
-      console.info(
-        '[claude-accounts] Cancelled a pending Claude login superseded by a new request.'
-      )
-    }
-  }
-
-  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
-    const next = this.mutationQueue.then(operation, operation)
-    this.mutationQueue = next.catch(() => {})
-    return next
   }
 }

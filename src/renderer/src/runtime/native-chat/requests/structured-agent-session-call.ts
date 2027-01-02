@@ -1,26 +1,46 @@
-import '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
-import { AGENT_SESSION_REWIND_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
-import '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type {
+  TypedCallRest,
+  TypedReplyMethod,
+  UntypedReplyMethod
+} from '#shared/rpc-contract/rpc-typed-call'
+import { AGENT_SESSION_REWIND_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
-import '../../hosts/capabilities/local-runtime-capabilities'
-import '../../rpc/subscriptions/runtime-rpc-subscribe'
 import { STRUCTURED_AGENT_SESSION_METHOD_TIMEOUT_MS } from './structured-agent-session-request-timeouts'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
+/** For a caller that checked the remote host's compatibility itself, just before. */
+type StructuredAgentSessionCallOptions = {
+  skipCompatibilityCheck?: true
+  beforeSend?: () => void
+  /** Cancels a paired host's work; a local call only stops waiting unless abortableLocal is set. */
+  signal?: AbortSignal
+  abortableLocal?: boolean
+  expectedEnvironmentRuntimeId?: string
+  expectedEnvironmentPairingRevision?: number
+}
+
+export async function callStructuredAgentSession<Method extends TypedReplyMethod>(
+  target: RuntimeClientTarget,
+  method: Method,
+  ...rest: TypedCallRest<Method, StructuredAgentSessionCallOptions>
+): Promise<RpcResultByMethod[Method]>
+export async function callStructuredAgentSession<
+  TResult,
+  Method extends RpcMethodName = RpcMethodName
+>(
+  target: RuntimeClientTarget,
+  method: UntypedReplyMethod<Method, RpcMethodName>,
+  params?: unknown,
+  options?: StructuredAgentSessionCallOptions
+): Promise<NoInfer<TResult>>
 export async function callStructuredAgentSession<TResult>(
   target: RuntimeClientTarget,
-  method: string,
+  method: RpcMethodName,
   params?: unknown,
-  /** For a caller that checked the remote host's compatibility itself, just before. */
-  options: {
-    skipCompatibilityCheck?: true
-    beforeSend?: () => void
-    expectedEnvironmentRuntimeId?: string
-    expectedEnvironmentPairingRevision?: number
-  } = {}
+  options: StructuredAgentSessionCallOptions = {}
 ): Promise<TResult> {
   if (
     method === 'agentSession.rewind' &&

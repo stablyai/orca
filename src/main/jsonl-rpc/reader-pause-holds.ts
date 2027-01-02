@@ -4,7 +4,7 @@ type PausableReader = { pauseReading(): void; resumeReading(): void }
 export class ReaderPauseHolds<Owner> {
   private readonly held = new Set<Owner>()
 
-  constructor(private readonly reader: () => PausableReader | undefined) {}
+  constructor(private readonly reader: () => Partial<PausableReader> | undefined) {}
 
   control(owner: Owner): PausableReader {
     return {
@@ -23,9 +23,9 @@ export class ReaderPauseHolds<Owner> {
     const paused = this.held.size > 0
     if (paused !== wasPaused) {
       if (paused) {
-        this.reader()?.pauseReading()
+        this.reader()?.pauseReading?.()
       } else {
-        this.reader()?.resumeReading()
+        this.reader()?.resumeReading?.()
       }
     }
   }

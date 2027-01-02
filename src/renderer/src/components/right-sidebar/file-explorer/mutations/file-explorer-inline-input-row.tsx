@@ -1,3 +1,4 @@
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import React, { useCallback, useRef } from 'react'
 import { File } from 'lucide-react'
 import { FolderIcon } from '@/components/icons/FileTypeIcon'
@@ -5,7 +6,9 @@ import {
   isImeCompositionKeyDown,
   useImeEnterGestureOwnership
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import type { TreeNode } from '../tree/file-explorer-types'
+import { useTranslate } from '@/i18n/use-translate'
+import { fileExplorerIndent } from '../tree/file-explorer-indent'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export type InlineInput = {
   parentPath: string
@@ -13,6 +16,7 @@ export type InlineInput = {
   depth: number
   existingName?: string
   existingPath?: string
+  existingIsDirectory?: boolean
   operationOwner?: TreeNode['operationOwner']
 }
 
@@ -27,6 +31,7 @@ export function InlineInputRow({
   onSubmit: (value: string) => void
   onCancel: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const inputRef = useRef<HTMLInputElement>(null)
   const blurTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const submitted = useRef(false)
@@ -96,7 +101,9 @@ export function InlineInputRow({
         }
         el.focus()
         if (inlineInput.type === 'rename' && inlineInput.existingName) {
-          const dotIndex = inlineInput.existingName.lastIndexOf('.')
+          const dotIndex = inlineInput.existingIsDirectory
+            ? -1
+            : inlineInput.existingName.lastIndexOf('.')
           if (dotIndex > 0) {
             el.setSelectionRange(0, dotIndex)
           } else {
@@ -110,7 +117,13 @@ export function InlineInputRow({
         }, 200)
       })
     },
-    [clearInlineInputTimers, imeEnter, inlineInput.existingName, inlineInput.type]
+    [
+      clearInlineInputTimers,
+      imeEnter,
+      inlineInput.existingIsDirectory,
+      inlineInput.existingName,
+      inlineInput.type
+    ]
   )
 
   const clearBlurTimeout = useCallback(() => {
@@ -135,7 +148,7 @@ export function InlineInputRow({
   return (
     <div
       className="flex items-center w-full h-[26px] px-2 gap-1"
-      style={{ paddingLeft: `${depth * 16 + 8}px` }}
+      style={{ paddingLeft: fileExplorerIndent(depth) }}
     >
       <span className="size-3 shrink-0" />
       {inlineInput.type === 'folder' ? (
@@ -146,6 +159,13 @@ export function InlineInputRow({
       <input
         key={inlineInputKey}
         ref={setInputRef}
+        aria-label={
+          inlineInput.type === 'rename'
+            ? t('auto.components.right.sidebar.FileExplorerRow.fc747429bf', 'Rename')
+            : inlineInput.type === 'folder'
+              ? t('auto.components.right.sidebar.FileExplorerRow.f61af83316', 'New Folder')
+              : t('auto.components.right.sidebar.FileExplorerRow.37c875d827', 'New File')
+        }
         className="flex-1 min-w-0 bg-transparent text-xs text-foreground outline-none border border-ring rounded-sm px-1"
         defaultValue={inlineInput.type === 'rename' ? inlineInput.existingName : ''}
         onKeyDown={(e) => {
@@ -167,16 +187,19 @@ export function InlineInputRow({
         onFocus={clearBlurTimeout}
         onBlur={(e) => {
           imeEnter.reset()
-          // Refocus only during menu-close grace; afterward commit on blur, since relatedTarget cannot distinguish Radix cleanup from row clicks.
-          if (!focusSettled.current) {
-            scheduleInputRefocus()
-            return
-          }
-          const value = e.currentTarget.value
-          blurTimeout.current = setTimeout(() => {
-            blurTimeout.current = null
-            submit(value)
-          }, 150)
+          const field = e.currentTarget
+          runOnFieldLeave(field, () => {
+            // Refocus only during menu-close grace; afterward commit on blur, since relatedTarget cannot distinguish Radix cleanup from row clicks.
+            if (!focusSettled.current) {
+              scheduleInputRefocus()
+              return
+            }
+            const { value } = field
+            blurTimeout.current = setTimeout(() => {
+              blurTimeout.current = null
+              submit(value)
+            }, 150)
+          })
         }}
       />
     </div>

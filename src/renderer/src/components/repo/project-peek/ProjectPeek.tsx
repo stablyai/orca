@@ -1,7 +1,6 @@
 import React from 'react'
 import { GitFork, Github, Gitlab, Globe, RotateCcw, Settings } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,6 +20,7 @@ import type { RepoAppearanceUpdate } from '../../settings/repository/identity/us
 import { RepoMarkTile, useRepoAutoMarkColor, useRepoMarkAppearance } from '../RepoMark'
 import { ProjectAppearanceEditor } from './ProjectAppearanceEditor'
 import { getProjectRemoteDisplay, type ProjectRemoteDisplay } from './project-remote-display'
+import { appStoreActions } from '@/store/actions'
 
 const REMOTE_ICONS = { github: Github, gitlab: Gitlab, other: Globe } as const
 
@@ -50,26 +50,19 @@ function ExternalLinkLine({
       </div>
     )
   }
+  // Reads as a plain link; it opens in the system browser rather than navigating Orca.
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/* Reads as a plain link; it opens in the system browser rather than navigating Orca. */}
-        <a
-          href={url}
-          onClick={(event) => {
-            event.preventDefault()
-            openAppHttpLink(url, { event, destination: 'system' })
-          }}
-          aria-label={label}
-          className="flex w-fit max-w-full min-w-0 items-center gap-1 rounded-sm text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {content}
-        </a>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {url}
-      </TooltipContent>
-    </Tooltip>
+    <a
+      href={url}
+      onClick={(event) => {
+        event.preventDefault()
+        openAppHttpLink(url, { event, destination: 'system' })
+      }}
+      aria-label={label}
+      className="flex w-fit max-w-full min-w-0 items-center gap-1 rounded-sm text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {content}
+    </a>
   )
 }
 
@@ -200,9 +193,9 @@ export function ProjectPeek({
   onRequestClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const storeUpdateRepo = useAppStore((state) => state.updateRepo)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
+  const storeUpdateRepo = appStoreActions.updateRepo
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
   const autoColor = useRepoAutoMarkColor(repo)
   const hostId = getRepoExecutionHostId(repo)
   const remote = getProjectRemoteDisplay(repo)
@@ -235,11 +228,17 @@ export function ProjectPeek({
   }, [onRequestClose, openSettingsPage, openSettingsTarget, repo.id])
   // Reset and Undo bump this so in-flight picks and previews never land on top of them.
   const [appearanceEpoch, setAppearanceEpoch] = React.useState(0)
-  const reset = (): void => {
+  const reset = async (): Promise<void> => {
     const previous = { repoIcon: repo.repoIcon ?? null, badgeColor: repo.badgeColor }
     setAppearanceEpoch((epoch) => epoch + 1)
     // The default mark is the project's letters, so resetting clears the chosen icon and color.
-    updateRepo(repo.id, { repoIcon: null, badgeColor: DEFAULT_REPO_BADGE_COLOR })
+    const saved = await updateRepo(repo.id, {
+      repoIcon: null,
+      badgeColor: DEFAULT_REPO_BADGE_COLOR
+    })
+    if (!saved) {
+      return
+    }
     toast(t('auto.components.repo.ProjectPeek.resetDone', 'Icon and color reset'), {
       action: {
         label: t('auto.components.repo.ProjectPeek.undo', 'Undo'),
@@ -256,7 +255,7 @@ export function ProjectPeek({
         repo={repo}
         remote={remote}
         onOpenSettings={openRepoSettings}
-        onReset={reset}
+        onReset={() => void reset()}
       />
       <ProjectAppearanceEditor
         repo={repo}

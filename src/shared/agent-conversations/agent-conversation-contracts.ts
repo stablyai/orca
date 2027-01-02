@@ -1,4 +1,9 @@
-import type { AgentStatusState } from '../agent-status/contracts/agent-status-types'
+import type { AgentSessionTurnRetryActivity } from '../agent-session/agent-session-turn-activity-wire'
+import type {
+  AgentStatusState,
+  AgentWorkingMode
+} from '../agent-status/contracts/agent-status-types'
+import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { RuntimeListingHostScope } from '../execution-host/runtime-listing-host-scope'
 
 export type AgentConversationKind = 'chat' | 'terminal'
@@ -11,12 +16,20 @@ export type AgentConversationRow = {
   kind: AgentConversationKind
   agent: string | null
   state: AgentStatusState
+  /** The lead agent's state, even when background work keeps the combined state working. */
+  mainAgentState?: AgentStatusState
+  /** How the lead turn ended. Older hosts and turns without a known outcome omit it. */
+  mainAgentOutcome?: AgentTurnOutcome
+  /** The host's working mode, when known. */
+  workingMode?: AgentWorkingMode
   worktreeId: string
   workspace: string
   /** The workspace's project, so two workspaces on one branch name tell apart. */
   repo?: string
   hostId?: string
   paneKey: string
+  /** A terminal agent's handle, only while its terminal is live; old hosts omit it. */
+  terminalHandle?: string
   title: string | null
   lastAssistantMessage: string | null
   updatedAt: number
@@ -48,6 +61,12 @@ type AgentReadEntryBody =
   | { kind: 'approval' | 'question'; text: string; pending: boolean }
   | { kind: 'error'; text: string }
 
+/** Only structured retry facts cross this boundary. Provider diagnostics can contain private text. */
+export type AgentReadRetry = Pick<
+  AgentSessionTurnRetryActivity,
+  'kind' | 'attempt' | 'maxAttempts' | 'httpStatus' | 'reason' | 'retryAt'
+>
+
 export type AgentReadResult = {
   orcaSessionId: string
   kind: AgentConversationKind
@@ -59,6 +78,8 @@ export type AgentReadResult = {
    *  `agent list`/`show` may differ. A terminal agent that exited mid-turn may keep reading
    *  `working`; check `orca agent show`. */
   state?: AgentStatusState
+  /** Live retry of the chat turn this page shows as working. Older hosts omit it. */
+  retry?: AgentReadRetry
   entries: AgentReadEntry[]
   /** Conversation content was omitted or an entry was shortened. */
   limited: boolean
@@ -74,5 +95,62 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   terminalHandle: 'agent_terminal_handle',
   invalidId: 'agent_invalid_id',
   unavailable: 'agent_unavailable',
-  noTranscript: 'agent_no_transcript'
+  noTranscript: 'agent_no_transcript',
+  terminalUnsupported: 'agent_terminal_unsupported',
+  sendUnkeyed: 'agent_send_unkeyed'
 } as const
+
+export const AGENT_WAIT_DEFAULT_MS = 60_000
+export const AGENT_WAIT_MAX_MS = 600_000
+
+/** Admission only: `queued` holds the message as a card behind the running turn; `submitted`
+ *  handed it to the agent. Neither says the agent received or answered it. */
+export type AgentSendDelivery = 'admitted_queued' | 'admitted_submitted'
+
+/** What `agent wait` judges, kept by the host under the send's request ID. Version 1 is chats only;
+ *  terminals get their own `kind`. */
+export type AgentSendReceipt = {
+  v: 1
+  kind: 'chat'
+  orcaSessionId: string
+  requestId: string
+  delivery: AgentSendDelivery
+  chat: AgentSendChatTarget
+}
+
+/** The exact chat that accepted the message: never a later /clear successor or a fork. */
+export type AgentSendChatTarget = {
+  sessionId: string
+  /** The chat's own operation ID, which is also the message's (or its card's) ID. */
+  operationId: string
+  fingerprint: string
+  /** The command receipt's hash, which also covers delivery controls. */
+  commandFingerprint?: string
+  /** The conversation context the message entered; a replaced context fences the wait. */
+  epoch: string
+  fence: number
+}
+
+export type AgentSendResult =
+  | { status: 'accepted'; receipt: AgentSendReceipt }
+  /** The chat refused it before admission; nothing was sent. */
+  | { status: 'refused'; code: string; message: string }
+
+/** Only `done` says the turn that took this message ended, and only `success` that it answered. */
+export type AgentWaitResult = { orcaSessionId?: string; requestId: string } & AgentWaitVerdict
+
+export type AgentWaitVerdict =
+  | {
+      status: 'done'
+      /** `shared`: the message joined a turn another message opened; its answer is not only this one's. */
+      turn: 'own' | 'shared'
+      outcome: 'success' | 'failure' | 'cancellation'
+    }
+  | { status: 'unproven'; reason: string }
+  | {
+      status: 'timed_out'
+      stage: 'queued' | 'submitted' | 'turn_running'
+      blockedOn?: 'question' | 'permission'
+    }
+  | { status: 'fenced'; reason: string }
+  | { status: 'refused'; reason: string; message?: string }

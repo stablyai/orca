@@ -1,13 +1,17 @@
+import { dirname } from 'node:path'
 import {
   physicalSessionCandidates,
   type SessionFileChoice
 } from '../../ai-vault/session-scanner-types'
-import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { canonicalCodexRolloutKey } from '../../ai-vault/scanners/codex/codex-session-root-dedup'
+import { resolveRolloutStem, rolloutNames } from '../../codex/history/cleanup/codex-rollout-names'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   cursorChatMetaRefusals,
   withCursorChatMetaScan
 } from '../../ai-vault/scanners/cursor/session-scanner-cursor-chat-meta'
 import { recordSessionScanIssue } from '../../ai-vault/parsing/session-scan-issues'
+import { withSessionParseCacheTrace } from '../../ai-vault/parse-cache/session-parse-cache-trace'
 import {
   mergeDegradedRoots,
   scanIssueDegradedRoots,
@@ -15,7 +19,27 @@ import {
   type SessionSearchDegradedRoot
 } from '../discovery/session-search-degraded-roots'
 import { retireDeletedSessionSearchSources } from '../discovery/session-search-deleted-sources'
-import type { SessionSearchDirectoryReader } from '../discovery/session-search-directory-listings'
+import {
+  withVerifiedDirectoryListings,
+  type SessionSearchDirectoryReader
+} from '../discovery/session-search-directory-listings'
+import {
+  cohortAntigravityCandidatesByRoot,
+  withAntigravityWorkspaceScan
+} from '../../ai-vault/scanners/antigravity/antigravity-workspace-scan'
+import { ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES } from '../../ai-vault/scanners/antigravity/antigravity-history-prompt'
+import {
+  antigravityMetadataFingerprint,
+  type AntigravityWorkspaceSearchCache
+} from './session-search-antigravity-workspace-cache'
+import {
+  backfillAntigravitySessionCwds,
+  backfillAntigravitySessionTitles
+} from './session-search-antigravity-backfill-columns'
+import {
+  collectAdmittedAntigravityWindow,
+  createAdmittedAntigravityPrefetchState
+} from './session-search-antigravity-prefetch'
 import { runSessionSearchIndexPass } from './session-search-index-pass'
 import {
   discoverSessionSearchCandidates,
@@ -53,6 +77,8 @@ export type SessionSearchPassArgs = {
   statCache?: SessionDiscoveryStatCache
   /** Cache directory reads across discovery-health and retirement checks for this pass. */
   listings: SessionSearchDirectoryReader
+  /** Cache parsed Antigravity workspace indexes and backfill cursors across passes. */
+  antigravityWorkspaceCache?: AntigravityWorkspaceSearchCache
   signal?: AbortSignal
 }
 
@@ -77,30 +103,112 @@ export async function runSessionSearchPass(
     // Apply narrowed retention before the new instance’s first discovery.
     await store.purgeOlderThan(store.retentionCutoff, signal)
   }
-  return withCursorChatMetaScan(async () => {
+  return withCursorChatMetaScan(args.roots, async () => {
     const swept = await discoverSessionSearchCandidates(args.roots, {
       limitPerAgent: args.full ? Number.POSITIVE_INFINITY : args.recentPerAgent,
       statCache: args.statCache,
       signal
     })
+    const directoryListings = args.statCache
+      ? withVerifiedDirectoryListings(args.listings, (directory) =>
+          args.statCache?.verifiedDirectoryNames(directory)
+        )
+      : args.listings
     const issues: AiVaultScanIssue[] = [...swept.issues]
 
     let completed = true
     let outOfTime = false
     let left = 0
-    const rows = new Map(store.files().map((row) => [row.path, row]))
+    let retiredPaths: ReadonlySet<string> = new Set()
+    const candidates = cohortAntigravityCandidatesByRoot(swept.candidates)
+    const recentPassCodexHomes = args.full
+      ? undefined
+      : [
+          ...new Set(
+            swept.discoveries.flatMap((discovery) =>
+              discovery.agent === 'codex' && !discovery.orcaJournal
+                ? [dirname(discovery.rootDir)]
+                : []
+            )
+          )
+        ]
+    const rows = await loadPassFileRows(store, candidates, recentPassCodexHomes, args.full, signal)
+    const overdue = args.readDeadline?.()
+    let activeCandidateIndex = 0
+    const createAdmittedPrefetchWindow = () => {
+      const prefetchState = createAdmittedAntigravityPrefetchState()
+      return (targetHistoryPath?: string): ReadonlyMap<string, ReadonlySet<string>> =>
+        collectAdmittedAntigravityWindow(
+          candidates,
+          rows,
+          store,
+          prefetchState,
+          activeCandidateIndex,
+          overdue,
+          targetHistoryPath
+        )
+    }
     try {
-      const read = await runSessionSearchIndexPass(store, swept.candidates, {
-        signal,
-        rows,
-        overdue: args.readDeadline?.()
-      })
-      outOfTime = read.outOfTime
-      left = read.left
-      // Rows retired as outranked copies are not deleted sources.
-      for (const path of read.retired) {
-        rows.delete(path)
-      }
+      await withAntigravityWorkspaceScan(
+        {
+          discoveries: swept.discoveries,
+          // Give workspace and title prefetches independent cursors so neither steals the other's batch window.
+          candidateIds: createAdmittedPrefetchWindow(),
+          titleCandidateIds: createAdmittedPrefetchWindow(),
+          signal,
+          onIssue: (issue) => recordSessionScanIssue(issues, issue),
+          fingerprintMetadata: args.antigravityWorkspaceCache
+            ? (historyPath) => antigravityMetadataFingerprint(historyPath, signal)
+            : undefined,
+          indexCache: args.antigravityWorkspaceCache?.indexCache,
+          maxRetainedIndexBytes: ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES
+        },
+        async ({ createFreshResolver, sawTransientFailure, sawSummaryFailure, titles }) => {
+          const read = await withSessionParseCacheTrace('index', () =>
+            runSessionSearchIndexPass(store, candidates, {
+              signal,
+              rows,
+              recentPassCodexHomes,
+              listings: directoryListings,
+              overdue,
+              onCandidateIndex: (index) => {
+                activeCandidateIndex = index
+              }
+            })
+          )
+          outOfTime = read.outOfTime
+          left = read.left
+          // Rows retired as outranked copies are not deleted sources.
+          const retired = new Set(read.retired)
+          retiredPaths = retired
+          for (const path of retired) {
+            rows.delete(path)
+          }
+          const backfill = {
+            store,
+            candidates,
+            rows,
+            readPaths: read.readPaths,
+            retiredPaths: retired,
+            full: args.full,
+            cache: args.antigravityWorkspaceCache,
+            overdue,
+            signal
+          }
+          if (!outOfTime) {
+            const cwds = await backfillAntigravitySessionCwds({
+              ...backfill,
+              createResolver: createFreshResolver,
+              sawTransientFailure,
+              sawSummaryFailure
+            })
+            outOfTime = cwds.outOfTime
+          }
+          if (!outOfTime) {
+            outOfTime = (await backfillAntigravitySessionTitles({ ...backfill, titles })).outOfTime
+          }
+        }
+      )
     } catch (error) {
       if (!signal?.aborted) {
         throw error
@@ -114,23 +222,35 @@ export async function runSessionSearchPass(
       listings.filter((listing) => listing.files > 0).map((listing) => listing.root)
     )
     const previousRootsWithFiles = args.previousRootsWithFiles
+    const physical = swept.candidates.flatMap(physicalSessionCandidates)
+    const discovered = new Set(physical.map((candidate) => candidate.file.path))
     // An incomplete read pass cannot prove deletions or clear degraded-root findings.
+    let retirementPaths: string[] = []
+    if (completed) {
+      retirementPaths =
+        !args.full && store.recentRetirementPaths
+          ? await store.recentRetirementPaths({
+              limit: RETIREMENT_ROWS_PER_CYCLE,
+              roots,
+              exclude: (path) => discovered.has(path) || retiredPaths.has(path),
+              signal
+            })
+          : retirementCandidates(rows, discovered, roots, args.full)
+    }
     const retirement = completed
       ? await retireDeletedSessionSearchSources({
           store,
-          paths: retirementCandidates(rows, swept, roots, args.full),
+          paths: retirementPaths,
           roots,
+          discovered,
           // Only unlimited discovery can prove a synthetic session is absent from its container.
           enumeratedContainers: args.full
-            ? sessionSearchEnumeratedContainers(
-                swept.candidates.flatMap(physicalSessionCandidates),
-                issues
-              )
+            ? sessionSearchEnumeratedContainers(physical, issues, swept.discoveries)
             : undefined,
           emptiedRoots: previousRootsWithFiles
             ? sessionSearchEmptiedRoots(previousRootsWithFiles, rootsWithFiles)
             : new Set(),
-          listings: args.listings,
+          listings: directoryListings,
           retiredFileRoots: swept.discoveries.flatMap((discovery) =>
             discovery.agent === 'hermes' ? [discovery.rootDir] : (discovery.aliasRootDirs ?? [])
           ),
@@ -150,7 +270,7 @@ export async function runSessionSearchPass(
     const unlistable = completed
       ? await unreadableRoots(
           roots.filter((root) => !rootsWithFiles.has(root)),
-          args.listings,
+          directoryListings,
           signal
         )
       : []
@@ -159,7 +279,7 @@ export async function runSessionSearchPass(
     return {
       rootsWithFiles,
       degradedRoots: mergeDegradedRoots(
-        scanIssueDegradedRoots(roots, issues),
+        scanIssueDegradedRoots(roots, issues, swept.discoveries),
         retirement.degradedRoots,
         unlistable
       ),
@@ -170,16 +290,57 @@ export async function runSessionSearchPass(
   })
 }
 
+/** Load only candidate-referenced rows on recent cycles; page full sweeps so IPC never starves. */
+async function loadPassFileRows(
+  store: SessionSearchIndexStore,
+  candidates: readonly SessionFileChoice[],
+  recentPassCodexHomes: readonly string[] | undefined,
+  full: boolean,
+  signal?: AbortSignal
+): Promise<Map<string, SessionSearchFileRow>> {
+  if (full) {
+    const fileRows = store.filesPaged ? await store.filesPaged(signal) : store.files()
+    return new Map(fileRows.map((row) => [row.path, row]))
+  }
+  const fileRows = store.filesByPaths
+    ? store.filesByPaths(collectPassLookupPaths(candidates, recentPassCodexHomes))
+    : store.files()
+  return new Map(fileRows.map((row) => [row.path, row]))
+}
+
+/** Every path a recent pass can look up in `rows`: aliases, outranked copies, and sibling Codex homes. */
+function collectPassLookupPaths(
+  candidates: readonly SessionFileChoice[],
+  recentPassCodexHomes: readonly string[] | undefined
+): string[] {
+  const paths = new Set<string>()
+  for (const choice of candidates) {
+    for (const candidate of physicalSessionCandidates(choice)) {
+      paths.add(candidate.file.path)
+    }
+    for (const copy of choice.outrankedCopies ?? []) {
+      paths.add(copy.file.path)
+    }
+    if (recentPassCodexHomes && choice.agent === 'codex' && !choice.alternatives) {
+      const key = canonicalCodexRolloutKey(choice.file.path)
+      const stem = key && resolveRolloutStem(recentPassCodexHomes, choice.file.path)
+      if (stem) {
+        for (const copy of rolloutNames(recentPassCodexHomes, stem)) {
+          paths.add(copy.path)
+        }
+      }
+    }
+  }
+  return [...paths]
+}
+
 /** Retire undiscovered rows; recent cycles check only the newest rows under discovered roots. */
 function retirementCandidates(
   rows: ReadonlyMap<string, SessionSearchFileRow>,
-  swept: { candidates: readonly SessionFileChoice[] },
+  discovered: ReadonlySet<string>,
   roots: readonly string[],
   full: boolean
 ): string[] {
-  const discovered = new Set(
-    swept.candidates.flatMap(physicalSessionCandidates).map((candidate) => candidate.file.path)
-  )
   const undiscovered = [...rows.values()].filter((row) => !discovered.has(row.path))
   if (full) {
     return undiscovered.map((row) => row.path)

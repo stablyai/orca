@@ -1,11 +1,4 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult
-} from '../../../../shared/worktree/types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { Store } from '../../../persistence/loading-store/store'
-import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import {
   deferUntilWslDistroRunning,
   onWslDistroGateNote
@@ -14,25 +7,36 @@ import {
   WslDistroStoppedError,
   WslDistroUnverifiableError
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { OvertakenWorktreeRelist } from '../../../workspaces/catalog/overtaken-worktree-relist'
 import {
   holdWslStoppedWorktreeRescan,
+  releaseAllWslStoppedWorktreeRescans,
   releaseWslStoppedWorktreeRescan
 } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
-import { mergeWorktree } from '../metadata/worktree-metadata-merge'
-import { buildDisconnectedDetectedWorktrees } from './folder-workspace-catalog'
-import {
-  createSshWorktreeMetaIndexForRepo,
-  listDisconnectedSshWorktrees
-} from './ssh-worktree-fallback'
+import { onWslBridgeBackOnline } from '../../../wsl/host-lifecycle/wsl-bridge-back-online'
+import { wslBridgeOffline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 
-export type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStopped']>
+type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStopped']>
 
+let generation = 0
+export function captureWslRescanLifetime() {
+  const current = generation
+  return () => generation === current
+}
 let notifyRepoWorktreesChanged: ((repoId: string) => void) | null = null
+
+export const overtakenWorktreeRelist = new OvertakenWorktreeRelist((repoId) =>
+  notifyRepoWorktreesChanged?.(repoId)
+)
 
 export function setWslStoppedWorktreeRescanNotifier(
   notify: ((repoId: string) => void) | null
 ): void {
   notifyRepoWorktreesChanged = notify
+  if (!notify) {
+    generation++
+    releaseAllWslStoppedWorktreeRescans()
+  }
 }
 
 export function wslDistroNotRunningForScanFailure(error: unknown): WslDistroNotRunning | null {
@@ -45,35 +49,17 @@ export function wslDistroNotRunningForScanFailure(error: unknown): WslDistroNotR
   return null
 }
 
-/** Stored rows for a repo whose distro the gate refused to start; the main checkout always exists. */
-export function listWslStoppedWorktrees(
-  store: Store,
-  repo: Repo,
-  allMeta: Record<string, WorktreeMeta> | undefined
-): DetectedWorktree[] {
-  const known = listDisconnectedSshWorktrees(
-    store,
-    repo,
-    createSshWorktreeMetaIndexForRepo(allMeta ?? {}, repo.id)
-  )
-  const worktrees = known.some((worktree) => areWorktreePathsEqual(worktree.path, repo.path))
-    ? known
-    : [
-        mergeWorktree(
-          repo.id,
-          { path: repo.path, head: '', branch: '', isBare: false, isMainWorktree: true },
-          undefined,
-          repo.displayName
-        ),
-        ...known
-      ]
-  return buildDisconnectedDetectedWorktrees(store, repo, worktrees)
-}
-
 /** Re-list on a wake or a settled running read; never probes, and holds one pending re-scan per repo. */
 export function rescanWorktreesWhenWslDistroRuns(repoId: string, distro: string): void {
+  if (!notifyRepoWorktreesChanged) {
+    return
+  }
   const wanted = distro.trim().toLowerCase()
+  let cancelled = false
   const rescan = (): void => {
+    if (cancelled) {
+      return
+    }
     releaseWslStoppedWorktreeRescan(repoId, cancel)
     notifyRepoWorktreesChanged?.(repoId)
   }
@@ -84,8 +70,23 @@ export function rescanWorktreesWhenWslDistroRuns(repoId: string, distro: string)
     }
   })
   const cancel = (): void => {
+    cancelled = true
     cancelDeferred()
     unsubscribeNotes()
   }
+  holdWslStoppedWorktreeRescan(repoId, cancel)
+}
+
+/** Re-list once the bridge is back online; until then nothing can list the repo. */
+export function rescanWorktreesWhenBridgeOnline(repoId: string): void {
+  // It may have come back while the refusal was on its way here.
+  if (!wslBridgeOffline()) {
+    notifyRepoWorktreesChanged?.(repoId)
+    return
+  }
+  const cancel = onWslBridgeBackOnline(() => {
+    releaseWslStoppedWorktreeRescan(repoId, cancel)
+    notifyRepoWorktreesChanged?.(repoId)
+  })
   holdWslStoppedWorktreeRescan(repoId, cancel)
 }

@@ -10,14 +10,15 @@ import {
 import { createPortal } from 'react-dom'
 import type { BrowserPageContextMenuState } from '../../describe-page/browser-page-types'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { issueBrowserGuestNavigation } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { openLinkInNewBrowserTab } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
-import { normalizeExternalBrowserUrl } from '../../../../../../shared/browser/navigation/browser-url'
+import { normalizeExternalBrowserUrl } from '#shared/browser/navigation/browser-url'
 import { getRemoteRoutedOpenableExternalUrl } from '../../describe-page/browser-page-url-display'
 import {
   BrowserPageContextMenuItems,
   type BrowserPageContextMenuActions
 } from './browser-page-context-menu-items'
+import { placeMenuAtPoint } from './place-menu-at-point'
 
 export function BrowserPageContextMenu({
   browserPageId,
@@ -51,9 +52,11 @@ export function BrowserPageContextMenu({
       if (event.browserPageId !== browserPageId) {
         return
       }
-      // Why: convert OS screen cursor coords to renderer CSS pixels — immune to guest/renderer coordinate-space mismatches from zoom/DPI.
-      const x = Math.round(windowDipToCssPx(event.screenX - window.screenX))
-      const y = Math.round(windowDipToCssPx(event.screenY - window.screenY))
+      // Why: the OS cursor is immune to guest/renderer zoom/DPI mismatches; without it, use Chromium's window-DIP click point.
+      const dipX = event.screenX === undefined ? event.x : event.screenX - window.screenX
+      const dipY = event.screenY === undefined ? event.y : event.screenY - window.screenY
+      const x = Math.round(windowDipToCssPx(dipX))
+      const y = Math.round(windowDipToCssPx(dipY))
       setContextMenu({
         x,
         y,
@@ -148,36 +151,12 @@ export function BrowserPageContextMenu({
     [menuItems]
   )
 
-  // Why: ancestor CSS (transform/backdrop-filter) can shift position:fixed even via a body Portal, so measure/correct before paint; also flip on viewport overflow.
+  // Before paint, so the menu never shows at the uncorrected place.
   useLayoutEffect(() => {
-    const el = contextMenuRef.current
-    if (!el || !contextMenu) {
-      return
+    const menu = contextMenuRef.current
+    if (menu && contextMenu) {
+      placeMenuAtPoint(menu, contextMenu)
     }
-    el.style.left = `${contextMenu.x}px`
-    el.style.top = `${contextMenu.y}px`
-    const rect = el.getBoundingClientRect()
-
-    // Why: CSS containing blocks can shift "fixed" elements; capture the offset between requested and actual position.
-    const offsetX = contextMenu.x - rect.left
-    const offsetY = contextMenu.y - rect.top
-
-    let renderX = contextMenu.x
-    let renderY = contextMenu.y
-
-    // Flip so the opposite corner aligns with the cursor when the menu overflows.
-    if (rect.right > window.innerWidth) {
-      renderX = contextMenu.x - rect.width
-    }
-    if (rect.bottom > window.innerHeight) {
-      renderY = contextMenu.y - rect.height
-    }
-
-    renderX = Math.max(0, renderX)
-    renderY = Math.max(0, renderY)
-
-    el.style.left = `${renderX + offsetX}px`
-    el.style.top = `${renderY + offsetY}px`
   }, [contextMenu])
 
   if (!contextMenu) {
@@ -189,7 +168,14 @@ export function BrowserPageContextMenu({
     y: number
   }): BrowserPageContextMenuActions => ({
     edit: (command) => webviewRef.current?.[command](),
-    replaceMisspelling: (word) => webviewRef.current?.replaceMisspelling(word),
+    replaceMisspelling: (word) => {
+      const menuId = contextMenu.editable?.spelling.frameMenuId
+      if (menuId !== undefined) {
+        void window.api.browser.replaceFrameMisspelling({ browserPageId, menuId, word })
+      } else {
+        webviewRef.current?.replaceMisspelling(word)
+      }
+    },
     addWordToDictionary: (word) =>
       void window.api.browser.addWordToDictionary({ browserPageId, word }),
     openInNewTab: (url, activate) =>

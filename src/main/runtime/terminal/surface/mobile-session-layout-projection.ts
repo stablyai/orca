@@ -1,14 +1,15 @@
-import { isStructuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { isStructuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import { createHash, randomUUID } from 'node:crypto'
-import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabGroup } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { buildHeadlessTerminalSplitLayout } from '../layout/headless-terminal-split-layout'
+import { ensureLayoutLeaf } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 export function collectPersistedTerminalLeafIds(
   layout: TerminalLayoutSnapshot | undefined
@@ -87,9 +88,10 @@ export function isPersistedTerminalLeafActive(
   worktreeId: string,
   tabId: string,
   leafId: string,
-  layout: TerminalLayoutSnapshot | undefined
+  layout: TerminalLayoutSnapshot | undefined,
+  fallbackActiveTabId: string | null = session.activeTabId
 ): boolean {
-  const activeTabId = session.activeTabIdByWorktree?.[worktreeId] ?? session.activeTabId
+  const activeTabId = session.activeTabIdByWorktree?.[worktreeId] ?? fallbackActiveTabId
   return activeTabId === tabId && (!layout?.activeLeafId || layout.activeLeafId === leafId)
 }
 
@@ -114,7 +116,7 @@ export function collectHeadlessParentTabOrder(
 }
 
 // Preserve cross-type insertion order; split terminal leaves share parentTabId while browsers use their own id.
-export function collectHeadlessTopLevelTabOrder(
+function collectHeadlessTopLevelTabOrder(
   tabs: readonly RuntimeMobileSessionSnapshotTab[]
 ): string[] {
   const order: string[] = []
@@ -196,7 +198,7 @@ export function buildHeadlessMobileSessionTabGroups(
 }
 
 // Preserve groups across rebuilds, send new tabs to the active group, and drop emptied groups.
-export function distributeHeadlessTabsAcrossGroups(
+function distributeHeadlessTabsAcrossGroups(
   existingGroups: readonly RuntimeMobileSessionTabGroup[],
   tabOrder: readonly string[],
   activeTopLevelId: string | null,
@@ -258,11 +260,24 @@ export function pickRestoredActiveGroupId(
   )
 }
 
+/** The layout a tab's published panes share, read from any of them. */
+export function findTerminalParentLayout(
+  tabs: readonly RuntimeMobileSessionSnapshotTab[] | undefined,
+  parentTabId: string
+): TerminalLayoutSnapshot | undefined {
+  for (const tab of tabs ?? []) {
+    if (tab.type === 'terminal' && tab.parentTabId === parentTabId && tab.parentLayout) {
+      return tab.parentLayout
+    }
+  }
+  return undefined
+}
+
 export function buildMaterializedHeadlessParentLayout(
   leafId: string,
   ptyId: string,
   existingLayout: TerminalLayoutSnapshot | undefined,
-  split?: { splitFromLeafId: string; direction: 'horizontal' | 'vertical' }
+  split?: { splitFromLeafId: string; direction: 'horizontal' | 'vertical'; equalize?: boolean }
 ): TerminalLayoutSnapshot {
   if (!existingLayout) {
     return {
@@ -278,11 +293,16 @@ export function buildMaterializedHeadlessParentLayout(
       leafId,
       ptyId,
       splitFromLeafId: split.splitFromLeafId,
-      direction: split.direction
+      direction: split.direction,
+      equalize: split.equalize
     })
   }
+  const root = ensureLayoutLeaf(existingLayout.root, leafId)
   return {
     ...cloneTerminalLayoutSnapshot(existingLayout),
+    root,
+    // A pane just placed is the one being opened, as a split's is.
+    ...(root === existingLayout.root ? {} : { activeLeafId: leafId }),
     ptyIdsByLeafId: {
       ...existingLayout.ptyIdsByLeafId,
       [leafId]: ptyId

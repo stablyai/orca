@@ -2,19 +2,18 @@ import { themedStyleSheet } from '../../theme/themed-styles'
 import { radii, spacing, typography } from '../../theme/mobile-theme'
 
 export const mobileTasksChromeStylesSheet = themedStyleSheet((colors) => ({
+  // Grey under the list's white groups in light, as Settings does.
   container: {
     flex: 1,
-    backgroundColor: colors.bgBase
-  },
-  topChrome: {
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.groupedPage
   },
   errorBanner: {
+    marginHorizontal: spacing.lg,
+    marginVertical: spacing.xs,
+    paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle
+    borderRadius: radii.group,
+    backgroundColor: colors.translucentFill
   },
   errorText: {
     color: colors.statusRed,
@@ -51,7 +50,7 @@ export const mobileTasksChromeStylesSheet = themedStyleSheet((colors) => ({
   sourceErrorRetry: {
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs
   },
@@ -88,22 +87,9 @@ export const mobileTasksChromeStylesSheet = themedStyleSheet((colors) => ({
     maxWidth: 280,
     textAlign: 'center'
   },
-  centerActionButton: {
-    marginTop: spacing.md,
-    minWidth: 160
-  },
-  list: {
-    paddingTop: spacing.xs
-  },
   repoSectionDot: {
     width: 8,
     height: 8,
     borderRadius: radii.pill
-  },
-  separator: {
-    height: 1,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: spacing.lg + 26,
-    marginRight: spacing.lg
   }
 }))

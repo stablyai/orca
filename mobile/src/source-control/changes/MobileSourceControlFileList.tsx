@@ -1,21 +1,31 @@
-import type { ReactNode } from 'react'
-import { ActivityIndicator, Pressable, SectionList, Text, View } from 'react-native'
+import { memo, useMemo, type ReactNode } from 'react'
+import { Pressable, SectionList, Text, View } from 'react-native'
+import { shortRefLabel } from '../../../../src/shared/source-control/short-ref-label'
 import { SectionHeader } from '../../components/list/ListGroup'
-import { BranchFileRow, ChangeFileRow, type FileRowState } from './MobileSourceControlFileRows'
+import {
+  BranchFileRow,
+  ChangeFileRow,
+  GitFileRow,
+  InertChangeFileRow,
+  type FileRowState
+} from './MobileSourceControlFileRows'
 import type {
   MobileBranchEntryView,
   MobileGitStatusEntryView
 } from './mobile-source-control-screen-state'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
-import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { stylesSheet } from '../mobile-source-control-styles'
 import { hubStylesSheet } from '../panel/mobile-source-control-hub-styles'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { LeavingFileRow, MovingFileRow, useFileRowMoves, type FileRowMove } from './file-row-moves'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
+import { SourceControlErrorText } from './SourceControlErrorText'
 
 type FileEntry = MobileGitStatusEntryView | MobileBranchEntryView
 function isWorkingTreeEntry(entry: FileEntry): entry is MobileGitStatusEntryView {
-  return typeof entry.stageActionId === 'string'
+  return typeof entry.discardActionId === 'string'
 }
 
 type FileSection = {
@@ -25,7 +35,13 @@ type FileSection = {
   data: readonly FileEntry[]
 }
 
-export type FileListState = FileRowState &
+const NO_ENTRIES: readonly FileEntry[] = []
+
+function fileEntryKey(item: FileEntry): string {
+  return `${isWorkingTreeEntry(item) ? item.area : 'committed'}:${item.path}:${item.oldPath ?? ''}`
+}
+
+type FileListState = FileRowState &
   Pick<
     MobileSourceControlState,
     | 'sections'
@@ -44,7 +60,8 @@ export function MobileSourceControlFileList({
   state,
   header,
   bottomInset,
-  stageAllInBar = false
+  stageAllInBar = false,
+  animateMoves
 }: {
   state: FileListState
   /** The status line, Commits row and conflict banner above the sections. */
@@ -52,6 +69,8 @@ export function MobileSourceControlFileList({
   /** Clears the next-step bar the panel floats over the list. */
   bottomInset: number
   stageAllInBar?: boolean
+  /** Off while the list is hidden, so it does no motion work nobody sees. */
+  animateMoves: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const hubStyles = useThemedStyles(hubStylesSheet)
@@ -65,9 +84,9 @@ export function MobileSourceControlFileList({
     <Pressable
       onPress={onPress}
       disabled={busy || !enabled}
-      hitSlop={8}
       accessibilityRole="button"
       style={({ pressed }) => [
+        styles.sectionActionTarget,
         (busy || !enabled) && styles.iconButtonDisabled,
         pressed && styles.sectionActionPressed
       ]}
@@ -98,8 +117,9 @@ export function MobileSourceControlFileList({
       key: section.id,
       title: `${title} ${section.data.length}`,
       trailing:
-        section.id === 'unstaged' || (section.id === 'conflicts' && stageAllOnConflicts) ? (
-          stageAllAction
+        (section.id === 'unstaged' || (section.id === 'conflicts' && stageAllOnConflicts)) &&
+        stageAllAction ? (
+          <View style={styles.sectionActions}>{stageAllAction}</View>
         ) : section.id === 'staged' ? (
           <View style={styles.sectionActions}>
             {stageAllOnStaged ? stageAllAction : null}
@@ -118,54 +138,121 @@ export function MobileSourceControlFileList({
   const compare = state.branchCompareResult
   if (state.shouldShowBranchCompareSection) {
     const ready = state.branchCompareState.kind === 'ready' && compare?.summary.status === 'ready'
+    const onThisBranch = t('sourceControl.fileList.onThisBranchHeading', 'On this branch')
     sections.push({
       key: 'committed',
-      title: t('sourceControl.fileList.onThisBranch', 'On this branch {{count}}', {
-        count: state.branchEntries.length
-      }),
+      title: ready ? `${onThisBranch} ${state.branchEntries.length}` : onThisBranch,
       trailing: compare?.summary.baseRef ? (
         <Text style={styles.sectionMeta}>
           {t('sourceControl.fileList.versusBase', 'vs {{base}}', {
-            base: compare.summary.baseRef.replace(/^origin\//, '')
+            base: shortRefLabel(compare.summary.baseRef).replace(/^origin\//, '')
           })}
         </Text>
       ) : undefined,
-      data: ready ? state.branchEntries : []
+      data: ready ? state.branchEntries : NO_ENTRIES
     })
   }
+  const {
+    busyAction,
+    moveFiles,
+    openDiffForFile,
+    readDiffAhead,
+    resolveConflict,
+    setDiscardTarget,
+    stagingFailure
+  } = state
+  const rowState = useMemo(
+    (): FileRowState => ({
+      busyAction,
+      moveFiles,
+      openDiffForFile,
+      readDiffAhead,
+      resolveConflict,
+      setDiscardTarget,
+      stagingFailure
+    }),
+    [
+      busyAction,
+      moveFiles,
+      openDiffForFile,
+      readDiffAhead,
+      resolveConflict,
+      setDiscardTarget,
+      stagingFailure
+    ]
+  )
+  const movingSections = useFileRowMoves(sections, fileEntryKey, animateMoves)
   return (
-    <SectionList<FileEntry, FileSection>
+    <SectionList<FileRowMove<FileEntry>, (typeof movingSections)[number]>
       style={hubStyles.tabBody}
-      sections={sections}
+      sections={movingSections}
       extraData={colorScheme}
       ListHeaderComponent={<>{header}</>}
-      renderItem={({ item }) =>
-        isWorkingTreeEntry(item) ? (
-          <ChangeFileRow item={item} state={state} />
-        ) : (
-          <BranchFileRow entry={item} state={state} />
-        )
-      }
-      keyExtractor={(item) =>
-        `${isWorkingTreeEntry(item) ? item.area : 'committed'}:${item.path}:${item.oldPath ?? ''}`
-      }
-      renderSectionHeader={({ section }) => (
-        <View>
+      renderItem={({ item: { item, leaving, arriving } }) => (
+        <FileListRow item={item} leaving={leaving} arriving={arriving} state={rowState} />
+      )}
+      keyExtractor={(move) => move.key}
+      renderSectionHeader={({ section }) => {
+        const heading = (
           <View style={styles.sectionHeaderBleed}>
             <SectionHeader title={section.title} trailing={section.trailing} />
           </View>
-          {section.key === 'committed' ? <BranchCompareState state={state} /> : null}
-        </View>
-      )}
+        )
+        return section.leaving ? (
+          <LeavingFileRow>{heading}</LeavingFileRow>
+        ) : (
+          <MovingFileRow arriving={section.arriving}>
+            {heading}
+            {section.key === 'committed' ? <BranchCompareState state={state} /> : null}
+          </MovingFileRow>
+        )
+      }}
       stickySectionHeadersEnabled={false}
       contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset }]}
     />
   )
 }
 
+// Memoized: each tap redraws the list, which can hold hundreds of rows.
+const FileListRow = memo(function FileListRow({
+  item,
+  leaving,
+  arriving,
+  state
+}: Pick<FileRowMove<FileEntry>, 'item' | 'leaving' | 'arriving'> & { state: FileRowState }) {
+  if (leaving) {
+    // The fading copy has no controls, so a quick second tap where they were does nothing.
+    return (
+      <LeavingFileRow>
+        {isWorkingTreeEntry(item) ? (
+          <InertChangeFileRow item={item} />
+        ) : (
+          <GitFileRow
+            status={item.status}
+            path={item.path}
+            oldPath={item.oldPath}
+            added={item.added}
+            removed={item.removed}
+            disabled
+            accessibilityLabel={item.path}
+          />
+        )}
+      </LeavingFileRow>
+    )
+  }
+  return (
+    <MovingFileRow arriving={arriving}>
+      {isWorkingTreeEntry(item) ? (
+        <ChangeFileRow item={item} state={state} />
+      ) : (
+        <BranchFileRow entry={item} state={state} />
+      )}
+    </MovingFileRow>
+  )
+})
+
 // Loading or failure under "On this branch", where its rows would be.
 function BranchCompareState({ state }: { state: FileListState }) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { branchCompareState, branchCompareResult } = state
@@ -176,17 +263,27 @@ function BranchCompareState({ state }: { state: FileListState }) {
         ? (branchCompareResult.summary.errorMessage ??
           t('sourceControl.fileRows.committedUnavailable', 'Committed changes unavailable.'))
         : null
-  if (branchCompareState.kind !== 'loading' && message === null) {
-    return null
+  if (branchCompareState.kind === 'loading') {
+    return (
+      <WaitSpinner style={styles.branchStateRow}>
+        <Text style={[styles.branchStateWords, styles.branchStateText]}>
+          {message ?? t('sourceControl.fileRows.loadingCommitted', 'Loading committed changes...')}
+        </Text>
+      </WaitSpinner>
+    )
   }
-  return (
+  return message === null ? null : (
     <View style={styles.branchStateRow}>
-      {branchCompareState.kind === 'loading' ? (
-        <ActivityIndicator size="small" color={colors.textSecondary} />
-      ) : null}
-      <Text style={styles.branchStateText}>
-        {message ?? t('sourceControl.fileRows.loadingCommitted', 'Loading committed changes...')}
-      </Text>
+      <View style={styles.branchStateWords}>
+        <SourceControlErrorText
+          error={message}
+          failed={t(
+            'sourceControl.fileRows.committedUnavailable',
+            'Committed changes unavailable.'
+          )}
+          style={styles.branchStateText}
+        />
+      </View>
     </View>
   )
 }

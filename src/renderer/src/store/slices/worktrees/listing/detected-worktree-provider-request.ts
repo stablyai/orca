@@ -1,26 +1,22 @@
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../../../../runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { getEnvironmentSshStateGeneration } from '../../ssh/runtime-environment-ssh'
 import { getRuntimeEnvironmentConnectionGeneration } from '../../runtime-status/runtime-status-connection-generation'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
-import type { RuntimeWorktreeListResult } from '../../../../../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/execution-host/execution-host'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import type {
   HostQualifiedDetectedWorktreeResult,
   ListDetectedWorktreesArgs
-} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
-import { REMOTE_WORKTREE_LIST_PARITY_LIMIT } from './worktree-slice-constants'
+} from '#shared/worktree/catalog/detected-worktree-provider-contract'
 import type {
   BackgroundRuntimeRefreshOptions,
   DetectedWorktreeRefreshOptions
 } from './worktree-slice-types'
-import { isRuntimeMethodNotFoundError } from './runtime-worktree-rpc-errors'
-import { toLegacyDetectedWorktreeResult } from './worktree-host-ownership'
-import { isWorktreeScanFailureKind } from '../../../../../../shared/worktree/catalog/worktree-scan-failure'
+import { isWorktreeScanFailureKind } from '#shared/worktree/catalog/worktree-scan-failure'
 
 /** The listing host is the one the caller asked about, never the focused one. */
 export function detectedWorktreeTarget(executionHostId: ExecutionHostId): RuntimeClientTarget {
@@ -36,31 +32,15 @@ export async function listDetectedWorktreesForRepo(
   repoId: string,
   options: BackgroundRuntimeRefreshOptions = {}
 ): Promise<DetectedWorktreeListResult> {
-  try {
-    return await callRuntimeRpc<DetectedWorktreeListResult>(
-      target,
-      'worktree.detectedList',
-      { repo: repoId },
-      {
-        timeoutMs: 15_000,
-        reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
-      }
-    )
-  } catch (error) {
-    if (!isRuntimeMethodNotFoundError(error)) {
-      throw error
+  return await callRuntimeRpc(
+    target,
+    'worktree.detectedList',
+    { repo: repoId, acceptRepoCatalogKind: true },
+    {
+      timeoutMs: 15_000,
+      reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
     }
-    const legacy = await callRuntimeRpc<RuntimeWorktreeListResult>(
-      target,
-      'worktree.list',
-      { repo: repoId, limit: REMOTE_WORKTREE_LIST_PARITY_LIMIT },
-      {
-        timeoutMs: 15_000,
-        reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
-      }
-    )
-    return toLegacyDetectedWorktreeResult(repoId, legacy)
-  }
+  )
 }
 
 export function detectedWorktreeRefreshKey(
@@ -73,6 +53,7 @@ export function detectedWorktreeRefreshKey(
     repoId,
     options.executionHostId,
     targetKey,
+    options.repoKind ?? 'git',
     options.requireAuthoritative === true ? 'authoritative' : 'best-effort'
   ]
   // Remote foreground refresh must re-probe instead of joining cached-failure background scans; local has no preflight and still coalesces.
@@ -92,15 +73,14 @@ export function isDetectedWorktreeListResult(value: unknown): value is DetectedW
   return (
     typeof result.repoId === 'string' &&
     typeof result.authoritative === 'boolean' &&
-    (result.source === 'git' ||
-      result.source === 'metadata-fallback' ||
-      result.source === 'session-fallback') &&
+    (result.repoKind === undefined || result.repoKind === 'git' || result.repoKind === 'folder') &&
+    (result.source === 'git' || result.source === 'metadata-fallback') &&
     Array.isArray(result.worktrees) &&
     (result.failureKind === undefined || isWorktreeScanFailureKind(result.failureKind))
   )
 }
 
-export function rejectedDetectedWorktreeProviderResult(
+function rejectedDetectedWorktreeProviderResult(
   request: ListDetectedWorktreesArgs
 ): HostQualifiedDetectedWorktreeResult {
   return {

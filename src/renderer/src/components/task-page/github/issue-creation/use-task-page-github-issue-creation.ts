@@ -1,42 +1,87 @@
-import type { TaskPageWorkspaceActionsModel } from '../../use-task-page-workspace-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useCallback } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { taskCreatedIssueMatchesFilter } from '#shared/work-items/task-created-issue-filter-match'
+import { buildTaskPageGitHubCreatedIssueStub } from './task-page-github-created-issue'
+import { shouldSkipLocalViewerQualifiers } from '../mutations/useTaskPageGitHubWorkItemMutation'
+import {
+  setTaskPageGitHubPendingCreatedIssue,
+  logTaskPageGitHubCreatedIssue
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-type TaskPageGitHubIssueCreationInput = Pick<
-  TaskPageWorkspaceActionsModel,
-  | 'setTaskRefreshNonce'
-  | 'setDialogWorkItem'
-  | 'openGitHubDetailPage'
-  | 'setNewIssueOpen'
-  | 'newIssueTitle'
-  | 'setNewIssueTitle'
-  | 'newIssueBody'
-  | 'setNewIssueBody'
-  | 'newIssueLabels'
-  | 'setNewIssueLabels'
-  | 'newIssueAssignees'
-  | 'setNewIssueAssignees'
-  | 'newIssueSubmitting'
-  | 'setNewIssueSubmitting'
-  | 'setNewIssueDraft'
-  | 'clearNewIssueDraft'
-  | 'newIssueTargetRepo'
-  | 'newIssueSourceContext'
-  | 'newIssueRuntimeTarget'
->
 
-export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssueCreationInput>(
-  model: Model
+/**
+ * GitHub search indexes lag writes, so the post-create force refresh can miss the new issue
+ * (#98799). Retain the created row on page one until search returns it, but only when the
+ * current filter provably includes it — an unknown qualifier means no insert.
+ */
+function retainCreatedIssueInList(args: {
+  stub: GitHubWorkItem
+  selectedRepos: readonly { id: string }[]
+  targetRepoId: string
+  appliedTaskSearch: string
+  identityLogin: string | null
+  body: string
+  queryKey: string
+}): void {
+  const record = { repoId: args.stub.repoId, itemId: args.stub.id }
+  if (!args.selectedRepos.some((repo) => repo.id === args.targetRepoId)) {
+    logTaskPageGitHubCreatedIssue({ ...record, reason: 'created-skip-repo-unselected' })
+    return
+  }
+  const filter = {
+    query: args.appliedTaskSearch,
+    identityLogin: args.identityLogin,
+    body: args.body
+  }
+  const decision = taskCreatedIssueMatchesFilter({
+    ...filter,
+    state: args.stub.state,
+    title: args.stub.title,
+    labels: args.stub.labels,
+    assigneeLogins: (args.stub.assignees ?? []).map((assignee) => assignee.login)
+  })
+  logTaskPageGitHubCreatedIssue({ ...record, reason: decision.reason })
+  if (!decision.match) {
+    return
+  }
+  setTaskPageGitHubPendingCreatedIssue({
+    itemKey: taskPageGitHubItemKey(args.stub.repoId, args.stub.id),
+    repoId: args.stub.repoId,
+    itemId: args.stub.id,
+    queryKey: args.queryKey,
+    item: { ...args.stub, author: args.identityLogin },
+    filter,
+    createdAt: Date.now()
+  })
+}
+
+export function useTaskPageGitHubIssueCreation(
+  groups: Pick<
+    TaskPageGroups,
+    | 'githubLoad'
+    | 'codeHostDetail'
+    | 'newGitHubIssue'
+    | 'githubSearch'
+    | 'repoScope'
+    | 'githubMutations'
+  >
 ) {
+  const { setTaskRefreshNonce } = groups.githubLoad
+  const { appliedTaskSearch, githubViewerLogin } = groups.githubSearch
+  const { selectedRepos } = groups.repoScope
+  const { githubWorkItemMutationQueryKey } = groups.githubMutations
+  const { setDialogWorkItem, openGitHubDetailPage } = groups.codeHostDetail
   const {
-    setTaskRefreshNonce,
-    setDialogWorkItem,
-    openGitHubDetailPage,
     setNewIssueOpen,
     newIssueTitle,
     setNewIssueTitle,
@@ -53,7 +98,7 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
     newIssueTargetRepo,
     newIssueSourceContext,
     newIssueRuntimeTarget
-  } = model
+  } = groups.newGitHubIssue
   const handleCreateNewIssue = useCallback(async (): Promise<void> => {
     if (!newIssueTargetRepo) {
       return
@@ -75,8 +120,8 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
         toast.error(translate('auto.components.TaskPage.7437e340b4', 'Failed to create issue.'))
         return
       }
-      const result = newIssueRuntimeTarget
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.createIssue>>>(
+      const request = newIssueRuntimeTarget
+        ? callRememberedRuntimeWrite<RpcResultByMethod['github.createIssue']>(
             newIssueRuntimeTarget,
             'github.createIssue',
             {
@@ -94,7 +139,7 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
               timeoutMs: 65_000
             }
           )
-        : await window.api.gh.createIssue({
+        : window.api.gh.createIssue({
             repoPath: newIssueTargetRepo.path,
             repoId: newIssueTargetRepo.id,
             sourceContext: newIssueSourceContext,
@@ -103,6 +148,10 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
             labels: newIssueLabels,
             assignees: newIssueAssignees.map((assignee) => assignee.login)
           })
+      const result = await request.catch((error: unknown) => ({
+        ok: false as const,
+        error: extractIpcErrorMessage(error, '')
+      }))
       if (!result.ok) {
         toast.error(
           codeHostErrorText(result) ||
@@ -150,24 +199,36 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
       setTaskRefreshNonce((current) => current + 1)
 
       // Open immediately from an optimistic stub, then refine it with the full work-item read.
-      const stub: GitHubWorkItem = {
-        id: `issue:${String(result.number)}`,
-        repoId: newIssueTargetRepo.id,
-        type: 'issue',
+      const stub = buildTaskPageGitHubCreatedIssueStub({
         number: result.number,
+        repoId: newIssueTargetRepo.id,
         title,
-        state: 'open',
         url: result.url,
         labels: newIssueLabels,
-        assignees: newIssueAssignees,
-        updatedAt: new Date().toISOString(),
-        author: null
-      }
+        assignees: newIssueAssignees
+      })
       openGitHubDetailPage(stub)
       setDialogWorkItem(stub)
+      retainCreatedIssueInList({
+        stub,
+        selectedRepos,
+        targetRepoId: newIssueTargetRepo.id,
+        appliedTaskSearch,
+        // Why: search resolves @me and authorship through the account that creates the issue —
+        // the repo's bound login when set, else the local default the unscoped viewer read names.
+        // Through a runtime/SSH target neither is observable here, so identity stays unknown.
+        identityLogin:
+          !newIssueRuntimeTarget && !shouldSkipLocalViewerQualifiers(newIssueSourceContext)
+            ? (newIssueTargetRepo.ghAccount?.user ?? githubViewerLogin)
+            : null,
+        // Why: on a body-save warning GitHub never stored the body, so body-derived keyword
+        // matches are not provable and only title facts may justify an insert.
+        body: result.bodySaveWarning ? '' : newIssueBody,
+        queryKey: githubWorkItemMutationQueryKey
+      })
       const stubRepoId = newIssueTargetRepo.id
       const fullIssuePromise = newIssueRuntimeTarget
-        ? callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.workItem>>>(
+        ? callRuntimeRpc(
             newIssueRuntimeTarget,
             'github.workItem',
             {
@@ -187,7 +248,8 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
             repoId: newIssueTargetRepo.id,
             sourceContext: newIssueSourceContext,
             number: result.number,
-            type: 'issue'
+            type: 'issue',
+            wakeWslDistro: true
           })
       void fullIssuePromise
         .then((full) => {
@@ -210,6 +272,10 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
       setNewIssueSubmitting(false)
     }
   }, [
+    appliedTaskSearch,
+    clearNewIssueDraft,
+    githubViewerLogin,
+    githubWorkItemMutationQueryKey,
     newIssueBody,
     newIssueAssignees,
     newIssueLabels,
@@ -219,8 +285,8 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
     newIssueTargetRepo,
     newIssueTitle,
     openGitHubDetailPage,
+    selectedRepos,
     setDialogWorkItem,
-    clearNewIssueDraft,
     setNewIssueDraft,
     setNewIssueTitle,
     setTaskRefreshNonce,
@@ -230,12 +296,5 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
     setNewIssueLabels,
     setNewIssueAssignees
   ])
-  const nextModel = model as typeof model & {
-    handleCreateNewIssue: typeof handleCreateNewIssue
-  }
-  nextModel.handleCreateNewIssue = handleCreateNewIssue
-  return nextModel
+  return { handleCreateNewIssue }
 }
-export type TaskPageGitHubIssueCreationModel = ReturnType<
-  typeof useTaskPageGitHubIssueCreation<TaskPageWorkspaceActionsModel>
->

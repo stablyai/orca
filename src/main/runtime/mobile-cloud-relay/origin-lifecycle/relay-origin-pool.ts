@@ -1,28 +1,29 @@
 import { RelayOriginRetirement } from './relay-origin-retirement'
 import type { RelayOriginPoolOptions } from './relay-origin-pool-options'
 import { RelayControlOrigin } from './relay-control-origin'
+import { RelayHostProofTeamChangedError } from '../control-channel/relay-host-proof'
 import type { RelayControlClient } from '../control-channel/relay-control-client'
 import type { RelayDrainMessage } from '../control-channel/relay-control-protocol'
-import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
-import { RelayRetrySchedule } from '../authentication/relay-retry-schedule'
+import type { RelayHostCloseReason } from '#shared/remote-runtime/relay/relay-host-close-reason'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   RelayHttpError,
   requestRelayAssignment,
   type RelayAssignment
 } from '../director/relay-http-client'
-import { RelayControlRotation } from './relay-control-rotation'
+import { isRefusedAssignment, RelayControlRotation } from './relay-control-rotation'
 import { RelayRecoveryEpisode } from './relay-recovery-episode'
+import { RelayReconnectPacing, type RelayReconnectCause } from './relay-reconnect-pacing'
+import { RelayRecoveryAuthorization } from './relay-recovery-authorization'
 
-// Data-path recovery re-asks the director at most once a minute per host, whichever origin asks,
-// and keeps the old origin for a minute so phones mid-session on it are not cut off.
-const DATA_PATH_RECOVERY_INTERVAL_MS = 60_000
-const DATA_PATH_DRAIN_GRACE_MS = 60_000
+// Replacing a control that still works keeps the old origin for a minute so phones mid-session on it are not cut off.
+const LIVE_CONTROL_DRAIN_GRACE_MS = 60_000
+// Renewals wait no longer than this for the director; a later answer serves the next one.
+const REFUSED_EPOCH_ASK_WAIT_MS = 5_000
 
-// The director answered and only a cell it newly named failed: retry that once sooner. Director
-// failures, and any cell failing again in the same episode (even alternating A, B, A), keep the
-// full backoff: every retry re-asks the director, so a short cap on dead cells would multiply
-// director load for every host on them.
-const CELL_CONNECT_RETRY_MAX_MS = 60_000
+function resolveDirector(graceMs: number): RelayDrainMessage {
+  return { type: 'drain', graceMs, recovery: 'resolve-director' }
+}
 
 export class RelayOriginPool {
   private activeOrigin: RelayControlOrigin | null = null
@@ -37,25 +38,25 @@ export class RelayOriginPool {
   private readonly basisOrigins = this.retirement.basis
   private assignment: RelayAssignment | null = null
   private deferredAssignment: RelayAssignment | null = null
-  // Cells that failed since the last success: each gets the short cap once.
-  private readonly failedCells = new Set<string>()
   private relayJwt: string | null = null
   private readonly rotation: RelayControlRotation
   private rotationPromise: Promise<void> | null = null
-  private readonly drainRetry: RelayRetrySchedule
+  private readonly pacing: RelayReconnectPacing
   private readonly recovery = new RelayRecoveryEpisode()
-  private lastDataPathRecoveryAt: number | null = null
+  private readonly authorization: RelayRecoveryAuthorization
   private closed = false
 
   constructor(private readonly options: RelayOriginPoolOptions) {
-    this.drainRetry = new RelayRetrySchedule(options.random)
+    this.pacing = new RelayReconnectPacing(options.random)
+    this.authorization = new RelayRecoveryAuthorization(options.renewAuthorization)
     this.rotation = new RelayControlRotation({
       ...options,
       current: () => this.activeOrigin,
       available: () => this.isCurrent(),
       token: () => this.relayJwt,
       assignment: () => this.assignment,
-      busy: () => Boolean(this.rotationPromise)
+      busy: () => Boolean(this.rotationPromise),
+      replaceRefusedAssignment: (origin) => this.replaceRefusedAssignment(origin)
     })
   }
 
@@ -76,8 +77,26 @@ export class RelayOriginPool {
   }
 
   isRecovering(): boolean {
-    const retrying = Boolean(this.rotationPromise || this.drainRetry.pending)
+    const retrying = Boolean(this.rotationPromise || this.pacing.retry.pending)
     return this.isCurrent() && retrying && this.recovery.trusted
+  }
+
+  /** Why the control went down (close code or failed recovery), while it is not live. */
+  get controlFailure(): RelayRecoveryEpisode['failure'] {
+    return this.hasLiveControl() ? null : this.recovery.failure
+  }
+
+  /** Settles once the in-flight or scheduled recovery attempt ends, either way, or the pool closes. */
+  recoveryAttemptSettled(signal?: AbortSignal): Promise<void> {
+    return this.isRecovering() ? this.recovery.nextAttemptEnd(signal) : Promise.resolve()
+  }
+
+  expediteRecovery(): boolean {
+    return this.isRecovering() && this.pacing.runNow()
+  }
+
+  get recoveryRetryAt(): number | null {
+    return this.rotationPromise ? this.pacing.firstAttemptAt : this.pacing.retry.retryAt
   }
 
   applyAssignmentMetadata(assignment: RelayAssignment): boolean {
@@ -110,11 +129,13 @@ export class RelayOriginPool {
     await origin.open()
     this.assertCurrent()
     this.activeOrigin = origin
+    this.pacing.connected()
     this.rotation.schedule()
   }
 
   refreshAuthorization(relayJwt: string): void {
     this.relayJwt = relayJwt
+    this.authorization.renewed()
     for (const origin of this.origins) {
       origin.refreshAuthorization(relayJwt)
     }
@@ -126,13 +147,14 @@ export class RelayOriginPool {
     }
     this.closed = true
     this.rotation.cancel()
-    this.drainRetry.reset()
+    this.pacing.cancel()
     this.retirement.clear()
     for (const origin of this.origins) {
       origin.closeNow(hostCloseReason)
     }
     this.origins.clear()
     this.activeOrigin = null
+    this.recovery.attemptEnded()
   }
 
   private createOrigin(assignment: RelayAssignment, relayJwt: string): RelayControlOrigin {
@@ -151,40 +173,34 @@ export class RelayOriginPool {
         }
         this.retirement.maybeClose(origin)
       },
-      onDrain: (origin, message) => this.handleDrain(origin, message),
+      onDrain: (origin, message) => this.handleDrain(origin, message, { kind: 'drain' }),
       onDataPathUnhealthy: (origin) => this.handleDataPathUnhealthy(origin),
       onPendingChanged: (origin) => this.retirement.maybeClose(origin),
-      onClose: (origin) => {
+      onClose: (origin, code) => {
         if (origin === this.activeOrigin && this.isCurrent()) {
+          this.recovery.controlClosed(code)
+          this.authorization.noteClose(code)
           this.options.onStatus('offline')
-          this.handleDrain(origin, {
-            type: 'drain',
-            graceMs: 0,
-            recovery: 'resolve-director'
-          })
+          this.handleDrain(origin, resolveDirector(0), { kind: 'close', code })
         }
       }
     })
   }
 
   private handleDataPathUnhealthy(origin: RelayControlOrigin): void {
-    const now = Date.now()
-    const recent =
-      this.lastDataPathRecoveryAt !== null &&
-      now - this.lastDataPathRecoveryAt < DATA_PATH_RECOVERY_INTERVAL_MS
-    if (origin !== this.activeOrigin || recent) {
+    if (origin !== this.activeOrigin || !this.pacing.allowDataPathRecovery()) {
       return
     }
-    this.lastDataPathRecoveryAt = now
     console.warn(`[relay] data attaches failing; asking director again cell=${origin.cellUrl}`)
-    this.handleDrain(origin, {
-      type: 'drain',
-      graceMs: DATA_PATH_DRAIN_GRACE_MS,
-      recovery: 'resolve-director'
-    })
+    this.handleDrain(origin, resolveDirector(LIVE_CONTROL_DRAIN_GRACE_MS), { kind: 'data-path' })
   }
 
-  private handleDrain(origin: RelayControlOrigin, message: RelayDrainMessage): void {
+  // cause is null for a scheduled retry, which continues the episode its cause started.
+  private handleDrain(
+    origin: RelayControlOrigin,
+    message: RelayDrainMessage,
+    cause: RelayReconnectCause | null
+  ): void {
     if (!this.isCurrent() || !this.origins.has(origin)) {
       return
     }
@@ -192,35 +208,44 @@ export class RelayOriginPool {
       return
     }
     this.options.onStatus('draining')
-    if (!this.rotationPromise && !this.drainRetry.pending) {
-      this.recovery.begin()
-      this.rotationPromise = this.resolveDrainTarget(origin, message).finally(() => {
+    // Also while a replacement is being seated: the coordinator must not rebuild over it.
+    this.recovery.begin()
+    if (!this.rotationPromise && !this.pacing.retry.pending) {
+      this.rotationPromise = this.resolveDrainTarget(origin, message, cause).finally(() => {
         this.rotationPromise = null
+        this.recovery.attemptEnded()
       })
     }
   }
 
   private async resolveDrainTarget(
     origin: RelayControlOrigin,
-    message: RelayDrainMessage
+    message: RelayDrainMessage,
+    cause: RelayReconnectCause | null
   ): Promise<void> {
     let answeredCellUrl: string | null = null
     try {
+      if (cause) {
+        this.authorization.beginEpisode()
+        // Starts the episode synchronously, before handleDrain returns.
+        await this.pacing.waitFirstAttempt(this.pacing.begin(cause))
+        this.assertCurrent()
+      }
+      // A failover or rotation rebind (whose 4408 on the old socket started this) restored the
+      // control meanwhile; asking the director now would only displace a working control.
+      if (this.pacing.closeCaused && origin === this.activeOrigin && origin.hasLiveControl()) {
+        this.drainingOrigins.delete(origin)
+        this.options.onStatus('registered')
+        this.recovery.succeeded()
+        return
+      }
+      await this.authorization.renewIfStale(() => this.assertCurrent())
       if (!this.relayJwt) {
         throw new Error('relay_authorization_unavailable')
       }
       const preferredRegion = await this.options.resolvePreferredRegion?.().catch(() => undefined)
       this.assertCurrent()
-      // Migration targets must come from the configured director.
-      let assignment = await requestRelayAssignment({
-        directorUrl: this.options.directorUrl,
-        relayToken: this.relayJwt,
-        relayHostId: this.options.relayHostId,
-        reconnect: true,
-        preferredRegion,
-        isCurrent: () => this.isCurrent(),
-        fetch: this.options.fetch
-      })
+      let assignment = await this.askDirector(this.relayJwt, { preferredRegion })
       this.assertCurrent()
       if (
         this.deferredAssignment &&
@@ -237,6 +262,7 @@ export class RelayOriginPool {
           rebound = true
         } catch {
           // A restarted cell lost the resume secret; failed rebind must recover with a fresh generation.
+          this.pacing.degraded = true
           await this.activateTarget(origin, assignment, this.relayJwt, message.graceMs)
         }
         if (rebound) {
@@ -250,26 +276,135 @@ export class RelayOriginPool {
       }
       this.options.onStatus('registered')
       this.recovery.succeeded()
-      this.drainRetry.reset()
+      // The backoff resets at the next episode, and only if this connection proves stable.
+      this.pacing.connected()
       this.rotation.schedule()
     } catch (error) {
       if (this.isCurrent() && origin === this.activeOrigin) {
         // Silent retries hid minutes of Director-503 recovery delays in the 2026-08 incident.
-        console.warn(
-          '[relay] control recovery attempt failed:',
-          error instanceof Error ? error.message : String(error)
-        )
-        this.recovery.failed(error)
+        console.warn('[relay] control recovery attempt failed:', errorMessage(error))
+        this.recovery.failed(error, this.authorization.noteFailure(error))
+        if (error instanceof RelayHostProofTeamChangedError && this.options.onTeamChanged) {
+          this.options.onTeamChanged()
+          return
+        }
         const retryAfterMs = error instanceof RelayHttpError ? (error.retryAfterMs ?? 0) : 0
-        this.drainRetry.schedule(
+        this.pacing.scheduleRetry(
           retryAfterMs,
-          () => this.handleDrain(origin, message),
-          answeredCellUrl && this.isNewCellFailure(answeredCellUrl)
-            ? CELL_CONNECT_RETRY_MAX_MS
-            : undefined
+          () => this.handleDrain(origin, message, null),
+          answeredCellUrl
         )
       }
     }
+  }
+
+  // Migration targets come from the configured director; the front-door fallback only ever
+  // confirms the origin it was asked at (requestRelayAssignment pins it).
+  private askDirector(
+    relayToken: string,
+    ask: Pick<Parameters<typeof requestRelayAssignment>[0], 'preferredRegion' | 'regionCorrection'>
+  ): Promise<RelayAssignment> {
+    return requestRelayAssignment({
+      directorUrl: this.options.directorUrl,
+      relayToken,
+      relayHostId: this.options.relayHostId,
+      reconnect: true,
+      ...ask,
+      // Where the director's hostname is unreachable, the front door this host was last handed.
+      fallbackOrigin: this.assignment?.authOrigin ?? this.assignment?.cellUrl,
+      isCurrent: () => this.isCurrent(),
+      fetch: this.options.fetch
+    })
+  }
+
+  private async replaceRefusedAssignment(origin: RelayControlOrigin): Promise<boolean> {
+    if (!this.newerDeferredAssignment()) {
+      await this.askForRefusedEpoch()
+    }
+    const next = this.newerDeferredAssignment()
+    // A recovery that started during the ask uses the deferred answer itself, or already replaced
+    // this origin.
+    const recovered = Boolean(
+      this.rotationPromise || this.pacing.retry.pending || origin !== this.activeOrigin
+    )
+    const { relayJwt } = this
+    if (!next || !relayJwt || recovered) {
+      return false
+    }
+    // Holds off recovery: the relay closes the old control before the new one's ack arrives.
+    this.rotationPromise = this.seatReplacement(origin, next, relayJwt).finally(() => {
+      this.rotationPromise = null
+      this.recovery.attemptEnded()
+      if (origin === this.activeOrigin && !origin.hasLiveControl()) {
+        // It closed while no recovery could start.
+        this.handleDrain(origin, resolveDirector(0), { kind: 'close', code: 1006 })
+      }
+    })
+    await this.rotationPromise
+    return true
+  }
+
+  private newerDeferredAssignment(): RelayAssignment | null {
+    const deferred = this.deferredAssignment
+    return deferred && deferred.assignmentEpoch > (this.assignment?.assignmentEpoch ?? 0)
+      ? deferred
+      : null
+  }
+
+  // A newer answer is parked, so a failed connect retries it without another ask.
+  private async askForRefusedEpoch(): Promise<void> {
+    if (!this.relayJwt || !this.pacing.allowRefusedEpochAsk()) {
+      return
+    }
+    // regionCorrection marks the ask of a connected host: the director answers the placement it
+    // has stored instead of choosing a new URL and raising the epoch again.
+    const ask = this.askDirector(this.relayJwt, {
+      regionCorrection: { v: 1, action: 'issue-window' }
+    }).then(
+      (answer) => {
+        this.pacing.refusedEpochAskAnswered()
+        this.applyAssignmentMetadata(answer)
+      },
+      (error) => {
+        console.warn('[relay] ask after a refused epoch failed:', errorMessage(error))
+        this.pacing.refusedEpochAskFailed(
+          error instanceof RelayHttpError ? (error.retryAfterMs ?? 0) : 0
+        )
+      }
+    )
+    const waited = new Promise<void>((resolve) => {
+      setTimeout(resolve, REFUSED_EPOCH_ASK_WAIT_MS).unref?.()
+    })
+    await Promise.race([ask, waited])
+  }
+
+  private async seatReplacement(
+    origin: RelayControlOrigin,
+    next: RelayAssignment,
+    relayJwt: string
+  ): Promise<void> {
+    try {
+      if (next.cellUrl === origin.cellUrl) {
+        // Never falls back to a fresh generation: that would drop phones the old control serves.
+        await origin.rebind(relayJwt, next)
+        this.assertCurrent()
+        this.assignment = next
+        this.drainingOrigins.delete(origin)
+      } else {
+        await this.activateTarget(origin, next, relayJwt, LIVE_CONTROL_DRAIN_GRACE_MS)
+        this.pacing.connected()
+      }
+    } catch (error) {
+      if (isRefusedAssignment(error) && this.deferredAssignment === next) {
+        this.deferredAssignment = null
+      }
+      throw error
+    }
+    if (this.deferredAssignment === next) {
+      this.deferredAssignment = null
+    }
+    this.options.onStatus('registered')
+    this.recovery.succeeded()
   }
 
   private async activateTarget(
@@ -281,7 +416,7 @@ export class RelayOriginPool {
     const target = this.createOrigin(assignment, relayJwt)
     this.origins.add(target)
     try {
-      await target.open()
+      await target.open({ degraded: this.pacing.degraded })
       this.assertCurrent()
     } catch (error) {
       this.origins.delete(target)
@@ -292,15 +427,6 @@ export class RelayOriginPool {
     this.assignment = assignment
     this.retirement.schedule(origin, graceMs)
     this.retirement.maybeClose(origin)
-  }
-  // attempts is 0 only right after a success, which starts a new episode.
-  private isNewCellFailure(cellUrl: string): boolean {
-    if (this.drainRetry.attempts === 0) {
-      this.failedCells.clear()
-    }
-    const repeated = this.failedCells.has(cellUrl)
-    this.failedCells.add(cellUrl)
-    return !repeated
   }
 
   private assertCurrent(): void {

@@ -1,18 +1,19 @@
 import { useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
-import { concentricRadius, radii, spacing } from '../../theme/mobile-theme'
+import { View } from 'react-native'
+import { spacing } from '../../theme/mobile-theme'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { MessageBox } from '../../components/composer-input/MessageBox'
+import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SettingsNote } from '../../settings/settings-screen-frame'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { getQuickCommandAgentLabel } from './quick-commands'
-import { getTerminalQuickCommandBodySize } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { getTerminalQuickCommandBodySize } from '#shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   MAX_QUICK_COMMAND_LABEL_LENGTH,
   MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 
 import { type QuickCommandDraft, isQuickCommandDraftPromptTooLong } from './quick-command-draft'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -30,44 +31,9 @@ type Props = {
   agentPromptMaxLength: number | null
   onChange: (patch: Partial<QuickCommandDraft>) => void
   onOpenAgentPicker: () => void
-}
-
-function ToggleGroup<T extends string>({
-  options,
-  value,
-  onChange
-}: {
-  options: { value: T; label: string; disabled?: boolean }[]
-  value: T
-  onChange: (value: T) => void
-}) {
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <View style={styles.toggleGroup}>
-      {options.map((option) => {
-        const selected = value === option.value
-        return (
-          <Pressable
-            key={option.value}
-            disabled={option.disabled}
-            style={({ pressed }) => [
-              styles.toggleItem,
-              selected && styles.toggleItemSelected,
-              option.disabled && styles.toggleItemDisabled,
-              pressed && !selected && styles.pressed
-            ]}
-            onPress={() => onChange(option.value)}
-            accessibilityRole="button"
-            accessibilityState={{ selected, disabled: option.disabled === true }}
-          >
-            <Text style={[styles.toggleText, selected && styles.toggleTextSelected]}>
-              {option.label}
-            </Text>
-          </Pressable>
-        )
-      })}
-    </View>
-  )
+  /** Offers Delete for a saved command; it asks first. */
+  onDelete?: () => void
+  deleteDisabled: boolean
 }
 
 // The editor's body; Cancel and Save live in the sheet's header.
@@ -78,7 +44,9 @@ export function QuickCommandEditorForm({
   repoName,
   agentPromptMaxLength,
   onChange,
-  onOpenAgentPicker
+  onOpenAgentPicker,
+  onDelete,
+  deleteDisabled
 }: Props) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -102,14 +70,13 @@ export function QuickCommandEditorForm({
         value={draft.label}
         onChangeText={(label) => onChange({ label })}
         placeholder={t('session.quickCommandEditorForm.labelPlaceholder', 'Start dev server')}
-        autoCapitalize="none"
-        autoCorrect={false}
         maxLength={MAX_QUICK_COMMAND_LABEL_LENGTH}
       />
 
       <SectionHeader title={t('session.quickCommandEditorForm.action', 'Action')} />
-      <ToggleGroup
-        options={[
+      <MobileSegmentedControl
+        fill
+        segments={[
           {
             value: 'terminal-command',
             label: t('session.quickCommandEditorForm.terminalCommand', 'Terminal Command')
@@ -119,12 +86,12 @@ export function QuickCommandEditorForm({
             label: t('session.quickCommandEditorForm.agentPrompt', 'Agent Prompt')
           }
         ]}
-        value={draft.action}
-        onChange={(action) => onChange({ action })}
+        selected={draft.action}
+        onSelect={(action) => onChange({ action })}
       />
 
       {isAgent ? (
-        <ListGroup style={styles.agentGroup}>
+        <ListGroup style={styles.loneGroup}>
           <ListRow
             title={t('session.quickCommandEditorForm.agent', 'Agent')}
             value={
@@ -239,20 +206,24 @@ export function QuickCommandEditorForm({
               />
             </ListGroup>
           ) : null}
-          <ToggleGroup
-            options={[
+          <MobileSegmentedControl
+            fill
+            segments={[
               {
-                value: 'global',
+                value: 'global' as const,
                 label: t('session.quickCommandEditorForm.globalScope', 'Global')
               },
-              {
-                value: 'repo',
-                label: t('session.quickCommandEditorForm.projectScope', 'Project'),
-                disabled: repoId === null
-              }
+              ...(repoId === null
+                ? []
+                : [
+                    {
+                      value: 'repo' as const,
+                      label: t('session.quickCommandEditorForm.projectScope', 'Project')
+                    }
+                  ])
             ]}
-            value={draft.scope.type}
-            onChange={(scopeType) =>
+            selected={draft.scope.type}
+            onSelect={(scopeType) =>
               onChange({
                 scope:
                   scopeType === 'repo' && repoId ? { type: 'repo', repoId } : { type: 'global' }
@@ -262,29 +233,24 @@ export function QuickCommandEditorForm({
           {draft.scope.type === 'repo' && repoName ? <SettingsNote>{repoName}</SettingsNote> : null}
         </>
       ) : null}
+      {onDelete ? (
+        <ListGroup style={styles.loneGroup}>
+          <ListRow
+            title={t('common.delete', 'Delete')}
+            destructive
+            disabled={deleteDisabled}
+            onPress={onDelete}
+          />
+        </ListGroup>
+      ) : null}
     </View>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
   form: { paddingBottom: spacing.sm },
-  pressed: { backgroundColor: colors.borderSubtle },
-  toggleGroup: { flexDirection: 'row', gap: spacing.sm },
-  toggleItem: {
-    flex: 1,
-    height: 40,
-    borderRadius: concentricRadius(radii.control, 2),
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.sheetGroup,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  toggleItemSelected: { backgroundColor: colors.translucentFill, borderColor: colors.textMuted },
-  toggleItemDisabled: { opacity: 0.4 },
-  toggleText: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
-  toggleTextSelected: { color: colors.textPrimary },
+  pressed: { backgroundColor: colors.translucentFill },
   advancedGroup: { marginBottom: spacing.sm },
-  // The picker row follows the Action toggle the way a section follows another.
-  agentGroup: { marginTop: spacing.lg }
+  // A row on its own follows what is above it the way a section follows another.
+  loneGroup: { marginTop: spacing.lg }
 }))

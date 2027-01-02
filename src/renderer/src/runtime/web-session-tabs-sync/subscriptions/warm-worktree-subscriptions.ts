@@ -2,14 +2,19 @@ import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
-import { TERMINAL_WORKTREE_HOT_RETAIN_LIMIT } from '@/components/terminal-pane/parking/retention/terminal-hidden-view-parking'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { TERMINAL_WORKTREE_HOT_RETAIN_LIMIT } from '@/store/terminals/parking/terminal-hidden-view-parking'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { AppState } from '../../../store/types'
 import {
+  runtimeHostStatusEntry,
   subscribeAppStoreWithStatuses,
   type RuntimeStatuses
 } from '../../../store/slices/runtime-status/views/runtime-status-owner'
-import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+import {
+  getRuntimeEnvironmentRevision,
+  listedRuntimeEnvironmentRevision
+} from '../../rpc/environment-revisions/runtime-environment-revision'
+import { subscribeSharedBotHosts } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type {
   ActiveSessionTabsSubscription,
   ActiveSubscriptionArgs,
@@ -17,11 +22,17 @@ import type {
 } from './active-session-subscription'
 
 // Match selected plus hot-retained mounted worktrees; a smaller pool resubscribes on every switch among panes that never park.
-export const WARM_WORKTREE_SESSION_SUBSCRIPTION_LIMIT = 1 + TERMINAL_WORKTREE_HOT_RETAIN_LIMIT
+const WARM_WORKTREE_SESSION_SUBSCRIPTION_LIMIT = 1 + TERMINAL_WORKTREE_HOT_RETAIN_LIMIT
+
+type StreamIdentity = {
+  connectionGeneration: number
+  runtimeId: string | null
+  pairingRevision: number | undefined
+}
 
 type WarmEntry = {
   environmentId: string
-  identity: string
+  identity: StreamIdentity
   pairingRevision: number | undefined
   subscription: ActiveSessionTabsSubscription
 }
@@ -30,8 +41,23 @@ function streamIdentity(
   connectionGeneration: number,
   runtimeId: string | null,
   pairingRevision: number | undefined
-): string {
-  return `${connectionGeneration}\u0000${runtimeId ?? ''}\u0000${pairingRevision ?? ''}`
+): StreamIdentity {
+  return { connectionGeneration, runtimeId, pairingRevision }
+}
+
+/** First probe learning runtimeId on the same connection adopts it; a different runtimeId restarts. */
+function sameOrAdoptedSession(entry: WarmEntry, next: StreamIdentity): boolean {
+  if (
+    entry.identity.connectionGeneration !== next.connectionGeneration ||
+    entry.identity.pairingRevision !== next.pairingRevision
+  ) {
+    return false
+  }
+  if (entry.identity.runtimeId === null && next.runtimeId !== null) {
+    entry.identity = next
+    return true
+  }
+  return entry.identity.runtimeId === next.runtimeId
 }
 
 /** The same identity use-web-session-tabs-sync.ts derives for the selected host. */
@@ -39,13 +65,13 @@ function currentStreamIdentity(
   state: AppState,
   statuses: RuntimeStatuses,
   environmentId: string
-): string {
-  const status = statuses.get(environmentId)
+): StreamIdentity {
+  const status = runtimeHostStatusEntry(statuses, environmentId)
   const environment = state.runtimeEnvironments.find(({ id }) => id === environmentId)
   return streamIdentity(
     status?.connectionGeneration ?? 0,
     lastVerifiedRuntimeStatus(status)?.runtimeId ?? null,
-    environment ? (environment.pairingRevision ?? environment.createdAt) : undefined
+    listedRuntimeEnvironmentRevision(environment, environmentId)
   )
 }
 
@@ -94,12 +120,24 @@ export function createWarmWorktreeSessionSubscriptions(
         return
       }
       for (const [key, entry] of entries) {
-        if (currentStreamIdentity(state, statuses, entry.environmentId) !== entry.identity) {
+        if (
+          !sameOrAdoptedSession(entry, currentStreamIdentity(state, statuses, entry.environmentId))
+        ) {
           drop(key)
         }
       }
     }
   )
+
+  // A share taken away or dismissed changes neither list above. This hears it before the streams held for
+  // its host, which would take the missing row for a host they may follow.
+  const unsubscribeSharedHosts = subscribeSharedBotHosts(() => {
+    for (const [key, entry] of entries) {
+      if (getRuntimeEnvironmentRevision(entry.environmentId) !== entry.pairingRevision) {
+        drop(key)
+      }
+    }
+  })
 
   return {
     select: (args, runtimeId) => {
@@ -117,7 +155,7 @@ export function createWarmWorktreeSessionSubscriptions(
       for (const [key, entry] of entries) {
         // A new runtime session or re-pair invalidates every stream cut from the old one.
         if (
-          (entry.environmentId === environmentId && entry.identity !== identity) ||
+          (entry.environmentId === environmentId && !sameOrAdoptedSession(entry, identity)) ||
           getRuntimeEnvironmentRevision(entry.environmentId) !== entry.pairingRevision
         ) {
           drop(key)
@@ -164,6 +202,7 @@ export function createWarmWorktreeSessionSubscriptions(
     },
     dispose: () => {
       unsubscribeStore()
+      unsubscribeSharedHosts()
       unsubscribeVisibility()
       selectedKey = null
       for (const key of entries.keys()) {

@@ -3,16 +3,19 @@ import {
   attachPRReviewReplyParent,
   canPostPRReviewThreadReply
 } from '@/components/right-sidebar/checks-panel/comments/pr-comments-ai-launch-ack'
-import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/checks-panel/comments/pr-comment-conversation-reply-body'
+import {
+  buildPRCommentConversationReplyBody,
+  commentBodyKeepingBlockIndent
+} from '@/lib/source-control/review/comments/pr-comment-conversation-reply-body'
 import {
   addIssueCommentForRepo,
   addPRReviewCommentReplyForRepo
 } from '@/components/github/github-work-item-comment-mutations'
 import { translate } from '@/i18n/i18n'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export async function postConversationReply(args: {
@@ -24,7 +27,6 @@ export async function postConversationReply(args: {
   comment: PRComment
   replyBody: string
   onCommentAdded: (comment: PRComment) => void
-  onReplied: () => void
 }): Promise<boolean> {
   if (!args.canUseRepoMutationContext) {
     toast.error(
@@ -45,7 +47,7 @@ export async function postConversationReply(args: {
         prNumber: args.item.number,
         prRepo: args.prRepo,
         commentId: args.comment.id,
-        body: args.replyBody,
+        body: commentBodyKeepingBlockIndent(args.replyBody),
         threadId: args.comment.threadId,
         path: args.comment.path,
         line: args.comment.line
@@ -71,7 +73,6 @@ export async function postConversationReply(args: {
   args.onCommentAdded(
     isReviewThreadReply ? attachPRReviewReplyParent(result.comment, args.comment) : result.comment
   )
-  args.onReplied()
   toast.success(translate('auto.components.PullRequestPage.11505c7a71', 'Reply posted.'))
   return true
 }

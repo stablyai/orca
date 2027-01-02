@@ -1,14 +1,25 @@
 import { useEffect } from 'react'
 import { useBots } from '@/lib/bot-catalog'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import {
+  SettingsHostScopePicker,
+  shouldShowSettingsHostScopePicker
+} from '../host-scope/SettingsHostScopePicker'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import type { SettingsRenderContext } from '../page/settings-render-context'
 import { BotSettingsView } from '../../bots/settings-view/BotSettingsView'
 import {
+  botSettingsKey,
   readBotSettingsPlace,
   setBotSettingsPlace
-} from '../../bots/settings-view/bot-settings-place'
+} from '@/lib/bots/settings/bot-settings-place'
 import { BotsSettingsPane } from './BotsSettingsPane'
 import { BOTS_SETTINGS_SECTION_ID, botIdFromSettingsSectionId } from './bot-settings-section-ids'
 
@@ -18,27 +29,52 @@ function showBotsList(): void {
   useAppStore.getState().openSettingsTarget({ pane: 'bots', repoId: null })
 }
 
-function BotSettingsSectionBody({ botId }: { botId: string }): React.JSX.Element | null {
-  const bot = useBots().find((entry) => entry.id === botId)
+function BotSettingsSectionBody({ botKey }: { botKey: string }): React.JSX.Element | null {
+  const bot = useBots().find((entry) => botSettingsKey(entry) === botKey)
+  const access = useBotAccess(bot ?? { hostId: LOCAL_EXECUTION_HOST_ID })
   // Leaving the bot's page (another nav entry, closing Settings) brings it back at its root.
   useEffect(
     () => () => {
-      if (readBotSettingsPlace('page')?.botId === botId) {
+      if (readBotSettingsPlace('page')?.botKey === botKey) {
         setBotSettingsPlace('page', null)
       }
     },
-    [botId]
+    [botKey]
   )
   // Re-key by bot so one bot's drafts never show on another's page.
-  return bot ? (
+  if (!bot) {
+    return null
+  }
+  return access === 'use' ? (
+    <BotNotToChange bot={bot} />
+  ) : (
     <BotSettingsView
-      key={bot.id}
+      key={botKey}
       bot={bot}
       host="page"
       onExit={showBotsList}
       onDeleted={showBotsList}
     />
-  ) : null
+  )
+}
+
+/** The open page of a bot this person may no longer change. */
+function BotNotToChange({ bot }: { bot: Bot }): React.JSX.Element {
+  const t = useTranslate()
+  const reason = botMemberReason(bot)
+  return (
+    <div className="space-y-3 text-sm">
+      <p>
+        {t('bots.settingsView.notYours', 'You can’t change {{name}}’s settings.', {
+          name: bot.name
+        })}
+      </p>
+      {reason ? <p className="text-muted-foreground">{reason}</p> : null}
+      <Button variant="outline" size="sm" onClick={showBotsList}>
+        {t('bots.settingsView.backToBots', 'Back to Bots')}
+      </Button>
+    </div>
+  )
 }
 
 export function renderBotsSettingsSections(context: SettingsRenderContext): React.ReactNode {
@@ -54,7 +90,24 @@ export function renderBotsSettingsSections(context: SettingsRenderContext): Reac
           searchEntries={navigation.getSectionSearchEntries(section.id)}
         >
           {view.isSectionMounted(section.id) ? (
-            <BotsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
+            <BotsSettingsPane
+              settings={model.settings}
+              updateSettings={model.updateSettings}
+              updateSettingsOrThrow={model.updateSettingsOrThrow}
+              cleanupHostScope={model.settingsHostScope}
+              cleanupHostPicker={
+                shouldShowSettingsHostScopePicker(
+                  model.settingsHostScope,
+                  model.runtimeEnvironments
+                ) ? (
+                  <SettingsHostScopePicker
+                    scope={model.settingsHostScope}
+                    environments={model.runtimeEnvironments}
+                    onChoose={model.setSettingsHostChoice}
+                  />
+                ) : undefined
+              }
+            />
           ) : null}
         </SettingsSection>
       )
@@ -73,7 +126,7 @@ export function renderBotsSettingsSections(context: SettingsRenderContext): Reac
         hideHeader
         searchEntries={navigation.getSectionSearchEntries(section.id)}
       >
-        {view.isSectionMounted(section.id) ? <BotSettingsSectionBody botId={botId} /> : null}
+        {view.isSectionMounted(section.id) ? <BotSettingsSectionBody botKey={botId} /> : null}
       </SettingsSection>
     )
   })

@@ -2,14 +2,22 @@ import React, { useCallback, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Columns3 } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
-import ColumnResizeHandle from './ColumnResizeHandle'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
+import ColumnResizeHandle, { type GetPairWidths } from './ColumnResizeHandle'
 import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRow from './ProjectRow'
+import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
-import { groupRows, sortRows } from '../../../../../shared/github/projects/project-group-sort'
+import { groupRows, sortRows } from '#shared/github/projects/project-group-sort'
 import { getAvailableColumns, loadHiddenColumns, saveHiddenColumns } from './columns'
+import { useCollapsedGroups } from '../collapsed-groups'
+import { useSortOverride, type SortOverride } from './sort-override'
 import {
   ACTION_COLUMN_WIDTH,
+  resizeColumns,
+  type ColumnLayout,
+  type ResizeColumnPair,
   loadColumnWidths,
   MIN_COLUMN_WIDTH,
   resolveWidth,
@@ -20,13 +28,11 @@ import type {
   GitHubProjectField,
   GitHubProjectFieldMutationValue,
   GitHubProjectRow,
-  GitHubProjectSortDirection,
   GitHubProjectTable
-} from '../../../../../shared/github/projects/project-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/github/projects/project-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
-
-type SortOverride = { fieldId: string; direction: GitHubProjectSortDirection }
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 
 const PROJECT_FROZEN_COLUMN_HEADER_SURFACE_CLASS =
   '[background:color-mix(in_srgb,var(--background)_95%,var(--muted))]'
@@ -38,15 +44,15 @@ function buildProjectGridTemplate(
   // Frozen columns need deterministic pixel widths for the second column’s sticky offset.
   const cols = fields.map((field, index) =>
     index < 2
-      ? `${resolveWidth(field, widths)}px`
-      : `minmax(${MIN_COLUMN_WIDTH}px, ${resolveWidth(field, widths)}fr)`
+      ? `${resolveWidth(field, index, widths)}px`
+      : `minmax(${MIN_COLUMN_WIDTH}px, ${resolveWidth(field, index, widths)}fr)`
   )
   cols.push(`${ACTION_COLUMN_WIDTH}px`)
   return cols.join(' ')
 }
 
 type Props = {
-  table: GitHubProjectTable
+  table: VisibleProjectTable
   onOpenDialog?: (row: GitHubProjectRow) => void
   onEditField?: (
     row: GitHubProjectRow,
@@ -72,12 +78,11 @@ export default function ProjectViewList({
   onOpenInBrowser,
   sourceTarget
 }: Props): React.JSX.Element {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
-  // Keep header sorting local; null restores the view’s saved GitHub sort order.
-  const [sortOverride, setSortOverride] = useState<SortOverride | null>(null)
-
-  // Include the project id so colliding view ids cannot share hidden-column preferences.
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
+  // Include the project id so colliding view ids cannot share view-local preferences.
   const scopeKey = `${table.project.id}:${table.selectedView.id}`
+  const { collapsed, toggleGroup } = useCollapsedGroups(scopeKey)
+  const { sortOverride, setSortOverride } = useSortOverride(scopeKey)
   const availableFields = useMemo(
     () => getAvailableColumns(table.selectedView),
     [table.selectedView]
@@ -95,18 +100,23 @@ export default function ProjectViewList({
 
   const persistedWidths = useMemo(() => loadColumnWidths(scopeKey), [scopeKey])
   const [widthsByScope, setWidthsByScope] = useState<
-    Readonly<Record<string, Readonly<Record<string, number>> | undefined>>
+    Readonly<Record<string, ColumnLayout | undefined>>
   >({})
-  const widths = widthsByScope[scopeKey] ?? persistedWidths
+  const { widths } = widthsByScope[scopeKey] ?? persistedWidths
 
-  const setColumnPair = useCallback(
-    (fieldId: string, width: number, nextFieldId: string, nextWidth: number): void => {
+  // Read the last committed weights at gesture start so dragging skips rendering every row.
+  const getPairWidths = useLatestHandler((index: number) => ({
+    widthA: resolveWidth(fields[index], index, widths),
+    widthB: resolveWidth(fields[index + 1], index + 1, widths)
+  }))
+
+  const setColumnPair = useCallback<ResizeColumnPair>(
+    (pair, delta) => {
       setWidthsByScope((prev) => {
         const currentWidths = prev[scopeKey] ?? persistedWidths
-        const updated = {
-          ...currentWidths,
-          [fieldId]: Math.max(MIN_COLUMN_WIDTH, Math.round(width)),
-          [nextFieldId]: Math.max(MIN_COLUMN_WIDTH, Math.round(nextWidth))
+        const updated = resizeColumns(currentWidths, pair, delta)
+        if (updated === currentWidths) {
+          return prev
         }
         saveColumnWidths(scopeKey, updated)
         return { ...prev, [scopeKey]: updated }
@@ -161,30 +171,28 @@ export default function ProjectViewList({
     return groupRows(effectiveTable, sorted)
   }, [effectiveTable])
 
+  // Read from the sorted table so a saved sort on a removed column does not hide the real one.
+  const firstSort = effectiveTable.selectedView.sortByFields[0]
+  const activeSort: SortOverride | null = firstSort
+    ? { fieldId: firstSort.field.id, direction: firstSort.direction }
+    : null
+
   const handleSortClick = (fieldId: string): void => {
-    setSortOverride((prev) => {
-      if (!prev || prev.fieldId !== fieldId) {
-        return { fieldId, direction: 'ASC' }
-      }
-      if (prev.direction === 'ASC') {
-        return { fieldId, direction: 'DESC' }
-      }
-      return null
-    })
+    const viewSort = table.selectedView.sortByFields[0]
+    // Clearing the override already shows this order, so a separate DESC step would change nothing.
+    const viewDescends = viewSort?.field.id === fieldId && viewSort.direction === 'DESC'
+    if (activeSort?.fieldId !== fieldId || (viewDescends && activeSort.direction === 'DESC')) {
+      setSortOverride({ fieldId, direction: 'ASC' })
+    } else {
+      setSortOverride(
+        activeSort.direction === 'ASC' && !viewDescends ? { fieldId, direction: 'DESC' } : null
+      )
+    }
   }
 
   if (table.rows.length === 0) {
-    return <ProjectItemsEmptyState filter={table.selectedView.filter} />
+    return <ProjectItemsEmptyState table={table} />
   }
-
-  const activeSort: SortOverride | null = sortOverride
-    ? sortOverride
-    : effectiveTable.selectedView.sortByFields[0]
-      ? {
-          fieldId: effectiveTable.selectedView.sortByFields[0].field.id,
-          direction: effectiveTable.selectedView.sortByFields[0].direction
-        }
-      : null
 
   return (
     <div
@@ -192,64 +200,57 @@ export default function ProjectViewList({
       style={{ '--project-scroll-left': '0px' } as React.CSSProperties}
       onScroll={handleListScroll}
     >
-      <ProjectHeaderRow
-        fields={fields}
-        availableFields={availableFields}
-        hidden={hidden}
-        onToggleColumn={toggleColumn}
-        activeSort={activeSort}
-        onSortClick={handleSortClick}
-        widths={widths}
-        gridTemplate={gridTemplate}
-        onResizeColumn={setColumnPair}
-      />
-      {groups.map((g) => {
-        const expanded = !collapsed.has(g.key)
-        return (
-          <div key={g.key}>
-            {table.selectedView.groupByFields[0] ? (
-              <ProjectGroupHeader
-                group={g}
-                groupFieldName={table.selectedView.groupByFields[0].name}
-                expanded={expanded}
-                onToggle={() => {
-                  setCollapsed((prev) => {
-                    const next = new Set(prev)
-                    if (next.has(g.key)) {
-                      next.delete(g.key)
-                    } else {
-                      next.add(g.key)
-                    }
-                    return next
-                  })
-                }}
-              />
-            ) : null}
-            {expanded
-              ? g.rows.map((row) => (
-                  <ProjectRow
-                    key={row.id}
-                    row={row}
-                    fields={fields}
-                    gridTemplate={gridTemplate}
-                    widths={widths}
-                    onResizeColumn={setColumnPair}
-                    editable
-                    onOpenDialog={() => onOpenDialog?.(row)}
-                    onEditField={(fieldId, value) => onEditField?.(row, fieldId, value)}
-                    onEditAssignees={(add, remove) => onEditAssignees?.(row, add, remove)}
-                    onEditLabels={(add, remove) => onEditLabels?.(row, add, remove)}
-                    onEditIssueType={(issueType) => onEditIssueType?.(row, issueType)}
-                    onStartWork={() => onStartWork?.(row)}
-                    onOpenInBrowser={() => onOpenInBrowser?.(row)}
-                    sourceHost={table.project.host}
-                    sourceTarget={sourceTarget}
-                  />
-                ))
-              : null}
-          </div>
-        )
-      })}
+      {/* Why: one shared width keeps header, collapsed groups and rows aligned; frozen columns use translateX, not sticky. */}
+      <div className={LIST_TABLE_SPAN_TRACKS_CLASS} style={{ gridTemplateColumns: gridTemplate }}>
+        <ProjectHeaderRow
+          fields={fields}
+          availableFields={availableFields}
+          hidden={hidden}
+          onToggleColumn={toggleColumn}
+          activeSort={activeSort}
+          onSortClick={handleSortClick}
+          getPairWidths={getPairWidths}
+          onResizeColumn={setColumnPair}
+        />
+        {groups.map((g) => {
+          const expanded = !collapsed.has(g.key)
+          return (
+            // Keep frozen cells and resize handles from painting over the sticky header.
+            <div key={g.key} className="isolate" style={{ gridTemplateColumns: 'inherit' }}>
+              {table.selectedView.groupByFields[0] ? (
+                <ProjectGroupHeader
+                  group={g}
+                  groupFieldName={table.selectedView.groupByFields[0].name}
+                  expanded={expanded}
+                  onToggle={() => toggleGroup(g.key)}
+                />
+              ) : null}
+              {expanded
+                ? g.rows.map((row) => (
+                    <ProjectRow
+                      key={row.id}
+                      row={row}
+                      fields={fields}
+                      getPairWidths={getPairWidths}
+                      onResizeColumn={setColumnPair}
+                      editable
+                      onOpenDialog={() => onOpenDialog?.(row)}
+                      onEditField={(fieldId, value) => onEditField?.(row, fieldId, value)}
+                      onEditAssignees={(add, remove) => onEditAssignees?.(row, add, remove)}
+                      onEditLabels={(add, remove) => onEditLabels?.(row, add, remove)}
+                      onEditIssueType={(issueType) => onEditIssueType?.(row, issueType)}
+                      onStartWork={() => onStartWork?.(row)}
+                      onOpenInBrowser={() => onOpenInBrowser?.(row)}
+                      sourceHost={table.project.host}
+                      sourceTarget={sourceTarget}
+                      hasReachableBot={hasReachableBot}
+                    />
+                  ))
+                : null}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -261,8 +262,7 @@ function ProjectHeaderRow({
   onToggleColumn,
   activeSort,
   onSortClick,
-  widths,
-  gridTemplate,
+  getPairWidths,
   onResizeColumn
 }: {
   fields: GitHubProjectField[]
@@ -271,15 +271,14 @@ function ProjectHeaderRow({
   onToggleColumn: (fieldId: string) => void
   activeSort: SortOverride | null
   onSortClick: (fieldId: string) => void
-  widths: Readonly<Record<string, number>>
-  gridTemplate: string
-  onResizeColumn: (fieldId: string, width: number, nextFieldId: string, nextWidth: number) => void
+  getPairWidths: GetPairWidths
+  onResizeColumn: ResizeColumnPair
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div
       className="sticky top-0 z-10 grid items-center gap-3 border-b border-border/60 bg-background/95 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground backdrop-blur"
-      style={{ gridTemplateColumns: gridTemplate }}
+      style={{ gridTemplateColumns: 'inherit' }}
     >
       {fields.map((f, idx) => {
         const isActive = activeSort?.fieldId === f.id
@@ -292,10 +291,11 @@ function ProjectHeaderRow({
             key={f.id}
             className={cn(
               'flex min-w-0 items-center',
-              !frozen && 'relative',
+              !frozen && 'relative z-0',
               frozen &&
                 cn(
-                  'relative z-20 backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
+                  idx === 0 ? 'z-30' : 'z-20',
+                  'relative backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
                   PROJECT_FROZEN_COLUMN_HEADER_SURFACE_CLASS
                 ),
               idx === 1 && 'border-r border-border/50'
@@ -327,10 +327,11 @@ function ProjectHeaderRow({
             </button>
             {next ? (
               <ColumnResizeHandle
+                columnIndex={idx}
+                fieldName={f.name}
                 fieldId={f.id}
                 nextFieldId={next.id}
-                currentWidth={resolveWidth(f, widths)}
-                nextWidth={resolveWidth(next, widths)}
+                getPairWidths={getPairWidths}
                 onResize={onResizeColumn}
               />
             ) : null}
@@ -351,33 +352,35 @@ function ProjectHeaderRow({
               <Columns3 className="size-3.5" />
             </button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-56 p-1">
-            <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-              {t('auto.components.github.project.ProjectViewList.989f81dc2a', 'Columns')}
+          <PopoverContent align="end" className="w-56" wheelScroll>
+            <div className="popover-scroll-content scrollbar-sleek p-1">
+              <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                {t('auto.components.github.project.ProjectViewList.989f81dc2a', 'Columns')}
+              </div>
+              {availableFields.map((f) => {
+                // Keep TITLE visible because it supplies the row’s identity and open action.
+                const locked = f.dataType === 'TITLE'
+                const visible = !hidden.has(f.id)
+                return (
+                  <label
+                    key={f.id}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50',
+                      locked && 'cursor-not-allowed opacity-60'
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={visible}
+                      disabled={locked}
+                      onChange={() => onToggleColumn(f.id)}
+                      className="size-3.5"
+                    />
+                    <span className="truncate">{f.name}</span>
+                  </label>
+                )
+              })}
             </div>
-            {availableFields.map((f) => {
-              // Keep TITLE visible because it supplies the row’s identity and open action.
-              const locked = f.dataType === 'TITLE'
-              const visible = !hidden.has(f.id)
-              return (
-                <label
-                  key={f.id}
-                  className={cn(
-                    'flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50',
-                    locked && 'cursor-not-allowed opacity-60'
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    checked={visible}
-                    disabled={locked}
-                    onChange={() => onToggleColumn(f.id)}
-                    className="size-3.5"
-                  />
-                  <span className="truncate">{f.name}</span>
-                </label>
-              )
-            })}
           </PopoverContent>
         </Popover>
       </div>

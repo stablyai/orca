@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS push_event_recipients (
   created_at BIGINT NOT NULL,
   PRIMARY KEY(event_id, registration_id)
 );
+ALTER TABLE push_event_recipients ADD COLUMN IF NOT EXISTS receipt_id TEXT;
 CREATE TABLE IF NOT EXISTS push_delivery_batches (
   batch_id TEXT PRIMARY KEY,
   host_fingerprint TEXT NOT NULL,
@@ -43,9 +44,29 @@ CREATE INDEX IF NOT EXISTS push_batches_expiry ON push_delivery_batches(expires_
 CREATE INDEX IF NOT EXISTS push_batches_due ON push_delivery_batches(state, due_at);
 CREATE INDEX IF NOT EXISTS push_batches_registration ON push_delivery_batches(registration_id, state);
 CREATE INDEX IF NOT EXISTS push_batches_pending_device ON push_delivery_batches(registration_id, due_at, created_at, batch_id) WHERE state = 'pending';
-CREATE TABLE IF NOT EXISTS push_badge_counts (
-  registration_id TEXT PRIMARY KEY,
-  badge BIGINT NOT NULL,
-  updated_at BIGINT NOT NULL
-);
 `
+
+// The registration's runnable row; push-queue-heads.ts maintains it. PostgreSQL applies these to a
+// table in use, so see applyOnlineSchema for what each may block.
+const RUNNABLE_COLUMN =
+  'ALTER TABLE push_delivery_batches ADD COLUMN IF NOT EXISTS runnable_at BIGINT'
+const RUNNABLE_INDEXES = [
+  ['UNIQUE INDEX', 'push_batches_head', '(registration_id) WHERE runnable_at IS NOT NULL'],
+  ['INDEX', 'push_batches_ready', '(runnable_at, batch_id) WHERE runnable_at IS NOT NULL'],
+  // Rows are queued already marked when nothing waits before them, so this holds only the rest.
+  [
+    'INDEX',
+    'push_batches_waiting',
+    "(registration_id) WHERE runnable_at IS NULL AND state = 'pending'"
+  ]
+] as const
+
+const queueHeadSchema = (build: '' | 'CONCURRENTLY '): string[] => [
+  RUNNABLE_COLUMN,
+  ...RUNNABLE_INDEXES.map(
+    ([kind, name, definition]) =>
+      `CREATE ${kind} ${build}IF NOT EXISTS ${name} ON push_delivery_batches${definition}`
+  )
+]
+export const POSTGRES_QUEUE_HEAD_SCHEMA = queueHeadSchema('CONCURRENTLY ')
+export const SQLITE_QUEUE_HEAD_SCHEMA = queueHeadSchema('')

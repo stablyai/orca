@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
+import { hostPositionsWheel, sendPositionedMouseWheelRpc } from './remote-browser-positioned-mouse'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import type {
   LatestRemoteBrowserInput,
   RemoteBrowserInputQueue
@@ -15,13 +15,64 @@ import {
   type RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
 import { remoteBrowserWheelZoomDirection } from './use-remote-browser-page-zoom'
-import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
+
+// The phone's limit too; it leaves room among the eight calls a host answers at once.
+const MAX_WHEELS_IN_FLIGHT = 6
+const FRAME_MS = 16
+
+// A trackpad drifts a pixel or two sideways; that must not split one scroll.
+function heading(axis: number, cross: number): number {
+  return Math.abs(axis) <= 2 && Math.abs(axis) < Math.abs(cross) ? 0 : Math.sign(axis)
+}
+
+/** One spot, one direction: the host may apply such wheels in any order. */
+function isSameScroll(a: PendingRemoteBrowserWheel, b: PendingRemoteBrowserWheel): boolean {
+  return (
+    a.pageId === b.pageId &&
+    a.operationToken.generation === b.operationToken.generation &&
+    a.point.x === b.point.x &&
+    a.point.y === b.point.y &&
+    heading(a.dx, a.dy) === heading(b.dx, b.dy) &&
+    heading(a.dy, a.dx) === heading(b.dy, b.dx)
+  )
+}
+
+/** Fills the round trip with wheels, and shrinks while replies come late so a slow host builds no backlog. */
+class WheelWindow {
+  private readonly inFlight = new Set<PendingRemoteBrowserWheel>()
+  private limit = MAX_WHEELS_IN_FLIGHT
+  private bestReplyMs = Infinity
+
+  admits(next: PendingRemoteBrowserWheel): boolean {
+    return (
+      this.inFlight.size + 1 <= this.limit &&
+      hostPositionsWheel(next.target.environmentId) &&
+      [...this.inFlight].every((sent) => isSameScroll(sent, next))
+    )
+  }
+
+  async track(wheel: PendingRemoteBrowserWheel, reply: Promise<void>): Promise<void> {
+    const ahead = this.inFlight.size
+    this.inFlight.add(wheel)
+    const sentAt = performance.now()
+    await reply
+    this.inFlight.delete(wheel)
+    const replyMs = performance.now() - sentAt
+    const late = replyMs > this.bestReplyMs + 3 * FRAME_MS
+    // Alone, or late behind just one other, a wheel times the link rather than a pile-up.
+    const timesLink = ahead === 0 || (ahead === 1 && late)
+    this.bestReplyMs = timesLink ? replyMs : Math.min(this.bestReplyMs, replyMs)
+    const wanted = Math.min(MAX_WHEELS_IN_FLIGHT, Math.floor(this.bestReplyMs / FRAME_MS) + 1)
+    this.limit = Math.max(2, Math.min(wanted, this.limit + (late ? -1 : 1 / this.limit)))
+  }
+}
 
 export function useRemoteBrowserPageWheel({
   busy,
   imageRef,
   remoteViewportRef,
-  frameUrl,
+  hasFrame,
   runtimeTarget,
   lifecycle,
   runtimeWorktree,
@@ -37,7 +88,7 @@ export function useRemoteBrowserPageWheel({
   busy: boolean
   imageRef: React.RefObject<HTMLImageElement | null>
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
-  frameUrl: string | null
+  hasFrame: boolean
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string
@@ -59,20 +110,15 @@ export function useRemoteBrowserPageWheel({
     if (!isCurrentRemoteOperationToken(operationToken)) {
       return
     }
-    const params = { worktree: runtimeWorktree, page: pageId }
     try {
-      await callRuntimeRpc(
+      await sendPositionedMouseWheelRpc({
         target,
-        'browser.mouseMove',
-        { ...params, x: point.x, y: point.y },
-        { timeoutMs: 15_000, suppressFeatureInteraction: true }
-      )
-      await callRuntimeRpc(
-        target,
-        'browser.mouseWheel',
-        { ...params, dx, dy },
-        { timeoutMs: 15_000, suppressFeatureInteraction: true }
-      )
+        worktree: runtimeWorktree,
+        pageId,
+        point,
+        dx,
+        dy
+      })
       scheduleRemoteTabInfoRefresh(operationToken, 400)
     } catch (error) {
       if (isCurrentRemoteOperationToken(operationToken)) {
@@ -93,6 +139,7 @@ export function useRemoteBrowserPageWheel({
   })
   const wheelRef = useRef<LatestRemoteBrowserInput<PendingRemoteBrowserWheel> | null>(null)
   useEffect(() => {
+    const wheelWindow = new WheelWindow()
     // Deltas aimed at the same page add up; a new page or stream generation starts over.
     const wheel = inputQueue.latest<PendingRemoteBrowserWheel>({
       perFrame: true,
@@ -102,7 +149,8 @@ export function useRemoteBrowserPageWheel({
         pending.operationToken.generation === next.operationToken.generation
           ? { ...next, dx: pending.dx + next.dx, dy: pending.dy + next.dy }
           : next,
-      send: (value) => sendWheelRef.current(value)
+      mayOverlap: (value) => wheelWindow.admits(value),
+      send: (value) => wheelWindow.track(value, sendWheelRef.current(value))
     })
     wheelRef.current = wheel
     return () => {
@@ -159,11 +207,11 @@ export function useRemoteBrowserPageWheel({
 
   useEffect(() => {
     const image = imageRef.current
-    if (!image || !frameUrl) {
+    if (!image || !hasFrame) {
       return
     }
     // Why: React binds wheel listeners passively in Chromium, so bind natively non-passive to preventDefault scroll.
     image.addEventListener('wheel', handleRemoteScreenshotWheel, { passive: false })
     return () => image.removeEventListener('wheel', handleRemoteScreenshotWheel)
-  }, [frameUrl, handleRemoteScreenshotWheel, imageRef])
+  }, [hasFrame, handleRemoteScreenshotWheel, imageRef])
 }

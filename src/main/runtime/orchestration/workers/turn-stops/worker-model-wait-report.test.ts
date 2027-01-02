@@ -1,5 +1,10 @@
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { createAntigravityChildSessionObserver } from '../../../../antigravity/subagents/antigravity-child-session-observer'
+import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -10,6 +15,10 @@ import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { modelWaitLastSeenLine } from './worker-model-wait-report'
+import { readWorkerModelWaitStall } from './worker-model-wait-stalls'
+import { noteCodexPlannedSleep } from '../../../../codex/structured/turns/codex-planned-sleep'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../../../agent-hooks/server/agent-hook-server'
 
 const SESSION = testOrcaSessionId('5d2b8c41-7e6a-4f13-9b0d-2c4e6a8f1b37')
 const MINUTE = 60_000
@@ -56,13 +65,13 @@ describe('the model-wait notice', () => {
 
   it('keeps a chat worker’s retry words, redacted, folded and then capped, in both notices', async () => {
     const db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'ship',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
     })
     const handle = formatOrcaSessionAddress(SESSION)
-    const taskId = db.createTask({ spec: 'work', runId: run.id }).id
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
     const dispatchId = createRootDispatch(db, taskId, handle).id
     // Credentials and repeated whitespace early; one sentinel just inside the 300-character line
     // the notice keeps, one just past it, and a long tail after that.
@@ -80,53 +89,56 @@ describe('the model-wait notice', () => {
     // Capping before redacting or folding would keep neither the same line nor the inside sentinel.
     expect(words.slice(0, kept)).not.toContain(inside)
 
-    const body = {
+    const body: AgentJournalItemBody = {
       kind: 'status',
       tone: 'warning',
-      text: words,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: inject hostile saved retry text to exercise redaction after the read.
+      text: words as AgentSessionFailureSentence,
       failure: { kind: 'providerRetrying' }
     }
-    const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+    const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
     const journal: ChatModelWaitJournal = {
       observe: (_sessionId, listener) => {
         feed.onItems = listener
         return () => {}
-      },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
-      item: async (_sessionId, itemId) => ({ itemId, body }) as unknown as AgentJournalRenderItem
+      }
     }
+    const wakes: { handle: string; type: string }[] = []
     const watch = new ChatWorkerModelWait(
-      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
-      journal
+      {
+        getDb: () => db,
+        notify: (to, type) => {
+          wakes.push({ handle: to, type })
+        },
+        isWaitingForMail: () => false
+      },
+      journal,
+      undefined,
+      Date.now
     )
     watch.observe(SESSION, 'working')
-    feed.onItems?.(['retry-1'])
+    feed.onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
     await vi.advanceTimersByTimeAsync(0)
 
-    const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
-    // The retry is told at once, as a notice.
-    const [retrying] = mail()
-    expect(mail()).toHaveLength(1)
-    expect(retrying).toMatchObject({ from_handle: handle, type: 'status', priority: 'normal' })
-    expect(JSON.parse(retrying.payload ?? '{}')).toEqual({
-      taskId,
-      dispatchId,
-      handle,
-      modelWait: 'retrying',
-      lastSeen: expected
-    })
-    expect(lastSeenField(retrying.body)).toBe(expected)
-    expectOnlySanitized([retrying.body, retrying.payload ?? ''], inside, past)
+    const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
+    // The retry is recorded passively on the dispatch without inserting mail or waking the coordinator.
+    expect(mail()).toHaveLength(0)
+    expect(wakes).toEqual([])
+    const dispatchRow = db.dispatches.getDispatchContextById(dispatchId)
+    expect(dispatchRow?.progress_note).toBe(`Retrying the model API: ${expected}`)
+    expect(dispatchRow?.progress_updated_at).toEqual(expect.any(String))
+    expectOnlySanitized([dispatchRow?.progress_note ?? ''], inside, past)
 
-    // Ten quiet minutes later the wait itself goes up as an escalation, with the same retry line.
+    // Ten quiet minutes later the wait itself goes up as a waking escalation, with the same retry line.
     await vi.advanceTimersByTimeAsync(10 * MINUTE)
     const later = mail()
-    expect(later).toHaveLength(2)
-    const waiting = later.find((message) => message.id !== retrying.id)
+    expect(later).toHaveLength(1)
+    const [waiting] = later
     if (!waiting) {
       throw new Error('no waiting notice')
     }
     expect(waiting).toMatchObject({ from_handle: handle, type: 'escalation', priority: 'high' })
+    expect(wakes).toEqual([{ handle: `run:${run.id}`, type: 'escalation' }])
     expect(JSON.parse(waiting.payload ?? '{}')).toEqual({
       taskId,
       dispatchId,
@@ -140,5 +152,189 @@ describe('the model-wait notice', () => {
 
     watch.dispose()
     db.close()
+  })
+
+  it('reports a Codex worker that hangs after its planned sleep 10 minutes from its wake', async () => {
+    const db = new OrchestrationDb(':memory:')
+    const run = db.runs.createRun({
+      objective: 'ship',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+    })
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
+    const dispatchId = createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION)).id
+    let onItems: Parameters<ChatModelWaitJournal['observe']>[1] | undefined
+    const codex: Parameters<typeof noteCodexPlannedSleep>[0] = {
+      threadId: 'thread',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the relay's replay state is read.
+      connection: {} as never
+    }
+    const codexItem = (method: string, item: object) =>
+      noteCodexPlannedSleep(codex, {
+        type: 'notification',
+        sessionId: SESSION,
+        threadId: 'thread',
+        method,
+        params: { item }
+      })
+    const sleep = (minutes: number) => ({ id: 's', type: 'sleep', durationMs: minutes * MINUTE })
+    const watch = new ChatWorkerModelWait(
+      {
+        getDb: () => db,
+        notify: () => {},
+        isWaitingForMail: () => false,
+        chatSleepingUntil: () => codex.sleepingUntil
+      },
+      {
+        observe: (_sessionId, listener) => {
+          onItems = listener
+          return () => {}
+        }
+      },
+      undefined,
+      Date.now
+    )
+    const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
+    const startedAt = Date.now()
+    const minute = (at: number) => vi.advanceTimersByTimeAsync(startedAt + at * MINUTE - Date.now())
+    watch.observe(SESSION, 'working')
+    await minute(10.1)
+    expect(mail()).toHaveLength(1)
+    expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+
+    await minute(11)
+    codexItem('item/started', sleep(1))
+    await minute(20.1)
+    expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+
+    await minute(21)
+    codexItem('item/started', sleep(30))
+    await minute(23)
+    const body: AgentJournalItemBody = {
+      kind: 'status',
+      tone: 'warning',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a saved retry sentence.
+      text: 'Codex is retrying: overloaded' as AgentSessionFailureSentence,
+      failure: { kind: 'providerRetrying' }
+    }
+    onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
+    await minute(33)
+    codexItem('item/completed', sleep(30))
+    await minute(34)
+    codexItem('item/started', { id: 'c', type: 'contextCompaction' })
+    await minute(42.9)
+    expect(mail()).toHaveLength(1)
+    await minute(43.1)
+    expect(mail()).toHaveLength(2)
+    expect(lastSeenField(mail()[1]?.body ?? '')).toBe('Codex is retrying: overloaded.')
+
+    watch.dispose()
+    db.close()
+  })
+
+  it('holds while an Antigravity helper runs a background command and alerts 10 minutes after it ends', async () => {
+    const brain = mkdtempSync(join(tmpdir(), 'orca-agy-wait-'))
+    const db = new OrchestrationDb(':memory:')
+    const run = db.runs.createRun({
+      objective: 'ship',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+    })
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
+    createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION))
+    const log = (id: string) => {
+      const dir = join(brain, id, '.system_generated', 'logs')
+      mkdirSync(dir, { recursive: true })
+      const file = join(dir, 'transcript.jsonl')
+      writeFileSync(file, '')
+      return file
+    }
+    const write = (file: string, entries: object[]) =>
+      appendFileSync(file, `${entries.map((e) => JSON.stringify(e)).join('\n')}\n`)
+    const parentLog = log('parent')
+    const childLog = log('child')
+    let parentTurnOpen = true
+    const observer = createAntigravityChildSessionObserver(
+      {
+        launch: { args: ['acp'], env: {} },
+        providerSessionId: 'parent',
+        isParentTurnOpen: () => parentTurnOpen,
+        emit: () => {},
+        now: () => Date.now()
+      },
+      { brainDir: brain }
+    )!
+    const watch = new ChatWorkerModelWait(
+      {
+        getDb: () => db,
+        notify: () => {},
+        isWaitingForMail: () => false,
+        chatRunsInTurnBackgroundCommand: () =>
+          observer.helperBackgroundCommand?.().running === true,
+        chatSleepingUntil: () => observer.helperBackgroundCommand?.().endedAt
+      },
+      { observe: () => () => {} },
+      undefined,
+      Date.now
+    )
+    try {
+      await observer.readyForTest
+      write(parentLog, [
+        { type: 'GENERIC', content: 'Created the following subagent:\n{"conversationId":"child"}' }
+      ])
+      write(childLog, [
+        {
+          type: 'PLANNER_RESPONSE',
+          step_index: 1,
+          status: 'DONE',
+          tool_calls: [{ name: 'run_command', args: {} }]
+        },
+        {
+          type: 'GENERIC',
+          step_index: 2,
+          status: 'RUNNING',
+          content: 'Tool is running as a background task with task id: child/task-2'
+        }
+      ])
+      await observer.flushForTest!()
+      const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
+      const startedAt = Date.now()
+      const minute = (at: number) =>
+        vi.advanceTimersByTimeAsync(startedAt + at * MINUTE - Date.now())
+
+      watch.observe(SESSION, 'working')
+      await minute(19.5)
+      expect(mail()).toHaveLength(0)
+
+      write(childLog, [
+        {
+          type: 'SYSTEM_MESSAGE',
+          content: '[Message] sender=child/task-2 content=finished with result: ok'
+        }
+      ])
+      await observer.flushForTest!()
+      await minute(20.1)
+      expect(mail()).toHaveLength(0)
+      await minute(29.6)
+      expect(mail()).toHaveLength(1)
+
+      write(childLog, [
+        {
+          type: 'GENERIC',
+          step_index: 4,
+          status: 'RUNNING',
+          content: 'Tool is running as a background task with task id: child/task-4'
+        }
+      ])
+      await observer.flushForTest!()
+      expect(observer.helperBackgroundCommand?.().running).toBe(true)
+      parentTurnOpen = false
+      expect(observer.helperBackgroundCommand?.().running).toBe(false)
+    } finally {
+      observer.dispose()
+      watch.dispose()
+      db.close()
+      rmSync(brain, { recursive: true, force: true })
+    }
   })
 })

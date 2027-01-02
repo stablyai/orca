@@ -8,6 +8,9 @@ import { PLUGIN_PANEL_ICONS } from './plugin-panel-contribution'
 
 /** First release that reads `contributes.statusBarItems` and `statusBar.update`. */
 export const PLUGIN_STATUS_BAR_SINCE = '1.4.248'
+export const PLUGIN_STATUS_BAR_ALIGNMENT_SINCE = '1.4.300'
+const PLUGIN_STATUS_BAR_ITEM_ALIGNMENTS = ['left', 'right'] as const
+export type PluginStatusBarItemAlignment = (typeof PLUGIN_STATUS_BAR_ITEM_ALIGNMENTS)[number]
 export const PLUGIN_STATUS_BAR_ITEM_LIMIT = 8
 export const PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH = 64
 export const PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH = 256
@@ -15,21 +18,43 @@ export const PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH = 256
 const SINCE = PLUGIN_STATUS_BAR_SINCE
 
 /** The fields a worker may change at runtime; the manifest declares their first values. */
-export const pluginStatusBarItemDisplayFields = {
-  text: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH))
-    .optional()
-    .meta(pluginFieldDoc('Short label shown in the status bar.', SINCE, ['3 blocked'])),
-  icon: z
-    .enum(PLUGIN_PANEL_ICONS)
-    .optional()
-    .meta(pluginFieldDoc('Icon shown before the text, from the panel icon set.', SINCE, ['bell'])),
-  tone: z
-    .enum(PLUGIN_DECLARATIVE_TONES)
-    .optional()
-    .meta(pluginFieldDoc('Colour of the item. Defaults to `neutral`.', SINCE, ['warning'])),
-  tooltip: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH))
-    .optional()
-    .meta(pluginFieldDoc('Shown on hover. Defaults to the plugin name.', SINCE))
+export const PLUGIN_STATUS_BAR_ITEM_DISPLAY_FIELD_KEYS = [
+  'text',
+  'icon',
+  'tone',
+  'tooltip'
+] as const
+
+export function createPluginStatusBarItemDisplayFields() {
+  return {
+    text: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH))
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          `Short label shown in the status bar. At most ${PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH} characters.`,
+          SINCE,
+          ['3 blocked']
+        )
+      ),
+    icon: z
+      .enum(PLUGIN_PANEL_ICONS)
+      .optional()
+      .meta(
+        pluginFieldDoc('Icon shown before the text, from the panel icon set.', SINCE, ['bell'])
+      ),
+    tone: z
+      .enum(PLUGIN_DECLARATIVE_TONES)
+      .optional()
+      .meta(pluginFieldDoc('Colour of the item. Defaults to `neutral`.', SINCE, ['warning'])),
+    tooltip: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH))
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          `Shown on hover. Defaults to the plugin name. At most ${PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH} characters.`,
+          SINCE
+        )
+      )
+  }
 }
 
 export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>
@@ -42,7 +67,17 @@ export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>
           ['blocked-count']
         )
       ),
-      ...pluginStatusBarItemDisplayFields,
+      ...createPluginStatusBarItemDisplayFields(),
+      alignment: z
+        .enum(PLUGIN_STATUS_BAR_ITEM_ALIGNMENTS)
+        .optional()
+        .meta(
+          pluginFieldDoc(
+            'Side of the status bar the item appears on. Defaults to `right`.',
+            PLUGIN_STATUS_BAR_ALIGNMENT_SINCE,
+            ['left']
+          )
+        ),
       command: pluginCommandIdSchema
         .optional()
         .meta(
@@ -66,7 +101,7 @@ export type PluginStatusBarItemContribution = z.infer<typeof pluginStatusBarItem
 /** What `statusBar.update` sets; an absent field keeps its value, `visible: false` hides it. */
 export const pluginStatusBarItemPatchSchema = lazyZodSchema(() =>
   z.strictObject({
-    ...pluginStatusBarItemDisplayFields,
+    ...createPluginStatusBarItemDisplayFields(),
     visible: z.boolean().optional()
   })
 )

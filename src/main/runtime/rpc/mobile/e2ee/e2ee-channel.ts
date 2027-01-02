@@ -1,12 +1,12 @@
 // Keep E2EE framing outside transport-independent plaintext RPC handlers.
 import type { WebSocket } from 'ws'
-import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
+import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '#shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
 import {
   deriveSharedKey,
   encrypt,
   decrypt,
   decryptBytes
-} from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
+} from '#shared/remote-runtime/e2ee/node/e2ee-crypto'
 import {
   DesktopMobileE2EEV2Session,
   type DesktopMobileE2EEV2Context
@@ -21,10 +21,11 @@ import {
 } from './mobile-e2ee-auth-validation'
 import {
   mobileE2EEReplyMethod,
+  resolveMobileE2EEReplyMethod,
   trackMobileE2EEOutboundBudgetClose,
   type MobileE2EEOutboundBudgetClose
 } from './mobile-e2ee-outbound-admission'
-import { parseRemoteRuntimeJsonText } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
+import { parseRemoteRuntimeJsonText } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
 import type { MobileE2EEOutboundMemoryBudget } from './mobile-e2ee-outbound-memory-budget'
 import { MobileE2EEDesktopOutboundOwner } from './mobile-e2ee-desktop-outbound-owner'
 import { createLegacyReplySenders } from './mobile-e2ee-legacy-reply-senders'
@@ -42,9 +43,18 @@ export type E2EEChannelOptions = {
   onReady: (channel: E2EEChannel, device: E2EEAuthenticatedDevice) => void
   onError: (code: number, reason: string) => void
   transportContext?: DesktopMobileE2EEV2Context
+  transportOwnsHandshakeDeadline?: boolean
   requireV2?: boolean
   outboundMemoryBudget?: MobileE2EEOutboundMemoryBudget
+  /** Pre-completed v2 hello/ready from relay upgrade headers; skips awaiting_hello. */
+  initialV2Session?: DesktopMobileE2EEV2Session
 }
+
+type E2EEMessageHandler = (
+  plaintext: string,
+  encryptedReply: (response: string, method?: string) => void,
+  encryptedBinaryReply: RpcBinary.RpcBinarySender
+) => void
 
 export class E2EEChannel {
   private state: 'awaiting_hello' | 'awaiting_auth' | 'ready' = 'awaiting_hello'
@@ -61,16 +71,10 @@ export class E2EEChannel {
   private readonly onError: (code: number, reason: string) => void
   private readonly transportContext: DesktopMobileE2EEV2Context
   private readonly requireV2: boolean
-  private readonly outbound: MobileE2EEDesktopOutboundOwner
+  readonly outbound: MobileE2EEDesktopOutboundOwner
   private v2Session: DesktopMobileE2EEV2Session | null = null
   // Install the handler after readiness so its reply closure has encryption state.
-  private messageHandler:
-    | ((
-        plaintext: string,
-        encryptedReply: (response: string) => void,
-        encryptedBinaryReply: RpcBinary.RpcBinarySender
-      ) => void)
-    | null = null
+  private messageHandler: E2EEMessageHandler | null = null
   private binaryMessageHandler: ((plaintext: Uint8Array<ArrayBufferLike>) => void) | null = null
 
   deviceToken: string | null = null
@@ -98,18 +102,23 @@ export class E2EEChannel {
       options.outboundMemoryBudget
     )
 
-    this.handshakeTimer = setTimeout(() => {
-      this.onError(4002, 'E2EE handshake timeout')
-    }, PAIRED_E2EE_HANDSHAKE_DEADLINE_MS)
+    if (options.initialV2Session) {
+      this.v2Session = options.initialV2Session
+      this.state = 'awaiting_auth'
+    }
+
+    if (!options.transportOwnsHandshakeDeadline) {
+      this.handshakeTimer = setTimeout(() => {
+        this.onError(4002, 'E2EE handshake timeout')
+      }, PAIRED_E2EE_HANDSHAKE_DEADLINE_MS)
+    }
   }
 
-  onMessage(
-    handler: (
-      plaintext: string,
-      encryptedReply: (response: string) => void,
-      encryptedBinaryReply: RpcBinary.RpcBinarySender
-    ) => void
-  ): void {
+  get awaitingAuth(): boolean {
+    return this.state === 'awaiting_auth'
+  }
+
+  onMessage(handler: E2EEMessageHandler): void {
     this.messageHandler = handler
   }
 
@@ -126,7 +135,6 @@ export class E2EEChannel {
       this.handleHello(raw)
       return
     }
-
     if (this.v2Session) {
       this.handleV2RawMessage(raw)
       return
@@ -174,9 +182,15 @@ export class E2EEChannel {
   }
 
   private trackDecryptFailure(): void {
-    // A wrong key cannot recover on this socket; closing invokes the client's bounded auth retry.
     if (this.state === 'awaiting_auth') {
-      this.onError(4001, 'Unauthorized')
+      // V2 clients pin desktopPublicKeyB64 in e2ee_ready before sending auth, so a post-ready
+      // decrypt failure before credential evaluation is a corrupt/stale frame, not an auth rejection.
+      if (this.v2Session) {
+        this.onError(4003, 'Decryption failed before authentication')
+      } else {
+        // Legacy e2ee_ready omits the server key; a wrong key cannot recover and invokes auth retry.
+        this.onError(4001, 'Unauthorized')
+      }
     } else if (++this.consecutiveFailures >= MAX_CONSECUTIVE_DECRYPT_FAILURES) {
       this.onError(4003, 'Too many decryption failures')
     }
@@ -187,13 +201,11 @@ export class E2EEChannel {
     try {
       const parsed = parseRemoteRuntimeJsonText(raw)
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        this.onError(4001, 'Invalid handshake message')
-        return
+        return this.onError(4001, 'Invalid handshake message')
       }
       hello = { ...parsed }
     } catch {
-      this.onError(4001, 'Invalid handshake message')
-      return
+      return this.onError(4001, 'Invalid handshake message')
     }
 
     if (hello.type === 'e2ee_hello' && hello.v === 2) {
@@ -243,7 +255,7 @@ export class E2EEChannel {
     const authentication = authenticateMobileE2EE({
       plaintext,
       v2Session: this.v2Session,
-      v2TokenCapabilities: this.transportContext.transport === 'direct',
+      transport: this.transportContext.transport,
       resolveDevice: this.resolvers.resolveAuthenticatedDevice,
       resolveDeviceKey: this.resolvers.resolveAuthenticatedDeviceKey
     })
@@ -266,11 +278,7 @@ export class E2EEChannel {
     this.onReady(this, authenticatedDevice)
     this.sendEncryptedControl(
       this.v2Session
-        ? {
-            type: 'e2ee_authenticated',
-            v: 2,
-            transcriptHashB64: this.v2Session.transcriptHashB64
-          }
+        ? { type: 'e2ee_authenticated', v: 2, transcriptHashB64: this.v2Session.transcriptHashB64 }
         : { type: 'e2ee_authenticated' }
     )
   }
@@ -286,11 +294,15 @@ export class E2EEChannel {
       onBinary: (plaintext) => this.binaryMessageHandler?.(plaintext),
       onText: (plaintext) => {
         const method = mobileE2EEReplyMethod(plaintext)
+        const send = (
+          item: V2OutboundItem,
+          override?: string,
+          opt?: RpcBinary.RpcBinarySendOptions
+        ) => this.enqueueV2(item, resolveMobileE2EEReplyMethod(override, method), opt)
         this.messageHandler?.(
           plaintext,
-          (response) => this.enqueueV2({ kind: 'text', plaintext: response }, method),
-          (response, options) =>
-            this.enqueueV2({ kind: 'binary', plaintext: response }, method, options)
+          (res, replyMethod) => send({ kind: 'text', plaintext: res }, replyMethod),
+          (res, opt) => send({ kind: 'binary', plaintext: res }, opt?.method, opt)
         )
       },
       onProtocolError: () => this.onError(4001, 'Invalid binary message before authentication')
@@ -329,11 +341,8 @@ export class E2EEChannel {
       clearTimeout(this.handshakeTimer)
       this.handshakeTimer = null
     }
-    this.sharedKey = null
-    this.authenticatedDevice = null
-    this.v2Session = null
-    this.messageHandler = null
-    this.binaryMessageHandler = null
+    this.sharedKey = this.authenticatedDevice = this.v2Session = null
+    this.messageHandler = this.binaryMessageHandler = null
     this.outbound.dispose()
   }
 }

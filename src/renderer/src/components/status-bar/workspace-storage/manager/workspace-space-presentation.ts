@@ -1,35 +1,40 @@
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import { compareDisplayName } from '../../../../../../shared/worktree/display-name-order'
-import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
 import {
   isAgentStatusFresh,
   AGENT_STATUS_STALE_AFTER_MS
-} from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { MigrationUnsupportedPtyEntry } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { MigrationUnsupportedPtyEntry } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import type {
   WorkspaceSpaceItem,
   WorkspaceSpaceWorktree
-} from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { getWorkspaceSpaceWorktreeIdentity } from './workspace-space-delete-selection'
 
 export type WorkspaceSpaceSortKey = 'size' | 'name' | 'repo' | 'activity'
 export type WorkspaceSpaceSortDirection = 'asc' | 'desc'
-export const WORKSPACE_SPACE_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const WORKSPACE_SPACE_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
-export function isWorkspaceSpaceFilterQueryTooLarge(
+function isWorkspaceSpaceFilterQueryTooLarge(
   query: string,
   maxBytes = WORKSPACE_SPACE_FILTER_QUERY_MAX_BYTES
 ): boolean {
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export type WorkspaceSpaceDeleteReadiness = {
+type WorkspaceSpaceDeleteReadiness = {
   isActive: boolean
   canOpenWorkspace?: boolean
   changedFileCount: number | null
@@ -42,7 +47,7 @@ export type WorkspaceSpaceDeleteReadiness = {
   linearIssueLabel: string | null
 }
 
-export type WorkspaceSpaceAgentActivityInputs = {
+type WorkspaceSpaceAgentActivityInputs = {
   worktreeId: string
   tabs: readonly Pick<TerminalTab, 'id' | 'title'>[]
   agentStatusByPaneKey: AcceptedAgentStatuses
@@ -144,18 +149,6 @@ export function countWorkspaceSpaceActiveAgents({
   return count
 }
 
-export function getWorkspaceSpaceSearchText(worktree: WorkspaceSpaceWorktree): string {
-  return [
-    worktree.displayName,
-    worktree.repoDisplayName,
-    worktree.path,
-    worktree.branch,
-    worktree.status
-  ]
-    .join(' ')
-    .toLowerCase()
-}
-
 export function getLargestWorkspaceSpaceItemSize(
   items: readonly Pick<WorkspaceSpaceItem, 'sizeBytes'>[]
 ): number {
@@ -163,18 +156,6 @@ export function getLargestWorkspaceSpaceItemSize(
   for (const item of items) {
     if (item.sizeBytes > maxSize) {
       maxSize = item.sizeBytes
-    }
-  }
-  return maxSize
-}
-
-export function getLargestWorkspaceSpaceRowSize(
-  rows: readonly Pick<WorkspaceSpaceWorktree, 'sizeBytes'>[]
-): number {
-  let maxSize = 0
-  for (const row of rows) {
-    if (row.sizeBytes > maxSize) {
-      maxSize = row.sizeBytes
     }
   }
   return maxSize
@@ -192,7 +173,7 @@ function compareRows(
       return compareDisplayName(left.displayName, right.displayName)
     case 'repo':
       return (
-        left.repoDisplayName.localeCompare(right.repoDisplayName) ||
+        compareDisplayName(left.repoDisplayName, right.repoDisplayName) ||
         compareDisplayName(left.displayName, right.displayName)
       )
     case 'activity':
@@ -216,24 +197,35 @@ export function sortWorkspaceSpaceRows(
   })
 }
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 export function filterWorkspaceSpaceRows(
   rows: readonly WorkspaceSpaceWorktree[],
   query: string,
-  onlyDeletable: boolean
+  onlyDeletable: boolean,
+  resolveBranch?: (row: WorkspaceSpaceWorktree) => string | undefined
 ): WorkspaceSpaceWorktree[] {
   if (isWorkspaceSpaceFilterQueryTooLarge(query)) {
     return []
   }
-  const trimmedQuery = query.trim()
-  const normalizedQuery = trimmedQuery.toLowerCase()
+  const foldedQuery = foldSearchText(query.trim())
+  const words = foldedQuery
+    ? [...new Set(foldedQuery.split(SEARCH_WORD_SEPARATOR))]
+        .filter(Boolean)
+        .map(toComposedSearchQuery)
+    : []
   return rows.filter((row) => {
-    if (onlyDeletable && !row.canDelete) {
+    if (onlyDeletable && (!row.canDelete || row.status !== 'ok')) {
       return false
     }
-    if (!normalizedQuery) {
+    if (words.length === 0) {
       return true
     }
-    return getWorkspaceSpaceSearchText(row).includes(normalizedQuery)
+    const branch = resolveBranch?.(row) ?? row.branch
+    const text = foldSearchText(
+      [row.displayName, row.repoDisplayName, row.path, branch, row.status].join(' ')
+    )
+    return words.every((word) => includesComposedSearchText(text, word))
   })
 }
 

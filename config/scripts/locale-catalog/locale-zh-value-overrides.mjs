@@ -77,8 +77,8 @@ export const ZH_VALUE_OVERRIDES = {
   'files viewed': '已查看文件',
   'comment L': 'comment L',
   'Note · line': '注释 · 行',
-  'Copy Path to Line': '复制路径到行',
-  'Copy Rel. Path to Line': '复制相对路径到行',
+  'Copy Path to Line': '复制带行号的路径',
+  'Copy Rel. Path to Line': '复制带行号的相对路径',
   Action: '操作',
   Actions: '操作',
   action: '操作',
@@ -93,7 +93,7 @@ export const ZH_VALUE_OVERRIDES = {
   'Repository action recipes. Global settings are used until this repository customizes them.':
     '仓库操作方案。在此仓库自定义之前，将使用全局设置',
   'Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.':
-    '为源代码管理的提交、拉取请求、分支命名和修复操作添加操作方案',
+    '为源代码控制的提交、PR、分支命名和修复操作添加操作方案',
   // Picker siblings are translated; English pins here would regenerate half-Chinese UI.
   Play: '播放',
   Flag: '标记',
@@ -134,9 +134,9 @@ export const ZH_VALUE_OVERRIDES = {
     '永久删除远程 Git 工作树及其分支。此操作不可撤销',
   'Clears them from Orca only. Remote files, worktrees, and branches are left untouched.':
     '仅从 Orca 中清除。远程文件、工作树和分支均不受影响',
-  'GitHub reports this pull request is blocked': 'GitHub 报告此拉取请求已被阻塞',
+  'GitHub reports this pull request is blocked': 'GitHub 报告此 PR 已被阻塞',
   'GitHub requires review approval before this pull request can merge':
-    'GitHub 需要评审批准才能合并此拉取请求',
+    'GitHub 需要评审批准才能合并此 PR',
   'Used by repositories that inherit global hosted-review defaults.':
     '由继承全局托管评审默认值的仓库使用',
   'Use review template when available': '可用时使用评审模板',
@@ -228,8 +228,8 @@ export const ZH_VALUE_OVERRIDES = {
   'Split Down': '向下拆分',
   'Split Left': '向左拆分',
   'Split Right': '向右拆分',
-  'Split Terminal Down': '向下拆分终端',
-  'Split Terminal Right': '向右拆分终端',
+  'Split Pane Down': '向下拆分终端',
+  'Split Pane Right': '向右拆分终端',
   'Optional account switching for Claude while preserving shared chat context.':
     'Claude 的可选账户切换，同时保留共享聊天上下文',
   'Countdown timer showing time until prompt cache expires (Claude agents).':
@@ -237,9 +237,27 @@ export const ZH_VALUE_OVERRIDES = {
   'Claude caches your conversation to reduce costs. When idle too long the cache expires and the next message resends full context at higher cost. This shows a countdown so you know when to resume.':
     'Claude 会缓存对话以降低成本。空闲过久后缓存会过期，下一条消息将以更高成本重新发送完整上下文。此倒计时可帮助你了解何时继续',
   'from Orca. It is still on your disk.': '来自 Orca。它仍保留在你的磁盘上',
-  'Pull request reopened': '拉取请求已重新打开',
+  'Pull request reopened': 'PR 已重新打开',
   'Reopen PR': '重新打开 PR',
   'Reopened MR !{{value0}}': '已重新打开 MR !{{value0}}',
   reopen: '重新打开',
-  'Replace key': '更换密钥'
+  'Replace key': '更换密钥',
+  Window: '窗口',
+  window: '窗口',
+  'Cursor color': '光标颜色',
+  'Cursor text': '光标文本',
+  'Selection background': '选择背景',
+  'checks pending': '检查待处理',
+  'review needed': '待评审',
+  approved: '已批准',
+  Table: '表格',
+  'Mermaid Diagram': 'Mermaid 图表',
+  Divider: '分隔线',
+  'Cursor shape': '光标形状',
+  'Blinking Cursor': '闪烁光标',
+  'Cursor opacity': '光标不透明度',
+  Underline: '下划线',
+  'Option as Alt': 'Option 作为 Alt',
+  'Option composes special characters for your keyboard layout.':
+    'Option 键为你的键盘布局组合特殊字符'
 }

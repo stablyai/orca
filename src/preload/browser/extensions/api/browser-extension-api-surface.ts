@@ -2,14 +2,7 @@
  * What the extension preload installs on `chrome`/`browser`. Main's namespace registry is the
  * authority (it validates every call); this list only tells the preload which functions and events
  * to create before extension code runs.
- *
- * Why written out here: this module is bundled into a sandboxed preload whose `require` resolves
- * only 'electron', so importing shared code would emit a chunk the context cannot load.
  */
-
-export const PRELOAD_BROWSER_EXTENSION_INVOKE_CHANNEL = 'browserExtension:invoke'
-export const PRELOAD_BROWSER_EXTENSION_EVENT_CHANNEL = 'browserExtension:event'
-export const PRELOAD_BROWSER_EXTENSION_FRAME_LIFETIME_CHANNEL = 'browserExtension:frameLifetime'
 
 export type BrowserExtensionSurfaceMethod = {
   /**
@@ -102,10 +95,13 @@ export const BROWSER_EXTENSION_API_SURFACE: BrowserExtensionSurface = {
   },
   tabs: {
     methods: {
-      // Electron answers url/title (with its permission checks); Orca adds window and activation.
+      // Electron provides native metadata and audio/mute/autoDiscardable filters; Orca handles
+      // url/title (covering optional grants, activeTab and redaction), window and activation.
       query: {
         native: {
           omitKeys: [
+            'url',
+            'title',
             'active',
             'highlighted',
             'currentWindow',

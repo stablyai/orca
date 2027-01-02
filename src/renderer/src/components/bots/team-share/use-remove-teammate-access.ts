@@ -1,0 +1,108 @@
+// Removing a teammate's access: one copy, one skip setting and one removal for every entry point. The
+// Settings list asks in the app's confirm; the Share dialog draws the same confirm in place.
+import { useCallback, useMemo } from 'react'
+import { toast } from 'sonner'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import type { Bot } from '../../../../../shared/bot-types'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { removeBotTeamShare } from './bot-team-share-rpc'
+
+export type RemovableTeammate = { shareId: string; name: string }
+
+type RemoveAccessCopy = { title: string; description: string; confirmLabel: string }
+
+export type TeammateAccessRemoval = {
+  copy: (person: RemovableTeammate) => RemoveAccessCopy
+  /** Whether Remove access asks first; off once Don't ask again was ticked. */
+  asks: () => boolean
+  /** Removes now; resolves true once the host removed them. `dontAskAgain` saves the skip. */
+  remove: (person: RemovableTeammate, dontAskAgain?: boolean) => Promise<boolean>
+  /** Asks in the app's confirm unless skipped, then removes; false if kept or it failed. */
+  confirmAndRemove: (person: RemovableTeammate) => Promise<boolean>
+}
+
+export function useRemoveTeammateAccess(
+  bot: Pick<Bot, 'id' | 'hostId' | 'name'>,
+  /** The shares of those in the team that has the agent: it offers it to them again. */
+  teamHasToo?: readonly string[],
+  /** An Admin removes them: whose computer it is, by name. */
+  owner?: string
+): TeammateAccessRemoval {
+  const t = useTranslate()
+  const confirm = useConfirmationDialog()
+  const copy = useCallback(
+    (person: RemovableTeammate): RemoveAccessCopy => {
+      const firstName = person.name.trim().split(/\s+/)[0] || person.name
+      return {
+        title: t('bots.teamShare.removeAccess.title', 'Remove {{name}}’s access?', {
+          name: person.name
+        }),
+        description: [
+          owner
+            ? t(
+                'bots.teamShare.removeAccess.bodyOf',
+                '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on {{owner}}’s computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+                { firstName, agent: bot.name, owner }
+              )
+            : t(
+                'bots.teamShare.removeAccess.body',
+                '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+                { firstName, agent: bot.name }
+              ),
+          teamHasToo?.includes(person.shareId)
+            ? t(
+                'bots.teamShare.removeAccess.stillTeam',
+                '{{firstName}} can get {{agent}} again through the team.',
+                { firstName, agent: bot.name }
+              )
+            : ''
+        ]
+          .join(' ')
+          .trim(),
+        confirmLabel: t('bots.teamShare.removeAccess.confirm', 'Remove access')
+      }
+    },
+    [bot.name, owner, t, teamHasToo]
+  )
+  const remove = useCallback(
+    (person: RemovableTeammate, dontAskAgain = false): Promise<boolean> => {
+      if (dontAskAgain) {
+        persistConfirmationSkipPreference('skipRemoveAccessConfirm')
+      }
+      return removeBotTeamShare(bot, person.shareId).then(
+        () => true,
+        (error: unknown) => {
+          toast.error(errorMessage(error))
+          return false
+        }
+      )
+    },
+    [bot]
+  )
+  return useMemo(() => {
+    const asks = (): boolean => !useAppStore.getState().settings?.skipRemoveAccessConfirm
+    return {
+      copy,
+      asks,
+      remove,
+      confirmAndRemove: async (person) => {
+        let dontAskAgain = false
+        const confirmed =
+          !asks() ||
+          (await confirm({
+            ...copy(person),
+            confirmVariant: 'destructive',
+            dontAskAgain: {
+              onConfirmed: () => {
+                dontAskAgain = true
+              }
+            }
+          }))
+        return confirmed ? remove(person, dontAskAgain) : false
+      }
+    }
+  }, [confirm, copy, remove])
+}

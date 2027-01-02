@@ -2,6 +2,7 @@ import { getCellHeight, getTotalScale } from '../viewport/cell-metrics'
 import type { TerminalDocumentScope } from '../document-scope'
 import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 import { touchesInRoot } from '../document-host-seams'
+import { fitPan, panDesktopRows } from '../viewport/desktop-grid-pan'
 import { clampPan } from '../viewport/fit-scale'
 import { notify } from '../host-bridge/host-notify'
 import { attachSurfaceMouseClickDragHandler } from './mouse-click-drag'
@@ -24,12 +25,15 @@ import {
   MIN_TERMINAL_TEXT_SCALE,
   pinchedTerminalTextScale
 } from '../../preferences/terminal-text-scales'
+import { scheduleKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-metrics'
 import { updateTransform } from '../viewport/viewport-transform'
 import { viewportPoint } from '../viewport/viewport-cell'
 import { attachSurfaceWheelHandler } from './wheel-scroll'
 import { stopSurfaceTouchGestures } from './surface-touch-gesture-stop'
 
 const RELEASE_VELOCITY_MAX_AGE_MS = 100
+// Text moves by whole rows, so a fling slower than a row this often reads as a stutter: it ends there.
+const SLOWEST_FLING_ROW_MS = 60
 
 type TerminalGestureSurface = HTMLElement & { __orcaSurfaceHandlersAttached?: boolean }
 
@@ -48,7 +52,7 @@ export type TerminalTouchState = {
   pinchSurfY: number
 } & TerminalTouchSwipeState
 
-export function updateTouchVelocity(scope: TerminalDocumentScope, deltaY: number, dt: number) {
+function updateTouchVelocity(scope: TerminalDocumentScope, deltaY: number, dt: number) {
   if (dt <= 0) {
     return
   }
@@ -63,7 +67,7 @@ export function updateTouchVelocity(scope: TerminalDocumentScope, deltaY: number
       : scope.touchGesture.velY * 0.55 + instantVelocity * 0.45
 }
 
-export function getDistance(a: Touch, b: Touch) {
+function getDistance(a: Touch, b: Touch) {
   const dx = a.clientX - b.clientX,
     dy = a.clientY - b.clientY
   return Math.sqrt(dx * dx + dy * dy)
@@ -102,6 +106,7 @@ export function attachSurfaceEventHandlers(
   attachSurfaceWheelHandler(scope, targetSurface)
   attachSurfaceMouseClickDragHandler(scope, targetSurface)
 
+  let lastInputLines = 0
   targetSurface.addEventListener(
     'touchstart',
     function (e) {
@@ -112,6 +117,7 @@ export function attachSurfaceEventHandlers(
       if (dispatcherShouldBlockSurface(scope)) {
         return
       }
+      lastInputLines = 0
       notify(scope, { type: 'terminal-interaction' })
       if (scope.touchGesture.momentumId) {
         cancelDocumentFrame(scope, scope.touchGesture.momentumId)
@@ -131,6 +137,8 @@ export function attachSurfaceEventHandlers(
         scope.touchGesture.pinchSurfX = (mid.x - scope.panX) / total
         scope.touchGesture.pinchSurfY = (mid.y - scope.panY) / total
       } else if (touches.length === 1) {
+        // Clear leftover sub-row remainder from earlier scrolls so micro-jitter on a fresh tap does not cancel it.
+        resetSmoothScrollOffset(scope)
         scope.touchGesture.isPinching = false
         scope.touchGesture.lastX = touches[0].clientX
         scope.touchGesture.lastY = touches[0].clientY
@@ -199,26 +207,54 @@ export function attachSurfaceEventHandlers(
           updateTransform(scope)
         }
 
-        const deltaY = scope.touchGesture.lastY - y
+        const moved = scope.touchGesture.lastY - y
         scope.touchGesture.lastTime = now
-        if (shouldRouteScrollToTerminalInput(scope)) {
-          updateTouchVelocity(scope, deltaY, dt)
+        // A sub-row correction can stop queued reports before it produces a report of its own.
+        const brake = lastInputLines * moved < 0
+        if (brake) {
+          lastInputLines = 0
+          notify(scope, { type: 'terminal-interaction' })
+        }
+        const reversed = brake || scope.touchGesture.velY * moved < 0
+        const deltaY = panDesktopRows(scope, moved)
+        if (deltaY === 0 && moved !== 0) {
+          if (reversed || dt > RELEASE_VELOCITY_MAX_AGE_MS) {
+            scope.touchGesture.velY = 0
+          }
+          if (!reversed) {
+            updateTouchVelocity(scope, moved, dt)
+          }
+          // Moving a row counts as scroll even inside tap slop.
+          const rowHeight = getCellHeight(scope) * getTotalScale(scope)
+          if (scope.tapCandidate && Math.abs(y - scope.tapCandidate.y) >= rowHeight) {
+            scope.tapCandidate = null
+          }
+        } else if (shouldRouteScrollToTerminalInput(scope)) {
+          if (reversed || dt > RELEASE_VELOCITY_MAX_AGE_MS) {
+            scope.touchGesture.velY = 0
+          }
+          if (scope.touchGesture.accumDelta * deltaY < 0) {
+            scope.touchGesture.accumDelta = 0
+          }
+          // A last-moment correction moves the requested rows without launching a second fling.
+          if (!reversed) {
+            updateTouchVelocity(scope, deltaY, dt)
+          }
           resetSmoothScrollOffset(scope)
           const effectiveCellH = getCellHeight(scope) * getTotalScale(scope)
           scope.touchGesture.accumDelta += deltaY
           const lines = Math.trunc(scope.touchGesture.accumDelta / effectiveCellH)
           if (lines !== 0) {
             scope.touchGesture.accumDelta -= lines * effectiveCellH
+            lastInputLines = lines
             routeScrollLines(scope, lines, x, y)
             // Moving a row counts as scroll even inside tap slop.
             scope.tapCandidate = null
           }
+        } else if (enqueueNormalBufferScrollDelta(scope, deltaY)) {
+          updateTouchVelocity(scope, deltaY, dt)
         } else {
-          if (enqueueNormalBufferScrollDelta(scope, deltaY)) {
-            updateTouchVelocity(scope, deltaY, dt)
-          } else {
-            scope.touchGesture.velY = 0
-          }
+          scope.touchGesture.velY = 0
         }
         scope.touchGesture.lastX = x
         scope.touchGesture.lastY = y
@@ -250,7 +286,8 @@ export function attachSurfaceEventHandlers(
         const changed = target !== scope.currentTextScale
         scope.userScale = 1
         scope.panX = 0
-        scope.panY = 0
+        scope.panMoved = false
+        fitPan(scope)
         applyTextScale(scope, target)
         updateTransform(scope)
         notify(scope, { type: 'font-scale-changed', fontScale: target })
@@ -269,21 +306,27 @@ export function attachSurfaceEventHandlers(
 
       if (touches.length === 0) {
         scope.touchGesture.active = false
+        scheduleKeyboardAvoidanceMetrics(scope)
         // A finger resting after its last move has no remaining momentum to launch.
         const rested = Date.now() - scope.touchGesture.lastTime > RELEASE_VELOCITY_MAX_AGE_MS
         let vel = rested ? 0 : scope.touchGesture.velY
         const FRICTION = 0.972
-        const MIN_VEL = 0.012
+        const minVelocity = () =>
+          (getCellHeight(scope) * getTotalScale(scope)) / SLOWEST_FLING_ROW_MS
         let lastMomentumTime = performance.now()
         function momentumStep(frameTime: number) {
           const elapsed = Math.max(1, Math.min(50, frameTime - lastMomentumTime))
           lastMomentumTime = frameTime
           vel *= FRICTION ** (elapsed / 16)
-          if (Math.abs(vel) < MIN_VEL) {
+          if (Math.abs(vel) < minVelocity()) {
             scope.touchGesture.momentumId = null
             return
           }
-          const delta = vel * elapsed
+          const delta = panDesktopRows(scope, vel * elapsed)
+          if (delta === 0) {
+            scope.touchGesture.momentumId = scheduleDocumentFrame(scope, momentumStep)
+            return
+          }
           if (shouldRouteScrollToTerminalInput(scope)) {
             resetSmoothScrollOffset(scope)
             const effectiveCellH = getCellHeight(scope) * getTotalScale(scope)
@@ -293,15 +336,13 @@ export function attachSurfaceEventHandlers(
               scope.touchGesture.accumDelta -= lines * effectiveCellH
               routeScrollLines(scope, lines, scope.touchGesture.lastX, scope.touchGesture.lastY)
             }
-          } else {
-            if (!applyNormalBufferScrollDelta(scope, delta)) {
-              scope.touchGesture.momentumId = null
-              return
-            }
+          } else if (!applyNormalBufferScrollDelta(scope, delta)) {
+            scope.touchGesture.momentumId = null
+            return
           }
           scope.touchGesture.momentumId = scheduleDocumentFrame(scope, momentumStep)
         }
-        if (Math.abs(vel) > MIN_VEL) {
+        if (Math.abs(vel) > minVelocity()) {
           scope.touchGesture.momentumId = scheduleDocumentFrame(scope, momentumStep)
         }
       }
@@ -316,6 +357,13 @@ export function attachSurfaceEventHandlers(
         return
       }
       endPageSwipe(scope, 'cancel')
+      if (
+        scope.touchGesture.active &&
+        scope.interactionActive &&
+        shouldRouteScrollToTerminalInput(scope)
+      ) {
+        notify(scope, { type: 'terminal-interaction' })
+      }
       stopSurfaceTouchGestures(scope)
       resetSmoothScrollOffset(scope)
     },

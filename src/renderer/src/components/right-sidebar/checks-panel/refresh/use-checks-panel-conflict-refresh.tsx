@@ -1,42 +1,29 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import { useEffect } from 'react'
+import { ENTRY_REFRESH_GRACE_MS } from './checks-entry-refresh'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
-
-type ChecksPanelConflictRefreshInput = Pick<
-  ChecksPanelControllerState,
-  | 'activeWorktreeId'
-  | 'branch'
-  | 'conflictSummaryRefreshKeyRef'
-  | 'fetchPRForBranch'
-  | 'repo'
-  | 'setConflictDetailsRefreshing'
-> &
-  Pick<
-    ChecksPanelContextState,
-    'fallbackGitHubPRNumber' | 'isFolder' | 'linkedPR' | 'pr' | 'prCacheKey'
-  >
-
-export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshInput) {
-  const {
-    activeWorktreeId,
-    branch,
-    conflictSummaryRefreshKeyRef,
-    fallbackGitHubPRNumber,
-    fetchPRForBranch,
-    isFolder,
-    linkedPR,
-    pr,
-    prCacheKey,
-    repo,
-    setConflictDetailsRefreshing
-  } = model
+export function useChecksPanelConflictRefresh({
+  workspace,
+  panel,
+  refreshState,
+  review,
+  eligibility
+}: Pick<ChecksPanelGroups, 'workspace' | 'panel' | 'refreshState' | 'review' | 'eligibility'>) {
+  const { activeWorktreeId, branch, repo } = workspace
+  const { isPanelVisible } = panel
+  const { conflictSummaryRefreshKeyRef, setConflictDetailsRefreshing } = refreshState
+  const { fetchPRForBranch } = appStoreActions
+  const { fallbackGitHubPRNumber, isFolder, linkedPR, pr, prCacheKey } = review
+  const { isGitHubPRCacheTarget, prFetchedAt } = eligibility
   useEffect(() => {
     if (
+      !isPanelVisible ||
       !repo ||
       isFolder ||
       !branch ||
+      !isGitHubPRCacheTarget ||
       !pr ||
       pr.mergeable !== 'CONFLICTING' ||
       !activeWorktreeId
@@ -48,6 +35,11 @@ export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshI
 
     const refreshKey = `${prCacheKey}::${branch}::${pr.number}`
     if (conflictSummaryRefreshKeyRef.current === refreshKey) {
+      return
+    }
+    if (prFetchedAt !== undefined && Date.now() - prFetchedAt <= ENTRY_REFRESH_GRACE_MS) {
+      conflictSummaryRefreshKeyRef.current = refreshKey
+      setConflictDetailsRefreshing(false)
       return
     }
 
@@ -69,11 +61,14 @@ export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshI
       }
     })
   }, [
+    isPanelVisible,
     repo,
     isFolder,
     branch,
+    isGitHubPRCacheTarget,
     pr,
     prCacheKey,
+    prFetchedAt,
     activeWorktreeId,
     linkedPR,
     fallbackGitHubPRNumber,

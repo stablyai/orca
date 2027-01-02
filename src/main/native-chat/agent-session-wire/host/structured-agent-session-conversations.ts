@@ -1,7 +1,16 @@
+import { settlePublishedRestartSelection } from '../delivery/structured-agent-session-input-readiness'
+import { notePublishedStartFailure } from '../startup/structured-agent-session-start-failure-row'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
+import {
+  isDisplayOnlySentRequest,
+  marksOpeningSend,
+  type JournalWriterCommit
+} from '../../agent-session-journal/writing/journal-writer-changes'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
+import type {
+  StructuredAgentSessionHostSession,
+  StructuredAgentSessionHostDeps
+} from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import { StructuredAgentSessionSettledTurnRoutes } from './structured-agent-session-settled-turn-routes'
 import { StructuredAgentSessionSnapshotRoutes } from './structured-agent-session-snapshot-routes'
@@ -36,13 +45,18 @@ export class StructuredAgentSessionConversations extends Map<
 
   constructor(
     private readonly delivery: {
+      agents: () => StructuredAgentSessionHostDeps['agents']
       observe?: (
         sessionId: string,
         journal: AgentSessionJournal,
         commit?: JournalWriterCommit
       ) => void
       forget?: (sessionId: string) => void
-      deliver: (sessionId: string, journal: AgentSessionJournal, inputChanged?: boolean) => void
+      deliver: (
+        sessionId: string,
+        journal: AgentSessionJournal,
+        batch: { inputChanged: boolean; operational: boolean; asksQueue: boolean }
+      ) => void
       /** Settle edges write no row and renew no activity clock. */
       deliverSettleEdge?: (sessionId: string, journal: AgentSessionJournal) => void
       logger: StructuredAgentSessionLogger
@@ -53,7 +67,10 @@ export class StructuredAgentSessionConversations extends Map<
     }
   ) {
     super()
-    this.settledTurns = new StructuredAgentSessionSettledTurnRoutes(delivery.logger)
+    this.settledTurns = new StructuredAgentSessionSettledTurnRoutes(
+      delivery.logger,
+      delivery.agents
+    )
     this.snapshots = new StructuredAgentSessionSnapshotRoutes(delivery.logger)
   }
 
@@ -63,7 +80,10 @@ export class StructuredAgentSessionConversations extends Map<
   override set(sessionId: string, session: StructuredAgentSessionHostSession): this {
     session.workChanged = () => this.delivery.workChanged?.(sessionId)
     const { journal } = session
-    if (this.get(sessionId)?.journal === journal) {
+    const previous = this.get(sessionId)
+    if (previous?.journal === journal) {
+      session.lastPlanWrite = previous.lastPlanWrite
+      session.startFailureSavedFor = previous.startFailureSavedFor
       this.touch(sessionId)
       this.delivery.observe?.(sessionId, journal)
       this.delivery.onOpened?.(sessionId)
@@ -74,6 +94,8 @@ export class StructuredAgentSessionConversations extends Map<
     this.attachments.get(sessionId)?.release()
     let queued = false
     let inputChanged = false
+    let operational = false
+    let asksQueue = false
     const source = {
       journal,
       release: () => {
@@ -87,32 +109,54 @@ export class StructuredAgentSessionConversations extends Map<
       if (!current()) {
         return
       }
-      this.publish(sessionId, 'commit', commit)
-      session.workChanged?.()
-      this.settledTurns.deliver(sessionId, journal, commit)
-      try {
-        this.delivery.observe?.(sessionId, journal, commit)
-      } catch (error) {
-        this.delivery.logger.warn('observing committed requests failed', {
-          scope: 'request-outcomes',
+      const owner = this.get(sessionId)
+      if (owner && commit.planWrite) {
+        owner.lastPlanWrite = commit.planWrite
+      }
+      if (owner?.restartSelection && commit.publication) {
+        settlePublishedRestartSelection(owner, commit.publication)
+      }
+      if (owner && commit.publication) {
+        notePublishedStartFailure(owner, commit.publication)
+      }
+      if (!isDisplayOnlySentRequest(commit)) {
+        operational = true
+        this.publish(sessionId, 'commit', commit)
+        session.workChanged?.()
+        this.settledTurns.deliver(
           sessionId,
-          error
-        })
+          journal,
+          commit,
+          this.get(sessionId),
+          this.delivery.now
+        )
+        try {
+          this.delivery.observe?.(sessionId, journal, commit)
+        } catch (error) {
+          this.delivery.logger.warn('observing committed requests failed', {
+            scope: 'request-outcomes',
+            sessionId,
+            error
+          })
+        }
       }
       inputChanged ||= commit.inputChanged
+      asksQueue ||= commit.inputChanged && !marksOpeningSend(commit)
       if (queued) {
         return
       }
       queued = true
       queueMicrotask(() => {
         queued = false
-        const affectsInput = inputChanged
+        const batch = { inputChanged, operational, asksQueue }
         inputChanged = false
+        operational = false
+        asksQueue = false
         if (!current()) {
           return
         }
         try {
-          this.delivery.deliver(sessionId, journal, affectsInput)
+          this.delivery.deliver(sessionId, journal, batch)
         } catch (error) {
           this.delivery.logger.warn('delivering a journal commit failed', {
             scope: 'journal-delivery',
@@ -152,8 +196,10 @@ export class StructuredAgentSessionConversations extends Map<
     const adopted = super.set(sessionId, session)
     session.workChanged()
     this.publish(sessionId, 'reset')
-    this.delivery.observe?.(sessionId, journal)
-    this.delivery.onOpened?.(sessionId)
+    if (!journal.locked) {
+      this.delivery.observe?.(sessionId, journal)
+      this.delivery.onOpened?.(sessionId)
+    }
     return adopted
   }
 

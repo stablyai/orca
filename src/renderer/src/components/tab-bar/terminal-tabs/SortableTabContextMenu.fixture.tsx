@@ -1,30 +1,63 @@
-import { useEffect, useRef } from 'react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { FixtureCodeBackdrop } from '../../../component-fixtures/FixtureCodeBackdrop'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { SortableTabContextMenu } from './SortableTabContextMenu'
 
 const noop = (): void => {}
 
-export const open = defineFixture({
-  width: 360,
-  render: function MenuFixture() {
-    const trigger = useRef<HTMLButtonElement>(null)
-    useEffect(() => {
-      trigger.current?.dispatchEvent(
-        new MouseEvent('contextmenu', { bubbles: true, clientX: 16, clientY: 8 })
-      )
-    }, [])
-    return (
+function makeMenuFixture(
+  color: string | null,
+  options?: { nativeChat?: boolean; regenerating?: boolean }
+) {
+  const isNativeChat = options?.nativeChat === true
+  const regenerating = options?.regenerating === true
+  return defineFixture({
+    width: 320,
+    setup: isNativeChat
+      ? () => {
+          setLocalRuntimeCapabilitiesForTests([
+            STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY
+          ])
+          const runtime = window.api.runtime
+          const subscribe = runtime.subscribe.bind(runtime)
+          runtime.subscribe = async (request, onResponse) => {
+            if (request.method !== 'agentSession.subscribeStatus') {
+              return subscribe(request, onResponse)
+            }
+            setTimeout(() =>
+              onResponse({
+                id: 'fixture',
+                ok: true,
+                result: {
+                  type: 'snapshot',
+                  sessions: [],
+                  namingActiveSessionIds: regenerating ? ['chat-1'] : [],
+                  conversationNames: [
+                    { sessionId: 'chat-1', conversationName: 'X response feedback' }
+                  ]
+                },
+                _meta: { runtimeId: 'fixture' }
+              })
+            )
+            return { unsubscribe: () => {}, sendBinary: () => {} }
+          }
+        }
+      : undefined,
+    render: () => (
       <div className="relative h-[420px] overflow-hidden bg-background">
         <FixtureCodeBackdrop />
         <ContextMenu>
           <ContextMenuTrigger asChild>
-            <button ref={trigger}>Tab</button>
+            <button type="button" data-menu-trigger="">
+              Tab
+            </button>
           </ContextMenuTrigger>
           <SortableTabContextMenu
             open
-            tab={{ id: 'tab-1', worktreeId: 'wt-1', color: null }}
+            tab={{ id: 'tab-1', worktreeId: 'wt-1', color }}
+            executionHostId={isNativeChat ? 'local' : undefined}
             unifiedTabId="tab-1"
             groupId="group-1"
             isActive
@@ -32,6 +65,9 @@ export const open = defineFixture({
             hasTabsToRight
             hasTabsToLeft={false}
             isPinned={false}
+            canSplitTerminal={!isNativeChat}
+            canContinueInTerminal={!isNativeChat}
+            nativeChat={isNativeChat ? { sessionId: 'chat-1', agent: 'claude' } : undefined}
             onActivate={noop}
             onClose={noop}
             onCloseOthers={noop}
@@ -43,6 +79,21 @@ export const open = defineFixture({
           />
         </ContextMenu>
       </div>
-    )
-  }
+    ),
+    interact: async (frame) => {
+      const trigger = frame.querySelector<HTMLButtonElement>('[data-menu-trigger]')
+      trigger?.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 16, clientY: 8 })
+      )
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    }
+  })
+}
+
+export const open = makeMenuFixture(null)
+export const openWithSelectedEndColor = makeMenuFixture('#14b8a6')
+export const nativeChatOpen = makeMenuFixture(null, { nativeChat: true })
+export const nativeChatRegenerating = makeMenuFixture(null, {
+  nativeChat: true,
+  regenerating: true
 })

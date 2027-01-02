@@ -1,11 +1,21 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isJournalNeedsConversionError } from '../../agent-session-journal/journal-sql-failure'
+import {
+  journalSqlReads,
+  type JournalSqlReads
+} from '../../agent-session-journal/journal-sql-reads'
+import { workspaceConversationKeys } from '../../../runtime/agent-session/records/agent-session-conversation-key-index'
+import type { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
 import * as usageLimit from '../recovery/structured-agent-session-host-background'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
+import { createStructuredAgentSessionHostContexts } from './structured-agent-session-host-contexts'
 import { continuationContextReader as contextReader } from '../recovery/structured-agent-session-continuation-context'
 import { structuredAgentStartJournal } from '../acquisition/structured-agent-start-journal'
 import { StructuredConversationCommandController as CommandController } from '../operations/structured-conversation-command-controller'
 
 import { createStartupRecovery } from '../recovery/structured-agent-session-restart-reconcile'
 import { StructuredAgentSessionTaskQueue } from './structured-agent-session-task-queue'
+import { refreshHistoryBeforeSend } from './structured-agent-session-send-history-refresh'
 import { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import { structuredAgentSessionEntryDelegates } from '../acquisition/structured-agent-session-entry-delegates'
 import { claimStructuredAgentSessionAgent as claimAgent } from '../startup/structured-agent-session-agent-start'
@@ -19,25 +29,49 @@ import { StructuredAgentSessionBackgroundTaskChannel as Background } from '../pu
 import { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { createStructuredAgentSessionPublicationWiring } from './structured-agent-session-publication-wiring'
 import * as resume from '../recovery/structured-agent-session-restart-resume-host'
-import type { StructuredAgentSessionRestartResume } from '../recovery/structured-agent-session-restart-resume-contract'
-import { structuredAgentSessionRestartResumeSurfaces } from '../recovery/structured-agent-session-restart-resume-wiring'
+import { structuredAgentSessionHostRestartResumeSurfaces } from '../recovery/structured-agent-session-restart-resume-wiring'
 import * as conversation from '../delivery/structured-agent-session-host-delivery'
 import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
 import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/structured-agent-session-workspace-sleep'
+import { assessUpdateChats } from '../termination/structured-agent-session-update'
+import { rewindCheckpointsAsMovedChat } from '../../checkpoints/rewind-checkpoint-moved-chat'
+import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
+import { stopForMove, continueAfterMove } from './structured-agent-session-chat-move'
+import { moveAccount, type AccountMove } from './structured-agent-session-manual-account-move'
+import { firstStartFellBackToAsk } from '../startup/structured-agent-session-refused-auto-fallback'
+import {
+  keptRunningProviderRelayPid,
+  providerRelayRunUnknown
+} from '../../../provider-relay/app-provider-relays'
+
+/** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
-  private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
+  stopForMove(sessionId: string, moveId: string) {
+    return stopForMove(this.collaborators(), sessionId, moveId)
+  }
+
+  continueAfterMove(sessionId: string, cut: ChatMoveCut | null, destination: 'here' | 'there') {
+    return continueAfterMove(this, this.collaborators(), sessionId, cut, destination)
+  }
+
+  moveAccount = (input: AccountMove) => moveAccount(this, this.collaborators(), input)
+  private readonly conversationCommands = new CommandController(
+    () => this.mutationContext(),
+    this,
+    (sessionId) => refreshHistoryBeforeSend(this.contexts.readsContext(), sessionId)
+  )
   private readonly sessions = createStructuredAgentSessionPublicationWiring({
     client: () => this.clientDelivery,
     delivery: () => this.conversationDelivery,
     opened: (id) => usageLimit.opened(this.usageLimitContinue, this.queued, id),
     workChanged: (id) => this.runtimeState.refreshActivity(id),
-    logger: () => this.deps.logger,
+    deps: () => this.deps,
     now: () => this.now(),
-    observeRows: () => this.deps.observeCommittedRows
+    observeRows: () => this.checkpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
   })
-  private readonly queued = wireQueuedMessages(this.sessions, () => this.mutationContext())
+  readonly queued = wireQueuedMessages(this.sessions, () => this.mutationContext())
   // Journal publication renews idle activity.
   private readonly clientDelivery = new StructuredAgentSessionClientDelivery(
     this.sessions,
@@ -45,12 +79,20 @@ export class StructuredAgentSessionHost {
     () => this.deps,
     this.queued,
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
-    (sessionId) => this.background.publish(sessionId),
+    (sessionId) => {
+      this.background.publish(sessionId)
+      if (!this.clientDelivery.childWorkOpen(sessionId)) {
+        if (this.conversationDelivery?.hasPendingOffAccount(sessionId)) {
+          this.conversationDelivery.retryOffAccount(sessionId)
+        }
+        this.conversationDelivery?.notifyWorkCleared(sessionId)
+      }
+    },
     (sessionId) => this.background.read(sessionId),
     (sessionId) => this.runtimeState?.startFlights.projectsStarting(sessionId) ?? false,
     this.sessions,
-    (sessionId, cut) => usageLimit.published(this, sessionId, cut),
-    (sessionId, readers) => this.runtimeState?.currentEventSink(sessionId)?.liveText(readers) ?? []
+    usageLimit.deliveryHooks(this),
+    (id, readers) => this.runtimeState?.currentEventSink(id)?.liveText(readers) ?? []
   )
   private readonly tasks = new StructuredAgentSessionTaskQueue()
   private readonly runtimeState: StructuredAgentSessionHostRuntimeState
@@ -58,15 +100,20 @@ export class StructuredAgentSessionHost {
   readonly reconcileRestartLeases = () => this.startup.reconcileRestartLeases()
   private readonly lifetime: HostTypes.StructuredAgentSessionConversationLifetime
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
-  private readonly eventRecovery: EventRecovery
+  readonly eventRecovery: EventRecovery
   private readonly background: Background
-  readonly restartResume: StructuredAgentSessionRestartResume
+  private readonly checkpoints = rewindCheckpointsAsMovedChat(
+    createCheckpoints(() => this.collaborators()),
+    (sessionId) => this.deps.store.getRecord(sessionId)
+  )
+  readonly restartResume: ReturnType<typeof resume.createStructuredAgentSessionRestartResume>
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>
 
   constructor(readonly deps: HostTypes.StructuredAgentSessionHostDeps) {
     // Collaborators share a logger wrapper that cannot fail the operation it reports.
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
+    deps.rewindCheckpoints = this.checkpoints
     this.clientDelivery.watchAtRestCommands(deps.adapter)
     this.background = new Background(
       deps,
@@ -74,8 +121,8 @@ export class StructuredAgentSessionHost {
       this.clientDelivery.subscribers,
       (sessionId) => this.lifetime.conversation(sessionId),
       this.clientDelivery.readCurrentWork,
-      this.clientDelivery.readChildWork,
-      this.clientDelivery.childWorkIncomplete
+      this.clientDelivery,
+      () => this.lifetime.signal
     )
     this.runtimeState = new StructuredAgentSessionHostRuntimeState(
       deps,
@@ -83,21 +130,22 @@ export class StructuredAgentSessionHost {
       (id, e) => this.eventRecovery.recoverAfterSinkFailure(id, e),
       (expired) => this.lifetime.expireStartup(expired),
       (id) => this.conversationDelivery?.loop.isRunning(id) ?? false,
-      this.clientDelivery
+      this.clientDelivery,
+      (id) => this.conversationDelivery?.retryOffAccount(id)
     )
     this.conversationDelivery = conversation.createStructuredAgentSessionConversationDelivery({
       deps,
-      acquireAborts: this.runtimeState.acquireAborts,
+      runtimeState: this.runtimeState,
       sessions: this.sessions,
       serialize: (sessionId, task) => this.serialize(sessionId, task),
       // Quit drains tracked starts before eviction so their children are stopped.
       trackStart: (start) => this.tasks.trackAttach(start),
-      startProviderChild: (id, startedFor) => claimAgent(this.attachContext(), id, startedFor),
-      deliveryOrder: this.runtimeState.deliveryOrder,
-      startFlights: this.runtimeState.startFlights,
+      startProviderChild: (id, send) => claimAgent(this.attachContext(), id, send.clientMessageId),
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
-      clientDelivery: this.clientDelivery
+      reattachKept: (...args) => this.mutations.reattachKept(...args),
+      clientDelivery: this.clientDelivery,
+      captureTurnBaseline: this.checkpoints.captureTurnBaseline
     })
     this.startup = createStartupRecovery(deps, this.runtimeState.reconcileLeases, this.runtimeState)
     this.eventRecovery = new EventRecovery({
@@ -114,106 +162,161 @@ export class StructuredAgentSessionHost {
       failStartingChild: (...args) => this.lifetime.failStartingChild(...args),
       trackOpen: (open) => this.tasks.trackAttach(open)
     })
-    this.restartResume = resume.createStructuredAgentSessionRestartResume(deps, this.sessions, {
-      ...structuredAgentSessionRestartResumeSurfaces(this, this.now),
-      readChildWork: this.clientDelivery.readChildWork,
-      childWorkOpen: this.clientDelivery.childWorkOpen,
-      publishStatus: this.clientDelivery.publishStatusAndSettlement
-    })
+    this.restartResume = resume.createStructuredAgentSessionRestartResume(
+      deps,
+      this.sessions,
+      structuredAgentSessionHostRestartResumeSurfaces(this, this.clientDelivery, this.now)
+    )
     this.lifetime = lifetime.createStructuredAgentSessionConversationLifetime({
       context: () => this.lifetimeContext(),
       sessions: this.sessions,
       serialize: (sessionId, task) => this.serialize(sessionId, task),
-      open: (sessionId) => this.conversationDelivery.open(sessionId),
+      open: (id) => this.conversationDelivery.open(id, { signal: this.lifetime.signal }),
       // In-flight starts count as execution before a child is indexed.
       deliveryActive: (id) => this.runtimeState.hasDeliveryWork(id),
-      closeStatus: (sessionId, options) => this.clientDelivery.closeSession(sessionId, options),
+      closeStatus: usageLimit.closeStatus(() => this.usageLimitContinue, this.tabs),
       childWorkOpen: this.clientDelivery.childWorkOpen,
+      tellTurnEnd: this.clientDelivery.reobserveTurnEnd,
       viewed: (sessionId) => this.clientDelivery.subscribers.subscriberCount(sessionId) > 0
     })
     this.continuationContext = contextReader(deps, this.lifetime.conversation)
-    this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.clientDelivery)
+    this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.collaborators())
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()
 
+  async withClosedMoveJournal<T>(id: string, run: () => Promise<T>): Promise<T> {
+    const reopen = this.sessions.has(id)
+    if (!(await this.closeForMove(id))) {
+      throw new Error('chat_move_busy')
+    }
+    try {
+      return await run()
+    } finally {
+      if (reopen) {
+        const session = await this.conversationDelivery.open(id, { signal: this.lifetime.signal })
+        if (session) {
+          // Recovery commits before adoption, so existing viewers missed its frames.
+          this.clientDelivery.subscribers.deliverFrames(id, session.journal)
+        }
+      }
+    }
+  }
+
+  private closeForMove = async (id: string) => {
+    const session = this.sessions.get(id)
+    if (session?.journal.locked) {
+      this.sessions.delete(id)
+      await session.journal.close()
+      return true
+    }
+    if (
+      this.runtimeState.hasDeliveryWork(id) ||
+      this.startingSessionIds().includes(id) ||
+      this.clientDelivery.childWorkOpen(id) ||
+      session?.child ||
+      this.deps.adapter.holdsDispatch?.(id)
+    ) {
+      return false
+    }
+    const work = await this.currentWork(id)
+    if (work?.working() || work?.actionablePromptIds().length) {
+      return false
+    }
+    return !this.sessions.has(id) || this.lifetime.closeConversation(id)
+  }
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
+  /** False only when in-memory host state shows no turn a post could join, as last read. */
+  mayHaveRunningTurn = (sessionId: string): boolean => {
+    const session = this.sessions.get(sessionId)
+    return (
+      !session ||
+      session.activityRead !== undefined ||
+      session.journal.commitsInFlight > 0 ||
+      this.runtimeState.hasDeliveryWork(sessionId, 'execution') ||
+      this.runtimeState.hasDirectActivity(sessionId) ||
+      this.clientDelivery.readPublishedWork(sessionId)?.activeTurn != null ||
+      providerRelayRunUnknown(sessionId) ||
+      keptRunningProviderRelayPid(sessionId) !== null
+    )
+  }
+  firstStartFellBackToAsk = (sessionId: string): boolean =>
+    firstStartFellBackToAsk(this.sessions.get(sessionId) ?? null)
   loadedSessionIds = this.sessions.loadedSessionIds
+  startingSessionIds = (): string[] => [
+    ...new Set([
+      ...this.runtimeState.startFlights.startingSessionIds(),
+      ...this.runtimeState.acquireAborts.activeSessionIds()
+    ])
+  ]
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
-  readonly reads = createStructuredAgentSessionConversationReads(() => ({
-    ...this.lifetimeContext(),
+  assessUpdateChats = (stillFenced?: () => boolean, allowRestartResume?: boolean) =>
+    assessUpdateChats(this.collaborators(), stillFenced, allowRestartResume)
+  private readonly contexts = createStructuredAgentSessionHostContexts(() => ({
+    deps: this.deps,
+    tasks: this.tasks,
+    lifetime: this.lifetime,
+    sessions: this.sessions,
+    conversationDelivery: this.conversationDelivery,
+    runtimeState: this.runtimeState,
+    clientDelivery: this.clientDelivery,
+    eventRecovery: this.eventRecovery,
     serialize: this.serialize,
-    seal: (id) => this.runtimeState.sealEventSink(id),
-    readCommands: this.clientDelivery.readCommandsSettled,
-    conversation: (sessionId) => this.lifetime.conversation(sessionId)
+    now: () => this.now()
   }))
-  sessionAgent = this.reads.sessionAgent
-  attentionReads = this.reads.attentionReads
-  readModelCatalog = this.reads.readModelCatalog
-  childAccountHome = this.reads.childAccountHome
-  agentRunning = this.reads.agentRunning
+  readonly reads = createStructuredAgentSessionConversationReads(this.contexts.readsContext)
   releaseOffAccount = (...a: [string, () => boolean]) => this.conversationDelivery.offAccount(...a)
 
   handleAdapterEvent = (e: Parameters<EventRecovery['handle']>[0]) => this.eventRecovery.handle(e)
 
-  // Keep inference so publishStatus stays required in the attach-context spread.
-  private lifetimeContext = () =>
-    ({
-      deps: this.deps,
-      runtimeState: this.runtimeState,
-      sessions: this.sessions,
-      now: () => this.now(),
-      publishStatus: this.clientDelivery.publishStatus,
-      generationEnded: this.clientDelivery.publishGenerationEnded,
-      wakeDelivery: (sessionId: string) => this.conversationDelivery.loop.wake(sessionId),
-      endExitedChild: this.eventRecovery.endExitedChildUnderSerialize
-    }) satisfies HostTypes.StructuredAgentSessionLifetimeContext
-
-  private attachContext = (): HostTypes.StructuredAgentSessionAttachContext => ({
-    ...this.lifetimeContext(),
-    subscribers: this.clientDelivery.subscribers,
-    tasks: this.tasks,
-    reconcileLeases: (sessionId) => this.runtimeState.reconcileLeases(sessionId),
-    serialize: (sessionId, task) => this.serialize(sessionId, task),
-    openProviderChild: this.eventRecovery.openProviderChild,
-    openConversation: this.conversationDelivery.open
-  })
+  private lifetimeContext = this.contexts.lifetimeContext
+  private attachContext = this.contexts.attachContext
   /** Release resources; user-close cancels cut turns, while eviction leaves their failure reportable. */
   close: typeof this.lifetime.close = (...args) => this.lifetime.close(...args)
 
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */
-  releaseIdleSession = (id: string, anyway?: boolean) => this.lifetime.idleSweep.release(id, anyway)
+  releaseIdleSession = (...a: [string, boolean?, string?]) => this.lifetime.idleSweep.release(...a)
+
+  /** Ends the agents running in a local folder, also one that waits for its workers. Chats and queues
+   *  stay as they are: the next message starts an agent again. Waits for no chat of another folder. */
+  endAgentsIn = async (workspaceId: string): Promise<void> => {
+    const { store } = this.deps
+    const ids = new Set([
+      ...store.conversationIdsKeyedBy(workspaceConversationKeys, workspaceId),
+      ...this.tasks.pendingMembers(workspaceId, LOCAL_EXECUTION_HOST_ID)
+    ])
+    const ends = [...ids].map((id) =>
+      this.serialize(id, async () => {
+        // Read again in its lane: it may have moved, or only now have been created here.
+        const location = store.getConversation(id)?.location
+        if (
+          location?.workspaceId === workspaceId &&
+          location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+          this.sessions.get(id)?.child
+        ) {
+          await this.lifetime.stopAgent(id, {
+            cause: 'evict',
+            evictedBy: 'bot-folder-move',
+            resting: true
+          })
+        }
+      })
+    )
+    await Promise.allSettled(ends)
+  }
 
   /** Stop hidden children too, using one bounded host snapshot. */
   sleepWorkspace = createStructuredAgentSessionWorkspaceSleeper(() => this.collaborators())
 
   serializeCreateIntent = this.tasks.serializeCreateIntent.bind(this.tasks)
 
-  supportsCreate = this.reads.supportsCreate
-  knownAgentIds = this.reads.knownAgentIds
-
-  private readonly tabs = createTabs(this, this.sessions, this.clientDelivery, (ids) =>
-    this.startup.recover(ids)
-  )
-  listSessionTabs = this.tabs.listSessionTabs
-  isSessionTabVisible = this.tabs.isSessionTabVisible
-  getPersistedVisibleSessionTabIndex = this.tabs.getPersistedVisibleSessionTabIndex
-  getSessionTabId = this.tabs.getSessionTabId
-  showSessionTabs = this.tabs.showSessionTabs
-  setSessionTabVisibility = this.tabs.setSessionTabVisibility
-  notifySessionTabHidden = this.tabs.notifySessionTabHidden
-  /** Includes unreadable chat records. */
-  holdsSessions = this.reads.holdsSessions
-  onSessionsHeld = this.reads.onSessionsHeld
-
-  seedSessionTabs = this.tabs.seedSessionTabs
+  private recoverStartup = (ids: readonly string[]) => this.startup.recover(ids)
+  readonly tabs = createTabs(this, this.sessions, this.clientDelivery, this.recoverStartup)
 
   drainStatusWrites = this.clientDelivery.drainStatusWrites
-
-  revealSession = this.reads.revealSession
 
   /** The chat's conversation lane: opens, attaches and creates hold it, so open-or-absent is exact. */
   serialize = this.tasks.serialize.bind(this.tasks)
@@ -228,64 +331,44 @@ export class StructuredAgentSessionHost {
 
   /** Quit stops delivery and queued-card handover. */
   stopDelivery = () => {
-    this.sessions.endPublications()
-    ;[this.conversationDelivery, this.queued.drain].forEach((d) => d.dispose())
-    this.usageLimitContinue.dispose()
+    this.clientDelivery.stopDelivery()
+    ;[this.conversationDelivery, this.queued.drain, this.background].forEach((d) => d.dispose())
+    ;[this.usageLimitContinue, this.idleCompaction, this.checkpoints].forEach((d) => d.dispose())
   }
 
   async flushAllStreamedEvents(options?: { trigger?: 'quit' | 'update' }): Promise<void> {
     this.stopDelivery()
     await flushStructuredAgentSessionHost({
       ...this.lifetimeContext(),
+      ...this.collaborators(),
       idleSweep: this.lifetime,
-      tasks: this.tasks,
       restartResume: this.restartResume,
-      serialize: this.serialize,
       trigger: options?.trigger ?? 'quit'
     }).finally(() => this.clientDelivery.closeAll())
   }
 
   private mutationContext = () =>
     mutationWiring.createStructuredAgentSessionHostMutationContext({
-      deps: this.deps,
-      sessions: this.sessions,
-      lifetime: this.lifetime,
-      clientDelivery: this.clientDelivery,
-      conversationDelivery: this.conversationDelivery,
+      ...this.collaborators(),
       queued: this.queued,
-      runtimeState: this.runtimeState,
       attachContext: () => this.attachContext(),
-      trackProviderOperation: (operation) => this.tasks.trackAttach(operation),
-      serialize: (sessionId, task) => this.serialize(sessionId, task),
-      now: () => this.now()
+      trackProviderOperation: (operation) => this.tasks.trackAttach(operation)
     })
 
   send = this.conversationCommands.send
-
-  queuedMessageSend = this.queued.queuedMessageSend
-  queuedMessageDelete = this.queued.queuedMessageDelete
-  queuedMessageMove = this.queued.queuedMessageMove
-  queuedMessagesResume = this.queued.queuedMessagesResume
-  queuedMessageUpdate = this.queued.queuedMessageUpdate
-  queuedMessageEditHold = this.queued.queuedMessageEditHold
+  closeLostSend = this.conversationCommands.closeLostSend
 
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
   readonly mutations = mutationWiring.structuredAgentSessionMutationDelegates(
-    () => this.mutationContext(),
-    () => this.attachContext()
+    this.mutationContext,
+    this.attachContext
   )
-  cancel = this.mutations.cancel
-  respondToPrompt = this.mutations.respondToPrompt
-  approveAutoReviewDenial = this.mutations.approveAutoReviewDenial
-  setOption = this.mutations.setOption
-  changeThreadGoal = this.mutations.changeThreadGoal
-  readOptions = this.mutations.readOptions
 
-  rewind = this.mutations.rewind
+  checkRewindCheckpoint = this.checkpoints.checkRewindCheckpoint
+  deleteSessionCheckpoints = this.checkpoints.deleteSessionCheckpoints
 
   conversationCommand = this.conversationCommands.run
-  readCommands = this.reads.readCommands
 
   handoffStatus = (sessionId: string) => this.background.handoffStatus(sessionId)
 
@@ -300,59 +383,64 @@ export class StructuredAgentSessionHost {
   savedContent = (sessionId: string) => this.background.savedContent(sessionId)
   /** A conversation's bounded journal reads, opened at rest. */
   journalReads = async (id: string) => (await this.conversation(id)).journal.reads
+  /** Bounded WAL reader-pool read without opening an unloaded chat; opens only to convert a legacy chat. */
+  readJournal = async <T>(
+    sessionId: string,
+    read: (reads: JournalSqlReads) => Promise<T>
+  ): Promise<T> => {
+    this.lifetime.signal.throwIfAborted()
+    const open = this.sessions.get(sessionId)
+    if (open) {
+      return read(open.journal.reads)
+    }
+    if (!this.deps.store.getConversation(sessionId)) {
+      return read(await this.journalReads(sessionId))
+    }
+    try {
+      return await read(journalSqlReads(this.deps.journalDatabase.readers, sessionId))
+    } catch (error) {
+      if (!isJournalNeedsConversionError(error)) {
+        throw error
+      }
+      return read(await this.journalReads(sessionId))
+    }
+  }
   historyItem = (id: string, itemId: string) => this.background.historyItem(id, itemId)
   conversationOutline = (sessionId: string) => this.background.conversationOutline(sessionId)
-  namingPrompt = this.reads.namingPrompt
-  approvalPrompt = this.reads.approvalPrompt
-  automationRun = this.reads.automationRun
-  queuedSendAnswer = this.reads.queuedSendAnswer
-  sendAnswer = this.reads.sendAnswer
-  mailObservation = this.reads.mailObservation
-  holdMailSources = this.reads.holdMailSources
-  wakeQueuedMessages = (sessionId: string) => this.queued.refresh(sessionId)
 
   private readonly startJournal = structuredAgentStartJournal(() => this.deps, this.conversation)
   captureAgentStartDestination = this.startJournal.captureAgentStartDestination
   appendAgentStart = this.startJournal.appendAgentStart
 
   currentWork = this.clientDelivery.readCurrentWork
-  currentWorkAtRest = this.reads.currentWorkAtRest
   readCurrentRequests: Background['currentRequests'] = (req) => this.background.currentRequests(req)
 
   observeJournalPublications = this.clientDelivery.observeJournalPublications
 
-  subscribe: Background['subscribe'] = (input) => this.background.subscribe(input)
+  subscribe: Background['subscribe'] = (i) => this.reads.subscribe(i, this.background)
 
-  settleLateDispatch = this.mutations.settleLateDispatch
   publishWorkChanged: (sessionId: string) => void = this.clientDelivery.publishGenerationEnded
   publishBackgroundTasks = (sessionId: string): void => this.background.publish(sessionId)
+  commandDetail: Background['commandDetail'] = (...a) => this.background.commandDetail(...a)
 
   publishChildWorkEvidence = this.clientDelivery.publishChildWork
+  hasChildWorkOpen = this.clientDelivery.childWorkOpen
+  publishPromptSuggestion: StructuredAgentSessionClientDelivery['subscribers']['promptSuggestions']['publish'] =
+    (id, s) => this.clientDelivery.subscribers.promptSuggestions.publish(id, s)
   unsubscribe = (id: string, key: string): void => this.clientDelivery.subscribers.close(id, key)
 
   subscribeStatus = this.clientDelivery.subscribeStatus
   publishConversationName = this.clientDelivery.publishConversationName
-  regenerateConversationName = this.reads.regenerateConversationName
-  setUserConversationName = this.reads.setUserConversationName
-  skipAsyncQuestions = this.reads.skipAsyncQuestions
 
   subscribeTurnCompletions = this.clientDelivery.subscribeTurnCompletions
+  private readonly idleCompaction = usageLimit.startIdleCompaction(this.mutationContext, this)
   readStatusSummary = this.clientDelivery.readStatusSummary
+  willAskAgain = this.clientDelivery.turnCompletionFeed.reopened.willAsk
   /** The usage-limit continue as the journal stands now, ahead of the next status publish. */
   readUsageLimitContinue = async (id: string) =>
-    this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id))
+    this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id, true))
   publishedWork = this.clientDelivery.readPublishedWork
 
-  private collaborators = () => ({
-    deps: this.deps,
-    tasks: this.tasks,
-    lifetime: this.lifetime,
-    sessions: this.sessions,
-    conversationDelivery: this.conversationDelivery,
-    runtimeState: this.runtimeState,
-    clientDelivery: this.clientDelivery,
-    subscribers: this.clientDelivery.subscribers,
-    serialize: this.serialize
-  })
+  private collaborators = this.contexts.collaborators
   collaboratorsForTests = this.collaborators
 }

@@ -1,8 +1,11 @@
 import React from 'react'
 import { ChevronDown, LoaderCircle, Pencil } from 'lucide-react'
+import { GitHubLabelChip, GitHubLabelColorDot } from '@/components/github/github-label-chip'
+import type { RepoLabelsMetadataView } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { resolveGitHubLabelColor } from '#shared/github/work-items/label-colors'
 import { GitHubLabelsSettingsLink } from './github-labels-settings-link'
 
 const checkIcon = (
@@ -17,8 +20,65 @@ const checkIcon = (
   </svg>
 )
 
+function LabelOptions({
+  selected,
+  repoLabels,
+  repositoryLabelsUrl,
+  colorFor,
+  onToggle,
+  onClose
+}: {
+  selected: string[]
+  repoLabels: RepoLabelsMetadataView
+  repositoryLabelsUrl: string | null
+  colorFor: (name: string) => string | undefined
+  onToggle: (label: string) => void
+  onClose: () => void
+}): React.JSX.Element {
+  return (
+    <>
+      {repoLabels.error ? (
+        <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
+          {repoLabels.error}
+        </div>
+      ) : null}
+      {!repoLabels.error ? (
+        <div>
+          {repoLabels.data.map((label) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => onToggle(label)}
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-[12px] hover:bg-accent"
+            >
+              <span
+                className={cn(
+                  'flex size-3.5 shrink-0 items-center justify-center rounded-sm border',
+                  selected.includes(label)
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-input'
+                )}
+              >
+                {selected.includes(label) && checkIcon}
+              </span>
+              <GitHubLabelColorDot color={colorFor(label)} />
+              <span className="min-w-0 truncate">{label}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <GitHubLabelsSettingsLink
+        url={repositoryLabelsUrl}
+        separated={!repoLabels.error && repoLabels.data.length > 0}
+        onOpen={onClose}
+      />
+    </>
+  )
+}
+
 export function GHEditSectionLabelsColumn({
   localLabels,
+  labelColors,
   repoLabels,
   repositoryLabelsUrl,
   isPending,
@@ -27,7 +87,8 @@ export function GHEditSectionLabelsColumn({
   onToggle
 }: {
   localLabels: string[]
-  repoLabels: { data: string[]; loading: boolean; error: string | null }
+  labelColors?: Readonly<Record<string, string>>
+  repoLabels: RepoLabelsMetadataView
   repositoryLabelsUrl: string | null
   isPending: boolean
   popoverOpen: boolean
@@ -35,6 +96,8 @@ export function GHEditSectionLabelsColumn({
   onToggle: (label: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const colorFor = (name: string): string | undefined =>
+    resolveGitHubLabelColor(name, repoLabels.labelColors, labelColors)
   return (
     <section className="min-w-0">
       <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
@@ -55,39 +118,13 @@ export function GHEditSectionLabelsColumn({
             </button>
           </PopoverTrigger>
           <PopoverContent className="popover-scroll-content scrollbar-sleek w-60 p-1" align="end">
-            {repoLabels.error ? (
-              <div className="px-2 py-3 text-center text-[12px] text-destructive">
-                {repoLabels.error}
-              </div>
-            ) : null}
-            {!repoLabels.error ? (
-              <div>
-                {repoLabels.data.map((label) => (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={() => onToggle(label)}
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-[12px] hover:bg-accent"
-                  >
-                    <span
-                      className={cn(
-                        'flex size-3.5 items-center justify-center rounded-sm border',
-                        localLabels.includes(label)
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'border-input'
-                      )}
-                    >
-                      {localLabels.includes(label) && checkIcon}
-                    </span>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            <GitHubLabelsSettingsLink
-              url={repositoryLabelsUrl}
-              separated={!repoLabels.error && repoLabels.data.length > 0}
-              onOpen={() => onPopoverOpenChange(false)}
+            <LabelOptions
+              selected={localLabels}
+              repoLabels={repoLabels}
+              repositoryLabelsUrl={repositoryLabelsUrl}
+              colorFor={colorFor}
+              onToggle={onToggle}
+              onClose={() => onPopoverOpenChange(false)}
             />
           </PopoverContent>
         </Popover>
@@ -99,12 +136,12 @@ export function GHEditSectionLabelsColumn({
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {localLabels.map((name) => (
-            <span
+            <GitHubLabelChip
               key={name}
-              className="inline-flex items-center rounded-full border border-border/50 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground"
-            >
-              {name}
-            </span>
+              name={name}
+              color={colorFor(name)}
+              className="px-2 py-0.5 text-2xs"
+            />
           ))}
         </div>
       )}
@@ -114,6 +151,7 @@ export function GHEditSectionLabelsColumn({
 
 export function GHEditSectionLabelsPill({
   localLabels,
+  labelColors,
   repoLabels,
   repositoryLabelsUrl,
   isPending,
@@ -122,7 +160,8 @@ export function GHEditSectionLabelsPill({
   onToggle
 }: {
   localLabels: string[]
-  repoLabels: { data: string[]; loading: boolean; error: string | null }
+  labelColors?: Readonly<Record<string, string>>
+  repoLabels: RepoLabelsMetadataView
   repositoryLabelsUrl: string | null
   isPending: boolean
   popoverOpen: boolean
@@ -130,6 +169,8 @@ export function GHEditSectionLabelsPill({
   onToggle: (label: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const colorFor = (name: string): string | undefined =>
+    resolveGitHubLabelColor(name, repoLabels.labelColors, labelColors)
   return (
     <Popover open={popoverOpen} onOpenChange={onPopoverOpenChange}>
       <PopoverTrigger asChild>
@@ -144,7 +185,8 @@ export function GHEditSectionLabelsPill({
             </span>
           ) : (
             localLabels.map((name) => (
-              <span key={name} className="text-[10px] text-muted-foreground">
+              <span key={name} className="inline-flex items-center gap-1 text-3xs text-foreground">
+                <GitHubLabelColorDot color={colorFor(name)} />
                 {name}
               </span>
             ))
@@ -157,39 +199,13 @@ export function GHEditSectionLabelsPill({
         </button>
       </PopoverTrigger>
       <PopoverContent className="popover-scroll-content scrollbar-sleek w-52 p-1" align="start">
-        {repoLabels.error ? (
-          <div className="px-2 py-3 text-center text-[12px] text-destructive">
-            {repoLabels.error}
-          </div>
-        ) : null}
-        {!repoLabels.error ? (
-          <div>
-            {repoLabels.data.map((label) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => onToggle(label)}
-                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-[12px] hover:bg-accent"
-              >
-                <span
-                  className={cn(
-                    'flex size-3.5 items-center justify-center rounded-sm border',
-                    localLabels.includes(label)
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-input'
-                  )}
-                >
-                  {localLabels.includes(label) && checkIcon}
-                </span>
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        <GitHubLabelsSettingsLink
-          url={repositoryLabelsUrl}
-          separated={!repoLabels.error && repoLabels.data.length > 0}
-          onOpen={() => onPopoverOpenChange(false)}
+        <LabelOptions
+          selected={localLabels}
+          repoLabels={repoLabels}
+          repositoryLabelsUrl={repositoryLabelsUrl}
+          colorFor={colorFor}
+          onToggle={onToggle}
+          onClose={() => onPopoverOpenChange(false)}
         />
       </PopoverContent>
     </Popover>

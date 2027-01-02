@@ -5,20 +5,20 @@ export function githubApiRepositoryProbeCacheKey(
   remoteName: string,
   connectionId: string | null | undefined,
   localGitOptions: LocalGitExecOptions,
-  requireVerifiedSshProbe: boolean
+  verification: 'all' | 'ssh' | 'none'
 ): string {
   const runtimeKey = connectionId
     ? `ssh:${connectionId}`
     : `local:${localGitOptions.wslDistro ?? 'host'}`
   const { ghAccount } = githubRepoContext(repoPath, connectionId, localGitOptions)
-  return `${runtimeKey}\0${repoPath}\0${remoteName}\0${requireVerifiedSshProbe ? 'verified' : 'tolerant'}\0${JSON.stringify(ghAccount ?? null)}`
+  return `${runtimeKey}\0${repoPath}\0${remoteName}\0${verification}\0${JSON.stringify(ghAccount ?? null)}`
 }
 
 export function resolveGitHubApiRepositoryProbe<T>(
   value: T | undefined,
-  requireVerifiedSshProbe: boolean
+  requireVerifiedProbe: boolean
 ): T | null {
-  if (value === undefined && requireVerifiedSshProbe) {
+  if (value === undefined && requireVerifiedProbe) {
     throw new Error('GitHub repository identity is unverifiable.')
   }
   return value ?? null

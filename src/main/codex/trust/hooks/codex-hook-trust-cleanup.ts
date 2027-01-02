@@ -6,12 +6,14 @@ import {
 import {
   readHookTrustEntries,
   removeHookTrustEntries,
+  type CodexHookTrustWrite,
   type CodexTrustEntry
 } from '../toml/config-toml-trust'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
   computeCodexTrustKey as computeTrustKey,
   computeCodexTrustedHash as computeTrustedHash,
+  getCodexTrustHashToWrite,
   getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath,
   normalizeCodexHookTrustLookupKey as normalizeHookTrustKeyForLookup,
   parseCodexTrustKey as parseTrustKey
@@ -32,7 +34,7 @@ import {
 } from '../grants/codex-managed-trust-reconciliation'
 import type { CodexTrustGrantLedgerHome } from '../grants/codex-trust-grant-ledger'
 import type { CodexHookHashes } from './codex-hook-trust-derivation'
-import type { CodexWslRuntimeHookInstallPlan } from '../../hooks/installation/codex-wsl-hook-install-plan'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function collectManagedTrustEntries(
   sourcePath: string,
@@ -42,9 +44,16 @@ export function collectManagedTrustEntries(
 ): CodexTrustEntry[] {
   const entries: CodexTrustEntry[] = []
   definitions.forEach((definition, groupIndex) => {
-    const hooks = Array.isArray(definition.hooks) ? definition.hooks : []
-    hooks.forEach((hook, handlerIndex) => {
-      if (!isManagedCommand(hook.command)) {
+    // hooks.json is user-editable, so entries may be null or carry a non-string command.
+    if (!isPlainRecord(definition) || !Array.isArray(definition.hooks)) {
+      return
+    }
+    definition.hooks.forEach((hook, handlerIndex) => {
+      if (
+        !isPlainRecord(hook) ||
+        typeof hook.command !== 'string' ||
+        !isManagedCommand(hook.command)
+      ) {
         return
       }
       const entry = createCodexHookTrustEntry(
@@ -86,12 +95,12 @@ export function removeSelfComputedMatchingTrustEntries(
 export function removeStaleRuntimeHookTrustEntries(
   tomlPath: string,
   runtimeHooksPath: string,
-  expectedEntries: readonly CodexTrustEntry[]
+  expectedEntries: readonly CodexHookTrustWrite[]
 ): void {
   const expectedHashes = new Map(
     expectedEntries.map((entry) => [
       normalizeHookTrustKeyForLookup(computeTrustKey(entry)),
-      entry.trustedHash ?? computeTrustedHash(entry)
+      getCodexTrustHashToWrite(entry)
     ])
   )
   const canonicalRuntimeHooksPath = getCodexExplicitHomeHookSourcePath(runtimeHooksPath)
@@ -150,24 +159,6 @@ export function removeRuntimeManagedHookTrustEntries(
   } catch (error) {
     // Stale trust is inert once hooks.json no longer references the hook.
     console.warn('[codex-hook-service] failed to clean trust entries', error)
-  }
-}
-
-export function removeWslRuntimeManagedHookTrustEntries(
-  plan: CodexWslRuntimeHookInstallPlan
-): void {
-  try {
-    removeCodexManagedHookTrustEntries({
-      tomlPath: plan.tomlPath,
-      runtimeHomePath: pathWin32.dirname(plan.tomlPath),
-      sourcePaths: [plan.trustConfigPath],
-      command: wrapReadablePosixHookCommand(plan.commandScriptPath),
-      managedEventLabels: CODEX_MANAGED_EVENT_LABELS,
-      timeoutSec: MANAGED_HOOK_TIMEOUT_SECONDS
-    })
-  } catch (error) {
-    // Stale trust is inert once hooks.json no longer references the hook.
-    console.warn('[codex-hook-service] failed to clean WSL trust entries', error)
   }
 }
 

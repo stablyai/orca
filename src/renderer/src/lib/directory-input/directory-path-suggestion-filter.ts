@@ -1,19 +1,24 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 
 export type WorktreeSymlinkPathSuggestion = {
   name: string
   isDirectory: boolean
 }
 
-export type WorktreeSymlinkPathFilterState<T extends WorktreeSymlinkPathSuggestion> = {
+type WorktreeSymlinkPathFilterState<T extends WorktreeSymlinkPathSuggestion> = {
   queryTrimmed: string
   filtered: T[]
   showLiteralItem: boolean
   isQueryTooLarge: boolean
 }
 
-export const WORKTREE_SYMLINK_PATH_QUERY_MAX_BYTES = 2 * 1024
-export const WORKTREE_SYMLINK_PATH_MAX_SUGGESTIONS = 50
+const WORKTREE_SYMLINK_PATH_QUERY_MAX_BYTES = 2 * 1024
+const WORKTREE_SYMLINK_PATH_MAX_SUGGESTIONS = 50
 
 function isWorktreeSymlinkPathQueryTooLarge(
   query: string,
@@ -43,26 +48,24 @@ export function getWorktreeSymlinkPathFilterState<T extends WorktreeSymlinkPathS
     }
   }
 
-  const normalizedQuery = queryTrimmed.toLowerCase()
+  const searchQuery = toComposedSearchQuery(foldSearchText(queryTrimmed))
+  const matches = (entry: T): boolean =>
+    includesComposedSearchText(foldSearchText(entry.name), searchQuery)
   let filtered: T[]
-  if (normalizedQuery && Number.isInteger(maxSuggestions) && maxSuggestions >= 0) {
+  if (queryTrimmed && Number.isInteger(maxSuggestions) && maxSuggestions >= 0) {
     filtered = []
     for (let index = 0; index < suggestions.length && filtered.length < maxSuggestions; index++) {
       if (!(index in suggestions)) {
         continue
       }
       const entry = suggestions[index]
-      if (entry.name.toLowerCase().includes(normalizedQuery)) {
+      if (matches(entry)) {
         filtered.push(entry)
       }
     }
   } else {
     // Retain slice behavior for empty queries and unusual limits.
-    filtered = (
-      normalizedQuery
-        ? suggestions.filter((entry) => entry.name.toLowerCase().includes(normalizedQuery))
-        : suggestions
-    ).slice(0, maxSuggestions)
+    filtered = (queryTrimmed ? suggestions.filter(matches) : suggestions).slice(0, maxSuggestions)
   }
   const hasExactMatch = filtered.some((entry) => entry.name === queryTrimmed)
 

@@ -1,14 +1,15 @@
 import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { ChevronRightIcon, CircleIcon } from 'lucide-react'
+import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
 import * as ContextMenuPrimitive from 'radix-ui/context-menu'
 
 import { usePortalContainer } from './portal-container-context'
 import { cn } from '@/lib/class-names'
+import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
-import { keepFocusWhileMenuCloses } from './menu-item-closing-focus'
+import { keepItemFromStealingFocus } from './menu-item-focus-guard'
 import { useMenuPointerHighlight } from './menu-pointer-highlight'
 import { MENU_SURFACE_CLASS } from './menu-surface'
 import {
@@ -16,6 +17,7 @@ import {
   MENU_LABEL_CLASS,
   MENU_SHORTCUT_CLASS,
   MENU_SUB_TRIGGER_CHEVRON_CLASS,
+  MENU_SWATCH_ITEM_CLASS,
   MenuDensityProvider,
   menuIndicatorItemVariants,
   menuItemVariants,
@@ -50,6 +52,8 @@ function ContextMenuSubTrigger({
   inset,
   children,
   density,
+  onPointerMove,
+  onPointerLeave,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.SubTrigger> & {
   inset?: boolean
@@ -61,6 +65,8 @@ function ContextMenuSubTrigger({
       data-slot="context-menu-sub-trigger"
       data-inset={inset}
       className={cn(menuSubTriggerVariants({ density: rowDensity, menu: 'context' }), className)}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
     >
       {children}
@@ -166,25 +172,46 @@ function ContextMenuItem({
   inset,
   variant = 'default',
   density,
+  blockedReason,
   onPointerMove,
   onPointerLeave,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Item> & {
   inset?: boolean
-  variant?: 'default' | 'destructive'
+  variant?: 'default' | 'destructive' | 'swatch'
   density?: MenuDensity
+  /** Turns the item off and says why on hover. */
+  blockedReason?: string | null
 }) {
   const rowDensity = useMenuDensity(density)
-  return (
+  const item = (
     <ContextMenuPrimitive.Item
       data-slot="context-menu-item"
       data-inset={inset}
       data-variant={variant}
-      className={cn(menuItemVariants({ density: rowDensity, menu: 'context' }), className)}
-      onPointerMove={keepFocusWhileMenuCloses(onPointerMove)}
-      onPointerLeave={keepFocusWhileMenuCloses(onPointerLeave)}
+      className={cn(
+        variant === 'swatch'
+          ? MENU_SWATCH_ITEM_CLASS
+          : menuItemVariants({ density: rowDensity, menu: 'context' }),
+        className
+      )}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
+      {...(blockedReason ? { disabled: true, 'aria-description': blockedReason } : {})}
     />
+  )
+  return blockedReason ? (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div>{item}</div>
+      </TooltipTrigger>
+      <TooltipContent side="right" sideOffset={8} className="max-w-72">
+        {blockedReason}
+      </TooltipContent>
+    </Tooltip>
+  ) : (
+    item
   )
 }
 
@@ -192,9 +219,11 @@ function ContextMenuRadioItem({
   className,
   children,
   density,
+  indicator = 'dot',
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.RadioItem> & {
   density?: MenuDensity
+  indicator?: 'dot' | 'check'
 }) {
   const rowDensity = useMenuDensity(density)
   return (
@@ -205,7 +234,11 @@ function ContextMenuRadioItem({
     >
       <span className={MENU_ITEM_INDICATOR_CLASS}>
         <ContextMenuPrimitive.ItemIndicator>
-          <CircleIcon className="size-2 fill-current" />
+          {indicator === 'check' ? (
+            <CheckIcon className="size-3.5" />
+          ) : (
+            <CircleIcon className="size-2 fill-current" />
+          )}
         </ContextMenuPrimitive.ItemIndicator>
       </span>
       {children}

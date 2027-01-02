@@ -1,12 +1,19 @@
 import { translate } from '../../../i18n/mobile-i18n'
+import { lostWriteText } from '../../../query/offline-refusal'
 import type { MobileHostedReviewEligibilityReply } from './hosted-review-reply-schema'
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
+import { hostedReviewProviderSupportsDraft } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import { hostedReviewCopy } from './hosted-review-copy'
 import {
+  hostedReviewCreateFailureDetail,
+  hostedReviewCreateFailureText
+} from './hosted-review-create-failure-text'
+import {
   hostedReviewCreateRun,
   hostedReviewEligibilityRead,
+  sendMobileHostedReviewCreate,
   type MobileHostedReviewCreateReply
 } from './mobile-hosted-review-operations'
 import { pushMobileHostedReviewBranch } from './mobile-hosted-review-git-preparation'
@@ -27,6 +34,10 @@ export type MobileHostedReviewEligibilityInput = {
   behind?: number
   linkedGitHubPR?: number | null
   linkedGitLabMR?: number | null
+  /** Opening or submitting Create PR may start a stopped WSL distro. */
+  wakeWslDistro?: boolean
+  /** Read the repo's review template as the body. */
+  includeTemplate?: boolean
 }
 
 export async function fetchMobileHostedReviewEligibility(
@@ -46,7 +57,9 @@ export async function fetchMobileHostedReviewEligibility(
     ...(input.ahead !== undefined ? { ahead: input.ahead } : {}),
     ...(input.behind !== undefined ? { behind: input.behind } : {}),
     linkedGitHubPR: input.linkedGitHubPR ?? null,
-    linkedGitLabMR: input.linkedGitLabMR ?? null
+    linkedGitLabMR: input.linkedGitLabMR ?? null,
+    ...(input.wakeWslDistro ? { wakeWslDistro: true } : {}),
+    ...(input.includeTemplate ? { includeTemplate: true } : {})
   })
   const eligibility = hostedReviewEligibilityRead.interpret(reply)
   return eligibility.accepted ? eligibility.value : null
@@ -58,6 +71,7 @@ export type MobileHostedReviewPrefill = {
   base: string
   title: string
   body: string
+  projectDefaults?: MobileHostedReviewEligibilityReply['projectDefaults']
   canCreate?: boolean
   // Newer hosts may publish routing tokens beyond shared closed unions.
   blockedReason?: string | null
@@ -77,11 +91,14 @@ export async function resolveMobileHostedReviewPrefill(
     hasUpstream?: boolean
     ahead?: number
     behind?: number
+    /** Opening Create PR or submitting it, once per act; a reconnect's re-read stays passive. */
+    wakeWslDistro: boolean
+    includeTemplate?: boolean
   }
 ): Promise<MobileHostedReviewPrefill> {
   const fallback: MobileHostedReviewPrefill = {
     provider: 'github',
-    base: 'main',
+    base: args.base || '',
     title: args.title,
     body: ''
   }
@@ -95,7 +112,9 @@ export async function resolveMobileHostedReviewPrefill(
       hasUncommittedChanges: args.hasUncommittedChanges,
       hasUpstream: args.hasUpstream,
       ahead: args.ahead,
-      behind: args.behind
+      behind: args.behind,
+      wakeWslDistro: args.wakeWslDistro,
+      includeTemplate: args.includeTemplate
     })
     if (!eligibility) {
       // Unresolved eligibility is not canCreate: false; use unavailable copy instead of claiming the branch is unready.
@@ -108,9 +127,10 @@ export async function resolveMobileHostedReviewPrefill(
     }
     return {
       provider: eligibility.provider,
-      base: eligibility.defaultBaseRef || 'main',
+      base: eligibility.defaultBaseRef || fallback.base,
       title: eligibility.title || args.title,
       body: eligibility.body || '',
+      projectDefaults: eligibility.projectDefaults,
       canCreate: eligibility.canCreate,
       blockedReason: eligibility.blockedReason,
       nextAction: eligibility.nextAction,
@@ -132,7 +152,7 @@ export function shouldPushBeforeMobileHostedReviewCreate(
   return prefill.blockedReason === 'needs_push'
 }
 
-export type MobileHostedReviewCreateInput = {
+type MobileHostedReviewCreateInput = {
   provider: string
   base: string
   head?: string
@@ -143,7 +163,7 @@ export type MobileHostedReviewCreateInput = {
   pushBeforeCreate?: boolean
 }
 
-export function buildMobileHostedReviewCreateParams(
+function buildMobileHostedReviewCreateParams(
   worktreeId: string,
   input: MobileHostedReviewCreateInput
 ): RpcSendParams<'hostedReview.create'> {
@@ -154,8 +174,9 @@ export function buildMobileHostedReviewCreateParams(
     base: input.base.trim(),
     ...(input.head && input.head.trim().length > 0 ? { head: input.head.trim() } : {}),
     title: input.title.trim(),
-    ...(input.body.trim().length > 0 ? { body: input.body.trim() } : {}),
-    draft: input.draft,
+    // Why: leading indentation is Markdown (an indented code block), so only the emptiness check trims.
+    ...(input.body.trim().length > 0 ? { body: input.body } : {}),
+    draft: input.draft && hostedReviewProviderSupportsDraft(input.provider),
     ...(input.useTemplate !== undefined ? { useTemplate: input.useTemplate } : {})
   }
 }
@@ -186,7 +207,7 @@ function formatMobileHostedReviewCreateError(
     return ''
   }
   if (!pushed) {
-    return result.error
+    return hostedReviewCreateFailureText(result, provider, translate)
   }
   const prefix = provider === 'gitlab' ? /^Create MR failed:\s*/i : /^Create PR failed:\s*/i
   return translate(
@@ -194,7 +215,7 @@ function formatMobileHostedReviewCreateError(
     'Push succeeded, but {{shortLabel}} creation failed: {{error}}',
     {
       shortLabel: hostedReviewCopy(provider, translate).shortLabel,
-      error: result.error.replace(prefix, '')
+      error: hostedReviewCreateFailureDetail(result, translate) ?? result.error.replace(prefix, '')
     }
   )
 }
@@ -234,7 +255,7 @@ export async function createMobileHostedReview(
       }
       pushed = true
     }
-    const reply = await hostedReviewCreateRun.request(
+    const reply = await sendMobileHostedReviewCreate(
       client,
       buildMobileHostedReviewCreateParams(worktreeId, input)
     )
@@ -284,12 +305,13 @@ export async function createMobileHostedReview(
     return {
       ok: false,
       error:
-        err instanceof Error
+        lostWriteText(err) ??
+        (err instanceof Error
           ? err.message
           : translate(
               'sourceControl.hostedReviewService.createFailed',
               'Failed to create pull request'
-            )
+            ))
     }
   }
 }

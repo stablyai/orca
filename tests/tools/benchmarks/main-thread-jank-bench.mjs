@@ -31,9 +31,10 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
+import { detachedDesktopSession } from '../../../config/scripts/test-runtime/environment/detached-desktop-session.mjs'
 
 const scriptDir = import.meta.dirname
-const repoRoot = resolve(scriptDir, '..', '..')
+const repoRoot = resolve(scriptDir, '..', '..', '..')
 const require = createRequire(import.meta.url)
 
 function parseArgs(argv) {
@@ -285,6 +286,7 @@ async function main() {
   mkdirSync(isolatedHome, { recursive: true })
   const env = {
     ...process.env,
+    ...detachedDesktopSession(process.env),
     ORCA_STARTUP_DIAGNOSTICS: '1',
     ORCA_MAIN_THREAD_DIAGNOSTICS: '1',
     ORCA_E2E_USER_DATA_DIR: fixtureDir,

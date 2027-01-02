@@ -1,5 +1,6 @@
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../agent-session/journal/agent-session-journal-producer'
+import { journalRowReplyText } from '../agent-session/view/messages/antigravity-invented-user-turn'
 import { agentSessionPromptQuestions } from '../agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentReadEntry } from './agent-conversation-contracts'
 import { isAgentSessionContextClear } from '../agent-session/conversation-context/agent-session-context-clear'
@@ -7,7 +8,7 @@ import { isAgentSessionContextClear } from '../agent-session/conversation-contex
 /** Whether a chat item can become an `orca agent read` entry by its kind alone: its own
  *  messages, failures, tool calls, approvals and questions, and the `/clear` divider the chat
  *  shows. Other status frames, turn markers and subagent rows never do. */
-export function isAgentChatEntryKind(item: AgentJournalRenderItem): boolean {
+function isAgentChatEntryKind(item: AgentJournalRenderItem): boolean {
   if (!isRootAgentJournalItem(item)) {
     return false
   }
@@ -35,7 +36,11 @@ export function agentChatEntryOf(
   if (body.kind === 'message') {
     const text = body.blocks
       .map((block) =>
-        block.type === 'text' ? block.text : block.type === 'image-ref' ? '[image]' : ''
+        block.type === 'text'
+          ? journalRowReplyText(item.itemId, body.role, block.text)
+          : block.type === 'image-ref'
+            ? '[image]'
+            : ''
       )
       .filter((part) => part.length > 0)
       .join('\n')

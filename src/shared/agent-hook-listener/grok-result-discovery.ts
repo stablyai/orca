@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
 import type { AgentHookSource } from './transport/agent-hook-relay'
@@ -9,14 +8,20 @@ import {
   GROK_SESSION_ID_MAX_LENGTH,
   isSafeGrokSessionId,
   resolveGrokChatHistoryPathSync,
-  resolveGrokSessionsDir
+  resolveGrokHomeDir
 } from './providers/grok/grok-session-paths'
+import {
+  findGrokAgentHostTranscriptBySessionId,
+  getCachedGrokAgentHostTranscriptBySessionId,
+  grokAgentHostProjectsDir
+} from './providers/grok/grok-agent-host-paths'
 import { readFirstString } from './interactive-tool'
 import { parseAgentHookJson } from './request-body'
 import { GROK_HOME_ENVELOPE_MAX_LENGTH, GROK_SESSION_CWD_MAX_LENGTH } from './listener-limits'
 import { readLastAssistantFromTranscriptOnce } from './transcript-reader'
 import { isGrokEvent } from './provider-event-names'
 import { isAntigravityStopStillBusy } from './providers/antigravity/antigravity-event-rules'
+import { isNonBlankString } from '../validation/non-empty-string'
 
 export function parseHookBodyPayloadRecord(body: unknown): Record<string, unknown> | null {
   if (typeof body !== 'object' || body === null) {
@@ -55,7 +60,7 @@ export function readGrokHomeEnvelope(record: Record<string, unknown>): string | 
   return value
 }
 
-export function hasControlCharacter(value: string): boolean {
+function hasControlCharacter(value: string): boolean {
   return Array.from(value).some((character) => {
     const code = character.charCodeAt(0)
     return code <= 0x1f || code === 0x7f
@@ -66,9 +71,10 @@ type GrokSessionMetadata = {
   sessionId: string
   cwd?: string
   sessionsDir: string
+  agentHostProjectsDir: string
 }
 
-export function readGrokSessionMetadata(
+function readGrokSessionMetadata(
   hookPayload: Record<string, unknown>,
   grokHome?: string
 ): GrokSessionMetadata | undefined {
@@ -86,13 +92,16 @@ export function readGrokSessionMetadata(
     GROK_SESSION_CWD_MAX_LENGTH
   )
   // Prefer effective per-PTY/remote Grok home; older scripts fall back to the runtime home.
-  const sessionsDir = grokHome
-    ? join(grokHome, 'sessions')
-    : resolveGrokSessionsDir(process.env, homedir())
-  return { sessionId, cwd, sessionsDir }
+  const effectiveGrokHome = grokHome || resolveGrokHomeDir()
+  return {
+    sessionId,
+    cwd,
+    sessionsDir: join(effectiveGrokHome, 'sessions'),
+    agentHostProjectsDir: grokAgentHostProjectsDir(effectiveGrokHome)
+  }
 }
 
-export function getGrokChatHistoryPath(
+function getGrokChatHistoryPath(
   hookPayload: Record<string, unknown>,
   grokHome?: string
 ): string | undefined {
@@ -108,7 +117,9 @@ export function getGrokChatHistoryPath(
   if (resolved) {
     return resolved
   }
-  const cached = getCachedGrokChatHistoryBySessionId(metadata.sessionsDir, metadata.sessionId)
+  const cached =
+    getCachedGrokChatHistoryBySessionId(metadata.sessionsDir, metadata.sessionId) ??
+    getCachedGrokAgentHostTranscriptBySessionId(metadata.agentHostProjectsDir, metadata.sessionId)
   if (cached) {
     return cached
   }
@@ -136,7 +147,11 @@ export function readLastAssistantFromGrokChatHistory(
   return readLastAssistantFromTranscriptOnce(chatHistoryPath)
 }
 
-export function hasPendingAgentResultText(source: AgentHookSource, body: unknown): boolean {
+export function hasPendingAgentResultText(
+  source: AgentHookSource,
+  body: unknown,
+  state?: string
+): boolean {
   const envelope =
     typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null
   const record = parseHookBodyPayloadRecord(body)
@@ -148,7 +163,7 @@ export function hasPendingAgentResultText(source: AgentHookSource, body: unknown
   }
   if (source === 'copilot') {
     // Copilot uses message as reply text; Grok/Antigravity use it as status.
-    if (hasNonEmptyString(record.message)) {
+    if (isNonBlankString(record.message)) {
       return false
     }
     const transcriptPath = record.transcript_path ?? record.transcriptPath
@@ -160,7 +175,7 @@ export function hasPendingAgentResultText(source: AgentHookSource, body: unknown
     record.hook_event_name ??
     record.hookEventName
   if (source === 'antigravity' && eventName === 'Stop') {
-    if (isAntigravityStopStillBusy(record)) {
+    if ((state !== undefined && state !== 'done') || isAntigravityStopStillBusy(record)) {
       return false
     }
     const transcriptPath = record.transcriptPath ?? record.transcript_path
@@ -174,14 +189,9 @@ export function hasPendingAgentResultText(source: AgentHookSource, body: unknown
   return false
 }
 
-export function hasNonEmptyString(value: unknown): boolean {
-  return typeof value === 'string' && value.trim().length > 0
-}
-
-export function hasExplicitLastAssistantResult(record: Record<string, unknown>): boolean {
+function hasExplicitLastAssistantResult(record: Record<string, unknown>): boolean {
   return (
-    hasNonEmptyString(record.last_assistant_message) ||
-    hasNonEmptyString(record.lastAssistantMessage)
+    isNonBlankString(record.last_assistant_message) || isNonBlankString(record.lastAssistantMessage)
   )
 }
 
@@ -216,6 +226,13 @@ export function preparePendingGrokResultDiscovery(
   }
   // Let callers await discovery without synchronous filesystem work during normalization.
   return findGrokChatHistoryBySessionId(metadata.sessionsDir, metadata.sessionId).then(
-    () => undefined
+    async (legacy) => {
+      if (!legacy) {
+        await findGrokAgentHostTranscriptBySessionId(
+          metadata.agentHostProjectsDir,
+          metadata.sessionId
+        )
+      }
+    }
   )
 }

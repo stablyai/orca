@@ -1,0 +1,10 @@
+name: Prepare Windows development build helpers
+description: Reuse the main Windows package and sidecar caches without publishing from a development build.
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/prepare-windows-package-rust
+    - uses: ./.github/actions/desktop-rust-cache
+    - shell: bash
+      run: node config/scripts/native-build/build-orca-sidecar.mjs

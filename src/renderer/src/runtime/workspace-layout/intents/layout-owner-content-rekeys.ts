@@ -3,7 +3,7 @@
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 
-export type ContentRekey = {
+type ContentRekey = {
   /** Whether these frames show main's change. Never true for a change no tab shows. */
   shows: (cache: WorkspaceLayoutCache) => boolean
   /** The rekey against the store as the frame finds it. */
@@ -27,7 +27,7 @@ function finish(entry: Entry, ok: boolean): void {
   }
 }
 
-export type ExpectedContentRekey = {
+type ExpectedContentRekey = {
   /** Main applied the change: the rekey runs now unless its frame already ran it. */
   applied: (show: (patch: Partial<AppState>) => void, state: AppState) => void
   /** Main refused, or the window did it itself: nothing is applied. */
@@ -89,17 +89,23 @@ export function framesShowTabRekeys(
   )
 }
 
+const EMPTY_REKEY_PATCH: Partial<AppState> = {}
+
 /** The rekeys these frames show, applied over `state` as one patch; each is taken once. */
 export function shownContentRekeyPatch(
   state: AppState,
   cache: WorkspaceLayoutCache
 ): Partial<AppState> {
-  let patch: Partial<AppState> = {}
+  if (pending.size === 0) {
+    return EMPTY_REKEY_PATCH
+  }
+  let patch: Partial<AppState> = EMPTY_REKEY_PATCH
   for (const entry of pending) {
     if (entry.rekey.shows(cache)) {
       let ok = false
       try {
-        patch = { ...patch, ...entry.rekey.patch({ ...state, ...patch }) }
+        const nextState = patch === EMPTY_REKEY_PATCH ? state : { ...state, ...patch }
+        patch = { ...patch, ...entry.rekey.patch(nextState) }
         ok = true
       } finally {
         finish(entry, ok)

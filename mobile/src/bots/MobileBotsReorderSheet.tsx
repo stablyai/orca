@@ -7,26 +7,34 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue
 } from 'react-native-reanimated'
-import { sortBotsBySidebarOrder, type BotHomeOwner } from '../../../src/shared/bots/bot-homes'
-import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
+import { sortBotsBySidebarOrder, type BotHomeOwner } from '#shared/bots/workspaces/bot-homes'
+import { errorMessage } from '#shared/errors/error-message'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { ListGroup } from '../components/list/ListGroup'
+import {
+  LIST_FACE_INSET,
+  LIST_FACE_SLOT,
+  LIST_ROW_PADDING,
+  ListGroup
+} from '../components/list/ListGroup'
 import { DragReorderList } from '../components/reorder/DragReorderList'
 import { setDragReorderScrollEnabled } from '../components/reorder/drag-reorder-scroll-lock'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing, typography } from '../theme/mobile-theme'
+import { triggerError } from '../platform/haptics/haptics'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botUpdate } from './bot-sheet-operations'
+import { botUpdate } from './core/bot-sheet-operations'
 import { groupReorder } from './bot-group-operations'
 import type { ListedHostBots } from './host-bot-listing'
-import { mobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotAvatar } from './MobileBotAvatar'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { mobileBotAvatarSource, mobileBotGroupFaces } from './host-bot-row-facts'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 
-const ROW_HEIGHT = 56
+const ROW_HEIGHT = 60
+const FACE = LIST_FACE_SLOT
 
 type Entry = Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'> & {
   key: string
@@ -37,23 +45,19 @@ type Entry = Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'> & {
 }
 
 /** The listing's bots and groups in their saved order, as the Bots section lists them in Manual. */
-export function botsReorderEntries(listing: ListedHostBots): Entry[] {
-  const face = (bot: ListedHostBots['bots'][number]) => ({
-    id: bot.id,
-    avatar: mobileBotAvatarSource(bot)
-  })
+function botsReorderEntries(listing: ListedHostBots): Entry[] {
   return sortBotsBySidebarOrder<Entry>([
     ...listing.bots.map((bot) => ({
       ...bot,
       key: `bot:${bot.id}`,
       kind: 'bot' as const,
-      faces: [face(bot)]
+      faces: [{ id: bot.id, avatar: mobileBotAvatarSource(bot) }]
     })),
     ...(listing.groups ?? []).map((group) => ({
       ...group,
       key: `group:${group.id}`,
       kind: 'group' as const,
-      faces: botGroupMemberBots(group, listing.bots).map(face)
+      faces: mobileBotGroupFaces(group, listing.bots)
     }))
   ])
 }
@@ -61,7 +65,7 @@ export function botsReorderEntries(listing: ListedHostBots): Entry[] {
 /** `entries` in the order of `keys`; a row not in it (made since) leads, as a new row does. */
 function orderByKeys(entries: readonly Entry[], keys: readonly string[]): Entry[] {
   const rank = new Map(keys.map((key, index) => [key, index]))
-  return entries.toSorted((a, b) => (rank.get(a.key) ?? -1) - (rank.get(b.key) ?? -1))
+  return [...entries].sort((a, b) => (rank.get(a.key) ?? -1) - (rank.get(b.key) ?? -1))
 }
 
 /** The places these rows may take. The desktop numbers one list across every computer, so this
@@ -72,7 +76,7 @@ function orderSlots(entries: readonly Entry[]): number[] {
     typeof entry.sidebarOrder === 'number' ? [entry.sidebarOrder] : []
   )
   return held.length === entries.length && new Set(held).size === held.length
-    ? held.toSorted((a, b) => a - b)
+    ? held.sort((a, b) => a - b)
     : entries.map((_, index) => index)
 }
 
@@ -170,15 +174,17 @@ function Content({
     ).catch((error: unknown) => {
       // The host's order stands; the list shows it again.
       setDropped(null)
-      Alert.alert(error instanceof Error ? error.message : String(error))
+      triggerError()
+      Alert.alert(errorMessage(error))
     })
   }
   return (
     <View style={styles.root}>
       <SheetHeader
         title={t('bots.section.reorderTitle', 'Reorder bots')}
-        trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
       />
+      <SheetTopFade list={scrollRef} />
       <Animated.ScrollView
         ref={scrollRef}
         style={styles.root}
@@ -195,6 +201,7 @@ function Content({
             items={entries}
             itemKey={(entry) => entry.key}
             rowHeight={ROW_HEIGHT}
+            separatorInset={LIST_FACE_INSET}
             scrollRef={scrollRef}
             scrollOffsetY={scrollOffsetY}
             scrollContentHeight={scrollContentHeight}
@@ -203,10 +210,16 @@ function Content({
             renderRow={(entry) => (
               <View style={styles.row}>
                 {entry.kind === 'group' ? (
-                  <MobileBotFaceStack faces={entry.faces} slot={32} ringColor={colors.sheetGroup} />
+                  <MobileBotFaceStack
+                    faces={entry.faces}
+                    slot={FACE}
+                    ringColor={colors.sheetGroup}
+                  />
                 ) : entry.faces[0] ? (
-                  <MobileBotAvatar avatar={entry.faces[0].avatar} size={32} />
-                ) : null}
+                  <MobileBotAvatar avatar={entry.faces[0].avatar} size={FACE} />
+                ) : (
+                  <View style={styles.face} />
+                )}
                 <Text style={styles.name} numberOfLines={1}>
                   {entry.name}
                 </Text>
@@ -221,13 +234,15 @@ function Content({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   root: { flex: 1 },
-  content: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
+  // The drawer's own 16 pt side inset is the sheet's; the group sits on it.
+  content: { paddingBottom: spacing.xl },
   row: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingLeft: spacing.lg
+    paddingLeft: LIST_ROW_PADDING
   },
-  name: { flex: 1, fontSize: typography.bodySize, color: colors.textPrimary }
+  face: { width: FACE },
+  name: { ...type.rowTitle, flex: 1, fontWeight: '500', color: colors.textPrimary }
 }))

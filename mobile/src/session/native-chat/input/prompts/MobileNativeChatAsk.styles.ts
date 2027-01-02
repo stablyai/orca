@@ -1,128 +1,197 @@
-import { StyleSheet } from 'react-native'
-import { concentricRadius, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { Platform, StyleSheet } from 'react-native'
+import { concentricRadius, radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
+import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 
-// Footer buttons and the card's inner shapes follow the floating card's curve inward.
 const MIN_TOUCH_TARGET = 44
 export const ASK_CARD_PADDING = spacing.md
-export const ASK_CHOICE_RADIUS = concentricRadius(radii.floating, ASK_CARD_PADDING)
+/** The radio, and the asker's face above it, in one slot so their centres line up. */
+export const PROMPT_CARD_MARK_SLOT = 20
+/** Where a row's text starts inside the group, and its hairline with it. */
+export const PROMPT_CARD_TEXT_INSET = LIST_ROW_PADDING + PROMPT_CARD_MARK_SLOT + spacing.md
+const FOOTER_HEIGHT = 44
 
+// One card for every question and approval: a title row, one inset group of rows, Not now (+ Send).
 export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
-  // Floats like the composer it replaces, with its own edge instead of a full-width rule.
+  // Floats where the composer was, at the composer's inset.
   card: {
     flexShrink: 1,
     minHeight: 0,
-    marginHorizontal: spacing.sm,
-    marginBottom: 6,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.xsm,
     backgroundColor: colors.composerSurface,
-    borderRadius: radii.floating,
+    borderRadius: radii.menu,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.floatingCardBorder,
     overflow: 'hidden'
   },
-  tabs: {
-    flexGrow: 0,
-    paddingTop: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
+  tabs: { marginHorizontal: ASK_CARD_PADDING, marginTop: ASK_CARD_PADDING },
+  // The scroll view brings the side padding.
+  tabsInScroll: { marginHorizontal: 0 },
+  scroll: {
+    paddingHorizontal: ASK_CARD_PADDING
   },
-  tabsContent: {
-    paddingHorizontal: ASK_CARD_PADDING,
-    gap: spacing.xs,
-    alignItems: 'center'
-  },
-  tab: {
+  // The question starts on the rows' radio edge.
+  titleRow: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+    minHeight: 32,
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingVertical: spacing.xsm
+  },
+  titleRowFlush: {
+    minHeight: 24,
+    gap: spacing.sm,
+    paddingHorizontal: 0,
+    paddingVertical: 0
+  },
+  // The card's top padding, inside what holds still, so no row shows above it.
+  pinnedTitle: {
+    paddingTop: ASK_CARD_PADDING,
+    zIndex: 1,
+    backgroundColor: colors.composerSurface,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes this CSS value through; web only.
+    ...Platform.select({ web: { position: 'sticky' as 'relative' } })
+  },
+  titleText: { flex: 1 },
+  // 44×44 touch target aligned with the title's first line; mirrors the strip's expand chevron.
+  foldButton: {
+    width: MIN_TOUCH_TARGET,
+    height: MIN_TOUCH_TARGET,
     alignItems: 'center',
-    gap: 4,
-    minHeight: 36,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent'
+    justifyContent: 'center',
+    flexShrink: 0,
+    marginVertical: (type.rowTitle.lineHeight - MIN_TOUCH_TARGET) / 2,
+    marginStart: -spacing.sm,
+    marginEnd: -(MIN_TOUCH_TARGET - 16) / 2
   },
-  tabActive: {
-    borderBottomColor: colors.statusGreen
-  },
-  tabText: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    fontWeight: '600'
-  },
-  tabTextActive: {
+  // Over foldButton: the box ends where the fold chevron's begins.
+  cancelButton: { marginEnd: -(spacing.md - spacing.sm) },
+  title: {
+    ...type.rowTitle,
+    fontWeight: '600',
     color: colors.textPrimary
   },
-  scroll: {
-    paddingHorizontal: ASK_CARD_PADDING,
-    paddingTop: spacing.xs
+  group: {
+    marginTop: spacing.sm,
+    // Parallel to the card's own corners.
+    borderRadius: concentricRadius(radii.menu, ASK_CARD_PADDING),
+    // The mock's group colour in both schemes: sheetGroup is white in light, the card's own colour.
+    backgroundColor: colors.bgRaised,
+    overflow: 'hidden'
   },
-  questionRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  questionText: {
-    flex: 1,
-    marginVertical: 10
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 52,
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingVertical: spacing.sm
+  },
+  rowTwoLine: { minHeight: 60 },
+  rowBody: { flex: 1, minWidth: 0, gap: spacing.xxs },
+  rowTitle: {
+    ...type.rowTitle,
+    fontWeight: '500',
+    color: colors.textPrimary
+  },
+  rowTitleDestructive: { color: colors.statusRed },
+  rowSubtitle: {
+    ...type.rowSubtitle,
+    color: colors.textSecondary
+  },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.separator
   },
   // Off a sheet, a field takes the translucent grey that reads on any surface (composer-input's filledFill).
+  // Keep it borderless with the group's radius even when actions sit below, avoiding an extra hairline inside the card.
   other: {
-    marginBottom: spacing.xs,
+    marginTop: spacing.sm,
+    borderWidth: 0,
+    borderRadius: concentricRadius(radii.menu, ASK_CARD_PADDING),
     backgroundColor: colors.translucentFill
   },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: spacing.sm,
-    paddingHorizontal: ASK_CARD_PADDING,
+    minHeight: FOOTER_HEIGHT + ASK_CARD_PADDING,
+    marginTop: spacing.md,
+    // Not now sits on the title and radio edge.
+    paddingLeft: ASK_CARD_PADDING + LIST_ROW_PADDING,
+    paddingRight: ASK_CARD_PADDING,
     paddingBottom: ASK_CARD_PADDING,
     gap: spacing.sm
   },
-  cancel: {
+  // Not now with the count beside it, or under it when the words leave no room.
+  footerStart: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: spacing.sm
+  },
+  footerWords: { marginRight: 'auto' },
+  // 44×44 minimum touch target, centred vertically in the bar.
+  notNow: {
+    marginRight: 'auto',
+    minWidth: MIN_TOUCH_TARGET,
     minHeight: MIN_TOUCH_TARGET,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-    borderRadius: ASK_CHOICE_RADIUS
+    marginVertical: (FOOTER_HEIGHT - MIN_TOUCH_TARGET) / 2,
+    alignItems: 'flex-start',
+    justifyContent: 'center'
   },
-  cancelText: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
+  notNowText: {
+    ...type.button,
+    color: colors.textSecondary
   },
+  // Ends the agent's turn, so it reads as the destructive action it is.
+  stopText: { color: colors.statusRed },
   progress: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
+    ...type.meta,
+    flexShrink: 1,
+    textAlign: 'center',
+    color: colors.textSecondary
   },
   // A failed answer, quiet in the bar rather than a banner over the card.
   notice: {
+    ...type.meta,
     flexShrink: 1,
     textAlign: 'center',
-    color: colors.statusRed,
-    fontSize: typography.metaSize
+    color: colors.statusRed
   },
   // Stays at the bar's end when nothing sits before it.
   confirm: {
     marginLeft: 'auto'
   },
-  next: {
+  // 44 tall to the touch, centred in the bar.
+  sendTarget: {
     minHeight: MIN_TOUCH_TARGET,
+    marginVertical: (FOOTER_HEIGHT - MIN_TOUCH_TARGET) / 2,
+    justifyContent: 'center'
+  },
+  // Grows with large text rather than clipping it.
+  next: {
+    minHeight: FOOTER_HEIGHT,
+    paddingVertical: spacing.xsm,
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
-    borderRadius: ASK_CHOICE_RADIUS,
-    borderWidth: 1,
-    borderColor: colors.textPrimary,
-    backgroundColor: colors.textPrimary
+    borderRadius: radii.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.accentBlue,
+    backgroundColor: colors.accentBlue
   },
   // An outline, not a grey fill: Skip is a real choice and must not read as disabled.
   nextSkip: {
     backgroundColor: 'transparent',
     borderColor: colors.choiceBorder
   },
-  // Submit waits for the required question on screen to be answered.
-  nextBlocked: {
-    opacity: 0.5
-  },
   nextText: {
-    color: colors.bgBase,
-    fontSize: typography.bodySize,
-    fontWeight: '700'
+    ...type.button,
+    color: colors.onAccent
   },
   nextSkipText: {
     color: colors.textPrimary

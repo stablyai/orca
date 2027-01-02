@@ -1,13 +1,17 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams, RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { CommandHandler } from '../dispatch/dispatch'
-import {
-  getOptionalPositiveIntegerFlag,
-  getOptionalStringFlag,
-  getRequiredStringFlag
-} from '../arguments/flags'
+import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
+import { agentOutcomeSuffix, oneLine } from '../workspaces/worktree-ps-format'
+import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
   annotateOmittedHostScope,
   formatListingHostScope,
@@ -21,14 +25,14 @@ import {
   type AgentReadResult,
   type AgentReadTool,
   type AgentShowResult
-} from '../../shared/agent-conversations/agent-conversation-contracts'
-import { AGENT_STATUS_STATES } from '../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+} from '#shared/agent-conversations/agent-conversation-contracts'
+import { AGENT_STATUS_STATES } from '#shared/agent-status/contracts/agent-status-types'
+import { formatNativeChatRetryLabel } from '#shared/native-chat/transcript/turns/native-chat-retry-status'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import {
   AGENT_SESSION_UNATTACHED_REFUSAL_CODE,
   isUnattachedAgentSessionReadRefusal
-} from '../../shared/agent-session/failures/structured-agent-session-read-refusal'
+} from '#shared/agent-session/failures/structured-agent-session-read-refusal'
 
 export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   'agent list': async ({ flags, client, cwd, json }) => {
@@ -42,48 +46,58 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
     const selector = await getOptionalWorktreeSelector(flags, 'worktree', cwd, client)
     const worktreeId = selector
       ? (
-          await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+          await client.call('worktree.show', {
             worktree: selector,
             matchFolderWorkspaces: true
           })
         ).result.worktree.id
       : undefined
-    const result = await callAgentMethod<WithAnnotatedHostScope<AgentListResult>>(
-      client,
-      'agent.list',
-      { ...(worktreeId ? { worktreeId } : {}), ...(state ? { state } : {}) }
-    )
-    await annotateOmittedHostScope(result.result)
+    const result = await callAgentMethod(client, 'agent.list', {
+      ...(worktreeId ? { worktreeId } : {}),
+      ...(state ? { state } : {})
+    })
+    await annotateOmittedHostScope(result.result, client.environmentSelector)
     printResult(result, json, formatAgentList)
   },
   'agent show': async ({ flags, client, json }) => {
-    const result = await callAgentMethod<AgentShowResult>(client, 'agent.show', {
-      id: getRequiredStringFlag(flags, 'id')
+    const result = await callAgentMethod(client, 'agent.show', {
+      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
     })
     printResult(result, json, formatAgentShow)
   },
   'agent read': async ({ flags, client, json }) => {
-    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     if (limit !== undefined && limit > AGENT_READ_MAX_LIMIT) {
       throw new RuntimeClientError(
         'invalid_argument',
         `--limit can be at most ${AGENT_READ_MAX_LIMIT}.`
       )
     }
-    const result = await callAgentMethod<AgentReadResult>(client, 'agent.read', {
-      id: getRequiredStringFlag(flags, 'id'),
+    const result = await callAgentMethod(client, 'agent.read', {
+      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, formatAgentRead)
   }
 }
 
-async function callAgentMethod<TResult>(client: RuntimeClient, method: string, params: unknown) {
-  return client.call<TResult>(method, params).catch((error: unknown) => {
+async function callAgentMethod<Method extends TypedReplyMethod>(
+  client: RuntimeClient,
+  method: Method,
+  params: Method extends 'agent.list'
+    ? RpcSendParamsExcept<'agent.list', 'state'>
+    : RpcSendParams<Method>
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
+async function callAgentMethod(
+  client: RuntimeClient,
+  method: string,
+  params: unknown
+): Promise<RuntimeRpcSuccess<unknown>> {
+  return client.call<unknown>(method, params).catch((error: unknown) => {
     if (!(error instanceof RuntimeClientError)) {
       throw error
     }
-    if (error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_262)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca host has no agent commands yet. Update Orca on that host to use agent commands.'
@@ -113,12 +127,17 @@ function address(row: { orcaSessionId: string | null }): string {
 }
 
 function formatAgentRow(row: AgentConversationRow): string {
+  const { state, mainAgentState = state, mainAgentOutcome } = row
+  const suffix = agentOutcomeSuffix({
+    state,
+    mainAgent: { state: mainAgentState, outcome: mainAgentOutcome }
+  })
   return [
-    `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${row.state}`,
+    `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${state}${suffix}`,
     `  id: ${address(row)}`,
     ...(row.title ? [`  title: ${row.title}`] : []),
-    ...(row.lastAssistantMessage
-      ? [`  last reply: ${row.lastAssistantMessage.replace(/\s+/g, ' ').slice(0, 200)}`]
+    ...(row.lastAssistantMessage?.trim()
+      ? [`  last reply: ${oneLine(row.lastAssistantMessage)}`]
       : [])
   ].join('\n')
 }
@@ -161,8 +180,13 @@ function formatAgentRead(result: AgentReadResult): string {
   )
   if (result.limited) {
     lines.push('[Some conversation content was omitted or shortened; open it in Orca to see more.]')
-  } else if (lines.length === 0) {
+  } else if (lines.length === 0 && !result.retry) {
     lines.push('Nothing new.')
+  }
+  if (result.retry) {
+    const reason = result.retry.reason?.replaceAll('_', ' ')
+    const label = formatNativeChatRetryLabel(result.retry)
+    lines.unshift(reason ? `${label} — ${reason}` : label)
   }
   if (result.state) {
     lines.unshift(`state: ${result.state}`)

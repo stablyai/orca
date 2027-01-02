@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { RailPageFilterButton } from '@/components/rail-page/RailPageToolbar'
 import {
@@ -11,7 +11,7 @@ import {
   useRepoLabelsBySlug,
   useRepoAssigneesBySlug
 } from '@/lib/work-items/github/useGitHubSlugMetadata'
-import type { PickerOption } from '@/components/github/PRFilterPickers'
+import { buildLabelPickerOptions, type PickerOption } from '@/components/github/PRFilterPickers'
 import { filterAuthorsValue, filterLabelsValue } from '@/components/github/pr-filter-value-summary'
 import {
   filterDraftLabel,
@@ -22,11 +22,11 @@ import {
   type SectionKey
 } from '@/components/github/PRFilterSections'
 import { PRFilterValueMenu } from '@/components/github/PRFilterValueMenu'
-import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TaskViewPresetId } from '../../../../shared/ui-chrome/ui-chrome-types'
-import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TaskViewPresetId } from '#shared/ui-chrome/ui-chrome-types'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -125,20 +125,39 @@ export default function PRFilterDropdowns({
   const [openSection, setOpenSection] = useState<SectionKey | null>(null)
   const [popoverOpen, setPopoverOpen] = useState(false)
   const drillInRef = useRef<HTMLDivElement>(null)
+  const sectionRowRefs = useRef<Partial<Record<SectionKey, HTMLElement | null>>>({})
+  const returnFocusSectionRef = useRef<SectionKey | null>(null)
+  const registerSectionRow = useCallback((section: SectionKey, element: HTMLElement | null) => {
+    sectionRowRefs.current[section] = element
+  }, [])
   // Each author pick reloads the list, so keep the authors visible at open as candidates.
   const [authorLoginsAtOpen, setAuthorLoginsAtOpen] = useState<string[]>([])
 
   useEffect(() => {
-    if (kind !== 'prs' || !popoverOpen || openSection === null) {
+    if (!popoverOpen) {
+      returnFocusSectionRef.current = null
       return
     }
+    if (openSection !== null) {
+      returnFocusSectionRef.current = openSection
+      const frame = requestAnimationFrame(() => {
+        drillInRef.current
+          ?.querySelector<HTMLInputElement>('[cmdk-input]:not(:disabled)')
+          ?.focus({ preventScroll: true })
+      })
+      return () => cancelAnimationFrame(frame)
+    }
+    const returnSection = returnFocusSectionRef.current
+    if (returnSection === null) {
+      return
+    }
+    returnFocusSectionRef.current = null
+    // Returning from drill-in unmounts Back/input; restore focus to the section row in the menu.
     const frame = requestAnimationFrame(() => {
-      drillInRef.current
-        ?.querySelector<HTMLInputElement>('[cmdk-input]:not(:disabled)')
-        ?.focus({ preventScroll: true })
+      sectionRowRefs.current[returnSection]?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-  }, [kind, popoverOpen, openSection])
+  }, [popoverOpen, openSection])
   const owner = primarySlug?.owner ?? null
   const repo = primarySlug?.repo ?? null
   const hasPrimarySlug = popoverOpen && owner !== null && repo !== null
@@ -184,12 +203,14 @@ export default function PRFilterDropdowns({
     return [...options.values()]
   }, [authorLoginsAtOpen, authorLogins, parsed.authors])
   const labelOpts = useMemo<PickerOption[]>(
-    () => (hasPrimarySlug ? labelsState.data.map((name) => ({ key: name, primary: name })) : []),
-    [hasPrimarySlug, labelsState.data]
+    () =>
+      hasPrimarySlug ? buildLabelPickerOptions(labelsState.data, labelsState.labelColors) : [],
+    [hasPrimarySlug, labelsState.data, labelsState.labelColors]
   )
 
-  const reviewerActive = parsed.reviewRequested ?? parsed.reviewedBy ?? null
-  const reviewerKind: 'requested' | 'reviewed-by' = parsed.reviewedBy ? 'reviewed-by' : 'requested'
+  const reviewer = getReviewer(parsed)
+  const reviewerActive = reviewer?.login ?? null
+  const reviewerKind = reviewer?.kind ?? 'requested'
   const [reviewerModeOverride, setReviewerModeOverride] = useState<
     'requested' | 'reviewed-by' | null
   >(null)
@@ -271,6 +292,7 @@ export default function PRFilterDropdowns({
               reviewerKind={reviewerKind}
               onChange={onChange}
               onPick={handlePickSection}
+              sectionRowRef={registerSectionRow}
               onClearAll={clearAll}
               onSetDefaultPreset={onSetDefaultPreset}
             />
@@ -315,11 +337,12 @@ export default function PRFilterDropdowns({
               reviewerActive={reviewerActive}
               reviewerKind={reviewerKind}
               onPick={handlePickSection}
+              sectionRowRef={registerSectionRow}
               onClearAll={clearAll}
             />
           </>
         ) : (
-          sectionDetail
+          <div ref={drillInRef}>{sectionDetail}</div>
         )}
       </PopoverContent>
     </Popover>

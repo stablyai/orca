@@ -12,6 +12,11 @@ import {
   ONBOARDING_FINAL_STEP,
   ONBOARDING_FLOW_VERSION
 } from '../../../shared/onboarding/onboarding-defaults'
+import {
+  isActualPlainObject,
+  noReservedDeep,
+  splitKnownKeys
+} from '#shared/validation/settings-object-guards'
 
 export function normalizeNotificationSettings(value: unknown): NotificationSettings {
   const defaults = getDefaultNotificationSettings()
@@ -47,7 +52,9 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
   // Validate fields individually: spreading disk JSON can admit truthy strings and invalid paths.
   const booleanOr = (raw: unknown, fallback: boolean): boolean =>
     typeof raw === 'boolean' ? raw : fallback
+  const extras = splitKnownKeys(value, defaults)?.extras ?? {}
   return {
+    ...extras,
     enabled: booleanOr(candidate.enabled, defaults.enabled),
     agentTaskComplete: booleanOr(candidate.agentTaskComplete, defaults.agentTaskComplete),
     // Upgrades inherit the old shared toggle so turning completions off never starts new alerts.
@@ -69,7 +76,8 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
     notifyHiddenWorkspaces: booleanOr(
       candidate.notifyHiddenWorkspaces,
       defaults.notifyHiddenWorkspaces
-    )
+    ),
+    dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge)
   }
 }
 
@@ -101,12 +109,15 @@ export function persistedNotificationSettingsRepaired(
   if (value === undefined) {
     return false
   }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+  if (!isActualPlainObject(value) || !noReservedDeep(value)) {
     return true
   }
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
-    ([key, normalizedValue]) => !sameNotificationSettingValue(raw[key], normalizedValue)
+    ([key, normalizedValue]) =>
+      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
+      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
+      !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }
 

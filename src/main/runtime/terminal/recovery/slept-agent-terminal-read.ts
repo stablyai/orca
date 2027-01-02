@@ -1,9 +1,10 @@
-import type { RuntimeTerminalRead } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalRead } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import { readTerminalTail } from '../output/tail/terminal-tail-read'
+import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 
 /** A slept agent reads as an idle one: the output its stopped process left, still running. */
 export function readSleptAgentTerminal(
@@ -27,20 +28,25 @@ export function readSleptAgentTerminal(
     partialLine: keptTail ? leaf.tailPartialLine : '',
     completedLineCount: sleptCursorCount(slept.pty, leaf),
     bufferTruncated: keptTail ? leaf.tailTruncated : false,
+    cutLineNumbers: keptTail ? leaf.tailCutLineNumbers : [],
     cursor: opts.cursor,
     limit: opts.limit
   })
   return { ...read, status: 'running', source: 'stream' }
 }
 
-type SleptLeafTail = Pick<RuntimeLeafRecord, 'tailBuffer' | 'tailLinesTotal' | 'preview'>
+type SleptLeafTail = Pick<
+  RuntimeLeafRecord,
+  'tailBuffer' | 'tailPartialLine' | 'tailLinesTotal' | 'tailPreview'
+>
 
 /** An exit can clear the tail buffers; the preview list and summary show is then the kept output. */
 function sleptPreviewLines(
   stopped: RuntimePtyWorktreeRecord | null | undefined,
   leaf: SleptLeafTail | undefined
 ): string[] {
-  const preview = stopped?.preview || leaf?.preview || ''
+  const preview =
+    (stopped ? readTerminalTailPreview(stopped) : '') || (leaf ? readTerminalTailPreview(leaf) : '')
   return preview ? preview.split('\n') : []
 }
 

@@ -1,221 +1,154 @@
-import type { AgentProviderSessionMetadata } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type {
-  AgentStatusEntry,
-  AgentType
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import type { AppState } from '@/store/types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { AgentPaneConversationIdentity } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
-import '../../../components/terminal-pane/layout/terminal-layout-leaf-traversal'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
+import type { AppState } from '@/store/types'
+import { createPaneRecordTabIndex } from './pane-conversation-record-index'
+import {
+  conversationIdentityTabId,
+  findLastTabWithId,
+  resolveTabAgentPaneConversation,
+  sameConversationIdentityFact,
+  sameSleepingRecordFact,
+  sleepingRecordTabId,
+  tabIdFromPaneKey,
+  type AgentPaneConversation,
+  type TabConversationRecordSources
+} from './pane-tab-conversation-resolution'
 
-export type AgentPaneConversation<Agent extends AgentType> = {
-  agent: Agent
-  executionHostId: ExecutionHostId
-  providerSession: AgentProviderSessionMetadata
-  refresh: boolean
-  tabId: string
-  paneKey: string
-  worktreeId: string
-}
+export { findLastTabWithId, type AgentPaneConversation } from './pane-tab-conversation-resolution'
 
-type ConversationTab = TerminalTab & { worktreeId: string; leafIds?: ReadonlySet<string> }
+const sharedSleepingIndex = createPaneRecordTabIndex<
+  AppState['sleepingAgentSessionsByPaneKey'][string]
+>(sleepingRecordTabId, sameSleepingRecordFact)
+const sharedConversationIndex = createPaneRecordTabIndex<AgentPaneConversationIdentity>(
+  conversationIdentityTabId,
+  sameConversationIdentityFact
+)
 
-type RequestCandidate<Agent extends AgentType> = AgentPaneConversation<Agent> & {
-  priority: number
-}
-
-function tabIdFromPaneKey(paneKey: string, tabId?: string): string | null {
-  return tabId?.trim() || parsePaneKey(paneKey)?.tabId || null
-}
-
-function activePaneKey(state: AppState, tabId: string): string | null {
-  const activeLeafId = state.terminalLayoutsByTabId[tabId]?.activeLeafId
-  return activeLeafId ? `${tabId}:${activeLeafId}` : null
-}
-
-function registerCandidate<Agent extends AgentType>(
-  state: AppState,
-  tabsById: ReadonlyMap<string, ConversationTab>,
-  candidates: Map<string, RequestCandidate<Agent>>,
-  isAgent: (agent: AgentType | null | undefined) => agent is Agent,
-  args: {
-    agent: AgentType | null | undefined
-    paneKey: string
-    priority: number
-    providerSession: AgentProviderSessionMetadata | undefined
-    refresh: boolean
-    tabId?: string
-    worktreeId?: string
-  }
-): void {
-  if (!isAgent(args.agent) || !args.providerSession?.id) {
-    return
-  }
-  const tabId = tabIdFromPaneKey(args.paneKey, args.tabId)
-  const tab = tabId ? tabsById.get(tabId) : undefined
-  const worktreeId = tab?.worktreeId
-  const pane = parsePaneKey(args.paneKey)
-  if (
-    !tabId ||
-    !tab ||
-    !worktreeId ||
-    (pane && (pane.tabId !== tabId || (tab.leafIds && !tab.leafIds.has(pane.leafId)))) ||
-    (args.worktreeId !== undefined && args.worktreeId !== worktreeId)
-  ) {
-    return
-  }
-  const priority = args.priority + (activePaneKey(state, tabId) === args.paneKey ? 100 : 0)
-  const key = tabId
-  if ((candidates.get(key)?.priority ?? -1) >= priority) {
-    return
-  }
-  const executionHostId = getExecutionHostIdForWorktree(state, worktreeId)
-  candidates.set(key, {
-    agent: args.agent,
-    executionHostId,
-    providerSession: args.providerSession,
-    refresh: args.refresh,
-    tabId,
-    paneKey: args.paneKey,
-    worktreeId,
-    priority
-  })
-}
-
-function liveCandidate(entry: AgentStatusEntry): Parameters<typeof registerCandidate>[4] {
+function sharedSources(state: AppState): TabConversationRecordSources {
   return {
-    agent: entry.agentType,
-    paneKey: entry.paneKey,
-    priority: 30,
-    providerSession: entry.providerSession,
-    refresh: true,
-    tabId: entry.tabId,
-    worktreeId: entry.worktreeId
+    sleepingKeysForTab: (tabId) =>
+      sharedSleepingIndex.keysForTab(state.sleepingAgentSessionsByPaneKey, tabId),
+    conversationKeysForTab: (tabId) =>
+      sharedConversationIndex.keysForTab(state.agentConversationsByPaneKey, tabId)
   }
 }
 
-function lastReportedCandidate(
+type ConversationScope = {
+  /** Skip sleeping records: those remember a conversation after its agent exited. */
+  runningAgentsOnly?: boolean
+  includeLastReported?: boolean
+  pane?: { worktreeId: string; paneKey: string }
+  tab?: { worktreeId: string; tabId: string }
+  worktreeId?: string
+}
+
+function findPaneTab(
   state: AppState,
-  identity: AgentPaneConversationIdentity,
-  tabsById: ReadonlyMap<string, ConversationTab>
-): Parameters<typeof registerCandidate>[4] | null {
-  const pane = parsePaneKey(identity.paneKey)
-  const tab = pane ? tabsById.get(pane.tabId) : undefined
-  const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(identity.worktreeId)
-  const repo = worktree ? getIndexedRepoMap(state.repos).get(worktree.repoId) : undefined
-  if (
-    !pane ||
-    tab?.worktreeId !== identity.worktreeId ||
-    (tab.leafIds && !tab.leafIds.has(pane.leafId)) ||
-    identity.executionHostId !== getExecutionHostIdForWorktree(state, identity.worktreeId) ||
-    (repo !== undefined && identity.connectionId !== (repo.connectionId ?? null))
-  ) {
-    return null
-  }
-  return { ...identity, providerSession: identity.providerSession, priority: 0, refresh: false }
+  { worktreeId, paneKey }: { worktreeId: string; paneKey: string }
+): TerminalTab | undefined {
+  const tabId = tabIdFromPaneKey(
+    paneKey,
+    state.agentStatusByPaneKey.get(paneKey)?.tabId ??
+      state.sleepingAgentSessionsByPaneKey[paneKey]?.tabId
+  )
+  return tabId ? findLastTabWithId(state.tabsByWorktree, worktreeId, tabId) : undefined
 }
 
-function conversationRecords<T>(records: Record<string, T> | undefined, paneKey?: string): T[] {
-  const addressed = paneKey ? records?.[paneKey] : undefined
-  return paneKey ? (addressed ? [addressed] : []) : Object.values(records ?? {})
+/** The worktree's tabs; of tabs that share an id, the last one. */
+function tabsOfWorktree(state: AppState, worktreeId: string): Iterable<TerminalTab> {
+  const tabs = Object.hasOwn(state.tabsByWorktree, worktreeId)
+    ? state.tabsByWorktree[worktreeId]
+    : undefined
+  if (!tabs || tabs.length === 0) {
+    return []
+  }
+  const lastTabById = new Map<string, TerminalTab>()
+  for (const tab of tabs) {
+    lastTabById.set(tab.id, tab)
+  }
+  return lastTabById.values()
+}
+
+/** Ids of all tabs that a last-reported, sleeping or live record names, in that order. */
+function tabIdsWithRecords(state: AppState, scope: ConversationScope): Set<string> {
+  const tabIds = new Set<string>()
+  if (!scope.runningAgentsOnly || scope.includeLastReported) {
+    for (const tabId of sharedConversationIndex.tabIds(state.agentConversationsByPaneKey)) {
+      tabIds.add(tabId)
+    }
+  }
+  if (!scope.runningAgentsOnly) {
+    for (const tabId of sharedSleepingIndex.tabIds(state.sleepingAgentSessionsByPaneKey)) {
+      tabIds.add(tabId)
+    }
+  }
+  for (const tabId of state.agentStatusByPaneKey.sessionTabIds()) {
+    tabIds.add(tabId)
+  }
+  return tabIds
 }
 
 /** Each tab's conversation: live, sleeping, then its last reported identity. */
 export function collectAgentPaneConversations<Agent extends AgentType>(
   state: AppState,
   isAgent: (agent: AgentType | null | undefined) => agent is Agent,
-  options: {
-    /** Skip sleeping records: those remember a conversation after its agent exited. */
-    runningAgentsOnly?: boolean
-    includeLastReported?: boolean
-    pane?: { worktreeId: string; paneKey: string }
-    tab?: { worktreeId: string; tabId: string }
+  options: ConversationScope & {
     /** A paired host that publishes a tab's session name is its only writer; an in-flight result rechecks this. */
     skipHostNamedTabs?: boolean
   } = {}
 ): AgentPaneConversation<Agent>[] {
-  const addressed = options.pane
-    ? {
-        worktreeId: options.pane.worktreeId,
-        tabId: tabIdFromPaneKey(
-          options.pane.paneKey,
-          state.agentStatusByPaneKey.get(options.pane.paneKey)?.tabId ??
-            state.sleepingAgentSessionsByPaneKey[options.pane.paneKey]?.tabId
-        )
-      }
-    : options.tab
-  const partitions = addressed
-    ? [
-        [
-          addressed.worktreeId,
-          (state.tabsByWorktree[addressed.worktreeId] ?? []).filter(
-            (tab) => tab.id === addressed.tabId
-          )
-        ] as const
-      ]
-    : Object.entries(state.tabsByWorktree)
-  const tabsById = new Map<string, ConversationTab>()
-  for (const [worktreeId, tabs] of partitions) {
-    for (const tab of tabs) {
-      const root = state.terminalLayoutsByTabId[tab.id]?.root
-      tabsById.set(tab.id, {
-        ...tab,
-        worktreeId,
-        ...(root ? { leafIds: new Set(collectLayoutLeafIdsInOrder(root)) } : {})
-      })
-    }
+  const { pane, tab, worktreeId } = options
+  // A viewed teammate's panes are theirs: this window names and titles none of them.
+  const addressedWorkspace = pane?.worktreeId ?? tab?.worktreeId ?? worktreeId
+  if (addressedWorkspace !== undefined && isPersonWorkspaceKey(addressedWorkspace)) {
+    return []
   }
-  const records = <T>(record: Record<string, T> | undefined) =>
-    conversationRecords(record, options.pane?.paneKey)
-  const candidates = new Map<string, RequestCandidate<Agent>>()
-  const sleeping = options.runningAgentsOnly ? [] : records(state.sleepingAgentSessionsByPaneKey)
-
-  if (!options.runningAgentsOnly || options.includeLastReported) {
-    for (const identity of records(state.agentConversationsByPaneKey)) {
-      if (!isAgent(identity.agent) || !identity.providerSession?.id) {
-        continue
-      }
-      const candidate = lastReportedCandidate(state, identity, tabsById)
-      if (candidate) {
-        registerCandidate(state, tabsById, candidates, isAgent, candidate)
-      }
-    }
-  }
-
-  for (const record of sleeping) {
-    registerCandidate(state, tabsById, candidates, isAgent, {
-      agent: record.agent,
-      paneKey: record.paneKey,
-      priority: 20,
-      providerSession: record.providerSession,
-      refresh: false,
-      tabId: record.tabId,
-      worktreeId: record.worktreeId
-    })
-  }
-  const live = options.pane
-    ? [state.agentStatusByPaneKey.get(options.pane.paneKey)].filter(
-        (entry): entry is NonNullable<typeof entry> => entry !== undefined
+  const sources = sharedSources(state)
+  const conversations: AgentPaneConversation<Agent>[] = []
+  const addConversation = (found: TerminalTab | undefined, ownerWorktreeId: string): void => {
+    const conversation =
+      found &&
+      resolveTabAgentPaneConversation(
+        state,
+        found,
+        ownerWorktreeId,
+        isAgent,
+        {
+          runningAgentsOnly: options.runningAgentsOnly,
+          includeLastReported: options.includeLastReported,
+          skipHostNamedTabs: options.skipHostNamedTabs,
+          paneKey: pane?.paneKey
+        },
+        sources
       )
-    : state.agentStatusByPaneKey.values()
-  for (const entry of live) {
-    registerCandidate(state, tabsById, candidates, isAgent, liveCandidate(entry))
+    if (conversation) {
+      conversations.push(conversation)
+    }
   }
 
-  return [...candidates.values()]
-    .filter((candidate) => !options.pane || candidate.paneKey === options.pane.paneKey)
-    .filter(
-      (candidate) =>
-        !options.skipHostNamedTabs || !tabsById.get(candidate.tabId)?.sessionTitleFromHost
+  if (pane) {
+    addConversation(findPaneTab(state, pane), pane.worktreeId)
+  } else if (tab) {
+    addConversation(
+      findLastTabWithId(state.tabsByWorktree, tab.worktreeId, tab.tabId),
+      tab.worktreeId
     )
-    .map(({ priority: _priority, ...request }) => request)
+  } else if (worktreeId !== undefined) {
+    for (const worktreeTab of tabsOfWorktree(state, worktreeId)) {
+      addConversation(worktreeTab, worktreeId)
+    }
+  } else {
+    for (const tabId of tabIdsWithRecords(state, options)) {
+      const ownerId = getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId)
+      if (ownerId && !isPersonWorkspaceKey(ownerId)) {
+        addConversation(findLastTabWithId(state.tabsByWorktree, ownerId, tabId), ownerId)
+      }
+    }
+  }
+  return conversations
 }
 
 export function resolvePaneAgentConversation<Agent extends AgentType>(

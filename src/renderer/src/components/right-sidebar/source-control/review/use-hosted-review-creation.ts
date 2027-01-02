@@ -1,12 +1,13 @@
 import { useAppStore } from '@/store'
-import { resolveSourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+import { resolveSourceControlAiPrCreationDefaults } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
+  hostedReviewBaseMatchesHead,
   normalizeHostedReviewHeadRef,
   normalizeHostedReviewBaseRef as stripBaseRef
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
 import { resolveBlockedCreateReviewNoticeMessage } from './source-control-create-review-blocked-action'
 import {
   localizedCreateFailure,
@@ -51,16 +52,12 @@ export function useSourceControlHostedReviewCreation({
   prGenerating,
   prTitle,
   pullRequestFieldsInitialized,
+  remoteStatus,
   worktreePath
 }: Pick<
   SourceControlCreateReviewComposer,
-  | 'prAiGenerationEnabled'
-  | 'prBase'
-  | 'prBody'
-  | 'prDraft'
   | 'prFieldRevisions'
   | 'prFieldsAreSeedPlaceholders'
-  | 'prTitle'
   | 'pullRequestFieldsInitialized'
   | 'handleGeneratePullRequestFields'
 > & {
@@ -76,7 +73,13 @@ export function useSourceControlHostedReviewCreation({
   hostedReviewCreation: SourceControlHostedReviewState['hostedReviewCreation']
   operationStore: SourceControlWorktreeOperationState['operationStore']
   prImageUploadPendingRef?: React.RefObject<boolean>
+  prAiGenerationEnabled: boolean
+  prBase: string
+  prBody: string
+  prDraft: boolean
   prGenerating: boolean
+  prTitle: string
+  remoteStatus?: SourceControlWorktreeContext['remoteStatus']
   worktreePath: string | null
 }) {
   const createPullRequest = useCallback(
@@ -94,7 +97,11 @@ export function useSourceControlHostedReviewCreation({
 
       if (!hostedReviewCreation.canCreate) {
         // Blocked clicks show inline prerequisite guidance.
-        const message = resolveBlockedCreateReviewNoticeMessage(hostedReviewCreation)
+        const message = resolveBlockedCreateReviewNoticeMessage(
+          hostedReviewCreation,
+          undefined,
+          remoteStatus
+        )
         if (message) {
           setCreatePrIntentNotice(operationStore, {
             tone: 'destructive',
@@ -109,7 +116,8 @@ export function useSourceControlHostedReviewCreation({
         repo: activeRepo
       })
       const fields = generated ?? { base: prBase, title: prTitle, body: prBody, draft: prDraft }
-      const base = stripBaseRef(fields.base).trim()
+      const base = fields.base.trim()
+      const baseBranch = stripBaseRef(base)
       const title = fields.title.trim()
 
       if (!title) {
@@ -124,7 +132,7 @@ export function useSourceControlHostedReviewCreation({
         return
       }
 
-      if (!base || stripBaseRef(base).toLowerCase() === stripBaseRef(branchName).toLowerCase()) {
+      if (!baseBranch || hostedReviewBaseMatchesHead(base, branchName)) {
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
           message: translate(
@@ -137,12 +145,13 @@ export function useSourceControlHostedReviewCreation({
       }
 
       setCreatePrIntentNotice(operationStore, null)
+      const startedInForeground = createdReviewIsForeground(activeWorktreeId)
       const createdContext = (): HostedReviewCreatedContext => ({
         repoPath: activeRepo.path,
         repoId: activeRepo.id,
         branch: branchName,
         worktreeId: activeWorktreeId,
-        openChecks: createdReviewIsForeground(activeWorktreeId)
+        openChecks: startedInForeground && createdReviewIsForeground(activeWorktreeId)
       })
       try {
         const createInput = {
@@ -171,7 +180,11 @@ export function useSourceControlHostedReviewCreation({
             },
             context
           )
-          if (context.openChecks && currentDefaults.openAfterCreate) {
+          if (
+            context.openChecks &&
+            currentDefaults.openAfterCreate &&
+            createdReviewIsForeground(context.worktreeId)
+          ) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
           return
@@ -180,7 +193,7 @@ export function useSourceControlHostedReviewCreation({
         if ('existingReview' in result && result.existingReview?.url) {
           const number = result.existingReview.number
           toast.success(
-            number
+            number && hostedReviewCreateProvider !== 'gitlab'
               ? translate(
                   'auto.components.right.sidebar.SourceControl.eef5446523',
                   '{{value0}} #{{value1}} is already open',
@@ -189,7 +202,7 @@ export function useSourceControlHostedReviewCreation({
               : translate(
                   'auto.components.right.sidebar.SourceControl.d6fb1df5fe',
                   '{{value0}} is already open',
-                  { value0: hostedReviewCreateCopy.titleLabel }
+                  { value0: `${hostedReviewCreateCopy.titleLabel}${number ? ` !${number}` : ''}` }
                 ),
             {
               action: {
@@ -234,7 +247,7 @@ export function useSourceControlHostedReviewCreation({
 
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
-          message: localizedCreateFailure(result, hostedReviewCreateProvider)
+          message: localizedCreateFailure(result, hostedReviewCreateProvider, remoteStatus)
         })
       } catch (error) {
         setCreatePrIntentNotice(operationStore, {
@@ -262,14 +275,20 @@ export function useSourceControlHostedReviewCreation({
       prGenerating,
       prTitle,
       operationStore,
+      remoteStatus,
       worktreePath
     ]
   )
 
+  const clearCreatePrIntentNotice = useCallback(
+    () => setCreatePrIntentNotice(operationStore, null),
+    [operationStore]
+  )
   const { handleCreatePullRequest: generateThenCreatePullRequest } =
     useGenerateBeforeCreatePullRequest({
       aiGenerationEnabled: prAiGenerationEnabled,
       canCreate: hostedReviewCreation?.canCreate === true,
+      clearCreateError: clearCreatePrIntentNotice,
       createPullRequest,
       fields: { base: prBase, title: prTitle, body: prBody, draft: prDraft },
       fieldRevisions: prFieldRevisions,

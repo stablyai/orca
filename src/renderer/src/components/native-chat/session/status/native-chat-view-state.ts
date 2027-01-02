@@ -1,4 +1,4 @@
-import type { NativeChatSession } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatSession } from '#shared/native-chat/native-chat-types'
 import type { StructuredAgentSessionLaunchLifecycle } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 
 /** Ready renders the transcript; isWorking adds live activity. Other variants replace the pane. */
@@ -39,16 +39,22 @@ export function selectNativeChatViewState(
   return { kind: 'empty' }
 }
 
-/** Before the first read, resumes remain reading while launch/read can deliver history; failed/unconfirmed resumes are unread, new/cancelled chats known. */
+/** Before the first read, resumes and launches restored after a restart remain reading while launch/read can deliver history; failed/unconfirmed ones are unread, new/cancelled chats known. */
 export function structuredChatHistoryPhase(
   launch: {
-    launch?: { kind: 'new' | 'resume' }
+    launch?: { kind: 'new' | 'resume'; restored?: true }
     lifecycle: StructuredAgentSessionLaunchLifecycle | null
     transportEnabled: boolean
   },
-  readStatus: 'idle' | 'loading' | 'ready' | 'error'
+  read: {
+    status: 'idle' | 'loading' | 'ready' | 'error'
+    /** False when its host has nothing of the chat to read: what is drawn here is all of it. */
+    readable: boolean
+  }
 ): 'reading' | 'unread' | 'known' {
-  if (launch.launch?.kind === 'new') {
+  const readStatus = read.status
+  const startedHere = launch.launch?.kind === 'new' && !launch.launch.restored
+  if (startedHere || !read.readable) {
     return 'known'
   }
   if (launch.transportEnabled) {
@@ -60,4 +66,18 @@ export function structuredChatHistoryPhase(
   return launch.lifecycle === 'failed' || launch.lifecycle === 'visibility-unknown'
     ? 'unread'
     : 'known'
+}
+
+/** True on an already-created empty chat before any turn or history exists. */
+export function isPreWorkEmptyStructuredChat(
+  historyPhase: 'reading' | 'unread' | 'known',
+  viewState: NativeChatViewState,
+  controller: { hasOlder: boolean; turnId: string | null }
+): boolean {
+  return (
+    historyPhase === 'known' &&
+    viewState.kind === 'empty' &&
+    !controller.hasOlder &&
+    controller.turnId === null
+  )
 }

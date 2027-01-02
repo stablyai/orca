@@ -3,12 +3,12 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 
 import type { Editor } from '@tiptap/react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
 import { useAppStore } from '@/store/index'
 import { isMarkdownPreviewFindShortcut } from '../../markdown-preview/search/markdown-preview-search'
 import { handleRichMarkdownAddReviewNoteShortcut } from '../review/rich-markdown-annotation-shortcut'
 
-import { commitRow } from '../doc-links/rich-markdown-commands'
-import { runSlashCommand } from './rich-markdown-slash-commands'
+import { handleDocLinkMenuKey, handleSlashMenuKey } from './rich-markdown-menu-keys'
 
 import {
   collapseEmptyListContinuationParagraph,
@@ -16,6 +16,7 @@ import {
   convertEmptyNestedOrderedItemToContinuation,
   exitTrailingEmptyOrderedListItem
 } from '../lists/rich-markdown-list-continuation'
+import { immediatelyBeforeTrailingParagraph } from '../schema/rich-markdown-trailing-paragraph'
 import { deleteAdjacentEmptyParagraph } from '../schema/rich-markdown-empty-paragraph-delete'
 import { handleRichMarkdownTableBackspace } from '../tables/rich-markdown-table-row-delete'
 import { handleRichMarkdownTableEnter } from '../tables/rich-markdown-table-enter'
@@ -33,9 +34,135 @@ import { getRichMarkdownSelectionLinkBubble } from '../links/rich-markdown-selec
 import { handleRichMarkdownLinkShortcut } from '../links/rich-markdown-link-shortcut'
 import { handleRichMarkdownSaveShortcut } from './rich-markdown-save-shortcut'
 import { flushPendingProseMirrorSelection } from '../review/rich-markdown-selection-flush'
+import { handleRichMarkdownPageTitleEnter } from '../schema/rich-markdown-placeholder'
 
 function isComposingMarkdownInput(event: KeyboardEvent, editor: Editor | null): boolean {
   return isImeOwnedKeyboardEvent(event) || editor?.view.composing === true
+}
+
+/** Opens the bubble of the link in the selection, for a citation key. */
+function openSelectedLinkBubble(ctx: KeyHandlerContext): boolean {
+  const ed = ctx.editorRef.current
+  const bubble = ed && getRichMarkdownSelectionLinkBubble(ed, ctx.rootRef.current)
+  if (!bubble) {
+    return false
+  }
+  ctx.setIsEditingLink(false)
+  ctx.setLinkBubble(bubble)
+  return true
+}
+
+/** Offer the familiar Mod+Shift+X alternative to Tiptap’s Mod+Shift+S. */
+function isStrikeShortcut(event: KeyboardEvent, mod: boolean): boolean {
+  return (
+    mod &&
+    event.shiftKey &&
+    !event.altKey &&
+    keyTokenFromInput(event, getShortcutPlatform()) === 'X'
+  )
+}
+
+function isMacForwardDelete(ctx: KeyHandlerContext, event: KeyboardEvent): boolean {
+  return (
+    ctx.isMac &&
+    event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    keyTokenFromInput(event, 'darwin') === 'D'
+  )
+}
+
+function handleBackspaceKey(ctx: KeyHandlerContext, event: KeyboardEvent): boolean {
+  const ed = ctx.editorRef.current
+  return (
+    ed !== null &&
+    !isComposingMarkdownInput(event, ed) &&
+    (convertEmptyNestedOrderedItemToContinuation(ed) ||
+      collapseEmptyListContinuationParagraph(ed) ||
+      deleteAdjacentEmptyParagraph(ed, 'backward') ||
+      handleRichMarkdownTableBackspace(ed))
+  )
+}
+
+function handleForwardDeleteKey(ctx: KeyHandlerContext, event: KeyboardEvent): boolean {
+  const ed = ctx.editorRef.current
+  return (
+    ed !== null &&
+    (immediatelyBeforeTrailingParagraph(ed) ||
+      (event.key === 'Delete' && deleteAdjacentEmptyParagraph(ed, 'forward')))
+  )
+}
+
+function handleEnterKey(
+  ctx: KeyHandlerContext,
+  event: KeyboardEvent,
+  mod: boolean,
+  slashMenuOwnsKeys: boolean
+): boolean {
+  const ed = ctx.editorRef.current
+  if (
+    ed &&
+    !isComposingMarkdownInput(event, ed) &&
+    ctx.typedEmptyOrderedListMarkerRef.current &&
+    commitEmptyOrderedListMarkerAsText(ed)
+  ) {
+    ctx.typedEmptyOrderedListMarkerRef.current = false
+    return true
+  }
+  if (ed && !isComposingMarkdownInput(event, ed) && exitTrailingEmptyOrderedListItem(ed)) {
+    return true
+  }
+  // Table Enter must precede unserializable in-cell paragraph insertion; the doc-link menu and a non-empty slash menu keep Enter.
+  if (
+    ed &&
+    !slashMenuOwnsKeys &&
+    !ctx.docLinkMenuRef.current &&
+    !isComposingMarkdownInput(event, ed) &&
+    handleRichMarkdownTableEnter(ed, event, mod)
+  ) {
+    return true
+  }
+  return handlePageTitleEnterKey(
+    event,
+    ed,
+    slashMenuOwnsKeys || Boolean(ctx.docLinkMenuRef.current)
+  )
+}
+
+function handlePageTitleEnterKey(
+  event: KeyboardEvent,
+  ed: Editor | null,
+  blocked: boolean
+): boolean {
+  return (
+    ed !== null &&
+    !event.shiftKey &&
+    !blocked &&
+    !isComposingMarkdownInput(event, ed) &&
+    handleRichMarkdownPageTitleEnter(ed)
+  )
+}
+
+/** Navigates table cells before list/code indentation, because this handler precedes Tiptap’s table shortcuts. */
+function handleTabKey(ctx: KeyHandlerContext, event: KeyboardEvent): void {
+  const ed = ctx.editorRef.current
+  if (!ed) {
+    return
+  }
+  flushPendingProseMirrorSelection(ed)
+  if (!isComposingMarkdownInput(event, ed) && handleRichMarkdownTableTab(ed, event.shiftKey)) {
+    return
+  }
+  if (event.shiftKey) {
+    if (!outdentRichMarkdownCodeBlock(ed)) {
+      outdentRichMarkdownListItem(ed)
+    }
+  } else if (ed.isActive('codeBlock')) {
+    indentRichMarkdownCodeBlock(ed)
+  } else {
+    indentRichMarkdownListItem(ed)
+  }
 }
 
 export function createRichMarkdownKeyHandler(
@@ -59,19 +186,7 @@ export function createRichMarkdownKeyHandler(
         event,
         linkBubbleOwnerId: ctx.linkBubbleOwnerId,
         onOpen: ctx.openSelectedHtmlSuperscriptLink,
-        onOpenBubble: () => {
-          const ed = ctx.editorRef.current
-          if (!ed) {
-            return false
-          }
-          const bubble = getRichMarkdownSelectionLinkBubble(ed, ctx.rootRef.current)
-          if (!bubble) {
-            return false
-          }
-          ctx.setIsEditingLink(false)
-          ctx.setLinkBubble(bubble)
-          return true
-        }
+        onOpenBubble: () => openSelectedLinkBubble(ctx)
       })
     ) {
       return true
@@ -91,8 +206,7 @@ export function createRichMarkdownKeyHandler(
       return true
     }
 
-    // Offer the familiar Mod+Shift+X alternative to Tiptap’s Mod+Shift+S.
-    if (mod && event.shiftKey && event.key.toLowerCase() === 'x') {
+    if (isStrikeShortcut(event, mod)) {
       event.preventDefault()
       ctx.editorRef.current?.chain().focus().toggleStrike().run()
       return true
@@ -103,7 +217,7 @@ export function createRichMarkdownKeyHandler(
         editor: ctx.editorRef.current,
         event,
         isEditing: ctx.isEditingLinkRef.current,
-        isMac: ctx.isMac,
+        platform: getShortcutPlatform(),
         root: ctx.rootRef.current,
         setEditing: ctx.setIsEditingLink,
         setLinkBubble: ctx.setLinkBubble
@@ -112,197 +226,31 @@ export function createRichMarkdownKeyHandler(
       return true
     }
 
-    if (event.key === 'Backspace') {
-      const ed = ctx.editorRef.current
-      if (
-        ed &&
-        !isComposingMarkdownInput(event, ed) &&
-        (convertEmptyNestedOrderedItemToContinuation(ed) ||
-          collapseEmptyListContinuationParagraph(ed) ||
-          deleteAdjacentEmptyParagraph(ed, 'backward') ||
-          handleRichMarkdownTableBackspace(ed))
-      ) {
-        event.preventDefault()
-        return true
-      }
-    }
-
-    if (event.key === 'Delete') {
-      const ed = ctx.editorRef.current
-      if (
-        ed &&
-        !isComposingMarkdownInput(event, ed) &&
-        deleteAdjacentEmptyParagraph(ed, 'forward')
-      ) {
-        event.preventDefault()
-        return true
-      }
-    }
-
-    if (event.key === 'Enter') {
-      const ed = ctx.editorRef.current
-      if (
-        ed &&
-        !isComposingMarkdownInput(event, ed) &&
-        ctx.typedEmptyOrderedListMarkerRef.current &&
-        commitEmptyOrderedListMarkerAsText(ed)
-      ) {
-        ctx.typedEmptyOrderedListMarkerRef.current = false
-        event.preventDefault()
-        return true
-      }
-      if (ed && !isComposingMarkdownInput(event, ed) && exitTrailingEmptyOrderedListItem(ed)) {
-        event.preventDefault()
-        return true
-      }
-      // Table Enter must precede unserializable in-cell paragraph insertion; open menus retain Enter ownership.
-      if (
-        ed &&
-        !ctx.slashMenuRef.current &&
-        !ctx.docLinkMenuRef.current &&
-        !isComposingMarkdownInput(event, ed) &&
-        handleRichMarkdownTableEnter(ed, event, mod)
-      ) {
-        event.preventDefault()
-        return true
-      }
-    }
-
-    // Menus own Tab while open; otherwise navigate table cells before list/code indentation and prevent focus escape.
-    if (event.key === 'Tab' && !ctx.slashMenuRef.current && !ctx.docLinkMenuRef.current) {
+    if (event.key === 'Backspace' && handleBackspaceKey(ctx, event)) {
       event.preventDefault()
-      const ed = ctx.editorRef.current
-      if (!ed) {
-        return true
-      }
-      flushPendingProseMirrorSelection(ed)
-
-      // Run table navigation before list indentation because this handler precedes Tiptap’s table shortcuts.
-      if (!isComposingMarkdownInput(event, ed) && handleRichMarkdownTableTab(ed, event.shiftKey)) {
-        return true
-      }
-
-      if (event.shiftKey) {
-        if (!outdentRichMarkdownCodeBlock(ed)) {
-          outdentRichMarkdownListItem(ed)
-        }
-        return true
-      }
-
-      if (ed.isActive('codeBlock')) {
-        indentRichMarkdownCodeBlock(ed)
-        return true
-      }
-
-      // Consume Tab even when list indentation no-ops, preventing focus escape.
-      indentRichMarkdownListItem(ed)
+      return true
+    }
+    const macForwardDelete = isMacForwardDelete(ctx, event)
+    if ((event.key === 'Delete' || macForwardDelete) && handleForwardDeleteKey(ctx, event)) {
+      event.preventDefault()
       return true
     }
 
-    // Handle document links before the slash-menu early return or their menu becomes unreachable.
-    const currentDocLinkMenu = ctx.docLinkMenuRef.current
-    if (currentDocLinkMenu) {
-      const currentFilteredDocLinkRows = ctx.filteredDocLinkRowsRef.current
-      const activeEditorForDocLink = ctx.editorRef.current
-
-      if (event.key === 'ArrowDown') {
-        if (currentFilteredDocLinkRows.length === 0) {
-          return false
-        }
-        event.preventDefault()
-        ctx.setSelectedDocLinkIndex(
-          (currentIndex) => (currentIndex + 1) % currentFilteredDocLinkRows.length
-        )
-        return true
-      }
-      if (event.key === 'ArrowUp') {
-        if (currentFilteredDocLinkRows.length === 0) {
-          return false
-        }
-        event.preventDefault()
-        ctx.setSelectedDocLinkIndex(
-          (currentIndex) =>
-            (currentIndex - 1 + currentFilteredDocLinkRows.length) %
-            currentFilteredDocLinkRows.length
-        )
-        return true
-      }
-      if (event.key === 'Enter' || event.key === 'Tab') {
-        // With no rows, let Enter create a paragraph; the next sync closes the menu.
-        if (currentFilteredDocLinkRows.length === 0 || !activeEditorForDocLink) {
-          return false
-        }
-        event.preventDefault()
-        const selectedRow =
-          currentFilteredDocLinkRows[ctx.selectedDocLinkIndexRef.current] ??
-          currentFilteredDocLinkRows[0]
-        if (selectedRow) {
-          commitRow(activeEditorForDocLink, currentDocLinkMenu, selectedRow)
-        }
-        return true
-      }
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        ctx.setDocLinkMenu(null)
-        return true
-      }
-      // Other keys fall through; selection/content updates resync the trigger and popover.
-    }
-
-    const currentSlashMenu = ctx.slashMenuRef.current
-    if (!currentSlashMenu) {
-      return false
-    }
-
-    const currentFilteredSlashCommands = ctx.filteredSlashCommandsRef.current
-
-    if (event.key === 'Escape') {
+    // Only a slash menu with matches owns Enter/Tab; an empty one ("No blocks found") passes them to table handling.
+    const slashMenuOwnsKeys =
+      ctx.slashMenuRef.current !== null && ctx.filteredSlashCommandsRef.current.length > 0
+    if (event.key === 'Enter' && handleEnterKey(ctx, event, mod, slashMenuOwnsKeys)) {
       event.preventDefault()
-      ctx.setSlashMenu(null)
+      return true
+    }
+    if (event.key === 'Tab' && !slashMenuOwnsKeys && !ctx.docLinkMenuRef.current) {
+      // Consume Tab even when nothing indents, preventing focus escape.
+      event.preventDefault()
+      handleTabKey(ctx, event)
       return true
     }
 
-    if (currentFilteredSlashCommands.length === 0) {
-      return false
-    }
-
-    // The lifetime-stable handler must read the current editor from its ref.
-    const activeEditor = ctx.editorRef.current
-    if (!activeEditor) {
-      return false
-    }
-
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      ctx.setSelectedCommandIndex(
-        (currentIndex) => (currentIndex + 1) % currentFilteredSlashCommands.length
-      )
-      return true
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      ctx.setSelectedCommandIndex(
-        (currentIndex) =>
-          (currentIndex - 1 + currentFilteredSlashCommands.length) %
-          currentFilteredSlashCommands.length
-      )
-      return true
-    }
-    if (event.key === 'Enter' || event.key === 'Tab') {
-      event.preventDefault()
-      // Read the latest highlighted command through its ref, avoiding the initial render’s stale selection.
-      const selectedCommand = currentFilteredSlashCommands[ctx.selectedCommandIndexRef.current]
-      if (selectedCommand) {
-        runSlashCommand(
-          activeEditor,
-          currentSlashMenu,
-          selectedCommand,
-          () => ctx.handleLocalImagePickRef.current(),
-          () => ctx.handleEmojiPickRef.current(currentSlashMenu)
-        )
-      }
-      return true
-    }
-    return false
+    // Handle document links before the slash menu or their menu becomes unreachable.
+    return handleDocLinkMenuKey(ctx, event) ?? handleSlashMenuKey(ctx, event)
   }
 }

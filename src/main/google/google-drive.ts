@@ -5,6 +5,7 @@ import { formatMegabytes, TOOL_LIST_PAGE_SIZE } from '../../shared/tool-output-l
 import { DRIVE_UPLOAD_MAX_BYTES } from '../../shared/rpc-contract/google-files-params'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../shared/errors/error-message'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import {
   allDrives,
@@ -19,8 +20,9 @@ import {
   FOLDER_TYPE,
   getDriveFile,
   multipart,
-  requireDriveId,
+  requireDriveRef,
   resolveFolder,
+  resourceKeyHeaders,
   SHEET_TYPE,
   SLIDES_TYPE,
   summarize
@@ -29,6 +31,7 @@ import {
 const ListSchema = lazyZodSchema(() =>
   z.object({
     files: z.array(DriveFileSchema).default([]),
+    incompleteSearch: z.boolean().optional(),
     nextPageToken: z.string().optional()
   })
 )
@@ -37,7 +40,7 @@ export async function searchDrive(
   api: GoogleApi,
   args: { query?: string; in?: string; pageToken?: string; limit?: number }
 ): Promise<DriveListView> {
-  const folder = args.in ? await resolveFolder(api, args.in) : undefined
+  const folder = args.in ? await resolveFolder(api, args.in, 'search') : undefined
   const words = args.query?.trim()
   const terms = [
     ...(words
@@ -48,7 +51,7 @@ export async function searchDrive(
   ]
   const url = allDrives(new URL(`${DRIVE}/files`))
   url.searchParams.set('q', terms.join(' and '))
-  url.searchParams.set('fields', `nextPageToken,files(${FILE_FIELDS})`)
+  url.searchParams.set('fields', `nextPageToken,incompleteSearch,files(${FILE_FIELDS})`)
   url.searchParams.set('pageSize', String(args.limit ?? TOOL_LIST_PAGE_SIZE))
   url.searchParams.set('includeItemsFromAllDrives', 'true')
   url.searchParams.set('corpora', 'allDrives')
@@ -59,11 +62,12 @@ export async function searchDrive(
   if (args.pageToken) {
     url.searchParams.set('pageToken', args.pageToken)
   }
-  const list = await api.get('drive', url.toString(), parseGoogleJson(ListSchema))
+  const list = await api.get('drive', url.toString(), parseGoogleJson(ListSchema), folder?.headers)
   return {
     account: api.email,
-    ...(folder ? { folder } : {}),
+    ...(folder ? { folder: { id: folder.id, name: folder.name } } : {}),
     files: list.files.map(summarize),
+    ...(list.incompleteSearch ? { incompleteSearch: true } : {}),
     ...(list.nextPageToken ? { nextPageToken: list.nextPageToken } : {})
   }
 }
@@ -117,14 +121,14 @@ export async function uploadDrive(
   url.searchParams.set('fields', FILE_FIELDS)
   const file = await api.send(
     'drive',
-    { method: 'POST', url: url.toString(), raw: upload },
+    { method: 'POST', url: url.toString(), raw: upload, headers: folder?.headers },
     parseGoogleJson(DriveFileSchema)
   )
   return {
     account: api.email,
     file: summarize(file),
     done: args.convert ? 'Uploaded and converted' : 'Uploaded',
-    ...(folder ? { folder } : {})
+    ...(folder ? { folder: { id: folder.id, name: folder.name } } : {})
   }
 }
 
@@ -140,6 +144,7 @@ export async function makeFolder(
     {
       method: 'POST',
       url: url.toString(),
+      headers: parent?.headers,
       json: {
         name: args.name,
         mimeType: FOLDER_TYPE,
@@ -153,7 +158,7 @@ export async function makeFolder(
     account: api.email,
     file: summarize(file),
     done: 'Made folder',
-    ...(parent ? { folder: parent } : {})
+    ...(parent ? { folder: { id: parent.id, name: parent.name } } : {})
   }
 }
 
@@ -161,7 +166,8 @@ export async function moveDrive(
   api: GoogleApi,
   args: { ref: string; folder: string }
 ): Promise<DriveWriteView> {
-  const file = await getDriveFile(api, requireDriveId(args.ref))
+  const target = requireDriveRef(args.ref)
+  const file = await getDriveFile(api, target.id, target.headers)
   const folder = await resolveFolder(api, args.folder)
   const url = fileUrl(file.id)
   url.searchParams.set('addParents', folder.id)
@@ -172,10 +178,20 @@ export async function moveDrive(
   url.searchParams.set('fields', FILE_FIELDS)
   const moved = await api.send(
     'drive',
-    { method: 'PATCH', url: url.toString(), json: {} },
+    {
+      method: 'PATCH',
+      url: url.toString(),
+      headers: resourceKeyHeaders(target.headers, folder.headers),
+      json: {}
+    },
     parseGoogleJson(DriveFileSchema)
   )
-  return { account: api.email, file: summarize(moved), done: 'Moved', folder }
+  return {
+    account: api.email,
+    file: summarize(moved),
+    done: 'Moved',
+    folder: { id: folder.id, name: folder.name }
+  }
 }
 
 export async function shareDrive(
@@ -188,7 +204,8 @@ export async function shareDrive(
     askedBy?: string | null
   }
 ): Promise<DriveWriteView> {
-  const file = await getDriveFile(api, requireDriveId(args.ref))
+  const target = requireDriveRef(args.ref)
+  const file = await getDriveFile(api, target.id, target.headers)
   const shared: string[] = []
   for (const email of args.with) {
     const url = fileUrl(file.id, '/permissions')
@@ -203,14 +220,15 @@ export async function shareDrive(
         {
           method: 'POST',
           url: url.toString(),
+          headers: target.headers,
           json: { type: 'user', role: args.role, emailAddress: email }
         },
         parseGoogleJson(z.object({ id: z.string() }))
       )
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       throw new GoogleToolError(
-        `${shared.length ? `Shared with ${shared.join(', ')}; ` : ''}not with ${email}: ${reason}`
+        `${shared.length ? `Shared with ${shared.join(', ')}; ` : ''}stopped at ${email}: ${reason}`
       )
     }
     shared.push(email)

@@ -1,10 +1,10 @@
 import {
   ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY,
   ORCA_ACCOUNT_SERVER_SIGN_IN_RUNTIME_CAPABILITY
-} from '../../shared/orca-account-runtime-capabilities'
+} from '#shared/orca-account-runtime-capabilities'
 import type { OrcaServerSignIn } from './orca-server-sign-in'
 
-export type OrcaServerSignInSource = OrcaServerSignIn | (() => Promise<OrcaServerSignIn>)
+type OrcaServerSignInSource = OrcaServerSignIn | (() => Promise<OrcaServerSignIn>)
 
 let installedSource: OrcaServerSignInSource | null = null
 let resolvedInstance: OrcaServerSignIn | null = null
@@ -56,6 +56,10 @@ export function resolveOrcaServerSignIn(): Promise<OrcaServerSignIn | null> {
     loadingPromise = loading
   }
   return loadingPromise
+}
+
+export function hasOrcaServerSignInInstalled(): boolean {
+  return installedSource !== null
 }
 
 /** Only a host that installed its account sign-in can be signed in by a client. */

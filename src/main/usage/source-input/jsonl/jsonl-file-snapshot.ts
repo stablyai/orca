@@ -52,7 +52,7 @@ export function sameJsonlFileSnapshot(left: JsonlFileSnapshot, right: JsonlFileS
   return SNAPSHOT_FIELDS.every((field) => left[field] === right[field])
 }
 
-export async function rejectUnchangedJsonlFileRead(
+async function rejectUnchangedJsonlFileRead(
   filePath: string,
   handle: FileHandle,
   initial: JsonlFileSnapshot
@@ -71,9 +71,11 @@ export async function readJsonlSnapshotRange(
   handle: FileHandle,
   initial: JsonlFileSnapshot,
   start: number,
-  endExclusive: number
+  endExclusive: number,
+  scratch?: Buffer
 ): Promise<Buffer | null> {
-  const buffer = Buffer.allocUnsafe(endExclusive - start)
+  const length = endExclusive - start
+  const buffer = scratch?.length === length ? scratch : Buffer.allocUnsafe(length)
   let consumed = 0
   while (consumed < buffer.length) {
     const { bytesRead } = await handle.read(

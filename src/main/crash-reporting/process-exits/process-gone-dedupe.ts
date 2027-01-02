@@ -1,4 +1,4 @@
-const DEFAULT_PROCESS_GONE_DEDUPE_WINDOW_MS = 2_000
+export const DEFAULT_PROCESS_GONE_DEDUPE_WINDOW_MS = 2_000
 const DEFAULT_PROCESS_GONE_DEDUPE_MAX_KEYS = 128
 
 type ProcessGoneDedupeOptions = {
@@ -6,7 +6,7 @@ type ProcessGoneDedupeOptions = {
   maxKeys?: number
 }
 
-export type ProcessGoneDedupeClaim = {
+type ProcessGoneDedupeClaim = {
   readonly key: string
 }
 

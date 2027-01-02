@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { nodeDistMirrorRefusalText } from '@/ssh/ssh-host-node-download-copy'
 import {
   NODE_DIST_MIRROR_SUGGESTION,
@@ -20,6 +21,7 @@ import {
 } from '../ui/dialog'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
+import { appStoreActions } from '@/store/actions'
 
 const INPUT_ID = 'node-dist-mirror-dialog-url'
 const HINT_ID = 'node-dist-mirror-dialog-hint'
@@ -27,10 +29,13 @@ const HINT_ID = 'node-dist-mirror-dialog-hint'
 /** "Use a Node.js mirror" for an SSH host whose setup couldn't download Node on either machine. */
 export default function NodeDistMirrorDialog(): React.JSX.Element | null {
   const t = useTranslate()
-  const targetId = useAppStore((s) => readNodeDistMirrorDialogTarget(s.modalData))
-  const closeModal = useAppStore((s) => s.closeModal)
+  const targetId = useAppStoreKey('modalData', (modalData) =>
+    readNodeDistMirrorDialogTarget(modalData)
+  )
+  const closeModal = appStoreActions.closeModal
   const mountedRef = useMountedRef()
   const [text, setText] = useState(NODE_DIST_MIRROR_SUGGESTION)
+  const isDirty = text !== NODE_DIST_MIRROR_SUGGESTION
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The modal slot has no trigger to restore focus to automatically.
@@ -73,6 +78,8 @@ export default function NodeDistMirrorDialog(): React.JSX.Element | null {
       <DialogContent
         surface="security"
         showCloseButton={!busy}
+        data-unsaved-draft={isDirty || undefined}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => isDirty)}
         onCloseAutoFocus={(event) => {
           if (returnFocusTo?.isConnected) {
             event.preventDefault()
@@ -121,7 +128,7 @@ export default function NodeDistMirrorDialog(): React.JSX.Element | null {
               aria-describedby={HINT_ID}
             />
             {error ? (
-              <p id={HINT_ID} role="alert" className="text-xs text-destructive">
+              <p id={HINT_ID} role="alert" className="text-xs text-destructive wrap-anywhere">
                 {error}
               </p>
             ) : (

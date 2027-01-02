@@ -1,8 +1,11 @@
-import type { AgentRowState } from '../../../../../../shared/agent-status/presentation/agent-row-decay-state'
-import type { AgentChildRowModel } from '../../../../../../shared/agent-status/presentation/agent-child-row-model'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
-import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
-import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
+import type { AgentRowState } from '#shared/agent-status/presentation/agent-row-decay-state'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import {
+  buildAgentRowLineageTree,
+  type AgentRowLineageTree
+} from '@/lib/agent-status/presentation/agent-row-lineage-model'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { classifySlotLine, slotLineAt, type SlotLineSignal } from './worktree-card-slot-signal'
 
@@ -12,6 +15,8 @@ export type SlotAgentLine = {
 }
 
 export type SlotAgentSignals = {
+  rootRows: readonly DashboardAgentRow[]
+  childrenByParentPaneKey: ReadonlyMap<string, readonly DashboardAgentRow[]>
   rootCount: number
   lines: SlotAgentLine[]
   allSignals: SlotLineSignal[]
@@ -41,17 +46,37 @@ function projectSlotAgentLine(
 /** `unread[i]` is the acknowledgement-based unread flag for `agents[i]` (`selectAgentRowsUnread`). */
 export function buildSlotAgentSignals(
   agents: readonly DashboardAgentRow[],
-  unread: readonly boolean[]
+  unread: readonly boolean[],
+  lineageTree: AgentRowLineageTree<DashboardAgentRow> = buildAgentRowLineageTree(agents)
 ): SlotAgentSignals {
   const lines = agents.map((agent, index): SlotAgentLine => {
     const { dotState, kind } = projectSlotAgentLine(agent, unread[index] ?? false)
+    const leadState = agent.entry.mainAgent?.state
+    const countedByChild =
+      dotState === 'waiting' &&
+      (leadState === 'working' || leadState === 'done') &&
+      lineageTree.childrenByParentPaneKey
+        .get(agent.paneKey)
+        ?.some(
+          (child) =>
+            child.rowSource === 'subagent' &&
+            child.activationPaneKey === agent.paneKey &&
+            child.childRow?.displayState === 'waiting'
+        )
     return {
       agent,
-      signal: { kind, at: slotLineAt(agent, kind), monitoring: dotState === 'monitoring' }
+      signal: {
+        kind,
+        at: slotLineAt(agent, kind),
+        monitoring: dotState === 'monitoring',
+        ...(countedByChild ? { countedByChild } : {})
+      }
     }
   })
   return {
-    rootCount: buildAgentRowLineageTree([...agents]).rootRows.length,
+    rootRows: lineageTree.rootRows,
+    childrenByParentPaneKey: lineageTree.childrenByParentPaneKey,
+    rootCount: lineageTree.rootRows.length,
     lines,
     allSignals: lines.map((line) => line.signal)
   }

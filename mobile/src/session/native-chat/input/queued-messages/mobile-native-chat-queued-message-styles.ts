@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import {
   COMPOSER_INSET_TOP,
   COMPOSER_TUCK
@@ -9,7 +9,6 @@ import { themedStyleSheet } from '../../../../theme/themed-styles'
 // Keep 44pt targets inside the parent row because Android drops outside touches.
 const MIN_TOUCH_TARGET = 44
 const HEADER_HEIGHT = spacing.xl + spacing.sm
-const META_LINE_HEIGHT = typography.metaSize + spacing.xs
 const QUEUE_BOX_RADIUS = 20
 const ROW_MIN_HEIGHT = 52
 const STEER_PILL_HEIGHT = 32
@@ -24,9 +23,9 @@ const SEND_CIRCLE = 32
 export const QUEUE_SEND_HIT_SLOP = (QUEUE_ICON_COLUMN - SEND_CIRCLE) / 2
 
 export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
-  // The queue card: its own surface above the composer, on the composer's 12pt edges.
+  // The queue card: its own surface above the composer, on the composer's 16pt edges.
   queueList: {
-    marginHorizontal: spacing.md,
+    marginHorizontal: spacing.lg,
     marginTop: spacing.xs,
     // With the composer's own top inset, an 8pt gap.
     marginBottom: spacing.sm - COMPOSER_INSET_TOP
@@ -58,7 +57,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   inlineList: { flexShrink: 1, minHeight: 0 },
   inlineBox: { flexShrink: 1, minHeight: 0 },
   // Above a prompt card: a closed box of its own, matching the card's surface and inset.
-  closedList: { marginHorizontal: spacing.sm, marginTop: 0, marginBottom: 6 },
+  closedList: { marginHorizontal: spacing.lg, marginTop: 0, marginBottom: spacing.sm },
   closedBox: {
     backgroundColor: colors.composerSurface,
     // Every corner: the tucked box's own top corners would outrank a plain borderRadius.
@@ -73,9 +72,9 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center'
   },
-  // The header's label and folded preview, which fold the card like its chevron does.
   headerFold: {
     flex: 1,
+    alignSelf: 'stretch',
     minWidth: 0,
     minHeight: QUEUE_HEADER_HEIGHT,
     flexDirection: 'row',
@@ -85,19 +84,9 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   foldChevron: {
     width: QUEUE_ICON_COLUMN,
-    minHeight: QUEUE_HEADER_HEIGHT,
+    minHeight: MIN_TOUCH_TARGET,
     alignItems: 'center',
     justifyContent: 'center'
-  },
-  foldedPreview: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    lineHeight: META_LINE_HEIGHT,
-    flexShrink: 1
-  },
-  foldedSender: {
-    color: colors.textPrimary,
-    fontWeight: '500'
   },
   // Wrap header actions onto their own lines at large text sizes.
   headerActionsLine: {
@@ -118,21 +107,26 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgRaised
   },
   headerLabel: {
+    ...type.chatMeta,
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    lineHeight: META_LINE_HEIGHT,
     fontWeight: '600',
     paddingVertical: spacing.sm,
     flexShrink: 0
+  },
+  headerNotice: {
+    ...type.chatMeta,
+    color: colors.textMuted,
+    paddingHorizontal: spacing.md,
+    paddingTop: 0,
+    paddingBottom: spacing.xs
   },
   headerLabelPaused: {
     color: colors.textPrimary,
     fontWeight: '500'
   },
   headerCount: {
+    ...type.chatMeta,
     color: colors.textMuted,
-    fontSize: typography.metaSize,
-    lineHeight: META_LINE_HEIGHT,
     paddingVertical: spacing.sm,
     fontVariant: ['tabular-nums'],
     flexShrink: 0
@@ -146,7 +140,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.sm,
-    borderRadius: radii.control
+    borderRadius: radii.button
   },
   card: {
     minHeight: MIN_TOUCH_TARGET
@@ -179,6 +173,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: 0,
     gap: 6
   },
+  // A card still being sent has no grip yet; its text must not move when it gets one.
+  gripSlot: { width: 18 + 2 * spacing.xs },
   divided: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.composerBorder
@@ -195,9 +191,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0
   },
   metaText: {
+    ...type.chatMeta,
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    lineHeight: META_LINE_HEIGHT,
     flexShrink: 1
   },
   metaFixed: {
@@ -208,9 +203,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0
   },
   bodyText: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    lineHeight: typography.bodySize + 5
+    ...type.chatRow,
+    color: colors.textPrimary
   },
   expandedBody: {
     paddingLeft: spacing.md,
@@ -218,14 +212,17 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     paddingBottom: spacing.sm
   },
   caption: {
+    ...type.chatMeta,
     color: colors.textSecondary,
-    fontSize: typography.metaSize
+    flexShrink: 1
   },
   editorHeading: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.xs
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm
   },
   captionReturned: {
     color: colors.statusRed
@@ -244,8 +241,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0
   },
   steerLabel: {
+    ...type.chatMeta,
     color: colors.textPrimary,
-    fontSize: 13,
     fontWeight: '600'
   },
   moreButton: {
@@ -257,12 +254,12 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0
   },
   actionLabel: {
+    ...type.chatMeta,
     color: colors.textPrimary,
-    fontSize: typography.metaSize,
     fontWeight: '500'
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   // The head card the composer's Steer queued would send; translucent so its Steer pill still shows.
   lit: {
@@ -270,6 +267,6 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   // The lit row's Send fills like the composer's primary (orca #40820).
   litAction: {
-    backgroundColor: colors.surfaceBright
+    backgroundColor: colors.accentBlue
   }
 }))

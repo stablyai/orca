@@ -1,0 +1,28 @@
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+
+export const EMPTY_WORKSPACE_ROOTS: ReadonlySet<string> = new Set()
+
+type KnownWorkspaceRoot = {
+  path?: unknown
+  hostId?: string | null
+}
+
+/** Normalized comparison keys for registered workspace roots on the same execution host. */
+export function collectKnownWorkspaceRoots(
+  worktrees: readonly KnownWorkspaceRoot[] | undefined,
+  worktreeHostId: string | null = null
+): ReadonlySet<string> {
+  const expectedHostId = worktreeHostId ?? 'local'
+  const roots = new Set<string>()
+  for (const row of worktrees ?? []) {
+    if (
+      typeof row.path !== 'string' ||
+      !row.path.trim() ||
+      (row.hostId ?? 'local') !== expectedHostId
+    ) {
+      continue
+    }
+    roots.add(normalizeRuntimePathForComparison(row.path))
+  }
+  return roots
+}

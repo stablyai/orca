@@ -51,11 +51,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          MAIN_REPO_TOKEN: ${{ github.token }}
           FORCED: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
         run: |
           set -euo pipefail
-          head_sha="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          # Plain git, because the API allowance all workflows share can be used up.
+          head_sha="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" || head_sha=''
           [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not resolve main"; exit 1; }
           echo "head_sha=$head_sha" >>"$GITHUB_OUTPUT"
           if [[ "$FORCED" == "true" ]]; then
@@ -81,18 +81,18 @@ jobs:
             echo "main moved to $head_sha (last hourly built $last_sha); building."
           fi
 
-  # As release-cut does: every SSH host runs orcad, deployed from the template this build ships.
+  # Reuse a qualified template when main's commit was already qualified (e.g. force dispatch or prior release/adhoc).
   orcad-template:
     needs: preflight
     if: needs.preflight.outputs.should_build == 'true'
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/node-server-tests.yml
+    uses: ./.github/workflows/qualified-orcad-template.yml
     with:
       ref: ${{ needs.preflight.outputs.head_sha }}
-      build_template: true
       reuse_windows_prebuild_cache: true
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   release-javascript:
     needs: preflight
@@ -102,23 +102,17 @@ jobs:
       ref: ${{ needs.preflight.outputs.head_sha }}
       dev_build: true
 
-  build-hourly-mac:
-    needs:
-      - preflight
-      - orcad-template
-      - release-javascript
+  prepare-hourly-mac-release:
+    needs: preflight
     if: needs.preflight.outputs.should_build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
-      tag: ${{ steps.release.outputs.tag }}
       version: ${{ steps.hourly.outputs.version }}
-      head_sha: ${{ needs.preflight.outputs.head_sha }}
-      published: ${{ steps.publish_live.outcome == 'success' && 'true' || 'false' }}
-    # Hosted macos-15 cannot boot the packaged x64 terminal host that afterPack verifies.
-    runs-on: blacksmith-6vcpu-macos-15
-    # Allow 150min for install 3×10 + publish 2×45 + ~25 setup/build/verify; outer timeout otherwise interrupts cleanup.
-    timeout-minutes: 150
-    env:
-      NODE_OPTIONS: --max-old-space-size=4096
+      build_number: ${{ steps.hourly.outputs.build_number }}
+      name: ${{ steps.hourly.outputs.name }}
+      commit: ${{ steps.hourly.outputs.commit }}
+      tag: ${{ steps.release.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -126,6 +120,13 @@ jobs:
           ref: ${{ needs.preflight.outputs.head_sha }}
           # Version helpers only read HEAD; published versions come from git tags.
           fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            /package.json
+            /.github/actions/
+            /config/scripts/release/versioning/
+            /config/scripts/hourly-build-version.mjs
+          sparse-checkout-cone-mode: false
           # Read this repo without persisted credentials; write orca-hourly via env App token (zizmor: artipacked).
           persist-credentials: false
 
@@ -138,6 +139,114 @@ jobs:
           owner: stablyai
           repositories: orca-hourly
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Compute hourly version
+        id: hourly
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+        run: |
+          set -euo pipefail
+          # The script continues numbering for its resolved base version; stranded drafts still reserve numbers,
+          # although freshness checks exclude them because they never shipped.
+          names="$(gh release list --repo "$HOURLY_REPO" --limit 200 --json name \
+            --jq '.[].name // empty')"
+          # Tags survive release deletion, preventing updater version regression.
+          # 2026-09-14: deleting v1.4.202 made release-list fallback ship 1.4.202-hourly below installed 1.4.203-hourly.
+          # Plain git, because the API allowance all workflows share can be used up.
+          version_tags() {
+            git ls-remote --tags --refs "https://github.com/$1" 'refs/tags/v*' | sed 's#.*refs/tags/##'
+          }
+          main_tags="$(version_tags "$GITHUB_REPOSITORY")" || main_tags=''
+          # Already-shipped channel tags also floor versions: never follow installed 1.4.203-hourly with 1.4.202-hourly.
+          channel_tags="$(version_tags "$HOURLY_REPO")" || channel_tags=''
+          if [[ -z "$main_tags" || -z "$channel_tags" ]]; then
+            echo "::error::Could not read the published version tags, so this hourly could get a version below the installed one."
+            exit 1
+          fi
+          published="$main_tags"$'\n'"$channel_tags"
+          echo "Published version sources: $(grep -c . <<<"$main_tags" || true) main tags, $(grep -c . <<<"$channel_tags" || true) channel tags"
+          ORCA_PUBLISHED_VERSIONS="$published" ORCA_HOURLY_RELEASE_NAMES="$names" \
+            node "$(if [ -f config/scripts/release/versioning/hourly-build-version.mjs ]; then printf %s config/scripts/release/versioning/hourly-build-version.mjs; else printf %s config/scripts/hourly-build-version.mjs; fi)" \
+            >"$RUNNER_TEMP/hourly-identity.txt"
+          grep -E '^(version|build_number)=' "$RUNNER_TEMP/hourly-identity.txt"
+          # Dispatch YAML can be newer than the pinned source’s version script; reject missing output before publishing an untitled release.
+          if ! grep -q '^name=' "$RUNNER_TEMP/hourly-identity.txt"; then
+            echo "::error::hourly-build-version.mjs emitted no release name; this workflow and main's copy of the script are out of sync."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/hourly-identity.txt" >>"$GITHUB_OUTPUT"
+
+      - name: Create hourly release
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          TAG: v${{ steps.hourly.outputs.version }}
+          NAME: ${{ steps.hourly.outputs.name }}
+          SHA: ${{ needs.preflight.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          # Freshness parses the 12-character source SHA from the body even though titles show seven.
+          short_sha="${SHA:0:12}"
+          # Precreate a known tag as draft so builder cannot infer it from package.json.
+          # Keep incomplete assets invisible until manifest verification, even if timeout kills the job without cleanup.
+          gh release create "$TAG" \
+            --repo "$HOURLY_REPO" \
+            --title "$NAME" \
+            --draft \
+            --notes "Automated hourly macOS, Windows, and Linux dev build from commit \`$short_sha\`.
+
+          Built from [\`stablyai/orca@$short_sha\`](https://github.com/stablyai/orca/commit/$SHA).
+
+          **Unvetted.** No tests ran. The macOS build is signed and notarized like a
+          release, so it installs through Orca's in-app updater and opens from a manual
+          download without a Gatekeeper prompt — but nothing here has been reviewed.
+
+          **Windows builds are unsigned.** They install and update normally once you
+          are on one, but a signed Stable or RC build cannot install one through the
+          in-app updater — download \`orca-windows-setup.exe\` below and run it once
+          (SmartScreen will warn about an unknown publisher). Every later switch,
+          including back to Stable, works in-app from there."
+          echo "tag=$TAG" >>"$GITHUB_OUTPUT"
+
+  build-hourly-mac-arch:
+    needs:
+      - preflight
+      - release-javascript
+      - prepare-hourly-mac-release
+    if: needs.preflight.outputs.should_build == 'true'
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      # Only GitHub's refusals stopped a chip: its draft is kept for "Re-run failed jobs".
+      refused: ${{ contains(steps.*.outputs.refused, 'true') && 'true' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    # Match each slice to its native GitHub-hosted macOS runner so afterPack boots both terminal hosts natively.
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-15' }}
+    # Allow install 3×10 + template wait 45 + publish 2×45 + ~25 setup/build/verify; outer timeout otherwise interrupts cleanup.
+    timeout-minutes: 195
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.preflight.outputs.head_sha }}
+          # Version helpers only read HEAD; published versions come from git tags.
+          fetch-depth: 1
+          # Read this repo without persisted credentials; write orca-hourly via env App token (zizmor: artipacked).
+          persist-credentials: false
+
       - name: Setup pnpm
         uses: ./.github/actions/setup-pnpm
 
@@ -145,22 +254,21 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
+          package-manager-cache: false
+
+      # Only main warms these four files. beforePack checks each stamp and rebuilds on a miss.
+      - name: Prebuild macOS Rust helpers during dependency installation
+        id: mac-rust
+        background: true
+        continue-on-error: true
+        uses: ./.github/actions/desktop-rust-cache
+        with:
+          warm: 'true'
 
       # Cache bundled host Node by exact pin without restore keys.
       - name: Locate the pinned Node runtime cache
         shell: bash
         run: echo "ORCA_NODE_RUNTIME_CACHE_DIR=$HOME/Library/Caches/orca-node-runtime" >>"$GITHUB_ENV"
-
-      - name: Cache the pinned Node runtime
-        uses: actions/cache@v5
-        with:
-          path: ~/Library/Caches/orca-node-runtime
-          key: orca-node-runtime-mac-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
 
       - name: Resolve electron-builder download versions
         id: eb-versions
@@ -173,23 +281,80 @@ jobs:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-          key: electron-builder-mac-${{ steps.eb-versions.outputs.versions }}
+          key: electron-builder-mac-${{ matrix.arch }}-${{ steps.eb-versions.outputs.versions }}
           restore-keys: |
-            electron-builder-mac-
+            electron-builder-mac-${{ matrix.arch }}-
 
       # Restore-keys bring back every older Electron zip; drop them so the next save keeps only this version.
       - name: Prune stale Electron downloads
         shell: bash
         run: if [ -f config/scripts/electron-installation/prune-electron-download-cache.mjs ]; then node config/scripts/electron-installation/prune-electron-download-cache.mjs; fi
 
-      # Install both x64/arm64 optional natives for both macOS packages.
+      # Save the key before Swift fills .build so cache cleanup can reuse it.
+      - name: Resolve macOS native helper cache key
+        id: macos-helper-key
+        env:
+          CACHE_KEY: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'native/worktree-cow-clone/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/build-worktree-cow-clone.mjs', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+        run: echo "key=$CACHE_KEY" >> "$GITHUB_OUTPUT"
+
+      - name: Cache macOS native helpers
+        id: macos-native-helpers
+        uses: actions/cache@v5
+        with:
+          path: |
+            native/computer-use-macos/.build/release
+            native/keyboard-layout-macos/.build/release
+            native/menu-bar-macos/.build/release
+            native/notification-status-macos/.build/release
+            native/process-footprint-macos/.build/release
+            native/socket-owner-macos/.build/release
+            native/worktree-cow-clone/.build
+          key: ${{ steps.macos-helper-key.outputs.key }}
+
+      # Hash the native sources before Swift writes debug output. verify:computer-native still runs swift test.
+      - name: Compile Swift provider tests during dependency installation
+        id: swift-tests
+        if: hashFiles('native/computer-use-macos/Package.swift') != ''
+        background: true
+        continue-on-error: true
+        run: |
+          # Match the checked-out verifier so older releases can reuse this build too.
+          args=(--build-tests --package-path native/computer-use-macos)
+          if grep -Fq -- '--disable-index-store' config/scripts/runtime-verification/desktop-transport/verify-computer-native.mjs 2>/dev/null; then
+            args+=(--disable-index-store)
+          fi
+          swift build "${args[@]}"
+
+      # Older refs keep their original install and target selection.
       - name: Install dependencies
+        id: mac-dependencies
+        background: true
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile --cpu=current,x64,arm64
+          command: |
+            if [ -f .github/scripts/install-desktop-dependencies.sh ]; then
+              bash .github/scripts/install-desktop-dependencies.sh
+            else
+              pnpm install --frozen-lockfile --cpu=current,${{ matrix.arch }}
+            fi
+
+      - name: Cache the pinned Node runtime
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/orca-node-runtime
+          key: orca-node-runtime-mac-${{ matrix.arch }}-${{ hashFiles('src/shared/node-runtime/node-runtime-pin.ts') }}
+
+      - name: Download shared JavaScript
+        if: needs.release-javascript.outputs.supported == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: release-javascript
+          path: .build/release-javascript
+
+      - wait: mac-dependencies
 
       # Build required out/mobile-web only when shared dev JavaScript is not restored.
       - uses: ./.github/actions/install-mobile-dependencies
@@ -205,59 +370,7 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
-      - name: Compute hourly version
-        id: hourly
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          MAIN_REPO_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # The script continues numbering for its resolved base version; stranded drafts still reserve numbers,
-          # although freshness checks exclude them because they never shipped.
-          names="$(gh release list --repo "$HOURLY_REPO" --limit 200 --json name \
-            --jq '.[].name // empty')"
-          # Tags survive release deletion, preventing updater version regression. Use a separate token because
-          # GH_TOKEN’s App grant is scoped to the channel repo; lookup failure falls back to package.json.
-          # 2026-09-14: deleting v1.4.202 made release-list fallback ship 1.4.202-hourly below installed 1.4.203-hourly.
-          main_tags="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api \
-            "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
-            --jq '.[].ref | sub("^refs/tags/"; "")' || true)"
-          # Already-shipped channel tags also floor versions: never follow installed 1.4.203-hourly with 1.4.202-hourly.
-          channel_tags="$(gh release list --repo "$HOURLY_REPO" --limit 200 --json tagName \
-            --jq '.[].tagName' || true)"
-          published="$main_tags"$'\n'"$channel_tags"
-          echo "Published version sources: $(grep -c . <<<"$main_tags" || true) main tags, $(grep -c . <<<"$channel_tags" || true) channel tags"
-          ORCA_PUBLISHED_VERSIONS="$published" ORCA_HOURLY_RELEASE_NAMES="$names" \
-            node "$(if [ -f config/scripts/release/versioning/hourly-build-version.mjs ]; then printf %s config/scripts/release/versioning/hourly-build-version.mjs; else printf %s config/scripts/hourly-build-version.mjs; fi)" \
-            >"$RUNNER_TEMP/hourly-identity.txt"
-          grep -E '^(version|build_number)=' "$RUNNER_TEMP/hourly-identity.txt"
-          # Dispatch YAML can be newer than the pinned source’s version script; reject missing output before publishing an untitled release.
-          if ! grep -q '^name=' "$RUNNER_TEMP/hourly-identity.txt"; then
-            echo "::error::hourly-build-version.mjs emitted no release name; this workflow and main's copy of the script are out of sync."
-            exit 1
-          fi
-          cat "$RUNNER_TEMP/hourly-identity.txt" >>"$GITHUB_OUTPUT"
-
-      - name: Download shared JavaScript
-        if: needs.release-javascript.outputs.supported == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          name: release-javascript
-          path: .build/release-javascript
-
-      - name: Cache macOS native helpers
-        id: macos-native-helpers
-        uses: actions/cache@v5
-        with:
-          path: |
-            native/computer-use-macos/.build/release
-            native/keyboard-layout-macos/.build/release
-            native/menu-bar-macos/.build/release
-            native/notification-status-macos/.build/release
-            native/process-footprint-macos/.build/release
-            native/socket-owner-macos/.build/release
-          key: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+      - wait: swift-tests
 
       - name: Build app
         run: |
@@ -279,6 +392,39 @@ jobs:
           # Unset dev identity so official-only stable/rc telemetry stays silent.
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
 
+      # The first packaged Mac addon needs host Node headers. Its real build still handles a miss.
+      - name: Prepare macOS addon headers
+        id: mac-addon-headers
+        background: true
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          if [ -f node_modules/node-gyp/bin/node-gyp.js ]; then
+            node node_modules/node-gyp/bin/node-gyp.js install --ensure
+          fi
+
+      # Keep the standalone runtime outside the app tree for the separate upload.
+      - name: Build Bun AOT runtime asset (macOS ${{ matrix.arch }})
+        id: bun-aot
+        background: true
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+        env:
+          ORCA_MAC_HOURLY: '1'
+          ORCA_HOURLY_BUILD_VERSION: ${{ needs.prepare-hourly-mac-release.outputs.version }}
+        with:
+          out-dir: ${{ runner.temp }}/bun-aot-runtime
+
+      # Overlap checkout/install/build with orcad-template; gate here before packaging.
+      - name: Wait for orcad template
+        id: template_wait
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { waitForTemplate } = await import(
+              `${process.env.GITHUB_WORKSPACE}/config/scripts/release/publication/github-refusals.mjs`
+            )
+            await waitForTemplate({ github, context, core })
+
       # After the app build so nothing that cleans out/ can drop it; electron-builder ships it.
       - name: Download the orcad deployment template
         uses: actions/download-artifact@v8
@@ -286,65 +432,55 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
-      # Refresh write token after build to give long notary/upload work a full hour.
-      - name: Re-mint hourly repo token for publish
-        id: app_token_publish
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.HOURLY_RELEASE_APP_ID }}
-          private-key: ${{ secrets.HOURLY_RELEASE_APP_PRIVATE_KEY }}
-          owner: stablyai
-          repositories: orca-hourly
+      - wait: mac-rust
 
-      - name: Create hourly release
-        id: release
+      - wait: [bun-aot, mac-addon-headers]
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
         shell: bash
         env:
-          GH_TOKEN: ${{ steps.app_token_publish.outputs.token }}
-          TAG: v${{ steps.hourly.outputs.version }}
-          NAME: ${{ steps.hourly.outputs.name }}
-          SHA: ${{ needs.preflight.outputs.head_sha }}
+          BUN_AOT_BIN: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}
         run: |
           set -euo pipefail
-          # Freshness parses the 12-character source SHA from the body even though titles show seven.
-          short_sha="${SHA:0:12}"
-          # Precreate a known tag as draft so builder cannot infer it from package.json.
-          # Keep incomplete assets invisible until manifest verification, even if timeout kills the job without cleanup.
-          gh release create "$TAG" \
-            --repo "$HOURLY_REPO" \
-            --title "$NAME" \
-            --draft \
-            --notes "Automated hourly macOS and Windows dev build from commit \`$short_sha\`.
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
 
-          Built from [\`stablyai/orca@$short_sha\`](https://github.com/stablyai/orca/commit/$SHA).
+      # Compiled beside this run by publish-hourly-mac-daemon-jit-runtime.yml. Without it, or with the repository variable
+      # ORCA_HOURLY_MAC_DAEMON set to off, the app is packaged and notarized alone.
+      - name: Fetch this hourly's Bun terminal daemon
+        id: mac-daemon
+        if: github.ref == 'refs/heads/main' && vars.ORCA_HOURLY_MAC_DAEMON != 'off'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC_ARCH: ${{ matrix.arch }}
+          SOURCE_SHA: ${{ needs.preflight.outputs.head_sha }}
+          APP_VERSION: ${{ needs.prepare-hourly-mac-release.outputs.version }}
+          OUT_DIR: .build/hourly-mac-daemon-compiled
+        run: node config/scripts/desktop-build/fetch-hourly-mac-daemon.mjs
 
-          **Unvetted.** No tests ran. The macOS build is signed and notarized like a
-          release, so it installs through Orca's in-app updater and opens from a manual
-          download without a Gatekeeper prompt — but nothing here has been reviewed.
-
-          **Windows builds are unsigned.** They install and update normally once you
-          are on one, but a signed Stable or RC build cannot install one through the
-          in-app updater — download \`orca-windows-setup.exe\` below and run it once
-          (SmartScreen will warn about an unknown publisher). Every later switch,
-          including back to Stable, works in-app from there."
-          echo "tag=$TAG" >>"$GITHUB_OUTPUT"
-
-      - name: Publish hourly macOS artifacts
+      - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@v4
         with:
-          # Allow two 45min pack/notarize/upload attempts; next hourly picks the same commit rather than paying for a third.
+          # Allow two 45min pack/notarize attempts; next hourly picks the same commit rather than paying for a third.
           timeout_minutes: 45
           max_attempts: 2
           retry_wait_seconds: 30
-          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$(if [ -f config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs; else printf %s config/scripts/pinned-node-downloads.mjs; fi)" darwin-arm64 darwin-x64 && node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && if { [ -f config/scripts/desktop-distribution/macos/build-mac-notarization-overlap.mjs ] || [ -f config/scripts/build-mac-notarization-overlap.mjs ]; }; then ORCA_MAC_HOURLY=1 node "$(if [ -f config/scripts/desktop-distribution/macos/build-mac-notarization-overlap.mjs ]; then printf %s config/scripts/desktop-distribution/macos/build-mac-notarization-overlap.mjs; else printf %s config/scripts/build-mac-notarization-overlap.mjs; fi)" --publish always; else ORCA_MAC_HOURLY=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac --publish always; fi
+          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$(if [ -f config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs; else printf %s config/scripts/pinned-node-downloads.mjs; fi)" darwin-${{ matrix.arch }} && node "$(if [ -f config/scripts/native-build/node-addons/ensure-native-runtime.mjs ]; then printf %s config/scripts/native-build/node-addons/ensure-native-runtime.mjs; else printf %s config/scripts/ensure-native-runtime.mjs; fi)" --runtime=electron && ORCA_MAC_HOURLY=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg zip --${{ matrix.arch }} --publish never
         env:
-          # Give publisher token write access to configured orca-hourly repo.
-          GH_TOKEN: ${{ steps.app_token_publish.outputs.token }}
-          ORCA_HOURLY_BUILD_VERSION: ${{ steps.hourly.outputs.version }}
-          ORCA_BUILD_COMMIT: ${{ steps.hourly.outputs.commit }}
+          ORCA_HOURLY_BUILD_VERSION: ${{ needs.prepare-hourly-mac-release.outputs.version }}
+          ORCA_BUILD_COMMIT: ${{ needs.prepare-hourly-mac-release.outputs.commit }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # beforePack and afterPack fail the package when the template is absent.
           ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('{0}/bun-aot-runtime/orca-runtime-darwin-{1}', runner.temp, matrix.arch) || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
+          ORCA_HOURLY_MAC_DAEMON_RUNTIME: ${{ github.ref == 'refs/heads/main' && steps.mac-daemon.outcome == 'success' && steps.mac-daemon.outputs.runtime || '' }}
+          ORCA_HOURLY_MAC_DAEMON_OUT: ${{ github.workspace }}/.build/hourly-mac-daemon
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           # Require Apple id/app-specific password/team for notarization, separate from signing cert.
@@ -352,10 +488,30 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
-      # Always refresh after upload: 2×45min can outlive the earlier token, including failed/cancelled uploads needing draft cleanup.
-      - name: Re-mint hourly repo token for verify and cleanup
-        id: app_token_final
-        if: always()
+      - name: Verify signed and stapled app
+        shell: bash
+        env:
+          MAC_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          app_dir=dist/mac
+          if [[ "$MAC_ARCH" == arm64 ]]; then app_dir=dist/mac-arm64; fi
+          codesign --verify --deep --strict "$app_dir/Orca.app"
+          xcrun stapler validate "$app_dir/Orca.app"
+
+      - name: Verify this architecture's updater files
+        env:
+          MAC_ARCH: ${{ matrix.arch }}
+          MAC_VERSION: ${{ needs.prepare-hourly-mac-release.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Builder cannot write this field, so older macOS updaters would install a build that won't launch.
+          node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
+          node config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs stage "$MAC_ARCH" "$MAC_VERSION" dist .build/mac-manifests
+
+      # Mint write token after notarization so uploads always get a fresh one-hour window.
+      - name: Mint hourly repo token for upload
+        id: app_token_upload
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ secrets.HOURLY_RELEASE_APP_ID }}
@@ -363,26 +519,127 @@ jobs:
           owner: stablyai
           repositories: orca-hourly
 
-      # Builder cannot write this field, so older macOS updaters would install a build that won't launch.
-      - name: Gate the update manifest on the minimum macOS
+      - name: Upload verified architecture assets to the draft
+        id: upload_assets
         shell: bash
         env:
-          GH_TOKEN: ${{ steps.app_token_final.outputs.token }}
-          TAG: ${{ steps.release.outputs.tag }}
+          GH_TOTAL_MINUTES: '30'
+          GH_TOKEN: ${{ steps.app_token_upload.outputs.token }}
+          TAG: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+          MAC_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
-          gh release upload "$TAG" dist/*-mac.yml --repo "$HOURLY_REPO" --clobber
+          files=()
+          while IFS= read -r file; do files+=("dist/$file"); done < ".build/mac-manifests/$MAC_ARCH-assets.txt"
+          node config/scripts/release/publication/github-refusals.mjs release upload "$TAG" "${files[@]}" --repo "$HOURLY_REPO" --clobber
+
+      - name: Upload optional Bun AOT runtime asset
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app_token_upload.outputs.token }}
+          TAG: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=("$RUNNER_TEMP"/bun-aot-runtime/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" --repo "$HOURLY_REPO" --clobber
+          fi
+
+      - name: Stage verified architecture manifest
+        uses: actions/upload-artifact@v7
+        with:
+          name: hourly-mac-manifest-${{ matrix.arch }}
+          path: .build/mac-manifests/${{ matrix.arch }}.json
+          if-no-files-found: error
+          retention-days: 1
+
+      # Last, so the app never waits for it. The other run checks, packs and publishes it.
+      - name: Hand over the notarized Bun terminal daemon
+        if: steps.mac-daemon.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v7
+        with:
+          name: hourly-mac-daemon-notarized-${{ matrix.arch }}
+          path: .build/hourly-mac-daemon/helper.tar
+          if-no-files-found: warn
+          retention-days: 1
+
+  build-hourly-mac:
+    needs:
+      - preflight
+      - prepare-hourly-mac-release
+      - build-hourly-mac-arch
+    if: always() && needs.prepare-hourly-mac-release.result == 'success'
+    runs-on: ubuntu-24.04
+    # Four gh commands, each repeated for up to 10 min when GitHub refuses.
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+      version: ${{ needs.prepare-hourly-mac-release.outputs.version }}
+      head_sha: ${{ needs.preflight.outputs.head_sha }}
+      published: ${{ steps.publish_live.outcome == 'success' && 'true' || 'false' }}
+    steps:
+      - name: Mint hourly repo token
+        id: app_token_final
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.HOURLY_RELEASE_APP_ID }}
+          private-key: ${{ secrets.HOURLY_RELEASE_APP_PRIVATE_KEY }}
+          owner: stablyai
+          repositories: orca-hourly
+
+      - name: Require both architecture jobs
+        env:
+          ARCH_RESULT: ${{ needs.build-hourly-mac-arch.result }}
+        run: test "$ARCH_RESULT" = success
+
+      - name: Checkout publication scripts
+        id: scripts
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: |
+            config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs
+            config/scripts/release/publication/github-refusals.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Download architecture manifests
+        id: manifests
+        uses: actions/download-artifact@v8
+        with:
+          pattern: hourly-mac-manifest-*
+          merge-multiple: true
+          path: .build/mac-manifests
+
+      - name: Merge and verify the updater manifest
+        id: merge
+        env:
+          GH_TOKEN: ${{ steps.app_token_final.outputs.token }}
+          TAG: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+          MAC_VERSION: ${{ needs.prepare-hourly-mac-release.outputs.version }}
+        run: |
+          set -euo pipefail
+          node config/scripts/release/publication/github-refusals.mjs release view "$TAG" --repo "$HOURLY_REPO" --json assets > .build/mac-manifests/assets.json
+          node config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs merge "$MAC_VERSION" .build/mac-manifests
+          node config/scripts/release/publication/github-refusals.mjs release upload "$TAG" .build/mac-manifests/latest-mac.yml --repo "$HOURLY_REPO" --clobber
 
       # Verify latest-mac.yml before exposing release; missing manifests cause picker download 404s.
       - name: Verify update manifest published
+        id: verify
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token_final.outputs.token }}
-          TAG: ${{ steps.release.outputs.tag }}
+          TAG: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
         run: |
           set -euo pipefail
-          assets="$(gh release view "$TAG" --repo "$HOURLY_REPO" --json assets --jq '.assets[].name')"
+          assets="$(node config/scripts/release/publication/github-refusals.mjs release view "$TAG" --repo "$HOURLY_REPO" --json assets --jq '.assets[].name')"
           echo "Published assets:"
           echo "$assets"
           # Drafts are already invisible; let failure cleanup delete them so set -e cannot mask this explicit failure.
@@ -398,28 +655,35 @@ jobs:
           fi
 
       # Publish only after manifests verify so picker never offers incomplete assets.
+      # The first Linux publisher checks this step even if retention pruning fails.
       - name: Publish the verified release
         id: publish_live
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token_final.outputs.token }}
-          TAG: ${{ steps.release.outputs.tag }}
-          NAME: ${{ steps.hourly.outputs.name }}
+          TAG: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+          NAME: ${{ needs.prepare-hourly-mac-release.outputs.name }}
         run: |
           set -euo pipefail
           # Reassert the picker title after electron-builder may rewrite the tag’s draft on upload.
-          gh release edit "$TAG" --repo "$HOURLY_REPO" --draft=false --prerelease --title "$NAME"
+          node config/scripts/release/publication/github-refusals.mjs release edit "$TAG" --repo "$HOURLY_REPO" --draft=false --prerelease --title "$NAME"
           echo "Published $TAG as \"$NAME\""
 
       # Delete failed/cancelled drafts but never publish_live releases, including after prune failure; outer timeouts run no cleanup.
+      # A draft that only GitHub's refusals or a failed setup step stopped is kept: rerun the failed jobs within a day.
       - name: Discard the draft release on failure
         if: >-
-          (failure() || cancelled()) && steps.release.outputs.tag != '' &&
-          steps.publish_live.outcome != 'success'
+          (failure() || cancelled()) && needs.prepare-hourly-mac-release.outputs.tag != '' &&
+          steps.publish_live.outcome != 'success' &&
+          (cancelled() ||
+          (needs.build-hourly-mac-arch.result != 'success' && needs.build-hourly-mac-arch.outputs.refused != 'true') ||
+          (needs.build-hourly-mac-arch.result == 'success' &&
+          !(contains(steps.*.outputs.refused, 'true') || steps.app_token_final.outcome == 'failure' ||
+          steps.scripts.outcome == 'failure' || steps.manifests.outcome == 'failure')))
         shell: bash
         env:
-          GH_TOKEN: ${{ steps.app_token_final.outputs.token || steps.app_token_publish.outputs.token }}
-          TAG: ${{ steps.release.outputs.tag }}
+          GH_TOKEN: ${{ steps.app_token_final.outputs.token }}
+          TAG: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
         run: |
           set -uo pipefail
           # No --cleanup-tag: an unpublished draft never created a git tag.
@@ -434,7 +698,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app_token_final.outputs.token }}
           # Exclude the just-published tag from retention pruning.
-          TAG: ${{ steps.release.outputs.tag }}
+          TAG: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
         run: |
           set -euo pipefail
           # Delete pruned tags too; exclude drafts owned by failure cleanup. Rank by publishedAt/tagName:
@@ -445,6 +709,9 @@ jobs:
             jq_filter+=" | (map(select(.tagName == \"${TAG//\"/\\\"}\")) + map(select(.tagName != \"${TAG//\"/\\\"}\")))"
           fi
           jq_filter+=" | .[${HOURLY_RETAIN_COUNT}:] | .[].tagName"
+          # A draft kept for a rerun is useless once the run's one-day artifacts are gone. Its tag carries its age.
+          draft_cutoff="$(date -u -d '2 days ago' +%Y%m%d%H%M)"
+          jq_filter="($jq_filter), (.[] | select(.isDraft) | .tagName | select(test(\"-hourly\\\\.[0-9]{12}$\")) | select((split(\".\") | last) < \"$draft_cutoff\"))"
           stale="$(gh release list --repo "$HOURLY_REPO" --limit 200 --json tagName,publishedAt,isDraft \
             --jq "$jq_filter")"
           if [[ -z "$stale" ]]; then
@@ -463,13 +730,19 @@ jobs:
               echo "::warning::Could not prune $tag"
           done <<<"$stale"
 
-  # Wait for mac tag/version before Windows upload; local ./ workflow consistently follows the dispatch ref.
+  # Stage Windows and Linux in parallel with macOS; publish into the live release only after macOS succeeds.
   build-hourly-win:
     needs:
-      - build-hourly-mac
+      - preflight
+      - prepare-hourly-mac-release
+      - orcad-template
       - release-javascript
-    # Publish Windows only into the existing live mac release.
-    if: needs.build-hourly-mac.outputs.published == 'true'
+    if: >-
+      !cancelled() &&
+      needs.preflight.outputs.should_build == 'true' &&
+      needs.prepare-hourly-mac-release.result == 'success' &&
+      needs.orcad-template.result == 'success' &&
+      needs.release-javascript.result == 'success'
     permissions:
       contents: read
       actions: read
@@ -477,8 +750,90 @@ jobs:
     secrets: inherit
     with:
       channel: hourly
-      tag: ${{ needs.build-hourly-mac.outputs.tag }}
-      ref: ${{ needs.build-hourly-mac.outputs.head_sha }}
-      version: ${{ needs.build-hourly-mac.outputs.version }}
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+      ref: ${{ needs.preflight.outputs.head_sha }}
+      version: ${{ needs.prepare-hourly-mac-release.outputs.version }}
       orcad_template: true
+      stage_only: true
       javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+
+  publish-hourly-win:
+    needs:
+      - prepare-hourly-mac-release
+      - build-hourly-win
+      - build-hourly-mac
+    if: >-
+      !cancelled() &&
+      needs.build-hourly-win.result == 'success' &&
+      needs.build-hourly-mac.outputs.published == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-win-publish.yml
+    secrets: inherit
+    with:
+      channel: hourly
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+
+  build-hourly-linux:
+    needs:
+      - preflight
+      - prepare-hourly-mac-release
+      - orcad-template
+      - release-javascript
+    if: >-
+      !cancelled() &&
+      needs.preflight.outputs.should_build == 'true' &&
+      needs.prepare-hourly-mac-release.result == 'success' &&
+      needs.orcad-template.result == 'success' &&
+      needs.release-javascript.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-linux-build.yml
+    secrets: inherit
+    with:
+      channel: hourly
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+      ref: ${{ needs.preflight.outputs.head_sha }}
+      version: ${{ needs.prepare-hourly-mac-release.outputs.version }}
+      orcad_template: true
+      stage_only: true
+      javascript_source_sha: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+
+  publish-hourly-linux:
+    needs: [prepare-hourly-mac-release, build-hourly-linux, build-hourly-mac-arch]
+    if: >-
+      !cancelled() && github.run_attempt == 1 &&
+      needs.build-hourly-linux.result == 'success' &&
+      needs.build-hourly-mac-arch.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-linux-publish.yml
+    secrets: inherit
+    with:
+      channel: hourly
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
+      wait_for_mac_job: build-hourly-mac
+
+  # The first publisher's bounded wait can expire while the Mac job is queued; a live tag must still get Linux.
+  retry-hourly-linux:
+    needs:
+      - prepare-hourly-mac-release
+      - build-hourly-linux
+      - build-hourly-mac
+      - publish-hourly-linux
+    if: >-
+      !cancelled() &&
+      needs.publish-hourly-linux.result != 'success' &&
+      needs.build-hourly-linux.result == 'success' &&
+      needs.build-hourly-mac.outputs.published == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/dev-channel-linux-publish.yml
+    secrets: inherit
+    with:
+      channel: hourly
+      tag: ${{ needs.prepare-hourly-mac-release.outputs.tag }}

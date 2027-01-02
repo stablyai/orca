@@ -1,4 +1,4 @@
-import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isAntigravityReferenceSession } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 
 import type React from 'react'
 import {
@@ -17,21 +17,21 @@ import {
   isAiVaultSessionResumableContent,
   type AiVaultScope,
   type AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
-import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { conversationRoleLabel } from './ai-vault-session-row-display'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   adoptsCliConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS
-} from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+} from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import { useTranslate } from '@/i18n/use-translate'
 import { FirstPromptCard } from './ai-vault-first-prompt-card'
 import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
 import {
   sessionDetailConversationTurns,
   sessionPromptPreview
-} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
+} from '#shared/ai-vault/session-display/ai-vault-session-display'
 import {
   type AiVaultSubagentResumeActions,
   SessionSubagentsSection
@@ -41,7 +41,6 @@ import { useAiVaultSessionAccount } from '../accounts/ai-vault-session-account'
 import { SessionAccountSection } from '../accounts/AiVaultSessionAccount'
 import { SessionReceiptSection } from './AiVaultSessionReceiptSection'
 import { ResumeInNewChatButton } from './AiVaultResumeInNewChatButton'
-import './ai-vault-session-worktree'
 import {
   aiVaultResumeInSessionWorkspaceLabel,
   aiVaultSessionWorkspaceHeading,
@@ -49,11 +48,11 @@ import {
   aiVaultWorktreeStatusLabel,
   shouldShowAiVaultWorktreeStatusBadge,
   shouldShowAiVaultSessionWorktreeLine
-} from './ai-vault-session-worktree-affordances'
+} from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 import {
   aiVaultWorktreeCompactPath,
   type AiVaultSessionWorktreeInfo
-} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+} from '#shared/ai-vault/session-display/ai-vault-session-worktree'
 
 export function SessionInlineDetails({
   id,
@@ -93,21 +92,26 @@ export function SessionInlineDetails({
   const referenceSession = isAntigravityReferenceSession(session)
   const hasResumableContent = isAiVaultSessionResumableContent(session)
   const showResumeInWorktree = hasResumableContent && Boolean(resumeActions.worktree.worktreeId)
+  // Native resume ignores the target and opens the chat in its owning workspace.
   const showResumeInNewTab =
     hasResumableContent &&
-    (!resumeActions.worktree.worktreeId || Boolean(resumeActions.newTab.worktreeId))
+    (!resumeActions.worktree.worktreeId ||
+      (!session.structuredSession && Boolean(resumeActions.newTab.worktreeId)))
+  // Native activation ignores terminal target eligibility, so either resumable target is enough.
+  const resumeInWorktreeDisabled =
+    resumeActions.worktree.disabled && (!session.structuredSession || resumeActions.newTab.disabled)
   const promptPreview = sessionPromptPreview(session)
   const detailTurns = sessionDetailConversationTurns(session, 3)
   const accountLabel = useAiVaultSessionAccount(session)
   // Chat first where chat is the default for a chat that can take the row over; buttons keep their surface.
+  const adopters = adoptsCliConversations(session.agent)
+    ? CLI_CONVERSATION_ADOPTING_AGENTS[session.agent]
+    : []
   const chatFirst =
-    useAppStore(
-      (state) =>
-        adoptsCliConversations(session.agent) &&
-        CLI_CONVERSATION_ADOPTING_AGENTS[session.agent].some((agent) =>
-          nativeChatPreferenceFor(state.settings, agent)
-        )
+    useAppStoreKey('settings', (settings) =>
+      adopters.some((agent) => nativeChatPreferenceFor(settings, agent))
     ) && onResumeInNewChat !== undefined
+  const worktreeKindId = worktreeInfo?.worktreeId ?? worktreeInfo?.tiedWorktreeIds?.[0]
   const resumeInNewChatButton = onResumeInNewChat ? (
     <ResumeInNewChatButton primary={chatFirst} onResume={onResumeInNewChat} />
   ) : null
@@ -138,7 +142,7 @@ export function SessionInlineDetails({
               type="button"
               variant={chatFirst ? 'secondary' : 'default'}
               size="xs"
-              disabled={resumeActions.worktree.disabled}
+              disabled={resumeInWorktreeDisabled}
               draggable={false}
               onClick={(event) => {
                 event.stopPropagation()
@@ -214,7 +218,7 @@ export function SessionInlineDetails({
               className="h-7 shrink-0 px-2.5 text-[11px]"
             >
               <MessageSquarePlus className="size-3.5" />
-              {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand off to agent')}
+              {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand Off to Agent')}
             </Button>
           ) : null}
           {onOpenLog ? (
@@ -258,6 +262,7 @@ export function SessionInlineDetails({
                     <ConversationTurnCard
                       key={`${turn.role}:${turn.timestamp ?? ''}:${turn.text}`}
                       role={turn.role}
+                      label={conversationRoleLabel(turn.role, t, session)}
                       text={turn.text}
                     />
                   ))}
@@ -282,13 +287,13 @@ export function SessionInlineDetails({
         {shouldShowAiVaultSessionWorktreeLine(worktreeInfo, { vaultScope }) ? (
           <SessionReceiptSection
             icon={
-              isAiVaultFolderWorkspaceId(worktreeInfo.worktreeId) ? (
+              isAiVaultFolderWorkspaceId(worktreeKindId) ? (
                 <Folder className="size-3" />
               ) : (
                 <FolderGit2 className="size-3" />
               )
             }
-            label={aiVaultSessionWorkspaceHeading(worktreeInfo.worktreeId, t)}
+            label={aiVaultSessionWorkspaceHeading(worktreeKindId, t)}
           >
             <WorktreeMetadataLines worktreeInfo={worktreeInfo} vaultScope={vaultScope} />
           </SessionReceiptSection>
@@ -301,12 +306,11 @@ export function SessionInlineDetails({
 
 function ConversationTurnCard({
   role,
+  label,
   text
-}: {
-  role: AiVaultSession['previewMessages'][number]['role']
-  text: string
+}: Pick<AiVaultSession['previewMessages'][number], 'role' | 'text'> & {
+  label: string
 }): React.JSX.Element {
-  const t = useTranslate()
   const isUserTurn = role === 'user'
 
   return (
@@ -319,9 +323,12 @@ function ConversationTurnCard({
       )}
     >
       <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        {conversationRoleLabel(role, t)}
+        {label}
       </div>
-      <p className="line-clamp-4 select-text text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
+      <p
+        dir="auto"
+        className="line-clamp-4 select-text text-start text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]"
+      >
         {text}
       </p>
     </div>
@@ -392,23 +399,4 @@ function SessionDetailEmptyState({ message }: { message: string }): React.JSX.El
       {message}
     </div>
   )
-}
-
-function conversationRoleLabel(
-  role: AiVaultSession['previewMessages'][number]['role'],
-  t: Translate = translate
-): string {
-  if (role === 'user') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.userRole', 'You')
-  }
-  if (role === 'assistant') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.agentRole', 'Agent')
-  }
-  if (role === 'tool') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.toolRole', 'Tool')
-  }
-  if (role === 'system') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.systemRole', 'System')
-  }
-  return t('auto.components.right.sidebar.AiVaultSessionDetails.sessionRole', 'Session')
 }

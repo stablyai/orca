@@ -1,8 +1,8 @@
 import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientPageRendererIdentity } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { publishBrowserClientRetainedPage } from '../lifecycle/browser-client-page-availability'
 import {
   type BrowserClientProfileSwitches,
@@ -21,7 +21,7 @@ import type {
 import type { BrowserClientPageInitializations } from './browser-client-page-initializations'
 
 /** The executor state a page command reads; the executor owns every map and lifecycle in it. */
-export type BrowserClientPageCommandRoute = {
+type BrowserClientPageCommandRoute = {
   dependencies: BrowserClientPageCommandExecutorDependencies
   authority: BrowserClientPageAuthorityIdentity
   pages: Map<string, BrowserClientRetainedPage>
@@ -30,6 +30,7 @@ export type BrowserClientPageCommandRoute = {
   profileSwitches: BrowserClientProfileSwitches
   assertAvailable(): void
   createPage(event: BrowserClientHostCommandEvent, signal: AbortSignal): Promise<void>
+  restorePage(event: BrowserClientHostCommandEvent, signal: AbortSignal): void
   retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean>
   cleanupPage(
     page: BrowserClientRetainedPage,
@@ -82,7 +83,8 @@ export function routeBrowserClientPageCommand(
       }
       return reconcilePage(route, event, signal)
     case 'restorePage':
-      return reconcilePage(route, event, signal)
+      route.restorePage(event, signal)
+      return Promise.resolve()
   }
 }
 
@@ -98,14 +100,6 @@ function reconcilePage(
       failedPages: route.failedPages,
       routeWebContents: dependencies.routeWebContents,
       assertAvailable: route.assertAvailable,
-      createPage: route.createPage,
-      navigate: (command, commandSignal) =>
-        navigateBrowserClientPageCommand(
-          pages,
-          dependencies.routeWebContents,
-          command,
-          commandSignal
-        ),
       retirePage: route.retirePage,
       cleanupPage: (page, previousRendererPage) => route.cleanupPage(page, previousRendererPage)
     },

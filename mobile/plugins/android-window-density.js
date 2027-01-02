@@ -7,11 +7,19 @@ const { AndroidConfig, withAndroidManifest, withMainActivity } = require('expo/c
 // scale. MainActivity re-seeds it from its own resources after React Native does.
 const MARKER = 'orca: window density'
 
+// Android also counts a keyboard with arrow keys as a D-pad, so connecting or switching one changes
+// `navigation`, which recreates MainActivity and closes the session the same way (#55527).
+//
+// The phone's text size recreates it too. React Native lays its own text out again, and
+// OrcaMobileWebShellView gives each page a WebView made at the new size.
+const CONFIG_CHANGES = ['density', 'navigation', 'fontScale']
+
 const CLASS_HEADER = 'class MainActivity : ReactActivity() {'
 const IMPORTS = [
   'android.content.res.Configuration',
   'android.os.Bundle',
   'android.util.DisplayMetrics',
+  'com.facebook.react.bridge.LifecycleEventListener',
   'com.facebook.react.uimanager.DisplayMetricsHolder'
 ]
 
@@ -42,6 +50,14 @@ const METHODS = `
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     useWindowDensity()
+    readTextSize()
+  }
+
+  // React Native reads the text size again only as the app comes back, and until then JS sizes its
+  // labels for the old one (split screen, Quick Settings). By name: its class is internal.
+  private fun readTextSize() {
+    val deviceInfo = reactHost?.currentReactContext?.getNativeModule("DeviceInfo")
+    (deviceInfo as? LifecycleEventListener)?.onHostResume()
   }
 
   // React Native's initDisplayMetrics with the pane's density on the real display size, built before
@@ -84,8 +100,9 @@ module.exports = function withAndroidWindowDensity(config) {
   config = withAndroidManifest(config, (cfg) => {
     const activity = AndroidConfig.Manifest.getMainActivityOrThrow(cfg.modResults)
     const changes = (activity.$['android:configChanges'] ?? '').split('|').filter(Boolean)
-    if (!changes.includes('density')) {
-      activity.$['android:configChanges'] = [...changes, 'density'].join('|')
+    const missing = CONFIG_CHANGES.filter((change) => !changes.includes(change))
+    if (missing.length > 0) {
+      activity.$['android:configChanges'] = [...changes, ...missing].join('|')
     }
     return cfg
   })

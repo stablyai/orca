@@ -1,39 +1,46 @@
 import { useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { Search, X } from 'lucide-react-native'
+import { Users, X } from 'lucide-react-native'
+import {
+  MobileLoadErrorState,
+  MobileStateView
+} from '../../../../components/feedback/MobileStateView'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
-import { getGitHubPRReviewerRows } from '../../../../../../src/shared/github/pull-requests/pr-reviewer-display'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import { getGitHubPRReviewerRows } from '#shared/github/pull-requests/pr-reviewer-display'
 import { useCalmConnectionState } from '../../../../transport/connection/calm-connection-state'
 import {
   classifyConnection,
   verdictDisplayLabel
 } from '../../../../transport/connection/connection-health'
+import { isSessionErrorVerdict } from '../../../../session/session-connection-verdict'
 import { useReviewerPeople } from './use-reviewer-people'
+import { filterReviewerCandidates } from './reviewer-candidate-search'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
-import { TextField } from '../../../../components/composer-input/TextField'
+import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
+import { reviewerLoginKey } from '../actions/pr-action-mutation-contract'
 import { livePrDetails, readyPrData, type MobilePrTab } from '../use-mobile-pr-tab'
 import type { PrTabSheetRequest } from '../pr-tab-requests'
 import { prSheetStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 function reviewerStateLabel(
   item: GitHubWorkItemDetails['item'],
   login: string,
+  requested: boolean,
   t: Translate
 ): { label: string; approved: boolean } {
-  const normalized = login.toLowerCase()
-  if (item.reviewRequests?.some((user) => user.login.trim().toLowerCase() === normalized)) {
+  const normalized = reviewerLoginKey(login)
+  if (requested) {
     return { label: t('pullRequest.reviewersSection.requested', 'Requested'), approved: false }
   }
-  const review = item.latestReviews?.find(
-    (entry) => entry.login.trim().toLowerCase() === normalized
-  )
+  const review = item.latestReviews?.find((entry) => reviewerLoginKey(entry.login) === normalized)
   switch (review?.state) {
     case 'APPROVED':
       return { label: t('pullRequest.reviewersSection.approved', 'Approved'), approved: true }
@@ -53,6 +60,55 @@ function reviewerStateLabel(
   }
 }
 
+// The label, the approval count and the remove button all follow a request while it is on its way.
+function useReviewerRows(tab: MobilePrTab, details: GitHubWorkItemDetails | null, t: Translate) {
+  const requestedLogins = useMemo(
+    () =>
+      new Set(
+        details?.item.reviewRequests?.map((user) => reviewerLoginKey(user.login)).filter(Boolean)
+      ),
+    [details?.item.reviewRequests]
+  )
+  const gitlabReviewers = readyPrData(tab)?.gitlabReviewers
+  const assignedLogins = useMemo(
+    () =>
+      tab.provider === 'gitlab'
+        ? new Set(gitlabReviewers?.map((user) => reviewerLoginKey(user.username)).filter(Boolean))
+        : requestedLogins,
+    [gitlabReviewers, requestedLogins, tab.provider]
+  )
+  const hasRequest = (login: string) => assignedLogins.has(reviewerLoginKey(login))
+  const isRequested = (login: string) =>
+    tab.actions.resolveReviewerRequested(login, hasRequest(login))
+  const isGitLab = tab.provider === 'gitlab'
+  const visibleRows = details
+    ? getGitHubPRReviewerRows(details.item).flatMap((row) => {
+        const key = reviewerLoginKey(row.login)
+        const requested = isRequested(row.login)
+        // A review outlives its request.
+        const shown =
+          requested ||
+          (isGitLab && !hasRequest(row.login)) ||
+          details.item.latestReviews?.some((entry) => reviewerLoginKey(entry.login) === key)
+        return shown
+          ? [
+              {
+                ...row,
+                requested,
+                ...reviewerStateLabel(
+                  details.item,
+                  row.login,
+                  isGitLab ? requestedLogins.has(key) : requested,
+                  t
+                )
+              }
+            ]
+          : []
+      })
+    : []
+  return { visibleRows, isRequested }
+}
+
 // Reviewers with remove, and a search that requests a new one; same add/remove as the old section.
 export function PrReviewersSheet({
   tab,
@@ -61,7 +117,6 @@ export function PrReviewersSheet({
   tab: MobilePrTab
   request: PrTabSheetRequest
 }) {
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const sheetStyles = useThemedStyles(prSheetStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -74,6 +129,7 @@ export function PrReviewersSheet({
   const searching = query.trim().length > 0
   // Candidates belong to this open request's repository; closing or a PR departure ends their visit at once.
   const people = useReviewerPeople({
+    provider: readyPrData(tab)?.provider ?? tab.provider,
     hostId: tab.hostId,
     client,
     worktreeId,
@@ -81,29 +137,20 @@ export function PrReviewersSheet({
     request: tab.sheetRequest === request ? request : null,
     search: searching
   })
-  const { users, error } = people
+  const { users } = people
+  // Without a client no read can run: the sheet explains the connection instead of offering Retry.
+  const error = client ? people.error : null
   const { hostConnection, connState } = tab
   const presentedConnState = useCalmConnectionState(connState, hostConnection.lastConnectedAt)
-  // Without candidates, an outage the calm presentation reveals explains the wait with the header's verdict.
+  const verdict = classifyConnection({ state: connState, ...hostConnection }, t)
+  const revealed = presentedConnState !== 'connected' || isSessionErrorVerdict(verdict)
+  // Without candidates, the header's verdict explains the wait, as soon as the header shows it.
   const connectionLabel =
-    !users && !error && connState !== 'connected' && presentedConnState !== 'connected'
-      ? verdictDisplayLabel(classifyConnection({ state: connState, ...hostConnection }, t), t)
+    !users && !error && connState !== 'connected' && revealed
+      ? verdictDisplayLabel(verdict, t)
       : null
 
-  const rows = useMemo(
-    () =>
-      details
-        ? getGitHubPRReviewerRows(details.item).map((row) => ({
-            ...row,
-            ...reviewerStateLabel(details.item, row.login, t)
-          }))
-        : [],
-    [details, t]
-  )
-  const authoritative = useMemo(() => new Set(rows.map((r) => r.login.toLowerCase())), [rows])
-  const isRequested = (login: string) =>
-    actions.resolveReviewerRequested(login, authoritative.has(login.toLowerCase()))
-  const visibleRows = rows.filter((row) => isRequested(row.login))
+  const { visibleRows, isRequested } = useReviewerRows(tab, details, t)
   // A click from an outgoing or departed presentation sends nothing.
   const requestReviewer = (login: string) => {
     if (tab.ownsSheet(request)) {
@@ -115,21 +162,13 @@ export function PrReviewersSheet({
       actions.removeReviewer(login)
     }
   }
-  const approvals = rows.filter((row) => row.approved).length
+  const approvals = visibleRows.filter((row) => row.approved).length
 
   const matches = useMemo(() => {
     if (!users) {
       return []
     }
-    const q = query.trim().toLowerCase()
-    const author = details?.item.author?.toLowerCase()
-    return users
-      .filter((user) => user.login.toLowerCase() !== author)
-      .filter(
-        (user) =>
-          user.login.toLowerCase().includes(q) || (user.name ?? '').toLowerCase().includes(q)
-      )
-      .slice(0, 20)
+    return filterReviewerCandidates(users, query, details?.item.author)
   }, [details, users, query])
 
   return (
@@ -137,25 +176,23 @@ export function PrReviewersSheet({
       <SheetHeader
         title={t('pullRequest.reviewersSection.title', 'Reviewers')}
         subtitle={
-          approvals === 1
-            ? t('pullRequest.reviewersSheet.approvals_one', '{{count}} approval', {
-                count: approvals
-              })
-            : t('pullRequest.reviewersSheet.approvals_other', '{{count}} approvals', {
-                count: approvals
-              })
+          !details
+            ? undefined
+            : approvals === 1
+              ? t('pullRequest.reviewersSheet.approvals_one', '{{count}} approval', {
+                  count: approvals
+                })
+              : t('pullRequest.reviewersSheet.approvals_other', '{{count}} approvals', {
+                  count: approvals
+                })
         }
-        trailing={{ label: t('common.done', 'Done'), onPress: tab.closeSheet }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: tab.closeSheet }}
       />
       <View style={sheetStyles.body}>
-        <TextField
-          leading={<Search size={16} color={colors.textMuted} />}
-          style={composerInputStyles.filledField}
+        <MobileSearchField
           value={query}
           onChangeText={setQuery}
           placeholder={t('pullRequest.reviewersSheet.addReviewer', 'Add a reviewer')}
-          autoCapitalize="none"
-          autoCorrect={false}
         />
         {searching ? (
           users ? (
@@ -182,30 +219,30 @@ export function PrReviewersSheet({
               </Text>
             )
           ) : error ? (
-            <Text style={sheetStyles.error}>
-              {error.message ??
-                t('pullRequest.reviewerPickerDrawer.loadFailed', 'Failed to load people')}
-            </Text>
+            <MobileLoadErrorState
+              title={t('pullRequest.reviewerPickerDrawer.loadFailed', 'Failed to load people')}
+              error={error.message}
+              onRetry={people.retry}
+            />
           ) : connectionLabel ? (
             <Text style={sheetStyles.note}>{connectionLabel}</Text>
           ) : (
-            <ActivityIndicator color={colors.textSecondary} />
+            <WaitSpinner />
           )
         ) : !details ? (
           detailsFailed ? (
-            <Text style={sheetStyles.error}>
-              {t(
-                'pullRequest.reviewersSection.loadFailed',
-                'Could not load reviewers. Tap refresh to try again.'
-              )}
-            </Text>
+            <MobileLoadErrorState
+              error={null}
+              onRetry={() => tab.refetch({ includeDetails: true, refresh: true })}
+            />
           ) : (
-            <ActivityIndicator color={colors.textSecondary} />
+            <WaitSpinner />
           )
         ) : visibleRows.length === 0 ? (
-          <Text style={sheetStyles.note}>
-            {t('pullRequest.reviewersSection.noReviewers', 'No reviewers requested')}
-          </Text>
+          <MobileStateView
+            icon={Users}
+            title={t('pullRequest.reviewersSection.noReviewers', 'No reviewers requested')}
+          />
         ) : (
           <ListGroup>
             {visibleRows.map((row) => (
@@ -218,24 +255,28 @@ export function PrReviewersSheet({
                   </Text>
                 }
                 accessory={
-                  <Pressable
-                    onPress={() => removeReviewer(row.login)}
-                    disabled={actions.isBusy({ kind: 'reviewer', login: row.login })}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(
-                      'pullRequest.reviewersSection.removeReviewer',
-                      'Remove {{login}}',
-                      { login: row.login }
-                    )}
-                    style={({ pressed }) => pressed && pressedStyle}
-                  >
-                    {actions.isBusy({ kind: 'reviewer', login: row.login }) ? (
-                      <ActivityIndicator size="small" color={colors.textMuted} />
-                    ) : (
-                      <X size={16} color={colors.textMuted} strokeWidth={2.2} />
-                    )}
-                  </Pressable>
+                  row.requested ? (
+                    <ReadFirst alike>
+                      <Pressable
+                        onPress={() => removeReviewer(row.login)}
+                        disabled={actions.isBusy({ kind: 'reviewer', login: row.login })}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={t(
+                          'pullRequest.reviewersSection.removeReviewer',
+                          'Remove {{login}}',
+                          { login: row.login }
+                        )}
+                        style={({ pressed }) => pressed && pressedStyle}
+                      >
+                        {actions.isBusy({ kind: 'reviewer', login: row.login }) ? (
+                          <ActivityIndicator size="small" color={colors.textMuted} />
+                        ) : (
+                          <X size={16} color={colors.textMuted} strokeWidth={2.2} />
+                        )}
+                      </Pressable>
+                    </ReadFirst>
+                  ) : null
                 }
               />
             ))}

@@ -1,0 +1,199 @@
+import { useState } from 'react'
+import { ChevronRight, Server } from 'lucide-react'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
+import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
+import { useTranslate } from '@/i18n/use-translate'
+import { RepoForkIndicator } from '../../repo/repo-fork-indicator'
+import { RepoIconGlyph } from '../../repo/repo-icon'
+import { Button } from '../../ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
+import {
+  getSettingsSetupCheckoutKey,
+  type SettingsProject,
+  type SettingsProjectHostSelection
+} from './settings-project-list'
+import {
+  getSettingsCheckoutFolderName,
+  getSettingsCheckoutHostId,
+  groupSettingsCheckoutsByHost
+} from './settings-checkout-list'
+import {
+  getSettingsProjectNavPaddingStart,
+  SETTINGS_CHECKOUT_EXTRA_INDENT
+} from './settings-project-tree'
+import {
+  CHECKOUT_HOST_KIND_ICONS,
+  getCheckoutHostKind,
+  hasMultipleSettingsCheckouts,
+  selectSettingsCheckoutHostLabel,
+  SettingsCheckoutHostCounts
+} from './SettingsCheckoutHostCounts'
+
+export { selectSettingsCheckoutHostLabel }
+
+export function SettingsCheckoutHostIcon({
+  setup
+}: {
+  setup: ProjectHostSetup
+}): React.JSX.Element {
+  const Icon = CHECKOUT_HOST_KIND_ICONS[getCheckoutHostKind(setup)]
+  return <Icon className="size-4 shrink-0" aria-hidden />
+}
+
+export type SettingsProjectNavSection = {
+  id: string
+  title: string
+  project?: SettingsProject
+  activeCheckout?: ProjectHostSetup
+  badgeColor?: string
+  repoIcon?: RepoIcon | null
+  upstream?: GitHubRepositoryIdentity | null
+}
+
+function CheckoutNavRow({
+  setup,
+  sharedHost,
+  active,
+  paddingInlineStart,
+  className,
+  onSelect
+}: {
+  setup: ProjectHostSetup
+  sharedHost: boolean
+  active: boolean
+  paddingInlineStart: number
+  className: string
+  onSelect: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const host = useAppStore((state) => selectSettingsCheckoutHostLabel(state, setup, t))
+  return (
+    <button
+      type="button"
+      aria-current={active ? 'page' : undefined}
+      data-current={active ? 'true' : undefined}
+      onClick={onSelect}
+      style={{ paddingInlineStart }}
+      className={className}
+      title={`${host} · ${setup.path}`}
+    >
+      <SettingsCheckoutHostIcon setup={setup} />
+      <span className="truncate">{sharedHost ? getSettingsCheckoutFolderName(setup) : host}</span>
+    </button>
+  )
+}
+
+export function SettingsProjectNavRow({
+  section,
+  depth = 0,
+  suffix,
+  active,
+  activeCheckout,
+  navItemClassName,
+  onSelectSection
+}: {
+  section: SettingsProjectNavSection
+  depth?: number
+  suffix?: string
+  active: boolean
+  activeCheckout?: ProjectHostSetup
+  navItemClassName: (active: boolean) => string
+  onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const project = section.project
+  const expandable = project && hasMultipleSettingsCheckouts(project)
+  const [open, setOpen] = useState(false)
+  // Counts replace the suffix, which names only one of a multi-checkout project's machines.
+  const rowSuffix = expandable ? undefined : suffix
+  const parentActive = active && !(expandable && open)
+  const rowPaddingStart = getSettingsProjectNavPaddingStart(depth)
+  const checkoutPaddingStart = getSettingsProjectNavPaddingStart(
+    depth,
+    SETTINGS_CHECKOUT_EXTRA_INDENT
+  )
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-current={parentActive ? 'page' : undefined}
+          data-current={parentActive ? 'true' : undefined}
+          onClick={() => onSelectSection(section.id)}
+          style={{ paddingInlineStart: rowPaddingStart }}
+          className={cn(navItemClassName(parentActive), 'min-w-0 flex-1')}
+          title={rowSuffix ? `${section.title} · ${rowSuffix}` : section.title}
+        >
+          <RepoIconGlyph
+            repoIcon={section.repoIcon}
+            color={section.badgeColor}
+            className="size-4 shrink-0 text-muted-foreground"
+            iconClassName="size-3.5"
+          />
+          <span className="min-w-0 truncate">
+            {section.title}
+            {rowSuffix ? <span className="text-muted-foreground"> {rowSuffix}</span> : null}
+          </span>
+          <RepoForkIndicator upstream={section.upstream} />
+          {expandable ? (
+            <SettingsCheckoutHostCounts setups={project.setups} className="ms-auto" />
+          ) : null}
+          {!expandable &&
+          project &&
+          parseExecutionHostId(getSettingsCheckoutHostId(project.setups[0]))?.kind === 'ssh' ? (
+            <span className="ms-auto inline-flex shrink-0 items-center gap-1 text-3xs text-muted-foreground">
+              <Server className="size-3" />
+              {t('auto.components.settings.SettingsSidebar.e0900f83e7', 'SSH')}
+            </span>
+          ) : null}
+        </button>
+        {expandable ? (
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost-inset"
+              size="icon-xs"
+              aria-label={t('settings.projects.showCheckouts', 'Show checkouts for {{name}}', {
+                name: section.title
+              })}
+            >
+              <ChevronRight
+                className={cn('transition-transform duration-150', open && 'rotate-90')}
+              />
+            </Button>
+          </CollapsibleTrigger>
+        ) : null}
+      </div>
+      {expandable && open ? (
+        <CollapsibleContent className="mt-1">
+          {groupSettingsCheckoutsByHost(project.setups).flatMap((group) =>
+            group.map((setup) => {
+              const checkoutActive = active && setup === (activeCheckout ?? section.activeCheckout)
+              return (
+                <CheckoutNavRow
+                  key={getSettingsSetupCheckoutKey(setup)}
+                  setup={setup}
+                  sharedHost={group.length > 1}
+                  active={checkoutActive}
+                  paddingInlineStart={checkoutPaddingStart}
+                  className={cn(navItemClassName(checkoutActive), 'mt-1 first:mt-0')}
+                  onSelect={() =>
+                    onSelectSection(section.id, {
+                      selectionKey: project.selectionKey,
+                      hostId: setup.hostId,
+                      setupId: setup.id
+                    })
+                  }
+                />
+              )
+            })
+          )}
+        </CollapsibleContent>
+      ) : null}
+    </Collapsible>
+  )
+}

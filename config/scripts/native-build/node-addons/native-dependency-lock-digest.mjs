@@ -14,6 +14,7 @@ export const NATIVE_MODULE_BUILD_PACKAGES = [
 export const NATIVE_MODULE_TARGET_PACKAGES = ['electron']
 export const NATIVE_MODULE_WORKSPACES = [
   'native/windows-notifications',
+  'native/windows-power',
   'native/windows-registry',
   'native/windows-security'
 ]

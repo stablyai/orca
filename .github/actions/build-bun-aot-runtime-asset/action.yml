@@ -1,0 +1,214 @@
+name: Build Bun AOT Desktop Runtime Asset
+description: Build optional standalone Bun AOT orca-runtime release asset and SHA-256 checksum for the current runner platform/arch using a pinned official Bun binary.
+
+inputs:
+  out-dir:
+    description: Output directory for orca-runtime-<platform>-<arch>[.exe] and .sha256
+    required: false
+    default: .build/bun-aot-runtime
+  record-order:
+    description: Record this commit's start-order list to .build/orca-runtime-order instead of building (Linux only).
+    required: false
+    default: 'false'
+  order-run-id:
+    description: Workflow run that recorded this commit's start-order list, when it is another run.
+    required: false
+    default: ''
+  order-token:
+    description: Token with actions read access, needed with order-run-id.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Check Bun AOT builder availability
+      id: check
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+        if [[ -f config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs ]]; then
+          echo "available=true" >>"$GITHUB_OUTPUT"
+        else
+          echo "available=false" >>"$GITHUB_OUTPUT"
+          echo "::notice::Branch predates build-desktop-bun-aot-runtime.mjs; skipping Bun AOT runtime asset."
+        fi
+
+    - name: Install pinned Bun 1.5.0 for AOT runtime asset
+      if: steps.check.outputs.available == 'true'
+      id: bun_aot
+      continue-on-error: true
+      shell: bash
+      env:
+        # Pinned official Bun 1.5.0 npm release (1.5.0+9749a871a); never float on mutable tags.
+        BUN_AOT_VERSION: 1.5.0
+        BUN_AOT_REVISION: 1.5.0+9749a871a
+      run: |
+        set -euo pipefail
+        node --input-type=module <<'EOF'
+        import { spawnSync } from 'node:child_process'
+        import { createHash } from 'node:crypto'
+        import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+        import { tmpdir } from 'node:os'
+        import { join } from 'node:path'
+
+        const version = process.env.BUN_AOT_VERSION
+        const expectedRevision = process.env.BUN_AOT_REVISION
+        const targetMap = {
+          'darwin-arm64': {
+            pkg: 'bun-darwin-aarch64',
+            integrity:
+              'sha512-4TxAYZCfVYcbjWLSCJQHnSHy6MO+XcVeyntguKYiUZfuYsQAVb3M0urLb4e6GkUosL6r3hfbZUwvjKTiG3uNNQ=='
+          },
+          'darwin-x64': {
+            pkg: 'bun-darwin-x64',
+            integrity:
+              'sha512-89GflEv5byPV6J6z+Zxu0l6HOxoNp69bY1gDezNp9Cxjb1Oy+ZHf8+9XrOfEdPxgAItKGsQBzaJTGtHdFYEJRg=='
+          },
+          'linux-arm64': {
+            pkg: 'bun-linux-aarch64',
+            integrity:
+              'sha512-2wuCl4uzDRyEcce91YcO/znzgCJPHNQ4tWp8tA24hreFW0jVlOwochNZ4ikPQ7rLFuh13ZpnWj766m3JcrVYhQ=='
+          },
+          'linux-x64': {
+            pkg: 'bun-linux-x64',
+            integrity:
+              'sha512-D42dKQKqEJGGJ7ECSHkF8BV2M/nTP6ZJPr1p1ph3LHo79R4WPicLRDewd9O7yLRnExExNmr033YebWE8INHAPg=='
+          },
+          'win32-x64': {
+            pkg: 'bun-windows-x64',
+            integrity:
+              'sha512-9iCXtcNoh0fpbjttB6ee1m2nAJ2RNQSWbL4gW9DYW5NQfn61Twx/y3E3Ht5vlyD5eN3DKd5DaNJjkhy/IZ3+Fg=='
+          },
+          'win32-arm64': {
+            pkg: 'bun-windows-aarch64',
+            integrity:
+              'sha512-ggpDqzEelHMQ3oEQXE+oRcOozstKZdDe9UJVZMsvCzZSIVQXSHAfv36xOZfIk9tj2y2nm0wBaiJfCQxgInEQeg=='
+          }
+        }
+        const key = `${process.platform}-${process.arch}`
+        const target = targetMap[key]
+        if (!target) {
+          throw new Error(`Unsupported Bun AOT runner platform: ${key}`)
+        }
+        const url = `https://registry.npmjs.org/@oven/${target.pkg}/-/${target.pkg}-${version}.tgz`
+        let tarball
+        let lastError
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            const response = await fetch(url)
+            if (!response.ok) {
+              throw new Error(`HTTP ${response.status} downloading ${url}`)
+            }
+            tarball = Buffer.from(await response.arrayBuffer())
+            break
+          } catch (error) {
+            lastError = error
+            if (attempt < 3) {
+              await new Promise((resolve) => setTimeout(resolve, attempt * 2000))
+            }
+          }
+        }
+        if (!tarball) {
+          throw lastError
+        }
+        const actualIntegrity = `sha512-${createHash('sha512').update(tarball).digest('base64')}`
+        if (actualIntegrity !== target.integrity) {
+          throw new Error(
+            `Integrity mismatch for ${url}: expected ${target.integrity}, got ${actualIntegrity}`
+          )
+        }
+        const installRoot = join(
+          process.env.RUNNER_TEMP || tmpdir(),
+          `orca-bun-aot-${version}`
+        )
+        mkdirSync(installRoot, { recursive: true })
+        writeFileSync(join(installRoot, 'bun.tgz'), tarball)
+        const untar = spawnSync('tar', ['-xzf', 'bun.tgz'], {
+          cwd: installRoot,
+          stdio: 'inherit'
+        })
+        if (untar.error || untar.status !== 0) {
+          throw new Error(`Failed to extract pinned Bun tarball: ${untar.error?.message ?? untar.status}`)
+        }
+        const bunExe = join(
+          installRoot,
+          'package',
+          'bin',
+          process.platform === 'win32' ? 'bun.exe' : 'bun'
+        )
+        if (process.platform !== 'win32') {
+          chmodSync(bunExe, 0o755)
+        }
+        const rev = spawnSync(bunExe, ['--revision'], { encoding: 'utf8' })
+        if (rev.error || rev.status !== 0 || rev.stdout.trim() !== expectedRevision) {
+          throw new Error(
+            `Pinned Bun revision mismatch: expected ${expectedRevision}, got "${rev.stdout?.trim() ?? ''}" (${rev.stderr ?? ''})`
+          )
+        }
+        console.log(`[build-bun-aot-runtime-asset] Verified pinned Bun ${expectedRevision} at ${bunExe}`)
+        appendFileSync(process.env.GITHUB_OUTPUT, `bun_executable=${bunExe}\n`)
+        EOF
+
+    - name: Record the start-order list
+      if: inputs.record-order == 'true' && steps.bun_aot.outputs.bun_executable != ''
+      shell: bash
+      env:
+        ORCAD_BUN_EXECUTABLE: ${{ steps.bun_aot.outputs.bun_executable }}
+      run: |
+        set -euo pipefail
+        mkdir -p .build/orca-runtime-order
+        pnpm run build:packages
+        node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+          config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs \
+          --record-order \
+          --aot-order .build/orca-runtime-order/orca-runtime-aot.order
+
+    # A pattern, because runs without a recording job have no such artifact and a missing name is an error.
+    - name: Download this commit's start-order list
+      if: inputs.record-order != 'true' && steps.bun_aot.outputs.bun_executable != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        pattern: orca-runtime-order-${{ steps.check.outputs.sha }}
+        merge-multiple: true
+        run-id: ${{ inputs.order-run-id || github.run_id }}
+        github-token: ${{ inputs.order-token }}
+        path: .build/orca-runtime-order
+
+    # Without it, every Mac build stops whenever sqlite.org can't be reached.
+    - name: Keep the pinned SQLite source archive
+      if: runner.os == 'macOS' && inputs.record-order != 'true' && hashFiles('config/scripts/native-build/macos/sqlite-macos.json') != ''
+      continue-on-error: true
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/sqlite-macos-archive
+        key: sqlite-macos-archive-${{ hashFiles('config/scripts/native-build/macos/sqlite-macos.json') }}
+
+    - name: Build and smoke-test Bun AOT desktop runtime release asset
+      if: inputs.record-order != 'true' && steps.check.outputs.available == 'true' && steps.bun_aot.outputs.bun_executable != ''
+      continue-on-error: true
+      shell: bash
+      env:
+        OUT_DIR: ${{ inputs.out-dir }}
+        ORCA_SQLITE_ARCHIVE_DIR: ${{ runner.temp }}/sqlite-macos-archive
+        ORCAD_BUN_EXECUTABLE: ${{ steps.bun_aot.outputs.bun_executable }}
+      run: |
+        set -euo pipefail
+        pnpm run build:packages
+        build() {
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+            config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs \
+            --release-asset \
+            --smoke \
+            --out-dir "$OUT_DIR" "$@"
+        }
+        order=.build/orca-runtime-order/orca-runtime-aot.order
+        if [ -f "$order" ]; then
+          build --aot-order "$order" && exit 0
+          echo "::warning::The build with this commit's start-order list failed; using the committed list."
+        else
+          echo "::notice::No start-order list for this commit; using the committed list, which uses more memory the older it is."
+        fi
+        build

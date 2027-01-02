@@ -1,16 +1,18 @@
 import { isAbsolute, win32 as pathWin32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { CODEX_EXECUTABLE } from '../../../shared/agent-launch/startup/codex-startup-image-command'
-import { resolveLocalWindowsAgentStartupShell } from '../../../shared/shell/launch/windows-terminal-shell'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
-import { CODEX_NO_DAEMON_SKIP_ARGS } from '../../../shared/shell/launch/agents/codex-shell-function'
+import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { startupProgramTokenIndex } from '#shared/agent-launch/startup/powershell-call-operator'
+import { CODEX_EXECUTABLE } from '#shared/agent-launch/startup/codex-startup-image-command'
+import { resolveLocalWindowsAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
+import { resolveCachedWindowsTerminalShell } from './git-bash'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
+import { CODEX_NO_DAEMON_SKIP_ARGS } from '#shared/shell/launch/agents/codex-shell-function'
 
 const NO_DAEMON_SKIP_ARGS: ReadonlySet<string> = new Set(CODEX_NO_DAEMON_SKIP_ARGS)
 // A hung capability probe must not block pane creation indefinitely.
 const HELP_PROBE_TIMEOUT_MS = 5_000
 
-export type LocalCodexLaunch = {
+type LocalCodexLaunch = {
   command: string | undefined
   /** False for SSH and WSL spawns: their shell's codex function probes on that host. */
   executesOnThisHost: boolean
@@ -34,14 +36,18 @@ export function planCodexNoDaemonLaunch(launch: LocalCodexLaunch): Promise<strin
     resolveLocalWindowsAgentStartupShell({
       platform: process.platform,
       isRemote: false,
-      terminalWindowsShell: launch.shellOverride
+      terminalWindowsShell: resolveCachedWindowsTerminalShell(launch.shellOverride)
     }) ?? 'posix'
   const parsed = tokenizeStartupCommand(command, shell)
-  const executableSpan = parsed.ok ? parsed.spans[0] : undefined
-  if (!parsed.ok || !executableSpan || executableSpan.divergesFromShell) {
+  if (!parsed.ok) {
     return null
   }
-  const [executable, ...args] = parsed.tokens
+  const head = startupProgramTokenIndex(parsed.tokens, shell)
+  const executableSpan = parsed.spans[head]
+  if (!executableSpan || executableSpan.divergesFromShell) {
+    return null
+  }
+  const [executable, ...args] = parsed.tokens.slice(head)
   if (
     !CODEX_EXECUTABLE.test(pathWin32.basename(executable)) ||
     (shell !== 'cmd' && !isAbsolute(executable))

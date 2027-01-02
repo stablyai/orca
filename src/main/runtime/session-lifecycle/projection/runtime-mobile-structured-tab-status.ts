@@ -35,5 +35,8 @@ export function withStructuredChatStatus(
     ...(row.evidenceObservedAt !== undefined ? { evidenceObservedAt: row.evidenceObservedAt } : {}),
     ...(row.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {})
   }
-  return { ...tab, chatStatus }
+  return {
+    ...tab,
+    chatStatus
+  }
 }

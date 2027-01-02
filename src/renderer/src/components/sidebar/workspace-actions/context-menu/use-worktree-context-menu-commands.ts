@@ -2,27 +2,34 @@ import { useCallback } from 'react'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import {
   createWorktreeContextMenuDeleteIntent,
   deferWorktreeContextMenuDeleteIntent
 } from './worktree-context-menu-delete-intent'
+import { failProjectGroupCreate } from '../../worktree-list/rows/project-group-create-failure'
 import { runSleepWorktrees } from '../sleep/sleep-worktree-flow'
 import { collectTwinHostsAlsoSlept } from '../sleep/sleep-twin-confirmation'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
+import { translate } from '@/i18n/i18n'
+import { toastFailedWorkspaceChange } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
 import { getWorktreeRowLocalPathOpenOwner } from '@/lib/workspace/ownership/worktree-row-open-in-owner'
 import {
   canCreateChildWorktree,
   planWorkspaceStatusAssignment,
   preserveDeleteSiblingPosition
 } from './worktree-context-menu-policy'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import { threadDeleteTargets } from '../deletion/thread-workspace-delete'
 import type { useAppStore } from '@/store/index'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 import type { WorktreeDeleteIdentity } from '../deletion/worktree-delete-request'
 
 export type OpenedWorktreeDeleteTarget = {
@@ -49,7 +56,7 @@ export function useWorktreeContextMenuCommands(args: {
   getState: () => ReturnType<typeof useAppStore.getState>
   isMultiContext: boolean
   moveProjectToGroup: ReturnType<typeof useAppStore.getState>['moveProjectToGroup']
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
+  onAssignWorkspaceStatus?: (worktreeKeys: readonly string[], status: string) => void
   openedDeleteTarget: OpenedWorktreeDeleteTarget | null
   openModal: ReturnType<typeof useAppStore.getState>['openModal']
   repo: Repo | null | undefined
@@ -63,6 +70,8 @@ export function useWorktreeContextMenuCommands(args: {
   showsUnread: boolean
   sleepableWorktrees: readonly Worktree[]
   subtreeSleepableWorktrees: readonly Worktree[]
+  /** Set when the menu was opened on threads without a project only. */
+  threadWorktrees: readonly Worktree[]
   updateWorktreeMeta: ReturnType<typeof useAppStore.getState>['updateWorktreeMeta']
   validParent: Worktree | null
   worktree: Worktree
@@ -74,10 +83,13 @@ export function useWorktreeContextMenuCommands(args: {
       args.worktree,
       args.repo?.connectionId
     )
-    window.api.ui.writeClipboardText(formatClipboardFilePath(args.worktree.path, owner))
+    void copyPathText(formatClipboardFilePath(args.worktree.path, owner))
   }, [args])
   const handleCopyName = useCallback(() => {
-    window.api.ui.writeClipboardText(resolveWorktreeDisplayName(args.worktree))
+    void copyClipboardText({
+      text: resolveWorktreeDisplayName(args.worktree),
+      failureMessage: translate('browser.grabToast.copyFailed', "Couldn't copy")
+    })
   }, [args])
   const handleCopyRenameError = useCallback(() => {
     const stored = args.worktree.firstAgentMessageRenameError
@@ -92,7 +104,12 @@ export function useWorktreeContextMenuCommands(args: {
             .getBranchRenameFailureOutput({ worktreeId: args.worktree.id })
             .catch(() => null)
         : Promise.resolve(null)
-    ).then((full) => window.api.ui.writeClipboardText(full ?? stored))
+    ).then((full) =>
+      copyClipboardText({
+        text: full ?? stored,
+        failureMessage: translate('browser.grabToast.copyFailed', "Couldn't copy")
+      })
+    )
   }, [args])
   const handleToggleRead = useCallback(() => {
     args.setWorkspaceUnreadByUser(
@@ -124,9 +141,10 @@ export function useWorktreeContextMenuCommands(args: {
         return
       }
       const group = await args.createProjectGroup(name, getRepoExecutionHostId(args.repo))
-      if (group) {
-        await args.moveProjectToGroup(args.repo, group.id)
+      if (!group) {
+        failProjectGroupCreate()
       }
+      await args.moveProjectToGroup(args.repo, group.id)
     },
     [args]
   )
@@ -147,19 +165,25 @@ export function useWorktreeContextMenuCommands(args: {
   const handleAssignWorkspaceStatus = useCallback(
     (status: string) => {
       args.setMenuOpenState(false)
+      const assignableWorktrees = args.activeContextWorktrees.filter(
+        (worktree) => !isThreadHomeWorktree(worktree)
+      )
+      if (assignableWorktrees.length === 0) {
+        return
+      }
       const plan = planWorkspaceStatusAssignment(
-        args.activeContextWorktrees,
+        assignableWorktrees,
         status,
         args.statusesForWorktree,
         Boolean(args.onAssignWorkspaceStatus)
       )
       if (plan.kind === 'board-sync') {
-        args.onAssignWorkspaceStatus?.(plan.worktreeIds, status)
+        args.onAssignWorkspaceStatus?.(plan.worktreeKeys, status)
         return
       }
       const localWriteIds = new Set(plan.localWriteIds)
       void Promise.all(
-        args.activeContextWorktrees
+        assignableWorktrees
           .filter((worktree) => localWriteIds.has(worktree.id))
           .map((worktree) =>
             args.updateWorktreeMeta(
@@ -168,11 +192,11 @@ export function useWorktreeContextMenuCommands(args: {
               { executionHostId: worktree.hostId ?? 'local' }
             )
           )
-      )
+      ).then((results) => results.forEach(toastFailedWorkspaceChange))
     },
     [args]
   )
-  const handleRename = useCallback(() => {
+  const handleEditDetails = useCallback(() => {
     args.openModal('edit-meta', {
       worktreeId: args.worktree.id,
       repoId: args.worktree.repoId,
@@ -191,7 +215,17 @@ export function useWorktreeContextMenuCommands(args: {
       return
     }
     args.setMenuOpenState(false)
+    // Detached, bare and unborn parents (all-zero head) keep the project default base.
+    const { branch, head, isBare } = args.worktree
+    const hasCommit = !isBare && /[^0]/.test(head.trim())
+    const parentBranch = hasCommit ? branch.trim().replace(/^refs\/heads\//, '') : ''
     args.openModal('new-workspace-composer', {
+      ...(parentBranch
+        ? {
+            initialBaseBranch: `refs/heads/${parentBranch}`,
+            initialBaseBranchStartPoint: 'parent-branch'
+          }
+        : {}),
       initialRepoId: repo.id,
       initialWorkspaceTarget: getRepoWorkspaceCreationTargetHint(repo, state.projectHostSetups),
       initialParentWorktreeId: args.worktree.id,
@@ -212,7 +246,7 @@ export function useWorktreeContextMenuCommands(args: {
     },
     [args]
   )
-  const handleCloseTerminals = useCallback(() => {
+  const handleSleep = useCallback(() => {
     sleepWorktreesAfterMenuClose(args.sleepableWorktrees)
   }, [args.sleepableWorktrees, sleepWorktreesAfterMenuClose])
   const handleSleepSubtree = useCallback(() => {
@@ -232,12 +266,15 @@ export function useWorktreeContextMenuCommands(args: {
     }
     const { worktree, folderWorkspaceId } = args.openedDeleteTarget
     const restoreSidebarPosition = preserveDeleteSiblingPosition(args.scopeRef.current)
-    const intent = createWorktreeContextMenuDeleteIntent({
-      worktree,
-      batchDeleteWorktrees: args.batchDeleteWorktrees,
-      isMultiContext: args.isMultiContext,
-      ...(folderWorkspaceId ? { folderWorkspaceId } : {})
-    })
+    const intent =
+      args.threadWorktrees.length > 0
+        ? ({ kind: 'threads', targets: threadDeleteTargets(args.threadWorktrees) } as const)
+        : createWorktreeContextMenuDeleteIntent({
+            worktree,
+            batchDeleteWorktrees: args.batchDeleteWorktrees,
+            isMultiContext: args.isMultiContext,
+            ...(folderWorkspaceId ? { folderWorkspaceId } : {})
+          })
     deferWorktreeContextMenuDeleteIntent(intent, restoreSidebarPosition)
     args.setMenuOpenState(false)
   }, [args])
@@ -256,7 +293,7 @@ export function useWorktreeContextMenuCommands(args: {
       repo: resolveChildWorktreeRepository(args.getState().repos, args.worktree)
     }),
     handleAssignWorkspaceStatus,
-    handleCloseTerminals,
+    handleSleep,
     handleCopyName,
     handleCopyRenameError,
     handleCopyPath,
@@ -267,7 +304,7 @@ export function useWorktreeContextMenuCommands(args: {
     handleNewChildWorktree,
     handleOpenParent,
     handleRemoveProjectFromGroup,
-    handleRename,
+    handleEditDetails,
     handleSleepSubtree,
     handleSleepSubtreeWithVm,
     handleSubmitNewProjectGroup,

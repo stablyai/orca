@@ -2,21 +2,34 @@
 // MCP file. It asks the Orca its entry pins (ORCA_USER_DATA_PATH) which server that is for this
 // session and bridges the agent's stdio to it. It never opens Orca, and never writes to stdout
 // anything but the protocol: a failure is one line on stderr.
-import type { McpServerConnection } from '../../shared/mcp-servers/mcp-servers'
+import type { McpServerConnection } from '#shared/mcp-servers/mcp-servers'
 import {
   readInjectedAgentSessionId,
   readInjectedBotToken
-} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { errorMessage } from '#shared/errors/error-message'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
-import type { RuntimeClient } from '../runtime/client'
-import { RuntimeRpcFailureError } from '../runtime/connection/types'
+import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { RuntimeClient } from '../runtime/client'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
 import { mcpCallerWorkspace } from './mcp-caller-workspace'
+import { runMcpCommandBridge } from './mcp-command-launch'
 import { readOrcaCliVersion } from '../cli-version'
 import { bridgeMcpServer } from '../../main/mcp-servers/agent-files/mcp-connect-bridge'
 
-/** The host's answer; any refusal (switch off, a Look around, an older host) is a server with no tools. */
+function normalizeConnectError(error: unknown): unknown {
+  if (
+    error instanceof RuntimeClientError &&
+    error.code === 'runtime_unavailable' &&
+    error.message.startsWith('Could not read Orca runtime metadata')
+  ) {
+    return new RuntimeClientError('runtime_unavailable', "Orca isn't running.")
+  }
+  return error
+}
+
+/** The host's answer; any refusal (a Look around, an older host) is a server with no tools. */
 async function readConnection(
   client: RuntimeClient,
   params: {
@@ -39,7 +52,7 @@ async function readConnection(
       // A server may be off in one of the workspaces: offer none rather than guess.
       return { on: false }
     }
-    const response = await client.call<McpServerConnection>('mcpServers.connect', {
+    const response = await client.call('mcpServers.connect', {
       id: params.id,
       agent: params.agent,
       workspaceId,
@@ -52,7 +65,7 @@ async function readConnection(
     if (error instanceof RuntimeRpcFailureError) {
       return { on: false }
     }
-    throw error
+    throw normalizeConnectError(error)
   }
 }
 
@@ -60,17 +73,29 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
   const id = getRequiredStringFlag(flags, 'id')
   const agent = getRequiredStringFlag(flags, 'agent')
   const given = {
-    workspace: getOptionalStringFlag(flags, 'workspace'),
+    workspace: getPresentNonBlankStringFlag(flags, 'workspace'),
     outside: flags.get('outside-workspace') === true
   }
+  let initial = true
   try {
     process.exitCode = await bridgeMcpServer(
-      () => readConnection(client, { id, agent, cwd, given }),
-      readOrcaCliVersion() ?? '0.0.0'
+      () => {
+        // Reconnects after an Orca restart use a fresh local client so ambient remote selectors don't redirect them.
+        const current =
+          initial || client.isRemote
+            ? client
+            : new RuntimeClient(client.userDataPath, undefined, null, null)
+        initial = false
+        return readConnection(current, { id, agent, cwd, given })
+      },
+      readOrcaCliVersion() ?? '0.0.0',
+      runMcpCommandBridge,
+      cwd,
+      { normalizeForAntigravity: agent === 'antigravity' }
     )
   } catch (error) {
     // Orca isn't running (or can't be reached): the agent shows this server as failed to start.
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     process.stderr.write(`orca mcp connect: ${reason}\n`)
     process.exitCode = 1
   }

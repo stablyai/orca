@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { join, posix as pathPosix } from 'node:path'
 import {
   buildManagedCommandHook,
@@ -9,6 +8,7 @@ import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { readManagedHookEventsFromJson } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
+import { getDshHome } from './dsh-home'
 
 const DSH_SCRIPT_BASE = 'dsh-hook'
 
@@ -19,14 +19,11 @@ export const DSH_HOOK_EVENTS = [
   'PreToolUse',
   'PostToolUse',
   'Stop',
-  'SubagentStart'
+  'SubagentStart',
+  'SubagentStop'
 ] as const
 
 export const DSH_MANAGED_HOOKS_FILE_NAME = 'dsh-hooks.json'
-
-export function getDshHome(): string {
-  return process.env.DSH_HOME?.trim() || join(homedir(), '.dsh')
-}
 
 /** Use the home layer so every profile inherits hooks without editing user-owned profile layers. */
 export function getDshConfigPath(): string {
@@ -38,7 +35,7 @@ export function getDshRemoteConfigPath(remoteHome: string): string {
   return pathPosix.join(remoteHome.replace(/\/$/, ''), '.dsh', 'cordis.patch.yml')
 }
 
-export function getDshManagedScriptFileName(): string {
+function getDshManagedScriptFileName(): string {
   return process.platform === 'win32' ? `${DSH_SCRIPT_BASE}.cmd` : `${DSH_SCRIPT_BASE}.sh`
 }
 

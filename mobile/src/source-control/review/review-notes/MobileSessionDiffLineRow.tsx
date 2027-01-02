@@ -2,14 +2,19 @@ import { View, Text, Pressable } from 'react-native'
 import { MessageSquare, Plus, X } from 'lucide-react-native'
 import { MobileSyntaxSegments } from '../../../components/code-presentation/MobileSyntaxSegments'
 import { MessageBox } from '../../../components/composer-input/MessageBox'
+import { ReadFirst } from '../../../components/bottom-drawer/ReadFirst'
 import { composerInputStylesSheet } from '../../../components/composer-input/composer-input-styles'
-import { pressedStyle } from '../../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { stylesSheet } from '../../../session/mobile-session-styles'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { RenderableDiffLine } from './mobile-review-comment-state'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { DIFF_LINE_ID_PREFIX } from '../diff-state/mobile-diff-format'
+
+/** An unwrapped line and the gap under it. */
+export const DIFF_ROW_HEIGHT = 22 + spacing.xs
 
 export function DiffLineRow({
   line,
@@ -17,6 +22,7 @@ export function DiffLineRow({
   index,
   comments,
   activeCommentLine,
+  activeLineGone,
   commentDraft,
   commentsBusy,
   onStartComment,
@@ -30,12 +36,14 @@ export function DiffLineRow({
   index: number
   comments: DiffComment[]
   activeCommentLine: number | null
+  /** An edit took the active line away, so its note has nowhere to go. */
+  activeLineGone: boolean
   commentDraft: string
   commentsBusy: boolean
   onStartComment: (lineNumber: number) => void
   onCancelComment: () => void
   onDraftChange: (value: string) => void
-  onSubmitComment: (lineNumber: number) => void
+  onSubmitComment: () => void
   onDeleteComment: (commentId: string) => void
 }) {
   const colors = useMobileColors()
@@ -47,8 +55,17 @@ export function DiffLineRow({
   const canComment = commentLine !== undefined
   // Why: review notes anchor to the modified side, so show that line number in the single mobile gutter.
   const gutterLineNumber = line.newLineNumber ?? line.oldLineNumber ?? ''
+  const note =
+    line.kind === 'no-final-newline'
+      ? t('sourceControl.diff.noFinalNewline', 'No newline at end of file')
+      : null
   return (
-    <View style={styles.diffLineBlock}>
+    <View
+      style={styles.diffLineBlock}
+      {...(line.kind !== 'delete' && commentLine !== undefined
+        ? { nativeID: `${DIFF_LINE_ID_PREFIX}${commentLine}` }
+        : {})}
+    >
       <View
         style={[
           styles.diffLine,
@@ -59,26 +76,29 @@ export function DiffLineRow({
         <Text style={styles.diffGutter}>{gutterLineNumber}</Text>
         <Text
           selectable
-          style={styles.diffText}
-          accessibilityLabel={t(
-            'session.diffLineRow.diffLineLabel',
-            '{{title}} diff line {{line}}',
-            {
+          style={[styles.diffText, note !== null && styles.diffNoteText]}
+          accessibilityLabel={
+            note ??
+            t('session.diffLineRow.diffLineLabel', '{{title}} diff line {{line}}', {
               title,
               line: index + 1
-            }
-          )}
+            })
+          }
         >
-          <Text
-            style={[
-              styles.diffPrefix,
-              line.kind === 'add' && styles.diffPrefixAdded,
-              line.kind === 'delete' && styles.diffPrefixDeleted
-            ]}
-          >
-            {line.kind === 'add' ? '+ ' : line.kind === 'delete' ? '- ' : '  '}
-          </Text>
-          <MobileSyntaxSegments segments={line.segments} />
+          {note ?? (
+            <>
+              <Text
+                style={[
+                  styles.diffPrefix,
+                  line.kind === 'add' && styles.diffPrefixAdded,
+                  line.kind === 'delete' && styles.diffPrefixDeleted
+                ]}
+              >
+                {line.kind === 'add' ? '+ ' : line.kind === 'delete' ? '- ' : '  '}
+              </Text>
+              <MobileSyntaxSegments segments={line.segments} />
+            </>
+          )}
         </Text>
         {canComment ? (
           <Pressable
@@ -88,6 +108,7 @@ export function DiffLineRow({
               commentsBusy && styles.diffCommentButtonDisabled
             ]}
             disabled={commentsBusy}
+            accessibilityRole="button"
             onPress={() => {
               if (commentLine !== undefined) {
                 onStartComment(commentLine)
@@ -104,7 +125,7 @@ export function DiffLineRow({
       {comments.length > 0 ? (
         <View style={styles.diffCommentList}>
           {comments.map((comment) => (
-            <View key={comment.id} style={styles.diffCommentCard}>
+            <ReadFirst alike key={comment.id} style={styles.diffCommentCard}>
               <View style={styles.diffCommentHeader}>
                 <MessageSquare size={12} color={colors.textMuted} strokeWidth={2.2} />
                 <Text style={styles.diffCommentMeta}>
@@ -115,6 +136,7 @@ export function DiffLineRow({
                 <Pressable
                   style={({ pressed }) => [styles.diffCommentDeleteButton, pressed && pressedStyle]}
                   disabled={commentsBusy}
+                  accessibilityRole="button"
                   onPress={() => onDeleteComment(comment.id)}
                   accessibilityLabel={t(
                     'session.diffLineRow.deleteNoteLabel',
@@ -128,9 +150,17 @@ export function DiffLineRow({
                 </Pressable>
               </View>
               <Text style={styles.diffCommentBody}>{comment.body}</Text>
-            </View>
+            </ReadFirst>
           ))}
         </View>
+      ) : null}
+      {isCommenting && activeLineGone ? (
+        <Text style={styles.diffNoteLineGone} accessibilityLiveRegion="polite">
+          {t(
+            'components.diffReviewDrawers.rangeGone',
+            'These lines have changed. Close this and pick them again. Your note is kept.'
+          )}
+        </Text>
       ) : null}
       {isCommenting ? (
         <MessageBox
@@ -140,12 +170,8 @@ export function DiffLineRow({
           placeholder={t('session.diffLineRow.notePlaceholder', 'Add review note')}
           editable={!commentsBusy}
           autoFocus
-          onSend={() => {
-            if (commentLine !== undefined) {
-              onSubmitComment(commentLine)
-            }
-          }}
-          canSend={commentDraft.trim().length > 0 && !commentsBusy}
+          onSend={onSubmitComment}
+          canSend={commentDraft.trim().length > 0 && !commentsBusy && !activeLineGone}
           sendAccessibilityLabel={t('session.diffLineRow.saveNote', 'Save note')}
           leading={
             <Pressable

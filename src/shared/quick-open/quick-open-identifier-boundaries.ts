@@ -20,19 +20,24 @@ export function asciiIdentifierBoundaries(searchPath: string): Set<number> | und
   return boundaries
 }
 
-export function unicodeIdentifierBoundaries(searchPath: string): Set<number> | undefined {
-  const boundaries = new Set<number>()
+// Match the preceding letter and its marks so the capital can begin the next word.
+// An acronym gives up its last capital when a lowercase letter follows it.
+const UNICODE_WORD_END =
+  /[\p{Ll}\p{Lo}\p{Lm}\p{Nd}]\p{M}*(?=[\p{Lu}\p{Lt}])|[\p{Lu}\p{Lt}]\p{M}*(?=[\p{Lu}\p{Lt}]\p{M}*\p{Ll})/gu
+
+export function unicodeIdentifierBoundaries(
+  searchPath: string,
+  lowerText: (text: string) => string
+): Set<number> | undefined {
+  let boundaries: Set<number> | undefined
+  let wordStart = 0
   let lowerOffset = 0
-  for (let index = 0; index < searchPath.length; index++) {
-    if (
-      index > 0 &&
-      /[A-Z]/.test(searchPath[index]) &&
-      (/[a-z0-9]/.test(searchPath[index - 1]) ||
-        (/[A-Z]/.test(searchPath[index - 1]) && /[a-z]/.test(searchPath[index + 1] ?? '')))
-    ) {
-      boundaries.add(lowerOffset)
-    }
-    lowerOffset += searchPath[index].toLowerCase().length
+  for (const match of searchPath.matchAll(UNICODE_WORD_END)) {
+    const index = match.index + match[0].length
+    // Lowercase and recompose each word together so offsets match the search key.
+    lowerOffset += lowerText(searchPath.slice(wordStart, index)).length
+    ;(boundaries ??= new Set()).add(lowerOffset)
+    wordStart = index
   }
-  return boundaries.size > 0 ? boundaries : undefined
+  return boundaries
 }

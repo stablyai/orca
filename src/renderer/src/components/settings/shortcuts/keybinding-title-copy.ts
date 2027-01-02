@@ -1,16 +1,17 @@
-import { agentTabActionId } from '../../../../../shared/keybindings/definitions'
+import { agentTabActionId } from '#shared/keybindings/definitions'
 import type {
   AgentTabActionId,
   KeybindingActionId,
   KeybindingDefinition,
   PluginKeybindingActionId
-} from '../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import {
   ALL_TUI_AGENTS,
   TUI_AGENT_DISPLAY_NAMES
-} from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword, uniqueKeywords } from '../search/settings-search-keywords'
+import { searchKeywords, uniqueKeywords } from '../search/settings-search-keywords'
+import { botsSearchKeywords } from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 type StaticKeybindingActionId = Exclude<
   KeybindingActionId,
@@ -79,6 +80,10 @@ const STATIC_TITLE_COPY = {
   'tab.reopenClosed': () => translate('keybindings.title.tabReopenClosed', 'Reopen closed tab'),
   'tab.moveLeft': () => translate('keybindings.title.tabMoveLeft', 'Move active tab left'),
   'tab.moveRight': () => translate('keybindings.title.tabMoveRight', 'Move active tab right'),
+  'tab.focusNextPane': () =>
+    translate('keybindings.title.tabFocusNextPane', 'Focus next pane (all types)'),
+  'tab.focusPreviousPane': () =>
+    translate('keybindings.title.tabFocusPreviousPane', 'Focus previous pane (all types)'),
   'tab.nextSameType': () => translate('keybindings.title.tabNextSameType', 'Next tab (same type)'),
   'tab.previousSameType': () =>
     translate('keybindings.title.tabPreviousSameType', 'Previous tab (same type)'),
@@ -115,6 +120,11 @@ const STATIC_TITLE_COPY = {
   'editor.copyContext': () => translate('keybindings.title.258e7f75ec', 'Copy context'),
   'editor.previousChange': () => translate('keybindings.title.324e886c0f', 'Go to previous change'),
   'editor.nextChange': () => translate('keybindings.title.7055c70bdb', 'Go to next change'),
+  'editor.navigateBack': () => translate('keybindings.title.editorNavigateBack', 'Navigate back'),
+  'editor.navigateForward': () =>
+    translate('keybindings.title.editorNavigateForward', 'Navigate forward'),
+  'editor.goToSymbolInWorkspace': () =>
+    translate('keybindings.title.editorGoToSymbolInWorkspace', 'Go to symbol in workspace'),
   'editor.addReviewNote': () => translate('keybindings.title.9cb1023d40', 'Add review note'),
   'sourceControl.sendReviewNotes': () =>
     translate('keybindings.title.e9da9f872a', 'Send review notes to agent'),
@@ -141,11 +151,18 @@ const STATIC_TITLE_COPY = {
   'terminal.focusPreviousPane': () =>
     translate('keybindings.title.terminalFocusPreviousPane', 'Focus previous pane'),
   'terminal.equalizePaneSizes': () =>
-    translate('keybindings.title.terminalEqualizePaneSizes', 'Equalize pane sizes'),
+    translate('keybindings.title.terminalEqualizePaneSizes', 'Equalize panes'),
   'terminal.expandPane': () =>
     translate('keybindings.title.terminalExpandPane', 'Expand / collapse pane'),
   'terminal.setTitle': () => translate('keybindings.title.128cce6e6d', 'Set title…'),
+  'chat.moveEarlier': () =>
+    translate('keybindings.title.chatMoveEarlier', 'Move chat before previous pane'),
+  'chat.moveLater': () => translate('keybindings.title.chatMoveLater', 'Move chat after next pane'),
   'chat.find': () => translate('keybindings.title.chatFind', 'Find in chat'),
+  'chat.increaseEffort': () =>
+    translate('keybindings.title.chatIncreaseEffort', 'Increase reasoning effort'),
+  'chat.decreaseEffort': () =>
+    translate('keybindings.title.chatDecreaseEffort', 'Decrease reasoning effort'),
   'botItem.back': () => translate('keybindings.title.botItemBack', 'Back to items'),
   'botItem.previous': () => translate('keybindings.title.botItemPrevious', 'Previous item'),
   'botItem.next': () => translate('keybindings.title.botItemNext', 'Next item'),
@@ -158,9 +175,8 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.terminalCopySessionId', 'Copy Session ID'),
   'terminal.closePane': () => translate('keybindings.title.terminalClosePane', 'Close active pane'),
   'terminal.splitRight': () =>
-    translate('keybindings.title.terminalSplitRight', 'Split terminal right'),
-  'terminal.splitDown': () =>
-    translate('keybindings.title.terminalSplitDown', 'Split terminal down'),
+    translate('keybindings.title.terminalSplitRight', 'Split pane right'),
+  'terminal.splitDown': () => translate('keybindings.title.terminalSplitDown', 'Split pane down'),
   'terminal.switchInputSource': () =>
     translate(
       'keybindings.title.terminalSwitchInputSource',
@@ -201,18 +217,14 @@ const FORMER_TITLE_KEYWORDS_BY_ID = new Map<string, () => string[]>([
   [
     'worktree.palette',
     () =>
-      translateSearchKeyword(
-        'keybindings.searchKeyword.worktreePaletteFormerTitle',
-        'Switch worktree'
-      )
+      searchKeywords([['keybindings.searchKeyword.worktreePaletteFormerTitle', 'Switch worktree']])
   ],
   [
     'tab.openQuickCommandsMenu',
     () =>
-      translateSearchKeyword(
-        'keybindings.searchKeyword.quickCommandsMenuFormerTitle',
-        'Toggle Quick Commands menu'
-      )
+      searchKeywords([
+        ['keybindings.searchKeyword.quickCommandsMenuFormerTitle', 'Toggle Quick Commands menu']
+      ])
   ]
 ])
 
@@ -244,6 +256,7 @@ export function localizeKeybindingDefinition(
       ...definition.searchKeywords,
       definition.title,
       definition.group,
+      ...(definition.group === 'Bots' ? botsSearchKeywords() : []),
       ...(FORMER_TITLE_KEYWORDS_BY_ID.get(definition.id)?.() ?? [])
     ])
   }

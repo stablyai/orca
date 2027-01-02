@@ -7,7 +7,7 @@ import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { isMarkdownPath } from '../explorer/file-tree'
 import { isTerminalArtifactGrantError } from '../terminal-artifacts/terminal-artifact-grant-error'
 
-export type MobileFilePreviewTextKind = 'html' | 'markdown' | 'svg' | 'text'
+type MobileFilePreviewTextKind = 'html' | 'markdown' | 'svg' | 'text'
 
 export type MobileFilePreviewResult =
   | { status: 'ready'; kind: 'media'; media: MobileFileMedia }
@@ -31,6 +31,8 @@ export type MobileFilePreviewResult =
       content: string
       truncated: boolean
       byteLength: number
+      /** Loaded past the single-read cap, so the phone can show it but not edit it. */
+      readOnly?: true
     }
   | {
       status: 'empty'
@@ -40,6 +42,7 @@ export type MobileFilePreviewResult =
       status: 'error'
       message: string
       reconnect: boolean
+      unavailable?: true
     }
 
 export function normalizeMobileFilePreviewResult(
@@ -52,9 +55,16 @@ export function normalizeMobileFilePreviewResult(
   return normalizeTextPreviewResult(relativePath, result)
 }
 
-// Keep the refusal code because it supplies fallback display copy.
-export function previewErrorFromRefusal(error: RpcFailure['error']): MobileFilePreviewResult {
-  return previewError(error.message || error.code)
+export function previewErrorFromRefusal({
+  code,
+  message
+}: RpcFailure['error']): MobileFilePreviewResult {
+  const refusal = code === 'binary_file' || code === 'file_too_large' ? code : message || code
+  return previewError(refusal)
+}
+
+export function isFileTooLargePreviewRefusal(error: RpcFailure['error']): boolean {
+  return error.code === 'file_too_large' || error.message === 'file_too_large'
 }
 
 export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
@@ -62,34 +72,36 @@ export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
     status: 'error',
     message: translate(
       'files.filePreviewResponse.fileChanged',
-      'File changed on desktop. Reload preview before saving'
+      'File changed on your computer. Reload preview before saving'
     ),
     reconnect: false
   }
 }
 
 export function previewError(message: string): MobileFilePreviewResult {
-  const normalized = message.toLowerCase()
-  if (normalized === 'binary_file' || normalized.includes('binary_file')) {
+  if (message === 'binary_file') {
     return {
       status: 'error',
       message: translate(
         'files.filePreviewResponse.binaryUnavailable',
         'Binary preview unavailable'
       ),
-      reconnect: false
+      reconnect: false,
+      unavailable: true
     }
   }
-  if (normalized === 'file_too_large' || normalized.includes('file_too_large')) {
+  if (message === 'file_too_large') {
     return {
       status: 'error',
       message: translate(
         'files.filePreviewResponse.fileTooLarge',
         'File too large for mobile preview'
       ),
-      reconnect: false
+      reconnect: false,
+      unavailable: true
     }
   }
+  const normalized = message.toLowerCase()
   if (isTerminalArtifactGrantError(normalized)) {
     return {
       status: 'error',
@@ -110,7 +122,7 @@ export function previewError(message: string): MobileFilePreviewResult {
       status: 'error',
       message: translate(
         'files.filePreviewResponse.filesystemUnreachable',
-        'Unable to reach the desktop filesystem'
+        "Unable to reach your computer's files"
       ),
       reconnect: true
     }
@@ -148,9 +160,10 @@ export function formatPreviewByteLength(
       size: byteLength.toLocaleString(intlLocale, { useGrouping: false })
     })
   }
-  if (byteLength < 1024 * 1024) {
+  const kilobytes = Math.round(byteLength / 1024)
+  if (kilobytes < 1024) {
     return t('files.filePreviewResponse.kilobytes', '{{size}} KB', {
-      size: Math.round(byteLength / 1024).toLocaleString(intlLocale, { useGrouping: false })
+      size: kilobytes.toLocaleString(intlLocale, { useGrouping: false })
     })
   }
   return t('files.filePreviewResponse.megabytes', '{{size}} MB', {
@@ -162,9 +175,18 @@ export function formatPreviewByteLength(
   })
 }
 
+// A malformed or empty image reply may be a file mid-write, so unlike a binary refusal it keeps Retry.
+function invalidImagePreview(): MobileFilePreviewResult {
+  return {
+    status: 'error',
+    message: translate('files.filePreviewResponse.binaryUnavailable', 'Binary preview unavailable'),
+    reconnect: false
+  }
+}
+
 function normalizeImagePreviewResult(result: unknown): MobileFilePreviewResult {
   if (!result || typeof result !== 'object') {
-    return previewError('binary_file')
+    return invalidImagePreview()
   }
   const preview = result as {
     content?: unknown
@@ -180,7 +202,7 @@ function normalizeImagePreviewResult(result: unknown): MobileFilePreviewResult {
     typeof preview.content !== 'string' ||
     preview.content.length === 0
   ) {
-    return previewError('binary_file')
+    return invalidImagePreview()
   }
   return {
     status: 'ready',
@@ -221,7 +243,7 @@ function normalizeTextPreviewResult(
   }
 }
 
-function textKindForPreviewPath(relativePath: string): MobileFilePreviewTextKind {
+export function textKindForPreviewPath(relativePath: string): MobileFilePreviewTextKind {
   const artifactKind = classifyMobileArtifact(relativePath)
   if (artifactKind === 'html') {
     return 'html'

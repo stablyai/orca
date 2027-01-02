@@ -1,11 +1,26 @@
-import type {
-  AutomationRun,
-  AutomationRunStatus
-} from '../../../../../shared/automations/history/automation-run'
+import {
+  getAutomationRunListedAt,
+  type AutomationRun,
+  type AutomationRunStatus
+} from '#shared/automations/history/automation-run'
 import type { AutomationRunWorkspaceRecord } from './automation-run-view-state'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getAutomationPrecheckSkipDetail,
+  type AutomationPrecheckSkipDetail
+} from '#shared/automations/launch/automation-precheck'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
+import { automationRunFocusKey } from './automations-reveal-run'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
+import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
+import { formatAutomationRunLabel } from './automation-run-identity-label'
 
 export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
   Pick<
@@ -13,15 +28,22 @@ export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
     | 'id'
     | 'title'
     | 'scheduledFor'
+    | 'createdAt'
+    | 'rerun'
     | 'status'
     | 'trigger'
     | 'runNumber'
     | 'workspaceId'
     | 'workspaceDisplayName'
+    | 'occurrenceCount'
+    | 'lastOccurrenceAt'
   > & {
     /** Only the spend survives projection; the full usage record stays with the host. */
     estimatedCostUsd: number | null
+    hasUnpricedModels?: true
     usageKnown: boolean
+    /** Only a skipped precheck that wrote to stderr has one; the full result stays with the host. */
+    precheckSkipDetail: AutomationPrecheckSkipDetail | null
   }
 
 export function projectAutomationRunsDashboardRun(run: AutomationRun): AutomationRunsDashboardRun {
@@ -35,18 +57,38 @@ export function projectAutomationRunsDashboardRun(run: AutomationRun): Automatio
     id: run.id,
     title: run.title,
     scheduledFor: run.scheduledFor,
+    createdAt: run.createdAt,
+    rerun: run.rerun,
     status: run.status,
     trigger: run.trigger,
     runNumber: run.runNumber,
     workspaceId: run.workspaceId,
     workspaceDisplayName: run.workspaceDisplayName,
+    occurrenceCount: run.occurrenceCount,
+    lastOccurrenceAt: run.lastOccurrenceAt,
     estimatedCostUsd: run.usage?.estimatedCostUsd ?? null,
-    usageKnown: run.usage?.status === 'known'
+    hasUnpricedModels: run.usage?.hasUnpricedModels,
+    usageKnown: run.usage?.status === 'known',
+    precheckSkipDetail: getAutomationPrecheckSkipDetail(run)
   }
 }
 
-export type AutomationRunsScope = 'local' | 'remote'
+type AutomationRunsScope = 'local' | 'remote'
 export type AutomationRunsStatusFilter = 'all' | 'successful' | 'failed' | 'active' | 'skipped'
+
+export type AutomationRunsFilter = {
+  status: AutomationRunsStatusFilter
+  hostKeys: string[]
+  /** Labels of selected hosts, so a host whose last row disappeared can still be unselected. */
+  selectedHostLabels?: Record<string, string>
+  query: string
+}
+
+export const DEFAULT_AUTOMATION_RUNS_FILTER: AutomationRunsFilter = {
+  status: 'all',
+  hostKeys: [],
+  query: ''
+}
 
 export type AutomationRunsDashboardEntry = {
   key: string
@@ -92,22 +134,55 @@ export function getAutomationRunsScope(row: AutomationListRow): AutomationRunsSc
     : 'local'
 }
 
+/** Hosts with rows first (their label wins); then selected hosts that no longer have rows. */
+export function buildAutomationRunsHostOptions(
+  rows: readonly AutomationListRow[],
+  hostKeys: readonly string[],
+  selectedHostLabels: Readonly<Record<string, string>>,
+  fallbackLabel: (row: AutomationListRow) => string
+): { key: string; label: string }[] {
+  const options = new Map<string, string>()
+  for (const row of rows) {
+    options.set(getAutomationRunsHostKey(row), row.hostLabel || fallbackLabel(row))
+  }
+  for (const key of hostKeys) {
+    if (!options.has(key)) {
+      options.set(key, selectedHostLabels[key] ?? key)
+    }
+  }
+  return [...options].map(([key, label]) => ({ key, label }))
+}
+
+// Accents fold too, so `ejecucion` finds "Ejecución"; the text and the query fold the same way.
+function foldRunSearchText(text: string): string {
+  return foldLatinAccents(foldSearchText(text))
+}
+
 export function buildAutomationRunsDashboardEntries(
   rows: readonly AutomationListRow[],
-  runsByRowKey: ReadonlyMap<string, readonly AutomationRunsDashboardRun[]>
+  runsByRowKey: ReadonlyMap<string, readonly AutomationRunsDashboardRun[]>,
+  t: Translate = translate
 ): AutomationRunsDashboardEntry[] {
   return rows
     .flatMap((row) =>
       (runsByRowKey.get(row.key) ?? []).map((run) => ({
         key: `${row.key}:${run.id}`,
         hostKey: getAutomationRunsHostKey(row),
-        searchText: [row.automation.name, run.title, row.hostLabel].join('\n').toLowerCase(),
+        // Stored titles say "run N"; the row shows the localized "Run #N" identity.
+        searchText: foldRunSearchText(
+          [
+            row.automation.name,
+            run.title,
+            row.hostLabel,
+            typeof run.runNumber === 'number' ? formatAutomationRunLabel(run, t) : ''
+          ].join('\n')
+        ),
         row,
         run,
         scope: getAutomationRunsScope(row)
       }))
     )
-    .sort((left, right) => right.run.scheduledFor - left.run.scheduledFor)
+    .sort((left, right) => getAutomationRunListedAt(right.run) - getAutomationRunListedAt(left.run))
 }
 
 function matchesStatus(status: AutomationRunStatus, filter: AutomationRunsStatusFilter): boolean {
@@ -126,6 +201,8 @@ function matchesStatus(status: AutomationRunStatus, filter: AutomationRunsStatus
   return status === 'pending' || status === 'dispatching' || status === 'dispatched'
 }
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 export function filterAutomationRunsDashboardEntries({
   entries,
   status,
@@ -137,7 +214,12 @@ export function filterAutomationRunsDashboardEntries({
   query: string
   hostKeys: readonly string[]
 }): AutomationRunsDashboardEntry[] {
-  const normalizedQuery = query.trim().toLowerCase()
+  const foldedQuery = foldRunSearchText(query.trim())
+  // Why per word: the indexed fields have a fixed order, and a person may type them in any other.
+  // Why: names macOS stores decomposed (NFD) must match a composed query, and vice versa.
+  const words = foldedQuery
+    ? [...new Set(foldedQuery.split(SEARCH_WORD_SEPARATOR))].map(toComposedSearchQuery)
+    : []
   const selectedHosts = new Set(hostKeys)
   return entries.filter((entry) => {
     if (
@@ -146,11 +228,28 @@ export function filterAutomationRunsDashboardEntries({
     ) {
       return false
     }
-    if (!normalizedQuery) {
+    if (words.length === 0) {
       return true
     }
-    return entry.searchText.includes(normalizedQuery)
+    return words.every((word) => includesComposedSearchText(entry.searchText, word))
   })
+}
+
+/** False for a run that is not loaded: only a listed run is known to be filtered out. */
+export function isAutomationRunHiddenByFilter(
+  entries: readonly AutomationRunsDashboardEntry[],
+  filter: AutomationRunsFilter,
+  runId: string,
+  runKey?: string
+): boolean {
+  const entry = entries.find(
+    ({ row, run }) =>
+      run.id === runId && (!runKey || automationRunFocusKey(row.key, run.id) === runKey)
+  )
+  return (
+    entry !== undefined &&
+    filterAutomationRunsDashboardEntries({ entries: [entry], ...filter }).length === 0
+  )
 }
 
 export function countAutomationRunOutcomes(
@@ -161,17 +260,18 @@ export function countAutomationRunOutcomes(
   const weekAgo = now - 7 * 24 * 60 * 60 * 1000
   const counts = { successful24h: 0, failed24h: 0, successful7d: 0, failed7d: 0 }
   for (const entry of entries) {
+    const listedAt = getAutomationRunListedAt(entry.run)
     // A clock-skewed or future-dated run has not happened inside either window yet.
-    if (entry.run.scheduledFor > now) {
+    if (listedAt > now) {
       continue
     }
     const successful = entry.run.status === 'completed'
     const failed = entry.run.status === 'dispatch_failed'
-    if (entry.run.scheduledFor >= weekAgo) {
+    if (listedAt >= weekAgo) {
       counts.successful7d += successful ? 1 : 0
       counts.failed7d += failed ? 1 : 0
     }
-    if (entry.run.scheduledFor >= dayAgo) {
+    if (listedAt >= dayAgo) {
       counts.successful24h += successful ? 1 : 0
       counts.failed24h += failed ? 1 : 0
     }

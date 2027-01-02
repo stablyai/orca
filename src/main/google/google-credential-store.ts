@@ -3,7 +3,6 @@ import { inCredentialFileOrder, credentialFileExists } from '../credentials/cred
 // files (an owner-only file where the OS keyring is missing, as for Linear). Never sent to Orca Cloud,
 // a paired phone or an SSH target.
 import { mkdir, readFile, readdir, unlink } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -17,6 +16,8 @@ import {
   readStoredCredentialToken,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
+import { googleAccountWritten } from './google-connect-slot'
+import { orcaUserDir } from '../credentials/orca-user-directory'
 
 const ServiceReadinessSchema = lazyZodSchema(() =>
   z.object({
@@ -61,7 +62,7 @@ export const GoogleAccountRecordSchema = lazyZodSchema(() =>
 
 export type GoogleAccountRecord = z.infer<typeof GoogleAccountRecordSchema>
 
-const googleDir = () => join(homedir(), '.orca', 'google')
+const googleDir = () => join(orcaUserDir(), 'google')
 const clientPath = () => join(googleDir(), 'client.enc')
 const accountsDir = () => join(googleDir(), 'accounts')
 const defaultAccountPath = () => join(googleDir(), 'default-account.enc')
@@ -83,7 +84,7 @@ async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<Read<T>>
       : { unreadable: DAMAGED }
   }
   try {
-    const text = readStoredCredentialToken('Google', raw)
+    const text = await readStoredCredentialToken('Google', raw)
     if (text === null) {
       return { value: null }
     }
@@ -132,7 +133,7 @@ export async function saveGoogleAccount(
     }
     await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
     await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(record))
-  })
+  }).then(googleAccountWritten)
 }
 
 /** The saved account; null when there is none or this host can't read it, so a new sign-in replaces it. */
@@ -151,12 +152,19 @@ export async function listGoogleAccounts(): Promise<GoogleAccountEntry[]> {
   return inCredentialFileOrder(`${accountsDir()}.mutation`, listAccounts)
 }
 
-async function listAccounts(): Promise<GoogleAccountEntry[]> {
+/** As listGoogleAccounts, but null when the folder can't be read: that isn't "no accounts". */
+export async function listGoogleAccountsIfReadable(): Promise<GoogleAccountEntry[] | null> {
+  return inCredentialFileOrder(`${accountsDir()}.mutation`, listAccountsIfReadable)
+}
+
+const listAccounts = async () => (await listAccountsIfReadable()) ?? []
+
+async function listAccountsIfReadable(): Promise<GoogleAccountEntry[] | null> {
   let names: string[]
   try {
     names = await readdir(accountsDir())
-  } catch {
-    return []
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? [] : null
   }
   const entries = await Promise.all(
     names
@@ -185,7 +193,7 @@ export async function hasGoogleAccount(email: string): Promise<boolean> {
 export async function removeGoogleAccount(email: string): Promise<void> {
   return inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
     await removeFile(accountPath(email))
-  })
+  }).then(googleAccountWritten)
 }
 
 const DefaultAccountSchema = lazyZodSchema(() => z.object({ email: z.string().min(1) }))

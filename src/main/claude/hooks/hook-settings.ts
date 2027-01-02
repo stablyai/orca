@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { basename, extname, join, win32 } from 'node:path'
 import {
   buildManagedCommandHook,
@@ -8,25 +7,28 @@ import {
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import {
   createManagedCommandMatcher,
+  hasNonEmptySiblingArgs,
   removeManagedCommands,
   withPreviousManagedAsync
 } from '../../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../../agent-hooks/installation/scripts/managed-hook-script-path'
-import { isPlainObject } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { isSafeUnicodeWindowsBatchHookPath } from '../../agent-hooks/installation/commands/windows-hook-command'
 import { wrapWindowsPowerShellEncodedCommand } from '../../agent-hooks/installation/commands/windows-powershell-hook-launcher'
-import { quotePowerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
+import { quotePowerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
 import { getWindowsNativeHookAgent } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import {
   wrapRuntimeHomeHookCommand,
   wrapRuntimeHomePosixHookCommand
 } from '../../agent-hooks/installation/commands/runtime-home-hook-command'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { buildWindowsNativeHookGuard } from '../../agent-hooks/installation/commands/windows-native-hook-guard-command'
+import { hookDefaultConfigDir } from './hook-default-config-dir'
 import { withPlannedAsync, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
   claudeManagedHookForms,
   withClaudeAsyncPermissionRequest
 } from './claude-async-permission-request'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ClaudeCompatibleHookSettings = {
   configDirName: '.claude' | '.openclaude' | '.qoder' | '.qoder-cn' | '.qwen' | '.codebuddy'
@@ -39,6 +41,8 @@ export type ClaudeCompatibleHookSettings = {
     | 'codebuddy-hook'
   usesWindowsCompatLauncher: boolean
   windowsHookShell?: 'powershell'
+  /** For agents whose CLI relocates its global settings away from ~/<configDirName>. */
+  defaultConfigDir?: () => string
 }
 
 export const CLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
@@ -53,14 +57,14 @@ export const OPENCLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
   usesWindowsCompatLauncher: false
 }
 
-/** Exec form (`args`) is only valid for Claude versions that support it. */
-export type NativeHookFormOptions = { execForm?: boolean }
+/** Exec form (`args`) needs Claude support; `guarded` names the cmd.exe form earlier builds wrote; `posixOnly` drops the Windows branch. */
+export type ManagedHookFormOptions = { execForm?: boolean; guarded?: boolean; posixOnly?: boolean }
 
 export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: string): string {
-  return join(configDir ?? join(homedir(), settings.configDirName), 'settings.json')
+  return join(configDir ?? hookDefaultConfigDir(settings), 'settings.json')
 }
 
-export function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): string {
+function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): string {
   return settings.scriptBaseName.replace(/-hook$/, '-statusline')
 }
 
@@ -70,7 +74,7 @@ export function getStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): st
     : getPosixStatusLineScriptFileName(settings)
 }
 
-export function getPosixStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
+function getPosixStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
   return `${getStatusLineScriptBaseName(settings)}.sh`
 }
 
@@ -104,44 +108,49 @@ function getScriptBaseName(scriptPath: string): string {
 
 export function getManagedCommand(
   scriptPath: string,
-  options: { neutralJsonWhenMissing?: boolean } = {}
+  options: { neutralJsonWhenMissing?: boolean; posixOnly?: boolean } = {}
 ): string {
   return wrapRuntimeHomeHookCommand(getScriptBaseName(scriptPath), options)
 }
 
 // Claude adds the full PostCompact command to the model's context after compaction.
-export function getRemoteManagedEventCommand(eventName: string, scriptPath: string): string {
+export function getRemoteManagedEventCommand(
+  eventName: string,
+  scriptPath: string,
+  posixOnly = false
+): string {
   return eventName === 'PostCompact'
     ? wrapRuntimeHomePosixHookCommand(getScriptBaseName(scriptPath))
-    : getRemoteManagedCommand(scriptPath)
+    : getManagedCommand(scriptPath, { neutralJsonWhenMissing: true, posixOnly })
 }
+
+// Importers can paste the command unquoted into PowerShell; skip direct form for folder chars that split or break it.
+const POWERSHELL_UNSAFE_DIRECT_PATH = /[&;(){},'`\u2018-\u201E]|[\s\u0085][#@]/
 
 export function getManagedLifecycleHook(
   scriptPath: string,
   settings = CLAUDE_HOOK_SETTINGS,
   nativeHookPath: string | null = null,
-  options: NativeHookFormOptions = {}
+  options: ManagedHookFormOptions = {}
 ): HookCommandConfig {
   if (process.platform !== 'win32' || !settings.usesWindowsCompatLauncher) {
     return buildManagedCommandHook(getManagedCommand(scriptPath, { neutralJsonWhenMissing: true }))
   }
-  // Native exe plus agent name launches consistently across Git Bash, PowerShell and CreateProcess.
-  const nativeCommand = nativeHookPath ? wrapWindowsDirectCmdHookCommand(nativeHookPath) : null
-  if (nativeCommand) {
+  if (nativeHookPath && options.execForm) {
     const agent = getWindowsNativeHookAgent(scriptPath)
-    return {
-      type: 'command',
-      command: `${nativeCommand} ${agent}`,
-      timeout: MANAGED_HOOK_TIMEOUT_SECONDS
+    // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
+    const direct = { command: nativeHookPath, args: [agent, scriptPath] }
+    const guard = options.guarded ? buildWindowsNativeHookGuard(nativeHookPath, agent) : null
+    if (guard || options.guarded || !POWERSHELL_UNSAFE_DIRECT_PATH.test(nativeHookPath)) {
+      return { type: 'command', ...(guard ?? direct), timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
     }
   }
-  // Git Bash needs a spaced path quoted, which the no-Git-Bash PowerShell host cannot parse.
-  if (nativeHookPath && options.execForm) {
+  // Without exec form, a bare exe path launches consistently across Git Bash, PowerShell and CreateProcess.
+  const nativeCommand = nativeHookPath ? wrapWindowsDirectCmdHookCommand(nativeHookPath) : null
+  if (nativeCommand) {
     return {
       type: 'command',
-      command: nativeHookPath,
-      // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
-      args: [getWindowsNativeHookAgent(scriptPath), scriptPath],
+      command: `${nativeCommand} ${getWindowsNativeHookAgent(scriptPath)}`,
       timeout: MANAGED_HOOK_TIMEOUT_SECONDS
     }
   }
@@ -200,10 +209,15 @@ export function findManagedEventHookForms(
 ): { missing: string[]; matchedForms: number[] } {
   const missing: string[] = []
   const matchedForms: number[] = []
+  const hooksByEvent = isPlainRecord(config.hooks) ? config.hooks : null
   for (const eventName of eventNames) {
-    const definitions = config.hooks?.[eventName]
+    const definitions = hooksByEvent?.[eventName]
     const hooks = Array.isArray(definitions)
-      ? definitions.flatMap((definition) => definition.hooks ?? [])
+      ? definitions.flatMap((definition) =>
+          isPlainRecord(definition) && Array.isArray(definition.hooks)
+            ? definition.hooks.filter((hook) => isPlainRecord(hook))
+            : []
+        )
       : []
     const form = claudeManagedHookForms(eventName, formsFor(eventName)).findIndex((expected) =>
       hooks.some((hook) => hasSameManagedHookInvocation(hook, expected))
@@ -215,10 +229,6 @@ export function findManagedEventHookForms(
     }
   }
   return { missing, matchedForms }
-}
-
-export function getRemoteManagedCommand(scriptPath: string): string {
-  return getManagedCommand(scriptPath, { neutralJsonWhenMissing: true })
 }
 
 export function applyManagedHooks(
@@ -261,21 +271,19 @@ export function applyManagedHooks(
   return { ...config, hooks: nextHooks }
 }
 
-export type StatusLineSlotState = 'managed' | 'user' | 'empty'
+type StatusLineSlotState = 'managed' | 'user' | 'empty'
 
 // An empty slot after a prior install is a user opt-out, distinct from a fresh empty slot.
 export function getStatusLineSlotState(
   config: HooksConfig,
   scriptFileName = getStatusLineScriptFileName()
 ): StatusLineSlotState {
-  const isManagedCommand = createManagedCommandMatcher(scriptFileName)
   const current = config.statusLine
-  const currentCommand =
-    isPlainObject(current) && typeof current.command === 'string' ? current.command : null
-  if (!currentCommand) {
+  if (!isPlainRecord(current) || typeof current.command !== 'string' || !current.command) {
     return 'empty'
   }
-  return isManagedCommand(currentCommand) ? 'managed' : 'user'
+  const isManagedCommand = createManagedCommandMatcher(scriptFileName)
+  return !hasNonEmptySiblingArgs(current) && isManagedCommand(current.command) ? 'managed' : 'user'
 }
 
 export function getStatusLineInstallMarkerPath(settings = CLAUDE_HOOK_SETTINGS): string {
@@ -298,11 +306,7 @@ export function removeManagedStatusLine(
   config: HooksConfig,
   scriptFileName = getStatusLineScriptFileName()
 ): { config: HooksConfig; changed: boolean } {
-  const isManagedCommand = createManagedCommandMatcher(scriptFileName)
-  const current = config.statusLine
-  const currentCommand =
-    isPlainObject(current) && typeof current.command === 'string' ? current.command : null
-  if (!currentCommand || !isManagedCommand(currentCommand)) {
+  if (getStatusLineSlotState(config, scriptFileName) !== 'managed') {
     return { config, changed: false }
   }
   const next = { ...config }

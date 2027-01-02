@@ -1,18 +1,17 @@
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { hostedReviewBaseNeedsExactRefSupport } from '#shared/source-control/hosted-review/hosted-review-refs'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
-import {
-  getWorkspaceJiraIssueKey,
-  prefixJiraReviewTitle
-} from '../../../../../../shared/jira/jira-review-title'
+import { getWorkspaceJiraIssueKey, prefixJiraReviewTitle } from '#shared/jira/jira-review-title'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { DEFAULT_SOURCE_CONTROL_AI_PR_CREATION_DEFAULTS } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { resolveSourceControlAiForOperation } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import { DEFAULT_SOURCE_CONTROL_AI_PR_CREATION_DEFAULTS } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { resolveSourceControlAiForOperation } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import type {
   PullRequestFieldName,
   PullRequestFieldRevisions
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
+import { keepCreateReviewFields } from '../../source-control/panel/worktree-operation-store'
 import { resolveCreateReviewDefaultBaseRef } from './create-pull-request-base-ref-normalization'
-import { normalizeHostedReviewBaseRef as stripBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
-import { resolveCreateReviewSeedText } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-seed'
+import { resolveCreateReviewSeedText } from '#shared/source-control/hosted-review/hosted-review-create-seed'
 import {
   createInitialPullRequestFieldRevisions,
   type GenerationSeed,
@@ -36,6 +35,7 @@ export function useCreatePullRequestDialogFields({
   repo,
   settings,
   target: targetInput,
+  operationStore,
   submitting,
   prCreationDefaults,
   sourceControlAiActionsVisible = true,
@@ -85,8 +85,13 @@ export function useCreatePullRequestDialogFields({
   const [generating, setGenerating] = useState(false)
   const [generateError, setGenerateError] = useState<string | null>(null)
   const hasExternalGeneration = Boolean(generation)
+  const repoHostId = repo ? getRepoExecutionHostId(repo) : null
   const currentEligibilityKey =
-    open && eligibility ? `${repoId}:${worktreeId ?? worktreePath}:${branch}` : null
+    open && eligibility
+      ? `${repoHostId ?? ''}:${repoId}:${worktreeId ?? worktreePath}:${branch}`
+      : null
+  const initializedFromEligibility =
+    currentEligibilityKey !== null && initializedEligibilityKey === currentEligibilityKey
   const jiraIssueKey =
     eligibility?.provider === 'github' || eligibility?.provider === 'gitlab'
       ? getWorkspaceJiraIssueKey(workspace)
@@ -97,41 +102,46 @@ export function useCreatePullRequestDialogFields({
     eligibilityDefaultBaseRef: eligibility?.defaultBaseRef
   })
 
-  const markFieldDirty = useCallback((field: PullRequestFieldName): void => {
+  const markFieldDirty = useCallback((field: PullRequestFieldName): PullRequestFieldRevisions => {
     fieldRevisionsRef.current = {
       ...fieldRevisionsRef.current,
       [field]: fieldRevisionsRef.current[field] + 1
     }
+    return fieldRevisionsRef.current
   }, [])
 
   const setUserBase = useCallback(
     (value: string): void => {
       baseEditedByUserRef.current = true
-      markFieldDirty('base')
+      const revisions = markFieldDirty('base')
       setBase(value)
+      keepCreateReviewFields(operationStore, branch, { base: value }, { base: revisions.base })
     },
-    [markFieldDirty]
+    [branch, markFieldDirty, operationStore]
   )
   const setUserTitle = useCallback(
     (value: string): void => {
-      markFieldDirty('title')
+      const revisions = markFieldDirty('title')
       setTitle(value)
+      keepCreateReviewFields(operationStore, branch, { title: value }, { title: revisions.title })
     },
-    [markFieldDirty]
+    [branch, markFieldDirty, operationStore]
   )
   const setUserBody = useCallback(
     (value: string): void => {
-      markFieldDirty('body')
+      const revisions = markFieldDirty('body')
       setBody(value)
+      keepCreateReviewFields(operationStore, branch, { body: value }, { body: revisions.body })
     },
-    [markFieldDirty]
+    [branch, markFieldDirty, operationStore]
   )
   const setUserDraft = useCallback(
     (value: boolean): void => {
-      markFieldDirty('draft')
+      const revisions = markFieldDirty('draft')
       setDraft(value)
+      keepCreateReviewFields(operationStore, branch, { draft: value }, { draft: revisions.draft })
     },
-    [markFieldDirty]
+    [branch, markFieldDirty, operationStore]
   )
 
   const applyGeneratedFields = useCallback(
@@ -142,8 +152,11 @@ export function useCreatePullRequestDialogFields({
       const currentRevisions = fieldRevisionsRef.current
       const nextFields = { base, title, body, draft }
       // Replace only fields unchanged since generation began.
-      if (currentRevisions.base === seedRevisions.base) {
-        nextFields.base = stripBaseRef(fields.base)
+      if (
+        currentRevisions.base === seedRevisions.base &&
+        !hostedReviewBaseNeedsExactRefSupport(base)
+      ) {
+        nextFields.base = fields.base.trim()
         setBase(nextFields.base)
         setBaseQuery('')
         setBaseResults([])
@@ -163,9 +176,14 @@ export function useCreatePullRequestDialogFields({
         nextFields.draft = fields.draft
         setDraft(fields.draft)
       }
+      keepCreateReviewFields(operationStore, branch, {
+        ...(nextFields.title !== title ? { title: nextFields.title } : {}),
+        ...(nextFields.body !== body ? { body: nextFields.body } : {}),
+        ...(nextFields.draft !== draft ? { draft: nextFields.draft } : {})
+      })
       return nextFields
     },
-    [base, body, draft, jiraIssueKey, title]
+    [base, body, branch, draft, jiraIssueKey, operationStore, title]
   )
 
   useCreatePullRequestFieldSeeding({
@@ -182,6 +200,7 @@ export function useCreatePullRequestDialogFields({
     resolvedDefaultBaseRef,
     resolvedPrDefaults,
     generation,
+    operationStore,
     markFieldDirty,
     initializedFromEligibilityRef,
     syncedDefaultBaseRef,
@@ -207,6 +226,7 @@ export function useCreatePullRequestDialogFields({
   const repoDefaultBaseRef = useCreatePullRequestBaseRefDiscovery({
     open,
     repoId,
+    repoHostId,
     base,
     baseQuery,
     setBase,
@@ -223,7 +243,7 @@ export function useCreatePullRequestDialogFields({
     handleGenerate,
     handleCancelGenerate
   } = useCreatePullRequestFieldGeneration({
-    open,
+    initializedFromEligibility,
     submitting,
     resolvedPullRequestAi,
     base,
@@ -232,6 +252,7 @@ export function useCreatePullRequestDialogFields({
     draft,
     worktreeId,
     worktreePath,
+    repo,
     target,
     eligibility,
     resolvedPrDefaults,
@@ -255,8 +276,7 @@ export function useCreatePullRequestDialogFields({
     imageUploadPendingRef: images.pendingRef,
     onImageUploadPending: images.onPending,
     aiGenerationEnabled: sourceControlAiActionsVisible && resolvedPullRequestAi?.ok === true,
-    initializedFromEligibility:
-      currentEligibilityKey !== null && initializedEligibilityKey === currentEligibilityKey,
+    initializedFromEligibility,
     base,
     setBase: setUserBase,
     title,

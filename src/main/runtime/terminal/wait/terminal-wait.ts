@@ -1,7 +1,7 @@
 import type {
   RuntimeTerminalWait as RuntimeTerminalWaitResult,
   RuntimeTerminalWaitCondition
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   buildPtyTerminalWaitBlockedResult,
   buildPtyTerminalWaitExitError,
@@ -10,7 +10,7 @@ import {
 } from './terminal-wait-results'
 import { readsTrustedScreen } from '../../agent-state-rules/agent-state-rules-engine'
 import { showsScreenProbeBanner } from '../../agent-state-rules/agent-state-text-anchors'
-import { buildTerminalWaitText } from './terminal-wait-tail-state'
+import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { evaluateTuiIdle, type TuiIdleVerdict } from './tui-idle-evidence'
 import { settlesForMidTurnInput } from './terminal-delivery-refusal'
 import {
@@ -18,7 +18,7 @@ import {
   ptyTuiIdleEvidence,
   type TuiIdleEvidenceSource
 } from './tui-idle-evidence-source'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { TerminalWaiter } from './terminal-waiter'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { RuntimeTerminalIdlePolls } from './terminal-idle-polls'
@@ -65,10 +65,11 @@ export class RuntimeTerminalWait {
   private evaluate(
     pty: RuntimePtyWorktreeRecord,
     waitText: string,
-    acceptsMidTurnInput: boolean | undefined
+    acceptsMidTurnInput: boolean | undefined,
+    launchReadiness: boolean | undefined
   ): { verdict: TuiIdleVerdict; ready: boolean } {
     const evidence = ptyTuiIdleEvidence(this.deps, pty, () => waitText, acceptsMidTurnInput)
-    const verdict = evaluateTuiIdle(evidence)
+    const verdict = evaluateTuiIdle({ ...evidence, launchReadiness })
     return {
       verdict,
       ready:
@@ -99,10 +100,12 @@ export class RuntimeTerminalWait {
     if (condition !== 'exit' && getPtyTerminalState(pty) === 'exited') {
       throw buildPtyTerminalWaitExitError(pty)
     }
-    const waitText = buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
+    const waitText = readTerminalWaitText(pty)
     // Only strong verdicts settle synchronously; weak evidence needs the poll's rendered-screen check.
     const ranked =
-      condition === 'tui-idle' ? this.evaluate(pty, waitText, options?.acceptsMidTurnInput) : null
+      condition === 'tui-idle'
+        ? this.evaluate(pty, waitText, options?.acceptsMidTurnInput, options?.launchReadiness)
+        : null
     const verdict = ranked?.verdict ?? null
     if (verdict?.kind === 'blocked') {
       return buildPtyTerminalWaitBlockedResult(handle, condition, pty, verdict.reason)

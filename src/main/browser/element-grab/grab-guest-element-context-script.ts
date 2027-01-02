@@ -1,5 +1,6 @@
 export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSubset(el) {
-    var cs = window.getComputedStyle(el);
+    var doc = pickerFrameDom.ownerDocument(el) || document;
+    var cs = (doc.defaultView || window).getComputedStyle(el);
     var result = {};
     for (var i = 0; i < STYLE_PROPS.length; i++) {
       result[STYLE_PROPS[i]] = cs.getPropertyValue(
@@ -22,11 +23,20 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     return /^[A-Za-z0-9_-]{12,}$/.test(value) && /\\d/.test(value) && /[A-Z]/.test(value);
   }
 
+  // Named form controls shadow the form's own members (form.id, form.getAttribute, ...).
+  function nativeProp(el, key) {
+    return Reflect.get(Object.getPrototypeOf(el), key, el);
+  }
+
+  function nativeAttribute(el, name) {
+    return nativeProp(el, 'getAttribute').call(el, name);
+  }
+
   function getStableClasses(el, maxCount) {
-    if (!el.classList) return [];
+    var classList = nativeProp(el, 'classList');
     var result = [];
-    for (var i = 0; i < el.classList.length && result.length < maxCount; i++) {
-      var cls = el.classList[i];
+    for (var i = 0; i < classList.length && result.length < maxCount; i++) {
+      var cls = classList[i];
       if (!cls || cls.length > 60 || containsSecret(cls)) continue;
       if (/^css-[a-z0-9]+$/i.test(cls) || looksHashy(cls)) continue;
       result.push(cls);
@@ -35,8 +45,11 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   }
 
   function buildSelectorPart(el) {
-    var tag = el.tagName.toLowerCase();
-    var id = el.id;
+    var tag = nativeProp(el, 'tagName');
+    if ((pickerFrameDom.ownerDocument(el) || document).contentType !== 'image/svg+xml') {
+      tag = tag.toLowerCase();
+    }
+    var id = nativeAttribute(el, 'id');
     if (id && !containsSecret(id)) {
       return tag + '#' + cssEscape(id);
     }
@@ -47,25 +60,25 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     return tag;
   }
 
-  function isUniqueSelector(selector) {
+  function isUniqueSelector(doc, selector) {
     try {
-      return document.querySelectorAll(selector).length === 1;
+      return doc.querySelectorAll(selector).length === 1;
     } catch(e) {
       return false;
     }
   }
 
   function getNthOfTypeSuffix(current) {
-    var tag = current.tagName;
+    var tag = nativeProp(current, 'tagName');
     var index = 1;
-    var sibling = current.previousElementSibling;
+    var sibling = nativeProp(current, 'previousElementSibling');
     while (sibling) {
       if (sibling.tagName === tag) index++;
       sibling = sibling.previousElementSibling;
     }
     if (index > 1) return ':nth-of-type(' + index + ')';
 
-    sibling = current.nextElementSibling;
+    sibling = nativeProp(current, 'nextElementSibling');
     while (sibling) {
       if (sibling.tagName === tag) return ':nth-of-type(1)';
       sibling = sibling.nextElementSibling;
@@ -76,15 +89,17 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   function buildSelector(el) {
     var parts = [];
     var current = el;
-    while (current && current.nodeType === Node.ELEMENT_NODE && current !== document.body && parts.length < 10) {
+    var doc = pickerFrameDom.ownerDocument(el) || document;
+    var stop = doc.body ? doc.documentElement : null;
+    while (current && current.nodeType === Node.ELEMENT_NODE && current !== stop && parts.length < 10) {
       var part = buildSelectorPart(current);
-      var parent = current.parentElement;
-      if (parent && !isUniqueSelector(parts.concat([part]).reverse().join(' > '))) {
+      var parent = pickerFrameDom.parentElement(current);
+      if (parent && !isUniqueSelector(doc, [part].concat(parts).join(' > '))) {
         part += getNthOfTypeSuffix(current);
       }
       parts.unshift(part);
       var selector = parts.join(' > ');
-      if (isUniqueSelector(selector)) {
+      if (isUniqueSelector(doc, selector)) {
         return clampStr(selector, BUDGET.selectorMaxLength);
       }
       current = parent;
@@ -95,15 +110,17 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   function buildReadablePath(el) {
     var parts = [];
     var current = el;
-    while (current && current !== document.documentElement && parts.length < 6) {
-      var tag = current.tagName.toLowerCase();
+    var root = (pickerFrameDom.ownerDocument(el) || document).documentElement;
+    while (current && current !== root && parts.length < 6) {
+      var tag = nativeProp(current, 'tagName').toLowerCase();
       if (tag === 'html' || tag === 'body') break;
       var label = tag;
-      var aria = current.getAttribute('aria-label');
-      var role = current.getAttribute('role');
+      var aria = nativeAttribute(current, 'aria-label');
+      var role = nativeAttribute(current, 'role');
       var stableClasses = getStableClasses(current, 1);
-      if (current.id && !containsSecret(current.id)) {
-        label = '#' + cssEscape(current.id);
+      var id = nativeAttribute(current, 'id');
+      if (id && !containsSecret(id)) {
+        label = '#' + cssEscape(id);
       } else if (aria && !containsSecret(aria)) {
         label = tag + '[aria-label="' + clampStr(aria, 40).replace(/"/g, '\\\\"') + '"]';
       } else if (role && !containsSecret(role)) {
@@ -112,7 +129,7 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
         label = '.' + cssEscape(stableClasses[0]);
       }
       parts.unshift(label);
-      current = current.parentElement;
+      current = pickerFrameDom.parentElement(current);
     }
     return clampStr(parts.join(' > '), BUDGET.pathMaxLength);
   }
@@ -120,16 +137,17 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   function buildFullPath(el) {
     var parts = [];
     var current = el;
-    while (current && current.nodeType === Node.ELEMENT_NODE && current !== document.documentElement && parts.length < 20) {
+    var root = (pickerFrameDom.ownerDocument(el) || document).documentElement;
+    while (current && current.nodeType === Node.ELEMENT_NODE && current !== root && parts.length < 20) {
       parts.unshift(buildSelectorPart(current));
-      current = current.parentElement;
+      current = pickerFrameDom.parentElement(current);
     }
     return clampStr(parts.join(' > '), BUDGET.pathMaxLength);
   }
 
   function getNearbyText(el) {
     var results = [];
-    var parent = el.parentElement;
+    var parent = pickerFrameDom.parentElement(el);
     if (!parent) return results;
 
     function addSiblingText(sibling) {
@@ -170,18 +188,19 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
 
   function getAncestorPath(el) {
     var path = [];
-    var current = el.parentElement;
-    while (current && current !== document.documentElement && path.length < BUDGET.ancestorPathMaxEntries) {
-      var tag = current.tagName.toLowerCase();
-      var role = current.getAttribute('role');
+    var current = pickerFrameDom.parentElement(el);
+    var root = (pickerFrameDom.ownerDocument(el) || document).documentElement;
+    while (current && current !== root && path.length < BUDGET.ancestorPathMaxEntries) {
+      var tag = nativeProp(current, 'tagName').toLowerCase();
+      var role = nativeAttribute(current, 'role');
       path.push(role ? tag + '[role=' + role + ']' : tag);
-      current = current.parentElement;
+      current = pickerFrameDom.parentElement(current);
     }
     return path;
   }
 
   function getNearbyElements(el) {
-    var parent = el.parentElement;
+    var parent = pickerFrameDom.parentElement(el);
     if (!parent) return [];
     var result = [];
 

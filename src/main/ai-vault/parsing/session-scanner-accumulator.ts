@@ -1,21 +1,21 @@
 import { basename, extname } from 'node:path'
-import {
-  aiVaultAgentLabel,
-  type AiVaultAgent,
-  type AiVaultSession,
-  type AiVaultSessionTitleKind
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-vault-resume-command'
+import { generatedSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import type {
+  AiVaultAgent,
+  AiVaultSession,
+  AiVaultSessionTitleKind
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { buildAiVaultResumeCommand } from '#shared/ai-vault/resume/ai-vault-resume-command'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   FileWithMtime,
   ResumableSessionParseState,
   SessionAccumulator
 } from '../session-scanner-types'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { timestampMs } from './session-record-time'
 import {
   NO_TRANSCRIPT_MESSAGES,
@@ -46,6 +46,10 @@ export function createAccumulator(args: {
     totalTokens: 0,
     previewMessages: [],
     previewMessagesTruncated: false,
+    antigravityOpeningPrompt: undefined,
+    antigravitySubagent: undefined,
+    copilotCumulativeShutdownTokens: undefined,
+    sessionOrigin: undefined,
     firstUserPrompt: null,
     lastUserPrompt: null,
     queuedMessageCount: 0,
@@ -59,7 +63,7 @@ export function accumulatorSessionIdentity(
   accumulator: SessionAccumulator
 ): TranscriptSessionIdentity | null {
   const sessionId = accumulator.sessionId.trim()
-  if (!sessionId) {
+  if (!sessionId || accumulator.antigravitySubagent) {
     return null
   }
   return {
@@ -73,25 +77,62 @@ export function accumulatorSessionIdentity(
 }
 
 export function cloneSessionAccumulator(accumulator: SessionAccumulator): SessionAccumulator {
-  return { ...accumulator, previewMessages: [...accumulator.previewMessages] }
+  return {
+    agent: accumulator.agent,
+    messages: accumulator.messages,
+    sessionId: accumulator.sessionId,
+    title: accumulator.title,
+    fallbackTitle: accumulator.fallbackTitle,
+    cwd: accumulator.cwd,
+    latestCwd: accumulator.latestCwd,
+    branch: accumulator.branch,
+    model: accumulator.model,
+    filePath: accumulator.filePath,
+    createdAt: accumulator.createdAt,
+    updatedAt: accumulator.updatedAt,
+    modifiedAt: accumulator.modifiedAt,
+    messageCount: accumulator.messageCount,
+    totalTokens: accumulator.totalTokens,
+    previewMessages: accumulator.previewMessages.slice(),
+    previewMessagesTruncated: accumulator.previewMessagesTruncated,
+    antigravityOpeningPrompt: accumulator.antigravityOpeningPrompt,
+    antigravitySubagent: accumulator.antigravitySubagent,
+    copilotCumulativeShutdownTokens: accumulator.copilotCumulativeShutdownTokens,
+    sessionOrigin: accumulator.sessionOrigin,
+    firstUserPrompt: accumulator.firstUserPrompt,
+    lastUserPrompt: accumulator.lastUserPrompt,
+    queuedMessageCount: accumulator.queuedMessageCount,
+    subagentTranscriptCount: accumulator.subagentTranscriptCount,
+    earliestTimestampMs: accumulator.earliestTimestampMs,
+    latestTimestampMs: accumulator.latestTimestampMs
+  }
 }
 
 // Use only when the accumulator contains all parser state; closure state needs a custom resume implementation.
 export function accumulatorFoldResumeState(
   accumulator: SessionAccumulator,
-  consumeRecordLine: (accumulator: SessionAccumulator, line: string) => void
+  consumeRecordLine: (accumulator: SessionAccumulator, line: string) => void,
+  titleKind?: AiVaultSessionTitleKind
 ): ResumableSessionParseState {
   return {
     consumeLine: (line) => consumeRecordLine(accumulator, line),
     identity: () => accumulatorSessionIdentity(accumulator),
     clone: () =>
-      accumulatorFoldResumeState(cloneSessionAccumulator(accumulator), consumeRecordLine),
+      accumulatorFoldResumeState(
+        cloneSessionAccumulator(accumulator),
+        consumeRecordLine,
+        titleKind
+      ),
     touchFile: (file) => {
       accumulator.modifiedAt = file.modifiedAt
     },
     // Snapshot so appends cannot change published previews and sidecar merges stay outside the live fold.
     finalize: (platform, options) =>
-      finalizeSession(cloneSessionAccumulator(accumulator), platform, options)
+      finalizeSession(cloneSessionAccumulator(accumulator), platform, {
+        executionHostId: options?.executionHostId,
+        executionHostPlatform: options?.executionHostPlatform,
+        titleKind
+      })
   }
 }
 
@@ -106,7 +147,7 @@ export function finalizeSession(
   } = {}
 ): AiVaultSession | null {
   const sessionId = accumulator.sessionId.trim()
-  if (!sessionId) {
+  if (!sessionId || accumulator.antigravitySubagent) {
     return null
   }
   const title =
@@ -127,6 +168,9 @@ export function finalizeSession(
     title,
     ...(options.titleKind ? { titleKind: options.titleKind } : {}),
     cwd: accumulator.cwd,
+    ...(accumulator.latestCwd && accumulator.latestCwd !== accumulator.cwd
+      ? { latestCwd: accumulator.latestCwd }
+      : {}),
     branch: accumulator.branch,
     model: accumulator.model,
     filePath: accumulator.filePath,
@@ -153,13 +197,11 @@ export function finalizeSession(
       platform,
       codexHome: options.codexHome
     }),
+    ...(accumulator.sessionOrigin && accumulator.sessionOrigin !== 'main'
+      ? { subagentSource: accumulator.sessionOrigin }
+      : {}),
     subagent: null
   }
-}
-
-/** Shared fallback lets sidecar enrichment distinguish generated titles from transcript titles. */
-export function generatedSessionTitle(agent: AiVaultAgent, sessionId: string): string {
-  return `${aiVaultAgentLabel(agent)} ${sessionId.slice(0, 8)}`
 }
 
 export function updateTimeline(accumulator: SessionAccumulator, timestamp: unknown): string | null {
@@ -201,6 +243,9 @@ export function updateLatestLocation(
   if (!Number.isFinite(parsed) || parsed < accumulator.latestTimestampMs) {
     return
   }
+  if (accumulator.agent === 'claude') {
+    accumulator.latestCwd = extractString(record.cwd) ?? accumulator.latestCwd
+  }
   const branch = extractString(record.gitBranch)
   if (branch) {
     accumulator.branch = branch
@@ -209,6 +254,26 @@ export function updateLatestLocation(
 
 export function sessionSortTime(session: AiVaultSession): number {
   return Date.parse(session.updatedAt ?? session.modifiedAt)
+}
+
+// Concurrent parses finish in different orders. Break activity ties before applying a session limit.
+export function sortSessionsByRecency(sessions: Iterable<AiVaultSession>): AiVaultSession[] {
+  return Array.from(sessions, (session) => ({
+    session,
+    activity: sessionSortTime(session),
+    modified: Date.parse(session.modifiedAt)
+  }))
+    .sort((left, right) => {
+      const activity = right.activity - left.activity
+      if (activity !== 0) {
+        return activity
+      }
+      return (
+        right.modified - left.modified ||
+        (left.session.id < right.session.id ? -1 : left.session.id > right.session.id ? 1 : 0)
+      )
+    })
+    .map(({ session }) => session)
 }
 
 export function sessionIdFromFileName(filePath: string): string {

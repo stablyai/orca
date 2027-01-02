@@ -8,10 +8,7 @@ import type {
   ClaudeBypassRefusal,
   ClaudeSession
 } from '../claude-structured-session-state'
-import {
-  ClaudeControlRequestTimeoutError,
-  isClaudeQueryClosed
-} from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { claudeLeftUnanswered } from '../../sdk-transport/claude-agent-sdk-control-requests'
 import {
   claudeAllowedPermissionMode,
   claudeAutoRetryDue,
@@ -19,23 +16,12 @@ import {
   claudeOwesFullAccessFallback,
   type ClaudeBypassFacts
 } from './claude-full-access-refusal'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 function causeField(error: unknown, field: string): unknown {
   const cause: unknown = error instanceof Error ? error.cause : undefined
-  return isRecord(cause) ? cause[field] : undefined
-}
-
-/** A timeout, a closed query or a transport failure: the request may never have reached Claude. */
-function claudeLeftUnanswered(error: unknown): boolean {
-  return (
-    error instanceof ClaudeControlRequestTimeoutError ||
-    isClaudeQueryClosed(error) ||
-    typeof causeField(error, 'errorClass') === 'string'
-  )
+  return isPlainRecord(cause) ? cause[field] : undefined
 }
 
 // Claude's answers to `set_permission_mode bypassPermissions` it can't apply.
@@ -107,7 +93,7 @@ function claudePermissionModeLadder(
   mode: PermissionMode
 ): PermissionMode[] {
   if (mode !== 'bypassPermissions') {
-    return [mode]
+    return [claudeAllowedPermissionMode(session, mode)]
   }
   const bypassKnown =
     session.bypassDisabled !== undefined ||
@@ -138,9 +124,108 @@ export class ClaudePermissionModeUnsettled extends Error {
     readonly accepted: PermissionMode,
     cause: unknown
   ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    super(errorMessage(cause), { cause })
     this.name = 'ClaudePermissionModeUnsettled'
   }
+}
+
+function recordClaudeModeAccepted(session: ClaudeBypassFacts, step: PermissionMode): void {
+  if (step === 'bypassPermissions') {
+    session.bypassDisabled = false
+    session.bypassAccepted = true
+    session.bypassRefusal = undefined
+  } else if (step === 'auto') {
+    session.autoDisabled = false
+    session.autoUnsettled = undefined
+  }
+}
+
+function recordClaudeModeRefused(
+  session: ClaudeBypassFacts,
+  refusal: ClaudeRefusal,
+  now: number
+): void {
+  if (refusal.kind === 'bypass') {
+    session.bypassDisabled = true
+    session.bypassRefusal = refusal.reason
+  } else if (refusal.kind === 'auto-settings') {
+    session.autoDisabled = true
+    session.autoUnsettled = undefined
+  } else {
+    session.autoUnsettled = claudeAutoUnsettled(session, refusal.code, now)
+  }
+}
+
+/** Claude's refusal of this step; null when the failure doesn't say Claude refused it. */
+function claudeStepRefusal(
+  error: unknown,
+  step: PermissionMode,
+  fallbackAuto: boolean
+): ClaudeRefusal | null {
+  if (claudeLeftUnanswered(error)) {
+    return null
+  }
+  // An answer Orca doesn't know refuses the fallback's auto for now.
+  const refusal =
+    claudeRefusal(error) ??
+    (fallbackAuto ? ({ kind: 'auto-for-now', code: undefined } as const) : null)
+  return refusal && (refusal.kind === 'bypass') === (step === 'bypassPermissions') ? refusal : null
+}
+
+type ClaudeModeAnswers = {
+  applied: PermissionMode | null
+  /** The last refusal after the applied step. */
+  lastRefusal: unknown
+  /** A failure after the applied step that leaves open which mode Claude runs. */
+  unexpected: { error: unknown } | null
+  autoForNow: boolean
+  /** Every mode refused so far, earlier rounds included. */
+  refused: Set<PermissionMode>
+}
+
+/** Records every answer before any error is thrown, so later steps' facts survive. */
+function recordClaudeModeAnswers(
+  session: ClaudeBypassFacts,
+  mode: PermissionMode,
+  ladder: readonly PermissionMode[],
+  writes: readonly PromiseSettledResult<unknown>[],
+  refusedBefore: ReadonlySet<PermissionMode>
+): ClaudeModeAnswers {
+  const now = Date.now()
+  const answers: ClaudeModeAnswers = {
+    applied: null,
+    lastRefusal: null,
+    unexpected: null,
+    autoForNow: false,
+    refused: new Set(refusedBefore)
+  }
+  for (const [index, write] of writes.entries()) {
+    const step = ladder[index]
+    if (write.status === 'fulfilled') {
+      // Claude runs the mode it accepted last, whatever failed before it.
+      answers.applied = step
+      answers.lastRefusal = null
+      answers.unexpected = null
+      recordClaudeModeAccepted(session, step)
+      continue
+    }
+    const fallbackAuto = step === 'auto' && mode === 'bypassPermissions'
+    const refusal = claudeStepRefusal(write.reason, step, fallbackAuto)
+    if (refusal) {
+      answers.lastRefusal = write.reason
+      answers.refused.add(step)
+      answers.autoForNow ||= refusal.kind === 'auto-for-now'
+      recordClaudeModeRefused(session, refusal, now)
+      continue
+    }
+    answers.unexpected = { error: write.reason }
+    if (fallbackAuto) {
+      // No answer leaves the mode unknown, so auto is asked again shortly.
+      answers.autoForNow = true
+      session.autoUnsettled = { kind: 'time', retryAt: now + CLAUDE_AUTO_UNANSWERED_RETRY_MS }
+    }
+  }
+  return answers
 }
 
 /** Asks for the mode Claude allows and resolves to the mode applied, remembering what Claude
@@ -160,62 +245,14 @@ export async function setClaudeAllowedPermissionMode(
   const writes = await Promise.allSettled(
     ladder.map((step) => session.connection.setPermissionMode(step, options))
   )
-  const now = Date.now()
-  let applied: PermissionMode | null = null
-  let appliedIndex = -1
-  let lastRefusal: unknown = null
-  let unexpected: { error: unknown; index: number } | null = null
-  let autoForNow = false
-  const refused = new Set(refusedBefore)
-  // Every answer is recorded before any error is rethrown, so later steps' facts survive.
-  for (const [index, write] of writes.entries()) {
-    const step = ladder[index]
-    if (write.status === 'fulfilled') {
-      applied = step
-      appliedIndex = index
-      lastRefusal = null
-      if (step === 'bypassPermissions') {
-        session.bypassDisabled = false
-        session.bypassAccepted = true
-        session.bypassRefusal = undefined
-      } else if (step === 'auto') {
-        session.autoDisabled = false
-        session.autoUnsettled = undefined
-      }
-      continue
-    }
-    const fallbackAuto = step === 'auto' && mode === 'bypassPermissions'
-    // An answer Orca doesn't know refuses the fallback's auto for now; no answer leaves the mode
-    // unknown, so the caller records no fallback and auto is asked again shortly.
-    const unanswered = claudeLeftUnanswered(write.reason)
-    const refusal: ClaudeRefusal | null = unanswered
-      ? null
-      : (claudeRefusal(write.reason) ??
-        (fallbackAuto ? { kind: 'auto-for-now', code: undefined } : null))
-    if (refusal === null || (refusal.kind === 'bypass') !== (step === 'bypassPermissions')) {
-      unexpected = { error: write.reason, index }
-      if (fallbackAuto) {
-        autoForNow = true
-        session.autoUnsettled = { kind: 'time', retryAt: now + CLAUDE_AUTO_UNANSWERED_RETRY_MS }
-      }
-      continue
-    }
-    lastRefusal = write.reason
-    refused.add(step)
-    if (refusal.kind === 'bypass') {
-      session.bypassDisabled = true
-      session.bypassRefusal = refusal.reason
-    } else if (refusal.kind === 'auto-settings') {
-      session.autoDisabled = true
-      session.autoUnsettled = undefined
-    } else {
-      autoForNow = true
-      session.autoUnsettled = claudeAutoUnsettled(session, refusal.code, now)
-    }
-  }
-  // A mode Claude accepted after a failed write is the one it runs, so only a failure after the
-  // last acceptance leaves the outcome unknown.
-  if (unexpected && unexpected.index > appliedIndex) {
+  const { applied, lastRefusal, unexpected, autoForNow, refused } = recordClaudeModeAnswers(
+    session,
+    mode,
+    ladder,
+    writes,
+    refusedBefore
+  )
+  if (unexpected) {
     throw applied === null
       ? unexpected.error
       : new ClaudePermissionModeUnsettled(applied, unexpected.error)

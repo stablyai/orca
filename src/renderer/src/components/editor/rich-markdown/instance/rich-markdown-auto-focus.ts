@@ -4,12 +4,16 @@ import type { Editor } from '@tiptap/react'
 export function autoFocusRichEditor(
   nextEditor: Editor,
   rootEl: HTMLElement | null,
-  force = false,
-  shouldFocus: () => boolean = () => true
+  {
+    force = false,
+    shouldFocus = () => true,
+    position = null
+  }: { force?: boolean; shouldFocus?: () => boolean; position?: number | null } = {}
 ): () => void {
   // Why: Tiptap can recreate the instance before its deferred focus lands, losing explicit handoffs.
   if (force && !nextEditor.isDestroyed && shouldFocus()) {
-    nextEditor.view?.dom?.focus?.({ preventScroll: true })
+    // The DOM's own focus() would put the caret at the top until the next frame.
+    nextEditor.view.focus()
   }
   const scheduled = nextEditor.state
   let frameId: number | null = requestAnimationFrame(() => {
@@ -23,14 +27,18 @@ export function autoFocusRichEditor(
       return
     }
     const active = document.activeElement
-    // Only explicit opens may steal focus from unrelated inputs or dialogs.
+    // Only explicit opens may steal focus from unrelated inputs or dialogs, or from a note on this text.
+    const isInNote = active?.closest('.orca-diff-comment-popover') != null
     const canTakeFocus =
-      force || active === null || active === document.body || (rootEl?.contains(active) ?? false)
+      force ||
+      active === null ||
+      active === document.body ||
+      (!isInNote && (rootEl?.contains(active) ?? false))
     if (!canTakeFocus) {
       return
     }
-    // Use start for a TextSelection instead of an empty document’s AllSelection; disable scrolling to preserve tab-switch restoration.
-    nextEditor.commands.focus('start', { scrollIntoView: false })
+    // Null keeps the restored selection; disable scrolling to preserve tab-switch restoration.
+    nextEditor.commands.focus(position, { scrollIntoView: false })
   })
   return () => {
     if (frameId !== null) {

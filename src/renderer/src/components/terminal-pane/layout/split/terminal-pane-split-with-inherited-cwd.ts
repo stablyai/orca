@@ -1,4 +1,5 @@
-import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'
+import type { TerminalPaneSplitSource } from '#shared/feature-education/feature-education-telemetry'
+import { shouldEqualizeTerminalSplits } from '@/lib/terminal/layout/terminal-split-preference'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { splitWebRuntimeTerminal } from '@/runtime/hosted-terminals/actions/web-runtime-terminal-split'
@@ -10,7 +11,7 @@ import {
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { resolveSplitCwd, type PaneCwdMap } from './resolve-split-cwd'
 import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { notifyEqualizedTerminalSplit } from './TerminalSplitNotice'
 import {
   splitPaneFirstSize,
   splitPaneInMain,
@@ -37,26 +38,38 @@ export function splitTerminalPaneWithInheritedCwd(args: SplitArgs): void {
   const ptyId =
     args.paneTransports.get(args.pane.id)?.getPtyId() ??
     readHostPublishedSplitSourcePtyId(sourcePane)
-  if (splitWebRuntimeTerminal(ptyId, args.direction, args.source, sourcePane)) {
+  if (
+    splitWebRuntimeTerminal(
+      ptyId,
+      args.direction,
+      args.source,
+      notifyEqualizedTerminalSplit,
+      sourcePane
+    )
+  ) {
     return
   }
   // Main starts the split and frames draw it; handle-less server-framed panes use their paired main.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    const cwd = splitCwd(args, ptyId)
-    const asToday = (): void => splitLocally(args, () => cwd)
-    const request: SplitInMainRequest = {
-      worktreeId: args.worktreeId,
-      tabId: args.tabId,
-      sourceLeafId: args.pane.leafId,
-      direction: args.direction,
-      cwd: 'cwd' in cwd ? cwd.cwd : cwd.cwdPromise,
-      initialSize: splitPaneFirstSize(args.pane.terminal, args.direction),
-      telemetry: { source: args.source }
-    }
-    if (splitPaneInMain(request, asToday) || splitServerPane(request)) {
-      return
-    }
+
+  const request: SplitInMainRequest = {
+    worktreeId: args.worktreeId,
+    tabId: args.tabId,
+    sourceLeafId: args.pane.leafId,
+    direction: args.direction,
+    equalize: shouldEqualizeTerminalSplits(),
+    initialSize: splitPaneFirstSize(args.pane, args.direction),
+    telemetry: { source: args.source }
   }
+  const asToday = (): void => splitLocally(args, () => splitCwd(args, ptyId))
+  // Local main reads the source's live cwd itself, so the split is not held behind a window lookup.
+  if (splitPaneInMain({ ...request, ...knownOrInheritedCwd(args) }, asToday)) {
+    return
+  }
+  const cwd = splitCwd(args, ptyId)
+  if (splitServerPane({ ...request, cwd: 'cwd' in cwd ? cwd.cwd : cwd.cwdPromise })) {
+    return
+  }
+
   if (isHostTabPane(sourcePane)) {
     notifyHostTabSplitRefused(sourcePane)
     return
@@ -84,14 +97,25 @@ function splitCwd(args: SplitArgs, ptyId: string | null): SplitCwd {
   }
 }
 
+/** The confirmed cwd when known; otherwise main's own read of the source pane, then the window's best guess. */
+function knownOrInheritedCwd(args: SplitArgs): Pick<SplitInMainRequest, 'cwd' | 'inheritCwd'> {
+  const cached = args.paneCwdMap.get(args.pane.id)
+  if (cached?.confirmed && cached.cwd) {
+    return { cwd: cached.cwd }
+  }
+  return { inheritCwd: { fallback: cached?.cwd || args.fallbackCwd } }
+}
+
 /** `cwd` is read only once a manager is there to split. */
 function splitLocally(args: SplitArgs, cwd: () => SplitCwd): void {
   const manager = args.getManager ? args.getManager() : args.manager
   if (!manager) {
     return
   }
-  const createdPane = manager.splitPane(args.pane.id, args.direction, cwd())
+  const equalize = shouldEqualizeTerminalSplits()
+  const createdPane = manager.splitPane(args.pane.id, args.direction, { ...cwd(), equalize })
   recordCreatedTerminalPaneSplit(createdPane, {
+    equalize,
     source: args.source,
     direction: args.direction
   })

@@ -1,15 +1,17 @@
 export { workerDockSession } from './worker-dock-source'
-import { workerDockSession } from './worker-dock-source'
+import { workerDockSession, workerDockSourceSessions } from './worker-dock-source'
 export { acknowledgeWorkerDock } from './worker-dock-acknowledgment'
-export { readWorkerDockReasons, readWorkerDockResult } from './worker-dock-result'
+export { readWorkerDockResult } from './worker-dock-result'
+import { remoteDockIdentitiesSql, remoteDockDetailsSql } from './worker-dock-remote'
 import { readWorkerDockSnapshot } from './worker-dock-read-snapshot'
-import { epoch, launchOptions } from './worker-dock-row-values'
+import { epoch } from '../db/utc-timestamp'
+import { launchOptions } from './worker-dock-row-values'
 import {
   workerLaunchModel,
   workerStartOptionsAgentValue
 } from '../workers/launch/worker-launch-observation'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
   type WorkerDockRead,
@@ -19,7 +21,7 @@ import {
   WORKER_DOCK_UNKNOWN_MS,
   WORKER_DOCK_UNVERIFIED_READY_MS,
   type WorkerDockSnapshot
-} from '../../../../shared/orchestration/dock/worker-dock'
+} from '#shared/orchestration/dock/worker-dock'
 import {
   readProviderFailureIdentities,
   readProviderFailureRows
@@ -152,31 +154,42 @@ function readWorkerDockOnce(
       .prepare(`SELECT ${identitySql} AS id, f.dispatch_id AS dispatchId,
       ${stateSql} AS state, f.changed_at AS changedAt, f.settlement, (f.model IS NOT NULL AND length(trim(f.model)) > 0) AS hasModel,
       NOT EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS ownerActionsAvailable,
-      f.state AS lifecycleState FROM ${candidates}`)
+      f.state AS lifecycleState, NULL AS progressAt, 0 AS paired FROM ${candidates}
+      UNION ALL ${remoteDockIdentitiesSql(current)}`)
       .all(
         ...(current
           ? [source, source, now - WORKER_DOCK_UNKNOWN_MS, source, now - WORKER_DOCK_FAILURE_MS]
-          : [source])
+          : [source]),
+        JSON.stringify(workerDockSourceSessions(source))
       )
       .flatMap((row) => {
-        const identity = Metadata.parse(row)
-        const ready = row.lifecycleState === 'ready'
+        const paired = row.paired === 1
+        const identity = Metadata.parse(paired ? { ...row, changedAt: epoch(row.changedAt) } : row)
+        const ready = !paired && row.lifecycleState === 'ready'
         const live = ready ? activity?.get(identity.dispatchId) : undefined
         if (current) {
           // An exited worker's dispatch is still open, so it ages out like an unverifiable one.
           const unverified = ready && workerDockReadyUnverified(activity, live)
-          const window = unverified
-            ? WORKER_DOCK_UNVERIFIED_READY_MS
-            : row.lifecycleState === 'start_unknown' || row.lifecycleState === 'stop_unknown'
-              ? WORKER_DOCK_UNKNOWN_MS
+          const unknown =
+            row.lifecycleState === 'start_unknown' || row.lifecycleState === 'stop_unknown'
+          const window = unknown
+            ? WORKER_DOCK_UNKNOWN_MS
+            : unverified || (paired && identity.state === 'unavailable')
+              ? WORKER_DOCK_UNVERIFIED_READY_MS
               : identity.state === 'failed' || identity.state === 'unexpected'
                 ? WORKER_DOCK_FAILURE_MS
                 : undefined
           if (window !== undefined) {
-            const expires = (identity.changedAt ?? 0) + window
+            const since =
+              paired && !unknown
+                ? Math.max(identity.changedAt ?? 0, epoch(row.progressAt) ?? 0)
+                : (live?.exitedAt ?? identity.changedAt ?? 0)
+            const expires = since + window
             if (expires <= now) {
               hasUnverifiedWorkers ||= unverified
-              omitted.push(identity.dispatchId)
+              if (!paired) {
+                omitted.push(identity.dispatchId)
+              }
               return []
             }
             nextExpiry = Math.min(nextExpiry ?? expires, expires)
@@ -196,18 +209,17 @@ function readWorkerDockOnce(
         ? center
         : Math.max(0, center - (request.direction === 'before' ? 49 : 10))
     const selected = request.includeRows === false ? [] : identities.slice(start, start + 50)
-    const workers = providerFailures?.length
-      ? selected.filter((row) => !row.kind || row.kind === 'worker')
-      : selected
+    const workers = selected.filter((row) => !row.kind || row.kind === 'worker')
     const details = new Map(
       workers.length
         ? db.db
-            .prepare(`SELECT f.dispatch_id, f.source, f.changed_at, f.report_id, f.reason,
-      w.start_options, w.created_at, w.last_error, w.state,
-      EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS remote, d.last_failure, d.progress_note, COALESCE(t.task_title, t.spec) AS title, t.display_name
+            .prepare(`SELECT f.dispatch_id, f.report_id, f.reason,
+      w.start_options, w.created_at, w.state,
+      EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS remote, d.progress_note, d.progress_updated_at, COALESCE(t.task_title, t.spec) AS title, t.display_name, NULL AS pairedAgent, 0 AS paired
       FROM json_each(?) selected CROSS JOIN worker_dock_facts f ON f.dispatch_id = selected.value
       CROSS JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
-      CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id CROSS JOIN tasks t ON t.id = d.task_id`)
+      CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id CROSS JOIN tasks t ON t.id = d.task_id
+      UNION ALL ${remoteDockDetailsSql}`)
             .all(JSON.stringify(workers.map((row) => row.dispatchId)))
             .map((row) => [row.dispatch_id, row])
         : []
@@ -217,25 +229,32 @@ function readWorkerDockOnce(
       if (!row) {
         throw new Error('Worker dock snapshot changed inside its read transaction.')
       }
-      const launch = launchOptions(row.start_options)
-      const agent = workerStartOptionsAgentValue(launch)
-      const active = row.state === 'starting' || row.state === 'ready'
+      const paired = row.paired === 1
+      const launch = paired ? {} : launchOptions(row.start_options)
+      const agent = paired ? row.pairedAgent : workerStartOptionsAgentValue(launch)
+      const active = paired || row.state === 'starting' || row.state === 'ready'
+      const live = row.state === 'ready' ? activity?.get(identity.dispatchId) : undefined
+      const paneKey = live?.paneKey
       return WorkerDockEntry.parse({
         ...identity,
         source,
         name: row.display_name ?? launch.name ?? agent ?? 'Worker',
         title: row.title,
         ...(agent ? { agent } : {}),
-        model: workerLaunchModel(launch.launch),
+        model: paired ? null : workerLaunchModel(launch.launch),
         changedAt: identity.changedAt,
-        startedAt: epoch(row.created_at),
+        startedAt: live?.startedAt ?? epoch(row.created_at),
         reason: row.reason ?? null,
         ...(active && typeof row.progress_note === 'string' && row.progress_note
-          ? { progressNote: row.progress_note }
+          ? {
+              progressNote: row.progress_note,
+              progressUpdatedAt: epoch(row.progress_updated_at) ?? undefined
+            }
           : {}),
         resultId: row.report_id ?? null,
         stoppable: row.state === 'ready' || row.state === 'start_unknown',
-        ownerActionsAvailable: row.remote !== 1
+        ownerActionsAvailable: row.remote !== 1,
+        ...(paneKey ? { paneKey } : {})
       })
     })
     if (workers.length < selected.length) {

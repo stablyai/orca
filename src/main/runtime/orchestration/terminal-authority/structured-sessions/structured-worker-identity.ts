@@ -29,7 +29,6 @@ import {
   isOrcaSessionId,
   type OrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   STRUCTURED_WORKER_HANDLE_PREFIX,
   isStructuredWorkerHandle
@@ -44,7 +43,7 @@ export type StructuredWorkerIdentity = {
   /** Minted session/clear-lineage root keys worker identity; resolve the current successor through structuredWorkerSession. */
   sessionId: string
   /** Null when the entry was rehydrated from the durable row, which does not carry the provider. */
-  agent: TuiAgent | null
+  agent: string | null
   paneKey: string
   processIncarnation: string
   worktreeId: string
@@ -59,21 +58,6 @@ export function mintStructuredWorkerHandle(): string {
  * Never derive it like chatPaneKey; session ids are public in tab ids. Same-host session-id authority remains separate. */
 export function mintStructuredWorkerPaneKey(sessionId: string): string {
   return makePaneKey(structuredAgentSessionTabId(sessionId), randomUUID())
-}
-
-/** Credential check: only the pane key registered for this session can prove its identity. */
-export function structuredWorkerPaneKeyBelongsToSession(
-  paneKey: string | null | undefined,
-  sessionId: string
-): boolean {
-  const registered = structuredWorkerIdentities.getBySessionId(sessionId)
-  const parsed = paneKey ? parsePaneKey(paneKey) : null
-  return Boolean(
-    registered &&
-    registered.paneKey === paneKey &&
-    parsed &&
-    parsed.tabId === structuredAgentSessionTabId(sessionId)
-  )
 }
 
 /** Bootstrap validation for a durable row before its key can enter the registry. */

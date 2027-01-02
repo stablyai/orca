@@ -1,13 +1,20 @@
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { PluginsSettingsSection } from './list/PluginsSettingsSection'
+import { PluginPage } from './pages/PluginPage'
+import { useOpenPluginPage } from './pages/plugin-pages'
+import { appStoreActions } from '@/store/actions'
 
-/** The app rail's Plugins page: Settings > Plugins' content in the rail-page frame. */
+/** An open plugin page, else the app rail's Plugins page: Settings > Plugins' content in the rail-page frame. */
 export default function PluginsPage(): React.JSX.Element | null {
-  const settings = useAppStore((s) => s.settings)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
-  const closePluginsPage = useAppStore((s) => s.closePluginsPage)
+  const settings = useAppStoreKey('settings')
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
+  const closePluginsPage = appStoreActions.closePluginsPage
+  const openPage = useOpenPluginPage()
   if (!settings) {
     return null
+  }
+  if (openPage && settings.pluginSystemEnabled) {
+    return <PluginPage page={openPage} />
   }
   return (
     <PluginsSettingsSection

@@ -13,6 +13,7 @@ import {
   type RemoteRuntimePendingRequest,
   type RemoteRuntimePreparedRequest
 } from './remote-runtime-prepared-request-admission'
+import { captureRpcDispatchObserver } from './remote-runtime-dispatch-observation'
 import {
   invalidRemoteRuntimeResponseError,
   remoteRuntimeAuthReplyError,
@@ -33,6 +34,7 @@ import * as sealedFrame from '../remote-runtime-sealed-frame'
 import { sendRemoteRuntimeTokenAuth } from '../remote-runtime-client-handshake'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
 import type { RuntimeCapability } from '../protocol/protocol-version'
+import { pairedRuntimeTokenCredential } from '../pairing/paired-runtime-connection'
 type ConnectionState = 'closed' | 'awaiting_ready' | 'awaiting_authenticated' | 'ready'
 const IDLE_CLOSE_MS = 60_000
 
@@ -47,7 +49,8 @@ export class RemoteRuntimeRequestConnection {
 
   constructor(
     private readonly connection: PairedRuntimeConnection,
-    private readonly additionalClientCapabilities: readonly RuntimeCapability[] = []
+    private readonly additionalClientCapabilities: readonly RuntimeCapability[] = [],
+    private readonly onReady?: () => void
   ) {}
 
   isReady(): boolean {
@@ -63,13 +66,14 @@ export class RemoteRuntimeRequestConnection {
     if (signal?.aborted) {
       return Promise.reject(abortSignalReason(signal))
     }
+    const noteDispatched = captureRpcDispatchObserver()
     const requestId = randomUUID()
     let preparedRequest: RemoteRuntimePreparedRequest
     try {
       preparedRequest = prepareRemoteRuntimeRequest(this.pendingRequests, () =>
         serializeRemoteRuntimeRpcRequest({
           requestId,
-          deviceToken: this.connection.credential.deviceToken,
+          deviceToken: pairedRuntimeTokenCredential(this.connection).deviceToken,
           method,
           params
         })
@@ -120,7 +124,7 @@ export class RemoteRuntimeRequestConnection {
       }
 
       void this.ensureReady(signal).then(
-        () => this.sendRequest(requestId),
+        () => this.sendRequest(requestId, method, noteDispatched),
         (error) => this.rejectPendingRequest(requestId, toRemoteRuntimeRequestError(error))
       )
     })
@@ -231,7 +235,7 @@ export class RemoteRuntimeRequestConnection {
     this.state = 'awaiting_authenticated'
     void sendRemoteRuntimeTokenAuth({
       handshake,
-      deviceToken: this.connection.credential.deviceToken,
+      credential: pairedRuntimeTokenCredential(this.connection),
       clientCapabilities: remoteRuntimeClientCapabilities(this.additionalClientCapabilities),
       stillAwaiting: () => this.handshake === handshake && this.state === 'awaiting_authenticated',
       send: (authFrame) => this.ws?.send(authFrame),
@@ -250,7 +254,7 @@ export class RemoteRuntimeRequestConnection {
       return
     }
     this.state = 'ready'
-    resolveRemoteRuntimeRequestReadyWaiters(this.readyWaiters)
+    resolveRemoteRuntimeRequestReadyWaiters(this.readyWaiters, this.onReady)
     this.scheduleIdleCloseIfUnused()
   }
 
@@ -268,7 +272,11 @@ export class RemoteRuntimeRequestConnection {
     }
   }
 
-  private sendRequest(requestId: string): void {
+  private sendRequest(
+    requestId: string,
+    method: string,
+    noteDispatched?: (method: string, requestId: string) => void
+  ): void {
     const pending = this.pendingRequests.get(requestId)
     const ws = this.ws
     const handshake = this.handshake
@@ -286,6 +294,7 @@ export class RemoteRuntimeRequestConnection {
     }
     try {
       ws.send(handshake.channel.sealText(serializedRequest))
+      noteDispatched?.(method, requestId)
     } catch (error) {
       this.rejectPendingRequest(requestId, toRemoteRuntimeRequestError(error))
     }
@@ -309,9 +318,7 @@ export class RemoteRuntimeRequestConnection {
     }
     this.clearIdleCloseTimer()
     this.idleCloseTimer = setTimeout(() => this.close(), IDLE_CLOSE_MS)
-    if (typeof this.idleCloseTimer.unref === 'function') {
-      this.idleCloseTimer.unref()
-    }
+    this.idleCloseTimer.unref?.()
   }
 
   private clearIdleCloseTimer(): void {

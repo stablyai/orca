@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -10,15 +11,20 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 export function SshPassphraseDialog(): React.JSX.Element | null {
   const t = useTranslate()
-  const request = useAppStore((s) => s.sshCredentialQueue[0] ?? null)
-  const targetLabels = useAppStore((s) => s.sshTargetLabels)
-  const removeRequest = useAppStore((s) => s.removeSshCredentialRequest)
+  const request = useAppStoreKey(
+    'sshCredentialQueue',
+    (sshCredentialQueue) => sshCredentialQueue[0] ?? null
+  )
+  const targetLabels = useAppStoreKey('sshTargetLabels')
+  const removeRequest = appStoreActions.removeSshCredentialRequest
   const [value, setValue] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -27,11 +33,13 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
   const open = request !== null
 
   const requestId = request?.requestId
+  const [attempted, setAttempted] = useSubmitAttempt(open)
 
   // Reset before paint so new requests cannot flash the previous credential.
   const [prevRequestId, setPrevRequestId] = useState(requestId)
   if (requestId !== prevRequestId) {
     setPrevRequestId(requestId)
+    setAttempted(false)
     if (requestId) {
       setValue('')
       setSubmitting(false)
@@ -61,7 +69,8 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
 
   const handleSubmit = useCallback(async () => {
     // Keyboard-interactive prompts may accept empty Enter for MFA; passwords/passphrases cannot.
-    if (!request || (!value && request.kind !== 'keyboard-interactive')) {
+    setAttempted(true)
+    if (submitting || !request || (!value && request.kind !== 'keyboard-interactive')) {
       return
     }
     setSubmitting(true)
@@ -79,7 +88,7 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
       )
       setSubmitting(false)
     }
-  }, [request, value, removeRequest])
+  }, [request, value, removeRequest, submitting, setAttempted])
 
   const handleCancel = useCallback(async () => {
     if (request) {
@@ -101,6 +110,11 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
     }
   }, [request, removeRequest])
 
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => value !== '' || submitting)
+
+  const credentialError = useFieldError(
+    attempted && !value && request?.kind !== 'keyboard-interactive'
+  )
   if (!request) {
     return null
   }
@@ -116,6 +130,8 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
         showCloseButton={false}
         overlayClassName="!z-[140]"
         className="!z-[150] max-w-[360px]"
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
       >
         <DialogHeader>
           <DialogTitle className="text-sm">
@@ -179,6 +195,7 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
             id="ssh-credential-input"
             ref={setInputRef}
             type={isKeyboardInteractive && request.echo ? 'text' : 'password'}
+            {...credentialError.props}
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => {
@@ -197,6 +214,7 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
             className="h-8 text-sm"
             disabled={submitting}
           />
+          {credentialError.hint}
         </div>
         <DialogFooter className="mt-1">
           <Button
@@ -207,11 +225,7 @@ export function SshPassphraseDialog(): React.JSX.Element | null {
           >
             {t('auto.components.settings.SshPassphraseDialog.d5a234456f', 'Cancel')}
           </Button>
-          <Button
-            size="sm"
-            onClick={() => void handleSubmit()}
-            disabled={(!value && !isKeyboardInteractive) || submitting}
-          >
+          <Button size="sm" onClick={() => void handleSubmit()} disabled={submitting}>
             {isKeyboardInteractive
               ? t('auto.components.settings.SshPassphraseDialog.c624f64b86', 'Continue')
               : isPassword

@@ -1,23 +1,26 @@
 import { useMemo, useState } from 'react'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
-import { KeyboardAvoidingView, Pressable, Text, View } from 'react-native'
+import { KeyboardAvoidingView, View } from 'react-native'
 import { Copy, Plus, Send } from 'lucide-react-native'
-import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { sendSheetMessage } from './mobile-diff-review-send-copy'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
 import { ActionSheetContent } from '../../../components/sheets/ActionSheetModal'
-import { ConfirmContent } from '../../../components/sheets/ConfirmModal'
+import { ConfirmContent, useDiscardQuestion } from '../../../components/sheets/ConfirmModal'
 import { KeyedBottomDrawer } from '../../../components/bottom-drawer/keyed-bottom-drawer'
 import type { ComposerState, SendSheetState } from '../diff-state/mobile-diff-review-screen-model'
 import { reviewSheetKey, type ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { TextField } from '../../../components/composer-input/TextField'
+import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { prSheetStylesSheet } from '../pull-request/pr-tab-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import type { MobileReviewNotesTarget } from '../terminal-delivery/review-terminal-reply-schema'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { hostOs } from '../../../platform/host-os'
 import { MobileDiffReviewFilesSheet } from './MobileDiffReviewFilesSheet'
@@ -28,29 +31,61 @@ type Props = {
   controller: ReturnType<typeof useMobileDiffReviewController>
 }
 
+type NoteEditing = { busy: boolean; setBusy: (busy: boolean) => void; onCancel: () => void }
+
 export function MobileDiffReviewDrawers({ controller }: Props) {
-  // Jump to file stays full height through its close, after the request has cleared.
-  const [lastKind, setLastKind] = useState<ReviewSheet['kind'] | null>(null)
-  if (controller.sheet && controller.sheet.kind !== lastKind) {
-    setLastKind(controller.sheet.kind)
+  const t = useMobileTranslation()
+  // A sheet stays as it was through its close, after the request has cleared: its height, and its question.
+  const [lastSheet, setLastSheet] = useState(controller.sheet)
+  if (controller.sheet && controller.sheet !== lastSheet) {
+    setLastSheet(controller.sheet)
   }
-  const filesSheet = (controller.sheet?.kind ?? lastKind) === 'files'
+  const sheet = controller.sheet ?? lastSheet
+  const filesSheet = sheet?.kind === 'files'
+  const hasUnsavedEdit =
+    sheet?.kind === 'composer' &&
+    sheet.composer.mode === 'edit' &&
+    controller.composerBody !== sheet.composer.comment.body
+  // Kept here: the question takes the editor's place, and a save can still be on its way.
+  const [noteBusy, setNoteBusy] = useState(false)
+  const guard = useDiscardQuestion({
+    unsaved: hasUnsavedEdit,
+    subject: t('components.diffReviewDrawers.editNote', 'Edit note'),
+    onClose: controller.closeComposer
+  })
   // One drawer for every review sheet: iOS cannot present a sheet while another is still closing.
   return (
     <KeyedBottomDrawer
       sheet={controller.sheet}
       sheetKey={reviewSheetKey}
       onClose={(presented) => controller.closeSheet(presented.kind)}
+      {...guard.dismissProps}
       fillAvailable={filesSheet}
       contentScrollable={!filesSheet}
       dragContentToDismiss={!filesSheet}
     >
-      {(presented) => <ReviewSheetContent controller={controller} sheet={presented} />}
+      {(presented) =>
+        guard.question ?? (
+          <ReviewSheetContent
+            controller={controller}
+            sheet={presented}
+            note={{
+              busy: noteBusy,
+              setBusy: setNoteBusy,
+              onCancel: () => guard.leave(controller.closeComposer)
+            }}
+          />
+        )
+      }
     </KeyedBottomDrawer>
   )
 }
 
-function ReviewSheetContent({ controller, sheet }: Props & { sheet: ReviewSheet }) {
+function ReviewSheetContent({
+  controller,
+  sheet,
+  note
+}: Props & { sheet: ReviewSheet; note: NoteEditing }) {
   const t = useMobileTranslation()
   switch (sheet.kind) {
     case 'send':
@@ -68,17 +103,17 @@ function ReviewSheetContent({ controller, sheet }: Props & { sheet: ReviewSheet 
           destructive
           onConfirm={() => {
             controller.closeSheet('discard')
-            void controller.runGitMutation('git.discard', sheet.target)
+            void controller.discardFile(sheet.target)
           }}
           onCancel={() => controller.closeSheet('discard')}
         />
       )
     case 'composer':
-      return <NoteComposerContent controller={controller} composer={sheet.composer} />
+      return <NoteComposerContent controller={controller} composer={sheet.composer} {...note} />
     case 'completion':
       return <CompletionContent controller={controller} />
     case 'range':
-      return <MobileDiffReviewRangeSheet controller={controller} range={sheet} />
+      return <MobileDiffReviewRangeSheet key={sheet.noteId} controller={controller} range={sheet} />
     case 'files':
       return (
         <MobileDiffReviewFilesSheet
@@ -126,31 +161,46 @@ function useSendActions(
   only: readonly string[] | undefined
 ) {
   const t = useMobileTranslation()
-  // New Agent Session on a computer too old to start one from a phone says so as the shared line.
+  const colors = useMobileColors()
+  // New Agent Thread on a computer too old to start one from a phone says so as the shared line.
   const hostUpdateLine = useHostUpdateToast().message
   return useMemo<ActionSheetAction[]>(() => {
     const comments = only
       ? controller.unsentComments.filter((comment) => only.includes(comment.id))
       : controller.unsentComments
-    const terminalActions =
-      load.kind === 'ready' || load.kind === 'error'
-        ? load.terminals.map((terminal) => ({
-            id: `terminal:${terminal.terminal}`,
-            label: t('components.diffReviewDrawers.terminalLabel', '{{title}} ({{id}})', {
-              title: terminal.title || t('components.diffReviewDrawers.terminal', 'Terminal'),
-              id: terminal.terminal.slice(0, 6)
-            }),
-            icon: Send,
-            disabled: comments.length === 0,
-            skipAutoClose: true,
-            onPress: () => void controller.sendPromptToTerminal(terminal.terminal, comments)
-          }))
-        : []
+    const targets = load.kind === 'ready' || load.kind === 'error' ? load.targets : []
+    const titles = targets.map(
+      (target) =>
+        target.title ||
+        ('sessionId' in target
+          ? t('session.terminalTabAgent.chat', 'Chat')
+          : t('components.diffReviewDrawers.terminal', 'Terminal'))
+    )
+    // Only rows that share a title need the short id to tell them apart.
+    const shortId = (target: MobileReviewNotesTarget) =>
+      ('sessionId' in target ? target.sessionId : target.terminal.replace(/^term_/, '')).slice(0, 6)
+    const targetActions = targets.map((target, index) => ({
+      id: target.id,
+      label: titles[index],
+      status:
+        titles.indexOf(titles[index]) === titles.lastIndexOf(titles[index])
+          ? undefined
+          : shortId(target),
+      renderIcon: () =>
+        target.agent ? (
+          <MobileAgentIcon agentId={target.agent} size={22} />
+        ) : (
+          <Send size={22} strokeWidth={1.8} color={colors.textPrimary} />
+        ),
+      disabled: comments.length === 0,
+      skipAutoClose: true,
+      onPress: () => void controller.sendNotes(target, comments)
+    }))
     return [
-      ...terminalActions,
+      ...targetActions,
       {
         id: 'newAgentSession',
-        label: t('components.diffReviewDrawers.newAgentSession', 'New Agent Session'),
+        label: t('components.diffReviewDrawers.newAgentSession', 'New Agent Thread'),
         icon: Plus,
         disabled: comments.length === 0 || controller.agentLaunchAvailability !== 'available',
         ...(controller.agentLaunchAvailability === 'update-required'
@@ -168,7 +218,7 @@ function useSendActions(
       },
       {
         id: 'copyNotes',
-        label: t('components.diffReviewDrawers.copyNotes', 'Copy Notes'),
+        label: t('components.diffReviewDrawers.copyNotes', 'Copy notes'),
         icon: Copy,
         // A sheet for one new note copies that note, not every note in the workspace.
         disabled: only
@@ -177,14 +227,19 @@ function useSendActions(
         onPress: () => void controller.copyNotes(only ? comments : undefined)
       }
     ]
-  }, [controller, hostUpdateLine, load, only, t])
+  }, [colors, controller, hostUpdateLine, load, only, t])
 }
 
-function NoteComposerContent({ controller, composer }: Props & { composer: ComposerState }) {
+function NoteComposerContent({
+  controller,
+  composer,
+  busy,
+  setBusy,
+  onCancel
+}: Props & NoteEditing & { composer: ComposerState }) {
   const styles = useThemedStyles(mobileDiffReviewStylesSheet)
   const prSheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
-  const [busy, setBusy] = useState(false)
   const run = (action: () => Promise<void>) => {
     setBusy(true)
     // A failed save shows in the screen's error line; the sheet stays open with the text.
@@ -200,12 +255,13 @@ function NoteComposerContent({ controller, composer }: Props & { composer: Compo
             ? t('components.diffReviewDrawers.editNote', 'Edit note')
             : t('components.diffReviewDrawers.fileNote', 'File note')
         }
-        {...(controller.currentItem
-          ? { subtitle: getRuntimePathBasename(controller.currentItem.filePath) }
-          : {})}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: controller.closeComposer }}
+        subtitle={getRuntimePathBasename(
+          composer.mode === 'edit' ? composer.comment.filePath : composer.item.filePath
+        )}
+        leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: onCancel }}
         trailing={{
           label: t('common.save', 'Save'),
+          symbol: 'check',
           onPress: () => run(controller.saveComposer),
           busy,
           disabled: !controller.composerBody.trim()
@@ -238,7 +294,6 @@ function NoteComposerContent({ controller, composer }: Props & { composer: Compo
 
 function CompletionContent({ controller }: Props) {
   const styles = useThemedStyles(mobileDiffReviewStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const fileCount = controller.filteredQueue.length
   const count = controller.screenState.kind === 'ready' ? controller.screenState.comments.length : 0
@@ -256,27 +311,22 @@ function CompletionContent({ controller }: Props) {
       : t('components.diffReviewDrawers.notes_other', '{{count}} notes', { count })
   return (
     <>
-      <Text style={styles.drawerTitle}>
-        {t('components.diffReviewDrawers.allViewedTitle', 'All files viewed')}
-      </Text>
-      <Text style={styles.drawerSubtitle}>{`${files} · ${notes}`}</Text>
+      <SheetHeader
+        title={t('components.diffReviewDrawers.allViewedTitle', 'All files viewed')}
+        subtitle={`${files} · ${notes}`}
+      />
       {/* With every note sent there is nothing to send, so no button. */}
       {controller.unsentComments.length > 0 ? (
         <View style={styles.drawerButtonRow}>
-          <Pressable
-            style={({ pressed }) => [styles.primaryButton, pressed && styles.buttonPressed]}
-            onPress={() => void controller.openSendSheet()}
-            accessibilityRole="button"
+          <SheetPrimaryButton
+            label={t('components.diffReviewDrawers.sendNotes', 'Send Notes')}
+            icon={Send}
             accessibilityLabel={t(
               'components.diffReviewDrawers.sendNotesLabel',
               'Send notes to agent'
             )}
-          >
-            <Send size={14} color={colors.bgBase} strokeWidth={2.2} />
-            <Text style={styles.primaryButtonText}>
-              {t('components.diffReviewDrawers.sendNotes', 'Send Notes')}
-            </Text>
-          </Pressable>
+            onPress={() => void controller.openSendSheet()}
+          />
         </View>
       ) : null}
     </>

@@ -2,13 +2,21 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { AGENT_TYPE_MAX_LENGTH } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
+import { CUSTOM_ACP_AGENT_ID_MAX_LENGTH } from '#shared/acp/custom-acp-agent-id'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { salvagedOptional } from '../../../../../shared/validation/zod-salvage'
 
+const WORKER_LAUNCH_AGENT_MAX_LENGTH = Math.max(
+  AGENT_TYPE_MAX_LENGTH,
+  CUSTOM_ACP_AGENT_ID_MAX_LENGTH
+)
 const object = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 const selection = lazyZodSchema(() =>
   z.object({
-    agent: salvagedOptional('agent', z.string().min(1).max(AGENT_TYPE_MAX_LENGTH).nullable()),
+    agent: salvagedOptional(
+      'agent',
+      z.string().min(1).max(WORKER_LAUNCH_AGENT_MAX_LENGTH).nullable()
+    ),
     model: salvagedOptional('model', z.string().nullable()),
     effort: salvagedOptional('effort', z.string().nullable())
   })
@@ -33,7 +41,7 @@ export function workerLaunchModel(value: unknown): string | null {
   return parsed.success ? parsed.data.effective?.model || null : null
 }
 
-function startOptions(json: string): Record<string, unknown> {
+export function workerStartOptions(json: string): Record<string, unknown> {
   try {
     return object.parse(JSON.parse(json))
   } catch {
@@ -51,7 +59,7 @@ export function workerStartOptionsAgentValue(value: unknown): string | null {
 }
 
 export function workerStartOptionsAgent(json: string): string | null {
-  return workerStartOptionsAgentValue(startOptions(json))
+  return workerStartOptionsAgentValue(workerStartOptions(json))
 }
 
 /** Enrich the existing launch concept without rewriting the person's selector or preferences. */
@@ -115,7 +123,9 @@ export function recordWorkerLaunchObservation(
   observation: unknown
 ): void {
   try {
-    db.retainWorkerLaunchObservation(dispatchId, observation)
+    db.workerDispatches.mergeWorkerStartOptions(dispatchId, (json) =>
+      mergeWorkerLaunchObservation(json, observation)
+    )
   } catch (error) {
     logWorkerLaunchObservationFailure(error)
   }

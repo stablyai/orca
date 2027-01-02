@@ -1,4 +1,3 @@
-import '../../orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../browser-blank-page'
 import { normalizeBrowserNavigationUrl } from '../navigation/browser-url'
 
@@ -39,7 +38,7 @@ export function normalizeBrowserGuestSrc(rawUrl: string): string | null {
   return normalizeBrowserNavigationUrl(rawUrl) ?? parseChromeExtensionUrl(rawUrl)?.url ?? null
 }
 
-export type BrowserExtensionRequestedUrl =
+type BrowserExtensionRequestedUrl =
   | { kind: 'blank'; url: string }
   | { kind: 'extension'; extensionId: string; url: string }
   | { kind: 'web'; url: string }

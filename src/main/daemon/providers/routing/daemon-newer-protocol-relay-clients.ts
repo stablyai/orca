@@ -5,7 +5,7 @@ import { providerRelayChannelBound } from '../../../provider-relay/provider-rela
 import {
   writeRefused,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import {
   heldNewerDaemonGenerations,
   installNewerDaemonRelayingCheck,
@@ -38,7 +38,7 @@ class NewerDaemonRelayClient extends DaemonClient {
   override request<T = unknown>(
     type: string,
     payload: unknown,
-    timeoutMs?: number,
+    timeoutMs?: number | null,
     signal?: AbortSignal
   ): Promise<T> {
     if (!NEWER_DAEMON_RELAY_REQUESTS.has(type)) {
@@ -64,6 +64,25 @@ type NewerGeneration = { client: NewerDaemonRelayClient; instance: string | null
 /** By protocol; bounded by the newer generations held at launch. */
 const generations = new Map<number, NewerGeneration>()
 
+function relayClient(runtimeDir: string, protocolVersion: number): NewerDaemonRelayClient {
+  return new NewerDaemonRelayClient(
+    {
+      socketPath: getDaemonSocketPath(runtimeDir, protocolVersion),
+      tokenPath: getDaemonTokenPath(runtimeDir, protocolVersion),
+      protocolVersion
+    },
+    protocolVersion
+  )
+}
+
+/** A census owns these temporary pairs, independently of any chat attached to the held start. */
+export function newerDaemonRelayProbes(
+  held: ReturnType<typeof heldNewerDaemonGenerations>
+): DaemonClient[] {
+  const { runtimeDir, protocols } = held
+  return runtimeDir ? protocols.map((protocol) => relayClient(runtimeDir, protocol)) : []
+}
+
 // "Reopen terminals" must not stop a newer daemon while an agent this app attached reads through it.
 installNewerDaemonRelayingCheck((protocolVersion) => {
   const client = generations.get(protocolVersion)?.client
@@ -88,14 +107,7 @@ export function newerDaemonRelayClients(): DaemonClient[] {
   for (const protocolVersion of runtimeDir ? protocols : []) {
     if (runtimeDir && !generations.has(protocolVersion)) {
       generations.set(protocolVersion, {
-        client: new NewerDaemonRelayClient(
-          {
-            socketPath: getDaemonSocketPath(runtimeDir, protocolVersion),
-            tokenPath: getDaemonTokenPath(runtimeDir, protocolVersion),
-            protocolVersion
-          },
-          protocolVersion
-        ),
+        client: relayClient(runtimeDir, protocolVersion),
         instance: instances.get(protocolVersion) ?? null
       })
     }

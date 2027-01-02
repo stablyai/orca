@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type Database from '../../../sqlite/sync-database'
-import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type { WorkerDockSnapshot } from '../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockPresence } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
+import type { WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
 import type { DispatchContextRow, RunRow } from './orchestration-records'
 
 const sources = new WeakMap<Database.Database, WorkerDockSourcePresence>()
@@ -109,6 +109,27 @@ export class WorkerDockSourcePresence {
     const source = this.dispatchSources.get(id)
     if (source) {
       this.invalidate(source, false)
+    }
+  }
+
+  /** Drops deleted Dispatches, which nothing can change or read again. */
+  forgetDispatches(runId: string, dispatchIds: Iterable<string>): void {
+    const fallback = this.fallbackByRun.get(runId)
+    for (const id of dispatchIds) {
+      this.dispatchSources.delete(id)
+      fallback?.delete(id)
+    }
+    if (fallback?.size === 0) {
+      this.fallbackByRun.delete(runId)
+    }
+  }
+
+  /** Drops a deleted Run and any remaining Dispatches, which nothing can change or read again. */
+  forgetRun(runId: string, dispatchIds: Iterable<string> = []): void {
+    this.runs.delete(runId)
+    this.fallbackByRun.delete(runId)
+    for (const id of dispatchIds) {
+      this.dispatchSources.delete(id)
     }
   }
 

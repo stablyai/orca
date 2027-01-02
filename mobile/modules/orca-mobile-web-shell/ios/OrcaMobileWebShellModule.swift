@@ -4,7 +4,9 @@ import UIKit
 
 public class OrcaMobileWebShellModule: Module {
   private var pdfPreview: MobileWebShellPdfPreview?
+  private weak var activePreviewController: QLPreviewController?
   private var memoryWarningObserver: NSObjectProtocol?
+  private var launchPictureObservers: [NSObjectProtocol] = []
 
   public func definition() -> ModuleDefinition {
     Name("OrcaMobileWebShell")
@@ -17,12 +19,21 @@ public class OrcaMobileWebShellModule: Module {
       ) { _ in
         MobileWebShellSparePool.shared.didReceiveMemoryWarning()
       }
+      launchPictureObservers = [
+        NotificationCenter.default.addObserver(
+          forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { _ in MobileWebShellLaunchPicture.appWillResignActive() },
+        NotificationCenter.default.addObserver(
+          forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in MobileWebShellLaunchPicture.appDidBecomeActive() }
+      ]
     }
 
     OnDestroy {
       if let memoryWarningObserver {
         NotificationCenter.default.removeObserver(memoryWarningObserver)
       }
+      launchPictureObservers.forEach(NotificationCenter.default.removeObserver)
       DispatchQueue.main.async {
         MobileWebShellSparePool.shared.discardAll()
       }
@@ -35,17 +46,35 @@ public class OrcaMobileWebShellModule: Module {
       }
     }
 
-    AsyncFunction("prepareSpareDocument") { (directory: String, sessionId: String) -> Bool in
-      MobileWebShellSparePool.shared.prepare(directory: directory, sessionId: sessionId)
+    AsyncFunction("prepareSpareDocument") { (directory: String, sessionId: String, pathname: String?) -> Bool in
+      MobileWebShellSparePool.shared.prepare(directory: directory, sessionId: sessionId, pathname: pathname)
     }.runOnQueue(.main)
 
-    AsyncFunction("claimSpareDocument") { (directory: String) -> String? in
-      MobileWebShellSparePool.shared.claim(directory: directory)
+    AsyncFunction("claimSpareDocument") { (directory: String, pathname: String?) -> String? in
+      MobileWebShellSparePool.shared.claim(directory: directory, screen: pathname)
     }.runOnQueue(.main)
 
     AsyncFunction("discardSpareDocument") {
       MobileWebShellSparePool.shared.discardAll()
     }.runOnQueue(.main)
+
+    AsyncFunction("liftLaunchCover") { () -> [String: Double]? in
+      MobileWebShellLaunchCover.shared.lift()
+    }.runOnQueue(.main)
+
+    Function("launchCoverIsPicture") { () -> Bool in
+      MobileWebShellLaunchCover.shared.isPicture
+    }
+
+    Function("keepLaunchPicture") {
+      DispatchQueue.main.async {
+        MobileWebShellLaunchPicture.keep()
+      }
+    }
+
+    Function("rememberLaunchPage") { (note: String?) in
+      try MobileWebShellLaunchPage.remember(note)
+    }
 
     // The generation store's root as a file URL, created and excluded from backups.
     Function("generationStoreDirectory") { (name: String) throws -> String in
@@ -61,14 +90,12 @@ public class OrcaMobileWebShellModule: Module {
     }
 
     AsyncFunction("presentPdf") { (url: URL) in
-      guard let presenter = self.appContext?.utilities?.currentViewController() else {
-        throw PdfPresenterUnavailableException()
-      }
-      let preview = MobileWebShellPdfPreview(url: url)
-      let controller = QLPreviewController()
-      controller.dataSource = preview
-      self.pdfPreview = preview
-      presenter.present(controller, animated: true)
+      try self.presentQuickLook(url, kind: .pdf)
+    }.runOnQueue(.main)
+
+    // Quick Look reads the type from the file's extension, so Office files need no MIME type here.
+    AsyncFunction("presentDocument") { (url: URL, _: String) in
+      try self.presentQuickLook(url, kind: .office)
     }.runOnQueue(.main)
 
     AsyncFunction("shareImage") { (url: URL, _: String) in
@@ -78,12 +105,12 @@ public class OrcaMobileWebShellModule: Module {
       presentImageShareSheet(url: url, from: presenter)
     }.runOnQueue(.main)
 
-    AsyncFunction("saveImageToPhotos") { (url: URL, _: String, promise: Promise) in
-      saveImageToPhotoLibrary(url: url, promise: promise)
+    AsyncFunction("saveImageToPhotos") { (url: URL, mime: String, promise: Promise) in
+      saveImageToPhotoLibrary(url: url, mime: mime, promise: promise)
     }
 
     View(OrcaMobileWebShellView.self) {
-      Events("onLoadState", "onBridgeMessage", "onExternalNavigation", "onBackEdgeSwipe")
+      Events("onLoadState", "onBridgeMessage", "onExternalNavigation", "onBackEdgeSwipe", "onInteractiveKeyboardDragChange")
 
       Prop("generationDirectory") { (view: OrcaMobileWebShellView, value: String) in
         view.setGenerationDirectory(value)
@@ -97,8 +124,20 @@ public class OrcaMobileWebShellModule: Module {
         view.setBridgeEnabled(value)
       }
 
+      Prop("appPage") { (view: OrcaMobileWebShellView, value: Bool) in
+        view.setAppPage(value)
+      }
+
       Prop("backEdgeSwipe") { (view: OrcaMobileWebShellView, value: Bool) in
         view.setBackEdgeSwipe(value)
+      }
+
+      Prop("backSwipeProgress") { (view: OrcaMobileWebShellView, value: Bool) in
+        view.setBackSwipeProgress(value)
+      }
+
+      Prop("chatDismissZone") { (view: OrcaMobileWebShellView, value: [String: Double]?) in
+        view.setChatDismissZone(value)
       }
 
       AsyncFunction("postBridgeMessage") {
@@ -110,5 +149,51 @@ public class OrcaMobileWebShellModule: Module {
         view.propsDidUpdate()
       }
     }
+  }
+
+  private func presentQuickLook(_ url: URL, kind: MobileWebShellDocumentPreviewKind) throws {
+    guard let cachesDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+      throw DocumentPreviewInvalidFileException()
+    }
+    let validatedURL: URL
+    do {
+      validatedURL = try MobileWebShellDocumentPreviewPolicy.validatedFileURL(
+        url,
+        kind: kind,
+        cachesDirectory: cachesDirectory
+      )
+    } catch {
+      throw DocumentPreviewInvalidFileException()
+    }
+    guard QLPreviewController.canPreview(validatedURL as NSURL) else {
+      throw Exception(
+        name: "DocumentViewerUnavailableException",
+        description: "Quick Look cannot preview this file",
+        code: kind.noViewerCode
+      )
+    }
+    guard let presenter = appContext?.utilities?.currentViewController() else {
+      throw PdfPresenterUnavailableException()
+    }
+    // Preserve an active Quick Look data source; UIKit drops overlapping presentations silently.
+    if activePreviewController == nil {
+      pdfPreview = nil
+    }
+    guard activePreviewController == nil, presenter.presentedViewController == nil else {
+      throw DocumentPreviewBusyException()
+    }
+    let controller = QLPreviewController()
+    let preview = MobileWebShellPdfPreview(url: validatedURL) { [weak self, weak controller] in
+      guard let self, self.activePreviewController === controller || self.activePreviewController == nil else {
+        return
+      }
+      self.pdfPreview = nil
+      self.activePreviewController = nil
+    }
+    controller.dataSource = preview
+    controller.delegate = preview
+    pdfPreview = preview
+    activePreviewController = controller
+    presenter.present(controller, animated: true)
   }
 }

@@ -2,7 +2,7 @@ import { useCallback, useRef, useSyncExternalStore } from 'react'
 import {
   subscribeAddressedTerminalParkingInputs,
   terminalParkingInputEpoch
-} from './terminal-parking-input-events'
+} from '@/store/terminals/parking/terminal-parking-input-events'
 
 /** A missed pre-subscription transition is an unknown snapshot, never an assumed complete dirty list. */
 export function useTerminalParkingWorkspaceChanges(workspaceIds: readonly string[]) {

@@ -8,15 +8,13 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { Bot } from '../../../../../shared/bot-types'
-import { BotHowToAsk } from '../BotHowToAsk'
+import { BotHowToAsk } from '../connectors/BotHowToAsk'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { useDeviceSignInLabel } from './slack-hand-off-parts'
 import type { SlackHandOffOffer } from './use-slack-hand-off-offer'
 
 /** This desktop's own Orca account, offered for the one workspace whose token lapsed on the host. */
-export type SlackReconnectOffer = { email: string; teamId: string }
+type SlackReconnectOffer = { email: string; teamId: string }
 
 /** Offered only for the one workspace whose token lapsed, on a named computer. */
 export function slackReconnectOffer(
@@ -63,7 +61,6 @@ export function slackReconnectTitle(
 }
 
 export function SlackReconnectStep({
-  bot,
   hostName,
   offer,
   mine,
@@ -72,9 +69,9 @@ export function SlackReconnectStep({
   error,
   onUse,
   onSubmit,
+  onUnsavedChange,
   onCancel
 }: {
-  bot: Bot
   hostName: string | null
   /** Set only with `hostName`: whose token lapsed is named in the line. */
   offer: SlackReconnectOffer | null
@@ -87,6 +84,7 @@ export function SlackReconnectStep({
   error: string | null
   onUse: (teamId: string) => void
   onSubmit: (token: string) => void
+  onUnsavedChange: (unsaved: boolean) => void
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -181,7 +179,7 @@ export function SlackReconnectStep({
   }, [offered, pasting])
   const kept = t(
     'bots.slack.reconnect.kept',
-    'Orca Cloud keeps the new token encrypted, so your next bots here need one click.'
+    'Orca Cloud keeps the new token encrypted so your next bots here can reuse it.'
   )
 
   // One form at one place in the tree for both versions: an offer that arrives or goes while the
@@ -226,8 +224,6 @@ export function SlackReconnectStep({
         >
           <SlackConfigTokenForm
             compact
-            // This desktop's own token is made with this computer's Slack login.
-            hostId={mine ? LOCAL_EXECUTION_HOST_ID : bot.hostId}
             submitLabel={
               unsure
                 ? t('bots.slack.reconnect.continue', 'Continue')
@@ -236,6 +232,7 @@ export function SlackReconnectStep({
             busy={false}
             error={error}
             onSubmit={onSubmit}
+            onUnsavedChange={onUnsavedChange}
             // A token already in the paste-only field stays in view when an offer arrives.
             onTokenChange={(token) => {
               setHasToken(token !== '')

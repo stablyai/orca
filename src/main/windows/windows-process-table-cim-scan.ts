@@ -7,15 +7,23 @@ import type { WindowsProcessRow } from './windows-process-table'
 const WINDOWS_CIM_QUERY_TIMEOUT_MS = 3_000
 const WINDOWS_CIM_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 
+const WITHHELD_COMMAND_LINE_IMAGE = 'lsass.exe'
+
 // CommandLine may contain CR/LF; JSON prevents arguments from masquerading as list-form row fields.
+// #25582: never select lsass's CommandLine; its row comes from a query without it.
 const POWERSHELL_PROCESS_QUERY =
-  '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ' +
-  'Get-CimInstance -ClassName Win32_Process -Property CommandLine,Name,ParentProcessId,ProcessId | ' +
-  'Select-Object CommandLine,Name,ParentProcessId,ProcessId | ' +
+  '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; & { ' +
+  'Get-CimInstance -ClassName Win32_Process -Property CommandLine,CreationDate,Name,ParentProcessId,ProcessId ' +
+  `-Filter "Name <> '${WITHHELD_COMMAND_LINE_IMAGE}'"; ` +
+  'Get-CimInstance -ClassName Win32_Process -Property CreationDate,Name,ParentProcessId,ProcessId ' +
+  `-Filter "Name = '${WITHHELD_COMMAND_LINE_IMAGE}'" } | ` +
+  'Select-Object CommandLine,Name,ParentProcessId,ProcessId,' +
+  "@{Name='CreationTimeMs';Expression={([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds()}} | " +
   'ConvertTo-Json -Compress'
 
 type CimProcessRow = {
   CommandLine?: unknown
+  CreationTimeMs?: unknown
   Name?: unknown
   ParentProcessId?: unknown
   ProcessId?: unknown
@@ -58,8 +66,19 @@ export function parseWindowsCimProcessRows(stdout: string): WindowsProcessRow[] 
       return []
     }
     const name = fieldAsString(row.Name)
+    const commandLine = fieldAsString(row.CommandLine)
+    const creationTimeMs = fieldAsNumber(row.CreationTimeMs)
     // Omit unused working sets to limit an already expensive scan.
-    return [{ pid, ppid, name, command: fieldAsString(row.CommandLine) || name }]
+    return [
+      {
+        pid,
+        ppid,
+        name,
+        command: commandLine || name,
+        ...(creationTimeMs > 0 ? { creationTimeMs } : {}),
+        ...(commandLine.trim().length === 0 ? { commandLineUnavailable: true as const } : {})
+      }
+    ]
   })
 }
 

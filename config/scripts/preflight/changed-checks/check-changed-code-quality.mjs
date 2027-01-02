@@ -1,76 +1,65 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { runProcessSync } from '@orca/process-host'
-import { scanAstGrep } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
-import { resolvePullRequestDiffBase } from '../../git/pr-diff-base/git-pull-request-diff-base.mjs'
-import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
-import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import {
-  JS_PLUGINS_CONFIG,
+  createFileCache,
+  readCachedBuffer,
+  readCachedLines
+} from './changed-code-quality-scan-files.mjs'
+import {
+  isVendoredSource,
+  VENDORED_SOURCE_PREFIXES
+} from '../../static-analysis/repository-layout/vendored-source.mjs'
+import {
+  AST_GREP_SCAN_PATHS,
+  scanAddedLineRules
+} from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
+import {
+  isRegularFile,
+  listChangedFiles,
+  readChangedSources,
+  resolveComparisonBase,
+  runGit
+} from '../../git/pr-diff-base/changed-sources.mjs'
+import { dropReverts } from '../../git/pr-diff-base/revert-history.mjs'
+import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
+import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
+import { typeAwareScanGroups } from '../../static-analysis/type-aware-lint/narrow-type-aware-projects.mjs'
+import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
+import { scanClassChainGrowth } from './class-chain-growth.mjs'
+import { isCodeQualityInput, LINTABLE, MODEL_LIST } from './code-quality-inputs.mjs'
+import { ADDED_LINES_ONLY, EMPTY_BLOCK_CODE, OXLINT_SCANS } from './changed-code-quality-scans.mjs'
+import { scanFunctionGrowth } from './function-growth.mjs'
+import { ENFORCED_FROM, isGrowthEnforced } from './growth-rule-scope.mjs'
+import { isMovedEmptyBlock, normalizeSourceLine } from './moved-source-lines.mjs'
+import { scanUpwardImportGrowth } from './upward-import-growth.mjs'
+import {
   JS_PLUGIN_DISABLE_PATTERN,
   SECONDARY_SCAN_DISABLE_PATTERN
 } from './secondary-scan-directive-pattern.mjs'
 
-const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
-const ROOT_CODE_QUALITY_IGNORED_PREFIXES = ['cloud/']
+// Windows caps a command line near 32K characters.
+const MAX_PATH_ARGUMENT_CHARS = 24_000
+// oxlint-disable-next-line no-control-regex -- matches the names Git writes in quotes
+const QUOTED_PATH_PATTERN = /[\u0000-\u001f\u007f"\\]/
+const ROOT_CODE_QUALITY_IGNORED_PREFIXES = ['cloud/', ...VENDORED_SOURCE_PREFIXES]
 const CASTING_RULE = 'typescript/consistent-type-assertions'
 const CASTING_DISABLE_PATTERN =
   /\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s[^\n]*typescript\/consistent-type-assertions/
 // Interpolated so this line is not itself a casting directive the gate would scan.
 const CASTING_SUPPRESSION_FORM = `// oxlint-disable-next-line ${CASTING_RULE} -- SAFETY: <why this cast is sound>`
 const CASTING_HINT = `Use a type annotation, \`satisfies\`, or a type guard instead (\`as const\` is allowed). If a cast is unavoidable, put \`${CASTING_SUPPRESSION_FORM}\` on the line above it.`
-const ANTI_SLOP_DISABLE_PATTERN =
-  /\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s[^\n]*\banti-slop\//
+const SIDE_EFFECT_IMPORTS_CONFIG = 'config/oxlint-side-effect-imports.json'
+const DIAGNOSTIC_HINTS = {
+  [EMPTY_BLOCK_CODE]: '(say in a short comment inside the block why it is empty).',
+  'typescript(consistent-type-assertions)': CASTING_HINT,
+  'import(no-unassigned-import)': `or deleted, because this line uses nothing from it. If loading it does something, add it to "allow" in ${SIDE_EFFECT_IMPORTS_CONFIG} instead.`
+}
 const REACT_DOCTOR_DISABLE_PATTERN =
   /^\s*\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s+react-doctor\/[\w-]+(?:\s*,\s*react-doctor\/[\w-]+)*\s*(?:--(?:(?!\*\/).)*)?(?:\*\/)?\s*$/
 const EXPLICIT_DISABLE_RULE_PATTERN = /(?:-disable(?:-next-line|-line)?\s+|^)[\w-]+(?:\/[\w-]+)?/
-export const OXLINT_SCANS = [
-  {
-    // Leave config discovery enabled so mobile’s nested config can disable root rules.
-    label: 'code quality',
-    args: ['--report-unused-disable-directives-severity', 'warn']
-  },
-  {
-    // Keep JS plugins in gates: transferring every AST to Node slows the default native scan.
-    label: 'JS plugins',
-    args: ['--config', JS_PLUGINS_CONFIG]
-  },
-  {
-    label: 'casting code quality',
-    args: ['--config', 'config/oxlint-code-quality-casting.json']
-  },
-  {
-    // CI native audit runs before mobile install and cannot see its cycles; keep local changed gate aligned.
-    label: 'focused plugins',
-    args: [
-      '--config',
-      'config/oxlint-code-quality-native-plugins.json',
-      '--allow',
-      'import/no-cycle'
-    ]
-  },
-  {
-    label: 'type-aware code quality',
-    args: ['--type-aware', '--config', 'config/oxlint-code-quality-type-aware.json']
-  },
-  {
-    label: 'React Doctor',
-    args: [
-      '--config',
-      'config/oxlint-react-doctor.json',
-      '--report-unused-disable-directives-severity',
-      'warn'
-    ]
-  },
-  {
-    // Gate added lines against existing renderer design debt (~4.7k findings).
-    label: 'design system',
-    args: ['--config', 'config/oxlint-design-system.json']
-  }
-]
 
 const SUPPRESSED_REACT_DOCTOR_DIAGNOSTICS = new Map([
   [
@@ -95,128 +84,120 @@ const SUPPRESSED_REACT_DOCTOR_DIAGNOSTICS = new Map([
   ]
 ])
 
+/** Added line ranges by file, from a `--unified=0` diff with `b/` prefixes. */
 export function parseAddedLineRanges(diff) {
-  const ranges = []
-  const hunkPattern = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/
-  for (const line of diff.split(/\r?\n/)) {
+  const rangesByFile = new Map()
+  const hunkPattern = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
+  let file
+  // Hunk text can itself look like a header, so step over exactly the lines each hunk declares.
+  let hunkLines = 0
+  for (const line of diff.split('\n')) {
+    if (hunkLines > 0) {
+      hunkLines -= line.startsWith('\\') ? 0 : 1
+      continue
+    }
+    if (line.startsWith('+++ ')) {
+      // Git ends a path that contains spaces with a tab.
+      file = line.replace(/\t$/, '').slice('+++ b/'.length)
+      continue
+    }
     const match = hunkPattern.exec(line)
     if (!match) {
       continue
     }
-    const start = Number.parseInt(match[1], 10)
-    const count = match[2] === undefined ? 1 : Number.parseInt(match[2], 10)
-    if (count > 0) {
-      ranges.push({ start, end: start + count - 1 })
+    const start = Number.parseInt(match[2], 10)
+    const [removed, added] = [match[1], match[3]].map((count) => Number.parseInt(count ?? '1', 10))
+    hunkLines = removed + added
+    if (added > 0) {
+      const ranges = rangesByFile.get(file) ?? []
+      ranges.push({ start, end: start + added - 1 })
+      rangesByFile.set(file, ranges)
     }
   }
-  return ranges
+  return rangesByFile
+}
+
+/** Splits `changes` so each group's paths fit one command line. */
+function groupByPathLength(changes) {
+  const groups = []
+  let length = Infinity
+  for (const change of changes) {
+    const added = change.paths.reduce((total, file) => total + file.length + 3, 0)
+    if (length + added > MAX_PATH_ARGUMENT_CHARS) {
+      groups.push([])
+      length = 0
+    }
+    groups.at(-1).push(change)
+    length += added
+  }
+  return groups
 }
 
 export function overlapsAddedLines(startLine, endLine, ranges) {
   return ranges.some((range) => startLine <= range.end && endLine >= range.start)
 }
 
-function runGit(root, args, options = {}) {
-  return execFileSync('git', args, {
-    cwd: root,
-    encoding: options.encoding ?? 'utf8',
-    maxBuffer: 64 * 1024 * 1024
-  })
-}
-
-function splitNullDelimited(output) {
-  return output.split('\0').filter(Boolean)
-}
-
 export function isRootCodeQualityPath(file) {
   return !ROOT_CODE_QUALITY_IGNORED_PREFIXES.some((prefix) => file.startsWith(prefix))
-}
-
-function resolveBase(root, requestedBase) {
-  for (const candidate of [
-    requestedBase,
-    process.env.ORCA_CODE_QUALITY_BASE,
-    'origin/main',
-    'main'
-  ]) {
-    if (!candidate) {
-      continue
-    }
-    const result = spawnSync('git', ['rev-parse', '--verify', `${candidate}^{commit}`], {
-      cwd: root,
-      stdio: 'ignore'
-    })
-    if (result.status === 0) {
-      return candidate
-    }
-  }
-  throw new Error('Pass the pull request base SHA or make origin/main available locally.')
 }
 
 export function collectAddedLineRanges(
   root,
   requestedBase,
-  { includePath = (file) => isRootCodeQualityPath(file) && SOURCE_FILE_PATTERN.test(file) } = {}
+  { includePath = (file) => isRootCodeQualityPath(file) && LINTABLE.test(file) } = {}
 ) {
-  // PR checkout HEAD is the merge commit: first parent identifies base without shallow-clone missing payload ancestry.
-  // Local branch tips still need merge-base to isolate their changes.
-  const comparisonBase =
-    resolvePullRequestDiffBase(root, null) ??
-    runGit(root, ['merge-base', resolveBase(root, requestedBase), 'HEAD']).trim()
-  const changedEntries = splitNullDelimited(
-    runGit(root, ['diff', '--name-status', '--find-renames', '-z', comparisonBase, '--'])
-  )
-  const changedFiles = []
-  const renamedSources = new Map()
-  for (let index = 0; index < changedEntries.length;) {
-    const status = changedEntries[index++]
-    const source = changedEntries[index++]
-    if (status.startsWith('R') || status.startsWith('C')) {
-      const destination = changedEntries[index++]
-      changedFiles.push(destination)
-      if (status.startsWith('R') && includePath(source)) {
-        renamedSources.set(destination, source)
+  const comparisonBase = resolveComparisonBase(root, requestedBase)
+  const changedFiles = listChangedFiles(root, comparisonBase)
+  const changes = changedFiles
+    .filter(({ file }) => file && includePath(file) && isRegularFile(path.join(root, file)))
+    .map(({ file, basePath, untracked }) => {
+      const baseIncluded = Boolean(basePath && includePath(basePath))
+      return {
+        file,
+        untracked,
+        paths: baseIncluded && basePath !== file ? [basePath, file] : [file],
+        // Git quotes these names, and an excluded rename source must not pair with another file.
+        separate: QUOTED_PATH_PATTERN.test(file) || Boolean(basePath && !baseIncluded)
       }
-    } else if (status !== 'D') {
-      changedFiles.push(source)
-    }
-  }
-  const untrackedFiles = splitNullDelimited(
-    runGit(root, ['ls-files', '--others', '--exclude-standard', '-z'])
-  )
-  const rangesByFile = new Map()
-
-  for (const file of changedFiles) {
-    if (!includePath(file) || !existsSync(path.join(root, file))) {
-      continue
-    }
-    const source = renamedSources.get(file)
-    const paths = source ? [source, file] : [file]
+    })
+  const tracked = changes.filter(({ untracked }) => !untracked)
+  const rangesByChangedFile = new Map()
+  for (const group of [
+    ...groupByPathLength(tracked.filter(({ separate }) => !separate)),
+    ...tracked.filter(({ separate }) => separate).map((change) => [change])
+  ]) {
     const diff = runGit(root, [
       '--literal-pathspecs',
+      '-c',
+      'core.quotePath=false',
       'diff',
       '--find-renames',
       '--unified=0',
+      '--inter-hunk-context=0',
       '--no-color',
+      '--no-ext-diff',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
       comparisonBase,
       '--',
-      ...paths
+      ...group.flatMap(({ paths }) => paths)
     ])
     const ranges = parseAddedLineRanges(diff)
-    if (ranges.length > 0) {
-      rangesByFile.set(file, ranges)
+    for (const { file, separate } of group) {
+      rangesByChangedFile.set(file, separate ? [...ranges.values()].flat() : ranges.get(file))
     }
   }
 
-  for (const file of untrackedFiles) {
-    const absolutePath = path.join(root, file)
-    if (!includePath(file) || !existsSync(absolutePath)) {
-      continue
+  const rangesByFile = new Map()
+  for (const { file, untracked } of changes) {
+    const ranges = untracked
+      ? [{ start: 1, end: readFileSync(path.join(root, file), 'utf8').split(/\r?\n/).length }]
+      : rangesByChangedFile.get(file)
+    if (ranges?.length > 0) {
+      rangesByFile.set(file, ranges)
     }
-    const lineCount = readFileSync(absolutePath, 'utf8').split(/\r?\n/).length
-    rangesByFile.set(file, [{ start: 1, end: lineCount }])
   }
-  return { comparisonBase, rangesByFile }
+  return { comparisonBase, rangesByFile, changedFiles }
 }
 
 function parseOxlintOutput(stdout, label) {
@@ -233,7 +214,7 @@ function normalizedDiagnosticPath(root, filename) {
   return path.relative(root, absolutePath).split(path.sep).join('/')
 }
 
-function diagnosticLineRange(root, filename, span) {
+function diagnosticLineRange(root, filename, span, fileCache) {
   const startLine = span.line
   if (!Number.isInteger(startLine)) {
     return null
@@ -242,107 +223,12 @@ function diagnosticLineRange(root, filename, span) {
     return { start: startLine, end: startLine }
   }
   const absolutePath = path.isAbsolute(filename) ? filename : path.join(root, filename)
-  const source = readFileSync(absolutePath)
+  const source = readCachedBuffer(absolutePath, fileCache)
   const highlighted = source.subarray(span.offset, span.offset + span.length).toString('utf8')
   return { start: startLine, end: startLine + (highlighted.match(/\n/g)?.length ?? 0) }
 }
 
 // Split files mark moved code added; exempt diagnostic blocks already verbatim/contiguous in touched base files to avoid demanding unrelated edits.
-function normalizeSourceLine(line) {
-  return line.replace(/\s+/g, ' ').trim()
-}
-
-function readBaseSourceBatch(root, comparisonBase, files) {
-  // Git 2.25 supports --batch; its newline protocol cannot represent newline paths.
-  if (files.some((file) => /[\r\n]/.test(`${comparisonBase}:${file}`))) {
-    return null
-  }
-  try {
-    const result = runProcessSync({
-      program: 'git',
-      args: ['cat-file', '--batch'],
-      cwd: root,
-      input: files.map((file) => `${comparisonBase}:${file}\n`).join(''),
-      captureStdoutAsBytes: true,
-      maxOutputBytes: 64 * 1024 * 1024,
-      timeoutMs: null
-    })
-    if (result.code !== 0 || !result.stdoutBytes) {
-      return null
-    }
-    const output = result.stdoutBytes
-    const sources = []
-    let offset = 0
-    for (const file of files) {
-      const end = output.indexOf(10, offset)
-      if (end === -1) {
-        return null
-      }
-      const header = output.subarray(offset, end).toString('utf8')
-      offset = end + 1
-      if (header === `${comparisonBase}:${file} missing`) {
-        continue
-      }
-      const match = /^[0-9a-f]{40}(?:[0-9a-f]{24})? blob (\d+)$/.exec(header)
-      if (!match) {
-        return null
-      }
-      const size = Number(match[1])
-      if (!Number.isSafeInteger(size) || output[offset + size] !== 10) {
-        return null
-      }
-      sources.push({ file, source: output.subarray(offset, offset + size).toString('utf8') })
-      offset += size + 1
-    }
-    return offset === output.length ? sources : null
-  } catch {
-    // Preserve per-file reads when a batch exceeds the output limit or cannot run.
-    return null
-  }
-}
-
-function collectBaseSources(root, comparisonBase, files = null) {
-  // Read all touched base paths including deletions/rename sources; split code may no longer exist under current paths.
-  const paths =
-    files ??
-    splitNullDelimited(
-      runGit(root, ['diff', '--name-only', '--no-renames', '-z', comparisonBase, '--'])
-    ).filter((file) => SOURCE_FILE_PATTERN.test(file))
-  const records = []
-  for (let start = 0; start < paths.length; start += 32) {
-    const batch = paths.slice(start, start + 32)
-    let sources = readBaseSourceBatch(root, comparisonBase, batch)
-    if (sources === null) {
-      sources = []
-      for (const file of batch) {
-        try {
-          const result = runProcessSync({
-            program: 'git',
-            args: ['show', `${comparisonBase}:${file}`],
-            cwd: root,
-            maxOutputBytes: 64 * 1024 * 1024,
-            timeoutMs: null
-          })
-          if (result.code === 0) {
-            sources.push({ file, source: result.stdout })
-          }
-        } catch {
-          // Failed source reads were already skipped by the per-file implementation.
-          continue
-        }
-      }
-    }
-    records.push(...sources)
-  }
-  return records
-}
-
-export function collectBaseLineBlocks(root, comparisonBase, files = null) {
-  return collectBaseSources(root, comparisonBase, files).map(({ source }) =>
-    source.split(/\r?\n/).map(normalizeSourceLine).filter(Boolean)
-  )
-}
-
 export function isMovedCode(highlightedLines, baseBlocks) {
   return createMovedCodeMatcher(baseBlocks)(highlightedLines)
 }
@@ -389,14 +275,14 @@ function matchMovedCode(highlightedLines, baseBlocks, normalizedBlocks) {
   })
 }
 
-function diagnosticHighlightedLines(root, filename, span) {
+function diagnosticHighlightedLines(root, filename, span, fileCache, linesAbove = 0) {
   const absolutePath = path.isAbsolute(filename) ? filename : path.join(root, filename)
-  const source = readFileSync(absolutePath, 'utf8').split(/\r?\n/)
-  const range = diagnosticLineRange(root, filename, span)
+  const source = readCachedLines(absolutePath, fileCache)
+  const range = diagnosticLineRange(root, filename, span, fileCache)
   if (range === null) {
     return []
   }
-  return source.slice(range.start - 1, range.end)
+  return source.slice(Math.max(0, range.start - 1 - linesAbove), range.end)
 }
 
 export function diagnosticTouchesAddedLines(
@@ -405,7 +291,8 @@ export function diagnosticTouchesAddedLines(
   root = process.cwd(),
   baseBlocks = [],
   movedCodeMatcher = isMovedCode,
-  existingAssertionMatcher = () => false
+  existingAssertionMatcher = () => false,
+  fileCache = undefined
 ) {
   const file = normalizedDiagnosticPath(root, diagnostic.filename)
   const ranges = rangesByFile.get(file)
@@ -413,7 +300,7 @@ export function diagnosticTouchesAddedLines(
     return false
   }
   return (diagnostic.labels ?? []).some((label) => {
-    const lineRange = diagnosticLineRange(root, diagnostic.filename, label.span)
+    const lineRange = diagnosticLineRange(root, diagnostic.filename, label.span, fileCache)
     if (lineRange === null || !overlapsAddedLines(lineRange.start, lineRange.end, ranges)) {
       return false
     }
@@ -423,7 +310,7 @@ export function diagnosticTouchesAddedLines(
         const absolute = path.isAbsolute(diagnostic.filename)
           ? diagnostic.filename
           : path.join(root, diagnostic.filename)
-        const source = readFileSync(absolute)
+        const source = readCachedBuffer(absolute, fileCache)
         if (offset + length <= source.length) {
           const fragment = source.subarray(offset, offset + length).toString('utf8')
           if (existingAssertionMatcher(fragment)) {
@@ -432,8 +319,10 @@ export function diagnosticTouchesAddedLines(
         }
       }
     }
-    return !movedCodeMatcher(
-      diagnosticHighlightedLines(root, diagnostic.filename, label.span),
+    const isEmptyBlock = diagnostic.code === EMPTY_BLOCK_CODE
+    const linesAbove = isEmptyBlock ? 1 : 0
+    return !(isEmptyBlock ? isMovedEmptyBlock : movedCodeMatcher)(
+      diagnosticHighlightedLines(root, diagnostic.filename, label.span, fileCache, linesAbove),
       baseBlocks
     )
   })
@@ -443,36 +332,39 @@ function annotationValue(value) {
   return String(value).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')
 }
 
-function printDiagnostic(diagnostic, root) {
+function printDiagnostic(diagnostic, root, level = 'error') {
   const file = normalizedDiagnosticPath(root, diagnostic.filename)
   const line = diagnostic.labels?.[0]?.span?.line ?? 1
   const code = diagnostic.code ?? 'oxlint'
-  const message =
-    code === 'typescript(consistent-type-assertions)'
-      ? `${diagnostic.message} ${CASTING_HINT}`
-      : diagnostic.message
+  const hint = DIAGNOSTIC_HINTS[code]
+  const message = hint ? `${diagnostic.message} ${hint}` : diagnostic.message
   console.error(
-    `::error file=${annotationValue(file)},line=${line},title=${annotationValue(code)}::${annotationValue(message)}`
+    `::${level} file=${annotationValue(file)},line=${line},title=${annotationValue(code)}::${annotationValue(message)}`
   )
-  console.error(`${file}:${line} ${code}: ${message}`)
+  console.error(`${level === 'error' ? '' : `${level}: `}${file}:${line} ${code}: ${message}`)
 }
 
-// Why: only the casting scan enforces `assertionStyle: never`, so under the root config an
+// Why: only the focused scan enforces `assertionStyle: never`, so under the root config an
 // `as` cast is legal and the required SAFETY: directive reads as unused. The untyped
 // scan reports that as a warning, which the gate counts, so exempt exactly those directives.
-export function isCastingDirectiveUnusedWarning(diagnostic, root) {
+export function isCastingDirectiveUnusedWarning(diagnostic, root, fileCache = undefined) {
   if (!/^Unused (?:oxlint|eslint)-disable/.test(diagnostic.message ?? '')) {
     return false
   }
   return (diagnostic.labels ?? []).some((label) =>
-    diagnosticHighlightedLines(root, diagnostic.filename, label.span).some((line) =>
+    diagnosticHighlightedLines(root, diagnostic.filename, label.span, fileCache).some((line) =>
       CASTING_DISABLE_PATTERN.test(line)
     )
   )
 }
 
 // Unloaded plugin directives are checked by their owning scan.
-export function isUnloadedPluginDirectiveUnusedWarning(diagnostic, root, scanLabel) {
+export function isUnloadedPluginDirectiveUnusedWarning(
+  diagnostic,
+  root,
+  scanLabel,
+  fileCache = undefined
+) {
   if (!/^Unused (?:oxlint|eslint)-disable/.test(diagnostic.message ?? '')) {
     return false
   }
@@ -488,7 +380,7 @@ export function isUnloadedPluginDirectiveUnusedWarning(diagnostic, root, scanLab
           ? diagnostic.filename
           : path.join(root, diagnostic.filename)
         // Oxlint spans use UTF-8 byte offsets, including before non-ASCII comments.
-        const directive = readFileSync(file)
+        const directive = readCachedBuffer(file, fileCache)
           .subarray(span.offset, span.offset + span.length)
           .toString('utf8')
         const rules = directive.split('--')[0]
@@ -497,9 +389,8 @@ export function isUnloadedPluginDirectiveUnusedWarning(diagnostic, root, scanLab
     )
   }
   return (diagnostic.labels ?? []).some((label) =>
-    diagnosticHighlightedLines(root, diagnostic.filename, label.span).some(
+    diagnosticHighlightedLines(root, diagnostic.filename, label.span, fileCache).some(
       (line) =>
-        ANTI_SLOP_DISABLE_PATTERN.test(line) ||
         REACT_DOCTOR_DISABLE_PATTERN.test(line) ||
         JS_PLUGIN_DISABLE_PATTERN.test(line) ||
         (scanLabel === 'code quality' && SECONDARY_SCAN_DISABLE_PATTERN.test(line))
@@ -509,30 +400,28 @@ export function isUnloadedPluginDirectiveUnusedWarning(diagnostic, root, scanLab
 
 // Why: oxlint cannot require that every casting suppression carry a
 // line-specific SAFETY: rationale, so the directive text itself is checked over added lines.
-export function findCastingDirectivesMissingSafety(root, rangesByFile) {
+export function findCastingDirectivesMissingSafety(root, rangesByFile, fileCache = undefined) {
   const findings = []
   for (const [file, ranges] of rangesByFile) {
     const absolutePath = path.join(root, file)
     if (!existsSync(absolutePath)) {
       continue
     }
-    readFileSync(absolutePath, 'utf8')
-      .split(/\r?\n/)
-      .forEach((text, index) => {
-        const line = index + 1
-        if (
-          CASTING_DISABLE_PATTERN.test(text) &&
-          !text.includes('SAFETY:') &&
-          overlapsAddedLines(line, line, ranges)
-        ) {
-          findings.push({
-            filename: file,
-            code: `${CASTING_RULE} (missing SAFETY:)`,
-            message: `Suppressing ${CASTING_RULE} requires a line-specific "SAFETY:" explanation, e.g. \`${CASTING_SUPPRESSION_FORM}\`.`,
-            labels: [{ span: { line } }]
-          })
-        }
-      })
+    readCachedLines(absolutePath, fileCache).forEach((text, index) => {
+      const line = index + 1
+      if (
+        CASTING_DISABLE_PATTERN.test(text) &&
+        !text.includes('SAFETY:') &&
+        overlapsAddedLines(line, line, ranges)
+      ) {
+        findings.push({
+          filename: file,
+          code: `${CASTING_RULE} (missing SAFETY:)`,
+          message: `Suppressing ${CASTING_RULE} requires a line-specific "SAFETY:" explanation, e.g. \`${CASTING_SUPPRESSION_FORM}\`.`,
+          labels: [{ span: { line } }]
+        })
+      }
+    })
   }
   return findings
 }
@@ -542,14 +431,26 @@ function isSuppressedDiagnostic(diagnostic, root) {
   return files?.has(normalizedDiagnosticPath(root, diagnostic.filename)) ?? false
 }
 
-function runOxlintScan(root, scan, files) {
+function runOxlintScan(root, scan, files, cwd = root, env = process.env) {
+  const batches = groupByPathLength(files.map((file) => ({ paths: [file] })))
+  // Only where the command line needs it: every run loads the type-aware program again.
+  if (process.platform === 'win32' && batches.length > 1) {
+    return batches.flatMap((batch) =>
+      runOxlintScan(
+        root,
+        scan,
+        batch.flatMap(({ paths }) => paths),
+        cwd,
+        env
+      )
+    )
+  }
   const { command, prefixArgs } = resolveOxlintInvocation(root)
-  const result = spawnSync(command, [...prefixArgs, ...scan.args, '--format', 'json', ...files], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 128 * 1024 * 1024,
-    windowsHide: true
-  })
+  const result = spawnSync(
+    command,
+    [...prefixArgs, ...scan.args, ...threadArguments(files.length), '--format', 'json', ...files],
+    { cwd, env, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, windowsHide: true }
+  )
   if (result.error) {
     throw result.error
   }
@@ -560,11 +461,21 @@ function runOxlintScan(root, scan, files) {
   return parseOxlintOutput(result.stdout, scan.label).diagnostics ?? []
 }
 
-/** ast-grep matches as Oxlint-shaped diagnostics; `info` flaky-test rules are owned by their ratchet. */
+/** ast-grep matches as Oxlint-shaped diagnostics. */
 export function runAstGrepScan(root, files) {
-  return scanAstGrep(root, { minSeverity: 'warning', paths: files }).map((match) => ({
+  const batches = groupByPathLength(files.map((file) => ({ paths: [file] })))
+  const matches = batches.flatMap((batch) =>
+    scanAddedLineRules(
+      root,
+      batch.flatMap(({ paths }) => paths)
+    )
+  )
+  return matches.map((match) => ({
     filename: match.file,
     code: `ast-grep(${match.ruleId})`,
+    // CI allows no match of the other rules in these folders.
+    wholeFile:
+      match.severity !== 'hint' && AST_GREP_SCAN_PATHS.includes(match.file.split(/[\\/]/, 1)[0]),
     message: match.message,
     labels: [
       {
@@ -578,70 +489,167 @@ export function runAstGrepScan(root, files) {
   }))
 }
 
+/** Apps compare the list's dates as text and never with a clock, so a wrong one must not land. */
+export function isModelListDate(text) {
+  const time = Date.parse(text)
+  return time <= Date.now() + 3_600_000 && new Date(time).toISOString() === text
+}
+
+function modelListDateFailures(change) {
+  const [now, before] = [change?.source, change?.baseSource].map(
+    (text) => JSON.parse(text ?? '{}').updatedAt ?? ''
+  )
+  if (!change?.source || (isModelListDate(now) && now > before)) {
+    return 0
+  }
+  console.error(
+    `::error file=${MODEL_LIST}::Set "updatedAt" to the current time (${new Date().toISOString()}) in every change to this list.`
+  )
+  return 1
+}
+
+/** Prints growth findings and returns how many fail the run. */
+function reportGrowth(root, comparisonBase, growth, fileCount) {
+  const enforced = isGrowthEnforced()
+  const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
+  const notInForce = new Set()
+  let failures = 0
+  for (const finding of grown) {
+    const inForce = isGrowthEnforced(finding.enforcedFrom)
+    const fails = inForce && finding.isRevert === false
+    if (!inForce) {
+      notInForce.add(finding.enforcedFrom ?? ENFORCED_FROM)
+    }
+    failures += Number(fails)
+    const message =
+      inForce && !fails
+        ? `${finding.message} Only a warning: git could not read the history that would rule out a revert.`
+        : finding.message
+    printDiagnostic({ ...finding, message }, root, fails ? 'error' : 'warning')
+  }
+  console.log(`growth: ${grown.length} new finding(s) across ${fileCount} changed file(s).`)
+  if (notInForce.size > 0) {
+    console.error(
+      `warning: Growth warnings above do not fail this run. In CI they fail pull requests opened from ${[...notInForce].sort().join(' or ')} on.`
+    )
+  }
+  return failures
+}
+
 export function main(
   root = process.cwd(),
   requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
 ) {
-  const { comparisonBase, rangesByFile } = collectAddedLineRanges(root, requestedBase)
+  const { comparisonBase, rangesByFile, changedFiles } = collectAddedLineRanges(root, requestedBase)
   const files = [...rangesByFile.keys()]
-  if (files.length === 0) {
-    console.log(
-      `Changed-code quality gate: no changed JavaScript or TypeScript since ${comparisonBase.slice(0, 12)}.`
-    )
-    return 0
-  }
+  const listOrSource = readChangedSources(root, comparisonBase, isCodeQualityInput, changedFiles)
+  const changes = listOrSource.filter(({ file, basePath }) => (file ?? basePath) !== MODEL_LIST)
+  let failures = modelListDateFailures(listOrSource.find(({ file }) => file === MODEL_LIST))
 
-  const baseSources = collectBaseSources(root, comparisonBase)
+  // Includes deletions and rename sources; split code may no longer exist under current paths.
+  const baseSources = changes.flatMap(({ basePath, baseSource }) =>
+    baseSource === null ? [] : [{ file: basePath, source: baseSource }]
+  )
   const baseBlocks = baseSources.map(({ source }) =>
     source.split(/\r?\n/).map(normalizeSourceLine).filter(Boolean)
   )
   const movedCodeMatcher = createMovedCodeMatcher(baseBlocks)
   const existingAssertionMatcher = createExistingTypeAssertionMatcher(baseSources)
+  const fileCache = createFileCache()
+  const sourceByFile = new Map(
+    changes.flatMap(({ file, source }) => (file && source !== null ? [[file, source]] : []))
+  )
 
-  let failures = 0
+  const ownFiles = [...sourceByFile.keys()].filter((file) => !isVendoredSource(file))
+
   for (const scan of OXLINT_SCANS) {
-    const diagnostics = runOxlintScan(root, scan, files).filter(
+    const wholeFiles = ownFiles.filter((file) => scan.wholeFileIn?.test(file))
+    const candidates = [...new Set([...files, ...wholeFiles])]
+    const scanFiles = scan.selectFiles?.(candidates, { root, sourceByFile }) ?? candidates
+    if (scanFiles.length === 0) {
+      continue
+    }
+    const groups = scan.args.includes('--type-aware')
+      ? typeAwareScanGroups(root, scanFiles)
+      : [{ files: scanFiles, env: process.env }]
+    const found = groups.flatMap((group) => runOxlintScan(root, scan, group.files, root, group.env))
+    const diagnostics = found.filter(
       (diagnostic) =>
         !isSuppressedDiagnostic(diagnostic, root) &&
-        !isCastingDirectiveUnusedWarning(diagnostic, root) &&
-        !isUnloadedPluginDirectiveUnusedWarning(diagnostic, root, scan.label) &&
-        diagnosticTouchesAddedLines(
-          diagnostic,
-          rangesByFile,
-          root,
-          baseBlocks,
-          movedCodeMatcher,
-          existingAssertionMatcher
-        )
+        !isCastingDirectiveUnusedWarning(diagnostic, root, fileCache) &&
+        !isUnloadedPluginDirectiveUnusedWarning(diagnostic, root, scan.label, fileCache) &&
+        ((wholeFiles.includes(normalizedDiagnosticPath(root, diagnostic.filename)) &&
+          !ADDED_LINES_ONLY.has(diagnostic.code)) ||
+          diagnosticTouchesAddedLines(
+            diagnostic,
+            rangesByFile,
+            root,
+            baseBlocks,
+            movedCodeMatcher,
+            existingAssertionMatcher,
+            fileCache
+          ))
     )
     for (const diagnostic of diagnostics) {
       printDiagnostic(diagnostic, root)
     }
     failures += diagnostics.length
     console.log(
-      `${scan.label}: ${diagnostics.length} new finding(s) across ${files.length} changed file(s).`
+      `${scan.label}: ${diagnostics.length} finding(s) across ${scanFiles.length} changed file(s).`
     )
   }
 
-  const astGrepFindings = runAstGrepScan(root, files).filter((diagnostic) =>
-    diagnosticTouchesAddedLines(diagnostic, rangesByFile, root, baseBlocks, movedCodeMatcher)
-  )
-  for (const diagnostic of astGrepFindings) {
-    printDiagnostic(diagnostic, root)
+  // Lazy, so one scan that throws cannot hide what an earlier one found.
+  const otherScans = {
+    'ast-grep': () =>
+      runAstGrepScan(root, ownFiles).filter(
+        (diagnostic) =>
+          diagnostic.wholeFile ||
+          diagnosticTouchesAddedLines(
+            diagnostic,
+            rangesByFile,
+            root,
+            baseBlocks,
+            movedCodeMatcher,
+            undefined,
+            fileCache
+          )
+      ),
+    'casting SAFETY: rationale': () =>
+      findCastingDirectivesMissingSafety(root, rangesByFile, fileCache)
   }
-  failures += astGrepFindings.length
-  console.log(
-    `ast-grep: ${astGrepFindings.length} new finding(s) across ${files.length} changed file(s).`
-  )
+  for (const [label, scan] of Object.entries(otherScans)) {
+    const diagnostics = scan()
+    for (const diagnostic of diagnostics) {
+      printDiagnostic(diagnostic, root)
+    }
+    failures += diagnostics.length
+    console.log(
+      `${label}: ${diagnostics.length} finding(s) across ${ownFiles.length} changed file(s).`
+    )
+  }
 
-  const missingSafety = findCastingDirectivesMissingSafety(root, rangesByFile)
-  for (const diagnostic of missingSafety) {
-    printDiagnostic(diagnostic, root)
+  if (files.length === 0) {
+    // A pure move adds no line, yet it can put an unchanged import on the wrong side of a layer.
+    failures += reportGrowth(root, comparisonBase, scanUpwardImportGrowth(changes), changes.length)
+    console.log(
+      `Changed-code quality gate: no added JavaScript or TypeScript lines since ${comparisonBase.slice(0, 12)}.`
+    )
+    return failures > 0 ? 1 : 0
   }
-  failures += missingSafety.length
-  console.log(
-    `casting SAFETY: rationale: ${missingSafety.length} new finding(s) across ${files.length} changed file(s).`
-  )
+
+  const growth = [
+    ...scanFunctionGrowth({
+      root,
+      // Not `files`: pure renames and deletion-only edits add no lines, but still move or cut functions.
+      files: changes.flatMap(({ file }) => (file && isRootCodeQualityPath(file) ? file : [])),
+      baseSources,
+      runOxlintScan
+    }),
+    ...scanUpwardImportGrowth(changes),
+    ...scanClassChainGrowth(root, changes)
+  ]
+  failures += reportGrowth(root, comparisonBase, growth, files.length)
 
   if (failures > 0) {
     console.error(

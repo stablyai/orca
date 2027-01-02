@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { relayBundleCandidates } from '../../wsl/execution/relay-bundle-paths'
 import { withWslGuestLauncherRevision } from '../../wsl/execution/wsl-guest-launcher-revision'
-import { orcadPosixNodeRuntimeGlobs } from '../../managed-server/install/orcad-node-runtime-globs'
+import {
+  buildPosixGuestRelayExecLines,
+  WSL_GUEST_RUN_SCRIPT_PROBE_NAME
+} from '../../wsl/execution/wsl-guest-runtime-exec'
 
 import type { MultiplexerTransport } from '../../ssh/protocol/ssh-multiplexer-transport-writer'
 import {
@@ -15,7 +18,7 @@ import {
 import { addOrcaWslInteropEnv } from '../../pty/shell-startup/wsl-orca-env'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
-import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
 import { resolveWslInteropSpawnCwd } from '../../wsl/execution/wsl-interop-spawn-directory'
 import {
   WSL_HOOK_RELAY_BUNDLE_NAME,
@@ -25,11 +28,11 @@ import {
   WSL_HOOK_RELAY_STALE_EXIT_CODE,
   WSL_HOOK_RELAY_VERSION_ENV,
   WSL_HOOK_RELAY_VERSION_FILE
-} from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+} from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
 const INSTALL_TIMEOUT_MS = 30_000
 
-export type WslHookRelayBundle = { jsPath: string; version: string }
+type WslHookRelayBundle = { jsPath: string; version: string }
 
 export function resolveWslHookRelayBundle(): WslHookRelayBundle | null {
   for (const dir of relayBundleCandidates('wsl')) {
@@ -51,32 +54,21 @@ function guestRelayDirExpr(version: string): string {
   return `$HOME/${WSL_HOOK_RELAY_DIR}/${version}`
 }
 
-/** Probe candidate Node versions: noninteractive sh may miss a newer nvm installation. */
-export function buildGuestLaunchScript(version: string): string {
+/** Prefer Orca's own runtime (pinned Node or standalone Bun), falling back to system Node >= 18. */
+function buildGuestLaunchScript(version: string): string {
   const dir = guestRelayDirExpr(version)
-  // A WSL host distro may have no system node but usually has orcad's pinned runtime.
-  const [orcadRuntime, orcadMachineRuntimes] = orcadPosixNodeRuntimeGlobs()
   return [
     '#!/bin/sh',
     `d="${dir}"`,
     `v="$(cat "$d/${WSL_HOOK_RELAY_VERSION_FILE}" 2>/dev/null || true)"`,
-    `[ -n "$${WSL_HOOK_RELAY_VERSION_ENV}" ] && [ "$v" = "$${WSL_HOOK_RELAY_VERSION_ENV}" ] || exit ${WSL_HOOK_RELAY_STALE_EXIT_CODE}`,
-    'n=""',
-    `for c in "$(command -v node 2>/dev/null || true)" "$HOME/.nvm/versions/node"/*/bin/node /usr/local/bin/node /usr/bin/node "$HOME/.local/bin/node" ${orcadRuntime} ${orcadMachineRuntimes}; do`,
-    '  [ -n "$c" ] && [ -x "$c" ] || continue',
-    `  if "$c" -e 'process.exit(Number(process.versions.node.split(".")[0])>=18?0:1)' 2>/dev/null; then`,
-    '    n="$c"',
-    '    break',
-    '  fi',
-    'done',
-    `[ -n "$n" ] || exit ${WSL_HOOK_RELAY_NO_NODE_EXIT_CODE}`,
-    `exec "$n" "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"`,
+    `[ -n "$${WSL_HOOK_RELAY_VERSION_ENV}" ] && [ "$v" = "$${WSL_HOOK_RELAY_VERSION_ENV}" ] && [ -f "$d/${WSL_GUEST_RUN_SCRIPT_PROBE_NAME}" ] || exit ${WSL_HOOK_RELAY_STALE_EXIT_CODE}`,
+    ...buildPosixGuestRelayExecLines(WSL_HOOK_RELAY_BUNDLE_NAME, WSL_HOOK_RELAY_NO_NODE_EXIT_CODE),
     ''
   ].join('\n')
 }
 
 /** Quoted heredocs avoid cross-boundary argv quoting; PID temp names isolate concurrent installs. */
-export function buildGuestInstallScript(bundleJs: Buffer, version: string): string {
+function buildGuestInstallScript(bundleJs: Buffer, version: string): string {
   const b64 = bundleJs.toString('base64').replace(/(.{1,120})/g, '$1\n')
   return [
     'set -e',
@@ -92,6 +84,8 @@ export function buildGuestInstallScript(bundleJs: Buffer, version: string): stri
     'ORCA_EOF_LAUNCH',
     'mv "$d/launch.$$.tmp" "$d/launch.sh"',
     'chmod 700 "$d/launch.sh"',
+    `printf ';\\n' > "$d/probe.$$.tmp"`,
+    `mv "$d/probe.$$.tmp" "$d/${WSL_GUEST_RUN_SCRIPT_PROBE_NAME}"`,
     // Publish the version marker after the bundle and launcher are ready.
     `printf '%s' '${version}' > "$d/${WSL_HOOK_RELAY_VERSION_FILE}"`,
     ''
@@ -153,6 +147,8 @@ export async function launchWslRelayWithInstall(options: {
   version: string
   io: WslRelayLaunchIo
   isDisposed: () => boolean
+  /** Asked before each later wsl.exe run: the first one's failure may be the distro stopping. */
+  isBlocked: () => Promise<boolean>
   onChild: (child: ChildProcessWithoutNullStreams) => void
   onNoNode: () => void
   onFailure: (message: string) => void
@@ -161,6 +157,18 @@ export async function launchWslRelayWithInstall(options: {
   const { distro, env, bundleJsPath, version, io } = options
   let installTried = false
   let transientRetries = 0
+  const stopped = async (): Promise<boolean> => {
+    const blocked = await options.isBlocked()
+    // The running list can take seconds; the relay may be torn down meanwhile.
+    if (options.isDisposed()) {
+      return true
+    }
+    if (!blocked) {
+      return false
+    }
+    options.onFailure('the distro stopped while the relay started')
+    return true
+  }
   for (;;) {
     if (options.isDisposed()) {
       return
@@ -190,13 +198,22 @@ export async function launchWslRelayWithInstall(options: {
       ) {
         transientRetries++
         await new Promise((resolve) => setTimeout(resolve, io.transientRetryDelayMs))
+        if (await stopped()) {
+          return
+        }
         continue
       }
       if (!installTried) {
         installTried = true
+        if (await stopped()) {
+          return
+        }
         const script = buildGuestInstallScript(io.readBundle(bundleJsPath), version)
         const result = await io.runInstall(distro, script, env)
         if (result.code === 0) {
+          if (await stopped()) {
+            return
+          }
           continue
         }
         options.onFailure(
@@ -210,7 +227,7 @@ export async function launchWslRelayWithInstall(options: {
   }
 }
 
-export function formatWslRelayFailure(failure: WslRelayStartupFailure): string {
+function formatWslRelayFailure(failure: WslRelayStartupFailure): string {
   const detail = failure.stderr.trim()
   return `startup failed (${failure.kind}, code ${failure.code ?? 'unknown'})${detail ? `: ${detail}` : ''}`
 }

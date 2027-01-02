@@ -1,21 +1,16 @@
-import { useAppStore } from '@/store/index'
-import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
-import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { WslHostWindowsDriveRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+} from '#shared/execution-host/execution-host'
 import type {
   AddProjectMenuAction,
   AddRepoDialogEntryRequest
 } from '../dialog/add-repo-dialog-types'
-import { pickWslHostFolder } from '../host-selection/add-repo-wsl-host-folder-picker'
 
 let nextEntryRequestId = 1
 
-function allocateEntryRequestId(): number {
+export function allocateEntryRequestId(): number {
   return nextEntryRequestId++
 }
 
@@ -56,39 +51,6 @@ export async function launchAddProjectMenuAction({
   }
 
   if (parsedHost?.kind === 'runtime') {
-    const runtimeEnvironments = useAppStore.getState().runtimeEnvironments
-    const wslAccess = getWindowsPathAccess(hostId, runtimeEnvironments)
-    if (wslAccess) {
-      let windowsDriveRefusal: WslHostWindowsDriveRefusal | null = null
-      const linuxPath = await pickWslHostFolder(wslAccess, {
-        readHome: async () =>
-          (await browseRuntimeServerDirectory(parsedHost.environmentId, '~')).resolvedPath,
-        pickDirectory: (args) => window.api.shell.pickDirectory(args),
-        onWindowsDriveRefusal: (refusal) => {
-          windowsDriveRefusal = refusal
-        }
-      })
-      if (windowsDriveRefusal) {
-        onOpenEntryRequest({
-          id: allocateEntryRequestId(),
-          kind: 'wsl-windows-drive-refusal',
-          hostId,
-          refusal: windowsDriveRefusal
-        })
-        return
-      }
-      if (!linuxPath) {
-        return
-      }
-      onOpenEntryRequest({
-        id: allocateEntryRequestId(),
-        kind: 'picked-wsl-host-path',
-        hostId,
-        path: linuxPath
-      })
-      return
-    }
-
     onOpenEntryRequest({ id: allocateEntryRequestId(), kind: 'browse-runtime', hostId })
   }
 }

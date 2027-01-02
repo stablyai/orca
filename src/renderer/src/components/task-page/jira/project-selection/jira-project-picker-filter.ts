@@ -1,7 +1,15 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
-import type { JiraProject } from '../../../../../../shared/jira/jira-types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import type { JiraProject } from '#shared/jira/jira-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  NON_ASCII,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 
-export const JIRA_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
+const JIRA_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
+const QUERY_WORD_SEPARATOR = /\s+/
 
 function isJiraProjectPickerQueryTooLarge(
   query: string,
@@ -22,14 +30,21 @@ export function getJiraProjectPickerDisplayLabel(
 }
 
 function getJiraProjectPickerSearchText(project: JiraProject, includeSiteName: boolean): string {
-  return [
-    getJiraProjectPickerDisplayLabel(project, includeSiteName),
-    project.key,
-    project.name,
-    project.siteName ?? ''
-  ]
-    .join(' ')
-    .toLowerCase()
+  return foldSearchText(
+    [
+      getJiraProjectPickerDisplayLabel(project, includeSiteName),
+      project.key,
+      project.name,
+      project.siteName ?? ''
+    ].join(' ')
+  )
+}
+
+function foldProjectLetters(text: string): string {
+  // A spacing accent would fold to a space and the ordinal in Nº to the o in North.
+  return NON_ASCII.test(text)
+    ? text.replace(/(?:(?=\p{Script=Latin})\p{Cased_Letter}\p{M}*)+/gu, foldLatinAccents)
+    : text
 }
 
 export function filterJiraProjectPickerProjects({
@@ -48,8 +63,34 @@ export function filterJiraProjectPickerProjects({
   if (!trimmedQuery) {
     return [...projects]
   }
-  const normalizedQuery = trimmedQuery.toLowerCase()
-  return projects.filter((project) =>
-    getJiraProjectPickerSearchText(project, includeSiteName).includes(normalizedQuery)
+  const queryWords = trimmedQuery.split(QUERY_WORD_SEPARATOR)
+  const searchWords = queryWords.map((word) => toComposedSearchQuery(foldSearchText(word)))
+  const matches = projects.filter((project) => {
+    const searchText = getJiraProjectPickerSearchText(project, includeSiteName)
+    return searchWords.every((word) => includesComposedSearchText(searchText, word))
+  })
+  if (matches.length > 0) {
+    return matches
+  }
+  const plainWords = queryWords.map((word) =>
+    toComposedSearchQuery(foldSearchText(foldProjectLetters(word)))
   )
+  return projects.filter((project) => {
+    const key = foldProjectLetters(project.key)
+    const name = foldProjectLetters(project.name)
+    const siteName = foldProjectLetters(project.siteName ?? '')
+    if (
+      plainWords.every((word, index) => word.lower === searchWords[index].lower) &&
+      key === project.key &&
+      name === project.name &&
+      siteName === (project.siteName ?? '')
+    ) {
+      return false
+    }
+    const searchText = getJiraProjectPickerSearchText(
+      { ...project, key, name, siteName },
+      includeSiteName
+    )
+    return plainWords.every((word) => includesComposedSearchText(searchText, word))
+  })
 }

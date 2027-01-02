@@ -1,6 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { persistMirrored, subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
-import { TERMINAL_CSI_U_CTRL_ENTER_INPUT } from '../../../../src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+import {
+  encodeKittyModifiedEnter,
+  TERMINAL_CSI_U_CTRL_ENTER_INPUT,
+  TERMINAL_KITTY_ALT_ENTER_INPUT
+} from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 
 const CUSTOM_ACCESSORY_KEYS_STORAGE_KEY = 'orca:custom-accessory-keys'
 
@@ -9,6 +13,7 @@ export type CustomKey = {
   label: string
   bytes: string
   enter: boolean
+  kind?: 'combo' | 'text'
   visible?: boolean
 }
 
@@ -24,21 +29,35 @@ function isCustomKey(value: unknown): value is CustomKey {
     typeof value.bytes === 'string' &&
     'enter' in value &&
     typeof value.enter === 'boolean' &&
+    // Accept unknown future kind strings so older pages never drop newer keys on write.
+    (!('kind' in value) || typeof value.kind === 'string') &&
     (!('visible' in value) || typeof value.visible === 'boolean')
   )
 }
 
-// Ctrl+Enter keys saved before it had its own encoding stored CR; read them as the shortcut they name.
-function upgradeSavedCtrlEnter(key: CustomKey): CustomKey {
-  return key.label === 'Ctrl+Enter' && key.bytes === '\r'
-    ? { ...key, bytes: TERMINAL_CSI_U_CTRL_ENTER_INPUT }
-    : key
+const LEGACY_SAVED_MODIFIED_ENTER = new Map<string, { legacy: string; encoded: string }>([
+  ['Ctrl+Enter', { legacy: '\r', encoded: TERMINAL_CSI_U_CTRL_ENTER_INPUT }],
+  ['Alt+Enter', { legacy: '\x1b\r', encoded: TERMINAL_KITTY_ALT_ENTER_INPUT }],
+  ['Alt+Shift+Enter', { legacy: '\x1b\r', encoded: encodeKittyModifiedEnter(4) }],
+  ['Ctrl+Shift+Enter', { legacy: '\r', encoded: encodeKittyModifiedEnter(6) }],
+  ['Ctrl+Alt+Enter', { legacy: '\x1b\r', encoded: encodeKittyModifiedEnter(7) }],
+  ['Ctrl+Alt+Shift+Enter', { legacy: '\x1b\r', encoded: encodeKittyModifiedEnter(8) }]
+])
+
+// Modified Enter keys saved before they had their own encodings stored CR or ESC CR;
+// read them as the shortcut they name, leaving literal text shortcuts untouched.
+function upgradeSavedModifiedEnter(key: CustomKey): CustomKey {
+  if (key.kind === 'text') {
+    return key
+  }
+  const upgrade = LEGACY_SAVED_MODIFIED_ENTER.get(key.label)
+  return upgrade && key.bytes === upgrade.legacy ? { ...key, bytes: upgrade.encoded } : key
 }
 
 function parseStoredCustomKeys(raw: string | null): CustomKey[] {
   try {
     const parsed: unknown = JSON.parse(raw ?? '[]')
-    return Array.isArray(parsed) ? parsed.filter(isCustomKey).map(upgradeSavedCtrlEnter) : []
+    return Array.isArray(parsed) ? parsed.filter(isCustomKey).map(upgradeSavedModifiedEnter) : []
   } catch {
     return []
   }

@@ -4,12 +4,13 @@ import {
   createGhLogicalLifetime,
   type GhCaptureLifetimeHooks
 } from '../../git/command-runner/hosted-cli/gh-capture-lifetime'
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import {
   ghTokenEnvVarForHost,
   normalizeGhAccountBinding,
   type GhAccountBinding
-} from '../../../shared/github/accounts/account-binding'
+} from '#shared/github/accounts/account-binding'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   createGhMultiAccountUnsupportedError,
   getGhExecutionHostKey,
@@ -55,7 +56,7 @@ function isTransientTokenResolveFailure(error: unknown): boolean {
   if (code === 'ETIMEDOUT' || code === 'EAGAIN' || code === 'EBUSY' || code === 'ENOENT') {
     return true
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const stderr = 'stderr' in error ? String(error.stderr ?? '') : ''
   const text = `${message}\n${stderr}`.toLowerCase()
   return (
@@ -236,7 +237,7 @@ async function readGhAccountToken(
 }
 
 /** Drops ambient GH_TOKEN/GH_HOST/GH_REPO so a bound call cannot inherit the globally active login. */
-export function stripAmbientGhTokenEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+function stripAmbientGhTokenEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const next = { ...env }
   for (const key of AMBIENT_GH_ENV_KEYS) {
     delete next[key]

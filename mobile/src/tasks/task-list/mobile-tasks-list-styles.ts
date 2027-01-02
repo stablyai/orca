@@ -1,49 +1,15 @@
 import { themedStyleSheet } from '../../theme/themed-styles'
-import { radii, spacing } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 
 export const mobileTasksListStylesSheet = themedStyleSheet((colors) => ({
-  taskRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md
-  },
+  // A translucent wash reads on the grouped page's grey and on white.
   taskRowPressed: {
-    backgroundColor: colors.bgRaised
-  },
-  taskIcon: {
-    width: 20,
-    paddingTop: 3,
-    marginRight: spacing.sm,
-    alignItems: 'center'
-  },
-  taskMain: {
-    flex: 1,
-    minWidth: 0,
-    marginRight: spacing.sm
-  },
-  taskTitleRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    alignItems: 'flex-start'
+    backgroundColor: colors.translucentFill
   },
   taskTitle: {
+    ...type.rowTitle,
     flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    lineHeight: 18
-  },
-  updatedAt: {
-    fontSize: 11,
-    color: colors.textMuted,
-    paddingTop: 2
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-    gap: spacing.xs
+    color: colors.textPrimary
   },
   repoDot: {
     width: 7,
@@ -56,27 +22,16 @@ export const mobileTasksListStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill
   },
   subtitle: {
+    ...type.rowSubtitle,
     flex: 1,
-    fontSize: 11,
     color: colors.textSecondary
-  },
-  statusPill: {
-    maxWidth: 112,
-    backgroundColor: colors.bgRaised,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle
   },
   statusPillSelf: {
     alignSelf: 'flex-start',
-    backgroundColor: colors.bgRaised,
+    backgroundColor: colors.translucentFill,
     borderRadius: radii.pill,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    paddingVertical: 4,
     marginTop: spacing.sm
   },
   linearStatePill: {
@@ -89,10 +44,7 @@ export const mobileTasksListStylesSheet = themedStyleSheet((colors) => ({
     height: 7,
     borderRadius: radii.pill
   },
-  statusText: {
-    fontSize: 11,
-    color: colors.textSecondary
-  },
+  statusText: { ...type.meta, color: colors.textSecondary },
   statusTextFlex: {
     flex: 1,
     minWidth: 0

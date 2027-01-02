@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import { parse as parseToml } from 'smol-toml'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const DEFAULT_OAUTH_HOST = 'https://auth.kimi.com'
 const DEFAULT_BASE_URL = 'https://api.kimi.com/coding/v1'
 
-export type KimiCodeRuntimeAuth = {
+type KimiCodeRuntimeAuth = {
   /** File stem under `<kimi home>/credentials/`. */
   tokenName: string
   usageUrl: string
@@ -37,7 +37,11 @@ function readManagedProviderConfig(configToml: string): KimiManagedProviderConfi
 }
 
 function stripTrailingSlashes(value: string): string {
-  return value.replace(/\/+$/, '')
+  let end = value.length
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1
+  }
+  return end === value.length ? value : value.slice(0, end)
 }
 
 /** Match Kimi Code 2.x (@moonshot-ai/kimi-code dist/main.mjs): effective OAuth host/base URL, not stale oauth.key, select the token. */
@@ -46,8 +50,12 @@ export function resolveKimiCodeRuntimeAuth(
   env: NodeJS.ProcessEnv = process.env
 ): KimiCodeRuntimeAuth {
   const provider = readManagedProviderConfig(configToml)
-  const envBaseUrl = env.KIMI_CODE_BASE_URL
-  const envOAuthHost = env.KIMI_CODE_OAUTH_HOST ?? env.KIMI_OAUTH_HOST
+  const envBaseUrl = env.KIMI_CODE_BASE_URL?.trim() ? env.KIMI_CODE_BASE_URL : undefined
+  const envOAuthHost = env.KIMI_CODE_OAUTH_HOST?.trim()
+    ? env.KIMI_CODE_OAUTH_HOST
+    : env.KIMI_OAUTH_HOST?.trim()
+      ? env.KIMI_OAUTH_HOST
+      : undefined
   const hasEnvOverride = envBaseUrl !== undefined || envOAuthHost !== undefined
   const baseUrl = envBaseUrl !== undefined ? stripTrailingSlashes(envBaseUrl) : provider?.base_url
   const oauthHost = hasEnvOverride ? envOAuthHost : provider?.oauth?.oauth_host

@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS remote_dispatches (
   last_failure       TEXT,
   agent              TEXT,
   last_report        TEXT,
+  dispatched_at      TEXT,
+  completed_at       TEXT,
+  progress_note      TEXT,
+  progress_updated_at TEXT,
   stop_owed          INTEGER NOT NULL DEFAULT 0,
   stop_count         INTEGER NOT NULL DEFAULT 0,
   stop_attempt       INTEGER NOT NULL DEFAULT 0,
@@ -115,7 +119,9 @@ CREATE TABLE IF NOT EXISTS remote_owned_questions (
   conversation_id  TEXT NOT NULL,
   run_id           TEXT NOT NULL,
   environment_id   TEXT NOT NULL,
-  dispatch_id      TEXT NOT NULL
+  dispatch_id      TEXT NOT NULL,
+  -- Who sent the worker mail that holds the question open; it counts while they coordinate the Run.
+  held_by          TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_remote_owned_questions_run ON remote_owned_questions(run_id);
 `

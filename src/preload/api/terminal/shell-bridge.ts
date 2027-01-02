@@ -3,6 +3,7 @@ import { ipcRenderer } from 'electron'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFilePathResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../../shared/shell/opening/shell-open-types'
@@ -32,14 +33,18 @@ export const shellApi = {
 
   openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url),
 
+  openMailto: (url: string): Promise<void> => ipcRenderer.invoke('shell:openMailto', url),
+
   openForwardedUrl: (request: ForwardedUrlOpenRequest): Promise<ForwardedUrlOpenResult> =>
     ipcRenderer.invoke('shell:openForwardedUrl', request),
 
   openFilePath: (
     path: string,
     ownerHostId: ExecutionHostId,
-    location?: RuntimeFileOpenPosition
-  ): Promise<boolean> => ipcRenderer.invoke('shell:openFilePath', path, ownerHostId, location),
+    location?: RuntimeFileOpenPosition,
+    htmlHash?: string
+  ): Promise<ShellOpenFilePathResult> =>
+    ipcRenderer.invoke('shell:openFilePath', path, ownerHostId, location, htmlHash),
 
   openFileUri: (uri: string, ownerHostId: ExecutionHostId): Promise<ShellOpenFileResult> =>
     ipcRenderer.invoke('shell:openFileUri', uri, ownerHostId),
@@ -48,6 +53,8 @@ export const shellApi = {
     ipcRenderer.invoke('shell:pathsExist', paths),
   pathExists: (path: string, options?: { wakeWslDistro?: boolean }): Promise<boolean> =>
     ipcRenderer.invoke('shell:pathExists', path, options),
+  confirmUncHostAccess: (host: string): Promise<'allow-once' | 'always-allow' | 'cancel'> =>
+    ipcRenderer.invoke('shell:confirmUncHostAccess', host),
 
   pickAttachment: (): Promise<string | null> => ipcRenderer.invoke('shell:pickAttachment'),
 

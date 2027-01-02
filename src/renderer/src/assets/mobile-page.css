@@ -1,4 +1,4 @@
-/* Scoped under .mobile-page-root; mobile/orca-mobile-sidebar-mock-v3.html is the 1:1 design spec. */
+/* Scoped under .mobile-page-root; ports the mobile sidebar mock 1:1. */
 
 .mobile-page-root .mp-page-toolbar {
   position: absolute;
@@ -36,7 +36,7 @@
   --mp-flow-shell-height: 400px;
   --mp-qr-large-size: 184px;
   --mp-pairing-qr-image-size: 164px;
-  --mp-pairing-qr-frame-size: calc(var(--mp-pairing-qr-image-size) + 20px);
+  --mp-pairing-qr-quiet-zone: 8px;
   --m-bg-base: #111111;
   --m-bg-panel: #1a1a1a;
   --m-bg-raised: #242424;
@@ -56,8 +56,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: auto;
   color: var(--foreground);
 }
 
@@ -119,6 +118,17 @@
   font-weight: 600;
   letter-spacing: 0;
   text-transform: uppercase;
+}
+
+.mobile-page-root .mp-step-label {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.mobile-page-root .mp-step2-copy > .mp-step-label {
+  margin-bottom: 22px;
 }
 
 .mobile-page-root .mp-h1 {
@@ -359,19 +369,6 @@
   gap: 12px;
 }
 
-.mobile-page-root .mp-step-num {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
-  color: var(--foreground);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .mobile-page-root .mp-step-title {
   font-size: 18px;
   font-weight: 650;
@@ -381,7 +378,9 @@
 /* Only the active step affects layout; measure it to grow Step 2 without oversizing Step 1. */
 .mobile-page-root .mp-flow-viewport {
   position: relative;
-  overflow: hidden;
+  /* The margin keeps focus rings at the card's edges whole. */
+  overflow: clip;
+  overflow-clip-margin: 4px;
   transition: height 280ms cubic-bezier(0.32, 0.72, 0.24, 1);
 }
 
@@ -586,15 +585,39 @@
   height: calc(var(--mp-qr-large-size) - 20px);
 }
 
+/* The box ends where the eye sees the code end: at its squares in light mode, at its white tile in dark mode. */
 .mobile-page-root .mp-pairing-qr .mp-qr-large {
-  width: var(--mp-pairing-qr-frame-size);
-  height: var(--mp-pairing-qr-frame-size);
+  width: var(--mp-pairing-qr-box-size);
+  height: var(--mp-pairing-qr-box-size);
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
 }
 
 .mobile-page-root .mp-pairing-qr .mp-qr-large img {
+  max-width: none;
+  margin: calc(-1 * var(--mp-pairing-qr-overhang));
   width: var(--mp-pairing-qr-image-size);
   height: var(--mp-pairing-qr-image-size);
   image-rendering: pixelated;
+}
+
+.dark .mobile-page-root .mp-pairing-qr .mp-qr-large img {
+  border-radius: 6px;
+}
+
+.mobile-page-root .mp-pairing-qr .mp-qr-loading {
+  inset: 0;
+}
+
+/* Nothing to dim while the first code is being made. */
+.mobile-page-root .mp-pairing-qr .mp-qr-loading:first-child {
+  background: transparent;
+}
+
+.dark .mobile-page-root .mp-pairing-qr .mp-qr-loading {
+  border-radius: 6px;
 }
 
 .mobile-page-root .mp-qr-refreshing {
@@ -628,46 +651,6 @@
   text-wrap: balance;
 }
 
-.mobile-page-root .mp-qr-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  /* Why: stack sits in a fixed QR grid track; fill the track so under-QR copy
-     has a definite width to wrap against. */
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-}
-
-/* Cap width and clear min-width:auto so flex/grid max-content cannot prevent under-QR text wrapping. */
-.mobile-page-root .mp-qr-stack > * {
-  max-width: 100%;
-  min-width: 0;
-}
-
-.mobile-page-root .mp-link-under {
-  background: transparent;
-  border: 0;
-  padding: 0;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  transition: color 140ms ease;
-}
-
-.mobile-page-root .mp-link-under:hover:not([disabled]) {
-  color: var(--foreground);
-}
-
-.mobile-page-root .mp-link-under[disabled] {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 /* #9700: fix the QR track width so long notices cannot starve CJK copy into one-glyph lines.
    Pair with min-width:0/max-width:100% on the QR stack and min-w-0 notice text. */
 .mobile-page-root .mp-step2-layout {
@@ -677,60 +660,95 @@
   align-items: start;
 }
 
-.mobile-page-root .mp-pairing-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--mp-pairing-qr-frame-size);
-  grid-template-areas:
-    'copy qr'
-    'relay qr'
-    'controls controls';
-  column-gap: 32px;
-  row-gap: 18px;
-  align-items: start;
+.mobile-page-root .mp-pairing {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  container: mp-pairing / inline-size;
+  /* On the white card, the white around the squares reads as the card itself. */
+  --mp-pairing-qr-overhang: var(--mp-pairing-qr-quiet-zone);
+  --mp-pairing-qr-box-size: calc(
+    var(--mp-pairing-qr-image-size) - 2 * var(--mp-pairing-qr-overhang)
+  );
+  /* The code never shrinks: on a page too narrow for it the page scrolls sideways instead. */
+  min-width: var(--mp-pairing-qr-box-size);
 }
 
-.mobile-page-root .mp-pairing-layout.has-failure {
-  grid-template-areas:
-    'copy qr'
-    'relay qr'
-    'failure failure'
-    'controls controls';
+.dark .mobile-page-root .mp-pairing {
+  --mp-pairing-qr-overhang: 0px;
+}
+
+/* DOM order is the narrow order, so the code comes before the fallbacks on every width. */
+.mobile-page-root .mp-pairing-code {
+  display: grid;
+  gap: 20px 24px;
 }
 
 .mobile-page-root .mp-pairing-copy {
-  grid-area: copy;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   min-width: 0;
 }
 
-.mobile-page-root .mp-pairing-qr {
-  grid-area: qr;
+.mobile-page-root .mp-pairing-copy .mp-step-label {
+  text-box: trim-start cap alphabetic;
+}
+
+.mobile-page-root .mp-pairing-copy .mp-lead-sm {
+  margin: 0;
+  text-wrap: balance;
+}
+
+.mobile-page-root .mp-pairing-copy .mp-h2 {
+  font-size: 28px;
+  overflow-wrap: break-word;
+}
+
+.mobile-page-root .mp-pairing-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
   min-width: 0;
-  /* Why: the QR belongs to the pairing heading, not the paragraph below it. */
-  margin-top: 48px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
-/* Keep the field inside copy so web’s absent field leaves no empty grid track/gap. */
-.mobile-page-root .mp-pairing-machine {
-  margin-top: 18px;
+/* The last line stands on the code's bottom edge with its letters, not with its line box. */
+.mobile-page-root .mp-pairing-actions > button:last-child {
+  margin-bottom: -5px;
 }
 
-.mobile-page-root .mp-pairing-relay {
-  grid-area: relay;
-  min-width: 0;
+@container mp-pairing (min-width: 450px) {
+  .mobile-page-root .mp-pairing-code {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 1fr auto;
+    row-gap: 8px;
+  }
+
+  .mobile-page-root .mp-pairing-qr {
+    grid-area: 1 / 2 / span 2;
+  }
 }
 
-.mobile-page-root .mp-pairing-controls {
-  grid-area: controls;
-  min-width: 0;
+.mobile-page-root .mp-pairing-connection {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
 }
 
-.mobile-page-root .mp-pairing-failure {
-  grid-area: failure;
+.mobile-page-root .mp-pairing-advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-top: 16px;
 }
 
 /* Offset QR by eyebrow/margin/heading height to align it with body copy. */
-.mobile-page-root .mp-step2-layout > .mp-qr,
-.mobile-page-root .mp-step2-layout > .mp-qr-stack {
+.mobile-page-root .mp-step2-layout > .mp-qr {
   margin-top: 72px;
 }
 
@@ -754,6 +772,12 @@
   font-size: 15px;
   font-weight: 450;
   line-height: 1.55;
+}
+
+/* In the two steps, the same text style as the step line. */
+.mobile-page-root .mp-flow-screen .mp-lead-sm {
+  font-size: 14px;
+  font-weight: 400;
 }
 
 .mobile-page-root .mp-tab-toggle {
@@ -829,6 +853,7 @@
 .mobile-page-root .mp-text-link {
   display: inline-flex;
   align-items: center;
+  text-align: start;
   gap: 6px;
   background: transparent;
   border: 0;
@@ -846,6 +871,7 @@
 }
 
 .mobile-page-root .mp-text-link svg {
+  flex-shrink: 0;
   width: 13px;
   height: 13px;
 }
@@ -856,9 +882,10 @@
 }
 
 /* Secondary collapsible; quieter than mp-text-link so it isn’t read as a primary action. */
-.mobile-page-root .mp-disclosure-trigger {
+.mobile-page-root .mp-quiet-action {
   display: inline-flex;
   align-items: center;
+  text-align: start;
   gap: 6px;
   background: transparent;
   border: 0;
@@ -870,11 +897,17 @@
   transition: color 140ms ease;
 }
 
-.mobile-page-root .mp-disclosure-trigger:hover {
+.mobile-page-root .mp-quiet-action:hover:not([disabled]) {
   color: var(--foreground);
 }
 
-.mobile-page-root .mp-disclosure-trigger svg {
+.mobile-page-root .mp-quiet-action[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mobile-page-root .mp-quiet-action svg {
+  flex-shrink: 0;
   width: 13px;
   height: 13px;
 }
@@ -891,7 +924,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 0 18px;
   flex-wrap: wrap;
   font-size: 13px;
 }
@@ -902,9 +934,8 @@
 }
 
 .mobile-page-root .mp-network-select {
-  flex: 1 1 180px;
+  flex: 1 1 120px;
   min-width: 0;
-  max-width: 240px;
 }
 
 .mobile-page-root .mp-network-refresh {
@@ -946,12 +977,6 @@
   to {
     transform: rotate(360deg);
   }
-}
-
-.mobile-page-root .mp-action-divider {
-  color: var(--muted-foreground);
-  font-size: 12px;
-  opacity: 0.6;
 }
 
 .mobile-page-root .mp-pair-settings {
@@ -1094,7 +1119,6 @@
   transform: translateX(100%);
   transition: transform 320ms cubic-bezier(0.32, 0.72, 0.24, 1);
   pointer-events: none;
-  will-change: transform;
 }
 
 .mobile-page-root .mp-screen-slide.is-active {
@@ -1799,7 +1823,7 @@
 
 @keyframes mp-term-blink {
   to {
-    background: transparent;
+    opacity: 0;
   }
 }
 
@@ -1977,5 +2001,25 @@
 
   .mobile-page-root .mp-phone-frame {
     width: min(290px, 100%);
+  }
+}
+
+@container (max-width: 540px) {
+  .mobile-page-root .mp-step2-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mobile-page-root .mp-step2-layout > .mp-qr {
+    margin-top: 0;
+  }
+}
+
+/* Leaves the unscaled pairing code as much of a narrow page as possible, and keeps both its edges in reach of scrolling. */
+@container (max-width: 380px) {
+  .mobile-page-root .mp-hero {
+    --mp-flow-card-padding: 16px;
+
+    min-width: min-content;
+    padding-inline: 12px;
   }
 }

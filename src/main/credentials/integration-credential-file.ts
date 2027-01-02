@@ -1,6 +1,11 @@
 import { chmod, stat } from 'node:fs/promises'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
+import {
+  isElectronSyncEncryptionAvailable,
+  sealElectronSyncSecret,
+  unsealElectronSyncSecret
+} from './electron-sync-secret-sealing'
+import { isSecretUnavailableError } from './protected-secret-async-cache'
 import {
   credentialDecryptionMessage,
   type IntegrationCredentialService
@@ -19,29 +24,29 @@ export async function credentialFileHasContent(path: string): Promise<boolean> {
 export async function writeEncryptedCredential(
   service: IntegrationCredentialService,
   path: string,
-  value: string
-): Promise<void> {
-  if (getSecretStore().isEncryptionAvailable()) {
-    await writeCredentialFileAtomic(path, getSecretStore().encryptString(value))
-    return
+  value: string,
+  shouldPublish?: () => boolean
+): Promise<boolean> {
+  if (isElectronSyncEncryptionAvailable()) {
+    return await writeCredentialFileAtomic(path, await sealElectronSyncSecret(value), shouldPublish)
   }
   console.warn(
     `[${service.toLowerCase()}] secret encryption unavailable — storing credential in plaintext`
   )
-  await writeCredentialFileAtomic(path, Buffer.from(value, 'utf-8'))
+  return await writeCredentialFileAtomic(path, Buffer.from(value, 'utf-8'), shouldPublish)
 }
 
 export function writeCredentialFileAtomic(
   path: string,
   data: Buffer,
-  shouldPublish?: () => boolean,
+  shouldPublish?: () => boolean | Promise<boolean>,
   requirePrivateWindowsFile = false
 ): Promise<boolean> {
   return inCredentialFileOrder(path, async () => {
     let published = false
     await stageCredentialFile(path, data, {
       syncFile: true,
-      shouldPublish: () => (published = shouldPublish?.() ?? true),
+      shouldPublish: async () => (published = (await shouldPublish?.()) ?? true),
       requirePrivateWindowsFile
     })
     return published
@@ -62,18 +67,21 @@ export class CredentialDecryptionError extends Error {
 }
 
 // Undecryptable ciphertext throws CredentialDecryptionError; an empty file returns null.
-export function readStoredCredentialToken(
+export async function readStoredCredentialToken(
   service: IntegrationCredentialService,
   raw: Buffer
-): string | null {
+): Promise<string | null> {
   if (raw.length === 0) {
     return null
   }
 
-  if (getSecretStore().isEncryptionAvailable()) {
+  if (isElectronSyncEncryptionAvailable()) {
     try {
-      return usableToken(getSecretStore().decryptString(raw))
-    } catch {
+      return usableToken(await unsealElectronSyncSecret(raw))
+    } catch (error) {
+      if (isSecretUnavailableError(error)) {
+        throw error
+      }
       return readPlaintextLegacyCredential(service, raw)
     }
   }

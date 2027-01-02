@@ -2,20 +2,21 @@ import {
   PLUGIN_BLOCKED_CODE,
   PLUGIN_NOT_FOUND_CODE,
   PluginCliError
-} from '../../../shared/plugins/approval/plugin-cli-approval'
-import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalog/plugin-install-link'
+} from '#shared/plugins/approval/plugin-cli-approval'
+import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '#shared/plugins/catalog/plugin-install-link'
 import {
   isSameGitRepository,
   splitQualifiedPluginKey
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { pluginRepositoryOrigin } from '../../../shared/plugins/catalog/plugin-repository-link'
-import { parsePluginGitInstallInput } from '../../../shared/plugins/installation/plugin-git-install-input'
-import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { pluginRepositoryOrigin } from '#shared/plugins/catalog/plugin-repository-link'
+import { parsePluginGitInstallInput } from '#shared/plugins/installation/plugin-git-install-input'
+import type { PluginLockEntry } from '#shared/plugins/installation/plugin-install-lockfile'
 import type {
   PluginMarketplaceInstaller,
   PluginMarketplaceInstallPreview
 } from '../catalog/plugin-marketplace-installer'
 import { marketplaceInstallOf } from '../catalog/plugin-marketplace-install-origin'
+import { installedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
 import type { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
 import type {
   PluginMarketplaceListing,
@@ -218,7 +219,7 @@ export async function catalogUpdateCandidate(
 ): Promise<PluginCliInstallCandidate | PluginCliSettledCandidate> {
   const installed = marketplaceInstallOf(entry)
   const state = installed
-    ? (await catalogs.marketplace.listSources()).find((source) => source.id === installed.sourceId)
+    ? installedCatalogSource(installed.marketplace, await catalogs.marketplace.listSources())
     : undefined
   if (!installed || !state) {
     if (settleDropped) {

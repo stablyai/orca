@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import {
-  buildAskAnswerKeys,
-  buildCodexAskAnswerKeys,
   formatAskAnswer,
   hasAskAnswer
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AskAnswerSelection } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import { buildAskAnswerKeysForAgent } from '#shared/native-chat/input/questions/native-chat-ask-answer-keys-for-agent'
+import type { AskAnswerSelection } from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { NATIVE_CHAT_QUESTION_STEP_MS } from '../../../../../../src/shared/native-chat/input/questions/native-chat-answer-stepping'
+import { NATIVE_CHAT_QUESTION_STEP_MS } from '#shared/native-chat/input/questions/native-chat-answer-stepping'
 import {
   openMobileNativeChatSendBudget,
-  sendMobileNativeChatMessageWithOutcome
+  sendMobileNativeChatMessageWithOutcome,
+  type MobileNativeChatPrecedingWrite
 } from '../../composer/delivery/mobile-native-chat-send'
 import { healMobileNativeChatStaleInput } from '../../composer/delivery/mobile-native-chat-stale-input'
 import {
@@ -20,10 +21,9 @@ import {
 } from '../../composer/delivery/mobile-native-chat-terminal-write-lock'
 import {
   nativeChatAskRequiresTerminal,
-  resolveNativeChatTranscriptAgent,
   shouldStepNativeChatAskAnswer
-} from '../../../../../../src/shared/native-chat/native-chat-agent-support'
-import { buildNativeChatPasteBytes } from '../../../../../../src/shared/native-chat/input/composer/native-chat-paste-bytes'
+} from '#shared/native-chat/native-chat-agent-support'
+import { buildNativeChatPasteBytes } from '#shared/native-chat/input/composer/native-chat-paste-bytes'
 
 export type MobileNativeChatAnswerSend = {
   answerAsk: (prompt: AskPrompt, selections: AskAnswerSelection[]) => Promise<boolean>
@@ -35,6 +35,8 @@ export type MobileNativeChatAnswerSend = {
 export function useMobileNativeChatAnswerSend(args: {
   client: RpcClient | null
   enabled: boolean
+  /** The host paces the keys from one request, so leaving can't cut an answer in half. */
+  sendsWhole: boolean
   handleRef: MutableRefObject<string | null>
   deviceTokenRef: MutableRefObject<string | null>
   agentRef: MutableRefObject<string | null>
@@ -46,6 +48,7 @@ export function useMobileNativeChatAnswerSend(args: {
   const {
     client,
     enabled,
+    sendsWhole,
     handleRef,
     deviceTokenRef,
     agentRef,
@@ -84,12 +87,16 @@ export function useMobileNativeChatAnswerSend(args: {
     async (prompt: AskPrompt, selections: AskAnswerSelection[]): Promise<boolean> => {
       if (nativeChatAskRequiresTerminal(agentRef.current)) {
         cancelPending()
-        onSendError('Answer this question in terminal view')
+        onSendError(
+          translate('chat.promptSend.answerInTerminalView', 'Answer this question in terminal view')
+        )
         return false
       }
       const handle = handleRef.current
       if (!client || !handle || !enabled) {
-        onSendError('Answer not sent (disconnected)')
+        onSendError(
+          translate('chat.promptSend.answerNotSentDisconnected', 'Answer not sent (disconnected)')
+        )
         return false
       }
       if (!hasAskAnswer(prompt, selections)) {
@@ -99,7 +106,7 @@ export function useMobileNativeChatAnswerSend(args: {
       const holds = writeHoldsRef.current
       const heldCount = holds.get(handle) ?? 0
       if (heldCount === 0 && !acquireMobileNativeChatTerminalWrite(handle)) {
-        onSendError('Answer not sent')
+        onSendError(translate('chat.promptSend.answerNotSent', 'Answer not sent'))
         return false
       }
       holds.set(handle, heldCount + 1)
@@ -119,7 +126,12 @@ export function useMobileNativeChatAnswerSend(args: {
         if (!predecessorSafe) {
           // Report fences on the live turn slot: lease loss bumps generation without Escape, and silence would invite retry on an advanced selector.
           if (writeTurnsRef.current.get(handle) === turn) {
-            onSendError('Answer not sent — check chat before retrying')
+            onSendError(
+              translate(
+                'chat.promptSend.answerNotSentCheckChat',
+                'Answer not sent — check chat before retrying'
+              )
+            )
           }
           return false
         }
@@ -128,7 +140,11 @@ export function useMobileNativeChatAnswerSend(args: {
         }
         // Budget transport once per answer; credit deliberate pacing so multi-question selectors retain the full write budget.
         let deadline = openMobileNativeChatSendBudget()
-        const sendTerminal = async (body: string, enter: boolean): Promise<boolean> => {
+        const sendTerminal = async (
+          body: string,
+          enter: boolean,
+          precedingWrites?: MobileNativeChatPrecedingWrite[]
+        ): Promise<boolean> => {
           const activeRoute = activeRouteRef.current
           if (
             !activeRoute.enabled ||
@@ -145,6 +161,7 @@ export function useMobileNativeChatAnswerSend(args: {
             terminal: handle,
             text: body,
             enter,
+            precedingWrites,
             requireWriteSettlement: true,
             deadline,
             ...(deviceTokenRef.current
@@ -180,10 +197,16 @@ export function useMobileNativeChatAnswerSend(args: {
             // Accepted or uncertain earlier keys may have advanced the selector; never invite blind replay as a definite non-send.
             onSendError(
               sawAcceptedGroup
-                ? 'Answer partly sent — check chat before retrying'
+                ? translate(
+                    'chat.promptSend.answerPartlySent',
+                    'Answer partly sent — check chat before retrying'
+                  )
                 : sawUnknownOutcome
-                  ? 'Answer unconfirmed — check chat before retrying'
-                  : 'Answer not sent'
+                  ? translate(
+                      'chat.promptSend.answerUnconfirmed',
+                      'Answer unconfirmed — check chat before retrying'
+                    )
+                  : translate('chat.promptSend.answerNotSent', 'Answer not sent')
             )
           }
           return false
@@ -200,7 +223,7 @@ export function useMobileNativeChatAnswerSend(args: {
             }))
           ) {
             if (generationRef.current === generation) {
-              onSendError('Answer not sent')
+              onSendError(translate('chat.promptSend.answerNotSent', 'Answer not sent'))
             }
             return false
           }
@@ -215,17 +238,22 @@ export function useMobileNativeChatAnswerSend(args: {
             )) || fail()
           return sent && writeTurnsRef.current.get(handle) === turn
         }
-        const groups =
-          resolveNativeChatTranscriptAgent(agentRef.current) === 'codex'
-            ? buildCodexAskAnswerKeys(prompt, selections)
-            : buildAskAnswerKeys(prompt, selections)
+        const groups = buildAskAnswerKeysForAgent(agentRef.current, prompt, selections).map(
+          (group) => ('raw' in group ? group.raw : buildNativeChatPasteBytes(group.text))
+        )
+        const last = groups.at(-1)
+        if (sendsWhole && last !== undefined) {
+          const before = groups
+            .slice(0, -1)
+            .map((text) => ({ text, settleMs: NATIVE_CHAT_QUESTION_STEP_MS }))
+          const sent = (await sendTerminal(last, false, before)) || fail()
+          return sent && writeTurnsRef.current.get(handle) === turn
+        }
         for (let index = 0; index < groups.length; index += 1) {
           if (generationRef.current !== generation) {
             return false
           }
-          const group = groups[index]!
-          const body = 'raw' in group ? group.raw : buildNativeChatPasteBytes(group.text)
-          if (!(await sendTerminal(body, false))) {
+          if (!(await sendTerminal(groups[index]!, false))) {
             return fail()
           }
           if (index < groups.length - 1) {
@@ -261,6 +289,7 @@ export function useMobileNativeChatAnswerSend(args: {
       deviceTokenRef,
       handleRef,
       onSendError,
+      sendsWhole,
       sessionId,
       streamIdentity
     ]

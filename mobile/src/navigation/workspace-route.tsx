@@ -1,8 +1,14 @@
-import { useContext, type ReactNode } from 'react'
+import { useContext, useMemo, type ReactNode } from 'react'
 import { useLocalSearchParams } from 'expo-router'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  firstParam,
+  readWorkspaceRouteExecutionHost,
+  workspaceExecutionHostsMatch
+} from './route-param-reader'
+import { WorkspacePeerContext } from './workspace-peer-route'
 import { WorkspaceExecutionHostContext } from './workspace-execution-host'
+import { MobileAgentHostContext, mobileAgentHostKey } from '../agents/mobile-agent-host-context'
 import {
   HostStatusGatesContext,
   useOptionalHostProtocolGates
@@ -19,11 +25,13 @@ export function WorkspaceRoute({ children }: { children: ReactNode }) {
   const params = useLocalSearchParams<{
     hostId?: string | string[]
     executionHost?: string | string[]
+    expectedPeerFingerprint?: string | string[]
   }>()
   return (
     <WorkspaceExecutionScope
       hostId={firstParam(params.hostId)}
       executionHost={readWorkspaceRouteExecutionHost(params.executionHost)}
+      expectedPeerFingerprint={firstParam(params.expectedPeerFingerprint) || undefined}
     >
       {children}
     </WorkspaceExecutionScope>
@@ -34,12 +42,21 @@ export function WorkspaceRoute({ children }: { children: ReactNode }) {
 export function WorkspaceExecutionScope({
   hostId,
   executionHost,
+  expectedPeerFingerprint: requestedPeer,
   children
 }: {
   hostId: string
   executionHost: ExecutionHostId | undefined
+  expectedPeerFingerprint?: string
   children: ReactNode
 }) {
+  const inherited = useContext(WorkspacePeerContext)
+  const expectedPeerFingerprint =
+    requestedPeer ??
+    (inherited?.hostId === hostId &&
+    workspaceExecutionHostsMatch(inherited.executionHost, executionHost)
+      ? inherited.expectedPeerFingerprint
+      : undefined)
   const { client, state } = useHostClient(hostId)
   const outerServer = useContext(WorkspaceServerContext)
   const contextGates = useOptionalHostProtocolGates()
@@ -50,16 +67,30 @@ export function WorkspaceExecutionScope({
     connState: state,
     desktopCapabilities: desktopGates?.hostCapabilities ?? NO_CAPABILITIES,
     desktopGates,
-    executionHost
+    executionHost,
+    expectedPeerFingerprint
   })
-  // Settled desktop status cannot become reachable by keeping this spinner open.
-  if (state === 'connected' && desktopGates && !desktopGates.statusPending && routeHost === null) {
+  const peer = useMemo(
+    () => ({ hostId, executionHost, expectedPeerFingerprint }),
+    [hostId, executionHost, expectedPeerFingerprint]
+  )
+  // A known connection can precede this scope's client acquisition by one render.
+  if (
+    client &&
+    state === 'connected' &&
+    desktopGates &&
+    !desktopGates.statusPending &&
+    routeHost === null
+  ) {
     return <PageRouteUnavailableScreen hostId={hostId} reason="unreachable-server" />
   }
+  const agentHost = mobileAgentHostKey(hostId, executionHost)
   const screens = (
-    <WorkspaceExecutionHostContext.Provider value={executionHost}>
-      {children}
-    </WorkspaceExecutionHostContext.Provider>
+    <MobileAgentHostContext.Provider value={agentHost}>
+      <WorkspaceExecutionHostContext.Provider value={executionHost}>
+        <WorkspacePeerContext.Provider value={peer}>{children}</WorkspacePeerContext.Provider>
+      </WorkspaceExecutionHostContext.Provider>
+    </MobileAgentHostContext.Provider>
   )
   if (server) {
     return (

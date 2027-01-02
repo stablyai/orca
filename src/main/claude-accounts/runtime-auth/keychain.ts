@@ -1,19 +1,42 @@
 import { createHash } from 'node:crypto'
-import { lstatSync, realpathSync } from 'node:fs'
-import { userInfo } from 'node:os'
+import { lstat, realpath } from 'node:fs/promises'
+import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { readKeychainPassword } from '../../macos-keychain/generic-password'
+import { execSecurityCommand } from '../../macos-keychain/generic-password'
+import {
+  APPROVAL_TIMEOUT_MS,
+  canBatch,
+  readForSignIn,
+  readInBackground,
+  trackRead
+} from './keychain-approval-reads'
 
 const ACTIVE_CLAUDE_SERVICE = 'Claude Code-credentials'
 export async function readActiveClaudeKeychainCredentialsStrict(
-  configDir?: string
+  configDir: string | undefined,
+  signal: AbortSignal,
+  renewalDir?: string
 ): Promise<string | null> {
   if (!configDir) {
-    return readKeychainPassword(claudeKeychainService(), getKeychainUser())
+    return readInBackground(claudeKeychainService(), getKeychainUser(), signal)
   }
   // Profile aliases must never fall back to System default credentials.
-  for (const dir of claudeConfigDirKeychainAliases(configDir)) {
-    const credentials = await readKeychainPassword(claudeKeychainService(dir), getKeychainUser())
+  const services = [
+    ...new Set(
+      (await claudeConfigDirKeychainAliases(configDir, renewalDir)).map(claudeKeychainService)
+    )
+  ]
+  const account = getKeychainUser()
+  signal.throwIfAborted()
+  if (
+    renewalDir &&
+    services.length === 2 &&
+    services.every((service) => canBatch(service, account))
+  ) {
+    return readKeychainAliasInOneProcess(services[0], services[1], account, signal)
+  }
+  for (const service of services) {
+    const credentials = await readInBackground(service, account, signal)
     if (credentials) {
       return credentials
     }
@@ -21,10 +44,80 @@ export async function readActiveClaudeKeychainCredentialsStrict(
   return null
 }
 
+async function readKeychainAliasInOneProcess(
+  service: string,
+  alias: string,
+  account: string,
+  signal: AbortSignal
+): Promise<string | null> {
+  // Services are constants with hashed suffixes and account is allowlisted for the command input.
+  const lookup = (name: string) => `find-generic-password -s "${name}" -a "${account}" -w\n`
+  const marker = 'orca-keychain-lookup-complete'
+  const primary = Promise.withResolvers<string | null>()
+  let primaryError: Error | undefined
+  let missing = false
+  let triedAlias = false
+  const result = execSecurityCommand(
+    'interactive-read',
+    ({ stdin, stderr }) => {
+      if (!stdin || !stderr) {
+        throw new Error('Could not open macOS Keychain command streams.')
+      }
+      let status = ''
+      const onStatus = (chunk: Buffer) => {
+        status += chunk.toString()
+        if (status.includes(`unknown command "${marker}"\n`)) {
+          stderr.off('data', onStatus)
+          // The marker follows the first result on stderr. Only a miss may try the alias.
+          const code = /find-generic-password: returned (-?\d+)\n/.exec(status)?.[1]
+          if (code === '-25300') {
+            missing = true
+            primary.resolve(null)
+            triedAlias = !signal.aborted && canBatch(alias, account)
+            if (triedAlias) {
+              trackRead(alias, account, result)
+            }
+          } else if (code) {
+            primaryError = Object.assign(new Error('Keychain lookup failed.'), {
+              code: Number(code) & 255
+            })
+          }
+          stdin.end(triedAlias ? lookup(alias) : '\n')
+        }
+      }
+      stdin.on('error', () => stderr.off('data', onStatus))
+      stderr.on('data', onStatus)
+      stdin.write(`${lookup(service)}${marker}\n`)
+    },
+    APPROVAL_TIMEOUT_MS
+  ).then(
+    ({ stdout }) => {
+      if (stdout.trim() && !primaryError) {
+        return stdout.trim()
+      }
+      if (missing && !triedAlias) {
+        return readInBackground(alias, account, signal)
+      }
+      throw (
+        primaryError ?? new Error('Could not read the macOS Keychain item for the Claude login.')
+      )
+    },
+    (error: unknown) => {
+      if (triedAlias && error instanceof Error && 'code' in error && error.code === 44) {
+        return null
+      }
+      throw primaryError ?? error
+    }
+  )
+  void result.then(primary.resolve, primary.reject)
+  trackRead(service, account, primary.promise)
+  return result
+}
+
 const KEYCHAIN_ACCOUNT_PATTERN = /^[a-zA-Z0-9._-]+$/
 const CLAUDE_CODE_FALLBACK_USER = 'claude-code-user'
 
-function getKeychainUser(): string {
+export function getKeychainUser(): string {
   // Match Claude 2.1+ fallback naming for invalid usernames, including SSO email addresses.
   let user: string
   try {
@@ -44,13 +137,16 @@ export function claudeKeychainService(configDir?: string): string {
   return `${ACTIVE_CLAUDE_SERVICE}-${suffix}`
 }
 
-export function claudeConfigDirKeychainAliases(configDir: string): string[] {
+async function claudeConfigDirKeychainAliases(
+  configDir: string,
+  resolvedDir = configDir
+): Promise<string[]> {
   const aliases = [configDir]
   const missingSegments: string[] = []
-  let existingPath = configDir
+  let existingPath = resolvedDir
   while (true) {
     try {
-      const canonical = join(realpathSync(existingPath), ...missingSegments)
+      const canonical = join(await realpath(existingPath), ...missingSegments)
       if (canonical !== configDir) {
         aliases.push(canonical)
       }
@@ -67,7 +163,7 @@ export function claudeConfigDirKeychainAliases(configDir: string): string[] {
       }
       try {
         // A broken symlink has no known canonical target; do not guess its alias.
-        lstatSync(existingPath)
+        await lstat(existingPath)
         break
       } catch (missingError) {
         if (
@@ -91,9 +187,16 @@ export function claudeConfigDirKeychainAliases(configDir: string): string[] {
 }
 
 /** Include literal home-variable spellings Claude may have hashed into Keychain names. */
-export function claudeConfigDirSpellings(configDir: string, userHome: string): string[] {
+export async function claudeConfigDirSpellings(
+  configDir: string,
+  userHome: string
+): Promise<string[]> {
+  return expandConfigDirSpellings(await claudeConfigDirKeychainAliases(configDir), userHome)
+}
+
+function expandConfigDirSpellings(dirs: string[], userHome: string): string[] {
   const spellings = new Set<string>()
-  for (const dir of claudeConfigDirKeychainAliases(configDir)) {
+  for (const dir of dirs) {
     const trimmed = dir.replace(/[\\/]+$/, '')
     const rest = trimmed.startsWith(`${userHome}/`) ? trimmed.slice(userHome.length) : null
     for (const spelling of [trimmed, ...(rest ? [`~${rest}`, `$HOME${rest}`] : [])]) {
@@ -102,4 +205,82 @@ export function claudeConfigDirSpellings(configDir: string, userHome: string): s
     }
   }
   return [...spellings]
+}
+
+/** Decode macOS `security -w` hex output when the stored value contains non-ASCII UTF-8 bytes. */
+export function decodeKeychainPasswordText(raw: string): string {
+  if (/^(?:[0-9a-f]{2})+$/i.test(raw) && !raw.trimStart().startsWith('{')) {
+    const decoded = Buffer.from(raw, 'hex').toString('utf8')
+    if (decoded.trimStart().startsWith('{')) {
+      return decoded
+    }
+  }
+  return raw
+}
+
+/** Read Keychain credentials across every spelling Claude CLI may have hashed for `configDir`. */
+export async function readClaudeKeychainCredentialsAllSpellings(
+  configDir: string,
+  userHome = homedir()
+): Promise<string | null> {
+  if (process.platform !== 'darwin') {
+    return null
+  }
+  const account = getKeychainUser()
+  const services = new Set(
+    (await claudeConfigDirSpellings(configDir, userHome)).map(claudeKeychainService)
+  )
+  for (const service of services) {
+    const { value: credentials } = await readForSignIn(service, account)
+    if (credentials) {
+      return decodeKeychainPasswordText(credentials)
+    }
+  }
+  return null
+}
+
+async function unchangedSince(service: string, account: string, started: number): Promise<boolean> {
+  const attrs = await execSecurityCommand([
+    'find-generic-password',
+    '-s',
+    service,
+    '-a',
+    account
+  ]).catch(() => null)
+  const modified = /"mdat"<timedate>=[^\n]*?"(\d{14})Z/.exec(attrs?.stdout ?? '')?.[1]
+  // Keychain dates have second precision, so the entire starting second is ambiguous.
+  return !!modified && modified < new Date(started).toISOString().replace(/\D/g, '').slice(0, 14)
+}
+
+/** Preserve each item's exact location so a rejected promotion restores even inactive aliases. */
+export async function snapshotClaudeKeychainCredentials(configDir: string): Promise<{
+  entries: Map<string, string>
+  active: string | null
+}> {
+  const dirs = await claudeConfigDirKeychainAliases(configDir)
+  const entries = new Map<string, string>()
+  const account = getKeychainUser()
+  const found = new Map<string, { dir: string; value: string; started: number }>()
+  const services = new Set<string>()
+  for (const dir of [...dirs, ...expandConfigDirSpellings(dirs, homedir())]) {
+    const service = claudeKeychainService(dir)
+    if (services.has(service)) {
+      continue
+    }
+    services.add(service)
+    const { value, started } = await readForSignIn(service, account)
+    if (value) {
+      found.set(service, { dir, value, started })
+    }
+  }
+  // Checked after every read, since Claude can renew one item while another one's prompt is open.
+  for (const [service, { dir, value, started }] of found) {
+    const latest = (await unchangedSince(service, account, started))
+      ? value
+      : (await readForSignIn(service, account)).value
+    if (latest) {
+      entries.set(dir, decodeKeychainPasswordText(latest))
+    }
+  }
+  return { entries, active: entries.get(configDir) ?? entries.get(dirs[1]) ?? null }
 }

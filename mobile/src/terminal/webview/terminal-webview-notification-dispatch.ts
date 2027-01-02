@@ -1,15 +1,13 @@
-import { parseTerminalKittyKeyboardFlags } from '../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
-import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
 import { translate } from '../../i18n/mobile-i18n'
 import {
   parseTerminalKeyboardAvoidanceMetrics,
+  type TerminalFileTapFallback,
   type TerminalSelectionEvents
 } from './terminal-webview-contract'
 
-export type TerminalWebViewNotificationHandlers = Omit<
-  TerminalSelectionEvents,
-  'onTerminalQueryReply'
-> & {
+type TerminalWebViewNotificationHandlers = Omit<TerminalSelectionEvents, 'onTerminalQueryReply'> & {
   reportEngineError: (message: string, fatal: boolean) => void
 }
 
@@ -71,7 +69,7 @@ export function dispatchTerminalWebViewNotification(
   } else if (msg.type === 'terminal-file-tap') {
     const candidates = parseFileTapCandidates(msg.candidates)
     if (candidates.length > 0) {
-      handlers.onFileTap?.(candidates)
+      handlers.onFileTap?.(candidates, parseFileTapFallback(msg.fallback))
     }
   } else if (msg.type === 'open-url') {
     const url = typeof msg.url === 'string' ? msg.url : ''
@@ -92,6 +90,9 @@ export function dispatchTerminalWebViewNotification(
     }
   } else if (msg.type === 'scrolled-up') {
     handlers.onScrolledUpChange?.(msg.scrolledUp === true)
+  } else if (msg.type === 'question') {
+    const asks = typeof msg.asks === 'string' || msg.asks === null ? msg.asks : undefined
+    handlers.onQuestion?.(asks, msg.readable === true)
   } else if (msg.type === 'mobile-clip-cancel-by-pinch') {
     console.warn('[mobile-clip] selection cancelled by pinch')
   }
@@ -115,4 +116,28 @@ function parseFileTapCandidates(value: unknown): ParsedFileLinkLocation[] {
     candidates.push({ pathText, line, column })
   }
   return candidates
+}
+
+function parseFileTapFallback(value: unknown): TerminalFileTapFallback | undefined {
+  if (typeof value !== 'object' || value === null || !('type' in value)) {
+    return undefined
+  }
+  const guessOnly = 'guessOnly' in value && value.guessOnly === true ? true : undefined
+  if (value.type === 'tap') {
+    return guessOnly ? { type: 'tap', guessOnly } : { type: 'tap' }
+  }
+  if (value.type === 'none' && guessOnly) {
+    return { type: 'none', guessOnly }
+  }
+  if (
+    value.type === 'click' &&
+    'bytes' in value &&
+    typeof value.bytes === 'string' &&
+    value.bytes.length > 0
+  ) {
+    return guessOnly
+      ? { type: 'click', bytes: value.bytes, guessOnly }
+      : { type: 'click', bytes: value.bytes }
+  }
+  return undefined
 }

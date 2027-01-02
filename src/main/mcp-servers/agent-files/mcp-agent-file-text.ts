@@ -1,25 +1,27 @@
 // Orca's entries in an agent's own MCP file, edited as text so every other byte stays as written.
-// Grok's TOML holds them in one marker block per Orca; Cursor's and Droid's JSON can't carry a marker,
-// so an entry there is Orca's only while it still holds exactly what Orca wrote (the ledger's copy).
+// Grok's TOML holds them in one marker block per Orca, where Grok's own saves can land too; the
+// other agents' JSON can't carry a marker, so an entry there is Orca's only while it still holds
+// exactly what Orca wrote (the ledger's copy).
 import { isDeepStrictEqual } from 'node:util'
 import type { McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
 import {
   agentMcpConfigEntry,
+  hasOrcaBridgeCommand,
   isOrcaOwnedAgentMcpServer
 } from '../../../shared/mcp/agent-mcp-config-entry'
 import {
   findManagedTomlBlocks,
-  stripManagedTomlRegions,
   type ManagedTomlMarkers
 } from '../../agent-hooks/installation/configuration/managed-toml-ownership'
 import { escapeTomlBasicString } from '../../codex/configuration/toml/config-toml-syntax'
 import { parseAgentMcpConfigText, valueAtKeyPath } from '../agent-configs/agent-mcp-config-read'
+import { removeTomlMcpServers } from '../agent-configs/toml-mcp-server-removal'
 import { insertJsonProperties } from '../agent-configs/json-property-insertion'
 import {
   removeEmptyJsonObjectProperty,
   removeJsonProperties
 } from '../agent-configs/json-property-removal'
-import type { McpAgentFileEntry } from './mcp-agent-file-entry'
+import { mcpHostServerNameOfEntry, type McpAgentFileEntry } from './mcp-agent-file-entry'
 
 export type McpAgentFileFormat = 'toml' | 'json'
 
@@ -27,7 +29,8 @@ export type McpAgentFileFormat = 'toml' | 'json'
 const SERVERS_KEY: Record<McpFileAgent, string> = {
   grok: 'mcp_servers',
   cursor: 'mcpServers',
-  droid: 'mcpServers'
+  droid: 'mcpServers',
+  antigravity: 'mcpServers'
 }
 
 export type McpAgentFileEdit = {
@@ -84,21 +87,100 @@ export function otherOrcasServerNames(
   )
 }
 
+function isOwnBridge(
+  edit: McpAgentFileEdit,
+  name: string,
+  raw: unknown,
+  userDataPath: string
+): boolean {
+  const entry = agentMcpConfigEntry(name, raw, edit.format === 'toml' ? 'grok-toml' : 'mcp-json')
+  const server = entry?.server
+  return Boolean(
+    server &&
+    hasOrcaBridgeCommand(server) &&
+    !('url' in server) &&
+    mcpHostServerNameOfEntry(name, server.env, userDataPath) !== null
+  )
+}
+
+export function hasOwnAgentFileEntries(
+  edit: McpAgentFileEdit,
+  text: string,
+  userDataPath: string
+): boolean {
+  const parsed = parseAgentMcpConfigText(text, edit.format)
+  const servers = valueAtKeyPath(parsed, [SERVERS_KEY[edit.agent]])
+  if (!parsed || typeof servers !== 'object' || servers === null || Array.isArray(servers)) {
+    return false
+  }
+  return Object.entries(servers).some(([name, value]) =>
+    isOwnBridge(edit, name, value, userDataPath)
+  )
+}
+
+/** Takes out the block's markers and this Orca's tables; anything else in the block stays in place. */
+function withoutOrcaTomlTables(
+  edit: McpAgentFileEdit,
+  text: string,
+  owned: Readonly<Record<string, unknown>>,
+  userDataPath: string
+): string {
+  const root = SERVERS_KEY[edit.agent]
+  const servers = valueAtKeyPath(parseAgentMcpConfigText(text, 'toml'), [root]) ?? {}
+  // Still Orca's after a hand edit, as long as it is pinned to this data folder under Orca's name.
+  const ours = Object.entries(servers)
+    .filter(([name, value]) => {
+      const pin = valueAtKeyPath(value, ['env', 'ORCA_USER_DATA_PATH'])
+      return (
+        pin === userDataPath &&
+        (Object.hasOwn(owned, name) ||
+          mcpHostServerNameOfEntry(name, { ORCA_USER_DATA_PATH: pin }, userDataPath) !== null)
+      )
+    })
+    .map(([name]) => name)
+  let next = ''
+  let cursor = 0
+  for (const block of findManagedTomlBlocks(text, edit.markers)) {
+    if (!block.terminated) {
+      continue
+    }
+    const bodyStart = text.indexOf('\n', block.markerOffset) + 1
+    const bodyEnd = text.lastIndexOf('\n', block.endOffset - 2) + 1
+    // One server at a time: removed together, a user's comment between two of them would go too.
+    const rest = ours.reduce<string | null>(
+      (body, name) => body && removeTomlMcpServers(body, root, new Set([name])),
+      text.slice(bodyStart, bodyEnd)
+    )
+    if (rest === null) {
+      continue
+    }
+    // An all-Orca block also takes the blank lines above it, which Orca added.
+    next +=
+      rest.trim() === ''
+        ? text.slice(cursor, block.startOffset)
+        : text.slice(cursor, block.markerOffset) + rest.replace(/^(?:[ \t]*\r?\n)+/, '')
+    cursor = block.endOffset
+  }
+  return next + text.slice(cursor)
+}
+
 /**
- * `text` without this Orca's entries: its marker block in TOML; in JSON each entry that still holds
- * what the ledger says Orca wrote (`owned`) or what it would write now (`recognized`), then the
- * servers' table when Orca added it (`addedTable`) and nothing else, not even a comment, is left in it.
+ * `text` without this Orca's entries: its tables in its TOML block; in JSON each that still holds
+ * what the ledger says Orca wrote (`owned`) or what it would write now (`recognized`), or when no
+ * ledger exists (`unrecordedUserDataPath`) entries identifiable as this Orca's, then the servers'
+ * table when Orca added it (`addedTable`) and nothing else, not even a comment, is left in it.
  */
 export function withoutOrcaEntries(
   edit: McpAgentFileEdit,
   text: string,
   owned: Readonly<Record<string, unknown>>,
   recognized: ReadonlyMap<string, unknown>,
-  addedTable: boolean
+  addedTable: boolean,
+  userDataPath: string,
+  unrecordedUserDataPath?: string
 ): string {
   if (edit.format === 'toml') {
-    const blocks = findManagedTomlBlocks(text, edit.markers).filter((block) => block.terminated)
-    return stripManagedTomlRegions(text, blocks).text
+    return withoutOrcaTomlTables(edit, text, owned, userDataPath)
   }
   const key = SERVERS_KEY[edit.agent]
   const parsed = parseAgentMcpConfigText(text, 'json')
@@ -110,7 +192,9 @@ export function withoutOrcaEntries(
     .filter(
       ([name, value]) =>
         (Object.hasOwn(owned, name) && isDeepStrictEqual(value, owned[name])) ||
-        (recognized.has(name) && isDeepStrictEqual(value, recognized.get(name)))
+        (recognized.has(name) && isDeepStrictEqual(value, recognized.get(name))) ||
+        (unrecordedUserDataPath !== undefined &&
+          isOwnBridge(edit, name, value, unrecordedUserDataPath))
     )
     .map(([name]) => name)
   const next = removeJsonProperties(text, [key], ours)
@@ -160,6 +244,20 @@ export function withOrcaEntries(
   return hasMcpServersTable(edit, base)
     ? insertJsonProperties(base, [key], values)
     : insertJsonProperties(base, [], [[key, Object.fromEntries(values)]])
+}
+
+export function hasIncompleteMcpAgentBlock(
+  edit: McpAgentFileEdit,
+  text: string | null,
+  userDataPath: string
+): boolean {
+  return (
+    edit.format === 'toml' &&
+    text !== null &&
+    text.includes(edit.markers.startMarker) &&
+    findManagedTomlBlocks(text, edit.markers).some((block) => !block.terminated) &&
+    hasOwnAgentFileEntries(edit, text, userDataPath)
+  )
 }
 
 /** Whether the file already has a servers' table (Orca's TOML block never adds one). */

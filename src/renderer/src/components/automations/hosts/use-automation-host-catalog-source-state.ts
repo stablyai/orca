@@ -1,9 +1,14 @@
 import { useMemo } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { getManagedOrcadSshTargetId } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { getManagedOrcadSshTargetId } from '#shared/execution-host/managed-orcad-execution-host'
+import { AUTOMATION_TEAMMATE_OWN_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { useTranslate } from '@/i18n/use-translate'
+import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { automationRuntimePairingRevision } from './automation-authority-identity'
 import type {
   AutomationCatalogRuntimeSource,
   AutomationCatalogSshSource,
@@ -18,7 +23,7 @@ type AutomationHostCatalogSourceStateInput = {
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
 }
 
-export type AutomationHostCatalogSourceState = Pick<
+type AutomationHostCatalogSourceState = Pick<
   AutomationHostCatalogSource,
   'desktopSsh' | 'runtimes' | 'desktopAliasEnvironmentId' | 'runtimeCatalogSettled'
 >
@@ -27,13 +32,13 @@ export function useAutomationHostCatalogSourceState({
   desktopSshGenerations,
   runtimeEnvironments
 }: AutomationHostCatalogSourceStateInput): AutomationHostCatalogSourceState {
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const removedSshTargetLabels = useAppStore((s) => s.removedSshTargetLabels)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const sshTargetsHydrated = useAppStore((s) => s.sshTargetsHydrated)
-  const sshStateByEnvironment = useAppStore((s) => s.sshStateByEnvironment)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const removedSshTargetLabels = useAppStoreKey('removedSshTargetLabels')
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const sshTargetsHydrated = useAppStoreKey('sshTargetsHydrated')
+  const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
-  const runtimeCatalogSettled = useAppStore((s) => s.runtimeEnvironmentCatalogSettled)
+  const runtimeCatalogSettled = useAppStoreKey('runtimeEnvironmentCatalogSettled')
 
   const desktopSsh = useMemo(
     (): AutomationCatalogSshSource => ({
@@ -52,7 +57,7 @@ export function useAutomationHostCatalogSourceState({
     ]
   )
 
-  const runtimes = useMemo(
+  const pairedRuntimes = useMemo(
     (): AutomationCatalogRuntimeSource[] =>
       runtimeEnvironments.map((environment) => {
         const bucket = sshStateByEnvironment.get(environment.id)
@@ -77,6 +82,34 @@ export function useAutomationHostCatalogSourceState({
         }
       }),
     [runtimeEnvironments, runtimeStatusByEnvironmentId, sshStateByEnvironment]
+  )
+  const sharedBotHosts = useSharedBotHosts()
+  const t = useTranslate()
+  const runtimes = useMemo(
+    () => [
+      ...pairedRuntimes,
+      ...sharedBotHosts.flatMap(
+        ({ environmentId, ownerName }): AutomationCatalogRuntimeSource[] => {
+          const entry = runtimeStatusByEnvironmentId.get(environmentId)
+          // Kept while the host can't be reached, as a paired one is.
+          return entry &&
+            lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(
+              AUTOMATION_TEAMMATE_OWN_RUNTIME_CAPABILITY
+            )
+            ? [
+                {
+                  environmentId,
+                  label: t('bots.share.ownersComputer', '{{name}}’s computer', { name: ownerName }),
+                  pairingRevision: automationRuntimePairingRevision([], environmentId),
+                  status: { status: entry.status },
+                  ssh: undefined
+                }
+              ]
+            : []
+        }
+      )
+    ],
+    [pairedRuntimes, runtimeStatusByEnvironmentId, sharedBotHosts, t]
   )
 
   // A web client's local calls are its paired server's, so Desktop and that runtime are one authority.

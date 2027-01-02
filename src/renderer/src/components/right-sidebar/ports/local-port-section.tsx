@@ -1,7 +1,8 @@
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
+import { Collapse } from '@/components/ui/collapse'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
 import { LocalPortRow } from './local-port-row'
 
 export function LocalPortSection({
@@ -43,19 +44,19 @@ export function LocalPortSection({
         aria-expanded={!collapsed}
         aria-controls={`local-port-section-${id}`}
       >
-        <ChevronRight
-          size={12}
-          className={cn('shrink-0 transition-transform', !collapsed && 'rotate-90')}
-        />
         <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
           {title}
         </span>
         {ports.length > 0 && (
           <span className="text-[10px] text-muted-foreground/60 ml-1">{ports.length}</span>
         )}
+        <ChevronRight
+          size={12}
+          className={cn('shrink-0 transition-transform', !collapsed && 'rotate-90')}
+        />
       </button>
-      {!collapsed && (
-        <div id={`local-port-section-${id}`}>
+      <Collapse open={!collapsed} id={`local-port-section-${id}`}>
+        <div>
           {ports.length > 0
             ? ports.map((port) => (
                 <LocalPortRow
@@ -69,7 +70,7 @@ export function LocalPortSection({
               ))
             : emptyText && <div className="py-1 text-xs text-muted-foreground">{emptyText}</div>}
         </div>
-      )}
+      </Collapse>
     </div>
   )
 }

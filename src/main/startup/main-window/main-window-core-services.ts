@@ -2,13 +2,12 @@ import type { BrowserWindow } from 'electron'
 import { registerCoreHandlers } from '../../ipc/register-core-handlers/register-core-handlers'
 import { attachMainWindowServices } from '../../window/attach-main-window-services'
 import { initTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
-import { fenceMainProcessCloudOnQuit } from '../cloud-startup/main-process-connector-startup'
+import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
-import {
-  emitPluginWorktreeLifecycle,
-  handleCodexHomePtySpawned,
-  handlePtyExit
-} from '../pty-startup/main-process-pty-startup'
+import { isFullTrustWindowSender, mainWindow } from '../../window/app-window-registry'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { handleCodexHomePtySpawned, handlePtyExit } from '../pty-startup/main-process-pty-startup'
+import { emitPluginWorktreeLifecycle } from '../plugin-startup/emit-plugin-worktree-lifecycle'
 import { prepareCodexRuntimeHomeForLaunch } from '../agent-accounts/codex-launch-preparation'
 import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { isRecoveryReloadInFlight } from './main-window-lifecycle-flags'
@@ -37,7 +36,7 @@ async function installMainWindowCoreServices(
     recordRendererReload: (ignoreCache: boolean) => void
   }
 ): Promise<void> {
-  if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
+  if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
     throw new Error('Main window closed while preparing services')
   }
   const store = state.store
@@ -68,24 +67,23 @@ async function installMainWindowCoreServices(
   ) {
     throw new Error('Main window services must be initialized before attaching')
   }
-  await registerCoreHandlers(
+  await registerCoreHandlers({
     store,
     runtime,
     stats,
     codexAccounts,
     claudeAccounts,
     rateLimits,
-    window.webContents.id,
     automations,
-    {
+    commitMessageAgentEnv: {
       prepareForCodexLaunch: prepareCodexRuntimeHomeForLaunch,
       prepareForClaudeLaunch: (target) => claudeRuntimeAuth.prepareForClaudeLaunch(target),
       resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings())
     },
-    state.agentAwakeService ?? undefined,
-    state.crashReports ?? undefined,
+    agentAwakeService: state.agentAwakeService ?? undefined,
+    crashReports: state.crashReports ?? undefined,
     keybindings,
-    {
+    lifecycleOptions: {
       deferHostInitialization: true,
       hostInitialization: deps.hostInitialization,
       getAdditionalAiVaultCodexHomePaths: () =>
@@ -106,43 +104,57 @@ async function installMainWindowCoreServices(
           preparePinnedLaunchHome: (home) => prepareCodexPinnedLaunchHome(home)
         })
       },
-      onBeforeRelaunch: async () => {
+      onRelaunchCommitted: () => {
         state.isQuitting = true
         fenceMainProcessCloudOnQuit()
+      },
+      onBeforeRelaunch: async () => {
         const { preserveAgentAuthBeforeRestart } =
           await import('../../providers/accounts/agent-auth-restart-preservation')
         await Promise.all([
           preserveAgentAuthBeforeRestart({ codexRuntimeHome, store }),
-          state.core.runtime?.bots.slackIcons.shownRecords.finalSave()
+          state.core.runtime?.parts.bots.records.slackIcons.shownRecords.finalSave()
         ])
       },
       onQuit: quitFromUserCommand,
       orcaAccount,
-      rendererCheckpoint: state.core.rendererCheckpoint ?? undefined
+      rendererCheckpoint: state.core.rendererCheckpoint ?? undefined,
+      getPairedDevices: () => state.core.runtimeRpc?.getDeviceRegistry() ?? null,
+      pairedDevicesSettled: () => state.core.runtimeRpc?.pairedDevicesSettled() ?? false,
+      getPluginService: () => state.core.pluginService,
+      isPluginInitializationInFlight: () => Boolean(state.core.pendingPluginInitialization),
+      ensurePluginsInitialized: state.core.ensurePluginsInitialized ?? undefined,
+      onPluginsInitialized: (listener) => {
+        state.core.onPluginsInitialized = listener
+      }
     },
-    state.core.pluginService ?? undefined,
-    state.core.ensurePluginMarketplaceServices
-      ? async () => {
-          const ensure = state.core.ensurePluginMarketplaceServices
-          if (!ensure) {
-            throw new Error('Plugin marketplace services are not available')
+    pluginService: state.core.pluginService ?? undefined,
+    marketplaceServices:
+      state.core.ensurePluginMarketplaceServices || state.core.ensurePluginsInitialized
+        ? {
+            load: async () => {
+              if (
+                !state.core.ensurePluginMarketplaceServices &&
+                state.core.ensurePluginsInitialized
+              ) {
+                await state.core.ensurePluginsInitialized()
+              }
+              const ensure = state.core.ensurePluginMarketplaceServices
+              if (!ensure) {
+                throw new Error('Plugin marketplace services are not available')
+              }
+              return ensure()
+            },
+            getAutoUpdateState: () =>
+              state.core.pluginAutoUpdater?.getState() ?? { updated: {}, needsReview: {} },
+            takeUpdateReviewNotices: () =>
+              state.core.pluginUpdateReviewNotices?.take() ?? Promise.resolve([]),
+            getInstallCounts: () =>
+              state.core.pluginInstallStatsService?.getInstallCounts() ?? Promise.resolve({})
           }
-          const { marketplace, installer } = await ensure()
-          return {
-            marketplace,
-            installer,
-            ...(state.core.pluginAutoUpdater ? { autoUpdater: state.core.pluginAutoUpdater } : {}),
-            ...(state.core.pluginInstallStatsService
-              ? { installStats: state.core.pluginInstallStatsService }
-              : {}),
-            ...(state.core.pluginUpdateReviewNotices
-              ? { reviewNotices: state.core.pluginUpdateReviewNotices }
-              : {})
-          }
-        }
-      : undefined
-  )
-  if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
+        : undefined
+  })
+  if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
     throw new Error('Main window closed while preparing services')
   }
   automations.start()
@@ -164,7 +176,7 @@ async function installMainWindowCoreServices(
       awaitLocalPtyStartup: () => state.localPtyStartupReady,
       awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
       onBeforeRendererReload: ({ ignoreCache, webContentsId }) => {
-        if (window.webContents.id === webContentsId) {
+        if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
           deps.markExpectedRendererReload(webContentsId)
         }
         deps.recordRendererReload(ignoreCache)
@@ -180,13 +192,15 @@ async function installMainWindowCoreServices(
       },
       onBeforeUpdateQuitFailure: 'abort',
       isServeMode: state.isServeMode,
-      onWorktreeLifecycle: emitPluginWorktreeLifecycle
+      onWorktreeLifecycle: (event) => emitPluginWorktreeLifecycle(state.core.pluginService, event)
     }
   )
-  if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
+  if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
     throw new Error('Main window closed while preparing services')
   }
   // Attach durable diagnostic pulls now, defer process launch past first paint.
   initTccPromptNotice(window, { deferWatchUntilReadyToShow: true })
-  rateLimits.attach(window)
+  rateLimits.attach(window, (rateLimitState) => {
+    sendToAllFullWindows('rateLimits:update', rateLimitState)
+  })
 }

@@ -12,38 +12,40 @@ import { CHECK_COLOR } from '@/components/right-sidebar/checks-panel/presentatio
 import { CheckJobLogTail } from '@/components/right-sidebar/checks-panel/logs/check-job-log-tail'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type {
-  PRCheckDetail,
-  PRCheckJob,
-  PRCheckStep
-} from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail, PRCheckJob, PRCheckStep } from '#shared/github/checks/check-types'
 import {
   resolveStepOutcome,
   summarizeJobSteps,
   type StepOutcome
-} from '../../../../../../shared/source-control/checks/pr-check-step-status'
+} from '#shared/source-control/checks/pr-check-step-status'
 import { formatJobsForClipboard } from '../actions/check-run-clipboard-text'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { scrollTopCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import {
-  scrollTopCache,
-  setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
-import { checkJobIdentities, checkReadingStepsKey } from '../reading/check-details-reading-cache'
+  checkJobIdentities,
+  checkReadingStepsKey
+} from '@/lib/editor/view-state/check-details-reading-cache'
 import type { CheckDetailsReadingOwner } from '../reading/check-details-reading-owner'
 
-function StepOutcomeIcon({ outcome }: { outcome: StepOutcome }): React.JSX.Element {
+function StepOutcomeIcon({
+  outcome,
+  className
+}: {
+  outcome: StepOutcome
+  className?: string
+}): React.JSX.Element {
   switch (outcome) {
     case 'success':
-      return <CheckCircle2 className="size-3.5 shrink-0 text-status-success" />
+      return <CheckCircle2 className={cn('size-3.5 shrink-0 text-status-success', className)} />
     case 'failure':
-      return <XCircle className="size-3.5 shrink-0 text-destructive" />
+      return <XCircle className={cn('size-3.5 shrink-0 text-destructive', className)} />
     case 'skipped':
-      return <MinusCircle className="size-3.5 shrink-0 text-muted-foreground/60" />
+      return <MinusCircle className={cn('size-3.5 shrink-0 text-muted-foreground/60', className)} />
     case 'pending':
-      return <CircleDashed className="size-3.5 shrink-0 text-muted-foreground" />
+      return <CircleDashed className={cn('size-3.5 shrink-0 text-muted-foreground', className)} />
   }
 }
 
@@ -99,14 +101,14 @@ function OtherJobSteps({
       className="mt-1"
     >
       <CollapsibleTrigger asChild>
-        <Button type="button" variant="ghost" size="xs" className="w-full justify-start">
+        <Button type="button" variant="ghost" size="xs" className="w-full min-w-0 justify-start">
+          <span className="min-w-0 truncate">{summary}</span>
           <ChevronDown
             className={cn(
               'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
               !open && '-rotate-90'
             )}
           />
-          <span>{summary}</span>
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent animation="height">
@@ -133,7 +135,8 @@ function JobCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const breakdown = summarizeJobSteps(job)
-  const jobFailed = resolveStepOutcome(job) === 'failure'
+  const jobOutcome = resolveStepOutcome(job)
+  const jobFailed = jobOutcome === 'failure'
   const collapsible = [...breakdown.succeeded, ...breakdown.skipped, ...breakdown.pending]
   const summaryParts: string[] = []
   if (breakdown.succeeded.length > 0) {
@@ -169,10 +172,8 @@ function JobCard({
       <div className="flex min-w-0 items-center gap-2">
         {isGitLabAllowedFailureJob(check, job) ? (
           <AlertTriangle className={cn('size-4 shrink-0', CHECK_COLOR.gitlabAllowedFailure)} />
-        ) : jobFailed ? (
-          <XCircle className="size-4 shrink-0 text-destructive" />
         ) : (
-          <CheckCircle2 className="size-4 shrink-0 text-status-success" />
+          <StepOutcomeIcon outcome={jobOutcome} className="size-4" />
         )}
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
           {job.name}

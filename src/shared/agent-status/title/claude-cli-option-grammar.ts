@@ -190,7 +190,7 @@ export const ROOT_OPTIONS = optionTable(
   }
 )
 
-export type SessionSubcommand = {
+type SessionSubcommand = {
   options: OptionTable
   /** How many operands the subcommand takes; any other count is not a launch this table knows. */
   operands: { min: number; max: number }

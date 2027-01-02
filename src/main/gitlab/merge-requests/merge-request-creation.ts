@@ -1,24 +1,26 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { hostedReviewCreateErrorText } from '../../source-control/hosted-review-create-error-text'
 import { hostedReviewSshConnectionId } from '../../source-control/hosted-review-execution-host'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readHostedReviewTemplate } from '../../source-control/pull-request-template'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
-} from '../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
-} from '../../../shared/source-control/hosted-review/hosted-review-refs'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
 import {
   getHostedReviewLocalGitOptions,
   hasHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../../source-control/hosted-review-git-options'
-import { getProjectSlug } from './merge-request-lookup'
+import { getProjectSlug } from '../projects/gitlab-project-slug'
 import { acquire, release } from '../requests/glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import { glabRunKey } from '../projects/gitlab-known-host-probe'
 import { glabHostEnvOptions, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabRepoFlag } from '../projects/ssh-aliased-glab-hosts'
 import { findOpenMRByHeadBase, parseMergeRequestPayload } from './merge-request-creation-lookup'
 
 function execErrorMessage(error: unknown): string {
@@ -32,12 +34,12 @@ function execErrorMessage(error: unknown): string {
   return String(error)
 }
 
-function classifyCreateMRError(error: unknown): CreateHostedReviewResult {
+export function classifyCreateMRError(error: unknown): CreateHostedReviewResult {
   const message = execErrorMessage(error)
   if (message) {
     console.warn('createGitLabMergeRequest failed:', message)
   }
-  const lower = message.toLowerCase()
+  const lower = hostedReviewCreateErrorText(message)
   if (
     lower.includes('not logged') ||
     lower.includes('not authenticated') ||
@@ -92,27 +94,59 @@ function hostedReviewExecutionOptionArgs(
   return hasHostedReviewLocalGitOptions(options) ? [options] : []
 }
 
-async function readMergeRequestTemplate(
-  repoPath: string,
-  connectionId?: string | null
-): Promise<string> {
-  const relativeCandidates = [
-    '.gitlab/merge_request_templates/Default.md',
-    '.gitlab/merge_request_templates/default.md',
-    '.gitlab/merge_request_template.md',
-    '.gitlab/MERGE_REQUEST_TEMPLATE.md'
-  ]
-  if (connectionId) {
-    return ''
-  }
-  for (const relativeCandidate of relativeCandidates) {
-    try {
-      return await readFile(join(repoPath, relativeCandidate), 'utf8')
-    } catch {
-      // Try the next conventional GitLab merge-request template path.
+type MergeRequestFields = { base: string; head: string | undefined; title: string }
+
+function readMergeRequestFields(
+  input: CreateHostedReviewInput
+): { ok: true; fields: MergeRequestFields } | (CreateHostedReviewResult & { ok: false }) {
+  const base = normalizeHostedReviewBaseRef(input.base)
+  const head = input.head ? normalizeHostedReviewHeadRef(input.head) || undefined : undefined
+  const title = input.title.trim()
+  if (!base || !title) {
+    return {
+      ok: false,
+      code: 'validation',
+      error: 'Create MR failed: base branch and title are required.',
+      reason: 'base_and_title_required'
     }
   }
-  return ''
+  if (head && head === base) {
+    return {
+      ok: false,
+      code: 'validation',
+      error: 'Create MR failed: choose a different base branch before creating a merge request.',
+      reason: 'same_base_branch'
+    }
+  }
+  return { ok: true, fields: { base, head, title } }
+}
+
+function mergeRequestCreateArgs(
+  repoFlag: string,
+  { base, head, title }: MergeRequestFields,
+  body: string,
+  draft: boolean | undefined
+): string[] {
+  const createArgs = [
+    'mr',
+    'create',
+    '-R',
+    repoFlag,
+    '--target-branch',
+    base,
+    '--title',
+    title,
+    '--description',
+    body,
+    '--yes'
+  ]
+  if (head) {
+    createArgs.push('--source-branch', head)
+  }
+  if (draft) {
+    createArgs.push('--draft')
+  }
+  return createArgs
 }
 
 export async function createGitLabMergeRequest(
@@ -147,50 +181,32 @@ export async function createGitLabMergeRequest(
     }
   }
 
-  const base = normalizeHostedReviewBaseRef(input.base)
-  const head = input.head ? normalizeHostedReviewHeadRef(input.head) || undefined : undefined
-  const title = input.title.trim()
-  if (!base || !title) {
-    return {
-      ok: false,
-      code: 'validation',
-      error: 'Create MR failed: base branch and title are required.'
-    }
+  const read = readMergeRequestFields(input)
+  if (!read.ok) {
+    return read
   }
-  if (head && head.toLowerCase() === base.toLowerCase()) {
-    return {
-      ok: false,
-      code: 'validation',
-      error: 'Create MR failed: choose a different base branch before creating a merge request.',
-      reason: 'same_base_branch'
-    }
-  }
+  const { base, head } = read.fields
+  const findOpenReview = (sourceBranch: string): ReturnType<typeof findOpenMRByHeadBase> =>
+    findOpenMRByHeadBase({
+      repoPath,
+      projectRef,
+      head: sourceBranch,
+      base,
+      connectionId,
+      options
+    }).catch(() => null)
 
   await acquire()
   try {
     const body =
       input.useTemplate && !input.body?.trim()
-        ? await readMergeRequestTemplate(repoPath, connectionId)
+        ? await readHostedReviewTemplate(repoPath, connectionId, 'gitlab')
         : (input.body ?? '')
-    const createArgs = [
-      'mr',
-      'create',
-      '-R',
-      projectRef.path,
-      '--target-branch',
-      base,
-      '--title',
-      title,
-      '--description',
-      body,
-      '--yes'
-    ]
-    if (head) {
-      createArgs.push('--source-branch', head)
-    }
-    if (input.draft) {
-      createArgs.push('--draft')
-    }
+    const repoFlag = glabRepoFlag(
+      projectRef,
+      glabRunKey(repoPath, connectionId, getHostedReviewLocalGitOptions(options))
+    )
+    const createArgs = mergeRequestCreateArgs(repoFlag, read.fields, body, input.draft)
     try {
       const { stdout } = await glabExecFileAsync(createArgs, {
         ...glabRepoExecOptions(repoPath, connectionId),
@@ -199,22 +215,9 @@ export async function createGitLabMergeRequest(
         timeout: 60_000,
         idempotent: false
       })
-      const created = parseMergeRequestPayload(stdout)
+      const created = parseMergeRequestPayload(stdout) ?? (head ? await findOpenReview(head) : null)
       if (created) {
         return { ok: true, ...created }
-      }
-      const found = head
-        ? await findOpenMRByHeadBase({
-            repoPath,
-            projectRef,
-            head,
-            base,
-            connectionId,
-            options
-          }).catch(() => null)
-        : null
-      if (found) {
-        return { ok: true, ...found }
       }
       return {
         ok: false,
@@ -223,31 +226,20 @@ export async function createGitLabMergeRequest(
         reason: 'creation_unconfirmed'
       }
     } catch (error) {
-      const classified = classifyCreateMRError(error)
-      if (
-        !classified.ok &&
-        (classified.code === 'already_exists' || classified.code === 'unknown_completion') &&
-        head
-      ) {
-        const existing = await findOpenMRByHeadBase({
-          repoPath,
-          projectRef,
-          head,
-          base,
-          connectionId,
-          options
-        }).catch(() => null)
-        if (existing) {
-          return {
-            ok: false,
-            code: 'already_exists',
-            error: 'A merge request already exists for this branch.',
-            reason: 'existing_review',
-            existingReview: existing
-          }
-        }
+      const failure = classifyCreateMRError(error)
+      const mayExist =
+        !failure.ok && (failure.code === 'already_exists' || failure.code === 'unknown_completion')
+      const existingReview = mayExist && head ? await findOpenReview(head) : null
+      if (!existingReview) {
+        return failure
       }
-      return classified
+      return {
+        ok: false,
+        code: 'already_exists',
+        error: 'A merge request already exists for this branch.',
+        reason: 'existing_review',
+        existingReview
+      }
     }
   } finally {
     release()

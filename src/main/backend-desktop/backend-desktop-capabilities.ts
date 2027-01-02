@@ -1,29 +1,62 @@
+import { HOSTED_BROWSER_EVENT } from '#shared/backend/backend-hosted-browser'
+import { hostedBrowserEvent } from './backend-hosted-browser'
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   BrowserWindow,
-  MessageChannelMain,
   type IpcMainInvokeEvent,
   type UtilityProcess,
   type WebContents,
   type WebFrameMain
 } from 'electron'
-import { randomUUID } from 'node:crypto'
+import { SERVER_EVENT } from '#shared/backend/backend-server-calls'
+import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { MAX_MEMORY_CLOUD_SESSIONS } from '#shared/orca-profiles/orca-profiles'
 import { pathToFileURL } from 'node:url'
-import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
+import { agentTokenUsageDailySchema } from '#shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { claudeProfileTranscriptDirs } from '../claude-usage/transcript-file-discovery'
 import { managedOpenCodeAccountDataDirs } from '../opencode/accounts/opencode-managed-account-data-dirs'
 import { readUsageWorktreeCatalog } from '../usage/worktree-attribution/usage-worktree-metadata'
 import { isTelemetryEnabled } from '../telemetry/client'
 import { captureAgentTokenUsageDaily } from '../telemetry/agent-token-usage-capture'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
+import { windowOfSender } from '../window/app-window-registry'
 import { desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 import { isRendererDocumentNavigation } from '../window/security/renderer-document-navigation'
 import {
-  BACKEND_PORT_DELIVERY,
-  type BackendConnectionPurpose,
-  type BackendDocumentAdmission,
-  type BackendDocumentRole,
-  type BackendPortDelivery
-} from '../../shared/backend/backend-service-contract'
+  DESKTOP_SECRETS_MEMORY_METHOD,
+  DesktopSecretsMemoryParamsSchema,
+  DESKTOP_SECRETS_SEAL_METHOD,
+  DESKTOP_SECRETS_STATUS_METHOD,
+  DESKTOP_SECRETS_UNSEAL_METHOD
+} from '#shared/backend/desktop-secrets-contract'
+import {
+  BACKEND_BROWSER_COMMAND,
+  BACKEND_BROWSER_GRAB,
+  BACKEND_BROWSER_STREAM,
+  BACKEND_BROWSER_ANSWER,
+  BACKEND_HEAVY_WORKER_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+  BACKEND_RUNTIME_STREAM_EVENT_METHOD
+} from '#shared/backend/backend-runtime-contract'
+import {
+  DESKTOP_JIRA_HTTP_FETCH_METHOD,
+  DESKTOP_USAGE_READING_METHOD,
+  DESKTOP_TELEMETRY_HTTP_FETCH_METHOD
+} from '#shared/backend/desktop-http-contract'
+import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
+import { createDesktopSecretsHost, type DesktopSecretsHost } from '../host/desktop-secrets-host'
+import {
+  beginSavedProxyWaitForBackendRun,
+  relayDesktopHttpFetch,
+  relayTelemetryHttpFetch
+} from '../host/desktop-http-relay'
+import type {
+  BackendConnectionPurpose,
+  BackendDocumentRole,
+  BackendDocumentWindowKind,
+  BackendStartupProgressMessage
+} from '#shared/backend/backend-service-contract'
 
 /** The trusted renderer page this document is, or null when it may not hold a backend port. */
 export function backendDocumentRole(contents: WebContents): BackendDocumentRole | null {
@@ -47,11 +80,75 @@ export function backendDocumentRole(contents: WebContents): BackendDocumentRole 
   return page === 'space.html' ? 'space' : page === 'popout.html' ? 'popout' : 'main'
 }
 
+export function listBackendWindows(trustedOnly: boolean): WebContents[] {
+  if (typeof BrowserWindow.getAllWindows !== 'function') {
+    return []
+  }
+  return BrowserWindow.getAllWindows()
+    .map((win) => (win.isDestroyed() ? null : win.webContents))
+    .filter(
+      (c): c is WebContents =>
+        c !== null && !c.isDestroyed() && (!trustedOnly || backendDocumentRole(c) !== null)
+    )
+}
+
+// The app outlives its individual runtime control ports.
+const sessionSecrets = new BoundedMap<string, string>({ maxEntries: MAX_MEMORY_CLOUD_SESSIONS })
+
 export function createBackendDesktopCapabilities(
-  store: UsageWorktreeSource
-): (method: string, params: unknown) => Promise<unknown> {
-  return async (method, params) => {
+  store: UsageWorktreeSource | null,
+  secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
+  onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
+  heavyWorkers?: { handle(params: unknown): string | null },
+  browserControl?: () => BackendPortRpc,
+  speech?: (params: unknown) => Promise<number | null>
+): (
+  method: string,
+  params: unknown,
+  signal: AbortSignal,
+  connection: AbortSignal
+) => Promise<unknown> {
+  if (onRuntimeControl) {
+    beginSavedProxyWaitForBackendRun()
+  }
+  return async (method, params, signal, connection) => {
+    if (method === HOSTED_BROWSER_EVENT && browserControl) {
+      return hostedBrowserEvent(params)
+    }
+    if (method === 'speech.process' && speech) {
+      return speech(params)
+    }
+    if (method === BACKEND_HEAVY_WORKER_METHOD && heavyWorkers) {
+      return heavyWorkers.handle(params)
+    }
+    if (
+      (method === SERVER_EVENT ||
+        method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
+        method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
+      onRuntimeControl
+    ) {
+      return onRuntimeControl(method, params, signal)
+    }
+    if (
+      onRuntimeControl &&
+      (method === BACKEND_BROWSER_STREAM ||
+        method === BACKEND_BROWSER_GRAB ||
+        method === BACKEND_BROWSER_COMMAND ||
+        method === BACKEND_BROWSER_ANSWER)
+    ) {
+      const { handleBrowserCommand } = await import('./backend-browser-command-handler')
+      return handleBrowserCommand(
+        params,
+        signal,
+        connection,
+        async () => (await import('./backend-browser-command-host')).loadDesktopBrowserCommands(),
+        browserControl?.()
+      )
+    }
     if (method === 'usage.catalog') {
+      if (!store) {
+        throw new Error('Usage catalog is owned by the backend runtime.')
+      }
       return readUsageWorktreeCatalog(store)
     }
     if (method === 'usage.claudeProfileDirs') {
@@ -66,6 +163,50 @@ export function createBackendDesktopCapabilities(
     if (method === 'usage.telemetry.captureDaily') {
       return captureAgentTokenUsageDaily(agentTokenUsageDailySchema.parse(params))
     }
+    if (method === DESKTOP_USAGE_READING_METHOD) {
+      const { readCookieLimits } = await import('../host/desktop-cookie-limits')
+      return readCookieLimits(params, signal)
+    }
+    if (method === DESKTOP_JIRA_HTTP_FETCH_METHOD) {
+      return relayDesktopHttpFetch(params, signal)
+    }
+    if (method === DESKTOP_TELEMETRY_HTTP_FETCH_METHOD) {
+      return relayTelemetryHttpFetch(params, signal)
+    }
+    if (method === DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD) {
+      const { getBrowserExtensionInstallStore } =
+        await import('../browser/extensions/installation/browser-extension-install-store')
+      return getBrowserExtensionInstallStore().list().length > 0
+    }
+    if (method === DESKTOP_SECRETS_STATUS_METHOD) {
+      const status = await secretsHost.status()
+      return onRuntimeControl && status.electronSyncAvailable && sessionSecrets.size
+        ? { ...status, sessionKeys: sessionSecrets.keys() }
+        : status
+    }
+    if (method === DESKTOP_SECRETS_MEMORY_METHOD && onRuntimeControl) {
+      const request = DesktopSecretsMemoryParamsSchema.parse(params)
+      switch (request.op) {
+        case 'read':
+          return sessionSecrets.get(request.key) ?? null
+        case 'publish':
+          // Cached reads do not cross the port. Replay their order before admitting a new key.
+          for (const key of request.recent ?? []) {
+            sessionSecrets.get(key)
+          }
+          sessionSecrets.set(request.key, request.value)
+          return null
+        case 'delete':
+          sessionSecrets.delete(request.key)
+          return null
+      }
+    }
+    if (method === DESKTOP_SECRETS_SEAL_METHOD) {
+      return secretsHost.seal(params)
+    }
+    if (method === DESKTOP_SECRETS_UNSEAL_METHOD) {
+      return secretsHost.unseal(params)
+    }
     throw new Error('This desktop capability is not supported.')
   }
 }
@@ -79,6 +220,12 @@ export function admitBackendPortRequest(
   sender: WebContents
   senderFrame: WebFrameMain
   role: BackendDocumentRole
+  kind: BackendDocumentWindowKind
+  windowId: number
+  webContentsId: number
+  windowKey: string
+  trust: 'full' | 'companion'
+  isRegistered(): boolean
   token: string
   purpose: BackendConnectionPurpose
 } {
@@ -91,79 +238,37 @@ export function admitBackendPortRequest(
   }
   const { sender, senderFrame } = event
   const role = senderFrame && senderFrame === sender.mainFrame && backendDocumentRole(sender)
-  if (!senderFrame || !role) {
+  const entry = role && windowOfSender(sender)
+  const windowId = entry ? entry.window.id : undefined
+  if (
+    !senderFrame ||
+    !role ||
+    !entry ||
+    entry.window.webContents !== sender ||
+    typeof windowId !== 'number' ||
+    !Number.isInteger(windowId) ||
+    windowId <= 0 ||
+    role !== (entry.trust === 'full' ? 'main' : entry.kind === 'space' ? 'space' : 'popout')
+  ) {
     throw new Error('This document cannot connect to Orca.')
   }
-  return { sender, senderFrame, role, token, purpose }
-}
-
-/** Hands one end to the backend bound to the document main minted, the other to that document. */
-export function deliverBackendDocumentPort(
-  child: Pick<UtilityProcess, 'postMessage'>,
-  document: BackendDocument,
-  incarnation: string
-): void {
-  const { port1, port2 } = new MessageChannelMain()
-  const admission: BackendDocumentAdmission = {
-    type: 'client',
-    incarnation,
-    document: { id: document.id, role: document.role }
+  const { kind, webContentsId, windowKey, trust } = entry
+  return {
+    sender,
+    senderFrame,
+    role,
+    kind,
+    windowId,
+    token,
+    purpose,
+    webContentsId,
+    windowKey,
+    trust,
+    isRegistered: () =>
+      windowOfSender(sender) === entry &&
+      entry.window.id === windowId &&
+      backendDocumentRole(sender) === role
   }
-  child.postMessage(admission, [port1])
-  const delivery: BackendPortDelivery = { token: document.token, incarnation }
-  document.frame.postMessage(BACKEND_PORT_DELIVERY, delivery, [port2])
-}
-
-/** One admitted renderer document; `id` is minted here and is what the backend binds a port to. */
-export type BackendDocument = {
-  contents: WebContents
-  frame: WebFrameMain
-  token: string
-  id: string
-  role: BackendDocumentRole
-  retire(): void
-}
-
-export function trackBackendDocument(
-  documents: Map<number, BackendDocument>,
-  contents: WebContents,
-  frame: WebFrameMain,
-  admission: { token: string; role: BackendDocumentRole },
-  retireDocument: (id: string) => void
-): BackendDocument {
-  documents.get(contents.id)?.retire()
-  const document: BackendDocument = {
-    contents,
-    frame,
-    ...admission,
-    id: randomUUID(),
-    retire: () => {}
-  }
-  const retire = (): void => {
-    if (documents.get(contents.id) !== document) {
-      return
-    }
-    documents.delete(contents.id)
-    retireDocument(document.id)
-    contents.off('did-frame-navigate', navigation)
-    contents.off('destroyed', retire)
-  }
-  const navigation = (
-    _event: unknown,
-    _url: string,
-    _httpCode: number,
-    _httpStatus: string,
-    mainFrame: boolean
-  ): void => {
-    if (mainFrame) {
-      retire()
-    }
-  }
-  document.retire = retire
-  documents.set(contents.id, document)
-  contents.on('did-frame-navigate', navigation)
-  contents.once('destroyed', retire)
-  return document
 }
 
 export const BACKEND_IDLE_STOP_MS = 2 * 60_000
@@ -191,65 +296,15 @@ export class BackendIdleStopTimer {
   }
 }
 
-/** Admits a renderer port request, ensures the backend is ready, and delivers the bound MessagePort. */
-export async function handleBackendPortRequest(
-  event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>,
-  token: unknown,
-  purpose: unknown,
-  deps: {
-    documents: Map<number, BackendDocument>
-    isDesiredRunning: () => boolean
-    onActivity: () => void
-    onDocumentRetired: (documentId: string) => void
-    acquireReady: (purpose: BackendConnectionPurpose) => {
-      ready: Promise<void> | null
-      child: UtilityProcess | null
-    }
-    getCurrentChild: () => UtilityProcess | null
-    getIncarnation: () => string | undefined
-  }
-): Promise<string> {
-  const admitted = admitBackendPortRequest(event, token, purpose)
-  const { sender, senderFrame, role } = admitted
-  deps.onActivity()
-  const document = trackBackendDocument(
-    deps.documents,
-    sender,
-    senderFrame,
-    { token: admitted.token, role },
-    deps.onDocumentRetired
-  )
-  if (!deps.isDesiredRunning()) {
-    throw new Error('Orca is shutting down.')
-  }
-  const { ready, child } = deps.acquireReady(admitted.purpose)
-  if (!ready) {
-    throw new Error('Usage is unavailable. Try refreshing the usage view.')
-  }
-  await ready
-  const incarnation = deps.getIncarnation()
-  if (
-    deps.documents.get(sender.id) !== document ||
-    !deps.isDesiredRunning() ||
-    !child ||
-    deps.getCurrentChild() !== child ||
-    !incarnation ||
-    sender.isDestroyed() ||
-    sender.mainFrame !== senderFrame
-  ) {
-    throw new Error('The document was replaced before Orca connected.')
-  }
-  deliverBackendDocumentPort(child, document, incarnation)
-  return document.token
-}
-
-/** Cleanly closes the control RPC channel and kills the backend child if it does not exit in time. */
+/** Signals explicit stop, closes control/owner-watch channels, and kills the backend child if it does not exit in time. */
 export async function stopBackendUtilityChild(args: {
   child: UtilityProcess | null
   control: { close(): void } | null
+  closeOwnerWatch?: (() => void) | null
   exited: Promise<void>
   isCurrentChild: (child: UtilityProcess) => boolean
   deadlineMs: number
+  reason: AgentSessionResumeTrigger
 }): Promise<void> {
   if (!args.child) {
     return
@@ -257,12 +312,51 @@ export async function stopBackendUtilityChild(args: {
   const child = args.child
   const deadline = setTimeout(() => {
     if (args.isCurrentChild(child)) {
-      child.kill()
+      args.closeOwnerWatch?.()
+      args.control?.close()
+      try {
+        child.kill()
+      } catch {}
+      if (child.pid !== undefined) {
+        forceKillBackendPid(child.pid)
+      }
     }
   }, args.deadlineMs)
-  args.control?.close()
-  await args.exited
-  clearTimeout(deadline)
+  deadline.unref?.()
+  let postedStop = false
+  try {
+    child.postMessage({ type: 'stop', reason: args.reason })
+    postedStop = true
+  } catch {}
+  // Keep control and owner-watch open after explicit stop so backend shutdown cleanups can finish cleanly.
+  if (!postedStop) {
+    args.closeOwnerWatch?.()
+    args.control?.close()
+  }
+  try {
+    await args.exited
+  } finally {
+    clearTimeout(deadline)
+    args.closeOwnerWatch?.()
+    args.control?.close()
+  }
+}
+
+export function isBackendProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === 'ESRCH')
+  }
+}
+
+export function forceKillBackendPid(pid: number): void {
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {}
+  }
 }
 
 export function terminateBackendChild(
@@ -273,4 +367,33 @@ export function terminateBackendChild(
   try {
     child.kill()
   } catch {}
+}
+
+export type BackendChildMessage = {
+  type?: string
+  protocol?: number
+  capabilities?: string[]
+  incarnation?: string
+  stage?: string
+  errorCode?: string
+}
+
+export function isBackendReadyMessage(
+  message: BackendChildMessage,
+  requiredCapabilities: readonly string[] = ['usage']
+): message is BackendChildMessage & { incarnation: string } {
+  return (
+    message.type === 'ready' &&
+    message.protocol === 1 &&
+    requiredCapabilities.every((capability) =>
+      Boolean(message.capabilities?.includes(capability))
+    ) &&
+    typeof message.incarnation === 'string'
+  )
+}
+
+export function isBackendStartupProgressMessage(
+  m: BackendChildMessage
+): m is BackendStartupProgressMessage {
+  return m.type === 'startup-progress' && Boolean(m.incarnation) && Boolean(m.stage)
 }

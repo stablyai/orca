@@ -1,12 +1,12 @@
 import { writeOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import type { OrcadActivationRecoveryResult } from '../activation/orcad-activation-recovery'
 import type { OrcadDecommissionRecoveryPlan } from './orcad-decommission-transaction'
-import { settleOrcadDecommissionStop } from './orcad-decommission-stop'
+import { recoverFencedOrcadStop, settleOrcadDecommissionStop } from './orcad-decommission-stop'
 import {
   orcadLivenessProbeCommand,
   orcadLivenessProvenExited,
   parseOrcadLiveness
-} from '../install/orcad-remote-launch'
+} from '../install/launch/orcad-remote-launch'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import {
   ensureOrcadSlotServing,
@@ -30,7 +30,9 @@ export async function reconcileOrcadDecommission(
     }
   }
   if (plan.action === 'resume-stop') {
-    const settlement = await settleOrcadDecommissionStop(options, plan.request)
+    const settlement = await (plan.request.schemaVersion === 2
+      ? recoverFencedOrcadStop(options, plan.request)
+      : settleOrcadDecommissionStop(options, plan.request))
     if (settlement.state === 'unsettled') {
       return {
         outcome: 'refused',

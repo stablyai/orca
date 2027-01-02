@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { View, Text, Pressable, StyleSheet } from 'react-native'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
-import { Check, Copy, Pencil, Play, Trash2 } from 'lucide-react-native'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { Check, Copy, Pencil, Play } from 'lucide-react-native'
+import { spacing, typography, type } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { LIST_LEADING_INSET, LIST_LEADING_SLOT } from '../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { getQuickCommandDisplayPreview } from './quick-commands'
 import {
   getTerminalQuickCommandBody,
   isTerminalAgentQuickCommand as isAgentQuickCommand
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
@@ -20,7 +21,6 @@ type QuickCommandRowProps = {
   first: boolean
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
-  onDelete: (command: TerminalQuickCommand) => void
   disabled: boolean
 }
 
@@ -34,7 +34,6 @@ export function QuickCommandRow({
   first,
   onLaunch,
   onEdit,
-  onDelete,
   disabled
 }: QuickCommandRowProps) {
   const colors = useMobileColors()
@@ -116,7 +115,8 @@ export function QuickCommandRow({
         : colors.textSecondary
 
   return (
-    <View style={[styles.row, !first && styles.rowBorder, disabled && styles.disabled]}>
+    <View style={[styles.row, disabled && styles.disabled]}>
+      {first ? null : <View style={styles.separator} />}
       <Pressable
         style={({ pressed }) => [styles.rowMain, pressed && !disabled && styles.pressed]}
         disabled={disabled}
@@ -128,9 +128,9 @@ export function QuickCommandRow({
       >
         <View style={styles.rowIcon}>
           {isAgent ? (
-            <MobileAgentIcon agentId={command.agent} size={16} />
+            <MobileAgentIcon agentId={command.agent} size={20} />
           ) : (
-            <Play size={14} color={colors.textPrimary} fill={colors.textPrimary} />
+            <Play size={18} color={colors.textPrimary} fill={colors.textPrimary} />
           )}
         </View>
         <View style={styles.rowText}>
@@ -165,51 +165,43 @@ export function QuickCommandRow({
         style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
         disabled={disabled}
         onPress={() => onEdit(command)}
+        accessibilityRole="button"
         accessibilityLabel={t('session.quickCommandRow.editCommand', 'Edit {{label}}', {
           label: command.label
         })}
       >
         <Pencil size={15} color={colors.textSecondary} />
       </Pressable>
-      <Pressable
-        style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
-        disabled={disabled}
-        onPress={() => onDelete(command)}
-        accessibilityLabel={t('session.quickCommandRow.deleteCommand', 'Delete {{label}}', {
-          label: command.label
-        })}
-      >
-        <Trash2 size={15} color={colors.statusRed} />
-      </Pressable>
     </View>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  pressed: { backgroundColor: colors.borderSubtle },
+  pressed: { backgroundColor: colors.translucentFill },
   disabled: { opacity: 0.45 },
   row: { flexDirection: 'row', alignItems: 'center' },
-  rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle },
   rowMain: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: spacing.md,
-    paddingLeft: spacing.md,
+    minHeight: 60,
+    paddingVertical: spacing.sm,
+    paddingLeft: spacing.lg,
     minWidth: 0
   },
-  rowIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: radii.tile,
-    backgroundColor: colors.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center'
+  rowIcon: { width: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
+  separator: {
+    position: 'absolute',
+    top: 0,
+    left: LIST_LEADING_INSET,
+    right: spacing.lg,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.separator
   },
   rowText: { flex: 1, minWidth: 0 },
-  rowLabel: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
-  rowPreview: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
+  rowLabel: { ...type.rowTitle, color: colors.textPrimary },
+  rowPreview: { ...type.rowSubtitle, color: colors.textSecondary },
   mono: { fontFamily: typography.monoFamily },
-  rowAction: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }
+  rowAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }
 }))

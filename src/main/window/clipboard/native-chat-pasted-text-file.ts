@@ -1,13 +1,13 @@
 // Pasted text uses the execution host's ordinary attachment store so sends claim it with the chat.
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
+import { translateMain } from '../../i18n/main-i18n'
 import {
   agentSessionPastedTextName,
   type AgentSessionAttachmentClipboardTarget
-} from '../../../shared/agent-session/agent-session-attachments'
-import { assertClipboardTextWithinLimit } from '../../../shared/clipboard/clipboard-text'
+} from '#shared/agent-session/agent-session-attachments'
+import { assertClipboardTextWithinLimit } from '#shared/clipboard/clipboard-text'
 import { uploadPasteToAgentSessionAttachments } from '../../ipc/agent-attachments/agent-session-attachment-upload'
-import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 
 export type SavePastedTextAsFileArgs = {
   text: string
@@ -18,7 +18,10 @@ export type SavePastedTextAsFileArgs = {
 
 export async function savePastedTextAsFile(
   args: SavePastedTextAsFileArgs,
-  localStore?: () => Promise<AgentSessionAttachmentStore | null>
+  fromWindow: boolean,
+  localStore?: () => Promise<{
+    storeFile(name: string, bytes: Buffer): Promise<string | null>
+  } | null>
 ): Promise<string> {
   if (typeof args?.text !== 'string') {
     throw new Error('Pasted text is missing.')
@@ -32,13 +35,16 @@ export async function savePastedTextAsFile(
       args.agentSessionAttachment,
       runtimeEnvironmentId,
       app.getPath('userData'),
+      fromWindow,
       buffer,
-      name
+      name,
+      translateMain
     )
   }
   const store = await localStore?.()
-  if (!store) {
+  const stored = store ? await store.storeFile(name, buffer) : null
+  if (!stored) {
     throw new Error('The chat attachment store is not ready.')
   }
-  return store.storeFile(name, buffer)
+  return stored
 }

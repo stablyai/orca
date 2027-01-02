@@ -1,3 +1,4 @@
+import type { PtyProviderBufferSnapshot } from './provider-contract'
 import type { TerminalGitHubPRLink } from '../../../shared/terminal/links/terminal-github-pr-link-detector'
 
 export type PtyDataEvent = {
@@ -19,7 +20,13 @@ export type PtyTransientFact =
   | { kind: '2031-unsubscribe' }
   | { kind: 'foreground-changed' }
 
+export type PtyAttachScreen = Pick<
+  PtyProviderBufferSnapshot,
+  'data' | 'cols' | 'rows' | 'pendingEscapeTailAnsi' | 'kittyKeyboardFlags' | 'terminalOwner'
+> & { connection?: number }
+
 export type PtyBackgroundStreamEvent =
+  | { kind: 'attachScreen'; id: string; screen: PtyAttachScreen }
   | {
       id: string
       kind: 'backgroundMarker'
@@ -29,3 +36,11 @@ export type PtyBackgroundStreamEvent =
     }
   | { id: string; kind: 'dataGap'; droppedChars: number; sequenceChars?: number }
   | { id: string; kind: 'transientFact'; fact: PtyTransientFact }
+
+export type PtyWriteUnavailableEvent = {
+  id: string
+  /** Order of the daemon connection whose drop caused this; absent when a live connection refused input. */
+  lostConnection?: number
+  /** The program may still run, but its terminal takes no more input; remounting cannot reopen it. */
+  inputClosed?: true
+}

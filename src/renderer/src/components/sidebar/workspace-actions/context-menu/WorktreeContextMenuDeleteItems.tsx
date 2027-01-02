@@ -3,7 +3,9 @@ import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
+import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
+import { shouldShowWorktreeContextMenuDeleteShortcut } from './use-worktree-context-menu-delete-shortcut'
 
 export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeContextMenuModel }) {
   const t = useTranslate()
@@ -17,27 +19,36 @@ export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeConte
     isMultiContext,
     lineageDescendantCount,
     removesProject,
+    repo,
+    threadDeleteCount,
     worktree
   } = model
   const projectMissing = !isMultiContext && worktree.isMainWorktree && !removesProject
   const label = contextDeletePending
     ? t('auto.components.sidebar.WorktreeContextMenu.b42391d8bf', 'Deleting…')
-    : isMultiContext
-      ? deleteLabel
-      : folderWorkspaceId
-        ? t('auto.components.sidebar.WorktreeContextMenu.250de158fd', 'Remove Workspace')
-        : removesProject
-          ? t('auto.components.sidebar.WorktreeContextMenu.f5ac91531d', 'Remove Project from Orca')
-          : lineageDescendantCount > 0
-            ? t(
-                'auto.components.sidebar.WorktreeContextMenu.deleteWithDescendants',
-                'Delete with Descendants…'
-              )
-            : t('auto.components.sidebar.WorktreeContextMenu.f4475537d8', 'Delete')
+    : threadDeleteCount > 1
+      ? t('threads.deleteCountMenu', 'Delete {{count}} Threads', { count: threadDeleteCount })
+      : threadDeleteCount === 1
+        ? t('threads.deleteMenu', 'Delete Thread')
+        : isMultiContext
+          ? deleteLabel
+          : folderWorkspaceId
+            ? t('auto.components.sidebar.WorktreeContextMenu.250de158fd', 'Remove Workspace')
+            : removesProject
+              ? t(
+                  'auto.components.sidebar.WorktreeContextMenu.f5ac91531d',
+                  'Remove Project from Orca'
+                )
+              : lineageDescendantCount > 0
+                ? t(
+                    'auto.components.sidebar.WorktreeContextMenu.deleteWithDescendants',
+                    'Delete with Descendants…'
+                  )
+                : t('auto.components.sidebar.WorktreeContextMenu.f4475537d8', 'Delete')
   return (
     <>
-      {/* Git cannot remove primary checkouts; keep disabled Delete beside the enabled Remove Project action. */}
-      {!isMultiContext && removesProject ? (
+      {/* Git cannot remove primary checkouts; keep disabled Delete beside the enabled Remove Project action. Folder projects have no checkout. */}
+      {!isMultiContext && removesProject && repo && isGitRepoKind(repo) ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuItem
@@ -64,7 +75,7 @@ export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeConte
         disabled={
           contextDeletePending ||
           projectMissing ||
-          (isMultiContext && batchDeleteWorktrees.length === 0)
+          (isMultiContext && batchDeleteWorktrees.length + threadDeleteCount === 0)
         }
         title={
           projectMissing
@@ -77,10 +88,11 @@ export function WorktreeContextMenuDeleteItems({ model }: { model: WorktreeConte
       >
         <Trash2 className="size-3.5" />
         {label}
-        {!removesProject &&
-        !projectMissing &&
-        (!isMultiContext || batchDeleteWorktrees.length > 0) &&
-        deleteShortcut ? (
+        {shouldShowWorktreeContextMenuDeleteShortcut({
+          isMultiContext,
+          worktree,
+          batchDeleteCount: batchDeleteWorktrees.length + threadDeleteCount
+        }) && deleteShortcut ? (
           <DropdownMenuShortcut>{deleteShortcut}</DropdownMenuShortcut>
         ) : null}
       </DropdownMenuItem>

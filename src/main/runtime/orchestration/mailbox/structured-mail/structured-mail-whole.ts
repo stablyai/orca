@@ -1,11 +1,33 @@
-import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { MessageRow } from '../../db/orchestration-records'
 import {
   orchestrationMailNotice,
   readAgentMessageSource
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import { chatMailPayloadForms } from '../formatting/chat-mail-payload'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
+
+type Notice = NonNullable<ReturnType<typeof orchestrationMailNotice>>
+type Member = Notice['messages'][number]
+type Card = { mail: Notice | null; members: Map<string, Member | null> }
+const cards = new WeakMap<object, Card>()
+
+/** A card's source and its members by id, parsed once per admitted body however many of its rows
+ *  ask: every row of a card is settled against the same observed body. Null when an id repeats. */
+function admittedCard(body: Extract<JournalMailObservation['body'], object>): Card {
+  let card = cards.get(body)
+  if (!card) {
+    const mail = orchestrationMailNotice(readAgentMessageSource(body.from))
+    const members = new Map<string, Member | null>()
+    for (const member of mail?.messages ?? []) {
+      members.set(member.messageId, members.has(member.messageId) ? null : member)
+    }
+    card = { mail, members }
+    cards.set(body, card)
+  }
+  return card
+}
 
 /** Compare the admitted fields, never a newly rendered address or reply line. */
 export function structuredMailWasDeliveredWhole(
@@ -22,7 +44,7 @@ export function structuredMailWasDeliveredWhole(
   ) {
     return false
   }
-  const mail = orchestrationMailNotice(readAgentMessageSource(body.from))
+  const { mail, members } = admittedCard(body)
   // Item mail's stored images follow its one text block, exactly as the mail source appends them.
   const images = botItemMailImageBlocks(message)
   if (
@@ -41,8 +63,7 @@ export function structuredMailWasDeliveredWhole(
   if (block?.type !== 'text' || typeof block.text !== 'string') {
     return false
   }
-  const matches = mail.messages.filter((member) => member.messageId === attempt.message_id)
-  const member = matches.length === 1 ? matches[0] : undefined
+  const member = members.get(attempt.message_id) ?? undefined
   const content = member?.content
   if (
     !member ||
@@ -55,13 +76,12 @@ export function structuredMailWasDeliveredWhole(
   let end = 0
   const equal = (
     range: readonly [number, number] | undefined,
-    value: string | null,
-    required = false
+    values: readonly (string | null)[]
   ) => {
-    if (!required && !value) {
-      return range === undefined
+    if (range === undefined) {
+      return values.some((value) => !value)
     }
-    if (!range || !Array.isArray(range) || range.length !== 2) {
+    if (!Array.isArray(range) || range.length !== 2) {
       return false
     }
     const [start, stop] = range
@@ -75,11 +95,11 @@ export function structuredMailWasDeliveredWhole(
       return false
     }
     end = stop
-    return block.text.slice(start, stop) === value
+    return values.includes(block.text.slice(start, stop))
   }
   return (
-    equal(content.subject, message.subject, true) &&
-    equal(content.body, message.body) &&
-    equal(content.payload, message.payload)
+    equal(content.subject, [message.subject]) &&
+    equal(content.body, [message.body]) &&
+    equal(content.payload, chatMailPayloadForms(message))
   )
 }

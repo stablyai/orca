@@ -1,9 +1,10 @@
 import type { Section, WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
+import { visibleWithOverflow } from '#shared/list-overflow'
 import type { DrawnBotEntry } from './host-bot-entries'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
 /** How many bots or groups the phone's Bots list shows before "Show more", so workspaces start on screen one. */
-export const HOST_BOTS_SHOWN = 3
+const HOST_BOTS_SHOWN = 3
 
 export type HostBotsCap = {
   /** The rows drawn while capped, ending in the "Show more" row. */
@@ -14,21 +15,21 @@ export type HostBotsCap = {
 /** The first bots, plus any that need you, are working or hold the open row, then "Show {n} more"; null when all fit. */
 export function capHostBotEntries(
   entries: readonly { entry: DrawnBotEntry; items: WorkspaceListItem[] }[],
-  now: number
+  now: number,
+  /** Rows drawn last time, which stay until a live read says what each bot is doing. */
+  held?: ReadonlySet<string>
 ): HostBotsCap | null {
-  if (entries.length <= HOST_BOTS_SHOWN) {
-    return null
-  }
-  const kept = entries.filter(
-    ({ entry, items }, index) =>
-      index < HOST_BOTS_SHOWN ||
-      entry.activity.needsYou ||
+  const { visible: kept, hiddenCount: hidden } = visibleWithOverflow(
+    entries,
+    HOST_BOTS_SHOWN,
+    ({ entry, items }) =>
+      entry.activity.signal === 'attention' ||
       (entry.preview !== undefined &&
         mobileBotRowNeedsYou(entry.preview.needs.line, entry.preview.needs.agents, now) > 0) ||
       entry.live ||
+      held?.has(items[0]?.view.sectionListKey ?? '') ||
       items.some((item) => item.row.isActive === true)
   )
-  const hidden = entries.length - kept.length
   if (hidden === 0) {
     return null
   }

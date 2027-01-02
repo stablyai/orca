@@ -2,12 +2,14 @@ import { resolveSessionSearchLimit, SESSION_SEARCH_LIMIT_MAX } from './ai-vault-
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AiVaultSessionAccountHomeSchema } from '../contracts/ai-vault-session-account-home'
-import {
-  AI_VAULT_AGENTS,
-  AI_VAULT_SCOPE_PATHS_MAX_COUNT,
-  AI_VAULT_SEARCH_SORTS
-} from '../contracts/ai-vault-types'
+import { AiVaultSessionMovedToSchema } from '../contracts/ai-vault-session-moved-to'
+import { AiVaultAgentSchema } from '../contracts/ai-vault-agent-schema'
+import { AI_VAULT_SCOPE_PATHS_MAX_COUNT, AI_VAULT_SEARCH_SORTS } from '../contracts/ai-vault-types'
 import { AiVaultSearchScopeIdentitySchema } from './ai-vault-search-scope'
+import {
+  AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
+  AI_VAULT_TITLE_FIT
+} from './ai-vault-search-title-match'
 
 // Hosts compare `since` as text against UTC `toISOString()` timestamps, which keep
 // milliseconds only; a dropped sub-millisecond remainder rounds up so no earlier session gets in.
@@ -19,7 +21,7 @@ function sinceAsStoredInstant(since: string): string {
 
 export const AiVaultSearchFiltersSchema = lazyZodSchema(() =>
   z.object({
-    agents: z.array(z.enum(AI_VAULT_AGENTS)).optional(),
+    agents: z.array(AiVaultAgentSchema).optional(),
     scopePaths: z.array(z.string().min(1).max(4096)).max(AI_VAULT_SCOPE_PATHS_MAX_COUNT).optional(),
     since: z.string().datetime({ offset: true }).transform(sinceAsStoredInstant).optional(),
     sort: z.enum(AI_VAULT_SEARCH_SORTS).optional()
@@ -39,8 +41,23 @@ export const AiVaultSearchRequestSchema = lazyZodSchema(() =>
       supportedAgents: z.array(z.string()).optional(),
       supportsQoderHistory: z.boolean().optional(),
       supportsJcodeHistory: z.boolean().optional(),
+      supportsCustomAcpHistory: z.boolean().optional(),
       /** Scope by identity, resolved into paths by whichever host answers. */
       within: AiVaultSearchScopeIdentitySchema.optional(),
+      /** Sessions the caller knows by a matching name the index cannot see; older hosts ignore it. */
+      namedSessions: z
+        .array(
+          z.object({
+            agent: z.string().min(1).max(64),
+            sessionId: z.string().min(1).max(512),
+            /** How closely the name fits the query; older hosts drop it and grade the name as words anywhere. */
+            fit: z.literal(Object.values(AI_VAULT_TITLE_FIT)).optional()
+          })
+        )
+        .max(AI_VAULT_SEARCH_NAMED_SESSIONS_MAX)
+        .optional(),
+      /** False searches message text only; a caller that matches names itself sends it. */
+      titles: z.boolean().optional(),
       debug: z.boolean().optional()
     })
     // Refuse intersecting scopes instead of guessing and widening; neither scope still means all sessions.
@@ -72,13 +89,16 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
     .object({
       accountHome: AiVaultSessionAccountHomeSchema,
       accountWslDistro: z.string().nullable().optional().catch(undefined),
-      agent: z.enum(AI_VAULT_AGENTS),
+      agent: AiVaultAgentSchema,
       executionHostId: executionHostIdSchema.optional(),
       sessionId: z.string(),
       title: z.string(),
       cwd: z.string().nullable(),
+      movedTo: AiVaultSessionMovedToSchema,
       branch: z.string().nullable(),
+      createdAt: z.string().nullable().optional(),
       updatedAt: z.string().nullable(),
+      subagentSource: z.enum(['orca', 'codex']).optional(),
       messageCount: z.number().int().nonnegative(),
       score: z.number(),
       source: AiVaultSearchSourceSchema,
@@ -86,7 +106,11 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
       resumeCommand: z.string().optional(),
       /** The native chat owning this transcript, from the indexing host; older hosts omit it. */
       structuredSession: z
-        .object({ sessionId: z.string().min(1).max(512), workspaceId: z.string().min(1).max(512) })
+        .object({
+          sessionId: z.string().min(1).max(512),
+          workspaceId: z.string().min(1).max(512),
+          agent: z.string().optional().catch(undefined)
+        })
         .optional()
     })
     .refine((hit) => hit.source.presence === 'present' || hit.resumeCommand === undefined, {
@@ -177,6 +201,7 @@ export const AiVaultSearchStatusSchema = lazyZodSchema(() =>
     supportedAgents: z.array(z.string()).optional(),
     supportsQoderHistory: z.boolean().optional(),
     supportsJcodeHistory: z.boolean().optional(),
+    supportsCustomAcpHistory: z.boolean().optional(),
     enabled: z.boolean(),
     phase: z.enum(['idle', 'indexing', 'current', 'degraded', 'closed']),
     filesIndexed: z.number().int().nonnegative(),

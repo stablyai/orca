@@ -1,38 +1,21 @@
 import type {
   CommitMessageAgentCapability,
   CommitMessageModelCapability
-} from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   getCommitMessageModelDiscoveryHostKeyForScope,
   getRepoCommitMessageModelDiscoveryHostKey
-} from '../../../../../shared/source-control/ai/generation/commit-message-host-key'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/source-control/ai/generation/commit-message-host-key'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   pickCommitMessageGenerationSettings,
   type CommitMessageGenerationSettings
-} from '../../../../../shared/source-control/ai/generation/commit-message-generation-settings'
-import type { HostedReviewProvider } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TextGenerationFailureFields } from '../../../../../shared/text-generation/text-generation-failure-copy'
-
-export type RuntimeGenerateCommitMessageResult =
-  | { success: true; message: string; agentLabel?: string }
-  | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
-
-export type RuntimeGeneratePullRequestFieldsResult =
-  | {
-      success: true
-      fields: { base: string; title: string; body: string; draft: boolean }
-      agentLabel?: string
-      branchChangedByPreparation?: boolean
-    }
-  | ({
-      success: false
-      canceled?: boolean
-      branchChangedByPreparation?: boolean
-    } & TextGenerationFailureFields)
+} from '#shared/source-control/ai/generation/commit-message-generation-settings'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type RuntimePullRequestGenerationInput = {
   base: string
@@ -44,7 +27,7 @@ export type RuntimePullRequestGenerationInput = {
 }
 
 /** Generation preferences only; routing comes from the context's `target`. */
-export type RuntimeGitPrefs = CommitMessageGenerationSettings
+type RuntimeGitPrefs = CommitMessageGenerationSettings
 
 export type RuntimeDiscoverCommitMessageModelsResult =
   | {
@@ -61,6 +44,7 @@ export type RuntimeGitContext = {
   /** Transport to the worktree's owner. */
   target: RuntimeClientTarget
   prefs?: RuntimeGitPrefs | null
+  repo?: Pick<Repo, 'sourceControlAi'> | null
   worktreeId: string | null | undefined
   worktreePath: string
   connectionId?: string

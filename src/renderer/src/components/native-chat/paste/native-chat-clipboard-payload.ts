@@ -1,15 +1,16 @@
-import { isMacPlatform } from '../pane/routing/native-chat-shortcut'
+import { copiesOnlyFiles } from '@/lib/clipboard/copied-file-labels'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
+import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import {
-  clipboardEventPromptText,
-  textOnlyLabelsCopiedFiles
-} from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+  clipboardEventImageFile,
+  clipboardEventPromptText
+} from '#shared/native-chat/input/composer/native-chat-clipboard-event'
+import type { ClipboardPasteImageProbe } from '#shared/clipboard/clipboard-paste-content'
+import {
+  nativeChatLocalAttachmentUnsupportedNotice,
+  nativeChatWorktreeNotReadyNotice
+} from '../attachments/intake/native-chat-attachment-notices'
 import { withPastedLinks } from './native-chat-pasted-links'
-import type { ClipboardPasteImageProbe } from '../../../../../shared/clipboard/clipboard-paste-content'
-
-/** Copied files whose text, if any, only names them: they attach as files, not prompt text. */
-function copiesOnlyFiles(text: string, filePaths: readonly string[]): boolean {
-  return filePaths.length > 0 && (text === '' || textOnlyLabelsCopiedFiles(text, filePaths))
-}
 
 /** Accept native pane clipboard events and React synthetic events. */
 export type ClipboardEventLike = {
@@ -45,6 +46,56 @@ export function clipboardEventCopiedFilePaths(event: ClipboardEventLike): string
     paths.push(path)
   }
   return copiesOnlyFiles(event.clipboardData?.getData('text/plain') ?? '', paths) ? paths : []
+}
+
+function webClipboardImages(data: DataTransfer | null): File | File[] | null {
+  if (!data) {
+    return null
+  }
+  let first: File | null = null
+  let batch: File[] | undefined
+  for (const item of data.items) {
+    const file = item.type.startsWith('image/') ? item.getAsFile() : null
+    if (!file) {
+      continue
+    }
+    if (first) {
+      batch ??= [first]
+      batch.push(file)
+    } else {
+      first = file
+    }
+  }
+  return batch ?? first
+}
+
+export function clipboardEventPasteContent(event: ClipboardEventLike, web: boolean) {
+  const images = web ? webClipboardImages(event.clipboardData) : clipboardEventImageFile(event)
+  const text = clipboardEventPastedText(event, images !== null)
+  // Rich-text copies can include multiple renditions of the same content.
+  return { images: text && Array.isArray(images) ? images[0] : images, text }
+}
+
+export function selectClipboardImagePaste(
+  owner: NativeChatAttachmentOwner,
+  images: File | File[]
+):
+  | { kind: 'notice'; notice: string }
+  | { kind: 'files'; files: File[] }
+  | { kind: 'clipboard'; images: File | File[] } {
+  if (owner.kind === 'not-ready') {
+    return { kind: 'notice', notice: owner.notice ?? nativeChatWorktreeNotReadyNotice() }
+  }
+  if (Array.isArray(images)) {
+    if (owner.kind !== 'remote' || owner.staging) {
+      return { kind: 'files', files: images }
+    }
+    // Web terminals can save pictures on their host without staging client files.
+    if (!owner.clipboardImageEnvironmentId) {
+      return { kind: 'notice', notice: nativeChatLocalAttachmentUnsupportedNotice() }
+    }
+  }
+  return { kind: 'clipboard', images }
 }
 
 /** The event's prompt text, with any rich-text links kept as Markdown. */

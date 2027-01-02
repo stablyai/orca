@@ -1,14 +1,26 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction
+} from 'react'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { translate } from '../../i18n/mobile-i18n'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { isOfflineRefusal, lostWriteText } from '../../query/offline-refusal'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
+import { UnconfirmedCommitError } from './unconfirmed-commit'
+import { matchesSentCommitMessage, type RecoveredCommit, type SentCommit } from './use-sent-commit'
 import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
 } from './mobile-commit-failure-recovery'
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
+import { runMobileGitSteps } from '../git/use-mobile-git-requests'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
-type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
 type RunGitWorkflow = (
   actionId: string,
   runner: () => Promise<void>,
@@ -19,16 +31,21 @@ type RunGitWorkflow = (
 type Params = {
   commitMessage: string
   stagedEntries: MobileCommitFailureRecovery['stagedEntries']
-  sendGitRequest: SendGitRequest
-  sendCommitRequest: (message: string) => Promise<unknown>
+  sendGitRequest: SendMobileGitRequest
+  sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
+  recoverCommitRequest: (clientWriteId: string) => Promise<RecoveredCommit>
+  /** Sent before the app or this screen was closed; null while the computer is away. */
+  unansweredCommit: SentCommit | null
   cancelGenerateCommitMessage: () => void
-  runGitSyncSteps: () => Promise<void>
+  runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
   runGitWorkflow: RunGitWorkflow
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
+  /** Waits for files just staged; false when Git refused one. */
+  stagingSettled: () => Promise<boolean>
   setBusyAction: (next: string | null) => void
-  setActionError: (next: string | null) => void
+  setActionError: (next: string | null, lostAction?: string) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
   recordCommitFailure: RecordMobileCommitFailure
 }
@@ -39,12 +56,15 @@ export function useMobileSourceControlCommitRunners(params: Params) {
     stagedEntries,
     sendGitRequest,
     sendCommitRequest: sendCommitRequestOnly,
+    recoverCommitRequest,
+    unansweredCommit,
     cancelGenerateCommitMessage,
     runGitSyncSteps,
     runGitWorkflow,
     loadStatus,
     mountedRef,
     busyActionRef,
+    stagingSettled,
     setBusyAction,
     setActionError,
     setCommitMessage,
@@ -70,20 +90,42 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         try {
           await sendCommitRequest(message)
         } catch (err) {
-          recordCommitFailure({
-            error:
-              err instanceof Error
-                ? err.message
-                : translate('sourceControl.commitRunners.commitFailed', 'Commit failed'),
-            commitMessage: message,
-            stagedEntries
-          })
+          // A refusal never reached Git, so there is no failed commit to fix.
+          if (!(err instanceof UnconfirmedCommitError) && !isOfflineRefusal(err)) {
+            recordCommitFailure({
+              error:
+                err instanceof Error
+                  ? err.message
+                  : translate('sourceControl.commitRunners.commitFailed', 'Commit failed'),
+              commitMessage: message,
+              stagedEntries
+            })
+          }
           throw err
         }
       },
       { clearCommitMessage: message }
     )
   }, [commitMessage, recordCommitFailure, runGitWorkflow, sendCommitRequest, stagedEntries])
+
+  // Its hooks may run for minutes, so the screen stays usable; only a commit that was made changes anything.
+  const recoverCommit = useEffectEvent(async (sent: SentCommit) => {
+    const { wasMade, isLatest } = await recoverCommitRequest(sent.id)
+    if (!wasMade) {
+      return
+    }
+    if (isLatest) {
+      setCommitMessage((current) => (matchesSentCommitMessage(sent, current) ? '' : current))
+    }
+    if (mountedRef.current) {
+      await loadStatus({ force: true, clearActionErrorOnSuccess: false })
+    }
+  })
+  useEffect(() => {
+    if (unansweredCommit) {
+      void recoverCommit(unansweredCommit)
+    }
+  }, [unansweredCommit])
 
   const runCommitFollowUps = useCallback(
     async (actionId: string, afterCommit: () => Promise<void>) => {
@@ -98,17 +140,23 @@ export function useMobileSourceControlCommitRunners(params: Params) {
       setBusyAction(actionId)
       setActionError(null)
       recordCommitFailure(null)
+      triggerSelection()
       let didCommit = false
       try {
-        await sendCommitRequest(message)
+        if (!(await stagingSettled())) {
+          return false
+        }
+        const { recovered } = await sendCommitRequest(message)
         didCommit = true
         // The commit landed: a kill during the push must not bring its message back, and text typed since stays.
         setCommitMessage((current) => (current.trim() === message ? '' : current))
-        await afterCommit()
+        // Minutes later another branch may be checked out, so a push or sync waits for a new tap.
+        if (!recovered) {
+          await afterCommit()
+        }
         if (!mountedRef.current) {
           return false
         }
-        triggerSuccess()
         await loadStatus({ force: true })
         return true
       } catch (err) {
@@ -116,20 +164,23 @@ export function useMobileSourceControlCommitRunners(params: Params) {
           return false
         }
         triggerError()
+        const lost = lostWriteText(err)
         const errorMessage =
-          err instanceof Error
+          lost ??
+          (err instanceof Error
             ? err.message
-            : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed')
-        if (!didCommit) {
+            : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed'))
+        const mayHaveCommitted = didCommit || err instanceof UnconfirmedCommitError
+        if (!mayHaveCommitted && !isOfflineRefusal(err)) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
         }
-        if (didCommit) {
+        if (mayHaveCommitted) {
           await loadStatus({
             clearActionErrorOnSuccess: false,
             force: true
           })
         }
-        setActionError(errorMessage)
+        setActionError(errorMessage, lost === null ? undefined : actionId)
         return false
       } finally {
         if (busyActionRef.current === actionId) {
@@ -150,24 +201,26 @@ export function useMobileSourceControlCommitRunners(params: Params) {
       setActionError,
       setBusyAction,
       setCommitMessage,
-      stagedEntries
+      stagedEntries,
+      stagingSettled
     ]
   )
 
   const runCommitSequence = useCallback(
     async (actionId: string, afterCommit: GitStep[]) => {
-      return await runCommitFollowUps(actionId, async () => {
-        for (const step of afterCommit) {
-          await sendGitRequest<unknown>(step.method, step.params)
-        }
-      })
+      return await runCommitFollowUps(actionId, () =>
+        runMobileGitSteps(sendGitRequest, afterCommit)
+      )
     },
     [runCommitFollowUps, sendGitRequest]
   )
 
-  const runCommitSyncSequence = useCallback(async () => {
-    return await runCommitFollowUps('commit-sync', runGitSyncSteps)
-  }, [runCommitFollowUps, runGitSyncSteps])
+  const runCommitSyncSequence = useCallback(
+    async (pushTarget?: GitPushTarget) => {
+      return await runCommitFollowUps('commit-sync', () => runGitSyncSteps(pushTarget))
+    },
+    [runCommitFollowUps, runGitSyncSteps]
+  )
 
   return { commit, runCommitSequence, runCommitSyncSequence }
 }

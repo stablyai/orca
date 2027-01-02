@@ -1,7 +1,7 @@
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { claudePermissionModeFor } from '../structured/launch/claude-structured-permission-options'
 import {
   claudeInPlan,
@@ -21,7 +21,10 @@ import {
   recordClaudeBuildMode
 } from '../structured/permissions/claude-permission-picks'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
-import { ClaudeControlRequestError } from '../sdk-transport/claude-agent-sdk-control-requests'
+import {
+  ClaudeControlRequestError,
+  claudeLeftUnanswered
+} from '../sdk-transport/claude-agent-sdk-control-requests'
 
 type Adapter = StructuredAgentSessionAdapter
 type Sessions = ReadonlyMap<string, ClaudeSession>
@@ -160,7 +163,7 @@ export async function sendKeptPickMadeLeavingPlan(
  *  the replay has shown whether the agent is in Plan. The launch-seeded choices are forgotten, so
  *  that message writes them. */
 export function noteKeptClaudeReattach(session: ClaudeSession): void {
-  for (const key of ['model', 'effort', 'fastMode']) {
+  for (const key of ['model', 'effort', 'ultracode', 'fastMode']) {
     session.appliedInputOptions.delete(key)
   }
   const launched = session.launchIntent?.permissionMode
@@ -257,6 +260,22 @@ export function runningMode(sessions: Sessions): NonNullable<Adapter['runningPer
   }
 }
 
+/** Settings/restricted refusals persist across restarts; `not-launched` Full access clears on restart. */
+export function refusedByPolicy(
+  sessions: Sessions
+): NonNullable<Adapter['permissionModeRefusedByPolicy']> {
+  return (sessionId, mode) => {
+    const session = sessions.get(sessionId)
+    if (!session) {
+      return false
+    }
+    if (mode === 'full-access') {
+      return session.bypassDisabled === true && session.bypassRefusal !== 'not-launched'
+    }
+    return mode === 'auto' && session.autoDisabled === true
+  }
+}
+
 export function applyLive(
   sessions: Sessions,
   timeoutMs: () => number | undefined
@@ -278,11 +297,16 @@ export function applyLive(
 /** A kept agent may run an older CLI than the installed one the capability check read: once it
  *  refuses the flag-settings control, it runs on its own choices and the message still goes. */
 export function keptCliRefusedFlagSettings(session: ClaudeSession, error: unknown): void {
+  const controlError: unknown =
+    error instanceof AgentSessionOptionRejectedError ? error.cause : error
+  if (claudeLeftUnanswered(controlError)) {
+    throw error
+  }
   // Refused once (the effort write), the CLI's local check refuses the rest of this message too.
   const refused =
     session.flagSettingsControl === 'unsupported' ||
     (error instanceof AgentSessionOptionRejectedError &&
-      error.cause instanceof ClaudeControlRequestError)
+      controlError instanceof ClaudeControlRequestError)
   if (!refused || !keptClaudeAgentRelay(session.connection)) {
     throw error
   }

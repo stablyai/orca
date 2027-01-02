@@ -2,15 +2,17 @@
 // was opened from, fixed at open. Stepping onto a Closed item not read yet reads the next page first; the
 // current item stays up meanwhile. An item opened from elsewhere (a link, Needs you) has no walk.
 import { useEffect, useRef, useState } from 'react'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   botItemWalkExtend,
   botItemWalkIndex,
   botItemWalkStep,
   type BotItemWalk
-} from '../../../../src/shared/bots/bot-item-walk'
+} from '../../../../src/shared/bots/items/bot-item-walk'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { flushNeedsYouAnswers } from './needs-you-held-answers'
 import type { PhoneBotItems } from './use-phone-bot-items'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type Open = {
   /** The item the page opened on. */
@@ -23,6 +25,8 @@ export type PhoneBotItemStepper = {
   /** 1-based. */
   index: number
   total: number
+  /** The items one step away, where they are known. */
+  near: readonly string[]
   canStep: (direction: 1 | -1) => boolean
   step: (direction: 1 | -1) => void
 }
@@ -56,7 +60,7 @@ export function usePhoneBotItemWalk({
   })
 
   const readFailed = () =>
-    showToast(t('bots.items.readFailedClosedPage', 'Couldn’t read more closed items.'))
+    failToast(showToast, t('bots.items.readFailedClosedPage', 'Couldn’t read more closed items.'))
 
   const step = (current: Open, direction: 1 | -1): void => {
     const first = botItemWalkStep(current.walk, current.uid, direction)
@@ -97,8 +101,10 @@ export function usePhoneBotItemWalk({
   }
 
   return {
-    /** Opens `item` from the list, with `walk` its section as it shows now; null: no walk. */
+    /** Opens `item` from the list, with `walk` its section as it shows now; null: no walk. The
+     *  answers held on the list go now, as their Undo is out of sight. */
     open: ({ uid }: BotItem, walk: BotItemWalk | null) => {
+      void flushNeedsYouAnswers()
       setOpen(walk ? { from: uid, uid, walk } : null)
       pager.open(`item:${uid}`)
     },
@@ -113,6 +119,10 @@ export function usePhoneBotItemWalk({
         stepper: {
           index: index + 1,
           total: open.walk.total,
+          near: ([1, -1] as const).flatMap((direction) => {
+            const next = botItemWalkStep(open.walk, open.uid, direction)
+            return next?.kind === 'open' ? [next.uid] : []
+          }),
           canStep: (direction) =>
             reading !== open && botItemWalkStep(open.walk, open.uid, direction) !== null,
           step: (direction) => step(open, direction)

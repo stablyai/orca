@@ -15,9 +15,7 @@ export function getThinSeamGrabSegments(
   reachPx: number
 ): GrabSegment[] {
   const gaps = rows
-    .filter(
-      (row) => row.left < seam.right + reachPx && row.right > seam.left && row.bottom > row.top
-    )
+    .filter((row) => rowReachesSeam(seam, row, reachPx))
     .map((row) => ({
       top: row.top - seam.top - ROW_SLACK_PX,
       bottom: row.bottom - seam.top + ROW_SLACK_PX
@@ -27,8 +25,10 @@ export function getThinSeamGrabSegments(
   const segments: GrabSegment[] = []
   let from = 0
   for (const gap of gaps) {
-    if (gap.top > from) {
-      segments.push({ top: from, height: gap.top - from })
+    // A row starting below the seam still overlaps the band sideways; never grow a segment past the seam.
+    const end = Math.min(gap.top, length)
+    if (end > from) {
+      segments.push({ top: from, height: end - from })
     }
     from = Math.max(from, gap.bottom)
   }
@@ -36,6 +36,11 @@ export function getThinSeamGrabSegments(
     segments.push({ top: from, height: length - from })
   }
   return segments
+}
+
+/** Whether a rendered tab row reaches into the seam's grab band (the seam plus `reachPx` to its right). */
+export function rowReachesSeam(seam: Box, row: Box, reachPx: number): boolean {
+  return row.left < seam.right + reachPx && row.right > seam.left && row.bottom > row.top
 }
 
 export function sameGrabSegments(a: readonly GrabSegment[], b: readonly GrabSegment[]): boolean {

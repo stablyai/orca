@@ -1,37 +1,44 @@
 import {
+  agentMenuContextKeys,
   createAgentMenuTerminalPendingSelector,
   useAgentMenuLaunchFacts
-} from './agent-menu-launch-facts'
+} from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { buildRouteInputForStatuses } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useAppViewExternalStore,
   useAppStateView,
   useAppStateViewActive,
   useAppStateValue
 } from '@/store/retained-views/app-state-view'
-import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import type { AgentMenuRowsTarget, NewTabAgentMenuModel } from './new-tab-agent-menu-model'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import type {
+  AgentMenuRowsTarget,
+  NewTabAgentMenuModel
+} from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import * as ExecutionHost from '../../../../../shared/execution-host/execution-host'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { useAgentPickerRefusedWake } from './use-agent-picker-refused-wake'
-import { workspaceKindForWorktreeId } from '../../../../../shared/agent-launch/contracts/workspace-launch-kind'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
-import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import * as ExecutionHost from '#shared/execution-host/execution-host'
+import { customAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { useAgentMenuDetection } from './use-agent-menu-detection'
+import { useAgentMenuSettingsSubscription } from './use-agent-menu-settings-subscription'
+import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
 import {
-  readHostStructuredAgents,
-  hostStructuredAgentsCatalogUnlearned as catalogUnlearned
-} from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+  customChatMenuAgents,
+  resolveMenuChatAgents,
+  useHostStructuredAgentsVersion
+} from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { hostStructuredAgentsCatalogUnlearned as catalogUnlearned } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent-availability'
 import {
   buildNewTabAgentMenuRows,
   type HostChatAnswer
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { hostChatAnswer } from '@/lib/agent-session/launch/routing/new-tab-agent-menu-rows'
 import {
   readLocalRuntimeCapabilityObservation,
@@ -40,12 +47,10 @@ import {
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import type { AgentMenuObservationOptions } from './agent-menu-observation-options'
-import { readDetectedAgentsForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import { readChatProgram } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 
 /** `detectionTarget` is the workspace's agent-inventory host, resolved by the caller. */
@@ -56,11 +61,9 @@ export function useNewTabAgentMenuRows(
   options?: AgentMenuObservationOptions
 ): NewTabAgentMenuModel {
   // Only the new-tab menu opens setup chats; pickers that save an agent need one that runs.
-  const observationOptions = { ...options, offerAgentSetup: true }
+  const observationOptions = { ...options, offerAgentSetup: true, terminalOffered: true }
   return useAgentMenuObservation(target, open, detectionTarget, observationOptions).model
 }
-
-export type { AgentMenuObservationOptions }
 
 export function useAgentMenuObservation(
   target: string | AgentMenuRowsTarget | null,
@@ -80,18 +83,14 @@ export function useAgentMenuObservation(
   )
   // Why: acquiring while the workspace is shown means the first open already knows its agents.
   const acquireTarget = viewActive && (open || shown) ? detectionTarget : undefined
-  const acquired = useDetectedAgents(acquireTarget, 'enabled', options?.observationGroup)
-  useAgentPickerRefusedWake(viewActive && options?.wakeOnOpen === true && open, detectionTarget)
-  // Closing the menu or leaving the workspace must not erase the known inventory.
-  const storedIds = useAppStateValue((state) =>
-    detectionTarget ? readDetectedAgentsForTarget(state, detectionTarget) : null
-  )
-  // No owner means no agents to offer; a later owner publication resumes normal detection.
-  const detection = {
-    ...acquired,
-    detectedIds: unresolvedTarget ? [] : (acquired.detectedIds ?? storedIds),
-    isLoading: !unresolvedTarget && acquired.isLoading
-  }
+  const detection = useAgentMenuDetection({
+    acquired: useDetectedAgents(acquireTarget, 'enabled', options?.observationGroup),
+    detectionTarget,
+    unresolvedTarget,
+    open: viewActive && open,
+    terminalOffered: options?.terminalOffered === true,
+    revalidateStaleInventory: options?.revalidateStaleInventory !== false
+  })
   useHostStructuredAgentsVersion()
   const localCapabilities = useAppViewExternalStore(
     subscribeLocalRuntimeCapabilityObservation,
@@ -105,9 +104,8 @@ export function useAgentMenuObservation(
       ? { kind: workspaceKindForWorktreeId(target), worktreeId: target }
       : (target?.workspace ?? { kind: 'floating' as const })
   const facts = useAgentMenuLaunchFacts(workspace)
-  const prospective = typeof target === 'string' ? undefined : target?.workspace
-  const repoId = prospective?.repoId
-  const repoHostId = prospective?.executionHostId
+  const { repoId, executionHostId: repoHostId } =
+    (typeof target === 'string' ? undefined : target?.workspace) ?? {}
   const terminalPendingSelector = useMemo(
     () =>
       createAgentMenuTerminalPendingSelector({ worktreeId, repoId, executionHostId: repoHostId }),
@@ -122,22 +120,10 @@ export function useAgentMenuObservation(
     viewActive && open
   )
   const { settings, pending: preferencesPending } = hostPreferences
-  useAppStateValue(
-    useShallow((state) => [
-      state.settings?.defaultTuiAgent,
-      state.settings?.disabledTuiAgents,
-      state.settings?.agentDefaultSurface,
-      state.settings?.nativeChatProviders,
-      state.settings?.agentDefaultArgs,
-      state.settings?.agentPermissionDefault,
-      state.settings?.agentPermissionOverrides,
-      state.settings?.nativeChatSessionOptions,
-      settings?.agentLaunchChoices === desktopSettings?.agentLaunchChoices
-        ? state.settings?.agentLaunchChoices
-        : undefined,
-      state.settings?.nativeChatPermissionMode
-    ])
+  useAgentMenuSettingsSubscription(
+    settings?.agentLaunchChoices === desktopSettings?.agentLaunchChoices
   )
+  useAppStoreKey('settings', (settings) => settings?.customCliAgents)
   const plain = hostChatAnswer(input) === 'no-chats'
   const local = facts.executionHostId === ExecutionHost.LOCAL_EXECUTION_HOST_ID
   // Use published host-wide availability when supported; older hosts defer final admission to the launch request.
@@ -145,37 +131,25 @@ export function useAgentMenuObservation(
     input.hostCapabilities?.includes(AVAILABILITY) === true &&
     Boolean(structuredAgentSessionTargetForHost(facts.executionHostId))
   const availability = useHostStructuredAgentAvailability(
-    viewActive && published && !plain && !unresolvedTarget
-      ? {
-          executionHostId: facts.executionHostId,
-          runtimeId: facts.runtimeId,
-          pairingRevision: facts.pairingRevision,
-          contact: facts.contact,
-          hold: false
-        }
-      : null
+    viewActive && published && !plain && !unresolvedTarget ? { ...facts, hold: false } : null
   )
   const roster = availability?.state === 'received' ? [...availability.byAgent.keys()] : undefined
-  const localCatalog =
-    local && roster
-      ? roster
-      : readHostStructuredAgents(ExecutionHost.LOCAL_EXECUTION_HOST_ID, hostStatuses)?.map(
-          ({ agent }) => agent
-        )
-  const hostCatalog =
-    roster ??
-    readHostStructuredAgents(facts.executionHostId, hostStatuses)?.map(({ agent }) => agent)
-  const chatAgents = [
-    ...new Set([
-      'claude',
-      'codex',
-      ...(localCatalog ?? []),
-      ...(hostCatalog ?? []),
-      ...Object.keys(settings?.nativeChatProviders ?? {})
-        .filter(isTuiAgent)
-        .filter((agent) => nativeChatPreferenceFor(settings, agent))
-    ])
-  ].filter(isTuiAgent)
+  const chatAgents = resolveMenuChatAgents({
+    local,
+    executionHostId: facts.executionHostId,
+    localExecutionHostId: ExecutionHost.LOCAL_EXECUTION_HOST_ID,
+    statuses: hostStatuses,
+    roster,
+    preferred: Object.keys(settings?.nativeChatProviders ?? {})
+      .filter(isTuiAgent)
+      .filter((agent) => nativeChatPreferenceFor(settings, agent))
+  })
+  const customChatAgents = customChatMenuAgents(facts.executionHostId, hostStatuses, roster)
+  const customCliAgents = (settings?.customCliAgents ?? []).map((entry) => ({
+    agent: entry.id,
+    displayName: entry.name,
+    icon: customAcpAgentIcon(entry)
+  }))
   const inventoryFailed =
     detection.detectedIds === null && (detection.detectionFailed || detection.needsServerUpdate)
   const localAcquiring = ['unlearned', 'pending'].includes(localCapabilities.state)
@@ -208,7 +182,7 @@ export function useAgentMenuObservation(
           localCatalogPending)))
   // Workspace preparation is shared by answers, while agent and published verdict stay per question.
   let answerContext = launchCwd ? undefined : input
-  const answerFor = (agent: TuiAgent): HostChatAnswer => {
+  const answerFor = (agent: string): HostChatAnswer => {
     if (unresolvedTarget) {
       return 'not-yet-known'
     }
@@ -237,16 +211,21 @@ export function useAgentMenuObservation(
     settings,
     detectedOnHost: detectedIds,
     chatAgents,
+    customChatAgents,
+    customCliAgents,
     chatProgram: (agent) =>
       unresolvedTarget ? 'unlearned' : readChatProgram(hostStatuses, agent, input, detectedIds),
     hostChatAnswer: answerFor,
     offerAgentSetup: options?.offerAgentSetup,
+    includeChatOnlyInstalled: options?.includeChatOnlyInstalled,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
+  const { acquisitionKey, contextKey, hostKey } = agentMenuContextKeys(workspace, launchCwd, facts)
   const model: NewTabAgentMenuModel = loading
     ? {
         state: 'loading',
-        placeholderCount: Math.max(chatAgents.length, detection.detectedIds?.length ?? 0, 2)
+        placeholderCount: Math.max(chatAgents.length, detection.detectedIds?.length ?? 0, 2),
+        executionHostId: facts.executionHostId
       }
     : {
         state: 'settled',
@@ -261,26 +240,32 @@ export function useAgentMenuObservation(
           pairingRevision: facts.pairingRevision,
           runtimeId: facts.runtimeId,
           settings,
-          key: JSON.stringify([workspace, launchCwd, facts])
+          settingsInherited: hostPreferences.inherited,
+          key: acquisitionKey
         }
       }
   const { defaultTuiAgent, disabledTuiAgents, agentLaunchChoices } = settings ?? {}
   return {
     model,
+    hostCapabilities: input.hostCapabilities,
+    hostOnline: facts.hostOnline,
     preferences: { defaultTuiAgent, disabledTuiAgents, agentLaunchChoices },
     preferencesPending,
     preferencesInherited: hostPreferences.inherited,
     detection,
-    contextKey: JSON.stringify([workspace, launchCwd, facts]),
+    contextKey,
+    hostKey,
     selectionFor: (
-      agent: TuiAgent | null,
+      agent: string | null,
       surface?: AgentLaunchSurface,
       preferredSurface?: 'chat'
     ) => {
       // A chat row can open through a host-run chat program; a terminal still needs the CLI.
       const chatRow = rows.some((row) => row.kind === 'chat' && row.agent === agent)
       const cliMissing =
-        target !== null && !inventoryFailed && !!agent && !detection.detectedIds?.includes(agent)
+        target !== null &&
+        !!agent &&
+        (isTuiAgent(agent) ? !inventoryFailed && !detection.detectedIds?.includes(agent) : true)
       const selection = resolveAgentMenuSelection({
         agent,
         surface,

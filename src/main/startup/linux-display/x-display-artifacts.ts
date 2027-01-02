@@ -1,17 +1,18 @@
 import { readFileSync, rmSync, statSync } from 'node:fs'
+import { parseLinuxProcessState } from '#shared/linux-process-state'
 
 export function xvfbSocketPath(displayNumber: number): string {
   return `/tmp/.X11-unix/X${displayNumber}`
 }
 
-export function xDisplayLockPath(displayNumber: number): string {
+function xDisplayLockPath(displayNumber: number): string {
   return `/tmp/.X${displayNumber}-lock`
 }
 
 // Sockets outlive X servers; lock PID proves liveness. Callers distinguish missing external locks from torn managed teardown.
-export type DisplayLockProbe = 'alive' | 'dead' | 'missing'
+type DisplayLockProbe = 'alive' | 'dead' | 'missing'
 
-export function probeDisplayLock(displayNumber: number): DisplayLockProbe {
+function probeDisplayLock(displayNumber: number): DisplayLockProbe {
   let pid: number
   try {
     pid = Number.parseInt(readFileSync(xDisplayLockPath(displayNumber), 'utf8').trim(), 10)
@@ -24,13 +25,28 @@ export function probeDisplayLock(displayNumber: number): DisplayLockProbe {
   }
   try {
     process.kill(pid, 0)
-    return 'alive'
   } catch (error) {
     // EPERM proves another UID owns a live PID.
-    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'EPERM'
-      ? 'alive'
-      : 'dead'
+    if (!(
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 'EPERM'
+    )) {
+      return 'dead'
+    }
   }
+  if (process.platform === 'linux') {
+    try {
+      // signal 0 also succeeds for an unreaped child, which cannot serve X11 requests.
+      if (parseLinuxProcessState(readFileSync(`/proc/${pid}/stat`, 'utf8'), pid) === 'Z') {
+        return 'dead'
+      }
+    } catch {
+      // An unavailable proc record does not disprove the signal-0 evidence.
+    }
+  }
+  return 'alive'
 }
 
 /** Missing foreign locks may reflect container socket mounts/WSLg/PID namespaces; unlike crashes (which retain locks), these endpoints must remain usable. */
@@ -43,7 +59,7 @@ export function isManagedDisplayServerAlive(displayNumber: number): boolean {
   return probeDisplayLock(displayNumber) === 'alive'
 }
 
-export type DisplayOwnership = 'free' | 'mine' | 'foreign'
+type DisplayOwnership = 'free' | 'mine' | 'foreign'
 
 /** Never adopt/remove another account's display or sticky-/tmp leftovers; its owner can stop it independently. */
 export function displayOwnership(displayNumber: number): DisplayOwnership {

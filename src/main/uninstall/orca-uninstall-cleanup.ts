@@ -4,8 +4,9 @@ import {
   getAgentHookConfigPaths,
   type AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { isManagedAgentHookTarget } from '../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
+import { normalizeAgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
+import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import type { ServeServiceRun } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
 import type {
   OrcaUninstallAgentEntry,
@@ -18,11 +19,8 @@ import {
   getManagedAgentHookStatuses,
   removeManagedAgentHooks
 } from '../agent-hooks/installation/managed-agent-hook-controls'
-import {
-  findPluginHookFiles,
-  removePluginHookFiles,
-  type PluginHookRemoval
-} from '../agent-hooks/installation/opencode-pi-plugin-hook-files'
+import { pluginAgents } from '../agent-hooks/installation/managed-agent-hook-status-report'
+import { findPluginHookFiles } from '../agent-hooks/installation/opencode-pi-plugin-hook-files'
 import type { OrcaInstallIdentity } from './orca-install-identity'
 import { forgetClaudeAgentViewMarkers } from '../claude/agent-view/agent-view-uninstall'
 import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
@@ -33,6 +31,15 @@ import {
   serviceEntry,
   terminalDaemonEntry
 } from './orca-uninstall-background-processes'
+import {
+  commandStillRegisteredDetail,
+  disableHooksFailedDetail,
+  hooksStillPresentDetail,
+  hostNotConnectedDetail,
+  otherBuildUsesHooksDetail,
+  otherBuildUsesScriptsDetail,
+  stillUsedByAgentsDetail
+} from './orca-uninstall-detail-copy'
 import { orcaUninstallErrorText as errorText } from './orca-uninstall-error-text'
 
 /** What the desktop app supplies to the cleanup. */
@@ -44,6 +51,8 @@ export type OrcaUninstallHost = {
   identity: OrcaInstallIdentity
   /** Persists `agentStatusHooksEnabled: false`, so startup reconciliation cannot reinstall. */
   disableAgentStatusHooks: () => Promise<void>
+  /** Where agents' launch settings run them, so hooks installed there are removed too. */
+  launchSettings?: AgentLaunchProfileSettings
   /** Null when this host cannot read the `orca` command registration. */
   getCliStatus: () => Promise<CliInstallStatus | null>
   removeCli: () => Promise<CliInstallStatus>
@@ -55,7 +64,7 @@ export type OrcaUninstallHost = {
   stopTerminalDaemon: () => Promise<void>
 }
 
-const PLUGIN_AGENTS: ReadonlySet<string> = new Set(['opencode', 'pi', 'omp', 'prime-agent'])
+const PLUGIN_AGENTS: ReadonlySet<string> = new Set(pluginAgents)
 
 function isOrcaOwnedCli(status: CliInstallStatus | null): status is CliInstallStatus {
   return status !== null && (status.state === 'installed' || status.state === 'stale')
@@ -63,7 +72,7 @@ function isOrcaOwnedCli(status: CliInstallStatus | null): status is CliInstallSt
 
 /** Read-only: lists what Orca added outside its own folders. */
 export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<OrcaUninstallPlan> {
-  const registryAgents: OrcaUninstallAgentEntry[] = getManagedAgentHookStatuses()
+  const registryAgents: OrcaUninstallAgentEntry[] = (await getManagedAgentHookStatuses())
     .filter((status) => status.managedHooksPresent)
     .map((status) => ({
       agent: status.agent,
@@ -72,7 +81,7 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
       detail: null
     }))
   const pluginAgents: OrcaUninstallAgentEntry[] = (
-    await findPluginHookFiles({ homeDir: host.homeDir })
+    await findPluginHookFiles({ homeDir: host.homeDir, launchSettings: host.launchSettings })
   ).map((entry) => ({
     ...entry,
     paths: entry.paths.map((path) => describeOrcaUninstallPath(path, host)),
@@ -122,7 +131,7 @@ function registryOutcome(
     return { state: 'removed', detail: null }
   }
   if (status.state === 'error' || status.managedHooksPresent) {
-    return { state: 'error', detail: status.detail ?? 'Orca hooks are still in this file.' }
+    return { state: 'error', detail: status.detail ?? hooksStillPresentDetail() }
   }
   return { state: 'removed', detail: null }
 }
@@ -142,46 +151,29 @@ async function runAgentHooks(
     plan.agents.map((entry) => (pending.includes(entry) ? { ...entry, ...outcome(entry) } : entry))
   const otherBuild = plan.otherOrcaBuildName
   if (otherBuild) {
-    return update(() => ({ state: 'kept-shared', detail: `${otherBuild} still uses these hooks.` }))
+    return update(() => ({ state: 'kept-shared', detail: otherBuildUsesHooksDetail(otherBuild) }))
   }
   try {
     await host.disableAgentStatusHooks()
   } catch (error) {
-    const detail = `Could not turn off agent status hooks: ${errorText(error)}`
+    const detail = disableHooksFailedDetail(errorText(error))
     return update(() => ({ state: 'error', detail }))
   }
-  const pluginRemovals = new Map<string, PluginHookRemoval>(
-    (
-      await removePluginHookFiles({
-        homeDir: host.homeDir,
-        agents: pending.map((entry) => entry.agent)
-      })
-    ).map((removal) => [removal.agent, removal])
-  )
-  const registryAgents = pending.map((entry) => entry.agent).filter(isManagedAgentHookTarget)
+  const agents = pending.flatMap((entry) => normalizeAgentHookWriteTarget(entry.agent) ?? [])
   const statuses = new Map<string, AgentHookInstallStatus>(
-    registryAgents.length === 0
-      ? []
-      : (await removeManagedAgentHooks({ agents: registryAgents })).map((status) => [
-          status.agent,
-          status
-        ])
+    (
+      await removeManagedAgentHooks({
+        agents,
+        homeDir: host.homeDir,
+        launchSettings: { ...host.launchSettings, agentStatusHooksEnabled: false }
+      })
+    ).map((status) => [status.agent, status])
   )
   const claude = statuses.get('claude')
   if (claude && registryOutcome(claude).state === 'removed') {
     await forgetClaudeAgentViewMarkers().catch(() => {})
   }
-  return update((entry) => {
-    const plugin = pluginRemovals.get(entry.agent)
-    if (plugin) {
-      return plugin.error
-        ? { state: 'error', detail: plugin.error }
-        : { state: 'removed', detail: null }
-    }
-    return PLUGIN_AGENTS.has(entry.agent)
-      ? { state: 'removed', detail: null }
-      : registryOutcome(statuses.get(entry.agent))
-  })
+  return update((entry) => registryOutcome(statuses.get(entry.agent)))
 }
 
 async function runCliCommand(
@@ -195,7 +187,7 @@ async function runCliCommand(
   try {
     const status = await host.removeCli()
     return isOrcaOwnedCli(status)
-      ? { ...entry, state: 'error', detail: status.detail ?? 'The command is still registered.' }
+      ? { ...entry, state: 'error', detail: status.detail ?? commandStillRegisteredDetail() }
       : { ...entry, state: 'removed', detail: null }
   } catch (error) {
     return { ...entry, state: 'error', detail: errorText(error) }
@@ -211,7 +203,11 @@ async function runHookScripts(
     return entry
   }
   if (plan.otherOrcaBuildName) {
-    return { ...entry, state: 'kept-shared', detail: `${plan.otherOrcaBuildName} still uses them.` }
+    return {
+      ...entry,
+      state: 'kept-shared',
+      detail: otherBuildUsesScriptsDetail(plan.otherOrcaBuildName)
+    }
   }
   // Hook entries left in an agent's config still call these scripts on every event.
   const stillHooked = plan.agents.filter(
@@ -219,7 +215,7 @@ async function runHookScripts(
   )
   if (stillHooked.length > 0) {
     const names = stillHooked.map((agent) => agent.agent).join(', ')
-    return { ...entry, state: 'kept-shared', detail: `Still used by ${names}.` }
+    return { ...entry, state: 'kept-shared', detail: stillUsedByAgentsDetail(names) }
   }
   try {
     const dir = join(host.homeDir, '.orca', 'agent-hooks')
@@ -247,7 +243,7 @@ async function runSshHosts(
     }
     // A Retry targets the host, so try it even if it was offline when the plan was built.
     if (!entry.connected && only === null) {
-      results.push({ ...entry, state: 'needs-user', detail: 'Not connected.' })
+      results.push({ ...entry, state: 'needs-user', detail: hostNotConnectedDetail() })
       continue
     }
     try {

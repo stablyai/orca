@@ -6,7 +6,7 @@ import {
   getWslHostService,
   onWslHostStatusesChanged
 } from '../../wsl/host-lifecycle/wsl-host-service-instance'
-import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getPreferredPairedRuntimeConnection } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -14,8 +14,8 @@ import { classifyRuntimeEnvironmentHost } from '../../../shared/remote-runtime/h
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { IDLE_PASSIVE_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import { decodeRuntimeEnvironmentSubscriptionEvents } from '../runtime-environments/subscriptions/runtime-environment-subscription-events'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { decodeRuntimeEnvironmentSubscriptionEvents } from '../../runtime/environments/subscriptions/runtime-environment-subscription-events'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 
 const STREAM_METHOD = 'session.tabs.subscribeAll'
 const REQUEST_TIMEOUT_MS = 15_000
@@ -99,16 +99,17 @@ export function createQuietWslHostStreamOpener(
 
 /** Watches ready WSL hosts only while keep-awake is Auto; mode changes start or tear it down. */
 export function startWslHostAgentAwake(service: AgentAwakeService): () => void {
-  const openStream = createQuietWslHostStreamOpener()
-  return runWslHostAgentAwakeWhileAuto(
-    service,
-    () =>
-      new WslHostAgentAwake({
-        listHosts: () => getWslHostService()?.getStatuses() ?? [],
-        onHostsChanged: onWslHostStatusesChanged,
-        openStream,
-        report: (environmentId, statuses) => service.setWslHostStatuses(environmentId, statuses),
-        now: Date.now
-      })
+  return runWslHostAgentAwakeWhileAuto(service, () =>
+    watchWslHostAgents((id, statuses) => service.setWslHostStatuses(id, statuses))
   )
+}
+
+export function watchWslHostAgents(report: WslHostAgentAwakeDeps['report']): WslHostAgentAwake {
+  return new WslHostAgentAwake({
+    listHosts: () => getWslHostService()?.getStatuses() ?? [],
+    onHostsChanged: onWslHostStatusesChanged,
+    openStream: createQuietWslHostStreamOpener(),
+    report,
+    now: Date.now
+  })
 }

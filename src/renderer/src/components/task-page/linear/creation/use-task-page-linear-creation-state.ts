@@ -1,140 +1,52 @@
-import type { TaskPageJiraListProjectionModel } from '../../jira/listing/use-task-page-jira-list-projection'
-import { useState, useMemo, useEffect, useReducer, type SetStateAction } from 'react'
+import type { TaskPageGroups } from '../../task-page-groups'
+import { useState, useMemo, useEffect, useSyncExternalStore, type SetStateAction } from 'react'
 import {
   useTeamMembers,
   useTeamLabels,
   useTeamStates
 } from '@/lib/work-items/linear/useIssueMetadata'
-import {
-  useTaskCreationDraftRetention,
-  type LinearIssueForm,
-  linearIssueFormPickerDefaults as pickerDefaults,
-  sameLinearIssueFormSignature as sameSignature,
-  linearIssueFormSignature as signatureOf,
-  completeLinearIssueForm,
-  handoffLinearIssueForm as handoff
-} from '@/components/task-page/creation/use-task-creation-draft-retention'
+import { useTaskCreationDraftRetention } from '@/components/task-page/creation/use-task-creation-draft-retention'
+import { useLinearIssueCreationForm } from './use-linear-issue-creation-form'
 import { useNewLinearIssueProjects } from './use-new-linear-issue-projects'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
-import { writeNewLinearIssueDraft, writeNewLinearProjectDraft } from '../../task-page-draft-storage'
+import { writeNewLinearProjectDraft } from '../../task-page-draft-storage'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
-type FormAction = (value: LinearIssueForm, target: string) => LinearIssueForm
-export function useLinearIssueCreationForm(
-  runtime: string,
-  initial = { open: false, title: '', body: '' }
+import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
+import { subscribeProviderRuntimeSessionGeneration } from '@/runtime/hosts/observations/provider-runtime-context'
+
+export function useTaskPageLinearCreationState(
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'providerStatus'
+    | 'accountScope'
+    | 'sourceHosts'
+    | 'gitlabPage'
+    | 'codeHostDetail'
+    | 'newGitHubIssue'
+    | 'linearDetail'
+    | 'linearProject'
+    | 'linearTeams'
+  >
 ) {
-  const [form, update] = useReducer(
-    (previous: LinearIssueForm, action: FormAction) => action(previous, runtime),
-    {
-      ...initial,
-      ...pickerDefaults,
-      runtime,
-      attempt: null,
-      occurrence: {},
-      titleContributor: {},
-      bodyContributor: {},
-      retirement: null
-    }
+  const { settings, activeModal } = groups.taskPage
+  const { linearConnected } = groups.providerStatus
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const source = useMemo(
+    () => linearTaskSourceContext ?? defaultScopeSource(settings),
+    [linearTaskSourceContext, settings]
   )
-  const retention = useTaskCreationDraftRetention({
-    open: form.open,
-    signature: form.open ? form : (form.retirement ?? form),
-    sameSignature,
-    draft: {
-      title: (form.open ? form : (form.retirement ?? form)).title,
-      body: (form.open ? form : (form.retirement ?? form)).body
-    },
-    writeDraft: writeNewLinearIssueDraft
-  })
-  const commands = useMemo(() => {
-    const field =
-      <
-        K extends keyof Pick<
-          LinearIssueForm,
-          'open' | 'title' | 'body' | keyof typeof pickerDefaults
-        >
-      >(
-        key: K
-      ) =>
-      (value: SetStateAction<LinearIssueForm[K]>) => {
-        const contribution = {}
-        update((current, target) => {
-          if (current.runtime !== runtime && target !== runtime) {
-            return current
-          }
-          const previous = current.runtime === runtime ? current : handoff(current, runtime)
-          const next = typeof value === 'function' ? value(previous[key]) : value
-          if (Object.is(next, previous[key])) {
-            return previous
-          }
-          return {
-            ...previous,
-            runtime,
-            [key]: next,
-            occurrence: key === 'open' && next ? contribution : previous.occurrence,
-            titleContributor: key === 'title' ? contribution : previous.titleContributor,
-            bodyContributor: key === 'body' ? contribution : previous.bodyContributor,
-            retirement: key === 'open' ? (next ? null : signatureOf(previous)) : previous.retirement
-          }
-        })
-      }
-    return {
-      setNewLinearIssueOpen: field('open'),
-      setNewLinearIssueTitle: field('title'),
-      setNewLinearIssueBody: field('body'),
-      setNewLinearIssueStateId: field('stateId'),
-      setNewLinearIssueAssigneeId: field('assigneeId'),
-      setNewLinearIssuePriority: field('priority'),
-      setNewLinearIssueProjectId: field('projectId'),
-      setNewLinearIssueLabelIds: field('labelIds'),
-      completeNewLinearIssueDraft(submitted: ReturnType<typeof retention.capture>) {
-        retention.complete(submitted)
-        update((previous, target) =>
-          completeLinearIssueForm(previous, runtime, target, submitted.signature)
-        )
-      },
-      beginNewLinearIssue: (attempt: NonNullable<LinearIssueForm['attempt']>) =>
-        update((previous, target) =>
-          target === runtime ? { ...handoff(previous, runtime), attempt } : previous
-        ),
-      settleNewLinearIssue: (attempt: NonNullable<LinearIssueForm['attempt']>) =>
-        update((previous, target) =>
-          target === runtime && previous.runtime === runtime && previous.attempt === attempt
-            ? { ...previous, attempt: null }
-            : previous
-        ),
-      resetNewLinearIssue: () =>
-        update((previous, target) => (target === runtime ? handoff(previous, runtime) : previous))
-    }
-  }, [retention, runtime])
-  return {
-    ...commands,
-    newLinearIssueOpen: form.open,
-    newLinearIssueTitle: form.title,
-    newLinearIssueBody: form.body,
-    newLinearIssueSubmitting: form.attempt !== null,
-    newLinearIssueStateId: form.stateId,
-    newLinearIssueAssigneeId: form.assigneeId,
-    newLinearIssuePriority: form.priority,
-    newLinearIssueProjectId: form.projectId,
-    newLinearIssueLabelIds: form.labelIds,
-    captureNewLinearIssueDraft: retention.capture
-  }
-}
-export function useTaskPageLinearCreationState(model: TaskPageJiraListProjectionModel) {
-  const {
-    settings,
-    activeModal,
-    linearConnected,
-    selectedLinearWorkspaceId,
-    linearTaskSourceContext,
-    gitlabDialogItem,
-    dialogWorkItem,
-    newIssueOpen,
-    selectedLinearIssue,
-    selectedLinearProject,
-    availableTeams
-  } = model
+  const sourceKey = useSyncExternalStore(
+    subscribeProviderRuntimeSessionGeneration,
+    () => getLinearSourceScope(source).contextKey
+  )
+  const { gitlabDialogItem } = groups.gitlabPage
+  const { dialogWorkItem } = groups.codeHostDetail
+  const { newIssueOpen } = groups.newGitHubIssue
+  const { selectedLinearIssue } = groups.linearDetail
+  const { selectedLinearProject } = groups.linearProject
+  const { availableTeams } = groups.linearTeams
   const [newLinearProjectOpen, setNewLinearProjectOpen] = useState(false)
   const [newLinearProjectName, setNewLinearProjectName] = useState('')
   const [newLinearProjectDescription, setNewLinearProjectDescription] = useState('')
@@ -153,12 +65,12 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
   )
   const newLinearProjectMembers = useTeamMembers(
     newLinearProjectOpen ? (newLinearProjectTargetTeam?.id ?? null) : null,
-    defaultScopeSource(settings),
+    source,
     newLinearProjectTargetTeam?.workspaceId
   )
   const newLinearProjectLabels = useTeamLabels(
     newLinearProjectOpen ? (newLinearProjectTargetTeam?.id ?? null) : null,
-    defaultScopeSource(settings),
+    source,
     newLinearProjectTargetTeam?.workspaceId
   )
   const setNewLinearProjectTeamId = (id: string | null): void => {
@@ -177,31 +89,26 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
     writeDraft: writeNewLinearProjectDraft
   })
 
-  const issueForm = useLinearIssueCreationForm(model.providerRuntimeContextKey)
+  const issueForm = useLinearIssueCreationForm(groups.providerStatus.providerRuntimeContextKey)
   const { newLinearIssueOpen, newLinearIssueStateId, setNewLinearIssueStateId } = issueForm
   const [newLinearIssueTeamId, setNewLinearIssueTeamIdState] = useState<string | null>(null)
   const newLinearIssueTargetTeam = useMemo(
     () => availableTeams.find((t) => t.id === newLinearIssueTeamId) ?? availableTeams[0] ?? null,
     [availableTeams, newLinearIssueTeamId]
   )
-  const {
-    newLinearIssueProjects,
-    setNewLinearIssueProjects,
-    newLinearIssueProjectsLoading,
-    setNewLinearIssueProjectsLoading
-  } = useNewLinearIssueProjects({
-    open: newLinearIssueOpen && linearConnected,
-    targetTeam: newLinearIssueTargetTeam,
-    selectedLinearWorkspaceId,
-    linearTaskSourceContext,
-    settings
-  })
+  const { newLinearIssueProjects, newLinearIssueProjectsLoading, newLinearIssueProjectsFailed } =
+    useNewLinearIssueProjects({
+      open: newLinearIssueOpen && linearConnected,
+      targetTeam: newLinearIssueTargetTeam,
+      selectedLinearWorkspaceId,
+      source,
+      sourceKey
+    })
   const setNewLinearIssueTeamId = (value: SetStateAction<string | null>): void => {
     const id = typeof value === 'function' ? value(newLinearIssueTeamId) : value
     setNewLinearIssueTeamIdState(id)
     setNewLinearIssueStateId(null)
     issueForm.setNewLinearIssueAssigneeId(null)
-    issueForm.setNewLinearIssuePriority(0)
     const targetTeam = availableTeams.find((team) => team.id === id) ?? availableTeams[0]
     issueForm.setNewLinearIssueProjectId(
       selectedLinearProject?.workspaceId === targetTeam?.workspaceId
@@ -212,24 +119,29 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
   }
   const newLinearStates = useTeamStates(
     linearConnected ? newLinearIssueTargetTeam?.id || null : null,
-    defaultScopeSource(settings),
+    source,
     newLinearIssueTargetTeam?.workspaceId
   )
   const newLinearMembers = useTeamMembers(
     linearConnected ? newLinearIssueTargetTeam?.id || null : null,
-    defaultScopeSource(settings),
+    source,
     newLinearIssueTargetTeam?.workspaceId
   )
   const newLinearLabels = useTeamLabels(
     linearConnected ? newLinearIssueTargetTeam?.id || null : null,
-    defaultScopeSource(settings),
+    source,
     newLinearIssueTargetTeam?.workspaceId
   )
   useEffect(() => {
-    const defaultState =
-      newLinearStates.data.find((s) => s.type === 'unstarted') ?? newLinearStates.data[0]
-    if (!newLinearIssueStateId && defaultState) {
-      setNewLinearIssueStateId(defaultState.id)
+    // Why: a team switch clears the state, but this effect can first run against the previous
+    // team's states and pick one of them. Reset whenever the state is not in the current list.
+    // While the new list loads or after it fails, null lets Linear use the team's default.
+    if (!newLinearStates.data.some((s) => s.id === newLinearIssueStateId)) {
+      const defaultState =
+        newLinearStates.data.find((s) => s.isDefault) ??
+        newLinearStates.data.find((s) => s.type === 'unstarted') ??
+        newLinearStates.data[0]
+      setNewLinearIssueStateId(defaultState?.id ?? null)
     }
   }, [newLinearStates.data, newLinearIssueStateId, setNewLinearIssueStateId])
   const [linearConnectOpen, setLinearConnectOpen] = useState(false)
@@ -247,55 +159,61 @@ export function useTaskPageLinearCreationState(model: TaskPageJiraListProjection
       activeModal === 'none',
     'tasks_open'
   )
-  return Object.assign(model, issueForm, {
-    resetNewLinearIssue: () => {
-      issueForm.resetNewLinearIssue()
-      if (newLinearIssueOpen) {
-        setNewLinearIssueTeamIdState(null)
-      }
+  return {
+    connectDialogs: {
+      linearConnectOpen,
+      setLinearConnectOpen,
+      jiraConnectOpen,
+      setJiraConnectOpen
     },
-    newLinearProjectOpen,
-    setNewLinearProjectOpen,
-    newLinearProjectName,
-    setNewLinearProjectName,
-    newLinearProjectDescription,
-    setNewLinearProjectDescription,
-    newLinearProjectContent,
-    setNewLinearProjectContent,
-    newLinearProjectTeamId,
-    setNewLinearProjectTeamId,
-    newLinearProjectLeadId,
-    setNewLinearProjectLeadId,
-    newLinearProjectMemberIds,
-    setNewLinearProjectMemberIds,
-    newLinearProjectLabelIds,
-    setNewLinearProjectLabelIds,
-    newLinearProjectPriority,
-    setNewLinearProjectPriority,
-    newLinearProjectStartDate,
-    setNewLinearProjectStartDate,
-    newLinearProjectTargetDate,
-    setNewLinearProjectTargetDate,
-    newLinearProjectSubmitting,
-    setNewLinearProjectSubmitting,
-    newLinearProjectTargetTeam,
-    newLinearProjectMembers,
-    newLinearProjectLabels,
-    discardNewLinearProjectDraft,
-    newLinearIssueTeamId,
-    setNewLinearIssueTeamId,
-    newLinearIssueTargetTeam,
-    newLinearIssueProjects,
-    setNewLinearIssueProjects,
-    newLinearIssueProjectsLoading,
-    setNewLinearIssueProjectsLoading,
-    newLinearStates,
-    newLinearMembers,
-    newLinearLabels,
-    linearConnectOpen,
-    setLinearConnectOpen,
-    jiraConnectOpen,
-    setJiraConnectOpen
-  })
+    newLinearProject: {
+      source,
+      sourceKey,
+      newLinearProjectOpen,
+      setNewLinearProjectOpen,
+      newLinearProjectName,
+      setNewLinearProjectName,
+      newLinearProjectDescription,
+      setNewLinearProjectDescription,
+      newLinearProjectContent,
+      setNewLinearProjectContent,
+      setNewLinearProjectTeamId,
+      newLinearProjectLeadId,
+      setNewLinearProjectLeadId,
+      newLinearProjectMemberIds,
+      setNewLinearProjectMemberIds,
+      newLinearProjectLabelIds,
+      setNewLinearProjectLabelIds,
+      newLinearProjectPriority,
+      setNewLinearProjectPriority,
+      newLinearProjectStartDate,
+      setNewLinearProjectStartDate,
+      newLinearProjectTargetDate,
+      setNewLinearProjectTargetDate,
+      newLinearProjectSubmitting,
+      setNewLinearProjectSubmitting,
+      newLinearProjectTargetTeam,
+      newLinearProjectMembers,
+      newLinearProjectLabels,
+      discardNewLinearProjectDraft
+    },
+    newLinearIssue: {
+      ...issueForm,
+      resetNewLinearIssue: () => {
+        issueForm.resetNewLinearIssue()
+        if (newLinearIssueOpen) {
+          setNewLinearIssueTeamIdState(null)
+        }
+      },
+      newLinearIssueTeamId,
+      setNewLinearIssueTeamId,
+      newLinearIssueTargetTeam,
+      newLinearIssueProjects,
+      newLinearIssueProjectsLoading,
+      newLinearIssueProjectsFailed,
+      newLinearStates,
+      newLinearMembers,
+      newLinearLabels
+    }
+  }
 }
-export type TaskPageLinearCreationStateModel = ReturnType<typeof useTaskPageLinearCreationState>

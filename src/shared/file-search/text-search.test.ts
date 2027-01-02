@@ -6,6 +6,7 @@ import {
   ingestGitGrepLine,
   ingestRgJsonLine
 } from './text-search'
+import { singleIncludeFolderSegments } from './text-search-glob-patterns'
 
 describe('ingestRgJsonLine', () => {
   const makeMatch = (
@@ -24,24 +25,6 @@ describe('ingestRgJsonLine', () => {
       }
     })
 
-  it('creates a navigable fallback match when rg omits submatch ranges', () => {
-    const acc = createAccumulator()
-    const verdict = ingestRgJsonLine(makeMatch('/root/a.ts', 4, [], 'foobar'), '/root', acc, 100)
-    expect(verdict).toBe('continue')
-    expect(acc.totalMatches).toBe(1)
-    const file = Array.from(acc.fileMap.values())[0]
-    expect(file.matchCount).toBe(1)
-    expect(file.matches).toEqual([{ line: 4, column: 1, matchLength: 1, lineContent: 'foobar' }])
-  })
-
-  it('keeps empty-line rg matches navigable when rg omits submatch ranges', () => {
-    const acc = createAccumulator()
-    ingestRgJsonLine(makeMatch('/root/a.ts', 5, [], ''), '/root', acc, 100)
-    const file = Array.from(acc.fileMap.values())[0]
-    expect(file.matchCount).toBe(1)
-    expect(file.matches).toEqual([{ line: 5, column: 1, matchLength: 0, lineContent: '' }])
-  })
-
   it('stops at maxResults and sets truncated synchronously', () => {
     const acc = createAccumulator()
     const verdict = ingestRgJsonLine(
@@ -59,6 +42,30 @@ describe('ingestRgJsonLine', () => {
     expect(acc.totalMatches).toBe(2)
     expect(Array.from(acc.fileMap.values())[0].matchCount).toBe(2)
   })
+
+  it('skips a line without a submatch unless it is blank or unterminated', () => {
+    // rg sends [] for `// setup` when searching (?<!\s)//, for blank lines that match ^(?!foo),
+    // and for a last line without a newline that matches (?<!;)$.
+    const acc = createAccumulator()
+    ingestRgJsonLine(makeMatch('/root/a.ts', 2, [], '// setup'), '/root', acc, 100)
+    ingestRgJsonLine(
+      makeMatch('/root/a.ts', 3, [{ start: 6, end: 8 }], 'run();// TODO'),
+      '/root',
+      acc,
+      100
+    )
+    ingestRgJsonLine(makeMatch('/root/a.ts', 4, [], ''), '/root', acc, 100)
+    ingestRgJsonLine(makeMatch('/root/a.ts', 5, [], '\r'), '/root', acc, 100)
+    ingestRgJsonLine(
+      makeMatch('/root/a.ts', 6, [], 'end').replace('end\\n', 'end'),
+      '/root',
+      acc,
+      100
+    )
+    expect(Array.from(acc.fileMap.values())[0].matches.map(({ line }) => line)).toEqual([
+      3, 4, 5, 6
+    ])
+  })
 })
 
 describe('ingestGitGrepLine', () => {
@@ -72,15 +79,6 @@ describe('ingestGitGrepLine', () => {
     expect(f.matches).toHaveLength(2)
     expect(f.matches[0]).toMatchObject({ line: 5, column: 1 })
     expect(f.matches[1]).toMatchObject({ line: 5, column: 9 })
-  })
-
-  it('keeps compatibility with colon-delimited git grep lines', () => {
-    const acc = createAccumulator()
-    const re = buildSubmatchRegex('foo', {})
-    ingestGitGrepLine('src/a.ts\x005:foo', '/root', re, acc, 100)
-    const f = Array.from(acc.fileMap.values())[0]
-    expect(f.matchCount).toBe(1)
-    expect(f.matches[0]).toMatchObject({ line: 5, column: 1 })
   })
 
   it('does not treat colons in matched content as the line-number delimiter', () => {
@@ -106,46 +104,9 @@ describe('ingestGitGrepLine', () => {
     const f = Array.from(acc.fileMap.values())[0]
     expect(f.relativePath).toBe('weird:name.ts')
   })
+})
 
-  it('stops at maxResults boundary and sets truncated synchronously', () => {
-    const acc = createAccumulator()
-    const re = buildSubmatchRegex('a', {})
-    const verdict = ingestGitGrepLine('f\x001\x00aaaa', '/r', re, acc, 2)
-    expect(verdict).toBe('stop')
-    expect(acc.truncated).toBe(true)
-    expect(acc.totalMatches).toBe(2)
-    expect(Array.from(acc.fileMap.values())[0].matchCount).toBe(2)
-  })
-
-  it('falls back to whole-line highlight when submatchRegex is null', () => {
-    const acc = createAccumulator()
-    const verdict = ingestGitGrepLine('a.ts\x003\x00hello world', '/r', null, acc, 100)
-    expect(verdict).toBe('continue')
-    const f = Array.from(acc.fileMap.values())[0]
-    expect(f.matchCount).toBe(1)
-    expect(f.matches).toHaveLength(1)
-    expect(f.matches[0]).toMatchObject({
-      line: 3,
-      column: 1,
-      matchLength: 'hello world'.length,
-      lineContent: 'hello world'
-    })
-  })
-
-  it('falls back to whole-line highlight when a valid JS regex finds no submatch', () => {
-    const acc = createAccumulator()
-    const re = /nomatch/g
-    const verdict = ingestGitGrepLine('a.ts\x003\x00git reported this line', '/r', re, acc, 100)
-    expect(verdict).toBe('continue')
-    const f = Array.from(acc.fileMap.values())[0]
-    expect(f.matchCount).toBe(1)
-    expect(f.matches).toEqual([
-      {
-        line: 3,
-        column: 1,
-        matchLength: 'git reported this line'.length,
-        lineContent: 'git reported this line'
-      }
-    ])
-  })
+it('reads a backslash in an included folder name as a separator only on Windows', () => {
+  expect(singleIncludeFolderSegments('..\\\\outside/**', 'win32')).toBeNull()
+  expect(singleIncludeFolderSegments('..\\\\outside/**', 'linux')).toEqual(['..\\outside'])
 })

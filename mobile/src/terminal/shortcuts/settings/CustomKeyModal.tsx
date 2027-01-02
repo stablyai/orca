@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { Fragment, useCallback, useMemo, useState } from 'react'
+import { Keyboard, View, Text, Pressable } from 'react-native'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { TextField } from '../../../components/composer-input/TextField'
 import { FieldTextInput } from '../../../components/composer-input/FieldTextInput'
@@ -7,6 +7,7 @@ import { MobileSegmentedControl } from '../../../components/controls/MobileSegme
 import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import { ListGroup, ListRow, SectionHeader } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { useDiscardQuestion } from '../../../components/sheets/ConfirmModal'
 import {
   buildTerminalShortcutKey,
   normalizeShortcutKeyInput,
@@ -18,6 +19,7 @@ import {
   terminalSpecialKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
 import { customKeyModalStylesSheet } from './CustomKeyModal.styles'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { updateStoredCustomKeys, type CustomKey } from '../../key-input/terminal-custom-keys'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -118,13 +120,20 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
     () => buildTerminalShortcutKey({ key: shortcutKey, modifiers: shortcutModifiers }),
     [shortcutKey, shortcutModifiers]
   )
-  const macroName = macroLabel.trim() || macroText.trim().slice(0, 12)
+  const macroFallbackName = sliceAtCodeUnitLimit(macroText.trim(), 12)
+  const macroName = macroLabel.trim() || macroFallbackName
   const canAdd = kind === 'combo' ? shortcut !== null : macroText.trim().length > 0
+
+  const guard = useDiscardQuestion({
+    unsaved: Boolean(macroName),
+    subject: t('components.customKeyModal.title', 'Add a key'),
+    onClose
+  })
 
   const add = () => {
     if (kind === 'combo') {
       if (shortcut) {
-        void addKey({ label: shortcut.label, bytes: shortcut.bytes, enter: false })
+        void addKey({ label: shortcut.label, bytes: shortcut.bytes, enter: false, kind: 'combo' })
       }
       return
     }
@@ -132,7 +141,8 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
       void addKey({
         label: macroName,
         bytes: macroEnter ? `${macroText}\r` : macroText,
-        enter: false
+        enter: false,
+        kind: 'text'
       })
     }
   }
@@ -142,18 +152,28 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
       on ? [...current, modifier] : current.filter((item) => item !== modifier)
     )
 
+  const closePicker = () => {
+    // Its field stays while it fades out, where one more typed letter would pick again.
+    Keyboard.dismiss()
+    setPickingKey(false)
+  }
   const pickKey = (key: string) => {
     setShortcutKey(key)
-    setPickingKey(false)
+    closePicker()
   }
 
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
+    <BottomDrawer
+      visible={visible}
+      question={guard.question}
+      {...guard.dismissProps}
+      onClose={onClose}
+    >
       {pickingKey ? (
-        <>
+        <Fragment key="key">
           <SheetHeader
             title={t('components.customKeyModal.key', 'Key')}
-            onBack={{ label: t('common.back', 'Back'), onPress: () => setPickingKey(false) }}
+            onBack={{ label: t('common.back', 'Back'), onPress: closePicker }}
           />
           <SectionHeader
             title={t('components.customKeyModal.letterOrSymbol', 'Letter, number or symbol')}
@@ -212,16 +232,21 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
             </View>
           ))}
           <View style={styles.bottomSpace} />
-        </>
+        </Fragment>
       ) : (
         <>
           <SheetHeader
             title={t('components.customKeyModal.title', 'Add a key')}
             // What the new key will read, kept as a line even when empty so switching kinds doesn't move the title.
             subtitle={kind === 'combo' ? (shortcut?.label ?? '') : macroName}
-            leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose }}
+            leading={{
+              label: t('common.cancel', 'Cancel'),
+              symbol: 'close',
+              onPress: () => guard.leave(onClose)
+            }}
             trailing={{
               label: t('components.customKeyModal.add', 'Add'),
+              symbol: 'check',
               onPress: add,
               disabled: !canAdd
             }}
@@ -279,8 +304,7 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
                 value={macroLabel}
                 onChangeText={setMacroLabel}
                 placeholder={
-                  macroText.trim().slice(0, 12) ||
-                  t('components.customKeyModal.labelPlaceholder', 'e.g. Build')
+                  macroFallbackName || t('components.customKeyModal.labelPlaceholder', 'e.g. Build')
                 }
                 accessibilityLabel={t('components.customKeyModal.name', 'Name on the key')}
                 autoCapitalize="none"

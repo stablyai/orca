@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { SearchSubprocessLineAccumulator } from '../../../../shared/process-streams/search-subprocess-lines'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { SearchSubprocessLineAccumulator } from '#shared/process-streams/search-subprocess-lines'
 import { killSourceControlAgentProcess } from '../../../text-generation/execution/source-control-agent-termination'
 import { spawnSupervisedAgent } from '../../../text-generation/execution/source-control-supervised-agent-spawn'
 import {
@@ -28,7 +28,8 @@ const request = lazyZodSchema(() =>
         'branch-name',
         'jira-issue-summary',
         'conversation-name',
-        'dictation-cleanup'
+        'dictation-cleanup',
+        'prompt-suggestion'
       ])
       .optional(),
     timeoutMs: z.number().int().positive()
@@ -88,7 +89,8 @@ async function start(line: string): Promise<void> {
         if (context?.captureVersion) {
           readVersionStdout = launch.readStdout
         }
-        return spawnSupervisedAgent(launch, launch.env)
+        // This program runs without the app, whose native owner is not in the distro.
+        return spawnSupervisedAgent(launch, launch.env, { scriptOwner: true })
       },
       stop: (child) => killSourceControlAgentProcess(child)
     })

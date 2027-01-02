@@ -9,6 +9,9 @@ import {
  *  ask: the pane runs another job, so the user is asked before it is stopped. */
 export type CliChatResumeClose = 'keep' | 'close' | 'ask'
 
+/** closeUnsupported: the host cannot close the terminal, so it stays whether or not its agent quit. */
+export type CliChatResumeAdmittedClose = CliChatResumeClose | 'closeUnsupported'
+
 /** Only the host's proof that the pane's shell runs nothing shows its agent quit; a CLI has no
  *  status row before its first hook, so anything short of that proof closes. */
 export function cliChatResumeCloseFromProbe(

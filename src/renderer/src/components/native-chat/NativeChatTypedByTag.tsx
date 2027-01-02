@@ -1,14 +1,35 @@
+import { PersonAvatar } from '@/components/PersonAvatar'
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import {
   otherPersonTypistWords,
-  type OtherPersonTypist
-} from '../../../../shared/agent-session/journal/agent-journal-typed-by'
+  typistOtherThanViewer,
+  type PersonTypist
+} from '#shared/agent-session/journal/agent-journal-typed-by'
+
+/** The typist when it is someone other than this window's Orca account, else undefined. */
+export function useOtherPersonTypist(typist: PersonTypist | undefined): PersonTypist | undefined {
+  const viewer = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
+  )
+  return typistOtherThanViewer(typist, viewer)
+}
 
 /** "Sam Lee · Sam's MacBook Pro" over a message another person typed on their paired computer. */
-export function NativeChatTypedByTag({ typist }: { typist: OtherPersonTypist }): React.JSX.Element {
+export function NativeChatTypedByTag({ typist }: { typist: PersonTypist }): React.JSX.Element {
   const t = useTranslate()
   const { name, computer, label } = otherPersonTypistWords(typist, t)
+  if (isBotChatSharingReleased()) {
+    return (
+      <span title={label} className="flex min-w-0 max-w-full items-center gap-1.5 pb-0.5 text-xs">
+        <PersonAvatar name={name} className="size-5" />
+        <span className="min-w-0 truncate font-medium text-chat-foreground">{name}</span>
+      </span>
+    )
+  }
   return (
     <Badge variant="chatSender" title={label}>
       <span className="min-w-0 truncate font-medium text-chat-foreground">{name}</span>
@@ -22,7 +43,7 @@ export function NativeChatTypedByTag({ typist }: { typist: OtherPersonTypist }):
 export function NativeChatTypedByQueuedLine({
   typist
 }: {
-  typist: OtherPersonTypist
+  typist: PersonTypist
 }): React.JSX.Element {
   const t = useTranslate()
   const { name, computer, label } = otherPersonTypistWords(typist, t)

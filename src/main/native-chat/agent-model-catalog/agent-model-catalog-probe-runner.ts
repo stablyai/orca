@@ -1,22 +1,26 @@
-import type { ClaudeBackgroundFailedExit } from '../../../shared/text-generation/launch/claude-background-run-isolation'
+import type { ClaudeBackgroundFailedExit } from '#shared/text-generation/launch/claude-background-run-isolation'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import { StringDecoder } from 'node:string_decoder'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { armDeadlineAfterSpawn } from '../../provider-process/provider-child'
 import type { ProviderProcessClosePolicy } from '../../provider-process/provider-process-close'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../provider-process/provider-process-supervisor'
 import { providerLaunchFailed } from '../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
+import { isAbandonedWorkerChildError } from '../../worker-thread-child-process/worker-thread-child-process'
+import { modelCatalogWorkerSpawner } from './agent-model-catalog-worker-spawn'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { recoverHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
 
 // Allow cold network-backed listings; timed-out pickers retain their existing catalog.
 export const AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS = 15_000
 export const AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
-const STDERR_DETAIL_MAX_CHARS = 400
 const UNSUPERVISED_GRACEFUL_EXIT_MS = 1_500
 const FORCED_EXIT_MS = 1_000
 
@@ -71,15 +75,37 @@ export async function runAgentModelCatalogListing(
   launch: AgentModelCatalogListingLaunch,
   options: AgentModelCatalogRunnerOptions
 ): Promise<string> {
+  const attempt = await runAgentModelCatalogListingOnce(launch, options)
+  if (attempt.ok) {
+    return attempt.output
+  }
+  if (!options.signal?.aborted && attempt.spawnError !== undefined) {
+    const recoveredCwd = await recoverHiddenProbeCwd(launch.cwd, attempt.spawnError)
+    if (recoveredCwd !== null) {
+      const retry = await runAgentModelCatalogListingOnce({ ...launch, cwd: recoveredCwd }, options)
+      if (retry.ok) {
+        return retry.output
+      }
+      throw retry.error
+    }
+  }
+  throw attempt.error
+}
+
+async function runAgentModelCatalogListingOnce(
+  launch: AgentModelCatalogListingLaunch,
+  options: AgentModelCatalogRunnerOptions
+): Promise<{ ok: true; output: string } | { ok: false; error: unknown; spawnError?: Error }> {
   const timeoutMs =
     options.timeoutMs === undefined ? AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS : options.timeoutMs
   throwIfStopped(options.signal, launch.command)
+  const spawnImpl = options.spawnImpl ?? modelCatalogWorkerSpawner(options.platform)
   const managed = spawnManagedProviderProcess(launch, {
     site: options.site,
     // Request EOF completes input without requesting process shutdown.
     lifetime: 'one-shot',
     policy: probeClosePolicy,
-    ...(options.spawnImpl ? { spawnImpl: options.spawnImpl } : {}),
+    ...(spawnImpl ? { spawnImpl } : {}),
     ...(options.platform ? { platform: options.platform } : {}),
     ...(options.inheritedEnv ? { inheritedEnv: options.inheritedEnv } : {})
   })
@@ -88,12 +114,13 @@ export async function runAgentModelCatalogListing(
   const output = createOutputSink(
     options.maxOutputBytes ?? AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES
   )
-  const stderrDetail = (): string => managed.stderrTail().trim().slice(0, STDERR_DETAIL_MAX_CHARS)
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const stderrDetail = (): string => providerStderrDetail(managed.stderrTail())
+  let cancelTimer = (): void => {}
   let partialTimer: ReturnType<typeof setTimeout> | undefined
+  let spawnError: Error | undefined
   let onAbort = (): void => {}
   try {
-    return await new Promise<string>((resolve, reject) => {
+    const text = await new Promise<string>((resolve, reject) => {
       const fail = (
         message: string,
         reason: AgentModelCatalogProbeFailure,
@@ -118,17 +145,11 @@ export async function runAgentModelCatalogListing(
           ? failUnlessReady(`${launch.command} listing timed out`, 'timeout')
           : fail(`${launch.command} listing stopped`, 'stopped')
       options.signal?.addEventListener('abort', onAbort, { once: true })
-      timer =
-        timeoutMs === null
-          ? undefined
-          : setTimeout(
-              () =>
-                failUnlessReady(
-                  `${launch.command} did not list models within ${timeoutMs}ms`,
-                  'timeout'
-                ),
-              timeoutMs
-            )
+      if (timeoutMs !== null) {
+        cancelTimer = armDeadlineAfterSpawn(child, timeoutMs, () =>
+          failUnlessReady(`${launch.command} did not list models within ${timeoutMs}ms`, 'timeout')
+        )
+      }
       child.stdout.on('data', (chunk: Buffer | string) => {
         output.write(chunk)
         if (output.truncated()) {
@@ -160,7 +181,10 @@ export async function runAgentModelCatalogListing(
       child.stdin.on('error', () => {})
       child.on('error', (error) => {
         if (child.pid === undefined || providerLaunchFailed(error)) {
+          spawnError ??= error
           fail(`${launch.command} could not start: ${error.message}`, 'spawn')
+        } else if (isAbandonedWorkerChildError(error)) {
+          fail(`${launch.command} listing lost its process worker: ${error.message}`, 'exit')
         }
       })
       // close follows stdout drainage; exit may arrive before the final bytes.
@@ -187,8 +211,11 @@ export async function runAgentModelCatalogListing(
         child.stdin.end(launch.stdin ?? '')
       } catch {}
     })
+    return { ok: true, output: text }
+  } catch (error) {
+    return { ok: false, error, spawnError }
   } finally {
-    clearTimeout(timer)
+    cancelTimer()
     clearTimeout(partialTimer)
     options.signal?.removeEventListener('abort', onAbort)
     await managed.close()
@@ -211,7 +238,11 @@ export function isAgentModelCatalogWorkTimeout(signal?: AbortSignal): boolean {
 
 export type AgentModelCatalogReady<T> = (cleanup: () => Promise<unknown>, partial?: () => T) => void
 
-export type AgentModelCatalogProbeConnection = { close(): Promise<unknown> }
+export type AgentModelCatalogProbeConnection = {
+  close(): Promise<unknown>
+  readonly pid?: number | undefined
+  readonly spawned?: Promise<void>
+}
 
 export async function runAgentModelCatalogSession<C extends AgentModelCatalogProbeConnection, T>(
   open: () => C,
@@ -222,7 +253,7 @@ export async function runAgentModelCatalogSession<C extends AgentModelCatalogPro
     options.timeoutMs === undefined ? AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS : options.timeoutMs
   throwIfStopped(options.signal, options.label)
   const connection = open()
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let cancelTimer = (): void => {}
   let cleanup: (() => Promise<unknown>) | undefined
   let partial: (() => T) | undefined
   let settled = false
@@ -246,17 +277,20 @@ export async function runAgentModelCatalogSession<C extends AgentModelCatalogPro
       if (isAgentModelCatalogWorkTimeout(options.signal)) {
         expire()
       } else {
+        settled = true
         reject(new AgentModelCatalogProbeError(`${options.label} listing stopped`, 'stopped'))
       }
     }
     options.signal?.addEventListener('abort', onAbort, { once: true })
-    timer = timeoutMs === null ? undefined : setTimeout(expire, timeoutMs)
+    if (timeoutMs !== null) {
+      cancelTimer = armDeadlineAfterSpawn(connection, timeoutMs, expire)
+    }
   })
   try {
     return await Promise.race([body(connection, ready), deadline])
   } finally {
     settled = true
-    clearTimeout(timer)
+    cancelTimer()
     options.signal?.removeEventListener('abort', onAbort)
     if (cleanup) {
       await withTimeout(cleanup(), 1_000, undefined)

@@ -2,20 +2,26 @@ import { randomUUID } from 'node:crypto'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
-} from '../../../shared/workspace-layout/terminal-tab-types'
-import { isTerminalLeafId } from '../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import {
   collectLayoutLeafIdsInOrder,
   firstLayoutLeafId
-} from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+} from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
-export type LayoutLeafNormalization = {
+type LayoutLeafNormalization = {
   snapshot: TerminalLayoutSnapshot
   changed: boolean
   leafIdByInputLeafId: Map<string, string>
 }
 
-export function collectLayoutLeafCounts(
+const normalizedSnapshots = new WeakSet<TerminalLayoutSnapshot>()
+
+export function isNormalizedTerminalLayoutSnapshot(snapshot: TerminalLayoutSnapshot): boolean {
+  return normalizedSnapshots.has(snapshot)
+}
+
+function collectLayoutLeafCounts(
   node: TerminalPaneLayoutNode,
   counts = new Map<string, number>()
 ): Map<string, number> {
@@ -39,7 +45,7 @@ export function cloneLayoutNode(node: TerminalPaneLayoutNode): TerminalPaneLayou
   }
 }
 
-export function cloneLayoutWithLeafIds(
+function cloneLayoutWithLeafIds(
   node: TerminalPaneLayoutNode,
   leafIdByInputLeafId: Map<string, string>,
   duplicatedInputLeafIds: Set<string>
@@ -59,7 +65,7 @@ export function cloneLayoutWithLeafIds(
   }
 }
 
-export function remapLeafRecordForPersistence(
+function remapLeafRecordForPersistence(
   source: Record<string, string> | undefined,
   leafIdByInputLeafId: Map<string, string>,
   duplicatedInputLeafIds: Set<string>
@@ -80,7 +86,7 @@ export function remapLeafRecordForPersistence(
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-export function leafRecordEquivalent(
+function leafRecordEquivalent(
   left: Record<string, string> | undefined,
   right: Record<string, string> | undefined
 ): boolean {
@@ -112,6 +118,7 @@ export function normalizeTerminalLayoutSnapshotForPersistence(
 ): LayoutLeafNormalization {
   const inputRoot = snapshot.root
   if (!inputRoot) {
+    normalizedSnapshots.add(snapshot)
     return { snapshot, changed: false, leafIdByInputLeafId: new Map() }
   }
   let changed = false
@@ -199,6 +206,7 @@ export function normalizeTerminalLayoutSnapshotForPersistence(
     expandedLeafId !== snapshot.expandedLeafId ||
     chatLeafId !== (snapshot.chatLeafId ?? null)
   if (!changed && !recordsChanged && !metadataChanged) {
+    normalizedSnapshots.add(snapshot)
     return { snapshot, changed: false, leafIdByInputLeafId }
   }
   const {
@@ -209,18 +217,20 @@ export function normalizeTerminalLayoutSnapshotForPersistence(
     chatLeafId: _oldChatLeafId,
     ...snapshotWithoutLeafRecords
   } = snapshot
+  const normalizedSnapshot: TerminalLayoutSnapshot = {
+    ...snapshotWithoutLeafRecords,
+    root,
+    activeLeafId,
+    expandedLeafId,
+    ...(chatLeafId ? { chatLeafId } : {}),
+    ...(ptyIdsByLeafId ? { ptyIdsByLeafId } : {}),
+    ...(buffersByLeafId ? { buffersByLeafId } : {}),
+    ...(scrollbackRefsByLeafId ? { scrollbackRefsByLeafId } : {}),
+    ...(titlesByLeafId ? { titlesByLeafId } : {})
+  }
+  normalizedSnapshots.add(normalizedSnapshot)
   return {
-    snapshot: {
-      ...snapshotWithoutLeafRecords,
-      root,
-      activeLeafId,
-      expandedLeafId,
-      ...(chatLeafId ? { chatLeafId } : {}),
-      ...(ptyIdsByLeafId ? { ptyIdsByLeafId } : {}),
-      ...(buffersByLeafId ? { buffersByLeafId } : {}),
-      ...(scrollbackRefsByLeafId ? { scrollbackRefsByLeafId } : {}),
-      ...(titlesByLeafId ? { titlesByLeafId } : {})
-    },
+    snapshot: normalizedSnapshot,
     changed: true,
     leafIdByInputLeafId
   }

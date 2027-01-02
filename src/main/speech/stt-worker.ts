@@ -1,9 +1,15 @@
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { MessagePortMain } from 'electron'
-import type { SpeechAudioPortMessage } from '../../shared/speech/speech-types'
+import type * as TranscribeCpp from 'transcribe-cpp'
+import type { SpeechAudioPortMessage } from '#shared/speech/speech-types'
 import type { SttRecognizer, SttRecognizerInit, SttRecognizerPost } from './stt-recognizer'
 import { createTranscribeCppRecognizer } from './stt-transcribe-cpp-recognizer'
 import { connectSttWorkerParentPort } from './stt-worker-parent-port'
 import type { SttWorkerRequest } from './stt-worker-process'
+import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
+
+stripElectronJsFlagsFromExecArgv()
 
 // A desktop renderer's audio for one stream, posted straight here instead of through main.
 type AudioPortInput = {
@@ -45,8 +51,27 @@ async function handleFeed(msg: Extract<SttWorkerRequest, { type: 'feed' }>): Pro
   try {
     await recognizer?.feed(msg.streamId, msg.samples, msg.sampleRate)
   } catch (err) {
+    if (parentPort.backend && audioPorts.has(msg.streamId)) {
+      // Skip queued frames until the core discards the failed recording.
+      discarded.add(msg.streamId)
+    }
     parentPort.post({ type: 'error', streamId: msg.streamId, error: String(err) })
   }
+}
+
+function validAudio(value: unknown): value is SpeechAudioPortMessage {
+  if (!value || typeof value !== 'object' || !('type' in value)) {
+    return false
+  }
+  return (
+    value.type === 'end' ||
+    (value.type === 'feed' &&
+      'samples' in value &&
+      value.samples instanceof Float32Array &&
+      value.samples.buffer.byteLength <= 8 * 1024 * 1024 &&
+      'sampleRate' in value &&
+      value.sampleRate === 16000)
+  )
 }
 
 function attachAudioPort(streamId: string, port: MessagePortMain | undefined): void {
@@ -67,7 +92,20 @@ function attachAudioPort(streamId: string, port: MessagePortMain | undefined): v
     port.close()
     input.onEnded?.()
   }
-  port.on('message', ({ data }) => {
+  port.on('message', ({ data, ports }) => {
+    if (parentPort.backend) {
+      for (const extra of ports) {
+        extra.close()
+      }
+      if (ports.length || input.ending || !validAudio(data)) {
+        if (!input.ending && !discarded.has(streamId)) {
+          discarded.add(streamId)
+          parentPort.post({ type: 'error', streamId, error: 'Invalid dictation audio.' })
+        }
+        port.close()
+        return
+      }
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the desktop preload holds the other end, and it sends SpeechAudioPortMessage.
     const msg = data as SpeechAudioPortMessage
     input.ending ||= msg.type === 'end'
@@ -84,7 +122,8 @@ function attachAudioPort(streamId: string, port: MessagePortMain | undefined): v
   // The renderer closes its end right after 'end', so that close must leave the queued frames to decode.
   // A close alone means it canceled or went away.
   port.on('close', () => {
-    if (!input.ending) {
+    // The core discards an abandoned stream. A bare close must not release a pending stop.
+    if (!input.ending && !parentPort.backend) {
       end()
     }
   })
@@ -133,6 +172,14 @@ function handleMessage(
   ports: readonly MessagePortMain[]
 ): void | Promise<void> {
   switch (msg.type) {
+    case 'probe-backends': {
+      const entry = join(msg.speechModulesDir, 'transcribe-cpp', 'dist', 'index.js')
+      return import(pathToFileURL(entry).href)
+        .then((engine: typeof TranscribeCpp) => {
+          parentPort.post({ type: 'backends', devices: engine.getAvailableBackends() })
+        })
+        .catch(() => parentPort.post({ type: 'backends', devices: [] }))
+    }
     case 'init':
       return handleInit(msg)
     case 'open':

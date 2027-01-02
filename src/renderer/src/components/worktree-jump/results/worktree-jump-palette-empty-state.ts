@@ -11,6 +11,7 @@ export function getWorktreeJumpPaletteResultCount(
         controller.middleItems.length +
         controller.openTabItems.length +
         controller.taskItems.length +
+        controller.chatHistory.count +
         controller.extraSections.reduce((count, section) => count + section.items.length, 0)
     : controller.selectableItems.length
 }
@@ -39,11 +40,8 @@ export function getWorktreeJumpPaletteEmptyState(
     controller.hasQuery
   ) {
     return {
-      title: t('auto.components.WorktreeJumpPalette.dbd9d87eec', 'No results match your search'),
-      subtitle: t(
-        'auto.components.WorktreeJumpPalette.c4afa68159',
-        'Try a worktree, project, setting, action, tab title, agent prompt, URL, PR, or port.'
-      )
+      title: t('worktreeJumpPalette.noMatches', 'No matches'),
+      subtitle: ''
     }
   }
   if (!controller.hasQuery && controller.hasAnyWorktrees && !controller.hasAnyOpenTabs) {

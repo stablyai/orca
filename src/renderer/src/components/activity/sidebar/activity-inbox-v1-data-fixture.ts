@@ -1,17 +1,17 @@
 // Sample rows for activity-inbox-v1.fixture.tsx: agents waiting, blocked and finished, and two bots.
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import type { ActivityInboxEntry } from '../inbox/activity-inbox-entries'
 import { activityInboxKind } from '../inbox/activity-inbox'
-import type { Bot } from '../../../../../shared/bot-types'
-import { mascotAvatar } from '../../../../../shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { mascotAvatar } from '#shared/bot-avatar'
 import type {
   AgentStatusEntry,
   AgentStatusState,
   AgentType
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-types'
 
 export const now = Date.now()
 export const MIN = 60_000
@@ -165,14 +165,14 @@ export const THREADS = [
   })
 ]
 
-export const triageBot: Bot = {
+const triageBot: Bot = {
   ...fixtureCos,
   id: 'bot-triage',
   name: 'Triage bot',
   avatar: mascotAvatar('K2'),
   folderWorkspaceId: 'fw-triage'
 }
-export const releaseBot: Bot = {
+const releaseBot: Bot = {
   ...fixtureCos,
   id: 'bot-release',
   name: 'Release bot',
@@ -212,7 +212,7 @@ const accessRequest = {
 const UNSORTED_ENTRIES: ActivityInboxEntry[] = [
   ...THREADS.flatMap((entry): ActivityInboxEntry[] => {
     const kind = activityInboxKind(entry)
-    if (!kind || (kind === 'outcome' && !entry.unread)) {
+    if (!kind) {
       return []
     }
     const bot = entry.repo === null ? triageBot : null
@@ -227,6 +227,7 @@ const UNSORTED_ENTRIES: ActivityInboxEntry[] = [
         at: entry.latestTimestamp,
         thread: entry,
         ask: kind === 'ask',
+        read: !entry.unread,
         bot
       }
     ]
@@ -234,6 +235,7 @@ const UNSORTED_ENTRIES: ActivityInboxEntry[] = [
   {
     kind: 'item',
     key: 'item-1',
+    read: false,
     at: now - 4 * MIN,
     bot: triageBot,
     item: item('i1', 35, 'Windows relay drops after sleep', 'Merge these two tickets?', 4)
@@ -241,6 +243,7 @@ const UNSORTED_ENTRIES: ActivityInboxEntry[] = [
   {
     kind: 'item',
     key: 'item-2',
+    read: true,
     at: now - 12 * MIN,
     bot: triageBot,
     item: item('i2', 36, 'Crash on launch from Dock', 'Which release should this go in?', 12)
@@ -248,6 +251,7 @@ const UNSORTED_ENTRIES: ActivityInboxEntry[] = [
   {
     kind: 'item',
     key: 'item-3',
+    read: false,
     at: now - 22 * MIN,
     bot: releaseBot,
     item: item('i3', 12, 'Ship v1.4.2', 'Approve the release notes?', 22)

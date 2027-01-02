@@ -1,156 +1,238 @@
-import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { MessageSquare, Plus, Users } from 'lucide-react-native'
+import { Fragment, useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Archive, Check, MessageSquare, Plus, Users, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import { feedback, spacing } from '../theme/mobile-theme'
+import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
+import { glassSurface } from '../components/glass/glass-surface'
+import {
+  NAV_BAR_BUTTON_SIZE,
+  NavBarButton,
+  NavBarButtonGroup
+} from '../components/nav-bar/NavBarButton'
+import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import {
+  LIST_LEADING_INSET,
+  LIST_LEADING_SLOT,
+  LIST_ROW_PADDING,
+  ListGroup,
+  ListRow
+} from '../components/list/ListGroup'
+import { feedback, layout, radii, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import { mobileTabCountLabel } from '../session/tabs/mobile-tab-count-label'
+import type { MobileBotGroupThreadsState } from './use-closed-bot-group-threads'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 
-/** A group's rooms as the session's old tab bar drew tabs: the room you're in, the count of rooms, and +
- *  for a new thread. The original room comes first, then each thread as the desktop opened them. */
+/** A group's rooms: the one you're in with the count of them all, and + for a new thread. The original room comes first, then each open thread as the desktop opened them. */
 export function MobileBotGroupRoomBar({
   group,
-  threadId,
+  threads,
   createDisabled,
-  onOpenRoom,
   onNewThread
 }: {
   group: Pick<BotGroup, 'name' | 'threads'>
-  threadId: string | undefined
+  threads: MobileBotGroupThreadsState
   createDisabled: boolean
-  onOpenRoom: (threadId: string | undefined) => void
   onNewThread: () => void
 }) {
+  const { threadId, closedThreads, openRoom: onOpenRoom, closeThread: onCloseThread } = threads
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const [listing, setListing] = useState(false)
+  const [listing, setListing] = useState<'open' | 'closed' | null>(null)
+  const groupLabel = group.name || t('bots.groups.group', 'Group')
   const newThread = t('bots.groups.newThreadTab', 'New thread')
-  const rooms = [
-    { id: undefined, label: group.name, icon: Users },
-    ...(group.threads ?? []).map((thread) => ({
-      id: thread.id,
-      label: thread.title ?? newThread,
-      icon: MessageSquare
-    }))
+  const closedThreadsLabel = t('bots.groups.closedThreads', 'Closed threads')
+  const threadRooms = (group.threads ?? []).map((thread) => ({
+    id: thread.id,
+    label: thread.title ?? newThread,
+    icon: MessageSquare
+  }))
+  const closedRooms = threadRooms.filter(
+    (room) => room.id !== threadId && closedThreads.has(room.id)
+  )
+  const listedOpenThreads = threadRooms.filter(
+    (room) => room.id === threadId || !closedThreads.has(room.id)
+  )
+  const activeThreadListed = !threadId || listedOpenThreads.some((room) => room.id === threadId)
+  const openRooms: { id: string | undefined; label: string; icon: typeof Users }[] = [
+    { id: undefined, label: groupLabel, icon: Users },
+    ...listedOpenThreads,
+    // A thread just made shows before the read that lists it lands.
+    ...(threadId && !activeThreadListed
+      ? [{ id: threadId, label: newThread, icon: MessageSquare }]
+      : [])
   ]
-  const listed = rooms.find((room) => room.id === threadId)
-  // A thread just made shows before the read that lists it lands.
-  const active = listed ?? { id: threadId, label: newThread, icon: MessageSquare }
+  const active = openRooms.find((room) => room.id === threadId) ?? openRooms[0]!
   const ActiveIcon = active.icon
-  const count = rooms.length + (listed ? 0 : 1)
-  const countLabel = t('session.tabBar.tabCount', '{{count}} tabs', { count })
+  const count = openRooms.length
+  const countLabel = mobileTabCountLabel(t, count)
+  const view = listing === 'closed' && closedRooms.length === 0 ? 'open' : listing
   return (
     <View style={styles.bar}>
-      <View style={styles.tabCell}>
-        <Pressable
-          style={({ pressed }) => [styles.tabPress, pressed && styles.cellPressed]}
-          onPress={() => setListing(true)}
-          accessibilityRole="button"
-          accessibilityLabel={active.label}
-          accessibilityHint={t('session.tabBar.hint', 'Shows all tabs')}
-        >
-          <View style={styles.tabContent}>
-            <ActiveIcon size={14} color={colors.textSecondary} />
-            <Text style={styles.title} numberOfLines={1}>
-              {active.label}
-            </Text>
-          </View>
-        </Pressable>
-      </View>
       <Pressable
-        style={({ pressed }) => [styles.sideCell, pressed && styles.cellPressed]}
-        onPress={() => setListing(true)}
+        style={({ pressed }) => [styles.room, pressed && styles.pressed]}
+        onPress={() => setListing('open')}
         accessibilityRole="button"
-        accessibilityLabel={countLabel}
+        accessibilityLabel={`${active.label}, ${countLabel}`}
         accessibilityHint={t('session.tabBar.hint', 'Shows all tabs')}
       >
+        <ActiveIcon size={18} color={colors.textPrimary} />
+        <Text style={styles.title} numberOfLines={1}>
+          {active.label}
+        </Text>
         <View style={styles.countBox}>
           <Text style={styles.countText}>{count}</Text>
         </View>
       </Pressable>
-      <Pressable
-        style={({ pressed }) => [
-          styles.sideCell,
-          styles.lastCell,
-          pressed && styles.cellPressed,
-          createDisabled && styles.cellDisabled
-        ]}
-        disabled={createDisabled}
-        onPress={onNewThread}
-        accessibilityRole="button"
-        accessibilityLabel={newThread}
-        accessibilityState={{ disabled: createDisabled }}
+      <NavBarButtonGroup>
+        <NavBarButton
+          icon={Plus}
+          disabled={createDisabled}
+          onPress={onNewThread}
+          accessibilityLabel={newThread}
+        />
+      </NavBarButtonGroup>
+      <BottomDrawer
+        visible={view !== null}
+        onClose={() => setListing(null)}
+        scrollResetKey={view}
+        dragContentToDismiss
       >
-        <Plus size={18} color={colors.textPrimary} strokeWidth={2.2} />
-      </Pressable>
-      <ActionSheetModal
-        visible={listing}
-        title={group.name}
-        actions={rooms.map((room) => ({
-          id: room.id ?? 'room',
-          label: room.label,
-          icon: room.icon,
-          checked: room.id === threadId,
-          onPress: () => onOpenRoom(room.id)
-        }))}
-        onClose={() => setListing(false)}
-      />
+        {view === 'closed' ? (
+          <Fragment key="closed">
+            <SheetHeader
+              title={closedThreadsLabel}
+              onBack={{
+                label: t('common.back', 'Back'),
+                onPress: () => setListing('open')
+              }}
+            />
+            <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.titledGroup}>
+              {closedRooms.map((room) => (
+                <ListRow
+                  key={room.id}
+                  title={room.label}
+                  leading={<MessageSquare size={22} color={colors.textPrimary} strokeWidth={1.8} />}
+                  onPress={() => {
+                    onOpenRoom(room.id)
+                    setListing(null)
+                  }}
+                />
+              ))}
+            </ListGroup>
+          </Fragment>
+        ) : (
+          <>
+            <SheetHeader title={groupLabel} />
+            <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.titledGroup}>
+              {openRooms.map((room) => {
+                const Icon = room.icon
+                const current = room.id === threadId
+                const roomThreadId = room.id
+                if (roomThreadId === undefined) {
+                  return (
+                    <ListRow
+                      key="room"
+                      title={room.label}
+                      leading={<Icon size={22} color={colors.textPrimary} strokeWidth={1.8} />}
+                      selected={current ? true : undefined}
+                      onPress={() => {
+                        onOpenRoom(undefined)
+                        setListing(null)
+                      }}
+                    />
+                  )
+                }
+                // Sibling buttons keep TalkBack and VoiceOver able to reach both the room and Close.
+                return (
+                  <View key={roomThreadId} style={styles.threadRow}>
+                    <Pressable
+                      style={({ pressed }) => [styles.threadSelect, pressed && styles.pressedFill]}
+                      accessibilityRole="radio"
+                      accessibilityLabel={room.label}
+                      accessibilityState={{ checked: current, selected: current }}
+                      aria-checked={current}
+                      onPress={() => {
+                        onOpenRoom(roomThreadId)
+                        setListing(null)
+                      }}
+                    >
+                      <View style={styles.rowLeading}>
+                        <Icon size={22} color={colors.textPrimary} strokeWidth={1.8} />
+                      </View>
+                      <Text style={styles.rowTitle} numberOfLines={1}>
+                        {room.label}
+                      </Text>
+                      {current ? (
+                        <Check size={17} color={colors.textPrimary} strokeWidth={2.4} />
+                      ) : null}
+                    </Pressable>
+                    <Pressable
+                      style={({ pressed }) => [styles.closeButton, pressed && styles.pressedFill]}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('session.tabsSheet.closeTab', 'Close {{title}}', {
+                        title: room.label
+                      })}
+                      onPress={() => onCloseThread(roomThreadId)}
+                    >
+                      <X size={18} color={colors.textMuted} strokeWidth={2} />
+                    </Pressable>
+                  </View>
+                )
+              })}
+            </ListGroup>
+            {closedRooms.length > 0 ? (
+              <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.laterGroup}>
+                <ListRow
+                  title={closedThreadsLabel}
+                  value={String(closedRooms.length)}
+                  leading={<Archive size={22} color={colors.textPrimary} strokeWidth={1.8} />}
+                  navigates
+                  onPress={() => setListing('closed')}
+                />
+              </ListGroup>
+            ) : null}
+          </>
+        )}
+      </BottomDrawer>
     </View>
   )
 }
 
-// The session's former tab strip: the room you're in raised, the count and + as square cells.
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   bar: {
-    height: 44,
     flexDirection: 'row',
-    alignItems: 'stretch',
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle
-  },
-  tabCell: {
-    flex: 1,
-    minWidth: 0,
-    backgroundColor: colors.bgRaised,
-    borderBottomWidth: 2,
-    borderBottomColor: colors.textSecondary,
-    borderRightWidth: 1,
-    borderRightColor: colors.borderSubtle,
-    overflow: 'hidden'
-  },
-  tabPress: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.sm
-  },
-  tabContent: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  title: {
-    flexShrink: 1,
-    minWidth: 0,
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  sideCell: {
-    width: 46,
     alignItems: 'center',
-    justifyContent: 'center',
-    borderRightWidth: 1,
-    borderRightColor: colors.borderSubtle
+    gap: spacing.sm,
+    paddingHorizontal: layout.screenInset,
+    paddingVertical: spacing.xs
   },
-  lastCell: { borderRightWidth: 0 },
-  cellPressed: { backgroundColor: colors.translucentFill },
-  cellDisabled: { opacity: feedback.disabledOpacity },
+  room: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: NAV_BAR_BUTTON_SIZE,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.button,
+    ...glassSurface('bar', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder
+    })
+  },
+  title: { ...type.button, flex: 1, minWidth: 0, color: colors.textPrimary },
+  pressed: { opacity: feedback.pressedOpacity },
+  pressedFill: { backgroundColor: colors.translucentFill },
   countBox: {
-    minWidth: 19,
-    height: 19,
-    paddingHorizontal: 3,
-    borderRadius: 6,
-    borderWidth: 1.8,
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 4,
+    borderRadius: 7,
+    borderWidth: 2,
     borderColor: colors.textPrimary,
     alignItems: 'center',
     justifyContent: 'center'
@@ -160,5 +242,42 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '700',
     color: colors.textPrimary,
     fontVariant: ['tabular-nums']
+  },
+  titledGroup: { marginTop: spacing.lg },
+  laterGroup: { marginTop: spacing.md },
+  threadRow: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'stretch'
+  },
+  threadSelect: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingLeft: LIST_ROW_PADDING,
+    paddingRight: spacing.xs,
+    paddingVertical: spacing.sm
+  },
+  rowLeading: {
+    minWidth: LIST_LEADING_SLOT,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  rowTitle: {
+    ...type.rowTitle,
+    flex: 1,
+    minWidth: 0,
+    fontWeight: '400',
+    color: colors.textPrimary
+  },
+  closeButton: {
+    width: 44,
+    minHeight: 56,
+    marginRight: spacing.xs,
+    borderRadius: radii.button,
+    alignItems: 'center',
+    justifyContent: 'center'
   }
 }))

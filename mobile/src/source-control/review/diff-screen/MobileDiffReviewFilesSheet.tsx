@@ -1,30 +1,40 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
-import { ChevronDown, MessageSquare } from 'lucide-react-native'
+import { Check, ChevronDown, MessageSquare, Search } from 'lucide-react-native'
 import {
   buildSourceControlTree,
   compactSourceControlTree,
   flattenSourceControlTree,
   type SourceControlTreeNode
-} from '../../../../../src/shared/source-control/listing/source-control-tree'
-import { STATUS_LABELS } from '../../../../../src/shared/git/status/git-status-labels'
+} from '#shared/source-control/listing/source-control-tree'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import {
   mobileDiffReviewItemSubtitle,
   type MobileDiffReviewQueueItem
 } from '../diff-state/mobile-diff-review-queue'
 import { statusColor } from '../../changes/mobile-git-status'
-import { pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { pressedStyle, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { DisclosureChevron } from '../../../components/list/DisclosureChevron'
 import { MobileSearchField } from '../../../components/controls/MobileSearchField'
+import { SheetTopFade } from '../../../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { MobileStateView } from '../../../components/feedback/MobileStateView'
+import { MiddleCutFileName } from '../../../components/text/MiddleCutFileName'
 import {
   canMarkMobileDiffReviewItemViewed,
   MobileDiffLineStats,
   ViewedCheckbox
 } from './MobileDiffReviewFileSummary'
+import { dragDismissesKeyboard } from '../../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../../components/list/SearchScroll'
 
 type TreeEntry = { path: string; item: MobileDiffReviewQueueItem }
 
@@ -53,11 +63,17 @@ export function MobileDiffReviewFilesSheet({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [query, setQuery] = useState('')
+  const list = useRef<FlatList<(typeof rows)[number]>>(null)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(() => {
-    const needle = query.trim().toLowerCase()
+    const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
+    const matches = (path: string) =>
+      includesComposedSearchText(foldSearchText(path), composedQuery)
     const entries: TreeEntry[] = queue
-      .filter((item) => !needle || item.filePath.toLowerCase().includes(needle))
+      .filter(
+        ({ filePath, oldPath }) =>
+          !composedQuery.lower || matches(filePath) || (oldPath !== undefined && matches(oldPath))
+      )
       .map((item) => ({ path: item.filePath, item }))
     // Folders come first, as on desktop; files inside a folder keep the queue's next/previous order.
     const order = new Map(queue.map((item, index) => [item.key, index]))
@@ -66,7 +82,10 @@ export function MobileDiffReviewFilesSheet({
       entries,
       (a, b) => (order.get(a.item.key) ?? 0) - (order.get(b.item.key) ?? 0)
     )
-    return flattenSourceControlTree(compactSourceControlTree(tree), needle ? new Set() : collapsed)
+    return flattenSourceControlTree(
+      compactSourceControlTree(tree),
+      composedQuery.lower ? new Set() : collapsed
+    )
   }, [collapsed, query, queue])
 
   const toggleFolder = (key: string) =>
@@ -85,7 +104,7 @@ export function MobileDiffReviewFilesSheet({
       <SheetHeader
         title={t('components.diffReviewFilesSheet.title', 'Files')}
         subtitle={subtitle}
-        trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
       />
       <MobileSearchField
         value={query}
@@ -93,11 +112,14 @@ export function MobileDiffReviewFilesSheet({
         placeholder={t('components.diffReviewFilesSheet.search', 'Jump to file')}
         style={styles.search}
       />
+      <SheetTopFade list={list} />
       <FlatList
+        ref={list}
         data={rows}
         // A path can be both staged and unstaged in the all-files queue; the queue key tells them apart.
         keyExtractor={(row) => (row.type === 'file' ? row.entry.item.key : row.key)}
         keyboardShouldPersistTaps="handled"
+        {...dragDismissesKeyboard()}
         renderItem={({ item: row }) =>
           row.type === 'directory' ? (
             <FolderRow
@@ -117,11 +139,13 @@ export function MobileDiffReviewFilesSheet({
           )
         }
         ListEmptyComponent={
-          <Text style={styles.empty}>
-            {t('components.diffReviewFilesSheet.noMatches', 'No files match')}
-          </Text>
+          <MobileStateView
+            icon={Search}
+            title={t('components.diffReviewFilesSheet.noMatches', 'No files match')}
+          />
         }
       />
+      <SearchScroll query={query} list={list} />
     </View>
   )
 }
@@ -142,6 +166,7 @@ function FolderRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ expanded }}
+      aria-expanded={expanded}
       style={({ pressed }) => [
         styles.folderRow,
         { paddingLeft: spacing.lg + node.depth * INDENT },
@@ -186,19 +211,19 @@ function FileRow({
         // One path can be both staged and unstaged, so the label names which one this row opens.
         accessibilityLabel={`${item.filePath}, ${mobileDiffReviewItemSubtitle(item.scope, t)}`}
         accessibilityState={{ selected: current }}
+        // The page reads only the aria form.
+        aria-current={current || undefined}
         style={({ pressed }) => [styles.fileMain, pressed && pressedStyle]}
       >
         <Text style={[styles.status, { color: statusColor(item.status, colors) }]}>
           {STATUS_LABELS[item.status]}
         </Text>
-        <Text style={[styles.fileName, deleted && styles.deletedName]} numberOfLines={1}>
-          {name}
-        </Text>
-        {current ? (
-          <Text style={styles.currentPill}>
-            {t('components.diffReviewFilesSheet.current', 'current')}
-          </Text>
-        ) : null}
+        <View style={styles.fileName}>
+          <MiddleCutFileName
+            name={name}
+            style={[styles.fileNameText, deleted && styles.deletedName]}
+          />
+        </View>
         {item.noteCount > 0 ? (
           <View style={styles.notes}>
             <MessageSquare size={12} color={colors.textMuted} strokeWidth={2} />
@@ -206,6 +231,8 @@ function FileRow({
           </View>
         ) : null}
         <MobileDiffLineStats added={item.added} removed={item.removed} />
+        {/* The file on screen, marked as a pick is everywhere else. */}
+        {current ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
       </Pressable>
       {canMarkMobileDiffReviewItemViewed(item) ? (
         <ViewedCheckbox
@@ -225,8 +252,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minHeight: 0
   },
+  // On the sheet's own edge, where the rows' hairlines start and end.
   search: {
-    marginHorizontal: spacing.lg,
     marginBottom: spacing.sm
   },
   folderRow: {
@@ -271,7 +298,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   fileName: {
     flex: 1,
-    minWidth: 0,
+    minWidth: 0
+  },
+  fileNameText: {
     color: colors.textPrimary,
     fontSize: typography.bodySize
   },
@@ -279,24 +308,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     textDecorationLine: 'line-through'
   },
-  currentPill: {
-    overflow: 'hidden',
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.pill,
-    color: colors.accentBlue,
-    // The same blue tint the composer gives a picked skill.
-    backgroundColor: colors.skillTokenSurface,
-    fontSize: typography.metaSize
-  },
   notes: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2
-  },
-  empty: {
-    padding: spacing.xl,
-    textAlign: 'center',
-    color: colors.textMuted,
-    fontSize: typography.bodySize
   }
 }))

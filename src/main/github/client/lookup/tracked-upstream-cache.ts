@@ -1,46 +1,41 @@
-import type {
-  GitReviewBranchSource,
-  GitReviewBranchSourceResolver
-} from '../../../../shared/git/remotes/git-review-branch-source'
-import { splitRemoteBranchName } from '../../../../shared/git/remotes/git-remote-branch-name'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitReviewBranchSourceResolver } from '#shared/git/remotes/git-review-branch-source'
+import { splitRemoteBranchName } from '#shared/git/remotes/git-remote-branch-name'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import { readLocalGitConfigSignature } from '../../repositories/local-git-config-signature'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+import { readGlobalAndSystemGitConfigSignature } from '../../../git/remotes/effective-git-config-signature'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { predictLocalGitRunsIn } from '../../../git/command-runner/host-routing/git-runs-in'
-import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
 export type TrackedUpstreamBranch = {
   remoteName: string
   branchName: string
 }
 
 export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS = 30_000
+const SIGNED_TTL_MS = 5 * 60_000
 
 // Keyed per worktree route: linked worktrees can differ in effective config (config.worktree, onbranch includes).
-export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES = 512
+const TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES = 512
 
-export type TrackedUpstreamSnapshotCacheEntry = {
+export type TrackedUpstreamSnapshot = {
   expiresAt: number
   gitConfigSignature?: string
-  /** Publication order; a superseded probe may only adopt an entry published after it started. */
-  publishedSeq: number
   upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
-  /** Raw %(upstream) refs keyed by local branch name; parsed lazily on lookup to avoid allocating thousands of objects per repo. */
+  /** Raw upstream and remote name, parsed lazily for the requested branch. */
   rawUpstreamsByBranchName?: Map<string, string>
-  reviewSources?: Map<string, GitReviewBranchSource | Error>
   reviewSourceResolver?: GitReviewBranchSourceResolver
 }
 
-export type TrackedUpstreamSnapshotProbeResult = {
-  expiresAt: number
+export type TrackedUpstreamSnapshotCacheEntry = TrackedUpstreamSnapshot & {
+  /** A superseded probe may only adopt an entry published after it started. */
+  publishedSeq: number
+}
+
+export type TrackedUpstreamSnapshotProbeResult = TrackedUpstreamSnapshot & {
   cacheable: boolean
   /** False when config or the Git route changed during the probe: its commands may disagree. */
   coherent: boolean
-  gitConfigSignature?: string
   probeFailed: boolean
-  upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
-  rawUpstreamsByBranchName?: Map<string, string>
-  reviewSources?: Map<string, GitReviewBranchSource | Error>
-  reviewSourceResolver?: GitReviewBranchSourceResolver
 }
 
 export const trackedUpstreamSnapshotCache = new Map<string, TrackedUpstreamSnapshotCacheEntry>()
@@ -94,7 +89,7 @@ export function finishTrackedUpstreamSnapshotProbe(cacheKey: string, generation:
   }
 }
 
-export function pruneTrackedUpstreamSnapshotCache(now: number): void {
+function pruneTrackedUpstreamSnapshotCache(now: number): void {
   for (const [cacheKey, cached] of trackedUpstreamSnapshotCache) {
     if (cached.expiresAt <= now) {
       trackedUpstreamSnapshotCache.delete(cacheKey)
@@ -110,12 +105,16 @@ export function pruneTrackedUpstreamSnapshotCache(now: number): void {
   }
 }
 
-export function parseTrackedUpstreamBranch(upstreamRef: string): TrackedUpstreamBranch | null {
-  const parsed = splitRemoteBranchName(upstreamRef.trim())
-  if (!parsed) {
-    return null
+export function parseTrackedUpstreamBranch(
+  upstreamRef: string,
+  remoteName?: string
+): TrackedUpstreamBranch | null {
+  const trimmed = upstreamRef.trim()
+  // Custom fetch refspecs can map a remote outside refs/remotes/<remote>/; fall back to the first-slash split.
+  if (remoteName && trimmed.startsWith(`${remoteName}/`)) {
+    return { remoteName, branchName: trimmed.slice(remoteName.length + 1) }
   }
-  return parsed
+  return splitRemoteBranchName(trimmed)
 }
 
 export function shouldRetryTrackedUpstreamBranch(
@@ -133,15 +132,8 @@ export function shouldRetryTrackedUpstreamBranch(
   return githubRepoIdentityKey(upstreamHeadRepo) !== githubRepoIdentityKey(headRepo)
 }
 
-export function getCacheableTrackedUpstreamSnapshot(
-  upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
-): Map<string, TrackedUpstreamBranch | null> {
-  // Remote config cannot be inspected cheaply here; short TTL bounds stale results.
-  return upstreamsByBranchName
-}
-
 export function canUseCachedTrackedUpstreamBranch(
-  cached: TrackedUpstreamSnapshotCacheEntry,
+  cached: TrackedUpstreamSnapshot,
   branchName: string
 ): boolean {
   return (
@@ -175,13 +167,20 @@ export function getTrackedUpstreamRoute(
   }
 }
 
-export function readTrackedUpstreamConfigSignature(
+export async function readTrackedUpstreamConfigSignature(
   repoPath: string,
   route: TrackedUpstreamRoute
-): Promise<string | undefined> {
-  return route.signed
-    ? readLocalGitConfigSignature({ repoPath, connectionId: null })
-    : Promise.resolve(undefined)
+): Promise<{ signature: string; ttlMs: number } | undefined> {
+  const localSig = route.signed
+    ? await readLocalGitConfigSignature({ repoPath, connectionId: null })
+    : undefined
+  if (localSig === undefined) {
+    return undefined
+  }
+  const globalSig = await readGlobalAndSystemGitConfigSignature(repoPath)
+  return globalSig === undefined
+    ? { signature: localSig, ttlMs: TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS }
+    : { signature: `${localSig}\0\0${globalSig}`, ttlMs: SIGNED_TTL_MS }
 }
 
 /** Signatures cover the caller's own common config, config.worktree, includes and onbranch HEAD. */
@@ -197,7 +196,10 @@ export async function doesTrackedUpstreamCacheConfigSignatureMatch(
   if (!cached.gitConfigSignature) {
     return allowUnsignedHit
   }
-  return (await readTrackedUpstreamConfigSignature(repoPath, route)) === cached.gitConfigSignature
+  return (
+    (await readTrackedUpstreamConfigSignature(repoPath, route))?.signature ===
+    cached.gitConfigSignature
+  )
 }
 
 export function parseRawTrackedUpstreamBranches(stdout: string): Map<string, string> {

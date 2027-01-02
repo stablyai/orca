@@ -1,20 +1,21 @@
 import {
   getProviderChecksOutcome,
   type CheckPresentationOutcome
-} from '../../../../../shared/source-control/checks/provider-check-summary'
+} from '#shared/source-control/checks/provider-check-summary'
 import { useState } from 'react'
 import { ChevronRight, CircleDot, GitMerge, GitPullRequest } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { getReviewStateTone } from '@/components/github/review-state-presentation'
-import { workspaceAttachmentReferenceLabel } from '../../../../../shared/workspace-attachments/workspace-attachments'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { HostedReviewState } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { ReviewIcon } from '../../sidebar/workspace-card/review/worktree-review-presentation'
-import { workspaceAttachmentLabel } from '../../sidebar/workspace-card/metadata/worktree-attachment-editing'
+import { workspaceAttachmentReferenceLabel } from '#shared/workspace-attachments/workspace-attachments'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { HostedReviewState } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { ReviewIcon } from '@/components/github/review-status-icon'
+import { workspaceAttachmentLabel } from '@/lib/workspace/references/worktree-attachment-editing'
 import type { WorkspaceLinkedItemRow } from '../../sidebar/workspace-card/review/workspace-hover-attachments'
 import { BrowserNewTabRow } from './browser-new-tab-row'
 import { BrowserNewTabServerRow } from './browser-new-tab-server-row'
@@ -63,28 +64,28 @@ export function BrowserNewTabWorkspaceCard({
         </div>
       ) : null}
       {others.length > 0 ? (
-        <>
+        <div>
           <button
             type="button"
             aria-expanded={othersOpen}
             onClick={() => setOthersOpen((open) => !open)}
             className="flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
+            {t('browser.newTab.runningElsewhere', '{{count}} running in other workspaces', {
+              count: others.length
+            })}
             <ChevronRight
               className={cn('size-3.5 transition-transform motion-reduce:transition-none', {
                 'rotate-90': othersOpen
               })}
             />
-            {t('browser.newTab.runningElsewhere', '{{count}} running in other workspaces', {
-              count: others.length
-            })}
           </button>
-          {othersOpen ? (
-            <div className="flex flex-col gap-px">
+          <Collapse open={othersOpen}>
+            <div className="flex flex-col gap-px pt-1.5">
               {others.map((server) => serverRow(server, true))}
             </div>
-          ) : null}
-        </>
+          </Collapse>
+        </div>
       ) : null}
     </div>
   )

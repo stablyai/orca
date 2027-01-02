@@ -39,22 +39,37 @@ export type PRCacheView<T extends CachedPR = CachedPR> = Readonly<
   Record<string, { data: T | null } | undefined>
 >
 
+export function workspaceReviewCacheKeys(
+  worktree: Pick<Worktree, 'branch'>,
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'> | undefined
+): readonly string[] {
+  const branch = worktree.branch.replace(/^refs\/heads\//, '')
+  if (!repo || !branch) {
+    return []
+  }
+  const keys = getGitHubPRCacheKeyCandidates(repo, branch)
+  // Legacy keys lack host identity; only local repos may use them.
+  return !repo.connectionId && !repo.executionHostId ? keys : keys.slice(0, 1)
+}
+
 /** Cached PR for the workspace branch, excluding one the user unlinked. */
 export function readWorkspaceReviewPR<T extends CachedPR>(
   worktree: Pick<Worktree, 'branch' | 'linkedPR' | 'suppressedGitHubPR'>,
   repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'> | undefined,
   prCache: PRCacheView<T>
 ): T | null {
-  const branch = worktree.branch.replace(/^refs\/heads\//, '')
-  if (!repo || !branch) {
-    return null
-  }
-  const keys = getGitHubPRCacheKeyCandidates(repo, branch)
-  // Legacy keys lack host identity; only local repos may use them.
-  const lookup = !repo.connectionId && !repo.executionHostId ? keys : keys.slice(0, 1)
+  const lookup = workspaceReviewCacheKeys(worktree, repo)
   const entry = lookup.map((key) => prCache[key]).find((candidate) => candidate != null)
   const pr = entry?.data
   if (!pr || (typeof pr.number === 'number' && isGitHubPRSuppressed(worktree, pr.number))) {
+    return null
+  }
+  // A branch cache entry for an earlier PR must not speak for a different explicitly linked PR.
+  if (
+    typeof worktree.linkedPR === 'number' &&
+    typeof pr.number === 'number' &&
+    pr.number !== worktree.linkedPR
+  ) {
     return null
   }
   return pr
@@ -78,13 +93,6 @@ export function prGroupOfPsLinkedPR(linkedPR: { state: string } | null | undefin
   return linkedPR && linkedPR.state !== UNCACHED_LINKED_PR_STATE
     ? getPRGroupKeyForState(linkedPR.state)
     : 'in-progress'
-}
-
-export function workspaceReviewFactsEqual(
-  a: WorkspaceReviewFact | null | undefined,
-  b: WorkspaceReviewFact | null | undefined
-): boolean {
-  return a?.provider === b?.provider && a?.reviewState === b?.reviewState
 }
 
 /** Read each listed worktree with its own repo, keyed by row identity. */

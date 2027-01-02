@@ -1,16 +1,17 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { CornerDownLeft } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { typingFocusTarget } from '@/components/languages/focus-return'
+import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { useTranslate } from '@/i18n/use-translate'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
 import { resolveDiffCommentPopoverTop } from './diff-comment-popover-position'
+import { EDITOR_PARK_SCOPE_ATTR, useActiveEditorTransientDraft } from './active-diff-comment-drafts'
+import { DiffCommentQuote } from './DiffCommentQuote'
 
 // Why: a DOM sibling overlay rather than a Monaco content widget, so it can own a React auto-resizing textarea.
 
@@ -22,15 +23,27 @@ type Props = {
   // Anchor line height, used to flip the popover above the line near the viewport bottom; 0 for non-Monaco callers.
   lineHeight?: number
   title?: string
+  quote?: string
   placeholder?: string
   submitLabel?: string
   submittingLabel?: string
+  /** Text a box that comes back after its view left starts with. */
+  initialBody?: string
+  /** That text was being typed when its view left. */
+  takesFocusBack?: boolean
+  /** Every change, so the owner of the box can keep the text when the view leaves. */
+  onBodyChange?: (body: string) => void
   onCancel: () => void
   onSubmit: (body: string) => Promise<void>
 }
 
 function hasDraftText(body: string): boolean {
   return /\S/u.test(body)
+}
+
+function autoResize(el: HTMLTextAreaElement): void {
+  el.style.height = 'auto'
+  el.style.height = `${Math.min(el.scrollHeight, 240)}px`
 }
 
 export function DiffCommentPopover({
@@ -40,9 +53,13 @@ export function DiffCommentPopover({
   left,
   lineHeight = 0,
   title,
+  quote,
   placeholder: placeholderOverride,
   submitLabel: submitLabelOverride,
   submittingLabel: submittingLabelOverride,
+  initialBody = '',
+  takesFocusBack = false,
+  onBodyChange,
   onCancel,
   onSubmit
 }: Props): React.JSX.Element {
@@ -56,7 +73,7 @@ export function DiffCommentPopover({
   const submittingLabel =
     submittingLabelOverride ??
     t('auto.components.diff.comments.DiffCommentCard.bb0a55f856', 'Saving…')
-  const [body, setBody] = useState('')
+  const [body, setBody] = useState(initialBody)
   // Why: mirror the draft into a ref so the mousedown listener reads it fresh without re-registering each keystroke.
   const bodyRef = useRef(body)
   bodyRef.current = body
@@ -64,6 +81,7 @@ export function DiffCommentPopover({
   const [submitting, setSubmitting] = useState(false)
   const mountedRef = useMountedRef()
   const popoverRef = useRef<HTMLDivElement | null>(null)
+  useActiveEditorTransientDraft(true, popoverRef)
   // Why: keep onCancel in a ref so the mousedown listener reads it fresh without re-attaching when parents pass a new callback each render.
   const onCancelRef = useRef(onCancel)
   onCancelRef.current = onCancel
@@ -112,9 +130,23 @@ export function DiffCommentPopover({
     return () => observer.disconnect()
   }, [measureResolvedTop])
 
-  const focusTextareaRef = useCallback((textarea: HTMLTextAreaElement | null): void => {
-    textarea?.focus()
-  }, [])
+  // Why: a box that comes back with text must not pull the focus from where the user is typing now. Its own
+  // document doesn't count: that took the focus because the box was not there yet.
+  const focusTextareaRef = useCallback(
+    (textarea: HTMLTextAreaElement | null): void => {
+      if (!textarea?.value) {
+        textarea?.focus()
+        return
+      }
+      autoResize(textarea)
+      const typingIn = typingFocusTarget()
+      const editor = textarea.closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)
+      if (takesFocusBack && (!typingIn || editor?.contains(typingIn))) {
+        focusAtEnd(textarea, { preventScroll: true })
+      }
+    },
+    [takesFocusBack]
+  )
 
   // Why: consume the add-review-note chord on the popover subtree, not window, so a repeat chord doesn't remount the draft.
   useEffect(() => {
@@ -146,26 +178,12 @@ export function DiffCommentPopover({
     }
   }, [])
 
-  const autoResize = (el: HTMLTextAreaElement): void => {
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`
-  }
-
   const handleSubmit = async (): Promise<void> => {
     if (submitting) {
       return
     }
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty') {
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        t(
-          'auto.components.diff.comments.DiffCommentPopover.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (bodyState.status !== 'ready') {
       return
     }
     setSubmitting(true)
@@ -177,7 +195,7 @@ export function DiffCommentPopover({
       }
     }
   }
-  const canSubmitComment = hasBoundedCommentBodyText(body)
+  const field = useCommentField(body)
 
   return (
     <div
@@ -206,25 +224,33 @@ export function DiffCommentPopover({
                   { value0: lineNumber }
                 ))}
         </div>
+        <DiffCommentQuote quote={quote} />
         <ImeTextarea
+          {...field.props}
           ref={focusTextareaRef}
           className="orca-diff-comment-popover-textarea"
           placeholder={placeholder}
           value={body}
+          readOnly={submitting}
           onChange={(e) => {
             setBody(e.target.value)
+            onBodyChange?.(e.target.value)
             autoResize(e.currentTarget)
           }}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault()
+              if (submitting) {
+                return
+              }
               onCancel()
               return
             }
             // Why: Shift+Enter inserts a newline; skip isComposing so IME composition Enter doesn't submit a half-typed CJK note.
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey && !e.altKey) {
               e.preventDefault()
-              if (submitting) {
+              // Why: an Enter still held from opening the tab must not save the note that got the focus back.
+              if (submitting || e.repeat) {
                 return
               }
               void handleSubmit()
@@ -232,11 +258,12 @@ export function DiffCommentPopover({
           }}
           rows={3}
         />
+        {field.hint}
         <div className="orca-diff-comment-popover-footer">
-          <Button variant="ghost" size="sm" onClick={onCancel}>
+          <Button variant="ghost" size="sm" onClick={onCancel} disabled={submitting}>
             {t('auto.components.diff.comments.DiffCommentPopover.2b3ce6d394', 'Cancel')}
           </Button>
-          <Button size="sm" onClick={handleSubmit} disabled={submitting || !canSubmitComment}>
+          <Button size="sm" onClick={handleSubmit} disabled={submitting || !field.canSubmit}>
             {submitting ? submittingLabel : submitLabel}
             {!submitting && <CornerDownLeft className="ml-1 size-3 opacity-70" />}
           </Button>

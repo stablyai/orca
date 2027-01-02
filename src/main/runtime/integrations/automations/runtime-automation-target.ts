@@ -1,14 +1,18 @@
+import { isDeepStrictEqual } from 'node:util'
 import type {
   Automation,
   AutomationBotTarget,
   AutomationWorkspaceMode
 } from '../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../shared/bot-types'
-import { assertHostBotsEnabled } from '../../../bots/bot-team-policy'
+import { unknownBotAgentRefusal } from '#shared/bots/core/bot-agents'
+import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { assertHostBotsEnabled } from '../../../bots/access/bot-team-policy'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { hasExtraAgentArgs } from '../../../../shared/agent-launch/startup/automation-extra-agent-args'
 import {
+  hostAnswersThreads,
   THREAD_REPLIES_UNSUPPORTED,
   type AutomationEventTrigger
 } from '../../../../shared/automation-event-triggers'
@@ -16,14 +20,17 @@ import { botEventTriggerRefusal } from '../../../../shared/bot-event-sources'
 import {
   botAutomationSetup,
   chatRunAgentSetupRefusal
-} from '../../../../shared/bots/bot-agent-setup'
+} from '../../../../shared/bots/settings/bot-agent-setup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostQualifiedRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type {
-  RuntimeAutomationTargetInput,
-  RuntimeAutomationTargetResolvers
+import {
+  assertAutomationRunContextMatchesTarget,
+  type RuntimeAutomationCreateInput,
+  type RuntimeAutomationTargetInput,
+  type RuntimeAutomationTargetResolvers
 } from './runtime-automation-run-context'
+import type { RuntimeAutomationController } from './runtime-automation-controller'
 
 export type { RuntimeAutomationTargetResolvers }
 
@@ -31,6 +38,7 @@ export type RuntimeAutomationTarget = {
   projectId: string
   workspaceMode: AutomationWorkspaceMode
   workspaceId?: string | null
+  workspace?: Awaited<ReturnType<RuntimeAutomationTargetResolvers['showManagedWorktree']>> | null
   repo: Repo | null
 }
 
@@ -85,7 +93,7 @@ export async function resolveRuntimeAutomationTarget(
     if (!workspaceId || !projectId) {
       throw new Error('Existing-workspace automation requires --workspace.')
     }
-    return { projectId, workspaceMode, workspaceId, repo }
+    return { projectId, workspaceMode, workspaceId, repo, workspace }
   }
   const projectId = repo?.id ?? workspace?.repoId ?? current?.projectId
   if (!projectId) {
@@ -94,10 +102,35 @@ export async function resolveRuntimeAutomationTarget(
   return { projectId, workspaceMode: 'new_per_run', workspaceId: null, repo }
 }
 
-export function requireAutomationBot(store: RuntimeStore | null, target: AutomationBotTarget): Bot {
+export async function resolveAutomationCreateTarget(
+  controller: Pick<RuntimeAutomationController, 'takesThreadReplies' | 'webhooks'>,
+  store: RuntimeStore,
+  resolvers: RuntimeAutomationTargetResolvers,
+  input: RuntimeAutomationCreateInput,
+  pendingOfferBotId?: string
+) {
+  const bot = requireCreatableAutomationBot(store, input, controller.webhooks, pendingOfferBotId)
+  assertThreadReplies(controller.takesThreadReplies, input.bot, input.on)
+  const target = bot
+    ? botAutomationTarget(bot)
+    : await resolveRuntimeAutomationTarget(resolvers, input)
+  assertAutomationRunContextMatchesTarget(input.runContext, target.repo)
+  if (input.reuseSession && target.workspaceMode !== 'existing') {
+    throw new Error('Session reuse requires an existing workspace target.')
+  }
+  return { bot, target }
+}
+
+export function requireAutomationBot(
+  store: RuntimeStore | null,
+  target: AutomationBotTarget,
+  pendingOfferBotId?: string
+): Bot {
   // Every client creates or retargets an automation to a bot through here.
   assertHostBotsEnabled(store?.getSettings())
-  const bot = store?.getBots?.().find((entry) => entry.id === target.botId)
+  const bots =
+    pendingOfferBotId === target.botId ? store?.getBotsIncludingPending() : store?.getBots()
+  const bot = bots?.find((entry) => entry.id === target.botId)
   if (!bot) {
     throw new Error('bot_not_found')
   }
@@ -107,10 +140,11 @@ export function requireAutomationBot(store: RuntimeStore | null, target: Automat
 /** Again at the write: a bot deleted while a save awaited its lookups must not get the automation. */
 export function assertAutomationBotAtWrite(
   store: RuntimeStore | null,
-  target: AutomationBotTarget | null | undefined
+  target: AutomationBotTarget | null | undefined,
+  pendingOfferBotId?: string
 ): void {
   if (target) {
-    requireAutomationBot(store, target)
+    requireAutomationBot(store, target, pendingOfferBotId)
   }
 }
 
@@ -147,6 +181,23 @@ export function botAutomationAgent(
   return target ? botAutomationSetup(target, bot).agent : bot.agent
 }
 
+/** With an agent that is not on this host every run would fail. An edit that keeps the saved agent still
+ *  saves once that agent is removed. */
+export function assertBotAutomationAgentExists(
+  store: RuntimeStore | null,
+  target: AutomationBotTarget,
+  saved?: AutomationBotTarget
+): void {
+  const agent = target.agentSetup?.agent
+  if (!agent || agent === saved?.agentSetup?.agent) {
+    return
+  }
+  const refusal = unknownBotAgentRefusal(agent, store?.getSettings().customAcpAgents)
+  if (refusal) {
+    throw new Error(refusal)
+  }
+}
+
 /** The bot supplies the agent, session and place to run, so these would be saved but never used. */
 export function assertNoBotOwnedSettings(input: BotOwnedSettings, botAgent: string): void {
   if (
@@ -178,11 +229,14 @@ export function assertBotHearsEventTriggers(
 export function assertThreadReplies(
   takesThreadReplies: () => boolean,
   next: AutomationBotTarget | undefined,
+  on: readonly AutomationEventTrigger[] | undefined,
   current?: Pick<Automation, 'bot'>
 ): void {
   if (
     next?.resultsTo === 'thread' &&
+    !(next.runsIn === 'chat' && next.chat) &&
     current?.bot?.resultsTo !== 'thread' &&
+    !hostAnswersThreads(on) &&
     !takesThreadReplies()
   ) {
     throw new Error(THREAD_REPLIES_UNSUPPORTED)
@@ -193,23 +247,38 @@ export function assertThreadReplies(
 export function requireCreatableAutomationBot(
   store: RuntimeStore | null,
   input: BotOwnedSettings & { bot?: AutomationBotTarget; on?: readonly AutomationEventTrigger[] },
-  webhooks: { hearing(bot: Bot): Bot }
+  webhooks: { hearing(bot: Bot): Bot },
+  pendingOfferBotId?: string
 ): Bot | null {
   if (!input.bot) {
     return null
   }
-  const bot = requireAutomationBot(store, input.bot)
+  const bot = requireAutomationBot(store, input.bot, pendingOfferBotId)
   const agent = botAutomationAgent(input.bot, bot)
+  assertBotAutomationAgentExists(store, input.bot)
   assertNoBotOwnedSettings(input, agent)
   assertBotHearsEventTriggers(webhooks.hearing(bot), input.on)
   return bot
 }
 
-/** One of a bot's chats that takes mail, by its id from `orca bot chats`; null when it is gone. */
-export type BotChatLookup = (bot: Bot, id: string) => Promise<{ title: string | null } | null>
+/** One of a bot's chats that takes mail, by its id from `orca bot chats`; null when it is gone.
+ *  inThread: it answers a thread in one of the bot's apps. */
+export type BotChatLookup = (
+  bot: Bot,
+  id: string
+) => Promise<{ title: string | null; inThread?: boolean } | null>
 
 export function botChatGone(botName: string, id: string): string {
-  return `${botName} has no chat chat:${id} that takes mail, so pick one that \`orca bot chats --bot "${botName}"\` lists.`
+  return `${botName} has no chat chat:${id} that takes mail, so pick one that \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(botName)}\` lists.`
+}
+
+/** Whether an edit that names the same chat goes on answering in its thread: another place for the results
+ *  ends a thread somebody chose for them, never the one a wait was made in. */
+export function keepsThread(saved: AutomationBotTarget, next: AutomationBotTarget): boolean {
+  const { homeIfGone, toConversation } = saved.chat ?? {}
+  return Boolean(
+    toConversation && (homeIfGone || isDeepStrictEqual(saved.resultsTo, next.resultsTo))
+  )
 }
 
 /** A target that runs in a chosen chat, once that is one of the bot's chats that takes mail; saved
@@ -229,22 +298,41 @@ export async function withCheckedBotChat(
   if (!target?.chat) {
     return target
   }
-  if (saved?.chat && target.chat.sessionId === saved.chat.sessionId) {
+  const toThread = target.resultsTo === 'thread'
+  if (
+    saved?.chat &&
+    target.botId === saved.botId &&
+    target.chat.sessionId === saved.chat.sessionId &&
+    (!toThread || saved.chat.toConversation)
+  ) {
     // Clients can't send homeIfGone or toConversation, so the saved chat keeps the host's choice.
-    return { ...target, chat: saved.chat }
+    const { toConversation, ...chat } = saved.chat
+    const answersThere = toThread || keepsThread(saved, target)
+    return {
+      ...target,
+      ...(toThread ? { resultsTo: 'chat' as const } : {}),
+      chat: { ...chat, ...(answersThere ? { toConversation } : {}) }
+    }
   }
   const { sessionId } = target.chat
   const chat = bot ? await lookup(bot, sessionId) : null
   if (!bot || !chat) {
     throw new Error(botChatGone(bot?.name ?? 'This bot', sessionId))
   }
+  if (toThread && !chat.inThread) {
+    throw new Error(
+      `chat:${sessionId} answers no thread, so its results can't go to one. Pick a chat that does, or another --results-to.`
+    )
+  }
   return {
     ...target,
+    // Saved the way a wait made in a thread is: the run's own answer goes to the chat's thread.
+    ...(toThread ? { resultsTo: 'chat' as const } : {}),
     chat: {
       sessionId,
       ...(chat.title ? { title: chat.title } : {}),
       ...(target.chat.homeIfGone ? { homeIfGone: true as const } : {}),
-      ...(target.chat.toConversation ? { toConversation: true as const } : {})
+      ...(toThread || target.chat.toConversation ? { toConversation: true as const } : {})
     }
   }
 }

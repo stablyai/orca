@@ -3,8 +3,12 @@ import { execOrcadStateMutation } from '../host-state/orcad-state-mutation-exec'
 import { orcadRemoteBaseDir } from '../install/orcad-remote-windows-node'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
-import { ORCAD_STATE_SNAPSHOT_DIR } from './orcad-activation-record'
-import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
+import { ORCAD_STATE_SNAPSHOT_DIR, type OrcadActivationRecord } from './orcad-activation-record'
+import type { OrcadActivateTransaction, OrcadSnapshotVerdict } from './orcad-activation-transaction'
+import type {
+  OrcadCandidateProcess,
+  OrcadCandidateStop
+} from './orcad-foreground-candidate-process'
 import {
   clearOrcadStateSnapshotMembersCommand,
   compareOrcadStateSnapshotCommand,
@@ -13,7 +17,9 @@ import {
   restoreOrcadStateSnapshotCommand
 } from '../host-state/orcad-state-snapshot'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
+import type { OrcadSlotProcess } from '../install/launch/orcad-never-ready-process'
 import {
+  dataRootOwnerAdmission,
   ensureOrcadSlotServing,
   launchOrcadSlot,
   quiesceInterruptedOrcadSlot,
@@ -21,11 +27,29 @@ import {
   type OrcadSlotOptions
 } from './orcad-recovery-slot'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
-import { ORCAD_RECOVERY_CHANGED_STATE_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { ORCAD_RECOVERY_CHANGED_STATE_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 
 export type OrcadIncumbentRecoveryOptions = OrcadSlotOptions & {
   /** The operator accepted restoring the snapshot over state a launched build changed. */
   acceptChangedState?: boolean
+  /** A foreground supervisor starts the recovered slot itself. */
+  skipIncumbentLaunch?: boolean
+  /** The base tarball a standalone cutover started from (including a newer manual base over an older record); resolved only when an undo needs it. */
+  fallbackIncumbent?: (recordBefore: OrcadActivationRecord) => Promise<OrcadSlotIdentity | null>
+  /** Stops the journaled foreground candidate, and only that process, before a transaction is reconciled. */
+  stopForegroundCandidate?: (candidate: OrcadCandidateProcess) => Promise<OrcadCandidateStop>
+  /** True only while that journaled foreground candidate is the last owner the state had: nothing but its start can have changed it. */
+  changedOnlyByCandidate?: (candidate: OrcadCandidateProcess) => Promise<boolean>
+  /** Told of an undone activation while its journal still exists, so a crash repeats the report instead of losing it. */
+  onActivationUndone?: (transaction: OrcadActivateTransaction) => Promise<void>
+  /** Excludes every other reader and writer of the state while it is checked and replaced. */
+  holdExclusiveState?: <T>(run: () => Promise<T>) => Promise<T>
+}
+
+export type OrcadFailedStart = {
+  process: OrcadSlotProcess | null
+  /** Runs once the build is proven stopped, before the previous one starts. */
+  onStopped: () => Promise<void>
 }
 
 type OrcadIncumbentRecovery =
@@ -54,26 +78,62 @@ export async function recoverOrcadIncumbent(
     launchedFromState?: OrcadSnapshotVerdict | null
     /** This run itself proved both slots exited, so no fresh liveness probe is needed. */
     slotsProvenExited?: boolean
+    candidateProcess?: OrcadCandidateProcess
+    /** The launched build failed its start, whose process may still run. */
+    failedStart?: OrcadFailedStart
   }
 ): Promise<OrcadIncumbentRecovery> {
-  const quiescence =
-    input.slotsProvenExited || !input.restoreState
-      ? 'exited'
-      : await quiesceInterruptedOrcadSlot(options, input.launchedVersion, input.incumbent)
-  // With no incumbent there is no older reader to protect; the record names nothing to serve.
-  if (quiescence === 'exited' && input.restoreState && input.incumbent) {
-    const decision = input.launchedVersion
-      ? await decideChangedStateRestore(options, input.launchedFromState ?? input.restoreState)
-      : 'restore'
-    if (decision !== 'restore' && decision !== 'unchanged') {
-      return decision
+  // With no state to check or replace there is nothing to exclude anyone from.
+  const hold = (input.restoreState && options.holdExclusiveState) || ((run) => run())
+  // The ownership probe and the replacement share one hold, so no owner can arrive between them.
+  const refusal = await hold(async () => {
+    const quiescence =
+      input.slotsProvenExited || !input.restoreState
+        ? 'exited'
+        : await quiesceInterruptedOrcadSlot(
+            options,
+            input.launchedVersion,
+            input.incumbent,
+            input.failedStart?.process
+          )
+    if (quiescence === 'exited') {
+      await input.failedStart?.onStopped()
     }
-    // A launched slot that left its starting state untouched still sits on a root to replace.
-    if (decision === 'restore' || input.launchedFromState) {
-      await restoreState(options, input.restoreState)
+    // With no incumbent there is no older reader to protect; the record names nothing to serve.
+    if (quiescence === 'exited' && input.restoreState && input.incumbent) {
+      // Slot PID files say nothing about a foreground server, so the profile's own owner records must be clear.
+      const owner = options.holdExclusiveState
+        ? await dataRootOwnerAdmission(options, input.incumbent.remoteDir)
+        : null
+      if (owner && owner.decision !== 'proceed') {
+        return {
+          outcome: 'refused',
+          verdict: 'live',
+          code: owner.code,
+          reason: owner.reason
+        } as const
+      }
+      const decision = input.launchedVersion
+        ? await decideChangedStateRestore(
+            options,
+            input.launchedFromState ?? input.restoreState,
+            input.candidateProcess
+          )
+        : 'restore'
+      if (decision !== 'restore' && decision !== 'unchanged') {
+        return decision
+      }
+      // A launched slot that left its starting state untouched still sits on a root to replace.
+      if (decision === 'restore' || input.launchedFromState) {
+        await restoreState(options, input.restoreState)
+      }
     }
+    return null
+  })
+  if (refusal) {
+    return refusal
   }
-  if (!input.incumbent) {
+  if (!input.incumbent || options.skipIncumbentLaunch) {
     return { outcome: 'restored', readiness: null }
   }
   return {
@@ -86,7 +146,8 @@ export async function recoverOrcadIncumbent(
 
 async function decideChangedStateRestore(
   options: OrcadIncumbentRecoveryOptions,
-  state: OrcadSnapshotVerdict
+  state: OrcadSnapshotVerdict,
+  candidate: OrcadCandidateProcess | undefined
 ): Promise<'unchanged' | 'restore' | Extract<OrcadIncumbentRecovery, { outcome: 'refused' }>> {
   if (state.state === 'captured') {
     const snapshotDir = orcadSnapshotPath(options, state.dirName)
@@ -104,7 +165,11 @@ async function decideChangedStateRestore(
       return 'unchanged'
     }
   }
-  if (options.acceptChangedState) {
+  // An uncommitted foreground candidate served nobody, so what it alone wrote needs no consent to discard.
+  if (
+    options.acceptChangedState ||
+    (candidate && (await options.changedOnlyByCandidate?.(candidate)))
+  ) {
     return 'restore'
   }
   const retained =

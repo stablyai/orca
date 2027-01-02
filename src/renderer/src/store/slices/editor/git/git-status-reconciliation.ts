@@ -4,6 +4,7 @@ import type {
   GitStatusEntry,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
+import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
 import type { BranchCompareLike, CommitCompareLike, OpenFile } from '../types/open-file'
 import type {
   BranchCompareSnapshot,
@@ -52,13 +53,17 @@ export function toCommitCompareSnapshot(
   }
 }
 
-export function toOpenConflictMetadata(entry: GitStatusEntry): OpenConflictMetadata | undefined {
+// Why: with `keepEditable`, a tab whose file is deleted on disk keeps its text; a placeholder would hide it.
+export function toOpenConflictMetadata(
+  entry: GitStatusEntry,
+  keepEditable = false
+): OpenConflictMetadata | undefined {
   if (!entry.conflictKind || !entry.conflictStatus || !entry.conflictStatusSource) {
     return undefined
   }
 
-  const hasWorkingTreeFile = entry.status !== 'deleted'
-  return hasWorkingTreeFile
+  // A submodule is a folder, so there is no text to edit.
+  return keepEditable || (entry.status !== 'deleted' && !entry.submodule)
     ? {
         kind: 'conflict-editable',
         conflictKind: entry.conflictKind,
@@ -81,7 +86,7 @@ export function toOpenConflictMetadata(entry: GitStatusEntry): OpenConflictMetad
       }
 }
 
-// Why: conflict state can change (unresolved↔resolved_locally) without the base status changing, so also compare conflict fields.
+// Why: conflict state and the index blob can change without the base status changing, so compare them too.
 export function areGitStatusEntriesEqual(prev: GitStatusEntry[], next: GitStatusEntry[]): boolean {
   return (
     prev.length === next.length &&
@@ -91,6 +96,14 @@ export function areGitStatusEntriesEqual(prev: GitStatusEntry[], next: GitStatus
         entry.status === next[index].status &&
         entry.area === next[index].area &&
         entry.oldPath === next[index].oldPath &&
+        entry.indexOid === next[index].indexOid &&
+        entry.indexMode === next[index].indexMode &&
+        entry.executableBitChange === next[index].executableBitChange &&
+        Boolean(entry.submodule) === Boolean(next[index].submodule) &&
+        entry.submodule?.commitChanged === next[index].submodule?.commitChanged &&
+        entry.submodule?.trackedChanges === next[index].submodule?.trackedChanges &&
+        entry.submodule?.untrackedChanges === next[index].submodule?.untrackedChanges &&
+        entry.submodule?.restoreRecurses === next[index].submodule?.restoreRecurses &&
         entry.conflictKind === next[index].conflictKind &&
         entry.conflictStatus === next[index].conflictStatus &&
         entry.conflictStatusSource === next[index].conflictStatusSource &&
@@ -121,18 +134,39 @@ export function areUpstreamStatusesEqual(
     prev.behind === next.behind &&
     prev.hasConfiguredPushTarget === next.hasConfiguredPushTarget &&
     prev.behindCommitsArePatchEquivalent === next.behindCommitsArePatchEquivalent &&
-    prev.upstreamOid === next.upstreamOid
+    prev.hasPatchIdCollision === next.hasPatchIdCollision &&
+    prev.pullFastForwardOnly === next.pullFastForwardOnly &&
+    prev.pushesToUpstream === next.pushesToUpstream &&
+    prev.headOid === next.headOid &&
+    prev.upstreamOid === next.upstreamOid &&
+    prev.formerBranchTip === next.formerBranchTip
   )
+}
+
+/** The conflict of a file that was opened from elsewhere than the list of conflicts, or before it began. */
+export function conflictOfOpenedFile(
+  file: Pick<OpenFile, 'mode' | 'readOnly'>,
+  entry: GitStatusEntry | undefined
+): OpenConflictMetadata | undefined {
+  if (!entry || file.mode !== 'edit' || file.readOnly) {
+    return undefined
+  }
+  const conflict = toOpenConflictMetadata(entry)
+  // Without a file to edit, what the tab shows is better than a placeholder.
+  return conflict?.kind === 'conflict-editable' ? conflict : undefined
 }
 
 export function reconcileOpenFilesForStatus(
   openFiles: OpenFile[],
   worktreeId: string,
   nextEntries: GitStatusEntry[],
-  statusIsComplete: boolean
+  statusIsComplete: boolean,
+  /** Told of a tab to leave as it is for now; the conflict view would unmount its editor. */
+  deferConflict: (file: OpenFile) => boolean
 ): OpenFile[] {
   let entriesByPath: Map<string, GitStatusEntry> | undefined
   let stagedEntriesByPath: Map<string, GitStatusEntry> | undefined
+  let hasConflicts: boolean | undefined
   let changed = false
 
   const nextOpenFiles = openFiles.flatMap((originalFile) => {
@@ -160,7 +194,7 @@ export function reconcileOpenFilesForStatus(
       }
       const entry = stagedEntriesByPath.get(file.relativePath)
       if (entry) {
-        const oldPath = entry.status === 'renamed' ? entry.oldPath : undefined
+        const oldPath = stagedRenameSource(entry)
         if (file.branchOldPath !== oldPath) {
           changed = true
           file = { ...file, branchOldPath: oldPath }
@@ -168,13 +202,24 @@ export function reconcileOpenFilesForStatus(
       }
     }
 
+    // Most refreshes have no conflicts and need no status-path index.
     if (!file.conflict) {
-      return [file]
+      hasConflicts ??= nextEntries.some((entry) => entry.conflictStatus)
+      if (!hasConflicts) {
+        return [file]
+      }
     }
-
-    // Most refreshes have no open conflicts and need no status-path index.
     entriesByPath ??= new Map(nextEntries.map((entry) => [entry.path, entry]))
     const entry = entriesByPath.get(file.relativePath)
+
+    if (!file.conflict) {
+      const conflict = conflictOfOpenedFile(file, entry)
+      if (!conflict || deferConflict(file)) {
+        return [file]
+      }
+      changed = true
+      return [{ ...file, conflict }]
+    }
 
     // Why: a capped snapshot cannot prove that an omitted conflict was resolved.
     if (!entry && !statusIsComplete) {
@@ -183,10 +228,15 @@ export function reconcileOpenFilesForStatus(
 
     if (!entry || !entry.conflictKind || !entry.conflictStatus || !entry.conflictStatusSource) {
       changed = true
-      return file.conflict.kind === 'conflict-placeholder' ? [] : [{ ...file, conflict: undefined }]
+      return file.conflict.kind === 'conflict-placeholder' && !file.isDirty
+        ? []
+        : [{ ...file, conflict: undefined }]
     }
 
-    const nextConflict = toOpenConflictMetadata(entry)
+    const nextConflict = toOpenConflictMetadata(
+      entry,
+      file.isDirty || file.conflict.kind === 'conflict-editable'
+    )
     if (!nextConflict) {
       return [file]
     }

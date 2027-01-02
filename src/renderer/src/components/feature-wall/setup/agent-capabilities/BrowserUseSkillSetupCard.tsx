@@ -7,7 +7,7 @@ import { AgentSkillSetupPanel } from '@/components/skills/setup/AgentSkillSetupP
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 
 export function BrowserUseSkillSetupCard(props: {
   compact?: boolean
@@ -22,7 +22,9 @@ export function BrowserUseSkillSetupCard(props: {
   }
 
   const handleBeforeInstall = (): void => {
-    useAppStore.getState().recordFeatureInteraction('agent-browser-setup')
+    const store = useAppStore.getState()
+    store.recordFeatureInteraction('agent-browser-setup')
+    void store.updateSettings({ agentBrowserUseEnabled: true })
     localStorage.setItem(BROWSER_USE_ENABLED_STORAGE_KEY, '1')
   }
 

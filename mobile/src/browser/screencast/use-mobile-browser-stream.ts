@@ -1,10 +1,12 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
-import { PixelRatio } from 'react-native'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { BrowserScreencastFrameMetadata } from './browser-screencast-protocol'
-import { buildMobileBrowserScreencastRequest } from './browser-screencast-request'
 import type { MobileBrowserViewMode } from './browser-screencast-request-parameters'
+import {
+  useSettledBrowserScreencastRequest,
+  type SettledBrowserViewport
+} from './use-settled-browser-screencast-request'
 import {
   MAX_ZOOM,
   MIN_ZOOM,
@@ -26,22 +28,29 @@ import {
   type ScreencastEvent
 } from './mobile-browser-stream-events'
 import { createBrowserFramePacer } from './browser-frame-pacer'
+import { createBrowserScreencastAckScheduler } from './browser-screencast-ack-scheduler'
 import { useMobileBrowserRequest } from '../page-interaction/use-mobile-browser-request'
+import { notePositionedWheelSupport } from '../page-interaction/use-mobile-browser-wheel-queue'
 
 type MobileBrowserStreamArgs = {
+  keepsTypedAddressRef: { current: boolean }
   binaryScreencastGranted: boolean
   browserViewMode: MobileBrowserViewMode
   busyRef: { current: boolean }
   cacheKey: string | null
   client: RpcClient | null
+  connected: boolean
   frameMetadata: BrowserScreencastFrameMetadata | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
-  /** Null while the app is away; each return to the foreground is a new value. */
+  /** Null while the app is away or the screen is covered; each return to the foreground is a new value. */
   foregroundVisit: number | null
+  hostName: string | null
+  onToast: (message: string) => void
   initialFrameUri: string | null
   lastStreamCacheKeyRef: { current: string | null }
   lastZoomResetUrlRef: { current: string }
   layout: BrowserTouchLayout | null
+  settledViewport: SettledBrowserViewport
   resetBrowserZoomState: () => void
   screencastSupported: boolean | null
   setAddressValue: Dispatch<SetStateAction<string>>
@@ -61,20 +70,38 @@ type MobileBrowserStreamArgs = {
   zoomRef: { current: BrowserZoomState }
 }
 
+function noPictureMessage(hostName: string | null): string {
+  return hostName
+    ? translate(
+        'browser.stream.noPictureFrom',
+        'No picture from {{host}}. Its display may be off.',
+        { host: hostName }
+      )
+    : translate(
+        'browser.stream.noPicture',
+        'No picture from your computer. Its display may be off.'
+      )
+}
+
 export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
   const {
+    keepsTypedAddressRef,
     binaryScreencastGranted,
     browserViewMode,
     busyRef,
     cacheKey,
     client,
+    connected,
     frameMetadata,
     frameMetadataRef,
     foregroundVisit,
+    hostName,
+    onToast,
     initialFrameUri,
     lastStreamCacheKeyRef,
     lastZoomResetUrlRef,
     layout,
+    settledViewport,
     resetBrowserZoomState,
     screencastSupported,
     setAddressValue,
@@ -92,9 +119,11 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     zoomRef
   } = args
 
-  const { pageParams, sendBrowserRequest } = useMobileBrowserRequest({
+  const { pageParams, refusesInput, sendBrowserRequest } = useMobileBrowserRequest({
     busyRef,
     client,
+    connected,
+    onToast,
     pageId: tab.browserPageId,
     setBusy,
     setError,
@@ -124,10 +153,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     })
   )
 
-  const streamRequest = useMemo(
-    () => buildMobileBrowserScreencastRequest(layout, PixelRatio.get(), browserViewMode),
-    [browserViewMode, layout]
-  )
+  const streamRequest = useSettledBrowserScreencastRequest(settledViewport, browserViewMode)
 
   const frameGeometry = useMemo(
     () => computeBrowserFrameGeometry(layout, frameMetadata),
@@ -173,14 +199,19 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     setStreamStopped(null)
     if (
       !client ||
+      !connected ||
       !binaryScreencastGranted ||
-      screencastSupported !== true ||
+      screencastSupported === false ||
       !tab.browserPageId ||
       foregroundVisit === null ||
       !streamRequest
     ) {
       busyRef.current = false
       setBusy(false)
+      if (!connected) {
+        // The header says so; the last picture stays.
+        return
+      }
       if (!binaryScreencastGranted) {
         // Check app-local limitation before desktop reply; desktop updates cannot change phone build.
         setError(
@@ -191,19 +222,14 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         setError(
           translate('browser.stream.hostCannotStream', "This host can't stream browser tabs here.")
         )
-      } else if (screencastSupported === null) {
-        setError(
-          translate('browser.stream.checking', 'Checking desktop browser streaming support.')
-        )
       } else if (!tab.browserPageId) {
         setError(translate('browser.stream.pageUnavailable', 'Browser page is not available yet.'))
       }
       return
     }
-    busyRef.current = true
-    setBusy(true)
     // The subscription stays open after the timeout, so a late first frame clears the notice.
     let timedOut = false
+    let answered = false
     let startupTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
       if (streamGenerationRef.current !== generation) {
         return
@@ -211,7 +237,11 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
       timedOut = true
       busyRef.current = false
       setBusy(false)
-      setStreamStopped(translate('browser.stream.timedOut', 'Browser stream timed out.'))
+      setStreamStopped(
+        answered
+          ? noPictureMessage(hostName)
+          : translate('browser.stream.timedOut', 'Browser stream timed out.')
+      )
     }, 15_000)
     const clearStartupTimer = (): void => {
       if (startupTimer) {
@@ -219,17 +249,27 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         startupTimer = null
       }
     }
+    if (screencastSupported === null) {
+      // The computer has yet to say what it offers; its answer starts the stream.
+      return clearStartupTimer
+    }
     const worktree = `id:${worktreeId}`
-    // Set once `ready` echoes frameAck; hosts that strip the opt-in never get an ack.
-    let ackSubscriptionId: string | null = null
+    const ackScheduler = createBrowserScreencastAckScheduler({
+      client,
+      worktree,
+      isCurrent: () => streamGenerationRef.current === generation
+    })
     const unsubscribe = client.subscribe(
       'browser.screencast',
       {
         worktree,
         page: tab.browserPageId,
         ...streamRequest,
+        ...(streamRequest.mobile ? { fitMobileViewport: true } : {}),
         frameAck: 1,
+        positionedWheel: 1,
         ...(pagePromptsSupported ? { pagePrompts: 1 } : {}),
+        clipboardWrites: 1,
         downloads: 1
       },
       (payload) => {
@@ -238,12 +278,17 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         }
         const ready = readScreencastReady(payload)
         if (ready) {
-          ackSubscriptionId = ready.frameAck === true ? ready.subscriptionId : null
+          answered = true
+          ackScheduler.setSubscriptionId(ready.frameAck === true ? ready.subscriptionId : null)
+          if (ready.positionedWheel) {
+            notePositionedWheelSupport(client)
+          }
         }
         if (handlePageEvent(payload)) {
           return
         }
         handleBrowserScreencastEvent({
+          keepsTypedAddressRef,
           busyRef,
           clearStartupTimer,
           event: payload as ScreencastEvent,
@@ -265,24 +310,17 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
             timedOut = false
             setStreamStopped(null)
           }
-          if (ackSubscriptionId) {
-            // Cumulative, so a frame the shell dropped is covered by the next one's ack.
-            void client
-              .sendRequest('browser.screencast.ack', {
-                worktree,
-                subscriptionId: ackSubscriptionId,
-                seq: frame.seq
-              })
-              .catch(() => {})
-          }
           if (cacheKey) {
-            framePacer.push(frame, cacheKey)
+            framePacer.push(frame, cacheKey, ackScheduler.ack)
+          } else {
+            ackScheduler.ack(frame.seq)
           }
         }
       }
     )
     return () => {
       clearStartupTimer()
+      ackScheduler.dispose()
       framePacer.reset()
       unsubscribe()
     }
@@ -290,6 +328,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     binaryScreencastGranted,
     clearPagePrompt,
     client,
+    connected,
     foregroundVisit,
     handlePageEvent,
     pagePromptsSupported,
@@ -303,14 +342,15 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     worktreeId
   ])
 
-  // Why: only mounts the layers; the pacer re-points them natively, which a re-render must not undo.
-  const renderedFrameSource = frameUri ? { uri: frameUri } : null
+  // Why: only mounts the layers; memoized so parent re-renders never hand Image a fresh source object pointing at frame #0.
+  const renderedFrameSource = useMemo(() => (frameUri ? { uri: frameUri } : null), [frameUri])
 
   return {
     frameGeometry,
     frameLayers: framePacer.layers,
     pageParams,
     reconnectStream: () => setReconnectRequest((current) => current + 1),
+    refusesInput,
     renderedFrameSource,
     sendBrowserRequest,
     streamStopped

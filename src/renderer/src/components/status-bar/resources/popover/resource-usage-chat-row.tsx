@@ -1,13 +1,38 @@
 import React, { useCallback } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { ChatAgentMemory } from '../../../../../../shared/diagnostics/process-stats-types'
-import { MetricPair, ROW_TRAILING_GUTTER_CLS } from './resource-usage-metrics'
+import type { ChatAgentMemory } from '#shared/diagnostics/process-stats-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { resourceChatName } from './resource-chat-name'
+import { MetricPair, RESOURCE_ROW_CLS, ResourceRowLead } from './resource-usage-metrics'
 import { isResourceSessionActivationKey } from '../session-actions/resource-session-navigation'
+
+/** Resolves the execution host that owns a Resource Usage chat row (paired, unplaced paired, or local). */
+export function resourceChatExecutionHostId(
+  runtimeHostId: string | undefined,
+  worktreeId: string,
+  unplaced?: true
+): string {
+  if (runtimeHostId) {
+    return runtimeHostId
+  }
+  if (unplaced) {
+    const separator = worktreeId.indexOf('|')
+    const prefix = separator > 0 ? worktreeId.slice(0, separator) : ''
+    if (parseExecutionHostId(prefix)?.kind === 'runtime') {
+      return prefix
+    }
+  }
+  return LOCAL_EXECUTION_HOST_ID
+}
 
 /** A workspace's chat rows; samples share each workspace's chat array, so unrelated updates skip them. */
 export const ChatRows = React.memo(function ChatRows({
@@ -15,9 +40,11 @@ export const ChatRows = React.memo(function ChatRows({
   worktreeId,
   runtimeHostId,
   unplaced,
+  level,
   onOpenChat
 }: {
   chats: readonly ChatAgentMemory[]
+  level: number
   worktreeId: string
   runtimeHostId?: string
   /** This window can't reach the workspace, so its chats are read-only. */
@@ -30,10 +57,17 @@ export const ChatRows = React.memo(function ChatRows({
     [onOpenChat, worktreeId, runtimeHostId]
   )
   const open = unplaced ? undefined : openChat
+  const executionHostId = resourceChatExecutionHostId(runtimeHostId, worktreeId, unplaced)
   return (
     <>
       {chats.map((chat) => (
-        <ChatRow key={chat.agentSessionId} chat={chat} onOpen={open} />
+        <ChatRow
+          key={chat.agentSessionId}
+          chat={chat}
+          executionHostId={executionHostId}
+          level={level}
+          onOpen={open}
+        />
       ))}
     </>
   )
@@ -42,24 +76,28 @@ export const ChatRows = React.memo(function ChatRows({
 /** A chat agent and the processes running under it; it stops from the chat, so the row has no kill action. */
 const ChatRow = React.memo(function ChatRow({
   chat,
+  executionHostId,
+  level,
   onOpen
 }: {
   chat: ChatAgentMemory
+  executionHostId: string
+  level: number
   /** Absent when this window can't reach the chat's workspace, so the row is read-only. */
   onOpen?: (agentSessionId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const agent = isTuiAgent(chat.agent) ? chat.agent : null
-  const agentLabel = agent ? getAgentLabel(agent) : chat.agent
+  const agentsVersion = useHostStructuredAgentsVersion()
   const open = onOpen ? (): void => onOpen(chat.agentSessionId) : undefined
+  const name = recomputeOn([agentsVersion], () => resourceChatName(chat, executionHostId))
+  const agentLabel = recomputeOn([agentsVersion], () =>
+    structuredAgentLabel(chat.agent, executionHostId)
+  )
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <div
-          className={cn(
-            'flex items-center gap-2 pl-10 pr-3 py-1.5',
-            open && 'cursor-pointer hover:bg-accent/40'
-          )}
+          className={cn(RESOURCE_ROW_CLS, open && 'cursor-pointer')}
           onClick={open}
           role={open ? 'button' : undefined}
           tabIndex={0}
@@ -74,20 +112,25 @@ const ChatRow = React.memo(function ChatRow({
               : undefined
           }
         >
-          <AgentIcon agent={agent} size={12} className="shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
-            {chat.name?.trim() || agentLabel}
-          </span>
-          <MetricPair cpu={chat.cpu} memory={chat.memory} size="small" />
-          <span className={ROW_TRAILING_GUTTER_CLS} aria-hidden />
+          <ResourceRowLead
+            level={level}
+            icon={<AgentIcon agent={chat.agent} executionHostId={executionHostId} size={12} />}
+          >
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+          </ResourceRowLead>
+          <MetricPair cpu={chat.cpu} memory={chat.memory} secondary />
         </div>
       </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4} className="z-[70]">
-        {t(
-          'resourceManager.chatRow.tooltip',
-          '{{agent}} chat, including the processes running under it',
-          { agent: agentLabel }
-        )}
+      <TooltipContent side="top" sideOffset={4} className="z-[70] max-w-[320px]">
+        {/* Why: truncated chat names need their full text; the second line says what the numbers cover. */}
+        <div className="break-words font-medium">{name}</div>
+        <div>
+          {t(
+            'resourceManager.chatRow.tooltip',
+            '{{agent}} chat, including the processes running under it',
+            { agent: agentLabel }
+          )}
+        </div>
       </TooltipContent>
     </Tooltip>
   )
@@ -101,12 +144,32 @@ export function SharedAgentProcessesRow({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex items-center gap-2 border-b border-border/50 px-3 py-2">
-      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-        {t('resourceManager.sharedAgentProcesses', 'Shared agent processes')}
-      </span>
+    <div className={RESOURCE_ROW_CLS}>
+      <ResourceRowLead level={0}>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+          {t('resourceManager.sharedAgentProcesses', 'Shared agent processes')}
+        </span>
+      </ResourceRowLead>
       <MetricPair cpu={usage.cpu} memory={usage.memory} />
-      <span className={ROW_TRAILING_GUTTER_CLS} aria-hidden />
+    </div>
+  )
+}
+
+/** Embedded browser renderer processes separated from Orca's own app renderer. */
+export function BrowserProcessesRow({
+  usage
+}: {
+  usage: { cpu: number; memory: number }
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className={RESOURCE_ROW_CLS}>
+      <ResourceRowLead level={0}>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+          {t('resourceManager.browserProcesses', 'Browser tabs')}
+        </span>
+      </ResourceRowLead>
+      <MetricPair cpu={usage.cpu} memory={usage.memory} />
     </div>
   )
 }

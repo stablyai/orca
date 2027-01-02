@@ -1,13 +1,15 @@
-import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { CODEX_MONTHLY_WINDOW_MINUTES } from '#shared/agent-usage/rate-limits/codex-window-minutes'
+import type { RateLimitWindow } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
-  CODEX_MONTHLY_WINDOW_MINUTES,
+  resolveCodexWindowMinutes,
   type CodexRateLimitWindowsSnapshot,
   type CodexRateWindowSnapshot
 } from './codex-rate-limit-window-classification'
 
 export function mapCodexRateLimitWindow(
   raw: CodexRateWindowSnapshot | null | undefined,
-  expectedWindowMinutes: number
+  fallbackWindowMinutes: number
 ): RateLimitWindow | null {
   if (!raw || typeof raw.usedPercent !== 'number' || !Number.isFinite(raw.usedPercent)) {
     return null
@@ -20,22 +22,15 @@ export function mapCodexRateLimitWindow(
     const date = new Date(raw.resetsAt * 1000)
     if (!Number.isNaN(date.getTime())) {
       resetsAt = date.getTime()
-      const now = new Date()
-      const isToday = date.toDateString() === now.toDateString()
-      resetDescription = isToday
-        ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-        : date.toLocaleDateString(undefined, {
-            weekday: 'short',
-            hour: 'numeric',
-            minute: '2-digit'
-          })
+      resetDescription = formatUsageLimitResetClock(resetsAt, Date.now(), undefined, {
+        short: true
+      })
     }
   }
 
   return {
     usedPercent: Math.min(100, Math.max(0, raw.usedPercent)),
-    // Normalize the one-minute duration drift in older app-server builds.
-    windowMinutes: expectedWindowMinutes,
+    windowMinutes: resolveCodexWindowMinutes(raw.windowDurationMins, fallbackWindowMinutes),
     resetsAt,
     resetDescription
   }

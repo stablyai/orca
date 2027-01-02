@@ -1,7 +1,8 @@
 // An agent's automation's When: the desktop's cadence menu as rows, with "Only on events" and
 // "When something happens…", which drafts the change in the agent's chat.
-import { describeAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedules'
-import { buildAutomationCronSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-occurrences'
+import { useState } from 'react'
+import { describeAutomationSchedule } from '#shared/automations/scheduling/automation-schedules'
+import { buildAutomationCronSchedule } from '#shared/automations/scheduling/automation-schedule-occurrences'
 import { ListGroup } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows'
@@ -40,6 +41,7 @@ export function PickerRow<Value extends string>(props: {
         })
       }
       disabled={props.disabled}
+      picker
     />
   )
 }
@@ -54,6 +56,8 @@ export function BotAutomationWhenRows(props: {
   draft: Pick<BotAutomationDraft, 'eventsOnly' | 'rrule'>
   /** Its saved events; without them "Only on events" reads "Never". */
   hasEvents: boolean
+  /** A wait: it runs once, and the host refuses it a schedule but takes events. */
+  once?: boolean
   change: (patch: Partial<Pick<BotAutomationDraft, 'eventsOnly' | 'rrule'>>) => void
   /** Null where the agent's chat can't take the draft. */
   onSetUpEvents: (() => void) | null
@@ -71,9 +75,20 @@ export function BotAutomationWhenRows(props: {
     descriptor.kind === 'weekly'
       ? descriptor.kind
       : null
-  const hour = 'hour' in descriptor ? descriptor.hour : 9
+  // An hourly rule holds no hour, only a weekly one a day, and no preset a custom rule, so switching
+  // back needs the last ones.
+  const [last, setLast] = useState<{ hour: number; day: number; custom: string | null }>({
+    hour: 9,
+    day: 1,
+    custom: null
+  })
+  const hour = 'hour' in descriptor ? descriptor.hour : last.hour
   const minute = 'minute' in descriptor ? descriptor.minute : 0
-  const day = 'dayOfWeek' in descriptor ? descriptor.dayOfWeek : 1
+  const day = 'dayOfWeek' in descriptor ? descriptor.dayOfWeek : last.day
+  const custom = preset === null ? draft.rrule : last.custom
+  if (hour !== last.hour || day !== last.day || custom !== last.custom) {
+    setLast({ hour, day, custom })
+  }
   const build = (next: Preset, at: { hour?: number; minute?: number; day?: number }) =>
     props.change({
       eventsOnly: false,
@@ -85,18 +100,23 @@ export function BotAutomationWhenRows(props: {
       })
     })
 
+  const presets: PickerOption<Cadence>[] = props.once
+    ? []
+    : [
+        { value: 'hourly', label: t('automations.mobile.hourly', 'Hourly') },
+        { value: 'daily', label: t('automations.mobile.daily', 'Daily') },
+        { value: 'weekdays', label: t('automations.mobile.weekdays', 'Weekdays') },
+        { value: 'weekly', label: t('automations.mobile.weekly', 'Weekly') }
+      ]
   const cadences: PickerOption<Cadence>[] = [
-    { value: 'hourly', label: t('automations.mobile.hourly', 'Hourly') },
-    { value: 'daily', label: t('automations.mobile.daily', 'Daily') },
-    { value: 'weekdays', label: t('automations.mobile.weekdays', 'Weekdays') },
-    { value: 'weekly', label: t('automations.mobile.weekly', 'Weekly') },
+    ...presets,
     // A saved rule the presets can't draw is kept as it is; the phone has no rule editor.
-    ...(preset === null
+    ...(custom !== null
       ? [
           {
             value: 'custom' as const,
             label: t('automations.mobile.customCronOrRRULE', 'Custom cron or RRULE'),
-            subtitle: draft.rrule
+            subtitle: custom
           }
         ]
       : []),
@@ -104,9 +124,11 @@ export function BotAutomationWhenRows(props: {
       ? [
           {
             value: 'none' as const,
-            label: props.hasEvents
-              ? t('automations.botTarget.noSchedule', 'Only on events')
-              : t('automations.botTarget.never', 'Never')
+            label: props.once
+              ? t('automations.mobile.once', 'Once')
+              : props.hasEvents
+                ? t('automations.botTarget.noSchedule', 'Only on events')
+                : t('automations.botTarget.never', 'Never')
           }
         ]
       : []),
@@ -142,7 +164,7 @@ export function BotAutomationWhenRows(props: {
           } else if (next === 'none') {
             props.change({ eventsOnly: true })
           } else if (next === 'custom') {
-            props.change({ eventsOnly: false })
+            props.change({ eventsOnly: false, ...(custom !== null ? { rrule: custom } : {}) })
           } else {
             build(next, {})
           }

@@ -1,25 +1,29 @@
 import { revealMarkdownNavigationDetails } from '../../markdown/navigation/markdown-navigation-details'
 import type { MarkdownPreviewDocument } from '../document-worker/markdown-preview-document-types'
 import type { VirtualMarkdownPreviewNavigation } from './use-markdown-preview-navigation'
-import { useCallback, useEffect, useLayoutEffect, type MutableRefObject } from 'react'
+import { useCallback, useEffect, type MutableRefObject } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { resolveMarkdownPreviewAddReviewNoteKey } from '../review/markdown-preview-annotation-shortcut'
 import {
   findMarkdownPreviewAnchorElement,
-  getMarkdownPreviewAnchorScrollTop
+  getMarkdownPreviewAnchorScrollTop,
+  scrollMarkdownPreviewToTopAnchor
 } from './markdown-preview-anchor-navigation'
-import { cancelMarkdownPreviewEditorRevealFrames } from '../links/markdown-preview-editor-reveal'
+import { cancelTrackedFrames } from '@/lib/dom/tracked-animation-frames'
 import { clearMarkdownPreviewReviewTimers } from '../review/markdown-preview-review-timer-cleanup'
 import { isMarkdownPreviewFindShortcut } from '../search/markdown-preview-search'
 import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-search'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
+import { useMarkdownPreviewInitialAnchor } from './use-markdown-preview-initial-anchor'
 import { useMarkdownPreviewScrollViewport } from './use-markdown-preview-scroll-viewport'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export function useMarkdownPreviewViewport({
   foundation,
   scrollCacheKey,
   initialAnchor,
+  onInitialAnchorSettled,
   content,
   markdownAnnotationsEnabled,
   largePreview = false,
@@ -29,6 +33,7 @@ export function useMarkdownPreviewViewport({
   foundation: MarkdownPreviewFoundation
   scrollCacheKey: string
   initialAnchor: string | null
+  onInitialAnchorSettled?: () => void
   content: string
   largePreview?: boolean
   largeDocument?: MarkdownPreviewDocument | null
@@ -40,6 +45,7 @@ export function useMarkdownPreviewViewport({
     bodyRef,
     inputRef,
     matchesRef,
+    scrollMarks,
     lastAppliedInitialAnchorRef,
     isSearchOpen,
     setIsSearchOpen,
@@ -48,7 +54,9 @@ export function useMarkdownPreviewViewport({
     setActiveMatchIndex,
     keybindings,
     activeAnnotationBlockKeyRef,
-    setActiveAnnotationBlockKey,
+    activeAnnotationId,
+    openAnnotation,
+    closeAnnotation,
     reviewNotesCopiedResetTimerRef,
     copiedReviewNoteResetTimerRef,
     reviewNotesCopyMountedRef,
@@ -91,10 +99,11 @@ export function useMarkdownPreviewViewport({
   }, [inputRef, isSearchOpen, setIsSearchOpen])
 
   const closeSearch = useCallback(() => {
+    rootRef.current?.focus({ preventScroll: true })
     setIsSearchOpen(false)
     setQuery('')
     setActiveMatchIndex(-1)
-  }, [setActiveMatchIndex, setIsSearchOpen, setQuery])
+  }, [rootRef, setActiveMatchIndex, setIsSearchOpen, setQuery])
 
   const clearReviewNotesCopiedResetTimer = useCallback((): void => {
     if (reviewNotesCopiedResetTimerRef.current !== null) {
@@ -119,7 +128,7 @@ export function useMarkdownPreviewViewport({
     clearMarkdownPreviewReviewTimers(attentionReviewCommentTimeoutRef, reviewTimeouts)
     clearReviewNotesCopiedResetTimer()
     clearCopiedReviewNoteResetTimer()
-    cancelMarkdownPreviewEditorRevealFrames({ current: reviewFrames })
+    cancelTrackedFrames({ current: reviewFrames })
   }, [
     attentionReviewCommentTimeoutRef,
     clearCopiedReviewNoteResetTimer,
@@ -140,7 +149,7 @@ export function useMarkdownPreviewViewport({
     [cleanupPreviewSurfaceTimers, reviewNotesCopyMountedRef, rootRef]
   )
 
-  const scrollToAnchor = useCallback(
+  const revealAnchor = useCallback(
     (rawAnchor: string): boolean => {
       if (largePreview) {
         return largeNavigationRef?.current?.anchor(rawAnchor) ?? false
@@ -164,44 +173,33 @@ export function useMarkdownPreviewViewport({
     [bodyRef, rootRef, largeNavigationRef, largePreview]
   )
 
+  const scrollToAnchor = useCallback(
+    // Why: HTML sends "#" to the top before matching ids; the outline reaches empty slugs via revealAnchor.
+    (rawAnchor: string): boolean =>
+      (rawAnchor !== '' && revealAnchor(rawAnchor)) ||
+      scrollMarkdownPreviewToTopAnchor(rootRef.current, rawAnchor),
+    [revealAnchor, rootRef]
+  )
+
   const scrollToSourceLine = useCallback(
     (line: number): boolean =>
       largePreview ? (largeNavigationRef?.current?.sourceLine(line) ?? false) : false,
     [largeNavigationRef, largePreview]
   )
 
-  const navigateToTableOfContentsItem = useCallback(
-    (id: string): void => {
-      scrollToAnchor(id)
-    },
-    [scrollToAnchor]
-  )
-
   useMarkdownPreviewDomSearch(foundation, largePreview)
 
-  useLayoutEffect(() => {
-    if (!initialAnchor || initialAnchor === lastAppliedInitialAnchorRef.current) {
-      return
-    }
-
-    let frameId = 0
-    let attempts = 0
-
-    const tryRevealAnchor = (): void => {
-      if (scrollToAnchor(initialAnchor)) {
-        lastAppliedInitialAnchorRef.current = initialAnchor
-        return
-      }
-
-      attempts += 1
-      if (attempts < 30) {
-        frameId = window.requestAnimationFrame(tryRevealAnchor)
-      }
-    }
-
-    tryRevealAnchor()
-    return () => window.cancelAnimationFrame(frameId)
-  }, [content, initialAnchor, largeDocument, lastAppliedInitialAnchorRef, scrollToAnchor])
+  useMarkdownPreviewInitialAnchor({
+    rootRef,
+    scrollMarks,
+    lastAppliedInitialAnchorRef,
+    initialAnchor,
+    onInitialAnchorSettled,
+    content,
+    largeDocument,
+    revealAnchor,
+    scrollToAnchor
+  })
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -212,10 +210,14 @@ export function useMarkdownPreviewViewport({
 
       const target = event.target
       const targetInsidePreview = target instanceof Node && root.contains(target)
+      // The find bar overlays the scroller as its sibling.
+      const targetInsidePreviewSurface =
+        targetInsidePreview ||
+        (target instanceof Node && Boolean(root.parentElement?.contains(target)))
 
       if (
         isMarkdownPreviewFindShortcut(event, getShortcutPlatform(), keybindings) &&
-        targetInsidePreview
+        targetInsidePreviewSurface
       ) {
         event.preventDefault()
         event.stopPropagation()
@@ -240,14 +242,13 @@ export function useMarkdownPreviewViewport({
       }
       if (reviewNoteKey.action === 'clear-stale-and-ignore') {
         activeAnnotationBlockKeyRef.current = null
-        setActiveAnnotationBlockKey(null)
+        closeAnnotation(activeAnnotationId)
         return
       }
       if (reviewNoteKey.action === 'open') {
         event.preventDefault()
         event.stopPropagation()
-        activeAnnotationBlockKeyRef.current = reviewNoteKey.blockKey
-        setActiveAnnotationBlockKey(reviewNoteKey.blockKey)
+        openAnnotation(reviewNoteKey.blockKey, reviewNoteKey.selectedText)
         return
       }
 
@@ -255,11 +256,17 @@ export function useMarkdownPreviewViewport({
         return
       }
 
-      if (event.key === 'Escape' && (targetInsidePreview || target === inputRef.current)) {
+      // Review note editors own Escape to cancel; a held Escape closing a note or menu must not also close Find.
+      if (
+        event.key === 'Escape' &&
+        !event.repeat &&
+        !isImeOwnedKeyboardEvent(event) &&
+        !(target instanceof HTMLTextAreaElement) &&
+        (targetInsidePreviewSurface || target === inputRef.current)
+      ) {
         event.preventDefault()
         event.stopPropagation()
         closeSearch()
-        root.focus()
       }
     }
 
@@ -267,14 +274,16 @@ export function useMarkdownPreviewViewport({
     return () => removeAppKeyListener('keydown', handleKeyDown)
   }, [
     activeAnnotationBlockKeyRef,
+    activeAnnotationId,
+    closeAnnotation,
     closeSearch,
     inputRef,
     isSearchOpen,
     keybindings,
     markdownAnnotationsEnabled,
+    openAnnotation,
     openSearch,
-    rootRef,
-    setActiveAnnotationBlockKey
+    rootRef
   ])
 
   return {
@@ -285,7 +294,7 @@ export function useMarkdownPreviewViewport({
     setRootRef,
     scrollToAnchor,
     scrollToSourceLine,
-    navigateToTableOfContentsItem
+    navigateToTableOfContentsItem: revealAnchor
   }
 }
 

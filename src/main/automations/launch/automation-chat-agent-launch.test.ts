@@ -1,43 +1,63 @@
-import { describe, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import type { Repo } from '#shared/repository/repo-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
-import {
-  launchAutomationChatAgent,
-  type AutomationChatLaunchRequest
-} from './automation-chat-agent-launch'
+import { worktreeCreateRepoSelector } from '../../runtime/rpc/methods/workspaces/worktree-create-args'
+import { WorkspaceSelectorLookup } from '../../runtime/workspaces/workspace-selector-lookup'
+import { launchAutomationChatAgent } from './automation-chat-agent-launch'
 
-const launchAgentOnHost = vi.hoisted(() => vi.fn())
-vi.mock('../../runtime/rpc/methods/agent-launch/agent-launch', () => ({ launchAgentOnHost }))
+const launch = vi.hoisted(() => vi.fn())
+vi.mock('../../runtime/rpc/methods/agent-launch/agent-launch', () => ({
+  launchAgentOnHost: launch
+}))
 
-const DISABLED = 'Agent opencode is disabled. Choose an enabled agent.'
+it("creates a chat run's workspace on the run's host when two hosts share a repo id", async () => {
+  const local: Repo = { id: 'r1', path: '/repo', displayName: 'a', badgeColor: '#fff', addedAt: 1 }
+  const remote: Repo = { ...local, path: '/srv/repo', connectionId: 'box' }
+  launch.mockRejectedValue(new Error('stop after the request'))
+  vi.spyOn(console, 'error').mockImplementation(() => {})
 
-function launch() {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused launch reads only the run receipt store, which fails here.
-  const runtime = {
-    openAgentSessionRecordStore: () => Promise.reject(new Error('no store'))
-  } as unknown as OrcaRuntimeService
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fresh existing-workspace launch reads only these fields before launchAgentOnHost.
-  const request = {
-    automation: {
-      id: 'auto-1',
-      agentId: 'opencode',
-      prompt: 'hi',
-      workspaceMode: 'existing',
-      workspaceId: 'wt-1'
+  await expect(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fresh launch that fails reads only these
+    launchAutomationChatAgent({ parts: { host: {} } } as unknown as OrcaRuntimeService, {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields a new_per_run chat launch reads
+      automation: {
+        id: 'a1',
+        agentId: 'claude',
+        prompt: 'Check',
+        workspaceMode: 'new_per_run'
+      } as unknown as Parameters<typeof launchAutomationChatAgent>[1]['automation'],
+      run: { id: 'run-1', title: 'Check', scheduledFor: 0, createdAt: 0 },
+      target: { ok: true, cwd: remote.path, repo: remote },
+      runs: [],
+      gate: {
+        open: () => true,
+        check: () => {},
+        accept: () => {},
+        signal: new AbortController().signal
+      }
+    })
+  ).rejects.toThrow()
+
+  const lookup = new WorkspaceSelectorLookup(
+    {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: repo selection reads only getRepos
+      getStore: () => ({ getRepos: () => [local, remote] }) as never,
+      validateExplicitWorktreeId: () => null,
+      listResolvedWorktrees: async () => []
     },
-    run: { id: 'run-1', title: 'Run', scheduledFor: 0, createdAt: 0 },
-    target: { repo: { id: 'repo-1' } },
-    runs: []
-  } as unknown as AutomationChatLaunchRequest
-  return launchAutomationChatAgent(runtime, request)
-}
-
-describe('launchAutomationChatAgent', () => {
-  it.each([
-    ['refused', new OrchestrationError('agent_unconfigured', DISABLED)],
-    ['replayed', Object.assign(new Error(DISABLED), { code: 'agent_unconfigured' })]
-  ])('keeps a %s disabled-agent refusal in its own words', async (_, refusal) => {
-    launchAgentOnHost.mockRejectedValueOnce(refusal)
-    await expect(launch()).rejects.toThrow(DISABLED)
-  })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: never read by findRegisteredRepo
+    null as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: never read by findRegisteredRepo
+    null as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: never read by findRegisteredRepo
+    null as never
+  )
+  const { create } = launch.mock.calls[0][0].target
+  const selector = worktreeCreateRepoSelector(create)
+  expect(
+    lookup.findRegisteredRepo(
+      typeof selector === 'string' ? selector : selector.selector,
+      typeof selector === 'string' ? undefined : selector.hostId
+    )
+  ).toBe(remote)
 })

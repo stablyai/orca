@@ -1,7 +1,9 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { z } from 'zod'
-import { ConnectorErrorResponse } from '../../shared/connectors/connector-cloud-contract'
+import { ConnectorErrorResponse } from '#shared/connectors/connector-cloud-contract'
+import { parseRetryAfterHeaderMs } from '#shared/network/retry-after-header'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { chromiumNetError } from '../network/chromium-net-error'
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
 
@@ -32,6 +34,8 @@ export type ConnectorFailure = {
   reason?: string
   /** The connector-token route still refused this sign-in after the shared session refresh. */
   sessionRefused?: true
+  /** Why a fetch got no answer: its net::ERR, TLS, DNS or socket code, or the name of a timeout or abort. */
+  cause?: string
 }
 /** An answer that is not the contract reads like no answer at all. */
 export const UNREADABLE_ANSWER: ConnectorFailure = {
@@ -86,6 +90,8 @@ export type ConnectorRequest = {
   /** Omitted for a GET or DELETE. */
   body?: unknown
   token?: string
+  /** Sent beside the content type and token. */
+  headers?: Record<string, string>
   timeoutMs?: number
   signal?: AbortSignal
 }
@@ -110,11 +116,26 @@ function failure(
 /** The longest Retry-After honoured; past it a timer could overflow and fire at once, in a loop. */
 export const CONNECTOR_MAX_RETRY_AFTER_MS = 10 * 60_000
 
-function readRetryAfterMs(response: Response): number | null {
-  const seconds = Number(response.headers.get('retry-after'))
-  return Number.isFinite(seconds) && seconds > 0
-    ? Math.min(seconds * 1000, CONNECTOR_MAX_RETRY_AFTER_MS)
+// Chromium names the reason in the message, Node under `cause`; a timeout or abort only has its name. Any other error is no failed fetch.
+function fetchFailureCode(error: unknown): string | null {
+  const netError = chromiumNetError(error)
+  if (netError) {
+    return netError
+  }
+  const cause = error instanceof Error ? error.cause : null
+  const code = cause && typeof cause === 'object' && 'code' in cause ? cause.code : undefined
+  if (typeof code === 'string') {
+    return code
+  }
+  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    ? error.name
     : null
+}
+
+/** No answer, with the reason when `error` is a failed fetch. */
+export function unreachedAnswer(error: unknown): ConnectorFailure {
+  const cause = fetchFailureCode(error)
+  return cause === null ? UNREADABLE_ANSWER : { ...UNREADABLE_ANSWER, cause }
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -137,33 +158,31 @@ export async function requestConnector<TSchema extends z.ZodType>(
       method: request.method ?? 'POST',
       headers: {
         ...(request.body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...(request.token ? { authorization: `Bearer ${request.token}` } : {})
+        ...(request.token ? { authorization: `Bearer ${request.token}` } : {}),
+        ...request.headers
       },
       // A redirect would replay the token to whatever origin it named.
       redirect: 'error',
       signal: request.signal ? AbortSignal.any([timeout, request.signal]) : timeout,
       body: request.body === undefined ? undefined : JSON.stringify(request.body)
     })
-  } catch {
-    return failure(null)
+  } catch (error) {
+    return unreachedAnswer(error)
   }
   if (!response.ok) {
     const error = ConnectorRefusal.safeParse(await readJson(response))
     return failure(
       response.status,
       error.success ? error.data.error : null,
-      readRetryAfterMs(response),
+      parseRetryAfterHeaderMs(response.headers.get('retry-after'), CONNECTOR_MAX_RETRY_AFTER_MS),
       error.success ? error.data.message : undefined,
       error.success ? error.data.reason : undefined
     )
   }
-  // Only the contract's success counts: 204 with no body for a no-content reader, 200 with its JSON.
-  if (response.status !== 200 && response.status !== 204) {
-    await cancelUnreadResponseBody(response)
-    return failure(null)
-  }
+  // Only the contract's success counts: 204 with no body for a no-content reader, else its JSON (a
+  // 202 Accepted carries one too).
   const payload = response.status === 204 ? undefined : await readJson(response)
-  if (response.status === 200 && payload === undefined) {
+  if (response.status !== 204 && payload === undefined) {
     return failure(null)
   }
   const parsed = schema.safeParse(payload)

@@ -3,12 +3,13 @@ import {
   writeClipboardBuffer,
   writeClipboardPng
 } from './clipboard-formats'
-import { app, clipboard, ipcMain, nativeImage } from 'electron'
+import { app, clipboard, ipcMain, nativeImage, type IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
-import { open, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
+import { saveRequestedClipboardImage } from './clipboard-image-save-request'
 import { runProcess } from '@orca/process-host'
-import { PATH_ACCESS_DENIED_MESSAGE } from '../../ipc/filesystem/access/filesystem-auth'
+import { PATH_ACCESS_DENIED_MESSAGE } from '../../filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   assertTrustedClipboardSender,
@@ -47,12 +48,12 @@ import {
 } from './clipboard-remote-file-copy'
 import { saveClipboardImageBufferInRuntime } from './clipboard-runtime-image-upload'
 import { uploadPasteToAgentSessionAttachments } from '../../ipc/agent-attachments/agent-session-attachment-upload'
-import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
+import { translateMain } from '../../i18n/main-i18n'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
 import { readClipboardNativeImage } from './clipboard-native-image'
-import { clipboardImagePngBytes, encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
+import { clipboardImagePngBytes } from './clipboard-image-png-encode'
 import {
   ClipboardPublisherBusyError,
   publishClipboardOperation,
@@ -62,32 +63,45 @@ import { clearSecretFromClipboard } from './clipboard-secret-clear'
 import { restoreNativeChatPastes } from '../../native-chat/paste-files/native-chat-paste-files'
 import { savePastedTextAsFile, type SavePastedTextAsFileArgs } from './native-chat-pasted-text-file'
 import { agentSessionPastedImageName } from '../../../shared/agent-session/agent-session-attachments'
-import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 
 type ClipboardWriteFileRequest = {
   filePath: string
   connectionId?: string
 }
 
+export type LocalChatAttachmentFileStore = {
+  storeFile(name: string, bytes: Buffer): Promise<string | null>
+}
+
 export type ClipboardHandlerOptions = {
+  /** Whether an invoke came from a window's own document; without it, no teammate view takes a paste. */
+  isHostWindowDocument?: (event: IpcMainInvokeEvent) => boolean
   /** This machine's chat attachment store, after starting its chat host; null when it can't. */
-  localChatAttachmentStore?: () => Promise<AgentSessionAttachmentStore | null>
+  localChatAttachmentStore?: () => Promise<LocalChatAttachmentFileStore | null>
 }
 
 async function saveClipboardImageBufferForTarget(
   buffer: Buffer,
   args: SaveClipboardImageAsTempFileArgs | undefined,
-  options: ClipboardHandlerOptions
+  options: ClipboardHandlerOptions,
+  fromWindow: boolean
 ): Promise<string> {
   assertClipboardImageByteLengthWithinLimit(buffer.byteLength)
   const runtimeEnvironmentId = args?.runtimeEnvironmentId?.trim()
+  // A named PNG (a marked notes image) keeps its name wherever it is stored, so the file the agent
+  // reads has the name its notes text gives it.
+  const named =
+    typeof args?.fileName === 'string' && /\.png$/i.test(args.fileName) ? args.fileName : undefined
   // A structured chat on a paired server keeps its pasted images in that server's store.
   if (runtimeEnvironmentId && args?.agentSessionAttachment) {
     return uploadPasteToAgentSessionAttachments(
       args.agentSessionAttachment,
       runtimeEnvironmentId,
       app.getPath('userData'),
-      buffer
+      fromWindow,
+      buffer,
+      named,
+      translateMain
     )
   }
   // #17679: connectionId belongs to the owning runtime's SSH registry (Remote Server → SSH); only that runtime can save it.
@@ -95,15 +109,19 @@ async function saveClipboardImageBufferForTarget(
     return saveClipboardImageBufferInRuntime(
       app.getPath('userData'),
       runtimeEnvironmentId,
+      fromWindow,
       buffer,
-      args?.connectionId ?? null
+      args?.connectionId ?? null,
+      named
     )
   }
   // Local structured-chat sends claim store-owned pastes; only unclaimed images are swept. Other composers keep the paste folder.
   if (args?.forNativeChatDraft === true && args.forStructuredChat === true && !args.connectionId) {
     const store = await options.localChatAttachmentStore?.().catch(() => null)
-    if (store) {
-      return store.storeFile(agentSessionPastedImageName(Date.now(), randomUUID()), buffer)
+    const name = named ?? agentSessionPastedImageName(Date.now(), randomUUID())
+    const stored = store ? await store.storeFile(name, buffer) : null
+    if (stored !== null) {
+      return stored
     }
   }
   return saveClipboardImageBufferAsTempFile(buffer, args)
@@ -187,27 +205,20 @@ export function registerClipboardHandlers(
     'clipboard:saveImageAsTempFile',
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
-      const reader = clipboardFormatSnapshot()
-      const source = await readClipboardImageSource(reader)
-      if (!source) {
-        return null
-      }
-      const image = await readClipboardNativeImage(reader)
-      let png: Buffer | null = null
-      if (!image.isEmpty()) {
-        png = await encodeClipboardNativeImagePng(image)
-      } else if (source.windowsFileFormats) {
-        png = await readWindowsClipboardImageFileAsPng(source.windowsFileFormats, {
-          createImageFromBuffer: (buffer) => nativeImage.createFromBuffer(buffer),
-          openFile: (filePath) => open(filePath, 'r')
-        })
-      }
-      return png ? saveClipboardImageBufferForTarget(png, args, handlerOptions) : null
+      const { eventImageBytes: _eventImageBytes, png: _png, ...target } = args ?? {}
+      const fromWindow = handlerOptions.isHostWindowDocument?.(event) ?? false
+      return saveRequestedClipboardImage(args, (png) =>
+        saveClipboardImageBufferForTarget(png, target, handlerOptions, fromWindow)
+      )
     }
   )
   ipc.handle('clipboard:savePastedTextAsFile', (event, args: SavePastedTextAsFileArgs) => {
     assertTrustedClipboardSender(event)
-    return savePastedTextAsFile(args, handlerOptions.localChatAttachmentStore)
+    return savePastedTextAsFile(
+      args,
+      handlerOptions.isHostWindowDocument?.(event) ?? false,
+      handlerOptions.localChatAttachmentStore
+    )
   })
   // Publish OS file references for Finder/Explorer paste.
   ipc.handle(

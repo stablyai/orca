@@ -3,6 +3,7 @@ import { PLUGIN_DECLARATIVE_MESSAGES } from '../../../../../../shared/plugins/de
 import type { PluginFrameGuest } from '../../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { pluginEvent } from '../../../../../../shared/plugins/frames/plugin-protocol'
 import { PLUGIN_FRAME_USER_METHODS } from '../../../../../../shared/plugins/workers/plugin-host-api'
+import type { PluginLinkClick } from '../../../../../../shared/plugins/view/plugin-view-protocol'
 import { PluginDeclarativeView } from '@/components/plugins/declarative/PluginDeclarativeView'
 import type { PluginDeclarativeEmit } from '@/components/plugins/declarative/PluginDeclarativeControls'
 import { callPanelActionViaPreload } from '../../../plugins/frames/plugin-frame-host'
@@ -17,7 +18,7 @@ import { usePluginDeclarativeState } from './use-plugin-declarative-state'
 import { useReportDeclarativePanelDraw } from '../health/use-plugin-panel-draw-report'
 import { usePluginDeclarativeImages } from './use-plugin-declarative-images'
 import { usePluginPanelActDriver } from '../health/plugin-panel-act-driver'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   PluginDeclarativeIssueNotice,
   PluginDeclarativeReloadedNotice
@@ -25,12 +26,15 @@ import {
 
 type PluginDeclarativePanelProps = {
   tabKey: string
+  page?: boolean
   panelId: string
   title: string
   guest: PluginFrameGuest
   frameKey: string
   sessionToken: string | null
   onUnresponsive: () => void
+  /** The hidden guest went away (crashed, closed) under an unchanged document. */
+  onGuestGone: () => void
   /** Dev folder: saves swap the guest under this panel, keeping its last tree and memory atoms. */
   hotReload?: boolean
 }
@@ -48,19 +52,21 @@ function subscribeDocumentVisibility(onChange: () => void): () => void {
  */
 export function PluginDeclarativePanel({
   tabKey,
+  page = false,
   panelId,
   title,
   guest,
   frameKey,
   sessionToken,
   onUnresponsive,
+  onGuestGone,
   hotReload = false
 }: PluginDeclarativePanelProps): React.JSX.Element {
   const frameRef = useRef<PluginFrameElement | null>(null)
   const sendToGuest = useCallback((event: string, payload: unknown) => {
     pluginFrameWindowOf(frameRef.current)?.postMessage(pluginEvent(event, payload), '*')
   }, [])
-  const sidebarOpen = useAppStore((store) => store.rightSidebarOpen)
+  const sidebarOpen = useAppStoreKey('rightSidebarOpen')
   const windowVisible = useSyncExternalStore(
     subscribeDocumentVisibility,
     () => document.visibilityState !== 'hidden'
@@ -68,7 +74,7 @@ export function PluginDeclarativePanel({
   const state = usePluginDeclarativeState({
     panelId,
     sessionToken,
-    visible: sidebarOpen && windowVisible,
+    visible: (page || sidebarOpen) && windowVisible,
     sendToGuest,
     hotReload
   })
@@ -135,17 +141,20 @@ export function PluginDeclarativePanel({
     declarative: channel,
     consumeHostActivation: consumePress,
     trackHostCall,
-    onUnresponsive
+    onUnresponsive,
+    onGuestGone
   })
   // A click on Orca's own Link (or a Markdown link): no frame-activation check, but its control
   // must have settled, and main keeps the URL allowlist and rate limit.
-  const onOpenLink = (href: string, gestureId: string): void => {
+  const onOpenLink = (href: string, gestureId: string, click: PluginLinkClick): void => {
     const token = sessionTokenRef.current
     if (token && isGestureSettled(gestureId)) {
       void callPanelActionViaPreload({
         sessionToken: token,
         action: PLUGIN_FRAME_USER_METHODS.openExternal,
-        params: { url: href }
+        params: { url: href },
+        // Only the keys: the click (a React event) cannot cross IPC.
+        click: { metaKey: click.metaKey, ctrlKey: click.ctrlKey, shiftKey: click.shiftKey }
       })
     }
   }

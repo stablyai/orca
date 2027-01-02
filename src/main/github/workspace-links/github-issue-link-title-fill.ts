@@ -1,20 +1,20 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { WorkspaceAttachment } from '../../../shared/worktree/types'
-import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachments/workspace-attachment-mutation'
-import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
-import { WORKSPACE_ATTACHMENT_NUMBER_SLOTS } from '../../../shared/workspace-attachments/workspace-attachment-legacy'
-import { getWorkspaceReferenceIdentity } from '../../../shared/workspace-attachments/workspace-reference-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
+import type { WorkspaceAttachmentMutation } from '#shared/workspace-attachments/workspace-attachment-mutation'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { WORKSPACE_ATTACHMENT_NUMBER_SLOTS } from '#shared/workspace-attachments/workspace-attachment-legacy'
+import { getWorkspaceReferenceIdentity } from '#shared/workspace-attachments/workspace-reference-identity'
 import {
   hostWorktreeTarget,
   type HostWorktreeTarget
-} from '../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+} from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { WorktreeMetaWriteListener } from '../../persistence/loading-store/profile-writing/write-scheduling'
 import { findRepoRowForHostScopedWrite } from '../../persistence/tracking-repos/repo-update-operations'
 
-export type GitHubIssueLinkTitleFillStore = {
+type GitHubIssueLinkTitleFillStore = {
   onWorktreeMetaWritten: (listener: WorktreeMetaWriteListener) => () => void
   getWorktreeMetaForHost: (worktreeId: string, hostId: ExecutionHostId) => WorktreeMeta | undefined
   setWorktreeMeta: (
@@ -133,13 +133,17 @@ export function installGitHubIssueLinkTitleFill(deps: {
     ) {
       return
     }
+    const untitled = untitledGitHubIssues(next)
+    if (untitled.length === 0) {
+      return
+    }
     const known = new Set(
       previous?.instanceId === next.instanceId
         ? untitledGitHubIssues(previous).map(getWorkspaceReferenceIdentity)
         : []
     )
     let added = false
-    for (const link of untitledGitHubIssues(next)) {
+    for (const link of untitled) {
       const identity = getWorkspaceReferenceIdentity(link)
       if (known.has(identity)) {
         continue

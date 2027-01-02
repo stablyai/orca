@@ -2,8 +2,8 @@ import {
   WORKSPACE_ARCHIVE_SUPPORTED,
   type WORKSPACE_CLEANUP_RULE_KEYS,
   type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupRuleReason } from '../../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { WorkspaceCleanupRuleReason } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 
 export type WorkspaceCleanupRuleKey = (typeof WORKSPACE_CLEANUP_RULE_KEYS)[number]
 
@@ -11,6 +11,7 @@ export const WORKSPACE_CLEANUP_RULE_REASON: Record<
   WorkspaceCleanupRuleKey,
   WorkspaceCleanupRuleReason
 > = {
+  botWorkspaces: 'bot-workspace',
   merged: 'merged',
   unchanged: 'unchanged',
   inactive: 'inactive',

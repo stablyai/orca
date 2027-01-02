@@ -1,6 +1,6 @@
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
-export type SessionFieldRepoRemovalDisposition =
+type SessionFieldRepoRemovalDisposition =
   /** Delete map keys belonging to the repo. */
   | 'prunedByOwnerKey'
   /** Prune by derived IDs, pane keys or scalar rules. */
@@ -8,7 +8,7 @@ export type SessionFieldRepoRemovalDisposition =
   /** Untouched here; entries below distinguish other pruning paths from known residue. */
   | 'notRepoScoped'
 
-export type SessionFieldTransferDisposition =
+type SessionFieldTransferDisposition =
   /** Rekey to the destination repo and clone values. */
   | 'copiedByOwnerKey'
   /** Copy with element-level rekeying or filtering. */
@@ -16,7 +16,7 @@ export type SessionFieldTransferDisposition =
   /** Source-profile-only entities cannot transfer. */
   | 'notTransferred'
 
-export type SessionFieldWorkspaceRemovalDisposition =
+type SessionFieldWorkspaceRemovalDisposition =
   /** Delete the removed workspace's key. */
   | 'ownerKey'
   /** Delete entries keyed by the removed workspace's terminal tab IDs. */
@@ -38,7 +38,7 @@ type SessionFieldDisposition = {
 
 /** Classify every persisted field so owner-keyed pruning/transfer cannot omit additions.
  * Transferable additions still require manual updates to mergeWorkspaceSessions. */
-export const WORKSPACE_SESSION_FIELD_DISPOSITION = {
+const WORKSPACE_SESSION_FIELD_DISPOSITION = {
   // Residue: renderer reads validate this ID against live repos, so dead IDs resolve to none.
   activeRepoId: {
     onRepoRemoval: 'notRepoScoped',
@@ -186,20 +186,15 @@ export const WORKSPACE_SESSION_FIELD_DISPOSITION = {
     onTransfer: 'notTransferred',
     onWorkspaceRemoval: 'ownerTabKey'
   },
-  desktopRelayOwnerByTabId: {
-    onRepoRemoval: 'notRepoScoped',
-    onTransfer: 'notTransferred',
-    onWorkspaceRemoval: 'ownerTabKey'
-  },
-  desktopRelayAdoptionVersion: {
-    onRepoRemoval: 'notRepoScoped',
-    onTransfer: 'notTransferred',
-    onWorkspaceRemoval: 'kept'
-  },
   lastVisitedAtByWorktreeId: {
     onRepoRemoval: 'prunedByOwnerKey',
     onTransfer: 'copiedByOwnerKey',
     onWorkspaceRemoval: 'bespoke'
+  },
+  tabListChangedAtByWorktree: {
+    onRepoRemoval: 'prunedByOwnerKey',
+    onTransfer: 'copiedByOwnerKey',
+    onWorkspaceRemoval: 'ownerKey'
   },
   defaultTerminalTabsAppliedByWorktreeId: {
     onRepoRemoval: 'prunedByOwnerKey',

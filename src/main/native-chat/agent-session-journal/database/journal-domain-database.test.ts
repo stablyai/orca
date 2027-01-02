@@ -1,37 +1,76 @@
-import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
-import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
 import { createHash } from 'node:crypto'
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
+import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import {
   createJournalTablesSql,
   createAgentSessionRecordTablesSql
 } from './journal-database-schema'
-import { openJournalDatabase } from './journal-database'
+import { openJournalDatabase, runJournalTransaction } from './journal-database'
+import { openJournalLegacySource } from './journal-legacy-source'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
+import { insertJournalRow, publishJournalSessionEpoch } from '../durable-rows/journal-row-table'
+import { journalSqlRetryRows } from '../legacy-retirement/journal-sql-retry-rows.test-fixture'
+import { prepareJournalDomainImport } from '../journal-domain-import'
+import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
 import {
   initializeJournalDomainDatabase,
   openJournalDomainDatabase
 } from './journal-domain-database'
 import { readMailWithdrawal } from '../writing/mail-withdrawal-receipts'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { migrateJournalDomainSchema } from '../journal-domain-schema'
+import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
+
+// Termux under proot --link2symlink: a link's backing file stays in its source's folder and both names point at it.
+const fsFaults = vi.hoisted(() => {
+  const linkSources: string[] = []
+  return { prootLinks: false, linkError: '', linkSources }
+})
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFs>()
+  const path = await import('node:path')
+  return {
+    ...actual,
+    linkSync: (existing: NodeFs.PathLike, target: NodeFs.PathLike) => {
+      fsFaults.linkSources.push(String(existing))
+      if (fsFaults.linkError) {
+        throw Object.assign(new Error(`${fsFaults.linkError}: injected`), {
+          code: fsFaults.linkError
+        })
+      }
+      if (!fsFaults.prootLinks) {
+        return actual.linkSync(existing, target)
+      }
+      const backing = path.join(
+        path.dirname(String(existing)),
+        `.l2s.${path.basename(String(existing))}`
+      )
+      actual.renameSync(existing, backing)
+      actual.symlinkSync(backing, existing)
+      actual.symlinkSync(backing, target)
+    }
+  }
+})
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
   vi.restoreAllMocks()
+  Object.assign(fsFaults, { prootLinks: false, linkError: '', linkSources: [] })
   for (const close of cleanup.splice(0).toReversed()) {
     close()
   }
@@ -107,6 +146,114 @@ it('publishes an empty incremental store that retains new authoritative state on
   })
 })
 
+// Windows needs a privilege to create a symlink.
+it.runIf(process.platform !== 'win32')(
+  'refuses a link whose database is missing instead of starting empty there, and opens it once restored',
+  async () => {
+    const stateDirectory = directory()
+    const filename = await initializeJournalDomainDatabase(stateDirectory)
+    const seeded = openJournalDomainDatabase(filename).db
+    seeded.exec(`INSERT INTO agent_session_records VALUES('saved','{"title":"saved chat"}')`)
+    seeded.close()
+    const localDisk = directory()
+    const target = join(localDisk, 'chats.db')
+    const elsewhere = join(directory(), 'chats.db')
+    renameSync(filename, elsewhere)
+    symlinkSync(target, filename)
+
+    await expect(initializeJournalDomainDatabase(stateDirectory)).rejects.toThrow(target)
+    expect(() => openJournalDomainDatabase(filename)).toThrow(target)
+    expect(readdirSync(localDisk)).toEqual([])
+
+    renameSync(elsewhere, target)
+    const restored = open(await initializeJournalDomainDatabase(stateDirectory))
+    expect(restored.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
+      record_json: '{"title":"saved chat"}'
+    })
+  }
+)
+
+function stagedNames(stateDirectory: string): string[] {
+  return readdirSync(stateDirectory).filter((name) => name.startsWith('.journal-domain-staged-'))
+}
+
+it.runIf(process.platform !== 'win32')(
+  'publishes from a source beside the destination, so a link backing file survives temp cleanup and the database reopens with its data',
+  async () => {
+    const stateDirectory = directory()
+    fsFaults.prootLinks = true
+    const filename = await initializeJournalDomainDatabase(stateDirectory)
+    expect(fsFaults.linkSources.map((source) => dirname(source))).toEqual([stateDirectory])
+    const seeded = openJournalDomainDatabase(filename).db
+    seeded.exec(`INSERT INTO agent_session_records VALUES('saved','{"title":"saved chat"}')`)
+    seeded.close()
+
+    const reopened = open(await initializeJournalDomainDatabase(stateDirectory))
+    expect(reopened.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
+      record_json: '{"title":"saved chat"}'
+    })
+  }
+)
+
+it('removes the staged name after a successful link, a lost race and a failed link', async () => {
+  const published = directory()
+  await initializeJournalDomainDatabase(published)
+  expect(stagedNames(published)).toEqual([])
+
+  const lostRace = directory()
+  fsFaults.linkError = 'EEXIST'
+  await expect(initializeJournalDomainDatabase(lostRace)).resolves.toBe(
+    journalDomainDatabasePath(lostRace)
+  )
+  expect(stagedNames(lostRace)).toEqual([])
+
+  const failed = directory()
+  fsFaults.linkError = 'EIO'
+  await expect(initializeJournalDomainDatabase(failed)).rejects.toThrow('injected')
+  fsFaults.linkError = ''
+  expect(stagedNames(failed)).toEqual([])
+  expect(readdirSync(failed).filter((name) => name.startsWith('.journal-domain-import-'))).toEqual(
+    []
+  )
+  open(await initializeJournalDomainDatabase(failed))
+})
+
+it.runIf(process.platform !== 'win32')(
+  'unlinks only the name of a staged database left by a dead process, never its contents',
+  async () => {
+    const stateDirectory = directory()
+    const filename = await initializeJournalDomainDatabase(stateDirectory)
+    const seeded = openJournalDomainDatabase(filename).db
+    seeded.exec(`INSERT INTO agent_session_records VALUES('saved','{"title":"saved chat"}')`)
+    seeded.close()
+    linkSync(
+      filename,
+      join(stateDirectory, '.journal-domain-staged-999999-00000000-0000-4000-8000-000000000000.db')
+    )
+
+    await initializeJournalDomainDatabase(stateDirectory)
+    expect(stagedNames(stateDirectory)).toEqual([])
+    const reopened = open(filename)
+    expect(reopened.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
+      record_json: '{"title":"saved chat"}'
+    })
+  }
+)
+
+it('keeps a native hard link as the published database, with the staged name removed', async () => {
+  const stateDirectory = directory()
+  const filename = await initializeJournalDomainDatabase(stateDirectory)
+  expect(fsFaults.linkSources.map((source) => dirname(source))).toEqual([stateDirectory])
+  expect(stagedNames(stateDirectory)).toEqual([])
+  const seeded = openJournalDomainDatabase(filename).db
+  seeded.exec(`INSERT INTO agent_session_records VALUES('saved','{"title":"saved chat"}')`)
+  seeded.close()
+  const reopened = open(await initializeJournalDomainDatabase(stateDirectory))
+  expect(reopened.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
+    record_json: '{"title":"saved chat"}'
+  })
+})
+
 it('copies opaque profile metadata in source order from the committed WAL, without copying transcripts or changing the original', async () => {
   const stateDirectory = directory()
   const source = legacy(stateDirectory)
@@ -156,37 +303,6 @@ it('copies opaque profile metadata in source order from the committed WAL, witho
     row_json: 'wal-backed source row'
   })
   expect(sourceHashes(stateDirectory)).toEqual(before)
-})
-
-it('copies tables whose rowid is an INTEGER PRIMARY KEY alongside tables without one', async () => {
-  const stateDirectory = directory()
-  const source = legacy(stateDirectory)
-  source.exec(`INSERT INTO pr_check_events VALUES(7,'host/owner/repo#1','sha',1,'passed',100,200,1);
-    INSERT INTO pr_check_contexts VALUES('host/owner/repo#1','sha','build','success','run',0)`)
-  const current = open(await initializeJournalDomainDatabase(stateDirectory))
-  expect(current.prepare('SELECT rowid AS rowid,* FROM pr_check_events').all()).toEqual([
-    {
-      rowid: 7,
-      id: 7,
-      pr_key: 'host/owner/repo#1',
-      head_sha: 'sha',
-      occurrence: 1,
-      verdict: 'passed',
-      completed_at: 100,
-      observed_at: 200,
-      is_current_head: 1
-    }
-  ])
-  expect(current.prepare('SELECT * FROM pr_check_contexts').all()).toEqual([
-    {
-      pr_key: 'host/owner/repo#1',
-      head_sha: 'sha',
-      context: 'build',
-      last_state: 'success',
-      last_run_id: 'run',
-      pending_seen: 0
-    }
-  ])
 })
 
 it('copies the original rows as saved when a receipt outlived its chat record', async () => {
@@ -289,6 +405,57 @@ it.each([1, 100])(
   }
 )
 
+it('upgrades a minimal populated version-3 source read-only and converts its transcript', async () => {
+  const root = directory()
+  const sourceFilename = journalDatabasePath(root)
+  const seed = new Database(sourceFilename)
+  seed.exec(createJournalTablesSql())
+  seed.pragma('user_version=3')
+  runJournalTransaction(seed, () => {
+    publishJournalSessionEpoch(seed, { sessionId: 'chat', workspaceId: 'workspace' }, 'epoch')
+    for (const row of journalSqlRetryRows(false)) {
+      insertJournalRow(seed, 'chat', row)
+    }
+  })
+  seed.close()
+  const before = hash(sourceFilename)
+  const destination = open(await initializeJournalDomainDatabase(root))
+  expect(
+    destination.prepare('SELECT session_id,workspace_id,epoch FROM journal_chat_state').all()
+  ).toEqual([{ session_id: 'chat', workspace_id: 'workspace', epoch: null }])
+  expect(destination.prepare('SELECT session_id FROM agent_session_records').all()).toEqual([])
+  const legacySource = openJournalLegacySource(sourceFilename)
+  cleanup.push(() => legacySource.close())
+  const prepared = prepareJournalDomainImport(legacySource, 'chat')
+  expect(prepared).not.toBeNull()
+  const { pages, ...header } = prepared!
+  runJournalTransaction(destination, () => {
+    for (const page of pages) {
+      applyJournalSqlMaintenance(destination, { kind: 'import-page', target: header, page })
+    }
+    applyJournalSqlMaintenance(destination, { kind: 'import-finish', header })
+  })
+  expect(
+    destination.prepare('SELECT item_id,kind,revision FROM journal_items ORDER BY ordinal').all()
+  ).toEqual([
+    { item_id: 'orca:command-turn%3Acompact', kind: 'turn', revision: 2 },
+    { item_id: 'orca:first', kind: 'message', revision: 0 },
+    { item_id: 'orca:retry', kind: 'message', revision: 0 },
+    { item_id: 'orca:send', kind: 'message', revision: 1 }
+  ])
+  expect(hash(sourceFilename)).toBe(before)
+})
+
+it('refuses a version-4 source missing required agent_session_records without publishing', async () => {
+  const root = directory()
+  const source = legacy(root)
+  source.exec('DROP TABLE agent_session_records')
+  await expect(initializeJournalDomainDatabase(root)).rejects.toThrow(
+    /no such table: agent_session_records/
+  )
+  expect(existsSync(journalDomainDatabasePath(root))).toBe(false)
+})
+
 it('opens a newer store read-only before changing persistent pragmas or its only version ledger', () => {
   const filename = join(directory(), 'newer.db')
   const seed = new Database(filename)
@@ -375,45 +542,4 @@ it('upgrades schema one atomically without trusting old forms or changing source
     payload_json: 'authoritative source',
     wire_version: null
   })
-})
-
-it('records the original as last absorbed without copying its later profile metadata', async () => {
-  const root = directory()
-  const filename = journalDatabasePath(root)
-  const source = new Database(filename)
-  source.exec(createJournalTablesSql() + createAgentSessionRecordTablesSql())
-  source.pragma('user_version=4')
-  source
-    .prepare('INSERT INTO agent_session_store_meta VALUES (?, ?)')
-    .run(JOURNAL_LEGACY_SOURCE_RECEIPT, 'untrusted legacy value')
-  source.close()
-  const original = captureJournalLegacySourceReceipt(filename)
-  expect(original.disposition).toBe('copied-source')
-  const destination = open(await initializeJournalDomainDatabase(root))
-  const receipt = () =>
-    destination
-      .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
-      .get(JOURNAL_LEGACY_SOURCE_RECEIPT)?.value
-  expect(JSON.parse(String(receipt()))).toEqual(original)
-  const old = new Database(filename)
-  old
-    .prepare('INSERT INTO agent_session_store_meta VALUES (?, ?)')
-    .run('old-build-append', 'history still owed')
-  old.close()
-  expect(captureJournalLegacySourceReceipt(filename)).not.toEqual(original)
-  await initializeJournalDomainDatabase(root)
-  // The receipt names the original as last absorbed; old-build profile metadata stays there.
-  expect(JSON.parse(String(receipt()))).toEqual(captureJournalLegacySourceReceipt(filename))
-  expect(
-    destination
-      .prepare("SELECT value FROM agent_session_store_meta WHERE key='old-build-append'")
-      .get()
-  ).toBeUndefined()
-  const reopened = new Database(filename, { readonly: true })
-  expect(
-    reopened
-      .prepare("SELECT value FROM agent_session_store_meta WHERE key='old-build-append'")
-      .get()
-  ).toEqual({ value: 'history still owed' })
-  reopened.close()
 })

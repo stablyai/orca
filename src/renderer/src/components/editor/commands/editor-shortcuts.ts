@@ -1,8 +1,14 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingActionId } from '#shared/keybindings/types'
+
+export {
+  installMonacoDiffHistoryBindings,
+  installMonacoEditorHistoryBindings,
+  registerDiffNavigationContexts
+} from './editor-navigation-shortcuts'
 
 export function editorShortcutMatches(
   actionId: KeybindingActionId,
@@ -30,7 +36,7 @@ export function installEditorSaveShortcut(target: HTMLElement, onSave: () => voi
   return () => target.removeEventListener('keydown', handleKeyDown, true)
 }
 
-export function installEditorFindShortcut(target: HTMLElement, onFind: () => void): () => void {
+function installEditorFindShortcut(target: HTMLElement, onFind: () => void): () => void {
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (!editorShortcutMatches('editor.find', event)) {
       return
@@ -125,4 +131,36 @@ export function installMonacoEditorFindShortcut(editor: MonacoFindShortcutEditor
   return installEditorFindShortcut(editor.getContainerDomNode(), () => {
     void editor.getAction('actions.find')?.run()
   })
+}
+
+/** Honor an explicit Replace binding in writable source editors without changing Monaco defaults. */
+export function installMonacoEditorReplaceShortcut(
+  editor: MonacoFindShortcutEditor,
+  canReplace: () => boolean
+): () => void {
+  const target = editor.getContainerDomNode()
+  const handleKeyDown = (event: KeyboardEvent): void => {
+    const overrides = useAppStore.getState().keybindings
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      !canReplace() ||
+      overrides['editor.replace'] === undefined
+    ) {
+      return
+    }
+    const platform = getShortcutPlatform()
+    const matches = keybindingMatchesAction('editor.replace', event, platform, overrides)
+    // Once the user changes Replace, its old native shortcut should no longer open the widget.
+    if (!matches && !keybindingMatchesAction('editor.replace', event, platform)) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    if (matches && !event.repeat) {
+      void editor.getAction('editor.action.startFindReplaceAction')?.run()
+    }
+  }
+  target.addEventListener('keydown', handleKeyDown, true)
+  return () => target.removeEventListener('keydown', handleKeyDown, true)
 }

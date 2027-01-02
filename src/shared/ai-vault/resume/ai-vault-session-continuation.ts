@@ -1,6 +1,12 @@
 import type { AgentSessionContinuationRequest } from '../../agent-session/conversation-context/agent-session-continuation'
+import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import type { AiVaultSession, AiVaultSessionPreviewMessage } from '../contracts/ai-vault-types'
-import { isAiVaultDatabaseAgent } from '../contracts/ai-vault-session-handoff'
+import {
+  isAiVaultDatabaseSession,
+  isHostPreparedAiVaultHandoff
+} from '../contracts/ai-vault-session-handoff'
+import { aiVaultSessionLogFilePath } from '../session-display/ai-vault-session-log-resource'
+import { aiVaultHandOffFolder } from './ai-vault-moved-folder'
 import { isCursorAcpSessionRow } from '../session-display/cursor-acp-session-path'
 
 export function canContinueAiVaultSessionInNewSession(
@@ -11,18 +17,21 @@ export function canContinueAiVaultSessionInNewSession(
     targetWorktreeId &&
     // Only its chat holds the conversation, so the hand-off starts from that chat instead.
     !isCursorAcpSessionRow(session) &&
-    // A database row's host saves its conversation when Hand Off opens, even with no preview text.
-    (isAiVaultDatabaseAgent(session.agent) ||
+    // Its host prepares the conversation when Hand Off opens, even with no preview text.
+    (isHostPreparedAiVaultHandoff(session) ||
       vaultTranscriptPath(session) ||
       session.previewMessages.some((message) => message.text.trim()))
   )
 }
 
-/** The History row fields a hand-off reads; a phone sends exactly these to its host. */
+/** The History row fields a hand-off reads; a phone sends the required ones to its host. */
 export type AiVaultContinuationSession = Pick<
   AiVaultSession,
   'agent' | 'title' | 'cwd' | 'filePath' | 'lastUserPrompt'
-> & { previewMessages: readonly Pick<AiVaultSessionPreviewMessage, 'role' | 'text'>[] }
+> &
+  Partial<Pick<AiVaultSession, 'messageCount' | 'movedTo' | 'previewMessagesUnread'>> & {
+    previewMessages: readonly Pick<AiVaultSessionPreviewMessage, 'role' | 'text'>[]
+  }
 
 export type AiVaultSessionContinuationTarget = {
   session: AiVaultContinuationSession
@@ -32,17 +41,18 @@ export type AiVaultSessionContinuationTarget = {
 
 export function prepareAiVaultSessionContinuation(
   args: AiVaultSessionContinuationTarget & {
-    /** This conversation's own hand-off snapshot, for database-backed rows. */
+    /** The conversation's file as its host prepared it, for rows that name no readable one. */
     savedTranscriptPath?: string
   }
 ): AgentSessionContinuationRequest {
   const { session, targetWorktreeId, targetWorkspacePath } = args
+  const folder = aiVaultHandOffFolder(session)
   return {
     source: {
       capturedText: previewTranscript(session),
-      sourceAgent: session.agent,
+      sourceAgent: isTuiAgent(session.agent) ? session.agent : null,
       sourceTitle: session.title,
-      sourceWorkingDirectory: session.cwd,
+      sourceWorkingDirectory: folder.named,
       transcriptPath: args.savedTranscriptPath ?? vaultTranscriptPath(session),
       // Use provider-authenticated prompts; preview user entries may contain tool results or injected skills.
       lastPrompt: session.lastUserPrompt ?? null,
@@ -51,7 +61,7 @@ export function prepareAiVaultSessionContinuation(
     worktreeId: targetWorktreeId,
     workspacePath: targetWorkspacePath,
     // Preserve recorded cwd even when the original worktree selection is gone.
-    initialCwd: session.cwd || targetWorkspacePath,
+    initialCwd: folder.start || targetWorkspacePath,
     launchSource: 'sidebar'
   }
 }
@@ -67,10 +77,19 @@ function previewTranscript(session: AiVaultContinuationSession): string {
     .join('\n\n')
 }
 
-function vaultTranscriptPath(session: Pick<AiVaultSession, 'agent' | 'filePath'>): string | null {
-  // These rows name an account-wide database; handing that path over would expose every conversation in it.
-  if (isAiVaultDatabaseAgent(session.agent) || isCursorAcpSessionRow(session)) {
+function vaultTranscriptPath(session: AiVaultContinuationSession): string | null {
+  // Database rows name an account-wide file; handing that over would expose every conversation in it.
+  if (isAiVaultDatabaseSession(session) || isCursorAcpSessionRow(session)) {
     return null
   }
-  return session.filePath.trim() || null
+  if (isHostPreparedAiVaultHandoff(session)) {
+    // Its host prepared nothing (older or failed): with no preview, only the row's own file is left.
+    return previewTranscript(session) ? null : session.filePath.trim() || null
+  }
+  const logPath = aiVaultSessionLogFilePath(session)
+  // A log beside its metadata may be missing: read messages prove it, or a search hit's count.
+  const hasMessages = session.previewMessagesUnread
+    ? (session.messageCount ?? 0) > 0
+    : session.previewMessages.length > 0
+  return logPath === session.filePath.trim() || hasMessages ? logPath : null
 }

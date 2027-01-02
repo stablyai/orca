@@ -1,6 +1,8 @@
 import {
+  getRuntimePathBasename,
   normalizeRuntimePathForComparison,
-  relativePathInsideRoot
+  relativePathInsideRoot,
+  resolveRuntimePath
 } from '../../file-access/cross-platform-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import {
@@ -104,16 +106,17 @@ function buildWslWorkspaceLayouts(
 }
 
 export function classifyWorktreeOwnership(args: {
-  repo: Repo
+  repo: Pick<Repo, 'path' | 'worktreeBasePath'>
   worktree: Pick<Worktree, 'path' | 'isMainWorktree'>
   meta?: WorktreeMeta
+  hasStrongOrcaMeta?: boolean
   settings: Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'>
   knownOrcaLayouts: OrcaWorkspaceLayout[]
   agentScratchWorktreePathMatcher?: AgentScratchWorktreePathMatcher
   worktreeVisibilitySourceMatcher?: WorktreeVisibilitySourceMatcher
   visibilitySource?: ReturnType<WorktreeVisibilitySourceMatcher>
 }): WorktreeOwnership {
-  if (hasStrongOrcaMetadata(args.meta)) {
+  if (args.hasStrongOrcaMeta ?? hasStrongOrcaMetadata(args.meta)) {
     return 'orca-managed'
   }
 
@@ -144,6 +147,10 @@ export function classifyWorktreeOwnership(args: {
     return 'unknown-legacy'
   }
 
+  if (isUnderBlankWorkspaceDirRoot(args)) {
+    return 'unknown-legacy'
+  }
+
   if (canClassifyAsExternal(args.worktree.path, args.knownOrcaLayouts)) {
     // An Orca-shaped path alone cannot prove creation; users can git worktree add there.
     return 'external'
@@ -164,6 +171,7 @@ export function toDetectedWorktree(args: {
   isLegacyRepoForVisibility?: boolean
   agentScratchWorktreePathMatcher?: AgentScratchWorktreePathMatcher
   worktreeVisibilitySourceMatcher?: WorktreeVisibilitySourceMatcher
+  selectedCheckoutCanonicalPath?: string
 }): DetectedWorktree {
   const sourceMatcher =
     args.worktreeVisibilitySourceMatcher ??
@@ -182,7 +190,11 @@ export function toDetectedWorktree(args: {
     agentScratchWorktreePathMatcher: args.agentScratchWorktreePathMatcher,
     visibilitySource
   })
-  const selectedCheckout = areRuntimePathsEqual(args.worktree.path, args.repo.path)
+  const selectedCheckout = isSelectedCheckoutPath(
+    args.worktree.path,
+    args.repo.path,
+    args.selectedCheckoutCanonicalPath
+  )
   const isLegacyRepoForVisibility =
     args.isLegacyRepoForVisibility ?? isLegacyRepoForExternalWorktreeVisibility(args.repo)
   const visible = shouldShowWorktree({
@@ -223,7 +235,19 @@ export function areRuntimePathsEqual(leftPath: string, rightPath: string): boole
   )
 }
 
-function hasStrongOrcaMetadata(meta: WorktreeMeta | undefined): boolean {
+export function isSelectedCheckoutPath(
+  worktreePath: string,
+  repoPath: string,
+  selectedCheckoutCanonicalPath?: string
+): boolean {
+  return (
+    areRuntimePathsEqual(worktreePath, repoPath) ||
+    (selectedCheckoutCanonicalPath !== undefined &&
+      areRuntimePathsEqual(worktreePath, selectedCheckoutCanonicalPath))
+  )
+}
+
+export function hasStrongOrcaMetadata(meta: WorktreeMeta | undefined): boolean {
   return Boolean(
     meta?.orcaCreatedAt ||
     meta?.orcaCreationWorkspaceLayout ||
@@ -250,6 +274,26 @@ function isUnderFlatOrUntrustedOrcaRoot(
     }
   }
   return false
+}
+
+/** A blank nested workspaceDir put worktrees in <repo>/<repoName>; hiding those as external reads as lost work (#23896). */
+function isUnderBlankWorkspaceDirRoot(args: {
+  repo: Pick<Repo, 'path'>
+  worktree: Pick<Worktree, 'path'>
+  settings: Pick<GlobalSettings, 'workspaceDirHistory'>
+}): boolean {
+  if (
+    !args.settings.workspaceDirHistory?.some(
+      (layout) => layout.path === '' && layout.nestWorkspaces
+    )
+  ) {
+    return false
+  }
+  const repoName = getRuntimePathBasename(args.repo.path).replace(/\.git$/, '')
+  return (
+    relativePathInsideRoot(resolveRuntimePath(args.repo.path, repoName), args.worktree.path) !==
+    null
+  )
 }
 
 function canClassifyAsExternal(

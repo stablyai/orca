@@ -1,5 +1,5 @@
 import type { ClaudeEnvPatch } from './environment'
-import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageReadingAccount } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 export type ClaudeRuntimeAuthPreparation = {
   configDir: string
@@ -8,7 +8,7 @@ export type ClaudeRuntimeAuthPreparation = {
   wslLinuxConfigDir?: string | null
   envPatch: ClaudeEnvPatch
   provenance: string
-  /** The saved account whose login this reads; absent for System default and covered accounts. */
+  /** The account slot whose login this reads (null id: System default, including covered accounts). */
   readingAccount?: UsageReadingAccount
   /** Report unavailable usage without throwing out the entire polling cycle. */
   usageError?: string

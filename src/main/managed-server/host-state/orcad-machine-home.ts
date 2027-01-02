@@ -1,5 +1,6 @@
 // Shared-home hosts need per-machine state and runtime GC: a PID can prove ownership only on the machine that issued it (#29059).
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import {
   machineKeyOf,
@@ -61,7 +62,7 @@ type OrcadMachineClaimRead =
   | { state: 'present'; machineKey: string }
   | { state: 'unreadable'; reason: string }
 
-export type OrcadMachineHomeProbe = {
+type OrcadMachineHomeProbe = {
   loginHome: string
   identity: OrcadMachineIdentity | null
   claim: OrcadMachineClaimRead
@@ -131,7 +132,7 @@ export function parseOrcadMachineHomeProbe(
   const hostnameLines = hostnameRaw.split('\n').map((line) => line.trim())
   const loginHome = normalizeRemoteHome(homeRaw, host)
   if (!validateRemoteHome(loginHome, host)) {
-    throw new Error(`Remote home is not a valid path: ${loginHome.slice(0, 100)}`)
+    throw new Error(`Remote home is not a valid path: ${sliceAtCodeUnitLimit(loginHome, 100)}`)
   }
   return {
     loginHome,
@@ -159,7 +160,7 @@ export function parseOrcadMachineHomeProbe(
 }
 
 /** Prefer stable Linux machine-id or macOS hardware UUID over hostnames; missing identity retains login-home fallback. */
-export function orcadMachineIdentity(
+function orcadMachineIdentity(
   host: RemoteHostPlatform,
   machineRaw: string,
   hostnameRaw: string

@@ -1,3 +1,8 @@
+import { agentShownMessage } from './agent-shown-message'
+import {
+  AGENT_SESSION_TURN_RETRY_KINDS,
+  type AgentSessionTurnRetryKind
+} from '../../agent-session/agent-session-turn-activity-wire'
 import type { AgentStatusEntry } from '../contracts/agent-status-types'
 import { agentStopDisplayStatus } from '../lifecycle/agent-stop-display-status'
 import {
@@ -8,7 +13,7 @@ import { agentNoUpdateLabel, type AgentRowState } from './agent-row-decay-state'
 import { formatAgentToolPreview } from './agent-row-tool-preview'
 import { agentVerdictStatusLine } from './agent-verdict-status-line'
 
-export type CompactAgentStatusEntry = Parameters<typeof agentVerdictStatusLine>[0] &
+type CompactAgentStatusEntry = Parameters<typeof agentVerdictStatusLine>[0] &
   Parameters<typeof formatAgentToolPreview>[0] &
   Pick<AgentStatusEntry, 'updatedAt'> &
   Partial<Pick<AgentStatusEntry, 'evidenceObservedAt' | 'mainAgent' | 'workingMode'>>
@@ -20,7 +25,14 @@ export function compactAgentStatusLine(args: {
   state: AgentRowState
   presentation: ProgramStatusPresentation
   now: number
-  labels: { stopping: string; monitoring: string }
+  /** Without `noUpdate` the silence line reads in English, as mobile shows it. */
+  labels: {
+    stopping: string
+    monitoring: string
+    /** Only bot rows say a provider retry; the others keep their last line. */
+    retrying?: (kind: AgentSessionTurnRetryKind) => string
+    noUpdate?: typeof agentNoUpdateLabel
+  }
   lastAssistantMessage?: string
 }): string | null {
   const { entry, state, presentation } = args
@@ -34,7 +46,7 @@ export function compactAgentStatusLine(args: {
   }
   // Silence proves only time without updates; do not infer what the pane is doing.
   if (state === 'unverifiable') {
-    return agentNoUpdateLabel(entry, args.now)
+    return (args.labels.noUpdate ?? agentNoUpdateLabel)(entry, args.now)
   }
   const stopping = agentStopDisplayStatus({
     working: state === 'working',
@@ -42,6 +54,11 @@ export function compactAgentStatusLine(args: {
   })
   if (stopping === 'stopping') {
     return args.labels.stopping
+  }
+  // A newer host can name a kind this build has no words for.
+  const retrying = AGENT_SESSION_TURN_RETRY_KINDS.find((kind) => kind === entry.mainAgent?.retrying)
+  if (state === 'working' && retrying && args.labels.retrying) {
+    return args.labels.retrying(retrying)
   }
   // Why: the lead turn is over in monitoring, so its last tool line is stale; name the state instead.
   if (state === 'working' && entry.workingMode === 'monitoring') {
@@ -54,5 +71,5 @@ export function compactAgentStatusLine(args: {
   if (presentation.message) {
     return presentation.message
   }
-  return (args.lastAssistantMessage ?? entry.lastAssistantMessage?.trim()) || null
+  return (args.lastAssistantMessage ?? agentShownMessage(entry.lastAssistantMessage).trim()) || null
 }

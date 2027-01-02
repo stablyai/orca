@@ -7,7 +7,7 @@ class PluginHookContinue {
   constructor(readonly event: unknown) {}
 }
 
-export type PluginHookNext = (event?: unknown) => PluginHookContinue
+type PluginHookNext = (event?: unknown) => PluginHookContinue
 export type PluginHookHandler = (event: unknown, next: PluginHookNext) => unknown
 
 export const pluginWorkerHookParamsSchema = lazyZodSchema(() =>
@@ -25,15 +25,19 @@ export const pluginWorkerHookDecisionSchema = lazyZodSchema(() =>
   ])
 )
 
-export type PluginWorkerHookDecision = z.infer<typeof pluginWorkerHookDecisionSchema>
+type PluginWorkerHookDecision = z.infer<typeof pluginWorkerHookDecisionSchema>
 
 /** Runs one worker's handlers for a hook in registration order; the host validates the outcome. */
 export async function runPluginWorkerHookHandlers(
   handlers: Iterable<PluginHookHandler>,
-  payload: unknown
+  payload: unknown,
+  signal?: AbortSignal
 ): Promise<PluginWorkerHookDecision> {
   let current = payload
   for (const handler of handlers) {
+    if (signal?.aborted) {
+      return { decision: 'continue', payload: current }
+    }
     const next: PluginHookNext = (event) => new PluginHookContinue(event ?? current)
     const returned = await handler(current, next)
     if (returned instanceof PluginHookContinue) {

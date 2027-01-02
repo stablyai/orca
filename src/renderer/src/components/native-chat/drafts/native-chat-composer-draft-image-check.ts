@@ -1,30 +1,33 @@
-import { currentDraftScope, captureLaunchDraftDestination } from './native-chat-launch-draft-source'
+import {
+  currentDraftScope,
+  captureLaunchDraftDestination
+} from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 // Restored store images are checked only with affirmative execution-host ownership.
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { resolveNativeChatDraftOwner } from '@/components/native-chat/drafts/native-chat-draft-owner'
+import { resolveNativeChatDraftOwner } from '@/store/native-chat/drafts/native-chat-draft-owner'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
-import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
+import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
 import {
-  records,
+  draftScopesWithLocalImageIn,
   restoredImageChecks,
   restoredImageKey,
   NO_IMAGE_CHECKS,
   notifyScope,
   type DraftImageCheck
-} from './native-chat-composer-draft-memory'
-import type { NativeChatComposerDraftImage } from './native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   isKeptLocalPaste,
   unavailableNativeChatComposerDraftImage
-} from './native-chat-composer-draft-persistence'
-import { structuredAgentSessionIdOfDraftScope } from './native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import { structuredAgentSessionIdOfDraftScope } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from './native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
 /** Mark only proven missing files; unavailable permissions/hosts remain unknown and send-time validation still guards them. */
 export async function findMissingNativeChatComposerDraftImages(
@@ -179,7 +182,11 @@ function isInsideUploadDir(path: string, uploadDir: string): boolean {
 
 /** Recheck every draft referencing a swept upload directory, including hidden composers with earlier successful checks. */
 export function recheckNativeChatComposerDraftImagesIn(uploadDir: string): void {
-  for (const scopeKey of records.keys()) {
+  const scopes = draftScopesWithLocalImageIn(uploadDir)
+  if (!scopes) {
+    return
+  }
+  for (const scopeKey of Array.from(scopes.keys())) {
     const named = readNativeChatComposerDraft(scopeKey).images.filter(
       (image) =>
         image.unavailableName === undefined &&

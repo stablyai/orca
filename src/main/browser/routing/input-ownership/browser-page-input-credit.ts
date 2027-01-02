@@ -1,4 +1,7 @@
-import { isRecentBrowserGuestInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
+import {
+  isRecentBrowserGuestInput,
+  isRecentBrowserGuestPopupInput
+} from '../../guest-lifecycle/input/browser-guest-input-gesture'
 import {
   isAgentRpcCaller,
   type RpcCallerIdentity
@@ -57,26 +60,35 @@ export class BrowserPageInputCredit {
   }
 
   /** Activating input reached the page; the running command's paired client, if any, owns what it opens. */
-  creditInput(browserTabId: string, browserPageId: string, { printable = true } = {}): void {
+  creditInput(
+    browserTabId: string,
+    browserPageId: string,
+    { printable = true }: { printable?: boolean | (() => boolean) } = {}
+  ): void {
     const pairedDeviceId = this.runnerByPageId.get(browserPageId)?.pairedDeviceId ?? null
     if (!pairedDeviceId) {
       this.withdraw(browserTabId)
       return
     }
     const now = this.now()
-    // Unconsumed credits for tabs that opened nothing would otherwise pile up.
-    for (const credits of [this.creditByTabId, this.printCreditByTabId]) {
-      for (const [tabId, credit] of credits) {
-        if (!isRecentBrowserGuestInput(credit.at, now)) {
-          credits.delete(tabId)
-        }
+    // Keep maps oldest-first on re-insert so expiry stops at the first live entry.
+    for (const [tabId, credit] of this.creditByTabId) {
+      if (isRecentBrowserGuestPopupInput(credit.at, now)) {
+        break
       }
+      this.creditByTabId.delete(tabId)
     }
+    for (const [tabId, credit] of this.printCreditByTabId) {
+      if (isRecentBrowserGuestInput(credit.at, now)) {
+        break
+      }
+      this.printCreditByTabId.delete(tabId)
+    }
+    this.creditByTabId.delete(browserTabId)
     this.creditByTabId.set(browserTabId, { pairedDeviceId, at: now })
-    if (printable) {
+    this.printCreditByTabId.delete(browserTabId)
+    if (typeof printable === 'function' ? printable() : printable) {
       this.printCreditByTabId.set(browserTabId, { pairedDeviceId, at: now })
-    } else {
-      this.printCreditByTabId.delete(browserTabId)
     }
   }
 
@@ -90,6 +102,28 @@ export class BrowserPageInputCredit {
   printer(browserTabId: string): string | null {
     const credit = this.printCreditByTabId.get(browserTabId)
     return credit && isRecentBrowserGuestInput(credit.at, this.now()) ? credit.pairedDeviceId : null
+  }
+
+  /** Non-consuming read so window-open policy knows whether a paired viewer owns the popup. */
+  peekPopup(browserTabId: string): string | null {
+    const credit = this.creditByTabId.get(browserTabId)
+    if (!credit) {
+      return null
+    }
+    if (!isRecentBrowserGuestPopupInput(credit.at, this.now())) {
+      this.creditByTabId.delete(browserTabId)
+      return null
+    }
+    return credit.pairedDeviceId
+  }
+
+  /** Single-use popup attribution across Chromium's transient-activation window for async OAuth handshakes. */
+  consumePopup(browserTabId: string): string | null {
+    const credit = this.creditByTabId.get(browserTabId)
+    this.creditByTabId.delete(browserTabId)
+    return credit && isRecentBrowserGuestPopupInput(credit.at, this.now())
+      ? credit.pairedDeviceId
+      : null
   }
 
   /** Single-use, like the input gesture it accompanies: one click cannot steer a second tab. */

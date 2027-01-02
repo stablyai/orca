@@ -15,17 +15,38 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Worktree } from '#shared/worktree/types'
 import {
   RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS,
   RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS
 } from '../../right-sidebar-primary-action-layout'
+
+/** Only workspaces the Git worktree delete flow owns; main checkouts and folder-project workspaces delete elsewhere. */
+export function canDeleteReviewWorkspace(
+  worktree: Pick<Worktree, 'isMainWorktree' | 'taskFolderRoot'>,
+  repo: Pick<Repo, 'kind'>
+): boolean {
+  return !worktree.isMainWorktree && (Boolean(worktree.taskFolderRoot) || !isFolderRepo(repo))
+}
+
+/** True while any write or its post-write refresh holds the review busy, including across views. */
+export function isHostedReviewWriteBusy(s: {
+  merging?: boolean
+  readying?: boolean
+  stateUpdating?: 'open' | 'closed' | null
+  writing?: boolean
+}): boolean {
+  return Boolean(s.merging || s.readying || s.stateUpdating || s.writing)
+}
 
 export function HostedReviewActionError({
   message
 }: {
   message: string | null
 }): React.JSX.Element | null {
-  return message ? <div className="text-[10px] text-rose-500 break-words">{message}</div> : null
+  return message ? <div className="text-[10px] text-destructive break-words">{message}</div> : null
 }
 
 export function DraftReviewActions({
@@ -34,6 +55,7 @@ export function DraftReviewActions({
   isGitLab,
   readying,
   stateUpdating,
+  writing = false,
   actionError,
   onMarkReadyForReview,
   onCloseReview
@@ -43,12 +65,13 @@ export function DraftReviewActions({
   isGitLab: boolean
   readying: boolean
   stateUpdating: 'open' | 'closed' | null
+  writing?: boolean
   actionError: string | null
   onMarkReadyForReview: () => void
   onCloseReview: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const disabled = readying || stateUpdating !== null
+  const disabled = isHostedReviewWriteBusy({ readying, stateUpdating, writing })
   const ReadyIcon = isGitLab ? GitMerge : GitPullRequestArrow
   return (
     <div className="space-y-1.5">
@@ -98,7 +121,7 @@ export function DraftReviewActions({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuItem variant="destructive" onSelect={onCloseReview}>
+            <DropdownMenuItem variant="destructive" disabled={disabled} onSelect={onCloseReview}>
               <GitPullRequestClosed className="size-3.5" />
               {t(
                 'auto.components.right.sidebar.HostedReviewActions.closeReview',
@@ -117,15 +140,18 @@ export function DraftReviewActions({
 export function ClosedReviewActions({
   shortLabel,
   stateUpdating,
+  writing = false,
   actionError,
   onReopenReview
 }: {
   shortLabel: string
   stateUpdating: 'open' | 'closed' | null
+  writing?: boolean
   actionError: string | null
   onReopenReview: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const disabled = isHostedReviewWriteBusy({ stateUpdating, writing })
   return (
     <div className="flex flex-col items-start gap-1.5">
       <Button
@@ -134,7 +160,7 @@ export function ClosedReviewActions({
         size="xs"
         className="cursor-pointer text-[11px] hover:cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         onClick={onReopenReview}
-        disabled={stateUpdating !== null}
+        disabled={disabled}
       >
         {stateUpdating === 'open' ? (
           <LoaderCircle className="size-3.5 animate-spin" />

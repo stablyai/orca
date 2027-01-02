@@ -1,24 +1,32 @@
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type {
   PluginMarketplaceHostListing,
   PluginMarketplaceHostSourceState
 } from '../../../../../preload/api/plugins/plugin-host-api'
-import { satisfiesOrcaEngineRange } from '../../../../../shared/plugins/manifest/plugin-manifest'
+import { satisfiesOrcaEngineRange } from '#shared/plugins/manifest/plugin-manifest'
 import {
   pluginCatalogReleaseTypes,
   type PluginCatalogType
-} from '../../../../../shared/plugins/catalog/plugin-catalog-release'
-import { compareAppVersions } from '../../../../../shared/app-lifecycle/identity/app-version'
+} from '#shared/plugins/catalog/plugin-catalog-release'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import {
   gitRepositoryOwnerLabel,
   splitQualifiedPluginKey
-} from '../../../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { isPublicCatalogListing } from './plugin-public-catalog'
+import { ownCatalogListing } from './plugin-own-catalog-listing'
 import { pluginDisplayNameFromKey } from './plugin-display-name'
-import { sanitizePluginDisplayText } from '../../../../../shared/plugins/manifest/plugin-display-text'
-import type { PluginAutoUpdateState } from '../../../../../shared/plugins/catalog/plugin-update-policy'
-import { withDisambiguatedPluginNames } from '../presentation/plugin-name-disambiguation'
+import { sanitizePluginDisplayText } from '#shared/plugins/manifest/plugin-display-text'
+import type { PluginAutoUpdateState } from '#shared/plugins/catalog/plugin-update-policy'
+import { withDisambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
+import { pluginCategoryLabel } from './plugin-category-label'
+import { pluginFilterKinds } from './plugin-list-filter'
 
 /** One plugin as the list and detail page show it, whether installed, listed, or both. */
 export type PluginListEntry = {
@@ -52,7 +60,7 @@ export type PluginListEntry = {
   /** `name` ends with " (publisher)" because another listed plugin shares the name. */
   nameShowsPublisher?: boolean
   /** Listed by (and if installed, installed from) the official or community catalog, so a public
-   *  install count may show. Never for dev, local or Git installs. */
+   *  install count and orca.dev page may show. Never for dev, local or Git installs. */
   installCountEligible?: boolean
 }
 
@@ -62,6 +70,12 @@ export type PluginVerifiedSource =
 
 export function pluginEntryManagingTeams(entry: PluginListEntry): string[] | undefined {
   return entry.installed ? entry.installed.managedByTeams : entry.listing?.managedByTeams
+}
+
+/** Installed from a catalog or bundled (the official catalog's release), so a catalog lists it. */
+export function isCatalogInstall(entry: PluginListEntry): boolean {
+  const kind = entry.installed?.source?.kind
+  return kind === 'marketplace' || kind === 'bundled'
 }
 
 function installedVerifiedSource(
@@ -229,33 +243,6 @@ export function pluginListEntryFromListing(
 }
 
 /**
- * The listing from the catalog a plugin was installed from, else the first that lists it. Only a
- * listing from the plugin's own catalog may offer an update; another catalog's is display-only.
- */
-function sourceListing(
-  plugin: PluginHostListEntry,
-  candidates: readonly PluginMarketplaceHostListing[],
-  catalogById: ReadonlyMap<string, PluginMarketplaceHostSourceState>
-): { listing: PluginMarketplaceHostListing | null; ownCatalog: boolean } {
-  const installedFrom = plugin.source?.marketplace
-  // Why url+ref: that is how the host finds the catalog an update comes from; older hosts send no ref.
-  const own = installedFrom
-    ? candidates.find((listing) => {
-        const catalog = catalogById.get(listing.marketplaceSourceId)
-        return (
-          catalog?.source.url === installedFrom.reference &&
-          (installedFrom.ref === undefined || catalog.source.ref === installedFrom.ref)
-        )
-      })
-    : undefined
-  if (own) {
-    return { listing: own, ownCatalog: true }
-  }
-  // Why: with no recorded catalog (older installs) the first listing is the best guess.
-  return { listing: candidates[0] ?? null, ownCatalog: !installedFrom }
-}
-
-/**
  * Installed plugins first, each joined to the catalog it came from, then catalog plugins not
  * installed. A plugin listed by two catalogs shows once, under the first.
  */
@@ -281,13 +268,16 @@ export function buildPluginListEntries(
   const catalogIdsOf = (pluginKey: string): string[] =>
     (listingsByKey.get(pluginKey) ?? []).map((listing) => listing.marketplaceSourceId)
   const installedKeys = new Set(installed.map((plugin) => plugin.pluginKey))
+  const installedCatalogs = new Map<string, PluginMarketplaceHostSourceState | undefined>()
   return withDisambiguatedPluginNames(
     {
       installed: installed.map((plugin) => {
-        const { listing, ownCatalog } = sourceListing(
+        const pluginListings = listingsByKey.get(plugin.pluginKey) ?? []
+        const { listing, catalog, ownCatalog } = ownCatalogListing(
           plugin,
-          listingsByKey.get(plugin.pluginKey) ?? [],
-          catalogById
+          pluginListings,
+          sources,
+          installedCatalogs
         )
         const entry = pluginListEntryFromInstalled(plugin, listing, {
           catalogIds: catalogIdsOf(plugin.pluginKey),
@@ -300,14 +290,12 @@ export function buildPluginListEntries(
           !plugin.isDev &&
           ((plugin.source?.kind === 'marketplace' && isPublicCatalogListing(own, catalogById)) ||
             (plugin.bundled && isPublicCatalogListing(listing, catalogById)))
-        entry.alsoListedBy = (listingsByKey.get(plugin.pluginKey) ?? [])
+        entry.alsoListedBy = pluginListings
           .filter((candidate) => candidate !== own)
           .map((candidate) => candidate.marketplaceName)
         if (!own && entry.verifiedSource.kind === 'catalog') {
           // Why: another catalog's listing must never lend the install its name.
-          const from = plugin.source?.marketplace?.reference
-          entry.verifiedSource.catalog =
-            sources.find((source) => source.source.url === from)?.marketplace?.name ?? null
+          entry.verifiedSource.catalog = catalog?.marketplace?.name ?? null
         }
         return ownCatalog
           ? entry
@@ -334,18 +322,26 @@ export function buildPluginListEntries(
   )
 }
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 /** Search across what a user can see or would type: name, key, publisher, description, categories. */
-export function matchesPluginSearch(entry: PluginListEntry, search: string): boolean {
-  const query = search.trim().toLowerCase()
-  if (!query) {
+export function matchesPluginSearch(entry: PluginListEntry, search: string, t: Translate): boolean {
+  const trimmed = search.trim()
+  if (!trimmed) {
     return true
   }
-  return [
-    entry.name,
-    entry.pluginKey,
-    entry.publisher ?? '',
-    entry.description ?? '',
-    entry.listing?.marketplaceName ?? '',
-    ...entry.categories
-  ].some((value) => value.toLowerCase().includes(query))
+  // Why per word: a person may combine words from different fields or type them in another order.
+  const words = foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR).map(toComposedSearchQuery)
+  const haystack = foldSearchText(
+    [
+      entry.name,
+      entry.pluginKey,
+      entry.publisher ?? '',
+      entry.description ?? '',
+      entry.listing?.marketplaceName ?? '',
+      ...entry.categories,
+      ...[...pluginFilterKinds(entry)].map((kind) => pluginCategoryLabel(kind, t))
+    ].join(' ')
+  )
+  return words.every((word) => includesComposedSearchText(haystack, word))
 }

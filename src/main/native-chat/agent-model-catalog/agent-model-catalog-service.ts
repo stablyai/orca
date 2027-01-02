@@ -1,10 +1,16 @@
 import { onAgentsRefreshedOnHost } from '../../preflight/agents-refreshed-on-host'
 import { onManagedRuntimeReleasesChanged } from '../../node-runtime/managed-runtime-installation'
 import { onLiveAccount } from './agent-model-catalog-running-account'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
+import { track } from '../../telemetry/client'
 import { readAccountList } from './agent-model-catalog-account-list'
-import { captureAgentModelCatalogRead } from './agent-model-catalog-operation'
+import {
+  captureAgentModelCatalogRead,
+  interruptedAgentModelCatalogRead
+} from './agent-model-catalog-operation'
 import { createAgentModelCatalogLookup } from './agent-model-catalog-lookup'
 import { createAgentModelCatalogRefreshes } from './agent-model-catalog-refresh'
 import { createAgentModelCatalogLiveListings } from './agent-model-catalog-live-listings'
@@ -28,6 +34,7 @@ import {
 } from './agent-model-catalog-snapshot'
 import { AgentModelCatalogAdmission } from './agent-model-catalog-admission'
 import {
+  AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS,
   AGENT_MODEL_CATALOG_PICKER_WAIT_MS,
   waitForAgentModelCatalogRead,
   waitWithinAgentModelCatalogRead
@@ -39,8 +46,13 @@ export function createAgentModelCatalogService(
   const unbindRefresh = onAgentsRefreshedOnHost((userInitiated) =>
     deps.store.refreshInputs(userInitiated)
   )
-  // A listing that failed because the agent was missing must rerun once Orca installs it.
-  const unbindReleases = onManagedRuntimeReleasesChanged(() => deps.store.refreshInputs(false))
+  // Retire bound scopes when Orca's installed copy changes, and clear missing-CLI failures on any settle.
+  const unbindReleases = onManagedRuntimeReleasesChanged((agent, releaseChanged) => {
+    if (releaseChanged) {
+      deps.store.expireLaunchScopes((catalogAgent) => catalogAgent === agent)
+    }
+    deps.store.refreshInputs(false)
+  })
   const tasks = new Set<Promise<unknown>>()
   const lifetime = new AbortController()
   const admission = new AgentModelCatalogAdmission()
@@ -117,16 +129,55 @@ export function createAgentModelCatalogService(
     },
     async read(params) {
       const waits = !params.savedOnly && params.waitForListing
-      const deadline = params.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
+      const deadline =
+        params.deadline ??
+        params.operation?.deadline ??
+        Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
+      const initialFp = waits && params.relist ? memoryBinding(params)?.fingerprint : undefined
+      const trackRelist = Boolean(initialFp && deps.store.hasActiveFailure(initialFp))
+      const prior =
+        initialFp && trackRelist ? deps.store.observation(initialFp)?.discovered : undefined
+      const startedAt = Date.now()
+      let interrupted: ReturnType<typeof interruptedAgentModelCatalogRead>
+      let aborted = false
+      const done = (answer: AgentSessionModelCatalogResult) => {
+        if (trackRelist) {
+          const fp = memoryBinding(params)?.fingerprint
+          const entry = fp ? deps.store.observation(fp) : null
+          const failed = !!fp && deps.store.hasActiveFailure(fp)
+          const outcome =
+            answer.origin !== 'unknown' &&
+            !failed &&
+            !!entry?.discovered &&
+            entry.discovered !== prior &&
+            entry.discovered.at >= startedAt &&
+            !entry.startupFallback
+              ? 'succeeded'
+              : answer.waitExpired
+                ? 'wait_expired'
+                : interrupted || aborted || !failed
+                  ? 'unfinished'
+                  : answer.unavailable
+                    ? UNAVAILABLE_OUTCOME[answer.unavailable.reason]
+                    : 'failed'
+          track('model_catalog_relist', { agent_kind: tuiAgentToAgentKind(params.agent), outcome })
+        }
+        return answer
+      }
       if (waits) {
         const operation = params.operation ?? captureRead({ ...params, deadline })
-        await waitForAgentModelCatalogRead({
+        const refresh = await waitForAgentModelCatalogRead({
           params,
           reader: { deadline, signal: operation.signal },
           store: deps.store,
           refresh: () => lookup.request(params, operation),
           binding: () => bindings.get(requestKey(params))
         })
+        aborted = operation.signal.aborted
+        interrupted = interruptedAgentModelCatalogRead(operation, refresh?.invalidated, deadline)
+        if (interrupted && !operation.current({ ignoreDeadline: true })) {
+          return done(interrupted)
+        }
       }
       const expired = waits && Date.now() >= deadline
       // Expiry ends the wait, but a still-current scope can describe the listing left behind.
@@ -144,11 +195,43 @@ export function createAgentModelCatalogService(
             result,
             () => memoryBinding({ agent: params.agent })?.base
           )
+      // A saved list still answers an interrupted read; only an empty answer must be asked again.
+      if (interrupted && answer.origin === 'unknown') {
+        return done({ ...answer, ...interrupted })
+      }
       if (!expired || !answer.listingInProgress) {
-        return answer
+        return done(answer)
       }
       // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
-      return { ...answer, waitExpired: true }
+      return done({ ...answer, waitExpired: true })
+    },
+    async demandAndRead(params) {
+      const operation = params.operation ?? captureRead(params)
+      const refresh = lookup.request(params, operation)
+      let inputsChecked = !refresh
+      void refresh?.inputsChecked.then(() => {
+        inputsChecked = true
+      })
+      // Inputs this refresh finds changed already report their listing; the listing is never waited on.
+      const inputCheckDeadline = Date.now() + AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS
+      await waitWithinAgentModelCatalogRead(
+        {
+          deadline: Math.min(operation.deadline ?? Infinity, inputCheckDeadline),
+          signal: operation.signal
+        },
+        refresh?.inputsChecked
+      )
+      const settled = inputsChecked || !operation.current()
+      const answer = await this.read(params)
+      const interrupted =
+        !params.savedOnly && interruptedAgentModelCatalogRead(operation, refresh?.invalidated)
+      if (interrupted) {
+        return operation.current({ ignoreDeadline: true })
+          ? { ...answer, listingInProgress: true }
+          : interrupted
+      }
+      // The refresh may still find its inputs changed, so the client follows with a waiting read.
+      return settled ? answer : { ...answer, listingInProgress: true }
     },
     recordLiveListing: live.recordLiveListing,
     async prewarm() {
@@ -179,10 +262,21 @@ function expireAgentModelCatalogBoundFailure(
       agent: record.provider,
       sessionId: record.sessionId,
       inSessionWorkspace: true,
-      records: { record: view, scoped: onLiveAccount(deps, view), savedOnly: false }
+      records: {
+        record: view,
+        scoped: onLiveAccount(deps, view),
+        savedOnly: false,
+        live: !!deps.liveAccountHome?.(record.sessionId)
+      }
     })
   )
   if (bound?.current() && source?.() !== false) {
     deps.store.expireFailure(bound.fingerprint)
   }
 }
+
+const UNAVAILABLE_OUTCOME = {
+  notSignedIn: 'not_signed_in',
+  cliMissing: 'cli_missing',
+  agentCommandNotRunnable: 'command_not_runnable'
+} as const

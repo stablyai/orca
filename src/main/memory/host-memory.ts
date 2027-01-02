@@ -3,11 +3,8 @@ import type { ProcessResult } from '@orca/process-host/process-spec'
 import { readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import type {
-  HostAvailableMemorySource,
-  HostMemory
-} from '../../shared/diagnostics/process-stats-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { HostAvailableMemorySource, HostMemory } from '#shared/diagnostics/process-stats-types'
 
 const MEMORY_PRESSURE_TIMEOUT_MS = 1_000
 const MEMORY_PRESSURE_MAX_BUFFER = 64 * 1024
@@ -21,17 +18,14 @@ let darwinRetryDelayMs = 0
 let linuxAvailabilitySupported = true
 
 export async function collectHostMemory(): Promise<HostMemory> {
-  const total = nonNegativeNumber(os.totalmem())
-  const free = Math.min(total, nonNegativeNumber(os.freemem()))
-  const preferred = await readAvailableMemory(os.platform(), total)
-  const available = Math.min(total, Math.max(free, preferred?.bytes ?? free))
+  const { total, free, available, source } = await readHostMemory()
   const used = Math.max(0, total - available)
 
   return {
     totalMemory: total,
     freeMemory: free,
     availableMemory: available,
-    availableMemorySource: preferred?.source ?? 'free-memory',
+    availableMemorySource: source,
     usedMemory: used,
     memoryUsagePercent: total > 0 ? (used / total) * 100 : 0,
     cpuCoreCount: Math.max(1, os.cpus().length),
@@ -39,23 +33,30 @@ export async function collectHostMemory(): Promise<HostMemory> {
   }
 }
 
-export function fallbackHostMemory(): HostMemory {
+/** collectHostMemory's used and total alone, without its per-core CPU read. */
+export async function readHostMemoryUse(): Promise<Pick<HostMemory, 'usedMemory' | 'totalMemory'>> {
+  const { total, available } = await readHostMemory()
+  return { usedMemory: Math.max(0, total - available), totalMemory: total }
+}
+
+async function readHostMemory(): Promise<{
+  total: number
+  free: number
+  available: number
+  source: HostAvailableMemorySource
+}> {
   const total = nonNegativeNumber(os.totalmem())
   const free = Math.min(total, nonNegativeNumber(os.freemem()))
-  const used = Math.max(0, total - free)
+  const preferred = await readAvailableMemory(os.platform(), total)
   return {
-    totalMemory: total,
-    freeMemory: free,
-    availableMemory: free,
-    availableMemorySource: 'free-memory',
-    usedMemory: used,
-    memoryUsagePercent: total > 0 ? (used / total) * 100 : 0,
-    cpuCoreCount: Math.max(1, os.cpus().length),
-    loadAverage1m: nonNegativeNumber(os.loadavg()[0])
+    total,
+    free,
+    available: Math.min(total, Math.max(free, preferred?.bytes ?? free)),
+    source: preferred?.source ?? 'free-memory'
   }
 }
 
-export function parseDarwinAvailableMemory(stdout: string, total: number): number | null {
+function parseDarwinAvailableMemory(stdout: string, total: number): number | null {
   const match = /System-wide memory free percentage:\s*(\d+)%/.exec(stdout)
   const percentage = Number.parseInt(match?.[1] ?? '', 10)
   if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100 || total <= 0) {

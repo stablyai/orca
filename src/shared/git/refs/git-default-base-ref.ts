@@ -1,4 +1,5 @@
 import { iterateProcessOutputLines } from '../../process-observation/process-output-field-scanner'
+import { readGitConfigSnapshot } from '../commands/git-config-snapshot-runner'
 
 export const DEFAULT_BASE_REF_PROBES: readonly { ref: string; returnAs: string }[] = [
   { ref: 'refs/remotes/origin/main', returnAs: 'origin/main' },
@@ -11,6 +12,11 @@ export type GitExec = (argv: string[]) => Promise<{ stdout: string }>
 
 /** Resolve the same default-base ordering through a host-owned Git executor; a failed read rejects. */
 export async function readDefaultBaseRefViaExec(exec: GitExec): Promise<string | null> {
+  return (await readRecordedDefaultBaseRefViaExec(exec)) ?? readUnrecordedDefaultBranchViaExec(exec)
+}
+
+/** The branch origin/HEAD records, else the first probe that exists. */
+export async function readRecordedDefaultBaseRefViaExec(exec: GitExec): Promise<string | null> {
   const originHeadRef = 'refs/remotes/origin/HEAD'
   const refs = [originHeadRef, ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref)]
   // A character class forces exact matching instead of including descendants such as main/topic.
@@ -30,6 +36,39 @@ export async function readDefaultBaseRefViaExec(exec: GitExec): Promise<string |
     presentRefs.add(ref)
   }
   return DEFAULT_BASE_REF_PROBES.find(({ ref }) => presentRefs.has(ref))?.returnAs ?? null
+}
+
+/**
+ * For a repo without origin/HEAD, main or master, such as one that was published with a push, which records
+ * no origin/HEAD: init.defaultBranch, else the primary checkout's branch. As with the probes, the one on origin
+ * comes before the local one, which is qualified because clients read a bare name other than main/master as a
+ * remote ref.
+ */
+export async function readUnrecordedDefaultBranchViaExec(exec: GitExec): Promise<string | null> {
+  const config = await readGitConfigSnapshot(exec)
+  const remoteUrlKeys = [...config.keys()].filter((key) => /^remote\..+\.url$/.test(key))
+  // A repo that only knows another remote may have its default branch there.
+  if (remoteUrlKeys.length > 0 && !remoteUrlKeys.includes('remote.origin.url')) {
+    return null
+  }
+  const initDefaultBranch = config.get('init.defaultbranch')?.at(-1)
+  const primaryHead = await exec(['symbolic-ref', '--quiet', 'main-worktree/HEAD'])
+    .then(({ stdout }) => stdout.trim())
+    .catch(() => '')
+  const candidates = [initDefaultBranch ?? '', primaryHead.replace(/^refs\/heads\//, '')]
+    .filter(Boolean)
+    .flatMap((name) => [`refs/remotes/origin/${name}`, `refs/heads/${name}`])
+  if (candidates.length === 0) {
+    return null
+  }
+  // The character class forces exact matching, as above.
+  const patterns = candidates.map((ref) =>
+    ref.replace(/[*?[\]\\]/g, '\\$&').replace(/^(refs\/\w+)s\//, '$1[s]/')
+  )
+  const { stdout } = await exec(['for-each-ref', '--format=%(refname)', ...patterns])
+  const present = new Set(iterateProcessOutputLines(stdout))
+  const found = candidates.find((ref) => present.has(ref))
+  return found?.replace(/^refs\/remotes\//, '') ?? null
 }
 
 /** Like readDefaultBaseRefViaExec, but a failed read counts as no default base. */

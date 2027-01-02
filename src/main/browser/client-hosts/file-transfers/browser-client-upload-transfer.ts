@@ -5,21 +5,21 @@ import {
   BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES,
   BrowserClientFileChannelReadResult,
   decodeBrowserClientFileChannelChunk
-} from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 
-export const BROWSER_CLIENT_FILE_CHANNEL_READ_METHOD = 'browser.clientHost.fileChannel.read'
+const BROWSER_CLIENT_FILE_CHANNEL_READ_METHOD = 'browser.clientHost.fileChannel.read'
 
 type FileChannelRequest = (method: string, params: unknown) => Promise<unknown>
 
 /** One chunk of a remote file, answered with a `BrowserClientFileChannelReadResult`. */
-export type BrowserClientUploadChunkReader = (
+type BrowserClientUploadChunkReader = (
   remotePath: string,
   offset: number,
   length: number
 ) => Promise<unknown>
 
-export type BrowserClientRemoteUploadFile = { remotePath: string; contents: Buffer }
+type BrowserClientRemoteUploadFile = { remotePath: string; contents: Buffer }
 
 /** A paired page's host reads its files through the file channel, under the page's authority. */
 export function fileChannelUploadChunkReader(

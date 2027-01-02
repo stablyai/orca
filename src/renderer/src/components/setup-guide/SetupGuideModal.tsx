@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type JSX } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react'
 import {
   FEATURE_WALL_SETUP_STEP_IDS,
   getFirstIncompleteFeatureWallSetupStepId,
   getFeatureWallSetupSteps
-} from '../../../../shared/feature-education/explore/feature-wall-setup-steps'
-import type { FeatureWallSetupStepId } from '../../../../shared/feature-education/explore/feature-wall-setup-steps'
+} from '#shared/feature-education/explore/feature-wall-setup-steps'
+import type { FeatureWallSetupStepId } from '#shared/feature-education/explore/feature-wall-setup-steps'
 import {
   Dialog,
   DialogContent,
@@ -12,17 +12,22 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { FeatureWallSetupChecklist } from '../feature-wall/setup/FeatureWallSetupChecklist'
 import { useSetupGuideProgress } from './use-setup-guide-progress'
 import { useSetupGuideOpenCloseTelemetry } from './use-setup-guide-telemetry'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const SETUP_GUIDE_CLOSE_LINGER_MS = 300
 
-export default function SetupGuideModal(): JSX.Element | null {
-  const open = useAppStore((s) => s.activeModal === 'setup-guide')
+export default function SetupGuideModal({
+  onCloseAutoFocus
+}: {
+  onCloseAutoFocus?: (event: Event) => void
+} = {}): JSX.Element | null {
+  const open = useAppStoreKey('activeModal', (activeModal) => activeModal === 'setup-guide')
   const [lingering, setLingering] = useState(open)
   useEffect(() => {
     if (open) {
@@ -36,20 +41,29 @@ export default function SetupGuideModal(): JSX.Element | null {
   if (!open && !lingering) {
     return null
   }
-  return <SetupGuideModalContent open={open} lingering={lingering} />
+  return (
+    <SetupGuideModalContent open={open} lingering={lingering} onCloseAutoFocus={onCloseAutoFocus} />
+  )
 }
 
 function SetupGuideModalContent({
   open,
-  lingering
+  lingering,
+  onCloseAutoFocus
 }: {
   open: boolean
   lingering: boolean
+  onCloseAutoFocus?: (event: Event) => void
 }): JSX.Element {
   const t = useTranslate()
-  const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const setSetupGuideSidebarDismissed = useAppStore((s) => s.setSetupGuideSidebarDismissed)
+  const modalData = useAppStoreKey('modalData')
+  const closeModal = appStoreActions.closeModal
+  const dismissedRef = useRef(false)
+  useLayoutEffect(() => {
+    if (open) {
+      dismissedRef.current = false
+    }
+  }, [open])
   const setupSteps = useMemo(() => getFeatureWallSetupSteps(), [])
   const [userSelectedStep, setUserSelectedStep] = useState(false)
   const [orchestrationSkillInstalled, setOrchestrationSkillInstalled] = useState(false)
@@ -124,30 +138,23 @@ function SetupGuideModalContent({
 
   const handleOpenChange = (nextOpen: boolean): void => {
     if (!nextOpen) {
+      dismissedRef.current = true
       closeModal()
     }
   }
-
-  const handleHideFromSidebar = useCallback((): void => {
-    setSetupGuideSidebarDismissed(true)
-  }, [setSetupGuideSidebarDismissed])
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className="grid h-[min(780px,calc(100vh-2rem))] w-[min(1080px,calc(100vw-2rem))] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 p-0 sm:max-w-none"
         tabIndex={-1}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          if (dismissedRef.current && useAppStore.getState().activeModal === 'none') {
+            onCloseAutoFocus?.(event)
+          }
+        }}
       >
-        {/* Label Hide separately from Close; small layouts retain the sidebar’s hide control. */}
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={handleHideFromSidebar}
-          className="absolute right-11 top-3.5 hidden sm:inline-flex"
-        >
-          {t('auto.components.setup.guide.SetupGuideModal.f3b5ffb2a6', 'Hide checklist')}
-        </Button>
         <DialogHeader className="gap-1 border-b border-border px-7 py-4">
           <DialogTitle className="text-lg">
             {t('auto.components.setup.guide.SetupGuideModal.48a9e5ef2d', 'Getting started')}

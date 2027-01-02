@@ -3,8 +3,8 @@ import {
   BrowserClientHostPageCommand,
   type BrowserClientHostCommandEvent,
   type BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   assertBrowserHostCommandResultAuthority,
   assertBrowserHostCommandOrder,
@@ -20,7 +20,8 @@ import {
   recordBrowserHostCommandOrder,
   resolveBrowserHostCommandCacheLimits,
   resolveBrowserHostOutstandingCommandLimits,
-  snapshotBrowserHostPageCommand
+  snapshotBrowserHostPageCommand,
+  toWireBrowserHostCommand
 } from './browser-host-command-state'
 import { replayOutstandingBrowserHostCommands } from './browser-host-command-replay'
 import {
@@ -98,13 +99,13 @@ export class BrowserHostCommandLedger {
     if (this.closed) {
       throw new Error('browser_host_command_ledger_closed')
     }
-    if (!this.delivery) {
+    if (!this.delivery && !input.allowDetached) {
       throw new Error('browser_host_command_delivery_required')
     }
     if (this.outstandingCommands >= this.maxOutstandingCommands) {
       throw new Error('browser_host_command_capacity')
     }
-    const command = BrowserClientHostPageCommand.parse(input.command)
+    const command = BrowserClientHostPageCommand.parse(toWireBrowserHostCommand(input.command))
     const admission = this.selectPage(input)
     const { page } = admission
     if (page.outstanding >= this.maxOutstandingCommandsPerPage) {
@@ -139,6 +140,10 @@ export class BrowserHostCommandLedger {
     page.outstanding += 1
     this.outstandingCommands += 1
     onAdmitted?.()
+    if (!this.delivery) {
+      record.detached = true
+      return { event, result: record.result }
+    }
     try {
       this.delivery(event)
     } catch {
@@ -146,6 +151,13 @@ export class BrowserHostCommandLedger {
       throw new Error('browser_host_command_delivery_failed')
     }
     return { event, result: record.result }
+  }
+
+  unansweredAwayCloses(): BrowserClientHostCommandEvent[] {
+    return [...this.pages.values()].flatMap((page) => {
+      const last = page.records.get(page.nextIssueSequence - 1)
+      return last?.detached && !last.settled ? [last.event] : []
+    })
   }
 
   isReconciliationResult(params: BrowserHostCommandResultParams): boolean {
@@ -162,6 +174,15 @@ export class BrowserHostCommandLedger {
 
   isClosed(): boolean {
     return this.closed
+  }
+
+  hasOutstandingPageClose(browserPageId: string, generation: number): boolean {
+    const page = this.pages.get(browserPageId)
+    if (page?.generation !== generation || !page.terminalCommandIssued) {
+      return false
+    }
+    const close = page.records.get(page.nextIssueSequence - 1)
+    return close?.resultAdmission === 'placed-page' && !close.settled
   }
 
   hasOutstandingPageCreation(browserPageId: string, generation: number): boolean {

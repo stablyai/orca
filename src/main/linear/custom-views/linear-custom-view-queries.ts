@@ -1,18 +1,17 @@
-import type { LinearIssue } from '../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import type {
   LinearCustomViewModel,
   LinearCustomViewSummary,
   LinearProjectSummary
-} from '../../../shared/linear/project-types'
+} from '#shared/linear/project-types'
 import type {
   LinearCollectionResult,
   LinearConcreteWorkspaceId,
   LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
-import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
+} from '#shared/linear/workspace-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
-import { getClients, isAuthError } from '../accounts/linear-account-client'
+import { getClients } from '../accounts/linear-account-client'
 import {
   CUSTOM_VIEW_ISSUES_QUERY,
   CUSTOM_VIEW_PROJECTS_QUERY,
@@ -93,11 +92,6 @@ export async function getCustomView(
         const view = result.data?.customView
         const mapped = view ? mapCustomViewForWorkspace(entry, view) : null
         return mapped?.model === model ? mapped : null
-      } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
-        }
-        throw error
       } finally {
         release()
       }

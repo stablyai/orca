@@ -1,4 +1,10 @@
 import type Database from '../../../sqlite/sync-database'
+import {
+  applyProfileStateAutomationRunsPatch,
+  forgetCommittedAutomationRunsCheckpoints,
+  prepareProfileStateAutomationRunsPatch,
+  rememberCommittedAutomationRunsCheckpoints
+} from '../automation-runs/profile-state-automation-runs-patch'
 import { readSplitDomainWriteState } from '../document-parts/profile-state-document-parts-storage'
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../document-parts/profile-state-document-parts'
 import { applyPatchToPartsTree } from '../document-parts/profile-state-parts-tree'
@@ -47,7 +53,7 @@ function takeCommittedTree(
 }
 
 /** Call after the transaction that wrote these domains committed. */
-export function rememberCommittedPartsTrees(
+function rememberCommittedPartsTrees(
   db: Database.Database,
   trees: ReadonlyMap<string, CommittedPartsTree>,
   rewritten: ReadonlySet<string>
@@ -81,7 +87,7 @@ function readLegacyDomainValue(db: Database.Database, domain: string): unknown {
 }
 
 /** The patched domain, prepared here in the writer so the main thread never serializes it. */
-export function preparePatchedProfileStateDomain(
+function preparePatchedProfileStateDomain(
   db: Database.Database,
   patch: PreparedProfileStateDomainPatch
 ): PreparedProfileStateMutation | PreparedPartsPatch {
@@ -131,10 +137,15 @@ export const profileStateWriterPatching: ProfileStateDomainPatching = {
   prepare: preparePatchedProfileStateDomain,
   writePatch: writePartsPatch,
   keepWritten: keepWrittenPatchedParts,
-  remember: rememberCommittedPartsTrees
+  remember: rememberCommittedPartsTrees,
+  prepareAutomationRunsPatch: prepareProfileStateAutomationRunsPatch,
+  applyAutomationRunsPatch: applyProfileStateAutomationRunsPatch,
+  rememberAutomationRunsCheckpoints: rememberCommittedAutomationRunsCheckpoints,
+  forgetAutomationRunsCheckpoints: forgetCommittedAutomationRunsCheckpoints
 }
 
 /** After a complete write: main saves the session whole next, so the old copies only hold memory. */
 export function forgetCommittedProfileStateDomains(): void {
   committedTrees = new WeakMap()
+  forgetCommittedAutomationRunsCheckpoints()
 }

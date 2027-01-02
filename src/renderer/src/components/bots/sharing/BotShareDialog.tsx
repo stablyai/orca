@@ -1,21 +1,22 @@
 // The Share dialog's parts: the bot as the link shows it, the live link, the secret notice and a
 // drill-in page. BotShareFlow decides which show, from the bot's link and the candidate.
-import { Check, CloudOff, Copy, Link2, TriangleAlert } from 'lucide-react'
+import { CloudOff, Link2, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
-import { BotAvatar } from '../BotAvatar'
+import type { Bot } from '#shared/bot-types'
+import { botShareFlagLabel } from '#shared/bots/sharing/bot-share-flag-copy'
+import { botSharePageTitle, type BotSharePage } from '#shared/bots/sharing/bot-share-pages'
+import { BotAvatar } from '../avatars/BotAvatar'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
-import { botShareFlagLabel } from './bot-share-flags'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/bot-share-flag-spots'
-import type { BotShareContext, BotSharePage } from './bot-share-pages'
+import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
+import type { BotShareContext } from './bot-share-pages'
 import { BotShareListPage } from './BotShareLists'
-import { pageTitle } from './BotShareOverview'
 import { BotSharePartFiles } from './BotSharePartView'
 import { BotShareBack } from './BotShareRows'
+import { ShareLinkCopyButton } from './ShareLinkCopyButton'
 
 const UPDATED_AT: Intl.DateTimeFormatOptions = {
   month: 'short',
@@ -24,7 +25,7 @@ const UPDATED_AT: Intl.DateTimeFormatOptions = {
   minute: '2-digit'
 }
 
-export function SkeletonBar({ width }: { width: number }): React.JSX.Element {
+function SkeletonBar({ width }: { width: number }): React.JSX.Element {
   return <span className="inline-block h-[9px] rounded bg-foreground/10" style={{ width }} />
 }
 
@@ -72,19 +73,16 @@ export function BotShareHero({
   )
 }
 
-/** The live link with Copy link, and the line under it saying when it last changed. */
+/** The live link with its copy icon, and the line under it saying when it last changed. */
 export function BotShareLinkBlock({
   url,
   copied,
-  meta,
-  onCopy
+  meta
 }: {
   url: string | null
   copied: boolean
   meta: React.ReactNode
-  onCopy: () => void
 }): React.JSX.Element {
-  const t = useTranslate()
   return (
     <div className="flex flex-col gap-2">
       <SettingsInsetGroup>
@@ -99,12 +97,7 @@ export function BotShareLinkBlock({
               <SkeletonBar width={200} />
             </span>
           )}
-          {url ? (
-            <Button type="button" variant="outline" size="sm" onClick={onCopy}>
-              {copied ? <Check /> : <Copy />}
-              {copied ? t('bots.share.copied', 'Copied') : t('bots.share.copyLink', 'Copy link')}
-            </Button>
-          ) : null}
+          {url ? <ShareLinkCopyButton url={url} copied={copied} /> : null}
         </div>
       </SettingsInsetGroup>
       {url && meta ? (
@@ -153,14 +146,17 @@ export function BotShareUpdatedLine({
 /** Orca Cloud didn't answer, so whether the bot has a link is unknown; Publish waits on Retry. */
 export function BotShareOfflineRow({
   error,
-  onRetry
+  onRetry,
+  title
 }: {
   error: string | null
   onRetry: () => void
+  /** The group's heading, on a settings page. */
+  title?: string
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <SettingsInsetGroup>
+    <SettingsInsetGroup title={title}>
       <div className="flex min-h-11 items-center gap-2.5 py-2 pr-2.5 pl-3 text-sm">
         <CloudOff className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 font-medium">
@@ -197,7 +193,7 @@ export function BotShareSecretNotice({
             {spot.flag.line === null
               ? spot.where
               : t('bots.share.secretWhere', '{{flag}} in {{where}}, line {{line}}', {
-                  flag: botShareFlagLabel(spot.flag.kind),
+                  flag: botShareFlagLabel(spot.flag.kind, t),
                   where: spot.where,
                   line: spot.flag.line
                 })}
@@ -238,14 +234,14 @@ export function BotShareDrillIn({
   const t = useTranslate()
   return (
     <>
-      <DialogTitle className="sr-only">{pageTitle(page, t)}</DialogTitle>
+      <DialogTitle className="sr-only">{botSharePageTitle(page, t)}</DialogTitle>
       <DialogDescription className="sr-only">{ctx.bot.name}</DialogDescription>
       <div className="flex min-h-7 items-center">
         <BotShareBack label={backLabel} onBack={onBack} />
       </div>
       <div ref={focusOnOpen} tabIndex={-1} className="outline-none">
         <div className="flex items-baseline gap-2 text-sm leading-5 font-semibold">
-          {pageTitle(page, t)}
+          {botSharePageTitle(page, t)}
           {page.kind === 'list' && page.list === 'memory' ? (
             <span className="text-xs font-normal tabular-nums text-muted-foreground">
               {t('bots.share.countOf', '{{picked}} of {{all}}', {

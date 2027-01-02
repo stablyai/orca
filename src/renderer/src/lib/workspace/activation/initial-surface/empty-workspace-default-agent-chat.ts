@@ -3,8 +3,9 @@ import { newAgentLaunchesMayOpenChats } from '@/runtime/native-chat/local-sessio
 import { acquireAgentLaunchChoices } from '../../../agent-session/launch/inventory/host-chat-program-acquisition'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
+import { recordOrcaOpenedChat } from '@/store/native-chat/orca-opened-chats'
 import {
-  getAgentDetectionTargetKeyForWorktree,
+  getContextualAgentDetectionTargetKeyForWorktree,
   parseAgentDetectionTargetKey
 } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
@@ -38,7 +39,7 @@ function defaultChatHost(state: AppState, worktreeId: string): DefaultChatHost |
   }
   // Why: an unresolved owner is an unknown host, not the local machine.
   const target = parseAgentDetectionTargetKey(
-    getAgentDetectionTargetKeyForWorktree(state, worktreeId)
+    getContextualAgentDetectionTargetKeyForWorktree(state, worktreeId)
   )
   return target && { target, preferences }
 }
@@ -106,7 +107,16 @@ export function openDefaultAgentChatInEmptyWorkspace(
     worktreeId,
     initialCwd,
     launchSource: 'unknown',
-    agentSessionLaunchPlan,
+    agentSessionLaunchPlan: {
+      ...agentSessionLaunchPlan,
+      begin: (hooks, target) => {
+        const handle = agentSessionLaunchPlan.begin(hooks, target)
+        if (handle) {
+          recordOrcaOpenedChat(handle.sessionId)
+        }
+        return handle
+      }
+    },
     pendingActivationSpawn: true,
     onStructuredHostDeclined: () => ({ opened: seedShell() })
   })

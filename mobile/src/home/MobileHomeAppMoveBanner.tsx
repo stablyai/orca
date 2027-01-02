@@ -49,15 +49,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.md,
     paddingLeft: 14,
     paddingRight: spacing.md,
-    borderRadius: radii.surface,
-    backgroundColor: colors.bgPanel
+    borderRadius: radii.group,
+    backgroundColor: colors.sheetGroup
   },
-  bannerPressed: { backgroundColor: colors.bgRaised },
+  bannerPressed: { backgroundColor: colors.translucentFill },
   tile: {
     width: 40,
     height: 40,
     borderRadius: radii.tile,
-    backgroundColor: colors.bgRaised,
+    backgroundColor: colors.translucentFill,
     alignItems: 'center',
     justifyContent: 'center'
   },

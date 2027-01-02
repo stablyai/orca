@@ -1,6 +1,6 @@
 // Clone from URL and New repository as views of the owning drawer: New bot's shape (Cancel · title · commit),
 // one group of fields, one line for the result.
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { TextField } from '../components/composer-input/TextField'
@@ -10,14 +10,15 @@ import { MobileStateView } from '../components/feedback/MobileStateView'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { hostHomeRelativePath } from '../host-folders/host-folder-paths'
-import { joinHostBrowsePath } from '../../../src/shared/file-access/host-browse-paths'
+import { joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { isGitAccessFailure } from '../../../src/shared/git/remotes/git-access-failure'
+import { isGitAccessFailure } from '#shared/git/remotes/git-access-failure'
 import type { AddProjectFlow } from './use-add-project-flow'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
 function elapsedLabel(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -54,17 +55,54 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
   const fieldStyles = useThemedStyles(groupFieldStylesSheet)
   const { flow } = props
   const form = flow.cloneForm
-  const { job, check } = form
+  const { job, check, path: clonePath } = form
   const home = flow.hostPlaces?.home ?? null
   const shown = (path: string) => hostHomeRelativePath(path, home)
   const elapsed = useElapsed(job.status === 'cloning' ? job.startedAt : null)
   const free = check?.status === 'checked' && check.check.status === 'free'
-  // Where the clone lands, spelled as the computer spells paths.
-  const clonePath =
-    form.into && check?.status === 'checked' && flow.hostPlaces
-      ? joinHostBrowsePath(form.into, check.check.folderName, flow.hostPlaces.pathFlavor)
-      : null
+  const renderCancel = (target: NonNullable<typeof form.cancellation>, subtitle?: string) => (
+    <Fragment key={target.operationId}>
+      <ListGroup style={styles.cancelGroup}>
+        <ListRow
+          title={t('projectAdmission.cancelClone', 'Cancel clone')}
+          subtitle={subtitle}
+          busy={target.cancelling}
+          accessory={
+            target.cancelling ? (
+              <ActivityIndicator size="small" color={colors.textSecondary} />
+            ) : undefined
+          }
+          onPress={() => void form.cancel(target)}
+        />
+      </ListGroup>
+      {target.unconfirmed ? (
+        <Text style={[styles.caption, styles.unconfirmedCaption]} accessibilityLiveRegion="polite">
+          {t(
+            'projectAdmission.cancelCloneUnconfirmed',
+            'Could not confirm cancellation. The clone may still be running.'
+          )}
+        </Text>
+      ) : null}
+    </Fragment>
+  )
+  const recovered = form.lost.map(({ target, hostLabel }) =>
+    renderCancel(
+      target,
+      target.hostKey === flow.host?.key
+        ? target.displayPath
+        : `${hostLabel} · ${target.displayPath}`
+    )
+  )
   if (job.status === 'cloning' || job.status === 'lost') {
+    const cancelControls =
+      form.cancellation || recovered.length > 0 ? (
+        <>
+          {form.cancellation
+            ? renderCancel(form.cancellation, recovered.length ? job.name : undefined)
+            : null}
+          {recovered}
+        </>
+      ) : null
     return (
       <>
         <SheetHeader
@@ -74,7 +112,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
               : t('projectAdmission.cloneRepository', 'Clone repository')
           }
           subtitle={props.subtitle}
-          // No host stops a clone: going back keeps it running, and New workspace picks it when it lands.
+          // Back leaves the clone running; only Cancel clone stops it.
           onBack={{ label: t('common.back', 'Back'), onPress: () => flow.back('clone') }}
         />
         {job.status === 'cloning' ? (
@@ -87,6 +125,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
             <Text style={styles.caption}>
               {t('projectAdmission.cloningElapsed', 'Cloning… {{elapsed}}', { elapsed })}
             </Text>
+            {cancelControls}
           </View>
         ) : (
           <MobileStateView
@@ -100,7 +139,9 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
               { name: job.name }
             )}
             action={{ label: t('common.close', 'Close'), onPress: flow.exit }}
-          />
+          >
+            {cancelControls}
+          </MobileStateView>
         )}
       </>
     )
@@ -114,9 +155,8 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
         onBack={{ label: t('common.back', 'Back'), onPress: () => flow.back('clone') }}
         trailing={{
           label: t('projectAdmission.clone', 'Clone'),
-          // After a failure the same clone runs again; an edit first makes it a new one.
-          onPress: () => void (failed ? form.retry() : form.clone()),
-          disabled: !failed && !free
+          onPress: () => void (form.retry ?? form.clone)(),
+          disabled: !form.retry && !free
         }}
       />
       <ListGroup style={fieldStyles.underHeader}>
@@ -142,7 +182,13 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
           label={t('projectAdmission.name', 'Name')}
           value={form.name}
           onChangeText={form.setName}
-          placeholder={check?.status === 'checked' ? check.check.folderName : (failed?.name ?? '')}
+          placeholder={
+            check?.status === 'checked'
+              ? check.check.folderName
+              : failed && form.retry
+                ? failed.retry.name
+                : ''
+          }
           autoCapitalize="none"
           autoCorrect={false}
           maxLength={255}
@@ -153,18 +199,16 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
           title={t('projectAdmission.into', 'Into')}
           value={form.into ? shown(form.into) : undefined}
           navigates={check?.status !== 'checking'}
-          accessory={
-            check?.status === 'checking' ? (
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-            ) : undefined
-          }
+          accessory={check?.status === 'checking' ? <WaitSpinner /> : undefined}
           disabled={!form.into}
           onPress={() => flow.go('cloneInto')}
         />
       </ListGroup>
+      {recovered}
       {failed ? (
         <>
           <SettingsNote error>
+            {!form.retry ? `${failed.retry.host.label} · ` : null}
             {isGitAccessFailure(failed.error)
               ? t(
                   'projectAdmission.cloneAccessFailed',
@@ -175,7 +219,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
                   }
                 )
               : t('projectAdmission.cloneFailedLine', 'Couldn’t clone {{name}}.', {
-                  name: failed.name
+                  name: failed.retry.name
                 })}
           </SettingsNote>
           {/* Git's own words, for whoever needs the detail. */}
@@ -183,19 +227,20 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
             {failed.error}
           </Text>
         </>
-      ) : flow.placesError ? (
+      ) : null}
+      {form.retry ? null : flow.placesError ? (
         <SettingsNote error>{flow.placesError}</SettingsNote>
       ) : check?.status === 'error' ? (
         <SettingsNote error>{check.error}</SettingsNote>
       ) : check?.status === 'checked' && check.check.status === 'taken' && clonePath ? (
         <SettingsNote error>
           {t('projectAdmission.cloneTargetTaken', '{{path}} already exists. Change the name.', {
-            path: shown(clonePath)
+            path: clonePath
           })}
         </SettingsNote>
       ) : clonePath ? (
         <SettingsNote>
-          {t('projectAdmission.clonesTo', 'Clones to {{path}}', { path: shown(clonePath) })}
+          {t('projectAdmission.clonesTo', 'Clones to {{path}}', { path: clonePath })}
         </SettingsNote>
       ) : null}
     </>
@@ -227,6 +272,7 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
         }}
         trailing={{
           label: t('projectAdmission.create', 'Create'),
+          symbol: 'check',
           onPress: () => void form.create(),
           disabled: !ready,
           busy: form.creating
@@ -275,7 +321,9 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
 const stylesSheet = themedStyleSheet((colors) => ({
   group: { marginTop: spacing.lg },
   // New workspace's loading drawer: a 96 pt body with the bar and its caption centred.
-  progress: { height: 96, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  progress: { minHeight: 96, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  cancelGroup: { alignSelf: 'stretch', marginTop: spacing.xs },
+  unconfirmedCaption: { textAlign: 'center' },
   caption: {
     fontSize: typography.metaSize,
     color: colors.textSecondary,

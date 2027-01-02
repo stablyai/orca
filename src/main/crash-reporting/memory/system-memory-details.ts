@@ -1,4 +1,4 @@
-import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 import type { SwapVolumeFreeSpace } from './swap-volume-free-space'
 
 // Post-exit memory can look healthier; pre-gone samples retain earlier pressure evidence.
@@ -25,7 +25,7 @@ type SystemMemoryInfoLike = {
 type SystemMemoryInfoReader = () => SystemMemoryInfoLike | null
 
 /** Describes the evidence this platform supplies, without inferring unmeasured pressure. */
-export type SystemMemoryPressureSignal =
+type SystemMemoryPressureSignal =
   | 'available-commit-hard-capped'
   | 'available-commit-volume-cotimed'
   | 'available-commit-unqualified'
@@ -78,6 +78,23 @@ function pressureSignal(
   return 'none'
 }
 
+function addWindowsCommitDetails(details: CrashReportDetails, platform: NodeJS.Platform): void {
+  if (platform !== 'win32') {
+    return
+  }
+  const commitLimitMB = numericDetail(details, 'SwapTotalMB')
+  const commitAvailableMB = numericDetail(details, 'SwapFreeMB')
+  if (commitLimitMB !== undefined) {
+    details[`${SYSTEM_MEMORY_KEY_PREFIX}CommitLimitMB`] = commitLimitMB
+  }
+  if (commitLimitMB !== undefined && commitAvailableMB !== undefined) {
+    details[`${SYSTEM_MEMORY_KEY_PREFIX}CommitChargeMB`] = Math.max(
+      0,
+      commitLimitMB - commitAvailableMB
+    )
+  }
+}
+
 export function getSystemMemoryDetails(
   platform: NodeJS.Platform = process.platform
 ): CrashReportDetails {
@@ -101,6 +118,7 @@ export function getSystemMemoryDetails(
       details[`${SYSTEM_MEMORY_KEY_PREFIX}${suffix}`] = mb
     }
   }
+  addWindowsCommitDetails(details, platform)
   details[`${SYSTEM_MEMORY_KEY_PREFIX}PressureSignal`] = pressureSignal(platform, details)
   return details
 }

@@ -1,10 +1,12 @@
-import { Pressable, Text, View } from 'react-native'
+import { useContext } from 'react'
+import { Pressable, Text } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
+import { scaledType, TRANSCRIPT_CHEVRON_SIZE } from '../messages/mobile-native-chat-message-styles'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
+import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 /** A notice's one-line summary that opens its details. */
@@ -23,19 +25,19 @@ export function MobileNativeChatNoticeDisclosure({
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const toolStyles = useThemedStyles(toolStylesSheet)
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={summary}
       aria-expanded={expanded}
-      onPress={onPress}
+      onPress={() => {
+        leaveTail?.(!expanded)
+        onPress()
+      }}
       onLongPress={onLongPress}
       style={({ pressed }) => [styles.disclosure, pressed && pressedStyle]}
     >
-      <View style={expanded ? toolStyles.caretOpen : undefined}>
-        <ChevronRight size={16 * fontScale} color={colors.textMuted} />
-      </View>
       <Text
         selectable={INLINE_TEXT_SELECTION}
         numberOfLines={1}
@@ -43,6 +45,9 @@ export function MobileNativeChatNoticeDisclosure({
       >
         {summary}
       </Text>
+      <DisclosureChevron expanded={expanded} collapsedDeg={0} expandedDeg={90}>
+        <ChevronRight size={TRANSCRIPT_CHEVRON_SIZE * fontScale} color={colors.textMuted} />
+      </DisclosureChevron>
     </Pressable>
   )
 }

@@ -1,9 +1,9 @@
 // Recheck stored offers against live journals and the same launch support used by startup.
 
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionResumeMarker } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { hostCanStartRecord } from '../providers/structured-agent-session-provider-support'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
@@ -18,12 +18,12 @@ import {
   structuredAgentSessionResumableSet,
   type StructuredAgentSessionResumableSet
 } from './structured-agent-session-restart-resume-set'
-import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { providerRelayListedIdleStopped } from '../../../provider-relay/provider-relay-launch-inventory'
 
-export type StructuredAgentSessionRestartJournalSource = { journal: AgentSessionJournal }
+type StructuredAgentSessionRestartJournalSource = { journal: AgentSessionJournal }
 
-export type StructuredAgentSessionRestartCandidateReader = (
+type StructuredAgentSessionRestartCandidateReader = (
   markers: readonly AgentSessionResumeMarker[],
   leaseState: 'must-be-released' | 'may-be-held'
 ) => Promise<StructuredAgentSessionResumableSet>
@@ -36,6 +36,7 @@ export function createStructuredAgentSessionRestartCandidateReader(deps: {
   agents: Pick<StructuredAgentRegistry, 'definition'>
   movedOn: (marker: AgentSessionResumeMarker) => Promise<boolean>
   savedByNewerOrca: (sessionId: string) => boolean
+  isSessionClosed?: (sessionId: string) => boolean
 }): StructuredAgentSessionRestartCandidateReader {
   return async (markers, leaseState) =>
     structuredAgentSessionResumableSet({
@@ -45,6 +46,7 @@ export function createStructuredAgentSessionRestartCandidateReader(deps: {
       supportsRecord: (record) => hostCanStartRecord(deps, record),
       movedOn: deps.movedOn,
       savedByNewerOrca: deps.savedByNewerOrca,
+      isSessionClosed: deps.isSessionClosed,
       latestPrompt: (sessionId) => {
         const session = deps.sessions.get(sessionId)
         return session
@@ -78,7 +80,8 @@ async function withoutKeptRunningChats(
       const placement = agentSessionRunPlacement(record)
       const idleStopped =
         placement?.kind === 'relayed' &&
-        providerRelayListedIdleStopped(placement.daemon.instance, placement.relayId)
+        (placement.idleStopped === true ||
+          providerRelayListedIdleStopped(placement.daemon.instance, placement.relayId))
       return { mayRun, idleStopped }
     })
   )

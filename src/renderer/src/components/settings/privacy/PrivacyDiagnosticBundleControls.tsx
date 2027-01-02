@@ -1,9 +1,14 @@
+import { useState } from 'react'
+import { toast } from 'sonner'
 import { Check, Clipboard, Eye, FileText, Loader2, Trash2, UploadCloud, X } from 'lucide-react'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import type {
   DiagnosticsBundlePayload,
   DiagnosticsStatusPayload
 } from '../../../../../preload/api/diagnostics/telemetry-api'
 import { Button } from '../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -16,13 +21,11 @@ export function PrivacyDiagnosticBundleControls({
   openingPreview,
   uploading,
   discarding,
-  copyingTicket,
   deletingTicket,
   onCollect,
   onOpenPreview,
   onUpload,
   onDiscard,
-  onCopyTicket,
   onDeleteUploadedBundle,
   onDismissTicket
 }: {
@@ -34,17 +37,25 @@ export function PrivacyDiagnosticBundleControls({
   readonly openingPreview: boolean
   readonly uploading: boolean
   readonly discarding: boolean
-  readonly copyingTicket: boolean
   readonly deletingTicket: boolean
   readonly onCollect: () => Promise<void>
   readonly onOpenPreview: () => Promise<void>
   readonly onUpload: () => Promise<void>
   readonly onDiscard: () => Promise<void>
-  readonly onCopyTicket: () => Promise<void>
   readonly onDeleteUploadedBundle: () => Promise<void>
   readonly onDismissTicket: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [copyingTicket, setCopyingTicket] = useState(false)
+  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(ticketId ?? '', {
+    onCopyError: () =>
+      toast.error(
+        t(
+          'auto.components.settings.PrivacyDiagnosticsSection.7a4944595b',
+          'Could not copy reference ID'
+        )
+      )
+  })
   if (ticketId) {
     return (
       <>
@@ -52,14 +63,33 @@ export function PrivacyDiagnosticBundleControls({
           variant="outline"
           size="sm"
           disabled={copyingTicket}
-          onClick={() => void onCopyTicket()}
+          onClick={() => {
+            setCopyingTicket(true)
+            void copyText().finally(() => setCopyingTicket(false))
+          }}
         >
-          <ActionIcon busy={copyingTicket} icon={<Clipboard className="size-3.5" />} />
+          <ActionIcon
+            busy={copyingTicket}
+            icon={
+              copyStatus === 'copied' ? (
+                <Check className="size-3.5" />
+              ) : (
+                <Clipboard className="size-3.5" />
+              )
+            }
+          />
           {t(
             'auto.components.settings.PrivacyDiagnosticBundleControls.2801d4ce22',
             'Copy reference ID'
           )}
         </Button>
+        <span role="status" className="sr-only">
+          {copyStatus === 'copied' &&
+            t(
+              'auto.components.settings.PrivacyDiagnosticsSection.13eb2c65a1',
+              'Reference ID copied'
+            )}
+        </span>
         <Button
           variant="destructive"
           size="sm"
@@ -81,6 +111,13 @@ export function PrivacyDiagnosticBundleControls({
   }
 
   if (bundle) {
+    const sendDisabled = !previewOpened || uploading
+    const sendBlockedReason = previewOpened
+      ? undefined
+      : t(
+          'auto.components.settings.PrivacyDiagnosticBundleControls.d8be621237',
+          'Open the review file first.'
+        )
     return (
       <>
         <Button
@@ -95,25 +132,37 @@ export function PrivacyDiagnosticBundleControls({
             'Open review file'
           )}
         </Button>
-        <Button
-          size="sm"
-          title={
-            previewOpened
-              ? undefined
-              : t(
-                  'auto.components.settings.PrivacyDiagnosticBundleControls.d8be621237',
-                  'Open the review file first.'
-                )
-          }
-          disabled={!previewOpened || uploading}
-          onClick={() => void onUpload()}
-        >
-          <ActionIcon busy={uploading} icon={<UploadCloud className="size-3.5" />} />
-          {t(
-            'auto.components.settings.PrivacyDiagnosticBundleControls.aca2c8a367',
-            'Send to support'
-          )}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            {/* Disabled buttons drop pointer events and focus, so the wrapper carries the tooltip. */}
+            <span
+              className={cn(
+                'inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                sendDisabled && 'cursor-not-allowed'
+              )}
+              tabIndex={sendBlockedReason ? 0 : undefined}
+              aria-disabled={sendDisabled || undefined}
+            >
+              <Button
+                size="sm"
+                aria-description={sendBlockedReason}
+                disabled={sendDisabled}
+                onClick={() => void onUpload()}
+              >
+                <ActionIcon busy={uploading} icon={<UploadCloud className="size-3.5" />} />
+                {t(
+                  'auto.components.settings.PrivacyDiagnosticBundleControls.aca2c8a367',
+                  'Send to support'
+                )}
+              </Button>
+            </span>
+          </TooltipTrigger>
+          {sendBlockedReason ? (
+            <TooltipContent side="bottom" sideOffset={4}>
+              {sendBlockedReason}
+            </TooltipContent>
+          ) : null}
+        </Tooltip>
         <Button variant="ghost" size="sm" disabled={discarding} onClick={() => void onDiscard()}>
           <ActionIcon busy={discarding} icon={<X className="size-3.5" />} />
           {t('auto.components.settings.PrivacyDiagnosticBundleControls.a5acaffdb6', 'Discard')}
@@ -174,7 +223,7 @@ export function getDiagnosticBundleDescription(
   }
   return t(
     'auto.components.settings.PrivacyDiagnosticBundleControls.19ec5e29b3',
-    'Collects recent app activity and errors into a redacted file you can review before sending. Nothing is uploaded until you choose to send it.'
+    'Review a redacted file of recent activity and errors. Nothing uploads until you choose to send it.'
   )
 }
 
@@ -186,8 +235,6 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) {
     return `${bytes} B`
   }
-  if (bytes < 1024 * 1024) {
-    return `${Math.round(bytes / 1024)} KB`
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  const kilobytes = Math.round(bytes / 1024)
+  return kilobytes < 1024 ? `${kilobytes} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }

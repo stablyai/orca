@@ -1,5 +1,9 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
+import {
+  liveTabTitleStoreFor,
+  readLiveRuntimePaneTitlesRecord
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
 import {
   readRuntimeStatuses,
@@ -10,7 +14,7 @@ import {
   getStructuredChatTabNames
 } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { revealDashboardAgent } from '../navigation/reveal-dashboard-agent'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
 import {
   buildDashboardSnapshot,
   type DashboardSnapshotState
@@ -82,6 +86,11 @@ export function dashboardSnapshotInputsChanged(
 /** Keep subscription outside the effect to avoid react-doctor’s cleanup false positive; callers must invoke the returned disposer. */
 export function watchSnapshotInputs(onChanged: () => void): () => void {
   const stopNames = subscribeStructuredChatTabNames(onChanged)
+  const stopLiveTitles = liveTabTitleStoreFor(useAppStore).subscribeAny((_ids, source) => {
+    if (source === 'live') {
+      onChanged()
+    }
+  })
   const unsubscribeStore = subscribeAppStoreWithStatuses(
     (state, previousState, statuses, previousStatuses) => {
       // Why: unrelated high-frequency store writes must not rebuild a cross-worktree snapshot.
@@ -92,6 +101,7 @@ export function watchSnapshotInputs(onChanged: () => void): () => void {
   )
   return () => {
     stopNames()
+    stopLiveTitles()
     unsubscribeStore()
   }
 }
@@ -125,17 +135,18 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
     let disposed = false
     let unsubscribeStore: (() => void) | null = null
     let trailingTimer: ReturnType<typeof setTimeout> | null = null
-    const reuse = createDashboardSnapshotReuse()
+    let reuse = createDashboardSnapshotReuse()
     let lastPublishAt = 0
     let lastPublishedRepoIcons: Record<string, RepoIcon | null> | null = null
 
-    // Force icons for new/requesting windows; throttle-time omissions retain their map. Cache worktree rows per bridge lifecycle.
+    // Force icons for new/requesting windows; throttle-time omissions retain their map. Evict cached rows on close or unmount.
     const publishNow = (withIcons: boolean): void => {
       lastPublishAt = Date.now()
       const state = useAppStore.getState()
       const snapshot = buildDashboardSnapshot(
         {
           ...state,
+          runtimePaneTitlesByTabId: readLiveRuntimePaneTitlesRecord(state.runtimePaneTitlesByTabId),
           runtimeStatusByEnvironmentId: readRuntimeStatuses(),
           chatNames: getStructuredChatTabNames()
         },
@@ -209,6 +220,8 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
           clearTimeout(trailingTimer)
           trailingTimer = null
         }
+        reuse = createDashboardSnapshotReuse()
+        lastPublishedRepoIcons = null
       }
     }
 
@@ -234,6 +247,8 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       if (trailingTimer) {
         clearTimeout(trailingTimer)
       }
+      reuse = createDashboardSnapshotReuse()
+      lastPublishedRepoIcons = null
     }
   }, [enabled])
 }

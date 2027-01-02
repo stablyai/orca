@@ -1,15 +1,21 @@
 import { registerTerminalDa1Owner } from '../../../lib/pane-manager/terminal-protocol/terminal-da1-ownership'
 import type { IDisposable, IParser, Terminal } from '@xterm/xterm'
+import { version as xtermVersion } from '@xterm/xterm/package.json'
 import {
   sendTerminalOscColorQueryReplies as sendTerminalOscColorQueryRepliesForColors,
   terminalOscColorQueryReplies,
   terminalOscColorQuerySlotsForBody,
   type TerminalOscColorQuerySlot
-} from '../../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import { readTerminalMouseEncoding } from '../../../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
-import { guardParserHandler } from './terminal-parser-handler-guard'
+} from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
+import {
+  isTerminalPixelSizeQuerySequence,
+  isTerminalVersionQuerySequence
+} from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { readTerminalMouseEncoding } from '#shared/terminal/protocol/input-modes/terminal-mouse-encoding'
+import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
 import { parseSgrMouseReport } from '../input/pointer/terminal-pointer-input-sequences'
-import { installProgramStatusQueryResponder } from '../../../../../shared/program-status/query-responder'
+import { installMode2031QueryResponder } from '#shared/terminal/protocol/queries/terminal-mode-2031-query-responder'
+import { installProgramStatusQueryResponder } from '#shared/program-status/query-responder'
 import { terminalThemeColorSchemeReport } from '../appearance/terminal-view-attributes-publisher'
 
 export const DEFAULT_DA1_RESPONSE = '\x1b[?1;2c'
@@ -27,7 +33,7 @@ const reportedCellSizeByTerminal = new WeakMap<
 
 type TerminalCapabilityRepliesDeps = {
   terminal: Pick<Terminal, 'cols' | 'rows' | 'element' | 'options'>
-  parser: Pick<IParser, 'registerCsiHandler' | 'registerOscHandler'>
+  parser: Pick<IParser, 'registerCsiHandler' | 'registerEscHandler' | 'registerOscHandler'>
   sendInput: (data: string) => boolean | void
   isReplaying: () => boolean
   da1Response?: string
@@ -159,22 +165,53 @@ function sendTerminalOscColorQueryRepliesForSlots(
   return true
 }
 
-export function createTerminalPixelSizeQueryResponder(
+function replyTerminalPixelSize(
+  terminal: Pick<Terminal, 'cols' | 'rows' | 'element'>,
+  sendInput: (data: string) => boolean | void,
+  reportsWindowPixels: boolean
+): void {
+  const cell = measureCellPixels(terminal)
+  if (!cell) {
+    return
+  }
+  const width = cell.width * (reportsWindowPixels ? terminal.cols : 1)
+  const height = cell.height * (reportsWindowPixels ? terminal.rows : 1)
+  if (sendInput(`\x1b[${reportsWindowPixels ? 4 : 6};${height};${width}t`) !== false) {
+    reportedCellSizeByTerminal.set(terminal, cell)
+  }
+}
+
+/** Replies to a bare CSI 14t/16t; returns false without replying for any other sequence. */
+export function replyTerminalPixelSizeQuery(
+  terminal: Pick<Terminal, 'cols' | 'rows' | 'element'>,
+  sendInput: (data: string) => boolean | void,
+  sequence: string
+): boolean {
+  if (!isTerminalPixelSizeQuerySequence(sequence)) {
+    return false
+  }
+  replyTerminalPixelSize(terminal, sendInput, sequence === '\x1b[14t')
+  return true
+}
+
+/** Replies to XTVERSION as xterm does; returns false without replying for any other sequence. */
+export function replyTerminalVersionQuery(
+  sendInput: (data: string) => boolean | void,
+  sequence: string
+): boolean {
+  if (!isTerminalVersionQuerySequence(sequence)) {
+    return false
+  }
+  sendInput(`\x1bP>|xterm.js(${xtermVersion})\x1b\\`)
+  return true
+}
+
+/** Answers 14t/16t in chunks that are dropped before xterm parses them; parsed chunks are answered in order by the CSI handler. */
+export function createDiscardedPixelSizeQueryResponder(
   terminal: Pick<Terminal, 'cols' | 'rows' | 'element'>,
   sendInput: (data: string) => boolean | void
 ): (data: string) => void {
   let pending = ''
-  const respond = (reportsWindowPixels: boolean): void => {
-    const cell = measureCellPixels(terminal)
-    if (!cell) {
-      return
-    }
-    const width = cell.width * (reportsWindowPixels ? terminal.cols : 1)
-    const height = cell.height * (reportsWindowPixels ? terminal.rows : 1)
-    if (sendInput(`\x1b[${reportsWindowPixels ? 4 : 6};${height};${width}t`) !== false) {
-      reportedCellSizeByTerminal.set(terminal, cell)
-    }
-  }
   return (data) => {
     const input = pending + data
     pending = input.endsWith('\x1b') || input.endsWith('\x1b[') ? input.slice(-2) : ''
@@ -184,14 +221,9 @@ export function createTerminalPixelSizeQueryResponder(
       if (queryIndex === -1) {
         break
       }
-      const query = input.slice(queryIndex, queryIndex + 5)
-      if (query === '\x1b[14t') {
-        respond(true)
-        offset = queryIndex + 5
-        continue
-      }
-      if (query === '\x1b[16t') {
-        respond(false)
+      if (
+        replyTerminalPixelSizeQuery(terminal, sendInput, input.slice(queryIndex, queryIndex + 5))
+      ) {
         offset = queryIndex + 5
         continue
       }
@@ -200,14 +232,25 @@ export function createTerminalPixelSizeQueryResponder(
   }
 }
 
+export type TerminalCapabilityReplies = IDisposable & {
+  replyPrimaryDeviceAttributesQuery: () => boolean
+  setMode2031Subscribed: (subscribed: boolean) => void
+}
+
 export function installTerminalCapabilityReplyHandlers(
   deps: TerminalCapabilityRepliesDeps
-): IDisposable & { replyPrimaryDeviceAttributesQuery: () => boolean } {
+): TerminalCapabilityReplies {
   const replyPrimaryDeviceAttributesQuery = (): boolean => {
     const base = deps.da1Response ?? DEFAULT_DA1_RESPONSE
     return deps.sendInput(deps.sixelSupported?.() ? withSixelDa1Attribute(base) : base) !== false
   }
+  const mode2031 = installMode2031QueryResponder({
+    parser: deps.parser,
+    emitReply: deps.sendInput,
+    isReplaying: deps.isReplaying
+  })
   const disposables = [
+    mode2031,
     registerTerminalDa1Owner(deps.terminal, () =>
       deps.parser.registerCsiHandler(
         { final: 'c' },
@@ -222,6 +265,21 @@ export function installTerminalCapabilityReplyHandlers(
           return true
         })
       )
+    ),
+    // Answer CSI 14t/16t from the parser so replies keep query order; prompt widgets match replies by order.
+    deps.parser.registerCsiHandler(
+      { final: 't' },
+      guardParserHandler('csi-pixel-size-query', (params) => {
+        const isWindowPixelsQuery = params[0] === 14
+        if (!isWindowPixelsQuery && params[0] !== 16) {
+          return false
+        }
+        // Only bare 14t/16t, the set the dropped-chunk scan answers; claim the rest so xterm's report stays silent too.
+        if (params.length === 1 && !deps.isReplaying()) {
+          replyTerminalPixelSize(deps.terminal, deps.sendInput, isWindowPixelsQuery)
+        }
+        return true
+      })
     ),
     // Panes disable xterm's colorSchemeQuery so mode 2031 has one owner; answer ?996n here instead.
     deps.parser.registerCsiHandler(
@@ -271,6 +329,7 @@ export function installTerminalCapabilityReplyHandlers(
 
   return {
     dispose: () => disposeAll(disposables),
-    replyPrimaryDeviceAttributesQuery
+    replyPrimaryDeviceAttributesQuery,
+    setMode2031Subscribed: mode2031.setSubscribed
   }
 }

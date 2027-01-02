@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
-import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
+import { useRouteShown } from '../navigation/route-shown'
+import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileDictationAwayTarget } from './mobile-dictation-away-insert'
 import type { MobileDictationLiveText } from './use-mobile-dictation-announcements'
-import type { DictationTerm } from '../../../src/shared/speech/dictation/dictation-dictionary'
-import type { StopAfterSilenceSeconds } from '../../../src/shared/speech/dictation/dictation-silence-stop'
+import type { DictationTerm } from '#shared/speech/dictation/dictation-dictionary'
+import type { StopAfterSilenceSeconds } from '#shared/speech/dictation/dictation-silence-stop'
 
 export type MobileDictationHostToast = {
   message: string
@@ -19,6 +20,8 @@ export type MobileDictationOwner = {
   readonly instance: object
   readonly sessionKey: string
   readonly client: RpcClient | null
+  // The computer needs setup, and the phone had not yet said whether it transcribes.
+  readonly setupIfHost: boolean
   // The computer the dictation runs on; the host outlives a route that moves to another computer.
   readonly hostId: string
   readonly target: MobileDictationAwayTarget
@@ -74,7 +77,7 @@ export type MobileDictationHost = {
 }
 
 // The floating pill's own state, apart from the host's so a bar height or toast re-renders only the pill.
-export type MobileDictationPill = {
+type MobileDictationPill = {
   // Shown while the dictation's own screen is not.
   readonly away: boolean
   readonly title: string
@@ -108,12 +111,14 @@ export const MobileDictationClearanceContext = createContext<
   ((id: symbol, height: number) => void) | null
 >(null)
 
-// A bottom bar's covered height, cleared when it unmounts; a hidden screen's bar lays out at zero.
+// A bottom bar's covered height, cleared when its screen is hidden or unmounts.
 export function useMobileDictationClearance(height: number): void {
   const setClearance = useContext(MobileDictationClearanceContext)
+  const shown = useRouteShown()
+  const reported = shown ? height : 0
   const [id] = useState(() => Symbol('dictation-clearance'))
   useEffect(() => {
-    setClearance?.(id, height)
-  }, [height, id, setClearance])
+    setClearance?.(id, reported)
+  }, [reported, id, setClearance])
   useEffect(() => () => setClearance?.(id, 0), [id, setClearance])
 }

@@ -1,67 +1,21 @@
-import { describe, expect, it } from 'vitest'
-import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
-  keptProviderRelayOutstanding,
-  listKeptProviderRelays,
-  registerReattachableProviderRelayAgent,
   beginProviderRelayRunAsk,
   forgetProviderRelayRunVerdict,
   noteProviderRelayRunVerdict,
   providerRelayRunUnknown
 } from './provider-relay-launch-inventory'
 import { dropListedProviderRelay } from './provider-relay-chat-drop'
-
-const ended = (chatKey: string, agent: string, unread: boolean): ProviderRelayInfo => ({
-  relayId: `r-${chatKey}`,
-  chatKey,
-  agent,
-  pid: 7,
-  spawnedAtMs: 1,
-  attached: false,
-  exit: { code: 0, signal: null },
-  nextSeq: unread ? 9 : 5,
-  ackedSeq: 4,
-  pendingCount: 0
-})
-
-describe('kept relays whose agent ended while no app was attached', () => {
-  it('are opened once only by an integration that opens ended agents, and only an integration this build cannot reattach is ended at launch', async () => {
-    registerReattachableProviderRelayAgent('opens-ended', { opensEnded: true })
-    registerReattachableProviderRelayAgent('live-only')
-    expect(keptProviderRelayOutstanding(ended('a', 'opens-ended', true))).toBe(true)
-    expect(keptProviderRelayOutstanding(ended('b', 'opens-ended', false))).toBe(false)
-    expect(keptProviderRelayOutstanding(ended('c', 'live-only', true))).toBe(false)
-
-    const closed: unknown[] = []
-    const client = {
-      getDaemonIdentity: () => ({ providerRelay: true, pid: 1 }),
-      onEvent: () => () => {},
-      onDisconnected: () => () => {},
-      request: async (type: string, payload: unknown) => {
-        if (type === 'relayClose') {
-          closed.push(payload)
-        }
-        return type === 'relayList'
-          ? {
-              relays: [
-                ended('c', 'live-only', true),
-                ended('d', 'live-only', false),
-                // An integration this build can't reattach is ended; a daemon that names none isn't.
-                { ...ended('f', 'other', false), exit: null },
-                { ...ended('e', 'live-only', false), exit: null, agent: undefined }
-              ]
-            }
-          : {}
-      }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the inventory calls only these members
-    await listKeptProviderRelays(async () => [client as unknown as DaemonClient])
-    await new Promise((resolve) => setImmediate(resolve))
-    // Only the relay this build can't reattach is ended at launch; the rest wait for their chats.
-    expect(closed).toEqual([{ relayId: 'r-f' }])
-  })
-})
+import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import {
+  agentSessionRunPlacement,
+  withRelayedRunIdleStopped
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import type { ProviderRelayChannel } from './provider-relay-channel'
+import { keepListedProviderRelays } from './provider-relay-listing-cleanup'
+import { installProviderRelayRecords } from './provider-relay-placed-records'
+import { registerReattachableProviderRelayAgent } from './provider-relay-agent-capabilities'
 
 describe("a chat's unknown run verdict", () => {
   it('comes only from the newest ask that started after the last close, deletion or new run', () => {
@@ -95,4 +49,67 @@ describe("a chat's unknown run verdict", () => {
     noteProviderRelayRunVerdict('c', late, 'unknown')
     expect(providerRelayRunUnknown('c')).toBe(false)
   })
+})
+
+// Released first, a chat that finished would be restarted once its daemon is gone.
+it('keeps an idle-stopped shared server listed until every chat on it has saved that', async () => {
+  registerReattachableProviderRelayAgent('shared-test', { shared: { dropped: () => {} } })
+  onTestFinished(() => installProviderRelayRecords(null))
+  const placed = (sessionId: string) => ({
+    sessionId,
+    lastRunPlacement: {
+      fence: 1,
+      kind: 'relayed',
+      relayId: 'r-1',
+      workload: sessionId,
+      daemon: { instance: 'old', pid: 10, startedAtMs: 1 },
+      agent: { hostId: 'local', pid: 11, processStartTimeMs: 1, spawnToken: 't' }
+    }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the id and placement are read.
+  const record = (id: string) => placed(id) as unknown as AgentSessionRecord
+  const records = new Map(['one', 'two'].map((id) => [id, record(id)]))
+  const held = new Set(['r-1'])
+  let diskFull = true
+  installProviderRelayRecords({
+    get: (id) => records.get(id) ?? null,
+    list: () => [...records.values()],
+    noteRunIdleStopped: async (id, instance, relayId) => {
+      if (id === 'two' && diskFull) {
+        throw new Error('disk full')
+      }
+      records.set(id, withRelayedRunIdleStopped(records.get(id)!, instance, relayId))
+    },
+    holdsUnreadablePlacement: () => false
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cleanup uses only these channel members.
+  const channel = {
+    client: {},
+    daemonInstance: 'old',
+    close: async (relayId: string) => held.delete(relayId)
+  } as unknown as ProviderRelayChannel
+  const info: ProviderRelayInfo = {
+    relayId: 'r-1',
+    chatKey: 'server',
+    agent: 'shared-test',
+    pid: 11,
+    spawnedAtMs: 1,
+    attached: false,
+    exit: { code: 0, signal: null, idleStopped: true },
+    nextSeq: 2,
+    ackedSeq: 0,
+    pendingCount: 0,
+    outputEnded: true
+  }
+  await keepListedProviderRelays(channel, 'old', [info])
+  await new Promise((resolve) => setImmediate(resolve))
+  expect([...held]).toEqual(['r-1'])
+
+  diskFull = false
+  await keepListedProviderRelays(channel, 'old', [info])
+  await vi.waitFor(() => expect(held.size).toBe(0))
+  expect([...records.values()].map((record) => agentSessionRunPlacement(record))).toMatchObject([
+    { idleStopped: true },
+    { idleStopped: true }
+  ])
 })

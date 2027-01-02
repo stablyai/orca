@@ -1,18 +1,18 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-group'
 import {
   removeEnvironment,
   resolveEnvironment
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
   type RuntimeEnvironmentRemoval
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { removeThroughOwningService } from './runtime-environment-host-service-ops'
-import { retireRemovedRuntimeEnvironment } from '../catalog/runtime-environment-removal-cleanup'
-import { runBeforeRuntimeEnvironmentRemoval } from '../catalog/runtime-environment-removal-hooks'
-import { removeRedundantManagedPairing } from '../catalog/runtime-environment-redundant-managed-removal'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { removeThroughOwningService } from '../../../runtime/environments/connectivity/runtime-environment-host-service-ops'
+import { retireRemovedRuntimeEnvironment } from '../../../runtime/environments/catalog/runtime-environment-removal-cleanup'
+import { runBeforeRuntimeEnvironmentRemoval } from '../../../runtime/environments/catalog/runtime-environment-removal-hooks'
+import { removeRedundantManagedPairing } from '../../../runtime/environments/catalog/runtime-environment-redundant-managed-removal'
 import { assertWslHostReachable } from '../../../wsl/host-lifecycle/wsl-host-gate'
-import { closeRemoteRuntimeRequestConnection } from '../connections/runtime-environment-request-connections'
+import { closeRemoteRuntimeRequestConnection } from '../../../runtime/environments/connections/runtime-environment-request-connections'
 import type { Store } from '../../../persistence/loading-store/store'
 
 export type ConnectivityHandlerOptions = {
@@ -29,12 +29,11 @@ export function closeLegacySelectorTransport(selector: string, environmentId: st
 }
 
 /** Removing a server pairing: through the service that owns it, or from the store. */
-export function registerRuntimeEnvironmentRemoveHandler({
-  store,
-  getUserDataPath,
-  invalidateTransport
-}: ConnectivityHandlerOptions): void {
-  ipcMain.handle(
+export function registerRuntimeEnvironmentRemoveHandler(
+  { store, getUserDataPath, invalidateTransport }: ConnectivityHandlerOptions,
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle(
     'runtimeEnvironments:remove',
     async (
       _event,
@@ -43,14 +42,14 @@ export function registerRuntimeEnvironmentRemoveHandler({
       const environment = await resolveEnvironment(getUserDataPath(), args.selector)
       if (store.getSettings().activeRuntimeEnvironmentId === environment.id) {
         throw new Error(
-          'This server is the default host for new projects. Choose another one under New projects open on before removing it.'
+          'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before removing it.'
         )
       }
       // A closed gate leaves persisted WSL hosts untouched on disk.
       assertWslHostReachable(environment)
       const ownedRemoval = removeThroughOwningService(environment)
       if (ownedRemoval) {
-        // A WSL host whose server Remove couldn't prove stopped stays listed; say so (E11).
+        // A WSL host whose server Remove couldn't prove stopped stays listed; say so.
         return ownedRemoval.then((serverStop) => ({
           removed: redactRuntimeEnvironment(environment),
           serverStop

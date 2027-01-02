@@ -3,15 +3,16 @@ import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
+import type { StagingQueueHandle } from '../../changes/use-staging-queue'
 import type {
-  ComposerState,
+  ReviewDiffState,
   ReviewScreenState
 } from '../diff-state/mobile-diff-review-screen-model'
 import type { ReviewSheet, ReviewSheetIntents } from './mobile-diff-review-sheets'
-import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
+import type { MobileReviewNotesTarget } from '../terminal-delivery/review-terminal-reply-schema'
 import type { MobileDiffReviewNoteDraft } from '../review-notes/use-mobile-diff-review-note-draft'
 import { sourceFileDiffOpenRun } from '../../../files/session-documents/mobile-source-file-open-operations'
-import { selectOpenedSessionDiff } from '../diff-state/select-opened-session-diff'
+import { selectOpenedSessionFileTab } from '../diff-state/select-opened-session-file-tab'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import { useMobileDiffReviewCommentActions } from '../review-notes/use-mobile-diff-review-comment-actions'
 import { useMobileDiffReviewGitActions } from './use-mobile-diff-review-git-actions'
@@ -26,11 +27,14 @@ type InteractionInput = {
   hostId: string
   worktreeId: string
   screenState: ReviewScreenState
+  branch: string | undefined
   currentItem: MobileDiffReviewQueueItem | null
+  readUnstagedDiffContentId: (() => string) | undefined
+  readLatestDiff: () => Promise<ReviewDiffState>
   queue: MobileDiffReviewQueueItem[]
   filteredQueue: MobileDiffReviewQueueItem[]
   currentIndex: number
-  composer: ComposerState | null
+  sheet: ReviewSheet | null
   composerBody: string
   setScreenState: Dispatch<SetStateAction<ReviewScreenState>>
   selectIndex: (index: number) => void
@@ -39,12 +43,13 @@ type InteractionInput = {
   moveSelection: (direction: 'next' | 'previous') => void
   remoteViewed: (item: MobileDiffReviewQueueItem, viewed: boolean) => Promise<boolean> | null
   noteDraft: MobileDiffReviewNoteDraft
+  staging: StagingQueueHandle
   setActionError: Dispatch<SetStateAction<string | null>>
   setBusyAction: Dispatch<SetStateAction<string | null>>
   sheets: ReviewSheetIntents
   loadReviewData: () => Promise<void>
   onOpenSession: () => void
-  onReconnect: ((hostId: string) => void | Promise<void>) | null
+  onReconnect: (hostId: string) => Promise<void>
 }
 
 export function useMobileDiffReviewInteractions(input: InteractionInput) {
@@ -55,11 +60,14 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     hostId,
     worktreeId,
     screenState,
+    branch,
     currentItem,
+    readUnstagedDiffContentId,
+    readLatestDiff,
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet,
     composerBody,
     setScreenState,
     selectIndex,
@@ -67,6 +75,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     moveSelection,
     remoteViewed,
     noteDraft,
+    staging,
     setActionError,
     setBusyAction,
     sheets,
@@ -75,7 +84,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     onReconnect
   } = input
 
-  // Bumped by every file the reader picks, so a slow save or stage never overrides a newer pick.
+  // Bumped by every file the reader picks, so a slow save never overrides a newer pick.
   const navigationRef = useRef(0)
   // Open in session waits for the desktop's tab; leaving first must not replace the route the user went to.
   const mountedRef = useRef(true)
@@ -94,19 +103,19 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     openComposer,
     openEditComposer,
     openNewNoteSheet,
-    saveCommentsAndReviewState,
+    saveReviewNotes,
     saveComposer,
     toggleItemViewed
   } = useMobileDiffReviewCommentActions({
     client,
-    connState,
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet,
     composerBody,
     setScreenState,
     selectIndex,
@@ -121,14 +130,18 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     worktreeId,
     screenState,
     currentItem,
+    sheet,
+    readLatestDiff,
     composerBody,
-    saveCommentsAndReviewState
+    saveReviewNotes
   })
 
-  const { runGitMutation } = useMobileDiffReviewGitActions({
+  const { discardFile, moveItem } = useMobileDiffReviewGitActions({
     client,
     connState,
     worktreeId,
+    staging,
+    branch,
     setActionError,
     setBusyAction,
     loadReviewData
@@ -138,10 +151,10 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     clearSentNotes,
     copyNotes,
     createTerminalAndSend,
-    loadTerminals,
+    loadTargets,
     openSendSheet,
     sendNoteNow,
-    sendPromptToTerminal
+    sendNotes
   } = useMobileDiffReviewSendActions({
     client,
     connState,
@@ -150,7 +163,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     screenState,
     setActionError,
     sheets,
-    saveCommentsAndReviewState
+    saveReviewNotes
   })
 
   return {
@@ -191,7 +204,9 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
         const response = await sourceFileDiffOpenRun.request(client, {
           worktree: `id:${worktreeId}`,
           relativePath: target.relativePath,
-          staged: target.staged
+          staged: target.staged,
+          // A windowless desktop has no held git status to find a staged rename's source.
+          ...(target.staged && currentItem.oldPath ? { oldPath: currentItem.oldPath } : {})
         })
         try {
           sourceFileDiffOpenRun.interpret(response)
@@ -206,7 +221,15 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
         }
         const isCurrent = () => mountedRef.current
         // Best effort: the session still opens, on this phone's previous tab, if selecting the diff fails.
-        await selectOpenedSessionDiff(client, target, isCurrent).catch(() => {})
+        await selectOpenedSessionFileTab(
+          client,
+          {
+            worktreeId: target.worktreeId,
+            relativePath: target.relativePath,
+            diffSource: target.staged ? 'staged' : 'unstaged'
+          },
+          isCurrent
+        ).catch(() => {})
         if (isCurrent()) {
           onOpenSession()
         }
@@ -221,34 +244,38 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
       forceReconnect: onReconnect,
       reload: () => void loadReviewData()
     }),
-    runGitMutation,
+    discardFile,
+    unstageItem: (item: MobileDiffReviewQueueItem) => moveItem(item, 'unstaged'),
     saveComposer,
-    sendPromptToTerminal,
-    loadTerminals,
-    // The sheet's own lines and the terminals it already listed; the draft clears once the note is saved.
+    sendNotes,
+    loadTargets,
+    // `targets` are the ones the sheet already listed; the draft clears once the note is saved.
     sendRange: async (
       sheet: Extract<ReviewSheet, { kind: 'range' }>,
-      terminals?: readonly MobileReviewTerminalTab[]
-    ): Promise<{ ok: true } | { ok: false; error: string | null }> => {
+      targets?: readonly MobileReviewNotesTarget[]
+    ): Promise<{ ok: true } | { ok: false; error: string | null; unansweredId?: string }> => {
       const saved = await saveRangeNote(sheet)
       if (!('comment' in saved)) {
-        return { ok: false, error: saved.error }
+        return { ok: false, ...saved }
       }
-      clearSavedNote(saved.comment.body)
+      clearSavedNote(composerBody)
       sheets.closeSheet('range', sheet)
-      await sendNoteNow(saved.comment, terminals)
+      // Closed while it was saved: the note stays on its line, unsent.
+      if (!saved.closed) {
+        await sendNoteNow(saved.comment, targets)
+      }
       return { ok: true }
     },
     // Staging drops the file from the uncommitted queue; land on the file after it, wrapping from the last.
-    stageAndOpenNext: async () => {
+    stageAndOpenNext: () => {
       if (!currentItem?.canStage) {
         return
       }
       const nextItem =
         filteredQueue.length > 1 ? filteredQueue[(currentIndex + 1) % filteredQueue.length] : null
-      const navigation = navigationRef.current
-      const staged = await runGitMutation('git.stage', currentItem)
-      if (staged && nextItem && navigation === navigationRef.current) {
+      navigationRef.current += 1
+      moveItem(currentItem, 'staged')
+      if (nextItem) {
         selectKey(nextItem.key)
       }
     },

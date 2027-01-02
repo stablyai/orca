@@ -3,10 +3,11 @@ import {
   createCodexCapacityNoticeTracker,
   createCodexReconnectFailedNoticeTracker,
   type CodexNoticeTracker
-} from '../../../../shared/agent-status/output/codex-native-notice'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { recognizeAgentProcessFromCommandLine } from '../../../../shared/agent-status/process/agent-process-recognition'
+} from '#shared/agent-status/output/codex-native-notice'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { failedMainAgentStatus } from '#shared/agent-status/lifecycle/main-agent-status'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
 import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 
 const capacityTrackers = new WeakMap<HeadlessEmulator, CodexNoticeTracker>()
@@ -126,6 +127,6 @@ export function observeCodexCapacityTerminalStatus(
     subagents: previous?.subagents,
     lastAssistantMessage: CODEX_CAPACITY_MESSAGE,
     lastAssistantMessageIsToolOutput: true,
-    mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: Date.now() }
+    mainAgent: failedMainAgentStatus()
   }
 }

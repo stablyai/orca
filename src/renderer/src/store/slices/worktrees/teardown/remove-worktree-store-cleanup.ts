@@ -1,24 +1,32 @@
-import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { withoutTextsOfRemovedWorkspaces } from '@/lib/workspace/persistence/stranded-editor-drafts'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { forgetCombinedDiffViewsForWorktrees } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
-import { forgetDisplayedPanesForWorktrees } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-pane-index'
+import { forgetDisplayedPanesForWorktrees } from '@/lib/workspace/activity/worktree-card-slot-pane-index'
 import { forgetDiffCommentFailureOwners } from '../../diff-comments/diff-comment-failure-owners'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { removeDeleteStatesForWorktreeIds } from './worktree-delete-state'
 import { removeWorktreeVisitEntries } from '@/lib/workspace/activation/worktree-visit-recency'
 import { forgetAmbiguousOwnerWarnings } from '@/lib/workspace/ownership/ambiguous-owner-warning'
 import { omitRecordKeys } from './record-key-omission'
 import { removeWorkspaceUnreadState } from '../../workspace-attention/workspace-unread-removal'
+import { retireWorkspaceActivityStamps } from '../session/workspace-activity-stamps'
 import { removeWorktreeLayout } from '../../tabs/worktree-layout-lifecycle'
 import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
 import {
   noticeRemovedUnsavedFiles,
   type ConfirmedUnsavedDiscards
 } from './removed-workspace-unsaved-files'
+import { dropKeptLateEdits } from '../../editor/buffers/editor-buffer-kept'
+import type { WorktreeKeyedField } from './per-worktree-state-maps'
+import type { AppState, AppStoreSet } from '../../../types'
 
 /** Clears worktree-owned renderer state after successful removal so a reused identity cannot inherit stale preferences. */
 export function applyRemoveWorktreeSuccessState(
-  set: WorktreeSliceSet,
+  set: AppStoreSet,
   worktreeId: string,
   tabIds: Set<string>,
   executionHostId?: ExecutionHostId,
@@ -33,9 +41,24 @@ export function applyRemoveWorktreeSuccessState(
     const worktreeIds = [worktreeId]
     const omitByWorktree = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, worktreeIds)
     const omitByTabId = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, tabIds)
-    const nextWorktreesByRepo = { ...s.worktreesByRepo }
-    for (const repoId of Object.keys(nextWorktreesByRepo)) {
-      nextWorktreesByRepo[repoId] = nextWorktreesByRepo[repoId].filter((w) => w.id !== worktreeId)
+    const currentWorktreesByRepo = selectWorktreesByRepo(s)
+    let nextWorktreesByRepo = currentWorktreesByRepo
+    for (const [repoId, list] of Object.entries(currentWorktreesByRepo)) {
+      if (list.some((w) => w.id === worktreeId)) {
+        if (nextWorktreesByRepo === currentWorktreesByRepo) {
+          nextWorktreesByRepo = { ...currentWorktreesByRepo }
+        }
+        nextWorktreesByRepo[repoId] = list.filter((w) => w.id !== worktreeId)
+      }
+    }
+    // Closed threads also resolve their workspace through the detected rows.
+    const detectedByRepo = selectDetectedWorktreesByRepo(s)
+    let nextDetectedByRepo = detectedByRepo
+    for (const [repoId, result] of Object.entries(detectedByRepo ?? {})) {
+      const worktrees = result.worktrees.filter((w) => w.id !== worktreeId)
+      if (worktrees.length !== result.worktrees.length) {
+        nextDetectedByRepo = { ...nextDetectedByRepo, [repoId]: { ...result, worktrees } }
+      }
     }
     // Why: clean up per-file editor state for the removed worktree so stale drafts/view modes don't accumulate.
     const removedFileIds = new Set<string>()
@@ -56,13 +79,19 @@ export function applyRemoveWorktreeSuccessState(
     const removedActiveWorktree = s.activeWorktreeId === worktreeId
     return {
       editorBufferKeepRequest,
+      editorBufferKept: dropKeptLateEdits(
+        s.editorBufferKept,
+        (kept) => kept.worktreeId === worktreeId
+      ),
       ...removeWorkspaceUnreadState(s, [{ id: worktreeId }]),
+      ...retireWorkspaceActivityStamps(s, [{ id: worktreeId }]),
       ...removeWorktreeLayout(s, {
         worktreeIds: new Set(worktreeIds),
         tabIds,
         activeFileCleared
       }),
       worktreesByRepo: nextWorktreesByRepo,
+      detectedWorktreesByRepo: nextDetectedByRepo,
       worktreeLineageById: omitByWorktree(s.worktreeLineageById),
       workspaceLineageByChildKey: omitRecordKeys(s.workspaceLineageByChildKey, [
         worktreeWorkspaceKey(worktreeId)
@@ -71,7 +100,14 @@ export function applyRemoveWorktreeSuccessState(
         worktreeId,
         worktreeWorkspaceKey(worktreeId)
       ]),
+      restoredRuntimeHostIdByWorkspaceSessionKey: omitRecordKeys(
+        s.restoredRuntimeHostIdByWorkspaceSessionKey,
+        [worktreeId, worktreeWorkspaceKey(worktreeId)]
+      ),
       runtimePaneTitlesByTabId: omitByTabId(s.runtimePaneTitlesByTabId),
+      runtimePaneTitleAuthoritativeRevisionByTabId: omitByTabId(
+        s.runtimePaneTitleAuthoritativeRevisionByTabId
+      ),
       automaticAgentResumeClaimsByTabId: omitByTabId(s.automaticAgentResumeClaimsByTabId),
       nativeChatLaunchPromptByTabId: omitByTabId(s.nativeChatLaunchPromptByTabId),
       nativeChatLaunchDraftByTabId: omitByTabId(s.nativeChatLaunchDraftByTabId),
@@ -99,9 +135,15 @@ export function applyRemoveWorktreeSuccessState(
         : s.activeWorkspaceExecutionHostId,
       // Why: closeBrowserTab records a Cmd+Shift+T undo snapshot, but a deleted worktree's tabs can't be restored; purge it.
       recentlyClosedBrowserTabsByWorktree: omitByWorktree(s.recentlyClosedBrowserTabsByWorktree),
+      rightSidebarTabByWorktree: omitByWorktree(s.rightSidebarTabByWorktree),
+      recentlyClosedChatTabsByWorktree: omitByWorktree(s.recentlyClosedChatTabsByWorktree),
       rightSidebarExplorerViewByWorktree: omitByWorktree(s.rightSidebarExplorerViewByWorktree),
       pendingReconnectTabByWorktree: omitByWorktree(s.pendingReconnectTabByWorktree),
       editorDrafts: omitByFileId(s.editorDrafts),
+      strandedEditorDrafts: withoutTextsOfRemovedWorkspaces(
+        s.strandedEditorDrafts,
+        (key) => key === worktreeId
+      ),
       markdownViewMode: omitByFileId(s.markdownViewMode),
       markdownRichModeSizeOverride: omitByFileId(s.markdownRichModeSizeOverride),
       editorViewMode: omitByFileId(s.editorViewMode),
@@ -116,7 +158,9 @@ export function applyRemoveWorktreeSuccessState(
       gitStatusReadErrorByWorktree: omitByWorktree(s.gitStatusReadErrorByWorktree),
       // Why: git status/compare caches stop refreshing once the worktree is deleted; remove them so no stale badges/diffs linger.
       gitStatusByWorktree: omitByWorktree(s.gitStatusByWorktree),
+      gitStatusHostByWorktree: omitByWorktree(s.gitStatusHostByWorktree),
       gitStatusHeadByWorktree: omitByWorktree(s.gitStatusHeadByWorktree),
+      gitStatusIgnoreCaseByWorktree: omitByWorktree(s.gitStatusIgnoreCaseByWorktree),
       gitRebaseIndexObservationByWorktree: omitByWorktree(
         s.gitRebaseIndexObservationByWorktree ?? {}
       ),
@@ -142,6 +186,6 @@ export function applyRemoveWorktreeSuccessState(
       // Provider-session events can reinsert worktree-scoped sleep records after terminal shutdown while teardown awaits (#24784).
       ...omitSleepingAgentSessionsForWorktrees(s, new Set(worktreeIds)),
       sortEpoch: s.sortEpoch + 1
-    }
+    } satisfies Partial<AppState> & Record<WorktreeKeyedField, unknown>
   })
 }

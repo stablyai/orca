@@ -1,27 +1,23 @@
-import { rmSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
+import { removeTreeKeepingLinkTargetsSync } from '#shared/file-write/windows-transient-lock-removal'
 
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
 
 import {
   type HermesConfig,
-  disablePlugin,
-  enablePlugin,
   getConfigEnablement,
   installOrcaStatusContent,
-  parseHermesConfig,
   refreshProfileOrcaStatusContent,
-  removeOrcaStatusContent,
-  updateConfigContent
+  removeOrcaStatusContent
 } from './hermes-config-yaml'
-import { getHermesHome } from './hermes-default-home'
+import { getHermesHome, resolveHermesActiveProfileHome } from './hermes-default-home'
+import { hermesSettingsHome, hermesSettingsProfileHome } from './hermes-arguments-profile'
 import { ensureHermesGatewayPluginCurrent } from './hermes-gateway-plugin-currency'
 import {
-  getActiveProfileHome,
   getConfigPath,
   getPluginDir,
   getPluginFilesState,
@@ -30,13 +26,11 @@ import {
   writeConfigFile,
   writePluginFiles
 } from './hermes-home-filesystem'
-import {
-  HERMES_EVENTS,
-  HERMES_PLUGIN_NAME,
-  getPluginInitSource,
-  getPluginManifest
-} from './hermes-managed-plugin-source'
 import { installHermesHooksRemote } from './hermes-remote-hook-install'
+import type { ManagedAgentHookInstallOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
+import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { hermesProfileRoot } from '#shared/agent-launch/startup/hermes-profile'
+import { listLiveHermesProfileHomes } from '#shared/hermes/hermes-active-profile-home'
 
 function buildStatus(configPath: string, config: HermesConfig): AgentHookInstallStatus {
   const pluginFiles = getPluginFilesState()
@@ -71,19 +65,40 @@ function buildStatus(configPath: string, config: HermesConfig): AgentHookInstall
   }
 }
 
+type HermesHomes = { processHome: string; launchHome: string; roots: string[] }
+
+/** This process's Hermes home, and the roots whose homes Orca's copies serve: its own, and the one
+ *  the settings' launch env pins (a HERMES_HOME inside `profiles/` belongs to its root). */
+function hermesHomesForSettings(
+  settings: AgentLaunchProfileSettings,
+  processHome: string
+): HermesHomes {
+  const launchHome = hermesSettingsHome(settings, processHome)
+  return {
+    processHome,
+    launchHome,
+    roots: [...new Set([processHome, launchHome].map(hermesProfileRoot))]
+  }
+}
+
 // Why: each named profile loads plugins and client_env_passthrough from its own home, so a copy there must track Orca's.
 // A failed write must not leave orca-status enabled without its plugin: install writes the plugin
 // before the config, remove takes it out after.
 function updateManagedProfiles(
-  update: (content: string | null, active: boolean) => { content: string | null },
+  homes: HermesHomes,
+  update: (content: string | null, wanted: boolean) => { content: string | null },
   plugin: { beforeConfig?: (pluginDir: string) => void; afterConfig?: (pluginDir: string) => void },
-  active: string | null = null
+  wanted: ReadonlySet<string> = new Set()
 ): void {
-  for (const home of listManagedProfileHomes(active)) {
+  for (const home of listManagedProfileHomes(homes.roots, wanted)) {
+    // The process's own home takes the full install, not a profile refresh.
+    if (resolve(home) === resolve(homes.processHome)) {
+      continue
+    }
     try {
       const configPath = getConfigPath(home)
       const parsed = readConfigFile(configPath)
-      const next = parsed.ok ? update(parsed.content, home === active) : { content: null }
+      const next = parsed.ok ? update(parsed.content, wanted.has(home)) : { content: null }
       if (!parsed.ok || next.content === null) {
         continue
       }
@@ -121,14 +136,34 @@ export class HermesHookService {
         state: 'error',
         configPath,
         managedHooksPresent: getPluginFilesState().managed,
+        failureKind: parsed.failureKind,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
     return buildStatus(configPath, parsed.config)
   }
 
-  install(): AgentHookInstallStatus {
-    const configPath = getConfigPath()
+  async install(options?: ManagedAgentHookInstallOptions): Promise<AgentHookInstallStatus> {
+    const settings = options?.launchSettings ?? {}
+    const homes = hermesHomesForSettings(settings, getHermesHome())
+    // A launch runs its sticky or Arguments profile; other live profiles also need the plugin.
+    const [activeHomes, settingsProfileHome, liveProfileHomes] = await Promise.all([
+      Promise.all(
+        [...new Set([homes.processHome, homes.launchHome])].map(resolveHermesActiveProfileHome)
+      ),
+      hermesSettingsProfileHome(hermesProfileRoot(homes.launchHome), settings),
+      listLiveHermesProfileHomes(homes.roots)
+    ])
+    const launchedHomes = [...activeHomes, settingsProfileHome].flatMap((home) =>
+      home ? [home] : []
+    )
+    const reloadTargets = new Set(launchedHomes.map((home) => resolve(home)))
+    const wanted = new Set([...launchedHomes, ...liveProfileHomes])
+    // A disable that removed the hooks during the await must not be undone by this write.
+    if (options?.shouldContinue?.() === false) {
+      return this.getStatus()
+    }
+    const configPath = getConfigPath(homes.processHome)
     const pluginFiles = getPluginFilesState()
     const parsed = readConfigFile(configPath)
     if (!parsed.ok) {
@@ -137,6 +172,7 @@ export class HermesHookService {
         state: 'error',
         configPath,
         managedHooksPresent: pluginFiles.managed,
+        failureKind: parsed.failureKind,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
@@ -169,14 +205,20 @@ export class HermesHookService {
       writeConfigFile(configPath, next.content)
     }
     reloadStaleGateway(dirname(configPath))
-    // A root's chats and bots run its active profile, which loads only its own plugins.
+    // Every live profile gets the plugin; only active/launched profiles reload a running gateway.
     updateManagedProfiles(
+      homes,
       refreshProfileOrcaStatusContent,
       {
         beforeConfig: writePluginFiles,
-        afterConfig: (pluginDir) => reloadStaleGateway(dirname(dirname(pluginDir)))
+        afterConfig: (pluginDir) => {
+          const home = dirname(dirname(pluginDir))
+          if (reloadTargets.has(resolve(home))) {
+            reloadStaleGateway(home)
+          }
+        }
       },
-      getActiveProfileHome()
+      wanted
     )
     return this.getStatus()
   }
@@ -185,7 +227,7 @@ export class HermesHookService {
     return installHermesHooksRemote(sftp, remoteHome)
   }
 
-  remove(): AgentHookInstallStatus {
+  remove(options?: Pick<ManagedAgentHookInstallOptions, 'launchSettings'>): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const parsed = readConfigFile(configPath)
     if (!parsed.ok) {
@@ -194,6 +236,7 @@ export class HermesHookService {
         state: 'error',
         configPath,
         managedHooksPresent: getPluginFilesState().managed,
+        failureKind: parsed.failureKind,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
@@ -212,25 +255,17 @@ export class HermesHookService {
     }
     const pluginDir = getPluginDir()
     if (getPluginFilesState(pluginDir).managed) {
-      rmSync(pluginDir, { recursive: true, force: true })
+      removeTreeKeepingLinkTargetsSync(pluginDir)
     }
-    updateManagedProfiles(removeOrcaStatusContent, {
-      afterConfig: (dir) => rmSync(dir, { recursive: true, force: true })
-    })
+    updateManagedProfiles(
+      hermesHomesForSettings(options?.launchSettings ?? {}, getHermesHome()),
+      removeOrcaStatusContent,
+      {
+        afterConfig: (dir) => removeTreeKeepingLinkTargetsSync(dir)
+      }
+    )
     return this.getStatus()
   }
 }
 
 export const hermesHookService = new HermesHookService()
-
-export const _internals = {
-  HERMES_PLUGIN_NAME,
-  HERMES_EVENTS,
-  getHermesHome,
-  getPluginManifest,
-  getPluginInitSource,
-  parseHermesConfig,
-  enablePlugin,
-  disablePlugin,
-  updateConfigContent
-}

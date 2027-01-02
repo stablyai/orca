@@ -1,24 +1,26 @@
 import { useCallback, useMemo } from 'react'
-import { Maximize2, Minimize2, Minus } from 'lucide-react'
+import { Minus } from 'lucide-react'
+import { PaneExpansionIcon } from '@/components/pane-header/PaneExpansionIcon'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 
-import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import { useAppStore } from '@/store/index'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   DEFAULT_DISABLED_TUI_AGENTS,
   isTuiAgentEnabled
-} from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+} from '#shared/agent-launch/catalog/tui-agent-selection'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   useFloatingWorkspaceShortcutLabel,
   withShortcutHint
 } from '@/lib/keyboard/with-shortcut-hint'
+import { appStoreActions } from '@/store/actions'
 
 type FloatingTerminalWindowControlsProps = {
   maximized: boolean
@@ -35,14 +37,18 @@ export function FloatingTerminalWindowControls({
   onMinimize
 }: FloatingTerminalWindowControlsProps): React.JSX.Element {
   const t = useTranslate()
-  const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
-  const setActiveTabForWorktree = useAppStore((s) => s.setActiveTabForWorktree)
-  const activateTab = useAppStore((s) => s.activateTab)
+  const defaultTuiAgent = useAppStoreKey(
+    'settings',
+    (settings) => settings?.defaultTuiAgent ?? null
+  )
+  const setActiveTabForWorktree = appStoreActions.setActiveTabForWorktree
+  const activateTab = appStoreActions.activateTab
   const maximizeShortcutLabel = useFloatingWorkspaceShortcutLabel('floatingWorkspace.maximize')
   const minimizeShortcutLabel = useFloatingWorkspaceShortcutLabel('floatingWorkspace.minimize')
 
-  const disabledTuiAgents = useAppStore(
-    (s) => s.settings?.disabledTuiAgents ?? DEFAULT_DISABLED_TUI_AGENTS
+  const disabledTuiAgents = useAppStoreKey(
+    'settings',
+    (settings) => settings?.disabledTuiAgents ?? DEFAULT_DISABLED_TUI_AGENTS
   )
   const defaultAgent =
     defaultTuiAgent &&
@@ -132,7 +138,7 @@ export function FloatingTerminalWindowControls({
             aria-pressed={maximized}
             onClick={onToggleMaximized}
           >
-            {maximized ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+            <PaneExpansionIcon expanded={maximized} />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>

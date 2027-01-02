@@ -2,12 +2,12 @@ import {
   getKeybindingPlatform,
   getLegacySearchBindings,
   LEGACY_TAB_SWITCH_BINDINGS
-} from '../../shared/keybindings/definitions'
+} from '#shared/keybindings/definitions'
 import type {
   KeybindingActionId,
   KeybindingFileSnapshot,
   KeybindingOverrides
-} from '../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import {
   ensureKeybindingFile,
   getUserKeybindingsPath,
@@ -19,10 +19,11 @@ import {
 import {
   inactiveFloatingWorkspaceActionIds,
   omitInactiveFloatingWorkspaceOverrides
-} from '../../shared/settings/floating-workspace-cohort'
-import { resolveKeybindingOverrides } from '../../shared/keybindings/profile-defaults'
+} from '#shared/settings/floating-workspace-cohort'
+import { resolveStoredKeybindingOverrides } from '#shared/keybindings/profile-defaults'
+import { maskUnavailableKeybindingOverrides } from '#shared/keybindings/keybinding-feature-gates'
 
-export type KeybindingServiceOptions = {
+type KeybindingServiceOptions = {
   homePath: string
   platform?: NodeJS.Platform
   getLegacyOverrides?: () => KeybindingOverrides | undefined
@@ -30,6 +31,19 @@ export type KeybindingServiceOptions = {
   legacySearchDefaults?: boolean
   /** Read on every publish; absent = the floating actions stay inert. */
   getFloatingWorkspaceShortcutsActive?: () => boolean
+  /** Gated actions ship unbound, so unbinding their overrides is enough to stop dispatch. */
+  getUnavailableActionIds?: () => readonly KeybindingActionId[]
+  /** Read on every file read and write; rows Settings hides must not block recording their chord. */
+  getHiddenActionIds?: () => readonly KeybindingActionId[]
+}
+
+const NO_ACTIONS: readonly KeybindingActionId[] = []
+
+function sameActionIds(
+  left: readonly KeybindingActionId[],
+  right: readonly KeybindingActionId[]
+): boolean {
+  return left.length === right.length && left.every((actionId, index) => actionId === right[index])
 }
 
 // Process-wide so a replaced service can never publish a generation a renderer already passed.
@@ -39,8 +53,16 @@ export class KeybindingService {
   private readonly configPath: string
   private readonly platform: NodeJS.Platform
   private readonly defaultOverrides: KeybindingOverrides
+  private readonly getUnavailableActionIds: KeybindingServiceOptions['getUnavailableActionIds']
+  private readonly getHiddenActionIds: KeybindingServiceOptions['getHiddenActionIds']
   private fallbackOverrides: KeybindingOverrides = {}
   private snapshot: KeybindingFileSnapshot | null = null
+  private publishedInactiveActionIds: readonly KeybindingActionId[] = NO_ACTIONS
+  private dispatchView: {
+    overrides: KeybindingOverrides
+    unavailable: readonly KeybindingActionId[]
+    dispatchable: KeybindingOverrides
+  } | null = null
   private readonly getFloatingWorkspaceShortcutsActive: () => boolean
 
   constructor(options: KeybindingServiceOptions) {
@@ -48,6 +70,8 @@ export class KeybindingService {
     this.platform = options.platform ?? process.platform
     this.getFloatingWorkspaceShortcutsActive =
       options.getFloatingWorkspaceShortcutsActive ?? (() => false)
+    this.getUnavailableActionIds = options.getUnavailableActionIds
+    this.getHiddenActionIds = options.getHiddenActionIds
     this.defaultOverrides = {
       ...(options.legacyTabSwitchDefaults ? LEGACY_TAB_SWITCH_BINDINGS : {}),
       ...(options.legacySearchDefaults ? getLegacySearchBindings(this.platform) : {})
@@ -73,19 +97,33 @@ export class KeybindingService {
   }
 
   reload(): KeybindingFileSnapshot {
-    return this.publish(
-      readKeybindingFile(
-        this.configPath,
-        this.platform,
-        this.defaultOverrides,
-        this.fallbackOverrides,
-        this.readOptions()
-      )
-    )
+    return this.publish(this.readFile())
   }
 
+  /** Null when the published map already fits the hidden and switched-off actions, or the file is unreadable and the last good map stays. */
+  reloadForInactiveActions(): KeybindingFileSnapshot | null {
+    if (
+      !this.snapshot ||
+      sameActionIds(this.publishedInactiveActionIds, this.inactiveActionIds())
+    ) {
+      return null
+    }
+    const next = this.readFile()
+    return next.diagnostics.some(({ code }) => code === 'readFailed') ? null : this.publish(next)
+  }
+
+  /** Dispatch view: unavailable actions are unbound; the snapshot keeps them for Settings. */
   getOverrides(): KeybindingOverrides {
-    return this.getSnapshot().overrides
+    const overrides = this.getSnapshot().overrides
+    const unavailable = this.unavailableActionIds()
+    const cached = this.dispatchView
+    // Why: this runs on every key event; reuse the masked map until the snapshot or the gates change.
+    if (cached?.overrides === overrides && sameActionIds(cached.unavailable, unavailable)) {
+      return cached.dispatchable
+    }
+    const dispatchable = maskUnavailableKeybindingOverrides(overrides, unavailable)
+    this.dispatchView = { overrides, unavailable: [...unavailable], dispatchable }
+    return dispatchable
   }
 
   ensureFile(): KeybindingFileSnapshot {
@@ -131,11 +169,12 @@ export class KeybindingService {
       platform: getKeybindingPlatform(this.platform),
       exists: false,
       defaultOverrides: this.defaultOverrides,
-      overrides: resolveKeybindingOverrides(
+      overrides: resolveStoredKeybindingOverrides(
         this.platform,
         this.fallbackOverrides,
         this.defaultOverrides,
-        inactiveFloatingWorkspaceActionIds(false)
+        inactiveFloatingWorkspaceActionIds(false),
+        this.unavailableActionIds()
       ),
       commonOverrides: {},
       platformOverrides: {},
@@ -144,12 +183,39 @@ export class KeybindingService {
     })
   }
 
+  private readFile(): KeybindingFileSnapshot {
+    return readKeybindingFile(
+      this.configPath,
+      this.platform,
+      this.defaultOverrides,
+      this.fallbackOverrides,
+      this.readOptions()
+    )
+  }
+
+  private hiddenActionIds(): readonly KeybindingActionId[] {
+    return this.getHiddenActionIds?.() ?? NO_ACTIONS
+  }
+
+  private unavailableActionIds(): readonly KeybindingActionId[] {
+    return this.getUnavailableActionIds?.() ?? NO_ACTIONS
+  }
+
+  private inactiveActionIds(): readonly KeybindingActionId[] {
+    return [...this.hiddenActionIds(), ...this.unavailableActionIds()]
+  }
+
   private readOptions(): KeybindingReadOptions {
-    return { floatingWorkspaceShortcutsActive: this.getFloatingWorkspaceShortcutsActive() }
+    return {
+      floatingWorkspaceShortcutsActive: this.getFloatingWorkspaceShortcutsActive(),
+      hiddenActionIds: this.hiddenActionIds(),
+      unavailableActionIds: this.unavailableActionIds()
+    }
   }
 
   private publish(snapshot: KeybindingFileSnapshot): KeybindingFileSnapshot {
     lastPublishedGeneration += 1
+    this.publishedInactiveActionIds = this.inactiveActionIds()
     this.snapshot = { ...snapshot, generation: lastPublishedGeneration }
     return this.snapshot
   }

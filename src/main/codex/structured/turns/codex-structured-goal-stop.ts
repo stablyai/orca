@@ -2,7 +2,7 @@ import type {
   AgentSessionCancelOutcome,
   AgentSessionStopOutcome
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
-import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { isCodexGoalsDisabledError } from '../../app-server/codex-app-server-request-error'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { codexMethodUnavailable } from '../catalog/codex-structured-applied-settings'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
@@ -52,9 +52,7 @@ export async function stopCodexGoal(input: {
     } catch (error) {
       if (
         codexMethodUnavailable(error, 'thread/goal/get') ||
-        (isCodexAppServerRequestError(error) &&
-          error.method === 'thread/goal/get' &&
-          /(?:^|: )goals feature is disabled[.!]?$/i.test(error.message))
+        (isCodexGoalsDisabledError(error) && error.method === 'thread/goal/get')
       ) {
         facts.pause = 'not-needed'
       } else {
@@ -70,12 +68,13 @@ export async function stopCodexGoal(input: {
       throw new Error('codex Stop acquisition ended')
     }
     outcome = await input.interrupt()
+    // The turn can end before its interrupt arrives; wind-down still checks that the child exited.
     facts.interrupt = outcome.cancelled
       ? 'accepted'
-      : outcome.refusal
+      : outcome.refusal && !outcome.refusal.turnNotRunning
         ? 'unconfirmed'
         : 'not-needed'
-    if (outcome.refusal) {
+    if (facts.interrupt === 'unconfirmed') {
       facts.errors.push(outcome.refusal)
     }
   } catch (error) {

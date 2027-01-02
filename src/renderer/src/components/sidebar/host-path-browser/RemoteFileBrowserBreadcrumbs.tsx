@@ -1,11 +1,13 @@
 import React from 'react'
 import { ChevronRight, ArrowUp, Home } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   driveBreadcrumbPath,
+  isUncBrowsePath,
   splitBrowsePath
-} from '../../../../../shared/file-access/host-browse-paths'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+} from '#shared/file-access/host-browse-paths'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
 type RemoteFileBrowserBreadcrumbsProps = {
   resolvedPath: string
@@ -22,9 +24,11 @@ export function RemoteFileBrowserBreadcrumbs({
   navigate,
   navigateUp
 }: RemoteFileBrowserBreadcrumbsProps): React.JSX.Element {
+  const t = useTranslate()
   // Retain drive separator shape when reconstructing breadcrumb paths.
   const browseParts = splitBrowsePath(resolvedPath, pathFlavor)
   const pathSegments = browseParts.segments
+  const isUncRoot = browseParts.kind === 'drive' && isUncBrowsePath(browseParts.driveRoot)
   const breadcrumbPathTo = (segmentIndex: number): string =>
     browseParts.kind === 'drive'
       ? driveBreadcrumbPath(browseParts.driveRoot, browseParts.segments, segmentIndex)
@@ -36,6 +40,7 @@ export function RemoteFileBrowserBreadcrumbs({
         type="button"
         onClick={navigateUp}
         disabled={resolvedPath === '/' || loading}
+        aria-label={t('auto.components.sidebar.RemoteFileBrowser.parentFolder', 'Parent folder')}
         className="shrink-0 p-1 rounded hover:bg-accent disabled:opacity-30 transition-colors cursor-pointer disabled:cursor-default"
       >
         <ArrowUp className="size-3.5" />
@@ -44,6 +49,7 @@ export function RemoteFileBrowserBreadcrumbs({
         type="button"
         onClick={() => navigate('~')}
         disabled={loading}
+        aria-label={t('auto.components.sidebar.RemoteFileBrowser.homeFolder', 'Home folder')}
         className="shrink-0 p-1 rounded hover:bg-accent transition-colors cursor-pointer"
       >
         <Home className="size-3.5" />
@@ -63,11 +69,14 @@ export function RemoteFileBrowserBreadcrumbs({
               type="button"
               onClick={() => navigate(browseParts.driveRoot)}
               className={cn(
-                'truncate max-w-[120px] hover:text-foreground transition-colors cursor-pointer px-0.5',
+                'truncate hover:text-foreground transition-colors cursor-pointer px-0.5',
+                !isUncRoot && 'max-w-[120px]',
                 pathSegments.length === 0 && 'text-foreground font-medium'
               )}
             >
-              {browseParts.driveRoot.slice(0, 2)}
+              {isUncRoot
+                ? browseParts.driveRoot.replace(/[\\/]+$/, '')
+                : browseParts.driveRoot.slice(0, 2)}
             </button>
           </>
         )}
@@ -79,7 +88,9 @@ export function RemoteFileBrowserBreadcrumbs({
               onClick={() => navigate(breadcrumbPathTo(i))}
               className={cn(
                 'truncate max-w-[120px] hover:text-foreground transition-colors cursor-pointer px-0.5',
-                i === pathSegments.length - 1 && 'text-foreground font-medium'
+                i === pathSegments.length - 1 && 'text-foreground font-medium',
+                // A long server and share must not squeeze out the current folder.
+                isUncRoot && i === pathSegments.length - 1 && 'shrink-0'
               )}
             >
               {segment}

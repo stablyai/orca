@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQueryClient, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { recomputeOn } from '../hooks/recompute-on'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { CUTOVER_RETRY_DELAY_MS, isHostNotConnectedError } from './host-query-errors'
-import { hostReadClient } from './host-read-client'
+import { hostWriteClient } from './host-read-client'
 
 /**
  * What a write does while its host is unreachable:
  * `block` and `draft` are off (a draft screen keeps the typed text); `queue` stays on and waits for the host.
  */
-export type HostMutationOfflineMode = 'block' | 'draft' | 'queue'
+type HostMutationOfflineMode = 'block' | 'draft' | 'queue'
 
-export type HostMutation<TVars, TResult> = {
+type HostMutation<TVars, TResult> = {
   offline: HostMutationOfflineMode
   /** Sends the write; throws the host's refusal. */
   send: (client: RpcClient, vars: TVars) => Promise<TResult>
@@ -47,7 +48,7 @@ export type HostMutationCallOptions = {
   onPhase?: (phase: HostMutationPhase) => void
 }
 
-export type HostMutationContext = HostMutationCallOptions & {
+type HostMutationContext = HostMutationCallOptions & {
   hostId: string
   queryClient: QueryClient
   /** The host's client now; a reconnect can replace it while a lost reply waits. */
@@ -57,7 +58,7 @@ export type HostMutationContext = HostMutationCallOptions & {
 }
 
 /** The write's route (e.g. a server row's owner) can't be reached through this host. */
-export class HostRouteUnreachableError extends Error {
+class HostRouteUnreachableError extends Error {
   constructor() {
     super('The workspace server is unreachable')
   }
@@ -85,7 +86,7 @@ function writeClient(context: HostMutationContext, failFast: boolean): RpcClient
   if (!routed) {
     throw new HostRouteUnreachableError()
   }
-  return failFast ? hostReadClient(routed) : routed
+  return failFast ? hostWriteClient(routed) : routed
 }
 
 async function applyOptimistic<TVars>(
@@ -197,7 +198,7 @@ export type HostMutationHandle<TVars, TResult> = {
   mutate: (vars: TVars, options?: HostMutationCallOptions) => Promise<TResult>
 }
 
-type Waiter = { resolve: () => void; reject: (reason: Error) => void }
+type Waiter = { hostId: string; resolve: () => void; reject: (reason: Error) => void }
 
 // Lives as long as the screen that owns the write, so a lost reply is still settled after its sheet closes.
 export function useHostMutation<TVars, TResult>(
@@ -207,7 +208,11 @@ export function useHostMutation<TVars, TResult>(
   const { hostId, client } = host
   const queryClient = useQueryClient()
   const state = useClientState(client)
-  const calmState = useCalmConnectionState(state, client?.getLastConnectedAt() ?? null)
+  // No client yet is no outage: counted as one, it would keep the action off for seconds after it comes.
+  const calmState = useCalmConnectionState(
+    client ? state : 'connected',
+    recomputeOn([state], () => client?.getLastConnectedAt() ?? null)
+  )
   // A write refused for being offline while the calm state still hid the drop.
   const [refusedOffline, setRefusedOffline] = useState(false)
   if (refusedOffline && state === 'connected') {
@@ -215,16 +220,18 @@ export function useHostMutation<TVars, TResult>(
   }
   // A reconnect (Retry, re-pair) can swap the client under a write waiting for its answer.
   const clientRef = useRef(client)
+  const hostIdRef = useRef(hostId)
   const waitersRef = useRef(new Set<Waiter>())
   const mountedRef = useRef(true)
   useEffect(() => {
     clientRef.current = client
+    hostIdRef.current = hostId
     if (state === 'connected' && client) {
-      const waiters = [...waitersRef.current]
-      waitersRef.current.clear()
+      const waiters = [...waitersRef.current].filter((waiter) => waiter.hostId === hostId)
+      waiters.forEach((waiter) => waitersRef.current.delete(waiter))
       waiters.forEach((waiter) => waiter.resolve())
     }
-  }, [client, state])
+  }, [client, hostId, state])
   useEffect(() => {
     mountedRef.current = true
     const waiters = waitersRef.current
@@ -242,19 +249,27 @@ export function useHostMutation<TVars, TResult>(
   const mutate = useCallback(
     async (vars: TVars, options?: HostMutationCallOptions): Promise<TResult> => {
       const onPhase = options?.onPhase
+      // Settled only with its own host: after a host switch it waits until that host is shown again.
+      const shownClient = () => (hostIdRef.current === hostId ? clientRef.current : null)
       try {
         return await runHostMutation(
           mutation,
           {
             hostId,
             queryClient,
-            client: () => clientRef.current,
-            connected: () =>
-              clientRef.current?.getState() === 'connected'
-                ? Promise.resolve()
-                : new Promise<void>((resolve, reject) =>
-                    waitersRef.current.add({ resolve, reject })
-                  ),
+            client: shownClient,
+            connected: () => {
+              if (shownClient()?.getState() === 'connected') {
+                return Promise.resolve()
+              }
+              // A wait that starts after the screen closed would never be released.
+              if (!mountedRef.current) {
+                return Promise.reject(new Error('Screen closed'))
+              }
+              return new Promise<void>((resolve, reject) =>
+                waitersRef.current.add({ hostId, resolve, reject })
+              )
+            },
             route: options?.route,
             onPhase:
               onPhase &&

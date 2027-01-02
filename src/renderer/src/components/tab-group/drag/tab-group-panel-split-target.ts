@@ -1,14 +1,7 @@
 import type { DragEndEvent, DragMoveEvent, DragOverEvent } from '@dnd-kit/core'
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
-import {
-  resolvePaneColumnEdgeZone,
-  TAB_GROUP_TAB_STRIP_HEIGHT_PX,
-  type PaneColumnSplitTarget
-} from './tab-drop-zone'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
+import { resolvePaneColumnEdgeZone, type PaneColumnSplitTarget } from './tab-drop-zone'
 import {
   canDropTabIntoPaneBody,
   isPaneDropData,
@@ -16,11 +9,11 @@ import {
   type TabDragItemData
 } from './tab-drag-data'
 import {
-  isDesktopCreatedTabInFrameDrawnServerWorkspace,
+  isTabUnplacedByServerFrames,
   serverTabCount
 } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 
-export type TabGroupPanelGeometryEntry = {
+type TabGroupPanelGeometryEntry = {
   groupId: string
   panelRect: DOMRect
   bodyRect: DOMRect
@@ -34,6 +27,9 @@ export type TabGroupPanelGeometrySnapshot = {
 export type ActivePaneColumnSplitTarget = PaneColumnSplitTarget & {
   panelRect?: DOMRect
 }
+
+/** A split, or an edge drop the layout already has (`no-op`), which must not fall back to a merge. */
+type PaneColumnEdgeDrop<Target> = { kind: 'split'; target: Target } | { kind: 'no-op' }
 
 function escapeCssAttrValue(value: string): string {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
@@ -50,7 +46,7 @@ function getTabGroupBodyElement(groupId: string, worktreeId: string): HTMLElemen
   )
 }
 
-export function getTabGroupPanelRect(groupId: string, worktreeId: string): DOMRect | null {
+function getTabGroupPanelRect(groupId: string, worktreeId: string): DOMRect | null {
   return getTabGroupBodyElement(groupId, worktreeId)?.parentElement?.getBoundingClientRect() ?? null
 }
 
@@ -85,6 +81,53 @@ export function captureTabGroupPanelGeometrySnapshot(
   }
 }
 
+// A pointer on a seam between groups, or just past one, drops on the nearest group.
+const GUTTER_DROP_REACH_PX = 6
+
+function distanceToPanel(pointer: { x: number; y: number }, rect: DOMRect): number {
+  const dx = Math.max(rect.left - pointer.x, 0, pointer.x - rect.right)
+  const dy = Math.max(rect.top - pointer.y, 0, pointer.y - rect.bottom)
+  return Math.hypot(dx, dy)
+}
+
+/** The panel containing the pointer, else the nearest one within reach (a card gutter when framed, none otherwise). */
+function nearestPanel(
+  panels: readonly { groupId: string; panelRect: DOMRect }[],
+  pointer: { x: number; y: number },
+  reachPx: number
+): { groupId: string; panelRect: DOMRect } | null {
+  let nearest: { groupId: string; panelRect: DOMRect } | null = null
+  let nearestDistance = reachPx
+  for (const { groupId, panelRect } of panels) {
+    const distance = distanceToPanel(pointer, panelRect)
+    if (distance === 0) {
+      return { groupId, panelRect }
+    }
+    if (distance <= nearestDistance) {
+      nearest = { groupId, panelRect }
+      nearestDistance = distance
+    }
+  }
+  return nearest
+}
+
+function* domPanels(
+  worktreeId: string,
+  getPanelRect: (groupId: string, worktreeId: string) => DOMRect | null
+): Generator<{ groupId: string; panelRect: DOMRect }> {
+  const escapedWorktreeId = escapeCssAttrValue(worktreeId)
+  const bodies = document.querySelectorAll<HTMLElement>(
+    `[data-tab-group-body-id][data-worktree-id="${escapedWorktreeId}"]`
+  )
+  for (const body of bodies) {
+    const groupId = body.dataset.tabGroupBodyId
+    const panelRect = groupId ? getPanelRect(groupId, worktreeId) : null
+    if (groupId && panelRect) {
+      yield { groupId, panelRect }
+    }
+  }
+}
+
 export function findTabGroupPanelUnderPointer(
   worktreeId: string,
   pointer: { x: number; y: number },
@@ -93,48 +136,21 @@ export function findTabGroupPanelUnderPointer(
     getPanelRect?: (groupId: string, worktreeId: string) => DOMRect | null
   } = {}
 ): { groupId: string; panelRect: DOMRect } | null {
-  if (options.geometry) {
-    for (const entry of options.geometry.entries) {
-      const { panelRect } = entry
-      if (
-        pointer.x >= panelRect.left &&
-        pointer.x <= panelRect.right &&
-        pointer.y >= panelRect.top &&
-        pointer.y <= panelRect.bottom
-      ) {
-        return { groupId: entry.groupId, panelRect }
-      }
-    }
-    return null
-  }
-
-  const getPanelRect = options.getPanelRect ?? getTabGroupPanelRect
-  const escapedWorktreeId = escapeCssAttrValue(worktreeId)
-  const bodies = document.querySelectorAll<HTMLElement>(
-    `[data-tab-group-body-id][data-worktree-id="${escapedWorktreeId}"]`
-  )
-  for (const body of bodies) {
-    const groupId = body.dataset.tabGroupBodyId
-    if (!groupId) {
-      continue
-    }
-    const panelRect = getPanelRect(groupId, worktreeId)
-    if (!panelRect) {
-      continue
-    }
-    if (
-      pointer.x >= panelRect.left &&
-      pointer.x <= panelRect.right &&
-      pointer.y >= panelRect.top &&
-      pointer.y <= panelRect.bottom
-    ) {
-      return { groupId, panelRect }
-    }
-  }
-  return null
+  const panels = options.geometry
+    ? options.geometry.entries
+    : [...domPanels(worktreeId, options.getPanelRect ?? getTabGroupPanelRect)]
+  return nearestPanel(panels, pointer, panels.length > 1 ? GUTTER_DROP_REACH_PX : 0)
 }
 
-export function resolvePanelEdgePaneColumnSplit({
+/** A gutter pointer acts at the nearest edge of the card it routes to. */
+function clampToPanel(pointer: { x: number; y: number }, rect: DOMRect): { x: number; y: number } {
+  return {
+    x: Math.min(Math.max(pointer.x, rect.left), rect.right),
+    y: Math.min(Math.max(pointer.y, rect.top), rect.bottom)
+  }
+}
+
+function resolvePanelEdgeDrop({
   activeDrag,
   targetGroupId,
   worktreeId,
@@ -152,9 +168,9 @@ export function resolvePanelEdgePaneColumnSplit({
   layoutByWorktree: Record<string, TabGroupLayoutNode>
   panelRect?: DOMRect | null
   bodyRect?: DOMRect | null
-}): PaneColumnSplitTarget | null {
+}): PaneColumnEdgeDrop<PaneColumnSplitTarget> | null {
   // A tab this desktop created has no place of its own in the server's groups: no split.
-  if (isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, activeDrag.unifiedTabId)) {
+  if (isTabUnplacedByServerFrames(worktreeId, activeDrag.unifiedTabId)) {
     return null
   }
   const panelRect = providedPanelRect ?? getTabGroupPanelRect(targetGroupId, worktreeId)
@@ -172,11 +188,10 @@ export function resolvePanelEdgePaneColumnSplit({
   }
 
   const bodyRect = providedBodyRect ?? getTabGroupBodyRect(targetGroupId, worktreeId)
-
-  const zone = resolvePaneColumnEdgeZone(panelRect, pointer, {
-    bodyRect: bodyRect ?? null,
-    tabStripHeightPx: TAB_GROUP_TAB_STRIP_HEIGHT_PX
-  })
+  const isSourcePane = activeDrag.groupId === targetGroupId
+  const zone = bodyRect
+    ? resolvePaneColumnEdgeZone(panelRect, bodyRect, pointer, isSourcePane)
+    : null
   if (!zone) {
     return null
   }
@@ -193,33 +208,25 @@ export function resolvePanelEdgePaneColumnSplit({
       layout: layoutByWorktree[worktreeId]
     })
   ) {
+    return { kind: 'no-op' }
+  }
+
+  if (
+    isSourcePane &&
+    !canDropTabIntoPaneBody({
+      activeDrag,
+      groupsByWorktree,
+      overGroupId: targetGroupId,
+      worktreeId
+    })
+  ) {
     return null
   }
 
-  if (activeDrag.groupId === targetGroupId) {
-    if (
-      !canDropTabIntoPaneBody({
-        activeDrag,
-        groupsByWorktree,
-        overGroupId: targetGroupId,
-        worktreeId
-      })
-    ) {
-      return null
-    }
-  }
-
-  return { groupId: targetGroupId, zone }
+  return { kind: 'split', target: { groupId: targetGroupId, zone } }
 }
 
-export function resolveActivePaneColumnSplitTarget({
-  event,
-  groupsByWorktree,
-  layoutByWorktree,
-  worktreeId,
-  getDragPointer,
-  geometry
-}: {
+type ActivePaneColumnSplitArgs = {
   event: DragMoveEvent | DragOverEvent | DragEndEvent
   groupsByWorktree: Record<string, TabGroup[]>
   layoutByWorktree: Record<string, TabGroupLayoutNode>
@@ -229,22 +236,32 @@ export function resolveActivePaneColumnSplitTarget({
     y: number
   } | null
   geometry?: TabGroupPanelGeometrySnapshot | null
-}): ActivePaneColumnSplitTarget | null {
+}
+
+export function resolveActivePaneColumnSplitTarget(
+  args: ActivePaneColumnSplitArgs
+): ActivePaneColumnSplitTarget | null {
+  const drop = resolveActivePaneColumnDrop(args)
+  return drop?.kind === 'split' ? drop.target : null
+}
+
+export function resolveActivePaneColumnDrop({
+  event,
+  groupsByWorktree,
+  layoutByWorktree,
+  worktreeId,
+  getDragPointer,
+  geometry
+}: ActivePaneColumnSplitArgs): PaneColumnEdgeDrop<ActivePaneColumnSplitTarget> | null {
   const activeData = event.active.data.current
-  const pointer = getDragPointer(event)
-  if (!isTabDragData(activeData) || !pointer) {
+  const rawPointer = getDragPointer(event)
+  if (!isTabDragData(activeData) || !rawPointer) {
     return null
   }
 
   const overData = event.over?.data.current
-  const panelHit = findTabGroupPanelUnderPointer(worktreeId, pointer, { geometry })
-
-  if (isTabDragData(overData)) {
-    // Reserve tab-strip hovers for insertion/reordering; create splits only on pane-body edges.
-    if (!panelHit || pointer.y < panelHit.panelRect.top + TAB_GROUP_TAB_STRIP_HEIGHT_PX) {
-      return null
-    }
-  }
+  const panelHit = findTabGroupPanelUnderPointer(worktreeId, rawPointer, { geometry })
+  const pointer = panelHit ? clampToPanel(rawPointer, panelHit.panelRect) : rawPointer
 
   const targetGroupId =
     panelHit?.groupId ??
@@ -258,7 +275,7 @@ export function resolveActivePaneColumnSplitTarget({
   const targetGeometry = geometry?.byGroupId.get(targetGroupId)
   const panelRect =
     panelHit?.groupId === targetGroupId ? panelHit.panelRect : targetGeometry?.panelRect
-  const splitTarget = resolvePanelEdgePaneColumnSplit({
+  const drop = resolvePanelEdgeDrop({
     activeDrag: activeData,
     targetGroupId,
     worktreeId,
@@ -268,5 +285,5 @@ export function resolveActivePaneColumnSplitTarget({
     panelRect,
     bodyRect: targetGeometry?.bodyRect
   })
-  return splitTarget ? { ...splitTarget, panelRect } : null
+  return drop?.kind === 'split' ? { kind: 'split', target: { ...drop.target, panelRect } } : drop
 }

@@ -1,16 +1,19 @@
 import React from 'react'
-import { Pencil, StickyNote } from 'lucide-react'
+import { Info, Pencil, StickyNote } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { SelectedTextCopyMenu } from '@/components/clipboard/SelectedTextCopyMenu'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { WORKTREE_NATIVE_CONTEXT_MENU_ATTR } from '../../workspace-actions/context-menu/worktree-context-menu-policy'
 import { useWorkspaceReferenceLinkActions } from '../review/use-workspace-reference-link-actions'
 import { WorktreeCardLinkedItemsSection } from '../review/WorktreeCardLinkedItemsSection'
 import { WorktreeCardLinkedReviewActions } from '../review/WorktreeCardReviewActions'
 import { WorktreeCardReviewDetailSection } from '../review/WorktreeCardReviewDetailSection'
 import { WorktreeCardTaskDetailSection } from '../review/WorktreeCardTaskDetailSection'
+import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { getWorktreeCardTaskActions } from '../review/worktree-card-task-actions'
 import { DetailHeader, MetadataActionIcon } from '../metadata/WorktreeCardMetadataControls'
 import { hasComment } from '../metadata/WorktreeCardMetaBadges'
@@ -24,6 +27,8 @@ import { WorktreeCardOriginDetailSections } from './WorktreeCardBotDetailSection
 import { WorktreeCardHoverIdentityHeader } from './WorktreeCardHoverIdentityHeader'
 import type { WorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { CommentMarkdownAsync } from '../../../comment-markdown/comment-markdown-lazy'
+import { WslMoveStayedWorkspaceText } from '../../../wsl-move/after-move/WslMoveStayedWorkspaceNotice'
+import { useStayedWorkspace } from '../../../wsl-move/after-move/wsl-move-stayed-workspace-store'
 
 const LazyWorktreeCardAutoNameFailureSection = lazyWithRetry(
   () =>
@@ -38,16 +43,18 @@ const COMMENT_MARKDOWN_CLASS_NAME =
 
 export type WorktreeCardHoverContentProps = Omit<
   WorktreeCardDetailsHoverProps,
-  'children' | 'openDelay' | 'closeDelay' | 'onWorkspaceTitleEditingChange' | 'hoverControl'
+  'children' | 'onWorkspaceTitleEditingChange' | 'hoverControl'
 > & {
   detailsHoverControl: WorktreeCardDetailsHoverControl
   showIdentityHeader: boolean
   showAttachmentCollection: boolean
+  linkedItemsFilter?: 'reviews' | 'tasks'
   onWorkspaceTitleEditingChange: (editing: boolean) => void
 }
 
 export function WorktreeCardHoverContent({
   workspace,
+  repo,
   referenceDetails,
   onManageLinks,
   issue,
@@ -60,6 +67,9 @@ export function WorktreeCardHoverContent({
   bot,
   branchName,
   workspaceTitle,
+  titleTab,
+  identityNotes,
+  renameFrom,
   identityOrder = 'workspace-first',
   workspaceTitleRenameDisabled = false,
   autoNameFailure,
@@ -77,9 +87,12 @@ export function WorktreeCardHoverContent({
   onOpenAutomationRun,
   detailsHoverControl,
   showIdentityHeader,
-  showAttachmentCollection
+  showAttachmentCollection,
+  linkedItemsFilter
 }: WorktreeCardHoverContentProps): React.JSX.Element {
   const t = useTranslate()
+  const hostOff = useWslHostOffForRepo(repo)
+  const stayed = useStayedWorkspace(workspace?.id, { withClosed: true })
   const { reviewMenuOpen, handleIssueMenuOpenChange, handleReviewMenuOpenChange, closeHover } =
     detailsHoverControl
   const { linkActionPopoverProps, onOpenLink, onAuxClickCapture } =
@@ -100,6 +113,10 @@ export function WorktreeCardHoverContent({
     onOpenLinearIssueInOrca
   })
 
+  const hasPrecedingReviewContent = Boolean(showIdentityHeader || autoNameFailure || stayed)
+  const hasReview = Boolean(review)
+  const hasTasks = Boolean(issue || linearIssue || jiraIssue)
+
   return (
     <>
       <span className="contents" onClick={(event) => event.stopPropagation()}>
@@ -110,16 +127,22 @@ export function WorktreeCardHoverContent({
         align="start"
         sideOffset={8}
         variant="workspace-details"
+        motion="row"
+        className="[&:not(:has(>:not(:only-child),>:only-child>:not([data-slot=collapsible]),>:only-child>[data-slot=collapsible]>:not([hidden])))]:hidden"
         {...{ [WORKTREE_NATIVE_CONTEXT_MENU_ATTR]: '' }}
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
         onAuxClickCapture={onAuxClickCapture}
+        onWheel={(event) => event.stopPropagation()}
       >
-        <SelectedTextCopyMenu className="space-y-3">
+        <SelectedTextCopyMenu className="space-y-2">
           {showIdentityHeader && (
             <WorktreeCardHoverIdentityHeader
               branchName={branchName}
               workspaceTitle={workspaceTitle}
+              tab={titleTab}
+              identityNotes={identityNotes}
+              renameFrom={renameFrom}
               identityOrder={identityOrder}
               workspaceTitleRenameDisabled={workspaceTitleRenameDisabled}
               onRenameWorkspaceTitle={onRenameWorkspaceTitle}
@@ -133,28 +156,59 @@ export function WorktreeCardHoverContent({
             </React.Suspense>
           ) : null}
 
+          {stayed ? (
+            <div className="flex gap-2 text-xs leading-4">
+              <Info className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <WslMoveStayedWorkspaceText workspace={stayed} />
+              </div>
+            </div>
+          ) : null}
+
           {!showAttachmentCollection ? (
             <>
-              <WorktreeCardReviewDetailSection
-                review={review}
-                onManageLinks={onManageLinks ? dismissAndRun(onManageLinks) : undefined}
-                reviewMenuOpen={reviewMenuOpen}
-                onReviewMenuOpenChange={handleReviewMenuOpenChange}
-                onOpenReviewInOrca={onOpenReviewInOrca}
-                onOpenLink={onOpenLink}
-                onUnlinkReview={onUnlinkReview}
-                closeHover={closeHover}
-              />
+              <Collapse
+                open={hasReview}
+                className={cn(
+                  'flow-root',
+                  hasPrecedingReviewContent ? '-mt-2' : !hasReview && 'mb-0'
+                )}
+              >
+                <div className={hasPrecedingReviewContent ? 'pt-2' : undefined}>
+                  <WorktreeCardReviewDetailSection
+                    review={review}
+                    stale={hostOff}
+                    onManageLinks={onManageLinks ? dismissAndRun(onManageLinks) : undefined}
+                    reviewMenuOpen={reviewMenuOpen}
+                    onReviewMenuOpenChange={handleReviewMenuOpenChange}
+                    onOpenReviewInOrca={onOpenReviewInOrca}
+                    onOpenLink={onOpenLink}
+                    onUnlinkReview={onUnlinkReview}
+                    closeHover={closeHover}
+                  />
+                </div>
+              </Collapse>
 
-              <WorktreeCardTaskDetailSection
-                issue={issue}
-                linearIssue={linearIssue}
-                jiraIssue={jiraIssue}
-                actions={taskActions}
-                onMenuOpenChange={handleIssueMenuOpenChange}
-                onOpenLink={onOpenLink}
-                onManageLinks={onManageLinks ? dismissAndRun(onManageLinks) : undefined}
-              />
+              <Collapse
+                open={hasTasks}
+                className={cn(
+                  'flow-root',
+                  hasPrecedingReviewContent || hasReview ? '-mt-2' : !hasTasks && 'mb-0'
+                )}
+              >
+                <div className={hasPrecedingReviewContent || hasReview ? 'pt-2' : undefined}>
+                  <WorktreeCardTaskDetailSection
+                    issue={issue}
+                    linearIssue={linearIssue}
+                    jiraIssue={jiraIssue}
+                    stale={hostOff}
+                    actions={taskActions}
+                    onMenuOpenChange={handleIssueMenuOpenChange}
+                    onOpenLink={onOpenLink}
+                    onManageLinks={onManageLinks ? dismissAndRun(onManageLinks) : undefined}
+                  />
+                </div>
+              </Collapse>
             </>
           ) : null}
           <WorktreeCardLinkedItemsSection
@@ -164,17 +218,24 @@ export function WorktreeCardHoverContent({
             issue={issue}
             linearIssue={linearIssue}
             jiraIssue={jiraIssue}
+            stale={hostOff}
             showItems={showAttachmentCollection}
+            filter={linkedItemsFilter}
             onManage={onManageLinks ? dismissAndRun(onManageLinks) : undefined}
             onOpen={onOpenLink}
             taskMenu={{ actions: taskActions, onOpenChange: handleIssueMenuOpenChange }}
-            renderReviewActions={(item, live) => (
+            renderReviewActions={({ item, storedItem, live }) => (
               <WorktreeCardLinkedReviewActions
                 item={item}
                 review={live}
                 onOpenChange={handleReviewMenuOpenChange}
                 onOpenInOrca={onOpenReviewInOrca}
-                onUnlink={onUnlinkReview}
+                // An unstored live row can only be hidden by GitHub's suppression; others have no link to drop.
+                onUnlink={
+                  onUnlinkReview && (storedItem || live?.provider === 'github')
+                    ? () => onUnlinkReview(storedItem)
+                    : undefined
+                }
                 closeHover={closeHover}
               />
             )}

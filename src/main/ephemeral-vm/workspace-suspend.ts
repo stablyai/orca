@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../persistence/loading-store/store'
 import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
 import { suspendEphemeralVmRuntime } from './runtime-service'
@@ -13,12 +13,22 @@ export async function suspendEphemeralVmWorkspace(
   store: Store,
   workspaceId: string
 ): Promise<void> {
-  const userDataPath = app.getPath('userData')
-  const runtime = findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
+  const userDataPath = getAppEnvironment().getPath('userData')
+  const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
+  const runtime = readRuntime()
   if (!runtime) {
     return
   }
-  const recipeContext = getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const latest = readRuntime()
+  if (
+    !latest ||
+    latest.id !== runtime.id ||
+    latest.status === 'cleaned' ||
+    latest.cleanupStatus === 'succeeded'
+  ) {
+    return
+  }
   const result = await suspendEphemeralVmRuntime({
     userDataPath,
     repoPath: recipeContext.repoPath,

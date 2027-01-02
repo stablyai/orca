@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { View, type HostInstance } from 'react-native'
+import { TextInput, View, type HostInstance, type TextInputInstance } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { MobileRichMarkdownToolbar } from './MobileRichMarkdownToolbar'
 import { TextInputModal } from '../sheets/TextInputModal'
@@ -36,15 +37,21 @@ export type MobileRichMarkdownEditorComponentProps = Omit<
   onEditingChange?: (editing: boolean) => void
 }
 
+// A sheet's focus trap may have taken the focus back already.
+const isFocusedField = (target: unknown): target is TextInputInstance =>
+  target instanceof HTMLElement && target === document.activeElement
+
 const IDLE_FORMAT_STATE: MobileRichMarkdownFormatState = { focused: false, active: [] }
 
 // Mount rich-markdown document directly with shared controller/toolbar; call handleMessage, never shell’s window.ReactNativeWebView bridge.
 // Link/Image ask TextInputModal because both native shells’ window.prompt returns null (no dialog delegate).
 function MobileRichMarkdownEditorWebInner({
   content,
+  savedFrom,
   editable,
   onChange,
   onOpenLink,
+  onOpenFile,
   loadImageSource,
   formatRowBottom,
   onEditingChange
@@ -106,10 +113,12 @@ function MobileRichMarkdownEditorWebInner({
 
   const { handleMessage, runCommand } = useMobileRichMarkdownEditorController({
     content,
+    savedFrom,
     editable,
     onChange,
     onFormatStateChange: setFormatState,
     onOpenLink: openLink,
+    onOpenFile,
     transport
   })
 
@@ -172,7 +181,15 @@ function MobileRichMarkdownEditorWebInner({
       call(live.send)
     }
     beforeMountRef.current = []
+    // Register with RN Web so Keyboard.dismiss() closes the note's keyboard too.
+    const registerField = ({ target }: FocusEvent) => {
+      if (isFocusedField(target)) {
+        TextInput.State?.focusTextInput?.(target)
+      }
+    }
+    host.addEventListener('focusin', registerField)
     return () => {
+      host.removeEventListener('focusin', registerField)
       documentRef.current = null
       // Settle modal before disposing document so command resumes into stopped/refusing document rather than retaining mount scope.
       pendingUrlRef.current?.(null)
@@ -193,6 +210,17 @@ function MobileRichMarkdownEditorWebInner({
   useEffect(() => {
     onEditingChange?.(editing)
   }, [editing, onEditingChange])
+
+  // The keyboard rises over the lower half of the note, which is often where the tap was.
+  const reduceMotion = useReduceMotion()
+  const roomTaken = editing ? formatRowBottom : 0
+  const roomTakenRef = useRef(0)
+  useLayoutEffect(() => {
+    if (roomTaken > roomTakenRef.current) {
+      send((api) => api.revealCaret(reduceMotion ? 'auto' : 'smooth'))
+    }
+    roomTakenRef.current = roomTaken
+  }, [reduceMotion, roomTaken, send])
 
   return (
     <View style={[styles.container, editing && { paddingBottom: formatRowBottom }]}>
@@ -230,7 +258,7 @@ function MobileRichMarkdownEditorWebInner({
 export const MobileRichMarkdownEditor = memo(MobileRichMarkdownEditorWebInner)
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  container: { flex: 1, minHeight: 0, backgroundColor: colors.bgBase },
+  container: { flex: 1, minHeight: 0, backgroundColor: colors.chatCanvas },
   hostFrame: { flex: 1, minHeight: 0 },
-  host: { flex: 1, minHeight: 0, backgroundColor: colors.bgBase }
+  host: { flex: 1, minHeight: 0, backgroundColor: colors.chatCanvas }
 }))

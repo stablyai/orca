@@ -5,7 +5,7 @@ import { BridgeClientClosedError, BridgeReplyRefusedError } from './bridge-clien
 import type { BridgeReplyMessage } from '../protocol/bridge-envelope'
 import { BridgeReplyAssembler } from '../protocol/bridge-reply-chunking'
 
-export type PendingRequest = {
+type PendingRequest = {
   resolve: (response: RpcResponse) => void
   reject: (error: unknown) => void
 }
@@ -90,7 +90,7 @@ export class BridgeClientRequests {
       }
       timer = setTimeout(
         () => abandon(new Error('Promise settlement wait timed out')),
-        Math.max(1, options?.timeoutMs ?? 30_000)
+        Math.max(1, options?.responseTimeoutMs ?? options?.timeoutMs ?? 30_000)
       )
       const handle: unknown = timer
       if (

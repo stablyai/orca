@@ -2,16 +2,16 @@ import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent,
   BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_HOST_COMMAND_RESULT_CHUNK_METHOD,
   type BrowserClientAutomationResult as BrowserClientHostCommandResult
-} from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import { BROWSER_CLIENT_PAGE_METADATA_METHOD } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { RemoteRuntimeSubscriptionOptions } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import { BROWSER_CLIENT_PAGE_METADATA_METHOD } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import type { RemoteRuntimeSubscriptionOptions } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { BrowserClientFileChannelAvailability } from '../file-transfers/browser-client-file-channel-transport'
 import { BrowserClientHostCommandDispatcher } from '../commands/browser-client-host-command-dispatcher'
 import type {
@@ -20,10 +20,13 @@ import type {
 } from '../commands/browser-client-host-command-state'
 import { PairedRuntimeBrowserHostLease } from '../leases/paired-runtime-browser-host-lease'
 import { stageBrowserHostCommandResult } from '../commands/browser-host-command-result-staging'
+import type { PairedRuntimeBrowserHostLeaseOptions } from '../leases/paired-runtime-browser-host-lease-options'
 
 type DispatcherLimits = Omit<DispatcherOptions, 'authority' | 'handler'>
 
 export type PairedRuntimeBrowserClientHostOptions = {
+  subscribe?: PairedRuntimeBrowserHostLeaseOptions['subscribe']
+  environmentId?: string
   connection: PairedRuntimeConnection
   authorityRuntimeId: string
   browserHostClientId: string
@@ -55,6 +58,8 @@ export class PairedRuntimeBrowserClientHost {
 
   constructor(private readonly options: PairedRuntimeBrowserClientHostOptions) {
     this.lease = new PairedRuntimeBrowserHostLease({
+      subscribe: options.subscribe,
+      environmentId: options.environmentId,
       connection: options.connection,
       authorityRuntimeId: options.authorityRuntimeId,
       browserHostClientId: options.browserHostClientId,
@@ -129,9 +134,15 @@ export class PairedRuntimeBrowserClientHost {
 
   sendPageMetadataRequest(
     params: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    idlePassive: boolean
   ): Promise<RuntimeRpcResponse<unknown>> {
-    return this.lease.sendHostRequest(BROWSER_CLIENT_PAGE_METADATA_METHOD, params, timeoutMs)
+    return this.lease.sendHostRequest(
+      BROWSER_CLIENT_PAGE_METADATA_METHOD,
+      params,
+      timeoutMs,
+      idlePassive
+    )
   }
 
   refreshPageInventory(): Promise<void> {

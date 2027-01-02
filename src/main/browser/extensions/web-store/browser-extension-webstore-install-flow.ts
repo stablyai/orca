@@ -1,18 +1,19 @@
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
-import { isChromeExtensionId } from '../../../../shared/browser/extensions/browser-extension-url'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
+import { isChromeExtensionId } from '#shared/browser/extensions/browser-extension-url'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import type {
   BrowserExtensionInstallPromptRequest,
   ChromeWebStoreReply
-} from '../../../../shared/browser/extensions/browser-extension-webstore'
+} from '#shared/browser/extensions/browser-extension-webstore'
 import { summarizeManifestPermissions } from '../permissions/browser-extension-permission-summary'
-import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '../../../../shared/browser/extensions/browser-extension-permission-warnings'
+import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '#shared/browser/extensions/browser-extension-permission-warnings'
 
 /**
  * The store page's install state machine (Chromium's webstorePrivate semantics): begin validates
  * and asks the user, leaving a short-lived approval for that frame; complete consumes it.
  */
 
-export const CHROME_WEB_STORE_APPROVAL_TTL_MS = 2 * 60_000
+const CHROME_WEB_STORE_APPROVAL_TTL_MS = 2 * 60_000
 
 /** The store tab's top frame, as main resolved it from the IPC sender. */
 export type ChromeWebStoreFrame = {
@@ -23,16 +24,16 @@ export type ChromeWebStoreFrame = {
   isStillValid: () => boolean
 }
 
-export type ChromeWebStoreBeginDetails = {
+type ChromeWebStoreBeginDetails = {
   id: string
   manifest: string
   localizedName?: string
   iconUrl?: string
 }
 
-export type ChromeWebStorePrompt = Omit<BrowserExtensionInstallPromptRequest, 'requestId'>
+type ChromeWebStorePrompt = Omit<BrowserExtensionInstallPromptRequest, 'requestId'>
 
-export type ChromeWebStoreInstallFlowDeps = {
+type ChromeWebStoreInstallFlowDeps = {
   now: () => number
   isEnabledInProfile: (profileId: string, extensionId: string) => boolean
   isBusy: (extensionId: string) => boolean
@@ -64,7 +65,7 @@ function approvalKey(frame: ChromeWebStoreFrame, extensionId: string): string {
 
 function parseStoreManifest(raw: string): Record<string, unknown> | null {
   try {
-    const parsed: unknown = JSON.parse(raw)
+    const parsed: unknown = parseJsonWithoutByteOrderMark(raw)
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null
     }

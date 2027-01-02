@@ -15,11 +15,13 @@ const TUI_AGENT_KIND_BY_AGENT = {
   opencode: 'opencode',
   opencode2: 'opencode2',
   'mimo-code': 'mimo-code',
+  'minimax-code': 'minimax-code',
   pi: 'pi',
   omp: 'omp',
   'prime-agent': 'prime-agent',
   qoder: 'qoder',
   'qoder-cn': 'qoder-cn',
+  gemini: 'gemini',
   antigravity: 'antigravity',
   aider: 'aider',
   goose: 'goose',
@@ -49,12 +51,14 @@ const TUI_AGENT_KIND_BY_AGENT = {
   muse: 'muse',
   zcode: 'zcode',
   dsh: 'dsh',
+  reasonix: 'reasonix',
   jcode: 'jcode'
 } satisfies Record<TuiAgent, ConcreteAgentKind>
 
 // Persisted settings/IPC may contain unknown strings despite the exhaustive type; retain telemetry with other.
-export function tuiAgentToAgentKind(agent: TuiAgent): AgentKind {
-  return TUI_AGENT_KIND_BY_AGENT[agent] ?? 'other'
+export function tuiAgentToAgentKind(agent: string): AgentKind {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unknown ids (persisted/custom) fall back to 'other'.
+  return TUI_AGENT_KIND_BY_AGENT[agent as TuiAgent] ?? 'other'
 }
 
 // Initial-workspace launches carry only agent_kind; reverse-map it to stamp the tab's launch agent.

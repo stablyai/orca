@@ -1,19 +1,18 @@
-import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { validateFileRangeRequest } from '../../../../../shared/file-content/file-range-read'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { validateFileRangeRequest } from '#shared/file-content/file-range-read'
 import type { RuntimeFileReadArgs } from '../runtime-file-client-types'
+import type { PathStat } from '#shared/file-access/path-stat'
 import {
   assertExternalSshReadOwnership,
   workspaceOrScratchFileAddress
 } from '../runtime-file-routing'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
-import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import { decodeBase64Bytes } from '@/lib/base64-bytes'
-import {
-  remoteFileRequest,
-  type RemoteFileLocator
-} from '../../../../../shared/file-access/remote-file-locator'
+import { remoteFileRequest, type RemoteFileLocator } from '#shared/file-access/remote-file-locator'
 
 /** A file on a paired runtime, addressed the way its host's `files.*` methods expect. */
 export type RuntimeRemoteFileAddress = {
@@ -60,19 +59,16 @@ export function rangeReadTarget(args: RuntimeFileReadArgs): RuntimeRemoteFileAdd
   }
 }
 
-export type RuntimeFileSnapshot = {
-  size: number
-  isDirectory: boolean
-  mtime: number
-  ctime?: number
-}
+export type RuntimeFileSnapshot = PathStat & { ctime?: number }
 
 export function statRemoteRuntimeFile(
-  remote: RuntimeRemoteFileAddress
+  remote: RuntimeRemoteFileAddress,
+  beforeSend?: () => void
 ): Promise<RuntimeFileSnapshot> {
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'stat')
-  return callRuntimeRpc<RuntimeFileSnapshot>(remote.target, method, params, {
+  return callRuntimeRpc<RpcResultByMethod[typeof method]>(remote.target, method, params, {
     timeoutMs: 15_000,
+    beforeSend,
     expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
   })
 }
@@ -80,15 +76,17 @@ export function statRemoteRuntimeFile(
 export function readRemoteRuntimeFileChunk(
   remote: RuntimeRemoteFileAddress,
   offset: number,
-  length: number
+  length: number,
+  chatImage = false
 ): Promise<RuntimeFileReadChunkResult> {
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'readChunk')
-  return callRuntimeRpc<RuntimeFileReadChunkResult>(
+  return callRuntimeRpc<RpcResultByMethod[typeof method]>(
     remote.target,
     method,
     { ...params, offset, length },
     {
       timeoutMs: 60_000,
+      chatImage,
       expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
     }
   )
@@ -139,7 +137,7 @@ export async function readRuntimeFileRange(
   try {
     result = await readRuntimeFileChunk(args, remote, offset, length)
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_251)) {
       throw new Error(
         'Large CSV previews require a newer Orca server. Update the server and retry.'
       )

@@ -17,7 +17,6 @@ export function useBrowserNewTabLinkedItems(
   const review = useWorktreeCardReviewDetails({
     worktree,
     repo,
-    settings: foundation.settings,
     hasProjectGroups: foundation.hasProjectGroups,
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
@@ -61,7 +60,7 @@ export function useBrowserNewTabLinkedItems(
     {
       review: review.prDisplay,
       issue: linked.issueDisplay,
-      linearIssue: linked.linearIssue,
+      linearIssue: linked.linearIssue ? linked.linearIssueDisplay : null,
       jiraIssue: linked.jiraIssueDisplay
     },
     // Why no per-item details: their lookup routes by the focused server, which this page must not.

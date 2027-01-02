@@ -1,4 +1,8 @@
 import {
+  structuredAgentSessionBotRequestOf,
+  type StructuredAgentSessionBotRequest
+} from '../requests/structured-agent-session-bot-request'
+import {
   CHAT_PANE_ADDRESS_PREFIX,
   chatPaneAddressTabId,
   chatPaneKey,
@@ -9,7 +13,7 @@ import {
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
   normalizeOptionalField,
-  normalizePromptField,
+  normalizeStatusPromptField,
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH
 } from '../../agent-status/contracts/agent-status-field-normalization'
 import {
@@ -18,7 +22,8 @@ import {
   type AgentJournalMessageItem,
   type AgentJournalMessageSendMode,
   type AgentJournalRenderItem,
-  type AgentJournalSubmission
+  type AgentJournalSubmission,
+  type AgentJournalToolCallItem
 } from '../journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionAwaitedQuestion, AgentSessionStatusSummary } from '../agent-session-wire'
@@ -28,7 +33,10 @@ import { itemBlocks } from './structured-agent-session-item-blocks'
 import { agentJournalItemRowOrigin } from '../journal/agent-session-journal-position'
 import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
 import { describeToolInput } from '../../native-chat/tools/native-chat-tool-summary'
-import { statusStructuredAgentSessionToolCall } from './structured-agent-session-live-turn'
+import {
+  statusStructuredAgentSessionToolCall,
+  activeStructuredAgentSessionTurn
+} from './structured-agent-session-live-turn'
 import {
   hasStructuredAgentSessionRequest,
   latestStructuredAgentSessionPrompt,
@@ -41,7 +49,11 @@ import { nativeChatMessageSenderFields } from '../../native-chat-message-sender-
 import { tookOverGoalBlocks } from '../../native-chat/took-over-notice'
 import { structuredAgentSessionStatusStartedAt } from './structured-agent-session-status-started-at'
 import { owesStructuredAgentSessionWork } from './structured-agent-session-owed-work'
-import type { StructuredAgentSessionWorkScope } from './structured-agent-session-main-agent-working'
+import {
+  isStructuredAgentSessionCommandOnlyWork,
+  isStructuredAgentSessionMainAgentWorking,
+  type StructuredAgentSessionWorkScope
+} from './structured-agent-session-main-agent-working'
 import {
   agentSessionCurrentContextBody,
   agentSessionCurrentContextRows
@@ -78,6 +90,11 @@ function messageLifecycle(
   }
 }
 
+/** A tool call's host end time anchors the pause after it, so a remounted chat keeps counting. */
+function toolCallLifecycle(body: AgentJournalToolCallItem): Pick<NativeChatMessage, 'completedAt'> {
+  return body.completedAt !== undefined ? { completedAt: body.completedAt } : {}
+}
+
 const projectedItems = new WeakMap<AgentJournalRenderItem, NativeChatMessage | null>()
 
 /** Render all producers and retain linkage for child sections; current-status readers separately scope to the root agent. */
@@ -101,15 +118,23 @@ export function projectStructuredItemToNativeChat(
   if (cached !== undefined) {
     return cached
   }
-  // Reducer updates replace journal items, so unchanged rows keep their render caches.
-  const projected = itemBlocks(item)
-  const sentAs = item.body.kind === 'message' ? item.body.sentAs : undefined
-  const lifecycle = item.body.kind === 'message' ? messageLifecycle(item.body) : {}
   const command = item.body.kind === 'message' ? item.body.command : undefined
+  // Nobody typed an idle compaction; its compaction row says what happened.
+  // Reducer updates replace journal items, so unchanged rows keep their render caches.
+  const projected = command?.idle ? null : itemBlocks(item)
+  const sentAs = item.body.kind === 'message' ? item.body.sentAs : undefined
+  const lifecycle =
+    item.body.kind === 'message'
+      ? messageLifecycle(item.body)
+      : item.body.kind === 'tool-call'
+        ? toolCallLifecycle(item.body)
+        : {}
   const message: NativeChatMessage | null = projected
     ? {
         ...agentJournalItemRowOrigin(item),
         ...agentJournalLinkageFields(item),
+        // Not a conditional spread: that costs every row of a chat being opened.
+        turnItemId: item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined,
         role: projected.role,
         blocks: tookOverGoalBlocks(item.body) ?? projected.blocks,
         // A send mode this build cannot name renders as an ordinary message.
@@ -168,7 +193,7 @@ export function projectStructuredAgentSessionStatus(
 /** Name sidebar activity fields like agent-status entries for direct row consumption. */
 export type StructuredAgentSessionStatusProjection = Pick<
   AgentSessionStatusSummary,
-  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions'
+  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions' | 'commandOnly'
 > & {
   status: StructuredAgentSessionProjectedStatus | null
   latestPrompt: string
@@ -177,9 +202,15 @@ export type StructuredAgentSessionStatusProjection = Pick<
   toolName?: string
   toolInput?: string
   lastAssistantMessage?: string
+  /** A bot's chat only: who sent its newest request, skipping Orca's own messages; null if none did. */
+  botLatestRequest?: StructuredAgentSessionBotRequest | null
   /** Idle-only latest-request verdict: turn outcome, host-observed end if absent, or refused-send failure. */
   turnOutcome?: AgentTurnOutcome
   statusStartedAt?: number
+  /** Set only by the host's journal reads. */
+  attentionTurnAt?: number
+  /** Set only by the host's journal reads. */
+  personSentAt?: number
   /** The newest async question still waiting for the person's next message; set by the host's
    *  journal reads and folded with the person's Skip into the published `awaitsAnswer`. */
   openAsyncQuestion?: AgentSessionAwaitedQuestion
@@ -214,6 +245,7 @@ export function projectStructuredAgentSessionStatusState(
   pendingPromptIds: string[]
 } {
   const latestPrompt = latestStructuredAgentSessionPrompt(items)
+  const botLatestRequest = botSession ? structuredAgentSessionBotRequestOf(items) : undefined
   if (!hasStructuredAgentSessionRequest(items, submissions, currentFence)) {
     return {
       summary: { status: null, latestPrompt: '' },
@@ -250,16 +282,40 @@ export function projectStructuredAgentSessionStatusState(
     currentFence,
     request
   )
+  const activeTurn =
+    status === 'idle'
+      ? null
+      : activeStructuredAgentSessionTurn(
+          items,
+          scope && ((item) => scope.isCurrentItem(item.itemId))
+        )
+  const commandOnly =
+    status === 'working' &&
+    isStructuredAgentSessionCommandOnlyWork(
+      activeTurn,
+      submissions,
+      bodyOf ?? ((itemId) => items.findLast((item) => item.itemId === itemId)?.body),
+      currentFence,
+      scope
+    )
   const pending =
     status === 'attention' ? items.filter(pendingStructuredAgentSessionPrompt(scope)) : []
   return {
     latestRequest,
     owesWork:
-      status !== 'idle' && owesStructuredAgentSessionWork(items, submissions, currentFence, scope),
+      status !== 'idle' &&
+      isStructuredAgentSessionMainAgentWorking(
+        activeTurn?.turnId ?? null,
+        submissions,
+        currentFence,
+        scope
+      ),
     pendingPromptIds: pending.map((item) => item.itemId),
     summary: {
       status,
-      latestPrompt: normalizePromptField(latestPrompt),
+      ...(commandOnly ? { commandOnly: true as const } : {}),
+      latestPrompt: normalizeStatusPromptField(latestPrompt),
+      ...(botLatestRequest !== undefined ? { botLatestRequest } : {}),
       ...(toolName ? { toolName } : {}),
       ...(toolInput ? { toolInput } : {}),
       ...(lastAssistantMessage ? { lastAssistantMessage } : {}),

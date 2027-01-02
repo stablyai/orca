@@ -1,7 +1,7 @@
+import { ExecutionTracker } from '../lifecycle/browser-client-page-relocation'
 import type { BrowserClientInitializationOwner } from '../../client-hosts/commands/browser-client-host-command-state'
 import { BrowserClientExecutorPageCreation } from './browser-client-executor-page-creation'
 import { BrowserClientPageInitializations } from './browser-client-page-initializations'
-import { BrowserClientPageMetadataParams } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import {
   closeBrowserClientExecutor,
   cleanupBrowserClientExecutorPage
@@ -12,23 +12,25 @@ import {
   BROWSER_CLIENT_HOST_PAGE_INVENTORY_MAX_PAGES,
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientPageRendererIdentity } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { browserClientPageCommandFailure } from './browser-client-page-command-failure'
 import { BrowserClientPageNavigationFence } from '../lifecycle/browser-client-page-navigation-fence'
-import { BrowserClientPageMemorySaver } from '../lifecycle/browser-client-page-memory-saver'
+import {
+  BrowserClientPageMemorySaver,
+  hostedPageMap
+} from '../lifecycle/browser-client-page-memory-saver'
 import { registerBrowserClientPageMemoryOwner } from '../lifecycle/browser-client-page-memory-registry'
+import { assertExecutionHostRouteNotSuperseded } from '../lifecycle/browser-client-page-execution-host-supersession'
 import {
   findBrowserClientPageByWebContentsId,
   retainedBrowserClientPageCookieJar,
   retireBrowserClientRetainedPage,
   type BrowserClientRetainedPage
 } from '../lifecycle/browser-client-page-retained-state'
-import {
-  recordBrowserClientPagePublishedUrl,
-  snapshotBrowserClientPageInventoryList
-} from '../lifecycle/browser-client-page-inventory'
+import { snapshotBrowserClientPageInventoryList } from '../lifecycle/browser-client-page-inventory'
+import { BrowserClientPageMetadataPublisher } from '../lifecycle/browser-client-page-metadata-publisher'
 import {
   pageAuthorityIdentity,
   type BrowserClientPageAuthorityIdentity,
@@ -36,8 +38,9 @@ import {
 } from './browser-client-page-command-executor-dependencies'
 
 export class BrowserClientPageCommandExecutor {
+  private readonly commands?: ExecutionTracker
   private readonly maxPages: number
-  private readonly pages = new Map<string, BrowserClientRetainedPage>()
+  private readonly pages: Map<string, BrowserClientRetainedPage>
   private readonly creatingPages = new Map<string, BrowserClientHostedPageInventory>()
   private readonly failedPages = new Map<string, BrowserClientHostedPageInventory>()
   private readonly initializers: BrowserClientPageInitializations
@@ -45,6 +48,7 @@ export class BrowserClientPageCommandExecutor {
   private readonly navigationFence = new BrowserClientPageNavigationFence()
   private readonly memorySaver: BrowserClientPageMemorySaver
   private readonly releaseMemoryOwner: () => void
+  readonly pageMetadata: BrowserClientPageMetadataPublisher
   private closePromise: Promise<void> | null = null
   private closingPageAttempts?: Map<BrowserClientRetainedPage, Promise<void>>
   private authority: BrowserClientPageAuthorityIdentity
@@ -53,29 +57,34 @@ export class BrowserClientPageCommandExecutor {
   private readonly assertAvailable = (): void =>
     this.navigationFence.assertAvailable(this.closed || this.authorityTransitioning)
 
-  constructor(private readonly dependencies: BrowserClientPageCommandExecutorDependencies) {
-    this.initializers = new BrowserClientPageInitializations(
-      this.pages,
-      this.failedPages,
-      dependencies.routeWebContents,
-      (page) => this.cleanupPage(page)
-    )
-    this.authority = pageAuthorityIdentity(dependencies)
-    this.memorySaver = new BrowserClientPageMemorySaver({
-      pages: this.pages,
-      failedPages: this.failedPages,
-      dependencies,
-      authority: () => this.authority,
-      isSettled: (browserPageId) =>
-        !this.closed &&
-        !this.authorityTransitioning &&
-        !this.navigationFence.isFenced &&
-        !this.initializers.has(browserPageId) &&
-        !this.profileSwitches.stagedPages.has(browserPageId),
-      assertAvailable: this.assertAvailable,
-      cleanupPage: (page) => this.cleanupPage(page)
-    })
-    this.releaseMemoryOwner = registerBrowserClientPageMemoryOwner(this.memorySaver)
+  constructor(
+    private readonly dependencies: BrowserClientPageCommandExecutorDependencies & {
+      onMembershipChange?(page: string, held: boolean): void
+    }
+  ) {
+    const { onMembershipChange } = dependencies
+    this.commands = onMembershipChange && new ExecutionTracker()
+    const known = onMembershipChange && new Set<string>()
+    const changed = known
+      ? (page: string) => {
+          const command = this.commands?.isActive(page)
+          queueMicrotask(() => {
+            const held = this.hostsPage(page)
+            if (this.closed || held === known.has(page)) {
+              return
+            }
+            if (held) {
+              known.add(page)
+            } else {
+              known.delete(page)
+            }
+            if (!command) {
+              onMembershipChange(page, held)
+            }
+          })
+        }
+      : undefined
+    this.pages = hostedPageMap(changed)
     this.maxPages = dependencies.maxPages ?? BROWSER_CLIENT_HOST_PAGE_INVENTORY_MAX_PAGES
     if (
       !Number.isInteger(this.maxPages) ||
@@ -84,6 +93,46 @@ export class BrowserClientPageCommandExecutor {
     ) {
       throw new Error('browser_client_page_limit_invalid')
     }
+    this.authority = pageAuthorityIdentity(dependencies)
+    const cleanupPage = (page: BrowserClientRetainedPage) => this.cleanupPage(page)
+    this.initializers = new BrowserClientPageInitializations(
+      this.pages,
+      this.failedPages,
+      dependencies.routeWebContents,
+      cleanupPage,
+      {
+        assertAvailable: this.assertAvailable,
+        admitDeferredPage: (id, entry) => this.memorySaver.admitDeferred(id, entry),
+        settleDeferredPage: (id) => this.memorySaver.settleDeferred(id)
+      }
+    )
+    this.memorySaver = new BrowserClientPageMemorySaver({
+      changed,
+      pages: this.pages,
+      creatingPages: this.creatingPages,
+      deferredPages: this.initializers.deferredPages,
+      failedPages: this.failedPages,
+      maxPages: () => this.maxPages,
+      dependencies,
+      authority: () => this.authority,
+      isSettled: (id) =>
+        !this.closed &&
+        !this.authorityTransitioning &&
+        !this.navigationFence.isFenced &&
+        !this.initializers.has(id) &&
+        !this.profileSwitches.stagedPages.has(id),
+      assertAvailable: this.assertAvailable,
+      retireSupersededExecutionHostPages: async (route) => {
+        assertExecutionHostRouteNotSuperseded(this.pages.values(), route)
+      },
+      cleanupPage
+    })
+    this.releaseMemoryOwner = registerBrowserClientPageMemoryOwner(this.memorySaver)
+    this.pageMetadata = new BrowserClientPageMetadataPublisher(
+      dependencies.pageMetadata,
+      this.pages,
+      (id) => !this.closed && !this.authorityTransitioning && !this.initializers.has(id)
+    )
   }
 
   async handle(
@@ -97,18 +146,21 @@ export class BrowserClientPageCommandExecutor {
         errorCode: 'browser_client_page_executor_closed'
       }
     }
+    this.commands?.enter(event.browserPageId)
     try {
       if (closeInitialization) {
         return await closeInitialization(signal)
       }
-      const value = await this.memorySaver.track(event.browserPageId, async () =>
-        (await this.memorySaver.settleCommand(event)) === 'handled'
-          ? undefined
-          : this.executeCommand(event, signal)
+      const value = await this.memorySaver.executeCommand(event, signal, () =>
+        this.executeCommand(event, signal)
       )
       return value === undefined ? { status: 'completed' } : { status: 'completed', value }
     } catch (error) {
       return browserClientPageCommandFailure(error, signal)
+    } finally {
+      this.commands?.leave(event.browserPageId)
+      // Its guest may have settled, or its placement changed, while the command still held the page.
+      this.pageMetadata.commandSettled(event.browserPageId)
     }
   }
 
@@ -126,6 +178,8 @@ export class BrowserClientPageCommandExecutor {
         profileSwitches: this.profileSwitches,
         assertAvailable: this.assertAvailable,
         createPage: (command, commandSignal) => this.createPage(command, commandSignal),
+        restorePage: (command, commandSignal) =>
+          this.memorySaver.restoreAsFreed(command, commandSignal),
         retirePage: (browserPageId, generation) => this.retirePage(browserPageId, generation),
         cleanupPage: (page, previous, releaseUploads) =>
           this.cleanupPage(page, previous, releaseUploads)
@@ -136,11 +190,14 @@ export class BrowserClientPageCommandExecutor {
   }
 
   hasPage(browserPageId: string, pageHostGeneration: number): boolean {
-    return (
-      (this.pages.get(browserPageId)?.generation ??
-        this.memorySaver.freed.get(browserPageId)?.inventory.pageHostGeneration) ===
-      pageHostGeneration
-    )
+    const gen =
+      this.pages.get(browserPageId)?.generation ??
+      this.memorySaver.freed.get(browserPageId)?.inventory.pageHostGeneration
+    return gen === pageHostGeneration
+  }
+
+  hostedPageIds(): string[] {
+    return this.closed ? [] : [...new Set([...this.pages.keys(), ...this.memorySaver.freed.keys()])]
   }
 
   hostsPage(browserPageId: string): boolean {
@@ -157,21 +214,10 @@ export class BrowserClientPageCommandExecutor {
     return this.failedPages.get(browserPageId)?.pageHostGeneration === pageHostGeneration
   }
 
-  readonly recordPublishedPageUrl = (params: unknown): void => {
-    // Only actual initialization owns a requested URL; published pages keep ordinary metadata semantics.
-    const parsed = BrowserClientPageMetadataParams.safeParse(params)
-    if (!parsed.success || this.initializers.has(parsed.data.browserPageId)) {
-      return
-    }
-    recordBrowserClientPagePublishedUrl(this.pages, parsed.data)
-  }
-
   snapshotPageInventory(): readonly BrowserClientHostedPageInventory[] {
-    const freedInventory = [...this.memorySaver.freed].map(
-      ([browserPageId, freed]) => [browserPageId, freed.inventory] as const
-    )
+    const freed = [...this.memorySaver.freed].map(([id, item]) => [id, item.inventory] as const)
     return snapshotBrowserClientPageInventoryList(
-      new Map([...freedInventory, ...this.creatingPages]),
+      new Map([...freed, ...this.initializers.deferredPages, ...this.creatingPages]),
       this.pages.values(),
       this.failedPages
     )
@@ -185,6 +231,7 @@ export class BrowserClientPageCommandExecutor {
     this.closingPageAttempts = new Map()
     this.initializers.cancelAll()
     this.releaseMemoryOwner()
+    this.pageMetadata.dispose()
     return (this.closePromise ??= this.navigationFence
       .fenceBeforeCleanup(
         this.profileSwitches.withStagedPages(this.pages.values()),
@@ -209,6 +256,7 @@ export class BrowserClientPageCommandExecutor {
 
   fenceNavigation(): void {
     this.initializers.cancelAll()
+    this.memorySaver.cancelWakes()
     this.navigationFence.fence(this.profileSwitches.withStagedPages(this.pages.values()), (claim) =>
       this.dependencies.routeWebContents.revokeNavigation(claim)
     )
@@ -220,6 +268,7 @@ export class BrowserClientPageCommandExecutor {
     }
     this.authorityTransitioning = true
     this.initializers.cancelAll()
+    this.memorySaver.cancelWakes()
     this.navigationFence.revoke(
       this.profileSwitches.withStagedPages(this.pages.values()),
       (claim) => this.dependencies.routeWebContents.revokeNavigation(claim)
@@ -233,6 +282,11 @@ export class BrowserClientPageCommandExecutor {
     this.initializers.retireCleanupReceipts()
     this.authority = pageAuthorityIdentity(input)
     this.authorityTransitioning = false
+    this.memorySaver.resumeWakes()
+  }
+
+  whenWakesSettled(): Promise<void> {
+    return this.memorySaver.whenWakesSettled()
   }
 
   retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean> {
@@ -253,18 +307,19 @@ export class BrowserClientPageCommandExecutor {
   }
 
   private createPage(event: BrowserClientHostCommandEvent, signal: AbortSignal): Promise<void> {
-    return new BrowserClientExecutorPageCreation(
-      this.dependencies,
-      this.authority,
-      this.pages,
-      this.creatingPages,
-      this.failedPages,
-      this.memorySaver.freed,
-      this.initializers,
-      this.maxPages,
-      this.assertAvailable,
-      (id, generation) => this.retirePage(id, generation)
-    ).createPage(event, signal)
+    return new BrowserClientExecutorPageCreation({
+      dependencies: this.dependencies,
+      authority: this.authority,
+      pages: this.pages,
+      creatingPages: this.creatingPages,
+      failedPages: this.failedPages,
+      freedPages: this.memorySaver.freed,
+      droppingPages: this.memorySaver.dropping,
+      initializers: this.initializers,
+      maxPages: this.maxPages,
+      assertAvailable: this.assertAvailable,
+      retirePage: (id, generation) => this.retirePage(id, generation)
+    }).createPage(event, signal)
   }
 
   acquireInitialization(event: BrowserClientHostCommandEvent) {

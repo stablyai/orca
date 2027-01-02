@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { startWindowsTerminalCapabilityReprobe } from './windows-terminal-capability-reprobe'
 import { readWindowsTerminalCapabilities } from './windows-terminal-capability-read'
 import { isWindowsTerminalCapabilityOwnerHeld } from './windows-terminal-capability-holds'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type WindowsTerminalCapabilities = {
   wslAvailable: boolean
@@ -120,6 +120,12 @@ export function getCachedWindowsTerminalCapabilities(
   return cachedCapabilitiesByOwnerKey.get(ownerKey)?.capabilities ?? UNAVAILABLE_CAPABILITIES
 }
 
+export function getCachedWindowsTerminalCapabilitiesEntry(
+  ownerKey = 'local'
+): { capabilities: WindowsTerminalCapabilities; loadedAt: number } | null {
+  return cachedCapabilitiesByOwnerKey.get(ownerKey) ?? null
+}
+
 export function hasCachedWindowsTerminalCapabilities(ownerKey = 'local'): boolean {
   return cachedCapabilitiesByOwnerKey.has(ownerKey)
 }
@@ -176,7 +182,7 @@ export function loadWindowsTerminalCapabilities(
   return nextPendingCapabilities
 }
 
-export function selectWindowsTerminalCapabilitiesForOwner(
+function selectWindowsTerminalCapabilitiesForOwner(
   state: WindowsTerminalCapabilityHookState,
   enabled: boolean,
   ownerKey: string

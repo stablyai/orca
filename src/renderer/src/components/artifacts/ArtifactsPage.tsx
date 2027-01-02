@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { ArtifactCollection } from './ArtifactCollection'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
@@ -16,6 +17,7 @@ import {
 import { useArtifactPagination } from './useArtifactPagination'
 import { useArtifactDeletion } from './use-artifact-deletion'
 import { ArtifactLiveRegion } from './ArtifactLiveRegion'
+import { appStoreActions } from '@/store/actions'
 
 /** Why after a frame: the pressed control (pill ×, Clear, Delete, a deleted row) unmounts on commit and
  * drops focus to body. Only then does focus move: to the Filters button, or to the page itself once the
@@ -37,17 +39,18 @@ function focusIfDropped(
 
 export default function ArtifactsPage(): React.JSX.Element {
   const t = useTranslate()
-  const closePage = useAppStore((state) => state.closeArtifactsPage)
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const refreshAuth = useAppStore((state) => state.refreshCurrentOrcaProfileAuth)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const settings = useAppStore((state) => state.settings)
+  const closePage = appStoreActions.closeArtifactsPage
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const refreshAuth = appStoreActions.refreshCurrentOrcaProfileAuth
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   // Claim publishing is blocked only after settings load; sharing requires explicit capability opt-in.
   const publishingBlockedByTeam = useOrcaTeamFeatureBlocked(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
   )
-  const publishingBlocked = settings ? settings.artifactSharingEnabled !== true : false
+  const publishingBlocked = useAppStoreKey('settings', (settings) =>
+    settings ? settings.artifactSharingEnabled !== true : false
+  )
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null)
   const signedIn = authStatus?.state === 'connected'
   const needsReconnect = authStatus?.state === 'reconnect-required'
@@ -63,8 +66,10 @@ export default function ArtifactsPage(): React.JSX.Element {
     loading,
     loadingMore,
     nextCursor,
+    refreshedAtMs,
     loadArtifacts,
     loadMoreArtifacts,
+    retryLoad,
     removeArtifact,
     setError
   } = useArtifactPagination(authStatus, refreshAuth)
@@ -90,7 +95,13 @@ export default function ArtifactsPage(): React.JSX.Element {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'Escape' || event.defaultPrevented) {
+      // A held Escape that cleared search or closed an overlay must not cascade into leaving the page.
+      if (
+        event.key !== 'Escape' ||
+        event.repeat ||
+        event.defaultPrevented ||
+        isImeOwnedKeyboardEvent(event)
+      ) {
         return
       }
       const target = event.target
@@ -126,15 +137,11 @@ export default function ArtifactsPage(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [closePage, selectedSlug])
 
-  // A true total only (D1 R6): every page is loaded, nothing is loading and the last load did not fail.
+  // A true total only: every page is loaded, nothing is loading and the last load did not fail.
   const artifactCount =
     signedIn && hasLoadedCurrentPage && !loading && !error && !nextCursor ? artifacts.length : null
   const errorNotice = error ? (
-    <ArtifactsPageErrorBanner
-      error={error}
-      loading={loading}
-      onRetry={() => void loadArtifacts()}
-    />
+    <ArtifactsPageErrorBanner error={error} loading={loading} onRetry={() => void retryLoad()} />
   ) : null
 
   return (
@@ -161,7 +168,7 @@ export default function ArtifactsPage(): React.JSX.Element {
             onOpenAccountSettings={openAccountSettings}
           />
         </>
-      ) : loading && artifacts.length === 0 ? (
+      ) : (loading || (!hasLoadedCurrentPage && !error)) && artifacts.length === 0 ? (
         <>
           {errorNotice}
           <ArtifactsPageSkeleton />
@@ -169,17 +176,19 @@ export default function ArtifactsPage(): React.JSX.Element {
       ) : artifacts.length === 0 ? (
         <>
           {errorNotice}
-          <ArtifactsPageEmptyState
-            hasMore={Boolean(nextCursor)}
-            loadingMore={loadingMore}
-            publishingBlocked={publishingBlocked}
-            publishingBlockedByTeam={publishingBlockedByTeam}
-            onLoadMore={() => void loadMoreArtifacts()}
-            onOpenArtifactsSettings={() => {
-              openSettingsTarget({ pane: 'artifacts', repoId: null })
-              openSettingsPage()
-            }}
-          />
+          {hasLoadedCurrentPage || publishingBlocked || publishingBlockedByTeam ? (
+            <ArtifactsPageEmptyState
+              hasMore={Boolean(nextCursor)}
+              loadingMore={loadingMore}
+              publishingBlocked={publishingBlocked}
+              publishingBlockedByTeam={publishingBlockedByTeam}
+              onLoadMore={() => void loadMoreArtifacts()}
+              onOpenArtifactsSettings={() => {
+                openSettingsTarget({ pane: 'artifacts', repoId: null })
+                openSettingsPage()
+              }}
+            />
+          ) : null}
         </>
       ) : (
         <ArtifactCollection
@@ -193,7 +202,9 @@ export default function ArtifactsPage(): React.JSX.Element {
           deleteArtifacts={deleteArtifacts}
           clearSelectionRef={clearSelectionRef}
           hasMore={Boolean(nextCursor)}
+          loading={loading}
           loadingMore={loadingMore}
+          refreshedAtMs={refreshedAtMs}
           loadMore={() => void loadMoreArtifacts()}
           notice={errorNotice}
         />

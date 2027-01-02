@@ -1,6 +1,6 @@
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { RelayDialStageSource } from './relay-dial-stage'
-import type { DeviceResumeConfirmed } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { DeviceResumeConfirmed } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 
 export type MobileRelayRpcSession = RpcClient &
   RelayDialStageSource & {
@@ -8,5 +8,7 @@ export type MobileRelayRpcSession = RpcClient &
     getAttachDeadlineAt(): number | null
     getResumeExpiresAt(): number | null
     getResumeConfirmation(): DeviceResumeConfirmed | null
+    /** Resolves once async post-auth resume confirmation settles (or null if the session closed first). */
+    whenResumeConfirmed?: () => Promise<DeviceResumeConfirmed | null>
     getFailure(): Error | null
   }

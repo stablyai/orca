@@ -1,9 +1,16 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { getInFlightEditorSaveContent } from '@/store/slices/editor/buffers/editor-pending-flush'
+import {
+  diskBaselineSignatureLength,
+  getWrittenContentDiskSignature
+} from '#shared/file-write/disk-baseline-signature'
 import type { DiffContent, FileContent } from '../../loading/editor-panel-content-types'
-import { isEditorContentUnchanged } from './editor-content-dirty-state'
+import { isEditorContentAtBaseline } from './editor-content-dirty-state'
 import { applyEditorBufferText } from './editor-buffer-adapter'
+import { appStoreActions } from '@/store/actions'
 
 /** Commit loaded-content refs in layout effects: stabilize handler identity without letting discarded renders advance dirty baselines. */
 export function useEditorContentChangeHandler({
@@ -13,9 +20,9 @@ export function useEditorContentChangeHandler({
   fileContents: Record<string, FileContent>
   diffContents: Record<string, DiffContent>
 }): (file: OpenFile | null, content: string) => void {
-  const markFileDirty = useAppStore((s) => s.markFileDirty)
-  const setEditorDraft = useAppStore((s) => s.setEditorDraft)
-  const clearEditorDraft = useAppStore((s) => s.clearEditorDraft)
+  const markFileDirty = appStoreActions.markFileDirty
+  const setEditorDraft = appStoreActions.setEditorDraft
+  const clearEditorDraft = appStoreActions.clearEditorDraft
   const fileContentsRef = useRef(fileContents)
   const diffContentsRef = useRef(diffContents)
   useLayoutEffect(() => {
@@ -25,30 +32,54 @@ export function useEditorContentChangeHandler({
 
   return useCallback(
     (file: OpenFile | null, content: string) => {
-      if (
-        !file ||
-        !useAppStore.getState().openFiles.some((candidate) => candidate.id === file.id)
-      ) {
+      if (!file) {
+        return
+      }
+      const state = useAppStore.getState()
+      const liveFile = state.openFiles.find((candidate) => candidate.id === file.id)
+      if (!liveFile) {
         return
       }
       setEditorDraft(file.id, content)
-      applyEditorBufferText(useAppStore.getState(), file, content)
+      applyEditorBufferText(state, file, content)
       const ignoreTrailingWhitespace = file.language === 'markdown'
       if (file.mode === 'edit') {
-        const original = fileContentsRef.current[file.id]?.content ?? ''
-        markFileDirty(
-          file.id,
-          !isEditorContentUnchanged(content, original, ignoreTrailingWhitespace)
-        )
+        const loaded = fileContentsRef.current[file.id]
+        let atBaseline = isEditorContentAtBaseline(content, loaded, ignoreTrailingWhitespace)
+        if (atBaseline) {
+          const inFlightContent = getInFlightEditorSaveContent(editorBufferIdOfView(state, file.id))
+          if (inFlightContent !== undefined && inFlightContent !== content) {
+            atBaseline = false
+          } else if (
+            loaded &&
+            liveFile.lastKnownDiskSignature !== undefined &&
+            diskBaselineSignatureLength(liveFile.lastKnownDiskSignature) !== null
+          ) {
+            const loadedSignature = getWrittenContentDiskSignature(loaded.content)
+            if (
+              loadedSignature !== liveFile.lastKnownDiskSignature &&
+              (content === loaded.content ||
+                getWrittenContentDiskSignature(content) !== liveFile.lastKnownDiskSignature)
+            ) {
+              atBaseline = false
+            }
+          }
+        }
+        const atSavedText =
+          atBaseline &&
+          (!ignoreTrailingWhitespace || isEditorContentAtBaseline(content, loaded, false))
+        markFileDirty(file.id, !atBaseline)
         // Why: back at the saved text, a kept draft could later restore stale text into the model.
-        if (content === original) {
+        if (atSavedText) {
           clearEditorDraft(file.id)
         }
         return
       }
       const diffContent = diffContentsRef.current[file.id]
-      const original = diffContent?.kind === 'text' ? diffContent.modifiedContent : ''
-      markFileDirty(file.id, !isEditorContentUnchanged(content, original, ignoreTrailingWhitespace))
+      markFileDirty(
+        file.id,
+        !isEditorContentAtBaseline(content, diffContent, ignoreTrailingWhitespace)
+      )
     },
     [clearEditorDraft, markFileDirty, setEditorDraft]
   )

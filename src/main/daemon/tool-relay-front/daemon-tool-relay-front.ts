@@ -12,13 +12,13 @@ export const TOOL_RELAY_FRONT_MAX_HELD = 64
 /** Keeps the front's whole share (below) under 400 descriptors, well inside a default limit. */
 export const TOOL_RELAY_FRONT_MAX_PIPES = 128
 /** Connections being answered 503 (each lingers briefly for its peer to read the answer). */
-export const TOOL_RELAY_FRONT_MAX_ANSWERING = 64
+const TOOL_RELAY_FRONT_MAX_ANSWERING = 64
 /**
  * The front's share of the daemon's file descriptors, beside its terminals: the listener, one per
  * held or answering connection, two per pipe. Sizing it from the daemon's own descriptor limit is a
  * follow-up.
  */
-export const TOOL_RELAY_FRONT_FD_BUDGET =
+const TOOL_RELAY_FRONT_FD_BUDGET =
   1 + TOOL_RELAY_FRONT_MAX_HELD + TOOL_RELAY_FRONT_MAX_ANSWERING + 2 * TOOL_RELAY_FRONT_MAX_PIPES
 /** How long an answered connection may stay open for its peer to read the answer. */
 const ANSWER_LINGER_MS = 5_000
@@ -67,6 +67,7 @@ export class DaemonToolRelayFront {
   readonly kept = new DaemonToolRelayKeptGrants()
   /** Told once the front's work is gone, after it alone kept the daemon from retiring. */
   onSettled: (() => void) | null = null
+  private refusesNewAgents = false
   private recheck = false
 
   constructor(
@@ -95,9 +96,14 @@ export class DaemonToolRelayFront {
     return (this.server ? 1 : 0) + this.held.size + this.answering.size + 2 * this.pipes.size
   }
 
+  /** Once this start can keep no more agents, new launches take no front and go app-bound. */
+  refuseNewAgents(): void {
+    this.refusesNewAgents = true
+  }
+
   /** This start's front port, listening from the first ask until the daemon exits. */
   open(): Promise<number> {
-    if (this.disposed) {
+    if (this.disposed || this.refusesNewAgents) {
       return Promise.reject(new Error('Tool relay front closed'))
     }
     this.listening ??= new Promise<number>((resolve, reject) => {

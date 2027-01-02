@@ -1,14 +1,11 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   createRepoExecutionHostLookup,
   type ExecutionHostOwnerLookup
-} from '../../../../../shared/execution-host/worktree-execution-host-resolution'
+} from '#shared/execution-host/worktree-execution-host-resolution'
 
-type RepoOwnerRecord = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
+type RepoOwnerRecord = Pick<Repo, 'id' | 'connectionId' | 'executionHostId' | 'kind'>
 const EMPTY_ROWS: readonly RepoOwnerRecord[] = []
 const EMPTY_EXECUTION_HOST_LOOKUP = createRepoExecutionHostLookup(() => EMPTY_ROWS)
 const repoExecutionHostLookupCache = new WeakMap<
@@ -24,7 +21,7 @@ const qualifiedRepoOwnerIndexCache = new WeakMap<
   readonly RepoOwnerRecord[],
   ReadonlyMap<string, IndexedRepoOwnerResolution>
 >()
-export type IndexedRepoOwnerResolution =
+type IndexedRepoOwnerResolution =
   | { kind: 'resolved'; owner: RepoOwnerRecord }
   | { kind: 'missing' }
   | { kind: 'ambiguous' }

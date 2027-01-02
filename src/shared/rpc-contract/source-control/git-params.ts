@@ -68,6 +68,7 @@ export const ResolvedSourceControlAiGenerationParams = lazyZodSchema(() =>
     model: z.string(),
     usesOrcaDefaultModel: z.boolean().optional(),
     thinkingLevel: z.string().optional(),
+    usesOrcaDefaultEffort: z.boolean().optional(),
     customPrompt: z.string().optional(),
     commandInputTemplate: z.string().optional(),
     agentArgs: z.string().optional(),
@@ -82,7 +83,7 @@ export const GitGenerateCommitMessage = lazyZodSchema(() =>
     sourceControlAi: SourceControlAiSettings.optional(),
     sourceControlAiResolvedParams: ResolvedSourceControlAiGenerationParams.optional(),
     agentCmdOverrides: z.record(z.string(), z.string()).optional(),
-    // Why: 'blank' (Blank terminal) and a removed agent (an older client's saved Gemini CLI) pick the same fallback as null.
+    // Why: 'blank' (Blank terminal) and an agent this build doesn't know pick the same fallback as null.
     defaultTuiAgent: z.preprocess(
       (value) =>
         value === 'blank' || (typeof value === 'string' && !isTuiAgent(value)) ? null : value,
@@ -95,7 +96,9 @@ export const GitGenerateCommitMessage = lazyZodSchema(() =>
 export const GitDiscoverCommitMessageModels = lazyZodSchema(() =>
   WorktreeSelector.extend({
     agentId: z.string().min(1, 'Missing agent id'),
-    agentCmdOverrides: z.record(z.string(), z.string()).optional()
+    agentCmdOverrides: z.record(z.string(), z.string()).optional(),
+    // Commit/PR generation omits the agent's default Arguments; terminal pickers leave this unset.
+    forTextGeneration: z.boolean().optional()
   })
 )
 
@@ -125,12 +128,20 @@ export const GitBulkStage = lazyZodSchema(() =>
   })
 )
 
+export const GitBulkDiscard = lazyZodSchema(() =>
+  GitBulkPaths.extend({
+    stagedPaths: z.array(z.string().min(1, 'Missing file path')).optional()
+  })
+)
+
 export const GitPushTargetParam = lazyZodSchema(() =>
   z.object({
     remoteName: z.string(),
     branchName: z.string(),
     remoteUrl: z.string().optional(),
-    remoteCreated: z.boolean().optional()
+    remoteCreated: z.boolean().optional(),
+    localBranchName: z.string().optional(),
+    formerBranchTip: FullGitObjectId.optional()
   })
 )
 
@@ -138,13 +149,29 @@ export const GitPush = lazyZodSchema(() =>
   WorktreeSelector.extend({
     publish: z.boolean().optional(),
     forceWithLease: z.boolean().optional(),
+    /** The remote commit the user saw. Older hosts drop it and force with Git's own lease. */
+    pushLease: z
+      .object({ upstreamName: z.string().min(1), upstreamOid: FullGitObjectId })
+      .optional(),
     pushTarget: GitPushTargetParam.optional()
   })
 )
 
 export const GitTargetedRemote = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    afterFetch: z.boolean().optional(),
+    forSync: z.boolean().optional(),
     pushTarget: GitPushTargetParam.optional()
+  })
+)
+
+export const GitUpstreamStatusParams = lazyZodSchema(() =>
+  GitTargetedRemote.extend({
+    // Optional and tolerant so older hosts strip it and unknown values degrade safely to exact verification.
+    divergedProbeMode: z
+      .unknown()
+      .transform((value) => (value === 'fast' ? 'fast' : value === 'exact' ? 'exact' : undefined))
+      .optional()
   })
 )
 
@@ -152,9 +179,43 @@ export const GitForkSync = lazyZodSchema(() =>
   WorktreeSelector.extend({
     expectedUpstream: z.object({
       owner: z.string().trim().min(1),
-      repo: z.string().trim().min(1)
-    })
+      repo: z.string().trim().min(1),
+      host: z.string().trim().optional()
+    }),
+    // Safe-auto sync no user asked for: refused on a stopped WSL distro instead of starting it.
+    background: z.boolean().optional()
   })
+)
+
+export const GitLocalBaseBranchSyncOperation = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    repoId: z.string().min(1).max(512),
+    // Client-chosen: names one Sync so its status and Undo can only follow that write.
+    operationId: z.string().regex(/^[A-Za-z0-9-]{16,64}$/)
+  })
+)
+
+// Keeps the ref one `update-ref --stdin` token (no controls, space or ~^:?*[\); the host runs check-ref-format.
+function isRemoteTrackingRefName(ref: string): boolean {
+  return (
+    ref.length > 'refs/remotes/'.length &&
+    ref.startsWith('refs/remotes/') &&
+    ![...ref].some((ch) => ch <= ' ' || ch === '\u007f' || '~^:?*[\\'.includes(ch))
+  )
+}
+
+export const GitLocalBaseBranchSync = lazyZodSchema(() =>
+  GitLocalBaseBranchSyncOperation.extend({
+    localBranch: z.string().min(1).max(1024),
+    // Lowercase only: the host compares these to `rev-parse` output, and refuses all-zero ids.
+    localOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+    remoteOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+    remoteTrackingRef: z.string().max(2048).refine(isRemoteTrackingRefName).optional()
+  })
+)
+
+export const GitRetryStaleBase = lazyZodSchema(() =>
+  WorktreeSelector.extend({ baseRef: z.string().min(1).max(1024) })
 )
 
 export const GitContinueRebase = lazyZodSchema(() =>
@@ -217,7 +278,8 @@ export const GitRemoteFileUrl = lazyZodSchema(() =>
       .transform((v) => (typeof v === 'string' ? v : ''))
       .pipe(z.string().min(1, 'Missing relative path')),
     line: z.number().int().min(1),
-    endLine: z.number().int().min(1).optional()
+    endLine: z.number().int().min(1).optional(),
+    wakeWslDistro: z.boolean().optional()
   })
 )
 
@@ -226,6 +288,7 @@ export const GitRemoteCommitUrl = lazyZodSchema(() =>
     sha: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(FullGitObjectId)
+      .pipe(FullGitObjectId),
+    wakeWslDistro: z.boolean().optional()
   })
 )

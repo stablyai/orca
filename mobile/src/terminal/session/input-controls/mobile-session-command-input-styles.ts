@@ -1,6 +1,4 @@
-import { StyleSheet } from 'react-native'
-
-import { spacing, typography } from '../../../theme/mobile-theme'
+import { radii, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
 export const mobileSessionCommandInputStylesSheet = themedStyleSheet((colors) => ({
@@ -8,20 +6,24 @@ export const mobileSessionCommandInputStylesSheet = themedStyleSheet((colors) =>
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.sm,
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm
+    marginHorizontal: spacing.lg,
+    marginVertical: spacing.xs,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.group,
+    backgroundColor: colors.translucentFill
   },
   // The update notice in the banner's place: its row, then the same dismiss.
   createWarningNotice: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle,
-    paddingRight: spacing.md
+    paddingRight: spacing.md,
+    marginHorizontal: spacing.lg,
+    marginVertical: spacing.xs,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.group,
+    backgroundColor: colors.translucentFill
   },
   createWarningNoticeRow: { flex: 1, minWidth: 0 },
   createWarningText: {
@@ -36,28 +38,6 @@ export const mobileSessionCommandInputStylesSheet = themedStyleSheet((colors) =>
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: -4
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl
-  },
-  emptyText: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    marginBottom: spacing.lg
-  },
-  createError: {
-    color: colors.statusRed,
-    fontSize: 13,
-    marginBottom: spacing.sm
-  },
-  emptyActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: spacing.sm
   },
   keyboardDismissGlyph: {
     alignItems: 'center',

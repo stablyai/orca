@@ -1,6 +1,7 @@
+import type { StaleWorktreeBase } from './base-refs/stale-worktree-base'
 import type { WorktreeCatalogVersion } from './catalog/catalog-version'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { ArchiveHookOverride } from './removal/archive-hook-removal-gate'
+import type { ArchiveHookOverride, ArchiveHookSkipped } from './removal/archive-hook-removal-gate'
 import type { WorkspaceSource } from '../workspace/creation/workspace-source'
 import type { TaskSourceContext } from '../work-items/task-source-context'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
@@ -50,6 +51,14 @@ export type RunApprovedWorktreeSetupResult =
   | { status: 'started' | 'not_configured' | 'unsupported' }
   // The content changed again since the prompt; nothing ran.
   | { status: 'mismatch'; setupTrustMismatch: SetupTrustMismatch }
+
+/** Run a created worktree's Setup on this machine and settle when it ends, before its chat opens. */
+export type RunSetupBeforeChatArgs = {
+  worktreeId: string
+  worktreePath: string
+  setup: WorktreeSetupLaunch
+  defaultTabs?: WorktreeDefaultTabsLaunch
+}
 
 export type WorktreeCreateTimingPhase = {
   phase: string
@@ -103,6 +112,9 @@ export type CreateWorktreeArgs = {
   /** Distinguishes user labels from generated artifact titles at creation time. */
   displayNameKind?: 'generated' | 'user'
   baseBranch?: string
+  /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
+  memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   /** Source Control compare target when it differs from the checkout start point. */
   compareBaseRef?: string
   /** Existing local branches may contain slashes that the filesystem-safe worktree name cannot. */
@@ -115,6 +127,8 @@ export type CreateWorktreeArgs = {
   approvedSetupHash?: string
   /** Earlier approvals for the repo that also match; see ApprovedSetupHashes. */
   approvedSetupHashes?: string[]
+  /** Desktop IPC only. An anchor approval never covers a linked checkout. */
+  companionSetupApprovals?: { repoId: string; sourcePath: string; hashes: string[] | 'all' }[]
   /** Per-create choice; omitted callers use the execution host's saved default. */
   setupOnly?: boolean
   sparseCheckout?: CreateSparseCheckoutRequest
@@ -150,6 +164,8 @@ export type CreateWorktreeArgs = {
   startup?: WorktreeStartupLaunch
   /** Correlate concurrent background creates with renderer progress; synchronous callers may omit it. */
   creationId?: string
+  /** A paired host answers a Retry under the same key with the workspace whose reply was lost. */
+  clientMutationId?: string
 }
 
 export type WorktreeCheckoutProgress = {
@@ -177,6 +193,8 @@ export type AdoptProvisionedRootArgs = CreateWorktreeArgs & {
 export type CreateWorktreeResult = {
   /** The catalog this create produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
+  /** Window key owning the created workspace; lets non-owner creators skip local activation. */
+  ownerWindowKey?: string
   worktree: Worktree & {
     parentWorktreeId?: string | null
     childWorktreeIds?: string[]
@@ -196,11 +214,15 @@ export type CreateWorktreeResult = {
     startupPolicy: 'start-immediately' | 'wait-for-setup'
     state: 'running' | 'skipped' | 'not_configured' | 'spawn_failed'
     terminalHandle?: string
+    /** True when unapproved shared setup or default-tab commands were skipped for lack of host trust. */
+    unapprovedSharedSetupSkipped?: true
   }
   defaultTabs?: WorktreeDefaultTabsLaunch
   /** Setup and default-tab commands were skipped because the created branch's differ from the approved ones. */
   setupTrustMismatch?: SetupTrustMismatch
   warning?: string
+  /** Its message is also in `warning`; older hosts send only that. */
+  staleBase?: StaleWorktreeBase
   baseFallback?: WorktreeCreateBaseFallback
   initialBaseStatus?: WorktreeBaseStatusEvent
   localBaseRefRefresh?: LocalBaseRefRefreshResult
@@ -222,21 +244,95 @@ export type WorktreeCreateBaseFallback = {
 }
 
 export type PreservedWorktreeBranch = {
+  cleanupId?: string
   branchName: string
   head?: string
+  /** 'detached-commits': Orca created this branch to hold a detached checkout's unpushed commits;
+   *  'protected': report the branch without offering a forced delete or attaching a fallback commit.
+   *  'unverified': the default check failed. Allow a manual retry only. */
+  reason?: 'detached-commits' | 'protected' | 'unverified'
+}
+
+export type WorktreeBranchDeleteOutcome =
+  | 'deleted'
+  | 'skipped'
+  | 'preserved'
+  | 'checked-out'
+  | 'not-found'
+  | 'detached'
+
+export type WorktreeBranchRecovery = {
+  branchName: string
+  head: string
+  status: 'restored' | 'missing' | 'unconfirmed'
 }
 
 export type RemoveWorktreeResult = {
   /** The catalog this removal produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
+  /** Whether Orca deleted the worktree's local branch. Additive, older hosts and unsettled removals omit it. */
+  branchDeleted?: boolean
+  /** Why the local branch was deleted or kept. Additive, older hosts and unsettled removals omit it. */
+  branchDeleteOutcome?: WorktreeBranchDeleteOutcome
+  /** The deleted tip after Git attempted to restore it. Never a force-delete target. */
+  branchRecovery?: WorktreeBranchRecovery
   preservedBranch?: PreservedWorktreeBranch
+  /** Only hosts that enforce a runtime-qualified branch selector return this. */
+  preservedBranchRuntimeId?: string
+  /** The host saved no fork remote to prune on retry. Older hosts omit this. */
+  preservedBranchRefOnly?: true
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
+  nestedBranchRecoveries?: (WorktreeBranchRecovery & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride
+  /** Present when a configured archive script ran and succeeded before deletion. */
+  archiveHookRan?: true
+  /** Present when the repo has an archive hook that was not attempted before deletion finished. */
+  archiveHookSkipped?: ArchiveHookSkipped
+  /** Non-fatal host warning returned on removal. */
+  warning?: string
+  /** The detached HEAD whose unpushed commits Orca could not save on a branch; `warning` holds the
+   *  recovery command. Additive, older hosts omit it. */
+  unsavedDetachedHead?: string
+  /** The checkout is gone, but the final commit recovery result is unavailable. */
+  commitRecoveryUnknown?: true
   /** Legacy clients receive acceptance before deletion finishes; capable clients wait for completion. */
   removing?: true
+  /** Git lists a registration at the vacated path (or one could not be ruled out), so host purge was skipped. */
+  replacementCheckoutAtPath?: true
+  /** Only with `replacementCheckoutAtPath`: Git could not be checked, so nothing is known about the path. */
+  replacementCheckoutUnconfirmed?: true
+}
+
+export type KeptForCheckoutAtPath = {
+  replacementCheckoutAtPath: true
+  replacementCheckoutUnconfirmed?: true
+}
+
+/** Forward a kept outcome: the qualifier is rebuilt as a literal only alongside the gate. */
+export function keptForCheckoutAtPath(
+  result: Pick<RemoveWorktreeResult, 'replacementCheckoutUnconfirmed'>
+): KeptForCheckoutAtPath {
+  return result.replacementCheckoutUnconfirmed === true
+    ? { replacementCheckoutAtPath: true, replacementCheckoutUnconfirmed: true }
+    : { replacementCheckoutAtPath: true }
+}
+
+/** Kept-path certainty. 'listed' is a compatibility category only, never proof that a new checkout exists. */
+export function keptCheckoutCertainty(
+  result: Pick<RemoveWorktreeResult, 'replacementCheckoutAtPath' | 'replacementCheckoutUnconfirmed'>
+): 'none' | 'unconfirmed' | 'listed' {
+  if (result.replacementCheckoutAtPath !== true) {
+    return 'none'
+  }
+  return result.replacementCheckoutUnconfirmed === true ? 'unconfirmed' : 'listed'
 }
 
 export type ForceDeleteWorktreeBranchResult = {
   deleted: true
 }
+
+/** Electron strips error data. A caller that understands recovery can request the refusal as a reply. */
+export type ForceDeleteWorktreeBranchReply =
+  | ForceDeleteWorktreeBranchResult
+  | { branchRecovery: WorktreeBranchRecovery['status']; message: string }

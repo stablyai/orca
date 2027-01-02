@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import {
   getRuntimeServerConnectionState,
   type RuntimeHostDetails
 } from '../runtime-environments/catalog/runtime-environment-host-details'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import {
+  isConnectedRuntimeHostState,
+  type RuntimeHostConnectionState
+} from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import { SessionHistoryComputerRow } from './SessionHistoryComputerRow'
 import type { SessionSearchComputerState } from './session-search-computer-rollup'
 import {
@@ -18,17 +20,24 @@ import {
   sessionSearchStatusDetails,
   sessionSearchStatusMessage
 } from '../../session-search/session-search-status'
+import { forgetSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
+import { appStoreActions } from '@/store/actions'
 
 export function SessionHistoryServerRow({
   environment,
+  name,
   details,
+  connection,
   refresh = 0,
   onError,
   onStateChange
 }: {
   environment: PublicKnownRuntimeEnvironment
+  name: string
   details: RuntimeHostDetails | undefined
+  /** Set for hosts the catalog does not probe (WSL hosts), with the copy for when it is down. */
+  connection?: { state: RuntimeHostConnectionState; offlineStatus: string }
   /** Bumped by the pane after it changes this host from outside the row. */
   refresh?: number
   onError: (message: string | null) => void
@@ -39,11 +48,11 @@ export function SessionHistoryServerRow({
   const intlLocale = useIntlLocale()
   const hostId = toRuntimeExecutionHostId(environment.id)
   const mounted = useMountedRef()
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const [tooOldOnSet, setTooOldOnSet] = useState(false)
   const [busy, setBusy] = useState(false)
-  const connectionState = getRuntimeServerConnectionState(details)
+  const connectionState = connection?.state ?? getRuntimeServerConnectionState(details)
   const connected = isConnectedRuntimeHostState(connectionState)
   const { status, failed, hostTooOld, adopt } = useSessionSearchStatus({
     executionHostId: hostId,
@@ -70,6 +79,7 @@ export function SessionHistoryServerRow({
     onError(null)
     try {
       adopt(await window.api.aiVault.setSearchEnabled(hostId, next))
+      forgetSessionSearchConsent(environment.id)
     } catch (error) {
       if (!mounted.current) {
         return
@@ -82,7 +92,7 @@ export function SessionHistoryServerRow({
         t(
           'sessionHistory.settings.serverToggleError',
           'Could not change session search on {{host}}. Try again.',
-          { host: environment.name }
+          { host: name }
         )
       )
     } finally {
@@ -103,7 +113,7 @@ export function SessionHistoryServerRow({
 
   const row = {
     kind: 'server' as const,
-    name: environment.name,
+    name,
     version: details?.runtimeStatus?.appVersion ?? null,
     onToggle: () => void toggle()
   }
@@ -134,7 +144,7 @@ export function SessionHistoryServerRow({
         status={
           checking
             ? sessionSearchCheckingMessage(t)
-            : t('sessionHistory.settings.serverOffline', 'Offline')
+            : (connection?.offlineStatus ?? t('sessionHistory.settings.serverOffline', 'Offline'))
         }
       />
     )

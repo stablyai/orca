@@ -1,4 +1,5 @@
-import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,40 +16,43 @@ import {
 } from '@/components/ui/select'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function TaskPageSourceBar({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'providerStatus'
+    | 'accountScope'
+    | 'listOptions'
+    | 'sourceState'
+    | 'availabilityNotices'
+    | 'resumeState'
+    | 'jiraDetail'
+    | 'jiraLoad'
+    | 'linearTeamPicker'
+    | 'linearPresentation'
+    | 'connectDialogs'
+    | 'sourceDisplay'
+    | 'composerActions'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const {
-    openTaskPage,
-    updateSettings,
-    selectJiraSite,
-    linearConnected,
-    jiraConnected,
-    linearWorkspaces,
-    selectedLinearWorkspaceId,
-    jiraSites,
-    selectedJiraSiteId,
-    visibleSourceOptions,
-    taskSource,
-    taskSourceContextSummary,
-    taskSourceAvailabilityNoticeByProvider,
-    taskSourceManuallyChangedRef,
-    setSelectedJiraIssueKey,
-    setSelectedJiraIssueFallback,
-    setJiraIssues,
-    setJiraLoading,
-    setJiraError,
-    defaultLinearTeamSelection,
-    linearTeamSelection,
-    linearTeamOptions,
-    selectedLinearTeamForExternalLink,
-    setLinearConnectOpen,
-    handleLinearWorkspaceChange,
-    handleLinearTeamSelectionChange,
-    handleLinearScopeOpen
-  } = model
+  const { linearConnected, jiraConnected } = groups.providerStatus
+  const { linearWorkspaces, selectedLinearWorkspaceId, jiraSites, selectedJiraSiteId } =
+    groups.accountScope
+  const { visibleSourceOptions } = groups.listOptions
+  const { taskSource } = groups.sourceState
+  const { taskSourceAvailabilityNoticeByProvider } = groups.availabilityNotices
+  const { taskSourceManuallyChangedRef } = groups.resumeState
+  const { setSelectedJiraIssueKey, setSelectedJiraIssueFallback } = groups.jiraDetail
+  const { setJiraIssues, setJiraLoading, setJiraError } = groups.jiraLoad
+  const { defaultLinearTeamSelection, linearTeamSelection, linearTeamOptions } =
+    groups.linearTeamPicker
+  const { selectedLinearTeamForExternalLink } = groups.linearPresentation
+  const { setLinearConnectOpen } = groups.connectDialogs
+  const { taskSourceContextSummary } = groups.sourceDisplay
+  const { handleLinearWorkspaceChange, handleLinearTeamSelectionChange, handleLinearScopeOpen } =
+    groups.composerActions
+  const { openTaskPage, updateSettings, selectJiraSite } = appStoreActions
   return (
     <>
       <div
@@ -126,30 +130,37 @@ export function TaskPageSourceBar({
           />
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-toolbar"
-                onClick={(event) => {
-                  if (!selectedLinearTeamForExternalLink?.url) {
-                    return
-                  }
-                  openAppHttpLink(selectedLinearTeamForExternalLink.url, { event })
-                }}
-                disabled={!selectedLinearTeamForExternalLink}
-                aria-label={
-                  selectedLinearTeamForExternalLink
-                    ? t('auto.components.TaskPage.246bd64aed', 'Open {{value0}} in Linear', {
-                        value0: selectedLinearTeamForExternalLink.name
-                      })
-                    : t(
-                        'auto.components.TaskPage.8029e2bd4d',
-                        'Select one Linear team to open in Linear'
-                      )
-                }
+              {/* A disabled button gets no pointer events or focus, so the span carries the tooltip. */}
+              <span
+                className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                aria-disabled={selectedLinearTeamForExternalLink ? undefined : true}
+                tabIndex={selectedLinearTeamForExternalLink ? undefined : 0}
               >
-                <ExternalLink className="size-3.5" />
-              </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-toolbar"
+                  onClick={(event) => {
+                    if (!selectedLinearTeamForExternalLink?.url) {
+                      return
+                    }
+                    openAppHttpLink(selectedLinearTeamForExternalLink.url, { event })
+                  }}
+                  disabled={!selectedLinearTeamForExternalLink}
+                  aria-label={
+                    selectedLinearTeamForExternalLink
+                      ? t('auto.components.TaskPage.246bd64aed', 'Open {{value0}} in Linear', {
+                          value0: selectedLinearTeamForExternalLink.name
+                        })
+                      : t(
+                          'auto.components.TaskPage.8029e2bd4d',
+                          'Select one Linear team to open in Linear'
+                        )
+                  }
+                >
+                  <ExternalLink className="size-3.5" />
+                </Button>
+              </span>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
               {selectedLinearTeamForExternalLink
@@ -179,7 +190,11 @@ export function TaskPageSourceBar({
                 })
               }}
             >
-              <SelectTrigger size="xs" className="max-w-55 min-w-0">
+              <SelectTrigger
+                size="xs"
+                aria-label={t('auto.components.TaskPage.jiraSiteLabel', 'Jira site')}
+                className="max-w-55 min-w-0"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

@@ -1,4 +1,4 @@
-// Keep every retry in the journal but draw only each agent run’s latest retry row, preserving intervening non-retry rows.
+// Keep every retry in the journal: hide root retries shown on the live line, and collapse the rest per agent run.
 
 import { agentJournalItemSubagentId } from '../../../agent-session/journal/agent-session-journal-producer'
 import type { NativeChatMessage } from '../../native-chat-types'
@@ -13,7 +13,16 @@ export function isNativeChatProviderRetryRow(message: NativeChatMessage): boolea
   )
 }
 
-/** Track runs per agent: interleaved conversation/subagent sections cannot end or hide one another’s runs. */
+function isHiddenLiveProviderRetryRow(message: NativeChatMessage): boolean {
+  const block = message.blocks[0]
+  return (
+    block?.type === 'text' &&
+    block.liveRetryShown === true &&
+    agentJournalItemSubagentId(message) === null
+  )
+}
+
+/** Track runs per agent: hide root retries shown on the live activity line and collapse remaining runs to their latest row. */
 export function collapseProviderRetryRuns(
   messages: readonly NativeChatMessage[]
 ): readonly NativeChatMessage[] {
@@ -32,6 +41,9 @@ export function collapseProviderRetryRuns(
         openRuns.delete(agentJournalItemSubagentId(message))
       }
       drawn.push(message)
+      continue
+    }
+    if (isHiddenLiveProviderRetryRow(message)) {
       continue
     }
     const agent = agentJournalItemSubagentId(message)

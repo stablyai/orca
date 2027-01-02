@@ -2,6 +2,7 @@ import type {
   ClaudeSession,
   ClaudeStructuredSessionAdapterDeps
 } from '../claude-structured-session-state'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { settleClaudeTurnEndWaiters } from './claude-request-end-wait'
 import { isRootClaudeFrame } from './claude-turn-opening'
 
@@ -67,15 +68,16 @@ function persistClaudeTurnResumePoint(
         }
         // Close and exit still consume this session's completed output after removing its owner.
         session.turnEndLeafUuid = leafUuid
-        if (!isCurrent()) {
+        if (!isCurrent() || !persist) {
           return
         }
-        await persist?.({
+        await persist({
           sessionId,
           providerSessionId: session.providerSessionId,
           leafUuid,
           fence: session.fence
         })
+        notePersistedClaudeHandle(session, leafUuid)
       })
       .catch((error: unknown) => {
         console.warn('[claude-resume-point] turn-end resume point was not persisted:', {
@@ -90,6 +92,18 @@ function persistClaudeTurnResumePoint(
       })
   }
   session.resumePointWrite = write
+}
+
+/** An open imported the transcript through `leafUuid`: later opens read on from it, as from a turn end. */
+export function adoptClaudeImportedResumePoint(session: ClaudeSession, leafUuid: string): void {
+  // Both move, so this reads as no turn work.
+  session.initialization.history.leafUuid = leafUuid
+  session.turnEndLeafUuid = leafUuid
+  // The start records the opened link at this fence, so the leaf is saved with it.
+  session.link = {
+    ...session.link,
+    handle: claudeProviderHandle(session.providerSessionId, leafUuid)
+  }
 }
 
 /** A dispatch or a turn end since launch; without either, acquisition's saved cursor is still current. */
@@ -110,4 +124,18 @@ export function claudeSessionHasTurnWork(
 export async function settledClaudeTurnEndLeaf(session: ClaudeSession): Promise<string | null> {
   await session.resumePointWrite?.settled
   return session.turnEndLeafUuid
+}
+
+export const claudeHandleMatchesPersisted = (
+  session: ClaudeSession,
+  leafUuid: string | null
+): boolean =>
+  session.persistedHandle?.providerSessionId === session.providerSessionId &&
+  session.persistedHandle.leafUuid === leafUuid
+
+export const notePersistedClaudeHandle = (
+  session: ClaudeSession,
+  leafUuid: string | null
+): void => {
+  session.persistedHandle = { providerSessionId: session.providerSessionId, leafUuid }
 }

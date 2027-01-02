@@ -1,6 +1,7 @@
 import { editorViewPlacement } from '@/store/slices/editor/tabs/editor-view-placement'
 import React, { useCallback, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { useWorkspaceFileBrowserActionPredicate } from '@/lib/browser/documents/file-preview'
 import { useVisibleWorktreeDiffComments } from '../../diff-comments/use-visible-worktree-diff-comments'
@@ -17,10 +18,12 @@ import { useCombinedDiffSectionRowKeys } from './resolve-changes/use-combined-di
 import { useCombinedDiffSectionLoadRegistry } from './load-sections/combined-diff-section-load-registry'
 import { useCombinedDiffSectionLoader } from './load-sections/use-combined-diff-section-loader'
 import { useCombinedDiffSectionRetry } from './load-sections/use-combined-diff-section-retry'
+import { useCombinedDiffStaleBaselineRefresh } from './load-sections/use-combined-diff-stale-baseline-refresh'
 import { useCombinedDiffSectionRevalidation } from './load-sections/use-combined-diff-section-revalidation'
 import { useCombinedDiffViewPersist } from './remember-view/use-combined-diff-view-persist'
 import { useCombinedDiffViewRestore } from './remember-view/use-combined-diff-view-restore'
 import { buildCombinedDiffViewTabSuccession } from './remember-view/combined-diff-view-tab-scope'
+import { readCombinedDiffViewSeed } from './remember-view/combined-diff-view-seed'
 import { useCombinedDiffDirectScrollInput } from './scroll-viewport/use-combined-diff-direct-scroll-input'
 import { useCombinedDiffScrollAnchors } from './scroll-viewport/use-combined-diff-scroll-anchors'
 import { useCombinedDiffScrollPersistence } from './scroll-viewport/use-combined-diff-scroll-persistence'
@@ -38,52 +41,78 @@ import {
 } from './review-controls/combined-diff-skipped-conflicts'
 import { useCombinedDiffSectionActions } from './review-controls/use-combined-diff-section-actions'
 import { useCombinedDiffViewPreferences } from './review-controls/use-combined-diff-view-preferences'
+import { useElementSize } from '@/hooks/use-element-size'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { appStoreActions } from '@/store/actions'
 
 export default function CombinedDiffViewer({
   file,
+  isVisible = true,
   viewStateKey,
   viewStateScopeId
 }: {
   file: OpenFile
+  isVisible?: boolean
   viewStateKey: string
   viewStateScopeId?: string
 }): React.JSX.Element {
-  const combinedDiffFileTreeVisibleByDefault = useAppStore(
-    (s) => s.settings?.combinedDiffFileTreeVisibleByDefault
+  const combinedDiffFileTreeVisibleByDefault = useAppStoreKey(
+    'settings',
+    (settings) => settings?.combinedDiffFileTreeVisibleByDefault
   )
-  const diffDefaultView = useAppStore((s) => s.settings?.diffDefaultView)
-  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
-  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
-  const gitStatusEntries = useAppStore(
-    (s) => s.gitStatusByWorktree[file.worktreeId] ?? EMPTY_GIT_STATUS_ENTRIES
+  const diffDefaultView = useAppStoreKey('settings', (settings) => settings?.diffDefaultView)
+  const diffShowWhitespace = useAppStoreKey('settings', (settings) => settings?.diffShowWhitespace)
+  const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap)
+  const gitStatusEntries = useAppStoreEntry(
+    'gitStatusByWorktree',
+    file.worktreeId,
+    (entry) => entry ?? EMPTY_GIT_STATUS_ENTRIES
   )
-  const liveBranchEntries = useAppStore(
-    (s) => s.gitBranchChangesByWorktree[file.worktreeId] ?? EMPTY_GIT_BRANCH_ENTRIES
+  const liveBranchEntries = useAppStoreEntry(
+    'gitBranchChangesByWorktree',
+    file.worktreeId,
+    (entry) => entry ?? EMPTY_GIT_BRANCH_ENTRIES
   )
-  const branchSummary = useAppStore((s) => s.gitBranchCompareSummaryByWorktree[file.worktreeId])
-  const openConflictReview = useAppStore((s) => s.openConflictReview)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const branchSummary = useAppStoreEntry('gitBranchCompareSummaryByWorktree', file.worktreeId)
+  const openConflictReview = appStoreActions.openConflictReview
+  const updateSettings = appStoreActions.updateSettings
   // The notes of the copy this diff was read from (the file's server when it names one).
   const notesView = useVisibleWorktreeDiffComments(file.worktreeId, file)
-  const activeGroupId = useAppStore((s) => s.activeGroupIdByWorktree[file.worktreeId])
+  const activeGroupId = useAppStoreEntry('activeGroupIdByWorktree', file.worktreeId)
   const canOpenWorkspaceFileBrowserForPath = useWorkspaceFileBrowserActionPredicate(file.worktreeId)
   const isDark = useDocumentDarkTheme()
 
   const [sections, setSections] = useState<DiffSection[]>([])
   const [sectionHeights, setSectionHeights] = useState<Record<number, number>>({})
   const [generation, setGeneration] = useState(0)
-  // Why: a browser scroll clamp must re-pin the restore without being recorded as user intent.
-  const [clampRestoreCount, setClampRestoreCount] = useState(0)
+  // Bump to put the list back at its remembered place.
+  const [scrollRestoreCount, setScrollRestoreCount] = useState(0)
+  const requestScrollRestore = useCallback(() => setScrollRestoreCount((count) => count + 1), [])
   const [programmaticScrollMarks] = useState(createProgrammaticScrollMarks)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const registry = useCombinedDiffSectionLoadRegistry(sections)
+  const succession = buildCombinedDiffViewTabSuccession(file.id, viewStateScopeId)
+  // One read seeds both hooks from the same remembered view.
+  const [viewSeed] = useState(() =>
+    readCombinedDiffViewSeed(
+      viewStateKey,
+      file.worktreeId,
+      succession,
+      file.uncommittedEntriesSnapshot
+    )
+  )
+  const [viewSeedConsumed, setViewSeedConsumed] = useState(false)
+  const markViewSeedConsumed = useCallback(() => setViewSeedConsumed(true), [])
+  const [shownSnapshot, setShownSnapshot] = useState(file.uncommittedEntriesSnapshot)
   const entrySet = useCombinedDiffEntrySet({
     file,
     gitStatusEntries,
     liveBranchEntries,
-    sectionsRef: registry.sectionsRef
+    sectionsRef: registry.sectionsRef,
+    shownSnapshot,
+    viewSeed,
+    viewSeedConsumed
   })
   const preferences = useCombinedDiffViewPreferences({
     combinedDiffFileTreeVisibleByDefault,
@@ -102,12 +131,16 @@ export default function CombinedDiffViewer({
     setGeneration,
     setSectionHeights,
     setSections,
-    succession: buildCombinedDiffViewTabSuccession(file.id, viewStateScopeId),
+    succession,
+    viewSeed,
+    onSnapshotShown: setShownSnapshot,
+    onViewSeedConsumed: markViewSeedConsumed,
     viewStateKey
   })
   const { loadSection, loadDeferredSection } = useCombinedDiffSectionLoader({
     entrySet,
     file,
+    isVisible,
     generation,
     registry,
     sectionCount: sections.length,
@@ -123,51 +156,61 @@ export default function CombinedDiffViewer({
 
   // Share one incremental scan across virtualizer keys, restore signals and toolbar collapse state.
   const sectionRowKeys = useCombinedDiffSectionRowKeys({ generation, sections })
+  useCombinedDiffStaleBaselineRefresh({ baselineReloads: sectionRowKeys.baselineReloads, registry })
   const sectionIndexByKey = useCombinedDiffSectionIndexMap({
     entrySignature: entrySet.entrySignature,
     sections
   })
-  const { hasDirectScrollInput, markDirectScrollInput } = useCombinedDiffDirectScrollInput()
-  const { cleanupActiveScrollbarDrag, handleScrollbarPointerDown, scrollThumb, updateScrollbar } =
-    useCombinedDiffScrollbar({ markDirectScrollInput, scrollContainerRef })
+  const { endDirectScrollInput, hasDirectScrollInput, markDirectScrollInput } =
+    useCombinedDiffDirectScrollInput()
+  const {
+    cleanupActiveScrollbarDrag,
+    handleScrollbarPointerDown,
+    scrollbarTrackRef,
+    scrollbarThumbRef,
+    updateScrollbar
+  } = useCombinedDiffScrollbar({ markDirectScrollInput, scrollContainerRef })
+  const { ref: noticeRef, size: noticeSize } = useElementSize<HTMLDivElement>()
+  const noticeHeight = noticeSize?.height ?? 0
   const virtualizer = useCombinedDiffVirtualizer({
     generation,
     programmaticScrollMarks,
     renderedIndicesRef: registry.renderedIndicesRef,
     rowKeys: sectionRowKeys.rowKeys,
     scrollContainerRef,
+    scrollMargin: noticeHeight,
     scrollOffsetRef: restore.scrollOffsetRef,
     sectionHeights,
     sections,
     sideBySide: preferences.sideBySide
   })
   const anchors = useCombinedDiffScrollAnchors({
-    clampRestoreCount,
+    endDirectScrollInput,
     generation,
     hasDirectScrollInput,
-    latestDomScrollAnchorRef: restore.latestDomScrollAnchorRef,
     programmaticScrollMarks,
+    requestScrollRestore,
     scrollAnchorRef: restore.scrollAnchorRef,
     scrollContainerRef,
     scrollOffsetRef: restore.scrollOffsetRef,
+    scrollRestoreCount,
     sectionIndexByKey,
     sections,
     sectionsRef: registry.sectionsRef,
     sideBySide: preferences.sideBySide,
     structureRevision: sectionRowKeys.structureRevision,
-    totalSize: virtualizer.getTotalSize(),
+    totalSize: noticeHeight + virtualizer.getTotalSize(),
     memoryLeaseRef: restore.memoryLeaseRef,
     virtualizer
   })
 
+  const { holdToggledSection } = anchors
   const toggleSection = useCallback(
     (index: number) => {
       const section = registry.sectionsRef.current[index]
       const shouldLoadAfterExpand = section?.collapsed ?? false
-      const anchor = restore.scrollAnchorRef.current
-      if (section && !section.collapsed && anchor?.key === section.key) {
-        // The offset points into the body being removed; restore would land on later sections.
-        anchor.offset = 0
+      if (section) {
+        holdToggledSection(section)
       }
       setSections((prev) =>
         prev.map((s, i) => (i === index ? { ...s, collapsed: !s.collapsed } : s))
@@ -176,13 +219,12 @@ export default function CombinedDiffViewer({
         registry.loadSchedulerRef.current.request(index)
       }
     },
-    [registry.loadSchedulerRef, registry.sectionsRef, restore.scrollAnchorRef]
+    [holdToggledSection, registry.loadSchedulerRef, registry.sectionsRef]
   )
 
   const treeNavigation = useCombinedDiffTreeNavigation({
     ensureSectionLoaded,
     entrySignature: entrySet.entrySignature,
-    markDirectScrollInput,
     scrollToIndex: anchors.scrollToSectionIndex,
     sectionIndexByKey,
     sections,
@@ -193,10 +235,12 @@ export default function CombinedDiffViewer({
   const combinedGitStatusSignature = useCombinedDiffSectionRevalidation({
     file,
     gitStatusEntries,
+    hasUncommittedEntriesSnapshot: entrySet.hasUncommittedEntriesSnapshot,
     registry,
     requestSectionReload,
     sectionIndexByKeyRef: treeNavigation.sectionIndexByKeyRef,
     sectionEntries: entrySet.entries,
+    setSections,
     shouldAutoReloadFromGitStatus: entrySet.shouldAutoReloadFromGitStatus,
     treeMode: entrySet.treeMode
   })
@@ -217,9 +261,9 @@ export default function CombinedDiffViewer({
     isAllMode: entrySet.isAllMode,
     isBranchMode: entrySet.isBranchMode,
     isCommitMode: entrySet.isCommitMode,
+    isVisible,
     sections,
     sectionsRef: registry.sectionsRef,
-    setSectionHeights,
     setSections
   })
 
@@ -227,6 +271,7 @@ export default function CombinedDiffViewer({
     combinedGitStatusSignature,
     entryCount: entrySet.entries.length,
     entrySignature: entrySet.entrySignature,
+    listSnapshot: file.uncommittedEntriesSnapshot,
     loadedIndicesRef: registry.loadedIndicesRef,
     memoryLeaseRef: restore.memoryLeaseRef,
     scrollContainerRef,
@@ -238,16 +283,14 @@ export default function CombinedDiffViewer({
     anchors,
     entrySignature: entrySet.entrySignature,
     hasDirectScrollInput,
-    latestDomScrollAnchorRef: restore.latestDomScrollAnchorRef,
     memoryLeaseRef: restore.memoryLeaseRef,
     programmaticScrollMarks,
-    scrollAnchorRef: restore.scrollAnchorRef,
+    requestScrollRestore,
     scrollContainerRef,
     scrollOffsetRef: restore.scrollOffsetRef,
     sectionCount: sections.length,
     sectionHeights,
     sections,
-    setClampRestoreCount,
     updateScrollbar,
     viewStateKey
   })
@@ -328,10 +371,13 @@ export default function CombinedDiffViewer({
   }
 
   const skippedConflictNotice = skippedConflicts?.length ? (
-    <CombinedDiffSkippedConflictNotice
-      onReviewConflicts={reviewSkippedConflicts}
-      skippedConflicts={skippedConflicts}
-    />
+    // flow-root counts the notice's margin in the measured height.
+    <div ref={noticeRef} className="flow-root">
+      <CombinedDiffSkippedConflictNotice
+        onReviewConflicts={reviewSkippedConflicts}
+        skippedConflicts={skippedConflicts}
+      />
+    </div>
   ) : null
 
   return (
@@ -371,7 +417,8 @@ export default function CombinedDiffViewer({
           openSection={openSection}
           openSectionPreview={openSectionPreview}
           retrySection={retrySection}
-          scrollThumb={scrollThumb}
+          scrollbarTrackRef={scrollbarTrackRef}
+          scrollbarThumbRef={scrollbarThumbRef}
           sectionHeights={sectionHeights}
           sections={sections}
           setScrollContainerRef={setScrollContainerRef}

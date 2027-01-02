@@ -1,39 +1,36 @@
-import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
-import type { LinearClient } from '@linear/sdk'
-import { createLinearClient, loadLinearSdk } from '../requests/linear-sdk'
+import { taskProviderFailure } from '#shared/work-items/task-provider-failure'
+import { createLinearClient, loadLinearSdk, type LinearClient } from '../requests/linear-sdk'
 import { LEGACY_WORKSPACE_ID } from './linear-credential-paths'
-import {
-  clearLegacyViewerOnDisk,
-  forgetLegacyViewer,
-  getLegacyViewer
-} from './linear-legacy-viewer-store'
+import { clearLegacyViewerOnDisk, forgetLegacyViewer } from './linear-legacy-viewer-store'
 import { workspaceFromLinearData } from './linear-workspace-record'
 import {
-  getCredentialError,
   getLegacyWorkspace,
   getWorkspaceFile,
   inWorkspaceRegistryOrder,
   getWorkspaceState,
   resolveWorkspaceId,
-  upsertWorkspace,
+  withListedSelection,
   writeWorkspaceFile
 } from './linear-workspace-registry'
 import {
   clearToken,
   clearTokenFile,
+  getCredentialError,
   loadCredential,
   type LinearCredential,
-  replaceLegacyWorkspace,
+  saveTestedConnection,
   saveWorkspaceToken,
   getWorkspaceTokenProtection
 } from './linear-token-store'
 import { CredentialDecryptionError } from '../../credentials/integration-credential-file'
+import { LINEAR_AUTHENTICATION_ERROR } from '#shared/secure-storage/integration-credential-errors'
 import type {
   LinearConnectionStatus,
   LinearViewer,
   LinearWorkspace,
+  LinearWorkspaceError,
   LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
+} from '#shared/linear/workspace-types'
 
 export type LinearClientForWorkspace = {
   workspace: LinearWorkspace
@@ -41,18 +38,12 @@ export type LinearClientForWorkspace = {
   credential: LinearCredential
 }
 
-export const LINEAR_PUBLIC_FILE_URL_EXPIRY_SECONDS = 60 * 60
-
-// User-initiated Linear actions may decrypt credentials and trigger keychain prompts.
-export async function getClient(workspaceId?: string | null): Promise<LinearClient | null> {
-  const resolved = await resolveWorkspaceId(workspaceId)
-  const credential = resolved ? await loadCredential(resolved) : null
-  return credential ? createLinearClient(credential) : null
-}
+const LINEAR_PUBLIC_FILE_URL_EXPIRY_SECONDS = 60 * 60
 
 export async function getClients(
   workspaceId?: LinearWorkspaceSelection | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  skippedErrors?: LinearWorkspaceError[]
 ): Promise<LinearClientForWorkspace[]> {
   const state = await getWorkspaceState()
   const isAllSelection = workspaceId === 'all'
@@ -69,6 +60,12 @@ export async function getClients(
     } catch (error) {
       // All-workspace reads skip recorded decrypt failures; explicit selections rethrow for immediate recovery.
       if (isAllSelection && error instanceof CredentialDecryptionError) {
+        skippedErrors?.push({
+          workspaceId: workspace.id,
+          workspaceName: workspace.organizationName,
+          type: 'unknown',
+          message: error.message
+        })
         continue
       }
       throw error
@@ -115,6 +112,7 @@ export async function connect(
 
     await inWorkspaceRegistryOrder(async (upsert) => {
       await saveWorkspaceToken(workspace.id, apiKey)
+      await upsert(workspace, { select: true, keyAccepted: true })
       const legacyWorkspace = await getLegacyWorkspace()
       if (
         legacyWorkspace &&
@@ -122,10 +120,9 @@ export async function connect(
         legacyWorkspace.email === workspace.email
       ) {
         await clearTokenFile(LEGACY_WORKSPACE_ID)
-        clearLegacyViewerOnDisk()
+        await clearLegacyViewerOnDisk()
         forgetLegacyViewer()
       }
-      await upsert(workspace, { select: true })
     })
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {
@@ -138,15 +135,19 @@ export async function disconnect(workspaceId?: string): Promise<void> {
   await clearToken(workspaceId)
 }
 
+/** hideRefused: leaves out workspaces whose login Linear refused, for clients that cannot show them. */
+export type LinearStatusOptions = { hideRefused?: boolean }
+
 export async function selectWorkspace(
-  workspaceId: LinearWorkspaceSelection
+  workspaceId: LinearWorkspaceSelection,
+  options?: LinearStatusOptions
 ): Promise<LinearConnectionStatus> {
   const state = await getWorkspaceState()
   if (
     workspaceId !== 'all' &&
     !state.workspaces.some((workspace) => workspace.id === workspaceId)
   ) {
-    return getStatus()
+    return getStatus(options)
   }
 
   await inWorkspaceRegistryOrder(async () => {
@@ -158,11 +159,25 @@ export async function selectWorkspace(
       workspaces: file.workspaces
     })
   })
-  return getStatus()
+  return getStatus(options)
 }
 
-export async function getStatus(): Promise<LinearConnectionStatus> {
-  const state = await getWorkspaceState()
+export async function getStatus({
+  hideRefused = false
+}: LinearStatusOptions = {}): Promise<LinearConnectionStatus> {
+  const saved = await getWorkspaceState()
+  const workspaces = await Promise.all(
+    saved.workspaces.map(async (workspace) => ({
+      ...workspace,
+      credentialError: await getCredentialError(workspace.id)
+    }))
+  )
+  const state = withListedSelection(
+    saved,
+    hideRefused
+      ? workspaces.filter(({ credentialError }) => credentialError !== LINEAR_AUTHENTICATION_ERROR)
+      : workspaces
+  )
   const selectedWorkspace =
     state.selectedWorkspaceId && state.selectedWorkspaceId !== 'all'
       ? state.workspaces.find((workspace) => workspace.id === state.selectedWorkspaceId)
@@ -173,9 +188,10 @@ export async function getStatus(): Promise<LinearConnectionStatus> {
     state.workspaces[0] ??
     null
 
-  const credentialError = (
-    await Promise.all(state.workspaces.map((workspace) => getCredentialError(workspace.id)))
-  ).find((message) => message !== undefined)
+  // A workspace that is not shown must not flag the one that is.
+  const shown =
+    state.selectedWorkspaceId === 'all' || !activeWorkspace ? state.workspaces : [activeWorkspace]
+  const credentialError = shown.find((workspace) => workspace.credentialError)?.credentialError
   let credentialProtection: 'plaintext' | null = null
   for (const workspace of state.workspaces) {
     if ((await getWorkspaceTokenProtection(workspace.id)) === 'plaintext') {
@@ -220,26 +236,16 @@ export async function testConnection(
     const me = await client.viewer
     const org = await me.organization
     const workspace = workspaceFromLinearData(me, org)
-    if (!('apiKey' in credential)) {
-      await upsertWorkspace(workspace, { select: true })
-    } else if (resolvedWorkspaceId === LEGACY_WORKSPACE_ID) {
-      await replaceLegacyWorkspace(workspace, credential.apiKey)
-    } else {
-      await saveWorkspaceToken(workspace.id, credential.apiKey)
-      await upsertWorkspace(workspace, { select: true })
+    const apiKey = 'apiKey' in credential ? credential.apiKey : undefined
+    if (!(await saveTestedConnection(resolvedWorkspaceId, workspace, apiKey))) {
+      return taskProviderFailure(
+        'linear.changedWhileTested',
+        'This Linear connection changed while it was being tested.'
+      )
     }
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(resolvedWorkspaceId)
-    }
     const message = error instanceof Error ? error.message : 'Test failed'
     return { ok: false, error: message }
   }
-}
-
-// Warm metadata at startup without decrypting credentials or triggering keychain prompts.
-export async function initLinearToken(): Promise<void> {
-  await getWorkspaceFile()
-  getLegacyViewer()
 }

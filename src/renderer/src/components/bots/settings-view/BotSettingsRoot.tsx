@@ -1,4 +1,4 @@
-// The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
+// The settings view's root: the bot's card, then Agent, how it works, Schedule, Soul and memory, Access and Notifications, then Delete.
 import { useContext, useState } from 'react'
 import {
   Activity,
@@ -20,45 +20,55 @@ import {
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { useAccessRequests } from '@/lib/bot-access-requests'
-import { useAppStore } from '@/store'
-import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
+import { unlistedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
+import { botMembersFrom, botPluginAccounts, tidyUpSupported, type Bot } from '#shared/bot-types'
 import {
-  agentChatPermissionModes,
-  chatAsksNoApprovals,
-  savedChatPermissionMode
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
-import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
-import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
+  botLookAround,
+  lookAroundSupported
+} from '../../../../../shared/bots/look-around/bot-look-around'
+import { botTidyUp } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { BotHome } from '../../settings/bots/bot-home-files'
 import { useBotMemoryTopicCount } from '../../settings/bots/use-bot-memory-topics'
 import { useBotNotificationToggles } from '../../settings/bots/use-bot-notification-toggles'
-import { botSkillSourceNames, useBotOwnSkills } from '../../settings/bots/use-bot-skill-projects'
+import {
+  botSkillSourceNames,
+  useBotHostRepos,
+  useBotOwnSkills
+} from '../../settings/bots/use-bot-skill-projects'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
-import { BotNameInlineEdit } from '../BotNameInlineEdit'
-import { BotPictureButton } from '../BotPictureButton'
-import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../bot-connectors'
-import { botAgentLabel } from '../bot-presentation'
+import { BotNameInlineEdit } from './BotNameInlineEdit'
+import { BotPictureButton } from '../avatars/BotPictureButton'
+import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../connectors/bot-connectors'
+import { botAgentLabel } from '../core/bot-presentation'
 import {
   countValue,
   lookAroundValue,
   memoryValue,
   tidyUpValue,
   whoCanAskValue
-} from '../bot-settings-row-states'
-import { useBotTools } from '../bot-tool-checks'
-import { useDeleteBot } from '../use-delete-bot'
+} from './bot-settings-row-states'
+import { useBotTools } from '../tools/bot-tool-checks'
+import { useDeleteBot } from '../core/use-delete-bot'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
-import type { BotSettingsPage } from './bot-settings-place'
+import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
+import { BotWorkChoiceRows } from '../../settings/bots/BotWorkChoiceRows'
+import { BotProjectBindingGroup } from './BotProjectBindingGroup'
+import { useBotProjectsOpen } from './use-shared-bot-projects'
+import { appStoreActions } from '@/store/actions'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -74,26 +84,14 @@ function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
   ).length
   const people = ACCOUNT_CONNECTORS.filter((connector) => connector.id !== 'google').reduce(
     (sum, connector) => sum + botMembersFrom(bot.members, connector.id).length,
-    0
+    botMembersFrom(bot.members, 'plugin').length
   )
   return {
-    connectors: countValue(state.catalog.filter(state.added).length),
+    connectors: countValue(
+      state.catalog.filter(state.added).length + botPluginAccounts(bot).length
+    ),
     whoCanAsk: whoCanAskValue(people, requests)
   }
-}
-
-function permissionLine(bot: Bot, t: ReturnType<typeof useTranslate>): string {
-  if (chatAsksNoApprovals(bot.agent)) {
-    return nativeChatPermissionModeLabel('full-access', t)
-  }
-  const support = agentChatPermissionModes(bot.agent)
-  const mode =
-    support && bot.permissionMode
-      ? savedChatPermissionMode(support, bot.permissionMode)
-      : bot.permissionMode
-  return mode
-    ? nativeChatPermissionModeLabel(mode, t)
-    : t('settings.bots.permissionSameAsChats', 'Same as chats')
 }
 
 function ScheduleGroup({
@@ -174,7 +172,7 @@ function SoulAndMemoryGroup({
   )
 }
 
-function AccessGroup({
+function SkillsRow({
   bot,
   open
 }: {
@@ -182,9 +180,7 @@ function AccessGroup({
   open: (page: BotSettingsPage) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const values = useAccessValues(bot)
-  const { view } = useBotTools(bot, 'finished')
-  const repos = useAppStore((state) => state.repos)
+  const repos = useBotHostRepos(bot)
   const own = useBotOwnSkills(bot)
   const skills = countValue(
     botSkillSourceNames(
@@ -195,6 +191,29 @@ function AccessGroup({
     ).length
   )
   return (
+    <SettingsInsetRow
+      icon={<BookOpen />}
+      title={t('settings.bots.skills.title', 'Skills')}
+      value={skills}
+      page="skills"
+      onOpen={() => open('skills')}
+    />
+  )
+}
+
+function AccessGroup({
+  bot,
+  open
+}: {
+  bot: Bot
+  open: (page: BotSettingsPage) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const values = useAccessValues(bot)
+  const owner = useBotAccess(bot) === 'owner'
+  const projectsOpen = useBotProjectsOpen(bot)
+  const { view } = useBotTools(bot, 'finished')
+  return (
     <SettingsInsetGroup title={t('bots.settingsView.access', 'Access')}>
       <SettingsInsetRow
         icon={<Plug />}
@@ -203,13 +222,15 @@ function AccessGroup({
         page="connectors"
         onOpen={() => open('connectors')}
       />
-      <SettingsInsetRow
-        icon={<Users />}
-        title={t('bots.settingsView.whoCanAsk', 'Who can ask')}
-        value={values.whoCanAsk}
-        page="who-can-ask"
-        onOpen={() => open('who-can-ask')}
-      />
+      {owner ? (
+        <SettingsInsetRow
+          icon={<Users />}
+          title={t('bots.settingsView.whoCanAsk', 'Who can ask')}
+          value={values.whoCanAsk}
+          page="who-can-ask"
+          onOpen={() => open('who-can-ask')}
+        />
+      ) : null}
       <SettingsInsetRow
         icon={<Wrench />}
         title={t('settings.bots.tools.title', 'Tools')}
@@ -221,13 +242,7 @@ function AccessGroup({
         page="tools"
         onOpen={() => open('tools')}
       />
-      <SettingsInsetRow
-        icon={<BookOpen />}
-        title={t('settings.bots.skills.title', 'Skills')}
-        value={skills}
-        page="skills"
-        onOpen={() => open('skills')}
-      />
+      {projectsOpen ? <SkillsRow bot={bot} open={open} /> : null}
     </SettingsInsetGroup>
   )
 }
@@ -235,10 +250,14 @@ function AccessGroup({
 function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const notificationsMuted = useAppStore(
-    (s) => s.notificationsMutedByWorktree?.[workspaceId] === true
+  const notificationsMuted = useAppStoreKey(
+    'notificationsMutedByWorktree',
+    (notificationsMutedByWorktree) => notificationsMutedByWorktree?.[workspaceId] === true
   )
-  const toggleWorktreeNotificationsMuted = useAppStore((s) => s.toggleWorktreeNotificationsMuted)
+  // What the owner is told about; a teammate mutes the bot for themselves.
+  const listed = useBotNotificationToggles(bot)
+  const toggles = useBotAccess(bot) === 'owner' ? listed : []
+  const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   const muteLabel = t('settings.bots.muteNotifications', 'Mute notifications')
   return (
     <SettingsInsetGroup title={t('settings.bots.notifications', 'Notifications')}>
@@ -257,7 +276,7 @@ function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): Reac
           />
         }
       />
-      {useBotNotificationToggles(bot).map((toggle) => (
+      {toggles.map((toggle) => (
         <SettingsInsetRow
           key={toggle.key}
           title={toggle.label}
@@ -296,14 +315,21 @@ export function BotSettingsRoot({
 }): React.JSX.Element {
   const t = useTranslate()
   const computer = useBotComputerName(bot)
-  const deleteBot = useDeleteBot(bot)
+  const agent = botAgentLabel(bot.agent)
+  const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
+  const permissionValue = useBotPermissionRowValue(bot, computer)
+  const mounted = useMountedRef()
+  const deleteBot = useDeleteBot(bot, () => mounted.current)
+  const owner = useBotAccess(bot) === 'owner'
+  const projectsOpen = useBotProjectsOpen(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
-  const [sharing, setSharing] = useState(false)
+  const sharingOffered = useTeamSharingOffered()
+  const [sharingCopy, setSharingCopy] = useState(false)
   const picture = useBotPictureSetting(bot, update)
   return (
     <>
-      {sharing ? <BotShareFlow bot={bot} onClose={() => setSharing(false)} /> : null}
+      {sharingCopy ? <BotShareFlow bot={bot} onClose={() => setSharingCopy(false)} /> : null}
       <div className="rounded-[10px] bg-foreground/[0.035] p-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <fieldset disabled={controlsOff} className="contents">
@@ -324,50 +350,53 @@ export function BotSettingsRoot({
             </fieldset>
             <BotSharedFromLine bot={bot} />
           </div>
-          <div data-slot="bot-settings-actions" className="flex shrink-0 items-center gap-0.5">
-            <Tooltip>
-              {/* The span keeps the tooltip on hover while the button is off (its host is offline). */}
-              <TooltipTrigger asChild>
-                <span className="inline-flex">
-                  <Button
-                    variant="muted-field-icon"
-                    size="icon-sm"
-                    className="size-7"
-                    aria-label={shareLabel}
-                    disabled={controlsOff}
-                    onClick={() => setSharing(true)}
-                  >
-                    <Share2 className="size-3.5" />
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{shareLabel}</TooltipContent>
-            </Tooltip>
-          </div>
+          {owner ? (
+            <div data-slot="bot-settings-actions" className="flex shrink-0 items-center gap-0.5">
+              <Tooltip>
+                {/* The span keeps the tooltip on hover while the button is off (its host is offline). */}
+                <TooltipTrigger asChild>
+                  <span className="inline-flex">
+                    <Button
+                      variant="muted-field-icon"
+                      size="icon-sm"
+                      className="size-7"
+                      aria-label={shareLabel}
+                      disabled={controlsOff}
+                      onClick={() => (sharingOffered ? open('sharing') : setSharingCopy(true))}
+                    >
+                      <Share2 className="size-3.5" />
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{shareLabel}</TooltipContent>
+              </Tooltip>
+            </div>
+          ) : null}
         </div>
       </div>
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
         <SettingsInsetRow
           icon={<BotIcon />}
-          title={t('settings.bots.agent', 'Agent')}
-          value={botAgentLabel(bot.agent)}
+          title={t('bots.settingsView.agent', 'Agent and model')}
+          value={model ? `${agent} · ${model}` : agent}
           page="agent"
           onOpen={() => open('agent')}
         />
         <SettingsInsetRow
           icon={<Shield />}
           title={t('settings.bots.permissions', 'Permissions')}
-          value={permissionLine(bot, t)}
-          page="permissions"
-          onOpen={() => open('permissions')}
+          value={permissionValue}
+          {...(owner ? { page: 'permissions' as const, onOpen: () => open('permissions') } : {})}
         />
-        <SettingsInsetRow
-          icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
-          title={t('bots.settingsView.computer', 'Computer')}
-          value={computer}
-          page="computer"
-          onOpen={() => open('computer')}
-        />
+        {owner ? (
+          <SettingsInsetRow
+            icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
+            title={t('bots.settingsView.computer', 'Computer')}
+            value={computer}
+            page="computer"
+            onOpen={() => open('computer')}
+          />
+        ) : null}
         <SettingsInsetRow
           icon={<Activity />}
           title={t('settings.bots.active', 'Active')}
@@ -380,23 +409,33 @@ export function BotSettingsRoot({
           }
         />
       </SettingsInsetGroup>
+      <SettingsInsetGroup>
+        <BotWorkChoiceRows bot={bot} update={update} />
+        <BotItemsSettingsGroup bot={bot} update={update} />
+      </SettingsInsetGroup>
+      {projectsOpen ? (
+        <SettingsInsetGroup>
+          <BotProjectBindingGroup bot={bot} update={update} />
+        </SettingsInsetGroup>
+      ) : null}
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
-      <BotItemsSettingsGroup bot={bot} update={update} />
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />
-      <BotSharingGroup bot={bot} open={open} />
+      {owner ? <BotSharingGroup bot={bot} open={open} /> : null}
       <NotificationsGroup bot={bot} update={update} />
-      <div>
-        <Button
-          variant="ghost-destructive"
-          size="sm"
-          disabled={controlsOff}
-          onClick={() => void deleteBot().then((deleted) => deleted && onDeleted())}
-        >
-          <Trash2 />
-          {t('bots.settingsView.deleteBot', 'Delete bot…')}
-        </Button>
-      </div>
+      {owner ? (
+        <div>
+          <Button
+            variant="ghost-destructive"
+            size="sm"
+            disabled={controlsOff}
+            onClick={() => void deleteBot().then((deleted) => deleted && onDeleted())}
+          >
+            <Trash2 />
+            {t('bots.settingsView.deleteBot', 'Delete bot…')}
+          </Button>
+        </div>
+      ) : null}
     </>
   )
 }

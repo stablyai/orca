@@ -1,3 +1,4 @@
+import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import { conversationSessionStartedAt } from '../../../store/slices/agent-status/conversation/agent-conversation-acceptance'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -7,7 +8,7 @@ import {
 } from '../../../store/slices/agent-status/conversation/agent-pane-conversation'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { withMirroredEvidenceReceipt } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { withMirroredEvidenceReceipt } from '#shared/agent-status/contracts/agent-status-freshness'
 import { agentEntryCompletionAt } from '../../../../../shared/agent-status/lifecycle/agent-completion-time'
 import { agentMainAgentVerdict } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { normalizeCompatibleAgentStatusEntryForOwner } from '../../../../../shared/agent-status/title/agent-title-owner'
@@ -26,6 +27,7 @@ import {
   isClientOwnedAgentStatus,
   isMirroredAgentStatusOwnedBy,
   clientAgentStatusFencesHost,
+  hostCompletionPredatesClient,
   hostAgentStatusPiercesClientAuthority,
   isMirroredAgentPaneKeyForTabs,
   agentPaneKeysForTabs,
@@ -35,6 +37,7 @@ import {
   retirePaneLaunchNote,
   retiresLaunch
 } from '../../../store/slices/agent-status/launch-config/agent-status-launch-config'
+import { withoutRetiredResumeRecords } from './retired-resume-records'
 import {
   agentStatusEntryEqual,
   isAgentStatusFresh,
@@ -96,6 +99,7 @@ export function buildMirroredAgentStatusPatch(
       )
     }
   }
+  const mirroredFromHostId = toRuntimeExecutionHostId(environmentId)
   const nextByPaneKey = new Map<string, AgentStatusEntry>()
   for (const surface of terminalSurfaceTabs) {
     const retainedSurface = retainedSurfaceByHostTabAndPrunedLeafId
@@ -123,12 +127,15 @@ export function buildMirroredAgentStatusPatch(
     // Cross-machine clocks cannot arbitrate live byte ownership; keep client state except host-only classes, adopting host identity below.
     const hostPiercesAuthority = hostAgentStatusPiercesClientAuthority(entry)
     const clientOwnsEntry = clientAgentStatusFencesHost(entry.paneKey, existing, entry, now)
+    // Client clocks cannot order a seed against the host (#38942); it outranks only the host row it replaced, or an older one.
+    const outranksHostEntry =
+      existing?.mirroredEvidenceReceivedAt !== undefined
+        ? existing.updatedAt > entry.updatedAt
+        : (existing?.replacedHostUpdatedAt ?? -Infinity) >= entry.updatedAt
     const nextEntry =
       existing &&
       (clientOwnsEntry ||
-        (!hostPiercesAuthority &&
-          isAgentStatusFresh(existing, now) &&
-          existing.updatedAt > entry.updatedAt))
+        (!hostPiercesAuthority && isAgentStatusFresh(existing, now) && outranksHostEntry))
         ? {
             ...normalizeCompatibleAgentStatusEntryForOwner(existing, entry.agentType),
             ...(clientOwnsEntry && existing.state === 'working' && entry.state === 'working'
@@ -137,12 +144,26 @@ export function buildMirroredAgentStatusPatch(
             paneKey: entry.paneKey,
             worktreeId: entry.worktreeId ?? existing.worktreeId,
             tabId: entry.tabId,
+            ...(clientOwnsEntry &&
+              !hostCompletionPredatesClient(existing, entry) &&
+              !entry.restoredUnconfirmed &&
+              entry.agentType === existing.agentType &&
+              (!existing.providerSession ||
+                !entry.providerSession ||
+                entry.providerSession.id === existing.providerSession.id) && {
+                mirroredSubmission: threadMessageIdentity(entry, entry.updatedAt, true)
+              }),
             // Lineage is host identity; paired clients nest workers by it even while they own state.
             terminalHandle: entry.terminalHandle ?? existing.terminalHandle,
             orchestration: entry.orchestration ?? existing.orchestration,
             providerSession:
               existing.providerSession ??
               (hostIdentityPredatesCurrentTurn ? undefined : entry.providerSession),
+            executionHost: existing.providerSession
+              ? existing.executionHost
+              : hostIdentityPredatesCurrentTurn
+                ? undefined
+                : entry.executionHost,
             // Only hooks mint message content and OSC blanks it; take host-first even behind the client fence (#12906), unlike providerSession.
             lastAssistantMessage:
               (hostIdentityPredatesCurrentTurn ? undefined : entry.lastAssistantMessage) ??
@@ -153,7 +174,7 @@ export function buildMirroredAgentStatusPatch(
                 : entry.lastAssistantMessageIsToolOutput
           }
         : entry
-    // The host owns the launch fact whichever writer wins presentation.
+    // The host owns the launch fact and the user-end mark whichever writer wins presentation.
     const accepted =
       nextEntry === entry
         ? entry
@@ -162,19 +183,16 @@ export function buildMirroredAgentStatusPatch(
               ...withHostProgramStatus(nextEntry, entry.programStatus),
               ...(entry.launchAttested !== undefined
                 ? { launchAttested: entry.launchAttested }
-                : {})
+                : {}),
+              resumeRetired: entry.resumeRetired
             },
             entry
           )
     const source = { ...accepted, isReplay: true }
-    const conversation = classifyAgentPaneConversation(
-      state,
-      accepted,
-      source,
-      toRuntimeExecutionHostId(environmentId)
-    )
+    const conversation = classifyAgentPaneConversation(state, accepted, source, mirroredFromHostId)
     nextByPaneKey.set(entry.paneKey, {
       ...accepted,
+      mirroredFromHostId,
       firstStateStartedAt: conversationSessionStartedAt(accepted, existing, conversation, source)
     })
   }
@@ -228,17 +246,28 @@ export function buildMirroredAgentStatusPatch(
         conversationDraft.set(key, value)
         return conversationDraft.view()
       },
-      toRuntimeExecutionHostId(environmentId),
+      mirroredFromHostId,
       { ...entry, isReplay: true }
     )
     const existing = nextAgentStatusByPaneKey.get(paneKey)
     // The host's retirement of this pane's launch ends the client's copies of its note.
     if (retiresLaunch(existing, entry)) {
-      retirement = { ...retirement, ...retirePaneLaunchNote({ ...state, ...retirement }, paneKey) }
+      retirement = {
+        ...retirement,
+        ...retirePaneLaunchNote(
+          {
+            agentLaunchConfigByPaneKey: state.agentLaunchConfigByPaneKey,
+            sleepingAgentSessionsByPaneKey: state.sleepingAgentSessionsByPaneKey,
+            ...retirement
+          },
+          paneKey
+        )
+      }
     }
     if (
       agentStatusEntryEqual(existing, entry) &&
-      existing?.firstStateStartedAt === entry.firstStateStartedAt
+      existing?.firstStateStartedAt === entry.firstStateStartedAt &&
+      existing?.mirroredFromHostId === mirroredFromHostId
     ) {
       continue
     }
@@ -272,7 +301,12 @@ export function buildMirroredAgentStatusPatch(
   }
 
   nextConversations = conversationDraft.finish()
-  if (!changed && nextConversations === originalConversations) {
+  // From retirement's copy: a launch note retired in this frame must not come back.
+  const sleepingAgentSessionsByPaneKey = withoutRetiredResumeRecords(
+    retirement.sleepingAgentSessionsByPaneKey ?? state.sleepingAgentSessionsByPaneKey,
+    nextByPaneKey
+  )
+  if (!changed && nextConversations === originalConversations && !sleepingAgentSessionsByPaneKey) {
     return null
   }
 
@@ -283,7 +317,8 @@ export function buildMirroredAgentStatusPatch(
     ...(nextConversations !== originalConversations
       ? { agentConversationsByPaneKey: nextConversations }
       : {}),
-    ...retirement
+    ...retirement,
+    ...(sleepingAgentSessionsByPaneKey ? { sleepingAgentSessionsByPaneKey } : {})
   }
 }
 

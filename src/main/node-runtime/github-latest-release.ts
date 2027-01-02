@@ -1,7 +1,9 @@
 // Why GitHub: a release carries the build, its checksum list and sizes in one lookup.
 
+import { httpStatusError } from '../network/transient-download-error'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
 import { getMainHttpClient } from '../network/http-client'
 
 const SHA256 = /^[a-f0-9]{64}$/
@@ -20,7 +22,7 @@ const releaseSchema = lazyZodSchema(() =>
   })
 )
 
-export type GithubReleaseAsset = { version: string; url: string; sha256: string; bytes: number }
+type GithubReleaseAsset = { version: string; url: string; sha256: string; bytes: number }
 
 /** `asset` in `repo`'s latest release, hashed by the release's checksum list; null when not published. */
 export async function githubLatestReleaseAsset(input: {
@@ -34,15 +36,12 @@ export async function githubLatestReleaseAsset(input: {
 }): Promise<GithubReleaseAsset | null> {
   const { label, signal } = input
   const { fetch } = getMainHttpClient()
-  const response = await fetch(`https://api.github.com/repos/${input.repo}/releases/latest`, {
-    headers: { Accept: 'application/vnd.github+json' },
-    signal
-  })
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined)
-    throw new Error(`${label} release lookup failed (${response.status})`)
-  }
-  const release = releaseSchema.parse(await response.json())
+  const release = releaseSchema.parse(
+    await fetchGitHubPublicApiJson(`https://api.github.com/repos/${input.repo}/releases/latest`, {
+      signal,
+      errorLabel: label
+    })
+  )
   const version = input.version(release.tag_name)
   if (!version) {
     throw new Error(`${label} release ${release.tag_name} has an unexpected tag`)
@@ -55,9 +54,15 @@ export async function githubLatestReleaseAsset(input: {
   const sumsResponse = await fetch(sums.browser_download_url, { signal })
   if (!sumsResponse.ok) {
     await sumsResponse.body?.cancel().catch(() => undefined)
-    throw new Error(`${label} ${version} checksum lookup failed (${sumsResponse.status})`)
+    const { status } = sumsResponse
+    throw httpStatusError(`${label} ${version} checksum lookup failed (${status})`, status)
   }
-  const listed = (await sumsResponse.text())
+  const sumsText = await sumsResponse.text()
+  if (sumsText.trimStart().startsWith('<')) {
+    // A proxy's own page, answered as if it were the file.
+    throw httpStatusError(`${label} ${version} checksum lookup got a web page`, sumsResponse.status)
+  }
+  const listed = sumsText
     .split('\n')
     .map((line) => line.trim().split(/\s+/))
     .find(([, file]) => file === input.asset)?.[0]

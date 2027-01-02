@@ -1,4 +1,4 @@
-import { REVIEW_REFRESH_COOLDOWN_MS } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { REVIEW_REFRESH_COOLDOWN_MS } from '#shared/source-control/hosted-review/review-refresh-policy'
 import type { OwningHostCadence } from './owning-host-cadence-replan'
 
 export type VisibleHostedReviewRefreshTarget = {
@@ -7,11 +7,15 @@ export type VisibleHostedReviewRefreshTarget = {
   aliasRevisions?: ReadonlyMap<string, string>
   fetchedAt: number | null
   intervalMs: number | null
+  /** Default-cadence polling interval when it differs from `foregroundIntervalMs` (pending PRs). */
+  defaultPollingIntervalMs?: number | null
   /** The interval under the Default cadence. When `intervalMs` is stretched or stopped, a window
    *  return still reads data this old: the cadence slows timers, not the user's return. */
   foregroundIntervalMs?: number | null
   selected: boolean
   refreshOnForeground?: boolean
+  /** A legacy wsl.exe bridge repo, dropped from polling while the window is unfocused (#53572). */
+  bridge?: boolean
   refresh: (
     force?: boolean,
     signal?: AbortSignal,
@@ -20,7 +24,7 @@ export type VisibleHostedReviewRefreshTarget = {
   ) => Promise<VisibleHostedReviewRefreshResult>
 } & OwningHostCadence
 
-export type VisibleHostedReviewRefreshResult =
+type VisibleHostedReviewRefreshResult =
   | boolean
   // retryDisabledUntil: the host's own hold on this request after a failed read (a Retry-After).
   | { succeeded: boolean; retryAfterMs?: number; retryDisabledUntil?: number }
@@ -74,6 +78,101 @@ function discoveryIdentityChanged(
     }
   }
   return false
+}
+
+/** The entry of a target that just came into view. `previous` is the one it left with, if any. */
+function newlyShownEntry(
+  target: VisibleHostedReviewRefreshTarget,
+  previous: Entry | undefined
+): Entry {
+  const changed = !!previous && discoveryIdentityChanged(previous.target, target)
+  // Another HEAD or link is another request, which the old one's failure does not hold.
+  const preserveFailure =
+    previous !== undefined &&
+    !changed &&
+    (target.fetchedAt ?? -Infinity) <= (previous.target.fetchedAt ?? -Infinity)
+  const entry: Entry = {
+    target,
+    lastAttemptAt: previous?.lastAttemptAt ?? -Infinity,
+    failures: preserveFailure ? previous.failures : 0,
+    failedAt: preserveFailure ? previous.failedAt : null,
+    retryAt: null,
+    heldUntil: preserveFailure ? previous.heldUntil : null,
+    // First shown: data older than Default's interval is read now, whatever the cadence.
+    discovery:
+      changed ||
+      target.fetchedAt === null ||
+      Date.now() - target.fetchedAt >= (defaultIntervalMs(target) ?? 60_000),
+    deferredUntil: null
+  }
+  // A kept failure retries by this target's cadence, not the one it failed under.
+  entry.retryAt = retryAtFor(entry)
+  return entry
+}
+
+/** Moves a visible entry to its target's newest facts. */
+function retargetEntry(
+  entry: Entry,
+  target: VisibleHostedReviewRefreshTarget,
+  inFlightTarget: VisibleHostedReviewRefreshTarget | undefined
+): void {
+  const cadenceChanged =
+    entry.target.cadence !== target.cadence || entry.target.intervalMs !== target.intervalMs
+  if (discoveryIdentityChanged(entry.target, target)) {
+    entry.discovery = true
+    entry.deferredUntil = null
+    Object.assign(entry, NO_FAILURE)
+  } else if (
+    (target.fetchedAt ?? -Infinity) > (entry.target.fetchedAt ?? -Infinity) &&
+    (!inFlightTarget || !discoveryIdentityChanged(inFlightTarget, target))
+  ) {
+    Object.assign(entry, NO_FAILURE, { discovery: false, deferredUntil: null })
+  }
+  entry.target = target
+  // The owning host's cadence changed: a retry armed under the old cadence is dropped under
+  // "off" and re-timed otherwise, so a stretched cadence never keeps the shorter retry.
+  if (cadenceChanged) {
+    entry.retryAt = retryAtFor(entry)
+    if (target.cadence === 'off') {
+      entry.deferredUntil = null
+    }
+  }
+}
+
+/** Plans the entry's next read from the reply to the one that just ended. */
+function recordReply(
+  entry: Entry,
+  reply: Exclude<VisibleHostedReviewRefreshResult, boolean>
+): void {
+  entry.discovery = false
+  entry.failures = reply.succeeded ? 0 : entry.failures + 1
+  const retry = reply.retryAfterMs
+  // Read against the current target, so a reply arriving after Off was chosen arms nothing.
+  entry.deferredUntil =
+    reply.succeeded &&
+    entry.target.cadence !== 'off' &&
+    retry !== undefined &&
+    Number.isFinite(retry) &&
+    retry >= 0
+      ? Date.now() + Math.max(REVIEW_REFRESH_COOLDOWN_MS, retry)
+      : null
+  entry.failedAt = reply.succeeded ? null : Date.now()
+  entry.retryAt = retryAtFor(entry)
+  const hold = reply.succeeded ? undefined : reply.retryDisabledUntil
+  entry.heldUntil = hold !== undefined && Number.isFinite(hold) ? hold : null
+}
+
+/** Whether the entry's data is old enough to read again when the window comes back. */
+function isStaleOnReturn(entry: Entry, now: number): boolean {
+  const { intervalMs, fetchedAt, refreshOnForeground } = entry.target
+  const defaultMs = defaultIntervalMs(entry.target)
+  const returnAgeMs = Math.max(60_000, defaultMs ?? 60_000)
+  // A stretched or stopped cadence still reads on return, never sooner than Default would.
+  const stretched = defaultMs !== null && (intervalMs === null || defaultMs < intervalMs)
+  return stretched
+    ? now - Math.max(fetchedAt ?? -Infinity, entry.lastAttemptAt) >= returnAgeMs
+    : (intervalMs === null || refreshOnForeground === true) &&
+        now - (fetchedAt ?? -Infinity) >= returnAgeMs
 }
 
 // One timer and one admission queue serve every visible branch.
@@ -149,22 +248,7 @@ export function createVisibleHostedReviewRefreshScheduler() {
         entry.discovery = true
         entry.deferredUntil = null
       } else {
-        entry.discovery = false
-        entry.failures = reply.succeeded ? 0 : entry.failures + 1
-        const retry = reply.retryAfterMs
-        // Read against the current target, so a reply arriving after Off was chosen arms nothing.
-        entry.deferredUntil =
-          reply.succeeded &&
-          entry.target.cadence !== 'off' &&
-          retry !== undefined &&
-          Number.isFinite(retry) &&
-          retry >= 0
-            ? Date.now() + Math.max(REVIEW_REFRESH_COOLDOWN_MS, retry)
-            : null
-        entry.failedAt = reply.succeeded ? null : Date.now()
-        entry.retryAt = retryAtFor(entry)
-        const hold = reply.succeeded ? undefined : reply.retryDisabledUntil
-        entry.heldUntil = hold !== undefined && Number.isFinite(hold) ? hold : null
+        recordReply(entry, reply)
       }
     }
     reconcile()
@@ -237,57 +321,14 @@ export function createVisibleHostedReviewRefreshScheduler() {
         }
       }
       for (const target of targets) {
-        let entry = entries.get(target.key)
+        const entry = entries.get(target.key)
         if (!entry) {
           const previous = recent.get(target.key)
           recent.delete(target.key)
-          const changed = !!previous && discoveryIdentityChanged(previous.target, target)
-          // Another HEAD or link is another request, which the old one's failure does not hold.
-          const preserveFailure =
-            previous !== undefined &&
-            !changed &&
-            (target.fetchedAt ?? -Infinity) <= (previous.target.fetchedAt ?? -Infinity)
-          entry = {
-            target,
-            lastAttemptAt: previous?.lastAttemptAt ?? -Infinity,
-            failures: preserveFailure ? previous.failures : 0,
-            failedAt: preserveFailure ? previous.failedAt : null,
-            retryAt: null,
-            heldUntil: preserveFailure ? previous.heldUntil : null,
-            // First shown: data older than Default's interval is read now, whatever the cadence.
-            discovery:
-              changed ||
-              target.fetchedAt === null ||
-              Date.now() - target.fetchedAt >= (defaultIntervalMs(target) ?? 60_000),
-            deferredUntil: null
-          }
-          // A kept failure retries by this target's cadence, not the one it failed under.
-          entry.retryAt = retryAtFor(entry)
-          entries.set(target.key, entry)
+          entries.set(target.key, newlyShownEntry(target, previous))
           continue
         }
-        const cadenceChanged =
-          entry.target.cadence !== target.cadence || entry.target.intervalMs !== target.intervalMs
-        if (discoveryIdentityChanged(entry.target, target)) {
-          entry.discovery = true
-          entry.deferredUntil = null
-          Object.assign(entry, NO_FAILURE)
-        } else if (
-          (target.fetchedAt ?? -Infinity) > (entry.target.fetchedAt ?? -Infinity) &&
-          (!inFlight.has(target.key) ||
-            !discoveryIdentityChanged(inFlight.get(target.key)?.target ?? target, target))
-        ) {
-          Object.assign(entry, NO_FAILURE, { discovery: false, deferredUntil: null })
-        }
-        entry.target = target
-        // The owning host's cadence changed: a retry armed under the old cadence is dropped under
-        // "off" and re-timed otherwise, so a stretched cadence never keeps the shorter retry.
-        if (cadenceChanged) {
-          entry.retryAt = retryAtFor(entry)
-          if (target.cadence === 'off') {
-            entry.deferredUntil = null
-          }
-        }
+        retargetEntry(entry, target, inFlight.get(target.key)?.target)
       }
       reconcile()
     },
@@ -307,17 +348,7 @@ export function createVisibleHostedReviewRefreshScheduler() {
       if (visible) {
         const now = Date.now()
         for (const entry of entries.values()) {
-          const { intervalMs, fetchedAt, refreshOnForeground } = entry.target
-          const defaultMs = defaultIntervalMs(entry.target)
-          const returnAgeMs = Math.max(60_000, defaultMs ?? 60_000)
-          // A stretched or stopped cadence still reads on return, never sooner than Default would.
-          const stretched = defaultMs !== null && (intervalMs === null || defaultMs < intervalMs)
-          if (
-            stretched
-              ? now - Math.max(fetchedAt ?? -Infinity, entry.lastAttemptAt) >= returnAgeMs
-              : (intervalMs === null || refreshOnForeground === true) &&
-                now - (fetchedAt ?? -Infinity) >= returnAgeMs
-          ) {
+          if (isStaleOnReturn(entry, now)) {
             entry.discovery = true
           }
         }

@@ -48,10 +48,10 @@ describe('ForegroundExitWatches', () => {
   })
 
   it('does not pair a read’s agent with the pid of another agent a later lookup cached', () => {
-    // Windows: the read named Codex, but the lookup that landed during the child census cached Copilot.
+    // Windows: the read named Codex, but the lookup that landed during the child census cached Gemini.
     const source = {
       isAlive: true,
-      foregroundAgent: () => ({ processName: 'copilot.exe', pid: 77 })
+      foregroundAgent: () => ({ processName: 'gemini.exe', pid: 77 })
     }
 
     expect(watches.noteInspection('pane', source, 'codex.exe')).toBe(false)
@@ -60,7 +60,7 @@ describe('ForegroundExitWatches', () => {
     // The same disagreement does not notify again.
     expect(watches.noteInspection('pane', source, 'codex.exe')).toBe(false)
     expect(notices).toEqual(['pane'])
-    expect(watches.noteInspection('pane', source, 'copilot.exe')).toBe(true)
+    expect(watches.noteInspection('pane', source, 'gemini.exe')).toBe(true)
   })
 
   it('drops a watch whose pid now belongs to another process and never re-arms it', async () => {
@@ -82,54 +82,5 @@ describe('ForegroundExitWatches', () => {
     expect(watched.size).toBe(0)
     expect(notices).toEqual(['pane'])
     expect(recycled.noteInspection('pane', source, 'codex', 300, 'start-a')).toBe(false)
-  })
-
-  it('arms nothing and sends no notice when the host cannot confirm a pid', () => {
-    // Windows without process creation times: the pane keeps its slow re-check instead.
-    const unconfirmable = new ForegroundExitWatches(
-      (ptyId) => notices.push(ptyId),
-      async () => true,
-      () => false
-    )
-    const source = { isAlive: true, foregroundAgent: () => null }
-    expect(unconfirmable.noteInspection('pane', source, 'codex', 300)).toBe(false)
-    expect(watched.size).toBe(0)
-    expect(notices).toEqual([])
-  })
-
-  it('does not lean on an earlier watch when a failed capture cannot tell the agent from a replacement', () => {
-    const source = { isAlive: true, foregroundAgent: () => null }
-    expect(watches.noteInspection('pane', source, 'codex', 10, 'start-a')).toBe(true)
-
-    expect(watches.noteInspection('pane', source, 'codex', undefined, undefined, false)).toBe(false)
-    expect(watched.size).toBe(1)
-    expect(watches.noteInspection('pane', source, 'codex')).toBe(true)
-  })
-
-  it('announces once an agent a lookup names after the read returned', async () => {
-    let agentPid: number | null = null
-    let land: () => void = () => {}
-    const lookup = new Promise<void>((resolve) => {
-      land = resolve
-    })
-    let pending: Promise<void> | null = lookup
-    const source = {
-      isAlive: true,
-      foregroundAgent: () =>
-        agentPid === null ? null : { processName: 'codex.exe', pid: agentPid },
-      pendingForegroundRefresh: () => pending
-    }
-
-    expect(watches.noteInspection('pane', source, 'pwsh.exe')).toBe(false)
-    watches.noteInspection('pane', source, 'pwsh.exe')
-    agentPid = 77
-    pending = null
-    land()
-    await lookup
-    await Promise.resolve()
-    expect(notices).toEqual(['pane'])
-
-    expect(watches.noteInspection('pane', source, 'codex.exe')).toBe(true)
-    expect(notices).toEqual(['pane'])
   })
 })

@@ -2,7 +2,7 @@
 // Flush text at event barriers or coalescing windows. Recheck turn settlement on every write,
 // retaining stopped keys until their boundary so trailing deltas cannot escape into thread messages.
 
-import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalProducerLinkage } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   createAgentSessionDeltaCoalescer,
   type AgentSessionDeltaCoalescerDeps
@@ -19,12 +19,16 @@ import type {
   ProviderTimelineTextItem
 } from './provider-timeline-event'
 import {
+  createProviderTimelineStream,
+  noteProviderTimelineQueued,
   providerTimelineLiveText,
   providerTimelineHasLiveText,
   providerTimelineCloseSaves,
+  providerTimelineFlushSaves,
   providerTimelineTextResolution,
   type ProviderTimelineStream
 } from './provider-timeline-text-stream'
+import { endedJournalReasoning } from '../agent-session-journal/item-lifecycle/journal-reasoning-row'
 import { splitProviderTimelineTextBlocks } from './provider-timeline-text-blocks'
 import { providerTimelineKeyPart } from './provider-timeline-identity'
 import { ProviderTimelinePlan, type ProviderTimelineSink } from './provider-timeline-plan'
@@ -104,7 +108,7 @@ export class ProviderTimelineTextStreams {
     const thread = input.join?.thread ?? null
     const named = 'id' in input.item
     const key = 'id' in input.item ? providerKey(input.item.id) : rows.minted('s', input.serial)
-    return {
+    return createProviderTimelineStream({
       id: `s${input.serial}`,
       key: this.key(input.item, input.join),
       row: rows.item('item', key, thread),
@@ -112,14 +116,8 @@ export class ProviderTimelineTextStreams {
       scopeItemIds: providerTimelineScopeItemIds(this.deps.context, input.join),
       named,
       channel: input.channel,
-      producer: input.producer,
-      committed: null,
-      queuedLength: 0,
-      savedAt: 0,
-      pending: 0,
-      closing: false,
-      stoppedIn: null
-    }
+      producer: input.producer
+    })
   }
 
   continues(
@@ -146,15 +144,20 @@ export class ProviderTimelineTextStreams {
     })
   }
 
-  /** Flush preceding text before the event’s own writes. */
-  planFlush(plan: ProviderTimelinePlan, except?: ProviderTimelineStream): void {
+  /** Flush preceding text before the event’s own writes; closing streams fold any appended tail. */
+  planFlush(
+    plan: ProviderTimelinePlan,
+    except?: ProviderTimelineStream,
+    closing?: (stream: ProviderTimelineStream) => boolean
+  ): void {
     for (const stream of this.byId.values()) {
-      if (stream.closing) {
+      if (stream.closing || stream === except) {
         continue
       }
       const snapshot = this.coalescer.snapshot(stream.id)
-      if (snapshot && stream !== except && snapshot.text.length !== stream.queuedLength) {
-        this.planText(plan, stream, snapshot.text)
+      const final = closing?.(stream) === true
+      if (snapshot && providerTimelineFlushSaves(stream, snapshot.text.length, final)) {
+        this.planText(plan, stream, snapshot.text, false, final)
       }
     }
   }
@@ -196,13 +199,12 @@ export class ProviderTimelineTextStreams {
   }
 
   planClose(plan: ProviderTimelinePlan, stream: ProviderTimelineStream, finalText?: string): void {
-    if (finalText === undefined) {
-      const owed = this.coalescer.snapshot(stream.id)
-      if (owed && providerTimelineCloseSaves(stream, owed.text.length)) {
-        this.planText(plan, stream, owed.text, false, true)
-      }
-    } else {
-      this.planText(plan, stream, finalText, true, true)
+    const kept = this.coalescer.snapshot(stream.id)
+    const text = finalText ?? kept?.text
+    // A reply's end is news even when its words are all saved, but never worth writing cut text over them.
+    const saves = finalText !== undefined || (stream.channel === 'assistant' && !kept?.truncated)
+    if (text !== undefined && (saves || providerTimelineCloseSaves(stream, text.length))) {
+      this.planText(plan, stream, text, finalText !== undefined, true, Date.now())
     }
     this.planRelease(plan, (each) => each === stream)
   }
@@ -270,14 +272,19 @@ export class ProviderTimelineTextStreams {
     stream: ProviderTimelineStream,
     text: string,
     providerFinal = false,
-    final = false
+    final = false,
+    endedAt?: number
   ): void {
     const empty = providerFinal ? text.length === 0 : text.trim().length === 0
     if (stream.queuedLength === 0 && empty) {
       plan.onAdmitted(() => this.coalescer.markFlushed(stream.id))
       return
     }
+    stream.startedAt ??= endedAt ?? Date.now()
     const resolution = providerTimelineTextResolution(stream, text, final)
+    if (endedAt !== undefined && stream.channel === 'assistant') {
+      Object.assign(resolution.body, endedJournalReasoning(endedAt))
+    }
     plan.item(
       {
         reservedBytes: estimateStructuredAgentSessionItemBytes(
@@ -285,7 +292,7 @@ export class ProviderTimelineTextStreams {
           resolution.body
         ),
         resolution,
-        options: { ...stream.producer, turnScope: stream.scope }
+        options: { ...stream.producer, turnScope: stream.scope, observedAt: stream.startedAt }
       },
       false,
       (outcome, committed) => {
@@ -307,10 +314,7 @@ export class ProviderTimelineTextStreams {
         }
       }
     )
-    plan.onAdmitted(() => {
-      stream.queuedLength = text.length
-      stream.pending += 1
-    })
+    plan.onAdmitted(() => noteProviderTimelineQueued(stream, text.length, final))
     plan.onPublished(() => {
       this.deps.sink.publishLiveText?.()
     })

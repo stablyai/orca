@@ -12,7 +12,8 @@ const BotRequestReadingSchema = z.looseObject({
   outcome: z.enum(['answered', 'posted', 'unanswered', 'dropped']).nullable(),
   answer: z.string().nullable(),
   mailIds: z.array(z.string()).optional(),
-  chatId: z.string().nullable().optional()
+  chatId: z.string().nullable().optional(),
+  delivered: z.boolean().optional()
 })
 
 export const botRequestOutcomeRead = bindDeferredRpcOperation(
@@ -113,15 +114,26 @@ export const googleStatusRead = bindDeferredRpcOperation(
       'google-status',
       z.looseObject({
         client: z
-          .looseObject({ clientId: z.string(), projectId: z.string().optional() })
+          .looseObject({
+            clientId: z.string(),
+            projectId: z.string().optional(),
+            savedAt: z.number().catch(0)
+          })
           .nullable()
           .optional(),
+        clientKey: z.string().optional().catch(undefined),
         // Absent from a host too old to keep a default.
         defaultAccount: z.string().nullable().optional(),
         accounts: z
           .array(
             z.looseObject({
               email: z.string(),
+              connectedAt: z.number().catch(0),
+              // The app it signed in through; absent from an older host.
+              app: z
+                .looseObject({ clientId: z.string(), projectId: z.string().optional() })
+                .optional()
+                .catch(undefined),
               // `reconnect`: Google ended this sign-in.
               status: z.string().optional(),
               // Google's own words for why it ended the sign-in.
@@ -131,6 +143,8 @@ export const googleStatusRead = bindDeferredRpcOperation(
                   service: z.string(),
                   state: z.string(),
                   detail: z.string().optional(),
+                  // A newer host's code for its own `detail`; a bad shape drops only the code.
+                  detailCode: z.string().optional().catch(undefined),
                   enableUrl: z.string().optional()
                 })
               )

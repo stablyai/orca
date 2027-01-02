@@ -5,6 +5,7 @@ import {
 import type { AgentStatusState, AgentType } from '../contracts/agent-status-types'
 import {
   hasOtherAgentProcessOwner,
+  isSameAgentProcess,
   type AgentProcessIdentity,
   type AgentProcessPresence
 } from '../process/agent-process-presence'
@@ -41,7 +42,7 @@ function normalizedKnownAgentType(agentType: AgentType | null | undefined): Agen
 // OSC 7501 reports OpenCode 2 as `opencode`. The status plugin posts `opencode2`.
 const OPEN_CODE_STATUS_AGENTS = new Set<AgentType>(['opencode', 'opencode2'])
 
-function sameOpenCodeStatusAgent(left: AgentType, right: AgentType): boolean {
+export function sameOpenCodeStatusAgent(left: AgentType, right: AgentType): boolean {
   return OPEN_CODE_STATUS_AGENTS.has(left) && OPEN_CODE_STATUS_AGENTS.has(right)
 }
 
@@ -60,7 +61,8 @@ function isActiveExistingIdentity(
   now: number,
   staleAfterMs: number
 ): boolean {
-  return isFreshNonDoneAgentStatus(existing, now, staleAfterMs)
+  // A watched shell keeps the row on display, not its claim on a pane where another agent now reports.
+  return isFreshNonDoneAgentStatus({ ...existing, mainAgent: undefined }, now, staleAfterMs)
 }
 
 export function resolveAgentStatusIdentity(args: {
@@ -106,13 +108,17 @@ export function resolveAgentStatusIdentity(args: {
   }
   const owner = args.existing.agentPresence
   if (
-    owner?.session &&
+    owner &&
     !owner.ended &&
-    owner.agent === incomingAgentType &&
-    owner.session === args.incomingSession &&
-    !otherProcessOwner
+    ((owner.process &&
+      args.incomingProcess &&
+      isSameAgentProcess(owner.process, args.incomingProcess)) ||
+      (owner.session &&
+        owner.agent === incomingAgentType &&
+        owner.session === args.incomingSession &&
+        !otherProcessOwner))
   ) {
-    // Why: a child that posted while the owner idled must not silence the owner's own session.
+    // Why: the live owner's own process or session keeps speaking for its pane across a route rename or child turn.
     return { agentType: incomingAgentType, inheritedFromActivePane: false }
   }
   const canonical = resolveCanonicalPaneAgentIdentity({

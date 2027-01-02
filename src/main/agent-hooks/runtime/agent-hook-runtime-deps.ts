@@ -1,7 +1,8 @@
+import { agentHookHostSettings } from '../installation/agent-hook-host-settings'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AgentStatusObservedPaneIdentities } from '../../runtime/terminal/identity/agent-status-observed-pane-identity'
 import type { AgentHookServer } from '../server/agent-hook-server'
-import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksEnabled } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 
 type RuntimeDeps = NonNullable<ConstructorParameters<typeof OrcaRuntimeService>[2]>
 
@@ -76,16 +77,23 @@ export function agentHookRuntimeDeps(
       withSavedStatusGroup: (visit) => server.withSavedStructuredStatusGroup(visit),
       publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
       forget: (subject) => server.dropStructuredStatus(subject),
-      publishChildWork: (subject, evidence, provider) =>
-        server.ingestStructuredChildWork(subject, evidence, provider),
-      readChildWork: (subject) => server.getStructuredChildWorkViews(subject),
-      readChildWorkRecords: (subject) => server.getStructuredChildWork(subject),
-      readChildWorkHandles: (subject) => server.getStructuredChildWorkHandles(subject)
+      publishChildWork: (subject, evidence, provider, authority) =>
+        server.structuredChildWork.ingest(subject, evidence, provider, authority),
+      readChildWork: (subject) => server.structuredChildWork.views(subject),
+      readChildWorkRecords: (subject) => server.structuredChildWork.records(subject),
+      readChildWorkHandles: (subject) => server.structuredChildWork.handles(subject),
+      readCommandDetail: (subject, childWorkId) =>
+        server.structuredChildWork.commandDetail(subject, childWorkId)
     },
     readHookCliWriterObservation: (row) => server.readCliWriterObservation(row),
+    attestAgentHookCompatibilityAuthority: (candidate) =>
+      server.attestCompatibilityAuthority(candidate),
     // A command mark retires the pane's launch and proves an agent's exit, on every host.
     retireAgentHookCompatibilityAuthority: (paneKey, options) =>
-      server.retireProcessAuthority(paneKey, options),
+      options?.userEnded !== undefined
+        ? server.noteUserEndedAgent(paneKey, options.userEnded)
+        : server.retireProcessAuthority(paneKey, options),
+    retireUserClosedPaneResume: (paneKey) => server.retireUserClosedPaneResume(paneKey),
     checkHookAgentPresence: (paneKey, exitedSince, options) =>
       options?.settleForSleep
         ? server.settleExitProofForSleep(paneKey)
@@ -109,6 +117,8 @@ export function agentHookRuntimeDeps(
     dropAgentStatusForRemovedWorktree: (worktreeId, host) =>
       server.dropStatusEntriesForRemovedWorktree(worktreeId, host),
     buildAgentHookPtyEnv: () =>
-      isAgentStatusHooksEnabled(getSettings()) ? server.buildPtyEnv() : {}
+      isAgentStatusHooksEnabled(agentHookHostSettings(getSettings(), false))
+        ? server.buildPtyEnv()
+        : {}
   } satisfies RuntimeDeps
 }

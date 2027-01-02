@@ -25,8 +25,9 @@ import {
   type Account,
   type Host
 } from './relay-clients'
+import { freePort, groupStop, onStopSignal, writeDevVars } from './dev-server'
 
-const EDGE_PORT = 8789
+const EDGE_PORT = await freePort()
 const PROXY_PORT = 8443
 const EDGE = `https://127.0.0.1:${EDGE_PORT}`
 // A different origin from the edge's: the host proof only verifies if the edge binds this one.
@@ -47,6 +48,7 @@ if (!process.env.INGRESS_E2E_DIR) {
     stdio: 'inherit',
     env: { ...process.env, INGRESS_E2E_DIR: dir, NODE_EXTRA_CA_CERTS: join(dir, 'cert.pem') }
   })
+  onStopSignal((signal) => child.kill(signal))
   child.on('exit', (code) => {
     rmSync(dir, { recursive: true, force: true })
     process.exit(code ?? 1)
@@ -88,6 +90,7 @@ function startProxy(port: number, secret: string): { child: ChildProcess; log: (
     },
     stdio: ['ignore', 'pipe', 'pipe']
   })
+  process.once('exit', () => child.kill('SIGKILL'))
   let out = ''
   child.stdout?.on('data', (d) => (out += d))
   child.stderr?.on('data', (d) => (out += d))
@@ -110,27 +113,25 @@ async function main(): Promise<void> {
   const jwk = { ...(await exportJWK(publicKey)), kid: 'e2e', alg: 'ES256', use: 'sig' }
   const jwks = createServer((_req, res) => res.setHeader('content-type', 'application/json').end(JSON.stringify({ keys: [jwk] })))
   await new Promise<void>((r) => jwks.listen(0, '127.0.0.1', () => r()))
-  writeFileSync(
-    new URL('../.dev.vars', import.meta.url),
-    [
-      'EDGE_BACKEND=object',
-      `ADMIN_SIGNING_KEY=${SIGNING_KEY}`,
-      `ADMIN_ISSUER=${DIRECTOR}`,
-      `RELAY_JWKS_URL=http://127.0.0.1:${(jwks.address() as { port: number }).port}/jwks`,
-      `RELAY_AUTH_ISSUER=${ISSUER}`,
-      `INGRESS_SECRETS=${SECRET}`,
-      'PING_INTERVAL_MS=3000',
-      'SILENCE_TIMEOUT_MS=9000',
-      'ORPHAN_GRACE_MS=8000'
-    ].join('\n')
-  )
+  const restoreDevVars = writeDevVars([
+    'EDGE_BACKEND=object',
+    `ADMIN_SIGNING_KEY=${SIGNING_KEY}`,
+    `ADMIN_ISSUER=${DIRECTOR}`,
+    `RELAY_JWKS_URL=http://127.0.0.1:${(jwks.address() as { port: number }).port}/jwks`,
+    `RELAY_AUTH_ISSUER=${ISSUER}`,
+    `INGRESS_SECRETS=${SECRET}`,
+    'PING_INTERVAL_MS=3000',
+    'SILENCE_TIMEOUT_MS=9000',
+    'ORPHAN_GRACE_MS=8000'
+  ])
   const stateDir = mkdtempSync(join(tmpdir(), 'relay-edge-ingress-state-'))
   const dev = spawn(
     'npx',
     ['wrangler', 'dev', '--port', String(EDGE_PORT), '--ip', '127.0.0.1', '--persist-to', stateDir, '--local-protocol', 'https',
       '--https-key-path', join(DIR, 'key.pem'), '--https-cert-path', join(DIR, 'cert.pem')],
-    { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'] }
+    { cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'], detached: true }
   )
+  const stopDev = groupStop(dev)
   let devLog = ''
   dev.stdout?.on('data', (d) => (devLog += d))
   dev.stderr?.on('data', (d) => (devLog += d))
@@ -147,9 +148,10 @@ async function main(): Promise<void> {
     console.error(proxy.log())
     process.exitCode = 1
   } finally {
+    restoreDevVars()
     proxy.child.kill('SIGKILL')
     wrong.child.kill('SIGKILL')
-    dev.kill('SIGINT')
+    stopDev()
     jwks.close()
     await sleep(500)
     rmSync(stateDir, { recursive: true, force: true })

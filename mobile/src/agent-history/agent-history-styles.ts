@@ -4,7 +4,7 @@ import {
   LIST_LEADING_SLOT,
   LIST_ROW_PADDING
 } from '../components/list/ListGroup'
-import { spacing } from '../theme/mobile-theme'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 
 export const stylesSheet = themedStyleSheet((colors) => ({
@@ -15,15 +15,11 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   header: {
     backgroundColor: colors.bgBase
   },
-  scopeTabs: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    backgroundColor: colors.bgPanel
-  },
   separator: {
     height: StyleSheet.hairlineWidth,
     marginLeft: LIST_LEADING_INSET,
-    backgroundColor: colors.borderSubtle
+    marginRight: spacing.lg,
+    backgroundColor: colors.separator
   },
   // ListRow's two-line anatomy: 60 pt, a 24 pt leading slot, 15 pt title, one 13 pt line.
   row: {
@@ -48,28 +44,33 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     gap: 2
   },
-  titleRow: {
+  line: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
   },
+  // History has no unread state, so every title reads at the settings weight.
   title: {
+    ...type.rowTitle,
+    fontWeight: '400',
     flex: 1,
     minWidth: 0,
-    color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '500'
+    color: colors.textPrimary
   },
   timeAgo: {
+    ...type.rowSubtitle,
     color: colors.textMuted,
-    fontSize: 13,
     fontVariant: ['tabular-nums']
   },
-  detail: {
-    color: colors.textSecondary,
-    fontSize: 13
+  source: {
+    ...type.meta,
+    maxWidth: '44%',
+    color: colors.textMuted
   },
-  here: {
-    fontWeight: '500'
+  detail: {
+    ...type.rowSubtitle,
+    flex: 1,
+    minWidth: 0,
+    color: colors.textSecondary
   }
 }))

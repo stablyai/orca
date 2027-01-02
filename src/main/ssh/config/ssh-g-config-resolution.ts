@@ -1,10 +1,14 @@
-import { runProcess } from '@orca/process-host'
-import { existsSync } from 'node:fs'
-import { readdir, readFile } from 'node:fs/promises'
+import type { StdioOptions } from 'node:child_process'
+import type { ProcessResult } from '@orca/process-host/process-spec'
+import { resolveWindowsPathExecutableAsync } from '@orca/process-host/windows-path-executable'
+import { access, readdir, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import { homedir, userInfo } from 'node:os'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { expandIdentityFileTokens } from './ssh-identity-file-tokens'
+import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
+import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
+import { runReadOnlyProbe } from '../../git/command-runner/process-capture/windows-worker-probe'
 
 export type SshResolvedConfig = {
   hostname: string
@@ -14,8 +18,11 @@ export type SshResolvedConfig = {
   identityAgent?: string
   identitiesOnly: boolean
   forwardAgent: boolean
+  /** Explicit OpenSSH ForwardAgent socket path or $ENV_VAR (non-yes/non-no); honored by system ssh, never mapped to ssh2's default agent. */
+  forwardAgentSocket?: string
   /** Includes system GSSAPI defaults except HOME-divergent -F resolution, which skips site config. */
   gssapiAuthentication?: boolean
+  compression?: boolean
   proxyCommand?: string
   proxyUseFdpass: boolean
   proxyJump?: string
@@ -33,6 +40,10 @@ export type SshResolvedConfig = {
 
 const SSH_G_TIMEOUT_MS = 5000
 
+/** Win32-OpenSSH can stall after writing to a synchronous stderr pipe, seen when Orca runs under an sshd session (#61551); POSIX keeps 'pipe' for the worker launcher. */
+export const SSH_G_STDIO: StdioOptions =
+  process.platform === 'win32' ? ['pipe', 'pipe', 'overlapped'] : 'pipe'
+
 function passwdHomeSshConfigPath(): string {
   try {
     return join(userInfo().homedir, '.ssh', 'config')
@@ -41,10 +52,16 @@ function passwdHomeSshConfigPath(): string {
   }
 }
 
-export function sshGArgsForHost(host: string): string[] {
+export async function sshGArgsForHost(host: string): Promise<string[]> {
   // OpenSSH uses passwd home, Node uses HOME. Pin an existing divergent picker config with -F; matching homes retain system config. Missing files cannot use -F (exit255).
   const homeConfigPath = join(homedir(), '.ssh', 'config')
-  if (existsSync(homeConfigPath) && homeConfigPath !== passwdHomeSshConfigPath()) {
+  if (
+    homeConfigPath !== passwdHomeSshConfigPath() &&
+    (await access(homeConfigPath).then(
+      () => true,
+      () => false
+    ))
+  ) {
     return ['-F', homeConfigPath, '-G', '--', host]
   }
   return ['-G', '--', host]
@@ -57,7 +74,7 @@ const SITE_SSH_CONFIG_FILES =
     : ['/etc/ssh/ssh_config']
 
 const STRICT_HOST_KEY_DIRECTIVE = /^\s*stricthostkeychecking\b/i
-const INCLUDE_DIRECTIVE = /^\s*include\s+(.+?)\s*$/i
+const INCLUDE_DIRECTIVE = /^\s*include(?:\s*=\s*|\s+)(.+?)\s*$/i
 /** Glob syntax OpenSSH honours that expandSiteInclude does not expand; `*` is handled separately. */
 const OTHER_GLOB_METACHARACTER = /[?[\]]/
 
@@ -187,24 +204,50 @@ async function expandSiteInclude(pattern: string, baseDir: string): Promise<stri
 }
 
 // Delegate Include/Match/wildcard resolution to OpenSSH rather than duplicate its rules.
-export async function resolveWithSshG(host: string): Promise<SshResolvedConfig | null> {
-  return runSshG(sshGArgsForHost(host))
+export async function resolveWithSshG(
+  host: string,
+  { username, signal }: { username?: string; signal?: AbortSignal } = {}
+): Promise<SshResolvedConfig | null> {
+  const args = await sshGArgsForHost(host)
+  if (username) {
+    const result = await launchSshG(['-l', username, ...args], signal)
+    // OpenSSH refuses some usernames ssh2 accepts, such as `jo(e)`; only a refusal gets the host-only answer.
+    if (!result?.code || result.timedOut || signal?.aborted) {
+      return parseSshGResult(result)
+    }
+  }
+  return runSshG(args, signal)
 }
 
 /** `ssh` with `-G` among `args`: prints the resolved config and exits, never connecting. */
-export async function runSshG(args: string[]): Promise<SshResolvedConfig | null> {
+export async function runSshG(
+  args: string[],
+  signal?: AbortSignal
+): Promise<SshResolvedConfig | null> {
+  return parseSshGResult(await launchSshG(args, signal))
+}
+
+function parseSshGResult(result: ProcessResult | null): SshResolvedConfig | null {
+  return result?.code === 0 && !result.timedOut ? parseSshGOutput(result.stdout) : null
+}
+
+async function launchSshG(args: string[], signal?: AbortSignal): Promise<ProcessResult | null> {
   // -- prevents option injection; process-host hides console windows and bounds this probe (#10488).
   try {
-    const result = await runProcess({
+    const env = createWindowsAppPathSnapshot(process.env)
+    // Async only: a sync merge without the registry addon would cache an empty PATH for the ssh spawns that follow.
+    await mergePersistedWindowsPathAsync(env)
+    // Every connection attempt runs this.
+    return await runReadOnlyProbe({
       // Honor the user's explicit ssh override; otherwise PATH ssh, which may be newer than the system one.
-      program: process.env.ORCA_SYSTEM_SSH_PATH || 'ssh',
+      // Resolved from the inherited PATH, so the merged one cannot select another ssh.
+      program: process.env.ORCA_SYSTEM_SSH_PATH || (await resolveWindowsPathExecutableAsync('ssh')),
       args,
-      timeoutMs: SSH_G_TIMEOUT_MS
+      env,
+      stdio: SSH_G_STDIO,
+      timeoutMs: SSH_G_TIMEOUT_MS,
+      signal
     })
-    if (result.code !== 0 || result.timedOut) {
-      return null
-    }
-    return parseSshGOutput(result.stdout)
   } catch {
     return null
   }
@@ -219,8 +262,8 @@ export function parseSshGOutput(stdout: string): SshResolvedConfig {
     if (spaceIdx === -1) {
       continue
     }
-    const key = line.substring(0, spaceIdx).toLowerCase()
-    const value = line.substring(spaceIdx + 1).trim()
+    const key = line.slice(0, spaceIdx).toLowerCase()
+    const value = line.slice(spaceIdx + 1).trim()
     if (key === 'identityfile') {
       // `IdentityFile none` loads no key; it is not a path.
       if (value.toLowerCase() !== 'none') {
@@ -290,6 +333,14 @@ function buildSshResolvedConfig(
       ? resolveSshConfigHomePath(rawControlPath)
       : undefined
 
+  const rawForwardAgent = map.get('forwardagent')?.trim()
+  const lowerForwardAgent = rawForwardAgent?.toLowerCase()
+  const forwardAgent = lowerForwardAgent === 'yes'
+  const forwardAgentSocket =
+    rawForwardAgent && lowerForwardAgent !== 'yes' && lowerForwardAgent !== 'no'
+      ? rawForwardAgent
+      : undefined
+
   return {
     hostname: map.get('hostname') ?? '',
     user: map.get('user') || undefined,
@@ -297,8 +348,10 @@ function buildSshResolvedConfig(
     identityFile: identityFiles,
     identityAgent,
     identitiesOnly: map.get('identitiesonly') === 'yes',
-    forwardAgent: map.get('forwardagent') === 'yes',
+    forwardAgent,
+    forwardAgentSocket,
     gssapiAuthentication: map.get('gssapiauthentication') === 'yes',
+    compression: map.get('compression') === 'yes',
     proxyCommand,
     proxyUseFdpass: map.get('proxyusefdpass') === 'yes',
     proxyJump,

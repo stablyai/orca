@@ -1,7 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native'
 import { RotateCcw } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { CodexResetCreditSummary } from './codex-reset-credit'
@@ -79,7 +79,7 @@ export function CodexResetCreditAction({
 const stylesSheet = themedStyleSheet((colors) => ({
   button: {
     minHeight: 44,
-    width: 104,
+    minWidth: 104,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -87,8 +87,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
+    borderRadius: radii.button,
+    // bgRaised is sheetGroup in dark, so the button would vanish into its group.
+    backgroundColor: colors.translucentFill
   },
   buttonPressed: {
     opacity: feedback.pressedOpacity
@@ -97,8 +98,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.disabledOpacity
   },
   buttonText: {
-    fontSize: typography.metaSize,
-    fontWeight: '600',
+    ...type.buttonCompact,
     color: colors.textPrimary
   }
 }))

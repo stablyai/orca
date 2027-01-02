@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -71,6 +71,13 @@ export function markupToolItems(t: Translate = translate): ToolItem[] {
   ]
 }
 
+// Restoring the trigger after a fast placement would blur and discard the new text field.
+export function keepMarkupTextFocus(event: Event): void {
+  if (document.activeElement?.matches('[data-orca-markup-overlay] input')) {
+    event.preventDefault()
+  }
+}
+
 export type MarkupToolbarProps = {
   tool: MarkupTool
   onToolChange: (tool: MarkupTool) => void
@@ -85,6 +92,8 @@ export type MarkupToolbarProps = {
   onUndo: () => void
   onRedo: () => void
   onClear: () => void
+  /** Marks the portaled popovers and menus with their page, so Draw's keys still act inside them. */
+  ownerPageId?: string
 }
 
 export const MarkupToolbar = React.memo(function MarkupToolbar({
@@ -100,7 +109,8 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
   canRedo,
   onUndo,
   onRedo,
-  onClear
+  onClear,
+  ownerPageId
 }: MarkupToolbarProps) {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -141,8 +151,13 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
               {t('auto.components.browser-pane.markup.style', 'Color and thickness')}
             </TooltipContent>
           </Tooltip>
-          <PopoverContent side="top" align="start" className="w-auto p-2">
-            <div className="flex flex-wrap gap-1">
+          <PopoverContent
+            side="top"
+            align="start"
+            className="w-auto"
+            data-browser-annotate-page={ownerPageId}
+          >
+            <div className="flex flex-wrap gap-1 px-2 pt-2">
               {MARKUP_COLORS.map((swatch) => (
                 <button
                   key={swatch}
@@ -157,7 +172,7 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
                 />
               ))}
             </div>
-            <div className="mt-2 flex items-center gap-1">
+            <div className="mt-2 flex items-center gap-1 px-2 pb-2">
               {MARKUP_WIDTHS.map((option) => (
                 <button
                   key={option}
@@ -203,10 +218,16 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
               {t('auto.components.browser-pane.markup.fontSize', 'Font size')}
             </TooltipContent>
           </Tooltip>
-          <PopoverContent side="top" align="start" className="w-auto p-2">
-            <div className="flex items-center gap-1">
+          <PopoverContent
+            side="top"
+            align="start"
+            className="w-auto"
+            onCloseAutoFocus={keepMarkupTextFocus}
+            data-browser-annotate-page={ownerPageId}
+          >
+            <div className="flex items-center gap-1 p-2">
               {MARKUP_FONT_SIZES.map((size) => (
-                <button
+                <PopoverClose
                   key={size}
                   type="button"
                   aria-label={t(
@@ -221,7 +242,7 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
                   )}
                 >
                   {size}
-                </button>
+                </PopoverClose>
               ))}
             </div>
           </PopoverContent>

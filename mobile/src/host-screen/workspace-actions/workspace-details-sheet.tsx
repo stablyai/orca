@@ -29,6 +29,7 @@ import {
   type WorkspaceOrigin
 } from './workspace-details-model'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import type { WorkspaceAttachmentLabelFormats } from '#shared/workspace-attachments/workspace-attachments'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
@@ -51,12 +52,22 @@ function stateLabels(t: Translate): Record<string, string> {
     draft: t('hostScreen.workspaceDetailsSheet.draft', 'Draft')
   }
 }
+function attachmentLabelFormats(t: Translate): WorkspaceAttachmentLabelFormats {
+  return {
+    pr: (number) =>
+      t('components.smartWorkspaceSourceRow.pullRequest', 'PR #{{number}}', { number }),
+    mr: (number) =>
+      t('components.smartWorkspaceSourceRow.mergeRequest', 'MR !{{number}}', { number }),
+    issue: (number) =>
+      t('components.smartWorkspaceSourceRow.issue', 'Issue #{{number}}', { number })
+  }
+}
 function checkLabels(t: Translate): Record<string, string> {
   return {
     success: t('hostScreen.workspaceDetailsSheet.checksPassing', 'Checks: Passing'),
     failure: t('hostScreen.workspaceDetailsSheet.checksFailing', 'Checks: Failing'),
     pending: t('hostScreen.workspaceDetailsSheet.checksPending', 'Checks: Pending'),
-    cancelled: t('pullRequest.checkStatus.cancelled', 'Cancelled')
+    cancelled: t('hostScreen.workspaceDetailsSheet.checksCancelled', 'Checks: Cancelled')
   }
 }
 
@@ -68,9 +79,9 @@ export function WorkspaceDetailsSheet(props: { row: Worktree; onOpenLink: (url: 
   const origin = buildWorkspaceOrigin(row)
   const OriginIcon = origin?.kind === 'automation' ? CalendarClock : SquareTerminal
   const notes = workspaceNotes(row)
-  const rows: ReactNode[] = buildWorkspaceDetailLinks(row).map((item) => (
-    <LinkRow key={item.key} item={item} onOpen={onOpenLink} />
-  ))
+  const rows: ReactNode[] = buildWorkspaceDetailLinks(row, attachmentLabelFormats(t)).map(
+    (item) => <LinkRow key={item.key} item={item} onOpen={onOpenLink} />
+  )
   if (origin) {
     rows.push(
       <ListRow
@@ -142,16 +153,18 @@ function LinkIcon({ item }: { item: WorkspaceDetailLink }) {
   return <CircleDot size={ICON_SIZE} color={colors.textSecondary} />
 }
 
+function reviewStatus(item: WorkspaceDetailLink, t: Translate) {
+  // As the desktop's tone rule: checks only speak for a review that is still open.
+  const checks = item.state === 'open' && item.checks ? checkLabels(t)[item.checks] : null
+  return [item.state ? stateLabels(t)[item.state] : null, checks]
+}
+
 function linkMeta(item: WorkspaceDetailLink, t: Translate): string {
   const reference = item.title ? item.label : null
   if (item.type === 'issue') {
     return [reference, PROVIDER_LABELS[item.provider]].filter(Boolean).join(' · ')
   }
-  // As the desktop's tone rule: checks only speak for a review that is still open.
-  const checks = item.state === 'open' && item.checks ? checkLabels(t)[item.checks] : null
-  return [reference, item.state ? stateLabels(t)[item.state] : null, checks]
-    .filter(Boolean)
-    .join(' · ')
+  return [reference, ...reviewStatus(item, t)].filter(Boolean).join(' · ')
 }
 
 function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: string) => void }) {
@@ -159,6 +172,12 @@ function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: st
   const t = useMobileTranslation()
   const url = item.url
   const meta = linkMeta(item, t)
+  const open = item.title
+    ? t('hostScreen.workspaceDetailsSheet.openLinkWithTitle', 'Open {{label}}, {{title}}', {
+        label: item.label,
+        title: item.title
+      })
+    : t('hostScreen.workspaceDetailsSheet.openLink', 'Open {{label}}', { label: item.label })
   return (
     <ListRow
       title={item.title ?? item.label}
@@ -167,17 +186,9 @@ function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: st
       accessory={url ? <ExternalLink size={14} color={colors.textMuted} /> : undefined}
       onPress={url ? () => onOpen(url) : undefined}
       accessibilityRole={url ? 'link' : undefined}
+      // The label replaces the second line, so it repeats the status shown there.
       accessibilityLabel={
-        !url
-          ? undefined
-          : item.title
-            ? t('hostScreen.workspaceDetailsSheet.openLinkWithTitle', 'Open {{label}}, {{title}}', {
-                label: item.label,
-                title: item.title
-              })
-            : t('hostScreen.workspaceDetailsSheet.openLink', 'Open {{label}}', {
-                label: item.label
-              })
+        url ? [open, ...reviewStatus(item, t)].filter(Boolean).join(', ') : undefined
       }
     />
   )

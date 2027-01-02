@@ -1,5 +1,5 @@
-import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
-import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
+import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
+import type { DictationCleanupResult } from '#shared/speech/dictation/dictation-cleanup'
 import type {
   DictationContext,
   OpenAiCompatibleSpeechProvider,
@@ -10,11 +10,11 @@ import type {
   SpeechModelState,
   SpeechPendingEvent,
   SpeechTranscriptEvent
-} from '../../../shared/speech/speech-types'
+} from '#shared/speech/speech-types'
 
 export type SpeechApi = {
-  getCatalog: () => Promise<SpeechModelManifest[]>
-  getModelStates: () => Promise<SpeechModelState[]>
+  getCatalog: (options?: { recommend?: boolean }) => Promise<SpeechModelManifest[]>
+  getModelStates: (request?: string | { setup: string }) => Promise<SpeechModelState[]>
   getOpenAiApiKeyStatus: () => Promise<{
     configured: boolean
     protection: SecretAtRestProtection | null
@@ -39,6 +39,8 @@ export type SpeechApi = {
   stopDictation: (sessionId?: string) => Promise<void>
   /** Drops the session's audio and any text it hasn't returned yet, without transcribing the rest. */
   cancelDictation: (sessionId: string) => Promise<void>
+  /** Keeps this computer's display on while recording; absent in the paired web client. */
+  setScreenAwake?: (recording: boolean) => void
   /** Absent in the paired web client: its host cleans up inside `speech.dictation.finish`. */
   cleanUpDictation?: (
     text: string,

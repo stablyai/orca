@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
+import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
 import { PALETTE_EDGE_INSET_PX } from './palette-placement'
 
 /** Marks the toolbar button that opens the palette, so exiting can hand focus back to it. */
@@ -20,6 +21,9 @@ export function widestPaletteWidth(bounds: HTMLElement, labelProbe: HTMLElement)
 }
 
 export function isEditableFocus(element: HTMLElement): boolean {
+  if (element.matches(BROWSER_KEYBOARD_PROXY_SELECTOR)) {
+    return false
+  }
   return (
     element instanceof HTMLInputElement ||
     element instanceof HTMLTextAreaElement ||

@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Platform, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { triggerSelection } from '../../platform/haptics/haptics'
+import { GlassKnob, KNOB_HEIGHT, KNOB_WIDTH } from '../glass/GlassKnob'
 import { feedback, radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-export type MobileSliderProps = {
+type MobileSliderProps = {
   value: number
   min: number
   max: number
@@ -20,14 +22,16 @@ export type MobileSliderProps = {
   testID?: string
 }
 
-const THUMB = 26
-const TRACK_HEIGHT = 4
+const THUMB = KNOB_WIDTH
+const TRACK_HEIGHT = 6
 const HEIGHT = 44
 const WEB = Platform.OS === 'web'
 
 /**
- * A stepped slider drawn like iOS's: a thin track filled blue up to a white thumb.
- * JS-thread gestures: the page bundle has no worklet plugin, and steps are coarse enough to rerender.
+ * A stepped slider drawn like iOS's: a thin track filled blue up to a white knob that clears into
+ * glass while held.
+ * JS-thread gestures: the page bundle has no worklet plugin. The thumb and fill read one shared
+ * value, so a step moves them without waiting for the screen's re-render.
  */
 export function MobileSlider({
   value,
@@ -43,6 +47,8 @@ export function MobileSlider({
 }: MobileSliderProps) {
   const styles = useThemedStyles(stylesSheet)
   const [width, setWidth] = useState(0)
+  const [held, setHeld] = useState(false)
+  const thumbX = useSharedValue(0)
   const live = useRef({ value, width, onValueChange, onSlidingComplete })
   live.current.width = width
   live.current.onValueChange = onValueChange
@@ -63,6 +69,8 @@ export function MobileSlider({
       const next = valueAt(x)
       if (next !== live.current.value) {
         live.current.value = next
+        // The thumb moves with the finger now, not after the screen re-renders with the new value.
+        thumbX.value = thumbOffset(next, min, max, live.current.width)
         triggerSelection()
         live.current.onValueChange(next)
       }
@@ -74,9 +82,13 @@ export function MobileSlider({
       .enabled(!disabled)
       .activeOffsetX([-4, 4])
       .failOffsetY([-12, 12])
-      .onStart((event) => moveTo(event.x))
+      .onStart((event) => {
+        setHeld(true)
+        moveTo(event.x)
+      })
       .onUpdate((event) => moveTo(event.x))
       .onEnd(complete)
+      .onFinalize(() => setHeld(false))
     const tap = Gesture.Tap()
       .runOnJS(true)
       .enabled(!disabled)
@@ -87,10 +99,18 @@ export function MobileSlider({
         }
       })
     return Gesture.Race(pan, tap)
-  }, [disabled, max, min, step])
+  }, [disabled, max, min, step, thumbX])
 
-  const fraction = max > min ? (Math.min(max, Math.max(min, value)) - min) / (max - min) : 0
-  const thumbLeft = Math.max(0, width - THUMB) * fraction
+  const thumbLeft = thumbOffset(value, min, max, width)
+  useLayoutEffect(() => {
+    thumbX.value = thumbLeft
+  }, [thumbX, thumbLeft])
+  // Web has no worklet plugin; mapper hooks need this explicit dependency list.
+  const thumbStyle = useAnimatedStyle(
+    () => ({ transform: [{ translateX: thumbX.value }] }),
+    [thumbX]
+  )
+  const fillStyle = useAnimatedStyle(() => ({ width: thumbX.value }), [thumbX])
 
   const stepTo = (target: number): void => {
     const next = Math.min(max, Math.max(min, Number(target.toFixed(6))))
@@ -151,12 +171,19 @@ export function MobileSlider({
         testID={testID}
       >
         <View style={styles.track}>
-          <View style={[styles.fill, { width: thumbLeft }]} />
+          <Animated.View style={[styles.fill, fillStyle]} />
         </View>
-        <View style={[styles.thumb, { left: thumbLeft }]} />
+        <Animated.View style={[styles.thumb, thumbStyle]}>
+          <GlassKnob held={held} />
+        </Animated.View>
       </View>
     </GestureDetector>
   )
+}
+
+function thumbOffset(value: number, min: number, max: number, width: number): number {
+  const fraction = max > min ? (Math.min(max, Math.max(min, value)) - min) / (max - min) : 0
+  return Math.max(0, width - THUMB) * fraction
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
@@ -166,25 +193,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: TRACK_HEIGHT,
     marginHorizontal: THUMB / 2,
     borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill,
+    backgroundColor: colors.switchOff,
     overflow: 'hidden'
   },
-  // Monochrome like MobileSwitch's on state, so a page's controls share one ink.
   fill: {
     height: TRACK_HEIGHT,
-    backgroundColor: colors.textPrimary
+    backgroundColor: colors.accentBlue
   },
-  thumb: {
-    position: 'absolute',
-    top: (HEIGHT - THUMB) / 2,
-    width: THUMB,
-    height: THUMB,
-    borderRadius: radii.pill,
-    backgroundColor: '#ffffff',
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2
-  }
+  thumb: { position: 'absolute', left: 0, top: (HEIGHT - KNOB_HEIGHT) / 2 }
 }))

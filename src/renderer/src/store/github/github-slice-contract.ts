@@ -1,4 +1,6 @@
+import type { StoreApi } from 'zustand'
 import type { GitHubSourceCollections } from './sources/source-collections'
+import type { TaskChange } from './task-records/task-change'
 import type { GitHubTaskRecordCache } from './task-records/task-record-cache'
 import type { ClassifiedError } from '../../../../shared/errors/classified-error'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../../shared/github/checks/check-types'
@@ -66,8 +68,11 @@ export type GitHubSlice = {
   prRefreshSequences: Record<string, number>
   prRefreshStates: Record<string, PRRefreshState>
   prVisibleRefreshGeneration: number
-  visibleReviewWorktreeIds: readonly string[]
-  visibleReviewCardWorktreeIds: readonly string[]
+  /** Scrolling changes these lists every few frames. Only the review schedulers need to know. */
+  reviewVisibility: StoreApi<{
+    cards: readonly string[]
+    reported: readonly string[]
+  }>
   setVisibleReviewCardWorktreeIds: (ids: readonly string[]) => void
   /** Workspaces whose PRs an open item page shows; refreshed as visible sidebar rows are. */
   visibleItemPageReviewWorktreeIds: readonly string[]
@@ -97,6 +102,8 @@ export type GitHubSlice = {
     /** `background`: a card's poll, which must not hold an idle WSL host up or wake it. */
     options?: RepoScopedFetchOptions & { ownerRepo?: GitHubOwnerRepo; background?: boolean }
   ) => Promise<IssueInfo | null>
+  /** A saved edit reaches every cached read of that issue: workspace cards and their hovers. */
+  applyConfirmedIssueChange: (item: GitHubWorkItem, change: TaskChange) => void
   fetchPRChecks: (
     repoPath: string,
     prNumber: number,
@@ -121,12 +128,18 @@ export type GitHubSlice = {
       url?: string | null
       prRepo?: GitHubOwnerRepo | null
     },
-    options?: RepoScopedFetchOptions
+    /** `wakeWslDistro`: a check action, a user act that may start a stopped WSL distro. */
+    options?: RepoScopedFetchOptions & { wakeWslDistro?: boolean }
   ) => Promise<PRCheckRunDetails | null>
   fetchPRComments: (
     repoPath: string,
     prNumber: number,
-    options?: RepoScopedFetchOptions & { prRepo?: GitHubOwnerRepo | null; userRefresh?: boolean }
+    /** `wakeWslDistro`: a user act that may start the repo's stopped WSL distro. */
+    options?: RepoScopedFetchOptions & {
+      prRepo?: GitHubOwnerRepo | null
+      userRefresh?: boolean
+      wakeWslDistro?: boolean
+    }
   ) => Promise<PRComment[]>
   /** Null when the provider is unavailable and there is no cached result. */
   readPRComments: (
@@ -158,6 +171,12 @@ export type GitHubSlice = {
     reacted: boolean,
     options?: RepoScopedFetchOptions & { prRepo?: GitHubOwnerRepo | null }
   ) => Promise<boolean>
+  patchCachedPRComments: (
+    repoPath: string,
+    prNumber: number,
+    updater: (comments: PRComment[]) => PRComment[],
+    options?: RepoScopedFetchOptions & { prRepo?: GitHubOwnerRepo | null }
+  ) => void
   resolveReviewThread: (
     repoPath: string,
     prNumber: number,
@@ -168,7 +187,10 @@ export type GitHubSlice = {
   initGitHubCache: () => Promise<void>
   refreshAllGitHub: () => void
   refreshGitHubForWorktree: (worktreeId: string, executionHostId?: string) => void
-  refreshGitHubForWorktreeIfStale: (worktreeId: string) => void
+  refreshGitHubForWorktreeIfStale: (
+    worktreeId: string,
+    trigger?: 'activation' | 'agent-completion'
+  ) => void
   enqueueGitHubPRRefresh: (
     worktreeId: string,
     reason: GitHubPRRefreshReason,
@@ -202,7 +224,7 @@ export type GitHubSlice = {
     query: string,
     repoPath?: string
   ) => { sources: WorkItemsCacheSources | null; error: WorkItemsCacheError | null }
-  /** Sources are query-independent: fall back to sibling repoPath cache entries until primary populates. Return one stable reference; replaced entries preserve equality across unchanged writes. */
+  /** Sources are query-independent: fall back to this repo row's other reads (any query or limit, same binding, own cache scopes) until primary populates. Return one stable reference; replaced entries preserve equality across unchanged writes. */
   getWorkItemsAnySourcesForRepo: (
     repoId: string,
     limit: number,
@@ -238,7 +260,9 @@ export type GitHubSlice = {
     displayLimit: number,
     query: string,
     page: number,
-    options?: Pick<FetchOptions, 'noCache' | 'requireComplete' | 'wakeWslDistro'>
+    options?: Pick<FetchOptions, 'noCache' | 'requireComplete' | 'wakeWslDistro'> & {
+      skipExhausted?: boolean
+    }
   ) => Promise<
     | {
         items: GitHubWorkItem[]
@@ -260,7 +284,7 @@ export type GitHubSlice = {
     repoPath: string,
     limit?: number,
     query?: string,
-    options?: { sourceContext?: TaskSourceContext | null }
+    options?: Pick<FetchOptions, 'sourceContext' | 'wakeWslDistro'>
   ) => void
   patchWorkItem: (
     itemId: string,

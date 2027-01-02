@@ -1,3 +1,4 @@
+import type { AgentCliUpdateRunResult } from '#shared/agent-launch/installation/agent-cli-update'
 import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { createInterruptedContinuation } from './structured-agent-session-interrupted-continuation'
@@ -10,7 +11,8 @@ import type {
 } from './structured-agent-session-restart-resume-set'
 
 export type StructuredAgentSessionRestartCut = {
-  cause: AgentSessionOrcaStopCause
+  /** A reboot reads as the crash it is to this run: nothing recorded an offer before it. */
+  cause: Exclude<AgentSessionOrcaStopCause, 'reboot'>
   turnId: string
   /** The turn was asking its person: the prompt's item when known. */
   waitingOnPerson?: true
@@ -51,6 +53,7 @@ export type StructuredAgentSessionRestartResume = {
   passOverAutomatic: (recordedBy: number) => Promise<void>
   /** Every chat's offered cut, from one read of the offers. */
   offeredCuts: () => Promise<ReadonlyMap<string, StructuredAgentSessionRestartCut>>
+  stoppedTurn?: (sessionId: string) => Promise<string | undefined>
   /** The cut a restart left in this chat: its offer (from `offered` when read already), else the
    *  journal's own stop row. */
   cutOf: (
@@ -83,6 +86,11 @@ export type StructuredAgentSessionRestartResume = {
     ) => void
   ) => void
   onAgentStarted: (sessionId: string) => void
+  continueAfterClaudeUpdate: (
+    id: string,
+    update: Promise<AgentCliUpdateRunResult>,
+    retry?: string
+  ) => Promise<void>
   /** Continue a cut reply with or without an offer. */
   continueInterrupted: ReturnType<typeof createInterruptedContinuation>
 }

@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { RawData } from 'ws'
 import {
   DeviceCredentialInstalledSchema,
   DeviceResumeConfirmedSchema
-} from '../../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 
 const OpaqueIdSchema = lazyZodSchema(() => z.string().min(1).max(128))
 const Base64Url32ByteSchema = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{43}$/))
@@ -37,7 +37,8 @@ const ConnectionKindSchema = lazyZodSchema(() => z.enum(['invite', 'resume']))
 
 // Strict deployed cells reject new hello keys; mirror contract capabilities in upgrade headers.
 export const RELAY_HOST_CAPABILITY_HEADERS = {
-  'x-orca-host-capabilities': 'pending-conn-details,idle-regional-rehome-v1,client-keepalive-v1'
+  'x-orca-host-capabilities':
+    'pending-conn-details,idle-regional-rehome-v1,client-keepalive-v1,early-e2ee-hello-v1'
 } as const
 
 // Mirror relay-contract RELAY_CLIENT_KEEPALIVE_*: sent only after a relay's keepalive-offer. The
@@ -81,7 +82,8 @@ export const RelayConnectionOpenMessageSchema = lazyZodSchema(() =>
       connTicket: Base64Url32ByteSchema,
       kind: ConnectionKindSchema,
       relayDeviceId: OpaqueIdSchema,
-      attachDeadlineMs: z.number().int().positive().max(60_000)
+      attachDeadlineMs: z.number().int().positive().max(60_000),
+      e2eeHello: z.string().min(1).max(4096).optional()
     })
     .strict()
 )
@@ -203,7 +205,7 @@ export function parseRelayControlMessage(raw: RawData): Record<string, unknown> 
   }
 }
 
-export type RelayHostHello = {
+type RelayHostHello = {
   relayHostId: string
   assignmentEpoch: number
   hostPublicKeyB64: string

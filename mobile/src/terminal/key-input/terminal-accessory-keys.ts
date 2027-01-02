@@ -1,8 +1,10 @@
 import {
+  encodeKittyModifiedEnter,
   TERMINAL_CSI_U_CTRL_ENTER_INPUT,
   TERMINAL_CTRL_BACKSPACE_INPUT,
+  TERMINAL_KITTY_ALT_ENTER_INPUT,
   TERMINAL_KITTY_SHIFT_ENTER_INPUT
-} from '../../../../src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+} from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 import { SPECIAL_KEY_LABELS } from './terminal-key-definitions'
 
 export type TerminalAccessoryKey = {
@@ -183,8 +185,14 @@ function buildShortcutBytes(key: string, modifiers: TerminalShortcutModifier[]):
     if (hasOnlyModifier(modifiers, 'ctrl')) {
       return TERMINAL_CSI_U_CTRL_ENTER_INPUT
     }
-    const bytes = '\r'
-    return modifiers.includes('alt') ? `${ESC}${bytes}` : bytes
+    if (hasOnlyModifier(modifiers, 'alt')) {
+      return TERMINAL_KITTY_ALT_ENTER_INPUT
+    }
+    const modifier = csiModifierParameter(modifiers)
+    if (modifier > 1) {
+      return encodeKittyModifiedEnter(modifier)
+    }
+    return '\r'
   }
   if (key === 'backspace') {
     if (hasOnlyModifier(modifiers, 'ctrl')) {

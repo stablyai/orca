@@ -1,14 +1,6 @@
 import type { OrchestrationMailMessage } from '../../journal/agent-session-message-source'
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
-
-function fencedPayload(text: string): string {
-  let length = 3
-  for (const match of text.matchAll(/`+/g)) {
-    length = Math.max(length, match[0].length + 1)
-  }
-  const fence = '`'.repeat(length)
-  return `${fence}\n${text}\n${fence}`
-}
+import { mailPayloadDisplayText } from './mail-payload-display-text'
 
 /** Historical envelopes are fixed here so later agent-instruction changes cannot change the cut. */
 function historicalMailText(text: string, mail: OrchestrationMailMessage): string | undefined {
@@ -70,8 +62,9 @@ export function orchestrationMailDisplayText(
     }
     const fieldText = text.slice(start, Math.min(end, limit))
     const value = field === 'subject' ? collapseRepeatedReplyPrefixes(fieldText) : fieldText
-    if (value) {
-      parts.push(field === 'payload' ? fencedPayload(value) : value)
+    const shown = value && field === 'payload' ? mailPayloadDisplayText(value) : value
+    if (shown) {
+      parts.push(shown)
     }
   }
   return parts.join('\n\n') + (shortened ? '\n\n…' : '')

@@ -1,31 +1,39 @@
-import { useCallback, useContext, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { runtimeHostContactFromSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { useEndedSharedBotName } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { runtimeHostContactFromSnapshot } from '#shared/remote-runtime/host-status/runtime-host-contact'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useRemovedRelayedWslHost } from '@/runtime/hosts/connections/use-offline-runtime-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
+import { useOrcaAwayGap } from '@/runtime/orca-away/orca-away-status'
 import { NativeChatHostOutageContext } from './native-chat-host-outage-owner'
 import {
-  createNativeChatHostOutageLatch,
   nativeChatHostOutageKind,
-  type NativeChatHostOutage
-} from './native-chat-host-outage-latch'
-export {
-  nativeChatHostOutageKind,
-  NATIVE_CHAT_HOST_RECONNECTING_GRACE_MS
-} from './native-chat-host-outage-latch'
-export type {
-  NativeChatHostOutage,
-  NativeChatHostOutageKind
-} from './native-chat-host-outage-latch'
+  readNativeChatHostOutage,
+  retainNativeChatHostOutage,
+  subscribeNativeChatHostOutage,
+  type NativeChatHostOutage as HostOutage
+} from '@/runtime/native-chat/status/native-chat-host-outage-latch'
+
+/** `orca-away`: this computer's own backend is gone, so no chat answers, whatever its host.
+ *  `ended`: its agent is no longer shared. */
+export type NativeChatHostOutage =
+  | HostOutage
+  | { kind: 'orca-away'; hostLabel: string }
+  | { kind: 'ended'; environmentId: string; hostLabel: string }
+export const ORCA_AWAY_OUTAGE: NativeChatHostOutage = { kind: 'orca-away', hostLabel: 'Orca' }
 
 /** Use host connection state; the chat stream cannot establish host availability. */
-export function useNativeChatHostOutage(target: RuntimeClientTarget): NativeChatHostOutage | null {
-  const environmentId = target.kind === 'environment' ? target.environmentId : null
+export function useNativeChatHostOutage(
+  target: RuntimeClientTarget | null
+): NativeChatHostOutage | null {
+  const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const kind = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId === null
       ? null
@@ -36,30 +44,44 @@ export function useNativeChatHostOutage(target: RuntimeClientTarget): NativeChat
       ? runtimeHostContactFromSnapshot(entry.snapshot, entry.status).verdict === 'refused'
       : false
   })
-  const stoppedDistro = useAppStore((s) => {
-    const wsl = environmentId === null ? undefined : s.wslHostStatuses[environmentId]
+  const stoppedDistro = useAppStoreKey('wslHostStatuses', (wslHostStatuses) => {
+    const wsl = environmentId === null ? undefined : wslHostStatuses[environmentId]
     return wsl?.state === 'distro-stopped' ? wsl.distro : null
   })
+  const removed = useRemovedRelayedWslHost(environmentId)
   const hostLabel = useAppStore((s) =>
     environmentId === null
       ? null
       : selectExecutionHostDisplayLabel(s, toRuntimeExecutionHostId(environmentId))
   )
-  const retainedLatch = useContext(NativeChatHostOutageContext)
-  const [fallbackLatch] = useState(() => retainedLatch ?? createNativeChatHostOutageLatch())
-  const latch = retainedLatch ?? fallbackLatch
+  const hasOwner = useContext(NativeChatHostOutageContext)
   useNativeChatPaneLifetimeEffect(
     useCallback(
-      () => (retainedLatch || environmentId === null ? undefined : latch.track(environmentId)),
-      [environmentId, latch, retainedLatch]
+      () =>
+        hasOwner || environmentId === null ? undefined : retainNativeChatHostOutage(environmentId),
+      [environmentId, hasOwner]
     )
   )
-  const earned = useSyncExternalStore(latch.subscribe, latch.read, latch.read)
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      environmentId === null ? () => {} : subscribeNativeChatHostOutage(environmentId, listener),
+    [environmentId]
+  )
+  const read = useCallback(() => readNativeChatHostOutage(environmentId), [environmentId])
+  const earned = useSyncExternalStore(subscribe, read, read)
   const earnedHere = earned?.environmentId === environmentId ? earned.kind : null
-  const shown = kind === 'offline' ? 'offline' : kind === null ? null : earnedHere
+  const shown = removed || kind === 'offline' ? 'offline' : kind === null ? null : earnedHere
+  const orcaAway = useOrcaAwayGap() !== null && target !== null
+  const endedBot = useEndedSharedBotName(environmentId)
   return useMemo(() => {
+    if (orcaAway) {
+      return ORCA_AWAY_OUTAGE
+    }
     if (environmentId === null) {
       return null
+    }
+    if (endedBot !== null) {
+      return { kind: 'ended', environmentId, hostLabel: endedBot }
     }
     // The host's own verdict outranks a transport guess: a plain reconnect can't boot the distro.
     if (stoppedDistro !== null) {
@@ -67,6 +89,11 @@ export function useNativeChatHostOutage(target: RuntimeClientTarget): NativeChat
     }
     return shown === null || hostLabel === null
       ? null
-      : { kind: shown, environmentId, hostLabel, canReconnect: shown === 'offline' && !refused }
-  }, [environmentId, hostLabel, refused, shown, stoppedDistro])
+      : {
+          kind: shown,
+          environmentId,
+          hostLabel,
+          canReconnect: shown === 'offline' && !refused && !removed
+        }
+  }, [endedBot, environmentId, hostLabel, orcaAway, refused, removed, shown, stoppedDistro])
 }

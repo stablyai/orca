@@ -12,50 +12,48 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { isBotMascotId } from '../../../../../shared/bot-avatar'
-import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
-import { BOT_MASCOT_URLS } from '../bot-mascots'
-import { BotAvatarTile } from '../BotAvatar'
-import { useBotMascotLayers } from '../bot-mascot-look'
-import { wornBotOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
-import { botShareCheckSummary, botShareFlagLabel, botShareFlagPage } from './bot-share-flags'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/bot-share-flag-spots'
-import { reviewFlagSpots, reviewPartFiles } from '../../../../../shared/bots/bot-share-review-files'
-import { reviewByline, reviewFlagPage, type BotShareReviewPage } from './bot-share-review-parts'
+import { isBotMascotId } from '#shared/bot-avatar'
+import { botShareFlagLabel, botShareCheckSummary } from '#shared/bots/sharing/bot-share-flag-copy'
+import {
+  botShareReviewPageTitle,
+  botShareReviewFlagPage,
+  type BotShareReviewPage
+} from '#shared/bots/sharing/bot-share-review-pages'
+import { botInitial } from '#shared/bots/avatars/bot-avatar-fallback'
+import type { BotShareReview } from '#shared/bots/sharing/bot-share-received'
+import { BotAvatarTile } from '../avatars/BotAvatar'
+import { DressedBotMascotTile } from '../avatars/BotMascotBitmapTile'
+import { wornBotOutfit } from '#shared/bots/avatars/bot-avatar-outfit'
+import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
+import { reviewFlagSpots, reviewPartFiles } from '#shared/bots/sharing/bot-share-review-files'
+import { reviewByline } from './bot-share-review-parts'
 import { BotShareFileList } from './BotSharePartView'
 import { BotShareBack } from './BotShareRows'
 import {
   BotShareReviewList,
   BotShareReviewOverview,
-  reviewPageTitle,
   type BotShareReviewContext
 } from './BotShareReviewPages'
-
-/** The picture the review shows: the shared image, else its mascot. */
-export function reviewPictureSrc(review: BotShareReview): string | null {
-  const avatar = review.bot.avatar
-  if (review.avatarDataUrl) {
-    return review.avatarDataUrl
-  }
-  return avatar && 'mascot' in avatar && isBotMascotId(avatar.mascot)
-    ? BOT_MASCOT_URLS[avatar.mascot]
-    : null
-}
 
 // The shared mascot on its tile color, wearing its outfit, or the shared image.
 function ReviewPicture({ review }: { review: BotShareReview }): React.JSX.Element {
   const avatar = review.bot.avatar
   const shared = !review.avatarDataUrl && avatar && 'mascot' in avatar ? avatar : null
-  const look = useBotMascotLayers(
-    shared && isBotMascotId(shared.mascot) ? shared.mascot : null,
-    shared?.color,
-    wornBotOutfit(shared?.outfit)
-  )
+  const mascotId = shared && isBotMascotId(shared.mascot) ? shared.mascot : null
+  if (mascotId) {
+    return (
+      <DressedBotMascotTile
+        id={mascotId}
+        color={shared?.color}
+        outfit={wornBotOutfit(shared?.outfit)}
+        className="size-11 shrink-0 rounded-lg"
+      />
+    )
+  }
   return (
     <BotAvatarTile
-      src={look?.src ?? reviewPictureSrc(review)}
-      outfit={look?.outfit}
-      fallback={review.bot.name.slice(0, 1)}
+      src={review.avatarDataUrl ?? null}
+      fallback={botInitial(review.bot.name)}
       className="size-11 shrink-0 rounded-lg"
     />
   )
@@ -77,12 +75,12 @@ function SafetyLine({
   const summary =
     spots.length === 1
       ? t('bots.share.review.oneFlag', '{{summary}}: {{flag}} in {{where}}', {
-          summary: botShareCheckSummary(spots),
-          flag: botShareFlagLabel(first.flag.kind).toLowerCase(),
+          summary: botShareCheckSummary(spots, t),
+          flag: botShareFlagLabel(first.flag.kind, t).toLowerCase(),
           // A skill's warning names the skill; its file and line are one View away.
           where: first.part?.startsWith('skill:') ? first.part.slice('skill:'.length) : first.where
         })
-      : botShareCheckSummary(spots)
+      : botShareCheckSummary(spots, t)
   return (
     <div className="flex items-center gap-2 px-2.5 text-sm">
       <TriangleAlert
@@ -120,7 +118,7 @@ export function BotShareReviewDialog(
   const choosing = props.readOnly ? null : props
   const t = useTranslate()
   const [nav, setNav] = useState<BotShareReviewPage[]>([])
-  const spots = useMemo(() => reviewFlagSpots(review), [review])
+  const spots = useMemo(() => reviewFlagSpots(review, t), [review, t])
   const open = (page: BotShareReviewPage): void => setNav((current) => [...current, page])
   const ctx: BotShareReviewContext = {
     review,
@@ -129,10 +127,10 @@ export function BotShareReviewDialog(
     consent: choosing ? { toolIds: choosing.toolIds, setToolIds: choosing.onToolIdsChange } : null
   }
   const page = nav.at(-1)
-  const backLabel = nav.length > 1 ? reviewPageTitle(nav.at(-2)!, t) : review.bot.name
+  const backLabel = nav.length > 1 ? botShareReviewPageTitle(nav.at(-2)!, t) : review.bot.name
   const [first] = spots
   const viewFlag = (): void => {
-    const target = spots.length === 1 && first ? reviewFlagPage(botShareFlagPage(first)) : null
+    const target = spots.length === 1 && first ? botShareReviewFlagPage(first, t) : null
     open(target ?? { kind: 'list', list: 'check' })
   }
 
@@ -162,7 +160,7 @@ export function BotShareReviewDialog(
             <div className="space-y-3">
               <BotShareBack label={backLabel} onBack={() => setNav((c) => c.slice(0, -1))} />
               <div>
-                <div className="text-sm font-semibold">{reviewPageTitle(page, t)}</div>
+                <div className="text-sm font-semibold">{botShareReviewPageTitle(page, t)}</div>
                 {page.kind === 'part' && page.detail ? (
                   <div className="text-xs text-muted-foreground">{page.detail}</div>
                 ) : null}

@@ -8,19 +8,25 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabels } from '../hosts/use-bot-host-label'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
+import {
+  SETTINGS_GROUP_BLOCK_CLASS,
+  SettingsGroupInsetList
+} from '@/components/settings/section-layout/SettingsGroup'
 import { useBots, useHostBots } from '@/lib/bot-catalog'
-import { botSlackCalls } from '@/lib/bot-connector-host-calls'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import { slackGrantCalls } from '@/lib/slack-grant-calls'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   slackTeamState,
   useBotSlack,
   useBotSlackSnapshot,
   type BotSlackView
-} from '@/lib/bot-slack-state'
-import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
+} from '@/lib/bots/connectors/bot-slack-state'
+import { botSlackApps, type Bot } from '#shared/bot-types'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 
@@ -129,27 +135,30 @@ function SlackTeamDetail({ bots, teamId }: { bots: Bot[]; teamId: string }): Rea
   )
 }
 
-function ReconnectDialog({
-  hostId,
+function ReconnectForm({
+  hostIds,
   teamId,
-  onOpenChange
+  onReconnected,
+  onUnsavedChange
 }: {
-  hostId: ExecutionHostId
+  hostIds: readonly ExecutionHostId[]
   teamId: string | null
-  onOpenChange: (open: boolean) => void
+  onReconnected: () => void
+  onUnsavedChange: (unsaved: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const hostName = useBotHostLabel(hostId)
+  const hostNames = useBotHostLabels(hostIds)
+  const mountedRef = useMountedRef()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const submit = async (refreshToken: string): Promise<void> => {
     setBusy(true)
     setError(null)
-    const grant = await botSlackCalls(hostId).saveGrant({ refreshToken })
+    const { hostId, result: grant } = await slackGrantCalls(hostIds).save({ refreshToken })
     setBusy(false)
     if (!grant.ok) {
-      setError(botSlackErrorMessage(grant.error, hostName))
+      setError(botSlackErrorMessage(grant, hostNames.get(hostId) ?? null))
       return
     }
     if (grant.value.teamId !== teamId) {
@@ -162,12 +171,40 @@ function ReconnectDialog({
       return
     }
     toast.success(t('bots.slack.workspaces.reconnected', 'Slack workspace reconnected.'))
-    onOpenChange(false)
+    // Closed meanwhile: the dialog may already show another workspace.
+    if (mountedRef.current) {
+      onReconnected()
+    }
   }
 
   return (
+    <SlackConfigTokenForm
+      submitLabel={t('bots.slack.workspaces.reconnect', 'Reconnect')}
+      busy={busy}
+      error={error}
+      onSubmit={(token) => void submit(token)}
+      onUnsavedChange={onUnsavedChange}
+    />
+  )
+}
+
+function ReconnectDialog({
+  hostIds,
+  teamId,
+  onOpenChange
+}: {
+  hostIds: readonly ExecutionHostId[]
+  teamId: string | null
+  onOpenChange: (open: boolean) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [unsaved, setUnsaved] = useState(false)
+  return (
     <Dialog open={teamId !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent
+        className="sm:max-w-lg"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved)}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('bots.slack.workspaces.reconnectTitle', 'Reconnect Slack workspace')}
@@ -176,12 +213,12 @@ function ReconnectDialog({
             {t('bots.slack.workspaces.reconnectFor', 'Workspace {{teamId}}', { teamId })}
           </DialogDescription>
         </DialogHeader>
-        <SlackConfigTokenForm
-          hostId={hostId}
-          submitLabel={t('bots.slack.workspaces.reconnect', 'Reconnect')}
-          busy={busy}
-          error={error}
-          onSubmit={(token) => void submit(token)}
+        <ReconnectForm
+          key={teamId}
+          hostIds={hostIds}
+          teamId={teamId}
+          onReconnected={() => onOpenChange(false)}
+          onUnsavedChange={setUnsaved}
         />
       </DialogContent>
     </Dialog>
@@ -190,27 +227,25 @@ function ReconnectDialog({
 
 /**
  * Settings › Bots › Slack workspaces: the host account's grant per workspace, renewed or forgotten
- * here. `account` names the Orca account the grants belong to; `hostId` answers for it, and
- * `botHostIds` are every computer on it, whose bots share its grants.
+ * here. `account` names the Orca account the grants belong to; `hostIds` are every computer on it,
+ * whose bots share its grants and any of which can answer for it.
  */
 export function SlackWorkspacesSettings({
-  hostId,
-  botHostIds,
+  hostIds,
   account
 }: {
-  hostId: ExecutionHostId
-  botHostIds: readonly ExecutionHostId[]
+  hostIds: readonly ExecutionHostId[]
   account: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const hostName = useBotHostLabel(hostId)
-  const workspaces = slackWorkspaces(useBots().filter((bot) => botHostIds.includes(bot.hostId)))
+  const hostNames = useBotHostLabels(hostIds)
+  const workspaces = slackWorkspaces(useBots().filter((bot) => hostIds.includes(bot.hostId)))
   const [reconnecting, setReconnecting] = useState<string | null>(null)
 
   const forget = async (teamId: string): Promise<void> => {
-    const result = await botSlackCalls(hostId).forgetGrant({ teamId })
+    const { hostId, result } = await slackGrantCalls(hostIds).forget({ teamId })
     if (!result.ok) {
-      toast.error(botSlackErrorMessage(result.error, hostName))
+      toast.error(botSlackErrorMessage(result, hostNames.get(hostId) ?? null))
       return
     }
     toast.success(
@@ -225,10 +260,11 @@ export function SlackWorkspacesSettings({
   if (workspaces.length === 0) {
     return null
   }
+  const title = t('bots.slack.workspaces.title', 'Slack workspaces')
   return (
-    <section className="space-y-3">
+    <section className={SETTINGS_GROUP_BLOCK_CLASS}>
       <SettingsSubsectionHeader
-        title={t('bots.slack.workspaces.title', 'Slack workspaces')}
+        title={title}
         description={
           account
             ? t(
@@ -242,10 +278,10 @@ export function SlackWorkspacesSettings({
               )
         }
       />
-      <div className="divide-y divide-border rounded-md border border-border">
+      <SettingsGroupInsetList rowCount={workspaces.length} label={title}>
         {workspaces.map(({ teamId, bots: teamBots }) => (
-          <div key={teamId} className="flex items-center gap-3 px-3 py-2">
-            <div className="min-w-0 flex-1">
+          <div key={teamId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+            <div className="min-w-0 grow basis-40">
               <p className="truncate text-sm font-medium">
                 <SlackTeamLabel bot={teamBots[0]} teamId={teamId} />
               </p>
@@ -261,9 +297,9 @@ export function SlackWorkspacesSettings({
             </Button>
           </div>
         ))}
-      </div>
+      </SettingsGroupInsetList>
       <ReconnectDialog
-        hostId={hostId}
+        hostIds={hostIds}
         teamId={reconnecting}
         onOpenChange={(open) => {
           if (!open) {

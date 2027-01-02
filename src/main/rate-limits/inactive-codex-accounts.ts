@@ -1,7 +1,8 @@
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../shared/agent-accounts/host-system-default-usage'
-import type { CodexManagedAccount } from '../../shared/agent-accounts/managed-account-types'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { normalizeCodexRuntimeSelection } from '../codex-accounts/account-management/runtime-selection'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { NormalizedCodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
 import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
 import {
   inactiveCodexHomeUnlessStopped,
@@ -11,6 +12,7 @@ import type { InactiveCodexAccountInfo } from './service/service-types'
 
 const codexHostSystemDefaultUsage: InactiveCodexAccountInfo = {
   id: HOST_SYSTEM_DEFAULT_USAGE_IDS.codex,
+  readingAccount: { accountId: null, runtime: 'host', wslDistro: null },
   resolveHome: () => ({
     kind: 'ready',
     managedHomePath: getSystemCodexHomePath(),
@@ -18,18 +20,24 @@ const codexHostSystemDefaultUsage: InactiveCodexAccountInfo = {
   })
 }
 
-/** Unselected Codex logins to preview, plus the host System default while a saved host account is selected. */
+/** Every Codex login but the shown place's own, which the poll reads: also those selected elsewhere. */
 export function resolveInactiveCodexAccounts(
   settings: Pick<
     GlobalSettings,
     'codexManagedAccounts' | 'activeCodexManagedAccountId' | 'activeCodexManagedAccountIdsByRuntime'
   >,
-  resolveManagedHome: (account: CodexManagedAccount) => ResolvedCodexManagedHome
+  shown: NormalizedCodexAccountSelectionTarget,
+  resolveManagedHome: (
+    account: CodexManagedAccount
+  ) => ResolvedCodexManagedHome | Promise<ResolvedCodexManagedHome>
 ): InactiveCodexAccountInfo[] {
-  const selection = normalizeCodexRuntimeSelection(settings)
-  const activeIds = new Set([selection.host, ...Object.values(selection.wsl)].filter(Boolean))
+  // Without a distro name the selection can fall back to another distro's account, so leave none out.
+  const shownId =
+    shown.runtime === 'wsl' && shown.wslDistro === null
+      ? null
+      : getSelectedCodexAccountIdForTarget(settings, shown)
   const inactive = settings.codexManagedAccounts
-    .filter((account) => !activeIds.has(account.id))
+    .filter((account) => account.id !== shownId)
     .map((account) => ({
       id: account.id,
       ...(account.managedHomeRuntime === 'wsl'
@@ -45,8 +53,10 @@ export function resolveInactiveCodexAccounts(
         : {
             readingAccount: { accountId: account.id, runtime: 'host' as const, wslDistro: null }
           }),
-      resolveHome: () => inactiveCodexHomeUnlessStopped(resolveManagedHome(account))
+      resolveHome: async () => inactiveCodexHomeUnlessStopped(await resolveManagedHome(account))
     }))
   // First, so its HTTP read starts alongside the first saved account's app-server probe.
-  return selection.host ? [codexHostSystemDefaultUsage, ...inactive] : inactive
+  return shown.runtime === 'host' && shownId === null
+    ? inactive
+    : [codexHostSystemDefaultUsage, ...inactive]
 }

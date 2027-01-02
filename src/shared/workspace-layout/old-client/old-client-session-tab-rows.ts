@@ -1,14 +1,12 @@
-// Resolve compatible published row IDs back to model tabs/panes without changing older client keys/selections (wire rule 3).
+// Resolve compatible published row IDs back to model tabs/panes without changing older client keys/selections.
 
 import type { LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'
 import { AGENT_SESSION_ROW_PREFIX, TERMINAL_ROW_SEPARATOR } from './old-client-session-row-ids'
 
-import './old-client-session-tabs-projection'
+type SessionTabRowTarget = { tab: LayoutTab; leafId?: string }
 
-export type SessionTabRowTarget = { tab: LayoutTab; leafId?: string }
-
-/** terminal::pane names a pane, bare terminal names its tab; browser-workspace and chat row IDs name tabs. */
+/** terminal::pane names a pane, bare terminal names its tab; browser-workspace, browser-page and chat row IDs name tabs. */
 export function resolveSessionTabRow(
   workspace: WorkspaceLayout,
   rowId: string
@@ -36,5 +34,17 @@ export function resolveSessionTabRow(
       ? entry.kind === 'agent-session' && entry.entityId === sessionId
       : (entry.kind === 'terminal' || entry.kind === 'browser') && entry.entityId === rowId
   )
-  return tab ? { tab } : null
+  if (tab) {
+    return { tab }
+  }
+  if (sessionId === null) {
+    const browserTabId = workspace.browserTabs?.find((entry) => entry.pageIds?.includes(rowId))?.id
+    const browserTab = browserTabId
+      ? workspace.tabs.find((entry) => entry.kind === 'browser' && entry.entityId === browserTabId)
+      : undefined
+    if (browserTab) {
+      return { tab: browserTab }
+    }
+  }
+  return null
 }

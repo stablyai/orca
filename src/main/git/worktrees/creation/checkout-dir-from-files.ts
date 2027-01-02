@@ -1,10 +1,8 @@
 import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
+import { MAX_GITFILE_BYTES } from '#shared/git/metadata/gitdir-marker-payload'
 import { isSamePath, readOptional } from './git-dir-branch-state'
 import { checkedIo, throwIfCheckExpired } from './file-check-deadline'
-
-// Git caps a gitfile at 1 MiB.
-const MAX_GITFILE_BYTES = 1 << 20
 
 /** The git dir a `.git` gitfile points to, parsed as Git does (`gitdir: <path>`, trailing line ends dropped). */
 async function readGitfileTarget(
@@ -20,7 +18,11 @@ async function readGitfileTarget(
   if (!pointer) {
     return undefined
   }
-  return isAbsolute(pointer) ? toHostPath(pointer) : join(dirname(dotGit), pointer)
+  if (isAbsolute(pointer)) {
+    return toHostPath(pointer)
+  }
+  // Git resolves it from the physical checkout, so `..` leaves a symlink's target.
+  return join(await checkedIo(() => realpath(dirname(dotGit))), pointer)
 }
 
 /** A linked git dir's checkout, from its `gitdir` file, only when that checkout's `.git` file points back. */

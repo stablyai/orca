@@ -1,29 +1,28 @@
-import { completeAntigravityTranscriptPairs } from './antigravity-transcript-candidates'
-import { recordAntigravityArtifactPath } from './antigravity-session-artifacts'
-import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { ANTIGRAVITY_HISTORY_ROOTS } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   isAntigravityTranscriptPath,
-  shouldDescendAntigravityBrainDirectory
+  shouldDescendAntigravityBrainDirectory,
+  shouldDescendAntigravitySessionSlotDirectory
 } from './session-scanner-antigravity-paths'
-import { discoverFiles } from '../../discovery/session-scanner-discovery'
+import type { AiVaultAgentSource } from '../../discovery/ai-vault-agent-source'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../../session-scanner-types'
 import { scopeWalksAgentFiles } from '../../scope/session-scope-cwd'
+import type { PreparedOrcaJournalDiscovery } from '../orca-journal/session-scanner-orca-journal-sources'
+import { discoverAntigravitySessionSlotRoot } from './antigravity-slot-discovery'
 
-export function antigravityDiscoveries(
+function antigravityBrainRootDirs(
   options: AiVaultScanOptions,
-  wslHomeDirs: readonly string[],
-  limit: number,
-  issues: AiVaultScanIssue[]
-): Promise<SessionFileDiscovery>[] {
+  wslHomeDirs: readonly string[]
+): string[] {
   const origins =
     options.includeAntigravityIdeSessions === true
       ? ANTIGRAVITY_HISTORY_ROOTS
       : (['antigravity-cli'] as const)
   const home = options.antigravityAppHome ?? homedir()
-  const rootDirs = [
+  return [
     options.antigravityBrainDir ?? join(home, '.gemini', 'antigravity-cli', 'brain'),
     ...(options.includeAntigravityIdeSessions === true &&
     (!options.antigravityBrainDir || options.antigravityAppHome)
@@ -39,23 +38,50 @@ export function antigravityDiscoveries(
       origins.map((origin) => join(homeDir, '.gemini', origin, 'brain'))
     )
   ]
-  return rootDirs.map((rootDir) => {
-    const antigravityArtifactPaths = new Map<string, string>()
-    return discoverFiles({
-      rootDir,
-      limit,
-      agent: 'antigravity',
-      issues,
-      extensions: ['.jsonl'],
-      filePredicate: isAntigravityTranscriptPath,
-      directoryPredicate: shouldDescendAntigravityBrainDirectory,
-      onDirectoryEntries: (dirPath, entries) =>
-        recordAntigravityArtifactPath(antigravityArtifactPaths, rootDir, dirPath, entries),
-      keepScopeFiles: scopeWalksAgentFiles('antigravity', options.scopePaths),
-      statCache: options.statCache,
-      signal: options.signal
-    })
-      .then((discovery) => completeAntigravityTranscriptPairs(discovery, issues))
-      .then((discovery) => ({ ...discovery, antigravityArtifactPaths }))
-  })
+}
+
+export const ANTIGRAVITY_SESSION_SOURCE: AiVaultAgentSource = {
+  rootDirs: antigravityBrainRootDirs,
+  extensions: ['.jsonl'],
+  filePredicate: isAntigravityTranscriptPath,
+  directoryPredicate: shouldDescendAntigravityBrainDirectory
+}
+
+export const ANTIGRAVITY_SESSION_SLOT_SOURCE: AiVaultAgentSource = {
+  rootDirs: (options) => [...(options.antigravitySessionSlotsDirs ?? [])],
+  extensions: ['.jsonl'],
+  filePredicate: isAntigravityTranscriptPath,
+  directoryPredicate: shouldDescendAntigravitySessionSlotDirectory
+}
+
+export function antigravityDiscoveries(
+  options: AiVaultScanOptions,
+  wslHomeDirs: readonly string[],
+  limit: number,
+  issues: AiVaultScanIssue[],
+  preparedJournal?: Promise<PreparedOrcaJournalDiscovery | null>
+): Promise<SessionFileDiscovery>[] {
+  const keepScopeFiles = scopeWalksAgentFiles('antigravity', options.scopePaths)
+  return [
+    ...antigravityBrainRootDirs(options, wslHomeDirs).map((rootDir) =>
+      discoverAntigravitySessionSlotRoot({
+        slotsRoot: rootDir,
+        limit,
+        keepScopeFiles,
+        issues,
+        options,
+        standaloneBrain: true
+      })
+    ),
+    ...(options.antigravitySessionSlotsDirs ?? []).map((slotsRoot) =>
+      discoverAntigravitySessionSlotRoot({
+        slotsRoot,
+        limit,
+        keepScopeFiles,
+        issues,
+        options,
+        preparedJournal
+      })
+    )
+  ]
 }

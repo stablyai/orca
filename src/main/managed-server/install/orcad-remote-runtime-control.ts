@@ -1,10 +1,16 @@
-import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '#shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { ORCAD_LAUNCH_REUSED_MARKER, ORCAD_LAUNCH_SPAWNED_MARKER } from './orcad-remote-pid-marker'
+import {
+  parseLaunchMarkerPid,
+  parseReusedIncumbentPid,
+  posixRepairVerifiedSlotPidCommand
+} from './orcad-runtime-metadata-parse'
 import {
   orcadLaunchCommand,
   parseOrcadReadinessOutput,
   type OrcadLaunchSpec,
   type OrcadReadinessParse
-} from './orcad-remote-launch'
+} from './launch/orcad-remote-launch'
 import {
   hasWindowsOrcadLaunchReport,
   readWindowsOrcadLaunchReport,
@@ -12,15 +18,19 @@ import {
   readWindowsOrcadSlotEntry,
   windowsOrcadLaunchCommand,
   windowsOrcadLaunchRuntimeCommand
-} from './orcad-remote-launch-windows'
+} from './launch/orcad-remote-launch-windows'
 import {
   ORCAD_READINESS_WAIT_MAX_SECONDS,
   orcadLaunchExitedDuringWait,
   orcadReadinessWaitCommand,
   parseOrcadReadinessWaitOutput
-} from './orcad-remote-readiness-wait'
+} from './launch/orcad-remote-readiness-wait'
 import type { OrcadHostTransport } from './orcad-host-transport'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { orcadLaunchBlockTracker } from '../activation/orcad-launch-blocked'
+import { readinessMatchesReusedIncumbent } from './launch/orcad-reused-incumbent-readiness'
+import { isRemoteTransportRefusal } from './remote-install-transport'
+import { prepareOrcadLaunchSshAuth } from './launch/orcad-ssh-auth-sock'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   execCommand,
   isSshCommandExitError,
@@ -54,25 +64,34 @@ export type OrcadRemoteExecTarget = {
 export async function execOrcadRemote(
   target: OrcadRemoteExecTarget,
   command: string,
-  signal = target.signal
+  signal = target.signal,
+  beforeDispatch?: () => void,
+  readOnly = false,
+  holdFenceLock = !readOnly,
+  timeoutMs?: number
 ): Promise<string> {
   const fence = currentOrcadFence()
   const run = (line: string): Promise<string> =>
     execCommand(target.conn, line, {
       wrapCommand: target.host.commandDialect !== 'powershell',
-      signal
+      signal,
+      ...(readOnly ? { readOnly } : {}),
+      ...(timeoutMs !== undefined ? { timeoutMs } : {})
     })
   try {
     if (!fence) {
+      beforeDispatch?.()
       return await run(command)
     }
     if (!isWindowsRemoteHost(target.host)) {
-      return await run(`${posixOrcadFenceGuard(fence)} ${command}`)
+      beforeDispatch?.()
+      return await run(`${posixOrcadFenceGuard(fence, { lock: holdFenceLock })} ${command}`)
     }
     // Host ops check ownership internally; other commands need a preceding check.
     if (!command.includes(ORCAD_WINDOWS_FENCE_ARG) && target.remoteHome) {
       await run(orcadWindowsHomeOpCommand(target.host, target.remoteHome, 'fence-check', []))
     }
+    beforeDispatch?.()
     return await run(command)
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {
@@ -80,6 +99,21 @@ export async function execOrcadRemote(
     }
     throw isOrcadFenceLost(error) ? new OrcadFenceLostError() : error
   }
+}
+
+/** For a command that changes nothing on the host (see `readOnly`). */
+export function readOrcadRemote(target: OrcadRemoteExecTarget, command: string): Promise<string> {
+  return execOrcadRemote(target, command, target.signal, undefined, true)
+}
+
+/** Readiness waits change nothing on the host, so they check the fence token without taking fd 7. */
+export function runOrcadReadinessWait(
+  target: OrcadRemoteExecTarget,
+  remoteInstallDir: string,
+  waitSeconds: number
+): Promise<string> {
+  const command = orcadReadinessWaitCommand(target.host, remoteInstallDir, waitSeconds)
+  return execOrcadRemote(target, command, target.signal, undefined, false, false)
 }
 
 /** Only confirmed failures use fallback; unconfirmed failures and lost fences propagate. */
@@ -104,13 +138,33 @@ export function withoutAbortSignal<T extends { signal?: AbortSignal }>(
   return rest
 }
 
+/**
+ * A readiness read that failed this way will fail the same way on every retry, so the wait ends.
+ * A refused transport (a WSL no-boot connect whose distro stopped) starts nothing more; retrying
+ * it until the startup deadline only holds up the user connect queued behind it.
+ */
+function endsReadinessWait(error: unknown): boolean {
+  return (
+    isRemoteTransportRefusal(error) ||
+    isUnconfirmedSshCommandTermination(error) ||
+    error instanceof OrcadFenceLostError
+  )
+}
+
+export type OrcadLaunchOwnership = 'launched' | 'reused' | 'blocked'
+export type OrcadLaunchReadinessResult = OrcadReadinessParse & { reusedIncumbent?: boolean }
+
 export async function launchOrcadAndAwaitReadiness(
   target: OrcadRemoteExecTarget & {
     readinessTimeoutMs?: number
     sleep?: (ms: number) => Promise<void>
+    onLaunchOwnership?: (ownership: OrcadLaunchOwnership, spawnedPid?: number | null) => void
   },
   spec: OrcadLaunchSpec
-): Promise<OrcadReadinessParse> {
+): Promise<OrcadLaunchReadinessResult> {
+  let reusedIncumbent = false
+  let reusedPid: number | null = null
+  const launchBlocks = orcadLaunchBlockTracker(target.conn, spec.activationRoot, target.host.os)
   if (isWindowsRemoteHost(target.host)) {
     const slotAnswer = await execOrcadRemote(
       target,
@@ -118,6 +172,7 @@ export async function launchOrcadAndAwaitReadiness(
     )
     const slotRuntime = readWindowsOrcadSlotRuntime(slotAnswer)
     const slotEntry = readWindowsOrcadSlotEntry(slotAnswer, target.host, spec.remoteInstallDir)
+    target.onLaunchOwnership?.('launched')
     readWindowsOrcadLaunchReport(
       await windowsLaunchReportOutput(
         target,
@@ -125,15 +180,46 @@ export async function launchOrcadAndAwaitReadiness(
       )
     )
   } else {
-    await execOrcadRemote(
-      target,
-      orcadLaunchCommand(
-        target.host,
-        spec,
-        target.conn.orcadLaunchDetach ?? 'nohup',
-        (await target.conn.orcadLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? []
-      )
+    const launchDetach = target.conn.orcadLaunchDetach ?? 'nohup'
+    const authSock = await prepareOrcadLaunchSshAuth(target, spec.userDataDir, (t, cmd, ms) =>
+      execOrcadRemote(t, cmd, t.signal, undefined, false, true, ms)
     )
+    const launchCommand = orcadLaunchCommand(
+      target.host,
+      spec,
+      launchDetach,
+      (await target.conn.orcadLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? [],
+      { ...authSock.options, setAsideLeftovers: target.conn.orcadSetAsideLeftovers }
+    )
+    let launchOutput: string
+    try {
+      launchOutput = await execOrcadRemote(target, launchCommand)
+    } catch (error) {
+      if (
+        isSshCommandExitError(error) &&
+        error.stdout.split(/\r?\n/u).some((line) => line.trim() === ORCAD_LAUNCH_SPAWNED_MARKER)
+      ) {
+        target.onLaunchOwnership?.(
+          'launched',
+          parseLaunchMarkerPid(error.stdout, ORCAD_LAUNCH_SPAWNED_MARKER)
+        )
+      } else {
+        await authSock.handleLaunchError(error, target)
+      }
+      throw launchBlocks.refusal(error)
+    }
+    const outputLines = launchOutput.split(/\r?\n/u).map((line) => line.trim())
+    if (outputLines.includes(ORCAD_LAUNCH_REUSED_MARKER)) {
+      reusedIncumbent = true
+      reusedPid = parseReusedIncumbentPid(launchOutput)
+      target.onLaunchOwnership?.('reused')
+    } else if (outputLines.includes(ORCAD_LAUNCH_SPAWNED_MARKER)) {
+      target.onLaunchOwnership?.(
+        'launched',
+        parseLaunchMarkerPid(launchOutput, ORCAD_LAUNCH_SPAWNED_MARKER)
+      )
+    }
+    await authSock.handleDeferred(outputLines, target, spec.userDataDir)
   }
   const deadline = Date.now() + (target.readinessTimeoutMs ?? ORCAD_STARTUP_READINESS_TIMEOUT_MS)
   const sleep = target.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
@@ -148,16 +234,9 @@ export async function launchOrcadAndAwaitReadiness(
     )
     let output: string
     try {
-      output = await execOrcadRemote(
-        target,
-        orcadReadinessWaitCommand(target.host, spec.remoteInstallDir, waitSeconds)
-      )
+      output = await runOrcadReadinessWait(target, spec.remoteInstallDir, waitSeconds)
     } catch (error) {
-      if (
-        (error instanceof Error && error.name === 'AbortError') ||
-        isUnconfirmedSshCommandTermination(error) ||
-        error instanceof OrcadFenceLostError
-      ) {
+      if (endsReadinessWait(error)) {
         throw error
       }
       // Failed reads do not prove launch failure; stopping here could kill a healthy candidate.
@@ -167,18 +246,57 @@ export async function launchOrcadAndAwaitReadiness(
       continue
     }
     target.signal?.throwIfAborted()
-    lastWaitError = undefined
     last = parseOrcadReadinessWaitOutput(target.host, output)
+    if (last.state === 'ready' && reusedIncumbent) {
+      let matched = false
+      if (reusedPid !== null) {
+        try {
+          matched = await readinessMatchesReusedIncumbent(
+            (command) => execOrcadRemote(target, command),
+            { host: target.host, spec, pid: reusedPid },
+            last.readiness
+          )
+        } catch (error) {
+          if (endsReadinessWait(error)) {
+            throw error
+          }
+          lastWaitError = error
+          console.warn(
+            `[orcad] readiness metadata validation failed; retrying: ${errorMessage(error)}`
+          )
+          await sleep(READINESS_RETRY_PAUSE_MS)
+          continue
+        }
+      }
+      if (!matched) {
+        last = { state: 'pending' }
+      } else if (reusedPid !== null) {
+        await execOrcadRemoteOr(
+          target,
+          posixRepairVerifiedSlotPidCommand({
+            host: target.host,
+            userDataDir: spec.userDataDir,
+            remoteInstallDir: spec.remoteInstallDir,
+            pid: reusedPid,
+            runtimeId: last.readiness.runtimeId,
+            legacyNodePath: spec.nodePath
+          })
+        )
+      }
+    }
+    lastWaitError = undefined
     // An exited launch answers as the deadline would, so callers attach the same log tail.
-    if (last.state !== 'pending' || orcadLaunchExitedDuringWait(target.host, output)) {
-      return last
+    const launchExited = !reusedIncumbent && orcadLaunchExitedDuringWait(target.host, output)
+    if (last.state !== 'pending' || launchExited) {
+      launchBlocks.settle(last.state)
+      return reusedIncumbent ? { ...last, reusedIncumbent: true } : last
     }
     await sleep(READINESS_RETRY_PAUSE_MS)
   }
   if (lastWaitError !== undefined) {
     throw lastWaitError
   }
-  return last
+  return reusedIncumbent ? { ...last, reusedIncumbent: true } : last
 }
 
 /** The launcher writes its report before exiting nonzero, so a failed launch still names its cause. */

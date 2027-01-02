@@ -1,19 +1,19 @@
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { codexStopTarget } from './codex-structured-turn-open-wait'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
-  type StructuredAgentSessionAdmitFreshInput,
-  type StructuredAgentSessionInputAdmission
+  type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { readCodexAutoSandbox } from '../launch/codex-structured-auto-sandbox'
-import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
+import { codexStructuredPermissionPolicy } from '#shared/agent-launch/permissions/codex-permission-policy'
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 
-type PermissionHost = {
+type PermissionHost = Pick<CodexSession, 'readOnly'> & {
   connection: Pick<CodexSession['connection'], 'request'>
   permissions?: CodexSession['permissions']
 }
@@ -60,7 +60,7 @@ export function codexTurnPermission(
     return {}
   }
   const state = session.permissions
-  const { approvalPolicy, approvalsReviewer, sandbox } = codexStructuredPermissionPolicy(mode)
+  const { sandbox, ...approval } = codexStructuredPermissionPolicy(mode)
   const sandboxPolicy: CodexSandboxPolicy | undefined =
     sandbox === 'read-only'
       ? { type: 'readOnly' }
@@ -73,7 +73,7 @@ export function codexTurnPermission(
   if (state && sandboxPolicy && mode !== state.acquiredMode) {
     state.launchSandboxIntact = false
   }
-  return { approvalPolicy, approvalsReviewer, ...(sandboxPolicy ? { sandboxPolicy } : {}) }
+  return { ...approval, ...(sandboxPolicy ? { sandboxPolicy } : {}) }
 }
 
 /** Preparation is frame-local; only the final host callback decides and synchronously writes. */
@@ -84,34 +84,47 @@ export async function admitCodexTurnPermission(
     permission: ReturnType<typeof codexTurnPermission>,
     body?: AgentJournalMessageItem,
     mode?: AgentChatPermissionChoice
-  ) => Extract<StructuredAgentSessionInputAdmission, { kind: 'sent' }>,
+  ) => { response: Promise<unknown> },
   signal?: AbortSignal
 ): Promise<unknown> {
   let prepared = false
   const enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (
-    mode,
+    chosen,
     _inheritRunning,
     body
   ) => {
+    // A read-only thread's approvals are answered by Orca's allow-list, which sees them only under Ask.
+    const mode = session.readOnly ? 'ask' : chosen
     if (mode === 'auto' && !prepared) {
       return { kind: 'prepare' }
     }
-    if (
-      mode === 'own' &&
-      session.permissions &&
-      (session.permissions.appliedMode ?? session.permissions.acquiredMode) !== 'own'
-    ) {
-      return { kind: 'acquire', reason: 'permission' }
+    const requiredAcquisition = () => {
+      const state = session.permissions
+      if (mode === 'own' && state && (state.appliedMode ?? state.acquiredMode) !== 'own') {
+        return 'permission' as const
+      }
+      return codexPermissionRequiresAcquisition(session, mode) ? ('auto' as const) : undefined
     }
-    if (codexPermissionRequiresAcquisition(session, mode)) {
-      return { kind: 'acquire', reason: 'auto' }
+    const reason = requiredAcquisition()
+    if (reason) {
+      return { kind: 'acquire', reason }
     }
-    return write(codexTurnPermission(session, mode), body, mode)
+    return {
+      kind: 'write',
+      canWrite: () => {
+        const changed = requiredAcquisition()
+        if (changed) {
+          throw new StructuredAgentSessionInputNotAdmitted(undefined, changed)
+        }
+        return true
+      },
+      send: () => write(codexTurnPermission(session, mode), body, mode).response
+    }
   }
   for (;;) {
     const admission = admit
       ? await admit(enqueue)
-      : enqueue(session.permissions?.acquiredMode ?? 'ask', false)
+      : commitInputDecision(enqueue(session.permissions?.acquiredMode ?? 'ask', false))
     if (admission.kind === 'prepare') {
       await prepareCodexTurnPermission(session, 'auto', signal)
       prepared = true

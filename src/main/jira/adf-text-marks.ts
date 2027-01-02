@@ -1,5 +1,5 @@
 import type { Literal, PhrasingContent } from 'mdast'
-import { splitAtProseUrlTerminators } from '../../shared/text/prose-url-boundary'
+import { splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 import { httpCandidateNormalizer, type HttpLinkSpan } from './adf-http-link'
 import { bareEmailSpans } from './adf-bare-email'
 import { escapeMarkdownTextLinkDestination } from './adf-media-destination'
@@ -33,10 +33,14 @@ function httpSpans(value: string): HttpLinkSpan[] {
   for (const [pieceIndex, piece] of splitAtProseUrlTerminators(value).entries()) {
     if (pieceIndex % 2 === 0) {
       for (const match of piece.matchAll(BARE_HTTP)) {
-        const start = offset + match.index
-        const span = httpCandidateNormalizer.normalize(value, start, start + match[0].length)
+        // Piece starts are confirmed boundaries; predecessor checks still apply inside each piece.
+        const span = httpCandidateNormalizer.normalize(
+          piece,
+          match.index,
+          match.index + match[0].length
+        )
         if (span) {
-          spans.push(span)
+          spans.push({ ...span, start: offset + span.start, end: offset + span.end })
         }
       }
     }
@@ -73,6 +77,15 @@ function proseNodes(value: string): PhrasingContent[] {
   return result
 }
 
+function smartLinkNodes(url: string): PhrasingContent[] {
+  const nodes = proseNodes(url)
+  // Jira supplies the whole destination, including punctuation that would end a URL in prose.
+  if (nodes.length > 1 && /^https?:\/\//i.test(url)) {
+    return [{ type: 'link', url, children: [{ type: 'text', value: url }] }]
+  }
+  return nodes
+}
+
 function appendWrapped(
   target: PhrasingContent[],
   wrappers: Wrapper[],
@@ -97,7 +110,7 @@ function appendWrapped(
   }
 }
 
-export const trailingWhitespaceReader = {
+const trailingWhitespaceReader = {
   read: (value: string, index: number): string => value[index]
 }
 
@@ -170,55 +183,153 @@ function joinedTextRuns(children: unknown[]): Record<string, unknown>[] {
   return runs
 }
 
-export function adfInlineNodes(
+/** Render the text an ADF `date` node represents (`YYYY-MM-DD`), or null if it has no valid timestamp. */
+export function adfDateText(node: unknown): string | null {
+  const record = adfRecord(node)
+  if (record.type !== 'date') {
+    return null
+  }
+  const timestamp = adfString(adfRecord(record.attrs).timestamp).trim()
+  if (!/^-?\d+$/.test(timestamp)) {
+    return null
+  }
+  const date = new Date(Number(timestamp))
+  if (!Number.isFinite(date.getTime())) {
+    return null
+  }
+  return date.toISOString().split('T')[0]
+}
+
+type TextRun = {
+  node: Record<string, unknown>
+  marks: Record<string, unknown>[]
+  script: unknown
+}
+
+function inlineRuns(value: unknown): TextRun[] {
+  return joinedTextRuns(adfChildren(value)).map((node) => {
+    const marks = adfChildren(node.marks).map(adfRecord)
+    const subsup = marks.find((mark) => mark.type === 'subsup')
+    const script = typeof node.text === 'string' ? adfRecord(subsup?.attrs).type : undefined
+    return { node, marks, script }
+  })
+}
+
+type Subscript = { end: number; numeric: boolean }
+
+/** One notation for the whole subscript, even across changes in inline styles. */
+function subscriptFrom(runs: readonly TextRun[], start: number): Subscript {
+  let end = start
+  let numeric = true
+  while (runs[end]?.script === 'sub') {
+    numeric &&= /^[\d\s]*$/.test(adfString(runs[end].node.text))
+    end++
+  }
+  return { end, numeric }
+}
+
+type TextStyle = { isCode: boolean; url: string | null; wrappers: Wrapper[] }
+
+function textStyleOf(marks: readonly Record<string, unknown>[]): TextStyle {
+  const types = new Set(marks.map((mark) => mark.type))
+  const link = marks.find((mark) => mark.type === 'link')
+  const url = escapeMarkdownTextLinkDestination(adfString(adfRecord(link?.attrs).href))
+  const isCode = types.has('code')
+  const wrappers: Wrapper[] = []
+  if (!isCode) {
+    if (types.has('strong')) {
+      wrappers.push({ type: 'strong', children: [] })
+    }
+    if (types.has('em')) {
+      wrappers.push({ type: 'emphasis', children: [] })
+    }
+    if (types.has('strike')) {
+      wrappers.push({ type: 'delete', children: [] })
+    }
+  }
+  if (url) {
+    wrappers.push({ type: 'link', url, children: [] })
+  }
+  return { isCode, url, wrappers }
+}
+
+function styledTextNodes(text: string, { isCode, url }: TextStyle): PhrasingContent[] {
+  if (isCode) {
+    return [{ type: 'inlineCode', value: text }]
+  }
+  return url ? [{ type: 'text', value: text }] : proseNodes(text)
+}
+
+/** Markdown has no superscript, and 10^6 must not read as 106. */
+function markRaised(content: PhrasingContent[]): void {
+  const [first] = content
+  if (first && (first.type === 'text' || first.type === 'inlineCode')) {
+    first.value = first.value.replace(/\S|$/, '^$&')
+  } else {
+    content.unshift({ type: 'text', value: '^' })
+  }
+}
+
+function nonTextNodes(
+  node: Record<string, unknown>,
+  renderMedia: MediaRenderer,
+  inTable: boolean
+): PhrasingContent[] {
+  if (node.type === 'hardBreak') {
+    return [inTable ? { type: 'html', value: '<br>' } : { type: 'break' }]
+  }
+  if (node.type === 'media' || node.type === 'mediaInline') {
+    return [{ type: 'jiraMedia', value: renderMedia(node) }]
+  }
+  if (node.type === 'date') {
+    const dateText = adfDateText(node)
+    return dateText === null ? [] : [{ type: 'text', value: dateText }]
+  }
+  const attrs = adfRecord(node.attrs)
+  const text = adfString(attrs.text) || adfString(attrs.shortName)
+  const url = adfString(attrs.url)
+  if (text) {
+    return proseNodes(text)
+  }
+  return url ? smartLinkNodes(url) : adfInlineNodes(node.content, renderMedia, inTable)
+}
+
+function adfInlineNodes(
   value: unknown,
   renderMedia: MediaRenderer,
   inTable = false
 ): PhrasingContent[] {
   const result: PhrasingContent[] = []
-  for (const node of joinedTextRuns(adfChildren(value))) {
-    if (typeof node.text === 'string') {
-      const marks = adfChildren(node.marks).map(adfRecord)
-      const types = new Set(marks.map((mark) => mark.type))
-      const link = marks.find((mark) => mark.type === 'link')
-      const url = escapeMarkdownTextLinkDestination(adfString(adfRecord(link?.attrs).href))
-      const wrappers: Wrapper[] = []
-      if (!types.has('code')) {
-        if (types.has('strong')) {
-          wrappers.push({ type: 'strong', children: [] })
-        }
-        if (types.has('em')) {
-          wrappers.push({ type: 'emphasis', children: [] })
-        }
-        if (types.has('strike')) {
-          wrappers.push({ type: 'delete', children: [] })
-        }
+  const runs = inlineRuns(value)
+  let subscript: Subscript = { end: 0, numeric: false }
+  let raised = false
+  for (const [index, { node, marks, script }] of runs.entries()) {
+    const wasRaised: boolean = raised
+    // A lone raised space gets no mark, so the text after it still needs one.
+    raised = script === 'sup' && (wasRaised || adfString(node.text).trim() !== '')
+    if (typeof node.text !== 'string') {
+      result.push(...nonTextNodes(node, renderMedia, inTable))
+      continue
+    }
+    const style = textStyleOf(marks)
+    if (script === 'sub' && index >= subscript.end && node.text.trim()) {
+      subscript = subscriptFrom(runs, index)
+      if (!subscript.numeric) {
+        result.push({ type: 'text', value: '_(' })
       }
-      if (url) {
-        wrappers.push({ type: 'link', url, children: [] })
-      }
-      const content: PhrasingContent[] = types.has('code')
-        ? [{ type: 'inlineCode', value: node.text }]
-        : url
-          ? [{ type: 'text', value: node.text }]
-          : proseNodes(node.text)
-      appendWrapped(result, wrappers, content)
-    } else if (node.type === 'hardBreak') {
-      result.push(inTable ? { type: 'html', value: '<br>' } : { type: 'break' })
-    } else if (node.type === 'media' || node.type === 'mediaInline') {
-      result.push({ type: 'jiraMedia', value: renderMedia(node) })
-    } else if (node.type === 'date') {
-      const timestamp = adfString(adfRecord(node.attrs).timestamp).trim()
-      if (/^-?\d+$/.test(timestamp)) {
-        const date = new Date(Number(timestamp))
-        if (Number.isFinite(date.getTime())) {
-          result.push({ type: 'text', value: date.toISOString().split('T')[0] })
-        }
-      }
-    } else {
-      const attrs = adfRecord(node.attrs)
-      const text = adfString(attrs.text) || adfString(attrs.shortName) || adfString(attrs.url)
-      result.push(...(text ? proseNodes(text) : adfInlineNodes(node.content, renderMedia, inTable)))
+    }
+    const text =
+      index < subscript.end && subscript.numeric
+        ? node.text.replace(/\d/g, (digit) => '₀₁₂₃₄₅₆₇₈₉'[Number(digit)])
+        : node.text
+    const content = styledTextNodes(text, style)
+    // Added after links are found.
+    if (raised && !wasRaised) {
+      markRaised(content)
+    }
+    appendWrapped(result, style.wrappers, content)
+    if (index + 1 === subscript.end && !subscript.numeric) {
+      result.push({ type: 'text', value: ')' })
     }
   }
   return normalizedStyles(result)
@@ -230,5 +341,7 @@ export function renderAdfInline(
   inTable = false,
   heading = false
 ): string {
-  return renderInlineMarkdown(adfInlineNodes(value, renderMedia, inTable), inTable, heading)
+  // A Markdown heading ends at its first newline, so its line breaks are `<br>`, as in tables.
+  const nodes = adfInlineNodes(value, renderMedia, inTable || heading)
+  return renderInlineMarkdown(nodes, inTable, heading)
 }

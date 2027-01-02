@@ -1,19 +1,10 @@
 import type { Dirent } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileDiscovery } from '../../session-scanner-types'
-import { antigravityConversationIdFromTranscriptPath } from './session-scanner-antigravity-paths'
+import { antigravityConversationDirFromTranscriptPath } from './session-scanner-antigravity-paths'
 
-/** Discovery already lists each `<brain>/<id>/`; remember one top-level artifact file there. */
-export function recordAntigravityArtifactPath(
-  artifactPaths: Map<string, string>,
-  brainDir: string,
-  dirPath: string,
-  entries: readonly Dirent[]
-): void {
-  if (dirPath !== join(brainDir, basename(dirPath))) {
-    return
-  }
+/** Return the lexicographically first visible top-level artifact file in a `<brain>/<id>/` listing. */
+export function firstVisibleAntigravityArtifactFileName(entries: readonly Dirent[]): string | null {
   // Names only: agy's own state (.system_generated, scratch, .user_uploaded) lives in subdirectories.
   let first: string | null = null
   for (const entry of entries) {
@@ -21,9 +12,7 @@ export function recordAntigravityArtifactPath(
       first = entry.name
     }
   }
-  if (first !== null) {
-    artifactPaths.set(dirPath, join(dirPath, first))
-  }
+  return first
 }
 
 export function withAntigravityArtifactPaths(
@@ -37,13 +26,13 @@ export function withAntigravityArtifactPaths(
     return sessions
   }
   return sessions.map((session) => {
-    if (
-      session.agent !== 'antigravity' ||
-      !antigravityConversationIdFromTranscriptPath(session.filePath)
-    ) {
+    if (session.agent !== 'antigravity') {
       return session
     }
-    const conversationDir = dirname(dirname(dirname(session.filePath)))
+    const conversationDir = antigravityConversationDirFromTranscriptPath(session.filePath)
+    if (!conversationDir) {
+      return session
+    }
     const artifactPath = artifactPaths
       .map((paths) => paths.get(conversationDir))
       .find((path) => path !== undefined)

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { routeMarkdownHref } from '../markdown/links/markdown-href-routing'
 import type {
   MobileRichMarkdownCommand,
   MobileRichMarkdownEditorMessage,
@@ -6,7 +7,7 @@ import type {
   MobileRichMarkdownEditorTransport
 } from './mobile-rich-markdown-editor-contract'
 
-export function normalizeExternalEditorUrl(value: string): string | null {
+function normalizeExternalEditorUrl(value: string): string | null {
   const url = value.trim()
   if (!url) {
     return null
@@ -31,12 +32,29 @@ export function normalizeExternalEditorUrl(value: string): string | null {
   }
 }
 
+type RichMarkdownEditorLinkAction =
+  | { kind: 'external'; url: string }
+  | { kind: 'file'; pathText: string; anchor?: string }
+  | { kind: 'none' }
+
+/** Route an editor link tap: web/mailto links open externally, file links route to the host opener, and unsafe schemes are dropped. */
+export function classifyRichMarkdownEditorLink(rawUrl: string): RichMarkdownEditorLinkAction {
+  const url = normalizeExternalEditorUrl(rawUrl)
+  if (url) {
+    return { kind: 'external', url }
+  }
+  const route = routeMarkdownHref(rawUrl)
+  return route.kind === 'file' ? route : { kind: 'none' }
+}
+
 export function useMobileRichMarkdownEditorController({
   content,
+  savedFrom,
   editable,
   onChange,
   onFormatStateChange,
   onOpenLink,
+  onOpenFile,
   transport
 }: MobileRichMarkdownEditorProps & { transport: MobileRichMarkdownEditorTransport }) {
   const readyRef = useRef(false)
@@ -53,10 +71,15 @@ export function useMobileRichMarkdownEditorController({
   )
 
   useEffect(() => {
-    if (readyRef.current && currentEditorContentRef.current !== content) {
-      applyContent(content)
+    if (!readyRef.current || currentEditorContentRef.current === content) {
+      return
     }
-  }, [applyContent, content])
+    if (currentEditorContentRef.current === savedFrom) {
+      currentEditorContentRef.current = content
+      return
+    }
+    applyContent(content)
+  }, [applyContent, content, savedFrom])
 
   useEffect(() => {
     if (readyRef.current) {
@@ -82,9 +105,11 @@ export function useMobileRichMarkdownEditorController({
         return
       }
       if (message.type === 'openLink' && typeof message.url === 'string') {
-        const url = normalizeExternalEditorUrl(message.url)
-        if (url) {
-          onOpenLink(url)
+        const action = classifyRichMarkdownEditorLink(message.url)
+        if (action.kind === 'external') {
+          onOpenLink(action.url)
+        } else if (action.kind === 'file') {
+          onOpenFile?.(action.pathText, action.anchor)
         }
         return
       }
@@ -92,7 +117,16 @@ export function useMobileRichMarkdownEditorController({
         onFormatStateChange?.({ focused: message.focused === true, active: message.active })
       }
     },
-    [applyContent, content, editable, onChange, onFormatStateChange, onOpenLink, transport]
+    [
+      applyContent,
+      content,
+      editable,
+      onChange,
+      onFormatStateChange,
+      onOpenFile,
+      onOpenLink,
+      transport
+    ]
   )
 
   const runCommand = useCallback(

@@ -1,11 +1,14 @@
 import React from 'react'
+import { SidebarSectionContextMenu } from './SidebarSectionMenus'
+import type { SidebarSection } from '#shared/sidebar-section-order'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useCombinedRefs } from '@dnd-kit/utilities'
 import { cn } from '@/lib/class-names'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { animateSidebarSectionFold, SidebarSectionFoldChevron } from './sidebar-section-fold'
 
-export type SidebarSectionFold = {
+type SidebarSectionFold = {
   collapsed: boolean
   /** Spoken action, e.g. "Collapse Projects". */
   label: string
@@ -20,6 +23,7 @@ type SidebarSectionHeaderProps = {
   title: string
   /** Names the section for tests and tours, e.g. `projects`. */
   sectionId: string
+  customizeSection?: SidebarSection
   /** The section's controls on the right; null leaves the row to the title and its summary. */
   actions: React.ReactNode
   /** Makes the title area a fold button; Bots and Projects share it. */
@@ -30,18 +34,22 @@ type SidebarSectionHeaderProps = {
   titleAccessory?: React.ReactNode
   tourTarget?: string
   reorderable?: boolean
+  /** Omit top margin when sitting directly under a popped-out window toolbar. */
+  flushTop?: boolean
 }
 
 /** A top-level sidebar section's header row: its title on the left, its controls on the right. */
 export function SidebarSectionHeader({
   title,
   sectionId,
+  customizeSection,
   actions,
   fold,
   summary,
   titleAccessory,
   tourTarget,
-  reorderable = false
+  reorderable = false,
+  flushTop = false
 }: SidebarSectionHeaderProps): React.JSX.Element {
   const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({
     id: sectionId,
@@ -53,12 +61,18 @@ export function SidebarSectionHeader({
   })
   const headerRef = useCombinedRefs(setNodeRef, setDropRef)
   const showChevron = fold !== undefined && !fold.disabled
-  return (
+  const projectHeader = sectionId === 'projects' || sectionId === 'workspaces'
+  const header = (
     <div
       ref={headerRef}
-      data-sidebar-section-header={fold ? sectionId : undefined}
+      data-sidebar-section-header={fold || sectionId === 'bots' ? sectionId : undefined}
+      data-sidebar-title-overlay={projectHeader && !fold?.collapsed ? '' : undefined}
       className={cn(
-        'group/sidebar-header mt-2 flex h-8 min-w-0 shrink-0 items-center justify-between gap-1.5 px-2',
+        'group/sidebar-header flex h-8 min-w-0 shrink-0 items-center justify-between px-2',
+        projectHeader ? 'gap-0.5 overflow-x-clip' : 'gap-1.5',
+        !flushTop && 'mt-2',
+        // A folded Projects header has no list below; match the pb-2 the other sections end with.
+        projectHeader && fold?.collapsed && 'mb-2',
         isDragging && 'pointer-events-none opacity-0',
         isOver &&
           !isDragging &&
@@ -67,11 +81,14 @@ export function SidebarSectionHeader({
     >
       <div
         className={cn(
-          'flex min-w-0 items-center gap-1',
+          'flex min-w-0 items-center',
+          !projectHeader && 'gap-1',
           // The fold button spans the free header width; group/section-header lets summaries react to it.
           fold && 'group/section-header relative h-full flex-1'
         )}
-        data-sidebar-section={fold ? sectionId : undefined}
+        ref={!fold && reorderable ? setActivatorNodeRef : undefined}
+        {...(!fold && reorderable ? listeners : {})}
+        data-sidebar-section={fold || reorderable ? sectionId : undefined}
         data-contextual-tour-target={tourTarget}
       >
         {fold ? (
@@ -80,6 +97,12 @@ export function SidebarSectionHeader({
               <button
                 ref={setActivatorNodeRef}
                 {...listeners}
+                {...keepPaneFocusPressProps}
+                onMouseDown={(event) => {
+                  // dnd-kit skips a press that is already prevented.
+                  listeners?.onMouseDown?.(event)
+                  keepPaneFocusPressProps.onMouseDown(event)
+                }}
                 type="button"
                 className="peer absolute inset-0 rounded-md enabled:cursor-pointer focus-visible:ring-2 focus-visible:ring-sidebar-ring"
                 aria-label={fold.label}
@@ -100,22 +123,25 @@ export function SidebarSectionHeader({
             </TooltipContent>
           </Tooltip>
         ) : null}
-        {showChevron ? <SidebarSectionFoldChevron collapsed={fold.collapsed} /> : null}
         <span
-          // Truncate localized titles because fixed-width actions cannot shrink inside the short header row.
           className={cn(
-            'min-w-0 truncate select-none pr-0.5 text-xs font-semibold text-muted-foreground/80',
-            showChevron ? 'pl-0' : 'pl-2',
+            'min-w-0 truncate select-none pl-2 text-xs font-semibold text-muted-foreground/80',
+            !projectHeader && 'pr-0.5',
             fold && 'pointer-events-none'
           )}
           data-sidebar-section-title={sectionId}
+          title={projectHeader && !fold ? title : undefined}
         >
           {title}
         </span>
+        {showChevron ? (
+          <SidebarSectionFoldChevron collapsed={fold.collapsed} compact={projectHeader} />
+        ) : null}
         {titleAccessory}
         {summary}
       </div>
       {actions == null ? null : <div className="flex shrink-0 items-center gap-1">{actions}</div>}
     </div>
   )
+  return <SidebarSectionContextMenu section={customizeSection}>{header}</SidebarSectionContextMenu>
 }

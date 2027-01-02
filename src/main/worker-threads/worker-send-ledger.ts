@@ -1,3 +1,4 @@
+import { Console } from 'node:console'
 import { getHeapStatistics } from 'node:v8'
 import {
   getEnvironmentData,
@@ -13,7 +14,7 @@ import {
   isLargeWorkerMessage,
   type WorkerMessageShape
 } from './worker-message-shape'
-import type { WorkerThreadRole } from './worker-thread-roles'
+import { workerThreadName, type WorkerThreadRole } from './worker-thread-roles'
 
 /**
  * Each worker writes what it last posted to its parent into shared memory before posting, so the
@@ -22,6 +23,22 @@ import type { WorkerThreadRole } from './worker-thread-roles'
  */
 const LEDGER_KEY = 'orca.worker-send-ledger.v1'
 const LARGE_SEND_LOG_KEY = 'orca.worker-large-send-log.v1'
+const UTILITY_HOST_LOADED_TOKEN_KEY = 'orca.utility-worker-host-loaded.v1'
+// Bun's getHeapStatistics walks the heap (~7 ms a call); only the Bun unit-test shards run there.
+const UNDER_BUN = process.versions.bun !== undefined
+const STDERR_CONSOLE_KEY = 'orca.utility-worker-stderr-console'
+
+export function redirectUtilityWorkerConsole(): void {
+  if (isMainThread) {
+    setEnvironmentData(STDERR_CONSOLE_KEY, true)
+  }
+  globalThis.console = new Console(process.stderr)
+}
+
+if (UNDER_BUN && !isMainThread && getEnvironmentData(STDERR_CONSOLE_KEY)) {
+  redirectUtilityWorkerConsole()
+}
+
 const SLOTS = 48
 const SLOT_BYTES = 192
 const TEXT_BYTES = 40
@@ -38,8 +55,6 @@ const ROLE = 64
 const LAST_KIND = ROLE + TEXT_BYTES
 const MAX_KIND = LAST_KIND + TEXT_BYTES
 const PRODUCED_BYTES = MAX_KIND + TEXT_BYTES
-// Bun's getHeapStatistics walks the heap (~7 ms a call); only the Bun unit-test shards run there.
-const UNDER_BUN = process.versions.bun !== undefined
 
 export type WorkerSendLedgerEntry = {
   role: string
@@ -78,6 +93,24 @@ export function ensureWorkerSendLedger(): void {
 export function setWorkerLargeSendLog(path: string): void {
   if (isMainThread) {
     setEnvironmentData(LARGE_SEND_LOG_KEY, path)
+  }
+}
+
+/** Bun AOT utility host: mark the loaded sentinel so direct-spawned workers signal after init. */
+export function setUtilityWorkerHostLoadedToken(token: string): void {
+  if (isMainThread) {
+    setEnvironmentData(UTILITY_HOST_LOADED_TOKEN_KEY, token)
+  }
+}
+
+/** Utility worker side: emit the host's loaded sentinel only when spawned by Bun AOT utility host. */
+export function signalHostedUtilityWorkerLoaded(): void {
+  if (isMainThread || !parentPort) {
+    return
+  }
+  const token = getEnvironmentData(UTILITY_HOST_LOADED_TOKEN_KEY)
+  if (typeof token === 'string' && token.length > 0) {
+    parentPort.postMessage(token)
   }
 }
 
@@ -145,8 +178,11 @@ export function installWorkerSendLedger(role: WorkerThreadRole): void {
   })
 }
 
-/** A shared entry (the foreign SQLite reader) serves several roles; the spawn's own name is exact. */
+/** Keep the full role for a shortened name. Shared entries can run under another role. */
 function spawnedRole(entryRole: WorkerThreadRole): string {
+  if (threadName === workerThreadName(entryRole)) {
+    return entryRole
+  }
   return typeof threadName === 'string' && threadName.startsWith('orca') ? threadName : entryRole
 }
 
@@ -175,7 +211,7 @@ function logLargeSend(path: string, role: string, shape: WorkerMessageShape): vo
     role,
     threadId,
     ...shape,
-    heapUsedMB: Math.round(getHeapStatistics().used_heap_size / 2 ** 20)
+    heapUsedMB: UNDER_BUN ? 0 : Math.round(getHeapStatistics().used_heap_size / 2 ** 20)
   })
 }
 

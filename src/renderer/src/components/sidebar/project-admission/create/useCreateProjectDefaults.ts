@@ -1,14 +1,14 @@
-// Resolve parent and Git defaults on the chosen host while rejecting stale async results.
+// Resolve the default parent folder on the chosen host while rejecting stale async results.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
 import type { GitAvailability } from './create-project-defaults'
+import { rejectAfterTimeout } from './reject-after-timeout'
+import { useCreateGitAvailability } from './use-create-git-availability'
 import { getRuntimeDefaultCreateProjectParent } from './runtime-create-project-parent'
 
-const LOCAL_GIT_AVAILABILITY_TIMEOUT_MS = 1500
-const RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS = 3000
+const RUNTIME_PARENT_TIMEOUT_MS = 3000
 
-export type CreateRuntimeParentStatus = 'idle' | 'checking' | 'failed'
+type CreateRuntimeParentStatus = 'idle' | 'checking' | 'failed'
 
 type AutoFilledCreateParent = {
   parent: string
@@ -18,27 +18,6 @@ type AutoFilledCreateParent = {
 type CreateParentProvenance = {
   parent: string
   targetKey: string
-}
-
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  let timeout: ReturnType<typeof setTimeout> | null = null
-  return new Promise<T>((resolve, reject) => {
-    timeout = setTimeout(() => reject(new Error('Timed out')), timeoutMs)
-    promise.then(
-      (value) => {
-        if (timeout) {
-          clearTimeout(timeout)
-        }
-        resolve(value)
-      },
-      (error) => {
-        if (timeout) {
-          clearTimeout(timeout)
-        }
-        reject(error)
-      }
-    )
-  })
 }
 
 export function useCreateProjectDefaults({
@@ -60,7 +39,6 @@ export function useCreateProjectDefaults({
   markCreateParentTouched: (value?: string) => void
 } {
   const [createDefaultParent, setCreateDefaultParent] = useState('')
-  const [createGitAvailability, setCreateGitAvailability] = useState<GitAvailability>('unknown')
   const [createRuntimeParentStatus, setCreateRuntimeParentStatus] =
     useState<CreateRuntimeParentStatus>('idle')
   const createStepAutoFilledRef = useRef(false)
@@ -68,7 +46,6 @@ export function useCreateProjectDefaults({
   const createParentProvenanceRef = useRef<CreateParentProvenance | null>(null)
   const createParentTouchedRef = useRef(false)
   const createParentDefaultGenRef = useRef(0)
-  const createGitProbeGenRef = useRef(0)
   const activeCreateParentRuntimeEnvironmentId = activeRuntimeEnvironmentId?.trim() || null
   const activeCreateParentTargetKey = activeCreateParentRuntimeEnvironmentId
     ? `runtime:${activeCreateParentRuntimeEnvironmentId}`
@@ -80,18 +57,6 @@ export function useCreateProjectDefaults({
     }
     const trimmedParent = parent.trim()
     return !trimmedParent || autoFilledCreateParentRef.current?.parent === trimmedParent
-  }, [])
-
-  const resetCreateDefaultState = useCallback(() => {
-    createParentDefaultGenRef.current++
-    createGitProbeGenRef.current++
-    createStepAutoFilledRef.current = false
-    autoFilledCreateParentRef.current = null
-    createParentProvenanceRef.current = null
-    createParentTouchedRef.current = false
-    setCreateDefaultParent('')
-    setCreateGitAvailability('unknown')
-    setCreateRuntimeParentStatus('idle')
   }, [])
 
   // Why: a default must never clobber a parent the user picked themselves.
@@ -210,12 +175,9 @@ export function useCreateProjectDefaults({
 
     const gen = ++createParentDefaultGenRef.current
     setCreateRuntimeParentStatus('checking')
-    void withTimeout(
-      getRuntimeDefaultCreateProjectParent(
-        runtimeEnvironmentId,
-        RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS
-      ),
-      RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS
+    void rejectAfterTimeout(
+      getRuntimeDefaultCreateProjectParent(runtimeEnvironmentId, RUNTIME_PARENT_TIMEOUT_MS),
+      RUNTIME_PARENT_TIMEOUT_MS
     )
       .then((parent) => {
         if (
@@ -252,39 +214,20 @@ export function useCreateProjectDefaults({
     step
   ])
 
-  useEffect(() => {
-    if (step !== 'create') {
-      return
-    }
-    const runtimeEnvironmentId = activeRuntimeEnvironmentId?.trim()
-    const gen = ++createGitProbeGenRef.current
-    setCreateGitAvailability('checking')
-    const probe = runtimeEnvironmentId
-      ? callRuntimeRpc<{ available: boolean }>(
-          { kind: 'environment', environmentId: runtimeEnvironmentId },
-          'repo.gitAvailable',
-          undefined,
-          { timeoutMs: RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS }
-        ).then((result) => result.available)
-      : window.api.repos.isGitAvailable()
-    const timeoutMs = runtimeEnvironmentId
-      ? RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS
-      : LOCAL_GIT_AVAILABILITY_TIMEOUT_MS
-
-    void withTimeout(probe, timeoutMs)
-      .then((available) => {
-        if (gen !== createGitProbeGenRef.current) {
-          return
-        }
-        setCreateGitAvailability(available ? 'available' : 'unavailable')
-      })
-      .catch(() => {
-        if (gen !== createGitProbeGenRef.current) {
-          return
-        }
-        setCreateGitAvailability('unknown')
-      })
-  }, [activeRuntimeEnvironmentId, step])
+  const { createGitAvailability, resetCreateGitAvailability } = useCreateGitAvailability(
+    step,
+    activeRuntimeEnvironmentId
+  )
+  const resetCreateDefaultState = useCallback(() => {
+    createParentDefaultGenRef.current++
+    createStepAutoFilledRef.current = false
+    autoFilledCreateParentRef.current = null
+    createParentProvenanceRef.current = null
+    createParentTouchedRef.current = false
+    setCreateDefaultParent('')
+    setCreateRuntimeParentStatus('idle')
+    resetCreateGitAvailability()
+  }, [resetCreateGitAvailability])
 
   return {
     createDefaultParent,

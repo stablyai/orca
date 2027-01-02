@@ -1,12 +1,16 @@
+import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
-import { turnInputFor } from './codex-structured-message-options'
+import { requestCodexTurn } from './codex-structured-message-options'
+import { waitForCodexTurnEnd } from './codex-structured-turn-open-wait'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 
@@ -16,46 +20,60 @@ export async function steerCodexTurn(
   expectedTurnId: string,
   input: {
     clientMessageId: string
+    liveTurnId?: string
     body: AgentJournalMessageItem
     timeoutMs?: number
     signal?: AbortSignal
     isCurrent?: () => boolean
     onReply?: () => void
     admitFreshInput?: StructuredAgentSessionAdmitFreshInput
+    mcpAppContext?: string
   }
-): Promise<{ turnId: string; via: 'steer' } | null> {
+): Promise<{ turnId: string | null; via: 'steer' } | null> {
   try {
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
     const enqueue = (mode: Parameters<Parameters<StructuredAgentSessionAdmitFreshInput>[0]>[0]) => {
-      const state = host.permissions
-      if (state && mode !== (state.appliedMode ?? state.acquiredMode)) {
+      const canWrite = () => {
+        const state = host.permissions
+        if (state && mode !== (state.appliedMode ?? state.acquiredMode)) {
+          return false
+        }
+        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+        if (
+          input.liveTurnId !== undefined &&
+          (!host.activeTurnIds?.has(expectedTurnId) || host.abortedTurnIds?.has(expectedTurnId))
+        ) {
+          refuseLiveInput()
+        }
+        return true
+      }
+      if (!canWrite()) {
         return { kind: 'acquire' as const, reason: 'permission' as const }
       }
-      checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-      host.dispatchEchoes.expect(
-        input.clientMessageId,
-        host.threadId,
-        'steer',
-        turnInputFor(host, input.body),
-        expectedTurnId
-      )
       return {
-        kind: 'sent' as const,
-        response: host.connection.request(
-          'turn/steer',
-          {
-            threadId: host.threadId,
-            expectedTurnId,
-            clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, input.body)
-          },
-          { timeoutMs: input.timeoutMs, onReply: input.onReply }
-        )
+        kind: 'write' as const,
+        canWrite,
+        send: () => {
+          host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
+          return requestCodexTurn(
+            host,
+            'turn/steer',
+            input,
+            {
+              threadId: host.threadId,
+              expectedTurnId,
+              clientUserMessageId: input.clientMessageId
+            },
+            { timeoutMs: input.timeoutMs, onReply: input.onReply }
+          )
+        }
       }
     }
     const admission = input.admitFreshInput
       ? await input.admitFreshInput(enqueue, input.signal, 'steer')
-      : enqueue(host.permissions?.appliedMode ?? host.permissions?.acquiredMode ?? 'ask')
+      : commitInputDecision(
+          enqueue(host.permissions?.appliedMode ?? host.permissions?.acquiredMode ?? 'ask')
+        )
     if (admission.kind !== 'sent') {
       host.dispatchEchoes.disarm(input.clientMessageId)
       throw new StructuredAgentSessionInputNotAdmitted(
@@ -64,9 +82,24 @@ export async function steerCodexTurn(
       )
     }
     const answer = await admission.response
-    return { turnId: readCodexTurnId(answer) ?? expectedTurnId, via: 'steer' }
+    return { turnId: readCodexTurnId(answer), via: 'steer' }
   } catch (error) {
-    if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
+    if (input.liveTurnId !== undefined) {
+      if (error instanceof StructuredAgentSessionInputNotAdmitted) {
+        host.dispatchEchoes.disarm(input.clientMessageId)
+      }
+      throw error
+    }
+    if (isCodexAppServerRequestError(error)) {
+      const info = readRecord(readRecord(error.data).codexErrorInfo)
+      if (readRecord(info.activeTurnNotSteerable).turnKind === 'compact') {
+        // Codex refuses turn/start too for the whole compact task, so the send waits for it to end.
+        await waitForCodexTurnEnd(host, expectedTurnId, input.signal).catch(() => undefined)
+        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+      }
+      return null
+    }
+    if (isCodexAppServerUnsupportedError(error)) {
       return null
     }
     throw error

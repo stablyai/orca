@@ -1,8 +1,23 @@
-import { resolveLiveAgentStatusConnectionRouting } from '@/lib/agent-status/ownership/agent-status-connection-ownership'
+import {
+  resolveLiveAgentStatusConnectionRouting,
+  type AgentStatusConnectionRouting
+} from '@/lib/agent-status/ownership/agent-status-connection-ownership'
 import { useAppStore } from '@/store'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
-export function bindPaneAgentStatusRouting(session: ConnectPanePtySession): void {
+export type PaneAgentStatusRouting = {
+  resolveCurrentAgentStatusRouting: () => AgentStatusConnectionRouting | undefined
+}
+
+type PaneAgentStatusRoutingSession = PaneSessionBase &
+  PaneAgentStatusRouting &
+  Pick<
+    ConnectPanePtySession,
+    'activePanePtyBinding' | 'worktreeConnectionId' | 'runtimeEnvironmentId'
+  >
+
+export function bindPaneAgentStatusRouting(session: PaneAgentStatusRoutingSession): void {
   session.resolveCurrentAgentStatusRouting = () => {
     const ptyId = session.activePanePtyBinding ?? session.transport.getPtyId()
     const state = useAppStore.getState()

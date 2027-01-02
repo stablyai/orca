@@ -1,4 +1,4 @@
-import React, { useCallback, useId, useMemo, useState } from 'react'
+import React, { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Loader2, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandItem } from '@/components/ui/command'
@@ -11,25 +11,26 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
-import type { RowEntry } from '../../../new-workspace/name-field/smart-workspace-name-field-model'
-import type { SmartNameMode } from '../../../../../../shared/new-workspace/smart-workspace-source-results'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
+import type { RowEntry } from '@/lib/workspace/creation/smart-workspace-name-field-model'
+import type { SmartNameMode } from '#shared/new-workspace/smart-workspace-source-results'
 import { useWorkItemSourceSearch } from '../../../new-workspace/source-search/use-work-item-source-search'
 import { SmartWorkspaceSourceTabs } from '../../../new-workspace/source-search/SmartWorkspaceSourceTabs'
 import { SmartWorkspaceSourceResultList } from '../../../new-workspace/source-search/SmartWorkspaceSourceResultList'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import {
   ATTACHMENT_INPUT_KINDS,
   isAttachmentInputKind,
   parseWorkspaceAttachmentInput,
   workspaceAttachmentLabel,
   type AttachmentInputKind
-} from '../metadata/worktree-attachment-editing'
+} from '@/lib/workspace/references/worktree-attachment-editing'
 import {
   getWorkspaceAttachmentSourceContext,
+  isWorkspaceAttachmentLinked,
   matchesWorkspaceAttachmentQuery,
-  isWorkspaceAttachmentLinked
-} from './workspace-attachment-source-result'
+  preserveWorkspaceAttachmentFragment
+} from '@/lib/workspace/references/workspace-attachment-source-result'
 
 import type { WorkspaceAttachmentComposerProps } from './WorkspaceAttachmentComposer'
 import { WorkspaceAttachmentSourceStatus } from './WorkspaceAttachmentSourceStatus'
@@ -50,6 +51,7 @@ export function WorkspaceAttachmentSearch({
 }): React.JSX.Element {
   const t = useTranslate()
   const [selection, setSelection] = useState('')
+  const pickedKind = useRef(false)
   const inputId = useId()
   const contexts = useMemo(
     () => ({
@@ -61,8 +63,9 @@ export function WorkspaceAttachmentSearch({
     [props.repo, props.workspace]
   )
   const repos = useMemo(() => (props.repo ? [props.repo] : []), [props.repo])
+  const parsedDirect = parseWorkspaceAttachmentInput(query, kind)
   const add = (item: WorkspaceAttachment): void => {
-    if (!props.onAdd(item)) {
+    if (!props.onAdd(preserveWorkspaceAttachmentFragment(parsedDirect, item))) {
       return
     }
     onQueryChange('')
@@ -115,7 +118,6 @@ export function WorkspaceAttachmentSearch({
     }
   }
   const rows = controller.rows
-  const parsedDirect = parseWorkspaceAttachmentInput(query, kind)
   const resolvedDirectRow =
     !controller.isQueryStale && parsedDirect
       ? rows.find((row) => {
@@ -260,6 +262,7 @@ export function WorkspaceAttachmentSearch({
         <div className="mt-2 flex max-h-60 min-h-0 shrink flex-col overflow-hidden">
           <SmartWorkspaceSourceResultList
             focusBehavior="page"
+            returnFocusRef={props.inputRef}
             // Jira URL status owns its message; a Linear read of that URL cannot diagnose it.
             model={
               taskUrlProvider === 'jira' ? { ...controller, linearReadError: null } : controller
@@ -311,15 +314,25 @@ export function WorkspaceAttachmentSearch({
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button type="button" variant="ghost" size="xs">
-                  <ChevronDown className="size-3" />
                   {t('workspace.links.referenceType', 'Reference type')}
+                  <ChevronDown className="size-3" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent
+                align="end"
+                onCloseAutoFocus={(event) => {
+                  if (pickedKind.current) {
+                    pickedKind.current = false
+                    event.preventDefault()
+                    props.inputRef.current?.focus({ preventScroll: true })
+                  }
+                }}
+              >
                 <DropdownMenuRadioGroup
                   value={kind}
                   onValueChange={(value) => {
                     if (isAttachmentInputKind(value)) {
+                      pickedKind.current = true
                       controller.setMode('smart')
                       onKindChange(value)
                     }

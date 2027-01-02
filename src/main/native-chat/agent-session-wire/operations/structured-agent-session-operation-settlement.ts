@@ -1,7 +1,9 @@
+import { unsavedHandover } from '../delivery/structured-agent-session-input-selection'
+import { journalStartFailureRow } from '../../agent-session-journal/writing/journal-start-failure-settlement'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
 import { DISPATCH_DOUBT_PERSISTENCE_FAILED } from '../../agent-session-journal/projection/journal-dispatch-doubt-reasons'
-import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
 import {
   onJournalReceiptCommitted,
   type JournalOperationReceipt
@@ -123,15 +125,50 @@ export function observedReceipt(
   return observed
 }
 
+/** Record the refusal and any returned card in the same journal transaction. */
+export async function settleRejectedInput(
+  journal: AgentSessionHandoverContext['journal'],
+  clientMessageId: string,
+  fence: number,
+  outcome: Extract<AgentSessionDispatchOutcome, { state: 'rejected' }>,
+  claimed: boolean
+): Promise<void> {
+  const { returnCard, ...refusal } = outcome
+  const dispatch = { clientMessageId, fence, ...refusal }
+  const refusedModel = outcome.rejection?.cliTooOld?.agent === 'claude'
+  if (!refusedModel && !returnCard && (claimed || outcome.rejection?.kind === 'cancelled')) {
+    await journal.resolveDispatch(dispatch)
+    return
+  }
+  const key = refusedModel
+    ? `claude-model-refused:${clientMessageId}`
+    : `unwritten:${clientMessageId}`
+  await journal.appendLifecycleBatch({
+    settlementId: key,
+    fence,
+    ...(refusedModel ? { ownerFence: fence } : {}),
+    mutations: refusedModel ? [journalStartFailureRow(key, outcome)] : [],
+    ...(returnCard ? { returnCard } : {}),
+    dispatches: [dispatch]
+  })
+}
+
 export async function resolveHandover(
   ctx: AgentSessionHandoverContext,
   clientMessageId: string,
-  outcome: AgentSessionDispatchOutcome | null
+  outcome: AgentSessionDispatchOutcome | null,
+  claimed: boolean
 ): Promise<void> {
   if (!outcome || outcome.state === 'admitted') {
     return
   }
-  try {
+  const save = async () => {
+    if (outcome.state === 'rejected') {
+      await settleRejectedInput(ctx.journal, clientMessageId, ctx.fence, outcome, claimed)
+      const refused = outcome.rejection?.cliTooOld
+      ctx.settled?.(clientMessageId, refused?.agent === 'claude' ? refused.model : undefined)
+      return
+    }
     await ctx.journal.resolveDispatch(
       outcome.state === 'accepted'
         ? {
@@ -140,24 +177,26 @@ export async function resolveHandover(
             providerIdentity: outcome.providerIdentity,
             fence: ctx.fence
           }
-        : outcome.state === 'rejected'
-          ? {
-              clientMessageId,
-              state: 'rejected',
-              reason: outcome.reason,
-              rejection: outcome.rejection,
-              ...(outcome.answeredInTurn ? { answeredInTurn: outcome.answeredInTurn } : {}),
-              fence: ctx.fence
-            }
-          : {
-              clientMessageId,
-              state: 'unknown',
-              reason: outcome.reason,
-              fence: ctx.fence
-            }
+        : {
+            clientMessageId,
+            state: 'unknown',
+            reason: outcome.reason,
+            fence: ctx.fence
+          }
     )
+    if (outcome.state !== 'unknown') {
+      ctx.settled?.(clientMessageId)
+    }
+  }
+  try {
+    await save()
   } catch (error) {
-    // Persist uncertainty if settlement fails; next-open recovery handles any remaining pending row.
+    if (!claimed && outcome.state !== 'unknown') {
+      return save().catch((failure: unknown) => {
+        unsavedHandover.set(ctx.journal, clientMessageId)
+        throw failure
+      })
+    }
     try {
       await ctx.journal.resolveDispatch({
         clientMessageId,

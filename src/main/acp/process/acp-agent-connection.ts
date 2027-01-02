@@ -8,6 +8,7 @@ import {
   type ProviderProcessExit
 } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
+import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import {
   afterProviderOutputDrains,
@@ -23,11 +24,11 @@ import {
   AcpSignInPromptError
 } from '../transport/acp-errors'
 import { resolveAcpPeerOptions, type AcpPeerOptions } from '../transport/acp-peer-limits'
-import { AcpSessionRuntime } from '../protocol/acp-session-runtime'
+import { AcpSessionRuntime, type AcpSessionCallOptions } from '../protocol/acp-session-runtime'
 import { redactString, redactTextTail } from '../../../shared/observability/redactor'
 import type { AcpSessionRuntimeOptions } from '../protocol/acp-session-runtime-options'
-import { keptAcpSession, type AcpKeptSession, type AcpRelayedProcess } from './acp-kept-session'
-import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import { keptAcpSession, type AcpKeptSession } from './acp-kept-session'
+import type { AcpRelayedProcess } from './acp-kept-agent'
 
 export type AcpSignInWatch = {
   /** Returns a valid link, null for a malformed sign-in line, or undefined for other output. */
@@ -79,10 +80,6 @@ export class AcpAgentConnection extends AcpSessionRuntime {
   private readonly lifecycle: AcpConnectionLifecycle
   private readonly diagnoseLifecycle: (message: string) => void
   readonly spawned: Promise<void>
-
-  /** Any session the agent reports on this connection, including a subagent's child session. */
-  closeSession = (sessionId: string, timeoutMs = 10_000): Promise<unknown> =>
-    this.peer.request('session/close', { sessionId }, { timeoutMs, onTimeout: 'cancel' })
 
   constructor(
     launch: ProviderProcessLaunch,
@@ -174,7 +171,7 @@ export class AcpAgentConnection extends AcpSessionRuntime {
       }
     }
     this.managed = managed
-    this.kept = keptAcpSession(options.relayed, this.peer.calls, this.handleNotification.bind(this))
+    this.kept = keptAcpSession(options, this.peer.calls, this.handleNotification.bind(this))
     this.relayTurns = options.relayed?.turns
     this.lifecycle = lifecycle
     this.diagnoseLifecycle = diagnose
@@ -187,10 +184,15 @@ export class AcpAgentConnection extends AcpSessionRuntime {
       const done = (): void => {
         child.removeListener('spawn', done)
         child.removeListener('error', done)
+        child.removeListener('close', done)
         resolve()
       }
       child.once('spawn', done)
       child.once('error', done)
+      child.once('close', done)
+      if (child.ready) {
+        void awaitProviderChildSpawn(child).then(done)
+      }
     })
     child.on('error', (error) => {
       lifecycle.processError ??= error
@@ -236,20 +238,19 @@ export class AcpAgentConnection extends AcpSessionRuntime {
     })
   }
 
-  override initialize(): Promise<InitializeResponse> {
-    return this.kept?.initialize() ?? super.initialize()
-  }
+  override initialize = () => this.kept?.initialize() ?? super.initialize()
 
   protected override call<T>(
     method: string,
     params: unknown,
     schema: z.ZodType<T>,
     received?: (response: T) => void,
-    timeoutMs: number | null = null
+    timeoutMs: number | null = null,
+    options?: AcpSessionCallOptions
   ): Promise<T> {
     const send = (onId?: (id: number) => void): Promise<T> =>
       this.kept?.answerStart(method, params, schema, received) ??
-      super.call(method, params, schema, received, timeoutMs, onId)
+      super.call(method, params, schema, received, timeoutMs, onId ? { ...options, onId } : options)
     return method === 'session/prompt' && this.relayTurns ? this.relayTurns.track(send) : send()
   }
 
@@ -296,7 +297,8 @@ export class AcpAgentConnection extends AcpSessionRuntime {
   /** The stderr tail once an exited process's stderr ends, bounded for a descendant holding it. */
   async stderrTailAfterExit(): Promise<string> {
     const stderr = this.managed.child.stderr
-    if (this.exited && !stderr.readableEnded && !stderr.destroyed) {
+    // A relayed agent's exit report already holds its stderr; its stream is never read.
+    if (!this.relayTurns && this.exited && !stderr.readableEnded && !stderr.destroyed) {
       await new Promise<void>((resolve) => {
         const finish = (): void => {
           clearTimeout(timer)

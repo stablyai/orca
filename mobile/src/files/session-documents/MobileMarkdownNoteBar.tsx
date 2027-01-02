@@ -1,11 +1,14 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
+import { usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
 import { MobilePendingButton } from '../../components/controls/MobilePendingButton'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, spacing, type } from '../../theme/mobile-theme'
+import { sheetPrimaryButtonStylesSheet } from '../../components/sheets/SheetPrimaryButton'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
-export type MobileMarkdownNoteBarAction = {
+type MobileMarkdownNoteBarAction = {
   label: string
   onPress: () => void
   disabled?: boolean
@@ -13,20 +16,26 @@ export type MobileMarkdownNoteBarAction = {
 }
 
 export type MobileMarkdownNoteBarProps = {
-  /** One line about the note, e.g. a save error or "Changed on desktop". */
+  /** One line about the note, e.g. a save error or "Changed on Studio". */
   reason?: { text: string; color?: string }
   /** The quiet way out at the leading edge, e.g. Discard. */
   quiet?: MobileMarkdownNoteBarAction
   /** The next step at the trailing edge, e.g. Save; secondary for a step that changes nothing. */
-  primary?: MobileMarkdownNoteBarAction & { secondary?: boolean }
+  primary?: MobileMarkdownNoteBarAction & {
+    /** What it acts on too, where the next draft's bar looks the same. */
+    id: string
+    secondary?: boolean
+  }
 }
 
-/** The note's next step at its foot, shown while the keyboard is down: Source Control's next-step bar values. */
+/** The note's next step at its foot, shown while the keyboard is down, on a sheet's primary button. */
 export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdownNoteBarProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const primaryStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const insets = useSafeAreaInsets()
-  const ink = primary?.secondary ? colors.textPrimary : colors.bgBase
+  const once = usePressOnce(primary?.id)
+  const ink = primary?.secondary ? colors.textPrimary : colors.onAccent
   // With no quiet action, the reason takes the leading slot beside the button.
   const inlineReason = reason && !quiet && primary ? reason : null
   return (
@@ -40,7 +49,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
         </Text>
       ) : null}
       {quiet || primary ? (
-        <View style={styles.row}>
+        <ReadFirst style={styles.row}>
           {inlineReason ? (
             <Text
               style={[
@@ -57,7 +66,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
               accessibilityRole="button"
               accessibilityState={{ disabled: quiet.disabled === true }}
               disabled={quiet.disabled}
-              onPress={quiet.onPress}
+              onPress={once(quiet.onPress)}
               style={({ pressed }) => [
                 styles.quiet,
                 pressed && styles.pressed,
@@ -73,13 +82,17 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
               label={primary.label}
               pending={primary.pending}
               disabled={primary.disabled}
-              onPress={primary.onPress}
-              style={[styles.button, primary.secondary && styles.buttonSecondary]}
-              labelStyle={[styles.buttonLabel, { color: ink }]}
+              onPress={once(primary.onPress)}
+              style={[
+                primaryStyles.button,
+                styles.button,
+                primary.secondary && styles.buttonSecondary
+              ]}
+              labelStyle={[primaryStyles.label, { color: ink }]}
               spinnerColor={ink}
             />
           ) : null}
-        </View>
+        </ReadFirst>
       ) : null}
     </View>
   )
@@ -90,40 +103,27 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingTop: spacing.sm,
     paddingHorizontal: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.chatCanvas
   },
   reason: {
+    ...type.meta,
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
     textAlign: 'center'
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  inlineReason: { flex: 1, color: colors.textSecondary, fontSize: typography.bodySize },
+  inlineReason: { ...type.footnote, flex: 1, color: colors.textSecondary },
   spacer: { flex: 1 },
   // No inset of its own, so the label starts on the note's text edge.
   quiet: {
+    flexShrink: 1,
     minHeight: 48,
     minWidth: 44,
     justifyContent: 'center'
   },
-  quietLabel: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  },
-  button: {
-    minHeight: 48,
-    minWidth: 120,
-    borderRadius: radii.control,
-    backgroundColor: colors.surfaceBright,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.lg
-  },
-  buttonSecondary: { backgroundColor: colors.bgRaised },
-  buttonLabel: { fontSize: typography.bodySize, fontWeight: '600' },
+  quietLabel: { ...type.button, color: colors.textSecondary },
+  // The sheet's primary button, kept wide enough that Save and Refresh read as the bar's one action.
+  button: { minWidth: 120 },
+  buttonSecondary: { backgroundColor: colors.translucentFill },
   pressed: { opacity: feedback.pressedOpacity },
   disabled: { opacity: feedback.disabledOpacity }
 }))

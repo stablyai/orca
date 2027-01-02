@@ -13,7 +13,7 @@ import type {
 } from './orchestration-records'
 import type { WorkerTerminalResourceRow } from '../terminal-authority/release/worker-terminal-ownership'
 
-// Explicit projections enable SyncDatabase caching; type exhaustiveness and schema tests prevent column drift.
+// Explicit projections enable SyncDatabase caching; type-checking fails if a list misses a column of its row type.
 
 export const RUN_COLUMNS = [
   'id',
@@ -80,9 +80,15 @@ export const DISPATCH_CONTEXT_COLUMNS = [
   'follow_up_of_dispatch_id',
   'follow_up_mail_at',
   'creator_turn_source',
+  'creator_answer_delivery_id',
   'origin_ref',
   'for_message_id',
-  'chat_lineage'
+  'chat_lineage',
+  'handoff_message_id',
+  'brief_fetched_at',
+  'brief_context',
+  'acts_for',
+  'starter_person'
 ] as const satisfies readonly (keyof DispatchContextRow)[]
 
 export const WORKER_DISPATCH_COLUMNS = [
@@ -219,7 +225,7 @@ export const REMOTE_DISPATCH_ATTACHMENT_COLUMN_LIST = selectColumns(
 )
 
 /** A projection naming every `Row` column; leaving one out fails compilation. */
-function everyColumnOf<Row>() {
+export function everyColumnOf<Row>() {
   return <const Columns extends readonly (keyof Row & string)[]>(
     columns: Columns & (Exclude<keyof Row, Columns[number]> extends never ? unknown : never)
   ): string => selectColumns(columns)

@@ -13,7 +13,7 @@ import { useMobileNewTabAgentOptions } from '../session/agent-launch/use-mobile-
 import { mobileAgentLoadStatusRow } from '../session/agent-launch/mobile-agent-load-status-row'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import type { AgentSessionContinuationContextMode } from '../../../src/shared/agent-session/conversation-context/agent-session-continuation'
+import type { AgentSessionContinuationContextMode } from '#shared/agent-session/conversation-context/agent-session-continuation'
 
 type Props = {
   visible: boolean
@@ -32,7 +32,7 @@ type Props = {
 }
 
 /** Desktop's Hand off to agent, laid out like the New Tab sheet: one tap on an agent starts it. */
-export function AgentHistoryHandoffSheet({
+function AgentHistoryHandoffSheet({
   visible,
   sessionTitle,
   agentOptions,
@@ -109,6 +109,7 @@ export function AgentHistoryHandoffDrawer({
   hostId,
   hostCapabilities,
   worktreeId,
+  allowChatOnly,
   ...sheet
 }: Omit<Props, 'agentOptions' | 'agentStatusRow'> & {
   client: RpcClient | null
@@ -116,6 +117,7 @@ export function AgentHistoryHandoffDrawer({
   hostId: string
   hostCapabilities: readonly string[] | undefined
   worktreeId: string
+  allowChatOnly?: boolean
 }) {
   const t = useMobileTranslation()
   const agents = useMobileNewTabAgentOptions({
@@ -124,6 +126,7 @@ export function AgentHistoryHandoffDrawer({
     hostId,
     hostCapabilities,
     worktreeId,
+    allowChatOnly,
     open: sheet.visible,
     prefetch: false
   })
