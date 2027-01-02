@@ -2818,6 +2818,7 @@
         "remoteSsh": "On {{host}} over SSH. {{bot}} runs on this computer, so it can’t load these yet.",
         "claudeOnly": "Claude only",
         "notClaude": "Not for Claude",
+        "notGajaeCode": "Not for Gajae Code",
         "own": "{{bot}}’s own skills",
         "ownNone": "No skills of its own yet.",
         "ownShort": "Own skills",
@@ -4553,6 +4554,7 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code",
           "minimax_code_label": "MiniMax Code"
         }
       },
@@ -4610,7 +4612,7 @@
             "new": {
               "tab": {
                 "11cce5cc77": "Could not launch {{value0}} in a new terminal.",
-                "a5a1f7033f": "Your {{value0}} wasn't sent — paste it once the agent is ready.",
+                "a5a1f7033f": "Your {{value0}} wasn't sent — check the terminal before pasting it again.",
                 "agentExited": "The agent exited before your prompt was sent."
               }
             }
@@ -24828,6 +24830,10 @@
       "promptSuggestion": {
         "accept": "Accept suggestion"
       },
+      "goalStopRecovery": {
+        "message": "Confirm the goal is stopped before choosing a message to send.",
+        "stop": "Stop work"
+      },
       "queuedMessages": {
         "steer": "Steer",
         "send": "Send",
@@ -26188,6 +26194,11 @@
         "website": "Opens {{agent}}'s website.",
         "orCheckCommand": "Or check its Command in Settings › Agents",
         "checkCommand": "Check its Command in Settings › Agents"
+      },
+      "agentDefaultModel": {
+        "title": "Use {{model}}?",
+        "body": "Gajae Code saves this model as the default for later new chats and terminals. Your current default preset may be turned off.",
+        "action": "Use model"
       }
     },
     "tab": {
@@ -37170,6 +37181,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "Command copied",
     "commandNotCopied": "Could not copy the command",
     "copyCommand": "Copy",
@@ -37236,7 +37248,8 @@
     "machinesCount": "{{count}} machines",
     "retryFailedCount": "Retry failed ({{count}})",
     "updateAllCount": "Update all ({{count}})",
-    "updateAvailable": "Update available"
+    "updateAvailable": "Update available",
+    "updateGajaeCodeAtOriginalInstall": "Update Gajae Code using the package manager and location that installed it."
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",

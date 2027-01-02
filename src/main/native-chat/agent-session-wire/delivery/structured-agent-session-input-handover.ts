@@ -94,6 +94,7 @@ export async function beginStructuredAgentSessionInputHandover(
       sessionId,
       journal: session.journal,
       fence: awaitedChild.fence,
+      provider: session.params.provider,
       adapter: deps.adapter,
       agents: deps.agents,
       failureTextContext,

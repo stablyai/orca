@@ -10,7 +10,9 @@ import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import { judgeTerminalForeground } from '../lifecycle/terminal-foreground-group'
 import { readTerminalProcessRows } from '../../../pty/process-retirement/terminal-process-rows'
+import { readWindowsGjcLaunchConsole } from '../../../providers/foreground/windows/gjc-launch-console'
 import { isTerminalForegroundObservation } from '#shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import { isRemoteForegroundEvidence } from '#shared/terminal/pty/foreground/foreground-process-evidence'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
@@ -21,6 +23,8 @@ export type ExactAgentName = {
   launched?: boolean
   foregroundPgid?: number
   tty?: string
+  gjcStartup?: { launchObservedAt: number }
+  launchIdentity?: string
 }
 
 export type LaunchedAgentHost = {
@@ -92,9 +96,134 @@ export async function readLocalPtyRootPid(
     : target?.rootProcessId
 }
 
+async function readWindowsGjcStartupForeground(
+  controller: Pick<RuntimePtyController, 'listProcesses'>,
+  host: { remote: boolean; shellAloneProvable?: boolean },
+  ptyId: string,
+  expectedIncarnationId: string | undefined,
+  exact: ExactAgentName
+): Promise<LaunchedAgentForeground> {
+  if (host.remote || !host.shellAloneProvable || !expectedIncarnationId || !exact.gjcStartup) {
+    return 'unknown'
+  }
+  const readRoot = async () => {
+    const panes = await controller.listProcesses?.(LOCAL_EXECUTION_HOST_ID, {
+      ptyIds: [ptyId],
+      targetOwnerOnly: true
+    })
+    return panes?.find(
+      (pane) =>
+        pane.id === ptyId &&
+        pane.incarnationId === expectedIncarnationId &&
+        pane.routed !== false &&
+        !pane.exiting
+    )?.rootProcessId
+  }
+  const root = await readRoot()
+  if (!root) {
+    return 'unknown'
+  }
+  const identity = await readWindowsGjcLaunchConsole(root, exact.gjcStartup.launchObservedAt)
+  if (!identity || (await readRoot()) !== root) {
+    return 'unknown'
+  }
+  exact.launchIdentity = identity
+  exact.named = true
+  return 'agent'
+}
+
+function judgeObservedGjcStartup(
+  observation: {
+    foregroundKind: 'shell' | 'non-shell'
+    authorityGeneration: string
+    foregroundPgid?: number
+  },
+  expectedIncarnationId: string | undefined,
+  exact: ExactAgentName
+): LaunchedAgentForeground {
+  if (observation.foregroundKind === 'shell') {
+    return 'shell'
+  }
+  if (!exact.named || !observation.foregroundPgid || !expectedIncarnationId) {
+    return 'unknown'
+  }
+  exact.launchIdentity = `${observation.authorityGeneration}/${observation.foregroundPgid}`
+  return 'agent'
+}
+
+async function readRemoteGjcStartupEvidence(
+  controller: Pick<RuntimePtyController, 'inspectProcess' | 'confirmForegroundProcess'>,
+  ptyId: string,
+  agent: TuiAgent | null,
+  expectedIncarnationId: string | undefined,
+  exact: ExactAgentName
+): Promise<LaunchedAgentForeground> {
+  const evidence = (await controller.inspectProcess?.(ptyId, { expectedIncarnationId }))
+    ?.foregroundProcessEvidence
+  if (
+    !expectedIncarnationId ||
+    !isRemoteForegroundEvidence(evidence) ||
+    evidence.verdict !== 'live' ||
+    evidence.fence.platform !== 'posix' ||
+    evidence.ptyId !== ptyId ||
+    evidence.ptyIncarnationId !== expectedIncarnationId ||
+    evidence.capturedAgeMs > EVIDENCE_MAX_AGE_MS ||
+    recognizeAgentProcess(evidence.processName)?.agent !== agent
+  ) {
+    return 'unknown'
+  }
+  // Cached evidence can outlive the agent before a shell-return marker arrives; require a fresh name.
+  let current: string | null
+  try {
+    current = (await controller.confirmForegroundProcess?.(ptyId)) ?? null
+  } catch {
+    return 'unknown'
+  }
+  if (!current || !isLaunchedAgent(current, agent)) {
+    return 'unknown'
+  }
+  const process = evidence.fence.process
+  exact.launchIdentity = `${evidence.authorityGeneration}/${evidence.fence.foregroundPgid}/${process?.pid ?? ''}:${process?.startTime ?? ''}`
+  exact.named = true
+  return 'agent'
+}
+
+function judgeObservedForeground(
+  observation: unknown,
+  host: { remote: boolean },
+  ptyId: string,
+  agent: TuiAgent | null,
+  expectedIncarnationId: string | undefined,
+  exact: ExactAgentName | undefined
+): LaunchedAgentForeground {
+  if (
+    !isTerminalForegroundObservation(observation) ||
+    observation.ptyId !== ptyId ||
+    (expectedIncarnationId && observation.ptyIncarnationId !== expectedIncarnationId) ||
+    observation.verdict !== 'observed'
+  ) {
+    return 'unknown'
+  }
+  if (exact) {
+    const { processName } = observation
+    exact.named = agent !== null && recognizeAgentProcess(processName)?.agent === agent
+    exact.launched = processName !== null && isLaunchedAgent(processName, agent)
+    exact.foregroundPgid = observation.foregroundPgid
+    exact.tty = observation.tty
+    if (exact.gjcStartup) {
+      return judgeObservedGjcStartup(observation, expectedIncarnationId, exact)
+    }
+  }
+  // Local policy has always admitted any non-shell, including user wrappers.
+  if (!host.remote) {
+    return observation.foregroundKind === 'shell' ? 'shell' : 'agent'
+  }
+  return judgeFreshForeground(observation.processName, agent)
+}
+
 /** Local POSIX uses a fresh terminal-scoped process group, avoiding slow global scans and stale icon names.
  * SSH accepts agent-positive group evidence then the relay's fresh name; group evidence never proves shell.
- * Windows cannot prove agent from shell/node.exe names or shared jobs, only shell-alone via confirmShellForeground. */
+ * On Windows, only a first GJC write asks for a fresh native-console launch proof. */
 export async function readLaunchedAgentForeground(
   controller: Pick<
     RuntimePtyController,
@@ -105,7 +234,7 @@ export async function readLaunchedAgentForeground(
     | 'inspectProcess'
     | 'listProcesses'
   > | null,
-  host: { remote: boolean; windows: boolean },
+  host: { remote: boolean; windows: boolean; shellAloneProvable?: boolean },
   ptyId: string,
   agent: TuiAgent | null,
   expectedIncarnationId?: string,
@@ -116,7 +245,15 @@ export async function readLaunchedAgentForeground(
   }
   try {
     if (host.windows) {
-      // Windows SSH relays lack even the shell-alone check.
+      if (exact?.gjcStartup && agent === 'gajae-code') {
+        return await readWindowsGjcStartupForeground(
+          controller,
+          host,
+          ptyId,
+          expectedIncarnationId,
+          exact
+        )
+      }
       return (await controller.confirmShellForeground?.(ptyId)) ? 'shell' : 'unknown'
     }
     if (controller.supportsForegroundObservation?.(ptyId)) {
@@ -125,28 +262,24 @@ export async function readLaunchedAgentForeground(
         ...(expectedIncarnationId ? { expectedIncarnationId } : {})
       })
       if (result && result.foregroundObservation !== undefined) {
-        const observation = result.foregroundObservation
-        if (
-          !isTerminalForegroundObservation(observation) ||
-          observation.ptyId !== ptyId ||
-          (expectedIncarnationId && observation.ptyIncarnationId !== expectedIncarnationId) ||
-          observation.verdict !== 'observed'
-        ) {
-          return 'unknown'
-        }
-        if (exact) {
-          const { processName } = observation
-          exact.named = agent !== null && recognizeAgentProcess(processName)?.agent === agent
-          exact.launched = processName !== null && isLaunchedAgent(processName, agent)
-          exact.foregroundPgid = observation.foregroundPgid
-          exact.tty = observation.tty
-        }
-        // Local policy has always admitted any non-shell, including user wrappers.
-        if (!host.remote) {
-          return observation.foregroundKind === 'shell' ? 'shell' : 'agent'
-        }
-        return judgeFreshForeground(observation.processName, agent)
+        return judgeObservedForeground(
+          result.foregroundObservation,
+          host,
+          ptyId,
+          agent,
+          expectedIncarnationId,
+          exact
+        )
       }
+    }
+    if (exact?.gjcStartup) {
+      return await readRemoteGjcStartupEvidence(
+        controller,
+        ptyId,
+        agent,
+        expectedIncarnationId,
+        exact
+      )
     }
     if (!host.remote) {
       const rootPid = await readLocalPtyRootPid(controller, ptyId, expectedIncarnationId)

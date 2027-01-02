@@ -146,7 +146,11 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     return compact(input)
   }
 
-  cancelTurn: Adapter['cancelTurn'] = (input) => this.owner(input.sessionId).cancelTurn(input)
+  cancelTurn: Adapter['cancelTurn'] = (input) =>
+    input.goalStopRecovery
+      ? (this.liveOwnerOrNull(input.sessionId)?.cancelTurn(input) ??
+        Promise.resolve({ cancelled: false }))
+      : this.owner(input.sessionId).cancelTurn(input)
   supportsTurnInterrupt: NonNullable<Adapter['supportsTurnInterrupt']> = (id, agent) =>
     routeSupportsTurnInterrupt(this.capabilityOwner(id, agent)?.adapter, id, agent)
   interruptTurn: NonNullable<Adapter['interruptTurn']> = (input) =>

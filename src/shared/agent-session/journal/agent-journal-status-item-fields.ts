@@ -8,6 +8,13 @@ import type {
   AgentJournalThreadGoalState
 } from './agent-session-journal-types'
 
+export type AgentGoalStopEvidence = { goalId: string; hostStamp: string }
+export type AgentJournalGoalStopRecovery = {
+  id: string
+  fence: number
+  evidence?: AgentGoalStopEvidence
+}
+
 export type AgentJournalStatusItemFields = {
   kind: 'status'
   /** Optional display hints; unknown values retain the ordinary text fallback. */
@@ -27,6 +34,8 @@ export type AgentJournalStatusItemFields = {
   }
   /** Present on thread-goal transitions; absent on rows from older hosts. */
   threadGoal?: AgentJournalThreadGoalState
+  /** Unconfirmed work, rebound to the current fence only by the reopened provider session. */
+  goalStopRecovery?: AgentJournalGoalStopRecovery
   /** On the row about a reply Orca's own stop cut off: why Orca stopped. Its cause is open (a newer
    *  host may name one this build does not know), so read it with `readAgentSessionOrcaStop`. */
   orcaStop?: { cause: string }

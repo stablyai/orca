@@ -11,6 +11,7 @@ import {
 } from './launch-prompt-attachments'
 import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
+import { errorMessage } from '#shared/errors/error-message'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { NativeChatComposer } from '../../native-chat/composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
@@ -55,6 +56,9 @@ export function agentLaunchPromptScopeKey(entry: AgentPickerEntry): string {
   )
 }
 
+/** A refusal or cancelled consent must not consume the editor draft. */
+export type AgentLaunchAnswer = boolean | void | Promise<boolean | 'declined'>
+
 type LaunchPromptProps = {
   composerRef: Ref<NativeChatComposerHandle>
   disabled?: boolean
@@ -66,7 +70,7 @@ type LaunchPromptProps = {
   captureLaunch: () => (
     prompt: string,
     images: readonly NativeChatComposerDraftImage[]
-  ) => boolean | void | Promise<boolean>
+  ) => AgentLaunchAnswer
 }
 
 /** The chat composer as a launch's first prompt: sending it is the launch, so nothing reaches a session. */
@@ -209,7 +213,7 @@ export function LaunchPromptComposer({
       ...(worktreeId ? { worktreeId } : {}),
       ...(skillHostId ? { skillHostId } : {}),
       ...(skillRepoId ? { skillRepoId } : {}),
-      keepDraftUntilAccepted: remote || attachmentUnsupported,
+      keepDraftUntilAccepted: remote || attachmentUnsupported || agent === 'gajae-code',
       ...(pageHoldsFiles
         ? { attachmentStagingScope: currentDraftScope(scopeKey) }
         : attachmentUnsupported
@@ -230,6 +234,7 @@ export function LaunchPromptComposer({
       runtimeEnvironmentId
     }),
     [
+      agent,
       disabled,
       uploading,
       destination,
@@ -260,14 +265,24 @@ export function LaunchPromptComposer({
           return
         }
         const submitted = readNativeChatComposerDraft(scopeKey)
-        if (captureLaunch()('', []) !== false) {
+        const result = captureLaunch()('', [])
+        if (result instanceof Promise) {
+          void result.then(
+            (accepted) => {
+              if (accepted === true) {
+                clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
+              }
+            },
+            (error: unknown) => reportComposerError(errorMessage(error))
+          )
+        } else if (result !== false) {
           clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
         }
       },
       placeholder,
       ...(toolbar ? { toolbar } : {})
     }),
-    [disabled, uploading, captureLaunch, placeholder, scopeKey, toolbar]
+    [disabled, uploading, captureLaunch, placeholder, reportComposerError, scopeKey, toolbar]
   )
   return (
     <NativeChatComposer

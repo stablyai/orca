@@ -1,6 +1,8 @@
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 
 export class StructuredAgentSessionExitObservation {
+  /** Input closed; the writer or its hosted session may still be alive. */
+  ending = false
   heldSends?: ReadonlySet<string>
   observedAt?: number
   /** The root process is gone, though its output may still be draining. */
@@ -12,6 +14,7 @@ export class StructuredAgentSessionExitObservation {
     observedAt?: number,
     close?: StructuredAgentSessionExitObservation['close']
   ): void => {
+    this.ending = true
     this.heldSends ??= heldSends && new Set(heldSends)
     this.observedAt ??= observedAt
     this.close ??= close

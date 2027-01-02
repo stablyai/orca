@@ -8,6 +8,7 @@ import {
 } from '../../../../src/main/agent-hooks/installation/local-agent-hook-footprint-candidates'
 import { SKILL_INSTALL_PROVIDERS } from '../../../../src/shared/skills/installation/skill-install-providers'
 import {
+  gajaeCodeConfigGuardRoots,
   INHERITED_STATE_ENV,
   takeRealAgentHomeWriteViolations
 } from './vitest-real-agent-home-write-guard'
@@ -51,6 +52,13 @@ it('guards every folder Orca installs hooks or skills into and clears every over
       (name) => name !== 'HOME' && name !== 'ZDOTDIR' && !INHERITED_STATE_ENV.includes(name)
     )
   ).toEqual([])
+})
+
+it('captures a renamed GJC config root before clearing GJC_CONFIG_DIR', () => {
+  expect(
+    gajaeCodeConfigGuardRoots({ GJC_CONFIG_DIR: '.gjc-nightly' }, ['/home/dev'], 'linux')
+  ).toEqual(['/home/dev/.gjc-nightly/agent'])
+  expect(INHERITED_STATE_ENV).toContain('GJC_CONFIG_DIR')
 })
 
 it('refuses a real-home write before anything is written while allowing temp homes', async () => {

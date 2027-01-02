@@ -48,7 +48,7 @@ export function createPasteReadinessTimeoutNotice(args: {
       toast.message(
         translate(
           'auto.lib.launch.agent.in.new.tab.a5a1f7033f',
-          "Your {{value0}} wasn't sent — paste it once the agent is ready.",
+          "Your {{value0}} wasn't sent — check the terminal before pasting it again.",
           { value0: args.submitted ? 'prompt' : 'notes' }
         ),
         notice

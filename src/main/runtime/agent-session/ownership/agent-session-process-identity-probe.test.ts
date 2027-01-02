@@ -1,4 +1,6 @@
 import * as fs from 'node:fs/promises'
+import { spawnProcess } from '@orca/process-host'
+import { once } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createFakeSpawnedChild } from '#shared/__fixtures__/fake-spawned-child'
 import * as ps from '#shared/process-observation/darwin/libproc-process-table'
@@ -9,6 +11,7 @@ import type { ProviderProcessRow } from '../../../provider-process/provider-proc
 import type * as InstallSiblingRequire from '#shared/runtime/install-sibling-require'
 import {
   type AgentSessionProcessProbeDeps,
+  bindDescendantCaller,
   probeAgentSessionProcessIdentities,
   probeAgentSessionProcessIdentity
 } from './agent-session-process-identity-probe'
@@ -30,6 +33,30 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
+
+it.skipIf(process.platform !== 'linux')(
+  'binds a caller to its live host rather than a sibling process',
+  async () => {
+    const child = spawnProcess({
+      program: process.execPath,
+      args: ['-e', 'process.stdin.resume()'],
+      stdio: ['pipe', 'ignore', 'ignore']
+    })
+    const closed = once(child, 'close')
+    try {
+      await once(child, 'spawn')
+      const check = await bindDescendantCaller(process.pid)
+      await expect(check(child.pid!)).resolves.toBe(true)
+      await expect(check(process.pid)).resolves.toBe(false)
+      child.stdin?.end()
+      await closed
+      await expect(check(child.pid!)).resolves.toBe(false)
+    } finally {
+      child.stdin?.end()
+      await closed
+    }
+  }
+)
 
 function darwinTable(states: string[], firstPid = 42, startedAt = start): void {
   vi.spyOn(ps, 'runPsInProcess').mockImplementation(async (args) => ({

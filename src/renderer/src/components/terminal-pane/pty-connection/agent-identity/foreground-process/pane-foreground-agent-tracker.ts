@@ -1,4 +1,5 @@
 import { resolveCompatibleAgentTypeForOwner } from '#shared/agent-status/title/agent-title-owner'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { createPaneForegroundProcessReader } from './pane-foreground-process-reader'
 import {
   confirmDiscoveredAgentForRouting,
@@ -30,12 +31,14 @@ export function createPaneForegroundAgentTracker(
   // Latch launch/hook evidence through confirmation so cleanup cannot disarm the bounded retry ladder.
   let hasKnownAgentEvidence = false
   let hasAgentExpectation = false
+  let expectedCommandAgent: TerminalAgent | undefined
   // Preserved across discovery retries and nested 133;D replacement reads until settled or superseded.
   let hasDiscoveredAgentRoutingExpectation = false
   let startupSampled = false
   const readProcess = createPaneForegroundProcessReader(deps)
   const clearAgentExpectation = (): void => {
     hasAgentExpectation = false
+    expectedCommandAgent = undefined
     hasDiscoveredAgentRoutingExpectation = false
   }
   const clearAgentEvidence = (): void => {
@@ -149,6 +152,7 @@ export function createPaneForegroundAgentTracker(
           settleAborted: () => settleAbortedRead(generation),
           scheduleRetry: (delayMs) => {
             hasAgentExpectation = true
+            expectedCommandAgent = recognized.agent
             scheduleRead(delayMs, retryIndex + 1, reason)
           },
           markForegroundAgent: () => {
@@ -171,12 +175,18 @@ export function createPaneForegroundAgentTracker(
       })
       return
     }
+    const expectedAgent =
+      expectedCommandAgent ??
+      deps.getPublishedEntry?.()?.agent ??
+      deps.getKnownAgentIdentity?.() ??
+      undefined
     // 133;D cancels pending reads, so a surviving command read’s shell is nested and cannot prove prompt return.
     if (
       shouldRetryUnrecognizedForegroundRead({
         retryDelay,
         reason,
         processName,
+        expectedAgent,
         hasConfirmationExpectation:
           hasForegroundAgentEvidence ||
           hasKnownAgentEvidence ||
@@ -194,6 +204,7 @@ export function createPaneForegroundAgentTracker(
       remoteEvidenceVerdict,
       hasPriorAgentEvidence: hasForegroundAgentEvidence || hasKnownAgentEvidence,
       hadRoutingConfirmationExpectation: hasDiscoveredAgentRoutingExpectation,
+      expectedAgent,
       clearAgentEvidence,
       clearAgentExpectation,
       deps
@@ -235,6 +246,7 @@ export function createPaneForegroundAgentTracker(
       }
       const alreadyHasKnownIdentity = deps.hasKnownAgentIdentity()
       hasAgentExpectation = expectedAgent !== null
+      expectedCommandAgent = expectedAgent ?? undefined
       hasDiscoveredAgentRoutingExpectation = false
       if (alreadyHasKnownIdentity) {
         hasKnownAgentEvidence = true

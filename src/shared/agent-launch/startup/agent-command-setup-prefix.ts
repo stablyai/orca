@@ -104,11 +104,13 @@ const isStaticSetupDir = (token: string, shell: AgentStartupShell): boolean =>
 function nextSetupPrefix(
   command: string,
   pos: number,
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  preservePosixEnvPrefix = false
 ): { end: number; setupDir?: string } | null {
   const rest = command.slice(pos)
   if (isPosixStartupShell(shell)) {
-    const envUnset = /^env(?:[ \t]+-u[ \t]+[A-Za-z_][A-Za-z0-9_]*)+[ \t]+/.exec(rest)
+    const envUnset =
+      !preservePosixEnvPrefix && /^env(?:[ \t]+-u[ \t]+[A-Za-z_][A-Za-z0-9_]*)+[ \t]+/.exec(rest)
     if (envUnset) {
       return { end: pos + envUnset[0].length }
     }
@@ -192,7 +194,8 @@ export type UnwrappedAgentCommandSlice = {
  */
 export function unwrapAgentCommandSlice(
   command: string,
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  options?: { preservePosixEnvPrefix?: boolean }
 ): UnwrappedAgentCommandSlice {
   const suffix = DRAFT_CLEANUP_SUFFIX[shell].exec(command)
   const end = suffix ? suffix.index : command.length
@@ -201,7 +204,7 @@ export function unwrapAgentCommandSlice(
   let unsafeSetupDir = false
   let start = 0
   while (start < end) {
-    const next = nextSetupPrefix(head, start, shell)
+    const next = nextSetupPrefix(head, start, shell, options?.preservePosixEnvPrefix === true)
     if (!next || next.end <= start) {
       break
     }

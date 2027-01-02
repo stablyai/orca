@@ -1896,6 +1896,11 @@
       "unpaired": "{{host}} 不再接受此手机。",
       "savedAt": "聊天内容截至 {{time}}",
       "sentence": "{{text}}。"
+    },
+    "agentDefaultModel": {
+      "title": "使用 {{model}}？",
+      "body": "Gajae Code 会将此模型保存为以后新建聊天和终端的默认模型。当前的默认预设可能会被停用。",
+      "action": "使用模型"
     }
   },
   "common": {

@@ -19,7 +19,7 @@ import {
   type TuiIdleEvidenceSource
 } from './tui-idle-evidence-source'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { TerminalWaiter } from './terminal-waiter'
+import type { GjcLaunchReadiness, TerminalWaiter } from './terminal-waiter'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { RuntimeTerminalIdlePolls } from './terminal-idle-polls'
 import { TUI_IDLE_DEFAULT_TIMEOUT_MS } from './terminal-idle-policy'
@@ -54,6 +54,25 @@ type RuntimeTerminalWaitDependencies = TuiIdleEvidenceSource & {
   ): void
 }
 
+function remainingGjcLaunchWait(
+  launch: GjcLaunchReadiness,
+  pty: RuntimePtyWorktreeRecord,
+  signal: AbortSignal | undefined
+): number {
+  if (signal?.aborted) {
+    throw new Error('request_aborted')
+  }
+  if (launch.ptyId !== pty.ptyId || launch.incarnationId !== pty.incarnationId) {
+    throw new Error('terminal_handle_stale')
+  }
+  // The fallback may reach registration after lazy imports have spent its budget.
+  const remaining = launch.deadlineAt - Date.now()
+  if (remaining <= 0) {
+    throw new Error('timeout')
+  }
+  return remaining
+}
+
 export class RuntimeTerminalWait {
   constructor(
     private readonly deps: RuntimeTerminalWaitDependencies,
@@ -86,6 +105,7 @@ export class RuntimeTerminalWait {
       signal?: AbortSignal
       /** Main-internal, never on the wire: see `TerminalWaiter.launchReadiness`. */
       launchReadiness?: boolean
+      gjcLaunch?: GjcLaunchReadiness
       /** Main-internal, never on the wire: see `TerminalWaiter.acceptsMidTurnInput`. */
       acceptsMidTurnInput?: boolean
       /** Main-internal, never on the wire: see `TerminalWaiter.outlivesRenderer`. */
@@ -100,10 +120,12 @@ export class RuntimeTerminalWait {
     if (condition !== 'exit' && getPtyTerminalState(pty) === 'exited') {
       throw buildPtyTerminalWaitExitError(pty)
     }
-    const waitText = readTerminalWaitText(pty)
+    const gjcLaunch = options?.gjcLaunch
+    const remaining = gjcLaunch ? remainingGjcLaunchWait(gjcLaunch, pty, options?.signal) : null
+    const waitText = gjcLaunch ? '' : readTerminalWaitText(pty)
     // Only strong verdicts settle synchronously; weak evidence needs the poll's rendered-screen check.
     const ranked =
-      condition === 'tui-idle'
+      condition === 'tui-idle' && !gjcLaunch
         ? this.evaluate(pty, waitText, options?.acceptsMidTurnInput, options?.launchReadiness)
         : null
     const verdict = ranked?.verdict ?? null
@@ -113,46 +135,45 @@ export class RuntimeTerminalWait {
     if (ranked?.ready) {
       return buildPtyTerminalWaitResult(handle, condition, pty)
     }
-    return await new Promise<RuntimeTerminalWaitResult>((resolve, reject) => {
-      // Bound unsupported-agent waits so missing OSC classification cannot hang forever.
-      const effectiveTimeoutMs =
-        typeof options?.timeoutMs === 'number' && options.timeoutMs > 0
-          ? options.timeoutMs
-          : condition === 'tui-idle'
-            ? TUI_IDLE_DEFAULT_TIMEOUT_MS
-            : 0
-      const waiter: TerminalWaiter = {
-        handle,
-        ptyId: pty.ptyId,
-        condition,
-        resolve,
-        reject,
-        timeout: null,
-        cancelIdlePoll: null,
-        abortCleanup: null,
-        ...(options?.launchReadiness ? { launchReadiness: true } : {}),
-        ...(options?.acceptsMidTurnInput ? { acceptsMidTurnInput: true } : {}),
-        ...(options?.outlivesRenderer ? { outlivesRenderer: true } : {})
+    const effectiveTimeoutMs =
+      remaining ??
+      (typeof options?.timeoutMs === 'number' && options.timeoutMs > 0
+        ? options.timeoutMs
+        : condition === 'tui-idle'
+          ? TUI_IDLE_DEFAULT_TIMEOUT_MS
+          : 0)
+    const { promise, resolve, reject } = Promise.withResolvers<RuntimeTerminalWaitResult>()
+    const waiter: TerminalWaiter = {
+      handle,
+      ptyId: pty.ptyId,
+      condition,
+      resolve,
+      reject,
+      timeout: null,
+      cancelIdlePoll: null,
+      abortCleanup: null,
+      ...(options?.launchReadiness ? { launchReadiness: true } : {}),
+      ...(gjcLaunch ? { gjcLaunch } : {}),
+      ...(options?.acceptsMidTurnInput ? { acceptsMidTurnInput: true } : {}),
+      ...(options?.outlivesRenderer ? { outlivesRenderer: true } : {})
+    }
+    if (!this.waiters.bindAbort(waiter, options?.signal)) {
+      throw new Error('request_aborted')
+    }
+    if (effectiveTimeoutMs > 0) {
+      waiter.timeout = setTimeout(() => this.waiters.reject(waiter, 'timeout'), effectiveTimeoutMs)
+    }
+    this.waiters.add(waiter)
+    if (gjcLaunch) {
+      this.polls.start(waiter, pty)
+    } else if (verdict) {
+      // Ready previews can precede idle OSC titles; keep polling both.
+      this.polls.start(waiter, pty, verdict)
+      const paneAgent = this.deps.getPaneAgent(pty.ptyId)
+      if (shouldProbeVisibleScreen(paneAgent, pty, outputClockOf(this.deps, pty), waitText)) {
+        this.deps.startVisibleReadProbe(waiter, effectiveTimeoutMs, paneAgent)
       }
-      if (!this.waiters.bindAbort(waiter, options?.signal)) {
-        reject(new Error('request_aborted'))
-        return
-      }
-      if (effectiveTimeoutMs > 0) {
-        waiter.timeout = setTimeout(() => {
-          this.waiters.remove(waiter)
-          reject(new Error('timeout'))
-        }, effectiveTimeoutMs)
-      }
-      this.waiters.add(waiter)
-      if (verdict) {
-        // Ready previews can precede idle OSC titles; keep polling both.
-        this.polls.start(waiter, pty, verdict)
-        const paneAgent = this.deps.getPaneAgent(pty.ptyId)
-        if (shouldProbeVisibleScreen(paneAgent, pty, outputClockOf(this.deps, pty), waitText)) {
-          this.deps.startVisibleReadProbe(waiter, effectiveTimeoutMs, paneAgent)
-        }
-      }
-    })
+    }
+    return promise
   }
 }

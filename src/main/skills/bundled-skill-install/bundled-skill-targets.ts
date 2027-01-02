@@ -30,6 +30,8 @@ export type BundledSkillTargetRequest = {
   >
   /** Detected or `--agent` agents; empty means the shared root only (`--agent universal`). */
   agents: readonly SkillInstallProviderId[]
+  /** Agents the user named explicitly with `--agent`; a fresh workspace gets their destination. */
+  explicitAgents?: readonly SkillInstallProviderId[]
   /** From `resolveSkillProviderRoots` (`CLAUDE_CONFIG_DIR`, `GROK_HOME`, Orca's Claude profile). */
   providerRootOverrides?: SkillProviderRootOverrides
 }
@@ -91,8 +93,13 @@ export async function resolveBundledSkillTargets(
       candidates[0].agents.push(destination.provider)
       continue
     }
-    // Project scope creates links only in agent folders that already exist.
-    if (scope === 'workspace' && (await filesystem.realpath(destination.rootPath)) === null) {
+    // Project scope creates links only in agent folders that already exist, except an agent
+    // the user explicitly selected for this fresh workspace.
+    if (
+      scope === 'workspace' &&
+      (await filesystem.realpath(destination.rootPath)) === null &&
+      !request.explicitAgents?.includes(destination.provider)
+    ) {
       continue
     }
     candidates.push({ role: 'agent', path: destination.rootPath, agents: [destination.provider] })

@@ -30,6 +30,7 @@ import { createAcpAgentConnection } from '../../../acp/process/acp-agent-connect
 import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-connection'
 import { acpStructuredLaunchPart } from '../../../acp/launch/acp-structured-launch-resolution'
 import { AcpStructuredSessionAdapter } from '../../../acp/session/acp-structured-session-adapter'
+import { restoreRejectedGjcSendModel } from '../../../native-chat/agent-session-wire/options/structured-agent-session-rejected-model'
 import { PI_RPC_RUNTIME_REGISTRATION } from '../../../pi/rpc-runtime-registration'
 import { MUSE_MSP_RUNTIME_REGISTRATION } from './muse-msp-runtime-registration'
 import { ZCODE_RUNTIME_REGISTRATION } from './zcode-runtime-registration'
@@ -263,6 +264,18 @@ function createAcpAdapter(
           model
         }),
       hasActiveWorkerDispatch: deps.hasActiveWorkerDispatch,
+      restoreRejectedGjcModel: async ({ sessionId, fence, rejected, previous }) => {
+        const restored = await restoreRejectedGjcSendModel(context.store, {
+          sessionId,
+          fence,
+          rejected,
+          previous,
+          now: Date.now
+        })
+        if (restored) {
+          context.host()?.publishWorkChanged(sessionId)
+        }
+      },
       ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction),
       onDispatchSettledLate: followUps.onDispatchSettledLate,
       persistResumePoint: async ({ sessionId, fence, handle }) => {

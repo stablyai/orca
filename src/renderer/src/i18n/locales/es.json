@@ -1642,6 +1642,7 @@
         "remoteSsh": "En {{host}} por SSH. {{bot}} se ejecuta en este equipo, así que aún no puede cargarlas.",
         "claudeOnly": "Solo para Claude",
         "notClaude": "No es para Claude",
+        "notGajaeCode": "No es para Gajae Code",
         "own": "Skills propias de {{bot}}",
         "ownNone": "Aún no tiene skills propias.",
         "ownShort": "Skills propias",
@@ -3271,7 +3272,8 @@
           "opencode2_label": "OpenCode 2",
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         }
       },
       "remotePairingCopy": {
@@ -3328,7 +3330,7 @@
             "new": {
               "tab": {
                 "11cce5cc77": "No se pudo iniciar {{value0}} en una nueva terminal.",
-                "a5a1f7033f": "No se envió tu {{value0}}; pégalo cuando el agente esté listo.",
+                "a5a1f7033f": "No se envió tu {{value0}}; revisa la terminal antes de pegarlo de nuevo.",
                 "agentExited": "El agente terminó antes de que se enviara tu prompt."
               }
             }
@@ -25116,6 +25118,11 @@
         "website": "Abre el sitio web de {{agent}}.",
         "orCheckCommand": "O revisa su Comando en Ajustes › Agentes",
         "checkCommand": "Revisa su Comando en Ajustes › Agentes"
+      },
+      "agentDefaultModel": {
+        "title": "¿Usar {{model}}?",
+        "body": "Gajae Code guarda este modelo como predeterminado para los próximos chats y terminales nuevos. Es posible que se desactive tu preset predeterminado actual.",
+        "action": "Usar modelo"
       }
     },
     "tab": {
@@ -37780,6 +37787,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "Comando copiado",
     "commandNotCopied": "No se pudo copiar el comando",
     "copyCommand": "Copiar",

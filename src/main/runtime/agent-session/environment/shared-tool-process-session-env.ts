@@ -31,8 +31,18 @@ export type SharedToolProcessSessionEnvGap = (input: {
   agentVersion?: string
 }) => Promise<string | null>
 
+/** `callerPid` is advisory request input, not transport-attested peer identity. */
+export type CheckSharedToolProcessCaller = (callerPid: number) => Promise<boolean>
+export type SharedToolProviderRequest = (method: string, params: unknown) => Promise<unknown>
+export type BindSharedToolProcessCaller = (
+  providerSessionId: string,
+  request: SharedToolProviderRequest
+) => Promise<CheckSharedToolProcessCaller>
+
 export type SharedToolProcessConfig = {
   publishSessionEnv: PublishSharedToolProcessSessionEnv
+  /** Binds a file-delivered caller to the provider host that opened its session. */
+  bindCaller?: BindSharedToolProcessCaller
   /** Read before a chat that must run Orca commands as itself starts. */
   sessionEnvGap: SharedToolProcessSessionEnvGap
   /** Publishes per-chat inline visuals env and prompt instructions through the shared tool process. */

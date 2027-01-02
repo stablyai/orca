@@ -172,6 +172,7 @@ export const CancelParams = lazyZodSchema(() =>
       scope: z.literal('background-tasks').optional(),
       commandsOnly: z.literal(true).optional(),
       taskId: Identifier('Invalid task id').optional(),
+      goalStopRecoveryId: z.uuid().optional(),
       prompt: z
         .object({
           itemId: Identifier('Invalid item id'),
@@ -182,6 +183,18 @@ export const CancelParams = lazyZodSchema(() =>
     })
     .strict()
     .superRefine((value, ctx) => {
+      if (
+        value.goalStopRecoveryId !== undefined &&
+        (value.envelope.expectedRuntimeFence === null ||
+          value.turnId !== undefined ||
+          value.scope !== undefined ||
+          value.prompt !== undefined)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Goal Stop confirmation requires its own fenced target'
+        })
+      }
       if (
         value.commandsOnly &&
         (value.scope !== 'background-tasks' ||

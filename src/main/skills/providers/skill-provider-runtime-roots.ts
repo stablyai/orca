@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import path, { isAbsolute, join, posix, resolve } from 'node:path'
+import path, { isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/agent-overlay-env'
@@ -15,6 +15,7 @@ import {
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { qoderUserConfigDir } from '../../qoder/qoder-config-dir'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
+import { resolveGajaeCodeHomeForEnv } from '../../gajae-code/gajae-code-configured-model'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from './skill-provider-destinations'
 
@@ -28,10 +29,17 @@ const PROVIDER_HOME_ENVS = SKILL_INSTALL_PROVIDERS.flatMap((provider) =>
 )
 // Why $HOME first: unusable homes are judged against the guest's own home.
 const WSL_PROVIDER_HOMES_PROBE = buildWslCapturedLoginShellCommand(
-  `printf '%s\\0' "$HOME" ${PROVIDER_HOME_ENVS.map(({ name }) => `"\${${name}:-}"`).join(' ')}`
+  `printf '%s\\0' "$HOME" ${PROVIDER_HOME_ENVS.map(({ name }) => `"\${${name}:-}"`).join(' ')} "\${GJC_CONFIG_DIR:-}"`
 )
 
-type HomePathApi = Pick<typeof posix, 'dirname' | 'isAbsolute' | 'relative' | 'sep'>
+type HomePathApi = {
+  dirname: (path: string) => string
+  isAbsolute: (path: string) => boolean
+  relative: (from: string, to: string) => string
+  sep: string
+  resolve: (...paths: string[]) => string
+  join: (...paths: string[]) => string
+}
 
 /** Apply Kiro's root/home/ancestor rejection to every provider override so unrelated top-level folders cannot become skill roots. */
 function isUsableProviderHome(candidate: string, userHome: string, pathApi: HomePathApi): boolean {
@@ -46,29 +54,47 @@ function isUsableProviderHome(candidate: string, userHome: string, pathApi: Home
   )
 }
 
-function normalizedRoot(value: string | undefined): string | null {
+function normalizedRoot(value: string | undefined, pathApi: HomePathApi = path): string | null {
   const candidate = value?.trim()
   if (
     !candidate ||
     candidate.length > PROVIDER_ROOT_MAX_LENGTH ||
     candidate.includes('\0') ||
-    !isAbsolute(candidate)
+    !pathApi.isAbsolute(candidate)
   ) {
     return null
   }
-  return resolve(candidate)
+  return pathApi.resolve(candidate)
 }
 
 export function resolveEnvironmentSkillProviderRoots(
   env: NodeJS.ProcessEnv = process.env,
-  userHome: string = homedir()
+  userHome: string = homedir(),
+  platform: NodeJS.Platform = process.platform
 ): SkillProviderRootOverrides {
   const roots: SkillProviderRootOverrides = {}
+  const pathApi: HomePathApi = platform === 'win32' ? win32 : posix
   for (const provider of SKILL_INSTALL_PROVIDERS) {
-    const home = provider.homeEnv ? normalizedRoot(env[provider.homeEnv]) : null
-    if (home && isUsableProviderHome(home, resolve(userHome), path)) {
-      roots[provider.id] = join(home, 'skills')
+    const home = provider.homeEnv ? normalizedRoot(env[provider.homeEnv], pathApi) : null
+    const userHomeRoot = pathApi.resolve(userHome)
+    // GJC intentionally accepts its home directory as its agent directory; keep unrelated
+    // provider overrides bound to the stricter ancestor rejection.
+    if (
+      home &&
+      (isUsableProviderHome(home, userHomeRoot, pathApi) ||
+        (provider.id === 'gajae-code' &&
+          (platform === 'win32'
+            ? home.toLowerCase() === userHomeRoot.toLowerCase()
+            : home === userHomeRoot)))
+    ) {
+      roots[provider.id] = pathApi.join(home, 'skills')
     }
+  }
+  if (!roots['gajae-code'] && env.GJC_CONFIG_DIR?.trim()) {
+    roots['gajae-code'] = pathApi.join(
+      resolveGajaeCodeHomeForEnv({ GJC_CONFIG_DIR: env.GJC_CONFIG_DIR }, userHome, platform),
+      'skills'
+    )
   }
   return roots
 }
@@ -284,9 +310,9 @@ export async function resolveWslSkillProviderRoots(
   probe: WslEnvironmentProbe = probeWslProviderHomes
 ): Promise<SkillProviderRootOverrides> {
   try {
-    // `$HOME` then each value, all NUL-terminated; any other shape is a broken probe.
+    // `$HOME`, provider homes, then GJC_CONFIG_DIR, all NUL-terminated.
     const fields = (await probe(distro))?.split('\0') ?? []
-    if (fields.length !== PROVIDER_HOME_ENVS.length + 2) {
+    if (fields.length !== PROVIDER_HOME_ENVS.length + 3) {
       return {}
     }
     const [rawUserHome, ...values] = fields
@@ -298,10 +324,18 @@ export async function resolveWslSkillProviderRoots(
     const roots: SkillProviderRootOverrides = {}
     PROVIDER_HOME_ENVS.forEach(({ id }, index) => {
       const home = cleanWslPath(values[index])
-      if (home && isUsableProviderHome(home, userHome, posix)) {
+      if (
+        home &&
+        (isUsableProviderHome(home, userHome, posix) || (id === 'gajae-code' && home === userHome))
+      ) {
         roots[id] = toWindowsWslPath(`${home}/skills`, distro)
       }
     })
+    const configDir = values[PROVIDER_HOME_ENVS.length]
+    if (!roots['gajae-code'] && configDir?.trim()) {
+      const home = resolveGajaeCodeHomeForEnv({ GJC_CONFIG_DIR: configDir }, userHome, 'linux')
+      roots['gajae-code'] = toWindowsWslPath(posix.join(home, 'skills'), distro)
+    }
     return roots
   } catch {
     return {}

@@ -170,6 +170,7 @@ export function ConfirmationDialogSurface({
         size="confirm"
         scrollable
         surface={options?.surface}
+        data-confirmation-above-menus={options?.aboveMenus || undefined}
         className={options?.aboveMenus ? 'z-[80]' : undefined}
         overlayClassName={options?.aboveMenus ? 'z-[80]' : undefined}
         initialFocus={initialFocus === 'confirm' ? undefined : initialFocus}

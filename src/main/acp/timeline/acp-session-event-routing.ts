@@ -1,11 +1,15 @@
+import type { AgentModelCatalogLiveListing } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import type { StructuredAgentSessionOptionsReportedEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import { absorbsAcpModelCommandOutput } from '../turns/acp-model-command'
+import { listsEveryAcpModel } from '../options/acp-model-menu'
 import { noteAcpDeferredPermissionActivity } from '../options/acp-deferred-permission-mode'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { asReattachHistory } from '../history/acp-reattach-history'
+import { followAcpSilentTurn } from './acp-silent-turn'
 
 const STREAMING_UPDATES = new Set<SessionUpdate['sessionUpdate']>([
   'agent_message_chunk',
@@ -14,7 +18,7 @@ const STREAMING_UPDATES = new Set<SessionUpdate['sessionUpdate']>([
   'tool_call_update'
 ])
 
-function emitOptionsReported(
+export function reportAcpOptions(
   session: Pick<
     AcpStructuredSession,
     'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes' | 'spec'
@@ -25,11 +29,14 @@ function emitOptionsReported(
       ? 'inject'
       : 'queue'
     : undefined,
-  commandSelection?: StructuredAgentSessionOptionsReportedEvent['commandSelection']
+  details?: {
+    commandSelection?: StructuredAgentSessionOptionsReportedEvent['commandSelection']
+    listing?: AgentModelCatalogLiveListing
+  }
 ): void {
   onEvent?.({
     type: 'options-reported',
-    ...(commandSelection ? { commandSelection } : {}),
+    ...(details?.commandSelection ? { commandSelection: details.commandSelection } : {}),
     sessionId: session.sessionId,
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
@@ -38,7 +45,9 @@ function emitOptionsReported(
       ...(session.spec.agent === 'omp' ? { fallbackModel: session.options.answering?.model } : {})
     },
     ...(steering ? { steering } : {}),
-    catalogListing: session.options.modelListing.update()
+    ...(listsEveryAcpModel(session.options)
+      ? { catalogListing: details?.listing ?? session.options.modelListing.update() }
+      : {})
   })
 }
 
@@ -66,16 +75,25 @@ export function reportAcpReadySessionUpdate(
     send.commandSelection = undefined
   }
   if (reportsAcpOptions(update) || steeringChanged) {
-    const change =
+    const commandSelection =
       send?.commandSelection &&
       update.sessionUpdate === 'config_option_update' &&
       session.turns.acceptsRequests
         ? send.commandSelection(update.configOptions)
         : undefined
     if (live && session.spec.agent === 'omp' && update.sessionUpdate === 'config_option_update') {
-      observeOmpAnswer(session, !!change)
+      observeOmpAnswer(session, !!commandSelection)
     }
-    emitOptionsReported(session, onEvent, undefined, change)
+    reportAcpOptions(
+      session,
+      onEvent,
+      undefined,
+      commandSelection ? { commandSelection } : undefined
+    )
+  }
+  const { silentTurnRunning, agentPhase } = session.options.dialect
+  if (live && silentTurnRunning && agentPhase?.(update) === 'ended') {
+    void followAcpSilentTurn(session, silentTurnRunning)
   }
 }
 
@@ -103,10 +121,10 @@ function observeOmpAnswer(session: AcpStructuredSession, commanded: boolean): vo
 
 /** Tells the chat its agent steers, answered after the open. */
 export function reportAcpSteeringConfirmed(
-  session: Parameters<typeof emitOptionsReported>[0],
+  session: Parameters<typeof reportAcpOptions>[0],
   onEvent: AcpStructuredSessionAdapterDeps['onEvent']
 ): void {
-  emitOptionsReported(session, onEvent, 'inject')
+  reportAcpOptions(session, onEvent, 'inject')
 }
 
 /** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */
@@ -129,7 +147,7 @@ export function reportAcpModelOptionSwitch(
     })
   }
   if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
-    emitOptionsReported(session, onEvent)
+    reportAcpOptions(session, onEvent)
   }
 }
 
@@ -176,7 +194,13 @@ export function routeAcpSessionEvent(
       session.options.adoptCurrentMode(update.currentModeId, session.permissionModes)
     }
   }
-  const deliver = (): void => deliverAcpSessionEvent(session, event, at, reattaching)
+  const liveRootUpdate =
+    !reattaching &&
+    event.kind === 'known' &&
+    event.notification.sessionId === session.lane.translator.providerSessionId &&
+    acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay !== true
+  const deliver = (): void =>
+    deliverAcpSessionEvent(session, event, at, reattaching, liveRootUpdate)
   const update = event.kind === 'known' ? event.notification.update : undefined
   const replayed = session.connection?.kept?.expectsEarlierOutput
     ? session.options.contextReport
@@ -194,7 +218,8 @@ function deliverAcpSessionEvent(
   session: Parameters<typeof routeAcpSessionEvent>[0],
   event: AcpSessionEvent,
   at: number,
-  reattaching: boolean
+  reattaching: boolean,
+  liveRootUpdate: boolean
 ): void {
   if (absorbsAcpModelCommandOutput(session.options, event)) {
     return
@@ -210,6 +235,13 @@ function deliverAcpSessionEvent(
       : translator.sessionEvent(event, at)
   )
   if (!reattaching) {
+    const phase =
+      liveRootUpdate && event.kind === 'known'
+        ? session.options.dialect.agentPhase?.(event.notification.update)
+        : undefined
+    if (phase) {
+      session.lane.agentTurn.observePhase(phase)
+    }
     const kind = event.kind === 'known' ? event.notification.update.sessionUpdate : undefined
     if (kind === 'usage_update' && session.options.dialect.usageEndsAgentTurn) {
       session.lane.agentTurn.finish()

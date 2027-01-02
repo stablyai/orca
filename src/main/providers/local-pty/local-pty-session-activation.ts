@@ -99,7 +99,7 @@ export function activateLocalPtySession(args: {
     const sequenceChars = emission.rawEndSeq - emission.rawStartSeq
     const { onData } = getOptions()
     if (emission.transformed || sequenceChars !== emission.data.length) {
-      onData?.(id, emission.data, Date.now(), sequenceChars, true)
+      onData?.(id, emission.data, Date.now(), sequenceChars, true, emission.consumedColorQuery)
     } else {
       onData?.(id, emission.data, Date.now())
     }
@@ -113,6 +113,7 @@ export function activateLocalPtySession(args: {
               sequenceChars,
               seq: emission.rawEndSeq,
               transformed: true,
+              ...(emission.consumedColorQuery ? { consumedColorQuery: true } : {}),
               runtimeFed
             }
           : { id, data: emission.data, runtimeFed }

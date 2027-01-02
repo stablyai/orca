@@ -11,7 +11,10 @@ import {
 import {
   CALLER_IDENTITY_ENV,
   ORCA_AGENT_SESSION_ID_ENV,
-  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
+  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
+  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
+  ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV,
+  SHARED_TOOL_PROCESS_SESSION_FILES
 } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
@@ -37,7 +40,13 @@ import {
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 
-/** Remove inherited pane identity so hooks and the CLI cannot attribute the chat to the host's launching pane; the seal keeps a worker's own handle. */
+const SHARED_PROCESS_CALLER_KEYS = [
+  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
+  ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV,
+  ...SHARED_TOOL_PROCESS_SESSION_FILES.flatMap((provider) => [...provider.sessionIdEnvs])
+]
+
+/** Remove inherited pane and provider identity; the seal keeps the worker's own handle. */
 export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
   'ORCA_PANE_KEY',
   'ORCA_TAB_ID',
@@ -47,7 +56,8 @@ export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
   'ORCA_AGENT_LAUNCH_TOKEN',
   ORCA_SCRUB_SAFE_PANE_ENV,
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
-  ...AGENT_HOOK_RUNTIME_ENV_KEYS
+  ...AGENT_HOOK_RUNTIME_ENV_KEYS,
+  ...SHARED_PROCESS_CALLER_KEYS
 ]
 
 export type SealedStructuredSessionChild = {
@@ -164,11 +174,15 @@ export function sealSharedToolProcessChild(
   envToDelete: readonly string[]
 ): { env: Record<string, string>; envToDelete: string[] } {
   const caseInsensitive = process.platform === 'win32'
-  const scratchKeys = new Set([NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV])
+  const inheritedKeys = new Set([
+    NATIVE_CHAT_SCRATCH_DIR_ENV,
+    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+    ...SHARED_PROCESS_CALLER_KEYS
+  ])
   const sealed: Record<string, string> = {
     ...Object.fromEntries(
       Object.entries(env).filter(
-        ([key]) => !scratchKeys.has(caseInsensitive ? key.toUpperCase() : key)
+        ([key]) => !inheritedKeys.has(caseInsensitive ? key.toUpperCase() : key)
       )
     ),
     [ORCA_STRUCTURED_SESSION_ENV]: '1'

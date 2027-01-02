@@ -65,7 +65,11 @@ export async function deliverStartupFollowupPrompt(
     }
     const ptyId = host.getPtyId(handle)
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
-    if (ptyId && runtime.parts.agents.launchedAgentHostProvesAgent(ptyId) === false) {
+    if (
+      agent !== 'gajae-code' &&
+      ptyId &&
+      runtime.parts.agents.launchedAgentHostProvesAgent(ptyId) === false
+    ) {
       if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal, options.onHold))) {
         console.warn(
           '[agent-startup] agent did not come to the front; its prompt was not delivered'

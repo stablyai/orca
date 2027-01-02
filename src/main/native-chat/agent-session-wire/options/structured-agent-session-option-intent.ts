@@ -24,6 +24,11 @@ import type {
 } from '../operations/structured-agent-session-turns'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { structuredAgentSessionPickReply } from './structured-agent-session-pick-reply'
+import { AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID } from '#shared/agent-session/options/selection/agent-default-model-consent'
+import {
+  grantAgentDefaultModelConsent,
+  keepAgentDefaultModelConsentFor
+} from './agent-default-model-consents'
 import { queuedPickApprovalRefusal } from '../operations/structured-agent-session-provider-handoff'
 
 function acceptsOptionPick(
@@ -101,6 +106,16 @@ export async function recordStructuredAgentSessionOptionIntent(
         `${record?.provider ?? 'This session'} has no session option named ${input.key}`
       )
     }
+  }
+  if (input.key === AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID) {
+    grantAgentDefaultModelConsent(sessionId, input.value)
+    return {
+      ok: true,
+      value: { key: input.key, value: input.value, options: { ...record.options } }
+    }
+  }
+  if (input.key === 'model') {
+    keepAgentDefaultModelConsentFor(sessionId, input.value)
   }
   if (!reader.readsWithoutModel && input.key === 'model' && input.value === '') {
     return { ok: true, value: { key: input.key, value: input.value, options: {} } }

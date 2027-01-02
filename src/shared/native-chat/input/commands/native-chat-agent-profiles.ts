@@ -199,6 +199,14 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     readsSkillFoldersOf: ['claude'],
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
+  },
+  // GJC loads only `.gjc/skills` (project) and `~/.gjc/agent/skills` (user), and reports them as
+  // `skill:<name>` commands; the shared `.agents/skills` root is not a GJC runtime authority.
+  'gajae-code': {
+    skillPrefix: '/',
+    skillSourceOwner: 'gajae-code',
+    skillNamePrefix: 'skill:',
+    skipsSharedSkillFolders: true
   }
 }
 

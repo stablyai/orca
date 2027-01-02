@@ -42,6 +42,8 @@ import { useMobileStructuredSends } from '../composer/delivery/use-mobile-struct
 import { useMobileStructuredSendRecorded } from '../composer/delivery/mobile-structured-send-recorded-read'
 import { useMobileNativeChatQueueFollowUps as useQueueFollowUps } from '../preferences/use-mobile-native-chat-queue-follow-ups'
 import { useMobileStructuredStopOffer } from '../composer/delivery/use-mobile-structured-stop-offer'
+import { currentGoalStopRecovery } from '#shared/agent-session/view/structured-agent-session-stop-control'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { useMobileStructuredTurnIndicator } from '../transcript/ingestion/use-mobile-structured-turn-indicator'
 import { useMobileStructuredContextUsage } from '../composer/commands/use-mobile-structured-context-usage'
 import { useMobileStructuredInterruptedContinue } from '../composer/delivery/use-mobile-structured-interrupted-continue'
@@ -161,12 +163,17 @@ export function useMobileStructuredAgentSession(
     mutate
   })
   const stopPress = useMobileStructuredStopPress(sessionKey)
-  const { canStop, sendsOut } = useMobileStructuredStopOffer({
+  const { canStop: canStopTurn, sendsOut } = useMobileStructuredStopOffer({
     sessionKey,
     turnId,
     isWorking,
     stopsConversation: hostSupport?.conversationStop === true
   })
+  const goalStop =
+    !canStopTurn && online && savedAt === null && effectiveAgent === 'gajae-code'
+      ? currentGoalStopRecovery(rowsBesideStreamedText(state.items), state.fence)
+      : undefined
+  const canStop = canStopTurn || goalStop !== undefined
   const turnIndicator = useMobileStructuredTurnIndicator({
     state,
     turnId,
@@ -299,7 +306,7 @@ export function useMobileStructuredAgentSession(
     ...timing,
     ...rewindState,
     holdUnconfirmed: sends.holdUnconfirmed,
-    cancel: () => void stopPress.track(() => requestCancel()),
+    cancel: () => void stopPress.track(() => requestCancel(undefined, goalStop)),
     cancelPrompt: (prompt?: { itemId: string; expectedRevision: number }) =>
       requestCancel(prompt ?? linked.promptIdentity),
     receipts,

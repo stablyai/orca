@@ -49,6 +49,7 @@ export function settleJournalDomainRejectedCard(
   target: JournalDomainSubmissionTarget,
   linkedCard: JournalDomainQueueRow,
   send: AgentJournalSubmission,
+  sentByGajaeCode: boolean,
   savedAt: number,
   result: Pick<JournalDomainSubmissionCommit, 'cards' | 'editDeadline'>
 ): void {
@@ -60,7 +61,7 @@ export function settleJournalDomainRejectedCard(
         target.epoch,
         agentJournalItemKey(structuredAgentSessionCommandTurnIdentity(send.clientMessageId))
       ) !== undefined
-  const settled = stopRejectedCard(db, target, linkedCard.card, send, reported)
+  const settled = stopRejectedCard(db, target, linkedCard.card, send, sentByGajaeCode, reported)
   if (settled === linkedCard.card) {
     return
   }

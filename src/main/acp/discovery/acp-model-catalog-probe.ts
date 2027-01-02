@@ -146,7 +146,7 @@ export function createAcpModelCatalogProbe(
         const authSnapshot = resolved.authSnapshot ?? spec.captureAuthSnapshot?.(resolved)
         try {
           const current = () => assertStructuredAgentResolutionCurrent(operation)
-          await prepareAcpListingLaunchAccount(resolved, current)
+          await prepareAcpListingLaunchAccount(resolved, current, signal ?? gate.signal)
           const launch = {
             command,
             args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],

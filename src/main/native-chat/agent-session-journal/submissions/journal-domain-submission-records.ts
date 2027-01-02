@@ -14,6 +14,7 @@ import type {
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { UnreadAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { QueuedMessageOwed } from '../queued-messages/queued-message-consume-error'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
@@ -86,6 +87,8 @@ export type JournalDomainSubmissionAttempt = {
   presentationMember: boolean
   normalizedHandOff: boolean
   ended?: boolean
+  /** The agent that last began preparing this send, before any claim; absent until one has. */
+  preparedBy?: StructuredAgentId
 }
 
 export type JournalDomainSubmissionCoordinate = {
@@ -122,6 +125,7 @@ export type JournalDomainSubmissionStoredFacts = Pick<
   | 'presentationMember'
   | 'normalizedHandOff'
   | 'ended'
+  | 'preparedBy'
 > & {
   admission: Omit<JournalDomainSubmissionAdmission, 'body' | 'familyId'>
 }
@@ -140,7 +144,8 @@ export function journalDomainSubmissionFactsJson(attempt: JournalDomainSubmissio
     rejection,
     presentationMember,
     normalizedHandOff,
-    ended
+    ended,
+    preparedBy
   } = attempt
   const facts: JournalDomainSubmissionStoredFacts = {
     admission,
@@ -150,7 +155,8 @@ export function journalDomainSubmissionFactsJson(attempt: JournalDomainSubmissio
     rejection,
     presentationMember,
     normalizedHandOff,
-    ended: ended === true
+    ended: ended === true,
+    preparedBy
   }
   return JSON.stringify(facts)
 }

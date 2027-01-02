@@ -120,6 +120,11 @@ export async function copyAcpConversation(
         assertCurrent: () => signal.throwIfAborted()
       })
       signal.throwIfAborted()
+      await waitForPromiseWithSignal(
+        Promise.resolve(launch.spec.startSharedProcess?.(launch)),
+        signal
+      )
+      signal.throwIfAborted()
       const connectRelease = release
       release = undefined
       connection = acpReleaseWithChild(deps.connect, connectRelease)(

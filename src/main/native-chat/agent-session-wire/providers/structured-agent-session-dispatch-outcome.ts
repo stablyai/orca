@@ -26,6 +26,8 @@ export type AgentSessionDispatchOutcome =
       /** Preparation stopped without writing. A person must choose to try again. */
       returnCard?: true
       answeredInTurn?: AgentJournalAnsweredTurnIdentity
+      /** The person can still send it: it stays in the queue, as after a failed start. */
+      keepsMessage?: true
     } & AgentJournalDispatchRejection)
   /** Unsettled calls never authorize automatic resend. */
   | { state: 'unknown'; reason: string }

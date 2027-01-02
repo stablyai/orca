@@ -43,7 +43,10 @@ export function acpPermissionPresentation(
   const { options, toolCall: sent } = request
   const command = isPlainRecord(sent.rawInput) ? sent.rawInput.command : undefined
   // OpenCode's title is the command; its arguments say it too, and where it runs.
-  const isTitle = typeof command === 'string' && command.trim() === sent.title?.trim()
+  const isTitle =
+    !dialect?.permissionInput &&
+    typeof command === 'string' &&
+    command.trim() === sent.title?.trim()
   const toolCall = isTitle ? { ...sent, title: undefined, name: sent.name ?? 'shell' } : sent
   const plan = dialect?.planApproval?.(toolCall)
   const untitled = !plan && !toolCall.title
@@ -52,7 +55,13 @@ export function acpPermissionPresentation(
     ? (dialect?.toolName?.(toolCall) ?? toolCall.name ?? announced?.name)
     : undefined
   const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
-  const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
+  const dialectInput = plan?.text ?? dialect?.permissionInput?.(toolCall)
+  const input =
+    dialectInput !== undefined
+      ? dialectInput
+      : untitled
+        ? (toolCall.rawInput ?? announced?.input)
+        : undefined
   const about =
     description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
   return {

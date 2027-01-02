@@ -100,6 +100,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     efforts: efforts.filter((effort): effort is AgentSessionOptionChoice => effort !== null),
     ...(row.levelVariants === true ? { levelVariants: true as const } : {}),
     ...(row.terminalIgnoresEffort === true ? { terminalIgnoresEffort: true as const } : {}),
+    ...(row.savesAgentDefault === true ? { savesAgentDefault: true as const } : {}),
     ...(typeof row.supportsFastMode === 'boolean'
       ? { supportsFastMode: row.supportsFastMode }
       : {}),

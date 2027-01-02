@@ -302,7 +302,8 @@ export class PtyStartupIngress {
       // echo of a downstream reply would leak into a cooked shell (#9651).
       const seen = query.kind === 'appearance'
       if (replacement !== null || (suppressConptyQuery && query.kind !== 'kitty')) {
-        this.emit(querySpan, true, replacement ?? this.colorQueries.forwardedSets(query), seen)
+        const data = replacement ?? this.colorQueries.forwardedSets(query)
+        this.emit(querySpan, true, data, seen, query.kind === 'match' && data.length === 0)
       } else {
         this.emit(querySpan, false, querySpan.data, seen)
       }
@@ -336,14 +337,26 @@ export class PtyStartupIngress {
   }
 
   /** `seen`: the owner already recorded these bytes' colour SETs while answering them in order. */
-  private emit(span: PtyIngressSourceSpan, transformed: boolean, data = span.data, seen = false) {
+  private emit(
+    span: PtyIngressSourceSpan,
+    transformed: boolean,
+    data = span.data,
+    seen = false,
+    consumedColorQuery = false
+  ) {
     if (this.scope.kitty) {
       this.kittyModes.scan(data)
     }
     if (!seen) {
       this.colorQueries.observe(data)
     }
-    this.onEmission({ data, rawStartSeq: span.rawStartSeq, rawEndSeq: span.rawEndSeq, transformed })
+    this.onEmission({
+      data,
+      rawStartSeq: span.rawStartSeq,
+      rawEndSeq: span.rawEndSeq,
+      transformed,
+      ...(consumedColorQuery ? { consumedColorQuery: true } : {})
+    })
   }
 
   private clearDeadline(): void {

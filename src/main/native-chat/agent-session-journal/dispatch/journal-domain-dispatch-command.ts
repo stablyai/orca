@@ -70,5 +70,15 @@ export function applyJournalDomainDispatchCommand(
         input.body
       )
     : null
+  if (input.provider) {
+    // A Stop can take the send back before its claim; its card's outcome depends on this agent.
+    db.prepare(`UPDATE journal_submission_attempts SET facts_json=json_set(facts_json,'$.preparedBy',?)
+      WHERE session_id=? AND epoch=? AND message_id=? AND current=1`).run(
+      input.provider,
+      target.sessionId,
+      target.epoch,
+      input.clientMessageId
+    )
+  }
   return { ...unchanged(), value: { carried, personal, at: savedAt } }
 }

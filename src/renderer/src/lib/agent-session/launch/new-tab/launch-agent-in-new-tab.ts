@@ -95,9 +95,11 @@ function openAgentInNewTab(
   const hasPrompt = trimmedPrompt.length > 0
   const isFollowupPath =
     isTuiAgent(agent) && TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
-  // Why: a followup-path agent gets its prompt pasted unsubmitted after start, so route it as a draft.
+  // GJC's terminal followup is a draft; its structured chat must keep the editor's submit intent.
   const routePromptDelivery =
-    hasPrompt && isFollowupPath && promptDelivery === 'auto-submit' ? 'draft' : promptDelivery
+    hasPrompt && isFollowupPath && agent !== 'gajae-code' && promptDelivery === 'auto-submit'
+      ? 'draft'
+      : promptDelivery
   // Resolve structured ownership first; only terminal routes plan CLI arguments.
   const route = routeNewTabLaunch(store, args, {
     agent,

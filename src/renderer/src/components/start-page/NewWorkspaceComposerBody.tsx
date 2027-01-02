@@ -136,6 +136,7 @@ function useComposerLaunch(
     pickerDraft,
     readPickerInputs,
     rememberPick,
+    agreeToLaunch,
     launchSelection
   } = agent
   const hostUpdate = useStartPageHostUpdate({
@@ -169,6 +170,7 @@ function useComposerLaunch(
     readAgentPick,
     choice: launchSelection.choice,
     readPickerInputs,
+    agreeToLaunch,
     // A linked item or a stopped create is worth finding again under the name it came with.
     changed: typed || cardProps.smartNameSelection !== null || composer.hasStoppedForSetup,
     onDraftChange,
@@ -200,6 +202,10 @@ function useComposerLaunch(
   const createNow = useCallback(async (): Promise<void> => {
     // A preset edit can start while Create waits for emoji shortcodes.
     if (createDisabled || composerRef.current?.hasAttribute('data-sparse-preset-editing')) {
+      return
+    }
+    const picked = await agreeToLaunch()
+    if (!picked || isSubmissionCancelled()) {
       return
     }
     const createOptions = readCreateOptions()
@@ -246,7 +252,7 @@ function useComposerLaunch(
           }
         })
       },
-      ...readPickerInputs()
+      ...picked
     })
   }, [
     prompt.value,
@@ -257,7 +263,7 @@ function useComposerLaunch(
     launchSelection.choice,
     launchSelection.wantsChat,
     submitQuick,
-    readPickerInputs,
+    agreeToLaunch,
     readCreateOptions,
     isSubmissionCancelled,
     readResume

@@ -3,17 +3,22 @@ import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-aut
  * Reuse worker readiness and sendTerminalAgentPrompt for serialized, generation-fenced bracketed paste and per-agent Enter timing across local, WSL and SSH. */
 
 import { randomUUID } from 'node:crypto'
+import { buildAgentPromptPasteBytes } from '#shared/agent-launch/startup/agent-prompt-injection'
 import { PluginHookDeniedError } from '../../../../plugins/hooks/plugin-hook-dispatch'
 import { AgentPromptBlockedError } from '../../../terminal/input/agent-prompt-permission-hold'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import {
+  freshLaunchPtyId,
   waitForLaunchedAgentComposer,
   type TerminalReadinessCreation,
   type LaunchedAgentReadinessRuntime
 } from '../../../terminal/wait/launched-agent-composer-readiness'
 import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
+import type { TerminalRecords } from '../../../terminal/records/terminal-records-contract'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
+import { isGjcSetupScreen, readGjcLaunchScreen } from '../../../terminal/wait/gjc-launch-screen'
 import {
   waitForAgentPromptDelay,
   assertAgentPromptRequestActive
@@ -33,7 +38,12 @@ const PRE_PASTE_KEY_SETTLE_MS = 100
 
 export type TerminalPromptRuntime = LaunchedAgentReadinessRuntime &
   LaunchedAgentWriteGuardRuntime & {
-    parts: { input: Pick<TerminalInputPart, 'sendTerminalAgentPrompt'> }
+    parts: {
+      input: Pick<TerminalInputPart, 'sendTerminalAgentPrompt'> &
+        Partial<Pick<TerminalInputPart, 'sendTerminal'>>
+      records: Pick<TerminalRecords, 'getLivePtyForHandle' | 'terminalRunFacts'>
+      agents: Pick<PaneAgentsPart, 'tuiIdleEvidenceSource'>
+    }
   }
 
 type ReadinessClock = { now: () => number; sleep: (ms: number) => Promise<void> }
@@ -107,9 +117,7 @@ export async function writePrePastePrefix(args: {
   assertAgentPromptRequestActive(signal)
 }
 
-/** Report whether text reached the pane without failing an already-running launch.
- * A stalled post-write verification still means delivered; reporting not-delivered invites a duplicate turn. */
-export async function deliverTerminalAgentLaunchPrompt(args: {
+type TerminalLaunchPromptArgs = {
   onHold?: (reason: TerminalHoldReason) => void
   runtime: TerminalPromptRuntime
   handle: string
@@ -119,6 +127,9 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   manualContinuation?: { unconfirmed: () => void }
   terminalCreation?: TerminalReadinessCreation
   text: string
+  /** A draft is pasted through the same fresh GJC guard, without Enter. */
+  draft?: boolean
+  inputSource?: 'desktop'
   /** See `createLaunchedAgentWriteGuard`; default `refuse`. */
   unprovableHost?: UnprovableHostPolicy
   clock?: ReadinessClock
@@ -130,16 +141,206 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   refuseComposerDraft?: boolean
   assertBeforePromptWrite?: () => void
   assertContinuation?: () => void
-}): Promise<boolean> {
+}
+
+function hasRequiredGjcLaunchBinding(
+  args: TerminalLaunchPromptArgs,
+  gjcFresh: boolean,
+  ptyId: string | null
+): boolean {
+  if (!gjcFresh || (ptyId && args.terminalCreation?.incarnationId)) {
+    return true
+  }
+  args.onHold?.('launch_binding')
+  return false
+}
+
+function launchWaitAllowsPaste(
+  wait: RuntimeTerminalWait | undefined,
+  onHold: TerminalLaunchPromptArgs['onHold']
+): boolean {
+  // An unsatisfied wait does not authorize pasting into a dialog, dead process or unready agent.
+  if (!wait || wait.satisfied) {
+    return true
+  }
+  onHold?.(wait.blockedReason ? 'launch_dialog' : 'launch_unready')
+  console.warn(
+    `[agent-launch] the terminal agent did not become ready (${wait.status}); its launch prompt was not delivered`
+  )
+  return false
+}
+
+function gjcPromptChecks(
+  args: TerminalLaunchPromptArgs,
+  ptyId: string,
+  initialRevision: number,
+  assertForeground: () => void
+) {
+  const { records, agents } = args.runtime.parts
+  const { tuiIdleEvidenceSource: screen } = agents
+  const paint = records.getLivePtyForHandle(args.handle)?.pty.commandPaint
+  const screenRevision = paint?.gjcScreenRevision
+  let ownWrites = 0
+  const readBoundPty = () => {
+    const pty = records.getLivePtyForHandle(args.handle)?.pty
+    if (pty?.ptyId !== ptyId || pty.incarnationId !== args.terminalCreation?.incarnationId) {
+      throw new Error('terminal_handle_stale')
+    }
+    if (
+      records.terminalRunFacts.hasGjcLaunchInput(ptyId, pty.incarnationId) ||
+      records.terminalRunFacts.readTextInputRevision(ptyId) !== initialRevision + ownWrites
+    ) {
+      args.onHold?.('new_input')
+      throw new Error('terminal_input_changed')
+    }
+    return pty
+  }
+  return {
+    assertContinuation: () => {
+      args.assertContinuation?.()
+      const pty = readBoundPty()
+      if (
+        pty.commandPaint !== paint ||
+        paint?.gjcScreenRevision !== screenRevision ||
+        readGjcLaunchScreen(screen, pty, 0) !== 'ready'
+      ) {
+        args.onHold?.('launch_unready')
+        throw new Error('launch_unready')
+      }
+    },
+    onPasteWritten: () => {
+      ownWrites += 1
+    },
+    noteOwnWrite: () => {
+      ownWrites += 1
+    },
+    assertBeforeSubmit: () => {
+      args.assertBeforePromptWrite?.()
+      args.assertContinuation?.()
+      assertForeground()
+      const pty = readBoundPty()
+      const current = screen.readCaughtUpRuledScreen?.(ptyId)
+      if (pty.commandPaint !== paint || !current || isGjcSetupScreen(current.lines)) {
+        args.onHold?.('submit_withheld')
+        throw new Error('launch_unready')
+      }
+    }
+  }
+}
+
+function buildTerminalLaunchPromptSendOptions(
+  args: TerminalLaunchPromptArgs,
+  context: {
+    gjcFresh: boolean
+    gjcPtyId: string | null
+    initialRevision: number
+    beforeWrite: (ptyId: string) => Promise<void>
+    assertFreshForeground: () => void
+    onHeldPromptRetry: (retry: Promise<void>) => void
+    onSubmitWritten: () => void
+  }
+) {
+  const { assertContinuation, terminalCreation: created } = args
+  const { gjcFresh, gjcPtyId } = context
+  const checks = gjcPtyId
+    ? gjcPromptChecks(args, gjcPtyId, context.initialRevision, context.assertFreshForeground)
+    : { assertContinuation }
+  return {
+    inputKind: 'launch' as const,
+    ...(args.inputSource ? { inputSource: args.inputSource } : {}),
+    ...((assertContinuation || gjcPtyId) && {
+      expectedBinding: { ptyId: created!.ptyId!, processIncarnation: created!.incarnationId! },
+      withholdSubmitOnDialog: true
+    }),
+    ...(checks.assertContinuation && {
+      ...checks,
+      skipSubmitRetry: gjcFresh || !!args.manualContinuation
+    }),
+    // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
+    composerReady: args.freshLaunch,
+    ...(gjcFresh ? { refuseBehindHeldInput: true as const } : {}),
+    ...(args.refuseComposerDraft || gjcFresh ? { refuseComposerDraft: true } : {}),
+    beforeWrite: context.beforeWrite,
+    // Both fields enable queued acceptance; without requestId a slow first turn throws despite written input.
+    acceptQueued: true,
+    requestId: randomUUID(),
+    // Once handed over, let the pane show progress; the launch receipt does not claim turn observation.
+    observationTimeoutMs: args.manualContinuation ? undefined : 0,
+    onHeldPromptRetry: context.onHeldPromptRetry,
+    ...(gjcFresh || args.signal || args.manualContinuation || args.onHold
+      ? {
+          signal: args.signal,
+          onSubmitWritten: context.onSubmitWritten
+        }
+      : {})
+  }
+}
+
+async function writeGjcLaunchDraft(
+  args: TerminalLaunchPromptArgs,
+  context: {
+    ptyId: string
+    initialRevision: number
+    beforeWrite: (ptyId: string) => Promise<void>
+    assertFreshForeground: () => void
+  }
+): Promise<boolean> {
+  const input = args.runtime.parts.input
+  if (!input.sendTerminal) {
+    return false
+  }
+  const checks = gjcPromptChecks(
+    args,
+    context.ptyId,
+    context.initialRevision,
+    context.assertFreshForeground
+  )
+  assertAgentPromptRequestActive(args.signal)
+  const draft = await input.sendTerminal(
+    args.handle,
+    { text: buildAgentPromptPasteBytes(args.text) },
+    {
+      inputKind: 'launch',
+      inputSource: args.inputSource,
+      bypassPluginHooks: true,
+      requireWriteSettlement: true,
+      refuseBehindHeldInput: true,
+      signal: args.signal,
+      beforeWrite: async (ptyId) => {
+        assertAgentPromptRequestActive(args.signal)
+        await context.beforeWrite(ptyId)
+        assertAgentPromptRequestActive(args.signal)
+        checks.assertContinuation()
+      },
+      afterWrite: () => {
+        checks.noteOwnWrite()
+      }
+    }
+  )
+  return draft.accepted
+}
+
+/** Report whether text reached the pane without failing an already-running launch.
+ * A stalled post-write verification still means delivered; reporting not-delivered invites a duplicate turn. */
+export async function deliverTerminalAgentLaunchPrompt(
+  args: TerminalLaunchPromptArgs
+): Promise<boolean> {
   if (args.text.trim().length === 0) {
     return false
   }
+  const gjcFresh = args.freshLaunch && args.agent === 'gajae-code'
   // Check before paste and Enter: a ready signal may belong to a shell after the agent exits.
   const guard = createLaunchedAgentWriteGuard(args.runtime, args.agent, {
     onHold: args.onHold,
-    unprovableHost: args.unprovableHost
+    freshGjc: gjcFresh,
+    unprovableHost: gjcFresh ? 'refuse' : args.unprovableHost
   })
-  const { assertBeforePromptWrite, assertContinuation } = args
+  const { assertBeforePromptWrite, assertContinuation, terminalCreation } = args
+  const gjcPtyId = gjcFresh ? freshLaunchPtyId(args.handle, terminalCreation) : null
+  const facts = args.runtime.parts.records.terminalRunFacts
+  const launchRevision = gjcPtyId
+    ? facts.readTextInputRevision(gjcPtyId) - facts.readGjcSetupKeyCount(gjcPtyId)
+    : 0
   const checkWrite = async (ptyId: string) => {
     await guard.beforeWrite(ptyId)
     assertBeforePromptWrite?.()
@@ -161,12 +362,15 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     }
   }
   let ready = false
-  // Automatic follow-ups observe Enter for telemetry only. Keep their existing failure result.
-  const acceptAfterEnter = args.signal || args.manualContinuation
+  // A fresh GJC launch must not repeat Enter if its receipt is lost.
+  const acceptAfterEnter = gjcFresh || args.signal || args.manualContinuation
   let submitted = false
   // An OpenCode or OMP held-prompt retry outlives the send and still writes through the guard.
   let heldPromptRetry: Promise<void> | undefined
   try {
+    if (!hasRequiredGjcLaunchBinding(args, gjcFresh, gjcPtyId)) {
+      return false
+    }
     const wait = await waitThroughBlockingPrompts(
       args.runtime,
       args.handle,
@@ -176,52 +380,46 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       args.signal,
       args.terminalCreation
     )
-    // An unsatisfied wait does not authorize pasting into a dialog, dead process or unready agent.
-    if (wait && !wait.satisfied) {
-      args.onHold?.(wait.blockedReason ? 'launch_dialog' : 'launch_unready')
-      console.warn(
-        `[agent-launch] the terminal agent did not become ready (${wait.status}); its launch prompt was not delivered`
-      )
+    if (!launchWaitAllowsPaste(wait, args.onHold) || (gjcFresh && !wait)) {
       return false
     }
     ready = true
-    const created = args.terminalCreation
-    if (assertContinuation && (!created?.ptyId || !created.incarnationId)) {
+    if (assertContinuation && (!terminalCreation?.ptyId || !terminalCreation.incarnationId)) {
       args.onHold?.('launch_binding')
       return false
     }
-    const sent = await args.runtime.parts.input.sendTerminalAgentPrompt(args.handle, args.text, {
-      inputKind: 'launch',
-      ...(assertContinuation && {
-        expectedBinding: { ptyId: created!.ptyId!, processIncarnation: created!.incarnationId! },
-        assertContinuation,
-        skipSubmitRetry: !!args.manualContinuation,
-        withholdSubmitOnDialog: true
-      }),
-      // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
-      composerReady: args.freshLaunch,
-      ...(args.refuseComposerDraft ? { refuseComposerDraft: true } : {}),
+    const initialRevision = gjcPtyId ? launchRevision + facts.readGjcSetupKeyCount(gjcPtyId) : 0
+    if (args.draft) {
+      return gjcPtyId
+        ? await writeGjcLaunchDraft(args, {
+            ptyId: gjcPtyId,
+            initialRevision,
+            beforeWrite: checkWrite,
+            assertFreshForeground: guard.assertFreshForeground
+          })
+        : false
+    }
+    const sendOptions = buildTerminalLaunchPromptSendOptions(args, {
+      gjcFresh,
+      gjcPtyId,
+      initialRevision,
       beforeWrite,
-      // Both fields enable queued acceptance; without requestId a slow first turn throws despite written input.
-      acceptQueued: true,
-      requestId: randomUUID(),
-      // Once handed over, let the pane show progress; the launch receipt does not claim turn observation.
-      observationTimeoutMs: args.manualContinuation ? undefined : 0,
+      assertFreshForeground: guard.assertFreshForeground,
       onHeldPromptRetry: (retry) => {
         heldPromptRetry = retry
       },
-      ...(acceptAfterEnter || args.onHold
-        ? {
-            signal: args.signal,
-            onSubmitWritten: () => {
-              submitted = true
-              args.manualContinuation?.unconfirmed()
-            }
-          }
-        : {})
+      onSubmitWritten: () => {
+        submitted = true
+        args.manualContinuation?.unconfirmed()
+      }
     })
+    const sent = await args.runtime.parts.input.sendTerminalAgentPrompt(
+      args.handle,
+      args.text,
+      sendOptions
+    )
     const submit = sent.prompt?.submit
-    if (assertContinuation && submit && 'withheldFor' in submit) {
+    if ((assertContinuation || gjcFresh) && submit && 'withheldFor' in submit) {
       args.onHold?.(submit.withheldFor === 'terminal-input' ? 'new_input' : 'submit_withheld')
       return false
     }
@@ -231,7 +429,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     }
     return sent.accepted
   } catch (error) {
-    if (isAgentPromptStalledError(error) || (submitted && acceptAfterEnter)) {
+    if ((!gjcFresh && isAgentPromptStalledError(error)) || (submitted && acceptAfterEnter)) {
       args.manualContinuation?.unconfirmed()
       return !args.manualContinuation
     }

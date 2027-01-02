@@ -4,6 +4,7 @@ import { userInfo } from 'node:os'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach } from 'vitest'
+import { resolveGajaeCodeHomeForEnv } from '../../../../src/main/gajae-code/gajae-code-configured-model'
 
 // Reject in-process writes to real agent/app homes because trust/hook code resolves home at write time; spawned children are outside this guard.
 
@@ -23,6 +24,7 @@ const AGENT_HOME_ENTRIES = [
   '.dsh',
   '.factory',
   '.gemini',
+  '.gjc',
   '.grok',
   '.hermes',
   '.jcode',
@@ -62,7 +64,9 @@ const CAPTURED_STATE_ENV = [
   'ORCA_USER_DATA_PATH',
   'CODEX_HOME',
   'ORCA_CODEX_HOME',
-  'CLAUDE_CONFIG_DIR'
+  'CLAUDE_CONFIG_DIR',
+  'GJC_CODING_AGENT_DIR',
+  'GJC_CONFIG_DIR'
 ]
 export const INHERITED_STATE_ENV = [
   ...CAPTURED_STATE_ENV,
@@ -78,6 +82,7 @@ export const INHERITED_STATE_ENV = [
   'DEVIN_HOME',
   'DSH_HOME',
   'FACTORY_HOME_OVERRIDE',
+  'GJC_CODING_AGENT_DIR',
   'GROK_HOME',
   'HERMES_HOME',
   'JCODE_HOME',
@@ -171,10 +176,24 @@ function realHomes(): string[] {
   return homes
 }
 
+/** The GJC agent homes a renamed config root (`GJC_CONFIG_DIR`) resolves to for each real home. */
+export function gajaeCodeConfigGuardRoots(
+  env: Readonly<Record<string, string | undefined>>,
+  homes: readonly string[],
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  return env.GJC_CONFIG_DIR?.trim()
+    ? homes.map((home) => resolveGajaeCodeHomeForEnv(env, home, platform))
+    : []
+}
+
 /** Folder roots end in a separator so `~/.orca` never covers `~/.orca-relay`; file prefixes do not. */
 function protectedRoots(): string[] {
   const homes = realHomes()
-  const folders = homes.flatMap((home) => AGENT_HOME_ENTRIES.map((entry) => join(home, entry)))
+  const folders = homes.flatMap((home) => [
+    ...AGENT_HOME_ENTRIES.map((entry) => join(home, entry)),
+    ...gajaeCodeConfigGuardRoots(process.env, [home])
+  ])
   for (const name of CAPTURED_STATE_ENV) {
     const value = process.env[name]
     if (value && isAbsolute(value)) {

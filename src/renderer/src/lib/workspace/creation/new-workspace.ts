@@ -2,6 +2,7 @@ import { useAppStore } from '@/store/index'
 import { pasteDraftToAgentPtyWhenReady } from '@/lib/agent-session/messaging/paste/agent-paste-draft'
 import { sendFollowupPromptWhenAgentReady } from '@/lib/agent-session/messaging/paste/agent-followup-delivery'
 import { showAutomationPromptNotSentToast } from '@/lib/agent-session/launch/background/agent-background-session-timeout-toast'
+import { createPasteReadinessTimeoutNotice } from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { LinkedWorkItemContext } from '@/lib/work-items/linked-work-item-context'
 import {
@@ -115,7 +116,7 @@ export async function ensureAgentStartupInTerminal(args: {
         tabId,
         launchToken,
         startup,
-        deliver: deliverAgentStartupToTerminal
+        deliver: (tab, pty, plan) => deliverAgentStartupToTerminal(worktreeId, tab, pty, plan)
       })
       return pending.promise
     }
@@ -123,17 +124,40 @@ export async function ensureAgentStartupInTerminal(args: {
   }
 
   if (beginAgentStartupDeliveryAttempt({ worktreeId, tabId, launchToken })) {
-    return deliverAgentStartupToTerminal(tabId, ptyId, startup)
+    return deliverAgentStartupToTerminal(worktreeId, tabId, ptyId, startup)
   }
   return false
 }
 
 async function deliverAgentStartupToTerminal(
-  _tabId: string,
+  worktreeId: string,
+  tabId: string,
   ptyId: string,
   startup: AgentStartupPlan
 ): Promise<boolean> {
   const draftPrompt = startup.draftPrompt ?? null
+  if (startup.agent === 'gajae-code') {
+    const content = startup.followupPrompt ?? draftPrompt
+    if (!content) {
+      return true
+    }
+    const submit = startup.followupPrompt !== null
+    const { onTimeout } = createPasteReadinessTimeoutNotice({
+      worktreeId,
+      tabId,
+      agent: startup.agent,
+      submitted: submit,
+      droppedText: content
+    })
+    return pasteDraftToAgentPtyWhenReady({
+      ptyId,
+      tabId,
+      content,
+      agent: startup.agent,
+      submit,
+      onTimeout
+    })
+  }
   // Legacy stdin-after-start agents need live typed/submitted prompts; wait for agent ownership before writing.
   if (startup.followupPrompt) {
     const delivered = await sendFollowupPromptWhenAgentReady({

@@ -38,7 +38,10 @@ export function completeWebHostAgentLaunch(args: {
   }
   const failureNotified = hasPrompt && !promptDelivered
   if (failureNotified) {
-    notifyAgentLaunchPromptNotSent(args.agent, args.submitFollowup ? args.prompt : undefined)
+    notifyAgentLaunchPromptNotSent(
+      args.agent,
+      args.submitFollowup || args.agent === 'gajae-code' ? args.prompt : undefined
+    )
   }
   return {
     delivered: promptDelivered,

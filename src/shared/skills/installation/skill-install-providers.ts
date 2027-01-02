@@ -283,6 +283,13 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     displayName: 'Reasonix',
     globalSegments: null,
     workspaceSegments: null
+  },
+  {
+    id: 'gajae-code',
+    displayName: 'Gajae Code',
+    globalSegments: ['.gjc', 'agent', 'skills'],
+    workspaceSegments: ['.gjc', 'skills'],
+    homeEnv: 'GJC_CODING_AGENT_DIR'
   }
 ] satisfies SkillInstallProviderEntry[])
 

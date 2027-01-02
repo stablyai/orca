@@ -49,7 +49,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
       value,
       []
     )
-  if (selection.authority.handle !== target.ownerToken) {
+  // An unwritten send can return to the queue before this generation is released.
+  if (selection.child?.ending || selection.authority.handle !== target.ownerToken) {
     return empty({ kind: 'waiting' })
   }
   const selected = selectJournalAutomaticSubmission(scope, selection, selectionNow, {

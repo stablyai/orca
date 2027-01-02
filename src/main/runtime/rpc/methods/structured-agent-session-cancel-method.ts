@@ -1,6 +1,7 @@
 import { SHARE_BY_ENVELOPE_SESSION } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError } from '../core'
+import { isPersonRpcCaller } from '../callers/rpc-caller-identity'
 import { assertBotGroupSessionAccess } from '../../../bots/groups/bot-group-session-access'
 import { CancelParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
@@ -18,6 +19,12 @@ export const STRUCTURED_AGENT_SESSION_CANCEL_METHOD = defineMethod({
   callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: CancelParams,
   handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.cancel']> => {
+    if (
+      params.goalStopRecoveryId &&
+      (!isPersonRpcCaller(ctx) || ctx.orchestrationCaller !== undefined)
+    ) {
+      throw new InvalidArgumentError('Only a person can confirm a stopped goal.')
+    }
     assertBotGroupSessionAccess(ctx.runtime, params.envelope.sessionId)
     return requireStructuredCleanupHost(ctx).mutations.cancel(callerFor(ctx), params, {
       // A group room shows no task strip, so nothing there could stop a spared task.

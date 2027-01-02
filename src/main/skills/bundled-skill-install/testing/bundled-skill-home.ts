@@ -88,6 +88,7 @@ export function serviceInput(
   home: SkillHome,
   options: {
     agents?: SkillInstallProviderId[]
+    explicitAgents?: SkillInstallProviderId[]
     force?: string[]
     installedOnly?: boolean
     filesystem?: BundledSkillFilesystem
@@ -104,6 +105,7 @@ export function serviceInput(
         }
       : { scope: 'global', homeDirectory: home.home },
     agents: options.agents ?? ['claude'],
+    ...(options.explicitAgents ? { explicitAgents: options.explicitAgents } : {}),
     stateDirectory: home.state,
     sources: [NEW_SOURCE],
     lockTimeoutMs: 200,

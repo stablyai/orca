@@ -3,8 +3,7 @@ import {
   absorbAcpCompactionFrame,
   acpCompactionEnd,
   acpOwnCompaction,
-  consumeEarlierCompactionChunk,
-  type AcpCompaction
+  consumeEarlierCompactionChunk
 } from '../turns/acp-compaction-turn'
 import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
@@ -22,25 +21,8 @@ import {
   recordCompactionFailure
 } from '../turns/acp-compaction-failures'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
-
-export type AcpPromptTurn = {
-  clientMessageId: string
-  turn: string
-  requestedAt: number
-  opened: boolean
-  durationMs?: number
-  // A command can quote a session-loss notice. Its text informs the row, never session recovery.
-  compaction?: AcpCompaction & {
-    notices: AcpProvisionalFailureNotices
-  }
-}
-
-/**
- * `compactionTurn`: the host's `/compact` turn, already begun. `adopted`: an earlier app's prompt a
- * kept agent still runs, its turn saved already. `renumber`: the replay lacks that turn's first
- * lines, so its unnumbered messages take rows of their own, keyed by this.
- */
-export type AcpPromptOpening = [compactionTurn?: string, adopted?: boolean, renumber?: string]
+import type { AcpPromptTurn } from './acp-prompt-turn'
+export type { AcpPromptOpening, AcpPromptTurn } from './acp-prompt-turn'
 
 export const ACP_PROMPT_TURN_PREFIX = 'prompt:'
 export const acpPromptTurnId = (clientMessageId: string): string =>
@@ -280,15 +262,21 @@ export class AcpPromptTurns {
       return []
     }
     prompt.opened = true
-    return [
-      { type: 'turn.open', turn, at },
-      {
-        type: 'input.accepted',
-        clientMessageId: prompt.clientMessageId,
-        requestedAt: prompt.requestedAt,
-        join: { thread: this.sessionId, turn }
-      }
-    ]
+    prompt.held = true
+    const opened: ProviderTimelineEvent = { type: 'turn.open', turn, at }
+    return this.dialect.promptTaken ? [opened] : [opened, ...this.take(prompt.clientMessageId)]
+  }
+
+  /** The open prompt's acceptance, once. */
+  take(clientMessageId: string): ProviderTimelineEvent[] {
+    const prompt = this.current
+    if (prompt?.clientMessageId !== clientMessageId || !prompt.held) {
+      return []
+    }
+    prompt.held = false
+    const { requestedAt, turn } = prompt
+    const join = { thread: this.sessionId, turn }
+    return [{ type: 'input.accepted', clientMessageId, requestedAt, join }]
   }
 }
 

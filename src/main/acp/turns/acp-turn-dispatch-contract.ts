@@ -19,7 +19,8 @@ export type AcpDispatchSettlement = { clientMessageId: string } & (
       answeredInTurn?: AgentJournalAnsweredTurnIdentity
       notAnswered?: AgentJournalNotAnswered
     }
-  | ({ state: 'rejected' } & AgentJournalDispatchRejection)
+  // `unrun`: never on the wire, so a queued message it came from goes back to its queue.
+  | ({ state: 'rejected'; unrun?: true } & AgentJournalDispatchRejection)
   | { state: 'unknown'; reason: string }
 )
 
@@ -48,7 +49,7 @@ export type AcpSteerMode = 'mail' | 'steer' | 'cancel' | 'wait'
 export type AcpStructuredTurnsDeps = {
   connection: Pick<
     AcpStructuredConnection,
-    'prompt' | 'cancel' | 'requestExtension' | 'steerSession'
+    'prompt' | 'promptRetry' | 'cancel' | 'requestExtension' | 'steerSession'
   >
   steering?: { sessionId: string; protocol: AcpSessionSteering }
   /** The agent has yet to say whether it steers; a steer waits for the answer instead of cancelling. */

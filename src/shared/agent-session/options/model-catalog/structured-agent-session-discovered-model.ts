@@ -118,6 +118,7 @@ export function discoveredModel(
     ...(model.description ? { description: model.description } : {}),
     ...(model.isDefault ? { isDefault: true } : {}),
     ...(model.supportsAutoMode !== undefined ? { supportsAutoMode: model.supportsAutoMode } : {}),
+    ...(model.savesAgentDefault ? { savesAgentDefault: true as const } : {}),
     options: [
       ...(effort ? [effort] : []),
       ...(model.ultracodeAtAnyLevel ? [ULTRACODE_OPTION] : []),

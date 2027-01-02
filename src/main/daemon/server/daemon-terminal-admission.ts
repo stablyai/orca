@@ -243,7 +243,7 @@ export class DaemonTerminalAdmission {
     sessionId: () => string
   ): CreateOrAttachOptions['streamClient'] {
     return {
-      onData: (data, rawLength = data.length, transformed = false, seq) => {
+      onData: (data, rawLength = data.length, transformed = false, seq, consumedColorQuery) => {
         const routedSessionId = sessionId()
         this.options.transientFactRelay.onSessionData(routedSessionId, data)
         const lastInputAt = this.options.attachments.lastInputAt(routedSessionId)
@@ -256,7 +256,8 @@ export class DaemonTerminalAdmission {
           flushMaxChars: DaemonTerminalAdmission.INTERACTIVE_OUTPUT_MAX_CHARS,
           rawLength,
           transformed,
-          seq
+          seq,
+          consumedColorQuery
         })
       },
       onInputClosed: (incarnationId) => {

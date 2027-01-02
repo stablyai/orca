@@ -76,8 +76,11 @@ function stopExplanation(
   if (clientMessageId.startsWith(CONTINUED_IN_NEW_HOME_ROW_PREFIX)) {
     return 'replaced'
   }
+  const failure = readAgentSessionFailureFact(item.body.failure)?.kind
   if (
-    readAgentSessionFailureFact(item.body.failure)?.kind === 'providerExited' ||
+    failure === 'providerExited' ||
+    // It says the agent may still run, which a notice that it stopped would contradict.
+    failure === 'previousExitUnverifiable' ||
     clientMessageId.startsWith(PROVIDER_EXIT_ROW_PREFIX)
   ) {
     return 'exit'

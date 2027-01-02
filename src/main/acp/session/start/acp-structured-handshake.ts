@@ -281,6 +281,21 @@ export async function initializeAcpStructuredSession(
   const warnings = await acpStartWarningRows(launch, takeover, initialized, started)
   assertStarting()
   const reading = liveLane
+  const confirmGoalStop = spec.dialect.confirmGoalStopRecovery
+  if (confirmGoalStop && connection.trackGoalStopRecovery) {
+    const body = await acquire.events
+      ?.journalHistory?.()
+      ?.readInOrder((reads) => reads.itemBody(reading.goalStopRecoveryItemId()))
+    assertStarting()
+    const saved = body?.kind === 'status' ? body.goalStopRecovery : undefined
+    const providerSessionId = started.sessionId
+    connection.trackGoalStopRecovery(
+      (recovery) => reading.reportGoalStopRecovery({ ...recovery, fence: child.fence }),
+      saved && { id: saved.id, evidence: saved.evidence },
+      async (read) =>
+        saved?.evidence !== undefined && confirmGoalStop(read, providerSessionId, saved.evidence)
+    )
+  }
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
     createAcpReadingControl(connection, reading, input.lanes.setReadingPaused)
   )

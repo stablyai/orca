@@ -15,6 +15,7 @@ import {
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { copyAgentCliUpdateCommand } from '../status-bar/updates/AgentCliUpdateList'
 import { useAgentCliUpdate } from './use-agent-cli-update'
+import { agentCliManualUpdateMessage } from './agent-cli-manual-update-message'
 import { AgentCliUpdateFailedChip } from './AgentCliUpdateFailedChip'
 import { appStoreActions } from '@/store/actions'
 
@@ -95,7 +96,10 @@ function AgentCliManualUpdateHint({
   const label = t('agentCliUpdate.updateAvailable', 'Update available')
   if ('message' in manual) {
     return (
-      <AgentCliVersionsTooltip update={update} detail={<div>{manual.message}</div>}>
+      <AgentCliVersionsTooltip
+        update={update}
+        detail={<div>{agentCliManualUpdateMessage(manual, t)}</div>}
+      >
         <Badge variant="compactMuted" tabIndex={0}>
           {label}
         </Badge>

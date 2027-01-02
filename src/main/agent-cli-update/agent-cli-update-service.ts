@@ -103,6 +103,7 @@ async function readAgentCliUpdate(
         command: agentCliUpdateCommand(cli, plan),
         runnable: plan.runnable,
         ...(!plan.runnable && plan.message ? { message: plan.message } : {}),
+        ...(!plan.runnable && plan.messageCode ? { messageCode: plan.messageCode } : {}),
         ...(models ? { models } : {})
       }
     },

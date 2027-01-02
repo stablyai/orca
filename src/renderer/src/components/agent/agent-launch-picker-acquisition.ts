@@ -199,6 +199,9 @@ class AgentPickerAcquisition {
     }
     if (!catalog) {
       clearAgentPickerJobDemand(job)
+      if (!signal.aborted) {
+        this.entries = updateAgentPickerCatalog(this.entries, job, { catalogRead: 'failed' })
+      }
       return
     }
     delete job.relist

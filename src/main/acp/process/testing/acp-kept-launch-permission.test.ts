@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/acp/antigravity-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../../dsh/dsh-acp-launch-spec'
+import { GAJAE_CODE_LAUNCH_SPEC } from '../../../gajae-code/gajae-code-acp-launch-spec'
 import {
   providerRelayAgentOpensEnded,
   providerRelayAgentReattachable
 } from '../../../provider-relay/provider-relay-agent-capabilities'
 import { acpRelayLaunchIdentity } from '../acp-kept-agent'
 import { keptAcpLaunchPermission } from '../acp-kept-launch-permission'
+import { acpPermissionModeRequiresAcquisition } from '../../options/acp-deferred-permission-mode'
+import { acpRunningPermission } from '../../options/acp-live-permission-mode'
 import { registerAcpRelayAgent } from '../acp-relay-work-markers'
 
 // As Grok: full access is only a launch argument.
 const spec = {
+  dialect: {},
   permissionModeConfig: undefined,
   args: ({ fullAccess }: { fullAccess: boolean }) =>
     fullAccess ? ['agent', '--always-approve', 'stdio'] : ['agent', 'stdio']
@@ -95,5 +99,83 @@ describe('kept ACP launch permission', () => {
     expect(providerRelayAgentReattachable('acp:dsh')).toBe(true)
     expect(providerRelayAgentReattachable('acp-env-grant:dsh')).toBe(true)
     expect(providerRelayAgentOpensEnded('acp-env-grant:dsh')).toBe(true)
+  })
+
+  it.each([
+    ['agent-settings tools=t', true, 'own'],
+    ['ask tools=t', false, 'ask'],
+    [undefined, true, 'own']
+  ] as const)(
+    'admits Ask sends only on a kept process pinned to Ask (%s)',
+    async (launchNote, restart, reportedPermission) => {
+      const facts = await keptAcpLaunchPermission(
+        GAJAE_CODE_LAUNCH_SPEC,
+        { reattached: true, child: { pid: 42, attachResult: { launchNote } } },
+        chat,
+        ask,
+        async () => undefined
+      )
+      expect(facts.permission).toBe(reportedPermission)
+      const session = {
+        ...facts,
+        spec: GAJAE_CODE_LAUNCH_SPEC,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: non-selector mode uses the kept launch facts only.
+        connection: {} as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this launch does not have a live permission selector.
+        options: {} as never,
+        turns: { running: false }
+      }
+      expect(acpRunningPermission(session)).toBe(reportedPermission)
+      expect(acpPermissionModeRequiresAcquisition(session, 'ask')).toBe(restart)
+    }
+  )
+
+  it('requires replacement when a kept process pinned to Ask reattaches for own settings', async () => {
+    const facts = await keptAcpLaunchPermission(
+      GAJAE_CODE_LAUNCH_SPEC,
+      { reattached: true, child: { pid: 42, attachResult: { launchNote: 'ask tools=t' } } },
+      chat,
+      { permissionMode: 'own' },
+      async () => undefined
+    )
+    expect(facts).toMatchObject({ permission: 'ask', askPinned: true })
+    const session = {
+      ...facts,
+      spec: GAJAE_CODE_LAUNCH_SPEC,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: non-selector mode uses the kept launch facts only.
+      connection: {} as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this launch does not have a live permission selector.
+      options: {} as never,
+      turns: { running: false }
+    }
+    expect(acpRunningPermission(session)).toBe('ask')
+    expect(acpPermissionModeRequiresAcquisition(session, 'own')).toBe(true)
+  })
+
+  it('uses the same fresh Ask pin for the relay note and initialization', async () => {
+    const pinned = acpRelayLaunchIdentity(
+      GAJAE_CODE_LAUNCH_SPEC,
+      { fullAccess: false, toolsKey: 't' },
+      undefined,
+      'own',
+      true
+    )
+    expect(pinned.note).toContain('ask tools=t')
+    const unpinned = acpRelayLaunchIdentity(
+      GAJAE_CODE_LAUNCH_SPEC,
+      { fullAccess: false, toolsKey: 't' },
+      undefined,
+      'own',
+      false
+    )
+    expect(unpinned.note).toContain('agent-settings tools=t')
+    const facts = await keptAcpLaunchPermission(
+      GAJAE_CODE_LAUNCH_SPEC,
+      { reattached: false, freshAskPinned: true, child: { pid: 42 } },
+      { fullAccess: false },
+      { permissionMode: 'own' },
+      async () => undefined
+    )
+    expect(facts.askPinned).toBe(true)
   })
 })

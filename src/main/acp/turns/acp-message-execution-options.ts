@@ -2,10 +2,14 @@ import { needsAcpInteractionMode, withReportedAcpMode } from '../options/acp-ses
 import {
   agentSessionFailureFact,
   providerDiagnostic,
+  providerDiagnosticOf,
   withProviderDiagnostic
 } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
-import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import {
+  AgentSessionOptionNeedsConsentError,
+  AgentSessionOptionRejectedError
+} from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
@@ -24,6 +28,7 @@ import {
   modelConfirmationRejected,
   withRequiredAcpModel
 } from './acp-model-confirmation'
+export { assertAcpSessionAttached } from './acp-session-attachment'
 export { acpTurnModelGuard, assertAcpConfirmedModel } from './acp-model-confirmation'
 import {
   acpAuthenticationRequired,
@@ -185,7 +190,19 @@ export async function prepareAcpMessageOptions(
         }
       }
       if (error instanceof AgentSessionOptionRejectedError) {
-        throw error
+        if (error.optionKey) {
+          throw error
+        }
+        const keyed =
+          error instanceof AgentSessionOptionNeedsConsentError
+            ? new AgentSessionOptionNeedsConsentError(error.cause, error.rejection, key)
+            : new AgentSessionOptionRejectedError(
+                error.cause,
+                error.refusalReason,
+                error.rejection,
+                key
+              )
+        throw withProviderDiagnostic(keyed, providerDiagnosticOf(error))
       }
       if (error instanceof AcpModelCommandRefusedError) {
         if (
@@ -212,11 +229,11 @@ export async function prepareAcpMessageOptions(
             ? agentSessionFailureFact('modelUnavailable')
             : undefined
         throw withProviderDiagnostic(
-          new AgentSessionOptionRejectedError(error, 'optionRejected', rejection),
+          new AgentSessionOptionRejectedError(error, 'optionRejected', rejection, key),
           providerDiagnostic(detail, rejection?.kind === 'modelUnavailable' ? 'log' : 'person')
         )
       }
-      throw new AgentSessionOptionRejectedError(error)
+      throw new AgentSessionOptionRejectedError(error, 'optionRejected', undefined, key)
     }
     if (!isCurrent()) {
       return {

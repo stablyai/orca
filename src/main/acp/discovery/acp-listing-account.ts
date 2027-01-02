@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AgentModelCatalogLookup } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { StructuredAgentResolutionOperation } from '../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -57,7 +58,7 @@ export async function prepareAcpListingAccount(
 }
 
 export type AcpListingAccountLaunch = {
-  spec: Pick<AcpLaunchSpec, 'account' | 'launchAccount'>
+  spec: Pick<AcpLaunchSpec, 'account' | 'launchAccount' | 'startSharedProcess'>
   command?: string
   prefixArgs?: readonly string[]
   configuredProgram?: string
@@ -66,10 +67,15 @@ export type AcpListingAccountLaunch = {
   antigravityChatAuth?: AntigravityChatAuthConfig
 }
 
-export function prepareAcpListingLaunchAccount(
+export async function prepareAcpListingLaunchAccount(
   launch: AcpListingAccountLaunch,
-  assertCurrent: () => void
+  assertCurrent: () => void,
+  signal?: AbortSignal
 ): Promise<void> {
+  if (launch.spec.startSharedProcess) {
+    await waitForPromiseWithSignal(Promise.resolve(launch.spec.startSharedProcess(launch)), signal)
+    assertCurrent()
+  }
   return prepareAcpListingAccount(
     launch.spec,
     launch.env,
@@ -100,7 +106,7 @@ export async function enterAcpListingAccount(
     check()
   }
   try {
-    await prepareAcpListingLaunchAccount(launch, current)
+    await prepareAcpListingLaunchAccount(launch, current, gated)
     current()
   } catch (error) {
     gate.leave()

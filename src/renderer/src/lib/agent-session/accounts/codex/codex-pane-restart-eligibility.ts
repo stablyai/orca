@@ -46,6 +46,6 @@ export function isCodexRestartEligiblePane(args: {
   }
   return (
     recognizeAgentProcess(foregroundProcess) !== null ||
-    isAgentForegroundWrapperProcess(foregroundProcess)
+    isAgentForegroundWrapperProcess(foregroundProcess, 'codex')
   )
 }

@@ -411,6 +411,8 @@ export type StructuredAgentSessionConversationNaming = {
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
+  /** Provider of the bound child, captured before the external dispatch. */
+  provider: StructuredAgentId
   admitFreshInput?: inputAdmission.StructuredAgentSessionAdmitHostInput
   continueInput?: inputAdmission.StructuredAgentSessionContinueInput
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>

@@ -352,6 +352,7 @@ export function useStructuredAgentSession(
       sends: { sending, stopSends: sends.stopSends }
     }),
     stopPressed: stopControl.pressed,
+    confirmGoalStop: stopControl.confirmGoalStop,
     queuedMessages: queuedController,
     capturePresentation,
     /** A plain send would queue: the host takes it, the setting or a waiting command asks, and no unanswerable prompt blocks it. */

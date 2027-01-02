@@ -2,6 +2,8 @@ import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { PromptResponse, SessionUpdate } from '../generated/acp-protocol.generated'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
 import { AcpAgentError, AcpConnectionClosedError } from '../transport/acp-errors'
+import { AcpPromptPreparationError } from '../protocol/acp-prompt-request'
+import { acpPromptRejection } from './acp-prompt-failure'
 import { AcpSteerReadPoint, type AcpSteerReadRequest } from './acp-steer-read-point'
 import { AcpWaitingSteers } from './acp-waiting-steers'
 import { createAcpBusyWaitObserver } from './acp-busy-wait-activity'
@@ -14,7 +16,7 @@ import {
   settleAcpStoppedSteers
 } from './acp-steer-group'
 import {
-  openAcpPromptTurn,
+  openAcpPromptTurnOnce,
   sendAcpTurnPrompt,
   settleAcpActiveAgentFailure,
   type AcpEarlierPromptAnswer,
@@ -83,8 +85,8 @@ export class AcpTurnFlight {
       send.answeringFor = send.promptSelection()
     }
     const entry = this.begin(send)
-    const opened = openAcpPromptTurn(this.ctx.deps.lane, send)
-    this.send(entry, opened.promptId)
+    entry.atSend = openAcpPromptTurnOnce(this.ctx.deps.lane, entry)
+    this.send(entry, acpPromptTurnId(send.clientMessageId))
     this.advanceActive(entry)
   }
 
@@ -249,6 +251,24 @@ export class AcpTurnFlight {
     const { active } = this
     // Only the answer that ends the active turn counts: the last steer released into it, if any.
     if (!active || entry !== (this.joined.at(-1) ?? active)) {
+      return
+    }
+    if (error instanceof AcpPromptPreparationError) {
+      const { lane, now } = this.ctx.deps
+      // Drop any held acceptance so the cancelled result cannot publish input.accepted first.
+      lane.translator.prompts.take(active.send.clientMessageId)
+      lane.apply(
+        lane.translator.promptResult(
+          active.send.clientMessageId,
+          { stopReason: 'cancelled' },
+          now()
+        )
+      )
+      this.ctx.sink.reject(
+        active.send.clientMessageId,
+        acpPromptRejection(error.message, false, undefined, undefined)
+      )
+      this.finish(active, undefined)
       return
     }
     const loss =

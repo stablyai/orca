@@ -1966,6 +1966,11 @@
       "unpaired": "{{host}} はこのスマートフォンを受け付けなくなりました。",
       "savedAt": "{{time}} 時点のチャットです",
       "sentence": "{{text}}。"
+    },
+    "agentDefaultModel": {
+      "title": "{{model}} を使用しますか?",
+      "body": "Gajae Code は、このモデルを今後の新しいチャットとターミナルのデフォルトとして保存します。現在のデフォルトプリセットがオフになる場合があります。",
+      "action": "モデルを使用"
     }
   },
   "common": {

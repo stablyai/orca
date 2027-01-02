@@ -168,13 +168,20 @@ export type RuntimePtyController = {
   terminalLimit?(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null>
   getAutomaticWorkStatus?(): Promise<AutomaticWorkStatusOutcome>
   resumeAutomaticWork?(preview: AutomaticWorkResumePreview): Promise<AutomaticWorkResumeOutcome>
-  write(ptyId: string, data: string, inputKind: TerminalInputKind): boolean
+  write(
+    ptyId: string,
+    data: string,
+    inputKind: TerminalInputKind,
+    refuseBehindHeldInput?: true
+  ): boolean
+  /** True while window-move held input is still draining for this PTY. */
+  hasPendingHeldInput?(ptyId: string): boolean
   /** Three-valued settlement; local providers settle synchronously. */
   writeWithSettlement?(
     ptyId: string,
     data: string,
     inputKind: TerminalInputKind,
-    policy?: 'typing'
+    policy?: 'typing' | { policy?: 'typing'; refuseBehindHeldInput?: true }
   ): WriteSettlement | Promise<WriteSettlement>
   /** Attach existing local daemon output without creating, resizing or focusing; refuse uncertain, SSH-scoped or non-daemon sessions. */
   attach?(ptyId: string): Promise<boolean>

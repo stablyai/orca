@@ -1,16 +1,16 @@
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileNativeChatModelDiscovery } from './use-mobile-native-chat-model-discovery'
-import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/agent-session-option-catalog'
-import { optionCatalogAgent } from '../../../../../../src/shared/agent-session/options/option-catalog-agent'
-import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
+import { getAgentSessionOptionCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
+import type { AgentSessionOptionCatalog } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import type { AgentSessionConversationCommand } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { useCallback, useMemo } from 'react'
-import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue,
   SessionOptionsSurface
-} from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import { mobileNativeChatScopeKey } from '../../conversation/mobile-native-chat-scope-key'
 import type { MobileNativeChatSendOutcome } from '../../composer/delivery/mobile-native-chat-send'
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
@@ -54,6 +54,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     conversationCommands?: readonly AgentSessionConversationCommand[]
     compactInstructions?: boolean
     optionPickerRequest?: { id: string; sequence: number } | null
+    agentDefaultPrompt?: MobileNativeChatSessionOptionsController['agentDefaultPrompt']
     snapshot: SessionOptionDescriptor[]
     pendingId: string | null
     appliesOnAttach?: boolean
@@ -130,6 +131,7 @@ export function useMobileNativeChatSessionOptionController(args: {
         ? {
             snapshot: structuredSnapshot,
             optionPickerRequest: structured.optionPickerRequest,
+            agentDefaultPrompt: structured.agentDefaultPrompt,
             optionSurface: structured.optionSurface,
             conversationCommands: structured.conversationCommands,
             compactInstructions: structured.compactInstructions,
@@ -147,6 +149,7 @@ export function useMobileNativeChatSessionOptionController(args: {
       setStructuredOption,
       structuredPendingId,
       structuredSnapshot,
+      structured.agentDefaultPrompt,
       structured.appliesOnAttach,
       structured.heldPick,
       structured.compactInstructions,

@@ -20,7 +20,7 @@ import {
 } from './tail/terminal-tail-state'
 import { normalizeTerminalChunk, PENDING_CURSOR_JUMP } from './terminal-ansi-normalization'
 
-type OutputChunk = { ptyId: string; data: string; at: number }
+type OutputChunk = { ptyId: string; data: string; at: number; consumedColorQuery: boolean }
 type NormalizedChunk = ReturnType<typeof normalizeTerminalChunk>
 
 /** Appends each chunk to the last lines kept for a terminal, and to those of the panes showing it. */
@@ -33,9 +33,9 @@ export class TerminalChunkTails {
     private readonly shellCommandMarks: ShellCommandMarks
   ) {}
 
-  record(ptyId: string, data: string, at: number): void {
+  record(ptyId: string, data: string, at: number, consumedColorQuery = false): void {
     const { records, registry } = this.deps
-    const chunk: OutputChunk = { ptyId, data, at }
+    const chunk: OutputChunk = { ptyId, data, at, consumedColorQuery }
     const pty = registry().ensurePtyRecord(ptyId)
     const leaves = records.getLeavesForPty(ptyId)
     const pendingAnsiBefore = pty?.tailPendingAnsi ?? null
@@ -75,19 +75,30 @@ export class TerminalChunkTails {
 
   private appendToPty(
     pty: RuntimePtyWorktreeRecord,
-    { ptyId, data, at }: OutputChunk
+    { ptyId, data, at, consumedColorQuery }: OutputChunk
   ): NormalizedChunk {
     this.deps.records.terminalIdentity.setPtyConnected(pty, true)
     pty.disconnectedAt = null
     pty.lastOutputAt = at
-    const normalized = normalizeTerminalChunk(data, pty.tailPendingAnsi)
+    const trackGjc = pty.launchAgent === 'gajae-code'
+    const normalized = normalizeTerminalChunk(data, pty.tailPendingAnsi, trackGjc)
     if (normalized.text) {
       pty.lastTextOutputAt = at
     }
     pty.tailPendingAnsi = normalized.pendingAnsi
     this.shellCommandMarks.notePaintMarks(
       ptyId,
-      observeTerminalCommandPaint(pty, data, normalized.text, at)
+      observeTerminalCommandPaint(
+        pty,
+        data,
+        normalized.text,
+        at,
+        trackGjc
+          ? consumedColorQuery && data.length === 0
+            ? undefined
+            : normalized.activity
+          : undefined
+      )
     )
     appendToTail(pty, normalized)
     this.deps.input.waitBlockedChecks.schedule(ptyId, normalized.text, at)

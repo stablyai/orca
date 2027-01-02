@@ -2028,6 +2028,11 @@
       "unpaired": "{{host}} não aceita mais este telefone.",
       "savedAt": "Chat atualizado: {{time}}",
       "sentence": "{{text}}. "
+    },
+    "agentDefaultModel": {
+      "title": "Usar {{model}}?",
+      "body": "O Gajae Code salva este modelo como padrão para os próximos chats e terminais novos. Sua predefinição padrão atual pode ser desativada.",
+      "action": "Usar modelo"
     }
   },
   "common": {

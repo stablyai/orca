@@ -4,6 +4,38 @@ import type { AgentSessionTurnContext } from '../operations/structured-agent-ses
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
 import { notePickedSessionLaunchOption } from './structured-agent-session-launch-reset'
+import { isAgentSessionOptionRejectedError } from './structured-agent-session-option-error'
+
+/** Restore only a definitively refused GJC model, never a withdrawn write or a newer pick. */
+async function restoreRejectedGjcModel(
+  context: StructuredAgentSessionMutationContext,
+  ctx: AgentSessionTurnContext,
+  rejected: string,
+  ownsPick: () => boolean
+): Promise<void> {
+  const { sessionId, fence } = ctx
+  const { store, adapter } = context.deps
+  const model = (await adapter.readOptions?.({ sessionId, fence }))?.current.model
+  if (!model || model === rejected) {
+    return
+  }
+  await context.serialize(sessionId, async () => {
+    const record = store.getRecord(sessionId)
+    if (
+      !ownsPick() ||
+      record?.options?.model !== rejected ||
+      record.lease.runtimeFence !== fence ||
+      record.lease.claimStatus !== 'live'
+    ) {
+      return
+    }
+    await store.updateRecord(sessionId, {
+      kind: 'pick-option',
+      args: { sessionId, fence, key: 'model', value: model, models: undefined, now: ctx.now() }
+    })
+    ctx.publish()
+  })
+}
 
 /** Reserve under admission; provider work and its readback never hold that lane. */
 export async function confirmIdleStructuredAgentSessionOption(
@@ -88,7 +120,11 @@ export async function confirmIdleStructuredAgentSessionOption(
             const value = idleValue(key)
             if (value !== undefined) {
               const signal = operation.signal
-              return { written: adapter.setOption({ sessionId, fence, key, value, signal }) }
+              return {
+                key,
+                value,
+                written: adapter.setOption({ sessionId, fence, key, value, signal })
+              }
             }
           }
           if (canRun && anyConfirmed) {
@@ -111,6 +147,22 @@ export async function confirmIdleStructuredAgentSessionOption(
               sessionId,
               error
             })
+            if (
+              ctx.agent === 'gajae-code' &&
+              pending.key === 'model' &&
+              isAgentSessionOptionRejectedError(error) &&
+              error.refusalReason === 'optionRejected'
+            ) {
+              await restoreRejectedGjcModel(
+                context,
+                ctx,
+                pending.value,
+                () =>
+                  !operation.signal.aborted &&
+                  context.sessions.get(sessionId)?.child === child &&
+                  !cycle.pendingKeys.has('model')
+              )
+            }
           }
         }
       }

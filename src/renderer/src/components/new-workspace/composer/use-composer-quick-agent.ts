@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
+import { savedAgentPickerAnswer } from '@/components/agent/picker-catalog/agent-picker-saved-answers'
 import type { ComposerAgentRows } from '@/hooks/composer-state/card-projection/composer-agent-rows-target'
 import { agentChoicePending } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
@@ -11,10 +12,13 @@ import {
   customAgentLaunchInputs,
   resolveComposerQuickAgentSelection,
   pickerInputsForOtherProject,
-  quickWorkspacePickerInputs
+  quickWorkspacePickerInputs,
+  type QuickWorkspacePickerInputs
 } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import { useAppStore } from '@/store/index'
 import { useComposerHostPairing } from '@/lib/workspace/creation/composer-host-pairing'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
@@ -29,6 +33,7 @@ import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { rememberNewChatPick } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import type { ComposerAgentPick, ComposerModalData } from './composer-modal-data'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
+import { useAgreedQuickWorkspacePickerInputs } from './use-agreed-quick-workspace-picker-inputs'
 
 /** Older drafts only identify the owner through their original placement. */
 function savedTarget({
@@ -204,7 +209,7 @@ export function useComposerQuickAgent(
     activePick?.surface ?? (quickAgent && !isTuiAgent(quickAgent) ? 'chat' : undefined)
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
   const readPickerInputs = useCallback(
-    (): ReturnType<typeof quickWorkspacePickerInputs> => activePick?.launch ?? {},
+    (): QuickWorkspacePickerInputs => activePick?.launch ?? {},
     [activePick]
   )
   const { choice } = launchSelection
@@ -213,6 +218,38 @@ export function useComposerQuickAgent(
       rememberNewChatPick(choice, activePick?.launch?.launchInputs, chatModel),
     [activePick, choice]
   )
+
+  const agreeToLaunch = useAgreedQuickWorkspacePickerInputs({
+    scope: contextKey,
+    agent: activePick?.draft?.surface === 'chat' ? activePick.agent : undefined,
+    inputs: activePick?.launch,
+    readCatalog: () => {
+      const choice = launchSelection.choice
+      const executionHostId = choice?.executionHostId
+      if (
+        activePick?.agent !== 'gajae-code' ||
+        activePick.draft?.surface !== 'chat' ||
+        choice?.route !== 'structured-native-chat' ||
+        pairing.pending ||
+        !executionHostId
+      ) {
+        return undefined
+      }
+      const host = structuredAgentSessionTargetForHost(executionHostId)
+      if (!host) {
+        return undefined
+      }
+      const { worktreeId } = launchWorkspace
+      const repo =
+        !worktreeId && repoId
+          ? useAppStore
+              .getState()
+              .repos.find((row) => repoMatchesHostIdentity(row, repoId, executionHostId))
+          : undefined
+      const selector = worktreeId ? `id:${worktreeId}` : repo ? `path:${repo.path}` : undefined
+      return savedAgentPickerAnswer(host, activePick.agent, selector)
+    }
+  })
 
   const handleQuickAgentChange = useCallback(
     (
@@ -259,6 +296,7 @@ export function useComposerQuickAgent(
     pickerDraft: activePick?.draft,
     readPickerInputs,
     rememberPick,
+    agreeToLaunch,
     launchSelection,
     handleQuickAgentChange,
     agentSurfaceRows: agentRows

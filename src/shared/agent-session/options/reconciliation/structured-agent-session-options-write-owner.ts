@@ -6,6 +6,10 @@ import type {
 } from '../../../native-chat/input/native-chat-session-options'
 import { encodeStructuredAgentSessionOptionValue } from '../selection/structured-agent-session-option-codec'
 import {
+  AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID,
+  agentDefaultModelPick
+} from '../selection/agent-default-model-consent'
+import {
   canSetStructuredAgentSessionOption,
   structuredAgentSessionDescribedModel
 } from '../view/structured-agent-session-option-snapshot'
@@ -41,6 +45,8 @@ type WriteContext = {
   /** The chat has not attached: picks wait for flushQueued, and setOption returns once taken. */
   queues?: boolean
   capturePresentation?: () => () => boolean
+  /** Asks before a pick the agent also saves as its own default; without it such a pick is not taken. */
+  confirmAgentDefault?: (modelLabel: string) => Promise<boolean>
   presentFailure?: (failure: AgentSessionWriteFailure) => void
   revalidate: () => void
   revalidateOn: 'settled' | 'refused-current'
@@ -140,6 +146,9 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
   let receipt: IssueReceipt | undefined
   let attachment = 0
   const queued = new Map<SelectionOperation, StructuredSessionSelectionController>()
+  let pendingGjcConsent:
+    | { model: string; controller: StructuredSessionSelectionController }
+    | undefined
   return {
     admits: (id: string, value: SessionOptionValue) =>
       admitsStructuredAgentSessionOption(read(), id, value),
@@ -162,6 +171,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
     detach(): void {
       attachment += 1
       receipt = undefined
+      pendingGjcConsent = undefined
     },
     /** Sends picks taken before attach; the latest one locks the picker as a live pick does. */
     flushQueued(): void {
@@ -189,7 +199,44 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       value: SessionOptionValue,
       options?: StructuredAgentSessionOptionWriteOptions
     ): Promise<boolean> {
-      const context = read()
+      let context = read()
+      const agentDefault = agentDefaultModelPick(context.view, id, value)
+      if (agentDefault !== undefined) {
+        if (!admitsStructuredAgentSessionOption(context, id, value)) {
+          return false
+        }
+        const asked = attachment
+        const label = context.view.catalog?.models.find((row) => row.id === agentDefault)?.label
+        const controller = context.controller
+        const approval =
+          context.record.agent === 'gajae-code' ? { model: agentDefault, controller } : undefined
+        if (approval) {
+          if (
+            pendingGjcConsent?.controller === controller &&
+            pendingGjcConsent.model === agentDefault
+          ) {
+            return false
+          }
+          pendingGjcConsent = approval
+        }
+        try {
+          if (
+            !(await context.confirmAgentDefault?.(label ?? agentDefault)) ||
+            asked !== attachment ||
+            !context.isCurrentContext()
+          ) {
+            return false
+          }
+          context = read()
+          if (approval && (pendingGjcConsent !== approval || context.controller !== controller)) {
+            return false
+          }
+        } finally {
+          if (approval && pendingGjcConsent === approval) {
+            pendingGjcConsent = undefined
+          }
+        }
+      }
       const { controller, view } = context
       const encoded = encodeStructuredAgentSessionOptionValue(id, value)
       if (
@@ -198,6 +245,10 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         (options?.requireConfirmed && context.queues)
       ) {
         return false
+      }
+      if (id === 'model' && context.record.agent === 'gajae-code') {
+        // A newer deliberate model pick withdraws the decision, even when it needs no consent.
+        pendingGjcConsent = undefined
       }
       const issuedAttachment = attachment
       const isCurrent = () => {
@@ -223,6 +274,9 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         }
       }
       if (context.hold) {
+        if (agentDefault !== undefined) {
+          void context.hold(AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID, agentDefault, view)
+        }
         const held = context.hold(id, encoded, view)
         if (held) {
           options?.onIssued?.(held)
@@ -237,6 +291,10 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         { [id]: encoded },
         context.existingChat
       )[0]
+      const consentOperation =
+        agentDefault === undefined
+          ? undefined
+          : controller.issue(AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID, agentDefault, null)
       const operation = controller.issue(
         id,
         encoded,
@@ -258,6 +316,10 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       options?.onIssued?.(operation.result)
       context.flush(isCurrent)
       if (context.queues) {
+        if (consentOperation) {
+          queued.set(consentOperation, controller)
+          void consentOperation.result.then(() => queued.delete(consentOperation))
+        }
         queued.set(operation, controller)
         void operation.result.then((outcome) => {
           queued.delete(operation)

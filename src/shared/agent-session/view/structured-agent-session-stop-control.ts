@@ -1,3 +1,18 @@
+import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+
+export function currentGoalStopRecovery(
+  items: readonly AgentJournalRenderItem[],
+  fence: number | null
+): { id: string; fence: number } | undefined {
+  for (let i = items.length - 1; i >= 0; --i) {
+    const { body } = items[i]
+    if (body.kind === 'status' && body.goalStopRecovery?.fence === fence) {
+      return body.goalStopRecovery
+    }
+  }
+  return undefined
+}
+
 /** A published chat: its running turn, or the whole conversation where the host stops that while working or sending. */
 export function structuredAgentSessionCanStop(input: {
   turnId: string | null

@@ -13,6 +13,7 @@ export type PaneAgentIdentity = {
   resolveExpectedLaunchTuiAgent: () => TuiAgent | null
   shouldAnswerPaneOscColorQueries: () => boolean
   paneHasKnownAgentIdentity: () => boolean
+  getKnownAgentIdentity?: () => TerminalAgent | undefined
   clearStaleAgentTabTitleOnConfirmedShell: () => void
   deferredConfirmedShellReconcile: (() => void) | null
   reconcileEndedProcessIfPaneQuiet: (armedAcceptedStatusSeq: number | undefined) => void

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { agentCliProductName } from '@/components/agent-cli-update/agent-cli-product-name'
+import { agentCliManualUpdateMessage } from '@/components/agent-cli-update/agent-cli-manual-update-message'
 import { copyAgentCliUpdateCommand } from '@/components/status-bar/updates/AgentCliUpdateList'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { SessionOptionsCliUpdate } from '#shared/native-chat/input/native-chat-session-options'
@@ -162,7 +163,7 @@ export function NativeChatModelCliUpdatePrompt(props: {
       </div>
       {manual && 'message' in manual ? (
         <p className={`pb-1 text-xs text-muted-foreground ${isSwitcher ? 'px-2.5' : 'px-2'}`}>
-          {manual.message}
+          {agentCliManualUpdateMessage(manual, t)}
         </p>
       ) : null}
       {match.models.map((model) => (

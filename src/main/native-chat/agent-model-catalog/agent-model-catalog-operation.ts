@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type {
   AgentModelCatalogReadParams,
   AgentModelCatalogServiceDeps
@@ -29,7 +30,9 @@ export function captureAgentModelCatalogRead(
   const original = { ...params, records: undefined, operation: undefined }
   const identity = agentModelCatalogRequestKey(deps, original)
   const controller = new AbortController()
-  const signal = AbortSignal.any([lifetime, controller.signal])
+  const signal = AbortSignal.any(
+    params.signal ? [lifetime, controller.signal, params.signal] : [lifetime, controller.signal]
+  )
   return {
     deadline,
     retirement,
@@ -84,14 +87,25 @@ export async function withinAgentModelCatalogRead<T>(
     }
   }
   if (operation.deadline === undefined) {
-    await run()
+    await waitForPromiseWithSignal(run(), operation.signal).catch(() => undefined)
   } else if (operation.current()) {
-    await runAgentModelCatalogOperation(
-      run,
-      operation.deadline - Date.now(),
-      operation.controller,
-      () => {}
-    )
+    const waitController = new AbortController()
+    const abortWait = (): void => waitController.abort(operation.signal.reason)
+    if (operation.signal.aborted) {
+      abortWait()
+    } else {
+      operation.signal.addEventListener('abort', abortWait, { once: true })
+    }
+    try {
+      await runAgentModelCatalogOperation(
+        run,
+        operation.deadline - Date.now(),
+        waitController,
+        () => {}
+      )
+    } finally {
+      operation.signal.removeEventListener('abort', abortWait)
+    }
   }
   if (!operation.current() || !result) {
     return undefined

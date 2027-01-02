@@ -43,6 +43,7 @@ export async function localBundledSkillInput(options: {
   return {
     destination,
     agents,
+    ...(options.agents ? { explicitAgents: options.agents } : {}),
     providerRootOverrides:
       destination.scope === 'global'
         ? withClaudeSkillProviderRoot(

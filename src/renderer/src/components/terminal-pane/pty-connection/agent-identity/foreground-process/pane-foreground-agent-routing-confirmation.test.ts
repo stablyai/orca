@@ -81,6 +81,54 @@ describe('Windows ConPTY CSI-u foreground routing confirmation tracker', () => {
     }
   })
 
+  it.each(['visible-pty', 'command-finished'] as const)(
+    'revokes stale Codex evidence when a Bun process is confirmed by %s',
+    async (reason) => {
+      let published: PaneForegroundAgentEntry = { agent: 'codex', shellForeground: false }
+      const tracker = createPaneForegroundAgentTracker({
+        ...localPaneDeps,
+        getPtyId: () => 'pty-1',
+        readForegroundProcess: async () => 'bun',
+        confirmForegroundProcess: async () => 'bun',
+        getPublishedEntry: () => published,
+        hasKnownAgentIdentity: () => true,
+        publish: (entry) => {
+          published = entry
+        },
+        needsRoutingConfirmationForAgent: agentUsesWindowsConptyCsiURouting,
+        onVisibleForegroundSettled: () => undefined
+      })
+      if (reason === 'visible-pty') {
+        tracker.onVisiblePtyBound()
+      } else {
+        tracker.onCommandFinished()
+      }
+      await vi.runAllTimersAsync()
+      expect(published).toEqual({ agent: null, routingRevoked: true, shellForeground: false })
+    }
+  )
+
+  it('revokes stale launch or hook identity when a Bun process is confirmed', async () => {
+    let published: PaneForegroundAgentEntry | undefined
+    const tracker = createPaneForegroundAgentTracker({
+      ...localPaneDeps,
+      getPtyId: () => 'pty-1',
+      readForegroundProcess: async () => 'bun',
+      confirmForegroundProcess: async () => 'bun',
+      getPublishedEntry: () => published,
+      hasKnownAgentIdentity: () => true,
+      getKnownAgentIdentity: () => 'codex',
+      publish: (entry) => {
+        published = entry
+      },
+      needsRoutingConfirmationForAgent: agentUsesWindowsConptyCsiURouting,
+      onVisibleForegroundSettled: () => undefined
+    })
+    tracker.onVisiblePtyBound()
+    await vi.runAllTimersAsync()
+    expect(published).toEqual({ agent: null, routingRevoked: true, shellForeground: false })
+  })
+
   it('fences an in-flight confirmation if the PTY rebinds before confirmation resolves', async () => {
     let ptyId: string | null = 'pty-1'
     let resolveConfirm: (value: string | null) => void = () => {}

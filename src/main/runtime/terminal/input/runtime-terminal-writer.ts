@@ -20,6 +20,8 @@ export type RuntimeTerminalWriteOptions = {
   inputKind: TerminalInputKind
   /** Exempts Orca-internal writes whose exact bytes must not be rewritten by plugin hooks. */
   bypassPluginHooks?: true
+  /** Refuse instead of waiting behind window-move held input. */
+  refuseBehindHeldInput?: true
   signal?: AbortSignal
   /** performance.now() at arrival; bounds a queued frame's endpoint re-attach wait. */
   arrivedAt?: number

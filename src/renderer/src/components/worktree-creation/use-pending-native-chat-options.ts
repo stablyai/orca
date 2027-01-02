@@ -3,8 +3,15 @@ import { useAppStore } from '@/store'
 import { useNewChatOptionSnapshot } from '@/components/native-chat/session/options/structured/use-new-chat-option-snapshot'
 import { encodeStructuredAgentSessionOptionValue } from '#shared/agent-session/options/selection/structured-agent-session-option-codec'
 import {
+  AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID,
+  agentDefaultModelPick
+} from '#shared/agent-session/options/selection/agent-default-model-consent'
+import { useConfirmAgentDefaultModel } from '@/lib/agent-session/options/use-confirm-agent-default-model'
+import { appStoreActions } from '@/store/actions'
+import {
   pendingCreationChatAgent,
   pendingCreationChatOptions,
+  samePendingChatLaunch,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
@@ -19,41 +26,63 @@ export function usePendingNativeChatOptions(
   const agent = pendingCreationChatAgent(entry)
   const creationId = entry?.creationId
   const creating = entry?.status === 'creating'
-  const { target, snapshot, demandModelCatalog, chosenModel } = useNewChatOptionSnapshot({
-    scope: creationId,
-    agent,
-    picks: pendingCreationChatOptions(entry),
-    executionHostId,
-    worktreeId,
-    locked: entry?.chatInputHandedOff === true
-  })
+  const confirmAgentDefault = useConfirmAgentDefaultModel()
+  const { target, optionView, snapshot, demandModelCatalog, chosenModel } =
+    useNewChatOptionSnapshot({
+      scope: creationId,
+      agent,
+      picks: pendingCreationChatOptions(entry),
+      executionHostId,
+      worktreeId,
+      locked: entry?.chatInputHandedOff === true
+    })
   const surface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => snapshot,
       admits: (id) => creating && snapshot.some((option) => option.id === id && option.settable),
       demandModelCatalog,
       setOption: async (id, value) => {
-        const store = useAppStore.getState()
-        const current = creationId ? store.pendingWorktreeCreations[creationId] : undefined
+        const readCurrent = () =>
+          creationId ? useAppStore.getState().pendingWorktreeCreations[creationId] : undefined
+        const before = readCurrent()
         const encoded = encodeStructuredAgentSessionOptionValue(id, value)
         if (
-          current &&
-          current.status === 'creating' &&
+          !before ||
+          before.status !== 'creating' ||
+          before.chatInputHandedOff ||
+          pendingCreationChatAgent(before) !== agent ||
+          encoded === null ||
+          !snapshot.some((option) => option.id === id && option.settable)
+        ) {
+          return { snapshot }
+        }
+        const agentDefault = optionView ? agentDefaultModelPick(optionView, id, value) : undefined
+        if (agentDefault) {
+          const label = optionView?.catalog?.models.find((row) => row.id === agentDefault)?.label
+          if (!(await confirmAgentDefault?.(label ?? agentDefault))) {
+            return { snapshot }
+          }
+        }
+        const current = readCurrent()
+        if (
+          current?.status === 'creating' &&
           !current.chatInputHandedOff &&
           pendingCreationChatAgent(current) === agent &&
-          encoded !== null &&
-          snapshot.some((option) => option.id === id && option.settable)
+          (!agentDefault || samePendingChatLaunch(before, current))
         ) {
+          const picked = agentDefault
+            ? { [id]: encoded, [AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID]: agentDefault }
+            : { [id]: encoded }
           if (current.chatLaunchPick) {
-            store.updatePendingWorktreeCreation(current.creationId, {
+            appStoreActions.updatePendingWorktreeCreation(current.creationId, {
               chatLaunchPick: {
                 agent: current.chatLaunchPick.agent,
-                options: { ...current.chatLaunchPick.options, [id]: encoded }
+                options: { ...current.chatLaunchPick.options, ...picked }
               }
             })
           } else {
-            store.updatePendingWorktreeCreation(current.creationId, {
-              chatSessionOptions: { [id]: encoded }
+            appStoreActions.updatePendingWorktreeCreation(current.creationId, {
+              chatSessionOptions: picked
             })
           }
           if (agent && target && (id === 'model' || id === 'effort')) {
@@ -70,7 +99,17 @@ export function usePendingNativeChatOptions(
       invokeAction: async () => ({ snapshot }),
       subscribe: () => () => {}
     }),
-    [agent, chosenModel, creating, creationId, demandModelCatalog, snapshot, target]
+    [
+      agent,
+      chosenModel,
+      confirmAgentDefault,
+      creating,
+      creationId,
+      demandModelCatalog,
+      optionView,
+      snapshot,
+      target
+    ]
   )
   const harnessSwitch = usePendingNativeChatHarnessSwitch(entry, target, worktreeId)
   return { surface, snapshot, harnessSwitch }

@@ -6,6 +6,7 @@ import {
 } from './agent-name-token-match'
 import { isCursorAgentTitle } from './agent-title-core'
 import { stripLeadingAgentTitleDecorationOrEmpty } from './agent-title-decoration'
+export { isNeutralAgentTitleWrapper } from './agent-title-decoration'
 import type { TerminalAgent } from '../identity/terminal-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
@@ -26,7 +27,9 @@ const NAME_TOKENS: readonly (readonly [string, TerminalAgent])[] = [
   ['aider', 'aider'],
   ['grok', 'grok'],
   ['devin', 'devin'],
-  ['zcode', 'zcode']
+  ['zcode', 'zcode'],
+  ['gjc', 'gajae-code'],
+  ['gajae code', 'gajae-code']
 ]
 
 /** Agents whose name is matched by a dedicated pattern rather than a plain token. */
@@ -43,7 +46,8 @@ const EMITTED_DISPLAY_LABEL_AGENTS = [
   'minimax-code',
   'prime-agent',
   'command-code',
-  'copilot'
+  'copilot',
+  'gajae-code'
 ] as const satisfies readonly TerminalAgent[]
 
 const DISPLAY_LABELS = [
@@ -138,23 +142,6 @@ export function agentForNamedTitlePrefix(text: string): TerminalAgent | null {
   const undecorated = stripLeadingAgentTitleDecorationOrEmpty(text).trim()
   const match = NATIVE_PAYLOAD_RE.exec(undecorated)
   return match ? agentForNativeName(undecorated.slice(0, match.index)) : null
-}
-
-/** Inspect one disjoint header, preserving shell host/cwd syntax without admitting colon task prose. */
-export function isNeutralAgentTitleWrapper(header: string): boolean {
-  // ASCII activity tokens include trailing whitespace, so classify before right trimming.
-  const lexical = header.trimStart()
-  if (stripLeadingAgentTitleDecorationOrEmpty(lexical) !== lexical) {
-    return false
-  }
-  const trimmed = lexical.trim()
-  return (
-    !trimmed.includes(':') ||
-    /^(?:[^\s@:[\]]+@(?:\[[^\]]+\]|[^\s:]+)|\[[^\]\s]+@[^\]\s]+\]):\s*(?:[~/]|[A-Za-z]:[\\/])/.test(
-      trimmed
-    ) ||
-    /^[A-Za-z]:[\\/]/.test(trimmed)
-  )
 }
 
 /** Native frames identify an agent by a complete name, a named status, or a name before task text. */

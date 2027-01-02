@@ -86,4 +86,11 @@ export type AcpStructuredSessionAdapterDeps = {
   isWindowsProcessStartTimeAvailable?: () => boolean
   /** Host background compaction gate; retires idle OpenCode 2.3.1+ children on toggle. */
   backgroundCompaction?: () => boolean
+  /** Persists a confirmed GJC model after a deferred send's definitive -32602 rejection. */
+  restoreRejectedGjcModel?: (input: {
+    sessionId: string
+    fence: number
+    rejected: string
+    previous: string
+  }) => Promise<void>
 }

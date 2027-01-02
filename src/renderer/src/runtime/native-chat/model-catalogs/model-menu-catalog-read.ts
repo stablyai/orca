@@ -13,7 +13,7 @@ export type ModelMenuReadScope = {
   relist?: boolean
 }
 type Request = {
-  live: boolean
+  controller: AbortController
   claims: Set<{ signal: AbortSignal }>
   completion: Promise<AgentSessionModelCatalogResult>
 }
@@ -38,15 +38,22 @@ export async function readModelMenuCatalog(
     hostModelCatalogAgentGeneration(scope.target, scope.agent),
     waited
   ])
+  const retire = (record: Request): void => {
+    if (pending.get(key) === record) {
+      pending.delete(key)
+    }
+    record.controller.abort()
+  }
   let request = pending.get(key)
   if (!request) {
+    const controller = new AbortController()
     const record: Request = {
-      live: true,
+      controller,
       claims: new Set(),
       completion: Promise.resolve()
         .then(() => {
           const beforeSend = () => {
-            if (!record.live || ![...record.claims].some((claim) => !claim.signal.aborted)) {
+            if (controller.signal.aborted || record.claims.size === 0) {
               throw new Error('Model catalog request withdrawn')
             }
           }
@@ -61,7 +68,10 @@ export async function readModelMenuCatalog(
               ...(waited ? { waitForListing: true } : {}),
               ...(scope.relist ? { relist: true } : {})
             },
-            { beforeSend }
+            {
+              beforeSend,
+              ...(scope.target.kind === 'environment' ? { signal: controller.signal } : {})
+            }
           )
         })
         .finally(() => {
@@ -73,31 +83,23 @@ export async function readModelMenuCatalog(
     }
     request = record
     pending.set(key, record)
-    const stop = subscribeModelMenuInvalidation(scope.target, () => {
-      record.live = false
-      if (pending.get(key) === record) {
-        pending.delete(key)
-      }
-    })
+    const stop = subscribeModelMenuInvalidation(scope.target, () => retire(record))
   }
   const current = request
   const claim = { signal }
   current.claims.add(claim)
   const withdraw = () => {
     current.claims.delete(claim)
-    if (!current.claims.size) {
-      current.live = false
-      if (pending.get(key) === current) {
-        pending.delete(key)
-      }
+    if (!current.claims.size && pending.get(key) === current) {
+      retire(current)
     }
   }
   signal.addEventListener('abort', withdraw, { once: true })
   try {
     const answer = await current.completion
-    return current.live && !signal.aborted ? answer : undefined
+    return !current.controller.signal.aborted && !signal.aborted ? answer : undefined
   } catch (error) {
-    if (current.live && !signal.aborted) {
+    if (!current.controller.signal.aborted && !signal.aborted) {
       throw error
     }
     return undefined

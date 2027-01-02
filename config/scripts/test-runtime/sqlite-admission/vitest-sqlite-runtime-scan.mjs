@@ -32,6 +32,7 @@ const SQLITE_HARNESSES = new Set([
   'agent-session-record-store-test-harness',
   'structured-agent-session-rest-test-rig',
   'structured-agent-session-queued-message-rig.test-fixture',
+  'acp-hosted-chat.test-fixture',
   'journal-host-database-test-support',
   'terminal-topology-profile-fixture',
   'last-status.test-fixtures',

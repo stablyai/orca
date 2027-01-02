@@ -44,6 +44,7 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { currentGoalStopRecovery } from '#shared/agent-session/view/structured-agent-session-stop-control'
 
 export function useNativeChatStructuredPaneNotices({
   props,
@@ -227,6 +228,30 @@ export function useNativeChatStructuredPaneNotices({
   }
   if (hostNotice) {
     notices.push(hostNotice)
+  }
+  const goalStop = useMemo(
+    () =>
+      props.agent === 'gajae-code'
+        ? currentGoalStopRecovery(controller.liveJournalItems, controller.fence)
+        : undefined,
+    [props.agent, controller.liveJournalItems, controller.fence]
+  )
+  if (goalStop && !hostNotice) {
+    notices.push({
+      key: 'goal-stop-recovery',
+      kind: 'error',
+      text: t(
+        'components.native-chat.goalStopRecovery.message',
+        'Confirm the goal is stopped before choosing a message to send.'
+      ),
+      action: {
+        label: controller.stopPressed
+          ? t('components.native-chat.status.stopping', 'Stopping…')
+          : t('components.native-chat.goalStopRecovery.stop', 'Stop work'),
+        disabled: controller.stopPressed,
+        onClick: () => void controller.confirmGoalStop(goalStop)
+      }
+    })
   }
   // One Sign in on screen: while the composer's notice or Antigravity's sign-in strip has it,
   // transcript rows only say what wasn't sent.

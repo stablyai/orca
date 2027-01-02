@@ -1,4 +1,7 @@
-import { mkdir, realpath, rm, stat, utimes } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import type { Stats } from 'node:fs'
+import { mkdir, readdir, realpath, rename, rm, rmdir, stat, utimes } from 'node:fs/promises'
+import { join } from 'node:path'
 
 export type FileLockRetryOptions = {
   retries?: number
@@ -34,6 +37,21 @@ const MIN_STALE_MS = 2_000
 const MAX_TIMEOUT_MS = 2_147_483_647
 // Tolerate coarse filesystem mtime granularity (FAT/HFS+/some Docker mounts round to 1-2s).
 const MTIME_TOLERANCE_MS = 2_000
+
+// Whoever removes or refreshes an existing lock first enters its gate, the `<lock>.reclaim`
+// directory, so a stale reclaim never has a release or refresh between its check and its rename.
+// Creating a lock needs no gate: `mkdir` cannot succeed until the old directory is gone.
+// Programs that know only the lock directory (Claude Code, older Orca) skip the gate, so against
+// them a reclaim is no stronger than proper-lockfile's own.
+//
+// Every contender must agree on this window, whatever its own `stale`. A holder makes a few fs
+// calls; the window leaves room for timestamps rounded to 2s.
+const GATE_STALE_MS = 5_000
+const GATE_POLL_MS = 10
+const GATE_WAIT_MS = 250
+// Outlasts a crashed holder's gate: a release has no later attempt to fall back on.
+const GATE_RELEASE_WAIT_MS = GATE_STALE_MS + 2_000
+const REMOVE_OPTIONS = { recursive: true, force: true, maxRetries: 3, retryDelay: 25 } as const
 
 function getErrorCode(error: unknown): string | undefined {
   if (typeof error === 'object' && error !== null && 'code' in error) {
@@ -90,43 +108,21 @@ async function resolveLockPath(filePath: string, options: FileLockOptions): Prom
   return `${resolved}.lock`
 }
 
-async function tryAcquireDirectory(lockPath: string, staleMs: number): Promise<boolean> {
-  try {
-    await mkdir(lockPath)
-    return true
-  } catch (error) {
-    const code = getErrorCode(error)
-    const isContention = code === 'EEXIST' || (process.platform === 'win32' && code === 'EPERM')
-    if (!isContention) {
-      throw error
-    }
-  }
+function sameLockDirectory(
+  expected: Pick<Stats, 'dev' | 'ino' | 'birthtimeMs'>,
+  current: Pick<Stats, 'dev' | 'ino' | 'birthtimeMs' | 'mtimeMs'>,
+  expectedMtimeMs: number
+): boolean {
+  const sameIdentity =
+    expected.ino > 0 && current.ino > 0
+      ? expected.ino === current.ino && expected.dev === current.dev
+      : Math.abs(current.birthtimeMs - expected.birthtimeMs) <= MTIME_TOLERANCE_MS
+  // Filesystems reuse inode numbers, so a directory that replaced a stale one can share its inode;
+  // its mtime is then later than the owner's last refresh by more than the stale window.
+  return sameIdentity && Math.abs(current.mtimeMs - expectedMtimeMs) <= MTIME_TOLERANCE_MS
+}
 
-  let info
-  try {
-    info = await stat(lockPath)
-  } catch (error) {
-    if (getErrorCode(error) === 'ENOENT') {
-      // Released concurrently; try acquiring once more immediately.
-      try {
-        await mkdir(lockPath)
-        return true
-      } catch (retryError) {
-        const retryCode = getErrorCode(retryError)
-        if (retryCode === 'EEXIST' || (process.platform === 'win32' && retryCode === 'EPERM')) {
-          return false
-        }
-        throw retryError
-      }
-    }
-    throw error
-  }
-
-  if (Date.now() - info.mtimeMs <= staleMs) {
-    return false
-  }
-
-  await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
+async function tryCreateDirectory(lockPath: string): Promise<boolean> {
   try {
     await mkdir(lockPath)
     return true
@@ -137,6 +133,151 @@ async function tryAcquireDirectory(lockPath: string, staleMs: number): Promise<b
     }
     throw error
   }
+}
+
+async function statIfPresent(path: string): Promise<Stats | null> {
+  return stat(path).catch((error: unknown) => {
+    if (getErrorCode(error) === 'ENOENT') {
+      return null
+    }
+    throw error
+  })
+}
+
+function isOlderThan(info: Stats, ageMs: number): boolean {
+  return Date.now() - info.mtimeMs > ageMs
+}
+
+/** Another contender changed the path first, or Windows still has it open. */
+function isContentionError(error: unknown): boolean {
+  const code = getErrorCode(error)
+  return (
+    code === 'ENOENT' ||
+    code === 'EEXIST' ||
+    code === 'ENOTEMPTY' ||
+    (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY'))
+  )
+}
+
+/** Returns this contender's claim directory inside the gate, or null while another holds it. */
+async function tryEnterGate(gatePath: string): Promise<string | null> {
+  if (!(await tryCreateDirectory(gatePath))) {
+    return null
+  }
+  const name = randomUUID()
+  const claimPath = join(gatePath, name)
+  try {
+    await mkdir(claimPath)
+    // An eviction can replace the empty gate before the claim lands, leaving two claims in one
+    // gate. Each contender claims before it looks, so at most one of them sees itself alone.
+    const names = await readdir(gatePath)
+    if (names.length === 1 && names[0] === name) {
+      return claimPath
+    }
+  } catch (error) {
+    if (!isContentionError(error)) {
+      await leaveGate(gatePath, claimPath)
+      throw error
+    }
+  }
+  await leaveGate(gatePath, claimPath)
+  return null
+}
+
+async function leaveGate(gatePath: string, claimPath: string): Promise<void> {
+  // Best effort: the caller's outcome is already decided, and leftovers go stale and are evicted.
+  // `rmdir` cannot remove a gate that holds another contender's claim.
+  await rm(claimPath, REMOVE_OPTIONS)
+    .then(() => rmdir(gatePath))
+    .catch(() => undefined)
+}
+
+/** Clears a gate whose holder crashed. Claim names are unique, so a newer claim is never removed. */
+async function evictStaleGate(gatePath: string): Promise<void> {
+  try {
+    // List before checking the age: a gate that replaced the listed one reads as fresh.
+    const names = await readdir(gatePath)
+    if (!isOlderThan(await stat(gatePath), GATE_STALE_MS)) {
+      return
+    }
+    for (const name of names) {
+      await rm(join(gatePath, name), REMOVE_OPTIONS)
+    }
+    await rmdir(gatePath)
+  } catch (error) {
+    if (!isContentionError(error)) {
+      throw error
+    }
+  }
+}
+
+/** Runs `run` under the gate, again while it returns null; null once `waitMs` has passed. */
+async function withGate<T>(
+  lockPath: string,
+  waitMs: number,
+  run: (claimPath: string) => Promise<T | null>
+): Promise<T | null> {
+  const gatePath = `${lockPath}.reclaim`
+  const deadline = Date.now() + waitMs
+  for (;;) {
+    const claimPath = await tryEnterGate(gatePath)
+    if (claimPath) {
+      try {
+        const result = await run(claimPath)
+        if (result !== null) {
+          return result
+        }
+      } finally {
+        await leaveGate(gatePath, claimPath)
+      }
+    } else {
+      await evictStaleGate(gatePath)
+    }
+    if (Date.now() >= deadline) {
+      return null
+    }
+    await sleep(GATE_POLL_MS)
+  }
+}
+
+/** Takes the lock directory away by moving it into the claim. A holder suspended until its claim
+ *  was evicted has no destination left, so it cannot move the lock another contender now owns. */
+async function moveIntoClaim(lockPath: string, claimPath: string): Promise<boolean> {
+  try {
+    await rename(lockPath, join(claimPath, 'lock'))
+    return true
+  } catch (error) {
+    if (isContentionError(error)) {
+      return false
+    }
+    throw error
+  }
+}
+
+async function tryAcquireDirectory(lockPath: string, staleMs: number): Promise<boolean> {
+  if (await tryCreateDirectory(lockPath)) {
+    return true
+  }
+  const observed = await statIfPresent(lockPath)
+  if (!observed) {
+    // Released concurrently; try acquiring once more immediately.
+    return tryCreateDirectory(lockPath)
+  }
+  if (!isOlderThan(observed, staleMs)) {
+    return false
+  }
+  const reclaimed = await withGate(lockPath, GATE_WAIT_MS, async (claimPath) => {
+    // Recheck: the lock may have been released, refreshed or reclaimed before the gate was ours.
+    const current = await statIfPresent(lockPath)
+    if (current && !isOlderThan(current, staleMs)) {
+      return false
+    }
+    if (current && !(await moveIntoClaim(lockPath, claimPath))) {
+      return null
+    }
+    return tryCreateDirectory(lockPath)
+  })
+  return reclaimed ?? false
 }
 
 /**
@@ -185,7 +326,6 @@ export async function lock(
   let compromised = false
   const initialStat = await stat(lockPath)
   let expectedMtimeMs = initialStat.mtimeMs
-  const initialIno = process.platform === 'win32' ? 0 : initialStat.ino
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
 
   const stopRefresh = (): void => {
@@ -204,47 +344,54 @@ export async function lock(
     options.onCompromised?.(error)
   }
 
-  const scheduleRefresh = (): void => {
+  const refresh = async (): Promise<void> => {
+    try {
+      const refreshed = await withGate(lockPath, GATE_WAIT_MS, async () => {
+        if (released) {
+          return true
+        }
+        const current = await stat(lockPath)
+        if (!sameLockDirectory(initialStat, current, expectedMtimeMs)) {
+          markCompromised(
+            createLockError(
+              `Lock file at ${lockPath} was modified by another process`,
+              'ECOMPROMISED',
+              filePath
+            )
+          )
+          return true
+        }
+        const now = new Date()
+        await utimes(lockPath, now, now)
+        expectedMtimeMs = (await stat(lockPath)).mtimeMs
+        return true
+      })
+      // A busy gate is no evidence of loss, and a crashed holder's gate clears within its window.
+      if (!refreshed && Date.now() - expectedMtimeMs > staleMs + GATE_STALE_MS) {
+        throw new Error('timed out waiting for another process')
+      }
+      scheduleRefresh(refreshed ? updateMs : GATE_WAIT_MS)
+    } catch (error) {
+      const message =
+        getErrorCode(error) === 'ENOENT'
+          ? `Lock file at ${lockPath} was removed externally`
+          : `Unable to refresh lock file at ${lockPath}: ${error instanceof Error ? error.message : String(error)}`
+      markCompromised(createLockError(message, 'ECOMPROMISED', filePath))
+    }
+  }
+
+  const scheduleRefresh = (delayMs: number): void => {
     if (released || compromised) {
       return
     }
     refreshTimer = setTimeout(() => {
       refreshTimer = undefined
-      if (released || compromised) {
-        return
-      }
-      void (async () => {
-        try {
-          const current = await stat(lockPath)
-          const inoChanged = initialIno > 0 && current.ino > 0 && current.ino !== initialIno
-          const mtimeUnexpected = Math.abs(current.mtimeMs - expectedMtimeMs) > MTIME_TOLERANCE_MS
-          if (inoChanged || mtimeUnexpected) {
-            markCompromised(
-              createLockError(
-                `Lock file at ${lockPath} was modified by another process`,
-                'ECOMPROMISED',
-                filePath
-              )
-            )
-            return
-          }
-          const now = new Date()
-          await utimes(lockPath, now, now)
-          expectedMtimeMs = (await stat(lockPath)).mtimeMs
-          scheduleRefresh()
-        } catch (error) {
-          const message =
-            getErrorCode(error) === 'ENOENT'
-              ? `Lock file at ${lockPath} was removed externally`
-              : `Unable to refresh lock file at ${lockPath}: ${error instanceof Error ? error.message : String(error)}`
-          markCompromised(createLockError(message, 'ECOMPROMISED', filePath))
-        }
-      })()
-    }, updateMs)
+      void refresh()
+    }, delayMs)
     refreshTimer.unref()
   }
 
-  scheduleRefresh()
+  scheduleRefresh(updateMs)
 
   return async () => {
     if (released) {
@@ -255,6 +402,26 @@ export async function lock(
     if (compromised) {
       return
     }
-    await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
+    const settled = await withGate(lockPath, GATE_RELEASE_WAIT_MS, async (claimPath) => {
+      const current = await statIfPresent(lockPath)
+      // Remove only the lock directory this release acquired; another contender may own the path.
+      if (!current || !sameLockDirectory(initialStat, current, expectedMtimeMs)) {
+        return true
+      }
+      return (await moveIntoClaim(lockPath, claimPath)) || null
+    }).catch((error: unknown) => {
+      // The directory holding the lock is gone, and the lock with it.
+      if (getErrorCode(error) === 'ENOENT') {
+        return true
+      }
+      throw error
+    })
+    if (!settled) {
+      throw createLockError(
+        `Timed out releasing ${lockPath}; it stays locked until it goes stale`,
+        'ETIMEDOUT',
+        filePath
+      )
+    }
   }
 }

@@ -13,7 +13,8 @@ const BACKGROUND_COMPLETION_STARTS_TURN: ReadonlySet<BotAgent> = new Set([
   'opencode2',
   'kimi',
   'grok',
-  'muse'
+  'muse',
+  'gajae-code'
 ])
 
 export function botBackgroundCompletionStartsTurn(agent: BotAgent): boolean {

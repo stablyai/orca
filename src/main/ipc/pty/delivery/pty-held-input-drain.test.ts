@@ -35,13 +35,17 @@ describe('pty-held-input-drain', () => {
     const runtime = {
       parts: {
         records: {
+          ptysById: new Map(),
           terminalRunFacts: {
             recordInput: (id: string, inputKind: string, data: string) => {
               recordedInputs.push({ id, inputKind, data })
             }
           }
         },
-        agents: { claimStartupDialogChoice: () => true },
+        agents: {
+          claimStartupDialogChoice: () => true,
+          tuiIdleEvidenceSource: { readCaughtUpRuledScreen: () => null }
+        },
         output: { observeClaudeTerminalEvidence: () => {} },
         views: {
           getDriver: () => ({ kind: inputPaused ? 'mobile' : 'desktop' }),

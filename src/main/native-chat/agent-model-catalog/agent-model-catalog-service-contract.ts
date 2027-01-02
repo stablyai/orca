@@ -74,6 +74,8 @@ export type AgentModelCatalogReadParams = {
   progress?: boolean
   records?: AgentModelCatalogReadRecords | null
   operation?: AgentModelCatalogReadOperation
+  /** A remote requester can leave without ending another reader's listing. */
+  signal?: AbortSignal
   /** Original explicit operation budget, shared with compatibility saved-scope continuation. */
   deadline?: number
   sessionId?: string

@@ -45,6 +45,36 @@ describe('binary stream UTF-16 preservation', () => {
     }
   )
 
+  it('preserves consumed color-query metadata on a transformed JSON fallback frame', () => {
+    const received = reader()
+    const data = '\ud83d'
+    streamFramesFor('binary-v1').data(
+      { write: (chunk) => received.feed(chunk) },
+      'session',
+      data,
+      1024,
+      11,
+      18,
+      true,
+      true
+    )
+    expect(received.events).toEqual([
+      {
+        type: 'event',
+        event: 'data',
+        sessionId: 'session',
+        payload: {
+          data,
+          seq: 18,
+          rawLength: 11,
+          sequenceChars: 11,
+          transformed: true,
+          consumedColorQuery: true
+        }
+      }
+    ])
+  })
+
   it('keeps JSON fallback frames inside the byte cap and preserves sequence positions', () => {
     const data = '\ud83d\x1b[32m"quoted"\n'.repeat(1000)
     const received = reader()

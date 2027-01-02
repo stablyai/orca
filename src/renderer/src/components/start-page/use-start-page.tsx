@@ -69,7 +69,8 @@ type StartPageArgs = {
   agent: string | null
   readAgentPick: () => ComposerAgentPick | undefined
   choice: AgentLaunchChoice | undefined
-  readPickerInputs: StartPagePlacementArgs['readPickerInputs']
+  readPickerInputs: Parameters<typeof useStartPageChat>[0]['readPickerInputs']
+  agreeToLaunch: StartPagePlacementArgs['agreeToLaunch']
   /** The user changed something the opener did not bring. */
   changed: boolean
   onDraftChange: ((draft: StartPageDraft) => void) | undefined
@@ -96,6 +97,7 @@ function useStartPageInputs({
   agent,
   choice,
   readPickerInputs,
+  agreeToLaunch,
   onClose,
   isCancelled,
   isInFront
@@ -155,7 +157,7 @@ function useStartPageInputs({
     terminalCommand,
     agent,
     choice,
-    readPickerInputs,
+    agreeToLaunch,
     onClose,
     isCancelled,
     isInFront
@@ -188,8 +190,6 @@ function useStartPageInputs({
     chat: choice?.route === 'structured-native-chat',
     hasAgent: agent !== null
   })
-  const projectless = noProject.selected
-  const takesImages = contacts.picked ? contacts.takesImages : chat.takesImages
   return {
     target,
     box,
@@ -213,9 +213,9 @@ function useStartPageInputs({
     startsThread,
     sourceWorktreeId,
     chat,
-    projectless,
+    projectless: noProject.selected,
     projectGroupId,
-    takesImages
+    takesImages: contacts.picked ? contacts.takesImages : chat.takesImages
   }
 }
 

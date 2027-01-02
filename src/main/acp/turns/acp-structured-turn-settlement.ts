@@ -1,4 +1,7 @@
-import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  type SubmissionRejectionFact
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
@@ -17,8 +20,12 @@ import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-co
 
 export type AcpInFlightTurn = {
   send: AcpTurnSend
+  /** Opens this prompt's turn once, just before its first wire prompt after any wait for room. */
+  atSend?: () => void
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
   sent: boolean
+  /** Sent while the agent ran a turn of its own, whose reports then prove nothing of this one. */
+  overAgentTurn?: boolean
   /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while
    *  its reply still streams ahead of a steer. */
   settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown }
@@ -30,24 +37,63 @@ export type AcpTurnSettlementSink = {
     joined?: AgentJournalItemIdentity,
     notAnswered?: AgentJournalNotAnswered
   ) => void
-  reject: (clientMessageId: string, fact: SubmissionRejectionFact) => void
+  reject: (clientMessageId: string, fact: SubmissionRejectionFact, unrun?: true) => void
   unknown: (clientMessageId: string, reason: string) => void
 }
 
 export function openAcpPromptTurn(
   lane: AcpStructuredTurnsDeps['lane'],
-  send: AcpTurnSend
+  entry: AcpInFlightTurn
 ): { promptId: string } {
+  const { send } = entry
+  entry.overAgentTurn = lane.openTurnId !== null
   lane.agentTurn.end()
   const opened = lane.translator.openPrompt(send.clientMessageId, send.requestedAt)
   lane.apply(opened.events)
   return opened
 }
 
+/** Opens the prompt turn once, just before its first wire prompt after any wait for room. */
+export function openAcpPromptTurnOnce(
+  lane: AcpStructuredTurnsDeps['lane'],
+  entry: AcpInFlightTurn
+): () => void {
+  let opened = false
+  return () => {
+    if (opened) {
+      return
+    }
+    opened = true
+    openAcpPromptTurn(lane, entry)
+  }
+}
+
 export type AcpEarlierPromptAnswer = (
   received?: (response: PromptResponse) => void,
   rejected?: (error: unknown) => void
 ) => Promise<PromptResponse>
+
+/** Accepts a prompt `promptTaken` holds back once an update proves the agent took it. */
+function watchPromptTaken(
+  { connection, dialect, lane }: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane'>,
+  entry: AcpInFlightTurn
+): void {
+  const { promptTaken } = dialect ?? {}
+  if (!promptTaken) {
+    return
+  }
+  let ownTurnEnded = false
+  lane.translator.beforeUpdate = (update) => {
+    const retry = connection.promptRetry
+    ownTurnEnded ||= entry.sent === true && !!update && dialect?.agentPhase?.(update) === 'ended'
+    // Under a turn of the agent's own, an update before its end or a refusal may be that turn's.
+    const unproven =
+      retry === 'waiting' || (entry.overAgentTurn === true && !ownTurnEnded && retry !== 'sent')
+    if (entry.sent && !unproven && update && promptTaken(update)) {
+      lane.apply(lane.translator.prompts.take(entry.send.clientMessageId))
+    }
+  }
+}
 
 export function sendAcpTurnPrompt(
   deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane'>,
@@ -61,6 +107,7 @@ export function sendAcpTurnPrompt(
   earlier?: AcpEarlierPromptAnswer
 ): void {
   const { busyObserver } = handlers
+  const observer = entry.atSend ? { ...busyObserver, onBeforeSend: entry.atSend } : busyObserver
   const meta = deps.lane.translator.injectsPromptIdentity
     ? { promptId, requestId: promptId }
     : undefined
@@ -79,6 +126,7 @@ export function sendAcpTurnPrompt(
         handle(answer)
       }
     }
+  watchPromptTaken(deps, entry)
   const onResult = once(handlers.onResult)
   const onError = once(handlers.onError)
   if (!earlier) {
@@ -90,8 +138,8 @@ export function sendAcpTurnPrompt(
       ? earlier(onResult, onError)
       : earlier()
     : deps.dialect?.promptSteers
-      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError, busyObserver)
-      : deps.connection.prompt(entry.send.prompt, meta, undefined, undefined, busyObserver)
+      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError, observer)
+      : deps.connection.prompt(entry.send.prompt, meta, undefined, undefined, observer)
   entry.sent = true
   answered.then(onResult, onError)
 }
@@ -198,7 +246,7 @@ export function settleAcpUnexpectedError(
 }
 
 export function settleAcpEndedTurns(
-  deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
+  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
   sink: AcpTurnSettlementSink,
   inFlight: {
     active: AcpInFlightTurn | null
@@ -222,6 +270,14 @@ export function settleAcpEndedTurns(
       } else {
         rejectAcpPreOpenSend(deps, sink, send.clientMessageId, cause)
       }
+    } else if (opened && deps.dialect?.promptTaken && deps.connection.promptRetry === 'waiting') {
+      // Still waiting for room, it was never taken: it waits as a send a Stop withdrew.
+      deps.lane.translator.prompts.take(send.clientMessageId)
+      sink.reject(
+        send.clientMessageId,
+        agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
+        true
+      )
     } else {
       sink.unknown(send.clientMessageId, reason)
     }

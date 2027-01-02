@@ -6,7 +6,9 @@ import { createHash, randomBytes } from 'node:crypto'
 import { BOT_TOOLS_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   sharedToolProcessSessionEnv,
-  type PublishSharedToolProcessSessionEnv
+  type CheckSharedToolProcessCaller,
+  type SharedToolProviderRequest,
+  type SharedToolProcessConfig
 } from './shared-tool-process-session-env'
 import type { ToolRelayFrontCaller } from '../../../daemon/protocol/daemon-tool-relay-front-protocol'
 import {
@@ -15,6 +17,7 @@ import {
 } from '../../../provider-relay/provider-relay-front-pins'
 
 const callers = new Map<string, Readonly<Record<string, string>>>()
+const callerChecks = new Map<string, CheckSharedToolProcessCaller>()
 
 /** Each kept chat's caller, the one its daemon start holds for its agent's tools. */
 const keptCallers = new Map<string, ToolRelayFrontCaller>()
@@ -58,6 +61,21 @@ export function sharedToolProcessCaller(token: string): Readonly<Record<string, 
   return callers.get(hashToken(token)) ?? null
 }
 
+export async function checkSharedToolProcessCaller(token: string, callerPid?: number) {
+  const key = hashToken(token)
+  const check = callerChecks.get(key)
+  if (check) {
+    if (callerPid === undefined || !(await check(callerPid))) {
+      return null
+    }
+    // A host change or invalidation during the await replaces the check; the captured one no longer speaks.
+    if (callerChecks.get(key) !== check) {
+      return null
+    }
+  }
+  return callers.get(key) ?? null
+}
+
 /** One launched child's token, from spawn until its process exits (`end`). */
 export class SharedToolProcessSession {
   private withdraw: Promise<(() => Promise<void>) | null> | null = null
@@ -66,19 +84,22 @@ export class SharedToolProcessSession {
   private keptFor: string | null = null
   /** Handed to the spawn, but the chat's kept caller only once this launch's agent started. */
   private pendingKeep: { chatKey: string; kept: ToolRelayFrontCaller } | null = null
+  private providerSessionId: string | undefined
+  private providerRequest: SharedToolProviderRequest | undefined
+  private callerBindingRevision = 0
 
   private constructor(
     private readonly token: string,
     private readonly key: string,
     private readonly sealed: Readonly<Record<string, string>>,
     private readonly tools: Readonly<Record<string, string | null>>,
-    private readonly publishSessionEnv: PublishSharedToolProcessSessionEnv,
+    private readonly config: Pick<SharedToolProcessConfig, 'publishSessionEnv' | 'bindCaller'>,
     private readonly agentVersion: string | undefined
   ) {}
 
   /** A token for a launch whose tools run in a shared process; null for any other launch. */
   static forLaunch(
-    spec: { sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv } },
+    spec: { sharedToolProcess?: Pick<SharedToolProcessConfig, 'publishSessionEnv' | 'bindCaller'> },
     sealed: Readonly<Record<string, string>>,
     agentVersion?: string,
     visualsPrompt?: string
@@ -95,7 +116,7 @@ export class SharedToolProcessSession {
       key,
       sealed,
       tools,
-      spec.sharedToolProcess.publishSessionEnv,
+      spec.sharedToolProcess,
       agentVersion
     )
   }
@@ -105,7 +126,7 @@ export class SharedToolProcessSession {
    * already hold. Null when none is kept for the chat.
    */
   static reattached(
-    spec: { sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv } },
+    spec: { sharedToolProcess?: Pick<SharedToolProcessConfig, 'publishSessionEnv' | 'bindCaller'> },
     sealed: Readonly<Record<string, string>>,
     chatKey: string,
     agentVersion?: string,
@@ -123,7 +144,7 @@ export class SharedToolProcessSession {
       key,
       sealed,
       tools,
-      spec.sharedToolProcess.publishSessionEnv,
+      spec.sharedToolProcess,
       agentVersion
     )
     session.keptFor = chatKey
@@ -138,7 +159,12 @@ export class SharedToolProcessSession {
     const caller = callers.get(this.key)
     const kept = caller ? { owner, token: this.token, caller: { ...caller } } : null
     const launch = { chatKey, spawnToken: providerRelayFrontSpawnToken(this.sealed) }
-    if (this.ended || !kept || !stageProviderRelayFrontCaller(launch, kept)) {
+    if (
+      this.ended ||
+      this.config.bindCaller ||
+      !kept ||
+      !stageProviderRelayFrontCaller(launch, kept)
+    ) {
       return false
     }
     // A reattach keeps the chat's kept caller as it is: the agent already holds that token.
@@ -161,31 +187,56 @@ export class SharedToolProcessSession {
   discard(): void {
     this.ended = true
     callers.delete(this.key)
+    callerChecks.delete(this.key)
     this.forgetKept()
   }
 
   /** `opened` once its session's tools have their identity. A chat that fails to publish keeps no
    *  identity and refuses; a bot's session doesn't start, since without its token it would pass as
    *  the owner, past the bot's own limits. */
-  async publishFor<T extends { link?: { handle: { nativeId: string } } }>(opened: T): Promise<T> {
-    await this.publish(opened.link?.handle.nativeId)
+  async publishFor<T extends { link?: { handle: { nativeId: string } } }>(
+    opened: T,
+    request?: SharedToolProviderRequest
+  ): Promise<T> {
+    await this.publish(opened.link?.handle.nativeId, request)
     return opened
   }
 
-  private async publish(providerSessionId: string | undefined): Promise<void> {
+  private async publish(
+    providerSessionId: string | undefined,
+    request: SharedToolProviderRequest | undefined
+  ): Promise<void> {
     if (this.ended || this.withdraw || providerSessionId === undefined) {
       return
     }
-    const publish = this.publishSessionEnv
+    this.providerSessionId = providerSessionId
+    this.providerRequest = request
+    const { bindCaller, publishSessionEnv } = this.config
     const mustReach = this.sealed[BOT_TOOLS_TOKEN_ENV] !== undefined
-    const published = publish({
-      env: this.sealed,
-      providerSessionId,
-      values: this.tools,
-      live: () => !this.ended,
-      mustReach,
-      ...(this.agentVersion ? { agentVersion: this.agentVersion } : {})
-    })
+    const published = (async () => {
+      if (bindCaller) {
+        const revision = ++this.callerBindingRevision
+        callerChecks.set(this.key, async () => false)
+        if (!request) {
+          throw new Error('The provider connection cannot bind its tool caller')
+        }
+        const check = await bindCaller(providerSessionId, request)
+        if (this.ended) {
+          return null
+        }
+        if (revision === this.callerBindingRevision) {
+          callerChecks.set(this.key, check)
+        }
+      }
+      return publishSessionEnv({
+        env: this.sealed,
+        providerSessionId,
+        values: this.tools,
+        live: () => !this.ended,
+        mustReach,
+        ...(this.agentVersion ? { agentVersion: this.agentVersion } : {})
+      })
+    })()
     this.withdraw = published.catch((error: unknown) => {
       console.warn('[agent-session] Could not give a shared tool process its session', error)
       return null
@@ -193,12 +244,45 @@ export class SharedToolProcessSession {
     await (mustReach ? published : this.withdraw)
   }
 
+  /** The provider host moved on the same connection: bind the same token to the new authoritative
+   *  host, replacing the old check before verifying it. A failed refresh stays fail-closed and
+   *  rejects so the caller can retry it. */
+  async rebindCaller(): Promise<void> {
+    const bindCaller = this.config.bindCaller
+    if (this.ended || !bindCaller || this.providerSessionId === undefined) {
+      return
+    }
+    const revision = ++this.callerBindingRevision
+    callerChecks.set(this.key, async () => false)
+    const request = this.providerRequest
+    if (!request) {
+      throw new Error('The provider connection cannot rebind its tool caller')
+    }
+    const check = await bindCaller(this.providerSessionId, request)
+    if (!this.ended && revision === this.callerBindingRevision) {
+      callerChecks.set(this.key, check)
+    }
+  }
+
+  /** The authoritative host is unknown: keep the token but accept no unverified caller PID. */
+  invalidateCallerBinding(): void {
+    if (this.ended || !this.config.bindCaller) {
+      return
+    }
+    this.callerBindingRevision += 1
+    if (this.providerSessionId !== undefined) {
+      callerChecks.set(this.key, async () => false)
+    }
+  }
+
   end(): void {
     if (this.ended) {
       return
     }
     this.ended = true
+    this.callerBindingRevision += 1
     callers.delete(this.key)
+    callerChecks.delete(this.key)
     this.forgetKept()
     void this.withdrawPublished()
   }

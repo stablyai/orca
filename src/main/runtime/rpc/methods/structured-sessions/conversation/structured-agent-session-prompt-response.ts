@@ -1,9 +1,13 @@
 import { SHARE_BY_ENVELOPE_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID } from '#shared/agent-session/options/selection/agent-default-model-consent'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
 import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
-import { clientReadsOptionsWithoutModel } from '../structured-agent-session-policy'
+import {
+  canConsentToStructuredAgentDefaultModel,
+  clientReadsOptionsWithoutModel
+} from '../structured-agent-session-policy'
 import {
   requireStructuredAgentAudience,
   requireStructuredSessionHost as requireSessionHost,
@@ -69,6 +73,14 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.setOption']> => {
       if (params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
         requirePersonInteractionCaller(ctx, 'change agent session permission mode')
+      }
+      if (params.key === AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID) {
+        requirePersonInteractionCaller(ctx, "change an agent's default model")
+        if (!canConsentToStructuredAgentDefaultModel(ctx)) {
+          throw new InvalidArgumentError(
+            'Only the owner can consent to changing the agent’s default model.'
+          )
+        }
       }
       return requireSessionHost(ctx, params.envelope.sessionId).mutations.setOption(
         { ...callerFor(ctx), readsOptionsWithoutModel: clientReadsOptionsWithoutModel(ctx) },

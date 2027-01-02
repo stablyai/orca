@@ -231,6 +231,7 @@ export async function foundConversation(
             { uncommittedCreate: true }
           )
       await params.fork?.revalidate()
+      options.beforeFounding?.()
       const first = options.firstMessage
       if (first) {
         await options.beforeFirstMessage?.()

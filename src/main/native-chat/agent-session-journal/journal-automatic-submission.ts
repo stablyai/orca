@@ -15,6 +15,7 @@ export type JournalAutomaticSelection = {
     ready: boolean
     closing: boolean
     stopping: boolean
+    ending?: true
   } | null
   steering: StructuredMessageSteeringInputs
   /** Whether other agents' mail may join a running turn. False where the provider can only take a

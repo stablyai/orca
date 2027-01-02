@@ -65,6 +65,12 @@ export type AcpStructuredConnection = Pick<
   steerSession?: AcpAgentConnection['steerSession']
   probeSteerSession?: AcpAgentConnection['probeSteerSession']
   stderrTailAfterExit?: AcpAgentConnection['stderrTailAfterExit']
+  readSessionHost?: AcpAgentConnection['readSessionHost']
+  stopOwnWork?: AcpAgentConnection['stopOwnWork']
+  confirmOwnWorkStopped?: AcpAgentConnection['confirmOwnWorkStopped']
+  trackGoalStopRecovery?: AcpAgentConnection['trackGoalStopRecovery']
+  readonly leavesSession?: AcpAgentConnection['leavesSession']
+  readonly promptRetry?: AcpAgentConnection['promptRetry']
   readonly lastCloseResult?: AcpAgentConnection['lastCloseResult']
   readonly lostBeforeExit?: AcpAgentConnection['lostBeforeExit']
   readonly kept?: AcpKeptSessionLike | null

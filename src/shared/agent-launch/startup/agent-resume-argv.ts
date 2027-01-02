@@ -11,7 +11,7 @@ export function getAgentResumeLaunchModelArgs(
   agent: TuiAgent,
   tokens: readonly string[]
 ): string[] {
-  if (agent !== 'claude' && agent !== 'antigravity') {
+  if (agent !== 'claude' && agent !== 'antigravity' && agent !== 'gajae-code') {
     return []
   }
   const retained: string[] = []
@@ -20,12 +20,18 @@ export function getAgentResumeLaunchModelArgs(
     if (token === '--') {
       break
     }
-    if (token.startsWith('--model=') || (agent === 'antigravity' && token.startsWith('-model='))) {
+    if (
+      token.startsWith('--model=') ||
+      (agent === 'antigravity' && token.startsWith('-model=')) ||
+      (agent === 'gajae-code' && token.startsWith('--mpreset='))
+    ) {
       retained.push(token)
       continue
     }
     if (
-      (token === '--model' || (agent === 'antigravity' && token === '-model')) &&
+      (token === '--model' ||
+        (agent === 'antigravity' && token === '-model') ||
+        (agent === 'gajae-code' && token === '--mpreset')) &&
       index + 1 < tokens.length
     ) {
       retained.push(token, tokens[index + 1])
@@ -125,6 +131,8 @@ export function getAgentResumeArgv(
         : null
     case 'jcode':
       return providerSession.key === 'session_id' ? ['jcode', '--resume', id] : null
+    case 'gajae-code':
+      return providerSession.key === 'session_id' ? ['gjc', '--resume', id] : null
     case 'kiro':
       return providerSession.key === 'session_id' ? ['kiro-cli', '--resume-id', id] : null
     case 'hermes':

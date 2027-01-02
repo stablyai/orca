@@ -55,13 +55,15 @@ export class TerminalRunFactsRegister {
   private readonly runsByPtyId = new Map<string, TerminalRunRecord>()
   // Why apart from the run record: input must count on a PTY main adopted without a commit.
   private readonly lastInputAtByPtyId = new Map<string, number>()
-  private readonly lastTextInputAtByPtyId = new Map<string, number>()
+  private readonly textInputsByPtyId = new Map<string, { at: number; revision: number }>()
   private readonly lastDrivingInputAtByPtyId = new Map<string, number>()
   private readonly heldMailNoticeAtByPtyId = new Map<string, number>()
   private readonly typedMailNoticeByPtyId = new Map<string, string>()
   private readonly lastAttentionInputAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
+  private readonly gjcSetupKeysByPtyId = new Map<string, number>()
+  private readonly gjcNonSetupDrivingByPtyId = new Set<string>()
   private readonly personTypingByPtyId = new Set<string>()
   private readonly userOpenedByPtyId = new Set<string>()
   private readonly unattributedDraftSeenAtByPtyId = new Map<string, number>()
@@ -113,13 +115,15 @@ export class TerminalRunFactsRegister {
       origin === 'reattach' && (incarnationId === null || !previous?.incarnationId)
     if (!sameProcess) {
       this.lastInputAtByPtyId.delete(commit.id)
-      this.lastTextInputAtByPtyId.delete(commit.id)
+      this.textInputsByPtyId.delete(commit.id)
       this.lastDrivingInputAtByPtyId.delete(commit.id)
       this.heldMailNoticeAtByPtyId.delete(commit.id)
       this.typedMailNoticeByPtyId.delete(commit.id)
       this.lastTypedInputAtByPtyId.delete(commit.id)
       this.lastAttentionInputAtByPtyId.delete(commit.id)
       this.typedInputRevisionByPtyId.delete(commit.id)
+      this.gjcSetupKeysByPtyId.delete(commit.id)
+      this.gjcNonSetupDrivingByPtyId.delete(commit.id)
       this.personTypingByPtyId.delete(commit.id)
       this.userOpenedByPtyId.delete(commit.id)
       this.unattributedDraftSeenAtByPtyId.delete(commit.id)
@@ -143,14 +147,26 @@ export class TerminalRunFactsRegister {
   }
 
   /** Record before provider write because exit input can end the process before return; filter replies even if mislabeled driving. */
-  recordInput(ptyId: string, inputKind: TerminalInputKind, data: string, now = Date.now()): void {
+  recordInput(
+    ptyId: string,
+    inputKind: TerminalInputKind,
+    data: string,
+    now = Date.now(),
+    gjcSetupNavigation = false
+  ): void {
     if (inputKind === 'query-reply' || isUntypedTerminalInput(data)) {
       return
     }
     this.lastInputAtByPtyId.set(ptyId, now)
     const isPointerReport = isTerminalPointerReportOnly(data)
     if (!isPointerReport) {
-      this.lastTextInputAtByPtyId.set(ptyId, now)
+      const textInput = this.textInputsByPtyId.get(ptyId)
+      if (textInput) {
+        textInput.at = now
+        textInput.revision++
+      } else {
+        this.textInputsByPtyId.set(ptyId, { at: now, revision: 1 })
+      }
       // ESC CR is Shift+Enter, which starts a new line in the draft.
       if (inputKind === 'driving' && (!data.endsWith('\r') || data.endsWith('\x1b\r'))) {
         this.personTypingByPtyId.add(ptyId)
@@ -160,6 +176,9 @@ export class TerminalRunFactsRegister {
     }
     const run = this.runsByPtyId.get(ptyId)
     if (isDrivingInputKind(inputKind)) {
+      if (!gjcSetupNavigation) {
+        this.gjcNonSetupDrivingByPtyId.add(ptyId)
+      }
       if (inputKind === 'driving') {
         this.lastDrivingInputAtByPtyId.set(ptyId, now)
         if (!isTerminalHoverOrWheelReportOnly(data)) {
@@ -168,6 +187,9 @@ export class TerminalRunFactsRegister {
         if (!isPointerReport) {
           this.lastTypedInputAtByPtyId.set(ptyId, now)
           this.typedInputRevisionByPtyId.set(ptyId, this.readTypedInputRevision(ptyId) + 1)
+          if (gjcSetupNavigation) {
+            this.gjcSetupKeysByPtyId.set(ptyId, (this.gjcSetupKeysByPtyId.get(ptyId) ?? 0) + 1)
+          }
         }
       }
       for (const listener of this.inputListeners) {
@@ -212,13 +234,13 @@ export class TerminalRunFactsRegister {
       firstUserInputAt: null,
       firstClientInputAt: null
     }
-    if (run.incarnationId !== incarnationId || this.lastTextInputAtByPtyId.has(ptyId)) {
+    if (run.incarnationId !== incarnationId || this.textInputsByPtyId.has(ptyId)) {
       return
     }
     // The run names the process, so a commit for another one drops these.
     this.runsByPtyId.set(ptyId, run)
-    // Older than any input this run sees.
-    this.lastTextInputAtByPtyId.set(ptyId, 0)
+    // Older than any input this run sees; restored state is not a typed-input revision.
+    this.textInputsByPtyId.set(ptyId, { at: 0, revision: 0 })
     this.lastTypedInputAtByPtyId.set(ptyId, 0)
     // Now, not 0: idle sleep and account switches spare only text newer than the agent's last turn.
     this.lastAttentionInputAtByPtyId.set(ptyId, Date.now())
@@ -270,7 +292,11 @@ export class TerminalRunFactsRegister {
 
   /** Like readLastInputAt, but not pointer reports, which submit nothing to the program. */
   readLastTextInputAt(ptyId: string): number | null {
-    return this.lastTextInputAtByPtyId.get(ptyId) ?? null
+    return this.textInputsByPtyId.get(ptyId)?.at ?? null
+  }
+
+  readTextInputRevision(ptyId: string): number {
+    return this.textInputsByPtyId.get(ptyId)?.revision ?? 0
   }
 
   /** Like readLastInputAt, but only `driving` input, so Orca's own launch and orchestration writes don't count. */
@@ -313,6 +339,22 @@ export class TerminalRunFactsRegister {
     return this.typedInputRevisionByPtyId.get(ptyId) ?? 0
   }
 
+  readGjcSetupKeyCount(ptyId: string): number {
+    return this.gjcSetupKeysByPtyId.get(ptyId) ?? 0
+  }
+
+  hasGjcLaunchInput(ptyId: string, incarnationId: string | null): boolean {
+    const typed = this.readTypedInputRevision(ptyId)
+    const setupKeys = this.readGjcSetupKeyCount(ptyId)
+    const run = this.read(ptyId, incarnationId)
+    return (
+      this.gjcNonSetupDrivingByPtyId.has(ptyId) ||
+      typed !== setupKeys ||
+      (run.firstUserInputAt !== null &&
+        (setupKeys === 0 || run.firstClientInputAt !== run.firstUserInputAt))
+    )
+  }
+
   /** When a composer draft no recorded input explains was first seen, e.g. one typed before an Orca
    *  restart into a process main later attached to; null, and forgotten, while there is none. */
   noteUnattributedDraft(ptyId: string, present: boolean, now = Date.now()): number | null {
@@ -352,13 +394,15 @@ export class TerminalRunFactsRegister {
   delete(ptyId: string): void {
     this.runsByPtyId.delete(ptyId)
     this.lastInputAtByPtyId.delete(ptyId)
-    this.lastTextInputAtByPtyId.delete(ptyId)
+    this.textInputsByPtyId.delete(ptyId)
     this.lastDrivingInputAtByPtyId.delete(ptyId)
     this.heldMailNoticeAtByPtyId.delete(ptyId)
     this.typedMailNoticeByPtyId.delete(ptyId)
     this.lastTypedInputAtByPtyId.delete(ptyId)
     this.lastAttentionInputAtByPtyId.delete(ptyId)
     this.typedInputRevisionByPtyId.delete(ptyId)
+    this.gjcSetupKeysByPtyId.delete(ptyId)
+    this.gjcNonSetupDrivingByPtyId.delete(ptyId)
     this.personTypingByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)
     this.unattributedDraftSeenAtByPtyId.delete(ptyId)

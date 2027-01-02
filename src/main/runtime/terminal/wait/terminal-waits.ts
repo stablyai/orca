@@ -33,6 +33,9 @@ export class TerminalWaits {
   }
 
   wait(handle: string, options?: WaitOptions): Promise<RuntimeTerminalWait> {
+    if (options?.gjcLaunch) {
+      return this.terminalWait.wait(handle, options)
+    }
     // A slept agent waits as an idle one rather than waking for a read.
     const slept = this.deps.resume().sleptAgentWakes.wait(handle, options)
     if (slept) {
@@ -75,7 +78,7 @@ export class TerminalWaits {
   settleOnIdleTitle(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
     const waiters = this.deps.records.terminalWaiters
       .forPty(ptyId)
-      .filter((waiter) => waiter.condition === 'tui-idle')
+      .filter((waiter) => waiter.condition === 'tui-idle' && !waiter.gjcLaunch)
     if (waiters.length === 0) {
       return
     }
@@ -197,6 +200,8 @@ function createTerminalWait({
       ...evidence,
       intervalMs: TUI_IDLE_POLL_INTERVAL_MS,
       getOutputSequence: (ptyId) => output.getPtyOutputSequence(ptyId),
+      stillNamesPty: (handle, pty) => records.getLivePtyForHandle(handle)?.pty === pty,
+      reject: (waiter, code) => records.terminalWaiters.reject(waiter, code),
       getForegroundProcess: (ptyId) => ptyHost.ptyController?.getForegroundProcess(ptyId) ?? null,
       hasCommandPainted: (ptyId) => hasTerminalCommandPainted(records.ptysById.get(ptyId) ?? {}),
       awaitsLaunchPaint: (ptyId) => awaitsTerminalLaunchPaint(records.ptysById.get(ptyId) ?? {}),

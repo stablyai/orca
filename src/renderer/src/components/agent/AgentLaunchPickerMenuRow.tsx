@@ -12,6 +12,8 @@ import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentLaunchSetupButton, type AgentPickerSetupIdentity } from './AgentLaunchSetupButton'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
+import type { AgentLaunchAnswer } from './launch-prompt/AgentLaunchPromptComposer'
+import { closeAgentPickerWhenLaunched } from './launch-menu/close-agent-picker-when-launched'
 import {
   agentMenuRowTooOld,
   agentPickerSurfaceReady,
@@ -36,7 +38,7 @@ export type AgentPickerMenuLaunch = (
   row: NewTabAgentMenuRow,
   draft?: AgentPickerDraft,
   entry?: AgentPickerEntry
-) => boolean | void | Promise<boolean>
+) => AgentLaunchAnswer
 
 export type AgentPickerActiveSetup = {
   id: string
@@ -110,6 +112,8 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
       })
     : undefined
   const closeMenu = useDropdownMenuClose()
+  const closeWhenLaunched = (result: AgentLaunchAnswer, draft?: AgentPickerDraft) =>
+    closeAgentPickerWhenLaunched(closeMenu, result, draft, entry)
   const surface =
     initial?.surface ?? (mode === 'select' ? selected?.surface : undefined) ?? entry.defaultSurface
   const launchBlocked = mode !== 'select' && terminalBlocked && surface === 'terminal'
@@ -183,13 +187,9 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
           onSelectAgent?.(entry.agent)
         }
       }}
-      onUse={(draft) => {
-        const result = runLaunch(pickerLaunchRow(entry, draft.surface), draft, entry)
-        if (result !== false) {
-          closeMenu()
-        }
-        return result
-      }}
+      onUse={(draft) =>
+        closeWhenLaunched(runLaunch(pickerLaunchRow(entry, draft.surface), draft, entry), draft)
+      }
       renderAnchor={(trigger) => (
         <div
           data-agent-launch-row
@@ -210,9 +210,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
                     : row.kind === 'terminal' || row.kind === 'cli'
                 ) ?? pickerLaunchRow(entry, surface))
             const result = draft ? runLaunch(row, draft, entry) : runLaunch(row, undefined)
-            if (result !== false) {
-              closeMenu()
-            }
+            void closeWhenLaunched(result, draft)
           }}
           onKeyDown={(event) => {
             if (

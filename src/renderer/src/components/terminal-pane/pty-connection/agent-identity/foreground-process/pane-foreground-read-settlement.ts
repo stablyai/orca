@@ -4,6 +4,7 @@ import {
   type RecognizedAgentProcess
 } from '#shared/agent-status/process/agent-process-recognition'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type {
   ForegroundReadReason,
   PaneForegroundAgentTrackerDeps
@@ -95,7 +96,7 @@ export async function confirmDiscoveredAgentForRouting(args: {
     (confirmedRead.remoteEvidenceVerdict === null ||
       confirmedRead.remoteEvidenceVerdict === 'live') &&
     (isShellProcess(confirmedRead.processName) ||
-      !isAgentForegroundWrapperProcess(confirmedRead.processName))
+      !isAgentForegroundWrapperProcess(confirmedRead.processName, args.recognized.agent))
   if (isConfirmedConcreteNonAgent) {
     if (args.reason === 'command' && args.retryDelay !== undefined) {
       args.scheduleRetry(args.retryDelay)
@@ -130,8 +131,9 @@ export function shouldRetryUnrecognizedForegroundRead(args: {
   reason: ForegroundReadReason
   processName: string | null
   hasConfirmationExpectation: boolean
+  expectedAgent?: TerminalAgent
 }): boolean {
-  const { retryDelay, reason, processName, hasConfirmationExpectation } = args
+  const { retryDelay, reason, processName, hasConfirmationExpectation, expectedAgent } = args
   if (retryDelay === undefined) {
     return false
   }
@@ -139,7 +141,8 @@ export function shouldRetryUnrecognizedForegroundRead(args: {
     hasConfirmationExpectation && (reason !== 'command-finished' || processName === null)
   return (
     shouldRetryExpectedIdentity ||
-    (processName !== null && (reason === 'command' || isAgentForegroundWrapperProcess(processName)))
+    (processName !== null &&
+      (reason === 'command' || isAgentForegroundWrapperProcess(processName, expectedAgent)))
   )
 }
 
@@ -149,6 +152,7 @@ export function settleUnrecognizedForegroundRead(args: {
   remoteEvidenceVerdict: 'live' | 'unverifiable' | 'exited' | null
   hasPriorAgentEvidence: boolean
   hadRoutingConfirmationExpectation: boolean
+  expectedAgent?: TerminalAgent
   clearAgentEvidence: () => void
   clearAgentExpectation: () => void
   deps: Pick<
@@ -166,6 +170,7 @@ export function settleUnrecognizedForegroundRead(args: {
     remoteEvidenceVerdict,
     hasPriorAgentEvidence,
     hadRoutingConfirmationExpectation,
+    expectedAgent,
     deps
   } = args
   if (reason === 'command') {
@@ -175,7 +180,7 @@ export function settleUnrecognizedForegroundRead(args: {
     }
     const isConcreteNonAgent =
       processName !== null &&
-      (isShellProcess(processName) || !isAgentForegroundWrapperProcess(processName))
+      (isShellProcess(processName) || !isAgentForegroundWrapperProcess(processName, expectedAgent))
     const revokeRouting =
       (hadRoutingConfirmationExpectation || hasPriorAgentEvidence) && isConcreteNonAgent
     deps.publish({
@@ -203,7 +208,7 @@ export function settleUnrecognizedForegroundRead(args: {
     } else if (
       (hasPriorAgentEvidence || hadRoutingConfirmationExpectation) &&
       processName !== null &&
-      !isAgentForegroundWrapperProcess(processName) &&
+      !isAgentForegroundWrapperProcess(processName, expectedAgent) &&
       (remoteEvidenceVerdict === null || remoteEvidenceVerdict === 'live')
     ) {
       args.clearAgentExpectation()
@@ -242,7 +247,7 @@ export function settleUnrecognizedForegroundRead(args: {
     ) {
       args.clearAgentExpectation()
       if (
-        !isAgentForegroundWrapperProcess(processName) &&
+        !isAgentForegroundWrapperProcess(processName, expectedAgent) &&
         (remoteEvidenceVerdict === null || remoteEvidenceVerdict === 'live')
       ) {
         // Concrete non-agent, non-wrapper processes (e.g. vim.exe) must veto stale explicit agent titles.

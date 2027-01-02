@@ -253,6 +253,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
           ...params,
           agent: optionCatalogAgent(params.agent),
           ...scope,
+          signal: ctx.signal,
           progress:
             ctx.clientKind === undefined ||
             ctx.clientCapabilities?.includes(AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY) ===

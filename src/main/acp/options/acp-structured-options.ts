@@ -28,6 +28,14 @@ import type {
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
+/** Confirmed input state `invalidateInput(key)` drops, kept to undo a definitive refusal. */
+export type AcpInputInvalidationSnapshot = {
+  applied: readonly (readonly [string, string])[]
+  unobserved: readonly string[]
+  /** The provider-reported current model when the proof was captured. */
+  reportedModel: string | undefined
+}
+
 export class AcpStructuredOptions {
   constructor(readonly dialect: AcpDialect = {}) {
     this.contextReport = dialect.contextReport
@@ -40,6 +48,8 @@ export class AcpStructuredOptions {
   configOptions: SessionConfigOption[] = []
   private models: SessionModelState | null = null
   modes: SessionModeState | null = null
+  /** `AcpDialect.listModels`, once the session answered it. */
+  fullModelList: Parameters<typeof menu.readAcpOptionsMenu>[0]['fullModelList'] = null
   hasSteerCommand = false
   steerReceipt?: string
   private commands: AgentSessionSlashCommand[] | undefined
@@ -83,14 +93,48 @@ export class AcpStructuredOptions {
     }
   }
 
-  invalidateInput(key: string): void {
-    const keys = [
+  private invalidatedKeys(key: string): readonly string[] {
+    return [
       key,
       ...(key === 'model' ? ['effort', 'fastMode', 'thinking'] : []),
       ...(key === 'effort' && this.dialect.effortChangesModel ? ['model'] : [])
     ]
+  }
+
+  invalidateInput(key: string): void {
+    for (const k of this.invalidatedKeys(key)) {
+      this.appliedInput.delete(k)
+      this.unobservedCurrent.add(k)
+    }
+  }
+
+  /** Confirmed state an invalidating write drops, so a definitive refusal can restore what still runs. */
+  captureInputInvalidation(key: string): AcpInputInvalidationSnapshot {
+    const keys = this.invalidatedKeys(key)
+    return {
+      applied: keys.flatMap((k) => {
+        const value = this.appliedInput.get(k)
+        return value === undefined ? [] : [[k, value] as const]
+      }),
+      unobserved: keys.filter((k) => this.unobservedCurrent.has(k)),
+      reportedModel: this.currentModel()
+    }
+  }
+
+  restoreInputInvalidation(key: string, snapshot: AcpInputInvalidationSnapshot): void {
+    // A provider report of another model during the write outranks the stale proof.
+    if (this.currentModel() !== snapshot.reportedModel) {
+      return
+    }
+    const keys = this.invalidatedKeys(key)
     for (const k of keys) {
       this.appliedInput.delete(k)
+      this.unobservedCurrent.delete(k)
+    }
+    for (const [k, value] of snapshot.applied) {
+      this.appliedInput.set(k, value)
+    }
+    for (const k of snapshot.unobserved) {
       this.unobservedCurrent.add(k)
     }
   }
@@ -104,7 +148,7 @@ export class AcpStructuredOptions {
     },
     origin: 'new' | 'loaded' = 'loaded'
   ): void {
-    this.configOptions = response.configOptions ?? []
+    this.configOptions = menu.acpOrcaConfigOptions(this.dialect, response.configOptions ?? [])
     this.models = response.models ?? null
     this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
     this.resolvesConfig = origin === 'new'
@@ -248,7 +292,7 @@ export class AcpStructuredOptions {
       return
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
-    this.configOptions = configOptions
+    this.configOptions = menu.acpOrcaConfigOptions(this.dialect, configOptions)
     if (
       applied &&
       this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
@@ -341,14 +385,20 @@ export class AcpStructuredOptions {
     menu.acpEffortAvailability(this.dialect, this.configOptions, this.models, value).refuses
 
   write = (key: string, value: string): menu.AcpOptionWrite | null =>
-    menu.resolveAcpOptionWrite(this.dialect, this.configOptions, this.models, key, value)
+    menu.resolveAcpOptionWrite(
+      this.dialect,
+      this.configOptions,
+      this.models,
+      key,
+      value,
+      this.fullModelList ?? undefined
+    )
 
   groupedSelection = (model: string, effort?: string) =>
     menu.acpGroupedSelection(this.dialect, this.configOptions, this.models, model, effort)
 
   /** Native choices never establish an unobserved model's capability or configured default. */
-  read = () =>
-    menu.buildAcpOptionsMenu(this.dialect, this.configOptions, this.models, this.forkSupport)
+  read = () => menu.readAcpOptionsMenu(this, this.models, this.forkSupport)
 
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
   configuredDefault(): AgentModelCatalogConfiguredChoice | null | undefined {

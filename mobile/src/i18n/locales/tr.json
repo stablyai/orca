@@ -1900,6 +1900,11 @@
       "unpaired": "{{host}} artık bu telefonu kabul etmiyor.",
       "savedAt": "Sohbet {{time}} itibarıyla",
       "sentence": "{{text}}. "
+    },
+    "agentDefaultModel": {
+      "title": "{{model}} kullanılsın mı?",
+      "body": "Gajae Code bu modeli, sonraki yeni sohbetler ve terminaller için varsayılan olarak kaydeder. Mevcut varsayılan ön ayarınız devre dışı kalabilir.",
+      "action": "Modeli kullanın"
     }
   },
   "common": {

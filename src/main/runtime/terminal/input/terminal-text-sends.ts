@@ -24,21 +24,30 @@ const MACOS_TYPE_AHEAD_BYTES = 1024
 /** Writes text and keys into a terminal, once plugin hooks let them through. */
 export class TerminalTextSends {
   private readonly terminalWriter: LazyRuntimeTerminalWriter
+  private readonly refusingTerminalWriter: LazyRuntimeTerminalWriter
   private previewWriter?: LazyRuntimeTerminalWriter
 
   constructor(private readonly deps: TerminalInputDeps) {
     this.terminalWriter = this.createWriter()
+    this.refusingTerminalWriter = this.createWriter(undefined, true)
   }
 
-  private createWriter(policy?: 'typing'): LazyRuntimeTerminalWriter {
+  private createWriter(
+    policy?: 'typing',
+    refuseBehindHeldInput = false
+  ): LazyRuntimeTerminalWriter {
     const { records, ptyHost, agents } = this.deps
     return new LazyRuntimeTerminalWriter([
       (ptyId, data, inputKind) => ptyHost.ptyController?.write(ptyId, data, inputKind) ?? false,
       (ptyId) => resolvePtyWriteHostPlatform(records.ptysById.get(ptyId)),
       (ptyId) => agents.getPtyAgent(ptyId),
       (ptyId, data, inputKind) =>
-        ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind, policy) ??
-        writeRefused('provider_cannot_settle'),
+        ptyHost.ptyController?.writeWithSettlement?.(
+          ptyId,
+          data,
+          inputKind,
+          refuseBehindHeldInput ? { policy, refuseBehindHeldInput: true } : policy
+        ) ?? writeRefused('provider_cannot_settle'),
       (ptyId) => agents.claimIdleShellPromptForPty(ptyId),
       (ptyId) => readAgentSubmitInput(this.deps, ptyId),
       {
@@ -74,6 +83,20 @@ export class TerminalTextSends {
     if (payload === null) {
       throw new Error('invalid_terminal_send')
     }
+    if (options.refuseBehindHeldInput && ptyHost.ptyController?.hasPendingHeldInput?.(ptyId)) {
+      return { handle, accepted: false, bytesWritten: 0 }
+    }
+    const writeOptions = options.refuseBehindHeldInput
+      ? {
+          ...options,
+          beforeWrite: async (id: string, data?: string) => {
+            if (ptyHost.ptyController?.hasPendingHeldInput?.(id)) {
+              throw new Error('held_input_pending')
+            }
+            await options.beforeWrite?.(id, data)
+          }
+        }
+      : options
     await assertTerminalInputWithinLimitWithYield(action.text)
     // Writes to an unknown id vanish silently. Refuse only a proven absence: a restored daemon may not know yet.
     if (paneOnly && (await records.leafPtyAbsence.isProvenAbsent(ptyId))) {
@@ -83,15 +106,18 @@ export class TerminalTextSends {
       return { handle, accepted: false, bytesWritten: 0 }
     }
     let bytesWritten = Buffer.byteLength(payload, 'utf8')
-    const writeSettlement = await this.terminalWriter.writeAction(
+    const writer = writeOptions.refuseBehindHeldInput
+      ? this.refusingTerminalWriter
+      : this.terminalWriter
+    const writeSettlement = await writer.writeAction(
       ptyId,
       input,
       payload,
       this.withInputGuards(
         {
-          ...options,
-          signalBeforeTyping: options.signal,
-          ...(options.finishOnceTyping ? { signal: undefined } : {}),
+          ...writeOptions,
+          signalBeforeTyping: writeOptions.signal,
+          ...(writeOptions.finishOnceTyping ? { signal: undefined } : {}),
           onEnterInput: (input) => {
             bytesWritten += Buffer.byteLength(input, 'utf8') - AGENT_PROMPT_SUBMIT.length
           },

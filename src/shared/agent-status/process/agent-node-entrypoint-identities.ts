@@ -46,6 +46,12 @@ export const EXACT_NODE_ENTRYPOINT_IDENTITIES: readonly {
     agent: 'qwen-code',
     processName: 'qwen'
   },
+  // GJC's npm and bun bin is a generic `gjc.js`.
+  {
+    pattern: /(?:^|\/)node_modules\/(?:gajae-code|@gajae-code\/coding-agent)\/bin\/gjc\.js$/,
+    agent: 'gajae-code',
+    processName: 'gjc'
+  },
   // Why: Kimi Code's npm bin is a generic `dist/main.mjs`, and on Windows its process stays
   // node.exe instead of retitling to `kimi-code`, so only the package path identifies it.
   {

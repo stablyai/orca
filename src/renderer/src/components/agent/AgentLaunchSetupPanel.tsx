@@ -33,6 +33,7 @@ import { Command, CommandList, CommandGroup, CommandSeparator } from '@/componen
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { AgentLaunchSetupSelectFooter } from './AgentLaunchSetupFooter'
+import type { AgentLaunchAnswer } from './launch-prompt/AgentLaunchPromptComposer'
 import { NativeChatSessionOptionWriteGroup } from '../native-chat/session/options/controls/NativeChatSessionOptionWriteGroup'
 import {
   acceptAgentPickerArguments,
@@ -53,7 +54,7 @@ export type AgentLaunchSetupPanelProps = {
   optionWriteInFlight?: boolean
   autoFocus?: boolean
   onDraftChange: (draft: AgentPickerDraft, edit: AgentPickerEdit['kind']) => void
-  onUse: (draft: AgentPickerDraft) => boolean | void | Promise<boolean>
+  onUse: (draft: AgentPickerDraft) => AgentLaunchAnswer
   /** A model pick, which takes the setup instead of only editing it. `close` when Enter picked it. */
   onPickModel?: (draft: AgentPickerDraft, close: boolean) => void
   /** The owning popup takes initial focus through this ref. */

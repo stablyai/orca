@@ -30,6 +30,8 @@ export type PaneForegroundAgentTrackerDeps = {
   onForegroundProcessObserved: (processName: string | null) => void
   /** Launch/hook identity requires confirmation of 133;D even before any command-start read found the agent. */
   hasKnownAgentIdentity: () => boolean
+  /** The launch, hook or published agent when known without a foreground process read. */
+  getKnownAgentIdentity?: () => TerminalAgent | undefined
   /** True when a recognized agent needs fresh confirmation to authorize CSI-u input routing. */
   needsRoutingConfirmationForAgent: (agent: TerminalAgent) => boolean
   /** Confirmed shell return lets callers clear an agent title the shell will not repaint. */

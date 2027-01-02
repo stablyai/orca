@@ -27,7 +27,8 @@ export const AGENT_CLI_UPDATE_AGENTS = [
   'devin',
   'codebuddy',
   'antigravity',
-  'dsh'
+  'dsh',
+  'gajae-code'
 ] as const
 export type AgentCliUpdateAgent = (typeof AGENT_CLI_UPDATE_AGENTS)[number]
 
@@ -58,6 +59,7 @@ export type AgentCliUpdate = {
   command: string
   /** Why no update command applies. */
   message?: string
+  messageCode?: 'gajaeCodeOriginalInstall'
   runnable: boolean
   /** Newest first, each brought by the latest release; absent from hosts that predate it. */
   models?: AgentCliModelRequirement[]
@@ -66,14 +68,20 @@ export type AgentCliUpdate = {
 }
 
 /** What the user does for an update Orca can't run: run a command, open a page, or read why neither applies. */
-export type AgentCliManualUpdate = { command: string } | { url: string } | { message: string }
+export type AgentCliManualUpdate =
+  | { command: string }
+  | { url: string }
+  | { message: string; messageCode?: AgentCliUpdate['messageCode'] }
 
 export function agentCliManualUpdate(update: AgentCliUpdate): AgentCliManualUpdate | null {
   if (update.runnable) {
     return null
   }
   if (update.message) {
-    return { message: update.message }
+    return {
+      message: update.message,
+      ...(update.messageCode ? { messageCode: update.messageCode } : {})
+    }
   }
   return /^https?:\/\/\S+$/i.test(update.command)
     ? { url: update.command }

@@ -83,6 +83,7 @@ export type TerminalRpcResults = {
   'terminal.split': { split: RuntimeTerminalSplit }
   'terminal.stopExact': ExactTerminalStopResult
   'terminal.submitInput': { input: string }
+  'terminal.deliverLaunchText': { delivered: boolean }
   'terminal.viewClaudeAgent': { view: ClaudeAgentViewResult }
   'terminal.wait': { wait: RuntimeTerminalWait }
   'terminal.waitForSetup': { settled: true }

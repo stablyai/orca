@@ -4,6 +4,7 @@ import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-termi
 import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-chat-launch-draft-owner'
 import { RuntimeNativeChatDraftResolutions } from '../../agent-session/launch/runtime-native-chat-draft-resolutions'
 import { readAgentSubmitInput } from '../../terminal/input/agent-submit-input'
+import { deliverTerminalAgentLaunchPrompt } from '../../rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import {
   readPtyFreshComposerHold,
   type FreshComposerPtyHost,
@@ -130,7 +131,41 @@ export class StartupPromptsPart implements StartupPrompts {
     draft: WorktreeStartupDraftPaste,
     onNotPasted?: () => void
   ): void {
-    const { records, ptyHost, agents } = this.deps
+    const { records, ptyHost, agents, input } = this.deps
+    if (draft.agent === 'gajae-code') {
+      const pty = records.getLivePtyForHandle(handle)?.pty
+      if (!pty?.incarnationId) {
+        onNotPasted?.()
+        return
+      }
+      const { ptyId, incarnationId } = pty
+      const signal = records.ptyGenerations.signal(ptyId)
+      void input
+        .evaluateLaunchDraftPluginHook(ptyId, draft.content, 'launch', false)
+        .then(
+          (text) =>
+            text.allowed &&
+            deliverTerminalAgentLaunchPrompt({
+              runtime: this.deps.host.service,
+              handle,
+              agent: 'gajae-code',
+              freshLaunch: true,
+              draft: !text.enter,
+              text: text.text,
+              signal,
+              terminalCreation: { handle, ptyId, incarnationId }
+            })
+        )
+        .then(
+          (delivered) => {
+            if (!delivered) {
+              onNotPasted?.()
+            }
+          },
+          () => onNotPasted?.()
+        )
+      return
+    }
     pasteStartupDraftInCustody(
       {
         readiness: this.readinessHost(),

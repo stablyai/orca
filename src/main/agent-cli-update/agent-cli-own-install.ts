@@ -1,9 +1,9 @@
 // The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
 
-import { access, realpath } from 'node:fs/promises'
+import { access, readFile, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, delimiter, isAbsolute, join, win32 } from 'node:path'
+import { dirname, delimiter, isAbsolute, join, relative, win32 } from 'node:path'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -30,6 +30,10 @@ import {
   type MiseTool
 } from './agent-cli-mise-tool'
 import { voltaShim } from './agent-cli-volta-package'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
+import { gajaeCodeDistTag } from '../gajae-code/gajae-code-configured-model'
+import { latestAgentCliRelease } from './agent-cli-latest-release'
 
 export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   Partial<
@@ -77,6 +81,28 @@ function windowsNpmPrefixOf(shim: string | null, realPath: string): string | und
   return /^node_modules\\/i.test(win32.relative(folder, realPath)) ? folder : undefined
 }
 
+// npm writes this for a bin that names Bun, as GJC's does.
+const BUN_CMD_SHIM_SCRIPT =
+  /^\s*SET "_prog=bun"\r?$[\s\S]*& "%_prog%" +"%dp0%\\(node_modules\\[^"%\r\n]+)" +%\*\s*$/m
+// pnpm's shim for the same bin, whose script is in its global store.
+const PNPM_BUN_SHIM_SCRIPT = /^\s*bun +"%~dp0\\([^"%\r\n]*node_modules\\[^"%\r\n]+)" +%\*\s*$/m
+
+/** The script a Windows npm or Bun shim runs GJC from; null for GJC's own standalone program. */
+async function gajaeCodeShimScript(realPath: string): Promise<string | null> {
+  if (/\.cmd$/i.test(realPath)) {
+    const shim = await readFile(realPath, 'utf8').catch(() => '')
+    const script = (BUN_CMD_SHIM_SCRIPT.exec(shim) ?? PNPM_BUN_SHIM_SCRIPT.exec(shim))?.[1]
+    return script ? win32.resolve(win32.dirname(realPath), script) : null
+  }
+  if (!/\.exe$/i.test(realPath)) {
+    return null
+  }
+  // Bun keeps the target beside its shim, in UTF-16 up to a quote, from the bin folder's parent.
+  const target = await readFile(realPath.replace(/\.exe$/i, '.bunx'), 'utf16le').catch(() => '')
+  const end = target.indexOf('"')
+  return end > 0 ? win32.resolve(win32.dirname(realPath), '..', target.slice(0, end)) : null
+}
+
 async function installedFile(
   program: string,
   programRealPath: string | null,
@@ -120,6 +146,70 @@ export async function launchedAgentCliOwner(launch: {
   }
   // A version manager's shim can run another copy in this folder than the one Orca updates.
   return VERSION_MANAGER_BIN.test(command) || SHIM_LAUNCHER.test(file) ? 'unknown' : 'own'
+}
+
+async function gajaeCodeManagedPackage(
+  programRealPath: string | null,
+  realPath: string,
+  env: Record<string, string>,
+  packageManager: AgentCliPackageManager | null
+): Promise<ManagedPackage | undefined> {
+  let packagePath: string
+  let installCommand: string
+  // Windows npm puts its .cmd shim beside node_modules rather than linking from bin/.
+  if (!packageManager) {
+    if (!programRealPath || !/\.cmd$/i.test(programRealPath)) {
+      return undefined
+    }
+    const prefix = win32.dirname(win32.normalize(programRealPath))
+    packagePath = win32.relative(win32.join(prefix, 'node_modules'), realPath)
+    const appData = readEnvironmentVariable(env, 'APPDATA', 'win32')
+    if (
+      (!appData || win32.join(appData, 'npm').toLowerCase() !== prefix.toLowerCase()) &&
+      !(await access(join(dirname(programRealPath), 'npm.cmd')).then(
+        () => true,
+        () => false
+      ))
+    ) {
+      return undefined
+    }
+    // NPM_CONFIG_PREFIX may name another prefix, so name this shim's. cmd and PowerShell expand
+    // some characters even inside double quotes; such a prefix gets the manual guidance instead.
+    if (/["%$`!]/.test(prefix)) {
+      return undefined
+    }
+    installCommand = `npm install -g --prefix "${prefix}"`
+  } else {
+    packagePath = relative(packageManager.packageRoot, realPath)
+    const bin = await realpath(dirname(packageManager.link)).catch(() => null)
+    if (!bin) {
+      return undefined
+    }
+    if (packageManager.kind === 'bun') {
+      // Bind both directories; the shell running this command may have a different Bun config.
+      const bun = packageManager.managerOnPath
+        ? 'bun'
+        : quotePosixShellUnlessPlain(join(bin, 'bun'))
+      const globalDir = quotePosixShellUnlessPlain(join(bin, '..', 'install', 'global'))
+      installCommand = `BUN_INSTALL_GLOBAL_DIR=${globalDir} BUN_INSTALL_BIN=${quotePosixShellUnlessPlain(bin)} ${bun} add -g`
+    } else {
+      // A custom prefix may have no npm, and PATH's npm can default to a different prefix.
+      installCommand = `npm install -g --prefix ${quotePosixShellUnlessPlain(dirname(bin))}`
+    }
+  }
+  // Only the package directly installed in the owning manager's prefix owns its shim.
+  const pkg = /^(gajae-code|@gajae-code[/\\]coding-agent)(?:[/\\]|$)/
+    .exec(packagePath)?.[1]
+    .replaceAll('\\', '/')
+  if (!pkg) {
+    return undefined
+  }
+  const tag = await gajaeCodeDistTag(env)
+  return {
+    ownsCommand: true,
+    candidateVersion: () => latestAgentCliRelease({ kind: 'npm', package: pkg, tag }),
+    upgradeCommand: `${installCommand} ${pkg}@${tag}`
+  }
 }
 
 export async function findOwnAgentCli(
@@ -169,11 +259,15 @@ export async function findOwnAgentCli(
   const volta = await voltaShim(agent, program, programRealPath ?? '', env)
   const realPath =
     (volta && (await packagedCommandFile(volta.target))) ??
+    (agent === 'gajae-code' && programRealPath
+      ? await gajaeCodeShimScript(programRealPath)
+      : null) ??
     (await installedFile(program, programRealPath, findMise, env))
   if (!realPath || (await isOrcaAgentCopy(realPath))) {
     return null
   }
   const unwritableDirectory = await unwritableInstallDirectory(realPath)
+  const packageManager = await agentCliPackageManager(program, realPath, env)
   const managedPackage =
     volta?.managedPackage ??
     (await miseToolFor(realPath, findMise, env)) ??
@@ -188,8 +282,11 @@ export async function findOwnAgentCli(
             process.env.PATH ??
             process.env.Path ??
             ''
-        )) ?? (await systemPackageOf(realPath))))
-  const packageManager = await agentCliPackageManager(program, realPath, env)
+        )) ??
+        (await systemPackageOf(realPath)) ??
+        (agent === 'gajae-code'
+          ? await gajaeCodeManagedPackage(programRealPath, realPath, env, packageManager)
+          : undefined)))
   const windowsNpmPrefix = windowsNpmPrefixOf(programRealPath, realPath)
   return {
     program,

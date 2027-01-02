@@ -3,6 +3,8 @@ import { createStructuredAgentSessionLogger } from '../../native-chat/agent-sess
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { DSH_ACP_DIALECT } from '../acp-dialects/dsh-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
+import { acpStructuredPermissionHandler } from '../requests/acp-structured-permission-handler'
+import { interruptAcpTurn } from './acp-structured-stop'
 import { AcpStructuredTurns } from './acp-structured-turns'
 const antigravityLane = (
   onInputAccepted = (_id: string) => {},
@@ -22,6 +24,72 @@ const antigravityLane = (
     onAgentTurnEnded,
     onFailed: expect.unreachable
   })
+
+it('keeps Stop active through a backpressured pending turn and cancels a request that arrives late', async () => {
+  const lane = antigravityLane()
+  const turns = new AcpStructuredTurns({
+    connection: {
+      prompt: () => new Promise(() => {}),
+      cancel: vi.fn(async () => {}),
+      requestExtension: async () => ({})
+    },
+    lane,
+    dialect: ANTIGRAVITY_ACP_DIALECT,
+    withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
+    agentName: 'Antigravity',
+    now: () => 10,
+    settle: () => {},
+    sessionLost: () => expect.unreachable()
+  })
+  const sink = lane['deps'].sink
+  const spy = vi.spyOn(sink, 'tryAppendTransition').mockReturnValue({
+    accepted: false,
+    reason: 'backpressure'
+  })
+  try {
+    lane.apply([{ type: 'turn.open', turn: 'prompt:bp-turn', at: 10 }])
+    expect(lane.openTurnId).toBeNull()
+    expect(lane.pendingOpenTurnId).toBeTruthy()
+    expect(turns.running).toBe(false)
+    const session = {
+      lane,
+      turns,
+      prompts: { size: 0, withdrawAll: vi.fn() },
+      connection: { cancel: vi.fn(async () => {}) }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stop helper reads only lane, turns, prompts and connection.
+    interruptAcpTurn(session as never, 'stop')
+    expect(turns.stopped).toBe(true)
+    expect(turns.acceptsRequests).toBe(false)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler returns cancelled before reading its request, spec or prompts.
+    const empty = {} as never
+    const handler = acpStructuredPermissionHandler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler returns cancelled before reading the spec or prompts.
+      () => ({ lane, turns }) as never,
+      empty,
+      empty
+    )
+    await expect(handler(empty, empty)).resolves.toEqual({
+      outcome: { outcome: 'cancelled' }
+    })
+
+    // Once the journal drains, the same turn opens; Stop remains active until that turn ends.
+    spy.mockRestore()
+    lane.retry()
+    expect(lane.openTurnId).toBeTruthy()
+    expect(turns.stopped).toBe(true)
+    lane.apply([{ type: 'turn.end', turn: 'prompt:bp-turn', at: 20, state: 'completed' }])
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(turns.stopped).toBe(false)
+    expect(turns.acceptsRequests).toBe(true)
+  } finally {
+    spy.mockRestore()
+    turns.end('test over')
+    lane.dispose()
+  }
+})
 
 it('keeps held steers off a recycling child even on a late reply and withdraws them as notDelivered', async () => {
   vi.useFakeTimers()
@@ -86,7 +154,10 @@ it.each([
   const cancel = vi.fn(async () => {})
   const turns = new AcpStructuredTurns({
     connection: {
-      prompt: () => new Promise(() => {}),
+      prompt: (...args) => {
+        args[4]?.onBeforeSend?.()
+        return new Promise(() => {})
+      },
       cancel,
       requestExtension: async () => ({})
     },

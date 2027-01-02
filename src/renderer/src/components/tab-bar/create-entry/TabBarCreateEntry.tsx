@@ -44,6 +44,7 @@ import {
 import { EMPTY_AGENT_OPTIONS, EMPTY_MENU_OPTIONS } from './tab-create-entry-empty-options'
 import type { TabEntryActionClassification } from './tab-create-entry-classifier'
 import type { TabBarCreateEntryProps } from './tab-create-entry-props'
+import { closeAgentPickerWhenLaunched } from '@/components/agent/launch-menu/close-agent-picker-when-launched'
 import { useTranslate } from '@/i18n/use-translate'
 
 export default function TabBarCreateEntry(props: TabBarCreateEntryProps): React.JSX.Element {
@@ -247,10 +248,12 @@ function TabBarCreateEntrySession({
       const accepted = onLaunchAgentOption
         ? onLaunchAgentOption(selectedOption.option)
         : onLaunchAgent?.(selectedOption.option.agent)
-      if (accepted !== false) {
-        onDidOpenEntry?.()
-      }
-      return accepted
+      return closeAgentPickerWhenLaunched(
+        () => onDidOpenEntry?.(),
+        accepted,
+        selectedOption.option.setup,
+        selectedOption.option.pickerEntry
+      )
     }
     // Route history through typed-URL navigation to preserve workspace targeting and SSH resolution.
     const classification: TabEntryActionClassification =

@@ -28,6 +28,7 @@ import { journalDomainQueueRow } from '../journal-domain-queue-rows'
 import { readJournalSqlAcceptedInputs } from '../submissions/journal-sql-accepted-inputs'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
 import { assertJournalFence } from '../writing/journal-write-guards'
+import { keepDirectUnsentInput } from '../queued-messages/journal-direct-unsent-card'
 import {
   journalDispatchRowApplies,
   queuedHandOffInDoubt,
@@ -35,7 +36,6 @@ import {
 } from '../projection/journal-dispatch-settlement'
 import { foldQueuedHandOffInDoubt } from '../submissions/journal-submission-fold'
 import {
-  journalDomainDispatchInput,
   settledJournalDomainSubmission,
   latestJournalDomainFamilyAttempt,
   writeJournalDomainDispatchAttempt
@@ -90,7 +90,7 @@ export function applyJournalDomainDispatch(
   if (!applies && (lateAccepted || (operation.kind === 'dispatch' && operation.onlyIfUnsettled))) {
     return result
   }
-  const input = journalDomainDispatchInput(operation, attempt)
+  const input = keepDirectUnsentInput(db, target, operation, attempt, result)
   assertJournalFence(input.fence, Number(head.highest_fence))
   const sequence = cursor.sequence + 1
   const nextCursor = { epoch: target.epoch, sequence }
@@ -148,7 +148,20 @@ export function applyJournalDomainDispatch(
       if (sources && !next.answeredInTurn && rejected !== 'inDoubt') {
         settleJournalDomainRejectedBatch(db, target, sources, next, result)
       } else if (!sources && linkedCard) {
-        settleJournalDomainRejectedCard(db, target, linkedCard, next, savedAt, result)
+        // Historic attempts and sends no agent began preparing name only the agent that admitted them.
+        const admitted = attempt.admission.providerHandle
+        const sentByGajaeCode =
+          (attempt.preparedBy ?? (admitted?.kind === 'opaque' ? admitted.agent : undefined)) ===
+          'gajae-code'
+        settleJournalDomainRejectedCard(
+          db,
+          target,
+          linkedCard,
+          next,
+          sentByGajaeCode,
+          savedAt,
+          result
+        )
       }
     }
     if (

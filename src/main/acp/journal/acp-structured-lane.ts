@@ -27,6 +27,8 @@ import {
   type StructuredAgentSessionLogger
 } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AcpTextDrop } from '../timeline/acp-turn-messages'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalGoalStopRecovery } from '#shared/agent-session/journal/agent-journal-status-item-fields'
 import { AcpAgentTurnQuiet } from './acp-agent-turn-quiet'
 import { AcpLaneBackpressure } from './acp-lane-backpressure'
 import {
@@ -35,6 +37,8 @@ import {
   type AcpLaneEntry
 } from './acp-lane-entries'
 import { AcpLaneTurnWatchers } from './acp-lane-turn-watchers'
+
+const GOAL_STOP_RECOVERY = 'goal-stop-recovery'
 
 export type AcpStructuredLaneDeps = {
   sink: ProviderTimelineSink
@@ -69,7 +73,10 @@ export class AcpStructuredLane {
   onBackgroundCommandsChanged?: (live: boolean) => void
   private readonly assembler: ProviderTimelineAssembler
   private readonly backlog: AcpLaneEntry[] = []
-  private readonly turnWatchers = new AcpLaneTurnWatchers(() => this.openTurnId)
+  private readonly turnWatchers = new AcpLaneTurnWatchers(
+    () => this.openTurnId,
+    () => this.pendingOpenTurnId
+  )
   private readonly requestIdentity: ReturnType<typeof createLegacyProviderTimelineIdentityScheme>
   readonly backpressure = new AcpLaneBackpressure()
   readonly agentTurn = new AcpAgentTurnQuiet(this, () => this.deps.now?.() ?? Date.now())
@@ -120,6 +127,40 @@ export class AcpStructuredLane {
 
   get openTurnId(): string | null {
     return this.assembler.openTurnId
+  }
+
+  /** The turn queued to open while journal backpressure holds `turn.open` in the backlog. */
+  get pendingOpenTurnId(): string | null {
+    if (
+      this.failed ||
+      this.disposed ||
+      this.openTurnId !== null ||
+      !this.backpressure.isBackpressured
+    ) {
+      return null
+    }
+    let open: string | null = null
+    for (const entry of this.backlog) {
+      if ((entry.type === 'turn.open' || entry.type === 'turn.adopt') && entry.turn !== undefined) {
+        open = spellProviderTimelineKey(this.deps.providerSessionId, {
+          source: 'provider',
+          value: entry.turn
+        })
+      } else if (entry.type === 'turn.end') {
+        if (entry.turn === undefined) {
+          open = null
+        } else {
+          const ended = spellProviderTimelineKey(this.deps.providerSessionId, {
+            source: 'provider',
+            value: entry.turn
+          })
+          if (open === ended) {
+            open = null
+          }
+        }
+      }
+    }
+    return open
   }
 
   turnItemId = (turn: string): string => {
@@ -175,6 +216,30 @@ export class AcpStructuredLane {
     }
     this.drain()
     this.agentTurn.observe(events)
+  }
+
+  goalStopRecoveryItemId(): string {
+    return agentJournalItemKey(
+      this.requestIdentity.item({
+        family: 'item',
+        thread: null,
+        namespace: this.deps.providerSessionId,
+        key: { source: 'provider', value: GOAL_STOP_RECOVERY }
+      })
+    )
+  }
+
+  reportGoalStopRecovery(goalStopRecovery?: AgentJournalGoalStopRecovery): void {
+    this.apply([
+      {
+        type: 'item.update',
+        item: GOAL_STOP_RECOVERY,
+        join: { scope: AGENT_JOURNAL_THREAD_SCOPE },
+        body: goalStopRecovery
+          ? { kind: 'status', text: 'Goal Stop needs confirmation', goalStopRecovery }
+          : { kind: 'status', text: 'Goal stopped' }
+      }
+    ])
   }
 
   onTurnOpened(notify: () => void): void {

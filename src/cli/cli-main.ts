@@ -153,8 +153,8 @@ export async function runCliMain(
     configureExecutable?.(parsed.commandPath)
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     // A local client only: the token names a session on this host.
-    await adoptSessionToolCaller(process.env, async (token) =>
-      tradeSessionToolToken(await loadLocalRuntimeClient(), token)
+    await adoptSessionToolCaller(process.env, async (token, callerPid) =>
+      tradeSessionToolToken(await loadLocalRuntimeClient(), token, callerPid)
     )
     // Every client below uses the default profile; a foreign pane handle must not reach it.
     if (process.env.ORCA_TERMINAL_HANDLE) {
@@ -326,6 +326,9 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
 /** `gh` and git's credential helper in the chats of a bot and its workers; their arguments are gh's and git's own. */
 async function runBotGitHub(argv: string[]): Promise<void> {
   try {
+    await adoptSessionToolCaller(process.env, async (token, callerPid) =>
+      tradeSessionToolToken(await loadLocalRuntimeClient(), token, callerPid)
+    )
     const client = await loadLocalRuntimeClient()
     const botToken = readInjectedBotToken()
     const ask: AskSignIn = async (repository) =>

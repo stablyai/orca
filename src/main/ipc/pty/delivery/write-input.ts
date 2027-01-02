@@ -3,6 +3,7 @@ import {
   isTerminalInputPaused,
   TerminalInputPausedError
 } from '../../../runtime/terminal/input/terminal-input-admission'
+import { recordLaunchTerminalInput } from '../../../runtime/terminal/input/record-launch-terminal-input'
 import type { PtyIpcEvent } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { PtyWindowHolderRegistry } from './pty-window-holder'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -278,7 +279,7 @@ export function createPtyWriteInput(deps: {
   const noteRendererPtyInput = (args: PtyWritePayload): void => {
     lastInputAtByPty.set(args.id, performance.now())
     interactiveOutputCharsByPty.set(args.id, 0)
-    runtime?.parts.records.terminalRunFacts.recordInput(args.id, args.inputKind, args.data)
+    recordLaunchTerminalInput(runtime, args.id, args.inputKind, args.data)
     runtime?.parts.views.noteRemoteDesktopHostInput(args.id, args.inputKind, args.data)
   }
 

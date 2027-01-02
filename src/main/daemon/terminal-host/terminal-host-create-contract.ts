@@ -42,7 +42,13 @@ export type CreateOrAttachOptions = {
     surface: AgentSessionSurfaceBinding
   }
   streamClient: {
-    onData: (data: string, rawLength?: number, transformed?: boolean, seq?: number) => void
+    onData: (
+      data: string,
+      rawLength?: number,
+      transformed?: boolean,
+      seq?: number,
+      consumedColorQuery?: true
+    ) => void
     onExit: (code: number, incarnationId: PtyIncarnationId, cause?: TerminalExitCause) => void
     /** The child may still run, but its PTY master no longer takes input. */
     onInputClosed?: (incarnationId: PtyIncarnationId) => void

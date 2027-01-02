@@ -1,7 +1,8 @@
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
-import { cancelledAcpPromptRefusal } from '../protocol/acp-prompt-request'
+import { ACP_UNSENT_PROMPT, cancelledAcpPromptRefusal } from '../protocol/acp-prompt-request'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
 import type { AcpSteerCancel } from './acp-steer-cancel'
 import {
@@ -83,6 +84,20 @@ export function settleAcpAnsweredPrompt(
   }
   const nextTurn =
     !retire && !ctx.isEnded() && next ? acpPromptTurnId(next.clientMessageId) : undefined
+  if (ctx.deps.dialect?.promptTaken && result.stopReason === 'cancelled') {
+    const unsent = result === ACP_UNSENT_PROMPT
+    if (lane.translator.prompts.take(clientMessageId).length > 0 || unsent) {
+      // Never sent, it waits as any message a Stop withdrew. Sent and never shown as taken, only
+      // the person may send it again.
+      ctx.sink.reject(
+        clientMessageId,
+        unsent
+          ? agentSessionFailureFact('cancelled', { neverReachedAgent: true })
+          : agentSessionFailureFact('providerRejected'),
+        unsent ? true : undefined
+      )
+    }
+  }
   lane.apply(
     nextTurn !== undefined
       ? lane.translator.promptResult(clientMessageId, result, now(), cancel, nextTurn)

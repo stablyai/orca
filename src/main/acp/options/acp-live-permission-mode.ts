@@ -19,7 +19,13 @@ import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
 
 export type LivePermissionSession = Pick<
   AcpStructuredSession,
-  'spec' | 'connection' | 'options' | 'permissionModes' | 'permission' | 'launchArgsGrantFullAccess'
+  | 'spec'
+  | 'connection'
+  | 'options'
+  | 'permissionModes'
+  | 'permission'
+  | 'launchArgsGrantFullAccess'
+  | 'askPinned'
 >
 
 export type AcpDeferredPermissionHooks = {
@@ -199,9 +205,19 @@ export async function applyAcpHandshakePermissionMode(input: {
 /** The choice the agent runs under now: Orca's own for requests it answers, else the agent's
  *  reported session mode; null when that mode is none of Orca's. */
 export function acpRunningPermission(
-  session: Pick<LivePermissionSession, 'spec' | 'options' | 'permissionModes' | 'permission'>
+  session: Pick<
+    LivePermissionSession,
+    'spec' | 'options' | 'permissionModes' | 'permission' | 'askPinned'
+  >
 ): AgentChatPermissionChoice | null {
   if (!session.spec.permissionModeConfig) {
+    if (
+      session.spec.dialect.askCapabilities !== undefined &&
+      session.askPinned === false &&
+      session.permission === 'ask'
+    ) {
+      return 'own'
+    }
     return session.permission
   }
   if (unansweredModes.has(session)) {

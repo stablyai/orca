@@ -3,6 +3,7 @@ import { PluginHookDeniedError } from '../../../../plugins/hooks/plugin-hook-dis
 import { assertAgentPromptPermissionSafe } from '../../../terminal/input/agent-prompt-permission-hold'
 import { AgentPromptActivities } from '../../../terminal/input/agent-prompt-activities'
 import { AgentPromptLifecycles } from '../../../terminal/input/agent-prompt-lifecycles'
+import { TerminalRunFactsRegister } from '../../../terminal/lifecycle/terminal-run-facts'
 import {
   deliverTerminalAgentLaunchPrompt,
   type TerminalPromptRuntime
@@ -123,7 +124,10 @@ async function expectHold(reason: string, fail: () => void, entered = false): Pr
         launchedAgentHostProvesAgent: unexpected,
         launchedAgentHostProvesShellAlone: unexpected,
         launchedAgentTerminalIdentity: unexpected,
-        readLaunchedAgentForeground: unexpected
+        readLaunchedAgentForeground: unexpected,
+        get tuiIdleEvidenceSource() {
+          return unexpected()
+        }
       },
       output: {
         subscribeToTerminalData: unexpected,
@@ -131,7 +135,11 @@ async function expectHold(reason: string, fail: () => void, entered = false): Pr
         readRecentTerminalOutput: unexpected
       },
       queries: { readTerminal: unexpected },
-      records: { getTerminalPtyIdForHandle: unexpected },
+      records: {
+        getTerminalPtyIdForHandle: unexpected,
+        getLivePtyForHandle: unexpected,
+        terminalRunFacts: new TerminalRunFactsRegister()
+      },
       ptyHost: { getPtyLivenessVerdict: unexpected },
       startupPrompts: { waitForFreshWorkerComposer: unexpected },
       resume: { wakeSleptAgentHandle: unexpected }

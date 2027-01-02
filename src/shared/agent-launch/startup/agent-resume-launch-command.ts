@@ -4,7 +4,11 @@ import {
   analyzeAgentChoiceWords,
   permissionOptionInventory
 } from '../permissions/agent-permission-args'
-import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
+import {
+  findAgentExecutableIndex,
+  isAgentExecutableToken,
+  withArgsBeforeAgentTerminator
+} from './agent-executable-args'
 import { reconcileHermesResumeProfile } from './hermes-resume-profile'
 import {
   quoteStartupArg,
@@ -56,6 +60,23 @@ export function buildAgentResumeLaunchCommand(
     .join(' ')
   if (!resumeArgs) {
     return baseCommand
+  }
+  if (agent === 'gajae-code') {
+    const spliced = withArgsBeforeAgentTerminator(
+      baseCommand,
+      shell,
+      (tokens) =>
+        findAgentExecutableIndex(tokens, shell, (token) => isAgentExecutableToken(token, ['gjc']), {
+          allowPosixEnvPrefix: true
+        }),
+      ` ${resumeArgs}`,
+      agent,
+      undefined,
+      true
+    )
+    if (spliced !== null) {
+      return spliced
+    }
   }
   const command =
     agent === 'codex' ? withoutCodexResumeLast(baseCommand, shell) : (hermesCommand ?? baseCommand)

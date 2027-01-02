@@ -6,7 +6,7 @@ import {
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
-import type { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
+import type { QuickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { type ChatOpenIntent, watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
@@ -165,8 +165,8 @@ export type StartPagePlacementArgs = {
   terminalCommand: string
   agent: string | null
   choice: AgentLaunchChoice | undefined
-  /** The model, effort and arguments picked with the agent, as its launch takes them. */
-  readPickerInputs: () => ReturnType<typeof quickWorkspacePickerInputs>
+  /** The launch inputs once the person has agreed to any model that would save as a default. */
+  agreeToLaunch: () => Promise<QuickWorkspacePickerInputs | null>
   onClose: (outcome: ComposerSubmitOutcome) => void
   isCancelled: () => boolean
   /** Absent in the dialog, which starts no threads. */
@@ -198,7 +198,7 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     prompt,
     promptImages
   } = args
-  const { agent, choice, terminalCommand, readPickerInputs, onClose, isCancelled } = args
+  const { agent, choice, terminalCommand, agreeToLaunch, onClose, isCancelled } = args
   const { isInFront = ALWAYS_IN_FRONT } = args
   const { repoId, selectedRepoExecutionHostId: hostId, projectOptions } = cardProps
   // A disposable environment and a project group always make their own workspace.
@@ -271,8 +271,12 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
       return
     }
     const forgetContact = projectless && agent ? lastStartPageContactSaver(null) : undefined
-    await whileStarting(setStarting, () =>
-      openThread(place, projectlessHostId, isCancelled, isInFront, onClose, {
+    await whileStarting(setStarting, async () => {
+      const picked = await agreeToLaunch()
+      if (!picked || isCancelled()) {
+        return
+      }
+      await openThread(place, projectlessHostId, isCancelled, isInFront, onClose, {
         agent,
         ...(projectless && { projectlessPairing }),
         onArrived: forgetContact,
@@ -298,10 +302,10 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
               : choice?.requestedSurface,
           selectedExecutionHostId: choice?.executionHostId,
           launchSource: 'new_workspace_composer',
-          ...readPickerInputs().launchInputs
+          ...picked.launchInputs
         }
       })
-    )
+    })
   }, [
     workspace,
     hostId,
@@ -317,7 +321,7 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     prompt,
     promptImages,
     choice,
-    readPickerInputs
+    agreeToLaunch
   ])
 
   return {

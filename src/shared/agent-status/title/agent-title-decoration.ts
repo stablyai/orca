@@ -9,6 +9,23 @@ export function stripLeadingAgentTitleDecorationOrEmpty(title: string): string {
   return title.replace(LEADING_AGENT_TITLE_DECORATION_RE, '').trimStart()
 }
 
+/** Whether a wrapped header is a neutral host/shell label rather than an agent frame. */
+export function isNeutralAgentTitleWrapper(header: string): boolean {
+  // ASCII activity tokens include trailing whitespace, so classify before right trimming.
+  const lexical = header.trimStart()
+  if (stripLeadingAgentTitleDecorationOrEmpty(lexical) !== lexical) {
+    return false
+  }
+  const trimmed = lexical.trim()
+  return (
+    !trimmed.includes(':') ||
+    /^(?:[^\s@:[\]]+@(?:\[[^\]]+\]|[^\s:]+)|\[[^\]\s]+@[^\]\s]+\]):\s*(?:[~/]|[A-Za-z]:[\\/])/.test(
+      trimmed
+    ) ||
+    /^[A-Za-z]:[\\/]/.test(trimmed)
+  )
+}
+
 export function stripLeadingAgentTitleDecoration(title: string): string {
   const stripped = stripLeadingAgentTitleDecorationOrEmpty(title).replace(
     SEGMENT_LEADING_SPINNER_RE,

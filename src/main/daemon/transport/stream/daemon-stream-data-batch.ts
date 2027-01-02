@@ -13,6 +13,7 @@ export type StreamQueueEntry = {
   sequenceChars: number | undefined
   seq: number | undefined
   transformed: boolean | undefined
+  consumedColorQuery: true | undefined
   control: DaemonEvent | undefined
   retainedBytes: number
 }
@@ -23,7 +24,8 @@ export function createStreamQueueEntry(
   sequenceChars: number | undefined,
   seq: number | undefined,
   transformed: boolean | undefined,
-  control: DaemonEvent | undefined
+  control: DaemonEvent | undefined,
+  consumedColorQuery?: true
 ): StreamQueueEntry {
   return {
     sessionId,
@@ -31,6 +33,7 @@ export function createStreamQueueEntry(
     sequenceChars,
     seq,
     transformed,
+    consumedColorQuery,
     control,
     retainedBytes: 0
   }
