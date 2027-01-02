@@ -72,6 +72,14 @@ export async function stepOffered(
     return over
   }
   const { call } = params
+  const { ownerOffers, departures } = ctx.runtime.parts.bots.records
+  // Every try begins with a look. One that has locked the bot goes on to its end, whatever is switched off.
+  if (call.method === 'botMove.step' && call.params.action === 'look') {
+    const { canAnswer, isOn } = ownerOffers.standing(params.botId)
+    if (!canAnswer && !departures.moveOf(params.botId)) {
+      return isOn === null ? ({ reason: 'offline' } as const) : over
+    }
+  }
   switch (call.method) {
     case 'chatMove.step':
       return runStep(ctx, call.params, signal)

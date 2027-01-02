@@ -77,12 +77,11 @@ export function createBotRecords(
     sharingOn: teamSharingOn,
     hasTeam: () => host.service.parts.bots.botTeamEveryone?.ownTeam() != null,
     offersOwners: () => {
-      const { bots } = host.service.parts
-      return (
+      const isHere =
         teamSharingOn() &&
-        RUNTIME_CAPABILITIES.some((each: string) => each === CHAT_MOVE_RUNTIME_CAPABILITY) &&
-        bots.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OFFERS_FEATURE) === true
-      )
+        RUNTIME_CAPABILITIES.some((each: string) => each === CHAT_MOVE_RUNTIME_CAPABILITY)
+      const features = host.service.parts.bots.getConnectorCloud()?.cloudFeatures()
+      return isHere && (features?.has(CONNECTOR_CLOUD_BOT_OFFERS_FEATURE) ?? null)
     },
     selectTeam: async (orgId) => {
       const signIn = await resolveOrcaServerSignIn()

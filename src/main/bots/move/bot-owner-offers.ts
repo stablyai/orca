@@ -110,15 +110,16 @@ export function botOwnerOffers(
   /** What everybody is shown of it, and may do. `seen` with `make`: the offer that a window knew of. */
   const standing = (botId: string) => {
     const { connectorCloud, offersOwners, hasTeam } = deps()
-    const isOn = offersOwners?.() === true
+    const isOn = offersOwners?.() ?? null
     const account = connectorCloud?.()?.signedInAccount()
     const row = open(botId)
     const offer = row && (!account || row.accountId === account) ? row : undefined
     return {
-      canAsk: isOn && hasTeam?.() === true,
+      isOn,
+      canAsk: isOn === true && hasTeam?.() === true,
       offer,
       /** Also for the person asked. */
-      canAnswer: isOn && offer !== undefined,
+      canAnswer: isOn === true && offer !== undefined,
       declined: declined.get(botId)
     }
   }

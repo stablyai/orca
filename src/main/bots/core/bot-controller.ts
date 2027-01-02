@@ -110,8 +110,9 @@ export type BotControllerDependencies = {
   sharingOn?: () => boolean
   /** A bot came whose old owner was somebody else: what is missing until it goes to work is done. */
   newOwnerCame?: () => void
-  /** Whether bots go to new owners here and at the cloud, and whether there is a team to ask one of. */
-  offersOwners?: () => boolean
+  /** Whether bots go to new owners here and at the cloud (null: it hasn't said yet), and whether there is a team
+   *  to ask one of. */
+  offersOwners?: () => boolean | null
   hasTeam?: () => boolean
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
