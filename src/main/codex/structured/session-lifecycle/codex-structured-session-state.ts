@@ -182,6 +182,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   selectedModelProvider?: string
   /** Confirmed only when the built-in `openai` provider uses OpenAI's own endpoint. */
   modelProviderDefaultEndpoint?: boolean
+  /** True when Codex config specifies a custom local `model_catalog_json`. */
+  usesLocalModelCatalog?: boolean
   historyMode?: 'legacy' | 'paginated'
   /** Provider facts from this acquisition, not another copy of the chat's selected mode. */
   permissions?: {

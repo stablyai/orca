@@ -250,10 +250,14 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         if (session?.child?.phase !== 'ready') {
           return false
         }
+        const model = next
+          ? effectiveHandoverExecutionOptions(deps.store.getRecord(sessionId), next)?.model
+          : undefined
         const outdated = await deps.adapter.requiresCliUpgradeRestart?.(
           sessionId,
           session.child.fence,
-          () => structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+          () => structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId)),
+          model
         )
         // Pending: reattached replay is not acked yet; fresh-input admission waits for it.
         return outdated === true

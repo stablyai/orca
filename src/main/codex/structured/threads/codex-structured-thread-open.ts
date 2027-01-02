@@ -44,6 +44,8 @@ export type CodexOpenedThread = {
   selectedModelProvider?: string
   /** Confirmed only when the built-in `openai` provider uses OpenAI's own endpoint. */
   modelProviderDefaultEndpoint?: boolean
+  /** True when Codex config specifies a custom local `model_catalog_json`. */
+  usesLocalModelCatalog?: boolean
   effort?: string | null
   /** Present, including null, only when this app-server reports the effective tier. */
   serviceTier?: string | null
@@ -74,7 +76,7 @@ async function readOpenAiDefaultEndpoint(
   connection: Pick<CodexAppServerConnection, 'request'>,
   cwd: string,
   timeoutMs: number | null | undefined
-): Promise<boolean | undefined> {
+): Promise<{ defaultEndpoint?: boolean; usesLocalModelCatalog?: boolean }> {
   try {
     const response = await connection.request(
       'config/read',
@@ -88,14 +90,16 @@ async function readOpenAiDefaultEndpoint(
     )
     const config = asRecord(asRecord(response)?.config)
     if (!config) {
-      return undefined
+      return {}
     }
-    return (
-      nonEmptyString(config.openai_base_url) === null &&
-      isOfficialChatGptEndpoint(nonEmptyString(config.chatgpt_base_url))
-    )
+    return {
+      defaultEndpoint:
+        nonEmptyString(config.openai_base_url) === null &&
+        isOfficialChatGptEndpoint(nonEmptyString(config.chatgpt_base_url)),
+      usesLocalModelCatalog: nonEmptyString(config.model_catalog_json) !== null
+    }
   } catch {
-    return undefined
+    return {}
   }
 }
 
@@ -380,10 +384,12 @@ export async function openCodexThread(
   if (selectedModelProvider && modelProvider !== selectedModelProvider) {
     throw new Error('Codex did not open the chat with the selected model provider')
   }
-  const modelProviderDefaultEndpoint =
+  const openAiConfig =
     modelProvider === 'openai'
       ? await readOpenAiDefaultEndpoint(connection, launch.cwd, timeoutMs)
       : undefined
+  const modelProviderDefaultEndpoint = openAiConfig?.defaultEndpoint
+  const usesLocalModelCatalog = openAiConfig?.usesLocalModelCatalog
   const effort = nonEmptyString(result.reasoningEffort)
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')
   const serviceTier = nonEmptyString(result.serviceTier)
@@ -404,6 +410,7 @@ export async function openCodexThread(
     ...(modelProvider ? { modelProvider } : {}),
     ...(selectedModelProvider ? { selectedModelProvider } : {}),
     ...(modelProviderDefaultEndpoint === undefined ? {} : { modelProviderDefaultEndpoint }),
+    ...(usesLocalModelCatalog === undefined ? {} : { usesLocalModelCatalog }),
     ...(effort || result.reasoningEffort === null ? { effort } : {}),
     ...(sandbox ? { sandbox } : {}),
     ...(collaborationMode ? { collaborationMode } : {}),

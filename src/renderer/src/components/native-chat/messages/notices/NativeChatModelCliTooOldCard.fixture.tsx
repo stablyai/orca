@@ -46,6 +46,12 @@ function CliTooOldNotice({
 
 const CLAUDE_TOO_OLD = { model: 'Opus 5.5', agent: 'claude', minVersion: '2.1.280' } as const
 const CODEX_TOO_OLD = { model: 'GPT-6.3 Astra', agent: 'codex', cliVersion: '0.170.0' } as const
+const CODEX_MIN_VERSION_TOO_OLD = {
+  model: 'GPT-6.3 Astra',
+  agent: 'codex',
+  minVersion: '0.177.0',
+  cliVersion: '0.172.0'
+} as const
 const CODEX_UPDATE = {
   agent: 'codex',
   installedVersion: '0.170.0',
@@ -67,6 +73,24 @@ export const claude = defineFixture({
             latestVersion: '2.1.354',
             command: 'claude update',
             runnable: true
+          }
+        ]
+      }}
+    />
+  )
+})
+
+export const codex = defineFixture({
+  width: 600,
+  render: () => (
+    <CliTooOldNotice
+      tooOld={CODEX_MIN_VERSION_TOO_OLD}
+      host={{
+        updates: [
+          {
+            ...CODEX_UPDATE,
+            installedVersion: '0.172.0',
+            latestVersion: '0.180.0'
           }
         ]
       }}

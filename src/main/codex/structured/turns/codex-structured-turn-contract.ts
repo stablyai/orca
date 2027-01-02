@@ -12,7 +12,9 @@ export type CodexTurnHost = {
   account?: AgentSessionAccountKind
   modelProvider?: string
   modelProviderDefaultEndpoint?: boolean
-  launchedCli?: Pick<NonNullable<CodexSession['launchedCli']>, 'runningVersion'>
+  usesLocalModelCatalog?: boolean
+  launchedCli?: Pick<NonNullable<CodexSession['launchedCli']>, 'runningVersion'> &
+    Partial<Pick<NonNullable<CodexSession['launchedCli']>, 'owner'>>
   /** The last SOUL.md and rules entries this thread was sent. */
   sentStanding?: {
     threadId: string

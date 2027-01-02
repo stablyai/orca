@@ -9,7 +9,12 @@ import {
   installedManagedAgentCommand,
   rememberManagedAgentRelease
 } from '../../../managed-agent-cli/managed-agent-cli-registry'
-import { CodexCliFreshnessTracker } from './codex-launched-cli-freshness'
+import {
+  codexCliUpgradeRestart,
+  CodexCliFreshnessTracker,
+  type CodexLaunchedCli
+} from './codex-launched-cli-freshness'
+import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 
 const WORKSPACES = 20
 const cleanups: (() => Promise<void>)[] = []
@@ -201,5 +206,155 @@ describe('CodexCliFreshnessTracker send-path probe contract', () => {
       Array(WORKSPACES).fill(true)
     )
     expect(versionProbes).toBe(1)
+  })
+
+  it('skips probes when CLI meets runsFrom and coalesces model-mismatch probes across 20 static workspaces', async () => {
+    const { root, workspaces } = await makeWorkspaceFleet('orca-codex-model-perf-')
+    const exeName = process.platform === 'win32' ? 'codex.exe' : 'codex'
+    const extBin = join(root, 'usr-local-bin', exeName)
+    await mkdir(join(root, 'usr-local-bin'), { recursive: true })
+    await writeFile(extBin, fakeNativeBinary('external-0.172.0'), { mode: 0o755 })
+
+    let clock = 30_000
+    let versionProbes = 0
+    const tracker = new CodexCliFreshnessTracker({
+      now: () => clock,
+      probeVersion: async () => {
+        versionProbes += 1
+        return { version: '0.172.0' }
+      }
+    })
+    const sessions = new Map<string, CodexSession>()
+    const requiresRestart = codexCliUpgradeRestart(sessions, tracker)
+    const register = (id: string, launchedCli: CodexLaunchedCli, model = 'gpt-5') => {
+      const session = {
+        ended: false,
+        fence: 1,
+        modelProvider: 'openai',
+        modelProviderDefaultEndpoint: true,
+        options: new Map([['model', model]]),
+        launchedCli,
+        connection: { markOutdated: () => {} }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: codexCliUpgradeRestart reads only these session fields.
+      sessions.set(id, session as unknown as CodexSession)
+    }
+
+    const upToDate = await Promise.all(
+      workspaces.map((cwd, i) =>
+        tracker.captureLaunched(
+          { command: extBin, cwd, codexVersion: '0.180.0', env: { PATH: '/usr/bin', PWD: cwd } },
+          ua('0.180.0'),
+          { sessionId: `new-${i}` }
+        )
+      )
+    )
+    upToDate.forEach((cli, i) => register(`new-${i}`, cli, 'gpt-6.3-astra'))
+    const upToDateResults = await Promise.all(
+      upToDate.map((_, i) => requiresRestart(`new-${i}`, 1, async () => false, 'gpt-6.3-astra'))
+    )
+    expect(upToDateResults).toEqual(Array(WORKSPACES).fill(false))
+    expect(versionProbes).toBe(0)
+
+    const stale = await Promise.all(
+      workspaces.map((cwd, i) =>
+        tracker.captureLaunched(
+          { command: extBin, cwd, codexVersion: '0.172.0', env: { PATH: '/usr/bin', PWD: cwd } },
+          ua('0.172.0'),
+          { sessionId: `old-${i}` }
+        )
+      )
+    )
+    stale.forEach((cli, i) => register(`old-${i}`, cli))
+    const staleResults = await Promise.all(
+      stale.flatMap((_, i) => [
+        requiresRestart(`old-${i}`, 1, async () => false, 'gpt-6.3-astra'),
+        requiresRestart(`old-${i}`, 1, async () => false, 'gpt-6.3-astra')
+      ])
+    )
+    expect(staleResults).toEqual(Array(WORKSPACES * 2).fill(false))
+    expect(versionProbes).toBe(1)
+
+    await writeFile(extBin, fakeNativeBinary('external-0.180.0 upgraded binary payload'), {
+      mode: 0o755
+    })
+    clock += 1_000
+    const upgradedResults = await Promise.all(
+      stale.map((_, i) => requiresRestart(`old-${i}`, 1, async () => false, 'gpt-6.3-astra'))
+    )
+    expect(upgradedResults).toEqual(Array(WORKSPACES).fill(true))
+    expect(versionProbes).toBe(1)
+  })
+
+  it('auto-heals cwd-sensitive shims after TTL on model override and stops stuckSameRelay thrash without breaking updatePending', async () => {
+    const { root, workspaces } = await makeWorkspaceFleet('orca-codex-shim-perf-')
+    const exeName = process.platform === 'win32' ? 'codex.exe' : 'codex'
+    const shimDir = join(root, 'shims')
+    const shimBin = join(shimDir, exeName)
+    await mkdir(shimDir, { recursive: true })
+    await writeFile(shimBin, '#!/bin/sh\nexec codex "$@"\n', { mode: 0o755 })
+
+    let clock = 40_000
+    let diskVersion = '0.172.0'
+    let versionProbes = 0
+    const tracker = new CodexCliFreshnessTracker({
+      now: () => clock,
+      probeVersion: async () => {
+        versionProbes += 1
+        return { version: diskVersion }
+      }
+    })
+    const sessions = new Map<string, CodexSession>()
+    const requiresRestart = codexCliUpgradeRestart(sessions, tracker)
+    const setSession = (fence: number, launchedCli: CodexLaunchedCli, relayId: string) => {
+      const session = {
+        ended: false,
+        fence,
+        modelProvider: 'openai',
+        modelProviderDefaultEndpoint: true,
+        options: new Map([['model', 'gpt-5']]),
+        launchedCli,
+        connection: { markOutdated: () => {}, relay: { relayId } }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: codexCliUpgradeRestart reads only these session fields.
+      sessions.set('shim-chat', session as unknown as CodexSession)
+    }
+
+    const firstCli = await tracker.captureLaunched(
+      { command: shimBin, cwd: workspaces[0]!, codexVersion: '0.172.0', env: { PATH: '/usr/bin' } },
+      ua('0.172.0'),
+      { sessionId: 'shim-chat', relayId: 'relay-1' }
+    )
+    setSession(1, firstCli, 'relay-1')
+
+    expect(await requiresRestart('shim-chat', 1, async () => false, 'gpt-6.3-astra')).toBe(false)
+    clock += 500
+    expect(await requiresRestart('shim-chat', 1, async () => false, 'gpt-6.3-astra')).toBe(false)
+    expect(versionProbes).toBe(1)
+
+    // Out-of-band shim upgrade with unchanged stamp is detected after VERSION_CACHE_TTL_MS.
+    diskVersion = '0.180.0'
+    clock += 2_500
+    expect(await requiresRestart('shim-chat', 1, async () => false, 'gpt-6.3-astra')).toBe(true)
+    expect(versionProbes).toBe(2)
+
+    // Reattaching the exact retired relay skips model-mismatch rechecks to prevent thrash.
+    const stuckCli = await tracker.captureLaunched(
+      { command: shimBin, cwd: workspaces[0]!, codexVersion: '0.180.0', env: { PATH: '/usr/bin' } },
+      ua('0.172.0'),
+      { sessionId: 'shim-chat', reattached: true, relayId: 'relay-1' }
+    )
+    expect(stuckCli.stuckSameRelay).toBe(true)
+    expect(stuckCli.confirmedOutdated).toBe(false)
+    setSession(2, stuckCli, 'relay-1')
+
+    clock += 5_000
+    expect(await requiresRestart('shim-chat', 2, async () => false, 'gpt-6.3-astra')).toBe(false)
+    expect(versionProbes).toBe(2)
+
+    // Explicit Orca Update still triggers updatePending restart on the stuck relay.
+    tracker.noteCliUpdateFinished()
+    expect(await requiresRestart('shim-chat', 2, async () => false, 'gpt-6.3-astra')).toBe(true)
+    expect(versionProbes).toBe(3)
   })
 })

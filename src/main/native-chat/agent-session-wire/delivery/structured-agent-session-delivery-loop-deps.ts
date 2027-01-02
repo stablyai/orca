@@ -204,7 +204,12 @@ export async function launchRefreshDue(
   if (!child || child.phase !== 'ready' || child.close || !deps.adapter.requiresCliUpgradeRestart) {
     return 'not-due'
   }
-  const outdated = await deps.adapter.requiresCliUpgradeRestart(sessionId, child.fence, owes)
+  const outdated = await deps.adapter.requiresCliUpgradeRestart(
+    sessionId,
+    child.fence,
+    owes,
+    options?.model
+  )
   return outdated === 'pending' ? 'pending' : outdated === true ? 'due' : 'not-due'
 }
 

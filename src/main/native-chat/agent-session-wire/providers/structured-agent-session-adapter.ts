@@ -288,7 +288,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   requiresCliUpgradeRestart?(
     sessionId: string,
     fence: number,
-    owesWork: () => Promise<boolean>
+    owesWork: () => Promise<boolean>,
+    model?: string
   ): Promise<boolean | 'pending'> | boolean
   /** A start now would run a newer CLI than the chat's agent. `saved` stands in for what an agent
    *  not attached, or not heard from since, can't say. `unknown` allows one replacement, no wait. */
