@@ -125,7 +125,7 @@ export function SourceControlEntryContextMenu({
           <Eye className="size-3.5" />
           {t('auto.components.right.sidebar.SourceControlEntryContextMenu.a1f2c8d901', 'View')}
         </ContextMenuItem>
-        {hasWorkingTreeFile && !isSubmodule ? (
+        {hasWorkingTreeFile && !isSubmodule && !relativePath?.endsWith('/') ? (
           <ContextMenuItem onSelect={handleOpenFile} disabled={!absolutePath || !relativePath}>
             <ChangedFileOpenIcon target="editor" className="size-3.5" />
             {changedFileOpenLabel('editor', t)}
