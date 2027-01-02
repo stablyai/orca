@@ -213,7 +213,9 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
         onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedEdits)}
         onEscapeKeyDown={(event) => {
           const search = linkInputRef.current
+          // Esc in the link search clears it first; a held key must not close the dialog after it clears.
           if (
+            event.repeat ||
             isImeOwnedKeyboardEvent(event) ||
             textareaRef.current?.dataset.imeComposing === 'true' ||
             search?.dataset.imeComposing === 'true' ||

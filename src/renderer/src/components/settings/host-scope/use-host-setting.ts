@@ -240,6 +240,8 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
   readOnly: boolean
   update: (value: HostOwnedSettings[K]) => Promise<boolean>
+  /** What the owner has saved now, for a write that builds on it; null when it could not be read. */
+  readSaved: () => Promise<HostOwnedSettings[K] | null>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -271,18 +273,43 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
           toast.error(updateFailedMessage, { description: errorMessage(error) })
           return false
         }
+      },
+      readSaved: async () => {
+        try {
+          return resolveHostOwnedSetting(await window.api.settings.get(), settingKey)
+        } catch (error) {
+          toast.error(updateFailedMessage, { description: errorMessage(error) })
+          return null
+        }
       }
     }
   }
   if (gone) {
-    return { setting: { state: 'error' }, readOnly: false, update: async () => false }
+    return {
+      setting: { state: 'error' },
+      readOnly: false,
+      update: async () => false,
+      readSaved: async () => null
+    }
   }
   const reported = remote.setting
   return {
     setting:
       reported.state === 'ready' ? { state: 'ready', value: reported.value.value } : reported,
     readOnly: reported.state === 'ready' && !reported.value.writable,
-    update: (value) => remote.update({ [settingKey]: value }, { value, writable: true })
+    update: (value) => remote.update({ [settingKey]: value }, { value, writable: true }),
+    readSaved: async () => {
+      try {
+        const { settings } = await readHostSettings(environmentId, true).result
+        return readHostOwnedSetting(settings, settingKey) ?? null
+      } catch (error) {
+        toast.error(updateFailedMessage, {
+          id: `host-setting:${environmentId}`,
+          description: errorMessage(error)
+        })
+        return null
+      }
+    }
   }
 }
 

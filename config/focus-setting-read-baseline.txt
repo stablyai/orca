@@ -18,7 +18,7 @@
 1 src/renderer/src/components/activity/threads/use-agent-pane-thread-store-data.ts
 1 src/renderer/src/components/activity/threads/use-agent-pane-threads.ts
 1 src/renderer/src/components/activity/threads/worktree-jump-navigation.ts
-4 src/renderer/src/components/agent/AgentSettingsDialog.tsx
+4 src/renderer/src/components/agent/settings-dialog/AgentSettingsDialog.tsx
 1 src/renderer/src/components/automations/authoring/use-automations-page-destination-form.ts
 1 src/renderer/src/components/automations/hosts/automation-host-client.ts
 1 src/renderer/src/components/automations/use-automations-page-controller.ts

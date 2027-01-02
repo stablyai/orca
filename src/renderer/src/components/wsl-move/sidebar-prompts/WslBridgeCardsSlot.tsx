@@ -3,7 +3,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import {
   useWslHostServerFilesMissing,
   wslHostsAvailable
-} from '../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+} from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { wslBridgeCardsMount } from './wsl-bridge-removal-notice-eligibility'
 
 const WslBridgeCards = lazy(() => import('./WslBridgeCards'))

@@ -5,11 +5,11 @@ import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { orcadSlotDir, type OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { OrcadProgramMissingError } from '../install/orcad-remote-build-hash'
-import * as node from '../install/orcad-remote-node-runtime-commands'
-import { REMOTE_NODE_RUNTIME_READY } from '../install/orcad-remote-node-runtime-report'
+import * as node from '../install/node-runtime/orcad-remote-node-runtime-commands'
+import { REMOTE_NODE_RUNTIME_READY } from '../install/node-runtime/orcad-remote-node-runtime-report'
 import * as runtime from '../install/orcad-remote-runtime'
 import { readOrcadRemote } from '../install/orcad-remote-runtime-control'
-import { REMOTE_STAGE_PREFIX } from '../install/remote-install-completeness-command'
+import { REMOTE_STAGE_PREFIX } from '../install/upload/remote-install-completeness-command'
 import { resolveOrcadRuntimeTarget } from './orcad-runtime-target'
 
 /** Leaves the host as it is. Answers the failure itself unless the host names its Node program as the cause. */

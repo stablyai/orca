@@ -51,7 +51,7 @@ import {
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
 import { canTakeTask } from './bot-host-views'
-import { withKeptBotHomes } from './bot-host-kept-homes'
+import { withKeptBotHomes } from './bots/hosts/bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   beginBotHostUpdate,

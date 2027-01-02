@@ -24,8 +24,6 @@ export function createTerminalEphemeralActions(
   | 'clearNativeChatLaunchDraft'
   | 'recordTerminalInput'
   | 'setCacheTimerStartedAt'
-  | 'setDeferredSshReconnectTargets'
-  | 'removeDeferredSshReconnectTarget'
   | 'removeDeferredSshSessionId'
 > {
   if (api) {
@@ -190,11 +188,6 @@ export function createTerminalEphemeralActions(
           : { cacheTimerByKey: { ...s.cacheTimerByKey, [key]: ts } }
       )
     },
-    setDeferredSshReconnectTargets: (targetIds) => set({ deferredSshReconnectTargets: targetIds }),
-    removeDeferredSshReconnectTarget: (targetId) =>
-      set((s) => ({
-        deferredSshReconnectTargets: s.deferredSshReconnectTargets.filter((id) => id !== targetId)
-      })),
     removeDeferredSshSessionId: (tabId) =>
       set((s) => {
         if (!s.deferredSshSessionIdsByTabId[tabId]) {

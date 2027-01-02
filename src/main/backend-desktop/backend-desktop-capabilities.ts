@@ -1,3 +1,5 @@
+import { HOSTED_BROWSER_EVENT } from '#shared/backend/backend-hosted-browser'
+import { hostedBrowserEvent } from './backend-hosted-browser'
 import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   BrowserWindow,
@@ -110,6 +112,9 @@ export function createBackendDesktopCapabilities(
     beginSavedProxyWaitForBackendRun()
   }
   return async (method, params, signal, connection) => {
+    if (method === HOSTED_BROWSER_EVENT && browserControl) {
+      return hostedBrowserEvent(params)
+    }
     if (method === 'speech.process' && speech) {
       return speech(params)
     }

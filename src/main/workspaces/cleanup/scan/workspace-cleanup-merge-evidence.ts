@@ -1,6 +1,9 @@
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../../git/command-runner/git-environment/git-process-env'
-import { resolveDefaultBaseRefViaExec } from '#shared/git/refs/git-default-base-ref'
+import {
+  readRecordedDefaultBaseRefViaExec,
+  readUnrecordedDefaultBranchViaExec
+} from '#shared/git/refs/git-default-base-ref'
 import { localBranchHasNoUnmergedChanges } from '../../../git/refs/resolution/local-branch-merge-proof'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { Repo } from '#shared/repository/repo-types'
@@ -45,6 +48,15 @@ function cleanupGit(cwd: string, signal: AbortSignal | undefined): CleanupGit {
     })
 }
 
+/** With a remote, a guessed default could report a workspace as landed that never reached the real one. */
+async function readCleanupDefaultBaseRef(git: CleanupGit): Promise<string | null> {
+  const recorded = await readRecordedDefaultBaseRefViaExec(git)
+  if (recorded || (await git(['remote'])).stdout.trim()) {
+    return recorded
+  }
+  return readUnrecordedDefaultBranchViaExec(git)
+}
+
 /** Runs under the scan's signal, not a row's deadline, so one slow row cannot leave a cancelled answer for the rest. */
 export function createWorkspaceCleanupRepoRefs(
   repo: Repo,
@@ -55,7 +67,7 @@ export function createWorkspaceCleanupRepoRefs(
   let remoteRefs: Promise<WorkspaceCleanupRemoteRefs | null> | undefined
   const commitOids = new Map<string, Promise<string | null>>()
   return {
-    defaultBaseRef: () => (defaultBaseRef ??= resolveDefaultBaseRefViaExec(git)),
+    defaultBaseRef: () => (defaultBaseRef ??= readCleanupDefaultBaseRef(git).catch(() => null)),
     commitOid: (qualifiedRef) => {
       let oid = commitOids.get(qualifiedRef)
       if (!oid) {
