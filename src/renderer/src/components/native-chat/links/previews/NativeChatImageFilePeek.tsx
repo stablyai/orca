@@ -10,7 +10,10 @@ import {
 import { getCachedLocalImageBytes } from '@/components/editor/document-images/local-image-src-cache'
 import { cn } from '@/lib/class-names'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
-import { filePreviewForPath } from '../../../../../../shared/file-preview/file-preview-kind'
+import {
+  filePreviewForPath,
+  isChatImagePreview
+} from '../../../../../../shared/file-preview/file-preview-kind'
 import { formatFileSize } from '../../../../../../shared/text/format-bytes'
 import { resolveNativeChatFileLink } from '../actions/native-chat-file-link'
 import {
@@ -38,7 +41,7 @@ export function useNativeChatImageLinkFile(
       href,
       nativeChatTranscriptFileLinkContext(owner)
     )?.absolutePath
-    return runtimeContext && path && filePreviewForPath(path)?.kind === 'image'
+    return runtimeContext && path && isChatImagePreview(filePreviewForPath(path))
       ? { path, runtimeContext }
       : null
   }, [href, owner])

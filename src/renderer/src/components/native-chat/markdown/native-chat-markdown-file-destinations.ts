@@ -3,7 +3,10 @@ import {
   nativeChatLocationHref,
   routeNativeChatHref
 } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
-import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
+import {
+  filePreviewForPath,
+  isChatImagePreview
+} from '../../../../../shared/file-preview/file-preview-kind'
 import {
   authoredNativeChatLinkUrl,
   isDetectedNativeChatPathLink
@@ -47,7 +50,7 @@ function hostImageHref(url: string | undefined): string | null {
   const route = routeNativeChatHref(url)
   return route.kind === 'file' &&
     !NETWORK_PATH_PATTERN.test(route.pathText) &&
-    filePreviewForPath(route.pathText)?.kind === 'image'
+    isChatImagePreview(filePreviewForPath(route.pathText))
     ? createNativeChatFileHref(route.pathText, 'literal')
     : null
 }

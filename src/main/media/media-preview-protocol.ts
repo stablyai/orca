@@ -2,6 +2,7 @@ import type { Store } from '../persistence/loading-store/store'
 import {
   filePreviewForPath,
   isDocumentPreview,
+  isTiffPreview,
   streamsPreviewByRange,
   type FilePreview
 } from '#shared/file-preview/file-preview-kind'
@@ -82,7 +83,7 @@ export async function readLocalFilePreview(
     const filePath = await resolveLocalFileRequestPath(target.filePath, target.access, store)
     // Classify the target, not the link: `shot.png -> drawing.svg` is an SVG, and base64 says so.
     const resolved = filePreviewForPath(filePath)
-    if (!resolved || !isDocumentPreview(resolved)) {
+    if (!resolved || !isDocumentPreview(resolved) || isTiffPreview(resolved)) {
       return null
     }
     preview = resolved
@@ -108,7 +109,7 @@ export async function grantRemoteFilePreview(
   store: Store
 ): Promise<PreviewUrl | null> {
   const preview = filePreviewForPath(remoteFilePath(address))
-  if (!preview) {
+  if (!preview || isTiffPreview(preview)) {
     return null
   }
   assertPreviewSenderAlive(event.sender)
