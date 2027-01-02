@@ -245,20 +245,22 @@ if (preflightReady) {
     event.preventDefault()
     requestDesktopActivation([url], 'open')
   })
-  // macOS can deliver Open With before ready; claim only supported paths.
+  // macOS can deliver Open With before ready.
   app.on('open-file', (event, filePath) => {
     if (isWindowlessBundleRestarting()) {
       return
     }
+    // Electron reads this when the listener returns, before the folder check can finish.
+    event.preventDefault()
+    // Also check document names: a folder can be called `notes.md`, and the document queue skips it.
+    void openFolderArgument(filePath).then((argument) => {
+      if (argument && !isWindowlessBundleRestarting()) {
+        requestDesktopActivation([argument], 'open')
+      }
+    })
     if (!state.osOpenedDocuments.captureFilePaths([filePath], publishOsOpenedDocuments)) {
-      void openFolderArgument(filePath).then((argument) => {
-        if (argument && !isWindowlessBundleRestarting()) {
-          requestDesktopActivation([argument], 'open')
-        }
-      })
       return
     }
-    event.preventDefault()
     // Cold-start activation must wait for Electron readiness; servers have no pending window.
     if (app.isReady() || state.isServeMode || isOrcadSidecarLaunch()) {
       requestDesktopActivation([], 'open')

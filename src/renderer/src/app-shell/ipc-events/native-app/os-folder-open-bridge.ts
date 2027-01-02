@@ -28,7 +28,7 @@ async function openFolderRequestedByOs(folderPath: string): Promise<void> {
   }
   // Add Project would replace the open dialog and drop what is typed in it.
   if (!isUnsavedDraftDialogOpen()) {
-    await openAddProjectForLocalFolder(folderPath)
+    await openAddProjectForLocalFolder(folderPath, () => !isUnsavedDraftDialogOpen())
   }
 }
 
