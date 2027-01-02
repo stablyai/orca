@@ -6,10 +6,7 @@ import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   isSharedFolderWorkspaceId,
@@ -28,13 +25,13 @@ export type RuntimeEnvironmentCatalogState = Partial<
     'removedRuntimeEnvironmentIds' | 'runtimeEnvironments' | 'runtimeEnvironmentCatalogSettled'
   >
 >
-type LiveEnvironmentState = Omit<RuntimeEnvironmentCatalogState, 'runtimeEnvironments'> & {
-  runtimeEnvironments?: readonly { id: string }[]
-}
 export type MirrorRowOwnershipState = WebSessionTabsSyncState & RuntimeEnvironmentCatalogState
 
 /** A runtime that can still publish: not removed, and listed once the catalog has settled. */
-export function isLiveEnvironment(state: LiveEnvironmentState, environmentId: string): boolean {
+export function isLiveEnvironment(
+  state: RuntimeEnvironmentCatalogState,
+  environmentId: string
+): boolean {
   if (isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds)) {
     return false
   }
@@ -94,7 +91,7 @@ export function isMirroredTerminalOfAnotherEnvironment(
 
 /** A chat names its host; this machine's or another live paired runtime's chat is theirs to retire. */
 export function isAgentSessionTabOfAnotherHost(
-  state: MirrorRowOwnershipState | LiveEnvironmentState,
+  state: MirrorRowOwnershipState,
   tab: Pick<Tab, 'executionHostId'> & { worktreeId?: string },
   publisherExecutionHostId: string
 ): boolean {
@@ -111,20 +108,30 @@ export function isAgentSessionTabOfAnotherHost(
   )
 }
 
-/** Tab ids of paired computers' chats shown in the floating workspace: this window alone places
- *  them, since this computer's saved layout never lists them. */
+const NO_CHATS: ReadonlySet<string> = new Set()
+const pairedChatIdsByTabs = new WeakMap<readonly Tab[], ReadonlySet<string>>()
+
+/** Tab ids of paired computers' chats in the floating workspace: this window alone places them,
+ *  since this computer's saved layout never lists them. Removing a computer purges its rows. */
 export function pairedFloatingChatIds(
-  state: Partial<Pick<AppState, 'unifiedTabsByWorktree'>> & LiveEnvironmentState,
+  state: Partial<Pick<AppState, 'unifiedTabsByWorktree'>>,
   workspace: string
 ): ReadonlySet<string> {
-  const tabs =
-    workspace === FLOATING_TERMINAL_WORKTREE_ID && state.unifiedTabsByWorktree?.[workspace]
-  const chats = (tabs || []).filter(
-    (tab) =>
-      tab.contentType === 'agent-session' &&
-      isAgentSessionTabOfAnotherHost(state, tab, LOCAL_EXECUTION_HOST_ID)
-  )
-  return new Set(chats.map((tab) => tab.id))
+  const tabs = state.unifiedTabsByWorktree?.[workspace]
+  if (!tabs || workspace !== FLOATING_TERMINAL_WORKTREE_ID) {
+    return NO_CHATS
+  }
+  let ids = pairedChatIdsByTabs.get(tabs)
+  if (!ids) {
+    const chats = tabs.filter(
+      (tab) =>
+        tab.contentType === 'agent-session' &&
+        parseExecutionHostId(tab.executionHostId)?.kind === 'runtime'
+    )
+    ids = new Set(chats.map((tab) => tab.id))
+    pairedChatIdsByTabs.set(tabs, ids)
+  }
+  return ids
 }
 
 /** This desktop's own page or a live other runtime's; a removed runtime's page is free to reclaim (#38136). */

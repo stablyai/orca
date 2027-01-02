@@ -14,7 +14,6 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { pairedFloatingChatIds } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { eitherHeld } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
@@ -29,11 +28,10 @@ import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
 const WINDOW_HELD = { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld }
 
-function pairedFloatingChatHolds(state: AppState) {
-  const ids = pairedFloatingChatIds(state, FLOATING_TERMINAL_WORKTREE_ID)
+function pairedChatHolds(state: AppState, changed: readonly string[]) {
   const isHeld = (workspace: string, id: string): boolean =>
-    workspace === FLOATING_TERMINAL_WORKTREE_ID && ids.has(id)
-  return ids.size > 0
+    pairedFloatingChatIds(state, workspace).has(id)
+  return changed.some((workspace) => pairedFloatingChatIds(state, workspace).size > 0)
     ? { isTabHeld: isHeld, isGroupLayoutHeld: () => false, keepsInMainGroups: isHeld }
     : undefined
 }
@@ -72,13 +70,14 @@ export function layoutFrameSourceHolds(
   source: LayoutFrameSource,
   state: AppState,
   rowFieldsTaken: Map<string, Partial<TerminalTab>>,
-  drawnElsewhere?: DrawnFilesElsewhere
+  drawnElsewhere?: DrawnFilesElsewhere,
+  changed: readonly string[] = []
 ): LayoutFrameBuildHolds & { hostIdOf: (key: string) => ExecutionHostId | null } {
   const isRemote = Boolean(environmentIdOf(source))
   const hostIdOf = (key: string) => frameHostId(source, state, key)
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
-    held: eitherHeld(eitherHeld(WINDOW_HELD, pairedFloatingChatHolds(state)), source.heldTabs),
+    held: eitherHeld(eitherHeld(WINDOW_HELD, pairedChatHolds(state, changed)), source.heldTabs),
     hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
     bindsRows: isRemote,
     draftsOnArrivalOnly: isRemote,

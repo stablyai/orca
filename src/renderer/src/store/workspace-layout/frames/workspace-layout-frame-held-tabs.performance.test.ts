@@ -4,11 +4,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { LOCAL_LAYOUT_FRAMES } from '@/runtime/workspace-layout/frames/layout-frame-stream'
+import { layoutFrameSourceHolds } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
+import { useAppStore } from '@/store/index'
+import { FLOATING_TERMINAL_WORKTREE_ID as FLOATING } from '#shared/workspace/identity/floating-workspace-id'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import {
   DESKTOP_CREATED_SERVER_TAB_HOLDS,
   forgetDesktopCreatedServerTabsOf
 } from './desktop-created-server-tabs'
+import { serverTabCount } from './frame-drawn-desktop-created-tabs'
 import { holdFrameDrawnProvisionalChatTab } from './frame-drawn-chat-tab-placement'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import { withHeldTabsAsDrawn } from './workspace-layout-frame-held-tabs'
@@ -286,4 +291,27 @@ it.each([300, 3000])('skips recovery and ownership work for %i unrelated files',
   const patch = buildLayoutFrameStorePatch(state, frameSlices, keys)
   expect(patch.openFiles).toBeUndefined()
   expect({ hostReads, entityReads }).toEqual({ hostReads: 0, entityReads: 0 })
+})
+
+// PR #103587: looking for paired computers' chats read every floating tab once per tab.
+it.each([100, 1000])('reads %i floating tabs once per list, and none for a project', (count) => {
+  let reads = 0
+  const tabs = Array.from({ length: count }, (_, i) => ({
+    ...unifiedTab(FLOATING, `own-${i}`, 'g', 'terminal'),
+    get contentType() {
+      reads++
+      return 'terminal' as const
+    }
+  }))
+  useAppStore.setState({ unifiedTabsByWorktree: { [FLOATING]: tabs } })
+  const ids = tabs.map((tab) => tab.id)
+  const redraw = (key: string) =>
+    layoutFrameSourceHolds(LOCAL_LAYOUT_FRAMES, useAppStore.getState(), new Map(), undefined, [key])
+  reads = 0
+  redraw('project')
+  expect(serverTabCount('project', ids)).toBe(count)
+  expect(reads).toBe(0)
+  expect(serverTabCount(FLOATING, ids)).toBe(count)
+  redraw(FLOATING)
+  expect(reads).toBe(count)
 })

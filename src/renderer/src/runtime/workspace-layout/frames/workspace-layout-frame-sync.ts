@@ -142,11 +142,11 @@ export function openWorkspaceLayoutFrameSync(
     const state = hasPatchKeys(renamed) ? { ...kept, ...renamed } : kept
     const drawn = source.draws(state)
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
-    const holds = layoutFrameSourceHolds(source, state, rowFieldsTaken, drawnElsewhere)
     drawnElsewhere.forgetUndrawn(drawn)
     localRetirements?.pruneUndrawn(pending.keys(), drawn)
     const flushed = classifyFlushWorkspaces(cache, shown, unshown, pending, drawn)
     const { changed, fullBuilt, workspaceBuilt, rebound } = flushed
+    const holds = layoutFrameSourceHolds(source, state, rowFieldsTaken, drawnElsewhere, changed)
     removed.takeInto(cache, (source.owns ?? source.draws)(state), workspaceBuilt)
     // One update: a move's or rename's content rekeys with the frame that shows it.
     const rekeyed = { ...renamed, ...shownContentRekeyPatch(state, cache) }

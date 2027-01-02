@@ -1,7 +1,6 @@
 // Send group tab-order changes to main so its frame draws the new order without draw-ahead or holds.
 
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import { pairedFloatingChatIds } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { tabOrderAnchor, tabOrderMoves } from '#shared/workspace-layout/tab-groups/tab-order'
 import type { AppState } from '../../types'
 
@@ -12,19 +11,12 @@ export function sendTabOrderToLayoutOwner(
   local: () => void,
   shown?: () => void
 ): boolean {
-  // Main places only its own tabs; a paired computer's chats keep the place drawn here.
-  const paired = pairedFloatingChatIds(state, change.worktreeId)
-  const [from, to] = [change.from, change.to].map((order) => order.filter((id) => !paired.has(id)))
-  const drawnHere = from.length < change.from.length
-  if (drawnHere) {
-    local()
-  }
-  const moves = tabOrderMoves(from, to)
+  const moves = tabOrderMoves(change.from, change.to)
   if (moves.length === 0) {
-    return drawnHere
+    return false
   }
-  let applied = drawnHere
-  let fellBack = drawnHere
+  let applied = false
+  let fellBack = false
   const onApply = (): void => {
     if (!applied) {
       applied = true
@@ -42,7 +34,7 @@ export function sendTabOrderToLayoutOwner(
     tabId,
     index,
     // Each step leaves `to`'s prefix through `index` in place.
-    afterTabId: tabOrderAnchor(to, index)
+    afterTabId: tabOrderAnchor(change.to, index)
   }))
   // One reorder, one command: main applies its steps in one write and draws them in one frame.
   // A paired server's main takes the steps one by one, as it always has.

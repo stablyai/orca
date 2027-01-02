@@ -10,7 +10,7 @@ import { setupFrames } from './local-pty-retirement.test-fixture'
 const apply = vi.hoisted(() => vi.fn())
 vi.mock('../commands/layout-apply-call', () => ({ callLayoutApply: apply }))
 vi.mock('@/store/testing/app-store-test-fixture', () => ({ createTestStore: () => useAppStore }))
-beforeEach(() => apply.mockReset())
+beforeEach(() => void apply.mockReset())
 
 const mainLayout = (
   tabIds: string[],
@@ -73,22 +73,38 @@ it("keeps paired computers' chats when main's tabs open, close, lose their group
 })
 
 it('closes one paired chat for good, leaving the same chat id from elsewhere', async () => {
+  // Main's answer for a tab it does not hold: accepted, nothing changed.
+  apply.mockImplementation((_target, _workspace, _command, answer) =>
+    answer({ ok: true, result: { closed: [] } })
+  )
   const { draw, order, store } = await floatingPanel(['a'])
   store.getState().closeUnifiedTab('studio')
   expect(order()).toEqual(['a', 'laptop'])
   await draw(['a', 'b'])
   expect(order()).toEqual(['a', 'laptop', 'b'])
-  expect(apply).not.toHaveBeenCalled()
 })
 
-it('keeps a drawn order and sends main only the place among its own tabs', async () => {
+const drag = (tabId: string, tabOrder: string[]) =>
+  reorderTabInGroup(FLOATING, { kind: 'reorder', tabId, groupId: 'g', tabOrder })
+
+it('draws a move past paired chats here and sends main only a change to its own order', async () => {
   const { draw, order } = await floatingPanel(['a', 'b'])
-  const drag = (tabId: string, tabOrder: string[]) =>
-    reorderTabInGroup(FLOATING, { kind: 'reorder', tabId, groupId: 'g', tabOrder })
   drag('studio', ['studio', 'a', 'b', 'laptop'])
+  drag('b', ['studio', 'a', 'laptop', 'b'])
   expect(apply).not.toHaveBeenCalled()
-  drag('a', ['studio', 'b', 'a', 'laptop'])
-  expect(apply.mock.lastCall?.[2]).toMatchObject({ type: 'moveTab', index: 0, afterTabId: null })
+  drag('a', ['studio', 'laptop', 'b', 'a'])
+  expect(apply.mock.lastCall?.[2]).toMatchObject({ type: 'moveTab', index: 1, afterTabId: 'b' })
+  expect(order()).toEqual(['studio', 'a', 'laptop', 'b'])
   await draw(['b', 'a'])
   expect(order()).toEqual(['studio', 'b', 'a', 'laptop'])
+})
+
+it('moves nothing when main refuses a change to its own order', async () => {
+  apply.mockImplementation((_target, _workspace, _command, answer) =>
+    answer({ ok: false, code: 'tab_not_found' })
+  )
+  const { order } = await floatingPanel(['a', 'b'])
+  drag('b', ['b', 'a', 'studio', 'laptop'])
+  expect(apply).toHaveBeenCalledOnce()
+  expect(order()).toEqual(['a', 'b', 'studio', 'laptop'])
 })
