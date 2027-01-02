@@ -37,6 +37,7 @@ import {
 } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
 import { readSystemBootId } from '../system/system-boot'
+import { releaseBunStartPages } from './launch/bun-start-pages'
 import { startBunDaemonRun, type BunDaemonRunRecord } from './launch/bun-daemon-run-record'
 import {
   initializeTerminalScopes,
@@ -320,6 +321,7 @@ async function main(): Promise<void> {
     await bunRun?.saved
   }
   reportDaemonReady(readyIdentity, daemonLog)
+  releaseBunStartPages()
 
   if (process.platform === 'linux' && daemonScope) {
     // Warm the scoped detached Rust PTY host and bound slice off the first-terminal path.

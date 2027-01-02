@@ -1,3 +1,4 @@
+import { noteInputAfterBunStart } from '../launch/bun-start-pages'
 import { performance } from 'node:perf_hooks'
 import type { TerminalHost } from '../terminal-host/terminal-host'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
@@ -54,6 +55,7 @@ export class DaemonSessionAttachments {
 
   recordInput(sessionId: string): void {
     this.lastInputAtBySessionId.set(sessionId, performance.now())
+    noteInputAfterBunStart()
   }
 
   lastInputAt(sessionId: string): number | undefined {

@@ -1,0 +1,31 @@
+# SCRATCH, never merged: program pages of the Bun terminal daemon alone. Diagnosis, not judged.
+name: scratch bun linux alone
+on:
+  push:
+    branches: [nwparker/scratch-bun-linux-pages]
+    paths: [lab/alone.json]
+permissions: { contents: read }
+jobs:
+  alone:
+    strategy: { fail-fast: false, matrix: { arch: [x64, arm64] } }
+    name: alone ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 100
+    env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', V: 1.4.330-hourly.202701020401, GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with: { install: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts > /tmp/pnpm.log; pnpm rebuild bun; pnpm run build:packages
+          D=$([ ${{ matrix.arch }} = arm64 ] && echo arm64 || echo amd64); mkdir -p ~/pkg/deb ~/out; cd ~/pkg
+          gh release download v$V -R stablyai/orca-hourly -p "orca-ide_${V}_$D.deb"; dpkg-deb -x *.deb deb; { uname -r; lscpu | head -20; free -m; df -T ~; } | tee ~/out/host.txt
+      - run: PKG=$HOME/pkg/deb/opt/Orca bash lab/alone.sh 2>&1 | tee ~/out/log.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'alone-${{ matrix.arch }}', path: ~/out, retention-days: 14 }
