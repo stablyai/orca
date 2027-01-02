@@ -21447,22 +21447,14 @@
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "分享为产物",
-          "confirmTitle": "分享为产物",
-          "confirmDescription": "这会将当前文件发布到任何持有 URL 的人都可以查看的链接",
-          "accountTitle": "Orca 账户",
-          "accountDescription": "登录以创建和管理此链接",
-          "signInAgain": "重新登录",
-          "signIn": "登录",
           "publishingOffTitle": "产物分享已关闭",
           "publishingOffDescription": "了解公开链接，并在设置中启用分享",
           "openSettings": "打开产物设置",
-          "sharing": "正在分享…",
-          "sharePublicLink": "生成链接",
           "shareAnyway": "仍要分享",
-          "publishedDescription": "任何持有此链接的人都可以查看已分享的文件",
           "checkingLink": "正在检查是否已有链接…",
           "checkFailed": "无法检查是否已有链接",
-          "tryAgain": "重试"
+          "tryAgain": "重试",
+          "shareAndCopy": "分享为产物并复制公开链接"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "产物分享不可用",
@@ -21478,10 +21470,17 @@
           "29a406be09": "产物必须包含文本"
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "复制链接",
           "openLink": "打开链接",
-          "updating": "正在更新…",
-          "update": "更新已分享内容"
+          "copied": "已复制",
+          "updateAndCopy": "更新并复制链接",
+          "manage": "管理产物",
+          "publishing": "正在发布…",
+          "shared": "此文件已分享",
+          "live": "链接已上线",
+          "updated": "链接已是最新",
+          "copiedDescription": "已复制。任何持有链接的人都可以查看",
+          "publicDescription": "任何持有链接的人都可以查看",
+          "copy": "复制"
         },
         "copySuccess": "已复制产物链接",
         "copyFailed": "无法复制产物链接",
@@ -21548,6 +21547,16 @@
           "clear": "清除",
           "selected_other": "已选择 {{count}} 项",
           "selected_one": "已选择 {{count}} 项"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "开启分享并获取链接",
+          "getLink": "获取链接",
+          "signInAndGet": "登录并获取链接",
+          "noticeTitle": "部分图片不会包含在内",
+          "title": "用链接分享此文件",
+          "description": "任何持有链接的人都可以在浏览器中打开，无需 Orca 账户",
+          "signInStep": "请在浏览器中登录。保持此窗口打开以获取链接",
+          "turnOnStep": "在此设备上开启分享，智能体和 orca CLI 也将可以发布公开链接。链接保持公开，直到在“产物”中删除"
         }
       },
       "ComposerParentWorktreePicker": {
@@ -38149,6 +38158,9 @@
     "baseBranchLookupFailedHelp": "请重试，或在选项中选择其他起始分支。",
     "missingBaseBranchHelp": "请先创建初始提交（例如在 main 上），或在选项中选择其他起始分支，然后重试。",
     "moreProjects": "另有 {{count}} 个",
+    "pinnedProjects": "已固定",
+    "pinProject": "固定项目",
+    "unpinProject": "取消固定项目",
     "projectOrFolder": "项目或文件夹",
     "clearProject": "不关联项目",
     "startFrom": "基于",
