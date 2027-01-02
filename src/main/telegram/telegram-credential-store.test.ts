@@ -252,7 +252,10 @@ describe('TelegramCredentialStore', () => {
     const text = Buffer.from(`{"version":1,"bots":{"1":{"botToken":"${FAKE_TOKEN_SCOUT}`)
     const damagedTexts = [
       Buffer.concat([Buffer.of(0), text.subarray(1), Buffer.of(0xff)]),
-      Buffer.concat([text, Buffer.of(0)])
+      Buffer.concat([text, Buffer.of(0)]),
+      Buffer.concat([Buffer.from('v10'), text]),
+      Buffer.concat([Buffer.from('v10\n'), text.subarray(1)]),
+      Buffer.concat([Buffer.from('v10'), text, Buffer.of(0)])
     ]
     for (const damaged of damagedTexts) {
       writeFileSync(filePath, damaged)
@@ -263,7 +266,7 @@ describe('TelegramCredentialStore', () => {
         .map((raw) => getSecretStore().decryptString(raw))
       expect(opened).toContain(damaged.toString('base64'))
     }
-    expect(contents()).toHaveLength(4)
+    expect(contents()).toHaveLength(7)
   })
 
   it('isolates non-standard profile Telegram stores under <userData>/telegram', async () => {

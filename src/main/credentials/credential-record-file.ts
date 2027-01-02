@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { chmod, link, mkdir, readFile, unlink } from 'node:fs/promises'
+import { chmod, link, mkdir, readFile, truncate, unlink } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import * as z from 'zod'
 import { isFileMissing } from '#shared/errors/errno-code'
@@ -84,19 +84,23 @@ export class CredentialRecordFile<T> {
         throw error
       }
       const raw = await readFile(this.path)
-      // Named by content, so tries that fail later don't pile up copies.
-      const digest = createHash('sha256').update(raw).digest('hex').slice(0, 16)
-      // Base64 keeps damaged bytes as they are.
-      const copy = hasSealHeader(raw) ? raw : await sealElectronSyncSecret(raw.toString('base64'))
-      const isPrivate = await stageCredentialFile(`${this.path}.corrupt-${digest}`, copy, {
-        durable: true,
-        requirePrivateWindowsFile: true
-      })
-      if (!isPrivate) {
+      if (!(await this.keepSealedCopy(raw))) {
         throw error
       }
       return { records: {}, setAside: raw }
     }
+  }
+
+  /** False when the copy is not private. */
+  private async keepSealedCopy(raw: Buffer): Promise<boolean> {
+    // Named by content, so tries that fail later don't pile up copies.
+    const digest = createHash('sha256').update(raw).digest('hex').slice(0, 16)
+    // Base64 keeps damaged bytes as they are.
+    const copy = hasSealHeader(raw) ? raw : await sealElectronSyncSecret(raw.toString('base64'))
+    return stageCredentialFile(`${this.path}.corrupt-${digest}`, copy, {
+      durable: true,
+      requirePrivateWindowsFile: true
+    })
   }
 
   /** Deletes the file that was set aside, unless another Orca has written a new one since. */
@@ -105,7 +109,7 @@ export class CredentialRecordFile<T> {
       return
     }
     // Moved, not deleted: a new one can still land after the check above.
-    const taken = `${this.path}.corrupt-${randomUUID()}`
+    const taken = `${this.path}.corrupt-${randomUUID()}.tmp`
     try {
       await renameFileWithWindowsRetryAsync(this.path, taken)
     } catch (error) {
@@ -114,15 +118,28 @@ export class CredentialRecordFile<T> {
       }
       throw error
     }
-    if (!setAside.equals(await readFile(taken))) {
+    const found = await readFile(taken)
+    let isPutBack = false
+    if (!setAside.equals(found)) {
       try {
-        // Unlike a rename, never replaces an even newer one; `taken` then stays as the copy.
+        // Unlike a rename, never replaces an even newer one.
         await link(taken, this.path)
-      } catch {
-        return
+        isPutBack = true
+      } catch (error) {
+        if (!(await this.keepSealedCopy(found))) {
+          throw error
+        }
       }
     }
-    await retryWindowsFileOperationAsync(() => unlink(taken))
+    try {
+      await retryWindowsFileOperationAsync(() => unlink(taken))
+    } catch (error) {
+      // Once put back, `taken` is the same file as the one in use.
+      if (!isPutBack) {
+        await truncate(taken, 0).catch(() => {})
+      }
+      throw error
+    }
   }
 
   /** `sealed`: throws rather than store the logins unsealed. */

@@ -1,4 +1,5 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import type * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +13,28 @@ import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { completeLarkOwnerPairing } from './lark-identity-lookup'
 import { recordLarkSendOutcome } from './lark-send-permission'
+
+const beforeFs = vi.hoisted(() => ({ rename: () => {}, link: () => {}, unlink: () => {} }))
+vi.mock('node:fs/promises', async (importActual) => {
+  const real = await importActual<typeof fsPromises>()
+  return {
+    ...real,
+    rename: async (from: string, to: string) => {
+      if (from.endsWith('apps.enc')) {
+        beforeFs.rename()
+      }
+      return real.rename(from, to)
+    },
+    link: async (from: string, to: string) => {
+      beforeFs.link()
+      return real.link(from, to)
+    },
+    unlink: async (path: string) => {
+      beforeFs.unlink()
+      return real.unlink(path)
+    }
+  }
+})
 
 const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
@@ -61,6 +84,7 @@ describe('LarkCredentialStore', () => {
       APP_ENV_SLOT,
       previousAppEnv ?? { value: undefined, writable: true, configurable: true }
     )
+    beforeFs.rename = beforeFs.link = beforeFs.unlink = () => {}
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -448,6 +472,52 @@ describe('LarkCredentialStore', () => {
     })
     await store.overwriteWithApp(ownApp)
     expect(readFileSync(filePath).equals(theirs)).toBe(true)
+  })
+
+  it('leaves no plain text beside `apps.enc` when writers collide or a delete fails', async () => {
+    const { store, filePath } = makeStore()
+    const ownApp = {
+      appId: larkAppKey('cli_testapp00000001', 'open.feishu.example.com:8443'),
+      appSecret: 'sec_own',
+      region: 'feishu' as const,
+      botId: 'bot-scout'
+    }
+    const contents = () =>
+      readdirSync(dirname(filePath)).map((name) => readFileSync(join(dirname(filePath), name)))
+    const copied = () =>
+      contents()
+        .filter((raw) => raw.toString('latin1', 0, 4) === 'v10:')
+        .map((raw) => getSecretStore().decryptString(raw))
+    await store.saveApp(ownApp)
+    const damaged = Buffer.from('{"apps":{"1":{"appSecret":"sec_damaged')
+    const second = Buffer.from('{"apps":{"2":{"appSecret":"sec_second')
+    const third = Buffer.from('v11:third')
+
+    writeFileSync(filePath, damaged)
+    beforeFs.rename = () => writeFileSync(filePath, second)
+    beforeFs.link = () => writeFileSync(filePath, third)
+    await store.overwriteWithApp(ownApp)
+    expect(readFileSync(filePath).equals(third)).toBe(true)
+    expect(copied()).toEqual(
+      expect.arrayContaining([damaged.toString('base64'), second.toString('base64')])
+    )
+    expect(contents().some((raw) => raw.includes('sec_'))).toBe(false)
+
+    writeFileSync(filePath, damaged)
+    beforeFs.rename = () => {}
+    beforeFs.unlink = () => {
+      throw Object.assign(new Error('unlink denied'), { code: 'EACCES' })
+    }
+    await expect(store.overwriteWithApp(ownApp)).rejects.toThrow('unlink denied')
+    expect(copied()).toContain(damaged.toString('base64'))
+    expect(contents().some((raw) => raw.includes('sec_'))).toBe(false)
+
+    // Put back, the moved file is still the one in use: a failed delete must not empty it.
+    writeFileSync(filePath, damaged)
+    beforeFs.rename = () => writeFileSync(filePath, third)
+    beforeFs.link = () => {}
+    await expect(store.overwriteWithApp(ownApp)).rejects.toThrow('unlink denied')
+    expect(readFileSync(filePath).equals(third)).toBe(true)
   })
 
   it('rejects a stale owner pairing when the app was deleted and replaced with the same appId during probe', async () => {
