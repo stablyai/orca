@@ -13,6 +13,7 @@ import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useTaskStreams, type TaskStreamsModel } from './use-task-streams'
+import { bindTrackerAccount, type TrackerAccountBinding } from './tracker-account-host'
 import { isRecord } from '#shared/validation/record'
 
 vi.mock('react-native', () => ({}))
@@ -80,6 +81,7 @@ function itemForQuery(repoId: string, query: string) {
 
 function createForYouHarness(options: {
   repoCount: number
+  jiraRead?: () => Promise<RpcResponse>
   selectedRepoIds?: readonly string[]
   supportsBatch: boolean
   io: ReturnType<typeof countIo>
@@ -93,10 +95,30 @@ function createForYouHarness(options: {
   let inFlight = 0
   let peakInFlight = 0
 
+  const site = {
+    id: 'site',
+    siteUrl: 'https://example.test',
+    displayName: 'Example',
+    email: 'a@example.test'
+  }
   const client: RpcClient = options.client ?? {
     sendRequest: async (method, params): Promise<RpcResponse> => {
       const record = isRecord(params) ? params : undefined
       sent.push({ method, params: record })
+      if (options.jiraRead) {
+        if (method === 'jira.listIssues') {
+          return options.jiraRead()
+        }
+        if (method === 'settings.get') {
+          return { id: '1', ok: true, result: { settings: {} } }
+        }
+        if (method === 'jira.connect') {
+          return { id: '2', ok: true, result: { ok: true } }
+        }
+        if (method === 'jira.status') {
+          return { id: '3', ok: true, result: { connected: true, sites: [site] } }
+        }
+      }
       inFlight += 1
       peakInFlight = Math.max(peakInFlight, inFlight)
       // Hold each request on a test-driven barrier so concurrent calls overlap deterministically without timers.
@@ -160,7 +182,14 @@ function createForYouHarness(options: {
   const initialSelectedIds = options.selectedRepoIds ?? repos.map((repo) => repo.id)
   const selectedLinearTeamIds = new Set<string>()
   const repoListEnsureLoaded = async () => repos
-  const jiraConnection = { connected: false, sites: [], selection: null, credentialError: null }
+  const initialJira = options.jiraRead
+    ? {
+        connected: true,
+        sites: [{ ...site, accessRefused: true }],
+        selection: site.id,
+        credentialError: null
+      }
+    : { connected: false, sites: [], selection: null, credentialError: null }
   let latest!: TaskStreamsModel
   let setSelectedRepoIdsState!: (next: Set<string>) => void
 
@@ -172,7 +201,8 @@ function createForYouHarness(options: {
     setSelectedRepoIdsState = setSelectedRepoIds
     const clientRef = useRef<RpcClient | null>(client)
     const defaultLinearTeamSelectionRef = useRef<string[] | null>(null)
-    const jiraAccountBindingRef = useRef(null)
+    const jiraAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
+    const [jiraConnection, setJiraConnection] = useState(initialJira)
     const jiraStatusRequestIdRef = useRef(0)
 
     const baseInput = {
@@ -198,7 +228,7 @@ function createForYouHarness(options: {
       selectedLinearWorkspaceId: null,
       selectedRepoIds,
       setItems,
-      setJiraConnection: noop,
+      setJiraConnection,
       setLinearConnected: noop,
       setLinearNeedsReconnect: noop,
       setLinearTeams: noop,
@@ -210,7 +240,7 @@ function createForYouHarness(options: {
       taskUiReady: true,
       tasksSupported: true,
       tasksView: 'for-you' as const,
-      visibleProviders: ['github'] as const
+      visibleProviders: ['github', 'jira'] as const
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests supply the slice of ProviderLoadActionsModel read by useMobileTasksProviderLoadActions and useTaskStreams.
     const providerActions = useMobileTasksProviderLoadActions(baseInput as never)
@@ -299,7 +329,7 @@ async function drainRefresh(
   throw new Error('Timed out draining refresh')
 }
 
-describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () => {
+describe('mobile Tasks For you list RPC budget (STA-32758 / #77647)', () => {
   let activeIo: ReturnType<typeof countIo> | null = null
   const startIo = () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
@@ -313,6 +343,75 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
+
+  // STA-44092: a saved login replaces a pending or fresh list for the very same Jira site.
+  it.each(['pending', 'fresh'])(
+    'reads Jira once after replacing a token with a %s list',
+    async (state) => {
+      const old = Promise.withResolvers<RpcResponse>()
+      const issue = {
+        id: '1',
+        key: 'EX-1',
+        title: 'New issue',
+        url: 'https://example.test/browse/EX-1',
+        createdAt: '',
+        updatedAt: '',
+        project: { id: '1', name: 'Example', key: 'EX' },
+        issueType: { id: '1', name: 'Task' },
+        labels: [],
+        status: { id: '1', name: 'Open', categoryKey: 'new', categoryName: 'Open' }
+      }
+      const harness = createForYouHarness({
+        repoCount: 1,
+        supportsBatch: true,
+        io: startIo(),
+        jiraRead: vi
+          .fn<() => Promise<RpcResponse>>()
+          .mockReturnValueOnce(old.promise)
+          .mockResolvedValue({ id: 'new', ok: true, result: [issue] })
+      })
+      try {
+        harness.mount()
+        if (state === 'fresh') {
+          old.resolve({ id: 'old', ok: true, result: [] })
+          await drainStreams(harness.pending, harness.model)
+        } else {
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(0)
+          })
+        }
+        const model = harness.model()
+        model.jiraAccountBindingRef.current = bindTrackerAccount(harness.client, [], 'host-1')
+        harness.resetMetrics()
+        await act(async () => {
+          await model.connectJiraAccount({
+            siteUrl: 'https://example.test',
+            email: 'a@example.test',
+            apiToken: 'replacement'
+          })
+        })
+        old.resolve({
+          id: 'old',
+          ok: false,
+          error: { code: 'forbidden', message: 'Old login refused' }
+        })
+        await drainStreams(harness.pending, harness.model)
+        expect(harness.model().streamNotice).toBe('')
+        expect(
+          harness
+            .model()
+            .streamRows.find((row) => row.provider === 'jira')
+            ?.items.map((item) => item.title)
+        ).toEqual(['New issue'])
+        expect(
+          harness.sent.map(({ method }) => method).filter((method) => method.includes('.list'))
+        ).toEqual(['jira.listIssues'])
+      } finally {
+        harness.unmount()
+        harness.queryClient.clear()
+      }
+    }
+  )
 
   it('sends one batch RPC per project at N=10 and 10N=100 with peak concurrency 4', async () => {
     const io = startIo()

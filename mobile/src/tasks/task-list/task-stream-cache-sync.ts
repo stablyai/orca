@@ -49,7 +49,7 @@ type TaskStreamCacheSyncOptions = {
   setItems: (update: SetStateAction<TaskItem[]>) => void
   activeListStateRef?: RefObject<HostedTaskStateBucket | null>
   activeStreamsRef?: RefObject<readonly ActiveTaskStreamEntry[]>
-  onCanceledActiveStreams?: () => void
+  onCanceledActiveStreams?: (provider?: TaskProvider) => void
 }
 
 export function useTaskStreamCacheSync({
@@ -97,7 +97,7 @@ export function useTaskStreamCacheSync({
         canceledStreamHashes.size > 0 &&
         activeStreamsRef?.current.some((stream) => canceledStreamHashes.has(stream.queryHash))
       ) {
-        onCanceledActiveStreams?.()
+        onCanceledActiveStreams?.(targetProvider)
       }
     },
     [

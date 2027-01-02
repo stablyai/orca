@@ -1,5 +1,6 @@
 import { hashKey, useQueries, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { failedWithConnection } from '../../transport/rpc/lost-reply'
@@ -29,6 +30,8 @@ import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-
 
 // Going back to a tab this soon shows what it held; Refresh always reads.
 const STREAM_FRESH_MS = 60_000
+
+type StreamReadOptions = { wakeWslDistro?: TasksWslWake; join?: boolean; provider?: TaskProvider }
 
 export type TaskStreamRows = TaskStream & { items: TaskItem[] }
 
@@ -124,11 +127,12 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     }
   }, [activeStreams, appliedQuery, model.githubMode, model.provider, tasksView])
   // Stable, so a source connecting does not restart GitHub's list, which refreshes through this.
-  const readStreamsRef = useRef<
-    ((options: { wakeWslDistro?: TasksWslWake; join?: boolean }) => Promise<void>) | null
-  >(null)
-  const refreshCanceledStreams = useCallback(() => {
-    void readStreamsRef.current?.({ join: true })
+  const readStreamsRef = useRef<((options: StreamReadOptions) => Promise<void>) | null>(null)
+  const joinStreams = useCallback((provider?: TaskProvider) => {
+    void readStreamsRef.current?.({
+      join: true,
+      provider: provider === 'jira' ? provider : undefined
+    })
   }, [])
   const {
     getStreamInvalidationEpoch,
@@ -143,7 +147,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     setItems: model.setItems,
     activeListStateRef,
     activeStreamsRef,
-    onCanceledActiveStreams: refreshCanceledStreams
+    onCanceledActiveStreams: joinStreams
   })
   const pagination = useTaskStreamPagination(model, {
     getInvalidationEpoch: getStreamInvalidationEpoch,
@@ -157,7 +161,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   })
 
   const readStreams = useCallback(
-    async (options: { wakeWslDistro?: TasksWslWake; join?: boolean }): Promise<void> => {
+    async (options: StreamReadOptions): Promise<void> => {
       if (
         streams.length === 0 ||
         !client ||
@@ -167,7 +171,10 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       ) {
         return
       }
-      const { join, ...rest } = options
+      const { join, provider, ...rest } = options
+      if (provider && !streams.some((stream) => stream.provider === provider)) {
+        return
+      }
       const run = ++runRef.current
       const reads = inFlight.get(client) ?? new Map<string, Promise<string>>()
       inFlight.set(client, reads)
@@ -177,7 +184,13 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
         client,
         hostId,
         queryClient,
-        streams,
+        // Keep waiting for other pending sources without starting their stale lists.
+        streams: provider
+          ? streams.filter(
+              (stream, index) =>
+                stream.provider === provider || reads.has(activeStreams[index]!.queryHash)
+            )
+          : streams,
         reads,
         failures: failuresRef.current,
         freshMs: STREAM_FRESH_MS,
@@ -238,6 +251,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       }
     },
     [
+      activeStreams,
       client,
       clientRef,
       connState,
@@ -288,8 +302,21 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     model.jiraConnection.selection
   )
   const wasJiraRefusedRef = useRef(jiraRefused)
+  const { connectJiraAccount: saveJiraLogin } = model
+  const connectJiraAccount = useCallback(
+    (args: Parameters<typeof saveJiraLogin>[0]) =>
+      saveJiraLogin(args, (activeConnection) => {
+        invalidateCachedStreams({ provider: 'jira', activeConnection })
+        if (activeConnection) {
+          // This save already refreshes Jira, even if the status read fails.
+          wasJiraRefusedRef.current = false
+          joinStreams('jira')
+        }
+      }),
+    [invalidateCachedStreams, joinStreams, saveJiraLogin]
+  )
   useEffect(() => {
-    // A new login for the same site leaves the streams equal, so the failed one is read again here.
+    // Access can also recover without a save on this phone.
     if (wasJiraRefusedRef.current && !jiraRefused) {
       void readStreamsRef.current?.({ join: true })
     }
@@ -307,6 +334,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   return {
     ...model,
     ...pagination.model,
+    connectJiraAccount,
     connectedSources,
     shownSources,
     /** Whether the tab lists GitHub's own pages; For you and a hidden GitHub don't. */
