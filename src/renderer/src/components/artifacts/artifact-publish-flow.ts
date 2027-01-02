@@ -7,10 +7,16 @@ import {
   artifactContentByteLength,
   artifactWriteRequestByteLength
 } from '#shared/artifacts/artifacts'
+import {
+  isOrcaCloudTeamFeatureBlocked,
+  ORCA_CLOUD_TEAM_POLICY_FLAGS
+} from '#shared/orca-profiles/orca-cloud-team-policy'
 import { translate } from '@/i18n/i18n'
+import { beginAsyncClipboardCopy } from '@/lib/clipboard/copy-clipboard-text'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
+import { copyArtifactLink } from './artifact-link-actions'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 
@@ -66,27 +72,62 @@ export type PreparedArtifactRequest = { request: ArtifactWriteRequest; notice: s
 
 export type ArtifactRequestSource = () => Promise<ArtifactWriteRequest | PreparedArtifactRequest>
 
-/** With `hold`, a request that carries a notice goes to it instead of publishing, for the sharer to confirm. */
+export type PublishedArtifact = {
+  shareUrl: string
+  slug: string
+  change: ArtifactPublishResult['change']
+  copied: boolean
+}
+
+/** Signs in, turns sharing on, uploads and copies the link, as far as each is still needed. */
 export async function publishArtifactFromSurface(
   createRequest: ArtifactRequestSource,
-  hold?: (prepared: PreparedArtifactRequest) => void
-): Promise<ArtifactPublishResult | null> {
+  {
+    hold,
+    turnOnSharing,
+    isAbandoned,
+    onUploadingChange
+  }: {
+    /** Takes a request that carries a notice instead of publishing it, for the sharer to confirm. */
+    hold?: (prepared: PreparedArtifactRequest) => void
+    turnOnSharing: boolean
+    /** Asked before each public step: a share dismissed during sign-in must not go out later. */
+    isAbandoned: () => boolean
+    onUploadingChange: (uploading: boolean) => void
+  }
+): Promise<PublishedArtifact | null> {
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
     const request = validateArtifactPublishRequest('notice' in created ? created.request : created)
+    if (isAbandoned()) {
+      return null
+    }
     if ('notice' in created && hold) {
       hold({ request, notice: created.notice })
       return null
     }
-    if (!(await ensureArtifactAccountConnected())) {
+    if (!(await ensureArtifactAccountConnected()) || isAbandoned() || teamBlocksSharing()) {
       return null
     }
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      onUploadingChange(true)
+      if (turnOnSharing && attempt === 0) {
+        await useAppStore.getState().updateSettingsOrThrow({ artifactSharingEnabled: true })
+      }
+      // Reserved after sign-in, whose own link may be copied; a copy made during the upload wins.
+      const clipboardIsOurs = beginAsyncClipboardCopy()
       const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
       if (result.status === 'ok') {
-        showArtifactPublishedToast(result.value)
-        return result.value
+        const { change, item } = result.value
+        const { shareUrl } = item
+        const copied =
+          clipboardIsOurs() && (await copyArtifactLink(shareUrl, { showSuccessToast: false }))
+        // The popover already says so while it is still there to say it.
+        if (isAbandoned()) {
+          showArtifactPublishedToast(result.value, copied)
+        }
+        return { shareUrl, slug: item.artifact.slug, change, copied }
       }
       if (result.status === 'unconfigured') {
         toast.error(
@@ -98,8 +139,15 @@ export async function publishArtifactFromSurface(
         )
         return null
       }
+      onUploadingChange(false)
       if (attempt === 0 && (await reconnectArtifactAccount())) {
+        if (isAbandoned() || teamBlocksSharing()) {
+          return null
+        }
         continue
+      }
+      if (isAbandoned()) {
+        return null
       }
       toast.error(
         translate(
@@ -135,6 +183,40 @@ export async function publishArtifactFromSurface(
   return null
 }
 
+/** Takes down exactly the link just created, even if the file has since been shared again. */
+export async function stopSharingArtifact(slug: string): Promise<boolean> {
+  try {
+    const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.delete', { id: slug })
+    if (result.status === 'ok') {
+      toast.success(
+        translate(
+          'auto.components.artifacts.artifact-publish-flow.stopped',
+          'Sharing stopped. The link no longer works.'
+        )
+      )
+      return true
+    }
+    console.error('Failed to stop sharing artifact:', result.status)
+  } catch (error) {
+    console.error('Failed to stop sharing artifact:', error)
+  }
+  toast.error(
+    translate(
+      'auto.components.artifacts.artifact-publish-flow.stopFailed',
+      'Could not stop sharing. The link may still work.'
+    )
+  )
+  return false
+}
+
+/** The team is only known once signed in; the popover then shows its notice. */
+function teamBlocksSharing(): boolean {
+  return isOrcaCloudTeamFeatureBlocked(
+    useAppStore.getState().orcaProfileAuthStatus,
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
+  )
+}
+
 async function ensureArtifactAccountConnected(): Promise<boolean> {
   const state = useAppStore.getState()
   if (state.orcaProfileAuthStatus?.state === 'connected') {
@@ -147,11 +229,16 @@ async function reconnectArtifactAccount(): Promise<boolean> {
   return (await useAppStore.getState().connectCurrentOrcaProfile())?.status === 'connected'
 }
 
-function showArtifactPublishedToast(result: ArtifactPublishResult): void {
+function showArtifactPublishedToast(result: ArtifactPublishResult, copied: boolean): void {
   toast.success(
     result.change === 'created'
       ? translate('auto.components.artifacts.artifact-publish-flow.430019efd0', 'Artifact shared')
-      : translate('auto.components.artifacts.artifact-publish-flow.2fc727c831', 'Artifact updated')
+      : translate('auto.components.artifacts.artifact-publish-flow.2fc727c831', 'Artifact updated'),
+    copied
+      ? {
+          description: translate('auto.components.artifacts.copySuccess', 'Artifact link copied')
+        }
+      : undefined
   )
 }
 

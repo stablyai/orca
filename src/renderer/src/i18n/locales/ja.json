@@ -21445,22 +21445,14 @@
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "アーティファクトとして共有",
-          "confirmTitle": "アーティファクトとして共有",
-          "confirmDescription": "これにより、現在のファイルが、URL を知っている人なら誰でも閲覧できるリンクで公開されます。",
-          "accountTitle": "Orca アカウント",
-          "accountDescription": "このリンクを作成・管理するにはサインインしてください。",
-          "signInAgain": "再度サインイン",
-          "signIn": "サインイン",
           "publishingOffTitle": "アーティファクトの共有はオフになっています",
           "publishingOffDescription": "パブリックリンクについて確認し、設定で共有を有効にしてください。",
           "openSettings": "アーティファクト設定を開く",
-          "sharing": "共有中…",
-          "sharePublicLink": "リンクを生成",
           "shareAnyway": "このまま共有",
-          "publishedDescription": "このリンクを知っている人は誰でも共有ファイルを閲覧できます。",
           "checkingLink": "既存のリンクを確認しています…",
           "checkFailed": "既存のリンクを確認できませんでした。",
-          "tryAgain": "再試行"
+          "tryAgain": "再試行",
+          "shareAndCopy": "アーティファクトとして共有し、パブリックリンクをコピー"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "アーティファクトの共有は利用できません",
@@ -21473,13 +21465,23 @@
           "e2ed5acd8c": "Orca はこのファイルを読み取れませんでした。ファイルがまだ存在し、開けることを確認してから再試行してください。",
           "visualUnreadable": "このビジュアルを読み取れなかったため、共有できませんでした。",
           "6d475e9b25": "アーティファクトとして共有できるのはローカルの HTML ファイルと Markdown ファイルのみです。",
-          "29a406be09": "アーティファクトにはテキストが含まれている必要があります。"
+          "29a406be09": "アーティファクトにはテキストが含まれている必要があります。",
+          "stopped": "共有を停止しました。リンクは使えなくなりました。",
+          "stopFailed": "共有を停止できませんでした。リンクはまだ使える可能性があります。"
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "リンクをコピー",
           "openLink": "リンクを開く",
-          "updating": "更新中…",
-          "update": "共有コンテンツを更新する"
+          "copied": "コピー済み",
+          "updateAndCopy": "更新してリンクをコピー",
+          "manage": "共有したアーティファクトを管理",
+          "stop": "共有を停止",
+          "publishing": "公開中…",
+          "shared": "このファイルは共有されています",
+          "live": "リンクを公開しました",
+          "updated": "リンクは最新の状態です",
+          "copiedDescription": "コピーしました。リンクを知っている人は誰でも閲覧できます。",
+          "publicDescription": "リンクを知っている人は誰でも閲覧できます。",
+          "copy": "コピー"
         },
         "copySuccess": "アーティファクトリンクがコピーされました",
         "copyFailed": "アーティファクトのリンクをコピーできませんでした",
@@ -21546,6 +21548,16 @@
           "clear": "クリア",
           "selected_other": "{{count}} 件選択中",
           "selected_one": "{{count}} 件を選択中"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "共有をオンにしてリンクを取得",
+          "getLink": "リンクを取得",
+          "signInAndGet": "サインインしてリンクを取得",
+          "noticeTitle": "一部の画像は含まれません",
+          "title": "このファイルをリンクで共有",
+          "description": "リンクを知っている人は誰でもブラウザで開けます。Orca アカウントは不要です。",
+          "signInStep": "ブラウザでサインインしてください。この画面を開いたままにするとリンクを取得できます。",
+          "turnOnStep": "このデバイスで共有をオンにします。Agent や orca CLI もパブリックリンクを公開できるようになります。"
         }
       },
       "ComposerParentWorktreePicker": {

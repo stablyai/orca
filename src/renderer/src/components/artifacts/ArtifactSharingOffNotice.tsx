@@ -1,20 +1,17 @@
 import { ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 
 export function ArtifactSharingOffNotice({
   teamBlocked,
-  signedIn,
   onOpenSettings
 }: {
   teamBlocked: boolean
-  signedIn: boolean
   onOpenSettings: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className={cn('space-y-2', !signedIn && 'border-t border-border/60 pt-3')}>
+    <div className="space-y-2">
       <div className="space-y-0.5">
         <p className="text-xs font-medium">
           {teamBlocked
