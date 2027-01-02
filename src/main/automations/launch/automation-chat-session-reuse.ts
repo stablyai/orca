@@ -161,14 +161,13 @@ async function openReusedAutomationChat(
   }
 }
 
-/** Observe a chat automation run and release an unviewed one-shot session once it settles. */
+/** Observe a chat automation run (`automation` as automationOfRun gives it) and release an unviewed one-shot session once it settles. */
 export async function observeRuntimeAutomationChatRun(
   runtime: OrcaRuntimeService,
   run: AutomationRun,
-  current: Automation | undefined,
+  automation: Automation | undefined,
   signal: AbortSignal
 ): Promise<AutomationRunCompletionObservation> {
-  const automation = current && run.bot ? { ...current, bot: run.bot } : current
   const sentByRun = Boolean(automation?.bot)
   let observation: AutomationRunCompletionObservation
   try {

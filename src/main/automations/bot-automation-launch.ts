@@ -222,8 +222,7 @@ export function createBotAutomationDispatcher(
     // A teammate's automation acts for them in every mode; the event stays content.
     const actsFor = automationActsFor(target.bot, automation.bot)
     const home = sessions.homeOf(target.bot, automation.bot)
-    // Recorded at the claim, so a run picked up after a restart reads the same.
-    const saved = run.resultsTo ?? automation.bot?.resultsTo ?? 'chat'
+    const saved = automation.bot?.resultsTo ?? 'chat'
     const route: ThreadRoute =
       saved === 'thread' ? await threadRoute(threads, run, runsIn) : { kind: 'take' }
     let runBot = target.bot

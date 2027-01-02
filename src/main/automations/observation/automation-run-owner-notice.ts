@@ -10,6 +10,7 @@ import { isLiveChildWork } from '#shared/agent-status/child-work/agent-status-ch
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { Bot } from '#shared/bot-types'
+import { automationOfRun } from '../ownership/automation-of-run'
 import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { AgentMailPart } from '../../runtime/orchestration/mailbox/agent-mail-part'
@@ -266,7 +267,7 @@ export function createRuntimeTerminalBlockedNotifier(
     // A profile's first notice can come before the database code loads; nothing retries this one.
     whenOrchestrationDbClassLoads(() => {
       try {
-        const automation = listAutomations().find((entry) => entry.id === run.automationId)
+        const automation = automationOfRun(listAutomations(), run)
         const recipient = resolveAutomationRunNoticeRecipient(
           run,
           automation,

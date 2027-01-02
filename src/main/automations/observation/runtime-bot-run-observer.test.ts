@@ -7,9 +7,11 @@ import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { observeRuntimeAutomationChatRun } from '../launch/automation-chat-session-reuse'
+import { automationOfRun } from '../ownership/automation-of-run'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import './runtime-bot-run-observer'
+import { createRuntimeTerminalBlockedNotifier } from './automation-run-owner-notice'
 
 const BOT = makeTestBot({ id: 'bot-1', name: 'Ada', chatSessionId: 'home-1' })
 const OTHER_BOT = makeTestBot({ id: 'bot-2', name: 'Grace', chatSessionId: 'home-2' })
@@ -59,7 +61,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
         resultsTo: { linearIssue: 'ENG-7' }
       }
       // Edited since the run started: its result still goes where it was to go then.
-      const automation = testAutomation({
+      const edited = testAutomation({
         id: 'auto-1',
         name: 'Daily report',
         prompt: 'Summarize today.',
@@ -67,6 +69,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
         dtstart: 1_000,
         bot: { botId: now, runsIn, resultsTo: { linearIssue: 'ENG-8' } }
       })
+      const automation = automationOfRun([edited], run)
       const messageId = automationRunOperationId(run, 'run-message')
       let turnState: 'running' | 'completed' = 'running'
       let emitCompletion: (() => void) | undefined
@@ -237,4 +240,54 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       expect(posted).toHaveLength(1)
     }
   )
+})
+
+it("tells the run's own bot that it is blocked, though the automation moved to another", async () => {
+  const home = (id: string) => `00000000-0000-4000-8000-00000000000${id}`
+  const told: string[] = []
+  const notify = createRuntimeTerminalBlockedNotifier(
+    {
+      parts: {
+        orchestration: {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a notice only looks for itself and is written
+          getOrchestrationDb: () =>
+            ({
+              inbox: { getMessageById: () => undefined },
+              messages: {
+                insertMessage: ({ to, type }: { to: string; type: string }) => {
+                  told.push(to)
+                  return { to_handle: to, type }
+                }
+              }
+            }) as never
+        },
+        mail: { notifyMessageArrived: () => {} },
+        bots: {
+          records: {
+            list: () => [
+              { id: BOT.id, chatSessionId: home('1') },
+              { id: OTHER_BOT.id, chatSessionId: home('2') }
+            ]
+          }
+        }
+      }
+    },
+    () => [
+      testAutomation({
+        id: 'auto-1',
+        name: 'Daily report',
+        bot: { botId: OTHER_BOT.id, runsIn: 'new', resultsTo: 'chat' }
+      })
+    ]
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a notice reads only these run fields
+  const run = {
+    id: 'run-1',
+    automationId: 'auto-1',
+    title: 'Daily report run 1',
+    chatSessionId: null,
+    bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'chat' }
+  } as AutomationRun
+  notify(run, 'permission', 'Waiting')
+  await vi.waitFor(() => expect(told).toEqual([`orca_session_id:${home('1')}`]))
 })
