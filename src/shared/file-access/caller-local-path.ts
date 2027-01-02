@@ -1,4 +1,5 @@
-import { posix, resolve as resolvePath, win32 } from 'node:path'
+import { isAbsolute, posix, resolve as resolvePath, win32 } from 'node:path'
+import { resolveRealPathSync } from './real-path-sync'
 import {
   isWslUncPath,
   toWindowsWslDrivePath,
@@ -24,5 +25,21 @@ export function resolveCallerLocalPath(
       )
     )
   }
-  return resolvePath(cwd, inputPath)
+  if (process.platform === 'win32') {
+    return resolvePath(cwd, inputPath)
+  }
+  const typed = isAbsolute(inputPath) ? inputPath : `${cwd}/${inputPath}`
+  return resolvePath(followLinkBeforeParent(typed, resolveRealPathSync))
+}
+
+/** A link before `..` leads to another folder than the text does, so that folder is read from disk. */
+export function followLinkBeforeParent(
+  path: string,
+  realPath: (path: string) => string | null
+): string {
+  const upward = path.match(/^(.*\/\.\.)(?:\/(.*))?$/s)
+  const folder = upward && realPath(upward[1])
+  return folder && folder !== realPath(posix.normalize(upward[1]))
+    ? `${folder}/${upward[2] ?? ''}`
+    : path
 }
