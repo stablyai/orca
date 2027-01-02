@@ -21,6 +21,7 @@ const MAX_THREADS_PER_APP = 1_000
 const MAX_SEEN_PEOPLE_PER_APP = 2_000
 const MAX_SEEN_MESSAGES = 50_000
 const MAX_PENDING_CARDS_PER_APP = 500
+const MAX_SEEN_IN_BRIEF = 1_000
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 type LarkSeenMessage = { appId: string; messageId: string; seenAt: number }
@@ -249,11 +250,13 @@ export class LarkStateStore {
   }
 
   /** What another computer needs to go on with it. A card that says "working" stays with this one. */
-  copyApp(appId: string): string {
+  copyApp(appId: string, isBrief: boolean): string {
+    const seen = listForApp(this.seenMessages.values(), appId, (entry) => entry.seenAt)
     return serializeSnapshot({
-      threads: this.listThreadsForApp(appId),
-      seenPeople: this.listSeenPeople(appId),
-      seenMessages: listForApp(this.seenMessages.values(), appId, (entry) => entry.seenAt),
+      // Brief: only what keeps a message from being answered twice.
+      threads: isBrief ? [] : this.listThreadsForApp(appId),
+      seenPeople: isBrief ? [] : this.listSeenPeople(appId),
+      seenMessages: isBrief ? seen.slice(0, MAX_SEEN_IN_BRIEF) : seen,
       pendingStatusCards: []
     })
   }
@@ -261,7 +264,7 @@ export class LarkStateStore {
   async restoreApp(copy: string): Promise<void> {
     if (this.readSnapshot(copy) === 'ok') {
       this.schedulePersist()
-      await this.flush()
+      await this.flush({ throwOnError: true })
     }
   }
 

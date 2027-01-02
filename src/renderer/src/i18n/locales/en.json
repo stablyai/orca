@@ -36776,7 +36776,8 @@
         "title": "Move {{name}} to {{computer}}?",
         "confirm": "Move",
         "hostTools": "The tools that it uses from {{computer}} stay there.",
-        "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}."
+        "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}.",
+        "comesAlongGoogle": "{{name}}’s chats, memory, automations and a copy of its Google sign-in come along."
       }
     },
     "wish": {

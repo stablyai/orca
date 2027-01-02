@@ -36,6 +36,7 @@ import type { ChatMoveCreateParams } from '#shared/rpc-contract/chat-move/chat-m
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
+import { botMovedWith } from '../move/bot-moved-with'
 import { botDepartures } from '../move/bot-departure'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import {
@@ -249,6 +250,13 @@ export class BotController {
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
 
+  movedWith = (move: BotMoveIdentity): Bot | undefined =>
+    botMovedWith(
+      requireBotStore(this.deps.getStore()),
+      this.deps.connectorCloud?.()?.signedInAccount() ?? null,
+      move
+    )
+
   /** Moves that this desktop drove, whose sign-ins may not have gone along yet. */
   readonly handOvers = {
     all: () => this.deps.getStore()?.parts.bots.getBotHandOvers() ?? [],
@@ -359,6 +367,9 @@ export class BotController {
       return next
     })
   }
+
+  /** Once what was changed of the bots is on disk. */
+  written = (): Promise<void> => persistBotStore(requireBotStore(this.deps.getStore()))
 
   /** Resolves once no changed share list still waits for the disk: a hello before that could name a
    *  share a crash takes back. */

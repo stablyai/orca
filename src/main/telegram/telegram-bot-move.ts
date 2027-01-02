@@ -1,7 +1,9 @@
 // A Telegram bot's sign-in and what is known of its chats, on the way to the computer its bot moved to.
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { TelegramBotCredentialSchema } from './telegram-credential-store'
+import { botTelegramBots, type Bot } from '#shared/bot-types'
+import { TelegramBotCredentialSchema, TelegramCredentialStore } from './telegram-credential-store'
+import type { InstalledTelegramHost } from './telegram-host-install'
 import type { TelegramHostService } from './telegram-host-service'
 import { commitTelegramLink } from './telegram-link-record'
 import type { UpdateBotFn } from './telegram-setup-service'
@@ -14,41 +16,58 @@ export type TelegramBotOnMove = z.infer<typeof TelegramBotOnMove>
 
 export async function telegramBotsToMove(
   host: TelegramHostService,
-  botId: string
+  botId: string,
+  isBrief: boolean
 ): Promise<TelegramBotOnMove[]> {
   const credentials = await host.credentialStore.getBotsForBot(botId)
   return Promise.all(
     credentials.map(async (credential) => {
       // A message that is still being handled moves the place, and one place is read by one computer.
       await host.poller.stopBot(credential.telegramBotId)
-      return { credential, state: host.stateStore.copyBot(credential.telegramBotId) }
+      return { credential, state: host.stateStore.copyBot(credential.telegramBotId, isBrief) }
     })
   )
 }
 
-/** One that is connected here already stays as it is. */
+/** One that the bot, or another one, is connected to here already stays as it is. Any other copy here is an
+ *  older one of this bot. Returns those that the bot has here now. */
 export async function keepTelegramBots(
   host: TelegramHostService,
   updateBot: UpdateBotFn,
+  bot: Bot,
   sent: readonly TelegramBotOnMove[]
-): Promise<void> {
+): Promise<string[]> {
+  const kept: string[] = []
   for (const { credential, state } of sent) {
     const { telegramBotId, botId } = credential
     const here = await host.credentialStore.getBot(telegramBotId)
-    if (!here && state) {
+    const isLinked =
+      here !== null && botTelegramBots(bot).some((link) => link.telegramBotId === telegramBotId)
+    if (here && here.botId !== botId) {
+      continue
+    }
+    if (!isLinked && state) {
       await host.stateStore.restoreBot(telegramBotId, state)
     }
-    if (!here || here.botId === botId) {
-      await commitTelegramLink(host, updateBot, here ?? credential, undefined)
+    // Null: the bot has no room for it.
+    if (isLinked || (await commitTelegramLink(host, updateBot, credential, undefined))) {
+      kept.push(telegramBotId)
     }
   }
+  return kept
 }
 
+/** Also while Telegram is off: what the new computer has must not come back here. */
 export async function forgetMovedTelegramBots(
-  host: TelegramHostService,
-  botId: string
+  lifecycle: Pick<InstalledTelegramHost, 'startIfConfigured' | 'credentialFilePath'>,
+  botId: string,
+  kept: readonly string[]
 ): Promise<void> {
-  for (const { telegramBotId } of await host.credentialStore.getBotsForBot(botId)) {
-    await host.detachBot(telegramBotId)
+  const host = await lifecycle.startIfConfigured()
+  const store = host?.credentialStore ?? new TelegramCredentialStore(lifecycle.credentialFilePath())
+  for (const { telegramBotId } of await store.getBotsForBot(botId)) {
+    if (kept.includes(telegramBotId)) {
+      await (host?.detachBot(telegramBotId) ?? store.deleteBot(telegramBotId))
+    }
   }
 }

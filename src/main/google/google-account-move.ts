@@ -42,11 +42,16 @@ export async function googleAccountsToMove(bot: Access): Promise<GoogleAccountsO
   }
 }
 
-/** An account that is signed in here already stays as it is, and so does what was chosen for the bot here. */
+/** An account that is signed in here already stays as it is. Nothing comes where somebody, or an earlier try,
+ *  has chosen for the bot: an account that was removed here since would be back. */
 export async function keepGoogleAccounts(
   { accounts, names }: GoogleAccountsOnMove,
+  bot: Access,
   updateBot: (edit: (saved: Access) => Partial<Bot>) => Promise<unknown>
 ): Promise<void> {
+  if (bot.google !== undefined) {
+    return
+  }
   for (const account of accounts) {
     if (!(await hasGoogleAccount(account.email))) {
       await saveGoogleAccount(account)

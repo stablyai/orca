@@ -31,10 +31,18 @@ const MAX_MESSAGE_IDS_PER_THREAD = 200
 const MAX_SEEN_PEOPLE_PER_BOT = 2_000
 const MAX_GROUPS_PER_BOT = 256
 const MAX_OWN_POSTS = 10
+const MAX_SEEN_IN_BRIEF = 1_000
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export const defaultTelegramStatePath = (userDataPath?: string): string =>
   join(connectorStateFolder('telegram', userDataPath), 'state.json')
+
+const newestSeen = (seen: Record<string, number>) =>
+  Object.fromEntries(
+    Object.entries(seen)
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, MAX_SEEN_IN_BRIEF)
+  )
 
 export class TelegramStateStore {
   private readonly filePath: string
@@ -351,8 +359,19 @@ export class TelegramStateStore {
   }
 
   /** What another computer needs to go on with it. A message that says "working" stays with this one. */
-  copyBot(telegramBotId: string): string | undefined {
-    const bot = this.state.bots[telegramBotId]
+  copyBot(telegramBotId: string, isBrief: boolean): string | undefined {
+    const whole = this.state.bots[telegramBotId]
+    // Brief: only what keeps a message from being answered twice.
+    const bot =
+      whole && isBrief
+        ? {
+            ...emptyTelegramBotState(),
+            updateOffset: whole.updateOffset,
+            seenMessages: newestSeen(whole.seenMessages),
+            movedGroups: whole.movedGroups,
+            sentAnswers: whole.sentAnswers
+          }
+        : whole
     return (
       bot &&
       JSON.stringify({
