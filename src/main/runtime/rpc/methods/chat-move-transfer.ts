@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
-import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { composeWorktreeId } from '#shared/worktree/id'
 import type { ChatMoveIdentity } from '#shared/rpc-contract/chat-move/chat-move-params'
@@ -35,7 +34,12 @@ import { getRuntimeEnvironmentRegistryRoot } from '../../environments/catalog/ru
 import { getRemoteServerUpdaterSnapshot } from '../../hosts/management/remote-server-updater'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import type { RpcContext } from '../core'
-import { moveSourceRepo, moveTargetRepo, sourceRefusal } from './chat-move-check'
+import {
+  movesWithoutProject,
+  moveSourceRepo,
+  moveTargetRepo,
+  sourceRefusal
+} from './chat-move-check'
 import {
   requireInstalledStructuredHost,
   structuredCallerFor
@@ -56,13 +60,13 @@ async function pack(
   files: Set<string>,
   signal: AbortSignal
 ): Promise<ChatMoveTransferReply> {
-  const { sessionId, project, held } = step
-  const reason = await sourceRefusal(ctx, host, sessionId)
+  const { sessionId, botMove, project, held } = step
+  const reason = await sourceRefusal(ctx, host, step)
   if (reason) {
     return { reason }
   }
   const { workspaceId } = host.deps.store.requireWritableRecord(sessionId).location
-  requireMove(isFloatingWorkspaceId(workspaceId) === (project === null), 'changed')
+  requireMove(movesWithoutProject(workspaceId, botMove) === (project === null), 'changed')
   const db = host.deps.journalDatabase
   const { file, proof } = await packChat(db, sessionId, installationId, signal)
   const id = randomUUID()
@@ -309,6 +313,7 @@ export async function withChatTransfer<T>(
     const packed = await call(true, {
       action: 'pack',
       sessionId: identity.sessionId,
+      botMove: identity.botMove,
       project,
       held
     })
