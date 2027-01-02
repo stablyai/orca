@@ -290,7 +290,7 @@ export function BrowserExtensionsSection({
               <p className="text-xs text-muted-foreground">
                 {t(
                   'settings.browser.extensions.developerModeDescription',
-                  'Shows developer controls for loading and reloading unpacked extensions and reviewing load errors. Switching Developer mode leaves user script and local file permissions unchanged.'
+                  'Controls stay available for loading and reloading unpacked extensions and reviewing load errors. Turn on Developer mode to see current extension limitations; switching it leaves user script and local file permissions unchanged.'
                 )}
               </p>
             </div>
