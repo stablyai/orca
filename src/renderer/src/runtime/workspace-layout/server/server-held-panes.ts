@@ -7,7 +7,7 @@ import { showServerHeldPanes } from '@/store/terminals/ownership/newer-daemon-ho
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 
 /** A held pane under the server's own ids. */
-export type ServerHeldPane = { worktreeId: string; tabId: string; leafId: string }
+type ServerHeldPane = { worktreeId: string; tabId: string; leafId: string }
 
 // Why generous: the server stops its newer build's terminal service, then starts each pane.
 const REOPEN_TIMEOUT_MS = 60_000

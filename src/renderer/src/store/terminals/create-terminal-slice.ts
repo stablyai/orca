@@ -77,7 +77,6 @@ export const createTerminalSlice: StateCreator<AppState, [], [], TerminalSlice> 
   disownedPtyIds: {},
   pendingSnapshotByPtyId: {},
   pendingColdRestoreByPtyId: {},
-  deferredSshReconnectTargets: [],
   deferredSshSessionIdsByTabId: {},
   cacheTimerByKey: {},
   lastTerminalInputAtByPaneKey: {},
@@ -137,9 +136,10 @@ function withLayoutOwnerPendingTerminalTabClose<T extends Pick<TerminalSlice, 'c
 
 /** Every rename, routed or not, names the tab's agent session before it lands, so a close right
  *  after keeps the name in Session History. */
-export function withTerminalSessionNameRecording<
-  T extends Pick<TerminalSlice, 'setTabCustomTitle'>
->(actions: T, get: AppStoreGet): T {
+function withTerminalSessionNameRecording<T extends Pick<TerminalSlice, 'setTabCustomTitle'>>(
+  actions: T,
+  get: AppStoreGet
+): T {
   return {
     ...actions,
     setTabCustomTitle: (tabId, title, opts) => {

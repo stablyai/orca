@@ -1,15 +1,15 @@
-import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
+import type { JiraIssue, JiraSite } from '#shared/jira/jira-types'
 import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import {
   getMatchingJiraSites,
   parseJiraIssueUrl,
   JIRA_ISSUE_KEY_PATTERN
-} from '../../../../../shared/jira/jira-issue-url'
-import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
-import type { WorkspaceAttachment, Worktree } from '../../../../../shared/worktree/types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/jira/jira-issue-url'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
-export type JiraIssueWorkspaceAttachmentIndex = ReadonlyMap<string, readonly Worktree[]>
+type JiraIssueWorkspaceAttachmentIndex = ReadonlyMap<string, readonly Worktree[]>
 export type LinkedJiraIssueRef = { key: string; siteId: string; sourceContext?: TaskSourceContext }
 
 function jiraKey(item: WorkspaceAttachment): string | null {
@@ -38,7 +38,7 @@ function itemSite(item: WorkspaceAttachment) {
   return { identity: jiraIdentity, parsed }
 }
 
-export function jiraAttachmentMatchesIssue(
+function jiraAttachmentMatchesIssue(
   item: WorkspaceAttachment,
   issue: JiraIssue,
   source?: TaskSourceContext | null

@@ -12,7 +12,7 @@ type PtyConnectOptions = Parameters<PtyTransport['connect']>[0]
 const modelLaunchOperations = new WeakMap<IpcPtyTransportOptions, AgentSessionCreateOperation>()
 
 /** Fence buffered state by PTY lifetime during connect; older hosts omit incarnationId, and later PtyConnectResult consumers do not need it. */
-export type IpcPtySpawnResponse = PtyConnectResult & {
+type IpcPtySpawnResponse = PtyConnectResult & {
   isReattach?: boolean
   incarnationId?: string
   appliedCell?: PtyCellSize

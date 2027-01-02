@@ -31,7 +31,6 @@ import { salvagingArray } from '../../validation/zod-salvage'
 
 export {
   BOT_AGENTS,
-  BOT_HELD_BACK_AGENTS,
   BotAgentSchema,
   isValidBotAgent,
   type BotAgent,
@@ -184,7 +183,7 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
   BotDiscordServerSchema.extend(createBotLinkOwner())
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
-const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+export const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
 const BotTeamsLinkSchema = lazyZodSchema(() => BotTeamsCompanySchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */
@@ -221,6 +220,17 @@ export const BotSchema = lazyZodSchema(() =>
     /** Rotated when an explicit picture choice repairs a lost revision history. */
     avatarRevisionEpoch: z.uuid().optional().catch(undefined),
     paused: z.boolean(),
+    /** Its confirmed delete is under way: it takes nothing new. `preparing`: nothing was deleted yet.
+     *  `chats`: the confirmed ones, the only ones that go. `paused`: what it goes back to if it stays.
+     *  Older hosts drop it. */
+    deleting: z
+      .object({
+        phase: z.enum(['preparing', 'finishing']),
+        chats: z.array(z.string()),
+        paused: z.boolean()
+      })
+      .optional()
+      .catch(undefined),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** On Default, by Home chat or group seat: the mode Orca last gave it, at creation or from the
@@ -244,6 +254,8 @@ export const BotSchema = lazyZodSchema(() =>
     slackApps: z.array(BotSlackLinkSchema).optional(),
     /** The workspace whose approval of Orca its Slack setup waits for. Host-only; older hosts drop it. */
     slackPending: z.string().min(1).optional().catch(undefined),
+    /** Workspaces it was removed from: an app not installed there is ignored. Host-only; older hosts drop it. */
+    slackRemoved: z.array(z.string().min(1)).optional().catch(undefined),
     /** The first of linearWorkspaces, as `slack` is of slackApps. */
     linear: BotLinearLinkSchema.nullable().default(null),
     linearWorkspaces: z.array(BotLinearLinkSchema).optional(),
@@ -278,6 +290,9 @@ export const BotSchema = lazyZodSchema(() =>
     skillProjects: z.array(z.string().min(1)).optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
     projectId: z.string().min(1).max(256).optional().catch(undefined),
+    /** A teammate chose `projectId`, so an edit of its secrets must name the project it was made under.
+     *  Gone once the owner chooses one. Older hosts drop it. */
+    projectByTeammate: z.literal(true).optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
@@ -304,6 +319,26 @@ export const BotSchema = lazyZodSchema(() =>
     questions: BotQuestionsSchema.optional().catch(undefined),
     /** Only in a host's answers, never saved: its default for both. An older host sends none. */
     workChoiceDefaults: BotWorkChoicesSchema.optional().catch(undefined),
+    /** Only in a host's answers, never saved: whose it still is, while somebody else is signed in there and it
+     *  rests. */
+    belongsTo: z.string().max(1024).optional().catch(undefined),
+    /** With `belongsTo` '': the tool it couldn't be signed out of yet. */
+    waitsForTool: z.string().max(1024).optional().catch(undefined),
+    /** Who had it before, on this computer or the one named, and until when, oldest first: what was typed there until then
+     *  is theirs. `gh`: the login gh had there then, null for none and '' where it couldn't be read. Older hosts
+     *  drop it. */
+    pastOwners: z
+      .array(
+        z.object({
+          accountId: z.string(),
+          name: z.string(),
+          until: z.number(),
+          computer: z.string().optional(),
+          gh: z.string().nullable().optional()
+        })
+      )
+      .optional()
+      .catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
     /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's

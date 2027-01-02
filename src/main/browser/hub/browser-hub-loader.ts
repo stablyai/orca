@@ -4,8 +4,10 @@ import type * as BrowserHubModule from './browser-hub'
 import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import { getOrcaProfileBrowserDefaultPartition } from '#shared/orca-profiles/orca-profiles'
 import { hasPersistedBrowserExtensionFiles } from '../extensions/browser-extension-support'
-import type { SavedBrowserTabsSource } from '../extensions/tabs-and-windows/browser-extension-discarded-tabs'
-import { hasSavedBrowserTabs } from '../sessions/saved-browser-tab-sessions'
+import {
+  hasSavedBrowserTabs,
+  type SavedBrowserSessionsSource
+} from '../sessions/saved-browser-tab-sessions'
 
 export type BrowserHub = typeof BrowserHubModule
 
@@ -28,10 +30,12 @@ let loading: Promise<BrowserHub> | null = null
 let closed = false
 const startup = Promise.withResolvers<BrowserHubStartup | null>()
 let orcaProfileId: string | null = null
+let emptyProfilesConfirmed = false
 const onLoaded = new Set<(hub: BrowserHub) => void>()
 
 export function configureBrowserHubStartup(config: BrowserHubStartup): void {
   orcaProfileId = config.orcaProfileId
+  emptyProfilesConfirmed = false
   startup.resolve(config)
 }
 
@@ -83,6 +87,7 @@ export function loadBrowserHub(): Promise<BrowserHub> {
   if (loaded) {
     return Promise.resolve(loaded)
   }
+  emptyProfilesConfirmed = false
   loading ??= startup.promise
     .then(async (config) => {
       if (!config || closed) {
@@ -129,20 +134,26 @@ export function closeBrowserHubLoader(): Promise<BrowserHub> | null {
   return loading?.catch(() => hub) ?? Promise.resolve(hub)
 }
 
-/** What the session registry lists before it loads: startup loads it whenever saved profile metadata exists. */
-export function browserSessionProfilesBeforeHubLoad(): BrowserSessionProfile[] {
+/** What the session registry lists before it loads, plus whether startup confirmed no metadata file exists. */
+export function browserSessionProfilesBeforeHubLoadWithStatus(): {
+  profiles: BrowserSessionProfile[]
+  complete: boolean
+} {
   if (!orcaProfileId) {
-    return []
+    return { profiles: [], complete: false }
   }
-  return [
-    {
-      id: 'default',
-      scope: 'default',
-      partition: getOrcaProfileBrowserDefaultPartition(orcaProfileId),
-      label: 'Default',
-      source: null
-    }
-  ]
+  return {
+    profiles: [
+      {
+        id: 'default',
+        scope: 'default',
+        partition: getOrcaProfileBrowserDefaultPartition(orcaProfileId),
+        label: 'Default',
+        source: null
+      }
+    ],
+    complete: emptyProfilesConfirmed
+  }
 }
 
 async function fileExists(path: string): Promise<boolean> {
@@ -165,12 +176,13 @@ export async function browserHubNeededFromLocalFiles(options: {
     hasPersistedBrowserExtensionFiles(),
     options.routeMaintenance
   ])
+  emptyProfilesConfirmed = !hasMeta
   return hasMeta || hasExtensions || hasRouteWork
 }
 
 /** Saved tabs, profiles, extensions and outstanding route cleanup need the hub at startup. */
 export function browserHubNeededAtStartup(options: {
-  savedBrowserTabs: SavedBrowserTabsSource
+  savedBrowserTabs: SavedBrowserSessionsSource
   browserSessionMetaFile: string
   routeMaintenance: Promise<boolean>
   isServeMode: boolean

@@ -27,7 +27,7 @@ import {
 } from '../../workspaces/metadata/workspace-activity-records'
 
 /** What the startup reconcile asks of the host, once its hook rows and PTYs have settled. */
-export type StoredTierEvidence = {
+type StoredTierEvidence = {
   /** This machine's own workspace; unknown provenance is not local authority. */
   isLocalWorkspace: (worktreeId: string) => boolean
   /** Every PTY the workspace held: bound now, or persisted in its saved layout. */
@@ -36,7 +36,7 @@ export type StoredTierEvidence = {
   probePtyLiveness: (ptyId: string) => Promise<boolean | null>
 }
 
-export type SortStampsSources = {
+type SortStampsSources = {
   store: () => SortStampsStore | null
   /** A WSL move freezes the project; stamps are background bookkeeping it drops. */
   isWriteFenced: (worktreeId: string) => boolean

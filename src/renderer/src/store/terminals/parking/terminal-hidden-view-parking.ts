@@ -12,7 +12,7 @@ export const TERMINAL_WORKTREE_HOT_RETAIN_MS = 5 * 60_000
 export const TERMINAL_WORKTREE_HOT_RETAIN_LIMIT = 4
 export const TERMINAL_TAB_COLD_PARK_DELAY_MS = 30_000
 export const TERMINAL_TAB_HOT_RETAIN_MS = 5 * 60_000
-export const TERMINAL_TAB_HOT_RETAIN_LIMIT = 6
+const TERMINAL_TAB_HOT_RETAIN_LIMIT = 6
 
 // Pass test overrides explicitly to shorten hysteresis without module-level environment reads.
 export type TerminalColdParkPolicyOverrides = {
@@ -147,7 +147,7 @@ export function canParkTerminalWorktreeRenderers(args: {
   })
 }
 
-export function canParkTerminalTabRenderer(args: {
+function canParkTerminalTabRenderer(args: {
   worktreeId: string
   terminalTab: TerminalTabColdParkCandidate
   pendingStartupByTabId: Readonly<Record<string, unknown>>

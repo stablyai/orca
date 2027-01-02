@@ -1,21 +1,33 @@
 import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { COMBINED_DIFF_VIEWPORT_SELECTOR } from '../editor/combined-diff/scroll-viewport/combined-diff-viewport'
+import { getDiffCommentExcerpt } from './diff-comment-excerpt'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { wasNoteBoxLeftInUse } from './note-edit-focus'
+
+/** `laidOutLine` is the line Monaco last placed the note under; `afterLineNumber` can move on from it. */
+export type NoteZoneDelegate = monacoEditor.IViewZone & { laidOutLine?: number }
 
 export type ZoneEntry = {
   zoneId: string
   domNode: HTMLElement
   // Retain the delegate because Monaco re-reads its mutated heightInPx on layoutZone.
-  delegate: monacoEditor.IViewZone
+  delegate: NoteZoneDelegate
   root: Root
   disposeMouseDownStopper: () => void
   lastRenderSignature: string
+  shownLine?: number
+  showAtLine?: (line: number) => void
   // Use the first onDomNodeTop as the layout signal for scroll-to-note instead of polling.
   laidOut: boolean
 }
+
+export type SubmittedDiffComment = Pick<
+  DiffComment,
+  'body' | 'lineNumber' | 'selectedText' | 'startLine'
+>
 
 export type DraftZoneEntry = {
   editor: monacoEditor.ICodeEditor
@@ -27,12 +39,10 @@ export type DraftZoneEntry = {
   draft: { lineNumber: number; startLine?: number }
   // The model lines `draft` was placed on; a refresh maps the draft through the edit from these.
   baseLines: string[]
+  // Read once when the box opens; by the time of a save, the noted lines may be gone.
+  selectedText: string | undefined
   body: string
-  createComment: (args: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  createComment: (args: SubmittedDiffComment) => Promise<boolean>
   // A save is in flight: the body must not be carried to another card, or the note could post twice.
   submitting: boolean
   disposeMouseDownStopper: () => void
@@ -47,13 +57,13 @@ const DRAFT_ZONE_DEFAULT_HEIGHT = 152
 /** Below Monaco's default of 10000, so notes sit right under their line, above removed code. */
 export const NOTE_ZONE_ORDINAL = 0
 
-export type ResizableZoneEntry = {
+type ResizableZoneEntry = {
   zoneId: string
   domNode: HTMLElement
-  delegate: monacoEditor.IViewZone
+  delegate: NoteZoneDelegate
 }
 
-// Resize through the delegate; Monaco re-reads heightInPx during layoutZone.
+// Resize through the delegate; Monaco re-reads its height and line during layoutZone.
 export function resizeDiffCommentZone(
   editor: monacoEditor.ICodeEditor,
   entry: ResizableZoneEntry
@@ -69,7 +79,8 @@ export function resizeDiffCommentZone(
     return
   }
   const measured = Math.ceil(childHeight + verticalPadding)
-  if (entry.delegate.heightInPx === measured) {
+  const { afterLineNumber, heightInPx, laidOutLine = afterLineNumber } = entry.delegate
+  if (heightInPx === measured && laidOutLine === afterLineNumber) {
     return
   }
   entry.delegate.heightInPx = measured
@@ -78,12 +89,12 @@ export function resizeDiffCommentZone(
   })
 }
 
-export type DraftZoneDelegate = monacoEditor.IViewZone & {
+type DraftZoneDelegate = monacoEditor.IViewZone & {
   readonly focused: boolean
   focusDraft: () => void
 }
 
-export function createDraftZoneDelegate(
+function createDraftZoneDelegate(
   dom: HTMLElement,
   marginDom: HTMLElement,
   lineNumber: number,
@@ -195,7 +206,7 @@ export function showOpenedDiffCommentDraft(
 
 export type CarriedDiffCommentDraft = Pick<
   DraftZoneEntry,
-  'draft' | 'body' | 'createComment' | 'baseLines'
+  'draft' | 'body' | 'createComment' | 'baseLines' | 'selectedText'
 > & { focused: boolean; selection?: [number, number] }
 type DraftFocusRestore = Pick<CarriedDiffCommentDraft, 'focused' | 'selection'>
 export type OpenDiffCommentDraft = (
@@ -212,7 +223,7 @@ export function createDiffCommentDraftZoneEntry(
   baseLines: string[],
   initialBody: string,
   createComment: DraftZoneEntry['createComment'],
-  restore?: DraftFocusRestore
+  restore?: CarriedDiffCommentDraft
 ): DraftZoneEntry {
   const dom = document.createElement('div')
   dom.className = 'orca-diff-comment-inline'
@@ -232,6 +243,7 @@ export function createDiffCommentDraftZoneEntry(
     root,
     draft,
     baseLines,
+    selectedText: restore ? restore.selectedText : getDiffCommentExcerpt(baseLines, draft),
     body: initialBody,
     createComment,
     submitting: false,
@@ -249,6 +261,7 @@ export function snapshotDiffCommentDraft(entry: DraftZoneEntry): CarriedDiffComm
     body: entry.body,
     createComment: entry.createComment,
     baseLines: entry.baseLines,
+    selectedText: entry.selectedText,
     focused: entry.delegate.focused || (textarea !== null && wasNoteBoxLeftInUse(textarea)),
     selection: textarea ? [textarea.selectionStart, textarea.selectionEnd] : undefined
   }

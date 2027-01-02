@@ -5,7 +5,7 @@ import { runProcess } from '@orca/process-host'
 import { DEFAULT_PROCESS_TIMEOUT_MS, type ProcessResult } from '@orca/process-host/process-spec'
 import { cloneMacTree } from '../../../filesystem/macos-tree-clone'
 import { rm } from '../../../filesystem/asar-transparent-fs'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { DAEMON_V8_FLAGS } from '../../launch/daemon-launched-child-spawn'
 import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
 import {
@@ -126,6 +126,14 @@ function appBundleForMainExecutable(executable: string): string {
     dirname(executable) !== join(bundle, 'Contents', 'MacOS')
   ) {
     throw new Error('The running macOS process is not an app bundle executable')
+  }
+  if (process.type === 'utility') {
+    // Electron runs the core from a helper nested inside the signed app.
+    const app = resolve(bundle, '..', '..', '..')
+    if (!app.endsWith('.app') || dirname(bundle) !== join(app, 'Contents', 'Frameworks')) {
+      throw new Error('The running macOS helper is not inside an app bundle')
+    }
+    return app
   }
   return bundle
 }

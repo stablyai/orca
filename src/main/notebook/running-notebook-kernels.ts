@@ -16,6 +16,11 @@ export function trackRunningNotebookKernel(kernel: RunningNotebookKernel): void 
   void kernel.exited.then(() => running.delete(kernel))
 }
 
+/** A quit ends every kernel, and a notebook's variables exist only there. */
+export function hasRunningNotebookKernels(): boolean {
+  return running.size > 0
+}
+
 /** Windows cannot delete a folder that is a process's cwd or a running interpreter's directory. */
 export async function shutdownNotebookKernelsUnder(rootPath: string): Promise<void> {
   if (running.size === 0) {

@@ -6,7 +6,7 @@ import type { NativeChatRuntime } from '#shared/telemetry/schemas/telemetry-nati
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 /** Accept broad chat identities and narrow unknowns to telemetry other; callers need no unsafe TuiAgent cast. */
-export type NativeChatTelemetryAgent = TuiAgent | (string & {}) | null | undefined
+type NativeChatTelemetryAgent = TuiAgent | (string & {}) | null | undefined
 
 // Plain shells/manual agents may lack launchAgent and chat identities can be unknown; use other so telemetry still validates.
 function resolveAgentKind(agent: NativeChatTelemetryAgent): ReturnType<typeof tuiAgentToAgentKind> {

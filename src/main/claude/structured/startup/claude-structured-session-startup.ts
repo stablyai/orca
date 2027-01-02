@@ -310,7 +310,14 @@ async function settleClaudeStartupSettings(
       initialization: initialized.initialization
     })
   }
-  input.diagnose(claudeAuthDiagnostic(facts.initialization, facts.init, settings))
+  input.diagnose(
+    claudeAuthDiagnostic(
+      facts.initialization,
+      facts.init,
+      settings,
+      session.connection.settingSources
+    )
+  )
   const writtenSinceRead = sequence !== session.optionMutationSequence
   applyClaudeSettingsFacts(session, facts, writtenSinceRead)
   input.report({

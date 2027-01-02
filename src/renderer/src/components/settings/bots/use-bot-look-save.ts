@@ -7,7 +7,7 @@ import {
 import { registerWindowCloseGuard } from '../../../app-shell/shutdown/window-close-request-coordinator'
 import { beginBotPictureOp, noteBotPictureChoice } from '@/components/bots/avatars/bot-picture-ops'
 
-export type BotLookUpdate = Pick<BotUpdateParams['updates'], 'avatarColor' | 'avatarOutfit'>
+type BotLookUpdate = Pick<BotUpdateParams['updates'], 'avatarColor' | 'avatarOutfit'>
 
 // Per bot: the save on its way to the host and the latest picks waiting behind it, merged. Every editor of a
 // bot shares it, so a pick made after closing and reopening settings still lands last. Editors that are open
@@ -20,7 +20,7 @@ type LookSaves = {
 }
 
 /** Holds the host's re-read back until the returned release runs. */
-export type BotLookHold = () => () => unknown
+type BotLookHold = () => () => unknown
 
 const lookSaves = new Map<string, LookSaves>()
 
@@ -75,7 +75,7 @@ function sendOnLeave(): void {
 }
 
 /** Saves `look` after any save already on its way; `onDrained` runs once nothing for this bot is left. */
-export function saveBotLook(
+function saveBotLook(
   key: string,
   look: BotLookUpdate,
   update: (look: BotLookUpdate) => Promise<unknown>,

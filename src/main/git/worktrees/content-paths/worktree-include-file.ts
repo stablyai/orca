@@ -13,7 +13,7 @@ import {
 import { getSafeRelativePath } from './worktree-symlink-detection'
 
 /** Cross-tool convention for copying selected gitignored paths into new worktrees (#7549). */
-export const WORKTREE_INCLUDE_FILE = '.worktreeinclude'
+const WORKTREE_INCLUDE_FILE = '.worktreeinclude'
 
 const WORKTREE_INCLUDE_MAX_FILE_BYTES = 256 * 1024
 const WORKTREE_INCLUDE_MAX_ENTRIES = 1000
@@ -26,7 +26,7 @@ function isPattern(line: string): boolean {
 }
 
 /** Literal lines are anchored to the repo root; pattern lines keep .gitignore syntax and order. */
-export function parseWorktreeIncludeFile(content: string): {
+function parseWorktreeIncludeFile(content: string): {
   literals: string[]
   patterns: string[]
 } {
@@ -61,7 +61,11 @@ function isSafeIncludePath(relativePath: string): boolean {
     return false
   }
   const segments = relativePath.split('/')
-  return !segments.includes('..') && !segments.includes('') && segments[0] !== '.git'
+  return (
+    !segments.includes('..') &&
+    !segments.includes('') &&
+    !segments.some((segment) => segment.toLowerCase() === '.git')
+  )
 }
 
 async function readWorktreeIncludeFile(repoPath: string): Promise<string | null> {

@@ -34,10 +34,7 @@ function repositoriesLabel(count: number, t: Translate = translate): string {
   )
 }
 
-export function nestedRepoScanLimitText(
-  scan: NestedRepoScanResult,
-  t: Translate = translate
-): string {
+function nestedRepoScanLimitText(scan: NestedRepoScanResult, t: Translate = translate): string {
   const depth = folderLevelsLabel(scan.maxDepth, t)
   const repos = repositoriesLabel(scan.maxRepos, t)
   return scan.timeoutMs === null

@@ -27,7 +27,7 @@ import { MobileRelayDirectGraceTimer } from '../relay/mobile-relay-direct-grace-
 import type { MobileRelaySessionEstablisher } from '../relay/mobile-relay-session-establisher'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { ForegroundNudgeReason } from './connection-state'
-import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { MobileRelayBackgroundGrace, type RelayHedge } from '../relay/mobile-relay-background-grace'
 import type { MobileEndpointCredentialRotator } from './mobile-endpoint-credential-rotator'
 

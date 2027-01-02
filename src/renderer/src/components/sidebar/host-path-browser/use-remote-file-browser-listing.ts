@@ -1,7 +1,7 @@
 import { useCallback, useRef, type RefObject } from 'react'
 import { browseRemoteHostDirectory } from '@/runtime/files/reads/runtime-remote-directory-browser'
 import type { DirEntry } from './remote-file-browser-entry-actions'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
 export type BrowseResult = {
   resolvedPath: string
@@ -11,7 +11,7 @@ export type BrowseResult = {
 
 export type FetchListing = (dirPath: string) => Promise<BrowseResult>
 
-export type RemoteFileBrowserListing = {
+type RemoteFileBrowserListing = {
   fetchListing: FetchListing
   homePathRef: RefObject<string | null>
 }

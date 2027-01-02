@@ -1,10 +1,10 @@
 /** Use the managed SSH repair gate for refused WSL enrollment: serialize, cap attempts and require the pinned host key. Read new offers inside the local distro. */
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   findWslHostDeployment,
   refreshWslHostPairing
-} from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { readActiveManagedOrcadReadiness } from '../../managed-server/lifecycle/orcad-managed-bound-port'
 import {
   ManagedOrcadPairingRepairs,
@@ -26,7 +26,7 @@ import {
 
 type WslOrcadHostAccess = { target: WslOrcadHostTarget; connection: WslOrcadHostTransport }
 
-export function liveWslOrcadPairingRepairDeps(
+function liveWslOrcadPairingRepairDeps(
   userDataPath: string
 ): ManagedOrcadPairingRepairDeps<WslOrcadHostAccess> {
   const record = async (environmentId: string) => {

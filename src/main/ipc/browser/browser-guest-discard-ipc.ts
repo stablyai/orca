@@ -111,7 +111,15 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
     if (!url) {
       throw new Error('Invalid browser page URL')
     }
-    const isRoute = browserSessionRegistry.profileIdForPartition(args.partition) === null
+    let isRoute = browserSessionRegistry.profileIdForPartition(args.partition) === null
+    if (
+      isRoute &&
+      !browserRouteSessionRegistry.isAllowedPartition(args.partition) &&
+      !isLocalSshBrowserPartition(args.partition)
+    ) {
+      await browserSessionRegistry.retryHydrateIfIncomplete()
+      isRoute = browserSessionRegistry.profileIdForPartition(args.partition) === null
+    }
     if (
       isRoute &&
       (isBrowserRoutePartitionRetiring(args.partition) ||
@@ -279,17 +287,22 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
   )
   registrar.handle(
     'browser:wakeClientPage',
-    (event, args: { browserPageId?: unknown; pageHostGeneration?: unknown }) => {
+    (
+      event,
+      args: { browserPageId?: unknown; pageHostGeneration?: unknown; freedOnly?: unknown }
+    ) => {
       const gen = args?.pageHostGeneration
+      const freedOnly = args?.freedOnly
       if (
         !isTrustedBrowserRenderer(event.sender) ||
         typeof args?.browserPageId !== 'string' ||
-        (gen !== undefined && (typeof gen !== 'number' || !Number.isSafeInteger(gen) || gen < 1))
+        (gen !== undefined && (typeof gen !== 'number' || !Number.isSafeInteger(gen) || gen < 1)) ||
+        (freedOnly !== undefined && typeof freedOnly !== 'boolean')
       ) {
         return false
       }
       ensureBrowserClientPageRendererAttached(event.sender)
-      return wakeBrowserClientPage(args.browserPageId, event.sender.id, gen)
+      return wakeBrowserClientPage(args.browserPageId, event.sender.id, gen, freedOnly === true)
     }
   )
   registrar.handle(

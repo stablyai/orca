@@ -31,7 +31,7 @@ export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessio
 }
 
 /** A pending chat; epoch is null once its head is gone, generation settles exactly this entry. */
-export type JournalRetiredHead = { sessionId: string; epoch: string | null; generation: number }
+type JournalRetiredHead = { sessionId: string; epoch: string | null; generation: number }
 
 export type JournalSqlDatabaseRead =
   | { kind: 'turn-overlaps'; chats: { sessionId: string; openedAt: number | null }[] }

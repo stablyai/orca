@@ -1,10 +1,10 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
   CodexSystemDefaultIdentity
-} from '../../../../../../shared/agent-accounts/managed-account-types'
-import { resolveLocalAccountRuntimeTarget } from '../../../../../../shared/agent-accounts/local-account-runtime'
+} from '#shared/agent-accounts/managed-account-types'
+import { resolveLocalAccountRuntimeTarget } from '#shared/agent-accounts/local-account-runtime'
 import { getRendererAppPlatform } from '../../../../app-shell/platform/renderer-app-platform'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -112,10 +112,7 @@ export function getSelectedAccountRuntime(
   return { runtime: 'host', label: getHostRuntimeLabel(t) }
 }
 
-export function formatAccountTimestamp(
-  timestamp: number,
-  intlLocale: string = getIntlLocale()
-): string {
+function formatAccountTimestamp(timestamp: number, intlLocale: string = getIntlLocale()): string {
   return new Date(timestamp).toLocaleString(intlLocale, {
     month: 'short',
     day: 'numeric',

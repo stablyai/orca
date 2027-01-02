@@ -13,7 +13,7 @@ import {
 import type { ExtraPaletteItem } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 
-export type PaletteExtraSection = { source: PaletteExtraSource; items: ExtraPaletteItem[] }
+type PaletteExtraSection = { source: PaletteExtraSource; items: ExtraPaletteItem[] }
 
 export function useWorktreeJumpPaletteExtraResults({
   paletteSearchQuery,

@@ -11,7 +11,7 @@ import { isGitLabIssueUrl } from '#shared/new-workspace/workspace-source'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
-export type DirectLaunchIssueLike = {
+type DirectLaunchIssueLike = {
   type: string
   number?: number | null
   url?: string

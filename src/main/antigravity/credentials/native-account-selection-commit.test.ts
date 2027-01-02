@@ -4,6 +4,7 @@ import {
   AntigravitySelectionSuperseded,
   reconcilePendingAntigravitySelection
 } from './native-account-selection-commit'
+import { AntigravityKeychainAccessError, keychainAccessIsBrief } from './native-macos-credentials'
 import { resolveAntigravityLogin } from '../accounts/native-account-state'
 import {
   AntigravityAccountService,
@@ -319,5 +320,238 @@ describe('selecting an account over a login no saved account holds', () => {
 
     expect(h.getNative()).toBe(credential('b', 2))
     expect(h.getVault()).toEqual(before)
+  })
+})
+
+describe('Antigravity usage reads and guarded automatic selection', () => {
+  const hostTarget = { runtime: 'host' as const, wslDistro: null }
+
+  function threeAccounts() {
+    const accounts = ['a', 'b', 'c'].map((id, i) =>
+      savedAccount(id, id, 'consumer', credential(id, i + 1))
+    )
+    return createServiceHarness({ accounts, selectedAccountId: 'a' }, accounts[0].credentials)
+  }
+
+  it('allows a usage read started between prepare and publish for a terminal, but blocks a chat', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    try {
+      const h = threeAccounts()
+      const switched = vi.fn()
+      let queuedRead:
+        | Promise<{ selected: string | null; native: string | null } | undefined>
+        | undefined
+      let queuedList: Promise<{ selectedAccountId: string | null }> | undefined
+
+      const selection = h.service.selectAccount('b', switched, {
+        source: 'a',
+        kind: 'terminal',
+        prepare: async () => {
+          queuedRead = h.service.runPromptFreeUsageOp(async ({ store, backend }) => ({
+            selected: (await store.read()).selectedAccountId,
+            native: (await backend.read())?.contents ?? null
+          }))
+          queuedList = h.service.listAccounts()
+          await Promise.resolve()
+          return () => {}
+        }
+      })
+
+      const state = await selection
+      expect(state.selectedAccountId).toBe('b')
+      expect(h.getNative()).toBe(credential('b', 2))
+      expect(switched).toHaveBeenCalledTimes(1)
+      expect(await queuedRead).toEqual({ selected: 'b', native: credential('b', 2) })
+      expect((await queuedList)?.selectedAccountId).toBe('b')
+
+      const chat = threeAccounts()
+      let chatRead: Promise<string | undefined> | undefined
+      await expect(
+        chat.service.selectAccount('b', undefined, {
+          source: 'a',
+          kind: 'chat',
+          prepare: async () => {
+            chatRead = chat.service.runPromptFreeUsageOp(async () => 'read')
+            await Promise.resolve()
+            return () => {}
+          }
+        })
+      ).rejects.toMatchObject({ busy: true })
+      expect(await chatRead).toBe('read')
+      expect(chat.getNative()).toBe(credential('a', 1))
+    } finally {
+      platform.mockRestore()
+    }
+  })
+
+  it('saves a renewing B login first and publishes the refreshed login without waiting on C', async () => {
+    const h = threeAccounts()
+    const bOld = credential('b', 2)
+    const bNew = credential('b', 20)
+    const saveStarted = Promise.withResolvers<void>()
+    const releaseSave = Promise.withResolvers<void>()
+    const releaseC = Promise.withResolvers<void>()
+    const switched = vi.fn()
+
+    const cRead = h.service.readSavedLogin('c', () => releaseC.promise)
+    expect(cRead).not.toBeNull()
+
+    const renewal = h.service.readSavedLogin('b', async () => {
+      await h.service.runPromptFreeUsageOp(async (deps) => {
+        saveStarted.resolve()
+        await releaseSave.promise
+        return recordInactiveAntigravityUsageReadings(deps, hostTarget, [
+          { accountId: 'b', originalCredentials: bOld, refreshedCredentials: bNew }
+        ])
+      }, 'parallel')
+    })
+    expect(renewal).not.toBeNull()
+    await saveStarted.promise
+
+    expect(await h.service.automaticSelectionBlock('terminal')).toBeNull()
+    expect(await h.service.automaticSelectionBlock('chat')).toBe('busy')
+
+    const selection = h.service.selectAccount('b', switched, {
+      source: 'a',
+      kind: 'terminal',
+      prepare: async () => () => {}
+    })
+    expect(h.service.readSavedLogin('b', async () => 'duplicate')).toBeNull()
+
+    releaseSave.resolve()
+    await renewal
+    const state = await selection
+
+    expect(state.selectedAccountId).toBe('b')
+    expect(h.getVault().accounts.find((a) => a.id === 'b')?.credentials).toBe(bNew)
+    expect(h.getNative()).toBe(bNew)
+    expect(switched).toHaveBeenCalledTimes(1)
+
+    releaseC.resolve()
+    await cRead
+  })
+
+  it('admits automatic terminal selection during a held listing while keeping queue order', async () => {
+    const h = threeAccounts()
+    const listStarted = Promise.withResolvers<void>()
+    const releaseList = Promise.withResolvers<void>()
+    const switched = vi.fn()
+
+    vi.mocked(h.backend.read).mockImplementationOnce(async () => {
+      listStarted.resolve()
+      await releaseList.promise
+      return parseAntigravityNativeCredential(h.getNative()!)
+    })
+
+    const listing = h.service.listAccounts()
+    await listStarted.promise
+
+    expect(await h.service.automaticSelectionBlock('terminal')).toBeNull()
+    expect(await h.service.automaticSelectionBlock('chat')).toBe('busy')
+
+    const selection = h.service.selectAccount('b', switched, {
+      source: 'a',
+      kind: 'terminal',
+      prepare: async () => () => {}
+    })
+    await Promise.resolve()
+    expect(h.backend.write).not.toHaveBeenCalled()
+
+    releaseList.resolve()
+    const [listed, selected] = await Promise.all([listing, selection])
+
+    expect(listed.selectedAccountId).toBe('a')
+    expect(selected.selectedAccountId).toBe('b')
+    expect(h.getNative()).toBe(credential('b', 2))
+    expect(switched).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a manual switch queued during prepare win over the automatic write', async () => {
+    const h = threeAccounts()
+    const autoSwitched = vi.fn()
+    let manualSwitch: Promise<Awaited<ReturnType<typeof h.service.selectAccount>>> | undefined
+
+    const autoSwitch = h.service.selectAccount('b', autoSwitched, {
+      source: 'a',
+      kind: 'terminal',
+      prepare: async () => {
+        manualSwitch = h.service.selectAccount('c')
+        await Promise.resolve()
+        return () => {}
+      }
+    })
+
+    await expect(autoSwitch).rejects.toBeInstanceOf(AntigravitySelectionSuperseded)
+    expect(autoSwitched).not.toHaveBeenCalled()
+
+    const finalState = await manualSwitch!
+    expect(finalState.selectedAccountId).toBe('c')
+    expect(h.getVault().pendingAutomaticSelection).toBeUndefined()
+    expect(h.getNative()).toBe(credential('c', 3))
+  })
+
+  it.each(['sign-in', 'reorder', 'removal'] as const)(
+    'still blocks automatic selection while %s is held',
+    async (kind) => {
+      const h = threeAccounts()
+      const started = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      vi.mocked(h.store.read).mockImplementationOnce(async () => {
+        started.resolve()
+        await release.promise
+        return h.getVault()
+      })
+
+      const op =
+        kind === 'sign-in'
+          ? (() => {
+              h.setNative(credential('d', 4))
+              return h.service.addCurrentAccount()
+            })()
+          : kind === 'reorder'
+            ? h.service.reorderAccounts(['c', 'b', 'a'])
+            : h.service.removeAccount('c')
+
+      await started.promise
+      expect(await h.service.automaticSelectionBlock('terminal')).toBe('busy')
+      expect(await h.service.automaticSelectionBlock('chat')).toBe('busy')
+
+      const prepare = vi.fn(async () => () => {})
+      await expect(
+        h.service.selectAccount('b', undefined, { source: 'a', kind: 'terminal', prepare })
+      ).rejects.toMatchObject({ busy: true })
+      expect(prepare).not.toHaveBeenCalled()
+      expect(h.backend.write).not.toHaveBeenCalled()
+
+      release.resolve()
+      await op
+      expect(await h.service.automaticSelectionBlock('terminal')).toBeNull()
+    }
+  )
+
+  it('still stops automatic selection on macOS keychain timeout', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    try {
+      const h = threeAccounts()
+      vi.mocked(h.backend.automaticSelection!).mockResolvedValueOnce('timeout')
+      expect(await h.service.automaticSelectionBlock('terminal')).toBe('busy')
+
+      let sawBrief = false
+      vi.mocked(h.backend.read).mockImplementationOnce(async () => {
+        sawBrief = keychainAccessIsBrief()
+        throw new AntigravityKeychainAccessError('antigravityKeychainUnanswered')
+      })
+      const prepare = vi.fn(async () => () => {})
+      await expect(
+        h.service.selectAccount('b', undefined, { source: 'a', kind: 'terminal', prepare })
+      ).rejects.toBeInstanceOf(AntigravityKeychainAccessError)
+      expect(sawBrief).toBe(true)
+      expect(prepare).not.toHaveBeenCalled()
+      expect(h.backend.write).not.toHaveBeenCalled()
+      expect(h.getNative()).toBe(credential('a', 1))
+      expect(await h.service.automaticSelectionBlock('terminal')).toBe('keychain')
+    } finally {
+      platform.mockRestore()
+    }
   })
 })

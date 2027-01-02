@@ -126,7 +126,7 @@ export async function evictLeastRecentlyUsed(
   }
 }
 
-export type RootSeed = {
+type RootSeed = {
   readonly fs: GenerationFileSystem
   readonly table: DeviceStoreTable
   readonly rootUri: string

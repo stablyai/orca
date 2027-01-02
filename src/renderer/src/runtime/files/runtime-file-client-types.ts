@@ -1,5 +1,5 @@
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 
 export type RuntimeReadableFileContent = {
   mediaUrl?: string
@@ -10,7 +10,8 @@ export type RuntimeReadableFileContent = {
   isImage?: boolean
   mimeType?: string
   fileIdentity?: string
-  /** Editor baseline of `content`, when the read already hashed it. */
+  contentByteLength?: number
+  /** Baseline of the full file, including any unfinished line omitted from a log snapshot. */
   diskSignature?: string
   /** The grant that served a host file outside every workspace, renewed or minted by the read. */
   terminalArtifactGrantId?: string

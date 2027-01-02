@@ -10,7 +10,7 @@ import {
 
 export const GUARDED_PATH = '/repo/file.ts'
 
-export type GuardedWriteArgs = {
+type GuardedWriteArgs = {
   filePath: string
   content: string
   diskPrecondition?: FileWriteDiskPrecondition

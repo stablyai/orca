@@ -4,7 +4,11 @@ import type {
   CatalogOption
 } from './agent-session-option-catalog-types'
 import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
-import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
+import {
+  agentChoiceCliApply,
+  agentChoiceConfigCanonicalString
+} from '../../../agent-launch/choices/agent-choice-cli-apply'
+import { parseCodexModelId } from '../model-catalog/codex-provider-model'
 import {
   CLAUDE_MODEL_LIST_ARGS,
   CLAUDE_MODEL_LIST_STDIN,
@@ -225,6 +229,8 @@ const CODEX_SERVICE_TIER: CatalogOption = {
 export const CODEX_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences: true,
   hostListingNamesConfiguredModel: true,
+  // Models accept 'none' (reasoning off) without listing it.
+  launchOnlyEfforts: ['none'],
   // Auth scopes Codex access; keep a short seed and admit unknown persisted IDs.
   models: [
     {
@@ -262,6 +268,17 @@ export const CODEX_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       ],
       '-m'
     ),
+    // A configured pick launches on its own provider; a bare id keeps the account's.
+    launchArgs: (value) => {
+      const { model, provider } = parseCodexModelId(String(value))
+      const providerArgs = provider
+        ? [
+            '-c',
+            `model_provider=${agentChoiceConfigCanonicalString(provider) ?? JSON.stringify(provider)}`
+          ]
+        : []
+      return ['-m', model, ...providerArgs]
+    },
     // Codex treats multi-character writes as paste; type the command and let its picker select an account-supported model.
     midSession: { kind: 'agent-picker', command: '/model', delivery: 'type' }
   },

@@ -16,10 +16,10 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { WorktreeSortOrderUpdate } from '#shared/worktree/metadata/sort-order-update'
 import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
 
-export type FetchedRepo = { kind: 'repo'; row: Repo }
-export type FetchedProjectGroup = { kind: 'projectGroup'; row: ProjectGroup }
-export type FetchedProjectHostSetup = { kind: 'projectHostSetup'; row: ProjectHostSetup }
-export type FetchedFolderWorkspace = {
+type FetchedRepo = { kind: 'repo'; row: Repo }
+type FetchedProjectGroup = { kind: 'projectGroup'; row: ProjectGroup }
+type FetchedProjectHostSetup = { kind: 'projectHostSetup'; row: ProjectHostSetup }
+type FetchedFolderWorkspace = {
   kind: 'folderWorkspace'
   row: FolderWorkspace
   /** The row's own host on this app (explicit host, SSH connection, then its project group). */
@@ -32,21 +32,21 @@ type WorktreeEventRow = {
   sortOrders?: WorktreeSortOrderUpdate[]
 }
 /** A worktree change or activation an endpoint pushed; the endpoint is its only owner fact. */
-export type EndpointWorktreeEvent = { kind: 'worktreeEvent'; row: WorktreeEventRow }
+type EndpointWorktreeEvent = { kind: 'worktreeEvent'; row: WorktreeEventRow }
 export type OwnedWorktreeEvent = WorktreeEventRow &
   (
     | { executionHostId: ExecutionHostId; forceLocalOwner?: never }
     | { executionHostId?: never; forceLocalOwner: true }
   )
 /** A worktree an endpoint just created, stamped before any listing has seen it. */
-export type CreatedWorktree = {
+type CreatedWorktree = {
   kind: 'createdWorktree'
   /** The host the caller asked for; it wins, since the endpoint was derived from it. */
   requestedHostId: ExecutionHostId | undefined
   /** The repo's own host in this app's catalog. */
   resolveOwnHostId: () => ExecutionHostId
 }
-export type FetchedRow =
+type FetchedRow =
   | FetchedRepo
   | FetchedProjectGroup
   | FetchedProjectHostSetup

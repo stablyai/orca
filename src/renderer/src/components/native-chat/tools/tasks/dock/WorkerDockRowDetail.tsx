@@ -6,7 +6,7 @@ import { workerDockClearable } from '#shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import type { WorkerDockExpandedDetail, WorkerDockRowEnding } from './worker-dock-open'
 
-export function workerDockRowDetailCopy(
+function workerDockRowDetailCopy(
   t: Translate,
   row: Pick<WorkerDockRowView, 'state'>,
   ending: WorkerDockRowEnding,

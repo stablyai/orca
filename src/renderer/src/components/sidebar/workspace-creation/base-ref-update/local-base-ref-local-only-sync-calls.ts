@@ -5,7 +5,7 @@ import type { LocalBaseBranchSyncResult } from '#shared/worktree/base-refs/local
 import { sleep } from '#shared/timers/sleep'
 
 /** Where one Sync operation runs: the created workspace on its host, and its repo. */
-export type SyncCallTarget = {
+type SyncCallTarget = {
   runtimeTarget: RuntimeClientTarget
   worktreeId: string
   repoId: string

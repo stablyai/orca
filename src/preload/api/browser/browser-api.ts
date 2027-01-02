@@ -36,6 +36,7 @@ import type {
 import type {
   BrowserSitePermissionKey,
   BrowserSitePermissionDecision,
+  BrowserSitePermissionChange,
   BrowserSitePermissionEntry
 } from '../../../shared/browser/site-settings/browser-site-permission'
 import type { BrowserGrabApi } from './browser-grab-api'
@@ -200,7 +201,7 @@ export type BrowserApi = {
   cancelServerDownloadCopy: (args: { copyId: string }) => Promise<boolean>
   /** Escape pressed in a focused page; the page also receives it unless a grab pick is running. */
   onGuestEscape: (callback: (args: { browserPageId: string }) => void) => () => void
-  sessionListProfiles: () => Promise<BrowserSessionProfile[]>
+  sessionListProfiles: () => Promise<{ profiles: BrowserSessionProfile[]; complete: boolean }>
   onSessionProfilesChanged: (callback: () => void) => () => void
   /** Resolves once the SSH workspace's partition is bound and proxy-verified; the webview must wait for it. */
   prepareSshWorkspacePartition: (args: {
@@ -221,7 +222,10 @@ export type BrowserApi = {
   identitySet: (mode: BrowserUserAgentMode) => Promise<BrowserIdentityModeSetResult | null>
   sessionDeleteProfile: (args: { profileId: string }) => Promise<boolean>
   sessionImportCookies: (args: BrowserProfileCookieImportArgs) => Promise<BrowserCookieImportResult>
-  sessionDetectBrowsers: (family?: 'firefox') => Promise<DetectedBrowserInfo[]>
+  sessionDetectBrowsers: (
+    family?: 'firefox',
+    cookiesOnly?: boolean
+  ) => Promise<DetectedBrowserInfo[]>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionDetectBrowsersForClientHost: (args: {
     environmentId: string
@@ -263,7 +267,7 @@ export type BrowserApi = {
     origin: string
     permission: BrowserSitePermissionKey
     decision: BrowserSitePermissionDecision | null
-  }) => Promise<BrowserSitePermissionEntry[]>
+  }) => Promise<BrowserSitePermissionChange>
   notifyActiveTabChanged: (args: { browserPageId: string }) => Promise<boolean>
   extensionsList: (args: { profileId: string }) => Promise<BrowserExtensionListResult>
   extensionsSetEnabled: (args: {

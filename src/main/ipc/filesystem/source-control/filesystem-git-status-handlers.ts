@@ -1,23 +1,23 @@
 import {
   getGitDiffEncodingOptions,
   type GitDiffEncodingOptions
-} from '../../../../shared/git/diff/git-diff-encoding'
+} from '#shared/git/diff/git-diff-encoding'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   GitConflictOperation,
   GitStagingArea,
   GitStatusResult
-} from '../../../../shared/git/status/git-status-types'
-import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
+} from '#shared/git/status/git-status-types'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import type { GitStatusRefBindingRequest as GitStatusUpstreamRefWatchRequest } from '../../../workspaces/watchers/git-directory/worktree-git-status-ref-watch'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { getStatus } from '../../../git/source-control/status/status-read'
 import { getSubmoduleStatus } from '../../../git/source-control/submodules/submodule-status'
 import { detectConflictOperation } from '../../../git/source-control/mutations/git-conflict-operation'
 import { readFolderAwareDiff } from '../../../source-control/original-folder-diff'
 import { getDiff } from '../../../git/source-control/diffs/file-diff'
 import { isGitWorktreeMutationInFlight } from '../../../git/command-runner/git-worktree-mutation-state'
-import type { GitMutationInFlight } from '../../../../shared/git/commands/git-mutation-in-flight'
+import type { GitMutationInFlight } from '#shared/git/commands/git-mutation-in-flight'
 import { checkIgnoredPaths } from '../../../git/source-control/ignores/check-ignored-paths'
 import {
   appendFolderToGitignore,
@@ -40,7 +40,7 @@ import {
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
 import { wslDistrosInUseBy } from '../wsl-distro-still-used'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   assertWslUncPathRunning,
   noteWslDistroWokenForPath,
@@ -139,26 +139,37 @@ export function registerFilesystemGitStatusHandlers(
   ipc.handle(
     'git:submoduleStatus',
     async (
-      _event,
+      event,
       args: {
         worktreePath: string
         submodulePath: string
         connectionId?: string
         area?: GitStagingArea
+        uncommittedOnly?: boolean
+        admissionTier?: GitAdmissionTier
+        requestToken?: string
       }
     ): Promise<GitStatusResult> => {
-      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // Re-read on every status change: a background poll, so it never starts a stopped WSL distro.
-      return readWorktreeGitUnlessWslStopped(
-        store,
-        args.worktreePath,
-        false,
-        (worktreePath, gitOptions) =>
-          getSubmoduleStatus(worktreePath, args.submodulePath, {
-            ...gitOptions,
-            ...(args.area === 'staged' ? { staged: true } : {})
-          })
-      )
+      const controller = gitStatusCancellations.begin(event, args.requestToken)
+      try {
+        requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+        // Re-read on every status change: a background poll, so it never starts a stopped WSL distro.
+        return await readWorktreeGitUnlessWslStopped(
+          store,
+          args.worktreePath,
+          false,
+          (worktreePath, gitOptions) =>
+            getSubmoduleStatus(worktreePath, args.submodulePath, {
+              ...gitOptions,
+              ...(args.area === 'staged' ? { staged: true } : {}),
+              ...(args.uncommittedOnly === true ? { uncommittedOnly: true } : {}),
+              ...(args.admissionTier ? { admissionTier: args.admissionTier } : {}),
+              ...(controller ? { signal: controller.signal } : {})
+            })
+        )
+      } finally {
+        gitStatusCancellations.finish(event, args.requestToken, controller)
+      }
     }
   )
 

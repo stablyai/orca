@@ -4,7 +4,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 
-export type RuntimeProjectRefreshSchedulerDeps = {
+type RuntimeProjectRefreshSchedulerDeps = {
   refresh: (environmentId: string) => Promise<void>
   debounceMs?: number
   minIntervalMs?: number
@@ -28,9 +28,9 @@ const DEFAULT_DEBOUNCE_MS = 250
 const DEFAULT_MIN_INTERVAL_MS = 5_000
 const DEFAULT_REFRESH_CONCURRENCY = 5
 /** Connect is one-shot and the user is waiting, so it cannot storm the way the coalesced event lane can. */
-export const INTERACTIVE_CONNECT_REFRESH_CONCURRENCY = 15
+const INTERACTIVE_CONNECT_REFRESH_CONCURRENCY = 15
 
-export async function refreshRuntimeProjectWorktrees(
+async function refreshRuntimeProjectWorktrees(
   environmentId: string,
   repos: readonly { id: string }[],
   fetchWorktrees: (

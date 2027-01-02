@@ -16,7 +16,7 @@ type StartupRestoreContext = {
   readonly windowListReady: Promise<readonly PersistedWindowRecord[]>
 }
 
-export type BackendWindowHostRestoreController = {
+type BackendWindowHostRestoreController = {
   readWindowRestore(): BackendWindowRestore | undefined
   restoredWindow(windowKey: string): DesktopRestoredWindowRecord | undefined
   restoreStartupWindows(

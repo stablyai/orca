@@ -1,15 +1,16 @@
+import { isOthersBot } from '@/lib/bots/others-bot'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRowKeyboardPreview } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   clearBotsKeyboardCycleEntries,
   publishBotsKeyboardCycleEntries,
   type BotsKeyboardCycleEntry
 } from '@/components/sidebar/worktree-list/navigation/bots-keyboard-cycle-entries'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { botsListIsCyclable, planBotsCycleRows } from './bots-keyboard-cycle-rows'
 import { openBotFromSidebar } from '../rows/BotRow'
 
@@ -56,7 +57,7 @@ function readCycleEntries(args: {
   }
   const rows = planBotsCycleRows(
     args.entries
-      .flatMap((entry) => (entry.kind === 'bot' ? [entry] : []))
+      .flatMap((entry) => (entry.kind === 'bot' && !isOthersBot(entry.bot) ? [entry] : []))
       .map((entry) => ({
         entryKey: entry.id,
         homeId: entry.home.id,

@@ -75,7 +75,7 @@ export type AutomationCatalogSshMirrorInput = {
   missingConnectionStatus?: SshConnectionStatus
 }
 
-export type AutomationDesktopAuthorityInput = {
+type AutomationDesktopAuthorityInput = {
   label: string
   /** Desktop storage is local IPC, so this reflects query/cache state only. */
   authorityHealth?: AutomationAuthorityHealth
@@ -84,7 +84,7 @@ export type AutomationDesktopAuthorityInput = {
   orphanCount?: number
 }
 
-export type AutomationRuntimeAuthorityInput = {
+type AutomationRuntimeAuthorityInput = {
   environmentId: string
   label: string
   pairingRevision: number

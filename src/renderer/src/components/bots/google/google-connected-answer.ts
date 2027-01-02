@@ -4,7 +4,7 @@ import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibilit
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { GOOGLE_CONNECTED_ANSWER_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
 
-export async function googleConnectedAnswerIsHidden(target: RuntimeClientTarget): Promise<boolean> {
+async function googleConnectedAnswerIsHidden(target: RuntimeClientTarget): Promise<boolean> {
   return (
     target.kind === 'local' ||
     runtimeEnvironmentSupportsCapability(

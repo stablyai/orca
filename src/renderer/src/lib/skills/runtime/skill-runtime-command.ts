@@ -28,7 +28,7 @@ const LOCAL_HOST_AGENT_RUNTIME: LocalAgentRuntime = {
   label: ''
 }
 
-export function getHostRuntimeLabel(t: Translate = translate): string {
+function getHostRuntimeLabel(t: Translate = translate): string {
   return navigator.userAgent.includes('Windows')
     ? 'Windows'
     : t('settings.browser.clientHostedRemote.optionDevice', 'This device')

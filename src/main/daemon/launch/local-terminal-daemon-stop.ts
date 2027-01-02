@@ -8,6 +8,10 @@ import { authenticateDaemonEndpoint } from '../transport/client/daemon-endpoint-
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { daemonRuntimeDirFor, relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
+import {
+  isMacPrimaryStandbySlot,
+  type MacPrimaryStandbySlot
+} from '../executable-host/macos/macos-daemon-job-label'
 import { readMacDaemonStartupJobState } from '../executable-host/macos/macos-daemon-job-state'
 import {
   bootOutMacDaemonJobs,
@@ -74,6 +78,11 @@ export async function isLocalTerminalDaemonLive(userDataPath: string): Promise<b
 
 export class UnverifiedTerminalDaemonError extends Error {}
 
+type RetiredSlot = 'primary' | MacPrimaryStandbySlot | 'relay' | 'relay-ho'
+
+const isRetiredSlot = (slot: unknown): slot is RetiredSlot =>
+  slot === 'primary' || slot === 'relay' || slot === 'relay-ho' || isMacPrimaryStandbySlot(slot)
+
 type DaemonTarget = [
   relay: boolean,
   protocol: number,
@@ -81,7 +90,7 @@ type DaemonTarget = [
   startedAtMs: number,
   launchNonce: string,
   processStart?: string,
-  retiredSlot?: 'primary' | 'primary-ho' | 'relay' | 'relay-ho'
+  retiredSlot?: RetiredSlot
 ]
 
 async function processStartKey(pid: number): Promise<string | undefined> {
@@ -133,7 +142,7 @@ function requireDaemonTarget(value: unknown): DaemonTarget {
       if (
         processStart === String(startedAtMs) &&
         KNOWN_PROTOCOLS.includes(protocol) &&
-        (slot === 'primary' || slot === 'primary-ho' || slot === 'relay' || slot === 'relay-ho') &&
+        isRetiredSlot(slot) &&
         relay === slot.startsWith('relay')
       ) {
         target[6] = slot

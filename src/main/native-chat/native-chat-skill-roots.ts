@@ -26,7 +26,7 @@ export type LinkedProjectSkill = {
 }
 
 /** A project a bot links for skills, as a chat about to start loads it. */
-export type LinkedSkillProject = {
+type LinkedSkillProject = {
   name: string
   repoPath: string
   skills: readonly LinkedProjectSkill[]

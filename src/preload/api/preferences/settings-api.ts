@@ -1,20 +1,20 @@
-import type { KeybindingActionId, KeybindingFileSnapshot } from '../../../shared/keybindings/types'
+import type { KeybindingActionId, KeybindingFileSnapshot } from '#shared/keybindings/types'
 import type {
   WarpThemeImportPreview,
   WarpThemeImportSource
-} from '../../../shared/terminal-themes/terminal-custom-themes'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { SettingsFileStatus } from '../../../shared/settings/settings-file/settings-file-types'
-import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+} from '#shared/terminal-themes/terminal-custom-themes'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { SettingsFileStatus } from '#shared/settings/settings-file/settings-file-types'
+import type { PerfNoticeId } from '#shared/perf-notices/perf-notice-settings'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import type {
   AgentHookEdit,
   AgentHookNotice
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+} from '#shared/agent-hook-listener/configuration/agent-hook-notice'
 import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
-} from '../../../shared/terminal/appearance/terminal-config-import-preview'
+} from '#shared/terminal/appearance/terminal-config-import-preview'
 
 /** present is null for agents whose plugin loads at launch, so the saved choice is the state. */
 export type AgentHookRowState = { agent: string; present: boolean | null }

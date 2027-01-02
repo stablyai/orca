@@ -5,7 +5,7 @@ import { withoutOtherDesktopsOwnTabs } from './other-desktop-browser-tabs'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import {
   buildLayoutFrameSlices,
@@ -22,7 +22,7 @@ import {
   frameRowLiveBindingsPatch
 } from './frame-row-live-bindings'
 import type { FrameTitleChanges } from './frame-title-changes'
-import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   type LocalRetirements,
   type LocalWorkspace,
@@ -37,13 +37,13 @@ import { splitWorkspaceSessionByHost } from '@/lib/workspace/persistence/workspa
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   DesktopLayoutView,
   LayoutContentFacts
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { LayoutFrameSource } from './layout-frame-stream'
 import {
   arrivingEditorFiles,
@@ -206,7 +206,7 @@ export function workspaceLayoutFrameBuildPatch(
 
 /** What one flush builds; a `rebound` workspace whose bindings only a build shows joins `workspaceBuilt`.
  *  Rebound workspaces' tab title changes land in `titles`. */
-export type LayoutFrameFlushBuilds = {
+type LayoutFrameFlushBuilds = {
   fullBuilt: readonly string[]
   workspaceBuilt: string[]
   rebound: readonly string[]

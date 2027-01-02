@@ -1,5 +1,5 @@
-import type { LinearWorkspaceSelection } from '../../../../shared/linear/workspace-types'
-import { clampLinearIssueListLimit } from '../../../../shared/linear/issue-read-limits'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 import {
   searchIssues as searchLinearIssues,
   getIssue as getLinearIssue
@@ -10,7 +10,7 @@ import {
   updateIssue as updateLinearIssue
 } from '../../../linear/issues/linear-issue-mutations'
 import { listIssues as listLinearIssues } from '../../../linear/issues/linear-issue-listing'
-import type { LinearIssueUpdate } from '../../../../shared/work-items/issue-mutation-types'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
 import type { LinearListFilter } from '../../../linear/issues/linear-issue-listing'
 import type { LinearIssueListOptions } from '../../../linear/issues/linear-issue-query-documents'
 

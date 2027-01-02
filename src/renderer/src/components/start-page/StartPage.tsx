@@ -73,7 +73,7 @@ function StartPageContent({
   showsSetupIssues,
   reserveCollapsedSidebarHeaderSpace
 }: StartPageProps): React.JSX.Element {
-  const { id, shown, opened, handingOver = false } = page
+  const { id, shown, opened, projectStart, handingOver = false } = page
   const threadListOnly = useAppStoreKey(
     'settings',
     (settings) => !isSecondaryAppWindow() && showsThreadListOnly(settings)
@@ -121,13 +121,14 @@ function StartPageContent({
   const taskBox = useMemo(
     () => ({
       draftScopeKey,
+      projectStart,
       submitted,
       threadListOnly,
       render: (props: StartPageTaskBoxProps) => (
         <StartPageTaskBox {...props} draftScopeKey={draftScopeKey} />
       )
     }),
-    [draftScopeKey, threadListOnly]
+    [draftScopeKey, projectStart, threadListOnly]
   )
   const isGone = useCallback(
     () =>
@@ -289,6 +290,8 @@ function useLeaveOnEscape(root: React.RefObject<HTMLElement | null>, shown: bool
       const { target } = event
       if (
         event.key !== 'Escape' ||
+        // A held Escape that ended a drag must not also leave the page.
+        event.repeat ||
         event.defaultPrevented ||
         isImeOwnedKeyboardEvent(event) ||
         !(target instanceof Element) ||

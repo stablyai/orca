@@ -22,7 +22,7 @@ export function isRecentPresentationDispatch(dispatch: DispatchContextRow, now: 
   return completedAt !== null && now - completedAt <= AGENT_STATUS_STALE_AFTER_MS
 }
 
-export type PresentationDispatchCandidate = DispatchContextRow & { presentation_order: number }
+type PresentationDispatchCandidate = DispatchContextRow & { presentation_order: number }
 
 /** Active/recent source facts shared by the keyed index and session presentation. */
 export function readPresentationDispatchCandidates(

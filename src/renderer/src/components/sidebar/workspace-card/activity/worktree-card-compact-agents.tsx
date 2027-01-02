@@ -1,5 +1,11 @@
 import type { AgentGroupSummary } from '@/store/slices/agent-status/projection/agent-row-display-model'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import {
+  isCustomCliAgentCandidate,
+  useHostAgentCatalogRevision
+} from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import React, { useCallback, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
@@ -29,6 +35,7 @@ function stopActivationKeyPropagation(e: React.KeyboardEvent): void {
 type CompactAgentSummaryButtonProps = {
   agents?: DashboardAgentRowData[]
   groups?: readonly AgentGroupSummary[]
+  executionHostId?: ExecutionHostId
   subjectLabel: string
   expanded: boolean
   onToggle: () => void
@@ -84,12 +91,36 @@ const EMPTY_AGENTS: NonNullable<CompactAgentSummaryButtonProps['agents']> = []
 export function CompactAgentSummaryButton({
   agents = EMPTY_AGENTS,
   groups: precomputedGroups,
+  executionHostId,
   subjectLabel,
   expanded,
   onToggle,
   unreadByPaneKey
 }: CompactAgentSummaryButtonProps): React.JSX.Element {
   const t = useTranslate()
+  let customAgentCandidates: string[] | null = null
+  if (precomputedGroups) {
+    for (const group of precomputedGroups) {
+      for (const identity of group.identities) {
+        if (isCustomCliAgentCandidate(identity.agentType)) {
+          if (customAgentCandidates === null) {
+            customAgentCandidates = []
+          }
+          customAgentCandidates.push(identity.agentType)
+        }
+      }
+    }
+  } else {
+    for (const row of agents) {
+      if (row.rowSource !== 'subagent' && isCustomCliAgentCandidate(row.agentType)) {
+        if (customAgentCandidates === null) {
+          customAgentCandidates = []
+        }
+        customAgentCandidates.push(row.agentType)
+      }
+    }
+  }
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId, customAgentCandidates)
   const isUnread = unreadByPaneKey
     ? (agent: DashboardAgentRowData) => unreadByPaneKey[agent.paneKey] ?? false
     : undefined
@@ -123,20 +154,22 @@ export function CompactAgentSummaryButton({
   const hiddenGroupAgentCount = groups
     .slice(visibleGroups.length)
     .reduce((count, group) => count + group.count, 0)
-  const agentIdentitySummary = !precomputedGroups
-    ? summarizeAgentIdentities(agents, t)
-    : groups
-        .flatMap((group) =>
-          group.identities.flatMap((identity) =>
-            Array.from({ length: identity.count }, () =>
-              t('sidebar.agentSummary.agentIdentityState', '{{agent}} {{status}}', {
-                agent: formatAgentTypeLabel(identity.agentType),
-                status: formatSummaryStateLabel(group.state, t)
-              })
+  const agentIdentitySummary = recomputeOn([revision, statuses], () =>
+    !precomputedGroups
+      ? summarizeAgentIdentities(agents, t, executionHostId, statuses)
+      : groups
+          .flatMap((group) =>
+            group.identities.flatMap((identity) =>
+              Array.from({ length: identity.count }, () =>
+                t('sidebar.agentSummary.agentIdentityState', '{{agent}} {{status}}', {
+                  agent: getAgentLabel(identity.agentType, executionHostId, statuses),
+                  status: formatSummaryStateLabel(group.state, t)
+                })
+              )
             )
           )
-        )
-        .join('; ')
+          .join('; ')
+  )
   const stopPointerPropagation = useCallback((e: React.SyntheticEvent) => {
     e.stopPropagation()
   }, [])
@@ -211,7 +244,13 @@ export function CompactAgentSummaryButton({
                   <IconStack
                     items={iconAgents.map((agent) => ({
                       key: agent.paneKey,
-                      icon: <AgentTypeIcon agentType={agent.agentType} size={13} />
+                      icon: (
+                        <AgentTypeIcon
+                          agentType={agent.agentType}
+                          executionHostId={executionHostId}
+                          size={13}
+                        />
+                      )
                     }))}
                   />
                   {hiddenIconCount > 0 && (

@@ -13,12 +13,12 @@ export type PreflightIssue = {
   dismissible?: boolean
 }
 
-export type LandingPreflightStatus = {
+type LandingPreflightStatus = {
   git: { installed: boolean }
   gh: { installed: boolean; authenticated: boolean }
 }
 
-export type LandingPreflightIssueOptions = {
+type LandingPreflightIssueOptions = {
   hasGitHubBackedProject: boolean
 }
 

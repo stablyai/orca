@@ -1,3 +1,4 @@
+import { isOutdatedMovePage } from './backend-wsl-move-windows'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
@@ -36,7 +37,10 @@ function isShutdownCheckpointResult(value: unknown): value is ShutdownCheckpoint
 /** Answers beforeunload sync staging immediately and forwards durability to the backend control lane. */
 export function createBackendShutdownCheckpointService(
   backend: BackendRuntimeControlClient,
-  deadlineMs = SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS
+  deadlineMs = SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS,
+  options?: {
+    canSkipNeverReadyCheckpoint?: () => boolean
+  }
 ): BackendShutdownCheckpointClient {
   const inFlight = new Set<Promise<ShutdownCheckpointResult>>()
   const latestByWindow = new Map<string, WindowCheckpointEntry>()
@@ -47,6 +51,18 @@ export function createBackendShutdownCheckpointService(
       senderWindowKey?: string,
       writer?: WindowWriteAttribution
     ) {
+      if (
+        options?.canSkipNeverReadyCheckpoint?.() &&
+        capture.sessions.length === 0 &&
+        inFlight.size === 0 &&
+        latestByWindow.size === 0 &&
+        !closedWindowFailed
+      ) {
+        return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
+      }
+      if (isOutdatedMovePage(writer?.webContentsId)) {
+        return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
+      }
       const windowKey = senderWindowKey ?? writer?.windowKey ?? MAIN_WINDOW_KEY
       const controller = new AbortController()
       let timer: ReturnType<typeof setTimeout> | null = null
@@ -65,7 +81,8 @@ export function createBackendShutdownCheckpointService(
             senderId: writer?.webContentsId ?? 0,
             args: [capture, senderWindowKey, writer]
           },
-          controller.signal
+          controller.signal,
+          { holdUntilBack: true }
         )
         .then((result): ShutdownCheckpointResult =>
           isShutdownCheckpointResult(result) ? result : { ok: false }
@@ -133,6 +150,14 @@ export function createBackendShutdownCheckpointService(
       }
       return { ok: true }
     }
+  }
+}
+
+export function flushBackendOnSessionEnd(backend: BackendSupervisor | null): void {
+  if (backend?.getConnectionState().connected) {
+    void createBackendDesktopCoreCalls(backend)
+      .settleCloudSessions()
+      .catch((error: unknown) => console.warn('[quit] Session end flush failed:', error))
   }
 }
 

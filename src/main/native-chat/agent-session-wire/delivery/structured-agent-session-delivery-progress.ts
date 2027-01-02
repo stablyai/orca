@@ -17,6 +17,7 @@ function transition<T>(witness: T) {
 
 /** Owned by one active run; each serialized decision consumes every preceding iteration fact. */
 export class DeliveryProgress {
+  selectedMessageId: string | null = null
   private wakes = 0
   private before?: ReturnType<typeof sample>
   // The loop decides again only after awaiting this joined claim, so it has settled by then.

@@ -4,7 +4,7 @@ import type { GitHubPRRefreshReason } from '../../github/pull-requests/refresh/p
 import { OptionalGhAccountExpectation, RepoSelector, SlugRepo } from './github-repo-target-params'
 import { OptionalBoolean, OptionalString, requiredString } from '../rpc-param-primitives'
 
-export const OptionalPRRefreshReason = lazyZodSchema(() =>
+const OptionalPRRefreshReason = lazyZodSchema(() =>
   z
     .unknown()
     .optional()
@@ -93,6 +93,7 @@ export const RerunPullRequestCheck = lazyZodSchema(() =>
 export const RerunPullRequestChecks = lazyZodSchema(() =>
   PullRequest.extend({
     headSha: OptionalString,
+    expectedHeadSha: OptionalString,
     failedOnly: z.boolean().optional()
   })
 )

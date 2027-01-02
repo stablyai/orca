@@ -17,7 +17,12 @@ export type PaneStartFact = { status: PaneStartStatus; reason?: string; exitCode
 /** A pane's start status, given the pane's current binding (`bindingOf`). */
 export type PaneStartFactOf = (paneKey: string, binding: string) => PaneStartFact | null
 
-export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {}
+export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {
+  /** A restart unbinds the stopped terminal before its new one binds; the start is still under way. */
+  protected override outlivesUnbind({ status }: PaneStartFact): boolean {
+    return status === 'starting'
+  }
+}
 
 /** Marks a pane whose terminal is gone as sleeping, unless a start already says how it starts. */
 export function markPaneSleeping(
@@ -102,7 +107,7 @@ export class PaneResumeOutcomes extends PaneLiveFacts<PaneResumeOutcome> {}
 export class PaneLaunchStatuses extends PaneLiveFacts<PaneLaunchStatus> {}
 
 /** A pane's resume outcome, given the pane's current binding (`bindingOf`). */
-export type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
+type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
 
 /** A pane's live start facts as laid over its published copy: its start status, resume outcome or both. */
 export type PaneLaidFact = Partial<PaneStartFact> & {

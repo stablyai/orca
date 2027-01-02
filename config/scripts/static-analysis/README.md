@@ -12,6 +12,10 @@ Count lists hold `<count> <file> [# why]`, some with a rule or field name joined
 one item per line. Both ignore `#` lines.
 Shared code is in [`ratchet-baseline.mjs`](ratchet-baseline/ratchet-baseline.mjs).
 
+Going by samples, most rows in the long lists cost users little or nothing: fix one when you change its
+file, or when it runs often (per message, keypress or poll), not as a cleanup of its own. A row without `# why` is
+usually older code nobody has looked at; do not write a reason you have not checked.
+
 ## Run and prune
 
 ```sh
@@ -84,10 +88,10 @@ React Compiler would run differently, outside the hand-kept
 
 These name their few exceptions in the script, each with its reason:
 
-| Check                                                                   | Forbids                                                                                                                                                         | Do this instead                                 |
-| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [`area-direction`](process-boundaries/check-area-direction-ratchet.mjs) | imports against the allowed directions between `src/shared`, `src/main`, `src/preload`, `src/renderer`, `src/cli`, `src/packages` and `mobile/`, types included | move what both sides need to `src/shared`       |
-| [`path-literal`](ratchets/source-budget/check-path-literal-ratchet.mjs) | `src/...` paths in `config/`, `.github/` and `tests/` (not unit tests), and docs named in `src` comments, that no longer exist                                  | update the path, or drop it if the file is gone |
+| Check                                                                   | Forbids                                                                                                                                                                                                                                                                                                                                                                                                | Do this instead                                                                           |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| [`area-direction`](process-boundaries/check-area-direction-ratchet.mjs) | imports against the allowed directions between `src/shared`, `src/main`, `src/preload`, `src/renderer`, `src/cli`, `src/packages` and `mobile/`, types included; also the store or runtime in the renderer's input, list, focus and clipboard helpers, the runtime or bots in `native-chat/transcript-*`, RPC methods in most folders of `src/main/runtime`, and components in the renderer's `store/` | between areas, move what both sides need to `src/shared`; in those folders, see the error |
+| [`path-literal`](ratchets/source-budget/check-path-literal-ratchet.mjs) | `src/...` paths in `config/`, `.github/` and `tests/` (not unit tests), and docs named in `src` comments, that no longer exist                                                                                                                                                                                                                                                                         | update the path, or drop it if the file is gone                                           |
 
 ## Compared with the base
 
@@ -96,6 +100,7 @@ These have no list. Each fails when a change makes the number in its row go up:
 | Check                                                                                       | Counts                                                                                                                                         | Do this instead                                |
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | [`compat-tag`](process-boundaries/check-compat-tag-ratchet.mjs)                             | files with `legacy` in their name but no `COMPAT(<name>)` comment, and tag names that no comment gives a condition for removal                 | say when it may go in a `COMPAT` comment       |
+| [`event-delivery-rule`](../telemetry/check-event-delivery-rule-ratchet.mjs)                 | new event keys added to `eventSchemas` without a valid `daily` or `single` delivery rule                                                       | add a typed rule in `eventDeliveryRules`       |
 | [`folder-cycle`](process-boundaries/check-folder-cycle-ratchet.mjs)                         | pairs of folders that import each other, types included, in `src/main`, `src/shared` or the renderer (`lib/editor`, `store/plugins` and so on) | move what both need to the lower-level folder  |
 | [`ipc-rpc-twin`](process-boundaries/check-ipc-rpc-twin-ratchet.mjs)                         | IPC channels in `src/preload` that share a name with an RPC method, as `worktrees:sleep` and `worktree.sleep` do                               | keep only the RPC method                       |
 | [`older-host-reply`](process-boundaries/check-older-host-reply-ratchet.mjs)                 | replies in `RpcResultByMethod` that an older paired host no longer fits: a new required field, or a value taken away                           | make the field optional, or keep the old value |
@@ -191,9 +196,8 @@ Also part of the changed-code check, with no list. A change fails when it
 
 The layers are:
 
-- renderer `lib/`, `store/`, `hooks/` and `runtime/`, below `components/` (except `components/ui/`) and
+- renderer `lib/`, `hooks/` and `runtime/`, below `components/` (except `components/ui/`) and
   `app-shell/app-commands`, `ipc-events` and `window-ownership`;
-- renderer `store/`, below `components/ui/` as well: the store draws nothing;
 - `src/main` code outside `ipc/`, below `src/main/ipc`. Start-up files that register the handlers are exempt:
   `startup/`, `backend/*-ipc-registration.ts` and `window/attach-main-window-services.ts`;
 - the finished `src/main` folders the script lists, such as `git/`, `daemon/` and `sqlite/`, below `runtime/`, `startup/`,

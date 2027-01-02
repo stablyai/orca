@@ -8,7 +8,7 @@ const NEW_CHAT_FINGERPRINT = 'bot-share:new-chat'
 const Opened = lazyZodSchema(() => z.object({ sessionId: z.string().min(1) }))
 
 /** The owner uses null for their own list, distinct from every teammate account. */
-export type BotShareNewChatKey = {
+type BotShareNewChatKey = {
   botId: string
   accountId: string | null
   newChatId: string
@@ -22,7 +22,8 @@ const starting = new Map<string, Promise<string>>()
 export async function openBotShareNewChat(
   db: OrchestrationDb,
   key: BotShareNewChatKey,
-  start: (recover: boolean) => Promise<string>
+  start: (recover: boolean, excludedSessionId?: string) => Promise<string>,
+  keepExisting?: (sessionId: string) => Promise<boolean> | boolean
 ): Promise<string> {
   const parts = [key.botId, key.accountId, key.newChatId, ...(key.list ? [key.list] : [])]
   const identity = {
@@ -36,16 +37,21 @@ export async function openBotShareNewChat(
     return await running
   }
   const begun = db.mutationReceipts.beginMutationReceipt(identity)
-  if (begun.disposition === 'completed') {
-    const opened = Opened.safeParse(JSON.parse(begun.row.receipt ?? 'null'))
-    if (opened.success) {
-      return opened.data.sessionId
-    }
+  const existing =
+    begun.disposition === 'completed'
+      ? Opened.safeParse(JSON.parse(begun.row.receipt ?? 'null')).data?.sessionId
+      : undefined
+  if (existing !== undefined && !keepExisting) {
+    return existing
   }
   const run = (async () => {
+    if (existing !== undefined && keepExisting && (await keepExisting(existing))) {
+      return existing
+    }
     let sessionId: string
     try {
-      sessionId = await start(begun.disposition !== 'started')
+      // Recover either a pending crash receipt or a replacement committed before receipt update.
+      sessionId = await start(begun.disposition !== 'started', existing)
     } catch (error) {
       // A failed lookup after a crash must leave the earlier reservation recoverable.
       if (begun.disposition === 'started') {
@@ -58,7 +64,8 @@ export async function openBotShareNewChat(
     }
     db.mutationReceipts.completeMutationReceipt({
       ...identity,
-      receipt: JSON.stringify({ sessionId })
+      receipt: JSON.stringify({ sessionId }),
+      ...(existing !== undefined ? { expectedReceipt: begun.row.receipt } : {})
     })
     return sessionId
   })()

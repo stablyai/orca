@@ -10,7 +10,7 @@ import {
 } from '../rollouts/codex-rollout-deletion-guard'
 import { removeStagedCopy } from '../rollouts/codex-rollout-staged-copy'
 
-export type StagedImport = {
+type StagedImport = {
   staged: string
   /** Where the rollout joins the store. */
   final: string

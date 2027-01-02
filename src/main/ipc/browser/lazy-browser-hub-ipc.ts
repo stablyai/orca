@@ -1,13 +1,13 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { BROWSER_PASSKEY_REQUEST_LIST_CHANNEL } from '../../../shared/browser/prompts/browser-passkey-request'
-import { BROWSER_SIGN_IN_IMPORT_OFFER_LIST_CHANNEL } from '../../../shared/browser/cookies/browser-sign-in-import-offer'
+import { BROWSER_PASSKEY_REQUEST_LIST_CHANNEL } from '#shared/browser/prompts/browser-passkey-request'
+import { BROWSER_SIGN_IN_IMPORT_OFFER_LIST_CHANNEL } from '#shared/browser/cookies/browser-sign-in-import-offer'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   clientRouteCookieImportSources,
   sshCookieImportRoute
 } from '../../browser/cookies/client-route/client-route-cookie-import-source-store'
 import {
-  browserSessionProfilesBeforeHubLoad,
+  browserSessionProfilesBeforeHubLoadWithStatus,
   getLoadedBrowserHub,
   isBrowserHubLoading,
   loadBrowserHub,
@@ -89,6 +89,7 @@ export const BROWSER_HUB_IPC_CHANNELS = [
   'browser:session:chooseImportFolder',
   'browser:session:previewImportFolder',
   'browser:session:previewImportBrowser',
+  'browser:session:canOfferPasswordFile',
   'browser:session:chooseImportFile',
   'browser:session:releaseImportSource',
   'browser:session:stopImport',
@@ -136,7 +137,10 @@ const ANSWERS_BEFORE_HUB_LOAD = new Map<string, (event: IpcMainInvokeEvent) => u
   [BROWSER_SIGN_IN_IMPORT_OFFER_LIST_CHANNEL, () => []],
   [
     'browser:session:listProfiles',
-    (event) => (isTrustedBrowserRenderer(event.sender) ? browserSessionProfilesBeforeHubLoad() : [])
+    (event) =>
+      isTrustedBrowserRenderer(event.sender)
+        ? browserSessionProfilesBeforeHubLoadWithStatus()
+        : { profiles: [], complete: false }
   ],
   ['browser:session:getDefaultProfile', () => null]
 ])

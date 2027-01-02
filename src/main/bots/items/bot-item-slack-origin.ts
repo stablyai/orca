@@ -4,7 +4,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import type { ConnectorItemAskTerminalReason } from '#shared/connector-item-ask-contract'
+import type { ConnectorItemAskTerminalReason } from '#shared/connectors/connector-item-ask-contract'
 import type { ConnectorMessageAsker } from '#shared/connector-message-asker'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { slackThreadUrl } from '#shared/connectors/slack-mirror-state'
@@ -19,7 +19,7 @@ const SLACK_ID = /^[A-Z0-9]+$/
 const SLACK_TS = /^\d+(?:\.\d+)?$/
 const CHANNEL_KINDS = new Set(['channel', 'public_channel', 'private_channel'])
 
-export type CanonicalSlackExternalId = {
+type CanonicalSlackExternalId = {
   teamId: string
   channelId: string
   threadTs: string | null
@@ -86,7 +86,7 @@ export function parseCanonicalSlackExternalId(externalId: string): CanonicalSlac
     : null
 }
 
-export const canonicalSlackConversationUrl = (p: CanonicalSlackExternalId): string =>
+const canonicalSlackConversationUrl = (p: CanonicalSlackExternalId): string =>
   `https://app.slack.com/client/${p.teamId}/${p.channelId}${p.threadTs ? `/thread/${p.channelId}-${p.threadTs}` : ''}`
 
 const okId = (v: unknown): string | null =>

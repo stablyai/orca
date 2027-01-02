@@ -88,6 +88,8 @@ export function insertFinalNewlineBeforeSave(
             ? registry.editor.EndOfLineSequence.CRLF
             : registry.editor.EndOfLineSequence.LF
         )
+        // Why: Redo applies a step's edits before its ending switch, so the edits need their own step.
+        model.pushStackElement()
       }
       if (extendsModelText(currentModel, modelText)) {
         model.pushEditOperations(

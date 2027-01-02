@@ -35,7 +35,7 @@ export class EditorSaveDeniedByPluginError extends Error {
 }
 
 /** Synchronous, so a save with no plugin listing the hook takes no extra await. */
-export function editorSaveHookWanted(): boolean {
+function editorSaveHookWanted(): boolean {
   return (
     typeof window.api?.plugins?.editorSaveHook === 'function' &&
     usePluginPanelsStore
@@ -51,7 +51,7 @@ export function editorSaveHookWanted(): boolean {
  * Throws EditorSaveDeniedByPluginError on a deny. When the buffer still holds the text the hook
  * saw, it takes the hook's text too, so the save leaves it clean; edits made meanwhile stay dirty.
  */
-export async function applyEditorSavePluginHook(
+async function applyEditorSavePluginHook(
   store: AppStoreApi,
   file: OpenFile,
   text: string

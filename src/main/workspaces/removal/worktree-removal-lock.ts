@@ -32,7 +32,7 @@ import {
   wslUnlockedWorktreeScript
 } from './wsl-worktree-marker-script'
 
-export type WorktreeLockProbe =
+type WorktreeLockProbe =
   | { status: 'locked' }
   | { status: 'unlocked'; marker?: CheckoutMarkerState }
   | { status: 'unknown' }

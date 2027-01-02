@@ -1,8 +1,12 @@
+import { Keyboard } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { ChevronLeft, Pencil, Save } from 'lucide-react-native'
+import { ChevronLeft, KeyboardOff, Pencil, Save } from 'lucide-react-native'
+import { useJustUncovered, usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useNavRail } from '../../layout/nav-rail'
+import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { useThemedStyles } from '../../theme/themed-styles'
 import type { selectOpenedSessionFileTab } from '../../source-control/review/diff-state/select-opened-session-file-tab'
 import {
@@ -70,7 +74,28 @@ export function MobileFilePreviewHeader({
 }: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
-  const previewSwitch = previewSourceSwitchLabels(preview, editing, t)
+  const previewSwitch = previewSourceSwitchLabels(preview, editing, t, displayPath)
+  const typing = useJustUncovered(useKeyboardOcclusion() > 0 && editing)
+  const once = usePressOnce(editing ? 'save' : 'edit')
+  const inRail = useNavRail()
+  const main = editing ? (
+    <NavBarButton
+      icon={Save}
+      onPress={once(onSave)}
+      disabled={!canSave || saving || hasConflict}
+      accessibilityLabel={
+        isArtifact
+          ? t('files.filePreviewScreen.saveArtifact', 'Save terminal artifact')
+          : t('files.filePreviewScreen.saveFile', 'Save file')
+      }
+    />
+  ) : canEdit ? (
+    <NavBarButton
+      icon={Pencil}
+      onPress={once(onEdit)}
+      accessibilityLabel={t('files.filePreviewScreen.editFile', 'Edit file')}
+    />
+  ) : null
 
   return (
     <>
@@ -88,25 +113,15 @@ export function MobileFilePreviewHeader({
           subtitle={subtitle}
           trailing={
             <>
-              {editing ? (
+              {inRail ? null : main}
+              {/* In the text a drag scrolls and selects, so the keyboard needs its own way out. */}
+              {typing ? (
                 <NavBarButton
-                  icon={Save}
-                  onPress={onSave}
-                  disabled={!canSave || saving || hasConflict}
-                  accessibilityLabel={
-                    isArtifact
-                      ? t('files.filePreviewScreen.saveArtifact', 'Save terminal artifact')
-                      : t('files.filePreviewScreen.saveFile', 'Save file')
-                  }
+                  icon={KeyboardOff}
+                  onPress={() => Keyboard.dismiss()}
+                  accessibilityLabel={t('browser.pageKeys.hideKeyboard', 'Hide keyboard')}
                 />
-              ) : canEdit ? (
-                <NavBarButton
-                  icon={Pencil}
-                  onPress={onEdit}
-                  accessibilityLabel={t('files.filePreviewScreen.editFile', 'Edit file')}
-                />
-              ) : null}
-              {params ? (
+              ) : params ? (
                 <MobileFilePreviewMoreButton
                   params={params}
                   client={client}
@@ -121,6 +136,7 @@ export function MobileFilePreviewHeader({
               ) : null}
             </>
           }
+          create={inRail ? main : null}
           accessory={
             previewSwitch ? (
               <MobilePreviewSourceTabs

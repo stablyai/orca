@@ -24,12 +24,12 @@ type KnownEnvironments = readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'or
  * Where a one-click add browses. `default-host`: the default host is this server. `runtime-default`:
  * this computer is the default host, but its Windows runtime default names a distro with a WSL host.
  */
-export type OneClickAddHost = {
+type OneClickAddHost = {
   environmentId: string
   source: 'default-host' | 'runtime-default'
 }
 
-export type DefaultWslHostFolderPick =
+type DefaultWslHostFolderPick =
   /** The host is not a WSL host this desktop can browse through Windows. */
   | { kind: 'not-wsl' }
   | { kind: 'picked'; linuxPath: string }

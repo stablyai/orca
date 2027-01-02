@@ -21,7 +21,7 @@ export type MainSessionTabRows = Omit<
 
 type TerminalRow = Extract<RuntimeMobileSessionSnapshotTab, { type: 'terminal' }>
 
-export type MainRowFacts = {
+type MainRowFacts = {
   /** The reporting window's view, when the rows follow the host window. */
   windowView: WindowWorkspaceView | null
   /** The rows the runtime holds for the workspace now. */
@@ -131,7 +131,11 @@ export function withMainRowFacts(
       ![row.id, ...browserIds(row)].some((id) => listed.has(id)) &&
       facts.keepsRuntimePage(row)
   )
-  const inventory = facts.windowView?.browserPageInventory
+  // A window never withdraws its view of a workspace it stopped showing, which can name closed tabs.
+  const inventory = facts.windowView?.browserPageInventory?.filter(
+    ({ browserWorkspaceId: id }) =>
+      listed.has(id) || kept.some((row) => row.browserWorkspaceId === id)
+  )
   const rows = { ...projected, tabs, ...(inventory ? { browserPageInventory: inventory } : {}) }
   return kept.length > 0 && facts.held ? withRuntimePages(rows, facts.held, kept) : rows
 }

@@ -1,7 +1,7 @@
 // The words a phone row says for one step: what it was for, never a wall of shell.
-import { foldSearchText } from '../../../../../../src/shared/locale-lowercase-index'
-import { MAX_TOOL_PREVIEW_LENGTH } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-preview-prefix'
-import type { NativeChatToolLineLabel } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import { MAX_TOOL_PREVIEW_LENGTH } from '#shared/native-chat/tools/native-chat-tool-preview-prefix'
+import type { NativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 /** The skill a Skill step loaded ("orchestration"), or null for any other step. */

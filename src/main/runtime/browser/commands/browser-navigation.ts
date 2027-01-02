@@ -5,13 +5,13 @@ import type {
   BrowserGotoResult,
   BrowserReloadResult,
   BrowserStopResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { BrowserPageZoomDirection } from '../../../../shared/browser/site-settings/browser-page-zoom'
+} from '#shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
-} from '../../../../shared/browser/site-settings/browser-site-display'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/site-settings/browser-site-display'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { BrowserError } from '../../../browser/browser-error'
 import type {
   BrowserCommandTargetParams,

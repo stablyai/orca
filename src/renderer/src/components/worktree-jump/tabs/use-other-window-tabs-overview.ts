@@ -17,7 +17,7 @@ import { buildOtherWindowPaletteEntries } from './other-window-palette-entries'
 const EMPTY_OVERVIEW: readonly OtherWindowTabOverview[] = []
 
 /** Fetch cross-window tab overview for split workspaces and other bot windows while Cmd+J is open; zero IPC otherwise. */
-export function useOtherWindowTabsOverview(session: object | null): {
+function useOtherWindowTabsOverview(session: object | null): {
   entries: readonly OtherWindowTabOverview[]
   ready: boolean
 } {

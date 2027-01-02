@@ -12,12 +12,13 @@ import {
   useBotConnectorAvailable
 } from '@/components/bots/connectors/bot-connectors'
 import { BotHostSignInNotice } from '@/components/bots/connectors/BotConnectorsHostNotice'
+import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
 import { ComposioKeyControl } from '@/components/bots/composio/ComposioKeyControl'
 import { useComposioEventsHolder } from '@/components/bots/composio/composio-key-client'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { DiscordAccountSettings } from '@/components/bots/discord/DiscordAccountSettings'
 import { useOrcaCloudSignedOut } from '@/components/bots/connectors/orca-cloud-signed-out'
-import { useBotDiscordRead } from '@/lib/bot-discord-state'
+import { useBotDiscordRead } from '@/lib/bots/connectors/bot-discord-state'
 import { GitHubAccountSettings } from '@/components/bots/github/GitHubAccountSettings'
 import { GoogleAccountSettings } from '@/components/bots/google/GoogleAccountSettings'
 import { useGoogleHost } from '@/components/bots/google/google-connect-client'
@@ -28,7 +29,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
-import { useBotHostNeedsBot } from '@/lib/bot-host-page'
+import { useBotHostNeedsBot } from '@/lib/bots/hosts/bot-host-page'
 import { botHostNeedsBotMessage } from '@/lib/host-copy/bot-host-copy'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { botHostTarget } from '@/lib/bot-hosts'
@@ -40,11 +41,11 @@ import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-settin
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   relayedWslHostOf,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake'
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -58,6 +59,8 @@ import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { openBotSettingsPage } from '@/lib/bots/settings/bot-settings-open'
 import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
 import {
@@ -195,6 +198,7 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
 /** The computer's bots, each opening its settings in place of this list. */
 function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JSX.Element | null {
   const t = useTranslate()
+  const { revision, statuses } = useHostAgentCatalogRevision(computer.hostId)
   const bots = useHostBots(computer.hostId)
   if (bots.length === 0) {
     return null
@@ -210,12 +214,15 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
             icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
             title={bot.name}
             detail={[
-              botAgentLabel(bot.agent),
-              bot.paused
-                ? t('bots.settingsPage.paused', 'Paused')
-                : t('bots.settingsPage.active', 'Active')
+              recomputeOn([revision, statuses], () =>
+                botAgentLabel(bot.agent, bot.hostId, statuses)
+              ),
+              othersBotText(t, bot) ??
+                (bot.paused
+                  ? t('bots.settingsPage.paused', 'Paused')
+                  : t('bots.settingsPage.active', 'Active'))
             ].join(' · ')}
-            onOpen={() => openBotSettingsPage(botSettingsKey(bot))}
+            onOpen={isOthersBot(bot) ? undefined : () => openBotSettingsPage(botSettingsKey(bot))}
             className="text-sm"
           />
         ))}

@@ -1,13 +1,10 @@
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import { toast } from 'sonner'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { githubTaskIdentity } from '@/lib/work-items/github/github-task-target'
 import { repoMatchesHostIdentity } from '../../repos/repo-host-identity'
@@ -17,10 +14,7 @@ import {
   type RepoCacheEviction
 } from '../cache/cache-identity'
 import { ERROR_TOAST_DURATION } from '../cache/cache-policy'
-import {
-  clearInflightWorkItemsForRepo,
-  confirmedIssueEdits
-} from '../requests/request-coordination'
+import { clearInflightReadsForRepo, confirmedIssueEdits } from '../requests/request-coordination'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { applyTaskChange } from '../task-records/task-change'
 
@@ -131,10 +125,11 @@ export const createWorkItemMutationActions = (
 
   evictGitHubRepoCaches: (repoId, repoPath, hostId) => {
     const eviction = repoCacheEvictionForRow(get(), repoId, repoPath, hostId)
-    clearInflightWorkItemsForRepo(eviction)
+    clearInflightReadsForRepo(eviction)
     set((s) => {
       const workItems = evictRepoCacheEntries(s.workItemsCache, eviction)
       const prs = evictRepoCacheEntries(s.prCache, eviction)
+      const reviews = evictRepoCacheEntries(s.hostedReviewCache, eviction)
       const issues = evictRepoCacheEntries(s.issueCache, eviction)
       const checks = evictRepoCacheEntries(s.checksCache, eviction)
       const comments = evictRepoCacheEntries(s.commentsCache, eviction)
@@ -146,6 +141,9 @@ export const createWorkItemMutationActions = (
       }
       if (prs.evicted) {
         updates.prCache = prs.cache
+      }
+      if (reviews.evicted) {
+        updates.hostedReviewCache = reviews.cache
       }
       if (issues.evicted) {
         updates.issueCache = issues.cache

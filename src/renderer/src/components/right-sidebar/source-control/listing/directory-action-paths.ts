@@ -19,7 +19,7 @@ export type SourceControlTreeDirectoryNode = Extract<
   GitStatusSourceControlTreeNode,
   { type: 'directory' }
 >
-export type BranchSourceControlTreeNode = SourceControlTreeNode<GitBranchChangeEntry, 'branch'>
+type BranchSourceControlTreeNode = SourceControlTreeNode<GitBranchChangeEntry, 'branch'>
 export type BranchSourceControlTreeDirectoryNode = Extract<
   BranchSourceControlTreeNode,
   { type: 'directory' }

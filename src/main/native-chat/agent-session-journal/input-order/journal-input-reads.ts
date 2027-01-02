@@ -1,3 +1,4 @@
+import type { JournalAccountMove } from './journal-account-move'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
@@ -11,6 +12,7 @@ export type JournalInputSingleRead =
   | { kind: 'sending-submissions' }
   | { kind: 'recoverable-submissions' }
   | { kind: 'pending-submissions' }
+  | { kind: 'waiting-person' }
   | { kind: 'accepted-submissions' }
   | { kind: 'capture-keys'; present: readonly string[] }
   | { kind: 'unsettled-submissions' }
@@ -26,6 +28,7 @@ export type JournalInputSingleRead =
   | { kind: 'signed-out-at'; fence: number }
   | { kind: 'submission-at'; sequence: number }
   | { kind: 'stopped-history-inputs'; excluding: string; afterSequence?: number }
+  | { kind: 'account-move'; turnItemId?: string }
   | { kind: 'newest-turn' }
   | {
       kind: 'earlier-operations'
@@ -67,7 +70,8 @@ export type JournalInputSingleReadResult =
   /** Infinity for an input this chat never recorded, as the ordinal index answers. */
   | { kind: 'input-ordinal'; ordinal: number }
   | { kind: 'input-count'; count: number }
-  | { kind: 'sent-after' | 'accepted-after' | 'signed-out-at'; answer: boolean }
+  | { kind: 'sent-after' | 'accepted-after' | 'signed-out-at' | 'waiting-person'; answer: boolean }
+  | { kind: 'account-move'; move: JournalAccountMove | null }
   | { kind: 'newest-turn'; turn: AgentJournalTurnLifecycle | null }
   | { kind: 'earlier-operations'; earliestSequence: number | null }
 

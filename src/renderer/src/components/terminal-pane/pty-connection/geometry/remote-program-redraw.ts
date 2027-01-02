@@ -11,9 +11,9 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 
 // Wait after host-confirmed short grid before restoring height so Node TUIs observe two distinct SIGWINCH sizes.
-export const REMOTE_PROGRAM_REDRAW_RESTORE_MS = 250
+const REMOTE_PROGRAM_REDRAW_RESTORE_MS = 250
 // Why: hosts that predate desktop fit answers never confirm; put the row back anyway.
-export const REMOTE_PROGRAM_REDRAW_ACK_TIMEOUT_MS = 2_000
+const REMOTE_PROGRAM_REDRAW_ACK_TIMEOUT_MS = 2_000
 
 export type RemoteProgramRedraw = {
   flushRemoteProgramRedraw: () => void

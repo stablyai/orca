@@ -9,9 +9,9 @@ import {
 } from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 
 const EMPTY_IGNORED_PATHS: readonly string[] = []
-export const FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS = 300
+const FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS = 300
 
-export type IgnoredPathResult = {
+type IgnoredPathResult = {
   activeWorktreeId: string
   paths: string[]
   worktreePath: string

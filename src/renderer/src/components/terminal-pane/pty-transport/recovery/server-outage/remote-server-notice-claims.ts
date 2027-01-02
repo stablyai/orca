@@ -75,7 +75,7 @@ function speak(environmentId: string, speaker: string): () => void {
   }
 }
 
-export type RemoteServerNoticeClaim = {
+type RemoteServerNoticeClaim = {
   /** This surface shows the server's notice. */
   speaks: boolean
   /** A notice for this server is up or about to be, so its panes stay quiet. */

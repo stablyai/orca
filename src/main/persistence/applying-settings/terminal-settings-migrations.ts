@@ -16,6 +16,10 @@ import {
 } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { normalizeWorkspaceDirInput } from '../../../shared/worktree/paths/workspace-dir-input'
+import {
+  isActualPlainObject,
+  sanitizeStringRecord
+} from '#shared/settings/desktop-settings-value-checks'
 import type { RetiredGlobalSettings } from './retired-global-settings'
 
 /** A blank, raw ~ or padded absolute path resolves inside each repo (#23896, #34944, STA-14308); normalize at the store boundary. */
@@ -112,11 +116,14 @@ function runsRetiredAgyCopy(command: string): boolean {
 function withoutRetiredAgyCommand(
   overrides: GlobalSettings['agentCmdOverrides'] | undefined
 ): GlobalSettings['agentCmdOverrides'] | undefined {
-  const command = overrides?.antigravity
+  if (!isActualPlainObject(overrides)) {
+    return overrides
+  }
+  const command = overrides.antigravity
   if (typeof command !== 'string' || !runsRetiredAgyCopy(command)) {
     return overrides
   }
-  const { antigravity: _retiredCopy, ...rest } = overrides ?? {}
+  const { antigravity: _retiredCopy, ...rest } = overrides
   void _retiredCopy
   return rest
 }
@@ -299,13 +306,13 @@ export function migrateAgentYoloDefaults(
     }
   }
 
-  const commandOverrides = settings?.agentCmdOverrides ?? {}
+  const commandOverrides = sanitizeStringRecord(settings?.agentCmdOverrides)
   const migratedArgs = { ...existingArgs }
   for (const [agent, args] of Object.entries(DEFAULT_TUI_AGENT_ARGS)) {
-    if (agent in migratedArgs) {
+    if (Object.hasOwn(migratedArgs, agent)) {
       continue
     }
-    if (agent in commandOverrides) {
+    if (Object.hasOwn(commandOverrides, agent)) {
       migratedArgs[agent] = ''
       continue
     }
@@ -314,10 +321,10 @@ export function migrateAgentYoloDefaults(
 
   const migratedEnv = { ...existingEnv }
   for (const [agent, env] of Object.entries(DEFAULT_TUI_AGENT_ENV)) {
-    if (agent in migratedEnv) {
+    if (Object.hasOwn(migratedEnv, agent)) {
       continue
     }
-    if (agent in commandOverrides) {
+    if (Object.hasOwn(commandOverrides, agent)) {
       migratedEnv[agent] = {}
       continue
     }

@@ -6,11 +6,11 @@ import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abor
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebGitRebaseApi } from './web-git-rebase-api'
 import { createWebGitGenerationUnavailableApi } from './web-git-generation-unavailable-api'
-import { fromRemoteGitDiffReply } from '../../../../../shared/git/diff/git-diff-symlink-reply'
+import { fromRemoteGitDiffReply } from '#shared/git/diff/git-diff-symlink-reply'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
 import { mutateGitPath, mutateGitPaths, resolveGitConflict } from './web-git-mutations'
-import { requireGitStageWorktreeScopeReceipt } from '../../../../../shared/git/paths/git-stage-worktree-scope'
+import { requireGitStageWorktreeScopeReceipt } from '#shared/git/paths/git-stage-worktree-scope'
 import {
   requireActiveEnvironment,
   updateEnvironmentFromResponse
@@ -20,10 +20,11 @@ import {
   resolveRuntimeWorktreeByPath
 } from '../workspaces/web-runtime-worktree-catalog'
 
-export const webGitStatusAbortControllers = new Map<string, AbortController>()
+const webGitStatusAbortControllers = new Map<string, AbortController>()
 
-export async function callAbortableRuntimeStatus<TResult>(
+async function callAbortableRuntimeStatus<TResult>(
   requestToken: string,
+  method: 'git.status' | 'git.submoduleStatus',
   params: unknown
 ): Promise<TResult> {
   const environment = requireActiveEnvironment()
@@ -33,9 +34,10 @@ export async function callAbortableRuntimeStatus<TResult>(
   try {
     const response = await callAbortableRuntimeEnvironment(
       environment.id,
-      'git.status',
+      method,
       params,
-      undefined,
+      // Inner repo reads also wait for their turn.
+      method === 'git.submoduleStatus' ? 150_000 : undefined,
       controller.signal
     )
     updateEnvironmentFromResponse(environment, response)
@@ -78,19 +80,31 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       if (!requestToken) {
         return callRuntimeResult('git.status', params)
       }
-      return callAbortableRuntimeStatus(requestToken, params)
+      return callAbortableRuntimeStatus(requestToken, 'git.status', params)
     },
     cancelStatus: async ({ requestToken }) => {
       webGitStatusAbortControllers.get(requestToken)?.abort()
     },
     setStatusUpstreamRefWatch: async () => {},
-    submoduleStatus: async ({ worktreePath, submodulePath, area }) => {
+    submoduleStatus: async ({
+      worktreePath,
+      submodulePath,
+      area,
+      uncommittedOnly,
+      admissionTier,
+      requestToken
+    }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      return callRuntimeResult('git.submoduleStatus', {
+      const params = {
         worktree: toRuntimeWorktreeSelector(worktree.id),
         submodulePath,
-        area
-      })
+        area,
+        ...(uncommittedOnly ? { uncommittedOnly: true } : {}),
+        ...(admissionTier ? { admissionTier } : {})
+      }
+      return requestToken
+        ? callAbortableRuntimeStatus(requestToken, 'git.submoduleStatus', params)
+        : callRuntimeResult('git.submoduleStatus', params)
     },
     checkIgnored: async ({ worktreePath, paths }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
@@ -184,8 +198,13 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         60_000
       )
     },
-    push: ({ worktreePath, publish, forceWithLease, pushTarget }) =>
-      callGitWriteRpc('git.push', worktreePath, { publish, forceWithLease, pushTarget }),
+    push: ({ worktreePath, publish, forceWithLease, pushLease, pushTarget }) =>
+      callGitWriteRpc('git.push', worktreePath, {
+        publish,
+        forceWithLease,
+        pushLease,
+        pushTarget
+      }),
     pull: ({ worktreePath, pushTarget, afterFetch }) =>
       callGitWriteRpc('git.pull', worktreePath, { pushTarget, afterFetch }),
     fastForward: ({ worktreePath, pushTarget }) =>

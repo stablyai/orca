@@ -39,7 +39,7 @@ export function drawWorkspaceFromNextFrame(ref: WindowWorkspaceRef): void {
   }
 }
 
-export function clearOwnershipArrivedWorkspaces(keys: Iterable<string>): void {
+function clearOwnershipArrivedWorkspaces(keys: Iterable<string>): void {
   for (const key of keys) {
     ownershipArrivedKeys.delete(key)
   }

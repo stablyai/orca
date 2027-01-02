@@ -3,16 +3,13 @@
  * that move and whether or not Orca's own moves are on, and never starts one. Its host is reached
  * only while the distro runs.
  */
-import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
-import type {
-  WslMoveRefusal,
-  WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+import { wslHostFailureReason } from '../../../wsl/host-lifecycle/setup-failures/wsl-host-failure-reason'
+import type { WslMoveRefusal, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type {
   WslMoveHostReadiness,
   WslMoveOrchestratorPorts,
@@ -42,7 +39,7 @@ import {
   withHostSetupWaitEnded
 } from './wsl-move-orchestrator-host-setup-wait'
 
-export type WslMoveSettleStep = Pick<
+type WslMoveSettleStep = Pick<
   WslMoveOrchestratorStepContext,
   'ports' | 'record' | 'changedUnder' | 'commit'
 > & {

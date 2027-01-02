@@ -1,7 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import type { IssueInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import { getReadonlyWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import type { IssueInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import { getWorktreeCardJiraIssueDisplay } from '../review/worktree-card-jira-issue-display'
 import type { WorktreeCardIssueDisplay } from '../metadata/worktree-card-meta-types'
 import {
@@ -10,7 +10,7 @@ import {
   sidebarWorkspaceName
 } from '../identity/worktree-card-title-display'
 import { useWorkspaceDeleteModifierPressed } from '../../workspace-actions/deletion/workspace-delete-quick-action'
-import { isPersonNamedWorkspace } from '../../../../../../shared/bots/work/bot-worker-title'
+import { isPersonNamedWorkspace } from '#shared/bots/work/bot-worker-title'
 import type { WorktreeCardProps } from '../controller/worktree-card-model'
 import type { useWorktreeCardFoundation } from '../controller/use-worktree-card-foundation'
 import type { useWorktreeCardReviewDetails } from './use-worktree-card-review-details'

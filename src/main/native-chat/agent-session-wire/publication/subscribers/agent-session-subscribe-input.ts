@@ -49,7 +49,7 @@ export type AgentSessionSubscribeInput = {
   projectBackgroundTasks?: SubscriberFieldState['projectBackgroundTasks']
 }
 
-export type AgentSessionSubscriberEmit = (event: AgentSessionSubscribeEvent) => void
+type AgentSessionSubscriberEmit = (event: AgentSessionSubscribeEvent) => void
 export type Subscriber = {
   id: string
   emit: AgentSessionSubscriberEmit

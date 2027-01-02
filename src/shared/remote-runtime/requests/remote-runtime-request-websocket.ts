@@ -1,3 +1,4 @@
+import { sendRemoteRuntimeHello } from '../remote-runtime-client-handshake'
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type { PairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
@@ -19,7 +20,7 @@ export type RemoteRuntimeWebSocket = {
   cleanup: () => void
 }
 
-export type RemoteRuntimeWebSocketCallbacks = {
+type RemoteRuntimeWebSocketCallbacks = {
   /** The opening handshake completed and the E2EE hello was sent. */
   onOpen?: (ws: WebSocket) => void
   onClose: (ws: WebSocket, code: number, reason: Buffer) => void
@@ -45,8 +46,9 @@ export function openRemoteRuntimeWebSocket(
 
   let cleanedUp = false
   const onOpen = (): void => {
-    ws.send(handshake.helloText())
-    callbacks.onOpen?.(ws)
+    if (sendRemoteRuntimeHello(ws, handshake, onError)) {
+      callbacks.onOpen?.(ws)
+    }
   }
   const onError = (error: Error): void => {
     callbacks.onError(

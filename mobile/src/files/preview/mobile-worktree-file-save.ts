@@ -1,11 +1,11 @@
-import { getWrittenContentDiskSignature } from '../../../../src/shared/file-write/disk-baseline-signature'
+import { getWrittenContentDiskSignature } from '#shared/file-write/disk-baseline-signature'
 import {
   isConfirmedFileNotFoundError,
   parseFileWriteResult,
   type FileWriteDiskConflict,
   type FileWriteResult
-} from '../../../../src/shared/file-write/file-write-disk-precondition'
-import { MOBILE_STAGED_FILE_SAVE_MAX_BYTES } from '../../../../src/shared/file-write/staged-file-save'
+} from '#shared/file-write/file-write-disk-precondition'
+import { MOBILE_STAGED_FILE_SAVE_MAX_BYTES } from '#shared/file-write/staged-file-save'
 import { BridgeRequestOversizedError } from '../../mobile-web-shell/bridge/client-state/bridge-client-errors'
 import { saveMobileWorktreeFileStaged } from './mobile-staged-worktree-file-save'
 import { translate } from '../../i18n/mobile-i18n'

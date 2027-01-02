@@ -37,7 +37,8 @@ export function MobileBotPanelHeader(props: {
       ...(needsYou > 0
         ? {
             accessibilityLabel: t('bots.panel.itemsNeedYou', 'Items, {{count}} need you', {
-              count: needsYou
+              count: needsYou,
+              defaultValue_one: 'Items, {{count}} needs you'
             }),
             trailing: <MobileBotNeedsYouCount count={needsYou} />
           }
@@ -105,7 +106,7 @@ export function MobileBotPanelHeader(props: {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  bar: { backgroundColor: colors.sheetSurface },
+  bar: { backgroundColor: colors.panelPage },
   // NavBar's accessory slot already pads bottom by spacing.sm.
   segmented: { marginHorizontal: layout.groupInset, marginTop: spacing.sm }
 }))

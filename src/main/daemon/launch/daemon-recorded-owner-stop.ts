@@ -27,7 +27,13 @@ export async function stopRecordedDaemon(
   const { runtimeDir, socketPath, tokenPath, protocolVersion } = daemon
   const countHang =
     daemon.isSilentAtRestart && daemon.recordedOwner
-      ? await findHungBunDaemon(runtimeDir, socketPath, tokenPath, daemon.recordedOwner)
+      ? await findHungBunDaemon(
+          runtimeDir,
+          socketPath,
+          tokenPath,
+          daemon.recordedOwner,
+          options?.onlyIfSilent
+        )
       : null
   let ownerAbsent = false
   const outcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, protocolVersion, {

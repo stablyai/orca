@@ -4,7 +4,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Laptop, Mail, ShieldAlert, ShieldOff, type LucideIcon } from 'lucide-react-native'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import { usePageSurface } from '../../components/bottom-drawer/use-page-surface'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import {
@@ -127,6 +128,7 @@ export function useBotAccessDecisionPage(
   showToast: (message: string) => void
 ): { review: (request: ConnectorAccessRequest) => void; page: ReactNode } {
   const styles = useThemedStyles(stylesSheet)
+  const surface = usePageSurface()
   const t = useMobileTranslation()
   // Each review pushes the page, the same request again too.
   const [review, setReview] = useState<{ request: ConnectorAccessRequest; opens: number } | null>(
@@ -178,7 +180,7 @@ export function useBotAccessDecisionPage(
   }, [gone, pagerPage, closePage])
   const page =
     direct && !reviewing ? (
-      <View style={styles.page}>
+      <View style={[styles.page, { backgroundColor: surface }]}>
         <SheetHeader title="" onBack={{ label: t('common.back', 'Back'), onPress: closePage }} />
         <MobileStateView
           loading={!missing && !access?.readFailed}
@@ -192,7 +194,7 @@ export function useBotAccessDecisionPage(
         />
       </View>
     ) : access && reviewing ? (
-      <View style={styles.page}>
+      <View style={[styles.page, { backgroundColor: surface }]}>
         <SheetHeader title="" onBack={{ label: t('common.back', 'Back'), onPress: closePage }} />
         <ScrollView showsVerticalScrollIndicator={false}>
           <MobileBotAccessDecisionContent
@@ -212,7 +214,7 @@ export function useBotAccessDecisionPage(
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
+  page: { flex: 1 },
   tile: {
     width: 48,
     height: 48,

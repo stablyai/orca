@@ -1,4 +1,4 @@
-// Resolve compatible published row IDs back to model tabs/panes without changing older client keys/selections (wire rule 3).
+// Resolve compatible published row IDs back to model tabs/panes without changing older client keys/selections.
 
 import type { LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'

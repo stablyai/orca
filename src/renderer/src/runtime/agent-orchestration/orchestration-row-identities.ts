@@ -15,6 +15,7 @@ import {
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
+  sameStructuredAgentSessionOwnerInputs,
   snapshotStructuredAgentSessionOwnerInputs,
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionOwnerInputs
@@ -24,6 +25,10 @@ export type { RowIdentities } from './orchestration-row-owner-match'
 type RowState = WorktreeRuntimeOwnerState & { unifiedTabsByWorktree?: TabsByWorktree }
 const EMPTY: TabsByWorktree = {}
 let rowLedger: RowLedger | undefined
+
+export function hasSharedRowAlias(rows: RowIdentities, alias: string): boolean {
+  return !rowLedger || rowLedger.rows !== rows || (rowLedger.aliasCounts.get(alias) ?? 0) > 1
+}
 let visits = 0
 let paneKeyEncodes = 0
 export function orchestrationRowWorkForTest(): { visits: number; paneKeyEncodes: number } {
@@ -257,6 +262,13 @@ function advanceLedger(
 
 export function rowIdentities(state: RowState): RowIdentities {
   const source = state.unifiedTabsByWorktree ?? EMPTY
+  // A graph sync asks once per status row with the same state.
+  if (
+    rowLedger?.source === source &&
+    sameStructuredAgentSessionOwnerInputs(rowLedger.ownerState, state)
+  ) {
+    return rowLedger.rows
+  }
   // The chat list keeps its identity across terminal-only writes, so a title leaves rows cached.
   const structuredTabs = getStructuredAgentSessionTabs(source)
   const ownerInputs = structuredAgentSessionOwnerInputs(state)

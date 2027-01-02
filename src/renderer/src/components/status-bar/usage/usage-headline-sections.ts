@@ -48,12 +48,12 @@ export function isScopedUsageWindow(p: ProviderRateLimits, window: RateLimitWind
   )
 }
 
-export function primarySections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
+function primarySections(p: ProviderRateLimits, t?: Translate): UsageSection[] {
   return usedSections(p, t).filter((s) => !isScopedUsageWindow(p, s.window))
 }
 
 /** Highest primary consumption for sorting; -1 when only scoped windows were read. */
-export function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): number {
+function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): number {
   let max = -1
   for (const section of getUsageWindowSections(p)) {
     if (section.window && !isScopedUsageWindow(p, section.window)) {
@@ -82,7 +82,7 @@ export function sortUsageRosterProviders(
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }
 
-export type ShortUsageLabelContext = {
+type ShortUsageLabelContext = {
   poolLabels?: PoolGroupLabelIndex
   bucketNames?: ReadonlySet<string>
 }
@@ -123,7 +123,7 @@ export function shortUsageLabel(
  * bar) includes Fable/MCP while providers with a primary pool (Cursor, Copilot, Antigravity,
  * Claude, ZCode) still prefer it in getUsageHeadlineSection.
  */
-export type UsageHeadlineScope = 'primary' | 'all'
+type UsageHeadlineScope = 'primary' | 'all'
 
 function headlineSections(
   p: ProviderRateLimits,
@@ -138,10 +138,24 @@ function hasReset(window: RateLimitWindow, now: number): boolean {
   return resetAt !== null && resetAt <= now
 }
 
-/** Whether `a` ranks above `b`: more used, or as much used while `b`'s reset has passed. */
+/** Whether `a` beats `b`: more used, live over reset, or longer spent window on equal resets. */
 function ranksAbove(a: RateLimitWindow, b: RateLimitWindow, now: number): boolean {
-  const more = clampUsedPercent(a.usedPercent) - clampUsedPercent(b.usedPercent)
-  return more > 0 || (more === 0 && hasReset(b, now) && !hasReset(a, now))
+  const usedA = clampUsedPercent(a.usedPercent)
+  const more = usedA - clampUsedPercent(b.usedPercent)
+  if (more !== 0) {
+    return more > 0
+  }
+  if (hasReset(b, now) && !hasReset(a, now)) {
+    return true
+  }
+  if (hasReset(a, now) && !hasReset(b, now)) {
+    return false
+  }
+  return (
+    usedA >= 100 &&
+    validResetAt(a.resetsAt) === validResetAt(b.resetsAt) &&
+    a.windowMinutes > b.windowMinutes
+  )
 }
 
 /** Most-consumed window within the scope; a live one beats an equal one whose reset passed. */
@@ -171,7 +185,10 @@ function getLastSpentSection(sections: readonly UsageSection[], pick: UsageSecti
       continue
     }
     const at = validResetAt(section.window.resetsAt)
-    if (at !== null && (latestAt === null || at > latestAt)) {
+    const later = at !== null && (latestAt === null || at > latestAt)
+    const sameAndLonger =
+      at === latestAt && section.window.windowMinutes > latest.window.windowMinutes
+    if (later || sameAndLonger) {
       latest = section
       latestAt = at
     }

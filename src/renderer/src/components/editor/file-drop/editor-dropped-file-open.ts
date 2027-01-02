@@ -29,7 +29,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { showDroppedFileOpenFailed } from './editor-file-drop-failure-toast'
 import { openWslHostDropInPlace, shouldUploadRemoteEditorFileDrop } from './editor-file-drop-upload'
 
-export function getEditorFileDropOperationContext(
+function getEditorFileDropOperationContext(
   store: WorktreeRuntimeOwnerState,
   worktreeId: string,
   worktreePath: string | null | undefined,
@@ -178,92 +178,131 @@ export function captureEditorFileDropOpen(
       : Promise.resolve()
 }
 
-async function openEditorFileDropPaths(
+/** What opening a tab needs, read once per drop. */
+type DropTabOpener = ReturnType<typeof captureDropTabOpener>
+
+function captureDropTabOpener(
+  { fileContext }: EditorFileDropContext,
+  { worktreeId, groupId }: EditorFileDropDestination
+) {
+  const { openFile, setActiveTabType } = useAppStore.getState()
+  return {
+    openFile,
+    setActiveTabType,
+    worktreeId,
+    groupOptions: groupId ? { targetGroupId: groupId } : null,
+    runtimeEnvironmentId: runtimeTargetEnvironmentId(fileContext.target)
+  }
+}
+
+function openEditorFileDropPaths(
   context: EditorFileDropContext,
   destination: EditorFileDropDestination,
   paths: readonly string[],
   clientLocalPaths: boolean,
   onFolder?: (path: string) => void
 ): Promise<void> {
+  const { target, connectionId } = context.fileContext
+  const opener = captureDropTabOpener(context, destination)
+  return clientLocalPaths && shouldUploadRemoteEditorFileDrop(target, connectionId)
+    ? uploadAndOpenDroppedFiles(context, destination, opener, paths)
+    : openDroppedFilesInPlace(context, destination, opener, paths, clientLocalPaths, onFolder)
+}
+
+/** OS drops supply client paths; upload before opening them in remote/SSH workspaces. */
+async function uploadAndOpenDroppedFiles(
+  context: EditorFileDropContext,
+  destination: EditorFileDropDestination,
+  opener: DropTabOpener,
+  paths: readonly string[]
+): Promise<void> {
   const { fileContext, worktreePath } = context
-  const { connectionId } = fileContext
-  const { openFile, setActiveTabType } = useAppStore.getState()
-  const { worktreeId, groupId } = destination
-  const groupOptions = groupId ? { targetGroupId: groupId } : null
-  const runtimeEnvironmentId = runtimeTargetEnvironmentId(fileContext.target)
-  if (clientLocalPaths && shouldUploadRemoteEditorFileDrop(fileContext.target, connectionId)) {
-    const upload = await openWslHostDropInPlace(fileContext, paths, (hostPaths, onHostFolder) =>
-      openEditorFileDropPaths(context, destination, hostPaths, false, onHostFolder)
-    )
-    if (
-      upload.length === 0 ||
-      (upload.length < paths.length && !canOpenEditorFileDrop(context, destination))
-    ) {
-      return
-    }
-    if (!worktreePath) {
-      toast.error(
-        translate(
-          'auto.hooks.useGlobalFileDrop.245faa95b9',
-          'No remote workspace path is available for dropped files.'
-        )
-      )
-      return
-    }
-    try {
-      // OS drops supply client paths; upload before opening them in remote/SSH workspaces.
-      const destinationDir = joinPath(worktreePath, DROP_STAGING_RELATIVE_DIR)
-      const { results } = await importExternalPathsToRuntime(fileContext, upload, destinationDir, {
-        ensureDestinationDir: true,
-        nameExtensionlessImages: true
-      })
-      // Rechecked per result, so it also covers the wait for the upload itself.
-      for (const result of results) {
-        if (!canOpenEditorFileDrop(context, destination)) {
-          return
-        }
-        if (result.status !== 'imported' || result.kind === 'directory') {
-          continue
-        }
-        const maybeRelative = toWorktreeRelativePath(result.destPath, worktreePath)
-        setActiveTabType('editor', worktreeId)
-        openFile(
-          {
-            filePath: result.destPath,
-            relativePath: maybeRelative ?? result.destPath,
-            worktreeId,
-            runtimeEnvironmentId: runtimeEnvironmentId ?? undefined,
-            language: detectLanguage(result.destPath),
-            mode: 'edit'
-          },
-          { suppressActiveRuntimeFallback: runtimeEnvironmentId === null, ...groupOptions }
-        )
-      }
-      const rejected = results.filter((result) => result.status !== 'imported')
-      if (rejected.length > 0) {
-        toast.error(
-          translate(
-            'auto.hooks.useGlobalFileDrop.d720e2f855',
-            'Some dropped files could not be uploaded.'
-          ),
-          { description: describeSharedDropFailureReason(rejected) }
-        )
-      }
-    } catch {
-      toast.error(
-        translate('auto.hooks.useGlobalFileDrop.38c9f034ff', 'Failed to upload dropped files.')
-      )
-    }
+  const upload = await openWslHostDropInPlace(fileContext, paths, (hostPaths, onHostFolder) =>
+    openEditorFileDropPaths(context, destination, hostPaths, false, onHostFolder)
+  )
+  if (
+    upload.length === 0 ||
+    (upload.length < paths.length && !canOpenEditorFileDrop(context, destination))
+  ) {
     return
   }
+  if (!worktreePath) {
+    toast.error(
+      translate(
+        'auto.hooks.useGlobalFileDrop.245faa95b9',
+        'No remote workspace path is available for dropped files.'
+      )
+    )
+    return
+  }
+  try {
+    const { results } = await importExternalPathsToRuntime(
+      fileContext,
+      upload,
+      joinPath(worktreePath, DROP_STAGING_RELATIVE_DIR),
+      { ensureDestinationDir: true, nameExtensionlessImages: true }
+    )
+    // Rechecked per result, so it also covers the wait for the upload itself.
+    for (const result of results) {
+      if (!canOpenEditorFileDrop(context, destination)) {
+        return
+      }
+      if (result.status === 'imported' && result.kind !== 'directory') {
+        openUploadedFile(opener, worktreePath, result.destPath)
+      }
+    }
+    const rejected = results.filter((result) => result.status !== 'imported')
+    if (rejected.length > 0) {
+      toast.error(
+        translate(
+          'auto.hooks.useGlobalFileDrop.d720e2f855',
+          'Some dropped files could not be uploaded.'
+        ),
+        { description: describeSharedDropFailureReason(rejected) }
+      )
+    }
+  } catch {
+    toast.error(
+      translate('auto.hooks.useGlobalFileDrop.38c9f034ff', 'Failed to upload dropped files.')
+    )
+  }
+}
 
+function openUploadedFile(
+  { openFile, setActiveTabType, worktreeId, groupOptions, runtimeEnvironmentId }: DropTabOpener,
+  worktreePath: string,
+  filePath: string
+): void {
+  const relativePath = toWorktreeRelativePath(filePath, worktreePath) ?? filePath
+  setActiveTabType('editor', worktreeId)
+  openFile(
+    {
+      filePath,
+      relativePath,
+      worktreeId,
+      runtimeEnvironmentId: runtimeEnvironmentId ?? undefined,
+      language: detectLanguage(filePath),
+      mode: 'edit'
+    },
+    { suppressActiveRuntimeFallback: runtimeEnvironmentId === null, ...groupOptions }
+  )
+}
+
+async function openDroppedFilesInPlace(
+  context: EditorFileDropContext,
+  destination: EditorFileDropDestination,
+  opener: DropTabOpener,
+  paths: readonly string[],
+  clientLocalPaths: boolean,
+  onFolder?: (path: string) => void
+): Promise<void> {
   // Sequential, so a multi-file drop opens its tabs in drop order.
   for (const filePath of paths) {
     if (!clientLocalPaths && !canOpenEditorFileDrop(context, destination)) {
       return
     }
     try {
-      const stat = await statUserOpenedPath(fileContext, filePath)
+      const stat = await statUserOpenedPath(context.fileContext, filePath)
       if (!canOpenEditorFileDrop(context, destination)) {
         return
       }
@@ -271,40 +310,11 @@ async function openEditorFileDropPaths(
         onFolder?.(filePath)
         continue
       }
-      let relativePath = filePath
       // Escaping project links retain absolute paths so they are treated as user-named files rather than rejected project resources.
-      if (worktreePath && !stat.escapesWorktree) {
-        const fold = { foldUnicode: worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath) }
-        const maybeRelative = toWorktreeRelativePath(filePath, worktreePath, fold)
-        if (maybeRelative) {
-          relativePath = maybeRelative
-        }
-      }
-      setActiveTabType('editor', worktreeId)
-      const floating = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-      if (clientLocalPaths && floating) {
-        openDocumentInFloatingWorkspace(openFile, { filePath, relativePath }, groupOptions ?? {})
-        continue
-      }
-      const file = {
-        filePath,
-        relativePath,
-        worktreeId,
-        language: detectLanguage(filePath),
-        mode: 'edit' as const,
-        runtimeEnvironmentId: floating ? null : (runtimeEnvironmentId ?? undefined)
-      }
-      if (!clientLocalPaths || groupOptions) {
-        openFile(file, {
-          ...groupOptions,
-          ...(!clientLocalPaths
-            ? { suppressActiveRuntimeFallback: runtimeEnvironmentId === null, focusEditor: true }
-            : {}),
-          ...(floating ? { preview: false, suppressActiveRuntimeFallback: true } : {})
-        })
-      } else {
-        openFile(file)
-      }
+      const relativePath = stat.escapesWorktree
+        ? filePath
+        : droppedFileRelativePath(context, destination, filePath)
+      openFileInPlace(opener, { filePath, relativePath }, clientLocalPaths)
     } catch {
       if (!clientLocalPaths) {
         // Only a drop from the OS file manager hands folders back.
@@ -312,4 +322,47 @@ async function openEditorFileDropPaths(
       }
     }
   }
+}
+
+function droppedFileRelativePath(
+  { worktreePath }: EditorFileDropContext,
+  { worktreeId }: EditorFileDropDestination,
+  filePath: string
+): string {
+  if (!worktreePath) {
+    return filePath
+  }
+  const fold = { foldUnicode: worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath) }
+  return toWorktreeRelativePath(filePath, worktreePath, fold) || filePath
+}
+
+function openFileInPlace(
+  { openFile, setActiveTabType, worktreeId, groupOptions, runtimeEnvironmentId }: DropTabOpener,
+  paths: { filePath: string; relativePath: string },
+  clientLocalPaths: boolean
+): void {
+  setActiveTabType('editor', worktreeId)
+  const floating = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+  if (clientLocalPaths && floating) {
+    openDocumentInFloatingWorkspace(openFile, paths, groupOptions ?? {})
+    return
+  }
+  const file = {
+    ...paths,
+    worktreeId,
+    language: detectLanguage(paths.filePath),
+    mode: 'edit' as const,
+    runtimeEnvironmentId: floating ? null : (runtimeEnvironmentId ?? undefined)
+  }
+  if (clientLocalPaths && !groupOptions) {
+    openFile(file)
+    return
+  }
+  openFile(file, {
+    ...groupOptions,
+    ...(!clientLocalPaths
+      ? { suppressActiveRuntimeFallback: runtimeEnvironmentId === null, focusEditor: true }
+      : {}),
+    ...(floating ? { preview: false, suppressActiveRuntimeFallback: true } : {})
+  })
 }

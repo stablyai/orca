@@ -29,6 +29,7 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
   'browser:session:chooseImportFolder',
   'browser:session:previewImportFolder',
   'browser:session:previewImportBrowser',
+  'browser:session:canOfferPasswordFile',
   'browser:session:chooseImportFile',
   'browser:session:releaseImportSource',
   'browser:session:stopImport',
@@ -36,12 +37,18 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
 ] as const
 
 export function registerLazyBrowserSessionProfileHandlers(registrar: IpcHandleRegistrar): void {
-  registrar.handle('browser:session:listProfiles', (event) =>
-    isTrustedBrowserRenderer(event.sender) ? browserSessionRegistry.listProfiles() : []
+  registrar.handle('browser:session:listProfiles', async (event) =>
+    isTrustedBrowserRenderer(event.sender)
+      ? await browserSessionRegistry.listProfilesWithStatus()
+      : { profiles: [], complete: false }
   )
-  registrar.handle('browser:session:getDefaultProfile', (event) =>
-    isTrustedBrowserRenderer(event.sender) ? browserSessionRegistry.getDefaultProfileId() : null
-  )
+  registrar.handle('browser:session:getDefaultProfile', async (event) => {
+    if (!isTrustedBrowserRenderer(event.sender)) {
+      return null
+    }
+    await browserSessionRegistry.retryHydrateIfIncomplete()
+    return browserSessionRegistry.getDefaultProfileId()
+  })
   registerLazyIpcHandleGroup(
     BROWSER_SESSION_PROFILE_IPC_CHANNELS,
     async (ipc) => {

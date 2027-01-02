@@ -1,14 +1,14 @@
 import type { Socket } from 'node:net'
-import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 import {
   WRITE_ACCEPTED,
   writeRefused,
   writeUnverifiable,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
-export type NotifySettlementRequest = {
+type NotifySettlementRequest = {
   socket: Socket
   message: unknown
   timeoutMs: number

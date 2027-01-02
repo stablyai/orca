@@ -12,7 +12,7 @@ export type SetupBrowserHandoff = (
   cancel: () => void
 ) => { beforeWorkspaceReveal: () => void } | void
 
-export type SetupMountRequest<TExtra extends Record<string, unknown>> = {
+type SetupMountRequest<TExtra extends Record<string, unknown>> = {
   key: number
   bot: Bot
   workspace?: WorkspaceSelection

@@ -3,9 +3,10 @@ import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reaso
 import { unconfirmedCheckoutAtPathError } from '#shared/worktree/removal/removal'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { printedCheckedOutBranch, runGitKeepingFailedHook } from './checkout-hook-failure'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { retryOnGitLockContention } from '../../../../shared/git/commands/git-lock-contention'
+import { retryOnGitLockContention } from '#shared/git/commands/git-lock-contention'
 import { resolveRevParsePath } from '../catalog/worktree-path-comparison'
 import { readWorktreeHeadOid } from '../catalog/worktree-list-reader'
 import { verifySkippedPathsAbsent } from './verify-skipped-paths-absent'
@@ -152,10 +153,18 @@ export async function addSparseWorktree(
       })
     )
     invalidateSparseCheckoutState(repoPath, worktreePath)
-    await gitExecFileAsync([...checkoutWorkersArgs, 'checkout', branch], {
-      ...gitExecOptions(worktreePath, options),
-      admissionClass: 'checkout'
-    })
+    const checkoutHookWarning = await runGitKeepingFailedHook(
+      printedCheckedOutBranch,
+      [...checkoutWorkersArgs, 'checkout', branch],
+      {
+        ...gitExecOptions(worktreePath, options),
+        admissionClass: 'checkout'
+      },
+      // Never delete a folder its hook may still write to.
+      () => {
+        rollback = undefined
+      }
+    )
     rollback = undefined
     if (verifyRoot) {
       await verifyCheckout()
@@ -166,7 +175,7 @@ export async function addSparseWorktree(
       )
     }
     added.updateCheckedOutLocalBase?.()
-    return added.result
+    return { ...added.result, ...(checkoutHookWarning ? { checkoutHookWarning } : {}) }
   } catch (error) {
     const wrapped: SparseWorktreeCreateError =
       error instanceof Error ? (error as SparseWorktreeCreateError) : new Error(String(error))

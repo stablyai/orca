@@ -1,16 +1,16 @@
-import { sortByUpdatedAtDescending } from '../../shared/collections/updated-at-order'
+import { sortByUpdatedAtDescending } from '#shared/collections/updated-at-order'
 import type {
   JiraIssue,
   JiraIssueFilter,
   JiraIssueListFilters,
   JiraProject,
   JiraSiteSelection
-} from '../../shared/jira/jira-types'
-import { buildJiraPresetJql, searchJiraPreset } from '../../shared/jira/jira-preset-jql'
-import { restrictJiraQueryToProjectIds } from '../../shared/jira/jira-project-reference'
+} from '#shared/jira/jira-types'
+import { buildJiraPresetJql, searchJiraPreset } from '#shared/jira/jira-preset-jql'
+import { restrictJiraQueryToProjectIds } from '#shared/jira/jira-project-reference'
 import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest, type JiraClientForSite } from './authenticated-request'
-import { clearToken, getClients, isAuthError } from './client'
+import { getClients, isAuthError } from './client'
 import { JiraApiError } from './jira-api-error'
 import { ISSUE_LIST_FIELDS, mapJiraIssue, type JiraAgileFieldIds } from './jira-issue-mapping'
 import { agileFieldIdList, getAgileFieldIds } from './jira-agile-fields'
@@ -287,13 +287,10 @@ async function runIssueSearch(
             )
           } catch (error) {
             if (requestSignal.aborted) {
-              // Abandoned by the caller: not a site failure, so don't clear tokens or mask a real one.
+              // Abandoned by the caller: not a site failure, so don't mask a real one.
               throw error
             }
             const authFailure = isAuthError(error)
-            if (authFailure) {
-              await clearToken(entry)
-            }
             if (surfaceSiteFailure) {
               throw toIssueSearchFailureError(error)
             }

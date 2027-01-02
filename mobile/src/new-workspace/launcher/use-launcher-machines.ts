@@ -7,13 +7,14 @@ import {
 import { loadHostCatalog, peekHostCatalog } from '../../host-catalog/host-store'
 import { useAllHostClients } from '../../transport/connection/use-all-host-clients'
 import { loadLastLauncherHost } from './last-launcher-host'
+import { hasLauncherText } from './use-launcher-draft'
 
 const NONE: string[] = []
 const NO_HOSTS: HostProfile[] = []
 const NO_AUTO_CONNECT = { autoConnectHostIds: NONE }
 
 /** The paired computers, which of them can be reached, and the one the launcher starts on. */
-export function useLauncherMachines(offered: readonly string[]) {
+export function useLauncherMachines(offered: readonly string[], resume: boolean) {
   const [loaded, setLoaded] = useState<{ hosts: HostProfile[]; start: string | null } | null>(null)
   const key = offered.join(',')
   useEffect(() => {
@@ -26,21 +27,24 @@ export function useLauncherMachines(offered: readonly string[]) {
       profiles && ids.every((id) => ready.has(id))
         ? profiles
         : loadHostCatalog().then(selectConnectableHostProfiles, () => [])
-    void Promise.all([catalog, ids.length > 1 ? loadLastLauncherHost() : null]).then(
-      ([entries, last]) => {
-        if (!live) {
-          return
-        }
+    void Promise.all([catalog, resume || ids.length > 1 ? loadLastLauncherHost() : null]).then(
+      async ([entries, last]) => {
         const hosts = sortHostsByLastConnected(entries)
         const available = entries === profiles ? ready : new Set(hosts.map((host) => host.id))
         const choices = ids.filter((id) => available.has(id))
-        setLoaded({ hosts, start: (last && choices.includes(last) ? last : choices[0]) ?? null })
+        const startsOnLast =
+          last !== null &&
+          (choices.includes(last) ||
+            (resume && available.has(last) && (await hasLauncherText(last))))
+        if (live) {
+          setLoaded({ hosts, start: (startsOnLast ? last : choices[0]) ?? null })
+        }
       }
     )
     return () => {
       live = false
     }
-  }, [key])
+  }, [key, resume])
   const hostIds = useMemo(() => loaded?.hosts.map((host) => host.id) ?? NONE, [loaded])
   const clients = useAllHostClients(hostIds, NO_AUTO_CONNECT)
   const offline = useMemo(
@@ -63,7 +67,7 @@ export function useLauncherMachines(offered: readonly string[]) {
   return {
     loaded: loaded !== null,
     hosts: loaded?.hosts ?? NO_HOSTS,
-    start: offered.length === 1 ? offered[0] : loaded?.start,
+    start: offered.length === 1 && !resume ? offered[0] : loaded?.start,
     offline
   }
 }

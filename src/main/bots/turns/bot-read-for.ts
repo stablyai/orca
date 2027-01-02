@@ -4,12 +4,15 @@ import {
   actsForOwner,
   askedBy,
   distinctAskers,
+  isOnePerson,
   whoAsked,
   OWNER_ACTS_FOR,
   type BotRequestAsker,
-  type BotRequestPerson
+  type BotRequestPerson,
+  type DispatchAsker
 } from '#shared/bots/access/bot-acts-for'
 import { inlineUntrusted } from '#shared/quoted-text-fence'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorTurnPerson } from '../../connector-cloud/connector-actions'
 import {
   formatOrcaSessionAddress,
@@ -17,6 +20,7 @@ import {
 } from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { dispatchCreator } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient'
 import type { BotActingTurn } from '../access/bot-request-asker'
 import { stampedActsFor } from '../access/bot-stamped-askers'
 import { requireStructuredHost } from '../chats/bot-chat-session'
@@ -40,12 +44,14 @@ type RosterRuntime = { parts: { bots: Pick<OrcaRuntimeService['parts']['bots'], 
 export function whomByAccess(
   runtime: RosterRuntime,
   botId: string,
-  people: readonly BotRequestAsker[]
+  people: readonly BotRequestAsker[],
+  toChange = false
 ): BotRequestAsker {
   const { shareRoles } = runtime.parts.bots.records
   return whomPeopleAreFor(
     people,
-    (accountId) => shareRoles.accessOf({ botId, accountId }) === 'full'
+    (accountId) => shareRoles.accessOf({ botId, accountId }) === 'full',
+    toChange && shareRoles.hasMembers(botId)
   )
 }
 
@@ -60,19 +66,20 @@ export const whomBotTurnIsFor = (
 ): BotRequestAsker => whomByAccess(runtime, botId, peopleTurnIsFor(turn))
 
 /** Whose limits work for these people keeps to: the first who may only ask, with no permission of theirs
- *  once anybody else has a part in it. */
+ *  once anybody else has a part in it. `toChange`: for what they may change of the bot, by its team. */
 function limitedTo(
   runtime: RosterRuntime,
   botId: string,
-  asked: readonly BotRequestAsker[]
+  asked: readonly BotRequestAsker[],
+  toChange: boolean
 ): BotRequestAsker {
   const people = distinctAskers(asked)
   const limited = people
-    .map((asker) => whomByAccess(runtime, botId, [asker]))
+    .map((asker) => whomByAccess(runtime, botId, [asker], toChange))
     .find((whom) => whom.kind === 'person')
   return limited && people.length > 1
     ? { ...limited, relayed: true }
-    : (limited ?? whomByAccess(runtime, botId, people))
+    : (limited ?? whomByAccess(runtime, botId, people, toChange))
 }
 
 /** What a person is told where their own access couldn't be used; it says nothing about any place. */
@@ -141,11 +148,13 @@ export function turnPersonOf(whom?: BotRequestPerson): ConnectorTurnPerson | und
 }
 
 /** `turnsWorkIsFor` a bot chat's running turn, by who has full access to that bot; undefined for any
- *  other caller. */
+ *  other caller. `forDispatch`: as a Dispatch keeps it, saying too who counts as the owner and whether
+ *  others wrote in the turn. */
 export async function startedWorkIsFor(
   runtime: OrcaRuntimeService,
-  sessionId: string | undefined
-): Promise<BotRequestAsker[] | undefined> {
+  sessionId: string | undefined,
+  forDispatch = false
+): Promise<DispatchAsker[] | undefined> {
   const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   if (!sessionId || !bot) {
     return undefined
@@ -155,17 +164,28 @@ export async function startedWorkIsFor(
     const turn = await runningTurnOf(runtime, sessionId).catch(() =>
       runningTurnOf(runtime, sessionId)
     )
+    const others =
+      forDispatch && !isOnePerson(turn.wrote ?? []) ? { withOthers: true as const } : {}
     const people = peopleTurnIsFor(turn)
     const whom = whomByAccess(runtime, bot.id, people)
     if (isAnother(whom)) {
-      const asked = limitedTo(runtime, bot.id, openerOf(turn))
-      return distinctAskers([...whoAsked([askedBy(asked)]).map(askedBy), whom]).map((one) =>
-        relayedUnlessAlone(turn, one)
-      )
+      const asked = limitedTo(runtime, bot.id, openerOf(turn), false)
+      return distinctAskers([...whoAsked([askedBy(asked)]).map(askedBy), whom]).map((one) => ({
+        ...relayedUnlessAlone(turn, one),
+        ...others
+      }))
     }
     // A teammate with full access in the owner's chat starts and goes on with work as the owner does.
-    const asOwner = whom.kind === 'owner' && turn.askers.some(({ kind }) => kind === 'owner')
-    return asOwner && !actsForOwner(people) ? [...OWNER_ACTS_FOR] : turnsWorkIsFor(turn)
+    if (
+      whom.kind === 'owner' &&
+      turn.askers.some(({ kind }) => kind === 'owner') &&
+      !actsForOwner(people)
+    ) {
+      const [asked] = openerOf(turn)
+      const as = forDispatch && asked?.kind === 'person' ? { as: asked } : {}
+      return [{ kind: 'owner', ...as, ...others }]
+    }
+    return turnsWorkIsFor(turn).map((one) => ({ ...one, ...others }))
   } catch (error) {
     console.warn('[bots] could not read whom a turn starts work for', error)
     return [{ kind: 'unknown', notOwner: true }]
@@ -194,16 +214,26 @@ export async function whomCallerWorksFor(
   terminal: { terminalHandle?: string; paneKey?: string } | undefined,
   botId?: string
 ): Promise<BotRequestAsker | undefined> {
-  const { bots, records, agents, orchestration } = runtime.parts
-  const bot = sessionId ? botOfSession(bots.records, sessionId) : null
-  const judgedBy = botId ?? bot?.id ?? ''
+  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   if (sessionId && bot) {
     const read = () => runningTurnOf(runtime, sessionId)
     const turn = await read().catch(read)
-    return relayedUnlessAlone(turn, limitedTo(runtime, judgedBy, openerOf(turn)))
+    return relayedUnlessAlone(turn, limitedTo(runtime, botId ?? bot.id, openerOf(turn), true))
   }
+  const helper = await helperWorksFor(runtime, sessionId, terminal)
+  return helper && limitedTo(runtime, botId ?? helper.bot?.id ?? '', helper.asked, true)
+}
+
+/** Who asked for the work of a caller outside any bot's home, as `whomCallerWorksFor` finds them, and the
+ *  bot whose chat started it. `notOwner`: somebody Orca can't name asked too. */
+export async function helperWorksFor(
+  runtime: OrcaRuntimeService,
+  sessionId: string | undefined,
+  terminal: { terminalHandle?: string; paneKey?: string } | undefined
+): Promise<{ asked: readonly BotRequestAsker[]; notOwner?: boolean; bot: Bot | null } | undefined> {
+  const { bots, records, agents, orchestration } = runtime.parts
   if (sessionId && (await ownerOpened(runtime, sessionId).catch(() => false))) {
-    return { kind: 'owner' }
+    return { asked: OWNER_ACTS_FOR, bot: null }
   }
   const root = sessionId && isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : null
   const { terminalHandle = '', paneKey } = (!sessionId && terminal) || {}
@@ -221,26 +251,34 @@ export async function whomCallerWorksFor(
     db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey) ??
     (over && (await agents.isTerminalRunningAgent(handle)) ? over : undefined)
   const people = stamp ? stampedActsFor(stamp) : task && db.dispatchBriefs.workersActedFor(task.id)
-  return people && limitedTo(runtime, judgedBy, whoAsked(people))
+  if (!people) {
+    return undefined
+  }
+  const id = (stamp && root && db.dispatchBriefs.workerChatDispatch(root)) || task?.id
+  const dispatch = id ? db.dispatches.getDispatchContextById(id) : undefined
+  const starter = dispatch && dispatchCreator(db, dispatch).sessionId
+  const notOwner = people.some((one) => one.kind === 'unknown' && one.notOwner)
+  return {
+    asked: whoAsked(people),
+    notOwner,
+    bot: starter ? botOfSession(bots.records, starter) : null
+  }
 }
 
 /** `answers`: a question's answer, which a worker that finished still takes, at its newest Dispatch. */
 type WorkerMail = { to: string; redirectedDispatchId?: string; answers?: boolean }
 
 /** Adds a bot chat's running turn to whom a worker it writes to works for, when the turn is for someone
- *  who may only ask; the owner's own mail changes nothing. Undefined for any other sender. */
+ *  who may only ask; the owner's own mail never widens it. Undefined for any other sender. */
 export function joinsWorkersItMails(
   runtime: OrcaRuntimeService,
   sessionId: string | undefined
 ): Promise<(mail: WorkerMail) => void> | undefined {
   const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   return bot
-    ? startedWorkIsFor(runtime, sessionId).then(
+    ? startedWorkIsFor(runtime, sessionId, true).then(
         (people = []) =>
           ({ to, redirectedDispatchId, answers }) => {
-            if (!isAnother(whomByAccess(runtime, bot.id, people))) {
-              return
-            }
             const db = runtime.parts.orchestration.getOrchestrationDb()
             const id =
               redirectedDispatchId ??
@@ -250,8 +288,13 @@ export function joinsWorkersItMails(
                     db.dispatchLookup.getActiveDispatchForIdentity(to) ??
                     (answers ? db.dispatchLookup.getLatestDispatchForTerminal(to) : undefined)
                   )?.id)
-            if (id) {
+            if (!id) {
+              return
+            }
+            if (isAnother(whomByAccess(runtime, bot.id, people))) {
               db.dispatchBriefs.joinDispatchActsFor(id, people, answers)
+            } else {
+              db.dispatchBriefs.keepAnswerWithAsker(id, people)
             }
           }
       )

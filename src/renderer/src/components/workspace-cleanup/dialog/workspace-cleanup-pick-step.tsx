@@ -31,7 +31,7 @@ import { WorkspaceCleanupSkeletonRows } from './workspace-cleanup-dialog-notices
 import { WorkspaceCleanupPickFooter } from './workspace-cleanup-pick-footer'
 
 /** Never saved: the dialog always opens on All, oldest first, with an empty search. */
-export type WorkspaceCleanupPickView = {
+type WorkspaceCleanupPickView = {
   preset: WorkspaceCleanupPreset
   query: string
   newestFirst: boolean

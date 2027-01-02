@@ -51,6 +51,8 @@ function parseEnabledExtensionIds(value: unknown): Record<string, string[]> {
 export type BrowserSessionSnapshot = {
   meta: BrowserSessionMeta
   profilesRead: boolean
+  /** True only when the metadata file does not exist yet (ENOENT), never on I/O or parse errors. */
+  fileMissing?: boolean
   revision?: string
 }
 
@@ -175,9 +177,10 @@ export async function readBrowserSessionSnapshot(
       revision
     )
   } catch (error) {
-    snapshot = { meta: emptyBrowserSessionMeta(), profilesRead: false }
+    const fileMissing = isFileMissing(error)
+    snapshot = { meta: emptyBrowserSessionMeta(), profilesRead: false, fileMissing }
     // A lock or a corrupt file should still allow a later read to recover the extension lists.
-    if (!isFileMissing(error)) {
+    if (!fileMissing) {
       return snapshot
     }
   }

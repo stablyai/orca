@@ -10,10 +10,13 @@ import { isTableSeparator } from './markdown-table-rows'
 
 const QUOTE_PREFIX = /^(?: {0,3}>[ \t]?)*/
 
+const quotePrefix = (line: string) => line.match(QUOTE_PREFIX)?.[0] ?? ''
+const quoteMarks = (prefix: string) => prefix.match(/>/g)?.length ?? 0
+
 // Each unmarked run renders on its own, so backticks cannot pair across quote boundaries.
 function codeContinuationLines(lines: string[], first: number): Set<number> | null {
   let last = first
-  while (last < lines.length && !lines[last]!.match(QUOTE_PREFIX)?.[0]) {
+  while (last < lines.length && !quotePrefix(lines[last]!)) {
     last += 1
   }
   if (last <= first + 1) {
@@ -106,12 +109,57 @@ const blockMarkdown = new MarkdownIt({ html: true }).disable([
 
 export type MarkdownSource = string | ListBlockLine[]
 
+/** Underlined headings among a quote's unmarked lines: the lines each one takes, by its first line. */
+function unmarkedHeadings(paragraph: string[]): Map<number, number> {
+  const lengths = new Map<number, number>()
+  let codeLines: Set<number> | null = null
+  let start = 0
+  for (const [index, line] of paragraph.entries()) {
+    if (quotePrefix(line)) {
+      start = index + 1
+      codeLines = codeContinuationLines(paragraph, start)
+    } else if (index > start && !codeLines?.has(index) && SETEXT_UNDERLINE.test(line)) {
+      lengths.set(start, index - start + 1)
+      start = index + 1
+    }
+  }
+  return lengths
+}
+
+/** Gives the quote paragraph at `first` the markers its lines lack, noting in `source` how they were written. */
+function addMissingMarkers(
+  lines: string[],
+  paragraph: string[],
+  first: number,
+  quoteDepth: number,
+  source: Map<number, string>
+): void {
+  for (const [row, line] of paragraph.entries()) {
+    const index = first + row
+    const prefix = quotePrefix(line)
+    const text = line.slice(prefix.length)
+    // The note reader lets tables end a quote; markdown-it includes them in its paragraph map.
+    if (
+      line.includes('|') &&
+      isTableSeparator(text, expandPrefixTabs(lines[index + 1] ?? '').replace(QUOTE_PREFIX, ''))
+    ) {
+      return
+    }
+    const missing = quoteDepth - quoteMarks(prefix)
+    if (missing > 0) {
+      source.set(index, source.get(index) ?? lines[index] ?? '')
+      lines[index] = prefix + '> '.repeat(missing) + text
+    }
+  }
+}
+
 // A paragraph or underlined heading may continue a quote without repeating the marker.
 export function readBlockLines(raw: MarkdownSource): {
   lines: string[]
   headingLengths: ReadonlyMap<number, number>
   quoteEnds: ReadonlySet<number>
-  source: ReadonlyMap<number, string> | null
+  /** The lines that were given quote markers, as they were written. */
+  source: ReadonlyMap<number, string>
 } {
   // A lazy list continuation may look like an underline. Ignore it for block boundaries only.
   const markdown =
@@ -119,11 +167,11 @@ export function readBlockLines(raw: MarkdownSource): {
       ? raw.replace(/\r\n?/g, '\n')
       : raw.map((line) => (typeof line === 'string' ? line : 'text')).join('\n')
   const lines = typeof raw === 'string' ? markdown.split('\n') : raw.map(listLineText)
-  let source: Map<number, string> | null = null
+  const source = new Map<number, string>()
   const headingLengths = new Map<number, number>()
   const quoteEnds = new Set<number>()
   if (!/^(?:[ \t]*>[^\n]*\n[ \t]*[^ \t\n]| {0,3}(?:=+|-+)[ \t]*$)/m.test(markdown)) {
-    return { lines, headingLengths, quoteEnds, source: null }
+    return { lines, headingLengths, quoteEnds, source }
   }
   let quoteDepth = 0
   let listDepth = 0
@@ -146,17 +194,12 @@ export function readBlockLines(raw: MarkdownSource): {
     } else if (token.type === 'blockquote_close' && listDepth === 0) {
       quoteDepth -= 1
     } else if ((token.type === 'paragraph_open' || setext) && quoteDepth > 0 && token.map) {
-      const paragraph = lines.slice(token.map[0], token.map[1])
-      for (let index = 0; index < paragraph.length; index += 1) {
-        paragraph[index] = expandPrefixTabs(paragraph[index] ?? '')
-      }
+      const [first, end] = token.map
+      const paragraph = lines.slice(first, end).map(expandPrefixTabs)
       if (
         // Do not invent a container the native reader cannot open from the authored first line.
-        ((lines[token.map[0]] ?? '').match(QUOTE_PREFIX)?.[0].match(/>/g)?.length ?? 0) <
-          quoteDepth ||
-        paragraph.every(
-          (line) => (line.match(QUOTE_PREFIX)?.[0].match(/>/g)?.length ?? 0) >= quoteDepth
-        )
+        quoteMarks(quotePrefix(lines[first] ?? '')) < quoteDepth ||
+        paragraph.every((line) => quoteMarks(quotePrefix(line)) >= quoteDepth)
       ) {
         continue
       }
@@ -166,38 +209,11 @@ export function readBlockLines(raw: MarkdownSource): {
         paragraph.some((line) => /^[ \t]*(?:=+|-+)[ \t]*$/.test(line.replace(QUOTE_PREFIX, '')))
       ) {
         // Preserve the top-level quote boundary while list continuations stay in their quote.
-        let literal: Set<number> | null = null
-        let start = 0
-        for (const [index, line] of paragraph.entries()) {
-          if (line.match(QUOTE_PREFIX)?.[0]) {
-            start = index + 1
-            literal = codeContinuationLines(paragraph, start)
-          } else if (index > start && !literal?.has(index) && SETEXT_UNDERLINE.test(line)) {
-            headingLengths.set(token.map[0] + start, index - start + 1)
-            start = index + 1
-          }
+        for (const [row, length] of unmarkedHeadings(paragraph)) {
+          headingLengths.set(first + row, length)
         }
-        continue
-      }
-      for (let index = token.map[0]; index < token.map[1]; index += 1) {
-        const line = paragraph[index - token.map[0]] ?? ''
-        const prefix = line.match(QUOTE_PREFIX)?.[0] ?? ''
-        // The note reader lets tables end a quote; markdown-it includes them in its paragraph map.
-        if (
-          line.includes('|') &&
-          isTableSeparator(
-            line.slice(prefix.length),
-            expandPrefixTabs(lines[index + 1] ?? '').replace(QUOTE_PREFIX, '')
-          )
-        ) {
-          break
-        }
-        const missing = quoteDepth - (prefix.match(/>/g)?.length ?? 0)
-        if (missing > 0) {
-          source ??= new Map()
-          source.set(index, source.get(index) ?? lines[index] ?? '')
-          lines[index] = prefix + '> '.repeat(missing) + line.slice(prefix.length)
-        }
+      } else {
+        addMissingMarkers(lines, paragraph, first, quoteDepth, source)
       }
     }
   }

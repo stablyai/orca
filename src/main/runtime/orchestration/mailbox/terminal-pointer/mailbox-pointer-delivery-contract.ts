@@ -10,7 +10,7 @@ import type {
   OrchestrationPointerSubmitCheck
 } from './mailbox-pointer-submit'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
-import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { WriteSettlement } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
 import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground-verdict'
 import type { TerminalRunFactsRegister } from '../../../terminal/lifecycle/terminal-run-facts'
@@ -71,4 +71,8 @@ export type OrchestrationPointerPty = {
   noteTypedNotice: (ptyId: string, notice: string) => void
   /** Re-arms delivery recheck when Enter is deferred so title-silent panes cannot strand a flight. */
   armDeliveryRecheck: (ptyId: string) => void
+  /** Offers the terminal its mail again once the database may take the write it refused. */
+  retryFailedWrite: (ptyId: string, error: unknown) => void
+  /** True when the database was just found locked: the terminal is offered its mail again later. */
+  waitsForLock: (ptyId: string) => boolean
 } & OrchestrationPointerSubmitCheck

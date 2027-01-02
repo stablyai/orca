@@ -26,7 +26,7 @@ import type {
 } from '../../../shared/git/status/git-status-types'
 import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
-import type { GitPushTarget, GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitPushLease, GitPushTarget, GitWorktreeInfo } from '../../../shared/worktree/types'
 import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
 import type {
   GitHistoryItemRef,
@@ -50,7 +50,9 @@ export type IGitProvider = {
   getSubmoduleStatus(
     worktreePath: string,
     submodulePath: string,
-    area?: GitStagingArea
+    area?: GitStagingArea,
+    /** Reads only the checkout's own changes. */
+    uncommitted?: Pick<GitProviderStatusOptions, 'admissionTier' | 'signal'>
   ): Promise<GitStatusResult>
   checkIgnoredPaths(worktreePath: string, relativePaths: string[]): Promise<string[]>
   getHistoryRefs(worktreePath: string, query?: string): Promise<GitHistoryItemRef[]>
@@ -95,8 +97,16 @@ export type IGitProvider = {
     scope?: GitStageWorktreeScope
   ): Promise<void>
   bulkUnstageFiles(worktreePath: string, filePaths: string[]): Promise<void>
-  discardChanges(worktreePath: string, filePath: string): Promise<void>
-  bulkDiscardChanges(worktreePath: string, filePaths: string[]): Promise<BulkDiscardResult>
+  discardChanges(
+    worktreePath: string,
+    filePath: string,
+    otherProjects?: readonly string[]
+  ): Promise<void>
+  bulkDiscardChanges(
+    worktreePath: string,
+    filePaths: string[],
+    otherProjects?: readonly string[]
+  ): Promise<BulkDiscardResult>
   discardStagedChanges(worktreePath: string, filePaths: string[]): Promise<DiscardStagedResult>
   detectConflictOperation(worktreePath: string): Promise<GitConflictOperation>
   abortMerge(worktreePath: string, request?: GitAbortOperationRequest): Promise<void>
@@ -131,7 +141,7 @@ export type IGitProvider = {
     worktreePath: string,
     publish?: boolean,
     pushTarget?: GitPushTarget,
-    options?: { forceWithLease?: boolean }
+    options?: { forceWithLease?: boolean; pushLease?: GitPushLease }
   ): Promise<void>
   pullBranch(
     worktreePath: string,

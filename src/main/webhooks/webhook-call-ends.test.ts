@@ -1,11 +1,14 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ConnectorAck } from '#shared/connectors/connector-cloud-contract'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
+import { runForEvent } from '../automations/automation-trigger-runs'
 import { ConnectorDeliveryAcks } from '../connector-cloud/connector-delivery-acks'
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
 import { WebhookCallEnds } from './webhook-call-ends'
+import { webhookCloudCalls, type WebhookCloudCalls } from './webhook-cloud-routes'
 import { WebhookHostLedger, type LedgerCallState } from './webhook-host-ledger'
 import { StoredLedger } from './webhook-host-ledger-schemas'
 import { WebhookHostService } from './webhook-host-service'
@@ -78,6 +81,22 @@ const said = (name: string, how: string) => ({
   result: { outcome: 'refused', reason: `call_${how}` }
 })
 
+const host = (account: () => string | null, routes?: WebhookCloudCalls) =>
+  new WebhookHostService({
+    userDataPath: folder,
+    account,
+    cloud: () => null,
+    routes,
+    automations: { list: () => [], runs: () => [], setTriggers: () => {}, remove: () => {} },
+    botFolder: () => null,
+    botFolders: () => [],
+    botExists: () => false,
+    newerAgentBotIds: () => new Set(),
+    bot: () => undefined,
+    notifyOwner: () => {},
+    runForEvent: async () => null
+  })
+
 it('says it again after a restart until the cloud has taken it', async () => {
   const before = launch(false)
   before.hello()
@@ -133,6 +152,92 @@ it("leaves an account's file alone when another signs in before its confirmed en
   expect(ledger.calls()).toMatchObject([{ callId: callId('nobody'), over: 'refused' }])
 })
 
+// The new owner of a bot would read what was sent to the old one.
+it('writes nothing of a call once another account signed in while it was starting', async () => {
+  const home = join(folder, 'scout')
+  const webhook = { id: 'wh-wh_aaaaaaaaaaaaaaaa', source: 'webhook', event: 'call' } as const
+  /** With `late`, it changes while the call is read, and the call is too old to start. */
+  const started = async (next: string, late = false) => {
+    let account = 'ada'
+    const before = launch(false, () => account)
+    before.end(late ? `${next}late` : next)
+    const reserved = vi.fn()
+    const written = vi.fn(async () => ({ status: 'pending' }))
+    const routes: WebhookCloudCalls = {
+      ...webhookCloudCalls(() => null),
+      envelope: async () => {
+        account = late ? next : account
+        return {
+          ok: true,
+          value: {
+            receivedAt: 1,
+            contentType: null,
+            headers: {},
+            body: { kind: 'text', value: 'sent to ada' },
+            truncated: false
+          }
+        }
+      },
+      start: async () => {
+        account = next
+        return { ok: true, value: { started: true } }
+      }
+    }
+    const service = new WebhookHostService({
+      userDataPath: folder,
+      account: () => account,
+      cloud: () => null,
+      routes,
+      automations: {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the rule and the bot are read
+        list: () => [{ id: 'a1', on: [webhook], bot: { botId: 'scout' } } as never],
+        runs: () => [],
+        setTriggers: () => {},
+        remove: () => {}
+      },
+      botFolder: () => home,
+      botFolders: () => [],
+      botExists: () => true,
+      newerAgentBotIds: () => new Set(),
+      bot: () => undefined,
+      notifyOwner: () => {},
+      runForEvent: async (id, event, gate) => {
+        if (late) {
+          const rule = { ...webhook, id: event.triggerId }
+          const automation = { id, enabled: true, createdAt: 0, missedRunGraceMinutes: 0 }
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a missed event uses only these
+          const context = {
+            store: {
+              listAutomations: () => [{ ...automation, on: [rule] }],
+              listAutomationRuns: () => [],
+              parts: { automations: { leavesWithBot: () => false } }
+            },
+            runs: { repeatSkip: async () => null, createRun: written, updateRun: written },
+            inLane: (_id: string, run: () => Promise<unknown>) => run()
+          } as unknown as Parameters<typeof runForEvent>[0]
+          const old = { ...event, occurredAt: event.occurredAt - 86_400_000 }
+          await runForEvent(context, id, old, gate).catch(reserved)
+          reserved(written.mock.calls.length)
+          return null
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a webhook's gate reads nothing of it
+        reserved(await gate.reserve({} as never).catch((error: unknown) => error))
+        return null
+      }
+    })
+    await service.start()
+    await vi.waitFor(() => expect(reserved).toHaveBeenCalled())
+    service.stop()
+    return reserved.mock.calls[0]?.[0]
+  }
+  expect(await started('lea')).toBeInstanceOf(DeliverAgainError)
+  expect(existsSync(home)).toBe(false)
+  expect(await started('lea', true)).toBeInstanceOf(DeliverAgainError)
+  expect(await started('ada', true)).toBeGreaterThan(0)
+  expect(await started('ada')).toMatchObject({ event: { text: 'sent to ada' } })
+  expect(existsSync(home)).toBe(true)
+})
+
 it('drops calls past retention for an account that signs in after the start', async () => {
   const day = 24 * 60 * 60 * 1000
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: day })
@@ -143,19 +248,7 @@ it('drops calls past retention for an account that signs in after the start', as
 
   vi.setSystemTime(9 * day)
   let account: string | null = null
-  const service = new WebhookHostService({
-    userDataPath: folder,
-    account: () => account,
-    cloud: () => null,
-    automations: { list: () => [], runs: () => [], setTriggers: () => {}, remove: () => {} },
-    botFolder: () => null,
-    botFolders: () => [],
-    botExists: () => false,
-    newerAgentBotIds: () => new Set(),
-    bot: () => undefined,
-    notifyOwner: () => {},
-    runForEvent: async () => null
-  })
+  const service = host(() => account)
   await service.start()
   account = 'ada'
   const { acks, sent } = launch()
@@ -169,3 +262,62 @@ it('drops calls past retention for an account that signs in after the start', as
   expect(callsOnDisk()).toEqual([])
   service.stop()
 })
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'keeps calls while the ledger cannot be read, and catches up once it can',
+  async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: 1000 })
+    const file = join(folder, 'webhook-host.json')
+    const before = launch(false)
+    before.end('waiting')
+    before.end('ended', 'refused')
+    chmodSync(file, 0o000)
+
+    const offered: string[] = []
+    let account: string | null = null
+    const service = host(() => account, {
+      ...webhookCloudCalls(() => null),
+      envelope: (id) => {
+        offered.push(id)
+        return null
+      }
+    })
+    await service.start()
+    // Signing in only now is the harder case: the start's pass saw no ledger to read.
+    account = 'ada'
+    const { acks, sent } = launch()
+    service.helloAnswered({}, acks.webhookEnded)
+    const triggerId = 'wh-wh_aaaaaaaaaaaaaaaa'
+    const event = { key: callId('new'), occurredAt: Date.now() }
+    const receive = () =>
+      service.receive(
+        {
+          kind: 'trigger',
+          deliveryId: 'delivery-new',
+          expiresAt: Date.now() + 60_000,
+          conversation: { source: 'webhook', externalId: 'new' },
+          automationId: 'a1',
+          triggerId,
+          botId: 'bot',
+          event: {
+            ...event,
+            actorId: 'webhook:wh_aaaaaaaaaaaaaaaa',
+            webhook: { callId: callId('new'), epoch: 1 }
+          }
+        },
+        { ...event, triggerId, source: 'webhook', event: 'call' }
+      )
+    expect(receive).toThrow(DeliverAgainError)
+
+    chmodSync(file, 0o600)
+    expect(receive()).toBe(true)
+    expect(callsOnDisk().map((call) => call.callId)).toEqual(
+      ['waiting', 'ended', 'new'].map(callId)
+    )
+    // The next minute pass does what the start could not.
+    vi.advanceTimersByTime(60_000)
+    await vi.waitFor(() => expect(sent).toEqual([said('ended', 'refused')]))
+    await vi.waitFor(() => expect(offered).toContain(callId('waiting')))
+    service.stop()
+  }
+)
