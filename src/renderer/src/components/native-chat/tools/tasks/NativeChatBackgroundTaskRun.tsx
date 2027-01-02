@@ -13,13 +13,14 @@ import { NativeChatLiveSweep } from '../../conversation/turns/NativeChatLiveCloc
 import { NativeChatEventRow } from '../../messages/events/NativeChatEventRow'
 import { SubagentElapsed } from '../../subagents/NativeChatSubagentRun'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
+import { NativeChatToolRunIcon } from '../lines/NativeChatToolIcon'
 import {
   NativeChatBackgroundCommandDetails,
   NativeChatBackgroundCommandOutput
 } from './NativeChatBackgroundCommandDetails'
 
-/** One background task in words, like a subagent's row: its name, its state unless it finished
- *  well, then its time. A command opens to what it ran and reported. */
+/** One background task in words: its name, its state unless it finished well, then its time.
+ *  A command looks like other command rows and opens to what it ran; the rest read like a subagent. */
 export function NativeChatBackgroundTaskRun({
   block,
   showsCommand = true,
@@ -68,6 +69,7 @@ export function NativeChatBackgroundTaskRun({
   return (
     <div className="min-w-0 font-sans text-sm leading-relaxed text-chat-foreground-faint">
       <NativeChatEventRow
+        icon={opens ? <NativeChatToolRunIcon iconName="square-terminal" /> : undefined}
         label={[name, stateWords ?? exitWords ?? row.stateWords, facts].filter(Boolean).join(', ')}
         cutTitle={row.label}
         disclosureKey={`background-task:${block.taskId}`}
@@ -98,7 +100,11 @@ export function NativeChatBackgroundTaskRun({
           title={opens ? undefined : row.label}
           className={cn(
             'truncate',
-            working ? 'relative text-muted-foreground' : 'text-chat-foreground'
+            working
+              ? 'relative text-muted-foreground'
+              : opens
+                ? 'transition-colors group-hover/event-row:text-chat-foreground'
+                : 'text-chat-foreground'
           )}
         >
           {name}
@@ -118,19 +124,18 @@ export function NativeChatBackgroundTaskRun({
           </span>
         ) : null}
         {facts ? (
-          <span
-            className={cn(
-              'hidden shrink-0 tabular-nums @xs/event-row:inline',
-              stateWords === null && 'ml-1'
-            )}
-          >
-            {working ? `· ${facts}` : facts}
-          </span>
+          <span className="hidden shrink-0 tabular-nums @xs/event-row:inline">{`· ${facts}`}</span>
         ) : null}
       </NativeChatEventRow>
       {/* A sentence that only says how the command exited repeats the exit code beside it. */}
       {row.sentence === null || exitCode !== null || settledOutcome !== null ? null : (
-        <p className={cn('text-xs [overflow-wrap:anywhere]', failed && 'text-destructive')}>
+        <p
+          className={cn(
+            'text-xs [overflow-wrap:anywhere]',
+            opens && 'pl-6',
+            failed && 'text-destructive'
+          )}
+        >
           {row.sentence}
         </p>
       )}
