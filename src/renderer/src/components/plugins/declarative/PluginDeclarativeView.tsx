@@ -236,6 +236,8 @@ function PluginDeclarativeNodeView({
               type="button"
               variant={buttonVariant(node.props, 'ghost')}
               size={ICON_BUTTON_SIZE[node.props.size ?? 'sm']}
+              // Optically align the glyph with adjacent <Text> ink, which sits slightly below the line-box center.
+              className="[&_svg]:translate-y-[0.5px]"
               disabled={node.props.disabled}
               aria-label={node.props.label}
               ref={trackPress(node.props.onPress)}
