@@ -308,7 +308,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
               // Reserve footer height so the popover and drill-in submenus stay above the status bar.
               collisionPadding={{ top: 8, bottom: 32, left: 8, right: SUBMENU_ROOM }}
               variant="picker"
-              className="w-[440px] max-w-(--radix-dropdown-menu-content-available-width)"
+              className="w-[440px] min-w-[min(18rem,calc(100vw-1rem))] max-w-(--radix-dropdown-menu-content-available-width)"
               onInteractOutside={(event) => {
                 if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
                   event.preventDefault()
