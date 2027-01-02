@@ -27,6 +27,7 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-schemas'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
+  AGENT_SESSION_MOVED_AGAIN,
   AGENT_SESSION_MOVED_FROM_LEAD,
   AGENT_SESSION_MOVED_FROM_PRESENTATION
 } from '#shared/agent-session/lifecycle/agent-session-moved-to'
@@ -60,6 +61,7 @@ export type JournalForkStageRows = {
 export type ChatMovePlace = {
   offset: number
   rows: number
+  movedBefore?: true
   read?: true
   ended: boolean
   queue?: MovedQueue
@@ -181,6 +183,13 @@ export class ChatMoveReader implements JournalForkStageRows {
       }
       if (value && typeof value === 'object' && 'itemId' in value) {
         const row = decodeRow(value)
+        const { body } = row
+        if (body.kind === 'status' && body.presentation === AGENT_SESSION_MOVED_FROM_PRESENTATION) {
+          // One "Moved from" per chat: this arrival's own replaces it.
+          this.place.movedBefore = true
+          this.acceptRow()
+          return this.next(limit)
+        }
         this.moveBody(row.body)
         return row
       }
@@ -238,7 +247,12 @@ export class ChatMoveReader implements JournalForkStageRows {
   private arrivalRow(): MovedChatRow {
     const text = `${AGENT_SESSION_MOVED_FROM_LEAD} ${this.source.movedFrom.label}`
     return {
-      identity: { provider: 'orca', clientMessageId: AGENT_SESSION_MOVED_FROM_PRESENTATION },
+      identity: {
+        provider: 'orca',
+        clientMessageId: this.place.movedBefore
+          ? AGENT_SESSION_MOVED_AGAIN
+          : AGENT_SESSION_MOVED_FROM_PRESENTATION
+      },
       body: { kind: 'status', presentation: AGENT_SESSION_MOVED_FROM_PRESENTATION, text },
       observedAt: Date.now(),
       ownerFence: 0,
