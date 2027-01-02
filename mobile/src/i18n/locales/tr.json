@@ -1053,7 +1053,11 @@
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
       "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "metaReset": "Sıfırlandı",
+      "sessionHasReset": "{{agent}} oturum sınırı sıfırlandı",
+      "weeklyHasReset": "{{agent}} haftalık sınırı sıfırlandı",
+      "weeklyModelHasReset": "{{agent}} haftalık model sınırı sıfırlandı",
+      "creditsHasReset": "{{agent}} ek kullanım sınırı sıfırlandı",
+      "limitHasReset": "{{agent}} sınırı sıfırlandı",
       "metaResets": "Sıfırlanma zamanı: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Otomatik devam et",
@@ -1180,7 +1184,9 @@
     },
     "selectionQuote": {
       "action": "Alıntıla",
-      "hint": "Seçili metni mesaja alıntı olarak ekler"
+      "hint": "Seçili metni mesaja alıntı olarak ekler",
+      "reply": "Yanıtla",
+      "replyHint": "Seçili metni mesajda alıntılar ve klavyeyi açar"
     },
     "messageTime": {
       "today": "Bugün {{time}}",
@@ -1326,7 +1332,6 @@
         "notConnected": "Bağlı değildi",
         "declined": "Reddedildi",
         "waitingOn": "{{computer}} üzerinde onay bekleniyor",
-        "couldNotReach": "{{name}} ile iletişim kurulamadı",
         "waiting": "Yanıt bekleniyor"
       },
       "offer": {
@@ -1895,6 +1900,12 @@
       "download": "Bir defaya mahsus {{size}} MB indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadNoSize": "Bir defaya mahsus indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadShort": "{{size}} MB indirme"
+    },
+    "stateCard": {
+      "paused": "{{bot}}, siz devam ettirene kadar mesaj almaz.",
+      "unpaired": "{{host}} artık bu telefonu kabul etmiyor.",
+      "savedAt": "Sohbet {{time}} itibarıyla",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -2448,6 +2459,7 @@
       },
       "botRequest": {
         "asked": "Soru yöneltilen:",
+        "answered": "yanıtladı",
         "handedTo": "Devredilen:"
       },
       "clientAsk": {
@@ -4616,12 +4628,16 @@
       "startNoAnswerStep": "Aşırı yük altında olup olmadığını kontrol edin, ardından mesajınızı tekrar gönderin.",
       "startNoAnswerHint": "Linux’ta kullanıcı hizmeti (systemd) yanıt vermiyor olabilir.",
       "startServiceRestarted": "Bu sohbet başlarken Orca’nın arka plan hizmeti yeniden başlatıldı.",
+      "startModelProviderMissing": "{{agent}} bu sohbetin model sağlayıcısını bulamıyor. Onu config.toml dosyasına geri ekleyin veya yeni bir sohbet başlatın.",
       "startServerLog": "Sunucu günlüğünde daha fazla bilgi var: o bilgisayardaki Orca veri klasöründe logs/orcad.trace.ndjson.",
       "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
       "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex CLI oturumunun klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
-      "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
+      "conversationOpenElsewhere": "Bu sohbet başka bir uygulamada, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
       "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
-      "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
+      "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı.",
+      "promptAnswerInvalidDate": "\"{{field}}\" için geçerli bir tarih (YYYY-MM-DD) gerekiyor.",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" için saat dilimi farkı içeren geçerli bir tarih ve saat (YYYY-MM-DDTHH:MM:SSZ) gerekiyor.",
+      "promptAnswerInvalidValue": "\"{{field}}\" geçerli bir yanıt değil."
     },
     "fileReader": {
       "copyReviewNotes": "İnceleme notlarını kopyala",
@@ -4655,7 +4671,9 @@
       "quickCommands": "Hızlı komutlar",
       "items": "Öğeler",
       "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor",
-      "tabsAndFiles": "Sekmeler ve dosyalar"
+      "tabsAndFiles": "Sekmeler ve dosyalar",
+      "notPaired": "Eşleştirilmedi",
+      "limitReached": "Sınıra ulaşıldı"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",
@@ -5076,7 +5094,7 @@
       "historyUnusable": "Bu sohbet yüklenemiyor.",
       "hostReconciling": "Orca yeniden başlatma sonrasında bu sohbeti hâlâ kontrol ediyor.",
       "messageNotSaved": "Mesajınız kaydedilemedi.",
-      "messageTooLarge": "Tek mesaj için 256 KB sınırını aşıyor.",
+      "messageTooLarge": "Mesaj çok uzun.",
       "messagesUnsettled": "Daha önce gönderdiğiniz bir mesajın iletildiği henüz doğrulanmadı.",
       "notAvailable": "Bu özellik bu sohbette kullanılamıyor.",
       "notDoneAnswer": "Yanıtınız gönderilemedi.",
@@ -5110,7 +5128,7 @@
       "savedByNewerOrca": "Sohbetler daha yeni bir Orca sürümüyle kaydedildi.",
       "sendOutcomeLost": "Orca mesajınızın ajana ulaştığını doğrulayamadı. Sohbeti kontrol edip gerekirse yeniden gönderin.",
       "settleEarlierMessage": "Önceki mesajınızın iletilmesini bekleyin veya yeniden deneyin.",
-      "shortenMessage": "Kısaltın veya bölün, ardından yeniden gönderin.",
+      "shortenMessage": "Kısaltın veya bölün.",
       "shrinkQueue": "Kuyruktaki bir mesajı silin veya birinin gönderilmesini bekleyin, ardından yeniden deneyin.",
       "startNewChat": "Devam etmek için yeni bir sohbet başlatın.",
       "terminalAgentHoldsChat": "Bu sohbet bir terminal ajanında hâlâ açık.",
@@ -5131,7 +5149,8 @@
       "pickDropsApprovals": "Bu ajan işlem yapmadan önce onay isteyemiyor ve bu sohbet onay gerektiriyor; bu nedenle sohbet kendi ajanıyla devam ediyor.",
       "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin.",
       "workerTaskOpen": "Bu sohbette hâlâ açık bir çalışan görevi var.",
-      "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin."
+      "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin.",
+      "promptAnswerInvalid": "Bu yanıt geçerli değil."
     },
     "workerAutoClose": {
       "changeFailed": "Otomatik kapatma değiştirilemedi. Yeniden deneyin.",
@@ -5546,8 +5565,12 @@
     },
     "nativeChatText": {
       "heading": "Metin",
-      "footer": "Sohbette iki parmakla metin boyutunu değiştirin.",
+      "footer": "Metin boyutu her sohbetin menüsünde de var.",
       "size": "Metin boyutu",
+      "smaller": "Daha küçük metin",
+      "larger": "Daha büyük metin",
+      "sizeReset": "Sıfırla",
+      "sizeEverywhere": "Tüm sohbetlerinize uygulanır.",
       "sizeDefault": "Varsayılan",
       "sizePoints": "{{size}} nk",
       "sizeSpoken": "{{size}} nokta",
@@ -6484,7 +6507,8 @@
       "connectLinear": "Linear’ı bağla",
       "source": "Oluşturulacak yer",
       "linearTeamsEmpty": "Linear takımı bulunamadı. Bilgisayarınızdaki Linear bağlantısını kontrol edin.",
-      "linearTeamsFailed": "Linear takımları yüklenemedi."
+      "linearTeamsFailed": "Linear takımları yüklenemedi.",
+      "draftLoadFailed": "Taslağınız yüklenemedi"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Boş Terminal"
@@ -7043,6 +7067,10 @@
       "discardChangesMessage": "Bu otomasyondaki kaydedilmemiş düzenlemeler kaybolacak.",
       "discard": "Değişiklikleri at",
       "keepEditing": "Düzenlemeye devam et",
+      "replaceUnsavedEditsTitle": "Kaydedilmemiş düzenlemeler değiştirilsin mi?",
+      "replaceUnsavedEditsMessage": "“{{name}}” zaten oluşturuldu ve kaydedilmemiş başka düzenlemeler içeriyor. Yeni taslağınızı açmak çakışan düzenlemeleri değiştirecek.",
+      "replaceEdits": "Düzenlemeleri değiştir",
+      "openExistingEdits": "Mevcut düzenlemeleri aç",
       "on": "Açık",
       "repeats": "Tekrar",
       "moreActions": "Diğer işlemler",
@@ -8159,6 +8187,7 @@
         "expired": "Kodun süresi doldu.",
         "denied": "Oturum açma GitHub’da iptal edildi.",
         "failed": "GitHub’a ulaşılamadı.",
+        "notSaved": "Orca hesabı kaydedemedi.",
         "newCode": "Yeni kod alın",
         "useTitle": "@{{login}} olarak oturum açıldı",
         "useNote": "Bu hesap {{bot}} için kullanılsın mı?",
@@ -10339,6 +10368,7 @@
       "backToBots": "Botlara dön",
       "newChat": "Yeni sohbet",
       "yourChats": "Sohbetleriniz",
+      "backLabel": "Botlar",
       "reconnecting": "{{owner}} kullanıcısının bilgisayarına yeniden bağlanılıyor…"
     },
     "newAgentChatUnavailable": "Kullanılamıyor",
@@ -10397,6 +10427,18 @@
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
+    },
+    "people": {
+      "title": "Kişiler",
+      "admin": "Yönetici",
+      "member": "Üye",
+      "declined": "Reddedildi",
+      "emailNotSent": "E-posta gönderilmedi",
+      "invited": "Davet edildi"
+    },
+    "member": {
+      "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
+      "adminOnly": "Bunu yalnızca bir yönetici yapabilir."
     }
   },
   "sidebar": {

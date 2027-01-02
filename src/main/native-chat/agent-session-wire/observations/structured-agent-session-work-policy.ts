@@ -234,6 +234,11 @@ export class StructuredAgentSessionWorkPolicy {
     return structuredAgentSessionHandsOver(this.facts, submission)
   }
 
+  /** A live owner is handing this send over; until its claim the row alone still reads queued. */
+  handingOver = (submission: AgentJournalSubmission): boolean =>
+    !isQueuedAgentJournalSubmission(submission) ||
+    this.facts.finalizingInput(submission.clientMessageId)
+
   /** Work means admissible queued sends or unanswered sends the live child still holds, never stale delivery rows. */
   owesSend(submission: AgentJournalSubmission): boolean {
     if (isQueuedAgentJournalSubmission(submission)) {

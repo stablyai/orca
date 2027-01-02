@@ -77,7 +77,6 @@ export const createTerminalSlice: StateCreator<AppState, [], [], TerminalSlice> 
   disownedPtyIds: {},
   pendingSnapshotByPtyId: {},
   pendingColdRestoreByPtyId: {},
-  deferredSshReconnectTargets: [],
   deferredSshSessionIdsByTabId: {},
   cacheTimerByKey: {},
   lastTerminalInputAtByPaneKey: {},

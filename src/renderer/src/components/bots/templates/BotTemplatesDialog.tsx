@@ -2,6 +2,8 @@
 import { useId, useRef, useState } from 'react'
 import { BotTemplatesToolbar } from './BotTemplatesToolbar'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 import { cn } from '@/lib/class-names'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,19 +22,12 @@ import { BotTemplatesList } from './BotTemplatesList'
 import { useDetailInPlace } from './use-detail-in-place'
 import { appStoreActions } from '@/store/actions'
 
+type Creating = { template: BotTemplate | null; purpose?: string }
+
 /** Mounted only while `activeModal` is 'bot-templates', so search, scroll and the in-place detail start fresh. */
 export default function BotTemplatesDialog(): React.JSX.Element {
   const closeModal = appStoreActions.closeModal
-  return (
-    <Dialog open onOpenChange={(next) => (next ? null : closeModal())}>
-      <BotTemplatesDialogContent onClose={closeModal} />
-    </Dialog>
-  )
-}
-
-type Creating = { template: BotTemplate | null; purpose?: string }
-
-function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.JSX.Element {
+  const { markCancelled, focusProps } = useCancelledDialogFocus(typingFocusTarget)
   const t = useTranslate()
   const asked = useAppStoreKey('modalData', (modalData) =>
     typeof modalData.templateId === 'string' ? modalData.templateId : null
@@ -132,14 +127,24 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   }
 
   return (
-    <>
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) {
+          markCancelled()
+          closeModal()
+        }
+      }}
+    >
       <DialogContent
         ref={contentRef}
         surface="opaque-panel"
         showCloseButton={false}
         aria-describedby={undefined}
         className="@container grid h-[min(780px,calc(100dvh-2rem))] w-[min(1080px,calc(100vw-2rem))] max-w-none grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-none"
+        onCloseAutoFocus={focusProps.onCloseAutoFocus}
         onOpenAutoFocus={(event) => {
+          focusProps.onOpenAutoFocus()
           event.preventDefault()
           searchRef.current?.focus()
           // Opened on a template (Cmd+J, or the last one shown): bring its row into view.
@@ -163,7 +168,7 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
           searching={query !== ''}
           onBack={backToList}
           onFromLink={() => {
-            onClose()
+            closeModal()
             openBotShareLink(null)
           }}
           onBlank={() => openNewBot({ template: null })}
@@ -253,9 +258,9 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
           initialPurpose={creating.purpose}
           returnFocusTo={invoker}
           // New bot has opened the bot's page by now.
-          onCreated={onClose}
+          onCreated={closeModal}
         />
       ) : null}
-    </>
+    </Dialog>
   )
 }

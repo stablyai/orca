@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -36,6 +37,7 @@ let runId: string
 function open() {
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
   const bots = {
+    departures: NO_MOVING_BOTS,
     assertEnabled: () => {},
     list: () => [
       { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' },

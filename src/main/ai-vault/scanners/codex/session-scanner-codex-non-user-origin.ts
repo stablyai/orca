@@ -1,5 +1,6 @@
 import { asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '#shared/text/trimmed-string'
+import { CODEX_HIDDEN_PARENT_SOURCE } from '../../../codex/structured/threads/codex-hidden-parent-source'
 
 /** Join by parentThreadId; agentPath is a label, and fork lineage does not establish spawn parentage. */
 type CodexSubagentParentage = {
@@ -26,7 +27,12 @@ export type CodexNonUserOrigin = {
 
 const NON_USER_SOURCE_TAGS = new Set(['subagent', 'internal'])
 // Other thread_source values are client feature labels (e.g. Codex Desktop `automation`) on top-level threads.
-const NON_USER_THREAD_SOURCES = new Set(['subagent', 'guardian_review', 'memory_consolidation'])
+const NON_USER_THREAD_SOURCES = new Set([
+  'subagent',
+  'guardian_review',
+  'memory_consolidation',
+  CODEX_HIDDEN_PARENT_SOURCE
+])
 
 /** Either structural source or thread_source can classify a thread; provider versions may omit either field. */
 export function readCodexNonUserOrigin(
