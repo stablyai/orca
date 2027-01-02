@@ -16,6 +16,9 @@ export function EmptyProjectCell({ label }: { label: string }): React.JSX.Elemen
   )
 }
 
+/** An open edit. `from` is the value it started on, so a refresh underneath is neither lost nor undone. */
+type OpenEdit = { from: string; draft: string }
+
 export function ProjectTextCell({
   value,
   editable,
@@ -31,19 +34,15 @@ export function ProjectTextCell({
   label: string
   onCommit: (next: string) => void
 }): React.JSX.Element {
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(value)
+  const [edit, setEdit] = useState<OpenEdit | null>(null)
   if (!editable) {
     return <span className="truncate text-xs">{value}</span>
   }
-  if (!editing) {
+  if (!edit) {
     return (
       <button
         type="button"
-        onClick={() => {
-          setDraft(value)
-          setEditing(true)
-        }}
+        onClick={() => setEdit({ from: value, draft: value })}
         className="flex h-full w-full cursor-pointer items-center px-1 text-left text-xs hover:underline"
       >
         {value || <EmptyProjectCell label={placeholder} />}
@@ -51,10 +50,10 @@ export function ProjectTextCell({
     )
   }
   const commit = (input: HTMLInputElement): void => {
-    setEditing(false)
+    setEdit(null)
     // A number input reads '2-3' as '', which would clear the field on GitHub.
-    if (draft !== value && !input.validity.badInput) {
-      onCommit(draft)
+    if (edit.draft !== edit.from && edit.draft !== value && !input.validity.badInput) {
+      onCommit(edit.draft)
     }
   }
   return (
@@ -62,8 +61,8 @@ export function ProjectTextCell({
       autoFocus
       aria-label={label}
       type={numeric ? 'number' : 'text'}
-      value={draft}
-      onChange={(event) => setDraft(event.target.value)}
+      value={edit.draft}
+      onChange={(event) => setEdit({ ...edit, draft: event.target.value })}
       onBlur={(event) => {
         const input = event.currentTarget
         runOnFieldLeave(input, () => commit(input))
@@ -74,8 +73,7 @@ export function ProjectTextCell({
           commit(event.currentTarget)
         } else if (event.key === 'Escape') {
           event.preventDefault()
-          setEditing(false)
-          setDraft(value)
+          setEdit(null)
         }
       }}
       className="h-6 text-xs"
@@ -94,7 +92,7 @@ export function ProjectDateCell({
   label: string
   onCommit: (next: string) => void
 }): React.JSX.Element {
-  const [draft, setDraft] = useState(value ?? '')
+  const [edit, setEdit] = useState<OpenEdit | null>(null)
   if (!editable) {
     return <span className="text-xs">{value}</span>
   }
@@ -102,17 +100,19 @@ export function ProjectDateCell({
     <ImeInput
       type="date"
       aria-label={label}
-      value={draft}
-      onChange={(event) => setDraft(event.target.value)}
+      value={edit?.draft ?? value}
+      // Coming back from another app focuses the field again, mid-edit.
+      onFocus={() => setEdit((open) => open ?? { from: value, draft: value })}
+      onChange={(event) => setEdit({ from: edit?.from ?? value, draft: event.target.value })}
       onBlur={(event) => {
         const input = event.currentTarget
         runOnFieldLeave(input, () => {
+          setEdit(null)
           // A half-typed or impossible date (02/31) reads as '', which would clear the field on GitHub.
           if (input.validity.badInput) {
             input.value = value
-            setDraft(value)
-          } else if (draft !== value) {
-            onCommit(draft)
+          } else if (edit && edit.draft !== edit.from && edit.draft !== value) {
+            onCommit(edit.draft)
           }
         })
       }}
@@ -123,7 +123,7 @@ export function ProjectDateCell({
         } else if (event.key === 'Escape') {
           event.preventDefault()
           // Why: blur() runs onBlur at once; without the flush it saves the edit.
-          flushSync(() => setDraft(value))
+          flushSync(() => setEdit(null))
           event.currentTarget.blur()
         }
       }}

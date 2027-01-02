@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A refresh that fails must never take away what someone is typing into a project cell.
 import { createElement } from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { registerWorkspaceHttpLinkBrowserOpener } from '@/lib/browser/navigation/http-link-routing'
@@ -37,11 +37,15 @@ const diagnostic: GhAuthDiagnostic = {
 }
 const initialState = useAppStore.getState()
 const selectedRepoIds = new Set<string>()
+let stored = { note: 'old note', due: '2027-01-05' }
 let failure: GitHubProjectViewError | null = null
 const copied: string[] = []
 const save = vi.fn(async () => ({ ok: false as const, error: failure! }))
 
-function loadedTable(): Extract<GetProjectViewTableResult, { ok: true }>['data'] {
+function loadedTable({ note, due } = stored): Extract<
+  GetProjectViewTableResult,
+  { ok: true }
+>['data'] {
   const table = projectRelationsTableFixture()
   const fields = [
     { kind: 'field' as const, id: 'title', name: 'Title', dataType: 'TITLE' },
@@ -58,9 +62,9 @@ function loadedTable(): Extract<GetProjectViewTableResult, { ok: true }>['data']
         ...table.rows[0],
         itemType: 'DRAFT_ISSUE',
         fieldValuesByFieldId: {
-          note: { kind: 'text', fieldId: 'note', text: 'old note' },
+          note: { kind: 'text', fieldId: 'note', text: note },
           points: { kind: 'number', fieldId: 'points', number: 3 },
-          due: { kind: 'date', fieldId: 'due', date: '2027-01-05' }
+          due: { kind: 'date', fieldId: 'due', date: due }
         }
       }
     ],
@@ -70,6 +74,7 @@ function loadedTable(): Extract<GetProjectViewTableResult, { ok: true }>['data']
 
 beforeEach(() => {
   failure = null
+  stored = { note: 'old note', due: '2027-01-05' }
   copied.length = 0
   save.mockClear()
   Object.defineProperty(window, 'api', {
@@ -169,6 +174,35 @@ it.each([
   await screen.findByText("Couldn't refresh from GitHub.")
   expect(screen.getByLabelText(label)).toBe(input)
   expect(input.value).toBe(draft)
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('keeps a typed date when a refresh brings a different one', async () => {
+  await openProject()
+  const input = await typeInCell('2027-01-05', 'Due', '2027-02-09')
+  stored = { note: 'new note', due: '2027-03-03' }
+  await pressWithMouse('Refresh')
+
+  await screen.findByRole('button', { name: 'new note' })
+  expect(screen.getByLabelText('Due')).toBe(input)
+  expect(document.activeElement).toBe(input)
+  expect(input.value).toBe('2027-02-09')
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('leaving an untouched text cell keeps what a refresh brought', async () => {
+  await openProject()
+  fireEvent.click(screen.getByRole('button', { name: 'old note' }))
+  const input = screen.getByLabelText<HTMLInputElement>('Notes')
+  await act(async () => input.focus())
+  stored = { note: 'new note', due: '2027-03-03' }
+  await pressWithMouse('Refresh')
+  await waitFor(() =>
+    expect(screen.getByLabelText<HTMLInputElement>('Due').value).toBe('2027-03-03')
+  )
+  await act(async () => input.blur())
+
+  await screen.findByRole('button', { name: 'new note' })
   expect(save).not.toHaveBeenCalled()
 })
 
