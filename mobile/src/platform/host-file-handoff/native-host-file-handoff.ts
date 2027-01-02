@@ -14,6 +14,7 @@ import {
   MOBILE_MEDIA_MAX_BYTES,
   MobileMediaHostOutdatedError,
   MobileMediaTooLargeError,
+  type MobileMediaDownloadTarget,
   type MobileMediaSink,
   type MobileMediaStat
 } from '../../files/media/mobile-file-media-download'
@@ -36,10 +37,19 @@ import {
 export type HostFileRequest =
   | { worktreeId: string; relativePath: string; executionHost?: `runtime:${string}` }
   | { attachmentPath: string; executionHost?: `runtime:${string}` }
+  | {
+      worktreeId: string
+      absolutePath: string
+      grantId: string
+      executionHost?: `runtime:${string}`
+    }
 
-/** The host-side name of the requested file: its workspace path or its attachment store path. */
+/** The host-side name of the requested file: its workspace, attachment store or granted path. */
 export function hostFileRequestPath(request: HostFileRequest): string {
-  return 'attachmentPath' in request ? request.attachmentPath : request.relativePath
+  if ('attachmentPath' in request) {
+    return request.attachmentPath
+  }
+  return 'grantId' in request ? request.absolutePath : request.relativePath
 }
 
 // A chat attachment lives in the host's attachment store, read by range like the page's preview.
@@ -107,7 +117,7 @@ function cacheFileSink(file: FsFile): MobileMediaSink {
 }
 
 /**
- * Downloads one workspace file into the phone's cache, named as on the host, and hands it to a system
+ * Downloads one host file into the phone's cache, named as on the host, and hands it to a system
  * viewer or sheet. One at a time: a newer open or a cancel abandons the older download. Reopening or
  * sharing an unchanged file reuses the verified cached copy after confirming stat on the host.
  */
@@ -169,13 +179,29 @@ export function createNativeHostFileHandoff(options: {
         await options.present(uri, file)
         return
       }
-      const { worktreeId, relativePath } = request
-      const key = JSON.stringify([worktreeId, relativePath, executionHost ?? ''])
+      // The grant is left out of the key: the stat that precedes any reuse is what checks it.
+      const key = JSON.stringify([
+        request.worktreeId,
+        'grantId' in request ? { granted: request.absolutePath } : request.relativePath,
+        executionHost ?? ''
+      ])
+      const target: MobileMediaDownloadTarget =
+        'grantId' in request
+          ? {
+              source: 'terminalArtifact',
+              artifact: {
+                source: 'terminalArtifact',
+                worktreeId: request.worktreeId,
+                absolutePath: request.absolutePath,
+                grantId: request.grantId
+              }
+            }
+          : { worktreeId: request.worktreeId, relativePath: request.relativePath }
       let stagedFile: FsFile | null = null
       let newlyStagedStat: MobileMediaStat | null = null
       const uri = await downloadMobileFileMedia(
         scoped,
-        { worktreeId, relativePath },
+        target,
         () => {
           clearCachedHandoff(options.folder)
           stagedFile = new FsFile(freshCacheFolder(options.folder), basename)

@@ -1,6 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { FileShareRefusedError } from '../../platform/file-sharing/file-sharer-contract'
+import {
+  FileShareRefusedError,
+  type GrantedSharedFile
+} from '../../platform/file-sharing/file-sharer-contract'
 import { useFileSharer } from '../../platform/file-sharing/file-sharer'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { TreeNode } from './file-tree'
@@ -26,7 +29,13 @@ export function useMobileFileExplorerShare(
   } | null>(null)
   const pending = useRef<{ cancel: () => void } | null>(null)
 
-  const run = (node: SharedNode, onDone?: () => void, onVideoSaved: (() => void) | null = null) => {
+  const run = (
+    node: SharedNode,
+    onDone?: () => void,
+    onVideoSaved: (() => void) | null = null,
+    grant?: () => Promise<GrantedSharedFile>
+  ) => {
+    const shareGranted = sharer?.shareGranted
     const send = onVideoSaved ? sharer?.saveVideo : sharer?.share
     if (!sharer || !send || !worktreeId || pending.current) {
       return
@@ -36,7 +45,16 @@ export function useMobileFileExplorerShare(
     setFailure(null)
     setSharing(node.relativePath)
     setSavingVideo(onVideoSaved !== null)
-    void send({ worktreeId, relativePath: node.relativePath }).then(
+    const sent =
+      grant && shareGranted
+        ? grant().then((file) => {
+            // Cancelled while the grant was being renewed: no sheet.
+            if (pending.current === attempt) {
+              return shareGranted(file)
+            }
+          })
+        : send({ worktreeId, relativePath: node.relativePath })
+    void sent.then(
       () => {
         if (pending.current === attempt) {
           pending.current = null
@@ -91,6 +109,10 @@ export function useMobileFileExplorerShare(
         savingVideo,
         failure,
         share: (node: SharedNode, onShown?: () => void) => run(node, onShown),
+        shareGranted: sharer.shareGranted
+          ? (node: SharedNode, grant: () => Promise<GrantedSharedFile>) =>
+              run(node, undefined, null, grant)
+          : null,
         saveVideo: sharer.saveVideo
           ? (node: SharedNode, onSaved: () => void) => run(node, onSaved, onSaved)
           : null,

@@ -2,6 +2,12 @@ import { useCallback } from 'react'
 import { useFocusEffect, useNavigation } from 'expo-router'
 import { useMobileFileExplorerShare } from '../explorer/use-mobile-file-explorer-share'
 import { mobileFileMediaMime } from '../media/mobile-file-media'
+import { statMobileMediaTarget } from '../media/mobile-file-media-download'
+import {
+  refreshTerminalArtifactSourceAfterGrantFailure,
+  type MobileTerminalArtifactPreviewSource
+} from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
+import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
 
 export type MobileFilePreviewShare = {
   busy: boolean
@@ -24,23 +30,59 @@ function isIosPage(): boolean {
   )
 }
 
+/** A file outside every workspace, shared through the grant its preview holds. */
+type GrantedPreview = {
+  client: MobileFilePreviewRpcSender | null
+  source: MobileTerminalArtifactPreviewSource
+  onSourceRefreshed: (source: MobileTerminalArtifactPreviewSource) => void
+}
+
+// Grants lapse after ten idle minutes and on reconnect, long after the preview loaded.
+async function renewGrant({ client, source, onSourceRefreshed }: GrantedPreview) {
+  let current = source
+  if (client) {
+    // A failure is left for the download to report.
+    await statMobileMediaTarget(
+      client,
+      { source: 'terminalArtifact', artifact: source },
+      { failWhenDisconnected: true, timeoutMs: 30_000 },
+      async (stale, refusal) => {
+        const renewed = await refreshTerminalArtifactSourceAfterGrantFailure(client, stale, refusal)
+        if (renewed) {
+          current = renewed
+          onSourceRefreshed(renewed)
+        }
+        return renewed
+      }
+    ).catch(() => {})
+  }
+  return {
+    worktreeId: current.worktreeId,
+    absolutePath: current.absolutePath,
+    grantId: current.grantId
+  }
+}
+
 export function useMobileFilePreviewShare(
   scope: string | null,
   worktreeId: string | undefined,
   name: string,
-  relativePath: string
+  /** The absolute path when `granted`. */
+  relativePath: string,
+  granted?: GrantedPreview
 ): MobileFilePreviewShare | null {
   const sharing = useMobileFileExplorerShare(scope, relativePath ? (worktreeId ?? '') : '')
   const cancel = sharing?.cancel
   const navigation = useNavigation()
   useFocusEffect(useCallback(() => cancel, [cancel]))
-  if (!sharing) {
+  if (!sharing || (granted && !sharing.shareGranted)) {
     return null
   }
   const mime = mobileFileMediaMime(relativePath)
   // Photos is not expected to take WebM, which would only show after the whole download.
   const canSave = mime?.startsWith('video/') && !(mime === 'video/webm' && isIosPage())
-  const save = canSave ? sharing.saveVideo : null
+  // The gallery copy takes workspace files only.
+  const save = canSave && !granted ? sharing.saveVideo : null
   const saveVideo = save
     ? (onSaved: () => void) => {
         if (navigation.isFocused()) {
@@ -54,7 +96,12 @@ export function useMobileFilePreviewShare(
     failure: sharing.failure,
     cancel: sharing.cancel,
     onPress: () => {
-      if (navigation.isFocused()) {
+      if (!navigation.isFocused()) {
+        return
+      }
+      if (granted) {
+        sharing.shareGranted?.({ name, relativePath }, () => renewGrant(granted))
+      } else {
         sharing.share({ name, relativePath })
       }
     },

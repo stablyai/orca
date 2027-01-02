@@ -66,6 +66,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.pdf.view',
   'native.document.view',
   'native.file.share',
+  'native.artifact.share',
   'native.video.save',
   'native.image.act',
   BRIDGE_SPEECH_VERB,
@@ -82,7 +83,11 @@ export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
 // Served by downloading a workspace file for a system viewer, sheet or the gallery.
 export type BridgeHostFileVerb = Extract<
   BridgeNativeVerb,
-  'native.pdf.view' | 'native.document.view' | 'native.file.share' | 'native.video.save'
+  | 'native.pdf.view'
+  | 'native.document.view'
+  | 'native.file.share'
+  | 'native.artifact.share'
+  | 'native.video.save'
 >
 
 export function isBridgeHostFileVerb(verb: BridgeNativeVerb): verb is BridgeHostFileVerb {
@@ -90,6 +95,7 @@ export function isBridgeHostFileVerb(verb: BridgeNativeVerb): verb is BridgeHost
     verb === 'native.pdf.view' ||
     verb === 'native.document.view' ||
     verb === 'native.file.share' ||
+    verb === 'native.artifact.share' ||
     verb === 'native.video.save'
   )
 }
@@ -188,6 +194,18 @@ export type BridgeFileShareParams = Omit<
   'action'
 >
 
+// As native.file.share, for a host file outside every workspace, read through the host's grant. A separate verb,
+// so the page offers Share only where the shell can do it; native.file.share's cancel stops either.
+export const artifactShareParamsSchema = z.strictObject({
+  action: z.literal('open'),
+  worktreeId: z.string().min(1),
+  absolutePath: z.string().min(1),
+  grantId: z.string().min(1),
+  executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
+})
+
+export type BridgeArtifactShareParams = Omit<z.infer<typeof artifactShareParamsSchema>, 'action'>
+
 // The page has no announce call of its own (RNW's is a no-op); the shell speaks for it. Long text is a page bug, so it is refused.
 export const a11yAnnounceParamsSchema = z.strictObject({ message: z.string().min(1).max(500) })
 // announced:false when the shell leaves it to the page's live region (Android, where TalkBack reads it).
@@ -256,6 +274,11 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   },
   'native.file.share': {
     params: fileShareParamsSchema,
+    result: fileShareResultSchema,
+    desktop: true
+  },
+  'native.artifact.share': {
+    params: artifactShareParamsSchema,
     result: fileShareResultSchema,
     desktop: true
   },
