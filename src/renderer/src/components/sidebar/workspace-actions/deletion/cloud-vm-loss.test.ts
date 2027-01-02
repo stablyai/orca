@@ -371,3 +371,35 @@ it.each(['onDeleteAnyway', 'onForceDelete', 'the Space panel'] as const)(
     await waitFor(() => expect(removed).toEqual([id, id]))
   }
 )
+
+it('warns in place of deleting when the other workspace went while the question was open', async () => {
+  vm.list.mockResolvedValue({ worktrees: [MAIN, { id: LAST }, { id: 'shop::/w/other' }] })
+  await useAppStore.getState().refreshEphemeralVmRuntimes()
+  useAppStore.setState({ settings: getDefaultSettings('/home/me') })
+  render(createElement(DeleteWorktreeDialog))
+  act(() => runWorktreeDelete(LAST))
+  const deleteButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Delete' })
+  const loss = screen.getByText(/and its cloud VM/)
+  await waitFor(() => expect(deleteButton.disabled).toBe(false))
+  expect(loss.className).toContain('invisible')
+
+  vm.list.mockResolvedValue({ worktrees: [MAIN, { id: LAST }] })
+  fireEvent.click(deleteButton)
+  await waitFor(() => expect(loss.className).not.toContain('invisible'))
+  expect(removed).toEqual([])
+  fireEvent.click(deleteButton)
+  await waitFor(() => expect(removed).toEqual([LAST]))
+})
+
+it('deletes a workspace without a cloud VM at the press, and asks no VM', async () => {
+  vi.stubGlobal('api', { ephemeralVm: { listRuntimes: async () => [] } })
+  await useAppStore.getState().refreshEphemeralVmRuntimes()
+  useAppStore.setState({ settings: getDefaultSettings('/home/me') })
+  vm.list.mockClear()
+  render(createElement(DeleteWorktreeDialog))
+  act(() => runWorktreeDelete(LAST))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  expect(useAppStore.getState().activeModal).toBe('none')
+  await waitFor(() => expect(removed).toEqual([LAST]))
+  expect(vm.list.mock.calls.flat()).not.toContain('worktree.list')
+})

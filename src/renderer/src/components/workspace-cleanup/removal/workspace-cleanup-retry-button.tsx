@@ -2,7 +2,6 @@ import React from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -118,18 +117,19 @@ export function WorkspaceCleanupRetryButton({
         </DialogHeader>
         <DialogFooter>
           <DialogCancel />
-          <DialogClose asChild>
-            <Button
-              variant="destructive"
-              disabled={busy || cloudVms.checking}
-              onClick={() => {
+          <Button
+            variant="destructive"
+            disabled={busy || cloudVms.checking || cloudVms.confirming}
+            onClick={() =>
+              cloudVms.confirm(() => {
                 submitted.current = true
+                setOpen(false)
                 onConfirm(candidate)
-              }}
-            >
-              {t('components.workspace.cleanup.confirm.deletePermanently', 'Delete permanently')}
-            </Button>
-          </DialogClose>
+              })
+            }
+          >
+            {t('components.workspace.cleanup.confirm.deletePermanently', 'Delete permanently')}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

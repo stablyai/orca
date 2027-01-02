@@ -29,7 +29,7 @@ import type { HostScreenState } from '../use-host-screen-state'
 import { useWorktreeDeleteFailure, type WorktreeDeleteFailure } from './use-worktree-delete-failure'
 import { decideArchiveHookRun, type ArchiveHookDecision } from './archive-hook-run-decision'
 import { createDeleteLine } from './delete-line'
-import { losesUnnamedCloudVm } from './workspace-cloud-vm-loss'
+import { losesCloudVm, wasCloudVmLossAccepted } from './workspace-cloud-vm-loss'
 
 // Keep the clients the delete started on, so a host switch cannot redirect a pending approval.
 export type RowClients = { hostId: string; rowClient: RpcClient; desktopClient: RpcClient }
@@ -453,7 +453,7 @@ export function useHostWorktreeDelete(args: {
       }
       const { hostId, rowClient, force, approvedArchiveHash } = script
       const sameConnection = sameConnectionCheck(desktopClient)
-      if (await losesUnnamedCloudVm(hostId, rowClient, item)) {
+      if (!wasCloudVmLossAccepted(hostId, item) && (await losesCloudVm(rowClient, item))) {
         if (lineRef.current && desktopClient === clientRef.current) {
           const row = { ...item }
           askedAgainRef.current = { row, approvedArchiveHash }

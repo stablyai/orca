@@ -94,15 +94,15 @@ export function rememberCloudVmAnswer(hostId: string, row: Worktree, lost: boole
   }
 }
 
-/** Whether deleting again takes a cloud VM along that the answered question didn't name. */
-export async function losesUnnamedCloudVm(
-  hostId: string,
-  rowClient: RpcClient,
-  row: Worktree
-): Promise<boolean> {
-  if (!destroysCloudVm(row) || acceptedLosses.has(workspaceKey(hostId, row))) {
+export function wasCloudVmLossAccepted(hostId: string, row: Worktree): boolean {
+  return acceptedLosses.has(workspaceKey(hostId, row))
+}
+
+/** The rule at every Delete whose question didn't name the VM: asks the VM whether it goes now. */
+export async function losesCloudVm(rowClient: RpcClient | null, row: Worktree): Promise<boolean> {
+  if (!destroysCloudVm(row)) {
     return false
   }
-  const listing = await readVmWorkspaces(rowClient)
+  const listing = rowClient && (await readVmWorkspaces(rowClient))
   return !listing || !vmWorkspacesLeft(listing, new Set([row.worktreeId]))?.length
 }

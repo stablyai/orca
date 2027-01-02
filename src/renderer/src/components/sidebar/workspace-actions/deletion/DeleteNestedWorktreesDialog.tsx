@@ -326,8 +326,8 @@ export function DeleteNestedWorktreesDialog({
             ) : (
               <Button
                 variant="destructive"
-                disabled={!plan || cloudVms.checking || deleting}
-                onClick={() => void remove()}
+                disabled={!plan || cloudVms.checking || cloudVms.confirming || deleting}
+                onClick={() => cloudVms.confirm(() => void remove())}
               >
                 {deleting ? <LoaderCircle className="size-4 animate-spin" /> : null}
                 {deleting

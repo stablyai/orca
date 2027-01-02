@@ -458,19 +458,26 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           isDeleting={isDeleting || isSavingForcePreference}
           isDetachingChildren={isDetachingChildren}
           deleteDisabled={
-            cloudVms.checking || taskBlocked || (preserveChildrenSelected && !canPreserveChildren)
+            cloudVms.checking ||
+            cloudVms.confirming ||
+            taskBlocked ||
+            (preserveChildrenSelected && !canPreserveChildren)
           }
           canForceDelete={canForceDelete}
-          onForceDelete={
-            preserveChildrenSelected ? handleDetachAndDelete : () => handleDelete(true)
+          onForceDelete={() =>
+            cloudVms.confirm(
+              preserveChildrenSelected ? handleDetachAndDelete : () => handleDelete(true)
+            )
           }
           onSavingChange={setIsSavingForcePreference}
-          onDelete={
-            preserveChildrenSelected
-              ? handleDetachAndDelete
-              : canDeleteAllLineage
-                ? handleDeleteAll
-                : handleDelete
+          onDelete={() =>
+            cloudVms.confirm(
+              preserveChildrenSelected
+                ? handleDetachAndDelete
+                : canDeleteAllLineage
+                  ? handleDeleteAll
+                  : () => handleDelete()
+            )
           }
           onAlwaysDelete={allowSkipConfirm ? persistSkipConfirmPreference : undefined}
           keepsAlwaysDeleteRoom={mayAllowSkipConfirm && cloudVms.atRisk.length > 0}
