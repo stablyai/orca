@@ -9,7 +9,7 @@ import {
 import type { RpcContext } from '../../core'
 import { isInstalledForLaunch } from '../orchestration/worker/start/launch/worker-agent-host-preflight'
 import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
-import { isRecordedOperation, isRecordedOperationOnceOpen } from './agent-launch-tab-publication'
+import { isRecordedOperationOnceOpen } from './agent-launch-tab-publication'
 
 /** The shell only prints "command not found", which an agent that hands work over never reads: it
  *  takes the prompt for delivered. `worker-start` refuses the same agent. */
@@ -22,9 +22,11 @@ export async function refuseCommandLaunchOfMissingAgent(
   if (
     params.reuseTerminal ||
     !context.orchestrationCompatibilityEvidence ||
-    isRecordedOperation(params, context) ||
+    // A workspace can run in a WSL distro that its repository doesn't name.
+    process.platform === 'win32' ||
     // The user's own command can be an alias or set variables, which only the shell can tell.
-    hasExplicitTuiLaunchCommand(context.runtime.parts.host.requireStore().getSettings(), agent)
+    hasExplicitTuiLaunchCommand(context.runtime.parts.host.requireStore().getSettings(), agent) ||
+    (await isRecordedOperationOnceOpen(params, context))
   ) {
     return
   }
@@ -35,8 +37,7 @@ export async function refuseCommandLaunchOfMissingAgent(
       agent,
       repoSelector,
       mode: await decidedMode()
-    })) ||
-    (await isRecordedOperationOnceOpen(params, context))
+    }))
   ) {
     return
   }

@@ -100,8 +100,8 @@ export function isRecordedOperation(params: AgentLaunchParams, context: RpcConte
   )
 }
 
-/** For a check that is about to refuse: after a restart the record can still be opening, and what ran
- *  before replays its answer. */
+/** Before a refusal: what ran before replays its answer, also right after a restart, when the record
+ *  can still be opening. */
 export async function isRecordedOperationOnceOpen(
   params: AgentLaunchParams,
   context: RpcContext
