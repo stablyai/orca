@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '#shared/bot-types'
+import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { forgetMovedTelegramBots, keepTelegramBots, telegramBotsToMove } from './telegram-bot-move'
 import { defaultTelegramCredentialStorePath } from './telegram-credential-store'
@@ -51,7 +52,7 @@ async function computer(name: string) {
   hosts.push(host)
   await host.start()
   const update = async (_: string, edit: (saved: Bot) => Partial<Bot>) => {
-    bot = { ...bot, ...edit(bot) }
+    bot = applyBotUpdates(bot, edit(bot))
   }
   return { host, update, bot: () => bot }
 }
@@ -116,6 +117,25 @@ it.each([false, true])(
     expect(await next.host.credentialStore.getBot(ID)).not.toBeNull()
   }
 )
+
+// Who may write to the one that comes second would have to be added again by hand.
+it('keeps the people of each of two Telegram bots', async () => {
+  const [old, next] = [await computer('old'), await computer('new')]
+  const members = [ID, '777002'].map((workspaceId) => ({
+    id: '9',
+    name: 'Cleo',
+    source: 'telegram' as const,
+    workspaceId
+  }))
+  await next.update('', () => ({ members }))
+  await old.host.attachBot(CREDENTIAL)
+  const [sent] = await telegramBotsToMove(old.host, 'bot-scout', false)
+  const second = { ...CREDENTIAL, telegramBotId: '777002', botToken: TOKEN.replace(ID, '777002') }
+  const both = [sent!, { credential: second }]
+  expect(await keepTelegramBots(next.host, next.update, next.bot(), both)).toEqual([ID, '777002'])
+  expect(next.bot().telegramBots?.map((each) => each.telegramBotId)).toEqual([ID, '777002'])
+  expect(next.bot().members).toEqual(members)
+})
 
 // Its token would be on neither computer.
 it('stays on the old computer when the bot has no room for it on the new one', async () => {

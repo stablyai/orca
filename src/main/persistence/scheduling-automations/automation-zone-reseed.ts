@@ -11,16 +11,13 @@ const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 
 /** The moment when this computer's clock shows what a clock at UTC shows at `time`, also on the day it is
- *  put forward or back. */
+ *  put forward or back. For an hour that it skips, one before that hour. */
 function sameHourHere(time: number): number {
   const at = new Date(time)
-  return new Date(
-    at.getUTCFullYear(),
-    at.getUTCMonth(),
-    at.getUTCDate(),
-    at.getUTCHours(),
-    at.getUTCMinutes()
-  ).getTime()
+  const minutes = at.getUTCHours() * 60 + at.getUTCMinutes()
+  const here = new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate(), 0, minutes)
+  const skipped = here.getHours() * 60 + here.getMinutes() - minutes
+  return here.getTime() - Math.max(0, skipped) * MINUTE_MS
 }
 
 /**

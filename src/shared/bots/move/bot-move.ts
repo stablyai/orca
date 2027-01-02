@@ -71,4 +71,6 @@ export type BotArrivalState = {
   home?: { bot: Omit<Bot, 'folder' | 'folderWorkspaceId'>; copy?: number; folder?: string }
   /** Its chats not installed yet, each with the file in the move's folder that holds it. */
   chats?: ChatMoveCreateParams[]
+  /** The bot went on from here since. If it is here again, another move brought it. */
+  left?: true
 }

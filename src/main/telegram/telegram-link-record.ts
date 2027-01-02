@@ -72,6 +72,15 @@ export function telegramLinkEdit(
   }
 }
 
+export const telegramLinkOf = (cred: TelegramBotCredential): BotTelegramLink => ({
+  telegramBotId: cred.telegramBotId,
+  botUsername: cred.botUsername,
+  ...(cred.botName ? { botName: cred.botName } : {}),
+  ownerTelegramUserId: cred.ownerUserId,
+  ...(cred.ownerName ? { ownerName: cred.ownerName } : {}),
+  ...(cred.ownerUsername ? { ownerUsername: cred.ownerUsername } : {})
+})
+
 /** One write of the saved record, so the old link keeps its people until the new one pairs and no
  *  edit made meanwhile is overwritten; false when the record has no room. */
 async function saveTelegramLink(
@@ -79,14 +88,7 @@ async function saveTelegramLink(
   cred: TelegramBotCredential,
   replace: string | undefined
 ): Promise<{ saved: boolean; hadLink: boolean }> {
-  const link: BotTelegramLink = {
-    telegramBotId: cred.telegramBotId,
-    botUsername: cred.botUsername,
-    ...(cred.botName ? { botName: cred.botName } : {}),
-    ownerTelegramUserId: cred.ownerUserId,
-    ...(cred.ownerName ? { ownerName: cred.ownerName } : {}),
-    ...(cred.ownerUsername ? { ownerUsername: cred.ownerUsername } : {})
-  }
+  const link = telegramLinkOf(cred)
   let saved = true
   let hadLink = false
   await updateBot(cred.botId, (bot) => {

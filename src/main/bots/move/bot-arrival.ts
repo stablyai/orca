@@ -158,6 +158,8 @@ export function botArrivals(
   wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms).unref())
 ) {
   const lanes = new Map<string, Promise<void>>()
+  /** The moves that came since this program started. */
+  const begun = new Set<string>()
   /** Everything one move does, one thing at a time. */
   const inLane = <T>(moveId: string, work: () => Promise<T>) =>
     runKeyedSerializedOperation(lanes, moveId, work)
@@ -219,7 +221,8 @@ export function botArrivals(
       )
     // The name may have been taken since.
     if (made) {
-      store.updateFolderWorkspace(made.id, { name })
+      // Hidden since the bot left it.
+      store.updateFolderWorkspace(made.id, { name, isArchived: false })
     }
     const { id: folderWorkspaceId } = made ?? (await createFolderWorkspace(create))
     // Before any chat names it: the chats save on their own.
@@ -447,6 +450,7 @@ export function botArrivals(
       settings: z.input<typeof ArrivingBot>
     ): Promise<{ answer: ChatMoveAnswer; copy?: number }> => {
       const { move } = await queue(async (store) => readMove(store, input))
+      begun.add(move.moveId)
       const lastId = await queue(async (store) => lastTry(store, move)?.move.moveId)
       // What the last try still does is done first: both use its folder.
       return inLane(lastId ?? move.moveId, async () => {
@@ -567,12 +571,13 @@ export function botArrivals(
         return answerOf(await rowOf(moveId)) === 'arrived'
       }),
     /** At start: a decided move that a stop cut, and one that only the cloud knows the end of. Any other is
-     *  over: the desktop that drove it lost this computer. */
+     *  over: the desktop that drove it lost this computer. Where the first chat starts late, a move may have
+     *  begun before this. */
     resume: async () => {
       for (const { move, asked, state } of requireBotStore(
         deps().getStore()
       ).parts.bots.getBotArrivals()) {
-        await (asked || state !== 'arriving'
+        await (asked || state !== 'arriving' || begun.has(move.moveId)
           ? inLane(move.moveId, () => settle(move.moveId))
           : decide(move, 'cancelled'))
         keepAsking(move.moveId)

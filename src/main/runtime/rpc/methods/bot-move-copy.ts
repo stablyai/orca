@@ -31,8 +31,8 @@ import { requireInstalledStructuredHost } from './structured-sessions/creation/s
 /** By bot, the home this computer packed last, for every try to bring it to that computer. Lost by a restart,
  *  then the next copy is a whole one. */
 const lastHomes = new Map<string, PackedHome & { move: BotMoveIdentity; sessionIds: string[] }>()
-/** By bot, the packing that began last. One whose try is over may still hang, and end after it. */
-const packings = new Map<string, object>()
+/** By bot, the packing that began last, and its move. One whose try is over may still hang, and end after it. */
+const packings = new Map<string, { moveId: string; earlier: ReadonlySet<string> }>()
 const lastHomeOf = ({ botId, targetInstallationId }: BotMoveIdentity) => {
   const last = lastHomes.get(botId)
   return last?.move.targetInstallationId === targetInstallationId ? last : undefined
@@ -47,8 +47,18 @@ export async function packBot(
   const { records } = ctx.runtime.parts.bots
   const { botId } = move
   // Before anything is waited for.
-  const packing = {}
+  const before = packings.get(botId)
+  // A step of an earlier move that comes late.
+  requireMove(!before?.earlier.has(move.moveId), 'changed')
+  const earlier =
+    before && before.moveId !== move.moveId
+      ? new Set([...before.earlier, before.moveId])
+      : (before?.earlier ?? new Set<string>())
+  const packing = { moveId: move.moveId, earlier }
   packings.set(botId, packing)
+  if (ctx.runtime.parts.bots.getConnectorCloud()?.signedInAccount() !== move.account) {
+    throw new Error('bot_move_other_account')
+  }
   const stores = movedRecordStores(ctx.runtime)
   const bot = records.list().find((each) => each.id === botId)
   requireMove(bot, 'changed')

@@ -427,6 +427,16 @@ describe('a second copy of the folder', () => {
     })
   })
 
+  it.skipIf(process.platform === 'win32')('names a link out of the folder only once', async () => {
+    const { packed } = await packBotFolder(home, packedAt(), {})
+    symlinkSync('/etc', join(home, 'etc'))
+    expect((await changedSinceCopy(home, {}, packed)).files).toEqual(['etc'])
+    rmSync(packedAt())
+    // No copy can hold it: else the bot would be copied for ever.
+    const next = await packBotFolder(home, packedAt(), {})
+    expect((await changedSinceCopy(home, {}, next.packed)).files).toEqual([])
+  })
+
   it.skipIf(process.platform === 'win32')('names a file that may only now be run', async () => {
     const script = write('run.sh', 'one')
     chmodSync(script, 0o644)

@@ -127,6 +127,8 @@ export type PackedHome = {
   at: number
   /** Its folders and links by path, and the bot's records. */
   rest: Pick<Index, 'folders' | 'links' | 'records'>
+  /** What it couldn't hold, by path. */
+  leftOut: readonly string[]
 }
 /** An earlier copy, unpacked at `home`. */
 export type UnpackedHome = { copy: number; home: string }
@@ -304,7 +306,7 @@ export async function packBotFolder(
     byteLength,
     sha256: hash.digest('hex'),
     leftOut,
-    packed: { files: packed, at, rest: { ...index, records } }
+    packed: { files: packed, at, rest: { ...index, records }, leftOut }
   }
 }
 
@@ -323,8 +325,17 @@ export async function changedSinceCopy(
   records: object,
   base: Omit<PackedHome, 'copy'>
 ): Promise<{ files: string[]; records: string[] }> {
-  const { index, listed } = await listHome(home, () => {})
-  const changed = new Set([...base.files.keys()].filter((path) => !listed.has(path)))
+  const changed = new Set<string>()
+  // What no copy can hold is news only once.
+  const { index, listed } = await listHome(
+    home,
+    (path) => void (base.leftOut.includes(path) || changed.add(path))
+  )
+  for (const path of base.files.keys()) {
+    if (!listed.has(path)) {
+      changed.add(path)
+    }
+  }
   for (const [path, stat] of listed) {
     const earlier = base.files.get(path)
     if (!isSurelySame(base, earlier, stat)) {

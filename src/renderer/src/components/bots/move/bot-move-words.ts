@@ -164,7 +164,7 @@ export function botMoveStayedText(
           '{{name}} couldn’t move: update Orca on {{computer}} first.',
           {
             name,
-            computer: paired
+            computer: detail === 'target' ? run.targetLabel : paired
           }
         )
       )

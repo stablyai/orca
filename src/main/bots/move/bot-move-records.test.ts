@@ -409,9 +409,11 @@ it.each([
   // And one that is there twice.
   ['at UTC', 'America/New_York', 6, 0, [10, 7, 6], [10, 7, 5], [10, 7, 11]],
   // One that the night over there left out, so it ran an hour later.
-  ['four hours behind', 'UTC', 2, 4 * 60, [2, 14, 7], [2, 14, 1], [2, 14, 2]]
+  ['four hours behind', 'UTC', 2, 4 * 60, [2, 14, 7], [2, 14, 1], [2, 14, 2]],
+  // This computer's own, whose clock was 9:30 behind before it came here: nobody kept that.
+  ['not known', 'America/New_York', 3.25, null, [2, 14, 12, 45], [2, 14, 6], [2, 14, 7, 15]]
 ] as const)(
-  'runs a daily automation that day where the old computer was %s and this one is in %s, at %i:00',
+  'runs a daily automation that day where the old computer was %s and this one is in %s, at hour %d',
   (_where, zone, hour, minutes, saved, at, due) => {
     vi.stubEnv('TZ', zone)
     onTestFinished(() => void vi.unstubAllEnvs())
@@ -424,11 +426,11 @@ it.each([
       projectId: '',
       workspaceMode: 'existing',
       timezone: 'UTC',
-      rrule: `FREQ=DAILY;BYHOUR=${hour};BYMINUTE=0`,
+      rrule: `FREQ=DAILY;BYHOUR=${Math.floor(hour)};BYMINUTE=${(hour % 1) * 60}`,
       dtstart: Date.UTC(2026, 0, 1)
     })
     const nextRunAt = Date.UTC(2027, ...saved)
-    const clocks = { [daily.id]: minutes }
+    const clocks = minutes === null ? {} : { [daily.id]: minutes }
     const { automations } = reseedOffZoneNextRuns(
       [{ ...daily, nextRunAt }],
       'desktop',

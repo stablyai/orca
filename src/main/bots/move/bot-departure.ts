@@ -2,6 +2,7 @@
 // by itself, until the other computer has it. Once the move is open at the cloud, only the cloud knows who has
 // the bot, so it works here again only when the cloud has said that the move is called off. Every state is on
 // disk before anything follows from it.
+import type { Bot } from '#shared/bot-types'
 import type { BotDeparture, BotMoveIdentity } from '#shared/bots/move/bot-move'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { BotControllerDependencies } from '../core/bot-controller'
@@ -26,11 +27,23 @@ export function botDepartures(
   const lanes = new Map<string, Promise<void>>()
   const calledOff = new Map<string, Promise<Ended>>()
   const turnedAwayAt = new Map<string, number>()
+  /** The moves that began since this program started. */
+  const begun = new Set<string>()
   const store = () => requireBotStore(deps().getStore())
   const rowOf = (botId: string) => store().parts.bots.getBotOfferRow('botDeparture', botId)
   /** The steps of one bot's move, one at a time. */
   const inLane = <T>(botId: string, work: () => Promise<T>) =>
     runKeyedSerializedOperation(lanes, botId, work)
+
+  /** Lists leave its home out, and a chat still open in it can go along. It stays so when the bot comes back.
+   *  Only once the bot is gone for good: this closes the windows that show it. */
+  const hideHome = (saved: BotStore, { folderWorkspaceId }: Bot) => {
+    if (
+      saved.getFolderWorkspaces().some((each) => each.id === folderWorkspaceId && !each.isArchived)
+    ) {
+      saved.updateFolderWorkspace(folderWorkspaceId, { isArchived: true })
+    }
+  }
 
   /** `instead`: only where that row still stands. */
   const save = (botId: string, row: BotDeparture | undefined, instead?: BotDeparture) =>
@@ -51,24 +64,30 @@ export function botDepartures(
         throw new Error('bot_move_changed')
       }
       const bot = row?.state === 'gone' ? listed : undefined
+      // It may come back with another move, which then has it.
+      const came = bot ? saved.parts.bots.getArrivedMoves(botId) : []
       try {
         // Its record stays beside the bots, where no list and no older Orca finds it.
         saved.parts.bots.saveBotOfferRow('botDeparture', botId, bot ? { ...row!, bot } : row)
+        for (const each of came) {
+          saved.parts.bots.saveBotOfferRow('botArrival', each.move.moveId, { ...each, left: true })
+        }
         if (bot) {
           saved.removeBot(bot)
-          // Lists leave its home out, and a chat still open in it can go along. It stays so when the bot comes back.
-          saved.updateFolderWorkspace(bot.folderWorkspaceId, { isArchived: true })
         }
         await persistBotStore(saved)
       } catch (error) {
         saved.parts.bots.saveBotOfferRow('botDeparture', botId, before)
+        for (const each of came) {
+          saved.parts.bots.saveBotOfferRow('botArrival', each.move.moveId, each)
+        }
         if (bot) {
           saved.saveBot(bot)
-          saved.updateFolderWorkspace(bot.folderWorkspaceId, { isArchived: false })
         }
         throw error
       }
       if (bot) {
+        hideHome(saved, bot)
         // Its team went along: nobody's access changed, and a bot that comes back brings its own.
         await deps()
           .shareRoles?.saveTeams(new Map([[botId, null]]), botId)
@@ -211,9 +230,15 @@ export function botDepartures(
     },
     lock: (move: BotMoveIdentity, label: string) =>
       inLane(move.botId, async () => {
-        if (rowOf(move.botId)) {
+        const row = rowOf(move.botId)
+        if (row?.move.moveId === move.moveId && row.state === 'locked') {
+          // Asked again, as the answer got lost.
+          return
+        }
+        if (row) {
           throw new Error('bot_move_changed')
         }
+        begun.add(move.moveId)
         if (Date.now() - (turnedAwayAt.get(move.botId) ?? 0) < COMES_AGAIN_MS) {
           throw new Error('bot_move_busy')
         }
@@ -226,6 +251,11 @@ export function botDepartures(
         }
         await save(move.botId, { move, state: 'locked', label })
       }),
+    /** Whether this move still holds its bot: a message may have ended that, or is about to. */
+    holds: ({ botId, moveId }: Move): boolean => {
+      const row = rowOf(botId)
+      return row?.move.moveId === moveId && row.state === 'locked' && !calledOff.has(moveId)
+    },
     /** Runs `save`, which locks a chat, while the move still holds its bot: calling it off waits for that, and
      *  then finds the lock. Null once the move holds it no more. */
     lockChat: async <T>(moveId: string, save: () => Promise<T>): Promise<T | null> => {
@@ -242,10 +272,15 @@ export function botDepartures(
     /** What the other computer doesn't have of a bot that went. */
     leftBehind: (botId: string) => rowOf(botId)?.left,
     callOff,
-    /** At start, when nothing copies any more: the move is called off unless the bot went. */
+    /** At start, when nothing of before copies any more: such a move is called off unless the bot went. */
     resume: (): void => {
-      for (const [botId, { state, move }] of store().parts.bots.getBotDepartures()) {
-        void (state === 'gone' ? inLane(botId, () => endedChats(botId)) : callOff(move))
+      for (const [botId, { state, move, bot }] of store().parts.bots.getBotDepartures()) {
+        if (state === 'gone') {
+          void (bot && hideHome(store(), bot))
+          void inLane(botId, () => endedChats(botId))
+        } else if (!begun.has(move.moveId)) {
+          void callOff(move)
+        }
       }
     }
   }
