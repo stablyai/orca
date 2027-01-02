@@ -51,16 +51,23 @@ export function AccountUsageReading(): React.JSX.Element {
   )
 }
 
-/** Muted state for an account whose read ended without a reading; the reason is a tooltip. */
-export function AccountUsageUnavailable({ reason }: { reason?: string }): React.JSX.Element {
+/** Muted one-line state for an account whose read failed or ended empty; the reason is a tooltip. */
+export function AccountUsageUnavailable({
+  label,
+  reason
+}: {
+  label?: string
+  reason?: string
+}): React.JSX.Element {
   const t = useTranslate()
   const why = reason ?? t('accounts.usageRead.failed', "Orca couldn't read this account's usage")
   const line = (
     <span
       data-usage-unavailable
-      className="flex min-h-7 items-center justify-end text-[11px] text-muted-foreground"
+      className="flex min-h-7 items-center justify-end text-[11px] text-muted-foreground @max-[320px]/accounts:justify-start"
     >
-      {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
+      {label ?? t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
+      <span className="sr-only">{why}</span>
     </span>
   )
   return (
