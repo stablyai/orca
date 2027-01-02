@@ -2618,6 +2618,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'session.tabs.movePaneToNewTab': MovePaneToNewTab,
   'session.tabs.openFile': OpenFileTab,
   'session.tabs.phonePick': SessionTabPhonePickParams,
+  'session.tabs.recordDesktopPick': WorktreeTabSelector,
   'session.tabs.reopenClosed': WorktreeTabSelector,
   'session.tabs.setTabProps': SetTabProps,
   'session.tabs.subscribe': SessionTabListRead,

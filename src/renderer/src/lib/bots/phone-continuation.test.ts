@@ -6,6 +6,7 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 const callRuntimeRpc = vi.fn()
 const sharedBotHostOf = vi.fn<() => { environmentId: string } | null>(() => null)
 const activateStructuredAgentSessionTab = vi.fn(() => true)
+const getKnownExecutionHostIdForWorktree = vi.fn<() => string | null>(() => LOCAL_EXECUTION_HOST_ID)
 
 const storeState: {
   activeView: string
@@ -60,6 +61,9 @@ vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', () => ({ sha
 vi.mock('@/lib/agent-session/structured-agent-session-tab-activation', () => ({
   activateStructuredAgentSessionTab
 }))
+vi.mock('@/lib/workspace/ownership/worktree-runtime-owner', () => ({
+  getKnownExecutionHostIdForWorktree
+}))
 const storeListeners = new Set<(state: typeof storeState, prev: typeof storeState) => void>()
 
 vi.mock('@/store', () => ({
@@ -99,6 +103,7 @@ describe('phone continuation renderer controller', () => {
     vi.clearAllMocks()
     callRuntimeRpc.mockReset()
     sharedBotHostOf.mockReturnValue(null)
+    getKnownExecutionHostIdForWorktree.mockReturnValue(LOCAL_EXECUTION_HOST_ID)
     storeListeners.clear()
     storeState.activeView = 'terminal'
     storeState.activeWorktreeId = workspaceId
@@ -394,41 +399,44 @@ describe('phone continuation renderer controller', () => {
     expect(getPhoneContinuationOffer()).toBeNull()
   })
 
-  it('suppresses older phone chat offers after a newer local non-chat desktop pick (5120523677)', async () => {
-    vi.useFakeTimers()
-    const prevActive = storeState.groupsByWorktree[workspaceId][0].activeTabId
-    const tabs = storeState.unifiedTabsByWorktree[workspaceId]
-    try {
-      vi.setSystemTime(6000)
-      tabs.push({ id: 'term-1', contentType: 'terminal', entityId: 'term-1', groupId: 'g1' })
-      storeState.groupsByWorktree[workspaceId][0].activeTabId = 'term-1'
-      recordDesktopLocalTabPick(workspaceId)
+  it('persists non-chat desktop picks via host RPC, waits for in-flight writes, and survives reset (5120523677)', async () => {
+    let resolveRecord!: (value: boolean) => void
+    callRuntimeRpc.mockImplementation((_target: unknown, method: string) => {
+      if (method === 'session.tabs.recordDesktopPick') {
+        return new Promise<boolean>((resolve) => {
+          resolveRecord = resolve
+        })
+      }
+      return Promise.resolve(null)
+    })
 
-      callRuntimeRpc.mockResolvedValue({
-        tabId: 'agent-session:chat-b',
-        sessionId: 'chat-b',
-        title: 'Chat B',
-        selectedAt: 5000
-      })
-      await checkPhoneContinuation(bot, workspaceId, 'term-1')
-      expect(getPhoneContinuationOffer()).toBeNull()
+    // In-flight accept is cancelled when user clicks a local non-chat tab.
+    recordDesktopLocalTabPick(workspaceId)
+    expect(callRuntimeRpc).toHaveBeenCalledWith(
+      expect.anything(),
+      'session.tabs.recordDesktopPick',
+      { worktree: `id:${workspaceId}` }
+    )
+    // checkPhoneContinuation waits for the in-flight desktop pick before querying phonePick.
+    const pendingCheck = checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+    resolveRecord(true)
+    await pendingCheck
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
+    expect(callRuntimeRpc.mock.calls[1]?.[1]).toBe('session.tabs.phonePick')
+    expect(getPhoneContinuationOffer()).toBeNull()
 
-      // A newer phone pick after the local desktop pick is still offered.
-      callRuntimeRpc.mockResolvedValue({
-        tabId: 'agent-session:chat-b',
-        sessionId: 'chat-b',
-        title: 'Chat B',
-        selectedAt: 7000
-      })
-      await checkPhoneContinuation(bot, workspaceId, 'term-1')
-      expect(getPhoneContinuationOffer()).toMatchObject({
-        sessionId: 'chat-b',
-        selectedAt: 7000
-      })
-    } finally {
-      tabs.pop()
-      storeState.groupsByWorktree[workspaceId][0].activeTabId = prevActive
-      vi.useRealTimers()
-    }
+    // After renderer reset, host-side comparison still returns null for older B@5000.
+    resetPhoneContinuationStateForTests()
+    callRuntimeRpc.mockResolvedValue(null)
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
+    expect(getPhoneContinuationOffer()).toBeNull()
+
+    // Non-folder worktrees and shared bot hosts never emit recordDesktopPick.
+    callRuntimeRpc.mockClear()
+    recordDesktopLocalTabPick('repo-1::main')
+    sharedBotHostOf.mockReturnValue({ environmentId: 'env-shared' })
+    recordDesktopLocalTabPick(workspaceId)
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 })

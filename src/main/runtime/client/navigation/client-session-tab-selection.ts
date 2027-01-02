@@ -1,5 +1,4 @@
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
-import { worktreeIdsEqual } from '#shared/worktree/id'
 import { isTeammateViewDevice } from '../../../bots/team-share/teammate-view-caller'
 import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
@@ -26,7 +25,14 @@ import {
   migrateClientSessionTabWorktree,
   serializeClientSessionTabSelections
 } from './client-session-tab-selection-persistence'
-import { holdShownClientSessionTab, shownClientTopLevelTabId } from './client-session-tab-shown'
+import {
+  findWorktreeEntry,
+  holdShownClientSessionTab,
+  isNewerOrEqualPick,
+  shownClientTopLevelTabId,
+  writeCallerPickBaseline,
+  type ExplicitPickMark
+} from './client-session-tab-shown'
 import {
   isTeammateTabList,
   type TabOwner,
@@ -47,26 +53,6 @@ let explicitPickSeq = 0
 /** Monotonic in-process entry sequence for ordering explicit picks within the same millisecond. */
 export function nextExplicitPickSeq(): number {
   return ++explicitPickSeq
-}
-
-type ExplicitPickMark = { selectedAt: number; seq?: number; hydrated?: true }
-
-function findWorktreeEntry<T>(
-  byClient: ReadonlyMap<string, ReadonlyMap<string, T>>,
-  clientId: string,
-  worktreeId: string
-): T | undefined {
-  const byWorktree = byClient.get(clientId)
-  const direct = byWorktree?.get(worktreeId)
-  if (direct !== undefined || !byWorktree) {
-    return direct
-  }
-  for (const [key, value] of byWorktree) {
-    if (worktreeIdsEqual(key, worktreeId)) {
-      return value
-    }
-  }
-  return undefined
 }
 
 /** A workspace's tab list: the host's (everyone's but teammates' in their own Home), or one teammate's. */
@@ -138,18 +124,6 @@ export class ClientSessionTabSelectionStore {
     return this.latestExplicitPickByClient.get(clientNavigationId)?.get(worktreeId)
   }
 
-  private isNewerOrEqualPick(
-    incoming: ExplicitPickMark,
-    previous: ExplicitPickMark | undefined
-  ): boolean {
-    if (!previous || (previous.hydrated && incoming.seq !== undefined)) {
-      return true
-    }
-    return incoming.seq !== undefined && previous.seq !== undefined
-      ? incoming.seq >= previous.seq
-      : incoming.selectedAt >= previous.selectedAt
-  }
-
   private recordExplicitWatermark(
     clientNavigationId: string,
     worktreeId: string,
@@ -160,7 +134,7 @@ export class ClientSessionTabSelectionStore {
       byWorktree = new Map()
       this.latestExplicitPickByClient.set(clientNavigationId, byWorktree)
     }
-    if (this.isNewerOrEqualPick(incoming, byWorktree.get(worktreeId))) {
+    if (isNewerOrEqualPick(incoming, byWorktree.get(worktreeId))) {
       byWorktree.set(worktreeId, incoming)
     }
   }
@@ -270,7 +244,7 @@ export class ClientSessionTabSelectionStore {
         (state.selection.selectedAt !== undefined
           ? { selectedAt: state.selection.selectedAt }
           : undefined)
-      if (!this.isNewerOrEqualPick(incoming, previous)) {
+      if (!isNewerOrEqualPick(incoming, previous)) {
         return this.project(snapshot, clientNavigationId)
       }
       this.recordExplicitWatermark(clientNavigationId, snapshot.worktree, incoming)
@@ -294,6 +268,34 @@ export class ClientSessionTabSelectionStore {
     }
     this.persistNow()
     return this.project(snapshot, clientNavigationId)
+  }
+
+  /** Stamps a caller's non-chat pick baseline on the host clock without moving any tab. */
+  recordCallerPickBaseline(
+    worktreeId: string,
+    clientNavigationId: string,
+    selectedAt: number,
+    seq: number,
+    snapshot?: Pick<RuntimeMobileSessionTabsResult, 'activeTabId' | 'activeGroupId'>
+  ): boolean {
+    const incoming: ExplicitPickMark = { selectedAt, seq }
+    const previous = findWorktreeEntry(
+      this.latestExplicitPickByClient,
+      clientNavigationId,
+      worktreeId
+    )
+    if (!isNewerOrEqualPick(incoming, previous)) {
+      return false
+    }
+    this.recordExplicitWatermark(clientNavigationId, worktreeId, incoming)
+    writeCallerPickBaseline(
+      this.getStatesByWorktree(clientNavigationId),
+      worktreeId,
+      selectedAt,
+      snapshot
+    )
+    this.persistNow()
+    return true
   }
 
   /** Finds the newest owner-mobile explicit chat pick strictly newer than the caller's own pick. */

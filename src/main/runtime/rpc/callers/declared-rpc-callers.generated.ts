@@ -1385,6 +1385,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   },
   'session.tabs.openFile': CALLERS_9,
   'session.tabs.phonePick': CALLERS_0,
+  'session.tabs.recordDesktopPick': CALLERS_0,
   'session.tabs.reopenClosed': CALLERS_1,
   'session.tabs.setTabProps': CALLERS_31,
   'session.tabs.subscribe': CALLERS_10,

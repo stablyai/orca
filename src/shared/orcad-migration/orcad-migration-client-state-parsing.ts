@@ -111,7 +111,12 @@ export function parseMobileSelections(value: unknown): PersistedMobileClientTabS
       if (selectedAtReplaced !== undefined && typeof selectedAtReplaced !== 'boolean') {
         throw new Error('orcad_migration_dormant_mobile_selection_tabs_invalid')
       }
-      if (!activeTabId && !activeGroupId && Object.keys(tabs).length === 0) {
+      if (
+        !activeTabId &&
+        !activeGroupId &&
+        Object.keys(tabs).length === 0 &&
+        selectedAt === undefined
+      ) {
         continue
       }
       entries[worktreeId] = {

@@ -151,6 +151,7 @@ export function useTabGroupActivationCommands({
         return
       }
       // A room has no host session to select; it is in front once its tab is.
+      recordDesktopLocalTabPick(worktreeId)
       focusGroup(worktreeId, groupId)
       activateTab(room.id)
       setActiveTabType('agent-session', worktreeId)

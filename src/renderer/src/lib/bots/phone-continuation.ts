@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import type { Bot } from '#shared/bot-types'
-import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -25,7 +26,8 @@ type PhoneContinuationOffer = {
 let currentOffer: PhoneContinuationOffer | null = null
 let requestSeq = 0
 const dismissedKeys = new Set<string>()
-const localPickAtByWorktree = new Map<string, number>()
+const pendingPickByWorktree = new Map<string, Promise<unknown>>()
+const pendingPickSeqByWorktree = new Map<string, number>()
 const listeners = new Set<() => void>()
 
 const emit = (): void => {
@@ -54,10 +56,32 @@ export function clearPhoneContinuationForWorktree(workspaceId: string): void {
   }
 }
 
-/** Records an explicit local non-chat desktop tab pick so older phone chats aren't offered over it. */
+/** Records an explicit non-chat desktop pick on the host clock without moving any tab. */
 export function recordDesktopLocalTabPick(workspaceId: string): void {
-  localPickAtByWorktree.set(workspaceId, Date.now())
   clearPhoneContinuationForWorktree(workspaceId)
+  if (parseWorkspaceKey(workspaceId)?.type !== 'folder') {
+    return
+  }
+  const hostId = getKnownExecutionHostIdForWorktree(useAppStore.getState(), workspaceId)
+  if (!hostId || sharedBotHostOf(hostId) !== null) {
+    return
+  }
+  const seq = (pendingPickSeqByWorktree.get(workspaceId) ?? 0) + 1
+  pendingPickSeqByWorktree.set(workspaceId, seq)
+  try {
+    const pending = callRuntimeRpc(botHostTarget(hostId), 'session.tabs.recordDesktopPick', {
+      worktree: toRuntimeWorktreeSelector(workspaceId)
+    })
+      .catch(() => undefined)
+      .finally(() => {
+        if (pendingPickSeqByWorktree.get(workspaceId) === seq) {
+          pendingPickByWorktree.delete(workspaceId)
+        }
+      })
+    pendingPickByWorktree.set(workspaceId, pending)
+  } catch {
+    // Offline or older host: tab switch still proceeds with no error.
+  }
 }
 
 export function dismissPhoneContinuation(bot: BotRef): void {
@@ -113,6 +137,13 @@ export async function acceptPhoneContinuation(
   }
   const intent = watchChatOpenIntent()
   try {
+    const pendingPick = pendingPickByWorktree.get(offer.workspaceId)
+    if (pendingPick) {
+      await pendingPick
+      if (seq !== requestSeq || intent.moved()) {
+        return false
+      }
+    }
     const activeTabId = offer.fromActiveTabId
     const latest = await callRuntimeRpc(botHostTarget(bot.hostId), 'session.tabs.phonePick', {
       worktree: toRuntimeWorktreeSelector(offer.workspaceId),
@@ -122,7 +153,6 @@ export async function acceptPhoneContinuation(
     if (
       intent.moved() ||
       !latest ||
-      latest.selectedAt <= (localPickAtByWorktree.get(offer.workspaceId) ?? 0) ||
       latest.sessionId !== offer.sessionId ||
       latest.selectedAt !== offer.selectedAt
     ) {
@@ -166,16 +196,19 @@ export async function checkPhoneContinuation(
     return
   }
   try {
+    const pendingPick = pendingPickByWorktree.get(workspaceId)
+    if (pendingPick) {
+      await pendingPick
+      if (seq !== requestSeq) {
+        return
+      }
+    }
     const pick = await callRuntimeRpc(botHostTarget(bot.hostId), 'session.tabs.phonePick', {
       worktree: toRuntimeWorktreeSelector(workspaceId),
       activeTabId,
       ...(activeSessionId ? { activeSessionId } : {})
     })
-    if (
-      !pick ||
-      seq !== requestSeq ||
-      pick.selectedAt <= (localPickAtByWorktree.get(workspaceId) ?? 0)
-    ) {
+    if (!pick || seq !== requestSeq) {
       return
     }
     if (dismissedKeys.has(dismissKey(workspaceId, pick.sessionId, pick.selectedAt))) {
@@ -261,6 +294,7 @@ export function resetPhoneContinuationStateForTests(): void {
   currentOffer = null
   requestSeq = 0
   dismissedKeys.clear()
-  localPickAtByWorktree.clear()
+  pendingPickByWorktree.clear()
+  pendingPickSeqByWorktree.clear()
   listeners.clear()
 }

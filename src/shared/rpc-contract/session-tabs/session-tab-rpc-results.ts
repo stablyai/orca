@@ -24,5 +24,6 @@ export type SessionTabRpcResults = {
   'session.tabs.list': RuntimeMobileSessionTabsResult
   'session.tabs.listAll': SessionTabsInventory
   'session.tabs.phonePick': SessionTabPhonePickResult | null
+  'session.tabs.recordDesktopPick': boolean
   'session.tabs.terminalShellChoices': { shells: BuiltInWindowsTerminalShell[] }
 }
