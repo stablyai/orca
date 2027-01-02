@@ -41,8 +41,11 @@ export const PROTOCOL_VERSION = 82
 export const RUST_PTY_HANDOVER_PROTOCOL_VERSION = 75
 /** How many versions below its own a daemon with chats may move to; the protocol crossing check reads this line. */
 export const CHATS_ASIDE_ADDRESS_COUNT = 4
-/** Address and hello version of a current daemon moved aside, so every scan for older daemons finds it. */
-export const CHATS_ASIDE_PROTOCOL_VERSION = PROTOCOL_VERSION - 1
+/** Addresses and hello versions of current daemons moved aside, so every scan for older daemons finds them. */
+export const CHATS_ASIDE_PROTOCOL_VERSIONS: readonly number[] = Array.from(
+  { length: CHATS_ASIDE_ADDRESS_COUNT },
+  (_, index) => PROTOCOL_VERSION - 1 - index
+)
 export const IDLE_FENCED_TERMINATION_PROTOCOL_VERSION = 67
 export const REPAINT_REQUEST_PROTOCOL_VERSION = 60
 export const FOCUS_LOSS_REPORT_PROTOCOL_VERSION = 56

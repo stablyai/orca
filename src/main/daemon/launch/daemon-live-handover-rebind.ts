@@ -46,7 +46,11 @@ const EXPORT_DECLINE_DETAILS: Readonly<Record<string, RustNativeDaemonLaunchDeta
 }
 
 /** A refused export keeps the user on the old daemon, so each reason must be countable. */
-export function trackExportDeclined(reason: string | undefined): void {
+export function trackExportDeclined(reason: string | undefined, noAsideAddress = false): void {
+  if (noAsideAddress && reason === 'provider_relays_active') {
+    trackHandover('fallback_node', 'chats_active_no_address')
+    return
+  }
   const known = reason === undefined ? undefined : EXPORT_DECLINE_DETAILS[reason]
   if (known !== null) {
     trackHandover('fallback_node', known ?? 'export_declined')

@@ -42,11 +42,14 @@ export type DaemonProcessHandle = {
   shutdown(): Promise<void>
 }
 
+/** Which daemon start moved, and to which address; several may be aside at once. */
+export type AsideChatDaemon = { protocolVersion: number; launchNonce: string }
+
 type LiveHandoverAttemptResult =
   | { status: 'handed-over'; handle: DaemonProcessHandle }
   | { status: 'incumbent-exited' }
   /** It keeps its chats at another address; the current one is free for a fresh daemon. */
-  | { status: 'moved-aside' }
+  | { status: 'moved-aside'; aside: AsideChatDaemon }
   | { status: 'declined' }
 
 export type SameProtocolHandoverAttemptFn = (options?: {

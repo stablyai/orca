@@ -28,7 +28,11 @@ import {
   tryRecoverAmbiguousSameProtocolHandover
 } from './daemon-live-handover-rebind'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import type { DaemonProcessHandle, SameProtocolHandoverAttemptFn } from './daemon-spawner-types'
+import type {
+  AsideChatDaemon,
+  DaemonProcessHandle,
+  SameProtocolHandoverAttemptFn
+} from './daemon-spawner-types'
 import { errorMessage } from '#shared/errors/error-message'
 
 export { tryCrossProtocolDaemonHandover } from './daemon-cross-protocol-handover'
@@ -49,7 +53,7 @@ export function createSameProtocolHandoverAttempt(
 ): SameProtocolHandoverAttemptFn {
   return async (options) => {
     let incumbentExited = false
-    let movedAside = false
+    let movedAside: AsideChatDaemon | undefined
     const handle = await trySameProtocolDaemonHandover({
       ...params,
       incumbentIdentity: options?.incumbentIdentity,
@@ -58,13 +62,13 @@ export function createSameProtocolHandoverAttempt(
       onIncumbentExitedBeforeConnect: () => {
         incumbentExited = true
       },
-      onMovedAside: () => {
-        movedAside = true
+      onMovedAside: (aside) => {
+        movedAside = aside
       },
       onIncumbentRetiring: options?.onIncumbentRetiring
     })
     if (movedAside) {
-      return { status: 'moved-aside' }
+      return { status: 'moved-aside', aside: movedAside }
     }
     if (!handle) {
       return incumbentExited ? { status: 'incumbent-exited' } : { status: 'declined' }
@@ -103,8 +107,8 @@ export async function trySameProtocolDaemonHandover(params: {
   onIncumbentExitedBeforeConnect?: () => void
   onIncumbentRetiring?: () => void
   /** Only app startup scans for older daemons, so only it may leave one at the other address. */
-  mayMoveAside?: boolean
-  onMovedAside?: () => void
+  mayMoveAside?: () => Promise<boolean>
+  onMovedAside?: (aside: AsideChatDaemon) => void
   launchStaged: StagedDaemonLaunchFn
 }): Promise<DaemonProcessHandle | null> {
   const { runtimeDir, socketPath, tokenPath, pidPath } = params
@@ -202,9 +206,12 @@ export async function trySameProtocolDaemonHandover(params: {
       }
       return null
     }
-    if (params.mayMoveAside && (await moveChatDaemonAside(runtimeDir, incumbent))) {
+    const moved = (await params.mayMoveAside?.())
+      ? await moveChatDaemonAside(runtimeDir, incumbent)
+      : null
+    if (moved?.aside) {
       incumbent.disconnect()
-      params.onMovedAside?.()
+      params.onMovedAside?.(moved.aside)
       return null
     }
     stage = 'staged_launch'
@@ -236,7 +243,7 @@ export async function trySameProtocolDaemonHandover(params: {
     if (!exported?.ok) {
       exportDirty = false
       logKeepingRunningDaemon(describeHandoverDeclineReason(exported?.reason))
-      trackExportDeclined(exported?.reason)
+      trackExportDeclined(exported?.reason, moved?.reason === 'no_free_address')
       await abortStaged()
       return null
     }

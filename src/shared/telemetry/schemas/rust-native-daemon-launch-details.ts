@@ -9,6 +9,8 @@ export const RUST_NATIVE_DAEMON_LAUNCH_DETAILS = [
   'adopt_failed',
   'export_incomplete',
   'chats_active',
+  // Every address a daemon with chats could move to is taken.
+  'chats_active_no_address',
   'spawns_in_flight',
   'other_clients_connected',
   'session_transitioning',

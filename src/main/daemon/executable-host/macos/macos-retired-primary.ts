@@ -2,7 +2,8 @@ import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import {
   readDaemonPidRecordAsync,
-  sameEndpointIdentity
+  sameEndpointIdentity,
+  type DaemonPidOwner
 } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
@@ -12,10 +13,7 @@ import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { DaemonStartError } from '../../launch/daemon-start-error'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import {
-  CHATS_ASIDE_PROTOCOL_VERSION,
-  PROTOCOL_VERSION
-} from '../../protocol/daemon-protocol-version'
+import { CHATS_ASIDE_ADDRESS_COUNT, PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
 import { readMacDaemonStartupJobState, releaseMacDaemonJob } from './macos-daemon-job-state'
 import { listRunningMacPrimaryJobs, readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
@@ -57,26 +55,27 @@ export async function discoverRetiredMacPrimary(
   )
 }
 
-/** Whether the primary slot belongs to a daemon that gave its address to a successor but still hosts chats. */
-export async function hasMacPrimaryMovedAside(runtimeDir: string): Promise<boolean> {
-  const aside = await readDaemonPidRecordAsync(
-    getDaemonPidPath(runtimeDir, CHATS_ASIDE_PROTOCOL_VERSION)
+const isAmong = (asides: readonly DaemonPidOwner[], owner: DaemonEndpointIdentity): boolean =>
+  asides.some((aside) => aside.pid === owner.pid && aside.launchNonce === owner.launchNonce)
+
+/** Daemons of this protocol that gave their address to a successor but still host chats. */
+async function readMovedAside(runtimeDir: string, protocol: number): Promise<DaemonPidOwner[]> {
+  const records = await Promise.all(
+    Array.from({ length: CHATS_ASIDE_ADDRESS_COUNT }, (_, index) =>
+      readDaemonPidRecordAsync(getDaemonPidPath(runtimeDir, protocol - 1 - index))
+    )
   )
-  if (!aside) {
+  return records.filter((record) => record !== null)
+}
+
+/** Whether the primary slot belongs to a daemon that moved aside. */
+export async function hasMacPrimaryMovedAside(runtimeDir: string): Promise<boolean> {
+  const asides = await readMovedAside(runtimeDir, PROTOCOL_VERSION)
+  if (asides.length === 0) {
     return false
   }
   const owner = await discoverRetiredMacPrimary(runtimeDir).catch(() => null)
-  return owner?.pid === aside.pid && owner.launchNonce === aside.launchNonce
-}
-
-/** Orca still reaches a daemon that gave its address to a successor and kept its chats, so Restart leaves it out. */
-async function hasMovedAside(
-  runtimeDir: string,
-  protocol: number,
-  owner: DaemonEndpointIdentity
-): Promise<boolean> {
-  const aside = await readDaemonPidRecordAsync(getDaemonPidPath(runtimeDir, protocol - 1))
-  return aside?.pid === owner.pid && aside.launchNonce === owner.launchNonce
+  return owner !== null && isAmong(asides, owner)
 }
 
 /** Explicit Restart covers both primary slots across all supported protocols. */
@@ -113,7 +112,8 @@ export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[]
           'The macOS terminal service changed during discovery'
         )
       }
-      if (await hasMovedAside(dir, protocol, owner)) {
+      // Orca still reaches a daemon that moved aside, so Restart leaves it out.
+      if (isAmong(await readMovedAside(dir, protocol), owner)) {
         continue
       }
       const kept = await retiredMacDaemonHoldsTerminalHost(owner.pid, dir).catch(() => false)
