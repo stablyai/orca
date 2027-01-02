@@ -34671,11 +34671,7 @@
         "everyone": "Все"
       },
       "kindConnector": "Чат {{source}}",
-      "emptyHint": "Здесь появятся новые чаты, запуски автоматизаций и их исполнители.",
-      "needsYouCount_one": "Требуется ваше внимание: {{count}}",
-      "needsYouCount_few": "Требуется ваше внимание: {{count}}",
-      "needsYouCount_many": "Требуется ваше внимание: {{count}}",
-      "needsYouCount_other": "Требуется ваше внимание: {{count}}"
+      "emptyHint": "Здесь появятся новые чаты, запуски автоматизаций и их исполнители."
     },
     "needs": {
       "access": "{{person}} запросил(а) доступ",
