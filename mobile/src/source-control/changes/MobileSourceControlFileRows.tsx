@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { PressWash } from '../../components/list/PressWash'
 import { CircleAlert, Minus, Plus, Undo2 } from 'lucide-react-native'
@@ -102,7 +103,11 @@ function FileRowBody({
             {subtitle}
           </Text>
         ) : null}
-        {actions ? <View style={styles.conflictActions}>{actions}</View> : null}
+        {actions ? (
+          <ReadFirst alike style={styles.conflictActions}>
+            {actions}
+          </ReadFirst>
+        ) : null}
       </View>
       <MobileDiffLineStats added={added} removed={removed} />
       {trailing}

@@ -1,4 +1,5 @@
 import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import { getPRCheckRerunHeadSha } from '#shared/github/checks/pr-check-head'
 import { usePRCheckRefreshOwner } from '@/lib/work-items/github/use-pr-check-refresh-owner'
 import { getChecksTabSummaryPresentation } from '@/components/github-item-dialog/inspect-pull-request/checks-tab-summary'
 import React, {
@@ -37,9 +38,10 @@ import {
   canUseGitHubRepoContext,
   getGitHubSourceRuntimeHost
 } from '@/lib/work-items/github/github-source-runtime-context'
-import { refreshPullRequestChecks } from './refresh'
-import { rerunPullRequestChecks } from './rerun'
-import { requestPullRequestCheckDetails } from './details-request'
+import { refreshPRChecks } from '@/components/github/pr-checks-refresh'
+import { rerunPRChecks } from '@/components/github/pr-checks-rerun'
+import { requestPRCheckDetails } from '@/components/github/pr-check-details-request'
+import { CHECK_REQUEST_TEXTS } from './request-texts'
 import { fixBrokenPullRequestChecks } from './fix-launch'
 import { ChecksCompactHeader, buildChecksToolbar } from './toolbar'
 import { CheckRow } from './row'
@@ -138,7 +140,8 @@ export function ChecksTab({
 
   const handleRefresh = useCallback(
     async (expectedContextOwner?: GitHubChecksContextOwner) =>
-      refreshPullRequestChecks({
+      refreshPRChecks({
+        texts: CHECK_REQUEST_TEXTS,
         canUseChecksRepoContext,
         expectedContextOwner,
         committedChecksContextOwnerRef,
@@ -173,7 +176,8 @@ export function ChecksTab({
 
   const handleRerun = useCallback(
     async (failedOnly: boolean) =>
-      rerunPullRequestChecks({
+      rerunPRChecks({
+        texts: CHECK_REQUEST_TEXTS,
         canUseChecksRepoContext,
         rerunning,
         committedChecksContextOwnerRef,
@@ -184,6 +188,7 @@ export function ChecksTab({
         repoPath,
         item: checkOwner,
         headSha: checkOwner.headSha,
+        expectedHeadSha: getPRCheckRerunHeadSha(list, checkOwner.headSha),
         prRepo,
         failedOnly,
         mountedRef,
@@ -193,6 +198,7 @@ export function ChecksTab({
       canUseChecksRepoContext,
       handleRefresh,
       checkOwner,
+      list,
       mountedRef,
       prRepo,
       runtimeHost,
@@ -205,7 +211,8 @@ export function ChecksTab({
 
   const requestCheckDetails = useCallback(
     (check: PRCheckDetail, key: string): void => {
-      requestPullRequestCheckDetails({
+      requestPRCheckDetails({
+        texts: CHECK_REQUEST_TEXTS,
         canUseChecksRepoContext,
         check,
         key,

@@ -1,6 +1,6 @@
-// Share bot's pages on the phone and the words their rows share: which page shows a flag, and when
-// an automation runs.
+// What Share bot's pages read and change on the phone, and when an automation runs.
 import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
+import type { BotSharePage } from '#shared/bots/sharing/bot-share-pages'
 import { automationEventKind } from '#shared/automation-event-triggers'
 import { formatAutomationSchedule } from '../../automations/automation-schedule-label'
 import type { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -8,24 +8,12 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { eventLabel } from '../core/mobile-bot-sheet-copy'
 import type { PhoneShareCandidate, PhoneShareSelection } from './bot-share-operations'
 
-export type ShareList =
-  | 'skills'
-  | 'automations'
-  | 'tools'
-  | 'memory'
-  | 'note'
-  | 'check'
-  | 'notIncluded'
-
-export type SharePartPage = {
-  kind: 'part'
-  part: string
-  title: string
-  detail?: string
-  showNames?: boolean
-}
-
-export type SharePage = { kind: 'list'; list: ShareList } | SharePartPage
+// Old names for two files that #81316 changes.
+export {
+  botShareFlagPage as shareFlagPage,
+  type BotShareList as ShareList,
+  type BotSharePartPage as SharePartPage
+} from '#shared/bots/sharing/bot-share-pages'
 
 export type ShareContext = {
   client: RpcClient | null
@@ -34,43 +22,9 @@ export type ShareContext = {
   selection: PhoneShareSelection
   select: (change: Partial<PhoneShareSelection>) => void
   spots: BotShareFlagSpot[]
-  open: (page: SharePage) => void
+  open: (page: BotSharePage) => void
   note: string
   setNote: (note: string) => void
-}
-
-export function shareListTitle(list: ShareList, t: ReturnType<typeof useMobileTranslation>) {
-  const titles: Record<ShareList, string> = {
-    skills: t('bots.share.skills', 'Skills'),
-    automations: t('bots.share.automations', 'Automations'),
-    tools: t('bots.share.tools', 'Tools'),
-    memory: t('bots.share.memory', 'Memory'),
-    note: t('bots.share.setupNote', 'Setup note'),
-    check: t('bots.share.safetyCheck', 'Safety check'),
-    notIncluded: t('bots.share.notIncluded', 'Not included')
-  }
-  return titles[list]
-}
-
-/** The page that shows a flag's text; null when nothing shows it. */
-export function shareFlagPage(
-  spot: BotShareFlagSpot,
-  t: ReturnType<typeof useMobileTranslation>
-): SharePage | null {
-  if (!spot.part) {
-    return null
-  }
-  if (spot.part === 'note') {
-    return { kind: 'list', list: 'note' }
-  }
-  return {
-    kind: 'part',
-    part: spot.part,
-    title: spot.where,
-    ...(spot.part.startsWith('memory:')
-      ? { detail: t('bots.share.memory', 'Memory') }
-      : { showNames: spot.part.startsWith('skill:') })
-  }
 }
 
 export function scheduleWhen(

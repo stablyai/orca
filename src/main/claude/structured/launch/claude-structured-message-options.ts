@@ -1,3 +1,4 @@
+import type { ClaudeWorkMove } from '../../child-work/claude-running-step'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import { claudeBuildPermissionMode } from '../permissions/claude-plan-approval-mode'
@@ -58,6 +59,17 @@ const defaultLogger = createStructuredAgentSessionLogger()
 export async function applyClaudeMessageOptions(
   session: ClaudeSession,
   options: AgentSessionExecutionOptions,
+  timeoutMs: number | undefined,
+  signal?: AbortSignal
+): Promise<void> {
+  await applyClaudeModelOptions(session, options, timeoutMs, signal)
+  await applyClaudeMessageMode(session, options, timeoutMs, signal)
+}
+
+/** What a reply or a /compact runs on; a /compact needs no permission mode. */
+export async function applyClaudeModelOptions(
+  session: ClaudeSession,
+  options: Pick<AgentSessionExecutionOptions, 'model' | 'effort' | 'ultracode' | 'fastMode'>,
   timeoutMs: number | undefined,
   signal?: AbortSignal
 ): Promise<void> {
@@ -133,6 +145,14 @@ export async function applyClaudeMessageOptions(
     )
   }
   throwIfSignalAborted(signal)
+}
+
+async function applyClaudeMessageMode(
+  session: ClaudeSession,
+  options: AgentSessionExecutionOptions,
+  timeoutMs: number | undefined,
+  signal: AbortSignal | undefined
+): Promise<void> {
   await waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), signal)
   if (options.interactionMode !== undefined) {
     if (options.interactionMode === 'plan') {
@@ -258,7 +278,7 @@ export async function dispatchClaudeMessage(
   input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
   timeoutOrDeps?: number | ClaudeDispatchDeps,
   loggerArg?: StructuredAgentSessionLogger
-): ReturnType<StructuredAgentSessionAdapter['dispatch']> {
+): ReturnType<typeof dispatchClaudeTurn> {
   const deps = typeof timeoutOrDeps === 'object' ? timeoutOrDeps : undefined
   const timeoutMs = typeof timeoutOrDeps === 'number' ? timeoutOrDeps : deps?.requestTimeoutMs
   const logger = loggerArg ?? deps?.logger ?? defaultLogger
@@ -272,8 +292,9 @@ export async function dispatchClaudeMessage(
       let steers =
         session.translator?.openTurnHasInputWork === true &&
         input.body.from?.orchestration?.message !== 'mail-notice'
+      let moveWork: ClaudeWorkMove | undefined
       if (steers) {
-        await waitForPromiseWithSignal(
+        moveWork = await waitForPromiseWithSignal(
           backgroundClaudeWorkForSteer(session, input, logger),
           input.signal
         )
@@ -324,8 +345,10 @@ export async function dispatchClaudeMessage(
       ranOptions = claudeExecutionObservations(session)
       if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
         delete ranOptions.model
+        // A `/model` message's init still names the model it replaces.
+        session.turnModelOwed = command === null
       }
-      return { steers, ...(modelCommand ? { modelCommand } : {}) }
+      return { moveWork: steers ? moveWork : undefined, ...(modelCommand ? { modelCommand } : {}) }
     } catch (error) {
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'applying Claude message choices failed',

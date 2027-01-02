@@ -100,8 +100,11 @@ export function combinedQueueBody(
   }
   const sender = cards[0]?.body.typedBy
   const oneSender = cards.every(({ body }) => isDeepStrictEqual(body.typedBy, sender))
+  // A teammate's mark outlives the batch, whoever else's messages it joins.
+  const ofTeam = cards.find(({ body: { typedBy } }) => typedBy?.by !== 'host' && typedBy?.share)
   const typedBy =
     (oneSender ? sender : undefined) ??
+    ofTeam?.body.typedBy ??
     cards.find(typedOnAnotherDevice)?.body.typedBy ??
     cards.find(({ body }) => body.typedBy?.by === 'agent')?.body.typedBy
   const normalizedTypedBy =
@@ -111,7 +114,8 @@ export function combinedQueueBody(
           deviceId: typedBy.deviceId,
           own: typedBy.own,
           // Several senders' message is no one account's.
-          ...(oneSender ? { accountId: typedBy.accountId } : {})
+          ...(oneSender ? { accountId: typedBy.accountId } : {}),
+          ...(ofTeam ? { share: true as const } : {})
         }
       : typedBy
   return { ...parsed.data, ...(normalizedTypedBy ? { typedBy: normalizedTypedBy } : {}) }

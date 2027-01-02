@@ -95,6 +95,7 @@ export function MobileNativeChatReasoningRow({
         onPress={toggle}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
+        aria-expanded={expanded}
         // Desktop's screen-reader prefix: the headline alone does not say what was thought.
         accessibilityLabel={headline === label ? label : `${label}: ${headline}`}
       >

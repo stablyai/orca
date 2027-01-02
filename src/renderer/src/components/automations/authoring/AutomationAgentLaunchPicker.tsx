@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ComponentProps } from 'react'
-import { AgentLaunchDefaultsFields } from '@/components/agent/AgentLaunchDefaultsFields'
+import { AgentLaunchDefaultsFields } from '@/components/agent/launch-setup/AgentLaunchDefaultsFields'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useAgentPickerDraftScope } from '@/components/agent/agent-launch-picker-drafts'

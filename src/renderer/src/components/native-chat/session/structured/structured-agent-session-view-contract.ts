@@ -13,6 +13,8 @@ export type StructuredAgentSessionViewArgs = {
   /** Group members share a transcript but only the addressed bot supplies composer controls. */
   readComposerOptions?: boolean
   transportEnabled?: boolean
+  /** The view draws `streamedReply` itself, so the rest of it sits out revisions of reply text alone. */
+  holdsStreamedReply?: boolean
   /** The host has published the session but its provider has not answered startup yet. */
   providerStarting?: boolean
   /** The host runs the session's provider and its start is proven. */

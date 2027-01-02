@@ -3,6 +3,7 @@ import type {
   PanZoomCursor,
   PanZoomViewport
 } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
+import { matchHistoryShortcut } from '@/lib/keyboard/history-shortcut'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
@@ -192,10 +193,19 @@ export function handleNativeChatMediaDialogKey(
     togglePlay?: (() => void) | null
   }
 ): void {
-  const typing =
-    event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
   // A control inside already acted on this key (the playback bar's Space): acting again would undo it.
-  if (typing || event.defaultPrevented) {
+  // An open note keeps its own keys.
+  if (event.defaultPrevented || event.target instanceof HTMLTextAreaElement) {
+    return
+  }
+  const history = matchHistoryShortcut(event)
+  if (history) {
+    // Even with nothing left: Chromium would undo typing in the message box behind.
+    event.preventDefault()
+    editor[history]()
+    return
+  }
+  if (event.target instanceof HTMLInputElement) {
     return
   }
   // Space plays or pauses, except on a button, where it presses that button instead.
@@ -214,14 +224,6 @@ export function handleNativeChatMediaDialogKey(
   // Shared matcher: exact modifiers, CapsLock-safe letters, and non-Latin Ctrl chords by physical key.
   const platform = getShortcutPlatform()
   const matches = (binding: string): boolean => keybindingMatchesInput(binding, event, platform)
-  if (matches('Mod+Z') || matches('Mod+Shift+Z')) {
-    const applied = event.shiftKey ? editor.redo() : editor.undo()
-    // Chromium can otherwise undo typing in a blurred note when history can't move.
-    if (applied || annotating) {
-      event.preventDefault()
-    }
-    return
-  }
   if (matches('C') && canAnnotate) {
     event.preventDefault()
     if (annotating) {

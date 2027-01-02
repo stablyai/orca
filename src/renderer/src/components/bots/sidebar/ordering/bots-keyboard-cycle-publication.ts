@@ -1,3 +1,4 @@
+import { isOthersBot } from '@/lib/bots/others-bot'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -56,7 +57,7 @@ function readCycleEntries(args: {
   }
   const rows = planBotsCycleRows(
     args.entries
-      .flatMap((entry) => (entry.kind === 'bot' ? [entry] : []))
+      .flatMap((entry) => (entry.kind === 'bot' && !isOthersBot(entry.bot) ? [entry] : []))
       .map((entry) => ({
         entryKey: entry.id,
         homeId: entry.home.id,

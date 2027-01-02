@@ -63,9 +63,8 @@ export function codexHookEventForEphemeralThread(
   if (source === 'clear') {
     return eventName
   }
-  return rowHoldsOtherCodexThread(state.lastStatusByPaneKey.get(paneKey), sessionId)
-    ? undefined
-    : eventName
+  const row = state.lastStatusByPaneKey.get(paneKey)
+  return rowHoldsOtherCodexThread(row, sessionId, eventName === 'Stop') ? undefined : eventName
 }
 
 function isHiddenThreadPrompt(prompt: string | undefined): boolean {
@@ -78,11 +77,30 @@ function isHiddenThreadPrompt(prompt: string | undefined): boolean {
   )
 }
 
-/** Whether the pane's stored Codex row is a different thread, one with a rollout. */
+export function readUnboundCodexStop(
+  source: AgentHookEventPayload['source'],
+  eventName: unknown,
+  hookPayload: Record<string, unknown>,
+  previous: AgentHookEventPayload | undefined
+): true | undefined {
+  return source === 'codex' &&
+    eventName === 'Stop' &&
+    hookPayload.transcript_path === null &&
+    !readString(hookPayload, 'agent_id') &&
+    (!previous?.providerSession || previous.unboundCodexStop)
+    ? true
+    : undefined
+}
+
 export function rowHoldsOtherCodexThread(
-  row: Pick<AgentHookEventPayload, 'payload' | 'providerSession'> | undefined,
-  sessionId: string
+  row:
+    | Pick<AgentHookEventPayload, 'payload' | 'providerSession' | 'source' | 'hookEventName'>
+    | undefined,
+  sessionId: string,
+  ephemeralStop = false
 ): boolean {
   const thread = row?.payload.agentType === 'codex' ? row.providerSession : undefined
-  return Boolean(thread?.transcriptPath && thread.id !== sessionId)
+  // A launch can copy a prompt, and a side tool can arrive without one after a restart.
+  const resume = ephemeralStop && !row?.source && !row?.hookEventName
+  return Boolean(thread && thread.id !== sessionId && (thread.transcriptPath || resume))
 }

@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import { kimiSessionDirFromWirePath } from '../../../ai-vault/scanners/kimi/session-scanner-kimi-paths'
-import { createKimiActiveBranch } from '../../../kimi/kimi-wire-active-branch'
+import { createKimiActiveBranch } from './kimi-wire-active-branch'
 import { decodeKimiWireLine } from '../../transcript-decoding/transcript-line-decoders-kimi'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import { readLegacyImportTranscript } from './journal-legacy-transcript-stream'

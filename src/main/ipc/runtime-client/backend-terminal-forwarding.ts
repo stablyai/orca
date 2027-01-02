@@ -12,6 +12,10 @@ import {
   type TerminalViewAttributes
 } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { isFullTrustWindowSender } from '../../window/app-window-registry'
+import {
+  isFullTrustRendererSender,
+  isRegisteredAppWindowSender
+} from '../renderer-requests/main-renderer-sender-trust'
 import { admitResourceView } from './backend-resource-view'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
@@ -50,6 +54,14 @@ function isTrustedTerminalAttentionSender(
   )
 }
 
+/** Only a person closing a terminal marks its check; the timed checks on this channel never wait. */
+const isCloseCheck = (channel: BackendTerminalInvokeChannel, arg: unknown): boolean =>
+  channel === 'pty:inspectProcess' &&
+  typeof arg === 'object' &&
+  arg !== null &&
+  'closing' in arg &&
+  arg.closing === true
+
 /**
  * Forwards terminal process identity, spawn/attach, inspection, and restoration IPC channels
  * from Electron main to the backend utility process behind `ORCA_DESKTOP_CORE_OWNER=backend`.
@@ -71,6 +83,13 @@ export function createBackendTerminalForwarder(
   ): Promise<unknown> => {
     if (event.sender.isDestroyed() || !isCurrentMainFrame(event)) {
       throw new Error(`Terminal IPC call (${channel}) must originate from the current main frame`)
+    }
+    if (
+      channel === 'pty:spawn'
+        ? !isFullTrustRendererSender(event.sender)
+        : !isRegisteredAppWindowSender(event.sender)
+    ) {
+      throw new Error(`Terminal IPC call (${channel}) requires a trusted Orca window`)
     }
     options.trackSender(event.sender)
 
@@ -112,7 +131,7 @@ export function createBackendTerminalForwarder(
           ...(isMainWindow !== undefined ? { isMainWindow } : {})
         },
         controller.signal,
-        { holdUntilBack: isPersonsAct(channel) }
+        { holdUntilBack: isPersonsAct(channel) || isCloseCheck(channel, args[0]) }
       )
     } catch (error) {
       if (
@@ -151,7 +170,11 @@ export function createBackendTerminalForwarder(
     event: IpcMainEvent,
     args: unknown[]
   ): void => {
-    if (event.sender.isDestroyed() || !isCurrentMainFrame(event)) {
+    if (
+      event.sender.isDestroyed() ||
+      !isCurrentMainFrame(event) ||
+      !isRegisteredAppWindowSender(event.sender)
+    ) {
       return
     }
     options.trackSender(event.sender)

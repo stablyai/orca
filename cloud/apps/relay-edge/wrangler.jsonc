@@ -37,6 +37,9 @@
   "ratelimits": [
     { "name": "PREAUTH_LIMITER", "namespace_id": "1000", "simple": { "limit": 60, "period": 60 } }
   ],
+  // Switches (src/phone-fallback-switch.ts). Local only; set one with
+  //   wrangler kv key put --local --binding EDGE_SWITCHES phone-fallback refuse
+  "kv_namespaces": [{ "binding": "EDGE_SWITCHES", "id": "local" }],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

@@ -24,6 +24,7 @@ import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 
 type SleepingPane = Parameters<TerminalSlice['shutdownCompletedAgentPaneForHibernation']>[1]
+type SleepingRecords = ReturnType<typeof collectSleepingAgentSessionRecordsForWorktree>
 
 /** Stops the pane's terminal on its server; throws unless that server proves it stopped. */
 async function stopOnServer(
@@ -106,140 +107,172 @@ function stateAfterPaneSleep(
   }
 }
 
+/** The one owner that can stop the pane's terminal; throws when that is ambiguous. */
+function requireTeardownOwner(
+  state: AppState,
+  worktreeId: string,
+  { paneKey, ptyId }: SleepingPane,
+  stopsOnServer: boolean
+) {
+  const worktreeOwner = resolveTerminalPtyOwner(state, worktreeId)
+  const teardownOwner = resolveTerminalTeardownOwner(worktreeOwner, [ptyId])
+  // Use PTY owner for twins; losing bindings without an attributable host stop leaves unseen running agents.
+  if (
+    teardownOwner.kind === 'refused' ||
+    (worktreeOwner.kind === 'ambiguous' && isRemoteRuntimePtyId(ptyId) && !stopsOnServer)
+  ) {
+    console.warn('[agent-hibernation] refusing pane hibernation: terminal owner is ambiguous', {
+      worktreeId,
+      paneKey
+    })
+    throw new Error('ambiguous_terminal_owner')
+  }
+  return teardownOwner
+}
+
+/** Throws unless the pane still shows exactly this terminal. */
+function requirePaneBinding(
+  state: AppState,
+  worktreeId: string,
+  { paneKey, tabId, leafId, ptyId }: SleepingPane,
+  stopsOnServer: boolean
+): void {
+  const tab = (state.tabsByWorktree[worktreeId] ?? []).find((candidate) => candidate.id === tabId)
+  const parsed = parsePaneKey(paneKey)
+  const boundPtyId = state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId]
+  const liveTabPtyIds = state.ptyIdsByTabId[tabId] ?? []
+  if (
+    !tab ||
+    !parsed ||
+    parsed.tabId !== tabId ||
+    parsed.leafId !== leafId ||
+    boundPtyId !== ptyId ||
+    (!stopsOnServer && !liveTabPtyIds.includes(ptyId))
+  ) {
+    throw new Error('agent_hibernation_pane_binding_mismatch')
+  }
+}
+
+/** The records that let the pane's agent resume; throws without one for the pane. */
+function captureSleepingRecords(
+  state: AppState,
+  worktreeId: string,
+  paneKey: string,
+  terminalHandle: string | null | undefined
+): SleepingRecords {
+  const records = collectSleepingAgentSessionRecordsForWorktree(state, worktreeId, {
+    paneKeys: [paneKey],
+    captureMode: 'completed-agent-hibernation'
+  })
+  const sleptRecord = records[paneKey]
+  if (!sleptRecord) {
+    // Killing without a persisted resume record would strand the pane.
+    throw new Error('agent_hibernation_capture_missing')
+  }
+  if (terminalHandle) {
+    records[paneKey] = { ...sleptRecord, terminalHandle }
+  }
+  return records
+}
+
+function captureTabBuffers(tabId: string): void {
+  try {
+    shutdownBufferCaptures.get(tabId)?.({ includeLocalBuffers: false })
+  } catch {
+    // Don't let one tab's capture failure block the pane hibernation.
+  }
+}
+
+/** Stores the records and silences the terminal's exit; the returned function undoes both, back to `before`'s records. */
+function storeSleepingRecords(
+  set: AppStoreSet,
+  before: AppState,
+  ptyId: string,
+  records: SleepingRecords
+): () => void {
+  const replaced = Object.keys(records).map(
+    (key) => [key, before.sleepingAgentSessionsByPaneKey[key] || null] as const
+  )
+  set((s) => ({
+    suppressedPtyExitIds: { ...s.suppressedPtyExitIds, [ptyId]: true },
+    sleepingAgentSessionsByPaneKey: replaceRecordEntries(
+      s.sleepingAgentSessionsByPaneKey,
+      Object.entries(records)
+    )
+  }))
+  return () =>
+    set((s) => {
+      const suppressedPtyExitIds = { ...s.suppressedPtyExitIds }
+      // Why the renderer id: pane transports emit it on exit, not the raw exact-stop handle.
+      delete suppressedPtyExitIds[ptyId]
+      return {
+        suppressedPtyExitIds,
+        sleepingAgentSessionsByPaneKey: replaceRecordEntries(
+          s.sleepingAgentSessionsByPaneKey,
+          replaced
+        )
+      }
+    })
+}
+
 export function createTerminalPaneHibernationActions(
   set: AppStoreSet,
   get: AppStoreGet
 ): Pick<TerminalSlice, 'shutdownCompletedAgentPaneForHibernation'> {
   return {
     shutdownCompletedAgentPaneForHibernation: async (worktreeId, opts) => {
+      const { paneKey, tabId, ptyId } = opts
       const expectedRuntimePtyIds = sortedUniquePtyIds(
         opts.expectedRuntimePtyId ? [opts.expectedRuntimePtyId] : []
       )
+      const stopsOnServer = expectedRuntimePtyIds.length > 0
       const state = get()
-      const worktreeOwner = resolveTerminalPtyOwner(state, worktreeId)
-      const teardownOwner = resolveTerminalTeardownOwner(worktreeOwner, [opts.ptyId])
-      // Use PTY owner for twins; losing bindings without an attributable host stop leaves unseen running agents.
-      if (
-        teardownOwner.kind === 'refused' ||
-        (worktreeOwner.kind === 'ambiguous' &&
-          isRemoteRuntimePtyId(opts.ptyId) &&
-          expectedRuntimePtyIds.length === 0)
-      ) {
-        console.warn('[agent-hibernation] refusing pane hibernation: terminal owner is ambiguous', {
-          worktreeId,
-          paneKey: opts.paneKey
-        })
-        throw new Error('ambiguous_terminal_owner')
-      }
-      const tab = (state.tabsByWorktree[worktreeId] ?? []).find(
-        (candidate) => candidate.id === opts.tabId
-      )
-      const parsed = parsePaneKey(opts.paneKey)
-      const layout = state.terminalLayoutsByTabId[opts.tabId]
-      const liveTabPtyIds = state.ptyIdsByTabId[opts.tabId] ?? []
-      if (
-        !tab ||
-        !parsed ||
-        parsed.tabId !== opts.tabId ||
-        parsed.leafId !== opts.leafId ||
-        layout?.ptyIdsByLeafId?.[opts.leafId] !== opts.ptyId ||
-        (expectedRuntimePtyIds.length === 0 && !liveTabPtyIds.includes(opts.ptyId))
-      ) {
-        throw new Error('agent_hibernation_pane_binding_mismatch')
-      }
+      const teardownOwner = requireTeardownOwner(state, worktreeId, opts, stopsOnServer)
+      requirePaneBinding(state, worktreeId, opts, stopsOnServer)
+
       // Main refuses Agent Sleep while orchestration work waits; ask before capturing anything.
-      const admission =
-        expectedRuntimePtyIds.length === 0
-          ? await window.api.pty.sleepAdmitted?.(opts.ptyId, opts.paneKey)
-          : undefined
+      const admission = stopsOnServer
+        ? undefined
+        : await window.api.pty.sleepAdmitted?.(ptyId, paneKey)
       if (admission?.admitted === false) {
         throw new Error('orchestration_busy')
       }
       if (admission && opts.stillEligible && !(await opts.stillEligible())) {
         throw new Error('agent_hibernation_candidate_changed')
       }
-      const sleepingAgentSessionRecords = collectSleepingAgentSessionRecordsForWorktree(
+
+      const records = captureSleepingRecords(
         admission ? get() : state,
         worktreeId,
-        {
-          paneKeys: [opts.paneKey],
-          captureMode: 'completed-agent-hibernation'
-        }
+        paneKey,
+        admission?.terminalHandle
       )
-      const sleptRecord = sleepingAgentSessionRecords[opts.paneKey]
-      if (!sleptRecord) {
-        // Killing without a persisted resume record would strand the pane.
-        throw new Error('agent_hibernation_capture_missing')
-      }
-      if (admission?.terminalHandle) {
-        sleepingAgentSessionRecords[opts.paneKey] = {
-          ...sleptRecord,
-          terminalHandle: admission.terminalHandle
-        }
-      }
-      const capture = shutdownBufferCaptures.get(opts.tabId)
-      if (capture) {
-        try {
-          capture({ includeLocalBuffers: false })
-        } catch {
-          // Don't let one tab's capture failure block the pane hibernation.
-        }
-      }
+      captureTabBuffers(tabId)
       // Why: store sleeping records before kill, since pty:exit can arrive first.
-      const sleepingRecordKeys = Object.keys(sleepingAgentSessionRecords)
-      const replacedSleepingRecords: Record<string, (typeof sleepingAgentSessionRecords)[string]> =
-        {}
-      for (const key of sleepingRecordKeys) {
-        const existing = state.sleepingAgentSessionsByPaneKey[key]
-        if (existing) {
-          replacedSleepingRecords[key] = existing
-        }
-      }
-      const rollbackTargetShutdownState = (): void => {
-        set((s) => {
-          const next = { ...s.suppressedPtyExitIds }
-          // Why the renderer id: pane transports emit it on exit, not the raw exact-stop handle.
-          delete next[opts.ptyId]
-          return {
-            suppressedPtyExitIds: next,
-            sleepingAgentSessionsByPaneKey: replaceRecordEntries(
-              s.sleepingAgentSessionsByPaneKey,
-              sleepingRecordKeys.map((key) => [key, replacedSleepingRecords[key] ?? null] as const)
-            )
-          }
-        })
-      }
-      set((s) => ({
-        suppressedPtyExitIds: { ...s.suppressedPtyExitIds, [opts.ptyId]: true },
-        sleepingAgentSessionsByPaneKey: replaceRecordEntries(
-          s.sleepingAgentSessionsByPaneKey,
-          Object.entries(sleepingAgentSessionRecords)
-        )
-      }))
-      const stopsOnServer = expectedRuntimePtyIds.length > 0
+      const undoStore = storeSleepingRecords(set, state, ptyId, records)
       let handlers: PtyDataHandlerShutdownSnapshot[] = []
       try {
         if (stopsOnServer) {
           await stopOnServer(worktreeId, teardownOwner.runtimeEnvironmentId, expectedRuntimePtyIds)
-        } else if (!isRemoteRuntimePtyId(opts.ptyId)) {
-          handlers = await killLocalPty(opts.ptyId)
+        } else if (!isRemoteRuntimePtyId(ptyId)) {
+          handlers = await killLocalPty(ptyId)
         }
       } catch (err) {
-        rollbackTargetShutdownState()
+        undoStore()
         throw err
       }
       if (stopsOnServer) {
-        handlers = unregisterPtyDataHandlers([opts.ptyId])
+        handlers = unregisterPtyDataHandlers([ptyId])
       }
       for (const handler of handlers) {
         handler.commit()
       }
       // Main records the sleep this window decided, once the stop settled.
-      recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
+      recordPaneSleepThroughLayoutOwner(get(), worktreeId, records)
 
       settleAttentionRemovedBy(set, get, () => set((s) => stateAfterPaneSleep(s, worktreeId, opts)))
-      get().dropHibernatedAgentStatusPane(worktreeId, opts.paneKey)
-      terminalInputActivityStoreFor({ getState: get }).delete(opts.paneKey)
+      get().dropHibernatedAgentStatusPane(worktreeId, paneKey)
+      terminalInputActivityStoreFor({ getState: get }).delete(paneKey)
     }
   }
 }

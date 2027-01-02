@@ -58,8 +58,6 @@ export function SheetFillPage({ children }: { children: ReactNode }) {
 type SheetPageBar = {
   inset: number
   dividerOpacity: Animated.AnimatedInterpolation<number>
-  /** In a sheet sized to its content, which is glass; one as tall as the screen is solid. */
-  onGlass?: boolean
 }
 export const SheetPageBarContext = createContext<SheetPageBar | null>(null)
 

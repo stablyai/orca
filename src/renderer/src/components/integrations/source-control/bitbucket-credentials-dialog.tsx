@@ -1,12 +1,6 @@
-import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
-import { useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useFieldError } from '@/components/ui/field-error'
+import { useId } from 'react'
 import { ExternalLink } from 'lucide-react'
-import type {
-  BitbucketAuthMode,
-  BitbucketConnectArgs,
-  BitbucketConnectResult
-} from '#shared/bitbucket/bitbucket-credentials'
-import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,160 +13,52 @@ import {
 import { DialogCancel, DialogDisclosure, DialogError } from '@/components/ui/dialog-parts'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { bitbucketConnect } from '@/runtime/source-control/bitbucket/runtime-bitbucket-credentials-client'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
-import { bitbucketConnectErrorText } from '@/lib/source-control/remote/bitbucket-connect-error-copy'
 import { useTranslate } from '@/i18n/use-translate'
 import { BitbucketApiTokenScopes } from './bitbucket-api-token-scopes'
+import {
+  BitbucketAuthModeToggle,
+  BitbucketBaseUrlField,
+  BitbucketEmailField
+} from './bitbucket-credentials-fields'
+import {
+  useBitbucketCredentialsForm,
+  type BitbucketCredentialsFormOptions
+} from './use-bitbucket-credentials-form'
 
 const API_TOKEN_DOCS_URL = 'https://support.atlassian.com/bitbucket-cloud/docs/using-api-tokens/'
 
-type ConnectState = 'idle' | 'connecting' | 'error'
-
-type BitbucketCredentialsDialogProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  /** Latest stored metadata, used to prefill the non-secret fields when editing. */
-  initialAuthMode?: BitbucketAuthMode | null
-  initialEmail?: string | null
-  initialBaseUrl?: string | null
-  /** Env vars win over stored credentials, so saving here would have no effect. */
+type BitbucketCredentialsDialogProps = Omit<
+  BitbucketCredentialsFormOptions,
+  'environmentManaged'
+> & {
   environmentManaged?: boolean
-  /** The host the card shows; secrets go only there, never to another host. */
-  target: RuntimeClientTarget
-  connect?: (args: BitbucketConnectArgs) => Promise<BitbucketConnectResult>
-  onConnected?: () => void
   overlayClassName?: string
 }
 
 export function BitbucketCredentialsDialog({
-  open,
-  onOpenChange,
-  initialAuthMode,
-  initialEmail,
-  initialBaseUrl,
-  environmentManaged = false,
-  target,
-  connect,
-  onConnected,
-  overlayClassName
+  // Only environment-managed auth makes saving ineffective; remote runtimes change storage guidance, not form usability.
+  environmentManaged: locked = false,
+  overlayClassName,
+  ...formOptions
 }: BitbucketCredentialsDialogProps): React.JSX.Element {
+  const { open, onOpenChange, initialBaseUrl, target } = formOptions
   const t = useTranslate()
-  const mountedRef = useMountedRef()
-  const emailId = useId()
   const apiTokenId = useId()
   const accessTokenId = useId()
-  const baseUrlId = useId()
   const errorId = useId()
-
-  const [authMode, setAuthMode] = useState<BitbucketAuthMode>('basic')
-  const [email, setEmail] = useState('')
-  const [apiToken, setApiToken] = useState('')
-  const [accessToken, setAccessToken] = useState('')
-  const [baseUrl, setBaseUrl] = useState('')
-  const [connectState, setConnectState] = useState<ConnectState>('idle')
-  const [connectError, setConnectError] = useState<string | null>(null)
-  // Capture opening values for dirty checks; status refreshes may replace seed props mid-edit.
-  const baselineRef = useRef({ email: '', baseUrl: '' })
-
-  // Reseed stored metadata on each opening; secrets always start empty because main never returns them.
-  // Why an event: keyed on `open` alone, so a status refresh mid-edit must not overwrite typing.
-  const seedFromStoredMetadata = useEffectEvent(() => {
-    const seedEmail = initialEmail ?? ''
-    const seedBaseUrl = initialBaseUrl ?? ''
-    baselineRef.current = { email: seedEmail, baseUrl: seedBaseUrl }
-    setAuthMode(initialAuthMode ?? 'basic')
-    setEmail(seedEmail)
-    setBaseUrl(seedBaseUrl)
-    setApiToken('')
-    setAccessToken('')
-    setConnectState('idle')
-    setConnectError(null)
-  })
-  useLayoutEffect(() => {
-    if (open) {
-      seedFromStoredMetadata()
-    }
-  }, [open])
-
-  const remoteRuntime = target.kind === 'environment'
-  // Only environment-managed auth makes saving ineffective; remote runtimes change storage guidance, not form usability.
-  const locked = environmentManaged
-  const connecting = connectState === 'connecting'
-  const isTokenMode = authMode === 'token'
-  const hasRequiredFields = isTokenMode
-    ? Boolean(accessToken.trim())
-    : Boolean(email.trim()) && Boolean(apiToken.trim())
-  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const form = useBitbucketCredentialsForm({ ...formOptions, environmentManaged: locked })
+  const { accessToken, apiToken, attempted, connecting, email, failed } = form
   const accessError = useFieldError(attempted && !accessToken.trim())
   const emailError = useFieldError(attempted && !email.trim())
   const tokenError = useFieldError(attempted && !apiToken.trim())
-  const canSubmit = !locked && !connecting && hasRequiredFields
-
-  const clearErrorOnEdit = (): void => {
-    if (connectState === 'error') {
-      setConnectState('idle')
-      setConnectError(null)
-    }
-  }
 
   const handleOpenChange = (nextOpen: boolean): void => {
     if (!connecting) {
       onOpenChange(nextOpen)
     }
   }
-
-  // Guard accidental backdrop discard using only submitted-mode fields; Escape/Cancel/close remain explicit exits.
-  const isDraftDirty = (): boolean =>
-    baseUrl !== baselineRef.current.baseUrl ||
-    (isTokenMode ? accessToken !== '' : email !== baselineRef.current.email || apiToken !== '')
-  const guardOutsideDismiss = preventOutsideDismissWhenDirty(isDraftDirty)
-
-  const handleConnect = async (): Promise<void> => {
-    setAttempted(true)
-    if (!canSubmit) {
-      return
-    }
-    setConnectState('connecting')
-    setConnectError(null)
-    try {
-      const save = connect ?? ((args: BitbucketConnectArgs) => bitbucketConnect(target, args))
-      const result = await save({
-        authMode,
-        accessToken: isTokenMode ? accessToken.trim() : null,
-        email: isTokenMode ? null : email.trim(),
-        apiToken: isTokenMode ? null : apiToken.trim(),
-        baseUrl: baseUrl.trim() || null
-      })
-      if (!mountedRef.current) {
-        return
-      }
-      if (result.ok) {
-        setApiToken('')
-        setAccessToken('')
-        setConnectState('idle')
-        onOpenChange(false)
-        onConnected?.()
-        return
-      }
-      setConnectState('error')
-      setConnectError(bitbucketConnectErrorText(result))
-    } catch (error) {
-      if (mountedRef.current) {
-        setConnectState('error')
-        setConnectError(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.bitbucket.credentials.dialog.connectFailed',
-                'Connection failed'
-              )
-        )
-      }
-    }
-  }
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(form.isDraftDirty)
 
   const docsLink = (
     <button
@@ -201,7 +87,7 @@ export function BitbucketCredentialsDialog({
           }
           if (event.key === 'Enter') {
             event.preventDefault()
-            void handleConnect()
+            void form.submit()
           }
         }}
       >
@@ -216,7 +102,7 @@ export function BitbucketCredentialsDialog({
                 'Set by ORCA_BITBUCKET_* environment variables. Unset them to save one here.'
               )}
             </DialogDescription>
-          ) : remoteRuntime ? (
+          ) : target.kind === 'environment' ? (
             <DialogDescription>
               {t(
                 'components.settings.bitbucket.credentials.dialog.savedOnSelectedServer',
@@ -227,41 +113,12 @@ export function BitbucketCredentialsDialog({
         </DialogHeader>
         {locked ? null : (
           <div className="flex min-w-0 flex-col gap-3">
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              className="w-fit"
-              value={authMode}
+            <BitbucketAuthModeToggle
+              authMode={form.authMode}
               disabled={connecting}
-              onValueChange={(value) => {
-                if (!value || connecting) {
-                  return
-                }
-                setAuthMode(value as BitbucketAuthMode)
-                // Drop secrets on mode changes so API tokens cannot be submitted as access tokens or vice versa.
-                setApiToken('')
-                setAccessToken('')
-                clearErrorOnEdit()
-              }}
-              aria-label={t(
-                'auto.components.settings.bitbucket.credentials.dialog.authModeLabel',
-                'Bitbucket authentication method'
-              )}
-            >
-              <ToggleGroupItem value="basic" className="h-8 px-3 text-xs">
-                {t(
-                  'auto.components.settings.bitbucket.credentials.dialog.modeBasic',
-                  'Email & API token'
-                )}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="token" className="h-8 px-3 text-xs">
-                {t(
-                  'auto.components.settings.bitbucket.credentials.dialog.modeToken',
-                  'Access token'
-                )}
-              </ToggleGroupItem>
-            </ToggleGroup>
-            {isTokenMode ? (
+              onChange={form.changeAuthMode}
+            />
+            {form.isTokenMode ? (
               <div className="grid gap-1.5">
                 <Label htmlFor={accessTokenId} variant="dialog-field">
                   {t(
@@ -277,14 +134,11 @@ export function BitbucketCredentialsDialog({
                     'auto.components.settings.bitbucket.credentials.dialog.accessTokenPlaceholder',
                     'Repository, project, or workspace access token'
                   )}
-                  aria-invalid={connectState === 'error'}
-                  aria-describedby={connectState === 'error' ? errorId : undefined}
+                  aria-invalid={failed}
+                  aria-describedby={failed ? errorId : undefined}
                   {...accessError.props}
                   value={accessToken}
-                  onChange={(event) => {
-                    setAccessToken(event.target.value)
-                    clearErrorOnEdit()
-                  }}
+                  onChange={(event) => form.changeAccessToken(event.target.value)}
                   disabled={connecting}
                 />
                 {accessError.hint}
@@ -297,31 +151,12 @@ export function BitbucketCredentialsDialog({
               </div>
             ) : (
               <>
-                <div className="grid gap-1.5">
-                  <Label htmlFor={emailId} variant="dialog-field">
-                    {t(
-                      'components.settings.bitbucket.credentials.dialog.atlassianEmail',
-                      'Atlassian email'
-                    )}
-                  </Label>
-                  <Input
-                    id={emailId}
-                    autoFocus
-                    type="email"
-                    placeholder={t(
-                      'auto.components.settings.bitbucket.credentials.dialog.emailPlaceholder',
-                      'you@example.com'
-                    )}
-                    {...emailError.props}
-                    value={email}
-                    onChange={(event) => {
-                      setEmail(event.target.value)
-                      clearErrorOnEdit()
-                    }}
-                    disabled={connecting}
-                  />
-                  {emailError.hint}
-                </div>
+                <BitbucketEmailField
+                  email={email}
+                  error={emailError}
+                  disabled={connecting}
+                  onChange={form.changeEmail}
+                />
                 <div className="grid gap-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <Label htmlFor={apiTokenId} variant="dialog-field">
@@ -339,14 +174,11 @@ export function BitbucketCredentialsDialog({
                       'auto.components.settings.bitbucket.credentials.dialog.apiTokenPlaceholder',
                       'Atlassian API token'
                     )}
-                    aria-invalid={connectState === 'error'}
-                    aria-describedby={connectState === 'error' ? errorId : undefined}
+                    aria-invalid={failed}
+                    aria-describedby={failed ? errorId : undefined}
                     {...tokenError.props}
                     value={apiToken}
-                    onChange={(event) => {
-                      setApiToken(event.target.value)
-                      clearErrorOnEdit()
-                    }}
+                    onChange={(event) => form.changeApiToken(event.target.value)}
                     disabled={connecting}
                   />
                   {tokenError.hint}
@@ -361,37 +193,16 @@ export function BitbucketCredentialsDialog({
                 </div>
               </>
             )}
-            <DialogDisclosure
-              // Why open: a saved custom URL must stay visible, or editing it is a hidden step.
-              defaultOpen={Boolean(initialBaseUrl?.trim())}
-              variant="plain"
-              label={t(
-                'components.settings.bitbucket.credentials.dialog.apiBaseUrl',
-                'API base URL'
-              )}
-            >
-              <Input
-                id={baseUrlId}
-                aria-label={t(
-                  'components.settings.bitbucket.credentials.dialog.apiBaseUrl',
-                  'API base URL'
-                )}
-                placeholder={t(
-                  'auto.components.settings.bitbucket.credentials.dialog.baseUrlPlaceholder',
-                  'https://api.bitbucket.org/2.0'
-                )}
-                value={baseUrl}
-                onChange={(event) => {
-                  setBaseUrl(event.target.value)
-                  clearErrorOnEdit()
-                }}
-                disabled={connecting}
-              />
-            </DialogDisclosure>
+            <BitbucketBaseUrlField
+              baseUrl={form.baseUrl}
+              savedBaseUrl={initialBaseUrl}
+              disabled={connecting}
+              onChange={form.changeBaseUrl}
+            />
           </div>
         )}
-        {connectState === 'error' && connectError ? (
-          <DialogError id={errorId}>{connectError}</DialogError>
+        {failed && form.connectError ? (
+          <DialogError id={errorId}>{form.connectError}</DialogError>
         ) : null}
         <DialogFooter>
           <DialogCancel>
@@ -400,7 +211,7 @@ export function BitbucketCredentialsDialog({
               : t('auto.components.settings.bitbucket.credentials.dialog.cancel', 'Cancel')}
           </DialogCancel>
           {locked ? null : (
-            <Button size="sm" onClick={() => void handleConnect()} disabled={locked || connecting}>
+            <Button size="sm" onClick={() => void form.submit()} disabled={locked || connecting}>
               {connecting
                 ? t(
                     'components.settings.bitbucket.credentials.dialog.verifyingEllipsis',

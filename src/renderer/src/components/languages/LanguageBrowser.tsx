@@ -12,6 +12,10 @@ import {
 import { requestPluginBrowse } from '@/store/plugins/navigation/plugin-preview-request'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import type { LanguageRowModel } from './LanguagePackRow'
 import { LanguagePickerView } from './LanguagePickerView'
 import { previousUiLanguageName } from './previous-ui-language-name'
@@ -97,8 +101,11 @@ export function LanguageBrowser({
       setLastAttempt({ id, kind })
       run()
     }
-  const needle = foldSearchText(query.trim())
-  const matches = (...terms: string[]): boolean => foldSearchText(terms.join(' ')).includes(needle)
+  const searchWords = toSearchWords(query)
+  const matches = (...terms: string[]): boolean => {
+    const text = foldSearchText(terms.join(' '))
+    return searchWords.every((word) => includesComposedSearchText(text, word))
+  }
 
   const systemName = t('settings.appearance.language.system', 'System')
   const systemNames = languageNames(detection.locale)
@@ -162,6 +169,11 @@ export function LanguageBrowser({
       ? recommendation.id
       : null
   const allPacks = [...entries, ...available]
+  const officialIds = new Set<string>(
+    allPacks
+      .filter((pack) => ('listing' in pack ? pack.listing : pack).official === true)
+      .map((pack) => pack.id)
+  )
   const sharedNames = sharedLanguageNames(allPacks)
   const packRows: LanguageRowModel[] = allPacks
     .filter((pack) => {
@@ -170,9 +182,8 @@ export function LanguageBrowser({
     })
     .sort(
       (a, b) =>
-        languageNames(a.locale).native.localeCompare(languageNames(b.locale).native) ||
-        // Why: of two packs for one language, the installed one is the likelier pick.
-        Number('listing' in a) - Number('listing' in b)
+        Number('listing' in a) - Number('listing' in b) ||
+        languageNames(a.locale).native.localeCompare(languageNames(b.locale).native)
     )
     .map((pack) => {
       const names = languageNames(pack.locale)
@@ -186,7 +197,10 @@ export function LanguageBrowser({
         nameLang: pack.locale,
         hint: names.english === names.native ? undefined : names.english,
         // Why: the publisher only earns space when it is what tells two packs apart.
-        publisher: sharedNames.has(names.native) ? packPublisher(pack) : undefined,
+        publisher:
+          !officialIds.has(pack.id) && sharedNames.has(names.native)
+            ? packPublisher(pack)
+            : undefined,
         coverage:
           coverage !== undefined && coverage < PLUGIN_LANGUAGE_PACK_MIN_COVERAGE
             ? coverage
@@ -208,7 +222,8 @@ export function LanguageBrowser({
       }
     })
   const pinned = packRows.find((row) => row.id === pinnedId) ?? null
-  const community = packRows.filter((row) => row.id !== pinnedId)
+  const official = packRows.filter((row) => row.id !== pinnedId && officialIds.has(row.id))
+  const community = packRows.filter((row) => row.id !== pinnedId && !officialIds.has(row.id))
   const installing = available.some(
     (pack) => selection.phaseOf(pack.listing.pluginKey)?.kind === 'installing'
   )
@@ -232,6 +247,7 @@ export function LanguageBrowser({
       onQueryChange={setQuery}
       pinned={pinned}
       builtIns={builtIns}
+      official={official}
       community={community}
       catalogStatus={
         !catalogSupported

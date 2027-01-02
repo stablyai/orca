@@ -233,7 +233,6 @@ function plainTerminalThreads(
       if (
         !worktree ||
         worktree.isArchived ||
-        worktree.botOwner ||
         worktree.orchestrationProvenance ||
         isBotWorkspace(worktree)
       ) {

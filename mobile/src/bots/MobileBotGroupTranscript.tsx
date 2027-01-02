@@ -18,10 +18,7 @@ import {
 } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import {
-  MobileNativeChatPinchZoom,
-  useMobileNativeChatPinchGesture
-} from '../session/native-chat/transcript/viewport/mobile-native-chat-pinch-zoom'
+import { useNativeChatTextSettingsFollowingShell } from '../session/native-chat/preferences/native-chat-text-settings'
 import { mobileNativeChatListHeader } from '../session/native-chat/transcript/viewport/mobile-native-chat-list-header'
 import { stylesSheet as chatStylesSheet } from '../session/native-chat/mobile-native-chat-view-styles'
 import type { OlderPagePhase } from '../session/native-chat/transcript/ingestion/use-mobile-older-page-loader'
@@ -52,7 +49,12 @@ import { useThemedStyles } from '../theme/themed-styles'
 const READER_SCROLL_MS = 300
 // `useBotGroupReadingPlace` keeps the reader's place, so the browser must not correct it too. RN Web passes
 // it through to CSS; ViewStyle doesn't name it.
-const roomScroller: ViewStyle & { overflowAnchor: 'none' } = { flex: 1, overflowAnchor: 'none' }
+const roomScroller: ViewStyle & { overflowAnchor: 'none'; touchAction: 'pan-x pan-y' } = {
+  flex: 1,
+  overflowAnchor: 'none',
+  // No two-finger zoom of the whole page.
+  touchAction: 'pan-x pan-y'
+}
 const EMPTY_FACES = 34
 /** Names an empty room lists before "and N more". */
 const NAMED = 3
@@ -133,7 +135,7 @@ function RoomRows({
 }: RoomRowsProps) {
   const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
-  const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
+  const { fontScale } = useNativeChatTextSettingsFollowingShell()
   const chatStyles = useThemedStyles(chatStylesSheet)
   const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems: true })
   const { jumpToTail } = tail
@@ -216,38 +218,36 @@ function RoomRows({
       linkOpenMode="ask"
     >
       <GestureHandlerRootView style={styles.grow}>
-        <MobileNativeChatPinchZoom gesture={pinchGesture}>
-          <ScrollView
-            ref={ref}
-            keyboardShouldPersistTaps="handled"
-            style={roomScroller}
-            contentContainerStyle={styles.transcript}
-            onContentSizeChange={tail.pinToTailAfterContentResize}
-            onLayout={tail.pinToTail}
-            onScroll={(event) => {
-              tail.recordScrollMetrics(event.nativeEvent)
-              if (Platform.OS === 'web') {
-                const fromEnd = distanceFromTail(event.nativeEvent)
-                // A fling's last scroll comes long after the touch; one that reaches the end follows again.
-                const byReader = Date.now() - readerAt.current < READER_SCROLL_MS || fromEnd <= 1
-                tail.pageListProps.onEndDistance(fromEnd, byReader)
-              }
-              loadEarlierNearTop()
-            }}
-            onTouchMove={noteReader}
-            onScrollBeginDrag={byReader(tail.beginUserScroll)}
-            onScrollEndDrag={tail.endUserDrag}
-            onMomentumScrollBegin={tail.beginMomentum}
-            onMomentumScrollEnd={tail.endMomentum}
-            scrollEventThrottle={32}
-          >
-            {mobileNativeChatListHeader(data.hasEarlier, earlierPhase, loadEarlier, chatStyles, t)}
-            <MobileNativeChatLeaveTailContext value={tail.onRowToggle}>
-              <View ref={rowsRef}>{renderedPosts}</View>
-            </MobileNativeChatLeaveTailContext>
-            <View ref={endRef} />
-          </ScrollView>
-        </MobileNativeChatPinchZoom>
+        <ScrollView
+          ref={ref}
+          keyboardShouldPersistTaps="handled"
+          style={roomScroller}
+          contentContainerStyle={styles.transcript}
+          onContentSizeChange={tail.pinToTailAfterContentResize}
+          onLayout={tail.pinToTail}
+          onScroll={(event) => {
+            tail.recordScrollMetrics(event.nativeEvent)
+            if (Platform.OS === 'web') {
+              const fromEnd = distanceFromTail(event.nativeEvent)
+              // A fling's last scroll comes long after the touch; one that reaches the end follows again.
+              const byReader = Date.now() - readerAt.current < READER_SCROLL_MS || fromEnd <= 1
+              tail.pageListProps.onEndDistance(fromEnd, byReader)
+            }
+            loadEarlierNearTop()
+          }}
+          onTouchMove={noteReader}
+          onScrollBeginDrag={byReader(tail.beginUserScroll)}
+          onScrollEndDrag={tail.endUserDrag}
+          onMomentumScrollBegin={tail.beginMomentum}
+          onMomentumScrollEnd={tail.endMomentum}
+          scrollEventThrottle={32}
+        >
+          {mobileNativeChatListHeader(data.hasEarlier, earlierPhase, loadEarlier, chatStyles, t)}
+          <MobileNativeChatLeaveTailContext value={tail.onRowToggle}>
+            <View ref={rowsRef}>{renderedPosts}</View>
+          </MobileNativeChatLeaveTailContext>
+          <View ref={endRef} />
+        </ScrollView>
         <MobileNativeChatFloatingControls
           showJumpToTail={tail.showJumpToTail}
           onJumpToTail={byReader(tail.jumpToTail)}

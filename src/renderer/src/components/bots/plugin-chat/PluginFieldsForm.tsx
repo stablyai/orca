@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React, { useId, useState } from 'react'
+import React, { useEffect, useId, useState } from 'react'
 import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -42,6 +42,8 @@ export function PluginFieldsForm({
   fields,
   busy,
   initial,
+  saved,
+  onUnsavedChange,
   onEdit,
   onSubmit,
   above,
@@ -50,6 +52,9 @@ export function PluginFieldsForm({
   fields: ConnectorPluginApp['fields']
   busy: boolean
   initial?: Record<string, string>
+  /** What the host already keeps of them. */
+  saved?: Record<string, string>
+  onUnsavedChange: (unsaved: boolean) => void
   onEdit?: () => void
   onSubmit: (typed: Record<string, string>) => void
   above?: React.ReactNode
@@ -60,6 +65,13 @@ export function PluginFieldsForm({
   const [attempted, setAttempted] = useSubmitAttempt()
   // A plugin may name a field "toString".
   const typedIn = (key: string): string => (Object.hasOwn(typed, key) ? typed[key]! : '')
+  const unsaved = fields.some(
+    ({ key }) => typedIn(key).trim() !== '' && typedIn(key) !== saved?.[key]
+  )
+  useEffect(() => {
+    onUnsavedChange(unsaved)
+    return () => onUnsavedChange(false)
+  }, [unsaved, onUnsavedChange])
   // A secret goes as it was typed, as spaces can belong to it.
   const values = Object.fromEntries(
     fields.map(({ key, secret }) => [key, secret ? typedIn(key) : typedIn(key).trim()])

@@ -14,5 +14,11 @@ export function invalidSelectorError(method: string, result: unknown): string | 
     return null
   }
   const message = readString(exception, 'description')?.split('\n    at ')[0]
+  if (
+    message?.startsWith("NamespaceError: Failed to execute 'evaluate' on 'Document':") &&
+    message.endsWith(' contains unresolvable namespaces.')
+  ) {
+    return message
+  }
   return message && / is not a valid (selector|XPath expression)\.$/.test(message) ? message : null
 }

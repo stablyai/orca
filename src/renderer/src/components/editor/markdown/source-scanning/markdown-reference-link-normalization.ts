@@ -5,6 +5,7 @@ import {
 } from '#shared/markdown/markdown-fence-scanner'
 import {
   createMarkdownCodeSpanScanner,
+  getMarkdownInlineBlockStarts,
   skipMarkdownBacktickRun
 } from '#shared/markdown/markdown-code-span-scanner'
 import { createInlineHtmlEndFinder } from './markdown-inline-html-scanner'
@@ -245,23 +246,47 @@ function replaceReferenceLinks(
   let index = 0
   const fencedRanges = getMarkdownFenceRanges(markdown)
   const isInsideFence = createMarkdownFenceRangeCursor(fencedRanges)
-  const codeSpans = createMarkdownCodeSpanScanner(markdown)
+  const blockStarts = new Set<number>()
+  const codeSpans = createMarkdownCodeSpanScanner(markdown, blockStarts)
   const findInlineHtmlEnd = createInlineHtmlEndFinder(markdown)
+  let inlineBlockStarts: ReadonlySet<number> | null = null
+  // The editor splits blocks and cells before links, so a target cannot cross one.
+  const findTargetEnd = (start: number): number | null => {
+    const end = findLinkTargetEnd(markdown, start)
+    if (end === null || !/[\n|]/.test(markdown.slice(start, end))) {
+      return end
+    }
+    inlineBlockStarts ??= getMarkdownInlineBlockStarts(markdown)
+    for (let cursor = start + 1; cursor < end; cursor += 1) {
+      if (inlineBlockStarts.has(cursor)) {
+        return null
+      }
+    }
+    return end
+  }
   let tableRowStarts: Set<number> | null = null
   const getTableRowStarts = (): Set<number> =>
     (tableRowStarts ??= collectPipeTableRowStarts(
       markdown,
       createMarkdownFenceRangeCursor(fencedRanges)
     ))
-  // Backticks before this offset belong to inline HTML or a link target and cannot open a code span.
-  let literalBacktickEnd = 0
+  // Backticks and brackets in inline HTML or a link target cannot open code spans or references.
+  let literalEnd = 0
+  let openBrackets = 0
 
   while (index < markdown.length) {
     const char = markdown[index]
-    const insideFence = isInsideFence(index)
-    const canStartInline = !insideFence && index >= literalBacktickEnd
-    if (canStartInline && (char === '<' || char === ']') && !isEscaped(markdown, index)) {
-      literalBacktickEnd = findInlineHtmlEnd(index) ?? findLinkTargetEnd(markdown, index) ?? index
+    // Link labels cannot cross an inline block or table cell.
+    if (openBrackets && blockStarts.has(index)) {
+      openBrackets = 0
+    }
+    const canStartInline = !isInsideFence(index) && index >= literalEnd
+    if (canStartInline && char === '<' && !isEscaped(markdown, index)) {
+      literalEnd = findInlineHtmlEnd(index) ?? findTargetEnd(index) ?? index
+    }
+    if (canStartInline && char === ']' && openBrackets && !isEscaped(markdown, index)) {
+      openBrackets -= 1
+      literalEnd = findTargetEnd(index) ?? index
     }
     if (canStartInline && char === '`') {
       const spanEnd = codeSpans.findSpanEnd(index) ?? skipMarkdownBacktickRun(markdown, index)
@@ -269,7 +294,7 @@ function replaceReferenceLinks(
       index = spanEnd
       continue
     }
-    if (insideFence || char !== '[' || isEscaped(markdown, index)) {
+    if (!canStartInline || char !== '[' || isEscaped(markdown, index)) {
       result += markdown[index]
       index += 1
       continue
@@ -284,12 +309,6 @@ function replaceReferenceLinks(
 
     const text = markdown.slice(index + 1, closingTextIndex)
     const afterText = markdown[closingTextIndex + 1]
-    if (afterText === '(') {
-      result += markdown[index]
-      index += 1
-      continue
-    }
-
     if (afterText === '[') {
       const closingLabelIndex = findClosingBracket(markdown, closingTextIndex + 2)
       if (closingLabelIndex !== -1) {
@@ -303,7 +322,7 @@ function replaceReferenceLinks(
           continue
         }
       }
-    } else {
+    } else if (afterText !== '(') {
       const label = normalizeReferenceLabel(text)
       const definition = definitions.get(label)
       if (
@@ -317,6 +336,7 @@ function replaceReferenceLinks(
       }
     }
 
+    openBrackets += 1
     result += markdown[index]
     index += 1
   }
