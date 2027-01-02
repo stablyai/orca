@@ -35,7 +35,7 @@ export function apnsBody(delivery: PushDelivery): string {
         : {
             alert: { title: delivery.title, body: delivery.body },
             ...(delivery.sound === false ? {} : { sound: 'default' }),
-            'thread-id': delivery.hostFingerprint,
+            'thread-id': delivery.threadId,
             // Wake suspended iOS clients on alert arrival so fresh state is cached before the user taps (#86942).
             'content-available': 1
           },
@@ -69,7 +69,7 @@ export class ApnsClient {
           'apns-push-type': delivery.orca.kind === 'dismiss' ? 'background' : 'alert',
           'apns-priority': delivery.orca.kind === 'dismiss' ? '5' : '10',
           'apns-expiration': String(expiration),
-          ...(delivery.orca.kind === 'dismiss' ? {} : { 'apns-collapse-id': delivery.collapseId })
+          ...(delivery.orca.kind === 'dismiss' ? {} : { 'apns-collapse-id': delivery.threadId })
         },
         body: apnsBody(delivery)
       })

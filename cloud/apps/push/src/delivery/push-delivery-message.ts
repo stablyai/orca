@@ -22,6 +22,7 @@ export type PushDelivery = {
   title: string
   body: string
   collapseId: string
+  threadId: string
   orca: PushOrcaData
 }
 
@@ -33,6 +34,22 @@ export function collapseIdFor(notification: PushNotification, hostFingerprint: s
   return createHash('sha256')
     .update(JSON.stringify([hostFingerprint, identity]))
     .digest('hex')
+}
+
+export function threadIdFor(notification: PushNotification, hostFingerprint: string): string {
+  if (notification.paneKey === undefined && notification.worktreeId === undefined) {
+    return hostFingerprint
+  }
+  const scope =
+    notification.paneKey !== undefined
+      ? [
+          hostFingerprint,
+          notification.executionHost ?? '',
+          notification.worktreeId ?? '',
+          notification.paneKey
+        ]
+      : [hostFingerprint, notification.executionHost ?? '', notification.worktreeId]
+  return createHash('sha256').update(JSON.stringify(scope)).digest('hex')
 }
 
 export function buildPushDelivery(input: {
@@ -50,6 +67,7 @@ export function buildPushDelivery(input: {
     title: notification.title,
     body: notification.body,
     collapseId: collapseIdFor(notification, hostFingerprint),
+    threadId: threadIdFor(notification, hostFingerprint),
     orca: {
       ...(notification.kind ? { kind: notification.kind } : {}),
       hostFingerprint,

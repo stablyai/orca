@@ -44,7 +44,7 @@ export function fcmMessageBody(input: {
           : {
               title: delivery.title,
               message: delivery.body,
-              tag: delivery.collapseId,
+              tag: delivery.threadId,
               channelId: delivery.sound === false ? `${input.channelId}-silent` : input.channelId,
               ...(delivery.sound === false ? { sound: '' } : {})
             })
