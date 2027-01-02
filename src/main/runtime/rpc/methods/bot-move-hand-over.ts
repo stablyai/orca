@@ -20,6 +20,8 @@ const FIRST_MS = 10_000
 const ONE_MS = 60_000
 const AGAIN_MS = 15_000
 const LONGEST_MS = 300_000
+/** One message takes 1 MiB, encoded. */
+const PART_CHARS = 500_000
 /** Then the other computer doesn't come back, and somebody has signed in again. */
 const GIVEN_UP_MS = 30 * 24 * 60 * 60_000
 
@@ -53,12 +55,19 @@ async function handOver(
       // It was called off, or the bot is back already.
       return 'state' in its && its.state === 'here'
     }
-    const there = await call(to, { action: 'keep', move, sealed: its.sealed })
-    if (!('kept' in there)) {
-      return false
+    const of = Math.ceil(its.sealed.length / PART_CHARS)
+    let kept: string[] = []
+    let isWhole = false
+    for (let part = 0; part < of; part++) {
+      const sealed = its.sealed.slice(part * PART_CHARS, (part + 1) * PART_CHARS)
+      const there = await call(to, { action: 'keep', move, sealed, part, of })
+      if (!('kept' in there)) {
+        return false
+      }
+      ;({ kept, isWhole } = there)
     }
-    const forgot = await call(from, { action: 'forget', move, kept: there.kept })
-    return 'kept' in forgot && its.isWhole && there.isWhole
+    const forgot = await call(from, { action: 'forget', move, kept })
+    return 'kept' in forgot && its.isWhole && isWhole
   })
   return done === true
 }

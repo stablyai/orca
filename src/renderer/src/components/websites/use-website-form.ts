@@ -86,10 +86,14 @@ function buildDraft(
   }
 }
 
-/** Only what this form changed, so a name or icon that arrived while it was open is kept. */
+/** Only what this form changed, so a name or icon that arrived while it was open is kept. A new address always brings
+ *  its own icon, even none, or the previous site's would stay. */
 function changedFields(saved: PinnedWebsite, site: WebsiteDraft): Partial<WebsiteDraft> {
   return Object.fromEntries(
-    Object.entries(site).filter(([field, value]) => Reflect.get(saved, field) !== value)
+    Object.entries(site).filter(
+      ([field, value]) =>
+        Reflect.get(saved, field) !== value || (field === 'iconUrl' && site.url !== saved.url)
+    )
   )
 }
 

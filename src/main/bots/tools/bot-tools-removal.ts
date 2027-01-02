@@ -25,7 +25,12 @@ async function signInShared(cli: BotToolsCli, server: BotToolServer | undefined)
   )
 }
 
-async function signOut(home: BotToolsHome, name: string, server: BotToolServer | undefined) {
+async function signOut(
+  home: BotToolsHome,
+  name: string,
+  server: BotToolServer | undefined,
+  mustSucceed = false
+) {
   // Relayed (saved values or Orca's own sign-in): the CLI never signed in; removal revokes Orca's.
   // Another agent has no CLI Orca signed it in through.
   if ((server && 'url' in server && server.credential) || !hasBotToolsCli(home)) {
@@ -33,6 +38,19 @@ async function signOut(home: BotToolsHome, name: string, server: BotToolServer |
   }
   const cli = home
   const keepSignIn = await signInShared(cli, server)
+  const logOut = async (args: string[], cwd?: string) => {
+    const ended = await runBotToolsCli(cli, ['mcp', 'logout', name, ...args], cwd).catch(
+      (error: unknown) => {
+        if (mustSucceed) {
+          throw error
+        }
+      }
+    )
+    // Codex also exits with 0 where nobody had signed in.
+    if (mustSucceed && (ended?.timedOut || (cli.agent === 'codex' && ended?.code !== 0))) {
+      throw new Error(`Signing out of the tool ${name} failed.`)
+    }
+  }
   if (cli.agent === 'claude') {
     if (
       await access(cli.signInFolder).then(
@@ -42,7 +60,7 @@ async function signOut(home: BotToolsHome, name: string, server: BotToolServer |
     ) {
       // Signing out while Claude still knows the server drops its stored token.
       if (!keepSignIn) {
-        await runBotToolsCli(cli, ['mcp', 'logout', name], cli.signInFolder).catch(() => null)
+        await logOut([], cli.signInFolder)
       }
       await runBotToolsCli(cli, claudeUnmirrorArgs(name), cli.signInFolder).catch(() => null)
     }
@@ -51,7 +69,7 @@ async function signOut(home: BotToolsHome, name: string, server: BotToolServer |
     const config = `mcp_servers.${name}.url=${JSON.stringify(server.url)}`
     // Without a keyring only "file" deletes the stored sign-in; it still clears a keyring first.
     const store = 'mcp_oauth_credentials_store="file"'
-    await runBotToolsCli(cli, ['mcp', 'logout', name, '-c', config, '-c', store]).catch(() => null)
+    await logOut(['-c', config, '-c', store])
   }
 }
 
@@ -75,13 +93,28 @@ export async function keepBotTools(
   await changeBotToolServers(folder, (current) => current.filter(isKept))
 }
 
-/** A deleted bot's sign-ins and Claude sign-in folder; its tool file goes with its home folder. */
+/** A bot's sign-ins and Claude sign-in folder; the entries stay. `mustSucceed`: it throws where a sign-in of the
+ *  CLI's couldn't be ended. */
 export async function forgetBotTools(
-  cli: BotToolsHome,
-  servers?: readonly BotToolServer[]
+  folder: string,
+  home: () => Promise<BotToolsHome>,
+  servers?: readonly BotToolServer[],
+  mustSucceed = false
 ): Promise<void> {
-  for (const server of servers ?? (await readBotToolServers(cli.folder))) {
-    await signOut(cli, server.name, server)
+  const all = servers ?? (await readBotToolServers(folder))
+  const needsCli = all.some((server) => 'url' in server && !server.credential)
+  // Without such a tool, one that isn't installed any more keeps nothing.
+  const cli = await home().catch((error: unknown) => {
+    if (mustSucceed && !needsCli) {
+      return null
+    }
+    throw error
+  })
+  if (!cli) {
+    return
+  }
+  for (const server of all) {
+    await signOut(cli, server.name, server, mustSucceed && needsCli)
   }
   await rm(cli.signInFolder, { recursive: true, force: true })
 }
