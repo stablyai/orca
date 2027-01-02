@@ -5,7 +5,11 @@ import type {
   SshEditableTargetAddResult
 } from '../../remote-runtime/ssh/ssh-target-management'
 
+import type { PhoneSshOutput, PhoneSshView } from './phone-ssh'
+
 export type SshRpcResults = {
+  'phoneSsh.run': PhoneSshOutput
+  'phoneSsh.control': PhoneSshView
   'ssh.addTarget': SshEditableTargetAddResult
   'ssh.browseDir': {
     entries: { name: string; isDirectory: boolean }[]

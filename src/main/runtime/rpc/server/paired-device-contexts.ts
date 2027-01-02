@@ -90,6 +90,17 @@ export class PairedDeviceContexts {
       deviceSelf:
         authenticatedSocket && this.host.identity.deviceRegistry
           ? {
+              isCurrentPhoneKey: () => {
+                const current = this.host.identity.deviceRegistry?.resolveAuthenticatedPrincipal(
+                  authenticatedSocket.device
+                )
+                return (
+                  current?.scope === 'mobile' &&
+                  current.credentialKind === 'device-key' &&
+                  current.deviceId === device.deviceId &&
+                  isHeldByOneClient(current)
+                )
+              },
               registerDeviceKey: (params) =>
                 registerSocketDeviceKey(
                   this.host.identity.deviceRegistry!,

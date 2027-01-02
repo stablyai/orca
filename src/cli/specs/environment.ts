@@ -4,6 +4,26 @@ import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 
 export const ENVIRONMENT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['host', 'ssh'],
+    summary: 'Run one shell script over SSH with approval on a paired iPhone (Linux only)',
+    usage:
+      'orca host ssh --destination user@host[:port] --phone-login <id> --requester <agent> --purpose <task> --command <script> [--json]',
+    allowedFlags: [
+      ...LOCAL_COMMAND_FLAGS,
+      'destination',
+      'phone-login',
+      'requester',
+      'purpose',
+      'command'
+    ],
+    notes: [
+      'Open SSH logins on the paired computer in Orca Mobile. Select the same account, host and port. Check for the request within 90 seconds.',
+      'Output preserves bytes up to 256 KiB total. JSON returns stdoutBase64, stderrBase64 and exitCode in result.',
+      'The agent name and purpose are unverified context. Keep secrets out of flags. Approval allows a shell for up to five minutes. Closing the connection cannot undo remote effects.',
+      'Uses an isolated OpenSSH client with no local keys, user config, forwarding or connection sharing. No retry on denial.'
+    ]
+  },
+  {
     path: ['host', 'name'],
     summary: 'Show or set the name this Orca runtime reports to connected clients',
     usage: 'orca host name [--name <name>] [--json]',

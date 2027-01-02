@@ -1135,6 +1135,7 @@ import {
   SpeechModelDelete,
   SpeechSetupRead
 } from './speech/speech-params'
+import { PhoneSshControl, PhoneSshRun } from './ssh/phone-ssh'
 import {
   RepoAddRemote,
   SshBrowseDir,
@@ -2527,6 +2528,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
   'pairing.renewPhonePass': RenewPhonePassParamsSchema,
   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
+  'phoneSsh.control': PhoneSshControl,
+  'phoneSsh.run': PhoneSshRun,
   'plugins.catalogAdd': PluginCatalogAddParams,
   'plugins.catalogList': null,
   'plugins.catalogRemove': PluginCatalogRemoveParams,

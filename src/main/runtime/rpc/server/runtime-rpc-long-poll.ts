@@ -55,6 +55,9 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   ) {
     return 'wait'
   }
+  if (request.method === 'phoneSsh.run') {
+    return 'wait'
+  }
   if (request.method === 'browser.clientHost.attach') {
     return 'wait'
   }

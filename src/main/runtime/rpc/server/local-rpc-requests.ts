@@ -88,7 +88,8 @@ export class LocalRpcRequests {
         caller: localSocketRpcCaller(request),
         callerScope,
         pairingAdmin:
-          callerScope.kind === 'owner' && request.method.startsWith('pairing.')
+          callerScope.kind === 'owner' &&
+          (request.method.startsWith('pairing.') || request.method === 'phoneSsh.run')
             ? this.host.ownerPairingAdmin()
             : undefined
       })

@@ -14,6 +14,7 @@ import {
 import { LAZY_REPOSITORY_RPC_METHOD_GROUPS } from './lazy-repository-rpc-method-groups'
 
 const SERVICE_GROUPS = [
+  group(['phoneSsh.'], async () => (await import('./ssh/phone-ssh')).PHONE_SSH_METHODS),
   group(['chatMove.'], async () => (await import('./chat-move')).CHAT_MOVE_METHODS),
   group(['ssh.'], async () => {
     await ensureSshStarted()

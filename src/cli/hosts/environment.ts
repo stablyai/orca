@@ -31,6 +31,38 @@ import { refuseReservedEnvironmentName } from './local-environment-selector'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 
 export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
+  'host ssh': async ({ client, flags, json }) => {
+    rejectRemoteSelectionFlags(flags, 'a phone-approved SSH login on this desktop.')
+    if (client.isRemote || process.platform !== 'linux') {
+      throw new RuntimeClientError('invalid_argument', 'Use phone SSH on the local Linux desktop.')
+    }
+    const [phoneId, pin, extra] = getRequiredStringFlag(flags, 'phone-login').split('.')
+    if (!phoneId || !pin || extra !== undefined) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Copy the login ID from SSH logins on the iPhone.'
+      )
+    }
+    const response = await client.call(
+      'phoneSsh.run',
+      {
+        destination: getRequiredStringFlag(flags, 'destination'),
+        phoneId,
+        pin,
+        agent: getRequiredStringFlag(flags, 'requester'),
+        task: getRequiredStringFlag(flags, 'purpose'),
+        command: getRequiredStringFlag(flags, 'command')
+      },
+      { timeoutMs: 400_000 }
+    )
+    if (json) {
+      console.log(JSON.stringify(response))
+    } else {
+      process.stdout.write(Buffer.from(response.result.stdoutBase64, 'base64'))
+      process.stderr.write(Buffer.from(response.result.stderrBase64, 'base64'))
+    }
+    process.exitCode = response.result.exitCode
+  },
   'host name': async ({ client, flags, json }) => {
     const requestedName = flags.get('name')
     if (requestedName !== undefined && typeof requestedName !== 'string') {

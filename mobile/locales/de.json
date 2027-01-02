@@ -1,5 +1,6 @@
 {
   "ios": {
+    "NSFaceIDUsageDescription": "Eine einzelne SSH-Anmeldung des Computers mit dem Schlüssel auf diesem iPhone genehmigen.",
     "NSCameraUsageDescription": "Orca erlauben, die Kamera zum Scannen von QR-Codes zu verwenden.",
     "NSLocalNetworkUsageDescription": "Orca verbindet sich über das LAN mit der Desktop-App.",
     "NSMicrophoneUsageDescription": "Erlaube Orca, dein Mikrofon für Sprachdiktat zu verwenden. Es wird auf diesem Telefon oder auf deinem gekoppelten Computer transkribiert.",
