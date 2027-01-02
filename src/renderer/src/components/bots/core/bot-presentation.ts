@@ -27,14 +27,16 @@ import { errorMessage } from '../../../../../shared/errors/error-message'
 import { isUnsupportedBotFallbackMessage } from '#shared/bots/bot-fallback-agents'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
-export function botAgentLabel(agent: string): string {
+export function botAgentLabel(agent: string, executionHostId?: string): string {
   return agent === 'claude'
     ? translate('bots.new.agentClaude', 'Claude Code')
-    : getAgentLabel(agent)
+    : getAgentLabel(agent, executionHostId)
 }
 
 export const botAgentNames = (agents: readonly string[]): string =>
-  new Intl.ListFormat(getIntlLocale(), { type: 'conjunction' }).format(agents.map(botAgentLabel))
+  new Intl.ListFormat(getIntlLocale(), { type: 'conjunction' }).format(
+    agents.map((agent) => botAgentLabel(agent))
+  )
 
 const IS_WINDOWS = navigator.userAgent.includes('Windows')
 

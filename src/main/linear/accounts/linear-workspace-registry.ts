@@ -1,5 +1,5 @@
 import {
-  credentialFileExists,
+  credentialFileIsAbsent,
   inCredentialFileOrder,
   replaceCredentialMetadataFile
 } from '../../credentials/credential-file-io'
@@ -47,11 +47,12 @@ export function resetWorkspaceFileCacheToEmpty(): void {
 
 async function readWorkspaceFileFromDisk(): Promise<LinearWorkspaceFile> {
   const path = getWorkspaceFilePath()
-  if (!(await credentialFileExists(path))) {
+  if (await credentialFileIsAbsent(path)) {
     return emptyWorkspaceFile()
   }
+  // Outside the try: a failed read taken for an empty list is cached, and the next save keeps it.
+  const raw = await readFile(path, { encoding: 'utf-8' })
   try {
-    const raw = await readFile(path, { encoding: 'utf-8' })
     const parsed = JSON.parse(raw) as Partial<LinearWorkspaceFile>
     const workspaces = Array.isArray(parsed.workspaces)
       ? parsed.workspaces
@@ -217,7 +218,7 @@ export async function hasStoredToken(workspaceId?: string): Promise<boolean> {
 }
 
 /** Notes that Linear ended the login, or (`null`) forgets whose it was once the person signs out. Only a
- *  note: it never fails its caller, and a list that couldn't be read, which reads as empty, is left alone. */
+ *  note: it never fails its caller, and a list that can't be read is left alone. */
 export async function saveLoginEnd(workspaceId: string, ended: true | null): Promise<void> {
   await inCredentialFileOrder(registryOrderKey(), async () => {
     const file = await getWorkspaceFile()

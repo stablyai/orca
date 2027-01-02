@@ -49,6 +49,7 @@ export type WorktreeTerminalProvisioningHost = {
 }
 
 export type WorktreeTerminalProvisioningArgs = TerminalSurfacing & {
+  onProvisionedTerminal?: (handle: string) => void
   worktreeSelector: string
   worktreeId: string
   worktreePath: string

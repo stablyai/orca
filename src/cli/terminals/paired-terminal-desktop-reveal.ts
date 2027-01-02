@@ -56,6 +56,26 @@ export async function revealPairedTerminalOnLocalDesktop(
   }
 }
 
+/** Show a paired server's newly launched agent chat or terminal tab in this machine's desktop app. */
+export async function revealPairedAgentTabOnLocalDesktop(
+  client: RuntimeClient,
+  target: { worktreeId: string; tabId: string; leafId?: string | null }
+): Promise<boolean> {
+  if (!client.environmentSelector) {
+    return false
+  }
+  try {
+    const environment = await resolveEnvironment(client.userDataPath, client.environmentSelector)
+    return await revealOnLocalDesktop(client, environment.id, {
+      worktreeId: target.worktreeId,
+      tabId: target.tabId,
+      ...(target.leafId ? { leafId: target.leafId } : {})
+    })
+  } catch {
+    return false
+  }
+}
+
 async function revealOnLocalDesktop(
   client: RuntimeClient,
   environmentId: string,

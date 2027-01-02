@@ -255,4 +255,7 @@ export type UISliceContextual = {
   hideWslMovedProject: (project: Pick<WslMovedProject, 'kind' | 'id' | 'distro'>) => void
   /** Drops hidden keys of projects no longer moved, so a later move lists again. */
   retainHiddenWslMovedProjects: (projects: readonly WslMovedProject[]) => void
+  /** Project picker option ids in pin order, which is also their shortcut order. */
+  pinnedProjectIds: readonly string[]
+  setPinnedProjectIds: (ids: readonly string[]) => void
 }

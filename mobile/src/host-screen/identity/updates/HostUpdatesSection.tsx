@@ -208,6 +208,7 @@ export function HostUpdatesSection(props: {
   const sheet = (
     <HostOrcaUpdateSheet
       visible={sheetOpen}
+      hostId={hostId}
       hostName={props.hostName}
       update={orca}
       online={online}

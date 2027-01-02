@@ -2,7 +2,10 @@ import type {
   DiffComment,
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
-import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
+import {
+  createDeliveredDiffCommentMatcher,
+  type DiffCommentDeliverySnapshot
+} from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
 import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { isRecord } from '../../../../../src/shared/validation/record'
@@ -69,7 +72,10 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       id,
       worktreeId: typeof candidate.worktreeId === 'string' ? candidate.worktreeId : worktreeId,
       filePath,
-      source: candidate.source === 'markdown' ? 'markdown' : 'diff',
+      source:
+        candidate.source === 'markdown' || candidate.source === 'diff'
+          ? candidate.source
+          : undefined,
       selectedText: typeof candidate.selectedText === 'string' ? candidate.selectedText : undefined,
       startLine: typeof candidate.startLine === 'number' ? candidate.startLine : undefined,
       lineNumber,
@@ -229,7 +235,7 @@ export function removeMobileDiffComments(
 
 export function removeDeliveredMobileDiffComments(
   comments: readonly DiffComment[],
-  delivered: readonly DiffComment[]
+  delivered: readonly DiffCommentDeliverySnapshot[]
 ): DiffComment[] {
   const wasDelivered = createDeliveredDiffCommentMatcher(delivered)
   return comments.filter((comment) => !wasDelivered(comment))
