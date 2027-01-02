@@ -17,6 +17,7 @@ import { botAccountSwitchBlocker } from '../chats/bot-account-switch-blocker'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
 import { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
+import { BotToolSignOutError } from '../tools/bot-tools-removal'
 import { botOldOwners, type TakeOverCloud } from './bot-old-owner'
 
 let root: string
@@ -127,7 +128,7 @@ describe('a bot that gets a new owner on the same computer', () => {
       { v: 1, orgId: 'org_acme', ownerId: 'maya' }
     ]
     expect([cloud.asked, holder(), rests()]).toEqual([[asked], 'maya', true])
-    expect(closeOldOwner).not.toHaveBeenCalled()
+    expect([bots.listing().bots[0]?.belongsTo, closeOldOwner.mock.calls]).toEqual(['Maya Lind', []])
 
     cloud.answer = YES
     let close = () => {}
@@ -138,17 +139,20 @@ describe('a bot that gets a new owner on the same computer', () => {
     close()
     await vi.waitFor(() => expect(rests()).toBe(false))
     expect(store.parts.bots.getBotMarks()).toEqual([[id, { account: 'lea', mark: 'lea-1' }]])
-    expect(bots.list()[0]?.pastOwners).toEqual([
-      { accountId: 'maya', name: 'Maya Lind', until: expect.any(Number) }
+    const [bot] = bots.listing().bots
+    expect([bot?.belongsTo, bot?.pastOwners]).toEqual([
+      undefined,
+      [{ accountId: 'maya', name: 'Maya Lind', until: expect.any(Number) }]
     ])
   })
 
   it('finishes after a restart, without asking the cloud for what it has', async () => {
-    const { id, cloud, again, closeOldOwner, store, signIn } = await office()
+    const { id, cloud, owners, again, closeOldOwner, store, signIn } = await office()
     cloud.answer = YES
-    closeOldOwner.mockRejectedValue(new Error('disk full'))
+    closeOldOwner.mockRejectedValue(new BotToolSignOutError('notes'))
     await signIn()
     await vi.waitFor(() => expect(again).toHaveLength(1))
+    expect([owners.nameOf(id), owners.heldBy(id)]).toEqual(['', 'notes'])
     await store.flushPendingOrThrowAsync()
     await closeTestStores()
 

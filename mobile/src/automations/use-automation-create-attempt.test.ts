@@ -8,7 +8,6 @@ import {
   decodeDeviceStoreValue,
   encodeDeviceStoreValue
 } from '../device-store/device-store-value-codec'
-import { markRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import type { AutomationDraft } from './automation-draft'
@@ -79,7 +78,7 @@ describe('useAutomationCreateAttempt regressions', () => {
               prompt: readStringField(params, 'prompt'),
               creationKey: readStringField(params, 'creationKey')
             })
-            throw markRpcDeliveryUnknown(new Error('Request timed out'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('Request timed out'))
           }),
           promptBDraft,
           UNTOUCHED,
@@ -91,7 +90,7 @@ describe('useAutomationCreateAttempt regressions', () => {
       expect(sentCalls).toHaveLength(2)
       expect(sentCalls[0]?.prompt).toBe('Prompt A')
       expect(sentCalls[1]?.prompt).toBe('Prompt B')
-      expect(sentCalls[1]?.creationKey).toBe(sentCalls[0]?.creationKey)
+      expect(sentCalls[1]?.creationKey).not.toBe(sentCalls[0]?.creationKey)
 
       saveDraft(promptADraft)
       s1.session.flushPendingDraftRow(formKey)
@@ -105,7 +104,7 @@ describe('useAutomationCreateAttempt regressions', () => {
     const persistedSent = readObjectField(persisted, 'sent')
     expect(readStringField(persisted, 'prompt')).toBe('Prompt A')
     expect(readStringField(readObjectField(persistedSent, 'form'), 'prompt')).toBe('Prompt B')
-    expect(readStringField(readObjectField(persistedSent, 'firstForm'), 'prompt')).toBe('Prompt A')
+    expect(readObjectField(persistedSent, 'firstForm')).toBeUndefined()
     const creationKey = readStringField(persistedSent, 'creationKey') ?? ''
     expect(creationKey).toBeTruthy()
 
@@ -201,7 +200,7 @@ describe('useAutomationCreateAttempt regressions', () => {
         await expect(
           m.api().submit(
             makeRpcClient(async () => {
-              throw markRpcDeliveryUnknown(new Error('lost reply'))
+              throw m.session.markRpcDeliveryUnknown(new Error('lost reply'))
             }),
             makeDraft({ name: 'Name 2', prompt: 'Prompt 1' }),
             UNTOUCHED,
@@ -239,7 +238,7 @@ describe('useAutomationCreateAttempt regressions', () => {
         m.api().submit(
           makeRpcClient(async (_m, params) => {
             sentKey = readStringField(params, 'creationKey') ?? ''
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw m.session.markRpcDeliveryUnknown(new Error('lost reply'))
           }),
           promptADraft,
           UNTOUCHED,
@@ -546,7 +545,7 @@ describe('useAutomationCreateAttempt regressions', () => {
           submitWith(s1, d1, async () => ({
             id: 'req-1',
             ok: false,
-            error: { code: 'automation_destination_invalid', message: 'Invalid destination' }
+            error: { code: 'internal_error', message: 'Temporary failure' }
           }))
         ).rejects.toThrow()
         const sent = readObjectField(
@@ -602,7 +601,7 @@ describe('useAutomationCreateAttempt regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
         notifyPages?.(false)
@@ -736,14 +735,14 @@ describe('useAutomationCreateAttempt regressions', () => {
         await expect(
           submitWith(s1, d1, async (_m, params) => {
             key = readStringField(params, 'creationKey') ?? ''
-            return { id: 'req-1', ok: false, error: { code: 'forbidden', message: 'Denied' } }
+            return { id: 'req-1', ok: false, error: { code: 'internal_error', message: 'Failed' } }
           })
         ).rejects.toThrow()
         const d2 = makeDraft({ prompt: p2 })
         saveDraft(s1, d2)
         await expect(
           submitWith(s1, d2, async () => {
-            throw markRpcDeliveryUnknown(new Error('lost reply'))
+            throw s1.session.markRpcDeliveryUnknown(new Error('lost reply'))
           })
         ).rejects.toThrow()
         saveDraft(s1, makeDraft({ name: 'Third edit', prompt: p2 }))
@@ -786,7 +785,11 @@ describe('useAutomationCreateAttempt regressions', () => {
           await expect(
             submitWith(s3, d, async (_m, params) => {
               smallKey = readStringField(params, 'creationKey') ?? ''
-              return { id: `req-${i}`, ok: false, error: { code: 'forbidden', message: 'Denied' } }
+              return {
+                id: `req-${i}`,
+                ok: false,
+                error: { code: 'internal_error', message: 'Failed' }
+              }
             })
           ).rejects.toThrow()
         }
