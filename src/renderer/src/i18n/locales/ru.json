@@ -455,7 +455,11 @@
       "aggregateNeedsYou": "{{count}} ждёт вас",
       "aggregateFailed": "{{count}} с ошибкой",
       "aggregateWorking": "{{count}} в работе",
-      "aggregateDone": "{{count}} готово"
+      "aggregateDone": "{{count}} готово",
+      "aggregateNeedsYou_one": "{{count}} ждёт вас",
+      "aggregateNeedsYou_few": "{{count}} ждут вас",
+      "aggregateNeedsYou_many": "{{count}} ждут вас",
+      "aggregateNeedsYou_other": "{{count}} ждут вас"
     },
     "windowMenu": {
       "openInNewWindow": "Открыть в новом окне",
@@ -26644,7 +26648,11 @@
         "copyFailed": "Не удалось скопировать",
         "loadingCommand": "Загрузка команды",
         "output": "Вывод",
-        "preview": "Предпросмотр"
+        "preview": "Предпросмотр",
+        "needsYouCount_one": "Ждёт вашего ответа: {{count}}",
+        "needsYouCount_few": "Ждут вашего ответа: {{count}}",
+        "needsYouCount_many": "Ждут вашего ответа: {{count}}",
+        "needsYouCount_other": "Ждут вашего ответа: {{count}}"
       },
       "webhookSetup": {
         "heading": "Настройка вебхука",
@@ -34663,7 +34671,11 @@
         "everyone": "Все"
       },
       "kindConnector": "Чат {{source}}",
-      "emptyHint": "Здесь появятся новые чаты, запуски автоматизаций и их исполнители."
+      "emptyHint": "Здесь появятся новые чаты, запуски автоматизаций и их исполнители.",
+      "needsYouCount_one": "Требуется ваше внимание: {{count}}",
+      "needsYouCount_few": "Требуется ваше внимание: {{count}}",
+      "needsYouCount_many": "Требуется ваше внимание: {{count}}",
+      "needsYouCount_other": "Требуется ваше внимание: {{count}}"
     },
     "needs": {
       "access": "{{person}} запросил(а) доступ",

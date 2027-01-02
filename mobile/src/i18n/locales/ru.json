@@ -9521,7 +9521,11 @@
       "none": "Чатов пока нет",
       "noneBody": "Здесь появятся ваши разговоры с ботом {{bot}}.",
       "refreshFailed": "Не удалось обновить чаты",
-      "lastRead": "Показаны последние доступные чаты."
+      "lastRead": "Показаны последние доступные чаты.",
+      "needsYouCount_one": "Требует внимания: {{count}}",
+      "needsYouCount_few": "Требуют внимания: {{count}}",
+      "needsYouCount_many": "Требуют внимания: {{count}}",
+      "needsYouCount_other": "Требуют внимания: {{count}}"
     },
     "panel": {
       "backTo": "Назад к {{name}}",
