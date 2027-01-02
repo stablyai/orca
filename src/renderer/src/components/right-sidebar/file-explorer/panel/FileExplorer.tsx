@@ -20,7 +20,7 @@ import { useFileExplorerRootNavigation } from '../navigation/use-file-explorer-r
 import { useFileExplorerScopeTransition } from '../navigation/use-file-explorer-scope-transition'
 import { basename } from '@/lib/path'
 import { isThreadWorktree } from '#shared/folder-workspaces/thread-home-worktree'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { isFolderRepo, isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
   getListeningFileExplorerWorktreePath,
   getVisibleFileExplorerWorktreePath
@@ -54,6 +54,9 @@ import { EmptyFileExplorer } from './EmptyFileExplorer'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
+import { getRepoExecutionHostId, isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { FILE_EXPLORER_FULL_ROOT } from '#shared/file-listing/file-explorer-display-root'
+import { findProjectForRepo, getMainWorkspaceGitMembers } from '@/lib/workspace/project-git-members'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
@@ -96,8 +99,47 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
   const rootOptions = useMemo(() => getExplorerDisplayRootOptions(activeWorktree), [activeWorktree])
   const rootChoice = resolveExplorerDisplayRootChoice(rootOptions, savedRoot)
   const rootNavigation = useFileExplorerRootNavigation(activeWorktreeId, rootChoice, rootOptions)
-  const worktreePath = workspaceFileRoot(activeWorktree)
-  const displayRootPath = getExplorerDisplayRootPath(worktreePath, rootChoice)
+  const anchorPath = workspaceFileRoot(activeWorktree)
+  const projects = useAppStoreKey('projects')
+  const repositories = useAppStoreKey('repos')
+  const project = useMemo(
+    () => findProjectForRepo(projects, activeWorktree?.repoId, activeWorktree?.projectId),
+    [activeWorktree?.projectId, activeWorktree?.repoId, projects]
+  )
+  // Git-backed main workspaces list their sibling checkouts on the project, not on the worktree.
+  const projectGitMembers = useMemo(() => {
+    if (!activeRepo || !activeWorktree?.path) {
+      return null
+    }
+    if (activeWorktree.taskFolderRoot || !activeWorktree.isMainWorktree) {
+      return null
+    }
+    if (!isRepoOnCatalogHost(activeRepo) || isFolderRepo(activeRepo)) {
+      return null
+    }
+    return getMainWorkspaceGitMembers({
+      project,
+      repositories,
+      anchorRepo: activeRepo,
+      anchorPath: activeWorktree.path,
+      anchorHostId: getRepoExecutionHostId(activeRepo)
+    })
+  }, [activeRepo, activeWorktree, project, repositories])
+  // Browsing a member only scopes this explorer; the workspace, branch and terminals stay put.
+  const [pickedMemberByWorktree, setPickedMemberByWorktree] = useState<Record<string, string>>({})
+  const pickedMemberPath = activeWorktreeId ? pickedMemberByWorktree[activeWorktreeId] : undefined
+  const selectedMember =
+    projectGitMembers?.find((member) => member.checkoutPath === pickedMemberPath) ??
+    projectGitMembers?.find((member) => member.checkoutPath === activeWorktree?.path) ??
+    null
+  const worktreePath = selectedMember?.checkoutPath ?? anchorPath
+  const selectedNonAnchor =
+    selectedMember && worktreePath !== activeWorktree?.path ? selectedMember : null
+  // A sparse anchor's directory choice does not describe a sibling checkout.
+  const displayRootPath = getExplorerDisplayRootPath(
+    worktreePath,
+    selectedNonAnchor ? FILE_EXPLORER_FULL_ROOT : rootChoice
+  )
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
   // Search results cover the tree; treat that like the old search view so hidden tree work pauses.
   const searchActive = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
@@ -151,7 +193,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
   const threadFolder = activeWorktree && isThreadWorktree(activeWorktree) ? worktreePath : null
   const repoName = threadFolder
     ? t('startPage.noProject', 'No project')
-    : (activeRepo?.displayName ?? folderName)
+    : (selectedNonAnchor?.displayName ?? activeRepo?.displayName ?? folderName)
   const activeRepoSupportsGit = activeRepo ? isGitRepoKind(activeRepo) : false
 
   const expanded = useMemo(() => activeExpandedDirs ?? new Set<string>(), [activeExpandedDirs])
@@ -338,6 +380,22 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
           searchRegionId={searchRegionId}
           searchToggleRef={searchToggleRef}
           onToggleSearch={toggleSearch}
+          memberPicker={
+            projectGitMembers
+              ? {
+                  members: projectGitMembers,
+                  selected: selectedMember,
+                  onPick: (checkoutPath) => {
+                    if (activeWorktreeId) {
+                      setPickedMemberByWorktree((current) => ({
+                        ...current,
+                        [activeWorktreeId]: checkoutPath
+                      }))
+                    }
+                  }
+                }
+              : null
+          }
         />
         {activeWorktree?.isSparse && (
           <FileExplorerScopeNotice

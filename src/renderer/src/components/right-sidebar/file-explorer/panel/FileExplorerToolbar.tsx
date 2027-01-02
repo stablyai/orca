@@ -1,14 +1,24 @@
 import React from 'react'
-import { Ellipsis, ListCollapse, Loader2, RefreshCw, Search } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  Ellipsis,
+  ListCollapse,
+  Loader2,
+  RefreshCw,
+  Search
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorktreeOpenInMenuItems } from '@/components/sidebar/workspace-actions/open/WorktreeOpenInMenu'
 import { translate } from '@/i18n/i18n'
@@ -46,6 +56,12 @@ type FileExplorerToolbarProps = {
   searchRegionId?: string
   searchToggleRef?: React.Ref<HTMLButtonElement>
   onToggleSearch: () => void
+  /** Sibling checkouts of a multi-repo main workspace; null when the project has one checkout. */
+  memberPicker?: {
+    members: readonly TaskFolderMemberCheckout[]
+    selected: TaskFolderMemberCheckout | null
+    onPick: (checkoutPath: string) => void
+  } | null
 }
 
 function formatOpenInAppLabel(appName: string): string {
@@ -81,7 +97,8 @@ export function FileExplorerToolbar({
   hasActiveSearchFilters,
   searchRegionId,
   searchToggleRef,
-  onToggleSearch
+  onToggleSearch,
+  memberPicker = null
 }: FileExplorerToolbarProps): React.JSX.Element {
   const t = useTranslate()
   const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
@@ -93,12 +110,49 @@ export function FileExplorerToolbar({
   const searchLabel = t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')
   return (
     <div data-explorer-toolbar="" className="flex h-7 min-h-7 items-center gap-1.5 px-2">
-      <span
-        className="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
-        title={repoTitle}
-      >
-        {repoName}
-      </span>
+      {memberPicker && memberPicker.members.length > 1 && memberPicker.selected ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="min-w-0 max-w-full shrink justify-start px-1"
+              title={memberPicker.selected.checkoutPath}
+              aria-label={`${t('sourceControl.multiRepo.selectRepo', 'Select repository')}, ${memberPicker.selected.displayName}`}
+            >
+              <span className="min-w-0 truncate text-xs font-medium text-foreground">
+                {memberPicker.selected.displayName}
+              </span>
+              <ChevronDown className="size-3 shrink-0 opacity-70" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56 max-w-[calc(100vw-1rem)]">
+            {memberPicker.members.map((member) => (
+              <DropdownMenuItem
+                key={`${member.memberId}::${member.checkoutPath}`}
+                title={member.checkoutPath}
+                onSelect={() => memberPicker.onPick(member.checkoutPath)}
+              >
+                <Check
+                  className={cn(
+                    'size-3.5 shrink-0',
+                    member === memberPicker.selected ? 'opacity-100' : 'opacity-0'
+                  )}
+                />
+                <span className="min-w-0 flex-1 truncate">{member.displayName}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <span
+          className="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
+          title={repoTitle}
+        >
+          {repoName}
+        </span>
+      )}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
