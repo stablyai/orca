@@ -13,6 +13,7 @@ import {
   recordMissingBackfillRoot,
   selectNextBackfillChunk,
   type BackfillItem,
+  type PostCompleteCursor,
   type RootBackfillState
 } from './session-search-antigravity-backfill-cursor'
 import {
@@ -25,7 +26,7 @@ import { invalidateRootsWithReadFailures } from './session-search-antigravity-pr
 const UPDATE_BATCH_SIZE = 500
 const BACKFILL_CHUNK_SIZE = 512
 
-export type AntigravityBackfillStore = Pick<
+type AntigravityBackfillStore = Pick<
   SessionSearchIndexStore,
   'acceptingReads' | 'retentionCutoff' | 'updateAntigravitySessions'
 >
@@ -48,7 +49,7 @@ export type AntigravityBackfillPass = {
 }
 
 /** What one backfill rereads: which rows it owns, what invalidates a root, and the column it writes. */
-export type AntigravityBackfillColumn = {
+type AntigravityBackfillColumn = {
   column: AntigravityColumnUpdate['column']
   includeRow: (row: SessionSearchFileRow) => boolean
   openRoot: (
@@ -62,12 +63,249 @@ export type AntigravityBackfillColumn = {
   }
 }
 
+type BackfillArgs = AntigravityBackfillPass & AntigravityBackfillColumn
+
+type RootBackfill = {
+  historyPath: string
+  items: readonly BackfillItem[]
+  state: RootBackfillState
+  read: ReturnType<AntigravityBackfillColumn['openRoot']>['read']
+  /** The rows about to be read, so prefetching never allocates ids for a whole large root. */
+  onChunk: (chunk: readonly BackfillItem[]) => void
+}
+
+/** The pass's deadline. It always admits one attempt, so an already elapsed one still advances. */
+function createBackfillDeadline(overdue: (() => boolean) | undefined) {
+  let attempts = 0
+  let outOfTime = false
+  const chunkLimit = (): number => {
+    const overdueNow = overdue?.() === true
+    if (attempts > 0 && overdueNow) {
+      outOfTime = true
+      return 0
+    }
+    return overdueNow ? 1 : BACKFILL_CHUNK_SIZE
+  }
+  return {
+    /** Failed attempts count too, so slow failing roots cannot bypass the deadline. */
+    noteAttempt: (): void => {
+      attempts += 1
+    },
+    /** How many rows the next chunk may hold; 0 once time is up. */
+    chunkLimit,
+    isUp: (): boolean => attempts > 0 && chunkLimit() === 0,
+    outOfTime: (): boolean => outOfTime
+  }
+}
+
+type BackfillDeadline = ReturnType<typeof createBackfillDeadline>
+
+function createUpdateBatch({ store, column }: BackfillArgs) {
+  let updates: [string, string][] = []
+  let failed = false
+  const flush = async (): Promise<boolean> => {
+    if (updates.length === 0) {
+      return true
+    }
+    const values = updates
+    updates = []
+    const saved = await store.updateAntigravitySessions({ column, values })
+    failed ||= !saved
+    return saved
+  }
+  return {
+    flush,
+    /** False when a full batch could not be saved. */
+    add: async (path: string, value: string): Promise<boolean> => {
+      updates.push([path, value])
+      return updates.length < UPDATE_BATCH_SIZE || flush()
+    },
+    hasFailed: (): boolean => failed
+  }
+}
+
+const acceptsReads = (args: BackfillArgs): boolean => args.store.acceptingReads !== false
+
+function readRootFailures(
+  args: BackfillArgs,
+  historyPath: string
+): { summary: boolean; metadata: boolean } {
+  const summariesDbPath = antigravitySummariesDbPath(historyPath)
+  const metadata = args.sawTransientFailure(historyPath, summariesDbPath)
+  return { metadata, summary: args.sawSummaryFailure?.(summariesDbPath) ?? metadata }
+}
+
+/** Reread a root's unchecked rows in cursor order, until they, the time or the store run out. */
+async function sweepBackfillRoot(
+  args: BackfillArgs,
+  deadline: BackfillDeadline,
+  { historyPath, items, state, read, onChunk }: RootBackfill
+) {
+  let fullCursor = state.fullCursor
+  let maxCursor: PostCompleteCursor | null = state.fullMaxCursor
+  const checkedRecent: string[] = []
+  const batch = createUpdateBatch(args)
+  let touched = false
+  let incomplete = false
+
+  const selectChunks = (): ((limit: number) => BackfillItem[]) => {
+    const cursor = createBackfillChunkCursor()
+    return (limit) =>
+      selectNextBackfillChunk(items, state, {
+        full: args.full,
+        limit,
+        pendingFullCursor: fullCursor,
+        pendingMaxCursor: maxCursor,
+        cursor
+      })
+  }
+
+  function* admittedItems(): Generator<BackfillItem> {
+    let nextChunk = selectChunks()
+    while (!incomplete) {
+      throwIfAiVaultScanCancelled(args.signal)
+      const limit = acceptsReads(args) ? deadline.chunkLimit() : 0
+      if (limit === 0) {
+        incomplete = true
+        return
+      }
+      let chunk = nextChunk(limit)
+      if (
+        chunk.length === 0 &&
+        !touched &&
+        args.full &&
+        !state.fullComplete &&
+        state.fullWrapPending
+      ) {
+        // Nothing remained past the old cursor after invalidation; wrap now to revisit <= cursor.
+        state.fullCursor = null
+        state.fullWrapPending = false
+        state.recentCheckedPaths.clear()
+        fullCursor = null
+        nextChunk = selectChunks()
+        chunk = nextChunk(limit)
+      }
+      if (chunk.length === 0) {
+        return
+      }
+      touched = true
+      args.cache?.noteBackfillRootAttempt(historyPath)
+      onChunk(chunk)
+      for (const item of chunk) {
+        throwIfAiVaultScanCancelled(args.signal)
+        if (!acceptsReads(args) || deadline.isUp()) {
+          incomplete = true
+          return
+        }
+        deadline.noteAttempt()
+        yield item
+      }
+      if (chunk.length < limit) {
+        return
+      }
+    }
+  }
+
+  /** False when the rest of the root must wait for a later pass. */
+  const backfillItem = async (item: BackfillItem): Promise<boolean> => {
+    const value = await read(item, state)
+    if (value && !(await batch.add(item.path, value))) {
+      return false
+    }
+    const failures = readRootFailures(args, historyPath)
+    if (failures.summary) {
+      // Stop early only when the summaries DB itself is unavailable; optional metadata failures
+      // keep their retry debt without halting later readable rows.
+      incomplete = true
+      return Boolean(value)
+    }
+    if (state.fullComplete) {
+      maxCursor = { rank: item.rank, path: item.path }
+    } else if (args.full) {
+      fullCursor = item.path
+    }
+    if (!value && !args.full && !failures.metadata) {
+      checkedRecent.push(item.path)
+    }
+    return true
+  }
+
+  for (const item of admittedItems()) {
+    try {
+      if (await backfillItem(item)) {
+        continue
+      }
+    } catch (error) {
+      throwIfAiVaultScanCancelled(args.signal)
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw error
+      }
+    }
+    incomplete = true
+    break
+  }
+  if (!(await batch.flush())) {
+    incomplete = true
+  }
+  return {
+    touched,
+    writeFailed: batch.hasFailed(),
+    progress: { incomplete, lastFullCursor: fullCursor, lastMaxCursor: maxCursor, checkedRecent }
+  }
+}
+
+async function backfillRoot(
+  args: BackfillArgs,
+  deadline: BackfillDeadline,
+  historyPath: string,
+  items: readonly BackfillItem[]
+): Promise<void> {
+  let candidateIds: ReadonlyMap<string, ReadonlySet<string>> = new Map()
+  const root = args.openRoot(historyPath, items, () => candidateIds)
+  const beforeFingerprint = await root.fingerprint()
+  if (beforeFingerprint === null) {
+    // Rotate past roots whose fingerprint fails, so they never starve healthy ones.
+    deadline.noteAttempt()
+    args.cache?.noteBackfillRootAttempt(historyPath)
+    return
+  }
+  const state = initRootBackfillState(args.cache?.getBackfill(historyPath), beforeFingerprint)
+  if (isAllMissingFingerprint(beforeFingerprint)) {
+    recordMissingBackfillRoot(state, items, args.full)
+    args.cache?.setBackfill(historyPath, state)
+    return
+  }
+  const { touched, writeFailed, progress } = await sweepBackfillRoot(args, deadline, {
+    historyPath,
+    items,
+    state,
+    read: root.read,
+    onChunk: (chunk) => {
+      candidateIds = new Map([[historyPath, new Set(chunk.map((item) => item.sessionId))]])
+    }
+  })
+  const failures = readRootFailures(args, historyPath)
+  const hasProgress = touched || (args.full && !state.fullComplete)
+  if (!hasProgress || !acceptsReads(args) || writeFailed || failures.summary) {
+    return
+  }
+  const afterFingerprint = await root.fingerprint()
+  if (afterFingerprint === null) {
+    return
+  }
+  commitBackfillPass(state, items, {
+    beforeFingerprint,
+    afterFingerprint,
+    full: args.full,
+    partialFailure: failures.metadata,
+    ...progress
+  })
+  args.cache?.setBackfill(historyPath, state)
+}
+
 /** Reread one column of indexed Antigravity rows whose metadata changed without a transcript write. */
-export async function backfillAntigravityRows(
-  args: AntigravityBackfillPass & AntigravityBackfillColumn
-): Promise<{ outOfTime: boolean }> {
-  const acceptsReads = () => args.store.acceptingReads !== false
-  if (!acceptsReads()) {
+export async function backfillAntigravityRows(args: BackfillArgs): Promise<{ outOfTime: boolean }> {
+  if (!acceptsReads(args)) {
     return { outOfTime: false }
   }
   args.cache?.syncRetentionCutoff(args.store.retentionCutoff)
@@ -83,220 +321,20 @@ export async function backfillAntigravityRows(
   if (byHistoryPath.size === 0) {
     return { outOfTime: false }
   }
-
-  let outOfTime = false
-  let processed = 0
-  const orderedRoots = args.cache
-    ? args.cache.orderBackfillRoots([...byHistoryPath.keys()])
-    : [...byHistoryPath.keys()]
-
-  for (const historyPath of orderedRoots) {
-    const items = byHistoryPath.get(historyPath)!
+  const deadline = createBackfillDeadline(args.overdue)
+  const historyPaths = [...byHistoryPath.keys()]
+  for (const historyPath of args.cache?.orderBackfillRoots(historyPaths) ?? historyPaths) {
     throwIfAiVaultScanCancelled(args.signal)
-    if (!acceptsReads()) {
+    if (!acceptsReads(args) || deadline.isUp()) {
       break
     }
-    if (processed > 0 && args.overdue?.() === true) {
-      outOfTime = true
-      break
-    }
-    let currentChunkMap = new Map<string, ReadonlySet<string>>()
-    const root = args.openRoot(historyPath, items, () => currentChunkMap)
-    const beforeFingerprint = await root.fingerprint()
-    if (beforeFingerprint === null) {
-      // Count failed fingerprint probes toward deadline admission and rotate past failing roots.
-      processed += 1
-      args.cache?.noteBackfillRootAttempt(historyPath)
-      continue
-    }
-
-    const state = initRootBackfillState(args.cache?.getBackfill(historyPath), beforeFingerprint)
-    if (isAllMissingFingerprint(beforeFingerprint)) {
-      recordMissingBackfillRoot(state, items, args.full)
-      args.cache?.setBackfill(historyPath, state)
-      continue
-    }
-
-    const summariesDbPath = antigravitySummariesDbPath(historyPath)
-    let committedFullCursor = state.fullCursor
-    let committedMaxCursor = state.fullMaxCursor
-    let pendingFullCursor = committedFullCursor
-    let pendingMaxCursor = committedMaxCursor
-    let chunkCursor = createBackfillChunkCursor()
-    const checkedRecent: string[] = []
-    let updates: [string, string][] = []
-    let incomplete = false
-    let writeFailed = false
-    let rootTouched = false
-
-    const flushUpdates = async (): Promise<boolean> => {
-      if (updates.length === 0) {
-        committedFullCursor = pendingFullCursor
-        committedMaxCursor = pendingMaxCursor
-        return true
-      }
-      const batch = updates
-      updates = []
-      const ok = await args.store.updateAntigravitySessions({
-        column: args.column,
-        values: batch
-      })
-      if (!ok) {
-        writeFailed = true
-        return false
-      }
-      committedFullCursor = pendingFullCursor
-      committedMaxCursor = pendingMaxCursor
-      return true
-    }
-
-    const nextChunk = (limit: number): BackfillItem[] =>
-      selectNextBackfillChunk(items, state, {
-        full: args.full,
-        limit,
-        pendingFullCursor,
-        pendingMaxCursor,
-        cursor: chunkCursor
-      })
-
-    while (true) {
-      throwIfAiVaultScanCancelled(args.signal)
-      if (!acceptsReads()) {
-        incomplete = true
-        break
-      }
-      const overdueNow = args.overdue?.() === true
-      if (processed > 0 && overdueNow) {
-        outOfTime = true
-        incomplete = true
-        break
-      }
-      const limit = overdueNow ? 1 : BACKFILL_CHUNK_SIZE
-      let chunk = nextChunk(limit)
-      if (
-        chunk.length === 0 &&
-        !rootTouched &&
-        args.full &&
-        !state.fullComplete &&
-        state.fullWrapPending
-      ) {
-        // Nothing remained past the old cursor after invalidation; wrap now to revisit <= cursor.
-        state.fullCursor = null
-        state.fullWrapPending = false
-        state.recentCheckedPaths.clear()
-        committedFullCursor = null
-        pendingFullCursor = null
-        chunkCursor = createBackfillChunkCursor()
-        chunk = nextChunk(limit)
-      }
-      if (chunk.length === 0) {
-        break
-      }
-      rootTouched = true
-      args.cache?.noteBackfillRootAttempt(historyPath)
-      // Bound prefetch IDs to the admitted chunk so large backfills never allocate O(N) Sets upfront.
-      currentChunkMap = new Map([[historyPath, new Set(chunk.map((item) => item.sessionId))]])
-      for (const item of chunk) {
-        throwIfAiVaultScanCancelled(args.signal)
-        if (!acceptsReads()) {
-          incomplete = true
-          break
-        }
-        // Always admit at least one item per pass so an already-elapsed deadline still advances.
-        if (processed > 0 && args.overdue?.() === true) {
-          outOfTime = true
-          incomplete = true
-          break
-        }
-        // Count every admitted attempt (including failures) so slow failing roots cannot bypass the deadline.
-        processed += 1
-        try {
-          const value = await root.read(item, state)
-          if (value) {
-            updates.push([item.path, value])
-            if (updates.length >= UPDATE_BATCH_SIZE && !(await flushUpdates())) {
-              incomplete = true
-              break
-            }
-          }
-          // Stop early only when the summaries DB itself is transiently unavailable; optional
-          // metadata read failures (e.g. unreadable projects.json) retain retry debt without
-          // halting later readable summary resolutions.
-          const summaryFailed = args.sawSummaryFailure
-            ? args.sawSummaryFailure(summariesDbPath)
-            : args.sawTransientFailure(historyPath, summariesDbPath)
-          if (summaryFailed) {
-            incomplete = true
-            if (!value) {
-              break
-            }
-            continue
-          }
-          const metadataFailed = args.sawTransientFailure(historyPath, summariesDbPath)
-          if (state.fullComplete) {
-            pendingMaxCursor = { rank: item.rank, path: item.path }
-          } else if (args.full) {
-            pendingFullCursor = item.path
-          }
-          if (!value) {
-            if (!args.full && !metadataFailed) {
-              checkedRecent.push(item.path)
-            }
-            if (updates.length === 0) {
-              committedFullCursor = pendingFullCursor
-              committedMaxCursor = pendingMaxCursor
-            }
-          }
-        } catch (error) {
-          throwIfAiVaultScanCancelled(args.signal)
-          if (error instanceof Error && error.name === 'AbortError') {
-            throw error
-          }
-          incomplete = true
-          break
-        }
-      }
-      if (incomplete || chunk.length < limit) {
-        break
-      }
-    }
-
-    if (!(await flushUpdates())) {
-      incomplete = true
-    }
-    const rootPartialFailure = args.sawTransientFailure(historyPath, summariesDbPath)
-    const rootSummaryFailed = args.sawSummaryFailure
-      ? args.sawSummaryFailure(summariesDbPath)
-      : rootPartialFailure
-    if (
-      (rootTouched || (args.full && !state.fullComplete)) &&
-      acceptsReads() &&
-      !writeFailed &&
-      !rootSummaryFailed
-    ) {
-      const afterFingerprint = await root.fingerprint()
-      if (afterFingerprint !== null) {
-        commitBackfillPass(state, items, {
-          beforeFingerprint,
-          afterFingerprint,
-          full: args.full,
-          incomplete,
-          partialFailure: rootPartialFailure,
-          lastFullCursor: committedFullCursor,
-          lastMaxCursor: committedMaxCursor,
-          checkedRecent
-        })
-        args.cache?.setBackfill(historyPath, state)
-      }
-    }
-    if (outOfTime) {
+    await backfillRoot(args, deadline, historyPath, byHistoryPath.get(historyPath)!)
+    if (deadline.outOfTime()) {
       break
     }
   }
-
-  if (args.full && !outOfTime && acceptsReads()) {
-    args.cache?.pruneBackfillRoots(new Set(byHistoryPath.keys()))
+  if (args.full && !deadline.outOfTime() && acceptsReads(args)) {
+    args.cache?.pruneBackfillRoots(new Set(historyPaths))
   }
-
-  return { outOfTime }
+  return { outOfTime: deadline.outOfTime() }
 }

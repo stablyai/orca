@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
-import { agentCliManualUpdate } from '../../../../shared/agent-launch/installation/agent-cli-update'
+import { agentCliManualUpdate } from '#shared/agent-launch/installation/agent-cli-update'
 import {
   agentCliUpdateOfferedRow,
   agentCliUpdateStartable
-} from '../../../../shared/agent-launch/installation/agent-cli-update-runs'
+} from '#shared/agent-launch/installation/agent-cli-update-runs'
 import {
   runAgentCliUpdateRow,
   type AgentCliUpdateRow
@@ -26,6 +26,7 @@ import {
 } from './agent-cli-update-card-run'
 import { AgentCliUpdateToast } from './AgentCliUpdateToast'
 import type { AgentCliUpdateToastItem } from './AgentCliUpdateToastList'
+import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { openAgentCliUpdateFailure } from './agent-cli-update-failure-modal'
 import { useAgentCliUpdateGroups } from './use-agent-cli-update-groups'
 
@@ -67,7 +68,9 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
           ? 'failed'
           : 'done'
   const offerRows = rows.filter((row) => row.update !== null)
-  const visible = view !== 'offer' || (offerRows.length > 0 && wait === 0)
+  const offerDue = view === 'offer' && offerRows.length > 0 && wait === 0
+  const offerTurn = useCornerCardTurn('agent-cli-update', offerDue)
+  const visible = view !== 'offer' || offerTurn
 
   // Sync dismissal memory written in another window so acting there clears this card immediately.
   useEffect(

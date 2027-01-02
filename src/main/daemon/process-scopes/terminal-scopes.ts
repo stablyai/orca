@@ -39,6 +39,13 @@ import type {
   PtyProcessCeilingState
 } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 
+/** Keeps the rest of a scope running after the kernel OOM-kills one process; older systemd rejects it. */
+export const OOM_CONTINUE_PROPERTY = 'OOMPolicy=continue'
+const STOP_TIMEOUT_PROPERTY = 'TimeoutStopSec=5s'
+export const PROVIDER_SCOPE_ARGS = [
+  `--property=${OOM_CONTINUE_PROPERTY}`,
+  `--property=${STOP_TIMEOUT_PROPERTY}`
+]
 const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
 /** Reserve tasks for shell hooks and a build step before accepting an opt-in ceiling. */
 const MIN_CEILING = 64
@@ -96,7 +103,7 @@ export function terminalSliceName(launchId: string): string {
   return `orca_ptys_${launchId}.slice`
 }
 
-export function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
+function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
   for (const dir of [...SYSTEM_BIN_DIRS, ...(path ?? '').split(delimiter)].filter(isAbsolute)) {
     try {
       accessSync(join(dir, name), constants.X_OK)
@@ -124,7 +131,7 @@ export async function findSystemFirstExecutableAsync(
  * systemd 258+ enables `$VAR`/`${VAR}` expansion in `--scope` argv by default, which corrupts
  * provider prompts and shell arguments; systemd < 254 rejects `--expand-environment=no`.
  */
-export function probeNoExpandEnvironment(
+function probeNoExpandEnvironment(
   systemdRun: string,
   run: TerminalScopeRunner = defaultTerminalScopeRunner,
   env: NodeJS.ProcessEnv = process.env
@@ -178,6 +185,57 @@ type ResolveInput = {
   findExecutable?: (name: string) => string | null
   unifiedCgroup?: () => boolean
   setWindowsLimit?: (limit: number) => boolean
+}
+
+type ScopePropertiesProbe =
+  | { ok: false; timedOut: boolean }
+  | { ok: true; sliceControlGroup: string; cgroupValues: Record<string, string> }
+
+/** Starts one throwaway scope with these properties and reads back what the kernel made of them. */
+function probeScopeProperties(
+  properties: readonly string[],
+  {
+    systemdRun,
+    slice,
+    noExpandEnvironment,
+    run,
+    managerEnv
+  }: {
+    systemdRun: string
+    slice: string
+    noExpandEnvironment: boolean
+    run: TerminalScopeRunner
+    managerEnv: NodeJS.ProcessEnv
+  }
+): ScopePropertiesProbe {
+  const probe = run(
+    systemdRun,
+    [
+      '--user',
+      '--scope',
+      '--quiet',
+      '--collect',
+      ...(noExpandEnvironment ? ['--expand-environment=no'] : []),
+      `--slice=${slice}`,
+      ...properties.map((property) => `--property=${property}`),
+      '--',
+      '/bin/sh',
+      '-c',
+      PROBE_SCRIPT
+    ],
+    managerEnv
+  )
+  const [cgroupLine, ...limitLines] = probe.stdout.trim().split('\n')
+  if (probe.code !== 0 || probe.timedOut || !cgroupLine?.startsWith('0::/')) {
+    return { ok: false, timedOut: probe.timedOut }
+  }
+  const cgroupValues = Object.fromEntries(
+    limitLines.map((line) => {
+      const at = line.indexOf('=')
+      return [line.slice(0, at), line.slice(at + 1).trim()]
+    })
+  )
+  return { ok: true, sliceControlGroup: dirname(cgroupLine.slice('0::'.length)), cgroupValues }
 }
 
 /** Enable scopes only after a successful property probe; report limits only when kernel files confirm them. */
@@ -247,33 +305,22 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
     }
     let probeTimedOut = false
     // Probe properties directly: unsupported scope properties fail the entire terminal launch.
-    const base = ['TimeoutStopSec=5s', ...(limit !== null ? [`TasksMax=${limit}`] : [])]
-    const tiers = [['OOMPolicy=continue', ...base], base]
+    const base = [STOP_TIMEOUT_PROPERTY, ...(limit !== null ? [`TasksMax=${limit}`] : [])]
+    const tiers = [[OOM_CONTINUE_PROPERTY, ...base], base]
     // Retry without memory properties so their rejection does not disable terminal isolation.
     const candidates =
       memoryRequest.properties.length > 0
         ? [...tiers.map((tier) => [...tier, ...memoryRequest.properties]), ...tiers]
         : tiers
     for (const properties of candidates) {
-      const probe = run(
+      const probe = probeScopeProperties(properties, {
         systemdRun,
-        [
-          '--user',
-          '--scope',
-          '--quiet',
-          '--collect',
-          ...(noExpandEnvironment ? ['--expand-environment=no'] : []),
-          `--slice=${slice}`,
-          ...properties.map((property) => `--property=${property}`),
-          '--',
-          '/bin/sh',
-          '-c',
-          PROBE_SCRIPT
-        ],
+        slice,
+        noExpandEnvironment,
+        run,
         managerEnv
-      )
-      const [cgroupLine, ...limitLines] = probe.stdout.trim().split('\n')
-      if (probe.code !== 0 || probe.timedOut || !cgroupLine?.startsWith('0::/')) {
+      })
+      if (!probe.ok) {
         probeTimedOut ||= probe.timedOut
         // Stop retries after a timeout to preserve the launcher’s startup budget.
         if (probe.timedOut) {
@@ -281,13 +328,7 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
         }
         continue
       }
-      const cgroupValues = Object.fromEntries(
-        limitLines.map((line) => {
-          const at = line.indexOf('=')
-          return [line.slice(0, at), line.slice(at + 1).trim()]
-        })
-      )
-      const sliceControlGroup = dirname(cgroupLine.slice('0::'.length))
+      const { sliceControlGroup, cgroupValues } = probe
       // TasksMax can be accepted without pids delegation; check actual kernel enforcement.
       const enforced = limit !== null && cgroupValues['pids.max'] === String(limit)
       const memoryApplied = enforcedTerminalMemoryLimits(properties, cgroupValues)

@@ -39,6 +39,7 @@ import {
   getCodexTerminalServerIsolationSearchKeywords,
   getCodexTerminalServerIsolationTitle
 } from './runtime/codex-terminal-server-isolation-copy'
+import { getCodexAppVisibilitySearchEntry } from './behavior/codex-app-visibility-copy'
 import {
   getCodexHistorySharingDescription,
   getCodexHistorySharingSearchKeywords,
@@ -108,6 +109,8 @@ const DELETE_ORCA_CHATS_SEARCH_ENTRY_ID = 'delete-orca-chats'
 const AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID = 'agent-chat-choice'
 /** The Installed list, where each chat agent's row holds its Chat | CLI choice. */
 export const AGENTS_INSTALLED_SECTION_ID = 'agents-installed'
+export const CUSTOM_ACP_AGENTS_SECTION_ID = 'agents-custom-acp'
+export const CUSTOM_CLI_AGENTS_SECTION_ID = 'agents-custom-cli'
 
 /** The top Chat or Terminal tiles that set this computer's default. */
 export const AGENT_DEFAULT_SURFACE_SECTION_ID = 'agents-default-surface'
@@ -209,6 +212,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getCodexHistorySharingDescription(),
     keywords: getCodexHistorySharingSearchKeywords()
   },
+  getCodexAppVisibilitySearchEntry(),
   { ...getDeleteOrcaChatsSearchEntry(), id: DELETE_ORCA_CHATS_SEARCH_ENTRY_ID },
   { ...getDeleteAgentHistorySearchEntry(), id: DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID },
   {
@@ -242,6 +246,37 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
       ['components.native-chat.composer.permissionFullAccess', 'Full access'],
       ['auto.components.settings.agents.search.skip', 'skip'],
       ['auto.components.settings.agents.search.checks', 'checks']
+    ])
+  },
+  {
+    targetSectionId: CUSTOM_ACP_AGENTS_SECTION_ID,
+    title: translate('settings.chat.customAcp.title', 'Custom ACP agents'),
+    description: translate(
+      'settings.chat.customAcp.description',
+      'Add agents from the Official ACP Registry or define your own stdio ACP connectors for Chat UI.'
+    ),
+    keywords: searchKeywords([
+      ['settings.chat.customAcp.searchAcp', 'acp'],
+      ['settings.chat.customAcp.searchRegistry', 'registry'],
+      ['settings.chat.customAcp.searchCustom', 'custom'],
+      ['settings.chat.customAcp.searchConnector', 'connector'],
+      ['settings.chat.customAcp.searchBringYourOwn', 'bring your own']
+    ])
+  },
+  {
+    targetSectionId: CUSTOM_CLI_AGENTS_SECTION_ID,
+    title: translate('settings.chat.customCli.title', 'Custom CLI agents'),
+    description: translate(
+      'settings.chat.customCli.description',
+      'Configure custom terminal CLI/TUI agents with optional OSC 7501, Claude hook, or Pi extension status reporting.'
+    ),
+    keywords: searchKeywords([
+      ['settings.chat.customCli.searchCli', 'cli'],
+      ['settings.chat.customCli.searchTui', 'tui'],
+      ['settings.chat.customCli.searchTerminal', 'terminal'],
+      ['settings.chat.customCli.searchCustom', 'custom'],
+      ['settings.chat.customCli.searchHooks', 'hooks'],
+      ['settings.chat.customCli.searchOsc', 'osc 7501']
     ])
   },
   ...getAgentCacheTimerSearchEntries(),

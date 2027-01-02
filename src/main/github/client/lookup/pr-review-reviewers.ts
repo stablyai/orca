@@ -4,9 +4,7 @@ import type {
   HostedReviewReviewState
 } from '#shared/rpc-contract/source-control/hosted-review-params'
 
-/** Requests, latest reviews and the author, read in the same query as access so they agree. */
-export const GITHUB_REVIEWER_FIELDS = `author { login }
-      reviewDecision
+export const GITHUB_REVIEWER_FIELDS = `reviewDecision
       reviewRequests(first: 100) {
         nodes { requestedReviewer {
           __typename

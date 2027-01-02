@@ -6,29 +6,35 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { connectorTripErrorMessage } from '@/components/bots/connectors/connector-trip-copy'
+import { useHostBots } from '@/lib/bot-catalog'
 import { connectorLinksCalls } from '@/lib/bot-connector-host-calls'
-import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
-import { refreshBotGitHub } from '@/lib/bot-github-state'
-import { refreshBotLinear } from '@/lib/bot-linear-state'
+import { refreshBotDiscord, useBotDiscord } from '@/lib/bots/connectors/bot-discord-state'
+import { refreshBotGitHub } from '@/lib/bots/connectors/bot-github-state'
+import { refreshBotLinear } from '@/lib/bots/connectors/bot-linear-state'
+import { refreshHostBotTeams } from '@/lib/bots/connectors/bot-teams-state'
 import {
   cancelConnectorConnect,
   startConnectorConnect,
   useConnectorConnect
-} from '@/lib/connector-connect-state'
-import { refreshConnectorLinks, useConnectorLinks } from '@/lib/connector-links-state'
-import { BOT_DISCORD_OFF } from '../../../../../../shared/connector-bot-discord-contract'
-import { BOT_SLACK_SIGN_IN_OFF } from '../../../../../../shared/connector-bot-slack-contract'
+} from '@/lib/bots/connectors/connector-connect-state'
+import {
+  refreshConnectorLinks,
+  useConnectorLinks
+} from '@/lib/bots/connectors/connector-links-state'
+import { BOT_DISCORD_OFF } from '#shared/connector-bot-discord-contract'
+import { BOT_SLACK_SIGN_IN_OFF } from '#shared/connector-bot-slack-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { ConnectorConnectSource } from '../../../../../../shared/connectors/connector-cloud-contract'
+} from '#shared/execution-host/execution-host'
+import type { ConnectorConnectSource } from '#shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_LINK_SOURCES,
   type ConnectorLink,
   type ConnectorLinkSource
-} from '../../../../../../shared/connectors/connector-links-contract'
+} from '#shared/connectors/connector-links-contract'
 import { LinkedAccountsList, type LinkedAccountsTrip } from './LinkedAccountsList'
+import { withTeamsPlaces } from './teams-link-places'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useServerBotsEnabled } from '@/components/settings/bots/use-server-bots-enabled'
 
@@ -52,6 +58,10 @@ function linksErrorMessage(code: string, hostName: string | null): string {
 
 /** A link or unlink changes what the source's own settings show too. */
 function refreshSource(hostId: ExecutionHostId, source: ConnectorLinkSource): Promise<unknown> {
+  // A company's bots answer nobody until their owner is linked there.
+  if (source === 'teams') {
+    return refreshHostBotTeams(hostId)
+  }
   if (source === 'linear') {
     return refreshBotLinear(hostId)
   }
@@ -104,6 +114,11 @@ function LinkedAccountsSection({
 }: LinkedAccountsProps): React.JSX.Element | null {
   const t = useTranslate()
   const view = useConnectorLinks(hostId)
+  // They name the companies of Teams links, and are read for nothing else.
+  const bots = useHostBots(
+    hostId,
+    view.status === 'ready' && view.links.some(({ source }) => source === 'teams')
+  )
   const discordView = useBotDiscord(hostId)
   // Linking alone grants no install or turn-on; show whenever cloud Discord is active (one gate to flip if restricted to allowlist).
   const discordLinkAllowed = discordView.status === 'ready'
@@ -113,7 +128,11 @@ function LinkedAccountsSection({
     github: useTrip(hostId, 'github', hostName),
     linear: useTrip(hostId, 'linear', hostName),
     discord:
-      rawDiscordTrip && !discordLinkAllowed ? { ...rawDiscordTrip, canLink: false } : rawDiscordTrip
+      rawDiscordTrip && !discordLinkAllowed
+        ? { ...rawDiscordTrip, canLink: false }
+        : rawDiscordTrip,
+    // Linked by pressing "Link Orca account" in Teams, never from here.
+    teams: null
   } satisfies Record<ConnectorLinkSource, LinkedAccountsTrip>
 
   if (view.status === 'off' || view.status === 'loading') {
@@ -136,6 +155,9 @@ function LinkedAccountsSection({
 
   // A second account of a service lets the person pick another one there.
   const link = (source: ConnectorLinkSource): void => {
+    if (source === 'teams') {
+      return
+    }
     const another = view.links.some((entry) => entry.source === source)
     void startConnectorConnect(hostId, source, {
       switchAccount: another,
@@ -165,7 +187,7 @@ function LinkedAccountsSection({
   return (
     <LinkedAccountsList
       sources={sources}
-      links={view.links}
+      links={withTeamsPlaces(view.links, bots)}
       trips={trips}
       onLink={link}
       onCancel={cancel}

@@ -1,11 +1,11 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { useCallback } from 'react'
 import { useAppStore } from '@/store/index'
 import { buildGitHubPRRefreshStateClearToken } from '@/store/github/refresh/pr-refresh-state'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
-import { needsUpstreamStatusFollowUp } from '../../../../../../shared/git/remotes/git-publish-target-status'
+import { needsUpstreamStatusFollowUp } from '#shared/git/remotes/git-publish-target-status'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import {
   hasChecksPanelGitStatusBranchChanged,
@@ -18,18 +18,15 @@ import { checksPanelReviewStableKey } from '../comments/pr-comments-ai-launch-ac
 import { loadRefreshedPullRequestDetails } from './manual-refresh-pull-request-details'
 import { recordManualRefreshBreadcrumb } from './manual-refresh-breadcrumb'
 import { getHostedReviewManualRefreshError } from '../../hosted-review/provider-actions/github-refresh-error-copy'
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import {
   checksPanelManualRefreshProvider,
+  isWslHostStoppedOrIdle,
   refreshChecksPanelHostedReview,
+  refreshFallbackCard,
   refreshGitHubSidebarCaches,
-  refreshHostedReviewForClick,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
-import {
-  getSidebarWorkItemDetailsCacheKey,
-  hasActivePullRequestSidebarDetailsSubscriber
-} from '../review-data/use-pull-request-sidebar-details'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
@@ -113,6 +110,7 @@ export function useChecksPanelManualRefresh(
       panelContextKeyRef.current === panelContextKey
     const refreshStartedAt = Date.now()
     const refreshProvider = checksPanelManualRefreshProvider(groups)
+    const wslHostStoppedOrIdleAtClick = isWslHostStoppedOrIdle(repoOptions.repoOwnerExecutionHostId)
     let refreshOutcome = 'started'
     setIsRefreshing(true)
     recordManualRefreshBreadcrumb(groups, repo.id, refreshProvider, { event: 'start' })
@@ -222,20 +220,17 @@ export function useChecksPanelManualRefresh(
               }
             }
           )
-          // Read this click's settlement now; the key-wide slot can belong to another read after the card read.
+          // A confirmed GitHub PR read also writes the review card.
           const prLookupFailed =
             !refreshedPR && useAppStore.getState().prRefreshStates[prCacheKey]?.status === 'error'
-          if (!isCurrentRequest()) {
-            return
-          }
-          // The PR read above owns GitHub's refresh status, checks and comments; the review card read only refreshes the card.
-          await refreshHostedReviewForClick(
-            groups,
-            repo,
-            branch,
-            refreshedPR?.number ?? fallbackGitHubPRNumber
-          ).catch(() => null)
-          if (!isCurrentRequest()) {
+          if (
+            !(await refreshFallbackCard(
+              groups,
+              refreshedPR?.number ?? null,
+              wslHostStoppedOrIdleAtClick,
+              isCurrentRequest
+            ))
+          ) {
             return
           }
           if (prLookupFailed) {
@@ -261,14 +256,7 @@ export function useChecksPanelManualRefresh(
               isCurrentRequest() &&
               checksPanelReviewStableKey(asyncResultKeyRef.current) ===
                 checksPanelReviewStableKey(prRequestKey)
-            // Warm the shared PR details cache only when a visible sidebar details consumer observes this PR.
-            if (
-              hasActivePullRequestSidebarDetailsSubscriber(
-                getSidebarWorkItemDetailsCacheKey(repo, refreshedPR)
-              )
-            ) {
-              void refreshGitHubSidebarCaches(repo, refreshedPR).catch(() => {})
-            }
+            void refreshGitHubSidebarCaches(repo, refreshedPR).catch(() => {})
             await loadRefreshedPullRequestDetails(
               groups,
               repo,

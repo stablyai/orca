@@ -1,5 +1,5 @@
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
-import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
+import { RelayOuterError } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
 
 // Only a relay-hello refusal is the relay's verdict on a credential; a bare 4401
 // close also covers a first-frame timeout, which proves nothing about it.
@@ -22,7 +22,7 @@ export function isRelayGoingAway(error: unknown): boolean {
   return error instanceof RelayOuterError && !error.rejectedByRelayHello && error.code === 1001
 }
 
-export const FOREGROUND_IMMEDIATE_REDIAL_WINDOW_MS = 5_000
+const FOREGROUND_IMMEDIATE_REDIAL_WINDOW_MS = 5_000
 
 // First drop of a retained Relay right after foreground return is usually an OS-killed background socket.
 export function isTransportDropEligibleForImmediateRedial(args: {

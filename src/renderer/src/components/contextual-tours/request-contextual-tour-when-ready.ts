@@ -1,5 +1,6 @@
-import type { ContextualTourId } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+import type { ContextualTourId } from '#shared/feature-education/contextual-tours/contextual-tours'
 import { useAppStore } from '@/store'
+import { isTourHeldByStartPage } from './start-page-tour-gate'
 
 type RequestContextualTourWhenReadyArgs = {
   id: ContextualTourId
@@ -10,8 +11,6 @@ type RequestContextualTourWhenReadyArgs = {
   waitForActiveTourToClear?: boolean
   shouldContinue?: () => boolean
 }
-
-export type { RequestContextualTourWhenReadyArgs }
 
 export function requestContextualTourWhenReady(
   args: RequestContextualTourWhenReadyArgs
@@ -40,9 +39,11 @@ export function requestContextualTourWhenReady(
       return
     }
 
-    before.requestContextualTour(args.id, args.source, args.wasFeaturePreviouslyInteracted, {
-      force: true
-    })
+    if (!isTourHeldByStartPage(before, args.id, args.source)) {
+      before.requestContextualTour(args.id, args.source, args.wasFeaturePreviouslyInteracted, {
+        force: true
+      })
+    }
 
     const after = useAppStore.getState()
     if (after.activeContextualTourId === args.id || attempts >= maxAttempts) {

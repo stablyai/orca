@@ -1,6 +1,6 @@
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
@@ -9,13 +9,10 @@ import {
   nextProviderRequestId,
   ownsInflightRequest,
   pendingPRCommentReactions,
-  registerActiveCommentsRequest,
-  unregisterActiveCommentsRequest,
-  type InflightComments,
   type PRCommentReactionChange
 } from '../requests/request-coordination'
 import { mergePRCommentIntoList } from './pr-comment-cache'
-import { keepKnownReviewThreads } from '../../../../../shared/github/comments/keep-known-review-threads'
+import { keepKnownReviewThreads } from '#shared/github/comments/keep-known-review-threads'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
@@ -25,7 +22,7 @@ import {
   getGitHubWorkItemRequestContext
 } from '../work-items/work-item-routing'
 
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 export const createCommentFetchActions = (
   set: AppStoreSet,
   get: AppStoreGet
@@ -39,16 +36,16 @@ export const createCommentFetchActions = (
     )
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-    const cacheKey = sourceScopedRepoCacheKey(
+    const cacheKey = sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      prCommentsCacheSuffix(prNumber, options?.prRepo),
-      requestSettings,
-      repo?.connectionId,
-      repo?.executionHostId,
-      options?.sourceContext,
-      repo !== undefined
-    )
+      suffix: prCommentsCacheSuffix(prNumber, options?.prRepo),
+      settings: requestSettings,
+      connectionId: repo?.connectionId,
+      executionHostId: repo?.executionHostId,
+      sourceContext: options?.sourceContext,
+      hasRepoOwner: repo !== undefined
+    })
     const cached = get().commentsCache[cacheKey]
     const force = Boolean(options?.force) || options?.userRefresh === true
     const inflightRequest = inflightCommentsRequests.get(cacheKey)
@@ -61,17 +58,11 @@ export const createCommentFetchActions = (
     }
 
     const requestId = nextProviderRequestId()
-    const requestStartedAt = Date.now()
     // Carry the replaced read's local posts: its reply will no longer publish them.
     const postedComments: PRComment[] = [...(inflightRequest?.postedComments ?? [])]
     const savedReactions: PRCommentReactionChange[] = [...(inflightRequest?.savedReactions ?? [])]
-    const inflightEntry: InflightComments = {
-      promise: Promise.resolve(null),
-      requestId,
-      postedComments,
-      savedReactions
-    }
-    registerActiveCommentsRequest(cacheKey, inflightEntry)
+    const patches: ((entries: PRComment[]) => PRComment[])[] = []
+    let reply: Promise<PRComment[]> | undefined
     const request = (async () => {
       try {
         const requestContext = getGitHubWorkItemRequestContext(
@@ -81,7 +72,7 @@ export const createCommentFetchActions = (
           repoPath,
           options?.sourceContext
         )
-        const reply =
+        reply =
           requestContext.target.kind === 'environment'
             ? callRuntimeRpc(
                 { kind: 'environment', environmentId: requestContext.target.environmentId },
@@ -105,28 +96,20 @@ export const createCommentFetchActions = (
                 sourceContext: options?.sourceContext,
                 ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               })
-        inflightEntry.reply = reply
         // If this read fails, the read it replaced still lands its answer, which is newer than the cache.
         let comments = await reply.catch(async (err: unknown) => {
           if (!inflightRequest?.reply) {
             throw err
           }
+          patches.unshift(...inflightRequest.patches)
           return inflightRequest.reply.catch(() => {
             throw err
           })
         })
-        const mutatedDuringRead = inflightEntry.mutated === true
-        const currentOwner = inflightCommentsRequests.get(cacheKey)
-        const isCurrentOwner = currentOwner?.requestId === requestId
-        if (mutatedDuringRead || !isCurrentOwner) {
-          // Wait only for a distinct superseding owner, never this request's own promise.
-          if (currentOwner && currentOwner.requestId !== requestId) {
-            await currentOwner.promise
-          }
-          const latest = get().commentsCache[cacheKey]
-          return latest?.data && (mutatedDuringRead || latest.fetchedAt >= requestStartedAt)
-            ? latest.data
-            : comments
+        if (!ownsInflightRequest(inflightCommentsRequests, cacheKey, requestId)) {
+          // Its callers show the owner's answer, so a late superseded reply cannot repaint older comments.
+          const replacement = await inflightCommentsRequests.get(cacheKey)?.promise
+          return get().commentsCache[cacheKey]?.data ?? replacement ?? null
         }
         comments = keepKnownReviewThreads(comments, get().commentsCache[cacheKey]?.data ?? [])
         if (postedComments.length > 0) {
@@ -146,6 +129,9 @@ export const createCommentFetchActions = (
         ]) {
           comments = setReactionOnSubject(comments, reactionSubjectId, content, reacted)
         }
+        for (const patch of patches) {
+          comments = patch(comments)
+        }
         set((s) => ({
           commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
             data: comments,
@@ -162,15 +148,20 @@ export const createCommentFetchActions = (
         console.error('Failed to fetch PR comments:', err)
         return cachedComments ?? null
       } finally {
-        unregisterActiveCommentsRequest(cacheKey, inflightEntry)
         if (ownsInflightRequest(inflightCommentsRequests, cacheKey, requestId)) {
           inflightCommentsRequests.delete(cacheKey)
         }
       }
     })()
 
-    inflightEntry.promise = request
-    inflightCommentsRequests.set(cacheKey, inflightEntry)
+    inflightCommentsRequests.set(cacheKey, {
+      promise: request,
+      reply,
+      requestId,
+      postedComments,
+      savedReactions,
+      patches
+    })
     return request
   }
   return {

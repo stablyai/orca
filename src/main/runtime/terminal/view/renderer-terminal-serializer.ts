@@ -3,7 +3,7 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 
-export type RendererTerminalSerializerHost = {
+type RendererTerminalSerializerHost = {
   getHandleRecord(
     handle: string
   ): Pick<TerminalHandleRecord, 'worktreeId' | 'tabId' | 'ptyId'> | undefined

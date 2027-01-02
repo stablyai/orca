@@ -2,6 +2,7 @@
 import type { Bot } from '#shared/bot-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import type { ChatTabPlacement } from '../../runtime/session-tabs/chat/agent-session-tab-layout'
 import type { ChatTabPublishing } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import type { SessionTabClosingPart } from '../../runtime/session-lifecycle/close/session-tab-closing-part'
@@ -14,7 +15,7 @@ export async function showBotSessionTab(
   chats: ChatTabPublishing,
   bot: Pick<Bot, 'folderWorkspaceId' | 'agent'>,
   sessionId: string,
-  { activate = false }: { activate?: boolean } = {}
+  { activate = false, placement }: { activate?: boolean; placement?: ChatTabPlacement } = {}
 ): Promise<void> {
   // The agent shows its own chat: the tab is for whom the chat was created.
   const chatPerson = chats.chatTabPersonOf(sessionId)
@@ -29,7 +30,8 @@ export async function showBotSessionTab(
       bot.agent,
       readAgentSessionRecordStore()?.getRecord(sessionId)?.provider
     ),
-    activate
+    activate,
+    ...(placement ? { placement } : {})
   })
 }
 

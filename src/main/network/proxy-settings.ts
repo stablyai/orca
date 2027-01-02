@@ -1,8 +1,12 @@
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { clearElectronProxyCredentialsForSession } from './electron-proxy-credentials'
 import { runBoundedProxyApplication } from './bounded-proxy-application'
 import { notifyProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
-import { defaultProxySession, type ProxySession } from './electron-default-proxy-session'
+import {
+  defaultProxySession,
+  type ProxySession,
+  type ProxyLookupSession
+} from './electron-default-proxy-session'
 import { resolveProxyPolicyWithoutSession, type ProxyApplyResult } from './proxy-policy-resolution'
 import {
   applySessionProxyResult,
@@ -16,7 +20,7 @@ import {
 
 type ElectronProxyOptions = ProxyApplyOptions & { proxySession?: ProxySession }
 
-const sessionProxyApplications = new WeakMap<ProxySession, SessionProxyApplicationState>()
+const sessionProxyApplications = new WeakMap<ProxyLookupSession, SessionProxyApplicationState>()
 
 export function clearProxySessionCredentials(proxySession: ProxySession): void {
   const state = sessionProxyApplications.get(proxySession)
@@ -27,7 +31,9 @@ export function clearProxySessionCredentials(proxySession: ProxySession): void {
 }
 
 /** Wait for the newest policy; apply errors keep requests fail-closed. */
-export async function awaitProxySessionApplication(proxySession: ProxySession): Promise<boolean> {
+export async function awaitProxySessionApplication(
+  proxySession: ProxyLookupSession
+): Promise<boolean> {
   while (true) {
     const state = sessionProxyApplications.get(proxySession)
     if (!state || state.retired) {
@@ -55,7 +61,7 @@ export function isProxySessionApplicationReady(proxySession: ProxySession): bool
 }
 
 export function getProxySessionApplicationReadiness(
-  proxySession: ProxySession
+  proxySession: ProxyLookupSession
 ): boolean | Promise<boolean> {
   const state = sessionProxyApplications.get(proxySession)
   if (!state || (!state.retired && state.readiness === 'ready')) {
@@ -79,7 +85,7 @@ export function isProxySessionDirect(proxySession: ProxySession): boolean {
 }
 
 /** True when proxySession is pinned to an app/env fixed_servers override rather than OS system policy. */
-export function isProxySessionPinnedOverride(proxySession: ProxySession): boolean {
+export function isProxySessionPinnedOverride(proxySession: ProxyLookupSession): boolean {
   const state = sessionProxyApplications.get(proxySession)
   return state !== undefined && !state.retired && state.appliedKey !== null
 }

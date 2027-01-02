@@ -99,6 +99,17 @@ export function takeStart(): { writeKey: string; held: CaptureMessage[] } | null
   return start
 }
 
+export function dropHeldEvent(event: CaptureMessage['event']): void {
+  for (let i = heldCaptures.length - 1; i >= 0; i -= 1) {
+    if (heldCaptures[i]!.event === event) {
+      heldCaptures.splice(i, 1)
+    }
+  }
+  if (heldCaptures.length === 0) {
+    retireFirstFlushDeadline()
+  }
+}
+
 export function resetStart(): void {
   writeKey = null
   storeRef = null

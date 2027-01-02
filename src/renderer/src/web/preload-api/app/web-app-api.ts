@@ -23,7 +23,6 @@ export function createWebAppApi(): Partial<PreloadApi> {
           devRepoRoot: null,
           dockBadgeLabel: null
         }),
-      getFeatureWallAssetBaseUrl: () => Promise.resolve('/'),
       getLocalHostname: () => Promise.resolve(''),
       setWindowMaterialSuppressed: () => Promise.resolve(),
       relaunch: () => Promise.resolve(window.location.reload()),
@@ -62,12 +61,7 @@ export function createWebAppApi(): Partial<PreloadApi> {
       getFloatingTerminalCwd: () => Promise.resolve(''),
       getFloatingMarkdownDirectory: () => Promise.resolve(''),
       pickFloatingMarkdownDocument: () => Promise.resolve(null),
-      pickFloatingWorkspaceDirectory: () => Promise.resolve(null),
-      // Browser fallback has no app-owned userData dir; reject so the sentinel can't claim sensitive evidence was persisted.
-      writeTerminalRenderDesyncEvidence: () =>
-        Promise.reject(
-          new Error('Terminal render evidence is unavailable in the browser fallback.')
-        )
+      pickFloatingWorkspaceDirectory: () => Promise.resolve(null)
     }
   }
 }

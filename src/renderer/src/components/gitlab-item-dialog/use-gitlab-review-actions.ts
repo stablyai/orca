@@ -9,8 +9,8 @@ import type {
   GitLabAssignableUser,
   GitLabMRReviewersUpdateResult,
   GitLabWorkItem
-} from '../../../../shared/gitlab/gitlab-types'
-import { getGitLabContextLineOldNumber } from '../../../../shared/gitlab/mr-inline-comment-position'
+} from '#shared/gitlab/gitlab-types'
+import { getGitLabContextLineOldNumber } from '#shared/gitlab/mr-inline-comment-position'
 import {
   dedupeGitLabUsers,
   gitLabUserKey,
@@ -29,6 +29,7 @@ export function useGitLabReviewActions(
 ) {
   const {
     claimDetailsOwner,
+    clearInlineCommentTarget,
     details,
     inlineCommentBody,
     inlineCommentFilePath,
@@ -49,26 +50,25 @@ export function useGitLabReviewActions(
       return
     }
     setReviewerOptionsLoading(true)
-    const ownsResult = claimDetailsOwner()
+    const { ownsSession } = claimDetailsOwner()
     try {
       // Opened by the user's reviewer-picker click, so it may start a stopped WSL distro.
       const users = await gitLabApiFor(repoSelector).listAssignableUsers({
         ...repoSelector,
         wakeWslDistro: true
       })
-      if (ownsResult()) {
+      if (ownsSession()) {
         setReviewerOptions(dedupeGitLabUsers(users))
       }
     } catch {
       // Options stay unset so the next click asks again.
     } finally {
-      if (mountedRef.current) {
+      if (ownsSession()) {
         setReviewerOptionsLoading(false)
       }
     }
   }, [
     claimDetailsOwner,
-    mountedRef,
     repoSelector,
     reviewerOptions,
     reviewerOptionsLoading,
@@ -87,12 +87,12 @@ export function useGitLabReviewActions(
         projectRef: details.item.projectRef ?? item.projectRef ?? null
       }
       setReviewerUpdating(true)
-      const ownsResult = claimDetailsOwner()
+      const { ownsSession, stillOnSameItem } = claimDetailsOwner()
       try {
         // GitLab replaces the whole list, so start from who is on it now, not when the dialog opened.
         const fresh = await gitLabApiFor(repoSelector).workItemDetails({ ...target, type: 'mr' })
         if (!fresh?.reviewers) {
-          if (ownsResult()) {
+          if (stillOnSameItem()) {
             toast.error(
               translate(
                 'auto.components.GitLabItemDialog.gitlabActionFailed',
@@ -108,7 +108,7 @@ export function useGitLabReviewActions(
         const nextReviewers = requested ? [...others, reviewer] : others
         const reviewerIds = nextReviewers.flatMap((row) => row.id ?? [])
         if (reviewerIds.length !== nextReviewers.length) {
-          if (ownsResult()) {
+          if (stillOnSameItem()) {
             toast.error(
               translate(
                 'auto.components.GitLabItemDialog.ceaf7c30c7',
@@ -122,7 +122,7 @@ export function useGitLabReviewActions(
         const result: GitLabMRReviewersUpdateResult = alreadyDone
           ? { ok: true, reviewers: currentReviewers }
           : await gitLabApiFor(repoSelector).updateMRReviewers({ ...target, reviewerIds })
-        if (!ownsResult()) {
+        if (!stillOnSameItem() || (result.ok && !ownsSession())) {
           return
         }
         if (result.ok) {
@@ -143,10 +143,10 @@ export function useGitLabReviewActions(
         }
       } finally {
         onItemChanged()
-        // Only while this item is still shown: a switched-to item keeps its own read and busy state.
-        if (ownsResult()) {
+        if (ownsSession()) {
           setReviewerUpdating(false)
-          // Why: a failed response doesn't prove the host kept the old reviewers; reread on every attempted write.
+        }
+        if (stillOnSameItem()) {
           handleRefresh()
         }
       }
@@ -187,8 +187,8 @@ export function useGitLabReviewActions(
       return
     }
     const oldLine = getGitLabContextLineOldNumber(file.diff, line)
-    const ownsResult = claimDetailsOwner()
-    await sendInlineComment(async () => {
+    const { ownsSession, stillOnSameItem } = claimDetailsOwner()
+    const sent = await sendInlineComment(async () => {
       const result = await gitLabApiFor(repoSelector).addMRInlineComment({
         ...repoSelector,
         iid: item.number,
@@ -208,10 +208,12 @@ export function useGitLabReviewActions(
         return result.ok
       }
       if (result.ok) {
-        if (ownsResult()) {
+        if (ownsSession()) {
           setDetails((current) =>
             current ? { ...current, comments: [...current.comments, result.comment] } : current
           )
+        } else if (stillOnSameItem()) {
+          handleRefresh()
         }
         useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
         toast.success(
@@ -225,10 +227,16 @@ export function useGitLabReviewActions(
       if (mountedRef.current) {
         showGitLabMutationError(error)
       }
+      return false
     })
+    if (sent) {
+      clearInlineCommentTarget()
+    }
   }, [
     claimDetailsOwner,
+    clearInlineCommentTarget,
     details,
+    handleRefresh,
     inlineCommentBody,
     inlineCommentFilePath,
     inlineCommentLine,
@@ -245,6 +253,7 @@ export function useGitLabReviewActions(
         return
       }
       setResolvingThreadId(threadId)
+      const { ownsSession, stillOnSameItem } = claimDetailsOwner()
       try {
         const res = await gitLabApiFor(repoSelector).resolveMRDiscussion({
           ...repoSelector,
@@ -254,7 +263,7 @@ export function useGitLabReviewActions(
           projectRef: item.projectRef
         })
         if (res.ok) {
-          if (mountedRef.current) {
+          if (ownsSession()) {
             setDetails((current) =>
               current
                 ? {
@@ -266,6 +275,8 @@ export function useGitLabReviewActions(
                 : current
             )
             useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
+          } else if (stillOnSameItem()) {
+            handleRefresh()
           }
         } else if (mountedRef.current) {
           toast.error(codeHostErrorText(res))
@@ -275,12 +286,20 @@ export function useGitLabReviewActions(
           showGitLabMutationError(error)
         }
       } finally {
-        if (mountedRef.current) {
+        if (ownsSession()) {
           setResolvingThreadId(null)
         }
       }
     },
-    [item, repoSelector, mountedRef, setDetails, setResolvingThreadId]
+    [
+      claimDetailsOwner,
+      handleRefresh,
+      item,
+      mountedRef,
+      repoSelector,
+      setDetails,
+      setResolvingThreadId
+    ]
   )
 
   return {

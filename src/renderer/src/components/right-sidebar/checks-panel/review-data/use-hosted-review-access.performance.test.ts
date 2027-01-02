@@ -1,317 +1,248 @@
 // @vitest-environment happy-dom
 
-/**
- * Perf and race contract for useHostedReviewAccess (#71698):
- * guards bounded visibility-toggle reads, account isolation, originating-review callback binding,
- * and cold/warm setLabels races against in-flight reads.
- */
-
-import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+// #71698: saved permissions must never cross accounts, lose a saved change or multiply provider reads.
+import { act, createElement, Fragment } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { emitGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { useAppStore } from '@/store/index'
 import type { Repo } from '#shared/repository/repo-types'
 import type { HostedReviewPropertiesResult } from '#shared/rpc-contract/source-control/hosted-review-params'
-import type { HostedReviewState } from '#shared/source-control/hosted-review/hosted-review-contracts'
-import {
-  getHostedReviewPropertiesCacheKey,
-  hostedReviewPropertiesCache
-} from '@/runtime/source-control/reviews/hosted-review-properties-client'
-import { useHostedReviewAccess } from './use-hosted-review-access'
+import { wrapIo } from '#shared/testing/operation-count.test-support'
+import { checkReads, makePR, REPO } from '../pull-request-sidebar-details.test-harness'
+import { refreshGitHubSidebarCaches } from '../refresh/hosted-review-manual-refresh'
+import { hostedReviewAccessCache } from './hosted-review-access-cache'
+import { refreshVisibleHostedReviewAccess, useHostedReviewAccess } from './use-hosted-review-access'
 
-const repo: Repo = {
-  id: 'repo-1',
-  path: '/repo',
-  displayName: 'repo',
-  badgeColor: '#000',
-  addedAt: 0,
-  executionHostId: 'local'
-}
-const aliceRepo: Repo = { ...repo, ghAccount: { host: 'github.com', user: 'alice' } }
-const bobRepo: Repo = { ...repo, ghAccount: { host: 'github.com', user: 'bob' } }
-const prRepo = { owner: 'base', repo: 'app' }
-const runtimeCall = vi.fn()
-const lbl = (name: string, color = '0e8a16') => [{ name, color }]
-const openReview = (number = 7, updatedAt?: string) => ({
-  provider: 'github' as const,
-  number,
-  state: 'open' as const,
-  ...(updatedAt ? { updatedAt } : {})
-})
-const rev = (login: string, id: number, requested = false) => [
-  { kind: 'user' as const, login, avatarUrl: '', id, requested, state: null }
-]
-const defer = () => Promise.withResolvers<unknown>()
-const flush = () => act(async () => {})
-const mountAccess = (updatedAt?: string) =>
-  renderHook(() => useHostedReviewAccess(repo, openReview(7, updatedAt), prRepo, true))
-const settle = (d: PromiseWithResolvers<unknown>, v: unknown) =>
-  act(async () => {
-    d.resolve(v)
-    await Promise.resolve()
-  })
-const ghKey = (r: Repo, number: number) =>
-  getHostedReviewPropertiesCacheKey(r, {
-    provider: 'github',
-    number,
-    prRepo: { host: 'github.com', ...prRepo }
-  })
-const makeProps = (
-  overrides: Partial<HostedReviewPropertiesResult> = {}
-): HostedReviewPropertiesResult => ({
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+type Review = NonNullable<Parameters<typeof useHostedReviewAccess>[1]>
+type Snap = { current: ReturnType<typeof useHostedReviewAccess> | null }
+type View = { repo?: Repo; review?: Review; visible?: boolean; snap?: Snap }
+
+const BUG = { name: 'bug', color: 'ff0000' }
+const ACCESS: HostedReviewPropertiesResult = {
+  labels: [],
   canClose: true,
-  canReopen: false,
+  canReopen: true,
   canChangeDraft: true,
   canEditLabels: true,
-  labels: lbl('old', 'ededed'),
   canRequestReviewers: true,
-  allowsMultipleReviewers: true,
-  reviewers: rev('rev1', 11),
-  ...overrides
-})
-const ok = (overrides?: Partial<HostedReviewPropertiesResult>, id = '1') => ({
-  id,
-  ok: true,
-  result: makeProps(overrides)
-})
+  allowsMultipleReviewers: true
+}
+const PR: Review = { ...makePR(42), provider: 'github' }
+const MR: Review = {
+  ...PR,
+  url: 'https://gitlab.com/acme/app/-/merge_requests/42',
+  provider: 'gitlab',
+  prRepo: undefined,
+  gitlabProject: { host: 'gitlab.com', path: 'acme/app' }
+}
+const PUSHED: Review = { ...PR, headSha: 'sha-42-v2', updatedAt: '2026-12-16T10:05:00Z' }
+const initialStore = useAppStore.getState()
 
-beforeEach(() => {
-  hostedReviewPropertiesCache.clear()
-  runtimeCall.mockReset()
-  vi.stubGlobal('api', { ...window.api, runtime: { call: runtimeCall } })
-})
-
-afterEach(() => {
-  cleanup()
-  hostedReviewPropertiesCache.clear()
-  vi.unstubAllGlobals()
-})
-
-it('reads access once per review state, never again for visibility toggles', async () => {
-  runtimeCall.mockResolvedValue(ok({ canReopen: true }))
-  const initial: { state: HostedReviewState; visible: boolean } = { state: 'open', visible: true }
-  const { rerender, result } = renderHook(
-    ({ state, visible }: { state: HostedReviewState; visible: boolean }) =>
-      useHostedReviewAccess(repo, { provider: 'github', number: 7, state }, prRepo, visible),
-    { initialProps: initial }
-  )
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(1)
-  for (let i = 0; i < 10; i += 1) {
-    rerender({ state: 'open', visible: false })
-    rerender({ state: 'open', visible: true })
+function Probe({ repo = REPO, review = PR, visible = true, snap }: View): null {
+  const result = useHostedReviewAccess(repo, review, visible)
+  if (snap) {
+    snap.current = result
   }
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(1)
-  rerender({ state: 'merged', visible: true })
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(2)
-  act(() => result.current.reload())
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(3)
-})
+  return null
+}
 
-it('reports loading again while a failed access read is retried', async () => {
-  runtimeCall.mockRejectedValueOnce(new Error('offline'))
-  const { result } = mountAccess()
-  await flush()
-  expect([result.current.error, result.current.loading]).toEqual([true, false])
-  runtimeCall.mockReturnValueOnce(new Promise(() => {}))
-  act(() => result.current.reload())
-  expect([result.current.error, result.current.loading]).toEqual([false, true])
-})
+describe('useHostedReviewAccess', () => {
+  let root: Root
+  let snap: Snap
+  const read = vi.fn<(params: unknown) => Promise<HostedReviewPropertiesResult>>()
+  const tick = () => act(async () => vi.advanceTimersByTimeAsync(10))
+  const show = async (...views: View[]) => {
+    act(() =>
+      root.render(createElement(Fragment, null, ...views.map((view) => createElement(Probe, view))))
+    )
+    await tick()
+  }
+  const hold = () => {
+    const held = Promise.withResolvers<HostedReviewPropertiesResult>()
+    read.mockReturnValueOnce(held.promise)
+    return held
+  }
+  const labels = () => {
+    const access = snap.current?.access
+    return access && access !== 'legacy' ? access.labels?.map(({ name }) => name) : access
+  }
 
-it('isolates cached properties per GitHub account binding so switched accounts never share permissions', async () => {
-  runtimeCall
-    .mockResolvedValueOnce(ok({ canClose: true }, '1'))
-    .mockResolvedValueOnce(ok({ canClose: false }, '2'))
-  const review = openReview()
-  const { rerender, result } = renderHook(
-    ({ r }: { r: Repo }) => useHostedReviewAccess(r, review, prRepo, true),
-    { initialProps: { r: aliceRepo } }
-  )
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(1)
-  expect(result.current.access).toMatchObject({ canClose: true })
-  rerender({ r: bobRepo })
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(2)
-  expect(result.current.access).toMatchObject({ canClose: false })
-  rerender({ r: aliceRepo })
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(2)
-  expect(result.current.access).toMatchObject({ canClose: true })
-})
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-16T12:00:00Z'))
+    read.mockReset().mockImplementation(async () => ACCESS)
+    const call = wrapIo('rpc', async ({ params }: { params: unknown }) => ({
+      id: '1',
+      ok: true,
+      result: await read(params)
+    }))
+    vi.stubGlobal('api', {
+      ...window.api,
+      gh: { ...window.api?.gh, onWorkItemMutated: () => () => {} },
+      runtime: { ...window.api?.runtime, call }
+    })
+    useAppStore.setState({ ...initialStore, repos: [REPO] }, true)
+    hostedReviewAccessCache.clear()
+    snap = { current: null }
+    root = createRoot(document.createElement('div'))
+  })
 
-it('binds setLabels and reload to the originating review and account after switching the hook to another review', async () => {
-  runtimeCall
-    .mockResolvedValueOnce(ok({ labels: lbl('a-old', 'ededed') }, '1'))
-    .mockResolvedValueOnce(ok({ labels: lbl('b-initial', '111111') }, '2'))
-    .mockResolvedValueOnce(ok({ canChangeDraft: false, labels: lbl('a-reloaded') }, '3'))
-  const { rerender, result } = renderHook(
-    ({ r, number }: { r: Repo; number: number }) =>
-      useHostedReviewAccess(r, openReview(number), prRepo, true),
-    { initialProps: { r: aliceRepo, number: 7 } }
-  )
-  await flush()
-  const { setLabels: saveLabelsA, reload: reloadA } = result.current
+  afterEach(() => {
+    act(() => root.unmount())
+    clearRuntimeCompatibilityCache()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
 
-  rerender({ r: bobRepo, number: 99 })
-  await flush()
-  expect(result.current.access).toMatchObject({ labels: lbl('b-initial', '111111') })
-
-  act(() => saveLabelsA(lbl('a-saved')))
-  expect(result.current.access).toMatchObject({ labels: lbl('b-initial', '111111') })
-  const keyA = ghKey(aliceRepo, 7)
-  expect(hostedReviewPropertiesCache.get(keyA)?.access).toMatchObject({ labels: lbl('a-saved') })
-
-  act(() => reloadA())
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(3)
-  expect(runtimeCall).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      method: 'hostedReview.properties',
-      params: expect.objectContaining({ target: expect.objectContaining({ number: 7 }) })
+  it.each([PR, MR])('reads $provider once across visits, hiding and window resume', (review) =>
+    checkReads(1, async (visits) => {
+      hostedReviewAccessCache.clear()
+      for (let i = 0; i < visits; i += 1) {
+        await show({ review, snap })
+        expect(labels()).toEqual([])
+        await show({ review, snap, visible: false })
+        act(() => useAppStore.getState().refreshAllGitHub())
+        await show()
+      }
     })
   )
-  expect(result.current.access).toMatchObject({ labels: lbl('b-initial', '111111') })
-  expect(hostedReviewPropertiesCache.get(keyA)?.access).toMatchObject({
-    canChangeDraft: false,
-    labels: lbl('a-reloaded')
+
+  it('shares one read between views and never lets an older copy restart it', () =>
+    checkReads(2, async (views) => {
+      hostedReviewAccessCache.clear()
+      await show({ snap })
+      const older = Array.from({ length: views }, () => ({}))
+      await show({ snap, review: PUSHED }, ...older)
+      await show({ snap, review: PUSHED }, ...older, {})
+      expect(snap.current).toMatchObject({ loading: false, error: false })
+    }))
+
+  it('keeps 50 reviews and re-reads one after five minutes', async () => {
+    for (let number = 1; number <= 60; number += 1) {
+      await show({ review: { ...PR, number } })
+    }
+    expect(hostedReviewAccessCache.size).toBe(50)
+    await show()
+    await show({ review: { ...PR, number: 60 } })
+    expect(read).toHaveBeenCalledTimes(60)
+    await show()
+    vi.setSystemTime(Date.now() + 300_001)
+    await show({ review: { ...PR, number: 60 } })
+    expect(read).toHaveBeenCalledTimes(61)
   })
-})
 
-it('retires an in-flight read when setLabels folds a confirmed label save', async () => {
-  runtimeCall.mockResolvedValueOnce(ok(undefined, '1'))
-  const { result } = mountAccess()
-  await flush()
-  const inFlight = defer()
-  runtimeCall.mockReturnValueOnce(inFlight.promise)
-  act(() => result.current.reload())
-  act(() => result.current.setLabels(lbl('saved')))
-  expect(result.current.access).toMatchObject({ labels: lbl('saved') })
-  await settle(inFlight, ok({ labels: lbl('stale-before-save', 'd73a4a') }, '2'))
-  expect(result.current.access).toMatchObject({ labels: lbl('saved') })
-})
-
-it('starts a replacement read instead of stalling when setLabels runs during a cold read', async () => {
-  const [coldRead, replacementRead] = [defer(), defer()]
-  runtimeCall.mockReturnValueOnce(coldRead.promise).mockReturnValueOnce(replacementRead.promise)
-  const { result } = mountAccess()
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(1)
-  expect(result.current).toMatchObject({ access: null, error: false, loading: true })
-
-  act(() => result.current.setLabels(lbl('saved')))
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(2)
-
-  await settle(coldRead, ok({ labels: lbl('stale-cold', 'd73a4a') }, '1'))
-  expect(result.current).toMatchObject({ access: null, error: false, loading: true })
-
-  await settle(replacementRead, ok({ labels: lbl('saved') }, '2'))
-  expect(result.current).toMatchObject({
-    error: false,
-    loading: false,
-    access: expect.objectContaining({ labels: lbl('saved') })
+  it('never saves one account’s permissions for another when the account changes mid-read', async () => {
+    const as = (user: string) => ({ ...REPO, ghAccount: { host: 'github.com', user } })
+    useAppStore.setState({ repos: [as('alice')] })
+    const late = hold()
+    await show({ repo: as('alice'), snap })
+    act(() => useAppStore.setState({ repos: [as('bob')] }))
+    await act(async () => late.resolve({ ...ACCESS, author: 'seen by bob' }))
+    await show({ repo: as('bob'), snap })
+    expect(read).toHaveBeenCalledTimes(2)
+    act(() => useAppStore.setState({ repos: [as('alice')] }))
+    await show({ repo: as('alice'), snap })
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(snap.current?.access).toEqual(ACCESS)
   })
-})
 
-it('preserves saved labels and revalidates v2 when setLabels races a pending warm v1->v2 read', async () => {
-  const [v2Initial, v2Replacement, v2Revisit] = [defer(), defer(), defer()]
-  runtimeCall
-    .mockResolvedValueOnce(ok({ canChangeDraft: true, reviewers: rev('v1-rev', 1) }, '1'))
-    .mockReturnValueOnce(v2Initial.promise)
-    .mockReturnValueOnce(v2Replacement.promise)
-    .mockReturnValueOnce(v2Revisit.promise)
-
-  type Props = { state: HostedReviewState; updatedAt: string; visible: boolean }
-  const initialProps: Props = { state: 'open', updatedAt: 't1', visible: true }
-  const { rerender, result } = renderHook(
-    ({ state, updatedAt, visible }: Props) =>
-      useHostedReviewAccess(
-        repo,
-        { provider: 'github', number: 7, state, updatedAt },
-        prRepo,
-        visible
-      ),
-    { initialProps }
+  it.each(['on screen', 'hidden'])(
+    'keeps labels saved during a read with the view %s, then reads once more',
+    async (view) => {
+      const visible = view === 'on screen'
+      await show({ snap })
+      const late = hold()
+      await show({ snap, review: PUSHED })
+      await show({ snap, review: PUSHED, visible })
+      read.mockResolvedValue({ ...ACCESS, labels: [BUG] })
+      await act(async () => snap.current?.setLabels([BUG]))
+      await act(async () => late.resolve(ACCESS))
+      await show({ snap, review: PUSHED, visible })
+      expect(labels()).toEqual(['bug'])
+      expect(read).toHaveBeenCalledTimes(visible ? 3 : 2)
+      await show({ snap, review: PUSHED })
+      expect(read).toHaveBeenCalledTimes(3)
+      expect(labels()).toEqual(['bug'])
+    }
   )
-  await flush()
-  rerender({ state: 'draft', updatedAt: 't2', visible: true })
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(2)
 
-  const key = ghKey(repo, 7)
-  act(() => result.current.setLabels(lbl('saved')))
-  expect(result.current.access).toMatchObject({ labels: lbl('saved') })
-  expect(hostedReviewPropertiesCache.get(key)?.reviewVersion).toBe('["open","t1",""]')
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(3)
-
-  await settle(v2Initial, ok({ canChangeDraft: false, labels: lbl('stale-v2', 'd73a4a') }, '2'))
-  expect(result.current.access).toMatchObject({ labels: lbl('saved') })
-
-  // Hiding and saving while v2Replacement is pending must still revalidate on revisit instead of reusing v1 as v2.
-  const saveBeforeHide = result.current.setLabels
-  rerender({ state: 'draft', updatedAt: 't2', visible: false })
-  act(() => saveBeforeHide(lbl('saved-hidden')))
-  expect(hostedReviewPropertiesCache.get(key)?.reviewVersion).toBe('["open","t1",""]')
-  rerender({ state: 'draft', updatedAt: 't2', visible: true })
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(4)
-
-  const expected = {
-    canChangeDraft: false,
-    labels: lbl('saved-hidden'),
-    reviewers: rev('v2-rev', 2, true)
-  }
-  await settle(v2Revisit, ok(expected, '4'))
-  expect(result.current.access).toMatchObject({
-    canChangeDraft: false,
-    labels: lbl('saved-hidden'),
-    reviewers: [expect.objectContaining({ login: 'v2-rev' })]
+  it('keeps a late save with its own review after switching', async () => {
+    await show({ snap })
+    const save = snap.current?.setLabels
+    await show({ snap, review: { ...PR, number: 7 } })
+    act(() => save?.([BUG]))
+    expect(labels()).toEqual([])
+    await show({ snap })
+    expect(labels()).toEqual(['bug'])
+    expect(read).toHaveBeenCalledTimes(2)
   })
-  expect(hostedReviewPropertiesCache.get(key)?.reviewVersion).toBe('["draft","t2",""]')
-})
 
-it('settles without ping-ponging when two visible hooks share a key at different updatedAt stamps', async () => {
-  const pendingReads: PromiseWithResolvers<unknown>[] = []
-  runtimeCall.mockImplementation(() => {
-    const d = defer()
-    pendingReads.push(d)
-    return d.promise
+  it.each([false, true])(
+    'reads again after the pull request changes elsewhere (read running: %s)',
+    async (running) => {
+      const late = running ? hold() : null
+      await show({ snap })
+      await show()
+      emitGitHubWorkItemDetailsCacheMutation({
+        repoPath: REPO.path,
+        repoId: REPO.id,
+        type: 'pr',
+        number: 42
+      })
+      await act(async () => late?.resolve(ACCESS))
+      read.mockResolvedValue({ ...ACCESS, canClose: false })
+      await show({ snap })
+      expect(read).toHaveBeenCalledTimes(2)
+      expect(snap.current?.access).toMatchObject({ canClose: false })
+    }
+  )
+
+  it('keeps known permissions after a failed read and retries only on the next visit', async () => {
+    await show({ snap })
+    read.mockRejectedValueOnce(new Error('offline'))
+    await show({ snap, review: PUSHED })
+    await act(async () => snap.current?.setLabels([BUG]))
+    await show({ snap, review: { ...PUSHED } })
+    expect([labels(), snap.current?.error, read.mock.calls.length]).toEqual([['bug'], true, 2])
+    await show()
+    await show({ snap, review: PUSHED })
+    expect([labels(), snap.current?.error, read.mock.calls.length]).toEqual([[], false, 3])
   })
-  const key = ghKey(repo, 7)
-  const first = mountAccess('t1')
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(1)
-  await settle(pendingReads[0], ok({ labels: lbl('from-t1') }, '1'))
 
-  const second = mountAccess('t2')
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(2)
-  await settle(pendingReads[1], ok({ labels: lbl('from-t2') }, '2'))
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(2)
-  expect(hostedReviewPropertiesCache.get(key)?.pending).toBeUndefined()
-  for (const h of [first, second]) {
-    expect(h.result.current).toMatchObject({
-      loading: false,
-      access: expect.objectContaining({ labels: lbl('from-t2') })
-    })
-  }
+  it('asks an older server again on the next visit, so an upgrade is noticed', async () => {
+    const repo: Repo = { ...REPO, executionHostId: 'runtime:paired' }
+    const older = createCompatibleRuntimeStatusResponse('old-runtime')
+    older.result.capabilities = []
+    let status = older
+    const call = async ({ method }: { method: string }) =>
+      method === 'status.get' ? status : { id: '1', ok: true, result: ACCESS }
+    vi.stubGlobal('api', { ...window.api, runtimeEnvironments: { call } })
+    await show({ repo, snap })
+    expect(snap.current).toMatchObject({ access: 'legacy', error: false })
+    await show()
+    clearRuntimeCompatibilityCache()
+    status = createCompatibleRuntimeStatusResponse('new-runtime')
+    await show({ repo, snap })
+    expect(snap.current?.access).toEqual(ACCESS)
+  })
 
-  cleanup()
-  hostedReviewPropertiesCache.clear()
-  runtimeCall.mockClear()
-  pendingReads.length = 0
-
-  // Same-version control finishes at 1 call with zero pending.
-  mountAccess('t1')
-  await flush()
-  await settle(pendingReads[0], ok({ labels: lbl('same-t1') }, '3'))
-  const c2 = mountAccess('t1')
-  await flush()
-  expect(runtimeCall).toHaveBeenCalledTimes(1)
-  expect(hostedReviewPropertiesCache.get(key)?.pending).toBeUndefined()
-  expect(c2.result.current.access).toMatchObject({ labels: lbl('same-t1') })
+  it('re-reads on Refresh only while a view shows that review', () =>
+    checkReads(3, async (clicks, reads) => {
+      hostedReviewAccessCache.clear()
+      await show({ snap })
+      await show({ snap, visible: false })
+      for (let i = 0; i < clicks; i += 1) {
+        await refreshGitHubSidebarCaches(REPO, makePR(42))
+        refreshVisibleHostedReviewAccess(REPO, MR)
+      }
+      expect(reads()).toBe(1)
+      await show({ snap }, { review: MR })
+      await act(async () => refreshGitHubSidebarCaches(REPO, makePR(42)))
+      expect(reads()).toBe(3)
+    }))
 })

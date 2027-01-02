@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { randomUUID } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -73,7 +74,7 @@ async function switchRoom() {
     onRequestFailure: (failure) => hooks!.requestFailed(failure),
     hostDeps: {
       hasOpenDispatch: (record) =>
-        structuredWorkerOwesWork(groups!.runtime.getOrchestrationDb(), record),
+        structuredWorkerOwesWork(groups!.runtime.parts.orchestration.getOrchestrationDb(), record),
       assertQueuedMessageAllowed: (session, id) =>
         assertBotGroupQueuedMessageAllowed(groups!.runtime, session, id),
       resolveSwitchAccountHome: async (agent) => {
@@ -96,11 +97,18 @@ async function switchRoom() {
   })
   const power = { on: true }
   const made = setup({
-    bots: { assertEnabled() {}, enabled: () => power.on, list: () => [env.bot()] },
-    ensureStructuredAgentSessionHost: async () => {},
-    requireStore: () => ({ getSettings: () => ({}) }),
-    listAutomationsForScope: () => ({ automations: [] }),
-    listAutomationRunsByAutomation: () => new Map()
+    bots: {
+      records: {
+        departures: NO_MOVING_BOTS,
+        assertEnabled() {},
+        enabled: () => power.on,
+        list: () => [env.bot()]
+      }
+    },
+    parts: {
+      host: { requireStore: () => ({ getSettings: () => ({}) }) },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   })
   groups = made.groups
   hooks = botSessionHooks(made.groups.runtime)
@@ -116,10 +124,8 @@ async function switchRoom() {
   const save = async (updates: Pick<Bot, 'agent' | 'launch'>) => {
     const previous = env.bot()
     const saved = await env.bots.update('scout', updates)
-    await syncBotLaunchOptions(made.groups.runtime, 'scout', saved, previous, {
-      at: 1,
-      via: 'settings'
-    })
+    const how = { at: 1, via: 'settings' } as const
+    await syncBotLaunchOptions(made.groups.runtime, 'scout', saved, previous, how)
   }
   const post = (text: string, followUps: 'steer' | 'queue' = 'steer') =>
     made.groups.send({

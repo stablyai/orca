@@ -1,19 +1,12 @@
+import type { SimulatorDevice } from '#shared/emulator/emulator-device-contracts'
 import { execFile } from 'node:child_process'
 import type { ExecFileException } from 'node:child_process'
 import { platform } from 'node:os'
 import { EmulatorError } from './emulator-errors'
-import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
 import { execServeSimCommand, type ServeSimExecutable } from './serve-sim-execution'
 
-export type SimulatorDevice = {
-  name: string
-  udid: string
-  state: string
-  runtime: string
-  isAvailable?: boolean
-  lastUsedAt?: string
-  availabilityError?: string
-}
+export type { SimulatorDevice }
 
 type SimctlDevice = {
   name?: string

@@ -2,8 +2,8 @@ import { dirname, join } from 'node:path'
 import {
   ORCA_APP_RESOURCES_PATH_ENV,
   ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV
-} from '../../../../shared/runtime/desktop-bun-aot-runtime'
-import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '#shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
 import { MAC_BUN_DAEMON_MEMORY_ENV } from '../../launch/daemon-aot-runtime-relocation'
 import {
   buildDaemonScriptArgs,
@@ -11,7 +11,15 @@ import {
 } from '../../launch/daemon-launched-child-spawn'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { MacDaemonBundle } from './macos-daemon-bundle'
+import type { ReleasedMacDaemonJob } from './macos-daemon-job-state'
 import type { MacRecoveryApproval } from './macos-retired-daemon-recovery'
+
+/** Filled in during a launch, for telemetry. */
+export type MacDaemonStartTrace = {
+  runtime: 'node' | 'bun' | 'node_after_bun'
+  /** Whether Node's checked copy was there before the launch; absent when only Bun ran. */
+  nodeCopy?: 'ready' | 'made' | 'unfinished'
+}
 
 export type MacDaemonLaunchOptions = Omit<
   DaemonChildSpawnOptions,
@@ -23,6 +31,9 @@ export type MacDaemonLaunchOptions = Omit<
   stagedMacHandover?: boolean
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
   onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
+  trace?: MacDaemonStartTrace
+  /** Called once, with the job whose label this launch takes. */
+  onPreviousJob?: (job: ReleasedMacDaemonJob) => void
 }
 
 export function buildMacDaemonLaunchJob(

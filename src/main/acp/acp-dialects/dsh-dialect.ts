@@ -1,7 +1,7 @@
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect, AcpListedChatModel } from './acp-dialect'
 import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
-import { parseDshModelTuple } from '../../../shared/agent-session/options/model-catalog/dsh-model-id'
+import { parseDshModelTuple } from '#shared/agent-session/options/model-catalog/dsh-model-id'
 
 const DSH_PROVIDER_DEFAULT_EFFORT = 'default'
 
@@ -133,6 +133,12 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   },
   // DSH ACP renders resource links directly as [resource_link name=... uri=...] references.
   linksFileMentions: true,
+  // A goal's later rounds run after session/prompt resolved.
+  reactiveWakeups: true,
+  sendsWholeMessages: true,
+  takesPromptsBetweenRounds: true,
+  // DSH refuses a second prompt, so input can't end this wait; a cancel keeps its subagents running.
+  inputWait: { tool: 'wait_agent', ownRoundTools: ['create_goal', 'update_goal'] },
   unlistedChatModel: resolveDshUnlistedChatModel,
   listedSelection: dshListedModelSelection,
   unknownModelOption: (error) => /^unknown model option(?::|$)/i.test(dshErrorDetail(error)),

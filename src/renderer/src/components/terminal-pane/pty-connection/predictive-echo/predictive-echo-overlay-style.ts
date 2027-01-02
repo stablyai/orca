@@ -1,5 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
-import type { PredictiveEchoStyle } from '../../../../../../shared/terminal/predictive-echo/contracts'
+import type { PredictiveEchoStyle } from '#shared/terminal/predictive-echo/contracts'
 
 export type OverlayThemeColors = {
   fg: string
@@ -30,7 +30,7 @@ export type TerminalWithInternalCore = Terminal & {
 }
 
 /** Convert transparent/translucent theme backgrounds to an opaque cell mask so glyphs never double-draw. */
-export function resolveOpaqueOverlayBackground(background: string | undefined): string {
+function resolveOpaqueOverlayBackground(background: string | undefined): string {
   const raw = background?.trim()
   if (!raw || raw.toLowerCase() === 'transparent') {
     return '#000000'

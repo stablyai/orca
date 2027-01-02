@@ -8,156 +8,62 @@
 import { act, useLayoutEffect, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  subscribeWorkItemDetailsCache,
-  workItemDetailsCache
-} from '@/lib/work-items/github/work-item-details-cache'
-import { hostedReviewPropertiesCache } from '@/runtime/source-control/reviews/hosted-review-properties-client'
+import { workItemDetailsCache } from '@/lib/work-items/github/work-item-details-cache'
 import { useChecksPanelGroups } from './ChecksPanel'
 import type { ChecksPanelGroups } from './panel/panel-groups'
 import { refreshGitHubSidebarCaches } from './refresh/hosted-review-manual-refresh'
-import { derivePullRequestSidebarDetailsState } from './review-data/pull-request-sidebar-detail-state'
+import { getSidebarWorkItemDetailsCacheKey } from './review-data/use-pull-request-sidebar-details'
 import {
-  getSidebarWorkItemDetailsCacheKey,
-  usePullRequestSidebarDetails
-} from './review-data/use-pull-request-sidebar-details'
+  checkReads,
+  detailsDriver,
+  countCacheNotifies,
+  DetailsSidecar,
+  CHECK_SAMPLE,
+  COMMENT_SAMPLE,
+  ELIGIBILITY,
+  makeCheck,
+  makeComment,
+  makeDetails,
+  makePR,
+  makeWt,
+  prKeyFor,
+  repoKeyFor,
+  REPO,
+  PR_REPO,
+  startAct,
+  STATUS
+} from './pull-request-sidebar-details.test-harness'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
 import { prChecksCacheSuffix, prCommentsCacheSuffix } from '@/store/github/cache/cache-identity'
-import { inflightCommentsRequests } from '@/store/github/requests/request-coordination'
-import { getGitHubPRCacheKey, getGitHubRepoCacheKey } from '#shared/github/cache/github-cache-key'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { PRComment } from '#shared/github/comments/comment-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
-import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-const REPO: Repo = {
-  id: 'repo-revisit-1',
-  path: '/workspace/acme/app',
-  displayName: 'app',
-  badgeColor: '#000',
-  addedAt: 0,
-  executionHostId: 'local'
-}
-const PR_REPO = { host: 'github.com', owner: 'acme', repo: 'app' }
 const ALWAYS_CONFIRM = async () => true
-const makeWt = (id: string, branch: string, head = 'head-1', ov?: Partial<Worktree>): Worktree => ({
-  id,
-  repoId: REPO.id,
-  path: `${REPO.path}/${id}`,
-  head,
-  branch: `refs/heads/${branch}`,
-  isBare: false,
-  isMainWorktree: false,
-  displayName: id,
-  comment: '',
-  isArchived: false,
-  isUnread: false,
-  isPinned: false,
-  sortOrder: 0,
-  lastActivityAt: 0,
-  hostId: 'local',
-  linkedIssue: null,
-  linkedPR: null,
-  linkedLinearIssue: null,
-  ...ov
-})
-const makePR = (number: number, ov?: Partial<PRInfo>): PRInfo => ({
-  number,
-  title: `PR #${number}`,
-  state: 'open',
-  url: `https://github.com/acme/app/pull/${number}`,
-  checksStatus: 'success',
-  updatedAt: '2026-12-16T10:00:00Z',
-  mergeable: 'MERGEABLE',
-  mergeStateStatus: 'CLEAN',
-  headSha: `sha-${number}-v1`,
-  prRepo: PR_REPO,
-  ...ov
-})
-const makeCheck = (name: string, runId = 1): PRCheckDetail => ({
-  name,
-  status: 'completed',
-  conclusion: 'success',
-  url: `https://github.com/acme/app/runs/${runId}`
-})
-const makeComment = (id: number, author: string, body: string): PRComment => ({
-  id,
-  author,
-  authorAvatarUrl: '',
-  body,
-  createdAt: '2026-12-16T09:00:00Z',
-  url: `https://github.com/acme/app/pull/42#issuecomment-${id}`,
-  viewerDidAuthor: true
-})
-const CHECK_SAMPLE = [makeCheck('unit-tests', 1)]
-const COMMENT_SAMPLE = [
-  makeComment(101, 'alex', 'Initial comment body'),
-  makeComment(102, 'sam', 'Second comment body')
-]
-const makeDetails = (pr: PRInfo, body = 'PR description body'): GitHubWorkItemDetails => ({
-  body,
-  comments: [],
-  timelineItems: [],
-  headSha: pr.headSha,
-  item: {
-    id: `${pr.prRepo?.owner ?? 'acme'}/${pr.prRepo?.repo ?? 'app'}#${pr.number}`,
-    type: 'pr',
-    number: pr.number,
-    title: pr.title,
-    state: pr.state === 'draft' ? 'open' : pr.state,
-    url: pr.url,
-    author: 'alex',
-    updatedAt: pr.updatedAt ?? '2026-12-16T10:00:00Z',
-    createdAt: '2026-12-16T09:00:00Z',
-    headSha: pr.headSha,
-    prRepo: pr.prRepo,
-    labels: []
-  }
-})
 const COUNT_KEYS = ['prForBranch', 'enqueuePRRefresh', 'prChecks', 'prComments'] as const
-type Counts = Record<(typeof COUNT_KEYS)[number], number> & { workItemDetails: number }
-const prKeyFor = (b: string) =>
-  getGitHubPRCacheKey(REPO.path, REPO.id, b, null, null, REPO.executionHostId, true)
-const repoKeyFor = (s: string) =>
-  getGitHubRepoCacheKey(REPO.path, REPO.id, s, null, null, REPO.executionHostId, true)
-const STATUS = {
-  entries: [],
-  branch: 'feature-42',
-  head: 'head-1',
-  upstreamStatus: { hasUpstream: true, ahead: 0, behind: 0 }
-}
-const ELIGIBILITY = {
-  provider: 'github' as const,
-  review: { number: 42, url: 'https://github.com/acme/app/pull/42' },
-  canCreate: false,
-  blockedReason: 'existing_review' as const,
-  nextAction: 'open_existing_review' as const,
-  reviewLookupOutcome: 'found' as const
-}
+type Counts = Record<(typeof COUNT_KEYS)[number], number>
 
-function setupIpcHarness(opts?: {
-  checks?: PRCheckDetail[]
-  comments?: PRComment[]
-  defaultDetails?: boolean
-}) {
-  const counts: Counts = {
-    prForBranch: 0,
-    enqueuePRRefresh: 0,
-    prChecks: 0,
-    prComments: 0,
-    workItemDetails: 0
-  }
-  const wakeFlags: (boolean | undefined)[] = []
+function setupIpcHarness(opts?: { checks?: PRCheckDetail[]; comments?: PRComment[] }) {
+  const counts: Counts = { prForBranch: 0, enqueuePRRefresh: 0, prChecks: 0, prComments: 0 }
   let heldK: PromiseWithResolvers<PRCheckDetail[]> | null = null
   let heldC: PromiseWithResolvers<PRComment[]> | null = null
-  let heldD: PromiseWithResolvers<GitHubWorkItemDetails | null> | null = null
   const [ck, cm] = [opts?.checks ?? CHECK_SAMPLE, opts?.comments ?? COMMENT_SAMPLE]
   const ok = async () => ({ ok: true as const })
+  let nextPostedId = 300
+  const nextPostedComment = (body: string, extra?: Partial<PRComment>): PRComment => {
+    nextPostedId += 1
+    const seconds = String(nextPostedId - 300).padStart(2, '0')
+    return {
+      ...makeComment(nextPostedId, 'alex', body),
+      createdAt: `2026-12-16T09:01:${seconds}Z`,
+      ...extra
+    }
+  }
   const ghApi = {
     prForBranch: vi.fn(async () => ((counts.prForBranch += 1), makePR(42))),
     enqueuePRRefresh: vi.fn(
@@ -165,12 +71,17 @@ function setupIpcHarness(opts?: {
     ),
     prChecks: vi.fn(async () => ((counts.prChecks += 1), heldK?.promise ?? ck)),
     prComments: vi.fn(async () => ((counts.prComments += 1), heldC?.promise ?? cm)),
-    workItemDetails: vi.fn(async (args: { number: number; wakeWslDistro?: boolean }) => {
-      counts.workItemDetails += 1
-      wakeFlags.push(args.wakeWslDistro)
-      return heldD ? heldD.promise : opts?.defaultDetails ? makeDetails(makePR(args.number)) : null
-    }),
     onWorkItemMutated: vi.fn(() => () => {}),
+    addIssueComment: vi.fn(async ({ body }: { body: string }) => ({
+      ok: true as const,
+      comment: nextPostedComment(body)
+    })),
+    addPRReviewCommentReply: vi.fn(
+      async ({ body, threadId, path, line }: Partial<PRComment> & { body: string }) => ({
+        ok: true as const,
+        comment: nextPostedComment(body, { threadId, path, line })
+      })
+    ),
     updateIssueCommentBySlug: vi.fn(ok),
     deleteIssueCommentBySlug: vi.fn(ok)
   }
@@ -201,14 +112,11 @@ function setupIpcHarness(opts?: {
   })
   return {
     counts,
-    wakeFlags,
     ghApi,
     holdChecks: () => (heldK = Promise.withResolvers<PRCheckDetail[]>()),
     releaseChecks: () => (heldK = null),
     holdComments: () => (heldC = Promise.withResolvers<PRComment[]>()),
-    releaseComments: () => (heldC = null),
-    holdDetails: () => (heldD = Promise.withResolvers<GitHubWorkItemDetails | null>()),
-    releaseDetails: () => (heldD = null)
+    releaseComments: () => (heldC = null)
   }
 }
 
@@ -231,45 +139,20 @@ const seedOne = (id: string, prOv?: Partial<PRInfo>, wtOv?: Partial<Worktree>) =
   seedPRs([[id, 'feature-42', makePR(42, prOv), 'head-1', wtOv]])[0]
 const ZERO_OBS = { checksSkel: 0, commentsSkel: 0, commits: 0, commentCommits: 0, sk: 0 }
 type Obs = typeof ZERO_OBS & {
+  withDetails: boolean
   groups: ChecksPanelGroups | null
   details: GitHubWorkItemDetails | null
 }
-const makeObs = (): Obs => ({ ...ZERO_OBS, groups: null, details: null })
+const makeObs = (withDetails = false): Obs => ({
+  ...ZERO_OBS,
+  groups: null,
+  details: null,
+  withDetails
+})
 const resetObs = (o: Obs) => Object.assign(o, ZERO_OBS)
 const skels = (o: Obs) => [o.checksSkel, o.commentsSkel]
 
-function DetailsSidecar({ g, obs }: { g: ChecksPanelGroups; obs: Obs }): null {
-  const ghPr = g.review.activeReview?.provider === 'github' ? g.review.pr : null
-  const d = usePullRequestSidebarDetails(
-    g.workspace.repo,
-    ghPr,
-    g.panel.isPanelVisible,
-    g.eligibility.prFetchedAt
-  )
-  obs.details = d.details
-  const derived = derivePullRequestSidebarDetailsState({
-    ...g.checksRead,
-    ...g.commentsRead,
-    isGitHub: Boolean(ghPr && g.workspace.repo),
-    details: d.details,
-    detailsLoading: d.loading,
-    detailsError: d.error,
-    reviewDecision: g.review.activeReview?.reviewDecision,
-    coldChecks: false,
-    commentsCount: g.commentsRead.comments.length,
-    coldComments: false
-  })
-  const showing = Boolean(ghPr) && (derived.description.status === 'loading' || d.loading)
-  useLayoutEffect(() => void (obs.sk += Number(showing)), [showing, obs])
-  return null
-}
-
-function PanelProbe(p: {
-  wt: Worktree
-  obs: Obs
-  visible?: boolean
-  withDetails?: boolean
-}): ReactElement | null {
+function PanelProbe(p: { wt: Worktree; obs: Obs; visible?: boolean }): ReactElement | null {
   const visible = p.visible ?? true
   const groups = useChecksPanelGroups({
     isPanelVisible: visible,
@@ -296,31 +179,24 @@ function PanelProbe(p: {
       void ((p.obs.checksSkel += Number(coldChecks)), (p.obs.commentsSkel += Number(coldComments))),
     [coldChecks, coldComments, p.obs]
   )
-  return p.withDetails ? <DetailsSidecar g={groups} obs={p.obs} /> : null
+  return p.obs.withDetails ? <DetailsSidecar g={groups} obs={p.obs} /> : null
 }
 
 let container: HTMLDivElement
 let root: Root
 const initialStore = useAppStore.getState()
-const renderProbes = (
-  entries: [string, Worktree | null, boolean?][],
-  obs: Obs,
-  withDetails = false
-) =>
+const renderProbes = (entries: [string, Worktree | null, boolean?][], obs: Obs) =>
   act(() =>
     root.render(
       <ConfirmationDialogContext.Provider value={ALWAYS_CONFIRM}>
         {entries.map(([k, wt, vis]) =>
-          wt ? (
-            <PanelProbe key={k} wt={wt} obs={obs} visible={vis} withDetails={withDetails} />
-          ) : null
+          wt ? <PanelProbe key={k} wt={wt} obs={obs} visible={vis} /> : null
         )}
       </ConfirmationDialogContext.Provider>
     )
   )
-const renderProbe = (wt: Worktree | null, obs: Obs, vis = true, withDetails = false) =>
-  renderProbes([['single', wt, vis]], obs, withDetails)
-const renderDetails = (wt: Worktree | null, obs: Obs) => renderProbe(wt, obs, true, true)
+const renderProbe = (wt: Worktree | null, obs: Obs, vis = true) =>
+  renderProbes([['single', wt, vis]], obs)
 const tick = (ms = 10) => act(async () => vi.advanceTimersByTimeAsync(ms))
 const showProbe = async (wt: Worktree | null, obs: Obs, vis = true) => (
   renderProbe(wt, obs, vis),
@@ -352,18 +228,12 @@ const delC = (o: Obs) => o.groups!.commentActions.handleDeleteComment(COMMENT_SA
 const expectDelta = (c: Counts, b: Counts, exp: number[]) =>
   expect(COUNT_KEYS.map((k) => c[k] - b[k])).toEqual(exp)
 const expectZero = (c: Counts, b: Counts) => expectDelta(c, b, [0, 0, 0, 0])
-const startAct = <T,>(fn: () => Promise<T>) => {
-  let result!: Promise<T>
-  act(() => void (result = fn()))
-  return result
-}
 
 beforeAll(() => import('@/store/github/github-async-actions').then(() => undefined))
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-16T12:00:00Z'))
   workItemDetailsCache.clear()
-  hostedReviewPropertiesCache.clear()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -373,7 +243,6 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   workItemDetailsCache.clear()
-  hostedReviewPropertiesCache.clear()
   useAppStore.setState(initialStore, true)
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -468,29 +337,6 @@ describe('pull request sidebar revisit panel policy', () => {
     expect(counts.prForBranch).toBe(1)
   })
 
-  it('re-reads a cached UNKNOWN mergeability PR card on return once older than 2.5s without re-reading checks or comments', async () => {
-    const { counts } = setupIpcHarness()
-    const [wtUnknown, wtResolved] = seedPRs([
-      [
-        'wt-unknown',
-        'feature-unknown',
-        makePR(50, { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' })
-      ],
-      ['wt-resolved', 'feature-resolved', makePR(51)]
-    ])
-    const obs = await mountWarm(wtUnknown)
-    await showProbe(wtResolved, obs)
-    renderProbe(null, obs)
-    const baseline = { ...counts }
-    await tick(1_000)
-    await showProbe(wtUnknown, obs)
-    expectZero(counts, baseline)
-    await leaveAndReturn(wtUnknown, obs, 2_000, true)
-    expectDelta(counts, baseline, [0, 1, 0, 0])
-    await showProbe(wtResolved, obs)
-    expectDelta(counts, baseline, [0, 1, 0, 0])
-  })
-
   it('honors 15s revisit grace for empty checks at 11s, refreshes (+3) past 15s with loading flags on and skeletons off, and clears commentsLoading across head pushes', async () => {
     const { counts, holdChecks, releaseChecks, holdComments } = setupIpcHarness({
       checks: [],
@@ -533,6 +379,35 @@ describe('pull request sidebar revisit panel policy', () => {
       await act(async () => (pendingComments.resolve([]), await read))
       expect(obs.groups?.commentsRead.commentsLoading).toBe(false)
     }
+  })
+
+  it('reuses checks when a mounted tab returns after the cooldown but inside 15s', async () => {
+    const { counts } = setupIpcHarness()
+    const wt = seedOne('wt-kept')
+    const obs = await mountWarm(wt)
+    const baseline = { ...counts }
+    await showProbe(wt, obs, false)
+    await tick(11_000)
+    await showProbe(wt, obs)
+    expectZero(counts, baseline)
+    expect(checkNames(obs)).toEqual(['unit-tests'])
+  })
+
+  it('keeps a saved edit when the entry read is waiting for manual refresh', async () => {
+    const { holdComments, counts } = setupIpcHarness()
+    const wt = seedOne('wt-overlap')
+    const obs = await mountWarm(wt)
+    const entry = holdComments()
+    await leaveAndReturn(wt, obs, 16_000, true)
+    const manual = holdComments()
+    const refresh = startAct(() => obs.groups!.manualRefresh.handleRefresh())
+    await tick()
+    expect(counts.prComments).toBe(3)
+    await act(async () => entry.resolve(COMMENT_SAMPLE))
+    await act(() => editC(obs, 'saved'))
+    await act(async () => (manual.resolve(COMMENT_SAMPLE), await refresh))
+    await tick()
+    expect(commentBodies(obs)).toEqual(['saved', 'Second comment body'])
   })
 
   it('joins an in-flight manual refresh across remount inside 15s and updates mounted checks and comments without a 3rd IPC', async () => {
@@ -616,23 +491,70 @@ describe('pull request sidebar revisit panel policy', () => {
     await tick()
   })
 
-  it('settles an in-flight forced comments read cleanly after >200 unrelated PR comment edits', async () => {
-    const pendingRead = setupIpcHarness().holdComments()
-    seedOne('wt-evict')
-    const { patchCachedPRComments, readPRComments } = useAppStore.getState()
-    const opts = { repoId: REPO.id, repoOwnerExecutionHostId: 'local', prRepo: PR_REPO }
-    const patchRange = (from: number, to: number) => {
-      for (let n = from; n < to; n += 1) {
-        patchCachedPRComments(REPO.path, n, (e) => e, opts)
-      }
-    }
-    patchCachedPRComments(REPO.path, 42, (e) => e, opts)
-    patchRange(1000, 1199)
-    const readPromise = readPRComments(REPO.path, 42, { ...opts, force: true })
-    patchRange(1199, 1210)
-    pendingRead.resolve(COMMENT_SAMPLE)
-    expect((await readPromise)?.map((c) => c.id)).toEqual([101, 102])
-    expect(inflightCommentsRequests.has(repoKeyFor(prCommentsCacheSuffix(42, PR_REPO)))).toBe(false)
+  it('restores an evicted list with its saved deletion when the pending read lands', async () => {
+    const { counts, holdComments } = setupIpcHarness()
+    const wt = seedOne('wt-evict')
+    const obs = await mountWarm(wt)
+    const pending = holdComments()
+    const read = startAct(() => obs.groups!.reviewData.fetchComments({ force: true }))
+    await tick()
+    act(() => useAppStore.setState({ commentsCache: {} }))
+    await act(() => delC(obs))
+    await act(async () => (pending.resolve(COMMENT_SAMPLE), await read))
+    await leaveAndReturn(wt, obs, 50, true)
+    expect([commentIds(obs), counts.prComments]).toEqual([[101], 2])
+  })
+
+  it('accepts a saved edit after its repository is removed', async () => {
+    const { ghApi } = setupIpcHarness()
+    const obs = await mountWarm(seedOne('wt-removed'))
+    const pending = Promise.withResolvers<{ ok: true }>()
+    ghApi.updateIssueCommentBySlug.mockImplementationOnce(() => pending.promise)
+    const edit = startAct(() => editC(obs, 'saved'))
+    await tick()
+    renderProbe(null, obs)
+    useAppStore.setState({ repos: [] })
+    pending.resolve({ ok: true })
+    await expect(edit).resolves.toBe(true)
+  })
+
+  it('orders edits to the same comment from two worktrees', async () => {
+    const { ghApi } = setupIpcHarness()
+    const [a, b] = seedPRs([
+      ['a', 'one', makePR(42)],
+      ['b', 'two', makePR(42)]
+    ])
+    const obs = await mountWarm(a)
+    const pending = Promise.withResolvers<{ ok: true }>()
+    ghApi.updateIssueCommentBySlug.mockImplementationOnce(() => pending.promise)
+    const first = startAct(() => editC(obs, 'first'))
+    await showProbe(b, obs)
+    const second = startAct(() => editC(obs, 'second'))
+    await tick()
+    await act(async () => {
+      pending.resolve({ ok: true })
+      await Promise.all([first, second])
+    })
+    await showProbe(a, obs)
+    expect(commentBodies(obs)).toEqual(['second', 'Second comment body'])
+  })
+
+  it('keeps loading after a head push until the newer comments read finishes', async () => {
+    const { holdComments } = setupIpcHarness()
+    const obs = await mountWarm(seedOne('wt-loading'))
+    const manual = holdComments()
+    const refresh = startAct(() => obs.groups!.manualRefresh.handleRefresh())
+    await tick()
+    const next = { data: makePR(42, { headSha: 'next' }), fetchedAt: Date.now() }
+    act(() => useAppStore.setState({ prCache: { [prKeyFor('feature-42')]: next } }))
+    await tick()
+    const pending = holdComments()
+    const read = startAct(() => obs.groups!.reviewData.fetchComments({ userRefresh: true }))
+    await tick()
+    await act(async () => (manual.reject(new Error('failed read')), await refresh))
+    expect(obs.groups?.commentsRead.commentsLoading).toBe(true)
+    await act(async () => (pending.resolve(COMMENT_SAMPLE), await read))
+    expect(obs.groups?.commentsRead.commentsLoading).toBe(false)
   })
 
   it('does not serve a legacy checksCache entry whose headSha does not match the current PR head', async () => {
@@ -670,10 +592,107 @@ describe('pull request sidebar revisit panel policy', () => {
     }
   )
 
-  it.each([10, 100])(
-    'issues 0 workItemDetails reads and 0 cache listener broadcasts across %d unobserved manual Refreshes',
-    async (clicks) => {
-      const { counts } = setupIpcHarness({ defaultDetails: true })
+  it('keeps earlier comments when posting after refreshAllGitHub clears cache', async () => {
+    const threadComment: PRComment = {
+      ...COMMENT_SAMPLE[1],
+      threadId: 'thread-1',
+      path: 'src/app.ts',
+      line: 12
+    }
+    setupIpcHarness({ comments: [COMMENT_SAMPLE[0], threadComment] })
+    const obs = await mountWarm(seedOne('wt-post-after-clear'))
+    expect(commentIds(obs)).toEqual([101, 102])
+
+    act(() => useAppStore.getState().refreshAllGitHub())
+    expect(useAppStore.getState().commentsCache).toEqual({})
+
+    await act(() => obs.groups!.commentActions.handleAddPRComment('Follow-up'))
+    await tick()
+    expect(commentIds(obs)).toEqual([101, 102, 301])
+    expect(useAppStore.getState().commentsCache).toEqual({})
+
+    await act(() => obs.groups!.commentActions.handleReplyToComment(threadComment, 'Reply'))
+    await tick()
+    expect(commentIds(obs)).toEqual([101, 102, 301, 302])
+    expect(useAppStore.getState().commentsCache).toEqual({})
+  })
+
+  it('merges comments posted after cache clear into an in-flight comments read', async () => {
+    const threadComment: PRComment = {
+      ...COMMENT_SAMPLE[1],
+      threadId: 'thread-1',
+      path: 'src/app.ts',
+      line: 12
+    }
+    const initialComments = [COMMENT_SAMPLE[0], threadComment]
+    const { holdComments } = setupIpcHarness({ comments: initialComments })
+    const obs = await mountWarm(seedOne('wt-post-inflight'))
+
+    const pending = holdComments()
+    const read = startAct(() => obs.groups!.reviewData.fetchComments({ force: true }))
+    await tick()
+    act(() => useAppStore.getState().refreshAllGitHub())
+
+    await act(() => obs.groups!.commentActions.handleAddPRComment('During read'))
+    await act(() => obs.groups!.commentActions.handleReplyToComment(threadComment, 'Reply'))
+    expect(useAppStore.getState().commentsCache).toEqual({})
+
+    await act(async () => (pending.resolve(initialComments), await read))
+    await tick()
+    const cKey = repoKeyFor(prCommentsCacheSuffix(42, PR_REPO))
+    const cached = useAppStore.getState().commentsCache[cKey]
+    expect(commentIds(obs)).toEqual([101, 102, 301, 302])
+    expect(cached?.data?.map((c) => c.id)).toEqual([101, 102, 301, 302])
+  })
+
+  it('updates loaded empty and populated commentsCache without extending fetchedAt', async () => {
+    const { counts } = setupIpcHarness({ comments: [] })
+    const wt = seedOne('wt-post-cached')
+    const obs = await mountWarm(wt)
+    const cKey = repoKeyFor(prCommentsCacheSuffix(42, PR_REPO))
+    const initialEntry = useAppStore.getState().commentsCache[cKey]
+    expect(initialEntry?.data).toEqual([])
+    const initialFetchedAt = initialEntry?.fetchedAt
+
+    const baseline = { ...counts }
+    await tick(5_000)
+    await act(() => obs.groups!.commentActions.handleAddPRComment('First comment'))
+    const afterPost = useAppStore.getState().commentsCache[cKey]
+    expect(afterPost?.fetchedAt).toBe(initialFetchedAt)
+    expect(afterPost?.data?.map((c) => [c.id, c.body])).toEqual([[301, 'First comment']])
+
+    const threadComment: PRComment = {
+      ...makeComment(301, 'alex', 'First comment'),
+      threadId: 'thread-1',
+      path: 'src/app.ts',
+      line: 4
+    }
+    await act(() => obs.groups!.commentActions.handleReplyToComment(threadComment, 'First reply'))
+    const afterReply = useAppStore.getState().commentsCache[cKey]
+    expect(afterReply?.fetchedAt).toBe(initialFetchedAt)
+    expect(afterReply?.data?.map((c) => [c.id, c.body, c.threadId])).toEqual([
+      [301, 'First comment', undefined],
+      [302, 'First reply', 'thread-1']
+    ])
+
+    await leaveAndReturn(wt, obs, 50, true)
+    expectZero(counts, baseline)
+    expect(commentIds(obs)).toEqual([301, 302])
+  })
+})
+describe('pull request sidebar details revisit scale contract', () => {
+  const budget = (rpc: number, run: Parameters<typeof checkReads>[1]) => () =>
+    checkReads(rpc, (size, reads) => {
+      act(() => root.render(null))
+      workItemDetailsCache.clear()
+      useAppStore.setState(initialStore, true)
+      return run(size, reads)
+    })
+  it(
+    'skips details reads and broadcasts on unobserved manual Refresh',
+    budget(0, async (clicks) => {
+      const { counts } = setupIpcHarness()
+      detailsDriver()
       const obs = await mountWarm(seedOne('wt-refresh-unobserved'))
       const key = getSidebarWorkItemDetailsCacheKey(REPO, makePR(42))
       const heldPrior = new Promise<GitHubWorkItemDetails | null>(() => {})
@@ -685,146 +704,139 @@ describe('pull request sidebar revisit panel policy', () => {
         await refreshGitHubSidebarCaches(REPO, makePR(42))
       })
       const entry = workItemDetailsCache.get(key)
-      expect([counts.workItemDetails, notifies, entry?.pending]).toEqual([0, 0, heldPrior])
+      expect([notifies, entry?.pending]).toEqual([0, heldPrior])
       expect([counts.prChecks, counts.prComments]).toEqual([1 + clicks, 1 + clicks])
-    }
+    })
   )
-})
-
-async function countCacheNotifies(fn: () => PromiseLike<unknown>): Promise<number> {
-  const onNotify = vi.fn()
-  const unsub = subscribeWorkItemDetailsCache(onNotify)
-  return Promise.resolve(fn())
-    .then(() => onNotify.mock.calls.length)
-    .finally(unsub)
-}
-
-describe('pull request sidebar details revisit scale contract', () => {
-  it('refreshes observed sidebar details without blocking Refresh, recovers from failure, and stops after unmount', async () => {
-    const { counts, wakeFlags, ghApi, holdDetails, releaseDetails } = setupIpcHarness({
-      defaultDetails: true
-    })
-    const wt = seedOne('wt-refresh-observed')
-    const obs = makeObs()
-    const runRefresh = () =>
-      act(async () => {
-        await obs.groups!.manualRefresh.handleRefresh()
-        await vi.advanceTimersByTimeAsync(10)
+  it(
+    'refreshes observed details without blocking, recovers and stops after unmount',
+    budget(4, async (size, reads) => {
+      setupIpcHarness()
+      const { read, wakes, hold } = detailsDriver()
+      const wt = seedOne('wt-refresh-observed')
+      const obs = makeObs(true)
+      const runRefresh = () =>
+        act(async () => {
+          await obs.groups!.manualRefresh.handleRefresh()
+          await vi.advanceTimersByTimeAsync(10)
+        })
+      renderProbe(wt, obs)
+      await tick()
+      expect([reads(), obs.details?.body]).toEqual([1, 'PR description body'])
+      const pending = hold()
+      let settled = false
+      const refreshP = startAct(() =>
+        obs.groups!.manualRefresh.handleRefresh().then(() => void (settled = true))
+      )
+      await tick()
+      await act(async () => void (await refreshP))
+      const rs = obs.groups!.refreshState
+      expect(settled).toBe(true)
+      expect([rs.isRefreshing, rs.refreshInFlightRef.current]).toEqual([false, false])
+      expect([reads(), wakes().at(-1)]).toEqual([2, true])
+      await act(async () => {
+        pending.resolve(makeDetails(makePR(42), 'warmed after refresh'))
+        await Promise.resolve()
       })
-    renderDetails(wt, obs)
-    await tick()
-    expect([counts.workItemDetails, obs.details?.body]).toEqual([1, 'PR description body'])
-    const pending = holdDetails()
-    let settled = false
-    const refreshP = startAct(() =>
-      obs.groups!.manualRefresh.handleRefresh().then(() => void (settled = true))
-    )
-    await tick()
-    await act(async () => void (await refreshP))
-    const rs = obs.groups!.refreshState
-    expect([settled, rs.isRefreshing, rs.refreshInFlightRef.current]).toEqual([true, false, false])
-    expect([counts.workItemDetails, wakeFlags.at(-1)]).toEqual([2, true])
-    await act(async () => {
-      pending.resolve(makeDetails(makePR(42), 'warmed after refresh'))
-      await Promise.resolve()
+      expect(obs.details?.body).toBe('warmed after refresh')
+      read.mockRejectedValueOnce(new Error('temporary details error'))
+      await runRefresh()
+      expect(obs.groups!.refreshState.isRefreshing).toBe(false)
+      expect(obs.details?.body).toBe('warmed after refresh')
+      read.mockResolvedValueOnce(makeDetails(makePR(42), 'recovered after failure'))
+      await runRefresh()
+      expect(obs.details?.body).toBe('recovered after failure')
+      renderProbe(null, obs)
+      const panelObs = await mountWarm(wt)
+      const notifies = await countCacheNotifies(async () => {
+        for (let i = 0; i < size; i++) {
+          await act(() => panelObs.groups!.manualRefresh.handleRefresh())
+        }
+      })
+      expect(notifies).toBe(0)
     })
-    releaseDetails()
-    expect(obs.details?.body).toBe('warmed after refresh')
-    ghApi.workItemDetails.mockImplementationOnce(async () => {
-      counts.workItemDetails += 1
-      throw new Error('temporary details error')
-    })
-    await runRefresh()
-    expect([rs.isRefreshing, obs.details?.body]).toEqual([false, 'warmed after refresh'])
-    ghApi.workItemDetails.mockImplementationOnce(async () => {
-      counts.workItemDetails += 1
-      return makeDetails(makePR(42), 'recovered after failure')
-    })
-    await runRefresh()
-    expect(obs.details?.body).toBe('recovered after failure')
-    renderDetails(null, obs)
-    const panelObs = await mountWarm(wt)
-    const before = counts.workItemDetails
-    const notifies = await countCacheNotifies(() =>
-      act(() => panelObs.groups!.manualRefresh.handleRefresh())
-    )
-    expect([counts.workItemDetails - before, notifies]).toEqual([0, 0])
-  })
+  )
 
-  it.each([10, 100])(
-    'keeps total details reads at 1 and commits 0 skeletons across %d leave/return cycles inside 15s',
-    async (cycles) => {
+  it(
+    'keeps one details read and zero skeletons on warm revisits',
+    budget(1, async (cycles, reads) => {
       const spies = ([window, document] as const).flatMap((t) => [
         vi.spyOn(t, 'addEventListener'),
         vi.spyOn(t, 'removeEventListener')
       ])
-      const { counts, wakeFlags } = setupIpcHarness({ defaultDetails: true })
+      setupIpcHarness()
+      const { wakes } = detailsDriver()
       const [wtA] = seedPRs([['wt-a', 'feature-42', makePR(42), 'head-a']])
       const wtOther = makeWt('wt-other', 'clean-branch', 'head-other')
       useAppStore.setState((s) => ({
         worktreesByRepo: { [REPO.id]: [wtA, wtOther] },
         prCache: { ...s.prCache, [prKeyFor('clean-branch')]: { data: null, fetchedAt: Date.now() } }
       }))
-      const obs = makeObs()
-      renderDetails(wtA, obs)
+      const obs = makeObs(true)
+      renderProbe(wtA, obs)
       await tick()
-      expect([counts.workItemDetails, wakeFlags]).toEqual([1, [undefined]])
+      expect([reads(), wakes()]).toEqual([1, [undefined]])
       obs.sk = 0
       for (let i = 0; i < cycles; i += 1) {
-        renderDetails(i % 2 === 0 ? null : wtOther, obs)
+        renderProbe(i % 2 === 0 ? null : wtOther, obs)
         await tick(50)
-        renderDetails(wtA, obs)
+        renderProbe(wtA, obs)
         await tick(50)
       }
-      renderDetails(null, obs)
-      expect([counts.workItemDetails, obs.sk, vi.getTimerCount()]).toEqual([1, 0, 0])
-      expect(spies[1].mock.calls.length).toBeGreaterThanOrEqual(spies[0].mock.calls.length)
+      renderProbe(null, obs)
+      expect([reads(), obs.sk, vi.getTimerCount()]).toEqual([1, 0, 0])
+      const winAdds = spies[0].mock.calls.filter(
+        ([evt]) => evt !== 'orca:github-work-item-details-cache-mutated'
+      ).length
+      expect(spies[1].mock.calls.length).toBeGreaterThanOrEqual(winAdds)
       expect(spies[3].mock.calls.length).toBeGreaterThanOrEqual(spies[2].mock.calls.length)
       spies.forEach((s) => s.mockRestore())
-    }
+    })
   )
 
-  it('dedupes overlapping cold mounts to 1 read, keeps details cached past 15s, revalidates once on updatedAt, and caps cache at 50', async () => {
-    const { counts, holdDetails, releaseDetails } = setupIpcHarness({ defaultDetails: true })
-    const deferred = holdDetails()
-    const wt = seedOne('wt-details-overlap')
-    const obs = makeObs()
-    renderProbes(
-      Array.from({ length: 10 }, (_, idx): [string, Worktree] => [`d-${idx}`, wt]),
-      obs,
-      true
-    )
-    await tick()
-    expect(counts.workItemDetails).toBe(1)
-    await act(async () => (deferred.resolve(makeDetails(makePR(42))), await Promise.resolve()))
-    releaseDetails()
-    renderDetails(null, obs)
-    obs.sk = 0
-    await tick(16_000)
-    renderDetails(wt, obs)
-    await tick()
-    expect([counts.workItemDetails, obs.sk]).toEqual([1, 0])
-    await tick(1_000)
-    const updated = {
-      data: makePR(42, { updatedAt: '2026-12-16T10:05:00Z' }),
-      fetchedAt: Date.now()
-    }
-    act(() =>
-      useAppStore.setState((s) => ({
-        prCache: { ...s.prCache, [prKeyFor('feature-42')]: updated }
-      }))
-    )
-    await tick()
-    expect([counts.workItemDetails, obs.sk]).toEqual([2, 0])
-    const specs: [string, string, PRInfo][] = Array.from({ length: 60 }, (_, i) => [
-      `wt-cap-${i + 1}`,
-      `branch-${i + 1}`,
-      makePR(i + 1)
-    ])
-    for (const w of seedPRs(specs)) {
-      renderDetails(w, obs)
-      await tick(5)
-    }
-    expect(workItemDetailsCache.size).toBe(50)
-  })
+  it(
+    'dedupes cold mounts, revalidates once on updatedAt and caps the cache at 50',
+    budget(61, async (size, reads) => {
+      setupIpcHarness()
+      const { hold } = detailsDriver()
+      const deferred = hold()
+      const wt = seedOne('wt-details-overlap')
+      const obs = makeObs(true)
+      renderProbes(
+        Array.from({ length: size }, (_, idx): [string, Worktree] => [`d-${idx}`, wt]),
+        obs
+      )
+      await tick()
+      expect(reads()).toBe(1)
+      await act(async () => (deferred.resolve(makeDetails(makePR(42))), await Promise.resolve()))
+      renderProbe(null, obs)
+      obs.sk = 0
+      await tick(16_000)
+      renderProbe(wt, obs)
+      await tick()
+      expect([reads(), obs.sk]).toEqual([1, 0])
+      await tick(1_000)
+      const updated = {
+        data: makePR(42, { updatedAt: '2026-12-16T10:05:00Z' }),
+        fetchedAt: Date.now()
+      }
+      act(() =>
+        useAppStore.setState((s) => ({
+          prCache: { ...s.prCache, [prKeyFor('feature-42')]: updated }
+        }))
+      )
+      await tick()
+      expect([reads(), obs.sk]).toEqual([2, 0])
+      const specs: [string, string, PRInfo][] = Array.from({ length: 60 }, (_, i) => [
+        `wt-cap-${i + 1}`,
+        `branch-${i + 1}`,
+        makePR(i + 1)
+      ])
+      for (const w of seedPRs(specs)) {
+        renderProbe(w, obs)
+        await tick(5)
+      }
+      expect(workItemDetailsCache.size).toBe(50)
+    })
+  )
 })

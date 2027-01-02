@@ -1,3 +1,4 @@
+import type { ChildWorkFilter } from '../../observations/structured-agent-session-open-child-work'
 import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { UsageLimitDeliveryHooks } from '../../recovery/structured-agent-session-host-background'
 import { readForkMarker } from '../history/agent-session-fork-marker'
@@ -6,10 +7,14 @@ import type { StructuredAgentSessionConversations } from '../../host/structured-
 import { StructuredAgentSessionSavedStatus } from '../../observations/structured-agent-session-saved-status'
 import { createStructuredAgentSessionHostRequestFailures } from '../../observations/structured-agent-session-host-request-failures'
 import { createStructuredAgentSessionCommandReads } from '../../options/structured-agent-session-command-reads'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AgentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
+import { structuredSessionBackgroundTasksView } from '#shared/agent-session/view/structured-session-background-tasks-view'
 import type { SubscriberFieldHooks } from './agent-session-subscriber-frame-fields'
 import { AgentSessionSubscribers } from './structured-agent-session-subscribers'
 import { notifyPromptSuggestionInterest as onSuggestionInterest } from '../../../prompt-suggestions/structured-prompt-suggestion-wiring'
@@ -64,6 +69,7 @@ export class StructuredAgentSessionClientDelivery {
     /** Wake queue on every publish; only journal activity renews idle time, not generation end. */
     private readonly queue: {
       onJournalActivity: (sessionId: string, activity?: boolean, inputChanged?: boolean) => void
+      drain?: { checking: ReadonlySet<string> }
     },
     onAgentStarted: (sessionId: string) => void,
     private readonly onChildWorkChanged: (sessionId: string) => void,
@@ -78,12 +84,15 @@ export class StructuredAgentSessionClientDelivery {
     readLiveText?: (id: string, readers?: LiveTextReaders) => readonly AgentJournalRenderItem[]
   ) {
     this.requestFailures = createStructuredAgentSessionHostRequestFailures(sessions, deps)
-    this.savedStatus = new StructuredAgentSessionSavedStatus(deps)
+    this.savedStatus = new StructuredAgentSessionSavedStatus(deps, (id) =>
+      this.statusFeed.publishPlace(id)
+    )
     this.statusFeed = hostStatus.createStructuredAgentSessionHostStatusFeed({
       onPublished: this.savedStatus.observe,
       sessions,
       starting,
       compacting: (id) => this.subscribers?.compacting(id) === true,
+      retrying: (id, turnId) => this.subscribers?.retrying(id, turnId),
       now,
       currentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       deps,
@@ -96,6 +105,7 @@ export class StructuredAgentSessionClientDelivery {
     this.turnCompletionFeed = new StructuredAgentSessionTurnCompletionFeed({
       sessions,
       now,
+      reobserve: (id) => void this.reobserveTurnEnd(id),
       readStatusState: async (id, j) => (await this.journalProjection(id, j))?.state ?? null,
       readChildWork: (id) => this.statusFeed.readChildWork(id),
       readAsyncQuestionsSkippedThrough: (id) =>
@@ -113,12 +123,18 @@ export class StructuredAgentSessionClientDelivery {
       readForkMarker: (sessionId) => readForkMarker(this.deps().store, sessionId),
       commandsPending: (id) => this.deps().adapter.commandsPending?.(id) ?? false,
       readCommands: this.commandReads.read,
-      readQueuePublication: (sessionId, work, inLane) =>
-        tryReadQueuePublication(
+      readQueuePublication: (sessionId, work, inLane) => {
+        const { store, hasOpenDispatch, isProviderSwitchReleased } = this.deps()
+        const isMonitoring = (id: string) =>
+          structuredSessionBackgroundTasksView(readBackgroundTasks(id), null).isMonitoring
+        const host = { store, sessions, hasOpenDispatch, isProviderSwitchReleased, isMonitoring }
+        return tryReadQueuePublication(
           sessions.get(sessionId)?.journal,
-          structuredQueueSendGate({ store: this.deps().store, sessions }, sessionId, now, work),
-          inLane
-        ),
+          structuredQueueSendGate(host, sessionId, now, work),
+          inLane,
+          () => this.queue.drain?.checking.has(sessionId) === true
+        )
+      },
       readBackgroundTasks,
       onJournalPublished: (sessionId, journal, activity = true) =>
         this.publishJournal(sessionId, journal, activity),
@@ -184,9 +200,12 @@ export class StructuredAgentSessionClientDelivery {
 
   readCommandDetail = (id: string, child: string) => this.statusFeed.readCommandDetail(id, child)
 
-  childWorkOpen = (id: string, filter?: 'non-agent') =>
+  childWorkOpen = (id: string, filter?: ChildWorkFilter) =>
     this.statusFeed.childWorkOpen(id, filter) ||
-    (!filter && !!this.backgroundWork.taskAnswers?.(id)?.owedTo)
+    (filter !== 'non-agent' &&
+      filter !== 'commands' &&
+      !!this.backgroundWork.taskAnswers?.(id)?.owedTo &&
+      (filter !== 'blocks-limit-switch' || this.statusFeed.childWorkOpen(id, 'commands')))
 
   captureChildWorkStops = (id: string, handleIds: readonly string[]): CapturedChildWorkStops =>
     this.statusFeed.captureChildWorkStops(id, handleIds)
@@ -202,6 +221,11 @@ export class StructuredAgentSessionClientDelivery {
       this.queue.onJournalActivity(sessionId, false)
     }
   }
+
+  handoverBegan = (sessionId: string, send: AgentJournalSubmission): void =>
+    this.sendSettlement.handoverBegan(sessionId, send, () =>
+      this.settlementReading(sessionId, this.requireJournal(sessionId))
+    )
 
   /** Publish generation-end evidence even without cleanup rows; wake queue without renewing idle time.
    * restate rebaselines readers after fence movement. */
@@ -226,6 +250,9 @@ export class StructuredAgentSessionClientDelivery {
     session.operationalRevision = (session.operationalRevision ?? 0) + 1
     const { journal } = session
     this.subscribers.contextUsage.clearIf(sessionId, options.settled)
+    if (!session.child) {
+      this.subscribers.forgetActivity(sessionId)
+    }
     this.publications?.publish(sessionId, 'operational')
     if (options.restate) {
       const fence = structuredAgentSessionConversationFence(this.deps().store, sessionId)
@@ -274,6 +301,7 @@ export class StructuredAgentSessionClientDelivery {
   /** Closing handles retains session-list rows; agent-status retains them only while tabs need them. */
   closeSession(sessionId: string, options: { listed: boolean }): void {
     this.subscribers.contextUsage.publish(sessionId, null)
+    this.subscribers.forgetActivity(sessionId)
     this.publications?.publish(sessionId, 'detach')
     this.requestFailures.forget(sessionId)
     this.sendSettlement.closeSession(sessionId)

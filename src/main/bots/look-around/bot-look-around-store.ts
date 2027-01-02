@@ -5,10 +5,15 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { SUGGESTION_SOURCES } from '../../../shared/bots/look-around/bot-look-around'
 import { backgroundRunSessionIds, EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
-import { lookFailureIsQuiet, usageLimitNotedBefore } from './bot-look-around-failures'
+import {
+  lookFailureIsQuiet,
+  nightlyRunFailureIsQuiet,
+  usageLimitNotedBefore
+} from './bot-look-around-failures'
 import { backgroundRunSlept } from '../automations/bot-background-run'
 
 export function lookAroundStoreFile(userDataPath: string): string {
@@ -46,7 +51,7 @@ const RunSchema = lazyZodSchema(() =>
   })
 )
 
-const BotLookSchema = lazyZodSchema(() =>
+export const BotLookSchema = lazyZodSchema(() =>
   z.object({
     armedAt: z.number().optional(),
     runs: z.array(RunSchema),
@@ -80,7 +85,7 @@ const BotLookSchema = lazyZodSchema(() =>
 
 const FileSchema = lazyZodSchema(() => z.object({ bots: z.record(z.string(), BotLookSchema) }))
 
-export type LookAroundStoreIo = {
+type LookAroundStoreIo = {
   read: () => string | null
   write: (text: string) => Promise<void>
 }
@@ -91,8 +96,11 @@ export function lookAroundFileIo(path: () => string): LookAroundStoreIo {
     read: () => {
       try {
         return readFileSync(path(), 'utf8')
-      } catch {
-        return null
+      } catch (error) {
+        if (isFileMissing(error)) {
+          return null
+        }
+        throw error
       }
     },
     write: async (text) => {
@@ -107,6 +115,8 @@ export class BotLookAroundStore {
   private runOwners: { look: Map<string, string>; tidyUp: Map<string, string> } | null = null
   private writing: Promise<void> = Promise.resolve()
   private saveQueued = false
+  private failed: unknown = null
+  private unreadable = false
 
   constructor(
     private readonly io: LookAroundStoreIo,
@@ -117,17 +127,26 @@ export class BotLookAroundStore {
 
   private all(): Map<string, BotLookState> {
     if (!this.bots) {
-      const text = this.io.read()
       let parsed: z.infer<typeof FileSchema> | null = null
       try {
+        const text = this.io.read()
         parsed = text ? FileSchema.parse(JSON.parse(text)) : null
       } catch (error) {
         // Unreadable: start again rather than block the bot; suggestions are cheap to make again.
         console.warn('[bots] look-around record unreadable; starting it again', error)
+        this.unreadable = true
       }
       this.bots = new Map(Object.entries(parsed?.bots ?? {}))
     }
     return this.bots
+  }
+
+  /** Throws when this run started again on a file that it could not read. */
+  assertRead(): void {
+    this.all()
+    if (this.unreadable) {
+      throw new Error('bot_look_unreadable')
+    }
   }
 
   get(botId: string): BotLookState {
@@ -161,8 +180,9 @@ export class BotLookAroundStore {
 
   /** A look's or a tidy-up's turn is no news when it succeeds, whatever it ended with (its owner
    *  hears through Up next or memory History), when the host slept during it (it is missed and
-   *  tried again), when it fails under `lookFailureIsQuiet`, and when a look's usage limit follows
-   *  another's; any other session's turn is news. */
+   *  tried again), when a look fails under `lookFailureIsQuiet` or its usage limit follows
+   *  another's, and when a tidy-up fails under `nightlyRunFailureIsQuiet`; any other session's turn
+   *  is news. */
   lookTurnIsQuiet(
     sessionId: string,
     outcome: 'success' | 'failure',
@@ -175,8 +195,10 @@ export class BotLookAroundStore {
       runs !== undefined &&
       (outcome === 'success' ||
         backgroundRunSlept(sessionId) ||
-        lookFailureIsQuiet(runs, sessionId) ||
-        (look !== null && usageLimited && usageLimitNotedBefore(runs.runs, sessionId)))
+        (look !== null
+          ? lookFailureIsQuiet(runs, sessionId) ||
+            (usageLimited && usageLimitNotedBefore(runs.runs, sessionId))
+          : nightlyRunFailureIsQuiet(runs, sessionId, usageLimited)))
     )
   }
 
@@ -200,9 +222,12 @@ export class BotLookAroundStore {
     }
   }
 
-  /** Resolves once every change so far is on disk. */
-  flushed(): Promise<void> {
-    return this.writing
+  /** Resolves once every change so far is on disk; rejects when it could not be written. */
+  async flushed(): Promise<void> {
+    await this.writing
+    if (this.failed) {
+      throw this.failed
+    }
   }
 
   private save(): void {
@@ -212,11 +237,15 @@ export class BotLookAroundStore {
     }
     this.saveQueued = true
     this.writing = this.writing
-      .then(() => {
+      .then(async () => {
         this.saveQueued = false
-        return this.io.write(JSON.stringify({ bots: Object.fromEntries(this.all()) }))
+        await this.io.write(JSON.stringify({ bots: Object.fromEntries(this.all()) }))
+        this.failed = null
       })
-      .catch((error: unknown) => console.warn('[bots] could not save look-around record', error))
+      .catch((error: unknown) => {
+        this.failed = error
+        console.warn('[bots] could not save look-around record', error)
+      })
   }
 }
 

@@ -21,7 +21,7 @@ import { NativeChatComposerTrayProvider } from '../composer/tray/NativeChatCompo
 import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
 import { trapNativeChatSubagentSheetTab } from './native-chat-subagent-sheet-tab'
 
-export type NativeChatSubagentSheetHostValue = {
+type NativeChatSubagentSheetHostValue = {
   paneKey: string
   element: HTMLElement | null
   /** The sheet reports itself mounted, which makes the rest of the pane inert. */

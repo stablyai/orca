@@ -43,6 +43,7 @@ import {
   structuredAgentLaunchSources
 } from '../launch/structured-agent-launch-composition'
 import {
+  acpMetadata,
   STRUCTURED_AGENT_RUNTIME_CATALOG,
   type StructuredAgentRuntimeCatalogEntry
 } from './structured-agent-runtime-metadata'
@@ -99,6 +100,9 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
             : {}),
           ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {}),
           ...(deps.sharedCodexServers ? { sharedServers: deps.sharedCodexServers } : {}),
+          ...(deps.workspaceTrust ? { workspaceTrust: deps.workspaceTrust } : {}),
+          hideFromCodexApp: (workspaceId) =>
+            deps.isBotHome?.(workspaceId) === true || deps.hideCodexChatsFromCodexApp?.() === true,
           ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction)
         })
       ),
@@ -303,3 +307,8 @@ function registrationWithAdapter(
 
 export const STRUCTURED_AGENT_RUNTIME_REGISTRATIONS: readonly StructuredAgentRuntimeRegistration[] =
   STRUCTURED_AGENT_RUNTIME_CATALOG.map(registrationWithAdapter)
+export function createCustomAcpRuntimeRegistration(
+  spec: AcpLaunchSpec
+): StructuredAgentRuntimeRegistration {
+  return Object.assign(acpMetadata(spec), { createAdapter: createAcpAdapter(spec) })
+}

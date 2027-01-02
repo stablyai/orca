@@ -24,7 +24,7 @@ export type AiVaultResumeTargetStatus = 'local' | 'ssh' | 'runtime' | 'unknown'
 
 type AiVaultResumeRepoOwner = Pick<FolderHostRepo, 'connectionId' | 'executionHostId'>
 
-export function getAiVaultResumeRepoTargetStatus(
+function getAiVaultResumeRepoTargetStatus(
   repo: AiVaultResumeRepoOwner | null | undefined
 ): AiVaultResumeTargetStatus {
   if (!repo) {
@@ -120,7 +120,7 @@ function isAiVaultSessionInWslNamespace(
 }
 
 /** The workspaces a resume can target, and how to find a worktree's owning host and repo. */
-export type AiVaultResumeWorkspaceCatalog<R extends FolderHostRepo & { id: string }> =
+type AiVaultResumeWorkspaceCatalog<R extends FolderHostRepo & { id: string }> =
   FolderHostCatalog<R> & {
     findWorktree: (
       worktreeId: string

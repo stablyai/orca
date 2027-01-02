@@ -1,4 +1,5 @@
 import { withoutRecentChatsForTitle } from '#shared/agent-session/conversation-naming/recent-chats-title'
+import { botGroupTurnWords } from '#shared/bots/groups/bot-group-turn-words'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
@@ -54,6 +55,31 @@ export function extractMessageText(value: unknown): string | null {
 
 export function extractContentText(value: unknown): string | null {
   return normalizeContentText(value, SESSION_TITLE_TEXT_LIMIT)
+}
+
+/** A bot's chat is sent its other chats' last replies, and a group its history, around the person's
+ *  words. Kept here, those words of other chats would make this one answer a search for them. */
+export function withoutOtherChats(prompt: string): string {
+  return botGroupTurnWords(withoutListsOfOtherChats(prompt))
+}
+
+/** Other notes of Orca, such as a changed rule, can come before its lists. */
+function withoutListsOfOtherChats(text: string): string {
+  let kept = ''
+  let rest = text
+  for (;;) {
+    const shorter = withoutRecentChatsForTitle(rest)
+    if (shorter !== rest) {
+      rest = shorter
+      continue
+    }
+    const nextNote = rest.indexOf('\n\n[Orca: ')
+    if (nextNote === -1) {
+      return kept + rest
+    }
+    kept += rest.slice(0, nextNote + 2)
+    rest = rest.slice(nextNote + 2)
+  }
 }
 
 export function normalizeTitleText(value: string): string | null {
@@ -156,9 +182,16 @@ function contentItemText(item: unknown): string | null {
 
 // Whole blocks only, so a prompt that quotes one of these tags keeps its words.
 export function isEditorContextBlock(text: string): boolean {
-  return EDITOR_CONTEXT_BLOCKS.some(
-    ({ opening, closeTag }) => text.startsWith(opening) && text.trimEnd().endsWith(closeTag)
-  )
+  if (text.length === 0 || text.charCodeAt(0) !== 60) {
+    return false
+  }
+  for (let i = 0; i < EDITOR_CONTEXT_BLOCKS.length; i += 1) {
+    const block = EDITOR_CONTEXT_BLOCKS[i]
+    if (text.startsWith(block.opening)) {
+      return text.trimEnd().endsWith(block.closeTag)
+    }
+  }
+  return false
 }
 
 function nonBlankString(value: unknown): string | null {
@@ -256,7 +289,8 @@ function hiddenTextBlockAt(
     return null
   }
   const nameStart = index + 1
-  for (const block of HIDDEN_TEXT_BLOCKS) {
+  for (let i = 0; i < HIDDEN_TEXT_BLOCKS.length; i += 1) {
+    const block = HIDDEN_TEXT_BLOCKS[i]
     if (
       startsWithIgnoreCase(value, block.name, nameStart) &&
       isTagBoundary(value.charCodeAt(nameStart + block.name.length))
@@ -305,8 +339,28 @@ function indexOfIgnoreCase(
   endIndex: number
 ): number {
   const lastStart = Math.min(value.length, endIndex, value.length - search.length + 1)
+  if (fromIndex >= lastStart) {
+    return -1
+  }
+  const firstCode = search.charCodeAt(0)
+  // Jump directly with native indexOf when the leading character is case-invariant (e.g. '<' in closing tags).
+  if (firstCode < 65 || (firstCode > 90 && firstCode < 97) || firstCode > 122) {
+    const lead = search[0]
+    let index = value.indexOf(lead, fromIndex)
+    while (index !== -1 && index < lastStart) {
+      if (startsWithIgnoreCase(value, search, index)) {
+        return index
+      }
+      index = value.indexOf(lead, index + 1)
+    }
+    return -1
+  }
+  const firstLower = toLowerAscii(firstCode)
   for (let index = fromIndex; index < lastStart; index += 1) {
-    if (startsWithIgnoreCase(value, search, index)) {
+    if (
+      toLowerAscii(value.charCodeAt(index)) === firstLower &&
+      startsWithIgnoreCase(value, search, index)
+    ) {
       return index
     }
   }

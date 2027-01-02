@@ -9,7 +9,7 @@ import {
   getMarkdownPreviewAnchorScrollTop,
   scrollMarkdownPreviewToTopAnchor
 } from './markdown-preview-anchor-navigation'
-import { cancelMarkdownPreviewEditorRevealFrames } from '../links/markdown-preview-editor-reveal'
+import { cancelTrackedFrames } from '@/lib/dom/tracked-animation-frames'
 import { clearMarkdownPreviewReviewTimers } from '../review/markdown-preview-review-timer-cleanup'
 import { isMarkdownPreviewFindShortcut } from '../search/markdown-preview-search'
 import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-search'
@@ -54,8 +54,9 @@ export function useMarkdownPreviewViewport({
     setActiveMatchIndex,
     keybindings,
     activeAnnotationBlockKeyRef,
-    setAnnotationSelection,
-    setActiveAnnotationBlockKey,
+    activeAnnotationId,
+    openAnnotation,
+    closeAnnotation,
     reviewNotesCopiedResetTimerRef,
     copiedReviewNoteResetTimerRef,
     reviewNotesCopyMountedRef,
@@ -98,10 +99,11 @@ export function useMarkdownPreviewViewport({
   }, [inputRef, isSearchOpen, setIsSearchOpen])
 
   const closeSearch = useCallback(() => {
+    rootRef.current?.focus({ preventScroll: true })
     setIsSearchOpen(false)
     setQuery('')
     setActiveMatchIndex(-1)
-  }, [setActiveMatchIndex, setIsSearchOpen, setQuery])
+  }, [rootRef, setActiveMatchIndex, setIsSearchOpen, setQuery])
 
   const clearReviewNotesCopiedResetTimer = useCallback((): void => {
     if (reviewNotesCopiedResetTimerRef.current !== null) {
@@ -126,7 +128,7 @@ export function useMarkdownPreviewViewport({
     clearMarkdownPreviewReviewTimers(attentionReviewCommentTimeoutRef, reviewTimeouts)
     clearReviewNotesCopiedResetTimer()
     clearCopiedReviewNoteResetTimer()
-    cancelMarkdownPreviewEditorRevealFrames({ current: reviewFrames })
+    cancelTrackedFrames({ current: reviewFrames })
   }, [
     attentionReviewCommentTimeoutRef,
     clearCopiedReviewNoteResetTimer,
@@ -208,10 +210,14 @@ export function useMarkdownPreviewViewport({
 
       const target = event.target
       const targetInsidePreview = target instanceof Node && root.contains(target)
+      // The find bar overlays the scroller as its sibling.
+      const targetInsidePreviewSurface =
+        targetInsidePreview ||
+        (target instanceof Node && Boolean(root.parentElement?.contains(target)))
 
       if (
         isMarkdownPreviewFindShortcut(event, getShortcutPlatform(), keybindings) &&
-        targetInsidePreview
+        targetInsidePreviewSurface
       ) {
         event.preventDefault()
         event.stopPropagation()
@@ -236,19 +242,13 @@ export function useMarkdownPreviewViewport({
       }
       if (reviewNoteKey.action === 'clear-stale-and-ignore') {
         activeAnnotationBlockKeyRef.current = null
-        setActiveAnnotationBlockKey(null)
+        closeAnnotation(activeAnnotationId)
         return
       }
       if (reviewNoteKey.action === 'open') {
         event.preventDefault()
         event.stopPropagation()
-        activeAnnotationBlockKeyRef.current = reviewNoteKey.blockKey
-        setAnnotationSelection(
-          reviewNoteKey.selectedText
-            ? { blockKey: reviewNoteKey.blockKey, selectedText: reviewNoteKey.selectedText }
-            : null
-        )
-        setActiveAnnotationBlockKey(reviewNoteKey.blockKey)
+        openAnnotation(reviewNoteKey.blockKey, reviewNoteKey.selectedText)
         return
       }
 
@@ -256,15 +256,17 @@ export function useMarkdownPreviewViewport({
         return
       }
 
+      // Review note editors own Escape to cancel; a held Escape closing a note or menu must not also close Find.
       if (
         event.key === 'Escape' &&
+        !event.repeat &&
         !isImeOwnedKeyboardEvent(event) &&
-        (targetInsidePreview || target === inputRef.current)
+        !(target instanceof HTMLTextAreaElement) &&
+        (targetInsidePreviewSurface || target === inputRef.current)
       ) {
         event.preventDefault()
         event.stopPropagation()
         closeSearch()
-        root.focus()
       }
     }
 
@@ -272,15 +274,16 @@ export function useMarkdownPreviewViewport({
     return () => removeAppKeyListener('keydown', handleKeyDown)
   }, [
     activeAnnotationBlockKeyRef,
-    setAnnotationSelection,
+    activeAnnotationId,
+    closeAnnotation,
     closeSearch,
     inputRef,
     isSearchOpen,
     keybindings,
     markdownAnnotationsEnabled,
+    openAnnotation,
     openSearch,
-    rootRef,
-    setActiveAnnotationBlockKey
+    rootRef
   ])
 
   return {

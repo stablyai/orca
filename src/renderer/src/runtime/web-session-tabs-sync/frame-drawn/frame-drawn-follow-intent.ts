@@ -1,14 +1,14 @@
 // Pending explicit `navigationIntent: 'follow'` targets for frame-drawn paired server workspaces.
 // Leaf module so both snapshot application and frame-patch selection can share target resolution without cycles.
 
-import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { RuntimeMobileSessionClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import type { RuntimeMobileSessionClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 
 export type FrameDrawnFollowTarget =
@@ -22,12 +22,13 @@ export type FrameDrawnFollowTarget =
     }
   | { kind: 'editor'; hostTabId: string; filePath: string }
 
-export type PendingFrameDrawnFollow = {
+type PendingFrameDrawnFollow = {
   environmentId: string
   worktreeId: string
   target: FrameDrawnFollowTarget
   selection: string
   recordedAt: number
+  expiresAt?: number
 }
 
 /** Drop unfulfilled frame-drawn follow intents after this window so a missing/moved tab cannot steal focus later. */
@@ -167,7 +168,7 @@ export function resolveFrameDrawnFollowTab(
   }
 }
 
-export function recordPendingFrameDrawnFollow(entry: PendingFrameDrawnFollow): void {
+export function recordPendingFrameDrawnFollow(entry: PendingFrameDrawnFollow): () => void {
   pendingFollowByWorktree.delete(entry.worktreeId)
   pendingFollowByWorktree.set(entry.worktreeId, entry)
   while (pendingFollowByWorktree.size > MAX_PENDING_FRAME_DRAWN_FOLLOWS) {
@@ -176,6 +177,11 @@ export function recordPendingFrameDrawnFollow(entry: PendingFrameDrawnFollow): v
       break
     }
     pendingFollowByWorktree.delete(oldest.value)
+  }
+  return () => {
+    if (pendingFollowByWorktree.get(entry.worktreeId) === entry) {
+      pendingFollowByWorktree.delete(entry.worktreeId)
+    }
   }
 }
 

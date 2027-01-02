@@ -1,7 +1,7 @@
 import {
   parseTerminalStartFailure,
   terminalStartError
-} from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+} from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   DaemonConnectionLostError,
   DaemonProtocolError,

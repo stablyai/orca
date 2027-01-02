@@ -77,6 +77,11 @@ export function readJournalConnectorReplies(
   return rows.map(replyRowOf)
 }
 
+export type JournalConnectorDeliveryCheck = JournalConnectorReplyKey & {
+  /** The chat of the conversation; null while it has none. */
+  sessionId: string | null
+}
+
 export type UnsentJournalConnectorReplyOptions = {
   account?: string
   excludeDeliveryIds?: readonly string[]
@@ -121,6 +126,26 @@ export function hasUnsentJournalConnectorReply(
           AND source=? AND external_id=? AND (turn_started_at=? OR turn_started_at IS NULL) LIMIT 1`
       )
       .get(sessionId, conversation.source, conversation.externalId, turnStartedAt) !== undefined
+  )
+}
+
+/** Whether a chat took a delivery, also once its answer is sent and its outbox row gone. */
+export function hasJournalConnectorDelivery(
+  db: Database.Database,
+  { account, deliveryId, sessionId }: JournalConnectorDeliveryCheck
+): boolean {
+  const stamp = (field: string) => `CASE WHEN json_valid(payload_json)
+    THEN json_extract(payload_json,'$.body.connectorDelivery.${field}') END`
+  const stamped = `session_id=?3 AND ${stamp('account')}=?1 AND ${stamp('deliveryId')}=?2`
+  return (
+    db
+      .prepare(
+        `SELECT 1 WHERE EXISTS (SELECT 1 FROM journal_connector_replies WHERE account=?1 AND delivery_id=?2)
+          OR EXISTS (SELECT 1 FROM journal_items INDEXED BY journal_items_user_message
+            WHERE hidden=0 AND kind='message' AND message_role='user' AND ${stamped})
+          OR EXISTS (SELECT 1 FROM journal_queue_cards WHERE ${stamped})`
+      )
+      .get(account, deliveryId, sessionId) !== undefined
   )
 }
 

@@ -17,12 +17,12 @@ export function NativeChatApprovalHeader({
   onCollapse
 }: {
   title: string
-  worker: { name: string; onOpen: () => void } | undefined
+  worker: { name: string; onOpen?: () => void } | undefined
   quiet: boolean
   joined: boolean
   stacked: boolean
   isSubmitting: boolean
-  onCancel: (() => void) | undefined
+  onCancel: ((event: React.MouseEvent) => void) | undefined
   onCollapse: (() => void) | undefined
 }): React.JSX.Element {
   const t = useTranslate()
@@ -57,16 +57,18 @@ export function NativeChatApprovalHeader({
                 name: worker.name
               })}
             </span>
-            <button
-              type="button"
-              onClick={worker.onOpen}
-              className={cn(
-                'max-w-full rounded-sm text-left font-medium underline decoration-dotted underline-offset-2 wrap-anywhere hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                quiet ? 'text-chat-foreground' : 'text-foreground'
-              )}
-            >
-              {t('components.native-chat.approval.openWorker', 'Open worker')}
-            </button>
+            {worker.onOpen ? (
+              <button
+                type="button"
+                onClick={worker.onOpen}
+                className={cn(
+                  'max-w-full rounded-sm text-left font-medium underline decoration-dotted underline-offset-2 wrap-anywhere hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  quiet ? 'text-chat-foreground' : 'text-foreground'
+                )}
+              >
+                {t('components.native-chat.approval.openWorker', 'Open worker')}
+              </button>
+            ) : null}
           </p>
         ) : null}
       </div>

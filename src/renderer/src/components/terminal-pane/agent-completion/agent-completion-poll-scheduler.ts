@@ -8,7 +8,7 @@ import {
   type PollCadenceTier
 } from './agent-completion-poll-cadence'
 import { nextCadenceInspectionDelayMs } from './agent-completion-poll-interval'
-import { PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS } from '../../../../../shared/process-observation/tables/process-table-snapshot'
+import { PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS } from '#shared/process-observation/tables/process-table-snapshot'
 
 /** With no tracked agent, inconclusive reads retry this many times per event, then wait for the next event. */
 const MAX_UNRESOLVED_FOLLOW_UPS = 3

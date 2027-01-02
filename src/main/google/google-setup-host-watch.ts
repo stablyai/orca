@@ -2,8 +2,8 @@
 // as its download lands and client-page text withheld, wherever the page's browser runs. Each host
 // installs this once with its own browser adapter (in-process Electron or out-of-process engine).
 import { googleSetupAwaitsKey, type GoogleSetupRun } from '#shared/google/google-setup-run'
-import { createBotLookupIndex } from '../../shared/bots/core/bot-lookup-index'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { createBotLookupIndex } from '#shared/bots/core/bot-lookup-index'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setPageTextWithheld } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-download-claims'
 import { setClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
@@ -43,7 +43,7 @@ export function installGoogleSetupHostWatch(
   runtime: OrcaRuntimeService,
   browser?: GoogleSetupHostBrowser
 ): () => void {
-  const bots = createBotLookupIndex(() => runtime.bots.list())
+  const bots = createBotLookupIndex(() => runtime.parts.bots.records.list())
   const botWorkspace = (botId: string): string | null => {
     const bot = bots.byId(botId)
     return bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
@@ -102,7 +102,7 @@ export function installGoogleSetupHostWatch(
         syncOnInstall: alreadyLoaded
       }
     )
-    if (!alreadyLoaded && runtime.bots.list().length > 0) {
+    if (!alreadyLoaded && runtime.parts.bots.records.list().length > 0) {
       // Load saved runs off the startup path; onChange replays them once ready or after recovery.
       void runs
         .load()
@@ -149,6 +149,7 @@ export function installGoogleSetupHostWatch(
     botWorkspace: deps.botWorkspace,
     workspaceOfPage: workspaceOfPage ?? undefined,
     isLoaded: () => googleSetupRuns().isLoaded(),
+    unsupportedPages: () => googleSetupRuns().unsupportedPages(),
     load: () => googleSetupRuns().tryLoad(),
     isRemoteHostedPage
   }

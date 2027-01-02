@@ -9,7 +9,7 @@ const MAX_RESTORED_PASTES = 256
 
 type PathApi = typeof path.posix
 
-export type RestoredNativeChatPaste = { path: string; kept: boolean; exists: boolean }
+type RestoredNativeChatPaste = { path: string; kept: boolean; exists: boolean }
 
 export function nativeChatPasteFolder(): string {
   return path.join(getAppEnvironment().getPath('userData'), NATIVE_CHAT_PASTE_FOLDER)
@@ -23,7 +23,7 @@ function comparablePath(value: string, pathApi: PathApi, platform: string): stri
 }
 
 /** True when `target` names something strictly inside `folder`; both must already be real paths. */
-export function isInsideNativeChatPasteFolder(
+function isInsideNativeChatPasteFolder(
   folder: string,
   target: string,
   pathApi: PathApi = path,

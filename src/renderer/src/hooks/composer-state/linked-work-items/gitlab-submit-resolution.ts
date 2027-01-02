@@ -1,8 +1,9 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { GitLabMrStartPoint } from '../../../../../shared/worktree/types'
+import { resolveMrBaseErrorMessage } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitLabMrStartPoint } from '#shared/worktree/types'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { resolveGitLabMrStartPointForRepo } from '@/lib/source-control/review/gitlab-mr-start-point'
 import type {
@@ -14,7 +15,8 @@ import type {
 export async function resolveGitLabMrSubmit(
   linkedWorkItem: LinkedWorkItemSummary,
   repo: Repo,
-  selection: SmartSourceSelection | null
+  selection: SmartSourceSelection | null,
+  baseBranch: string | undefined
 ): Promise<PendingSmartGitHubSubmitResolution> {
   const picked =
     selection?.kind === 'gitlab-mr' &&
@@ -22,6 +24,9 @@ export async function resolveGitLabMrSubmit(
     selection.item.number === linkedWorkItem.number
       ? selection
       : null
+  if (picked && !baseBranch) {
+    picked.failureReportedBySubmit = true
+  }
   let startPoint: GitLabMrStartPoint
   try {
     startPoint = await (picked?.pending ??
@@ -31,7 +36,10 @@ export async function resolveGitLabMrSubmit(
         mr: picked?.item ?? { number: linkedWorkItem.number }
       }))
   } catch (error) {
-    // An offline or deleted MR branch must not block Create; it keeps the composer's base.
+    // Without a chosen base, Create would pass the project default off as the MR's code.
+    if (!baseBranch) {
+      throw new Error(resolveMrBaseErrorMessage(error))
+    }
     console.warn(`Failed to resolve start point for MR !${linkedWorkItem.number}:`, error)
     return { kind: 'none' }
   }

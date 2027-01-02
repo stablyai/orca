@@ -66,7 +66,7 @@ async function start(
   rig = current
   setStructuredAgentSessionHost(current.host)
   const state = h.setup(false, null, join(directory, 'orchestration.sqlite'))
-  vi.spyOn(state.runtime.bots, 'list').mockReturnValue([])
+  vi.spyOn(state.runtime.parts.bots.records, 'list').mockReturnValue([])
   vi.spyOn(state.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
     undefined
   )
@@ -233,6 +233,19 @@ it('two same-text sends behind a live turn each end with their own turn', async 
     outcome: 'failure'
   })
   expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
+})
+
+it('a plain send stays behind messages held by a failed turn', async () => {
+  const { send, rig: current } = await start()
+  const person = await liveTurn(current, 'person-turn')
+  const held = receiptOf(await send(REQUEST_A, '/compact'))
+  await writeTurn(current, person, 'person-turn', 'completed', 'failure')
+
+  const later = receiptOf(await send(REQUEST_B, 'continue'))
+  expect((await current.drafts()).map((card) => card.messageId)).toEqual([
+    held.chat.operationId,
+    later.chat.operationId
+  ])
 })
 
 it('an edited card never completes as the message that was sent', async () => {
@@ -549,12 +562,12 @@ it('evicts only completed receipts, oldest completion first, and a wait after sa
 })
 
 it('epoch fencing refuses an unadmitted retry after rewind, but replays an admitted send whose reply was lost', async () => {
-  const { send, restart, runtime, rig: current } = await start()
+  const { send, restart, runtime, rig: current } = await start('codex', undefined, true)
 
   // Case 1: Crash after checkpoint, before chat admission -> rewind changes epoch -> retry must refuse and send nothing.
   vi.spyOn(current.host, 'send').mockRejectedValueOnce(new Error('crash before admission'))
   expect((await send(REQUEST_A, 'never enter rewound chat')).ok).toBe(false)
-  const db1 = runtime.getOrchestrationDb()
+  const db1 = runtime.parts.orchestration.getOrchestrationDb()
   const pendingA = db1.mutationReceipts.getMutationReceipt(
     db1.mutationReceipts.getOrCreateLocalMutationCallerFingerprint(),
     REQUEST_A
@@ -592,7 +605,7 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
     throw new Error('reply lost after admission')
   })
   expect((await send(REQUEST_B, 'already admitted before rewind')).ok).toBe(false)
-  const db2 = runtime.getOrchestrationDb()
+  const db2 = runtime.parts.orchestration.getOrchestrationDb()
   const pendingB = db2.mutationReceipts.getMutationReceipt(
     db2.mutationReceipts.getOrCreateLocalMutationCallerFingerprint(),
     REQUEST_B

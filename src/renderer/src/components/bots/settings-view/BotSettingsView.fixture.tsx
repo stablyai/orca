@@ -6,17 +6,17 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
-import { botPackageName } from '../../../../../shared/bots/sharing/bot-share-status'
+import { botPackageName } from '#shared/bots/sharing/bot-share-status'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { subscribeThroughCall } from '../../../component-fixtures/fixture-runtime-subscribe'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { Project } from '../../../../../shared/project/project-types'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Bot } from '#shared/bot-types'
+import type { Project } from '#shared/project/project-types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   type BotSettingsHost,
   type BotSettingsPage,
@@ -138,7 +138,8 @@ function stub(bot: Bot = builder): void {
     'bots.memory.history': () => ({ rows: [] }),
     'bots.list': () => ({ bots: [bot] }),
     'bots.share.status': () => ({ status: 'ok', value: [] }),
-    'bots.groups.list': () => ({ groups: [] })
+    'bots.groups.list': () => ({ groups: [] }),
+    'project.list': () => ({ projects: [payments] })
   }
   Reflect.set(window.api, 'runtime', {
     ...window.api.runtime,

@@ -3,6 +3,7 @@ import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-sett
 import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
+import type { EmulatorDevice } from '#shared/emulator/emulator-device-contracts'
 import type {
   EmulatorBackendKind,
   EmulatorSessionInfo,
@@ -10,21 +11,7 @@ import type {
 } from '../emulator-types'
 import type { EmulatorCodedMessage } from '../../../shared/emulator/emulator-failure-copy'
 
-export type { EmulatorBackendKind }
-
-// IDs are opaque selectors resolved by each backend (simulator UDID, adb serial, or AVD name).
-export type EmulatorDevice = {
-  backend: EmulatorBackendKind
-  id: string
-  name: string
-  state: 'shutdown' | 'booting' | 'booted'
-  detail?: string
-  isAvailable: boolean
-  lastUsedAt?: string
-  availabilityError?: string
-  osVersion?: string
-  apiLevel?: string
-}
+export type { EmulatorBackendKind, EmulatorDevice }
 
 /** `gpu` applies only to an Android AVD this start boots. */
 export type EmulatorStartOptions = { gpu?: AndroidGpuMode }

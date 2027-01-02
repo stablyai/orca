@@ -1,12 +1,14 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import React, { useCallback, useEffect, useRef } from 'react'
-import { isGitHubPRMergeabilityPending } from '#shared/github/pull-requests/merge/pull-request-merge-state'
-import { ENTRY_REFRESH_GRACE_MS, getEntryRefreshPlan } from './checks-entry-refresh'
+import { useDiscoveredPullRequest } from './use-discovered-pull-request'
+import { ENTRY_REFRESH_GRACE_MS, shouldEntryRefresh } from './checks-entry-refresh'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { toast } from 'sonner'
+import { watchPostWriteCardFreshness, watchPostWritePrFreshness } from './post-write-read-freshness'
 
 import { translate } from '@/i18n/i18n'
 import { updateGitHubHostedReviewTitle } from '../../hosted-review/provider-actions/hosted-review-github-actions'
@@ -96,14 +98,11 @@ export function useChecksPanelEntryRefreshAndTitleActions({
         }
         return
       }
-      if (!isGitHubProviderEligible) {
-        return
-      }
       enqueueGitHubPRRefresh(activeWorktreeId, 'active', 80)
-      if (isGitHubPRCacheTarget && options.refreshChecks) {
+      if (options.refreshChecks) {
         void fetchChecks({ force: true })
       }
-      if (isGitHubPRCacheTarget && options.refreshComments) {
+      if (options.refreshComments) {
         void fetchComments({ force: true })
       }
     },
@@ -118,8 +117,6 @@ export function useChecksPanelEntryRefreshAndTitleActions({
       fetchComments,
       fetchGitLabDetails,
       fetchHostedReviewForBranch,
-      isGitHubPRCacheTarget,
-      isGitHubProviderEligible,
       isGitLabReviewContext,
       linkedAzureDevOpsPR,
       linkedBitbucketPR,
@@ -132,8 +129,12 @@ export function useChecksPanelEntryRefreshAndTitleActions({
 
   // Check freshness on tab entry to catch external changes before TTL expiry.
   const entryKey =
-    isPanelVisible && repo && !isFolder && branch
-      ? `${activeWorktreeId ?? ''}::${activeGitLabReview ? hostedReviewCacheKey : prCacheKey}::${isGitLabReviewContext ? 'gitlab' : isGitHubProviderEligible ? 'github' : 'other'}`
+    isPanelVisible &&
+    repo &&
+    !isFolder &&
+    branch &&
+    (isGitLabReviewContext || isGitHubProviderEligible)
+      ? `${activeWorktreeId ?? ''}::${activeGitLabReview ? hostedReviewCacheKey : prCacheKey}`
       : ''
   const lastEntryKeyRef = useRef<string>('')
   useEffect(() => {
@@ -147,34 +148,47 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     }
     lastEntryKeyRef.current = entryKey
 
-    if (!isGitLabReviewContext && !isGitHubProviderEligible) {
-      return
+    const now = Date.now()
+    let reviewFetchedAt = prFetchedAt
+    if (isGitLabReviewContext) {
+      const card = useAppStore.getState().hostedReviewCache[hostedReviewCacheKey]
+      reviewFetchedAt =
+        activeGitLabReview &&
+        card?.data === activeGitLabReview &&
+        !card.stale &&
+        (linkedGitLabMR === null || linkedGitLabMR === activeGitLabReview.number)
+          ? card.fetchedAt
+          : undefined
     }
-    const plan = getEntryRefreshPlan({
-      prFetchedAt,
+    const detailNumber = !isGitLabReviewContext && isGitHubPRCacheTarget ? prNumber : null
+    const stale = shouldEntryRefresh({
+      prFetchedAt: reviewFetchedAt,
       checksFetchedAt,
       commentsFetchedAt,
-      prNumber: isGitLabReviewContext || isGitHubPRCacheTarget ? prNumber : null,
-      now: Date.now(),
-      graceMs: ENTRY_REFRESH_GRACE_MS,
-      mergeabilityPending:
-        isGitHubPRCacheTarget && !isGitLabReviewContext && isGitHubPRMergeabilityPending(pr)
+      prNumber: detailNumber,
+      now,
+      graceMs: ENTRY_REFRESH_GRACE_MS
     })
-    if (!plan.shouldRefresh) {
+    if (!stale) {
       return
     }
+    const cutoff = now - ENTRY_REFRESH_GRACE_MS
+    const refreshChecks =
+      detailNumber !== null && (checksFetchedAt === undefined || checksFetchedAt < cutoff)
+    const refreshComments =
+      detailNumber !== null && (commentsFetchedAt === undefined || commentsFetchedAt < cutoff)
+
     // Reset the previous PR's backoff so this forced fetch establishes its own baseline.
-    if (plan.refreshChecks) {
-      pollIntervalRef.current = 30_000
-      prevChecksRef.current = ''
-    }
-    handleEntryRefresh(plan)
+    pollIntervalRef.current = 30_000
+    prevChecksRef.current = ''
+    handleEntryRefresh({ refreshChecks, refreshComments })
   }, [
     entryKey,
+    activeGitLabReview,
+    hostedReviewCacheKey,
     isGitHubPRCacheTarget,
-    isGitHubProviderEligible,
     isGitLabReviewContext,
-    pr,
+    linkedGitLabMR,
     prFetchedAt,
     checksFetchedAt,
     commentsFetchedAt,
@@ -184,15 +198,24 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     prevChecksRef
   ])
 
-  const refreshHostedReviewAfterMutation = useCallback(async () => {
+  useDiscoveredPullRequest({ workspace, panel, review, eligibility })
+
+  // Resolves false when the post-write read failed or returned stale cache data, so a caller can retry the read alone.
+  const refreshHostedReviewAfterMutation = useCallback(async (): Promise<boolean> => {
     if (!repo || !branch) {
-      return
+      return false
+    }
+    let read = true
+    const failedRead = () => {
+      read = false
+      return null
     }
     // The read must start after the write rather than join an older poll; its failure is not the write's.
     // Details read the panel's live model, so a write that settles after a repo/link switch must not reuse its MR number.
     const requestContextKey = panelContextKey
     const isRequestCurrent = (): boolean => panelContextKeyRef.current === requestContextKey
     if (activeReview?.provider === 'gitlab') {
+      const isCardFresh = watchPostWriteCardFreshness(hostedReviewCacheKey)
       const refreshedReview = await refreshHostedReviewCard(fetchHostedReviewForBranch, {
         repoPath: repo.path,
         repoId: repo.id,
@@ -206,7 +229,8 @@ export function useChecksPanelEntryRefreshAndTitleActions({
         linkedBitbucketPR,
         linkedAzureDevOpsPR,
         linkedGiteaPR
-      }).catch(() => null)
+      }).catch(failedRead)
+      const cardConfirmed = read && isCardFresh()
       const refreshedGitLabReview =
         refreshedReview?.provider === 'gitlab' ? refreshedReview : activeGitLabReview
       if (refreshedGitLabReview) {
@@ -219,8 +243,9 @@ export function useChecksPanelEntryRefreshAndTitleActions({
           isRequestCurrent
         })
       }
-      return
+      return cardConfirmed
     }
+    const isPrFresh = watchPostWritePrFreshness(prCacheKey)
     const refreshedPR = await fetchPRForBranch(repo.path, branch, {
       force: true,
       repoId: repo.id,
@@ -230,6 +255,7 @@ export function useChecksPanelEntryRefreshAndTitleActions({
       fallbackPRNumber: fallbackGitHubPRNumber,
       userRefresh: true
     })
+    const isCardFresh = watchPostWriteCardFreshness(hostedReviewCacheKey)
     await refreshHostedReviewCard(fetchHostedReviewForBranch, {
       repoPath: repo.path,
       repoId: repo.id,
@@ -243,7 +269,8 @@ export function useChecksPanelEntryRefreshAndTitleActions({
       linkedBitbucketPR,
       linkedAzureDevOpsPR,
       linkedGiteaPR
-    }).catch(() => null)
+    }).catch(failedRead)
+    return read && isPrFresh() && isCardFresh()
   }, [
     activeGitLabReview,
     activeReview?.provider,
@@ -254,6 +281,7 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     fetchGitLabDetails,
     fetchHostedReviewForBranch,
     fetchPRForBranch,
+    hostedReviewCacheKey,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
@@ -261,6 +289,7 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     linkedPR,
     panelContextKey,
     panelContextKeyRef,
+    prCacheKey,
     repo
   ])
 

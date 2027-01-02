@@ -7,7 +7,9 @@ import type { Terminal } from '@xterm/xterm';
 import type { ISearchOptions } from '@xterm/addon-search';
 import type { LineCacheEntry, SearchLineCache } from './SearchLineCache';
 
-interface IFoldedLine {
+interface IHighlightPass {
+  rewindFrom: number;
+  rewindTo: number;
   source?: LineCacheEntry;
   text: string;
 }
@@ -18,7 +20,7 @@ interface IFoldedLine {
 interface ISearchPosition {
   startCol: number;
   startRow: number;
-  foldedLine?: IFoldedLine;
+  pass?: IHighlightPass;
 }
 
 /**
@@ -71,10 +73,10 @@ export class SearchEngine {
    * @param startRow The row to start searching from.
    * @param startCol The column to start searching from.
    * @param searchOptions Search options.
-   * @param foldedLine Shared by successive matches in one highlight pass.
+   * @param pass Shared by successive matches in one highlight pass.
    * @returns The search result if found, undefined otherwise.
    */
-  public find(term: string, startRow: number, startCol: number, searchOptions?: ISearchOptions, foldedLine?: IFoldedLine): ISearchResult | undefined {
+  public find(term: string, startRow: number, startCol: number, searchOptions?: ISearchOptions, pass?: IHighlightPass): ISearchResult | undefined {
     if (!term || term.length === 0) {
       this._terminal.clearSelection();
       return undefined;
@@ -82,13 +84,17 @@ export class SearchEngine {
     if (startCol >= this._terminal.cols) {
       throw new Error(`Invalid col: ${startCol} to search in terminal of ${this._terminal.cols} cols`);
     }
+    // Orca: a match in the last cell resumes past the buffer, where a full ring wraps to the first row.
+    if (startRow >= this._terminal.buffer.active.length) {
+      return undefined;
+    }
 
     this._lineCache.initLinesCache();
 
     const searchPosition: ISearchPosition = {
       startRow,
       startCol,
-      foldedLine
+      pass
     };
 
     // Search startRow
@@ -324,9 +330,20 @@ export class SearchEngine {
       // A loop rather than recursion: one frame per wrapped row overflows the stack on a line long
       // enough to fill the scrollback. Bounded at row 0 because after a reflow the buffer's ring
       // holds stale entries at negative indices, so `getLine(-1)` answers with a wrapped line.
+      const { startRow, pass } = searchPosition;
       while (searchPosition.startRow > 0 && this._terminal.buffer.active.getLine(searchPosition.startRow)?.isWrapped) {
+        // Orca: this synchronous highlight pass already walked from here to the line start.
+        if (searchPosition.startRow === pass?.rewindFrom) {
+          searchPosition.startCol += (pass.rewindFrom - pass.rewindTo) * this._terminal.cols;
+          searchPosition.startRow = pass.rewindTo;
+          break;
+        }
         searchPosition.startRow--;
         searchPosition.startCol += this._terminal.cols;
+      }
+      if (pass && searchPosition.startRow !== startRow) {
+        pass.rewindFrom = startRow;
+        pass.rewindTo = searchPosition.startRow;
       }
     }
     const row = searchPosition.startRow;
@@ -344,7 +361,7 @@ export class SearchEngine {
     let searchStringLine = stringLine;
     if (!searchOptions.regex && !searchOptions.caseSensitive) {
       searchTerm = toLowerCaseSameLength(term);
-      const folded = searchPosition.foldedLine;
+      const folded = searchPosition.pass;
       if (folded?.source === cache) {
         searchStringLine = folded.text;
       } else {

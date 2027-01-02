@@ -20,17 +20,16 @@ export function resolveTerminalStartupCwd(
   requestedCwd?: string | null,
   missingDirFallback?: TerminalStartupCwdMissingDirFallback
 ): string | undefined {
-  const trimmedCwd = requestedCwd?.trim()
-  if (!trimmedCwd) {
+  if (!requestedCwd?.trim()) {
     return undefined
   }
   // POSIX names may contain literal backslashes, so only Windows-absolute paths pick Windows flavor.
   const pathFlavor =
-    isWindowsAbsolutePathLike(worktreePath) || isWindowsAbsolutePathLike(trimmedCwd)
+    isWindowsAbsolutePathLike(worktreePath) || isWindowsAbsolutePathLike(requestedCwd)
       ? 'windows'
       : 'posix'
   // Anchor relative requests at the workspace root, but allow cwd outside it (for example after cd .., #7685).
-  const resolvedCwd = resolveRuntimePath(worktreePath, trimmedCwd, pathFlavor)
+  const resolvedCwd = resolveRuntimePath(worktreePath, requestedCwd, pathFlavor)
   if (
     missingDirFallback &&
     resolvedCwd !== worktreePath &&
@@ -90,14 +89,13 @@ export function requestsCwdOutsideWorkspaceRoot(
   workspacePath: string | null | undefined,
   requestedCwd: string | null | undefined
 ): boolean {
-  const trimmedCwd = requestedCwd?.trim()
-  if (!trimmedCwd) {
+  if (!requestedCwd?.trim()) {
     return false
   }
   if (!workspacePath) {
     return true
   }
-  const resolved = resolveTerminalStartupCwd(workspacePath, trimmedCwd) ?? trimmedCwd
+  const resolved = resolveTerminalStartupCwd(workspacePath, requestedCwd) ?? requestedCwd
   if (
     normalizeRuntimePathForComparison(resolved) === normalizeRuntimePathForComparison(workspacePath)
   ) {
@@ -106,7 +104,7 @@ export function requestsCwdOutsideWorkspaceRoot(
   // Why: an agent inside a WSL workspace records its cwd as a Linux path, which the workspace's
   // own distro reads as the root.
   const wslRoot = parseWslUncPath(workspacePath)
-  return !(wslRoot && isWslUncPathForCallerLinuxPath(workspacePath, trimmedCwd, wslRoot.distro))
+  return !(wslRoot && isWslUncPathForCallerLinuxPath(workspacePath, requestedCwd, wslRoot.distro))
 }
 
 /** Use the caller’s known root before deriving it as terminal creation does; floating workspaces have no root, so every cwd is custom. */

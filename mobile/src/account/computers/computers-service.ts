@@ -1,5 +1,6 @@
 import type * as z from 'zod'
-import { openComputerCode } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
+import { openComputerCode } from '#shared/bots/sharing/bot-team-share-seal'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import {
   ComputerOpenAskedSchema,
   computerOpenPath,
@@ -7,12 +8,11 @@ import {
   ComputersSchema,
   type ComputerOpenAsk,
   type ComputersAnswer
-} from '../../../../src/shared/connector-computer-contract'
-import { CONNECTOR_PATHS } from '../../../../src/shared/connectors/connector-cloud-paths'
-import type { PairingOffer } from '../../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+} from '#shared/connectors/connector-computer-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { resolveMobileDeviceLabel } from '../../host-credentials/mobile-device-label'
 import { decodePairingUrl } from '../../pairing/pairing'
-import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'
 import type { PhoneAccount, PhoneToken } from '../phone-account'
 import { askService, type ServiceAnswer } from '../service-request'
@@ -48,12 +48,13 @@ export async function listComputers(
   return null
 }
 
-/** The computer's own pairing code, asked for as long as `signal` lets it: a computer that is off answers once it is back. */
+/** The computer's own pairing code, asked for as long as `signal` lets it: a computer that is off answers once it is back. With `once`, not again when it let the time run out. */
 export async function askForCode(
   serviceUrl: string,
   account: Tokens,
   computerId: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  once: boolean
 ): Promise<PairingOffer | OpenRefusal> {
   let refusedToken: string | undefined
   while (!signal.aborted) {
@@ -67,11 +68,11 @@ export async function askForCode(
     }
     if (answer === 'renew' && refusedToken === undefined) {
       refusedToken = token.accessToken
-    } else if (answer === 'busy' || answer === 'expired') {
+    } else if (answer === 'busy' || (answer === 'expired' && !once)) {
       refusedToken = undefined
       await pause(answer === 'busy' ? BUSY_PAUSE_MS : 0, signal)
     } else {
-      return answer === 'renew' ? 'failed' : answer
+      return answer === 'renew' || answer === 'expired' ? 'failed' : answer
     }
   }
   return 'cancelled'

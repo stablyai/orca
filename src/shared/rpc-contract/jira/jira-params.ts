@@ -9,7 +9,7 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 
-export const VALID_FILTERS = ['assigned', 'reported', 'all', 'done'] as const
+const VALID_FILTERS = ['assigned', 'reported', 'all', 'done'] as const
 
 export const SiteSelection = lazyZodSchema(() =>
   z
@@ -116,7 +116,10 @@ export const IssueUpdate = lazyZodSchema(() =>
 export const IssueComment = lazyZodSchema(() =>
   z.object({
     key: requiredString('Issue key is required'),
-    body: requiredString('Comment body is required'),
+    body: requiredString('Comment body is required').refine(
+      (body) => body.trim().length > 0,
+      'Comment body is required'
+    ),
     siteId: OptionalString,
     clientWriteId: ClientWriteId.optional()
   })

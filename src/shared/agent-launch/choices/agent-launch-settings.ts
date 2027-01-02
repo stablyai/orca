@@ -7,6 +7,7 @@ import { projectAgentLaunchProfile } from './agent-launch-profile'
 import type { AgentLaunchChoices, AgentChoicePatch } from './agent-launch-choices'
 import { agentEnvironmentMutationUpdates, choiceUpdate } from './agent-launch-environment-updates'
 import type { GlobalSettings } from '../../settings/global-settings-types'
+import { normalizeCustomCliAgents, type CustomCliAgentConfig } from '../custom-cli-agents'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { buildDefaultAgentSettingsUpdate } from './default-agent-settings'
 import {
@@ -55,6 +56,7 @@ export type AgentLaunchSettingsSource = Partial<
     | 'agentPermissionOverrides'
     | 'nativeChatPermissionMode'
     | 'terminalWindowsShell'
+    | 'customCliAgents'
   >
 >
 
@@ -62,6 +64,7 @@ export type AgentLaunchSettings = {
   defaultTuiAgent: GlobalSettings['defaultTuiAgent']
   newWorkspaceSetupOnly?: boolean
   disabledTuiAgents: TuiAgent[]
+  customCliAgents?: CustomCliAgentConfig[]
   agentCmdOverrides: NonNullable<GlobalSettings['agentCmdOverrides']>
   agentDefaultArgs: NonNullable<GlobalSettings['agentDefaultArgs']>
   environmentNames: Partial<Record<TuiAgent, string[]>>
@@ -127,6 +130,9 @@ export function projectAgentLaunchSettings(
     defaultTuiAgent: settings.defaultTuiAgent ?? null,
     newWorkspaceSetupOnly: false,
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
+    ...(settings.customCliAgents && settings.customCliAgents.length > 0
+      ? { customCliAgents: normalizeCustomCliAgents(settings.customCliAgents) }
+      : {}),
     agentCmdOverrides: { ...settings.agentCmdOverrides },
     agentDefaultArgs: normalizeTuiAgentArgsRecord(composed.agentDefaultArgs),
     environmentNames: Object.fromEntries(

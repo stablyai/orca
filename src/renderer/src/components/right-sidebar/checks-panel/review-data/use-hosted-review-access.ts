@@ -1,188 +1,154 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { CACHE_TTL } from '@/store/github/cache/cache-policy'
 import { githubProjectHost } from '#shared/github/projects/project-identity'
 import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import { resolveGitHubWorkItemTarget } from '#shared/github/work-items/work-item-target'
 import type { Repo } from '#shared/repository/repo-types'
-import type {
-  HostedReviewLabel,
-  HostedReviewPropertiesParams
-} from '#shared/rpc-contract/source-control/hosted-review-params'
+import type { HostedReviewLabel } from '#shared/rpc-contract/source-control/hosted-review-params'
 import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   getHostedReviewPropertiesCacheKey,
-  getHostedReviewPropertiesVersion,
-  hostedReviewPropertiesCache,
-  patchHostedReviewPropertiesLabels,
-  readHostedReviewPropertiesCached,
-  subscribeHostedReviewPropertiesKey,
-  type HostedReviewAccess
-} from '@/runtime/source-control/reviews/hosted-review-properties-client'
+  hasVisibleHostedReviewAccessReader,
+  hostedReviewAccessCache,
+  saveHostedReviewAccessLabels,
+  startHostedReviewAccessRead,
+  subscribeHostedReviewAccess,
+  type HostedReviewAccess,
+  type HostedReviewAccessTarget,
+  type HostedReviewCard
+} from './hosted-review-access-cache'
 
-type ReviewInput =
-  | (Pick<
-      HostedReviewInfo,
-      'provider' | 'number' | 'state' | 'gitlabProject' | 'githubRepository'
-    > & {
-      updatedAt?: string
-      headSha?: string
-    })
-  | null
+type AccessReview = Pick<HostedReviewInfo, 'provider' | 'number' | 'url' | 'state'> &
+  Partial<
+    Pick<HostedReviewInfo, 'updatedAt' | 'headSha' | 'gitlabProject' | 'githubRepository'>
+  > & { prRepo?: GitHubRepositoryIdentity }
 
-const isForge = (provider: string | undefined) => provider === 'github' || provider === 'gitlab'
+const NOOP_UNSUBSCRIBE = () => {}
 
-function extractTargetParts(
-  review: ReviewInput,
-  prRepo: GitHubRepositoryIdentity | null | undefined
-) {
-  const gh = review?.githubRepository ?? prRepo
-  return {
-    provider: review?.provider,
-    num: review?.number,
-    ghHost: gh ? githubProjectHost(gh.host) : null,
-    ghOwner: gh?.owner ?? null,
-    ghName: gh?.repo ?? null,
-    glHost: review?.gitlabProject?.host ?? null,
-    glPath: review?.gitlabProject?.path ?? null
+function resolveAccessTarget(review: AccessReview): HostedReviewAccessTarget | null {
+  const { provider, number, url, gitlabProject } = review
+  if (provider === 'gitlab') {
+    return gitlabProject ? { provider, number, projectRef: gitlabProject } : null
+  }
+  if (provider !== 'github') {
+    return null
+  }
+  const prRepo = review.githubRepository ?? review.prRepo
+  const repository = resolveGitHubWorkItemTarget({ type: 'pr', number, url, prRepo })?.repository
+  return repository
+    ? {
+        provider,
+        number,
+        prRepo: {
+          host: githubProjectHost(repository.host),
+          owner: repository.owner,
+          repo: repository.repo
+        }
+      }
+    : null
+}
+
+/** An older copy of the card never counts as a change, so two open views can't keep re-reading. */
+function didReviewMove(card: HostedReviewCard, readFor: HostedReviewCard): boolean {
+  const ageGap = Date.parse(card.updatedAt ?? '') - Date.parse(readFor.updatedAt ?? '')
+  if (ageGap) {
+    return ageGap > 0
+  }
+  const headMoved = Boolean(card.headSha && readFor.headSha && card.headSha !== readFor.headSha)
+  return headMoved || card.state !== readFor.state
+}
+
+/** Refresh re-reads access only while a visible view shows this exact review. */
+export function refreshVisibleHostedReviewAccess(repo: Repo, review: AccessReview): void {
+  const target = resolveAccessTarget(review)
+  if (
+    target &&
+    hasVisibleHostedReviewAccessReader(getHostedReviewPropertiesCacheKey(repo, target))
+  ) {
+    void startHostedReviewAccessRead(repo, target, review, true)
   }
 }
 
-function buildAccessTarget(
-  provider: string | undefined,
-  num: number | undefined,
-  ghHost: string | null,
-  ghOwner: string | null,
-  ghName: string | null,
-  glHost: string | null,
-  glPath: string | null
-): HostedReviewPropertiesParams['target'] | null {
-  if (provider === 'github' && num !== undefined && ghHost && ghOwner && ghName) {
-    return {
-      provider: 'github',
-      number: num,
-      prRepo: { host: ghHost, owner: ghOwner, repo: ghName }
-    }
-  }
-  if (provider === 'gitlab' && num !== undefined && glHost && glPath) {
-    return { provider: 'gitlab', number: num, projectRef: { host: glHost, path: glPath } }
-  }
-  return null
-}
-
-function deriveAccessView(
-  repo: Repo | null,
-  review: ReviewInput,
-  reviewKey: string | null,
-  reviewVersion: string,
-  visible: boolean,
-  cachedEntry: ReturnType<typeof hostedReviewPropertiesCache.get>
-) {
-  const retirementToken =
-    !visible || !reviewKey
-      ? 0
-      : !cachedEntry
-        ? -1
-        : !cachedEntry.pending &&
-            !cachedEntry.error &&
-            cachedEntry.reviewVersion !== reviewVersion &&
-            cachedEntry.retiredSeq
-          ? cachedEntry.retiredSeq
-          : 0
-  // Without an exact target there is nothing to ask, so the existing writes stay offered as before.
-  const unresolved =
-    Boolean(repo) && !reviewKey && repo?.kind !== 'folder' && isForge(review?.provider)
-  const pending = Boolean(cachedEntry?.pending)
-  const access: HostedReviewAccess | null = unresolved ? 'legacy' : (cachedEntry?.access ?? null)
-  const error = Boolean(visible && reviewKey && cachedEntry && !pending && cachedEntry.error)
-  const loading = Boolean(visible && reviewKey && !access && (pending || !cachedEntry?.error))
-  return { retirementToken, access, error, loading }
-}
-
-/** The viewer's access to the exact review on its owner host, cached outside the component across revisits. */
+/** What the signed-in person may do with this exact review, kept between visits. */
 export function useHostedReviewAccess(
   repo: Repo | null,
-  review: ReviewInput,
-  prRepo: GitHubRepositoryIdentity | null | undefined,
+  review: AccessReview | null,
   visible: boolean
 ): {
   access: HostedReviewAccess | null
+  /** The last read failed; `access` is then what an earlier read found, if any. */
   error: boolean
   loading: boolean
   reload: () => void
   setLabels: (labels: HostedReviewLabel[]) => void
 } {
-  const { provider, num, ghHost, ghOwner, ghName, glHost, glPath } = extractTargetParts(
-    review,
-    prRepo
+  const onForge = Boolean(
+    repo &&
+    repo.kind !== 'folder' &&
+    (review?.provider === 'github' || review?.provider === 'gitlab')
   )
-  const target = useMemo(
-    () => buildAccessTarget(provider, num, ghHost, ghOwner, ghName, glHost, glPath),
-    [provider, num, ghHost, ghOwner, ghName, glHost, glPath]
-  )
-  const boundRepo = repo && repo.kind !== 'folder' ? repo : null
-  const boundTarget = boundRepo ? target : null
-  const reviewKey =
-    boundRepo && boundTarget ? getHostedReviewPropertiesCacheKey(boundRepo, boundTarget) : null
-  const { version: reviewVersion, hasFreshnessStamp } = getHostedReviewPropertiesVersion(review)
-  const subscribeKey = visible ? reviewKey : null
-  const cachedEntry = useSyncExternalStore(
+  const target = onForge && review ? resolveAccessTarget(review) : null
+  const key = repo && target ? getHostedReviewPropertiesCacheKey(repo, target) : null
+  const visibleKey = visible ? key : null
+  const entry = useSyncExternalStore(
     useCallback(
-      (listener: () => void) => subscribeHostedReviewPropertiesKey(subscribeKey, listener),
-      [subscribeKey]
+      (onChange: () => void) =>
+        visibleKey ? subscribeHostedReviewAccess(visibleKey, onChange) : NOOP_UNSUBSCRIBE,
+      [visibleKey]
     ),
-    useCallback(
-      () => (reviewKey ? hostedReviewPropertiesCache.get(reviewKey) : undefined),
-      [reviewKey]
-    )
+    useCallback(() => (key ? hostedReviewAccessCache.get(key) : undefined), [key])
   )
-  const { retirementToken, access, error, loading } = deriveAccessView(
-    repo,
-    review,
-    reviewKey,
-    reviewVersion,
-    visible,
-    cachedEntry
-  )
-  const live = useRef({ repo: boundRepo, target: boundTarget })
-  const lastReadInputRef = useRef<string | null>(null)
+
+  const live = useRef({ repo, target, review })
   useEffect(() => {
-    live.current = { repo: boundRepo, target: boundTarget }
+    live.current = { repo, target, review }
   })
-
-  const readInput = JSON.stringify([visible, reviewKey, reviewVersion, hasFreshnessStamp])
+  const shownKey = useRef<string | null>(null)
+  const isReadOwed = Boolean(visibleKey && (!entry || (entry.rereadOwed && !entry.pending)))
   useEffect(() => {
-    const inputChanged = lastReadInputRef.current !== readInput
-    lastReadInputRef.current = readInput
-    if (!inputChanged && !retirementToken) {
+    const isNewVisit = shownKey.current !== visibleKey
+    shownKey.current = visibleKey
+    const { repo, target, review } = live.current
+    if (!visibleKey || !repo || !target || !review) {
       return
     }
-    const { repo: r, target: t } = live.current
-    if (!visible || !reviewKey || !r || !t) {
-      return
+    const current = hostedReviewAccessCache.get(visibleKey)
+    // A failed read is retried on the next visit, never in a loop while the view stays open.
+    const staleVisit =
+      isNewVisit &&
+      current &&
+      !current.pending &&
+      (current.failed || current.access === 'legacy' || Date.now() - current.fetchedAt > CACHE_TTL)
+    const owed = !current || (current.rereadOwed && !current.pending)
+    if (owed || staleVisit || didReviewMove(review, current.card)) {
+      void startHostedReviewAccessRead(repo, target, review)
     }
-    void readHostedReviewPropertiesCached(r, t, { reviewVersion, hasFreshnessStamp })
-  }, [visible, reviewKey, reviewVersion, hasFreshnessStamp, readInput, retirementToken])
+  }, [visibleKey, isReadOwed, review?.state, review?.updatedAt, review?.headSha])
 
-  // Bind callbacks to the originating review and account so async completions never hit a newer review.
+  // Both are bound to the review they were made for, so a save that lands after switching stays with it.
   const reload = useCallback(() => {
-    if (!boundRepo || !boundTarget) {
-      return
+    const target = key && review ? resolveAccessTarget(review) : null
+    if (repo && target && review) {
+      void startHostedReviewAccessRead(repo, target, review, true)
     }
-    void readHostedReviewPropertiesCached(boundRepo, boundTarget, {
-      reviewVersion,
-      hasFreshnessStamp,
-      force: true
-    })
-  }, [boundRepo, boundTarget, reviewVersion, hasFreshnessStamp])
-
-  // A confirmed save folds into the cached answer and retires any read started before the save.
+  }, [key, repo, review])
   const setLabels = useCallback(
     (labels: HostedReviewLabel[]) => {
-      if (!boundRepo || !boundTarget) {
-        return
+      if (key) {
+        saveHostedReviewAccessLabels(key, labels)
       }
-      patchHostedReviewPropertiesLabels(boundRepo, boundTarget, labels)
     },
-    [boundRepo, boundTarget]
+    [key]
   )
 
-  return { access, error, loading, reload, setLabels }
+  const failed = Boolean(entry?.failed && !entry.pending)
+  // Without an exact address there is nothing to ask, so the writes offered today stay offered.
+  const access = onForge && !key ? 'legacy' : (entry?.access ?? null)
+  return {
+    access,
+    error: failed,
+    loading: Boolean(visibleKey && !access && !failed),
+    reload,
+    setLabels
+  }
 }

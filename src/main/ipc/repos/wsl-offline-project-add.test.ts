@@ -10,16 +10,22 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
+import type { Repo } from '#shared/repository/repo-types'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import {
   noteWslBridgeOffline,
-  resetWslBridgeOfflineForTests
+  resetWslBridgeOfflineForTests,
+  setWslBridgeOfflineProjectRoots,
+  wslBridgeOfflineProjectRoots
 } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import {
   admitClonePath,
   admitNestedImport
 } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
+import { RuntimeProjectGroupController } from '../../runtime/repositories/runtime-project-group-controller'
+import { ManagedWorktreeCreation } from '../../runtime/workspaces/creation/managed-worktree-creation'
+import { registerWorktreeCreateHandlers } from '../worktrees/create/register-worktree-create-handlers'
 import { addLocalRepoFromPath } from './local-repo-registration'
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
@@ -28,11 +34,34 @@ const DISTRO_FOLDER = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
 })
-afterEach(() => {
+afterEach(async () => {
   Object.defineProperty(process, 'platform', platform)
   resetWslBridgeOfflineForTests()
-  closeTestStores()
+  await closeTestStores()
 })
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused create reads only what each stub holds.
+const stub = (parts: object = {}) => parts as never
+
+function workspaceCreates(store: Store, repo: Repo) {
+  const handlers = new Map<string, (...args: unknown[]) => unknown>()
+  registerWorktreeCreateHandlers(
+    stub({ store, mainWindow: null, runtime: { parts: { workspaces: {} } } }),
+    stub({ handle: handlers.set.bind(handlers) }),
+    stub()
+  )
+  const managed = new ManagedWorktreeCreation(
+    stub({ requireStore: () => store, resolveRepo: async () => repo, getLifecycle: () => null }),
+    stub(),
+    stub(),
+    stub(),
+    stub()
+  )
+  return {
+    fromWindow: () => handlers.get('worktrees:create')?.({}, { repoId: repo.id, name: 'task' }),
+    fromClient: () => managed.create({ repoSelector: `id:${repo.id}`, name: 'task' })
+  }
+}
 
 it('saves a distro folder only while the bridge is online, and still finds it afterwards', async () => {
   const store = createSqliteTestStore(Store)
@@ -95,6 +124,9 @@ it('writes nothing into a distro project that is already saved', async () => {
   noteWslBridgeOffline(true)
   const cloneOf = (url: string) => admitClonePath(store, DISTRO_FOLDER, url)
   expect((await cloneOf('https://github.com/acme/app')).saved?.id).toBe(saved.id)
+  await expect(cloneOf('ssh://git@ssh.github.com:443/acme/app.git')).resolves.toMatchObject({
+    saved: { gitRemoteIdentity: { canonicalKey: 'github.com/acme/app' } }
+  })
   await expect(cloneOf('https://github.com/acme/other')).rejects.toThrow(
     "Orca can't add projects in WSL distro 'Ubuntu' from Windows anymore."
   )
@@ -119,9 +151,63 @@ it('uses the drive path once a folder is saved there, also for an import below i
     alreadyExisted: true,
     repo: { path: 'C:\\src\\app' }
   })
-  const { args } = await admitNestedImport(store, {
+  const { args, savedThroughWsl } = await admitNestedImport(store, {
     parentPath: share,
     projectPaths: [`${share}\\api`]
   })
   expect(args).toEqual({ parentPath: 'C:\\src\\app', projectPaths: ['C:\\src\\app\\api'] })
+  expect(savedThroughWsl(args.parentPath, 'folder')).toMatchObject({ path: 'C:\\src\\app' })
+  expect(savedThroughWsl(args.parentPath, 'git')).toBeUndefined()
+})
+
+it('saves no workspace in an offline distro project, from the window, a client or a project group', async () => {
+  const store = createSqliteTestStore(Store)
+  await addLocalRepoFromPath(store, DISTRO_FOLDER, 'folder')
+  const [repo] = store.getRepos()
+  const group = store.createProjectGroup({
+    name: 'dev',
+    parentPath: '\\\\wsl.localhost\\Ubuntu\\home\\dev',
+    createdFrom: 'manual'
+  })
+  setWslBridgeOfflineProjectRoots(() => wslBridgeOfflineProjectRoots(store))
+  noteWslBridgeOffline(true)
+
+  const { fromWindow, fromClient } = workspaceCreates(store, repo)
+  const groups = new RuntimeProjectGroupController(
+    stub({ getStore: () => store, notifyReposChanged: () => {} })
+  )
+  for (const create of [
+    fromWindow,
+    fromClient,
+    () => groups.createFolderWorkspace({ projectGroupId: group.id, name: 'task' })
+  ]) {
+    await expect(create()).rejects.toThrow("WSL_BRIDGE_OFFLINE 'Ubuntu'")
+  }
+  expect(Object.keys(store.getAllWorktreeMeta())).toEqual([])
+  expect(store.getFolderWorkspaces()).toEqual([])
+})
+
+it('creates no worktree of a Windows project inside an offline distro', async () => {
+  const store = createSqliteTestStore(Store)
+  const location = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\trees'
+  const repo: Repo = {
+    id: 'drive',
+    path: 'C:\\src\\app',
+    displayName: 'app',
+    badgeColor: '#000',
+    addedAt: 1,
+    kind: 'git',
+    worktreeBasePath: location
+  }
+  store.addRepo(repo)
+  noteWslBridgeOffline(true)
+  const { fromWindow, fromClient } = workspaceCreates(store, repo)
+  for (const create of [fromWindow, fromClient]) {
+    await expect(create()).rejects.toThrow(
+      `New worktrees go to ${location}, which is inside Ubuntu and offline. Change Worktree location in the project's settings.`
+    )
+  }
+  store.updateRepo(repo, { worktreeBasePath: '' })
+  store.updateSettings({ workspaceDir: location })
+  await expect(fromWindow()).rejects.toThrow('Change Workspace directory in General settings.')
 })

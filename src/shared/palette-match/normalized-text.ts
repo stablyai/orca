@@ -36,11 +36,30 @@ function foldChunk(chunk: string): string {
   if (UNICODE_SPACE.test(chunk) && chunk.trim() === '') {
     return ' '
   }
-  return foldDottedI(chunk.normalize('NFC').toLowerCase())
+  // Folding ı before composition preserves the original range of any attached marks.
+  const source = chunk.startsWith('\u0131') ? `i${chunk.slice(1)}` : chunk
+  return foldDottedI(source.normalize('NFC').toLowerCase())
+}
+
+const CHUNK = new RegExp(`.${COMBINING_MARK.source}*`, 'gsu')
+
+/** Like indexed text, without reverse offsets. Below U+0300 there are no marks or NFC changes. */
+export function normalizePalettePhrase(text: string): string {
+  const simple = !/[\u0300-\uffff]/.test(text)
+  if (!simple && COMBINING_MARK.test(text)) {
+    return text.replace(CHUNK, foldChunk).replaceAll('ς', 'σ').replace(/ +/g, ' ').trim()
+  }
+  const source = text.includes('ı') ? text.replaceAll('ı', 'i') : text
+  const lower = foldDottedI((simple ? source : source.normalize('NFC')).toLowerCase())
+  const folded = lower.includes('ς') ? lower.replaceAll('ς', 'σ') : lower
+  return /[^\S ]|  /.test(folded) ? folded.replace(/\s+/g, ' ').trim() : folded.trim()
 }
 
 /** Fold once; retain combining marks with their base so NFC ranges cannot split graphemes. */
-export function normalizePaletteText(original: string): NormalizedText {
+export function normalizePaletteText(
+  original: string,
+  bareDotlessI: 'fold' | 'preserve' = 'fold'
+): NormalizedText {
   if (ASCII_FAST_PATH.test(original)) {
     return {
       original,
@@ -58,7 +77,8 @@ export function normalizePaletteText(original: string): NormalizedText {
 
   while (index < original.length) {
     const codePoint = original.codePointAt(index) as number
-    let end = index + (codePoint > 0xffff ? 2 : 1)
+    const baseEnd = index + (codePoint > 0xffff ? 2 : 1)
+    let end = baseEnd
     while (end < original.length) {
       const next = original.codePointAt(end) as number
       if (!isCombiningMark(next)) {
@@ -67,8 +87,9 @@ export function normalizePaletteText(original: string): NormalizedText {
       end += next > 0xffff ? 2 : 1
     }
 
-    const folded = foldChunk(original.slice(index, end))
-    if (folded.length !== end - index) {
+    const chunk = original.slice(index, end)
+    const folded = bareDotlessI === 'preserve' && chunk === '\u0131' ? chunk : foldChunk(chunk)
+    if (folded.length !== end - index || (end !== baseEnd && folded !== chunk)) {
       identity = false
     }
     for (let offset = 0; offset < folded.length; offset += 1) {

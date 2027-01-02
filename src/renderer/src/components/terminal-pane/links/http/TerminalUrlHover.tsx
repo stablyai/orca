@@ -1,3 +1,4 @@
+import type { PaneLinkTooltip } from '@/lib/pane-manager/terminal-links/pane-link-tooltip'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import type { ILink, Terminal } from '@xterm/xterm'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -13,17 +14,19 @@ import {
 import {
   getConnectionExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 const TerminalUrlCard = lazy(() => import('./TerminalUrlCard'))
 
 export function TerminalUrlHover({
   terminal,
+  linkTooltip,
   paneId,
   worktreeId,
   paneTransportsRef
 }: {
   terminal: Terminal
+  linkTooltip: PaneLinkTooltip
   paneId: number
   worktreeId: string
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
@@ -208,7 +211,7 @@ export function TerminalUrlHover({
 
   return preview ? (
     <Suspense fallback={null}>
-      <TerminalUrlCard preview={preview} worktreeId={worktreeId} />
+      <TerminalUrlCard preview={preview} linkTooltip={linkTooltip} worktreeId={worktreeId} />
     </Suspense>
   ) : null
 }
