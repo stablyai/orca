@@ -1,3 +1,6 @@
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
+import { englishTranslate } from '#shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import { agentCliVersionReadNote } from './agent-cli-version-read-note'
 import type {
   AgentCliUpdateAgent,
@@ -34,26 +37,46 @@ export function plainUpdaterOutput(text: string): string {
 export async function manualUpdateResult(
   agent: AgentCliUpdateAgent,
   updated: OwnAgentCli,
+  before: string | null,
   after: string | null,
   latest: string | null,
   result: UpdaterRun,
   command: string,
   npm: NpmRunLogs
 ): Promise<AgentCliUpdateRunResult> {
-  // Spinners and colours mean nothing outside a terminal; every client shows this as plain text.
-  const output = [result.output, result.stoppedBecause ?? '']
-    .map((text) => plainUpdaterOutput(text))
-    .filter(Boolean)
-    .join('\n')
   // The version decides when readable: a failed run that leaves the CLI at the latest release is done
   // (e.g. a wrapper around a desktop app's CLI), and a clean exit still behind it (e.g. Homebrew) is not.
+  const cleanExit = result.code === 0 && result.stoppedBecause === null
+  const verifiedWithoutManifest =
+    agent !== 'antigravity' || (before && after && compareAppVersions(after, before) > 0)
   const current =
-    after && latest
-      ? compareAppVersions(after, latest) >= 0
-      : result.code === 0 && result.stoppedBecause === null
+    after && latest ? compareAppVersions(after, latest) >= 0 : cleanExit && verifiedWithoutManifest
   if (current) {
     return { ok: true }
   }
+  let outcome = result.stoppedBecause
+  if (!outcome && agent === 'antigravity') {
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+    const messages = [
+      result.code === null
+        ? translate('agentCliUpdate.missingExitCode', 'The updater ended without an exit code.')
+        : translate('agentCliUpdate.exitCode', 'Updater exit code: {{code}}.', {
+            code: result.code
+          })
+    ]
+    if (before && after === before) {
+      messages.push(
+        translate('agentCliUpdate.versionUnchanged', 'The installed version did not change.')
+      )
+    }
+    if (!latest && after) {
+      messages.push(
+        translate('agentCliUpdate.releaseUnverified', 'Orca could not verify the latest release.')
+      )
+    }
+    outcome = messages.join(' ')
+  }
+  const output = [outcome ?? '', result.output].map(plainUpdaterOutput).filter(Boolean).join('\n')
   // Names the copy Orca reads, so an update that landed in another install (e.g. one shadowed by an
   // earlier PATH entry) is visible in the failure view.
   const location =
@@ -62,7 +85,7 @@ export async function manualUpdateResult(
       : `${updated.program} (${updated.realPath})`
   const reads = agentCliVersionReadNote(agent, location, after, latest)
   const ran = await stripNpmTempLogPointers([output, reads].filter(Boolean).join('\n\n'), npm.dir)
-  // The update has run by now; a reason that can't be read must not cost its result.
+  // Compare the original text so redaction doesn't change npm's duplicate check.
   const reason = await npmFailureReason({
     agent,
     npm,
@@ -73,9 +96,10 @@ export async function manualUpdateResult(
     endedOnItsOwn: result.stoppedBecause === null
   }).catch(() => '')
   // First, where every client's failure view starts: an updater's own output can run long.
+  const diagnostic = [reason, ran].filter(Boolean).join('\n\n')
   return {
     ok: false,
-    output: [reason, ran].filter(Boolean).join('\n\n'),
+    output: agent === 'antigravity' ? redactSecretLike(diagnostic) : diagnostic,
     command,
     ...(latest ? { latestVersion: latest } : {})
   }

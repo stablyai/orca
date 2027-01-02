@@ -210,7 +210,13 @@ async function updateAgentCli(
   const initial = run.auto
   const local = initial?.local
   const current = () => run.auto === initial && !!initial?.valid()
-  const version = await installedVersion(agent, cli, initial ? 'fresh' : false, local, current)
+  const version = await installedVersion(
+    agent,
+    cli,
+    initial || agent === 'antigravity' ? 'fresh' : false,
+    local,
+    current
+  )
   if (run.auto && (!version || !isValidAppVersion(version))) {
     return { ok: false, output: "Couldn't verify update" }
   }
@@ -274,7 +280,16 @@ async function updateAgentCli(
       return { ok: true, version: after }
     }
     const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
-    const answer = await manualUpdateResult(agent, updated, after, latest, result, command, npm)
+    const answer = await manualUpdateResult(
+      agent,
+      updated,
+      version,
+      after,
+      latest,
+      result,
+      command,
+      npm
+    )
     return answer.ok && after ? { ...answer, version: after } : answer
   } finally {
     await cleanupNpmRunLogs(npm)

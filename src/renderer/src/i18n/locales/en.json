@@ -37249,7 +37249,11 @@
     "machinesCount": "{{count}} machines",
     "retryFailedCount": "Retry failed ({{count}})",
     "updateAllCount": "Update all ({{count}})",
-    "updateAvailable": "Update available"
+    "updateAvailable": "Update available",
+    "missingExitCode": "The updater ended without an exit code.",
+    "exitCode": "Updater exit code: {{code}}.",
+    "versionUnchanged": "The installed version did not change.",
+    "releaseUnverified": "Orca could not verify the latest release."
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",
