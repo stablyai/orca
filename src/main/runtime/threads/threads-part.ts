@@ -7,7 +7,7 @@ import type { ThreadsSyncResult } from '#shared/threads/thread-sync-wire'
 import { syncWithDesktop } from './desktop-thread-reports'
 import { closeThreadPane } from './close-thread-pane'
 import { activityMarkRegistryForStore } from '../client/activity-marks/activity-mark-registry'
-import { threadsAskedByWorker, workerQuestions } from './worker-questions'
+import { isThreadWorker, threadsAskedByWorker, workerQuestions } from './worker-questions'
 import { ThreadChanges, type LocatedThread } from './thread-changes'
 import { chatPaneKey, chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
@@ -43,10 +43,17 @@ import {
   buildRuntimeWorktreeSummaryPathIndex,
   createRuntimeWorktreePsSummaryLookup
 } from '../workspaces/process-listing/runtime-worktree-summary-paths'
+import { adoptingChatLookup } from './adopted-terminal-threads'
 import { closedThreads, closedThreadTitles, loosePath } from './closed-thread-list'
 import { openThreadState, placedAt, runningPanes, withChatFacts } from './open-thread-states'
 import { ThreadRecordStore } from './thread-record-store'
-import { readThreadTabs, threadOfRow, type NamedRow, type ThreadTabs } from './thread-tabs'
+import {
+  readThreadTabs,
+  threadOfRow,
+  threadStillRuns,
+  type NamedRow,
+  type ThreadTabs
+} from './thread-tabs'
 import type { Threads, ThreadsDeps } from './threads-contract'
 
 const MAX_TITLE_CHARS = 200
@@ -306,6 +313,7 @@ export class ThreadsPart implements Threads {
       this.captureChat(chat, row)
     } else if (row.executionHost !== 'shared') {
       this.capture(row)
+      this.dropAdoptedTerminals()
     }
     this.openLooks.delete(row.paneKey)
     this.lastSeen.delete(row.paneKey)
@@ -349,7 +357,7 @@ export class ThreadsPart implements Threads {
       isOpen: (record) =>
         tabs.isShown(record) ||
         (tabs.panesOf(record).length > 0 && !this.store.isChosen(record)) ||
-        this.stillRuns(record),
+        threadStillRuns(this.deps, record),
       titleOf: closedThreadTitles(mail.orchestrationSenderNames.agentRowNamer()),
       paneOf: (record) => this.asleepIn(tabs, record)[0],
       snoozeOf: (record) => this.store.snoozeState(record, undefined, now)
@@ -362,10 +370,18 @@ export class ThreadsPart implements Threads {
     this.changes.dropDeletedChats(getStructuredAgentSessionHost()?.deps.store.deletedChats)
   }
 
+  dropAdoptedTerminals(): void {
+    this.changes.dropAdoptedTerminals(adoptingChatLookup(this.deps, (pane) => this.isWorker(pane)))
+  }
+
   sync(request: ThreadsSyncRequest): ThreadsSyncResult {
     // Also clears the threads of chats that an older Orca deleted.
     this.dropDeletedChats()
-    return syncWithDesktop(request, this.store, this.deps, (pane) => this.keepLook(pane))
+    return syncWithDesktop(request, this.store, this.deps, {
+      keepLook: (pane) => this.keepLook(pane),
+      // Older Orcas kept these rows, and a desktop can report its own copy.
+      reported: () => this.dropAdoptedTerminals()
+    })
   }
 
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult> {
@@ -393,7 +409,7 @@ export class ThreadsPart implements Threads {
         continue
       }
       if (
-        orchestration?.[row.paneKey] ||
+        isThreadWorker(orchestration?.[row.paneKey]) ||
         !isOwnerFiled(thread.workspace) ||
         bots.botOfWorkspace(thread.workspace)
       ) {
@@ -469,26 +485,9 @@ export class ThreadsPart implements Threads {
     return { ...thread, ...(choice ? { choice } : {}), last: { title: prompt ?? '', at } }
   }
 
-  /** Its row can be gone from the lists while it still has its tab. */
-  private stillRuns({ chat, pane, provider }: ThreadRecord): boolean {
-    if (chat) {
-      const chats = getStructuredAgentSessionHost()?.deps.store
-      return !!chats && !chats.getConversation(chat)
-    }
-    const { agents, records } = this.deps
-    const identity = agents.readPaneAgentIdentity(pane)
-    return (
-      !!identity &&
-      !identity.ended &&
-      // A Claude that moved to the background goes on as another session, which the pane only shows.
-      (identity.status.providerSession?.id === provider || identity.executionHost === 'shared') &&
-      records.hasLiveTerminalForPaneKey(pane)
-    )
-  }
-
-  /** As worktree.ps nests its rows. */
+  /** As worktree.ps decides which rows get a thread. */
   private isWorker(paneKey: string): boolean {
-    return this.deps.bots.agentOrchestrationByPaneKey()?.[paneKey] !== undefined
+    return isThreadWorker(this.deps.bots.agentOrchestrationByPaneKey()?.[paneKey])
   }
 
   private captureChat(sessionId: string, row: LastRow): void {

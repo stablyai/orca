@@ -17,6 +17,7 @@ import {
 } from './diff-comment-add-button-overlay'
 import { installDiffCommentAddNoteShortcut } from './diff-comment-add-note-shortcut'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
+import { keepDiffCommentsInView } from './keep-diff-comments-in-view'
 import { findDiffCommentLine } from './diff-comment-excerpt'
 import { getRenderSignature, renderDiffCommentZoneCard } from './diff-comment-zone-card'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
@@ -185,6 +186,11 @@ export function useDiffCommentDecorator({
     monacoModelIdentity,
     onAddCommentClickRef
   ])
+
+  useEffect(
+    () => (editor ? keepDiffCommentsInView(editor) : undefined),
+    [editor, monacoModelIdentity]
+  )
 
   const pendingLineNumber = pendingCommentTarget?.lineNumber ?? null
   const pendingStartLine = pendingCommentTarget?.startLine ?? null

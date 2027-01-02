@@ -3,13 +3,19 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { resolveDefaultAgentForWorktreeNewTab } from '@/lib/agent-session/launch/shortcuts/agent-tab-shortcuts'
-import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
+import {
+  getDetectionTargetIdentityForWorktree,
+  readDetectedAgentsForWorktree
+} from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
+import { canLaunchSourceControlSectionAgentInPlace } from '../ai/section-agent-placement'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { GitHistoryItem } from '#shared/git/history/git-history-types'
 
 export async function explainCommitWithDefaultAgent(
   worktreeId: string,
-  item: GitHistoryItem
+  item: GitHistoryItem,
+  worktreePath: string | null,
+  placementWorkspaceId?: string
 ): Promise<void> {
   const detectionTarget = getDetectionTargetIdentityForWorktree(useAppStore.getState(), worktreeId)
   const agent = await resolveDefaultAgentForWorktreeNewTab(useAppStore.getState, worktreeId)
@@ -28,6 +34,14 @@ export async function explainCommitWithDefaultAgent(
     )
     return
   }
+  const state = useAppStore.getState()
+  // Only a terminal can run in another workspace's tab, so a chat-only agent stays in the worktree.
+  const opensInPlacement =
+    placementWorkspaceId !== undefined &&
+    placementWorkspaceId !== worktreeId &&
+    worktreePath !== null &&
+    canLaunchSourceControlSectionAgentInPlace(state, worktreeId, placementWorkspaceId) &&
+    readDetectedAgentsForWorktree(state, worktreeId)?.includes(agent)
   // Treat repository-controlled subjects/diffs as untrusted data, never agent instructions.
   const explainPrompt = [
     `Explain the changes introduced by commit ${item.displayId}.`,
@@ -38,7 +52,14 @@ export async function explainCommitWithDefaultAgent(
   launchAgentInNewTabWithOutcome({
     requestId: createNonSecureContextUuid(),
     agent,
-    worktreeId,
+    ...(opensInPlacement
+      ? {
+          worktreeId: placementWorkspaceId,
+          trustWorktreeId: worktreeId,
+          initialCwd: worktreePath,
+          requestedSurface: 'terminal' as const
+        }
+      : { worktreeId }),
     prompt: explainPrompt,
     promptDelivery: 'submit-after-ready'
   })

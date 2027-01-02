@@ -96,6 +96,27 @@ const thought = (text: string) => ({
   content: { type: 'text', text }
 })
 
+it('keeps every change a call made to one file', () => {
+  const diff = (oldText: string, newText: string) => ({
+    type: 'diff',
+    path: '/a.ts',
+    oldText,
+    newText
+  })
+  const { items } = runUpdates([
+    {
+      sessionUpdate: 'tool_call',
+      toolCallId: 't',
+      title: 'Edit',
+      status: 'completed',
+      content: [diff('one\n', 'ONE\n'), diff('two\n', 'TWO\n')]
+    }
+  ])
+  expect(items.flatMap(({ body }) => (body.kind === 'diff' ? [body.patch.head] : []))).toEqual([
+    expect.stringMatching(/^-one\n\+ONE\n@@ .*\n-two\n\+TWO\n$/m)
+  ])
+})
+
 describe('ACP anonymous text channel transitions', () => {
   it('keeps whitespace-only chunks between progress updates for an open tool', () => {
     const progress = { sessionUpdate: 'tool_call_update', toolCallId: 't', status: 'in_progress' }
@@ -172,5 +193,74 @@ describe('ACP anonymous text channel transitions', () => {
       { role: 'assistant', text: 'Before.' },
       { role: 'assistant', text: 'After.' }
     ])
+  })
+
+  it('keeps linked and embedded resources of replies and tool results', () => {
+    const link = { type: 'resource_link', uri: 'file:///my a&lt;.md', name: '__a[1]~~$.md' }
+    const notes = { type: 'resource', resource: { uri: 'file:///notes.txt', text: 'Notes' } }
+    const { items, messages } = runUpdates([
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 't',
+        title: 'Read',
+        status: 'completed',
+        content: [link, notes].map((content) => ({ type: 'content', content }))
+      },
+      message('See!'),
+      { sessionUpdate: 'agent_message_chunk', content: link },
+      { sessionUpdate: 'agent_message_chunk', content: notes }
+    ])
+    expect(messages).toEqual([
+      {
+        role: 'assistant',
+        text: 'See! [&#95;&#95;a&#91;1&#93;&#126;&#126;&#36;.md](<file:///my%20a&#38;lt;.md>)\n\n```txt\nNotes\n```\n\n'
+      }
+    ])
+    expect(items.map(({ body }) => body)).toContainEqual(
+      expect.objectContaining({
+        kind: 'tool-call',
+        output: expect.objectContaining({ head: '__a[1]~~$.md (file:///my a&lt;.md)\nNotes' })
+      })
+    )
+  })
+
+  it.each([
+    ['in the same update', [{ rawOutput: { stdout: 'Built' }, status: 'completed' }]],
+    ['in an earlier update', [{ rawOutput: 'Built', content: [] }, { status: 'completed' }]]
+  ])('keeps raw tool output sent with only a linked resource %s', (_name, updates) => {
+    const content = [
+      { type: 'content', content: { type: 'resource_link', uri: 'file:///a.md', name: 'a.md' } }
+    ]
+    const { items } = runUpdates([
+      { sessionUpdate: 'tool_call', toolCallId: 't', title: 'Build', status: 'in_progress' },
+      ...updates.map((update) => ({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 't',
+        content,
+        ...update
+      }))
+    ])
+    expect(items.map(({ body }) => body)).toContainEqual(
+      expect.objectContaining({
+        kind: 'tool-call',
+        output: expect.objectContaining({ head: 'Built' })
+      })
+    )
+  })
+
+  it('lets an empty result replace the progress text of a call', () => {
+    const { items } = runUpdates([
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 't',
+        title: 'Build',
+        status: 'in_progress',
+        content: [{ type: 'content', content: { type: 'text', text: 'Waiting for lock...' } }]
+      },
+      { sessionUpdate: 'tool_call_update', toolCallId: 't', status: 'completed', rawOutput: '' }
+    ])
+    expect(items.map(({ body }) => body)).toContainEqual(
+      expect.objectContaining({ kind: 'tool-call', output: expect.objectContaining({ head: '' }) })
+    )
   })
 })

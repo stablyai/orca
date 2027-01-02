@@ -1,6 +1,7 @@
 import { canWriteFileExplorerNode } from '@/lib/files/explorer/file-explorer-types'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
+import { selectRightSidebarAwaitsWorkspace } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import type React from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -135,6 +136,12 @@ export function useFileExplorerKeys(opts: {
       return idx
     }
 
+    const getPageSize = (): number => {
+      const row = opts.containerRef.current?.querySelector<HTMLElement>('[data-file-explorer-row]')
+      const viewport = row?.closest('[data-slot="scroll-area-viewport"]')
+      return row && viewport ? Math.max(1, Math.floor(viewport.clientHeight / row.offsetHeight)) : 1
+    }
+
     const focusInExplorer = (): boolean => {
       const el = document.activeElement
       if (!el || !opts.containerRef.current) {
@@ -159,6 +166,10 @@ export function useFileExplorerKeys(opts: {
 
     const onKeyDown = (e: KeyboardEvent): void => {
       if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
+        return
+      }
+      // The panel stays mounted behind the start page's placeholder.
+      if (selectRightSidebarAwaitsWorkspace(useAppStore.getState(), 'explorer')) {
         return
       }
       if (shouldYieldToolbarMenuArrowDown(e)) {
@@ -223,6 +234,7 @@ export function useFileExplorerKeys(opts: {
             isExpanded: isDirExpanded,
             canToggleDirectories: canToggleDirectoriesRef.current,
             findFocusedIndex,
+            getPageSize,
             handlers: {
               moveSelection: moveSelectionRef.current,
               toggleDir: toggleDirRef.current,

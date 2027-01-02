@@ -45,14 +45,15 @@ function queuedMessageCardCaption(
   statedFailures: readonly AgentSessionFailureFact[],
   t: Translate,
   hostUpdate: string | undefined,
-  agentWorking: boolean
+  agentWorking: boolean,
+  agentLabel: (agent: string) => string = mobileTuiAgentLabel
 ): string | null {
   switch (card.hold) {
     case 'returned': {
       const notice = queuedMessageReturnedNotice(
         card,
         card.returnedRejection?.kind === 'attachmentInvalid' && card.switchesTo
-          ? mobileTuiAgentLabel(card.switchesTo)
+          ? agentLabel(card.switchesTo)
           : agentName,
         statedFailures
       )
@@ -91,7 +92,7 @@ function queuedMessageCardCaption(
         return null
       }
       const destination = t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-        agent: mobileTuiAgentLabel(card.switchesTo)
+        agent: agentLabel(card.switchesTo)
       })
       return card.waitsForBackgroundTasks
         ? `${destination} · ${t('session.writeNotice.backgroundTasksRunning', 'Background tasks are still running.')}`
@@ -133,6 +134,7 @@ export function mobileQueuedMessageCards(
     statedFailures?: readonly AgentSessionFailureFact[]
     /** The chat's computer's shared update line, so a returned card's update notice names it. */
     hostUpdate?: string
+    agentLabel?: (agent: string) => string
   } = {}
 ): MobileQueuedMessageCard[] {
   return projectQueuedMessageCards(queuedMessages, submissions, facts).map((card) => ({
@@ -145,7 +147,8 @@ export function mobileQueuedMessageCards(
       facts.statedFailures ?? [],
       t,
       facts.hostUpdate,
-      facts.agentWorking === true
+      facts.agentWorking === true,
+      facts.agentLabel
     )
   }))
 }

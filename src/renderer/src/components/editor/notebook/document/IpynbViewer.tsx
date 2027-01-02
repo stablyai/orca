@@ -1,6 +1,7 @@
 // @protected-copy: this viewer asks before it runs a notebook's code.
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useCallback, useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { AlertCircle } from 'lucide-react'
 import { computeEditorFontSize } from '#shared/editor/editor-font-zoom'
 import { NEW_IPYNB_CONTENT } from '#shared/editor/notebooks/new-ipynb-content'
@@ -10,7 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
 import { useViewerPendingFocus } from '../../commands/use-viewer-pending-focus'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { getWorkspacePath } from '@/lib/workspace/ownership/workspace-path'
 import { IpynbCellToolbar } from '../cells/IpynbCellToolbar'
 import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
@@ -26,7 +27,6 @@ import { IpynbRunConfirmation } from './IpynbRunConfirmation'
 import { useIpynbImageContext } from './useIpynbImageContext'
 import { useIpynbLineReveal } from './use-ipynb-line-reveal'
 import { useIpynbScrollRestoration } from './useIpynbScrollRestoration'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import { MarkdownPreviewImageContext } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
 
@@ -58,9 +58,7 @@ export default function IpynbViewer({
   const content = fileContent === '' ? NEW_IPYNB_CONTENT : fileContent
   const t = useTranslate()
   const editorFontZoomLevel = useAppStoreKey('editorFontZoomLevel')
-  const rootPath = useAppStore(
-    (s) => findFirstIndexedWorktree(selectWorktreesByRepo(s), worktreeId)?.path ?? null
-  )
+  const rootPath = useAppStore((s) => getWorkspacePath(s, worktreeId))
   const executionHost = useAppStore((s) => resolveNotebookExecutionHost(s, worktreeId))
   const imageContext = useIpynbImageContext({ fileId, filePath, worktreeId, rootPath })
   const parsed = useMemo(() => {
@@ -162,9 +160,20 @@ export default function IpynbViewer({
     event.preventDefault()
     event.stopPropagation()
     execution.runCell(index)
-    if (event.shiftKey) {
+    const section = event.currentTarget
+    const nextPreview = event.shiftKey
+      ? section.nextElementSibling?.querySelector<HTMLElement>('[tabindex="0"]')
+      : null
+    if (nextPreview) {
       // Focusing the next cell's preview also ends editing here, so repeated presses walk the notebook.
-      event.currentTarget.nextElementSibling?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
+      nextPreview.focus()
+      return
+    }
+    const cell = parsed.notebook?.cells[index]
+    if (cell?.kind === 'markdown' && editing?.key === getIpynbCellKey(cell, index)) {
+      // The preview must exist before it can take focus.
+      flushSync(() => setEditing(null))
+      section.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true })
     }
   }
 

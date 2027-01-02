@@ -125,16 +125,28 @@ export function ReviewerPickerList({
             </>
           ) : null}
           <ReviewerPickerHeading>{copy.everyoneElse}</ReviewerPickerHeading>
+          {error ? (
+            <div
+              className={cn(
+                NOTE_CLASS,
+                'wrap-anywhere',
+                everyoneElseReviewerRows.length > 0 && 'border-b border-border/70',
+                emptyNoteClassName
+              )}
+            >
+              {error}
+            </div>
+          ) : null}
           {everyoneElseReviewerRows.length > 0 ? (
             everyoneElseReviewerRows.map((reviewer, index) =>
               renderReviewer(reviewer, suggestedReviewerRows.length + index, false)
             )
-          ) : (
+          ) : error ? null : (
             <div className={NOTE_CLASS}>{copy.noMatches}</div>
           )}
         </>
       ) : (
-        <div className={cn(NOTE_CLASS, emptyNoteClassName)}>
+        <div className={cn(NOTE_CLASS, 'wrap-anywhere', emptyNoteClassName)}>
           {error ?? (hasReviewerMetadata ? copy.noMatches : copy.openDetails)}
         </div>
       )}

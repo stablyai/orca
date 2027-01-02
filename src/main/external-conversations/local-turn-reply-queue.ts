@@ -1,7 +1,7 @@
 // One durable retry queue for desktop connectors' owned turn-end replies (e.g. worker reports).
 import type { JournalConnectorFilledReply } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorTurnOrigin } from '#shared/connectors/connector-cloud-contract'
-import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 import type { EndedChatTurn } from './external-conversation-ended-turn'

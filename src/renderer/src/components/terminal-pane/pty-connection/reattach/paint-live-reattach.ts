@@ -1,4 +1,5 @@
 import {
+  RESET_BRACKETED_PASTE,
   RESET_GRAPHIC_RENDITION,
   RESET_MOUSE_TRACKING,
   RELEASE_SYNCHRONIZED_OUTPUT
@@ -61,7 +62,9 @@ export async function paintDaemonSnapshot(
     if (snapshotDimensions) {
       resizePaneForReplay(session, snapshotDimensions.cols, snapshotDimensions.rows)
     }
-    session.writeReplayData(`${CLEAR_SCREEN_AND_SCROLLBACK}${RESET_MOUSE_TRACKING}`)
+    session.writeReplayData(
+      `${CLEAR_SCREEN_AND_SCROLLBACK}${RESET_MOUSE_TRACKING}${RESET_BRACKETED_PASTE}`
+    )
   }
   // Why: re-arm the kitty keyboard mirror from the snapshot preamble so Option chords keep their encoding after a window reload.
   session.applySnapshotKittyKeyboardModes(daemonSnapshotReplay, {

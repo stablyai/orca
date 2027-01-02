@@ -27,7 +27,9 @@ export function resolveInactiveClaudeAccounts(
       id: account.id,
       managedAuthRuntime: account.managedAuthRuntime,
       wslDistro: account.wslDistro,
-      wslLinuxAuthPath: account.wslLinuxAuthPath
+      wslLinuxAuthPath: account.wslLinuxAuthPath,
+      lastAuthenticatedAt: account.lastAuthenticatedAt,
+      signedOutAt: account.signedOutAt
     }))
   // System default has no saved id, so it is read under its own key.
   return shown.runtime === 'host' && shownId === null

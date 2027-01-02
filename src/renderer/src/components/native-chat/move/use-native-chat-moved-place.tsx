@@ -211,7 +211,7 @@ export function useNativeChatMoveNote(sessionId: string, target: RuntimeClientTa
   const { feed, subscribe } = useSessionFeed(sessionId, target)
   const read = () => {
     const note = feed.getNamingSnapshot().get(sessionId)
-    return note?.movedTo || note?.movedFrom ? note : undefined
+    return note?.movedTo || note?.movedFrom || note?.moveState ? note : undefined
   }
   return useSyncExternalStore(subscribe, read, read)
 }
@@ -257,7 +257,7 @@ export function useNativeChatMovedPlace(
   sendBlockedReason?: string
 } | null {
   const t = useTranslate()
-  const { movedTo, movedFrom } = note ?? {}
+  const { movedTo, movedFrom, moveState } = note ?? {}
   useEffect(() => {
     if (!isVisible || !movedFrom || !worktreeId) {
       return
@@ -320,11 +320,12 @@ export function useNativeChatMovedPlace(
   const state = movedTo?.state
   const shown = isVisible && state !== undefined
   const run = useReadRun(sessionId, state, shown)
+  const waitsForBot = state === 'locked' && movedTo?.withBot === true
   useEffect(() => {
-    if (!copying && shown && state === 'locked' && !run && reachable) {
+    if (!copying && shown && state === 'locked' && !waitsForBot && !run && reachable) {
       void ask('resolve')
     }
-  }, [ask, copying, reachable, run, shown, state])
+  }, [ask, copying, reachable, run, shown, state, waitsForBot])
 
   const goesOnAs = state === 'moved' && shown && reachable ? movedTo?.sessionId : undefined
   const { failure, followAgain } = useFollowing({ sessionId, tabId }, goesOnAs, there, copying)
@@ -332,9 +333,22 @@ export function useNativeChatMovedPlace(
   const asking = run && !run.result ? run.params.action : undefined
   const moving = asking === 'start' || asking === 'retry'
   if (!movedTo && !moving) {
-    return failedMove(run, agentLabel, t)
+    if (!moveState) {
+      return failedMove(run, agentLabel, t)
+    }
+    const elsewhere = {
+      computer: t('components.native-chat.typedBy.anotherComputer', 'another computer')
+    }
+    return say(
+      moveState === 'moved'
+        ? t('components.native-chat.move.continuesOn', 'Continues on {{computer}}', elsewhere)
+        : t('components.native-chat.move.movingTo', 'Moving to {{computer}}…', elsewhere)
+    )
   }
   const name = { computer: pairedAs || movedTo?.label || run?.params.targetLabel }
+  if (waitsForBot) {
+    return say(t('components.native-chat.move.movingTo', 'Moving to {{computer}}…', name))
+  }
   const again = (onClick: () => void) => ({
     label: t('components.native-chat.move.tryAgain', 'Try again'),
     onClick

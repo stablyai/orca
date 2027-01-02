@@ -16,7 +16,6 @@ import { workspaceAttachmentReferenceLabel } from '#shared/workspace-attachments
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
-import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -97,14 +96,8 @@ export const SendTaskToBotSheet = memo(function SendTaskToBotSheet(props: SheetP
         titleAboveActions
         title={t('bots.sendTask.title', 'Send to bot in a new chat')}
         belowTitle={<PickedTask target={target} />}
-        leading={{
-          label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: onClose,
-          disabled: busy
-        }}
+        leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose, disabled: busy }}
       />
-      <SheetTopFade list={list} />
       <ScrollView ref={list} style={styles.bots} keyboardShouldPersistTaps="handled">
         {hostKeys.map((key) => (
           <HostSlot key={key} hostKey={key} {...slotProps} />

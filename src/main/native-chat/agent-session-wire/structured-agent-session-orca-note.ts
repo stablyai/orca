@@ -51,7 +51,7 @@ function reasonText(
   if (reason !== 'all-cooling-down' || cut.cut.window !== 'weeklyModel') {
     return automaticAccountSwitchReasonText(reason, label, profiles)
   }
-  const model = usageLimitModelFamily(cut.record?.options?.model)
+  const model = usageLimitModelFamily(cut.cut)
   return model
     ? translateAutomaticSwitchText(
         'accounts.automaticSwitchReason.allCoolingDownModel',

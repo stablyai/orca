@@ -27,7 +27,7 @@ function deciderOf(context: RpcContext, botId: string) {
   const { shareRoles } = context.runtime.parts.bots.records
   return {
     by: person?.name ?? null,
-    mayDecide: () => !person || shareRoles.isTeamAdmin({ botId, accountId: person.accountId })
+    mayDecide: () => !person || shareRoles.decides({ botId, accountId: person.accountId })
   }
 }
 

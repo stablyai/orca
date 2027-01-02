@@ -319,3 +319,6 @@ export function botGroupTurnItems(
 export type BotGroupLiveReader = ReturnType<typeof indexBotGroupJournal> & {
   stretch?: (operationId: string, workers?: readonly string[]) => BotGroupTurnStretch
 }
+
+/** A mounted session's reader, which also finds a message's latest attempt. */
+export type BotGroupSessionTurnReader = ReturnType<ReturnType<typeof createBotGroupJournalIndexer>>

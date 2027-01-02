@@ -14,7 +14,6 @@ import {
 import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import { ensureBrowserClientHostOnRuntimeContact } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
-import { observeRemoteOutcome } from '@/diagnostics/telemetry/remote-outcome-telemetry'
 import {
   appRuntimeStatusSubscriptions,
   readRuntimeHostStatusEntry
@@ -120,16 +119,9 @@ export function useClientHostedPageAttachment(
   const retryRef = useRef<RetryState>('idle')
   // Retained across provisional mounts until a settled navigation, explicit Reload, or new generation.
   const attemptedKeyRef = useRef<string | null>(null)
-  const pendingKeyRef = useRef<string | null>(null)
   const updatePageStateRef = useRef(onUpdatePageState)
   const bump = () => setRemountRevision((revision) => revision + 1)
   const clearWatch = () => void (stopWatchRef.current(), (stopWatchRef.current = noop))
-  const failOutcome = (key: string) =>
-    void (
-      pendingKeyRef.current === key &&
-      ((pendingKeyRef.current = null),
-      observeRemoteOutcome('client_hosted_page_recover_wake_failed'))
-    )
   useLayoutEffect(() => {
     updatePageStateRef.current = onUpdatePageState
     retryGuestRecoveryRef.current = () => {
@@ -137,10 +129,7 @@ export function useClientHostedPageAttachment(
       setAttachmentError('browser_client_page_guest_unavailable')
     }
   }, [browserPageId, onUpdatePageState])
-  useEffect(
-    () => () => void (stopWakeRef.current(), (pendingKeyRef.current = null)),
-    [browserPageId]
-  )
+  useEffect(() => () => stopWakeRef.current(), [browserPageId])
   useEffect(() => clearWatch, [mayHostHere, envId])
   // The pane's successful attach ends any wait a lost guest left, so it can't report a stale failure.
   const setPaneAttachmentError = useCallback((error: string | null): void => {
@@ -152,15 +141,10 @@ export function useClientHostedPageAttachment(
     }
     setAttachmentError(error)
   }, [])
-  /** Releases the recovery budget and records recovery success only for the matching generation. */
-  const noteSettledNavigation = useCallback(
-    (gen: number): void => {
-      const hit = pendingKeyRef.current === `${browserPageId}:${gen}`
-      attemptedKeyRef.current = pendingKeyRef.current = null
-      void (hit && observeRemoteOutcome('client_hosted_page_recover_ok'))
-    },
-    [browserPageId]
-  )
+  /** Releases the recovery budget once a settled navigation lands. */
+  const noteSettledNavigation = useCallback((): void => {
+    attemptedKeyRef.current = null
+  }, [])
 
   /** A missing page may be one Memory Saver freed: once the pane shows, main remakes it. */
   const wakeWhenShown = useCallback(
@@ -200,13 +184,11 @@ export function useClientHostedPageAttachment(
       const page = { browserPageId, pageHostGeneration }
       const key = `${browserPageId}:${pageHostGeneration}`
       const freedOnly = options?.freedOnly === true
-      void (freedOnly && (pendingKeyRef.current = key))
-      const s = { active: true, done: false, wake: noop, shown: noop, contact: noop, gap: noop }
+      const s = { active: true, wake: noop, shown: noop, contact: noop, gap: noop }
       const stopWait = () => void (s.shown(), s.contact(), (s.shown = s.contact = noop))
       const stopAll = () =>
         void ((s.active = false), stopWait(), s.gap(), s.wake(), (s.gap = s.wake = noop))
       const mount = (): void => {
-        s.done = true
         endRetry({ loading: true, loadError: null }, true)
         setGuestMissing(false)
         clearWatch()
@@ -221,7 +203,7 @@ export function useClientHostedPageAttachment(
             : s.active && (stopWatchRef.current = stopWait)
         )
       const fail = (watch?: ReturnType<typeof watchViewerReturn>, catchUp = false): void => {
-        void ((s.done = true), (s.gap = noop), endRetry({ loading: false }), setGuestMissing(false))
+        void ((s.gap = noop), endRetry({ loading: false }), setGuestMissing(false))
         if (onUnavailable) {
           return (watch?.stop(), onUnavailable())
         }
@@ -260,18 +242,13 @@ export function useClientHostedPageAttachment(
         s.gap()
         const resume = () => void runRecovery()
         const ready = (): boolean =>
-          !fence(resume)
-            ? false
-            : hasAttachedBrowserClientPage(page)
-              ? ((pendingKeyRef.current = key), mount(), false)
-              : true
+          !fence(resume) ? false : hasAttachedBrowserClientPage(page) ? (mount(), false) : true
         const viewer = await readOrReclaimViewer(envId, ready)
         if (viewer === undefined || !ready()) {
           return
         }
         if (viewer === null || viewer === READ_ERR) {
           const absent = viewer === null
-          observeRemoteOutcome('client_hosted_page_recover_host_unavailable')
           return fail(watchViewerReturn(envId, absent ? null : undefined, absent), absent)
         }
         const gap = watchViewerReturn(envId, viewer, false)
@@ -286,26 +263,12 @@ export function useClientHostedPageAttachment(
           () =>
             settled
               ? mountGuarded(true)
-              : void (
-                  s.gap(),
-                  fence(resume) && ((settled = true), (pendingKeyRef.current = key), mount())
-                ),
-          () =>
-            void (
-              !settled &&
-              (fence(resume)
-                ? ((settled = true),
-                  observeRemoteOutcome('client_hosted_page_recover_wake_failed'),
-                  fail(gap))
-                : s.gap())
-            )
+              : void (s.gap(), fence(resume) && ((settled = true), mount())),
+          () => void (!settled && (fence(resume) ? ((settled = true), fail(gap)) : s.gap()))
         )
       }
       const finishFreed = (): void =>
-        void (
-          fence(finishFreed, true) &&
-          (hasAttachedBrowserClientPage(page) ? mount() : (failOutcome(key), fail()))
-        )
+        void (fence(finishFreed, true) && (hasAttachedBrowserClientPage(page) ? mount() : fail()))
       const startWake = (): void => {
         if (!s.active) {
           return
@@ -352,10 +315,6 @@ export function useClientHostedPageAttachment(
       s.shown = whenBrowserClientPageContainerShown(container, startWake)
       stopWakeRef.current = () => {
         stopAll()
-        void (
-          !s.done &&
-          ((s.done = true), pendingKeyRef.current === key && (pendingKeyRef.current = null))
-        )
         endRetry({ loading: false })
       }
       return stopWakeRef.current
@@ -370,10 +329,10 @@ export function useClientHostedPageAttachment(
       if (unmarked) {
         const key = `${browserPageId}:${pageHostGeneration}`
         if (!mayHostHere || attemptedKeyRef.current === key) {
-          return (failOutcome(key), retryGuestRecoveryRef.current())
+          return retryGuestRecoveryRef.current()
         }
         // Charge the unmarked-loss budget before issuing any freedOnly wake IPC.
-        attemptedKeyRef.current = pendingKeyRef.current = key
+        attemptedKeyRef.current = key
       }
       wakeWhenShown(
         container,
@@ -390,7 +349,6 @@ export function useClientHostedPageAttachment(
     (intent: ClientHostedMissingGuestIntent): void => {
       if (intent === 'stop') {
         consumeBrowserPageDeferredNavigation(browserPageId)
-        pendingKeyRef.current = null
         stopWakeRef.current()
         clearWatch()
         setGuestMissing(true)
@@ -399,7 +357,7 @@ export function useClientHostedPageAttachment(
       if (retryRef.current !== 'idle') {
         return
       }
-      attemptedKeyRef.current = pendingKeyRef.current = null
+      attemptedKeyRef.current = null
       retryRef.current = 'pending'
       setGuestMissing(true)
       updatePageStateRef.current(browserPageId, { loading: true })
