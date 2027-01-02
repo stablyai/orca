@@ -25,27 +25,29 @@ function groupBody(root: HTMLElement, id: string): HTMLElement | null {
   return root.querySelector(`[data-tab-group-body-id="${CSS.escape(id)}"]`)
 }
 
-function retainedHosts(root: HTMLElement): HTMLElement[] {
-  // Chats live outside the workspace surface. Match both owners by their body anchors.
-  const ids = new Set(
+// Chats live outside the workspace surface. Match both owners by their body anchors.
+function* retainedHosts(root: HTMLElement): Generator<[HTMLElement, HTMLElement]> {
+  const bodies = new Map(
     Array.from(
       root.querySelectorAll<HTMLElement>('[data-tab-group-body-id]'),
-      (body) => body.dataset.tabGroupBodyId
+      (body) => [body.dataset.tabGroupBodyId, body] as const
     )
   )
-  return Array.from(
-    root.ownerDocument.querySelectorAll<HTMLElement>(
-      '[data-retained-pane-host][aria-hidden="false"]'
-    )
-  ).filter((host) => host.dataset.retainedGroupId && ids.has(host.dataset.retainedGroupId))
+  for (const host of root.ownerDocument.querySelectorAll<HTMLElement>(
+    '[data-retained-pane-host][aria-hidden="false"]'
+  )) {
+    const body = bodies.get(host.dataset.retainedGroupId)
+    if (body) {
+      yield [host, body]
+    }
+  }
 }
 
 // The composer follows the live width. Terminals need a single grid fit at the final size.
-function expandHost(host: HTMLElement, from: DOMRect): PaneFrame {
+function expandHost(host: HTMLElement, from: DOMRect, to: DOMRect): PaneFrame {
   if (host.hasAttribute('data-terminal-overlay-tab-id')) {
-    return revealPane(host, from)
+    return revealPane(host, from, 'content', to)
   }
-  const to = host.getBoundingClientRect()
   return [
     host,
     {
@@ -103,15 +105,18 @@ export class TabGroupMotion extends Component<Props> {
       return
     }
     queuePaneMotion(root, () => {
-      const panel = groupBody(root, change.groupId)?.parentElement
-      if (!panel || !panel.offsetWidth) {
+      const body = groupBody(root, change.groupId)
+      const panel = body?.parentElement
+      if (!body || !panel?.offsetWidth) {
         return []
       }
       if (change.kind === 'expand') {
+        // Without CSS anchors the overlay still has its old size until ResizeObserver runs.
+        const destination = body.getBoundingClientRect()
         const frames = [revealPane(panel, change.panel, 'anchor')]
-        for (const host of retainedHosts(root)) {
-          if (host.dataset.retainedGroupId === change.groupId) {
-            frames.push(expandHost(host, change.body))
+        for (const [host, anchor] of retainedHosts(root)) {
+          if (anchor === body) {
+            frames.push(expandHost(host, change.body, destination))
           }
         }
         return frames
@@ -133,12 +138,12 @@ export class TabGroupMotion extends Component<Props> {
         target = sibling
       }
       const frames = unfoldPane(scope, target, '[data-group-split]')
-      for (const host of retainedHosts(scope)) {
+      for (const [host, anchor] of retainedHosts(scope)) {
         if (
           host.hasAttribute('data-terminal-overlay-tab-id') &&
           host.firstElementChild instanceof HTMLElement
         ) {
-          frames.push(holdPaneSize(host.firstElementChild))
+          frames.push(holdPaneSize(host.firstElementChild, anchor.getBoundingClientRect()))
         }
       }
       return frames

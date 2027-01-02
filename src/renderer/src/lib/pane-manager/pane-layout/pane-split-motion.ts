@@ -36,7 +36,12 @@ export function preparePaneMotion(
     if (
       change === 'split' &&
       split?.classList.contains('pane-split') &&
-      Math.abs(split.getBoundingClientRect()[axis] - size) < 1
+      Math.abs(split.getBoundingClientRect()[axis] - size) < 1 &&
+      // Equalizing can move a neighboring divider even when the new split keeps its size.
+      Array.from(before).every(
+        ([box, previous]) =>
+          split.contains(box) || Math.abs(box.getBoundingClientRect()[axis] - previous) < 0.5
+      )
     ) {
       const incoming = findPaneChildren(split).find(
         (child) => child !== source && !before.has(child)

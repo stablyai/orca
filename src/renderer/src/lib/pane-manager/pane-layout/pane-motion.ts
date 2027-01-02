@@ -42,8 +42,10 @@ export function queuePaneMotion(root: HTMLElement, measure: () => PaneFrame[]): 
 }
 
 // Clip live content at the moving edge without fitting the PTY on each frame.
-export function holdPaneSize(el: HTMLElement): PaneFrame {
-  const { width, height } = el.getBoundingClientRect()
+export function holdPaneSize(
+  el: HTMLElement,
+  { width, height } = el.getBoundingClientRect()
+): PaneFrame {
   const fixed = { width: `${width}px`, height: `${height}px`, flex: 'none' }
   return [el, fixed, fixed]
 }
@@ -51,9 +53,9 @@ export function holdPaneSize(el: HTMLElement): PaneFrame {
 export function revealPane(
   el: HTMLElement,
   from: DOMRect,
-  role: 'anchor' | 'content' = 'content'
+  role: 'anchor' | 'content' = 'content',
+  to = el.getBoundingClientRect()
 ): PaneFrame {
-  const to = el.getBoundingClientRect()
   const left = Math.max(0, from.left - to.left)
   const top = Math.max(0, from.top - to.top)
   // The body anchor positions the overlay, so only translate the content itself.
@@ -84,11 +86,12 @@ export function unfoldPane(
       for (const child of [split.firstElementChild, split.lastElementChild]) {
         if (child instanceof HTMLElement) {
           const size = child.getBoundingClientRect()[axis]
-          const start = child === branch ? split.getBoundingClientRect()[axis] : 0
+          // The split itself may start wider than its final size inside another split.
+          const grow = child === branch ? 1 : 0
           frames.push([
             child,
-            { flex: `0 1 ${start}px`, minWidth: 0 },
-            { flex: `0 1 ${size}px`, minWidth: 0 }
+            { flex: `${grow} 1 0px`, minWidth: 0 },
+            { flex: `${grow} 1 ${size}px`, minWidth: 0 }
           ])
         }
       }
@@ -114,7 +117,9 @@ export function preparePaneZoom(root: HTMLElement, target: HTMLElement, restorin
     return restoring
       ? [
           ...unfoldPane(root, target, '.pane-split'),
-          ...Array.from(root.querySelectorAll<HTMLElement>('.xterm-container'), holdPaneSize)
+          ...Array.from(root.querySelectorAll<HTMLElement>('.xterm-container'), (terminal) =>
+            holdPaneSize(terminal)
+          )
         ]
       : [revealPane(target, before)]
   })
