@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Bot } from '../../bot-types'
+import type { ChatMoveCreateParams } from '../../rpc-contract/chat-move/chat-move-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** One move of a bot between two computers. `moveId` is never used again. */
@@ -15,10 +16,38 @@ export const BotMoveIdentity = lazyZodSchema(() =>
 )
 export type BotMoveIdentity = z.infer<typeof BotMoveIdentity>
 
+/** What the cloud last called a bot that ever moved, for the account it was asked as. `deleted`: a person
+ *  deleted the bot here. */
+export type BotMark = { account: string; mark: string; deleted?: true }
+
+/** What the computer a bot leaves has saved about it, by bot. `locked`: nothing starts in it by itself.
+ *  `open`: the other computer may have it. `gone`: it has, and `bot` is the record that stayed. */
+export type BotDeparture = {
+  move: BotMoveIdentity
+  state: 'locked' | 'open' | 'gone'
+  /** Whose cloud was asked to open it: another account's knows nothing of it. */
+  account?: string
+  bot?: Bot
+  /** The locks of its chats are over. */
+  chatsEnded?: true
+}
+
+export function departureOf(state: object, botId: string): BotDeparture | undefined {
+  return Reflect.get(state, `botDeparture:${botId}`)
+}
+
 /** What the computer a bot moves to has saved about one move. Once decided it never changes. */
 export type BotArrivalState = {
   move: BotMoveIdentity
   state: 'arriving' | 'arrived' | 'cancelled'
-  /** What is not finished yet: the bot, the folder it waits in, and that one's name among the bots. */
-  home?: { path: string; bot: Omit<Bot, 'folder' | 'folderWorkspaceId'>; folder?: string }
+  /** The cloud account that was asked to give the bot to this computer. From then on only the cloud knows who
+   *  has it. */
+  asked?: string
+  /** The move's own folder, here as long as something is left to do: the bot's home and its chats. */
+  path?: string
+  /** The bot until it is saved as one, which copy of its files is here, and its folder's name among the
+   *  bots once that is chosen. */
+  home?: { bot: Omit<Bot, 'folder' | 'folderWorkspaceId'>; copy?: number; folder?: string }
+  /** Its chats not installed yet, each with the file in the move's folder that holds it. */
+  chats?: ChatMoveCreateParams[]
 }

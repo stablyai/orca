@@ -10548,6 +10548,7 @@
       "backToBots": "ボット一覧に戻る",
       "newChat": "新しいチャット",
       "yourChats": "自分のチャット",
+      "backLabel": "ボット",
       "reconnecting": "{{owner}} さんのコンピュータに再接続中…"
     },
     "newAgentChatUnavailable": "利用不可",
@@ -10606,6 +10607,18 @@
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
       "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+    },
+    "people": {
+      "title": "メンバー",
+      "admin": "管理者",
+      "member": "メンバー",
+      "declined": "辞退済み",
+      "emailNotSent": "メールは送信されていません",
+      "invited": "招待済み"
+    },
+    "member": {
+      "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
+      "adminOnly": "この操作は管理者のみが行えます。"
     }
   },
   "hostMutation": {

@@ -129,10 +129,12 @@ export class BotShareRoles {
   }
 
   /** Whether a known person may not change a bot that may have Members: a Member, and anybody without the
-   *  bot now. For any other bot, only somebody whose team can't be read. */
-  mayOnlyUse(person: Person): boolean {
+   *  bot now. For any other bot, only somebody whose team can't be read.
+   *  `atStart`: the bot's Members when the turn in question started, whose turn it stays. */
+  mayOnlyUse(person: Person, atStart: ReadonlySet<string> = new Set()): boolean {
     const access = this.accessOf(person)
-    return access !== 'full' && (access !== 'none' || this.hasMembers(person.botId))
+    const hadMembers = atStart.size > 0 || this.hasMembers(person.botId)
+    return atStart.has(person.accountId) || (access !== 'full' && (access !== 'none' || hadMembers))
   }
 
   /** `roleOf` where it is certain: absent for who has the bot through a team that can't be read. */
@@ -241,8 +243,9 @@ export class BotShareRoles {
 
   /** Turns "Everyone on the team" on for bots, updates it, or with null turns it off. A switch counts
    *  once it is on the disk; a newer list of the same team counts whatever the disk does. What builds
-   *  on the saved teams comes as a function, called in its turn. */
-  async saveTeams(asked: TeamChanges | (() => TeamChanges)): Promise<void> {
+   *  on the saved teams comes as a function, called in its turn. `arriving`: a bot that is saved right
+   *  after this. */
+  async saveTeams(asked: TeamChanges | (() => TeamChanges), arriving?: string): Promise<void> {
     // Decided in its turn: what it changes is known only once the saves before it have ended.
     const write = this.writing.then(async () => {
       const teams = this.teams()
@@ -251,7 +254,7 @@ export class BotShareRoles {
       }
       const changes = typeof asked === 'function' ? asked() : asked
       // A bot deleted meanwhile stays without a team, and one that has none needs no write.
-      const bots = new Set(this.deps.bots().map((bot) => bot.id))
+      const bots = new Set([...this.deps.bots().map((bot) => bot.id), arriving])
       const real = [...changes].filter(([id, team]) => (team ? bots.has(id) : teams.has(id)))
       if (real.length === 0) {
         return

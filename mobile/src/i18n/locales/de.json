@@ -10558,6 +10558,7 @@
       "backToBots": "Zurück zu den Bots",
       "newChat": "Neuer Chat",
       "yourChats": "Deine Chats",
+      "backLabel": "Bots",
       "reconnecting": "Verbindung zum Computer von {{owner}} wird wiederhergestellt…"
     },
     "newAgentChatUnavailable": "Nicht verfügbar",
@@ -10616,6 +10617,18 @@
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
       "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+    },
+    "people": {
+      "title": "Personen",
+      "admin": "Admin",
+      "member": "Mitglied",
+      "declined": "Abgelehnt",
+      "emailNotSent": "E-Mail nicht gesendet",
+      "invited": "Eingeladen"
+    },
+    "member": {
+      "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
+      "adminOnly": "Das kann nur ein Admin."
     }
   },
   "hostMutation": {

@@ -131,7 +131,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginBottom: spacing.sm - COMPOSER_INSET_TOP,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.composerBorder,
     backgroundColor: colors.chatPanel
@@ -157,7 +157,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     backgroundColor: colors.translucentFill
   },
   plainButton: { backgroundColor: 'transparent' },

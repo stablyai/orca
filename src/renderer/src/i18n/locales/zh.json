@@ -857,6 +857,10 @@
       "agentStatusHooks": {
         "wslDescription": "显示智能体正在工作、等待或已完成的状态。关闭后会停止此 WSL 主机上的 Orca 状态钩子；与 Windows 桥接共享的钩子条目仍会保留。"
       },
+      "codexAppVisibility": {
+        "title": "在 ChatGPT 应用中隐藏 Codex 聊天",
+        "description": "新的 Codex 聊天不会出现在 Codex 和 ChatGPT 应用的聊天列表中，机器人和 worker 聊天已是如此。需要 Codex 0.169 或更高版本"
+      },
       "codexHistorySharing": {
         "title": "在账户之间共享 Codex 历史记录",
         "description": "跨 Codex 账户继续聊天，包括 ~/.codex。关闭后，已共享的历史记录仍会保留。",
@@ -11064,7 +11068,6 @@
           "c2ee313198": "通过 SSH 在已有机器上处理文件、终端、Git 和工作区",
           "7686cb5c36": "将此浏览器连接到已保存的 Orca 服务器",
           "8acf3f22e0": "Orca 统计，以及 Claude、Codex、OpenCode、Muse Token 分析和 Grok 订阅使用量",
-          "a737a4bb22": "常用操作的键盘快捷键",
           "23bf7a1ad4": "快捷键",
           "7210ac09c4": "智能体与终端事件的桌面通知",
           "9907545fa3": "通知",
@@ -11141,7 +11144,6 @@
           "progressComplete": "已完成 {{value0}}/{{value1}}"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "状态",
           "8a1e78c14b": "快捷键状态筛选条件",
           "df8466f3fc": "清除快捷键搜索",
           "f733c4b89f": "搜索命令或按键",
@@ -11157,13 +11159,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "终端优先",
           "63308571d8": "Orca 优先",
-          "c43c7ff5f9": "快捷键优先级",
           "0f55c6f15c": "当 Orca 和终端使用同一快捷键时，选择由谁处理。",
           "7d81bebd89": "终端快捷键"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "直接编辑",
-          "38e86e206a": "可在界面中自定义快捷键，也可打开",
           "f0b35b0b2e": "当终端或 TUI 具有键盘焦点时禁用",
           "5c65d5db9d": "终端优先",
           "dfa8ff612f": "也在终端或 TUI 具有键盘焦点时运行",
@@ -11172,9 +11171,7 @@
           "25b0004fbf": "终端活跃",
           "781cb74d22": "从终端窗格运行",
           "cb02e00202": "终端",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "此快捷键已不再可用",
-          "9a3a3ca03d": "键盘快捷键",
           "errors": {
             "disableFailed": "无法停用快捷键。",
             "launchFailed": "无法启动该编辑器。",
@@ -21447,22 +21444,14 @@
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "分享为产物",
-          "confirmTitle": "分享为产物",
-          "confirmDescription": "这会将当前文件发布到任何持有 URL 的人都可以查看的链接",
-          "accountTitle": "Orca 账户",
-          "accountDescription": "登录以创建和管理此链接",
-          "signInAgain": "重新登录",
-          "signIn": "登录",
           "publishingOffTitle": "产物分享已关闭",
           "publishingOffDescription": "了解公开链接，并在设置中启用分享",
           "openSettings": "打开产物设置",
-          "sharing": "正在分享…",
-          "sharePublicLink": "生成链接",
           "shareAnyway": "仍要分享",
-          "publishedDescription": "任何持有此链接的人都可以查看已分享的文件",
           "checkingLink": "正在检查是否已有链接…",
           "checkFailed": "无法检查是否已有链接",
-          "tryAgain": "重试"
+          "tryAgain": "重试",
+          "shareAndCopy": "分享为产物并复制公开链接"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "产物分享不可用",
@@ -21478,10 +21467,17 @@
           "29a406be09": "产物必须包含文本"
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "复制链接",
           "openLink": "打开链接",
-          "updating": "正在更新…",
-          "update": "更新已分享内容"
+          "copied": "已复制",
+          "updateAndCopy": "更新并复制链接",
+          "manage": "管理产物",
+          "publishing": "正在发布…",
+          "shared": "此文件已分享",
+          "live": "链接已上线",
+          "updated": "链接已是最新",
+          "copiedDescription": "已复制。任何持有链接的人都可以查看",
+          "publicDescription": "任何持有链接的人都可以查看",
+          "copy": "复制"
         },
         "copySuccess": "已复制产物链接",
         "copyFailed": "无法复制产物链接",
@@ -21548,6 +21544,16 @@
           "clear": "清除",
           "selected_other": "已选择 {{count}} 项",
           "selected_one": "已选择 {{count}} 项"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "开启分享并获取链接",
+          "getLink": "获取链接",
+          "signInAndGet": "登录并获取链接",
+          "noticeTitle": "部分图片不会包含在内",
+          "title": "用链接分享此文件",
+          "description": "任何持有链接的人都可以在浏览器中打开，无需 Orca 账户",
+          "signInStep": "请在浏览器中登录。保持此窗口打开以获取链接",
+          "turnOnStep": "在此设备上开启分享，智能体和 orca CLI 也将可以发布公开链接。链接保持公开，直到在“产物”中删除"
         }
       },
       "ComposerParentWorktreePicker": {
@@ -31728,6 +31734,7 @@
         "autoMergeAlreadyMergeable": "此 PR 已可合并。请使用“合并”而非自动合并",
         "noFailedChecks": "没有失败的 GitHub Actions 检查可重新运行",
         "noRerunnableChecks": "未找到可重新运行的检查",
+        "checksHeadChanged": "PR 已更新到较新的提交。重新运行前请先查看最新检查。",
         "stackMergeInvalidResponse": "GitHub 返回了无效的堆栈合并响应",
         "stackMergePending": "GitHub 仍在合并此堆栈。请刷新以查看状态",
         "rateLimited": "已达到 GitHub 速率限制。请几分钟后重试",
@@ -35829,7 +35836,8 @@
         "stillTeam": "{{firstName}} 仍可通过团队再次获得 {{agent}}。",
         "title": "要移除 {{name}} 的访问权限吗？",
         "body": "{{firstName}} 将失去对 {{agent}} 的访问权限，其设备也会与该智能体断开连接。对方在你电脑上的工作区及其中的终端将关闭，为对方创建的自动化将暂停。对方的聊天会保留。",
-        "confirm": "移除访问权限"
+        "confirm": "移除访问权限",
+        "bodyOf": "{{firstName}} 将失去对 {{agent}} 的访问权限，其设备也会与该智能体断开连接。对方在 {{owner}} 电脑上的工作区及其中的终端将关闭，为对方创建的自动化将暂停。对方的聊天会保留。"
       },
       "addPlaceholderOrca": "邮箱或 Orca 账户",
       "namesAnd": " 和 ",
@@ -35851,7 +35859,12 @@
         "memberAccounts": "获取使用你的账户（例如 GitHub 和 Google）生成的回答",
         "memberChats": "只能看到自己的聊天",
         "memberWarning": "对方将以成员身份使用 {{name}}。请只与你放心让其使用这台电脑的人共享。",
-        "memberChatsShared": "能看到自己的聊天，以及分享给他们的聊天"
+        "memberChatsShared": "能看到自己的聊天，以及分享给他们的聊天",
+        "titleOneOf": "要允许 {{person}} 访问 {{name}} 吗？",
+        "titleManyOf": "要允许 {{count}} 人访问 {{name}} 吗？",
+        "memberFilesOf": "向 {{name}} 提问，它可以运行命令并更改 {{owner}} 的文件",
+        "memberAccountsOf": "获取使用 {{owner}} 的账户（例如 GitHub 和 Google）生成的回答",
+        "memberWarningOf": "对方将以成员身份使用 {{name}}。请只与你放心让其使用 {{owner}} 电脑的人共享。"
       },
       "teammate": "队友",
       "everyone": {
@@ -35878,7 +35891,10 @@
         "admin": "管理员",
         "memberLineShared": "自己与 {{agent}} 的聊天，以及分享给他们的聊天。"
       },
-      "accessWarningLevels": "{{name}} 始终使用你的套餐、文件和账户。"
+      "accessWarningLevels": "{{name}} 始终使用你的套餐、文件和账户。",
+      "addedBy": "由 {{name}} 添加",
+      "theOwner": "所有者",
+      "accessWarningOf": "{{name}} 始终使用 {{owner}} 的套餐、文件和账户。"
     },
     "sharingPage": {
       "teammates": "队友",
@@ -38144,6 +38160,9 @@
     "baseBranchLookupFailedHelp": "请重试，或在选项中选择其他起始分支。",
     "missingBaseBranchHelp": "请先创建初始提交（例如在 main 上），或在选项中选择其他起始分支，然后重试。",
     "moreProjects": "另有 {{count}} 个",
+    "pinnedProjects": "已固定",
+    "pinProject": "固定项目",
+    "unpinProject": "取消固定项目",
     "projectOrFolder": "项目或文件夹",
     "clearProject": "不关联项目",
     "startFrom": "基于",
