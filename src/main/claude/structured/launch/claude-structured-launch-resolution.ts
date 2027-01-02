@@ -77,6 +77,8 @@ export const CLAUDE_STRUCTURED_BASE_OPTIONS: ClaudeStructuredSdkOptions = {
   supportedDialogKinds: [],
   // Orca stops background tasks one by one, so Claude's turn interrupt spares them.
   perTaskStopAffordance: true,
+  // Otherwise auto mode refuses every call where its safety check is unavailable.
+  askWhenAutoModeCannotCheck: true,
   extraArgs: { 'replay-user-messages': null }
 }
 

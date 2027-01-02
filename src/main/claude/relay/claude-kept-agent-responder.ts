@@ -90,6 +90,7 @@ function canUseToolOptions(
       displayName: optionalString(request.display_name),
       description: optionalString(request.description),
       defaultToNo: optionalBoolean(request.default_to_no),
+      autoModeUnchecked: request.auto_mode_unchecked === true ? true : undefined,
       suppressAlwaysAllowRule: optionalBoolean(request.suppress_always_allow_rule),
       agentID: optionalString(request.agent_id),
       plugin: optionalString(request.plugin),

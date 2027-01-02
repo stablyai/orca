@@ -11,7 +11,9 @@ import { writeAgentSessionContextSnapshot } from '../../../native-chat/conversat
 import { readJournalSqlAttachmentClaims } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-attachment-claim-reads'
 import Database from '../../../sqlite/sync-database'
 import { grantClaudeAttachmentFolders } from './claude-attachment-folder-grant'
-import { ClaudePromptRegistry } from './claude-prompt-registry'
+import { claudeApprovalItem } from '../journal/claude-structured-prompt-items'
+import { ClaudeKeptAgentResponder } from '../../relay/claude-kept-agent-responder'
+import { ClaudePromptRegistry, type ClaudePendingPrompt } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'
 
 /** One permission request in a session launched with `readOnly`, and whether it showed a prompt. */
@@ -65,6 +67,53 @@ describe('Claude permission requests in a read-only session (#56822)', () => {
 
   it('still asks the person in a normal chat', () => {
     expect(ask(undefined, 'Bash', ORCA_READ).prompted).toBe(true)
+  })
+})
+
+describe('Claude calls auto mode could not check (STA-43470)', () => {
+  it('leaves them to a person, once, even under full access on a kept agent', async () => {
+    const shown: ClaudePendingPrompt[] = []
+    const answers: string[] = []
+    const { canUseTool, onStdout } = claudeLaunchPermissions(
+      {
+        sessionId: 's1',
+        prompts: new ClaudePromptRegistry(),
+        emit: (event) => event.type === 'prompt' && shown.push(event.prompt)
+      },
+      {
+        options: { extraArgs: { 'dangerously-skip-permissions': null } },
+        providerSessionId: 'p1',
+        readOnly: null
+      }
+    ).handlers
+    const agent = new ClaudeKeptAgentResponder({ canUseTool }, undefined, (line) =>
+      answers.push(JSON.parse(line).response.request_id)
+    )
+    onStdout?.('{"type":"system","subtype":"init","session_id":"p1"}\n')
+    const send = (id: string, mark: object): void => {
+      const frame = {
+        type: 'control_request',
+        request_id: id,
+        request: {
+          subtype: 'can_use_tool',
+          tool_name: 'Bash',
+          input: { command: 'ls' },
+          tool_use_id: id,
+          ...mark
+        }
+      }
+      onStdout?.(`${JSON.stringify(frame)}\n`)
+      agent.observe(frame)
+    }
+    send('checked', {})
+    send('unchecked', { auto_mode_unchecked: true })
+    await new Promise((resolve) => setImmediate(resolve))
+
+    expect(answers).toEqual(['checked'])
+    expect(shown.map((prompt) => prompt.requestId)).toEqual(['unchecked'])
+    const card = claudeApprovalItem(shown[0])
+    expect(card.personOnly).toBe(true)
+    expect(card.options.map((option) => option.id)).toEqual(['allow', 'deny'])
   })
 })
 
@@ -277,6 +326,7 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
       const matchedAskRule = { source: 'policySettings', toolName: 'Read' }
       expect(await outcome(own, { ...folder, matchedAskRule })).toBe('asked')
       expect(await outcome(own, { ...folder, requiresUserInteraction: true })).toBe('asked')
+      expect(await outcome(own, { ...folder, autoModeUnchecked: true })).toBe('asked')
       expect(await outcome(own, { decisionReasonType: 'hook' })).toBe('asked')
       expect(await outcome(own, {})).toBe('asked')
       expect(await outcome(own, folder, 'look-around')).toMatchObject({ behavior: 'deny' })

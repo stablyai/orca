@@ -46,6 +46,8 @@ export type ClaudePromptPresentation = {
   matchedAskRule?: AgentJournalApprovalMatchedAskRule
   subject?: AgentJournalApprovalSubject
   personOnly?: true
+  /** Claude drops any rule sent with the answer. */
+  allowsOnceOnly?: true
 }
 
 export type ClaudePendingPrompt = ClaudePromptPresentation & {
@@ -133,6 +135,7 @@ export class ClaudePromptRegistry {
       ...(registration.matchedAskRule ? { matchedAskRule: registration.matchedAskRule } : {}),
       ...(registration.subject ? { subject: registration.subject } : {}),
       ...(registration.personOnly ? { personOnly: true } : {}),
+      ...(registration.allowsOnceOnly ? { allowsOnceOnly: true } : {}),
       questionIds: questions.map(questionId),
       settle: registration.settle,
       ...(agentId ? { agentId } : {})
