@@ -1,4 +1,4 @@
-import { PLUGIN_HOOK_SPECS } from '../../../../shared/plugins/events/plugin-hook-payloads'
+import { PLUGIN_HOOK_SPECS, pluginHookModelId } from '#shared/plugins/events/plugin-hook-payloads'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import { pluginHookWanted, runPluginHook } from '../../../plugins/hooks/plugin-hook-dispatch'
 import type { TerminalInputSource } from './terminal-input-admission'
@@ -122,6 +122,7 @@ export async function runAgentPromptPluginHook(
     prompt: string
     inputKind: Exclude<TerminalInputKind, 'query-reply'>
     agent: string | null
+    model?: string
   },
   /** The caller's checks on the original prompt, run again on what a plugin wrote. */
   assertRewrittenAllowed: (prompt: string) => Promise<void>
@@ -131,6 +132,7 @@ export async function runAgentPromptPluginHook(
     PLUGIN_HOOK_SPECS['agent.prompt.before'].payload,
     {
       agent: input.agent,
+      modelId: pluginHookModelId(input.model),
       terminalId: input.handle,
       prompt: input.prompt,
       inputKind: input.inputKind

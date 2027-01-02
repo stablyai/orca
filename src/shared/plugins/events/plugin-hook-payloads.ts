@@ -79,10 +79,16 @@ const pluginHookEnvSchema = lazyZodSchema(() =>
 
 const workspaceKindSchema = lazyZodSchema(() => z.enum(['worktree', 'folder']))
 
+export function pluginHookModelId(value: unknown): string | null {
+  const id = typeof value === 'string' ? value.trim() : ''
+  return id && id.length <= 2048 && !/^(auto|default)$/i.test(id) ? id : null
+}
+
 const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     /** The agent CLI, e.g. `claude` or `codex`. */
     agent: z.string().min(1).max(64),
+    modelId: z.string().min(1).max(2048).nullable().optional(),
     /** Null for a terminal outside any workspace. */
     workspaceId: z.string().min(1).max(2048).nullable(),
     workspaceKind: workspaceKindSchema.nullable(),
@@ -99,6 +105,7 @@ const agentPromptBeforeHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     /** The agent running in the terminal, when Orca knows it. */
     agent: z.string().min(1).max(64).nullable(),
+    modelId: z.string().min(1).max(2048).nullable().optional(),
     terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH),
     prompt: z.string().max(TERMINAL_INPUT_MAX_BYTES),
     /** `launch`: the prompt an agent starts with; `driving`/`orchestration` as for `terminal.send`. */
@@ -175,7 +182,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['command', 'env'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` or add `env` with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
+      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Read-only `modelId` is the model requested in the launch plan before plugin edits, or null for automatic or unknown selections. Change `command` or add `env` with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
   },
   'agent.prompt.before': {
     payload: agentPromptBeforeHookPayloadSchema,
@@ -183,7 +190,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['prompt'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'Orca is about to submit a prompt to an agent in a terminal: a launch prompt, an orchestration dispatch, an issue or task prompt, or a prompt sent with `orca terminal send`. A prompt a person submits is never hooked, and writes to one terminal stay in order while it decides. Rewrite `prompt` with `next`, or return `{ deny }` to refuse it.'
+      'Orca is about to submit a prompt to an agent in a terminal: a launch prompt, an orchestration dispatch, an issue or task prompt, or a prompt sent with `orca terminal send`. Read-only `modelId` is the latest model reported by the live agent, or null for automatic or unknown selections. It does not predict the next provider response. A prompt a person submits is never hooked, and writes to one terminal stay in order while it decides. Rewrite `prompt` with `next`, or return `{ deny }` to refuse it.'
   },
   'agent.tool.before': {
     payload: agentToolBeforeHookPayloadSchema,

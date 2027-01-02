@@ -308,7 +308,7 @@ export class TerminalInputPart implements TerminalInput {
 }
 
 function createPluginHookedInput(
-  { records }: TerminalInputDeps,
+  { records, agents }: TerminalInputDeps,
   textSends: TerminalTextSends,
   promptSends: AgentPromptSends
 ): PluginHookedTerminalInput {
@@ -316,6 +316,7 @@ function createPluginHookedInput(
     {
       getPty: (ptyId) => records.ptysById.get(ptyId),
       getLivePty: (handle) => records.getLivePtyForHandle(handle)?.pty,
+      readHookRows: (ptyId, handle) => agents.ptyHookRows.read(ptyId, handle),
       getPtyId: (handle) => readHandlePtyId(records, handle),
       issueHandle: (pty) => records.issuePtyHandle(pty),
       send: (...args) => textSends.send(...args),
