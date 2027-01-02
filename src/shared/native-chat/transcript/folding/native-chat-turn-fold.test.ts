@@ -145,6 +145,47 @@ it('folds the first progress after an option picked on a question card, but keep
   ])
 })
 
+it('folds the work around a multi-question pick whose last label lost its trailing space on send', () => {
+  const messages: NativeChatMessage[] = [
+    row('opener', 'user', 'Review the changes.'),
+    {
+      ...row('question', 'assistant', 'Which area first? Add tests?'),
+      blocks: [
+        { type: 'text', text: 'Which area first? Add tests?' },
+        {
+          type: 'tool-call',
+          name: 'request_user_input_async',
+          input: {
+            questions: [
+              { title: 'Which area first?', options: ['Upgrades ', 'APIs'] },
+              { title: 'Add tests?', options: ['Yes ', 'No'] }
+            ]
+          }
+        }
+      ]
+    },
+    row('progress-before', 'assistant', 'I will inspect the files.'),
+    work('work-before'),
+    // The card keeps the picked label's trailing space inside the message; the send drops only the last one.
+    row('reply', 'user', '> Which area first?\n\nUpgrades \n\n> Add tests?\n\nYes'),
+    row('progress-after', 'assistant', 'I will compare the APIs.'),
+    work('work-after'),
+    row('final', 'assistant', 'The upgrade steps are ready.')
+  ]
+  const { foldedRows } = nativeChatTurnFold({
+    rows: messages.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+    settledTurnKeys: new Set(['opener']),
+    expandedTurnKeys: new Set()
+  })
+  expect(messages.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toEqual([
+    'opener',
+    'question',
+    'progress-before',
+    'reply',
+    'final'
+  ])
+})
+
 type TurnItem = [itemId: string, turnItemId: string | null, body: AgentJournalItemBody]
 
 function projectTurnItems(bodies: TurnItem[]) {
