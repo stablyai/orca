@@ -432,6 +432,7 @@ export function MobileSessionActiveContent(props: {
                         inputLockReason={nativeChatOverlayInputLockReason}
                         sendErrorMessage={nativeChatSendError.message}
                         onClearSendError={nativeChatSendError.clear}
+                        failedSend={nativeChatSendError}
                         sendSurfaceId={controller.nativeChat.nativeChatScopeKey ?? ''}
                         sessionId={resolveMobileNativeChatSessionId(
                           controller.selection.activeSessionTab

@@ -135,6 +135,9 @@ function parseFileTapFallback(value: unknown): TerminalFileTapFallback | undefin
   if (value.type === 'tap') {
     return guessOnly ? { type: 'tap', guessOnly } : { type: 'tap' }
   }
+  if (value.type === 'none' && guessOnly) {
+    return { type: 'none', guessOnly }
+  }
   if (
     value.type === 'click' &&
     'bytes' in value &&

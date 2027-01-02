@@ -30,6 +30,10 @@
     {
       "name": "ime-enter-guard",
       "specifier": "./oxlint-plugins/ime-enter-guard.mjs"
+    },
+    {
+      "name": "main-directory-watch-guard",
+      "specifier": "./oxlint-plugins/main-directory-watch-guard.mjs"
     }
   ],
   "rules": {
@@ -44,6 +48,12 @@
     "quadratic-buffer-concat/no-loop-carried-concat": "error"
   },
   "overrides": [
+    {
+      "files": ["**/src/{main,shared}/**/*.ts"],
+      "rules": {
+        "main-directory-watch-guard/no-main-fs-watch": "error"
+      }
+    },
     {
       "files": ["**/src/{main,shared,cli}/**/*.{ts,tsx}"],
       "rules": {

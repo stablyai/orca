@@ -64,8 +64,9 @@ export function BotSharingGroup({
   const t = useTranslate()
   const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   // Sharing off: the row tells only of the link, whatever share list is stored.
-  const shares = useTeamSharingOffered() ? bot.shares : undefined
-  const everyone = useBotTeamEveryone(bot, false)?.on === true
+  const offered = useTeamSharingOffered()
+  const shares = offered ? bot.shares : undefined
+  const everyone = useBotTeamEveryone(bot, false)?.on === true && offered
   const state = botSharingState(shares, read.kind === 'read' ? read.link : undefined)
   return (
     <SettingsInsetGroup>
@@ -197,7 +198,7 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const host = useBotHostLabel(bot.hostId) ?? t('bots.teamShare.thisComputer', 'this computer')
   const people = (
     <TeamShareRowsInset.Provider value>
-      <TeamSharePeopleList {...list} className={INSET_LIST_HAIRLINES} />
+      <TeamSharePeopleList {...list} agent={bot.name} className={INSET_LIST_HAIRLINES} />
     </TeamShareRowsInset.Provider>
   )
   return (
@@ -206,12 +207,17 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
         title={t('bots.sharingPage.teammates', 'Teammates')}
         // Room for the Add field's suggestions to open past the group.
         overflowVisible
-        foot={teamShareWarning(t, bot.name, host, list.everyone)}
+        foot={teamShareWarning(t, bot.name, host, list.everyone, list.showsLevels)}
       >
         {list.everyone ? (
           <TeamShareRowsInset.Provider value>
             <ul data-inset-row="">
-              <TeamShareEveryoneRow everyone={list.everyone} agent={bot.name} hostName={host} />
+              <TeamShareEveryoneRow
+                everyone={list.everyone}
+                agent={bot.name}
+                hostName={host}
+                levels={list.showsLevels}
+              />
             </ul>
           </TeamShareRowsInset.Provider>
         ) : null}

@@ -126,6 +126,7 @@ export const parseBotItemMailUids = (payload: string | null | undefined): string
     'uid' in item && typeof item.uid === 'string' ? [item.uid] : []
   )
 
-/** Whether an item-mail JSON payload tells of a change a person made, the owner or a teammate. */
-export const isBotItemMailByPerson = (payload: string | null | undefined): boolean =>
-  botItemMailChanges(payload).some((item) => 'byPerson' in item)
+/** Whether an item-mail JSON payload tells of a change a person made, the owner or a teammate, or of a
+ *  close that items waited for. */
+export const isBotItemMailToActOn = (payload: string | null | undefined): boolean =>
+  botItemMailChanges(payload).some((item) => 'byPerson' in item || 'closed' in item)

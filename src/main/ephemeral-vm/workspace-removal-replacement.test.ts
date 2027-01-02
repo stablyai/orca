@@ -3,9 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../shared/testing/remove-temp-dirs.test-support'
-import { upsertEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import {
+  listEphemeralVmRuntimes,
+  upsertEphemeralVmRuntime
+} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
-import { removeRecipeWorkspace } from './workspace-removal'
+import { recipeWorkspaceRemovalRouting, removeRecipeWorkspace } from './workspace-removal'
 
 const tempDirs: string[] = []
 const environmentId = 'env-1'
@@ -40,6 +43,49 @@ function seedRecipeRuntime(): string {
   })
   return userDataPath
 }
+
+async function deleteLastWorkspace(userDataPath: string, alreadyGone = false) {
+  const result = await removeRecipeWorkspace(
+    userDataPath,
+    {
+      worktree: `id:${worktreeId}`,
+      hostId: toRuntimeExecutionHostId(environmentId),
+      destroyHost: true
+    },
+    {
+      call: async (_, method) =>
+        method === 'worktree.rm' && alreadyGone
+          ? { id: '1', ok: false, error: { code: 'selector_not_found', message: 'Gone' } }
+          : {
+              id: '2',
+              ok: true,
+              result:
+                method === 'worktree.rm'
+                  ? { removed: true }
+                  : { worktrees: [], vmCommitsOnRemotes: true },
+              _meta: { runtimeId: environmentId }
+            },
+      cleanup: async () => {
+        throw new Error('destroy would lose a commit with no ref')
+      }
+    }
+  )
+
+  expect(result.host.state).toBe('kept')
+  expect(listEphemeralVmRuntimes(userDataPath)[0]?.keepForCommitRecovery).toBe(true)
+}
+
+it('keeps the VM on a retry without the removal result even when every ref was pushed', async () => {
+  await deleteLastWorkspace(seedRecipeRuntime(), true)
+})
+
+it('keeps a detached commit left by a phone-deleted sibling after the owner is removed', async () => {
+  const userDataPath = seedRecipeRuntime()
+  const routing = recipeWorkspaceRemovalRouting(() => userDataPath)
+  const settle = routing.trackRelayed(environmentId)
+  settle({ ok: true, result: { removed: true, unsavedDetachedHead: 'a'.repeat(40) } })
+  await deleteLastWorkspace(userDataPath)
+})
 
 it('treats replacementCheckoutAtPath as settled without polling worktree.show or destroying the VM', async () => {
   const userDataPath = seedRecipeRuntime()

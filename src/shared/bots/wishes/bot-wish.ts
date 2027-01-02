@@ -5,7 +5,7 @@
 export type BotWishEdit = { old: string; next: string }
 
 /** The whole text now, and as a yes makes it. */
-type BotWishText = { before: string; after: string }
+export type BotWishText = { before: string; after: string }
 
 /** How the wish stands to today's text:
  *  - `there`: the text already has it;
@@ -32,7 +32,9 @@ export type BotWish = {
 
 export type BotWishPage = BotWish & {
   edits: readonly BotWishEdit[]
-  /** Absent where a yes would save nothing. */
+  /** Of a `changed` line, where approved wishes since then say what it became and for whom. */
+  today?: { line: string; askedBy: string | null }
+  /** Absent where a yes would save nothing; with `today`, a yes puts the wish in that line's place. */
   text?: BotWishText
   /** What the person saw: every answer sends it back. */
   mark?: string

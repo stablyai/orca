@@ -10,7 +10,7 @@ export const META_FLAG_EXISTS = 1
 export const META_FLAG_STRONG_ORCA = 2
 export const MAX_CACHED_IMPORTED_PATH_REPOS = 512
 
-export function toDetectedListingRepoSnapshot(r: Repo) {
+export function toDetectedListingRepoSnapshot(r: Repo, selectedCheckoutCanonicalPath?: string) {
   return {
     id: r.id,
     path: r.path,
@@ -28,12 +28,15 @@ export function toDetectedListingRepoSnapshot(r: Repo) {
     worktreeVisibilitySourcePreferences: r.worktreeVisibilitySourcePreferences,
     forgottenWorktreePaths: r.forgottenWorktreePaths,
     // Decided in main: the worker has no offline state of its own.
-    wslBridgeOffline: folderUpgradeBridgeOffline(r)
+    wslBridgeOffline: folderUpgradeBridgeOffline(r),
+    ...(selectedCheckoutCanonicalPath ? { selectedCheckoutCanonicalPath } : {})
   }
 }
 
 type DetectedListingRepoSnapshot = Partial<ReturnType<typeof toDetectedListingRepoSnapshot>> &
-  Pick<Repo, 'id' | 'path' | 'displayName' | 'addedAt'>
+  Pick<Repo, 'id' | 'path' | 'displayName' | 'addedAt'> & {
+    selectedCheckoutCanonicalPath?: string
+  }
 
 type DetectedListingSettingsSnapshot = Pick<
   GlobalSettings,

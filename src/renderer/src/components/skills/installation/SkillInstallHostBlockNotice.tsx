@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { WslHostSetAsideButton } from '@/components/wsl-host-set-aside/WslHostSetAsideButton'
-import { wslFailureWithoutCommand } from '@/components/wsl-move/wsl-failure-reason'
+import { wslFailureWithoutCommand } from '@/components/wsl-move/move-status/wsl-failure-reason'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { wslHostStatusDetailMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'

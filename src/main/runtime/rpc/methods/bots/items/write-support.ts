@@ -109,7 +109,8 @@ export async function resolveItem(
 export async function writeResult(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
-  writer: BotItemWriter
+  writer: BotItemWriter,
+  linkCommand = false
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const store = runtime.parts.bots.botItems.store()
@@ -130,7 +131,8 @@ export async function writeResult(
       writer.sessionId,
       record,
       outcome.eventId,
-      item!.links
+      item!.links,
+      linkCommand
     )
     // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
     const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
@@ -166,7 +168,7 @@ export function botNamed(value: string, writer: Bot, bots: readonly Bot[]): Bot 
   return bot
 }
 
-/** `dispatch:<id>`, `automation:<id>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a
+/** `dispatch:<id>`, `automation:<id>`, `item:<n>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a
  *  path. One form per thing, so `item list --link` finds it however it was written. */
 export function parseItemLink(ref: string): BotItemLinkInput {
   const value = ref.trim()
@@ -174,6 +176,13 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   const body = rest.join(':')
   if ((scheme === 'dispatch' || scheme === 'automation') && body) {
     return { kind: scheme, ref: body }
+  }
+  if (scheme === 'item') {
+    const number = parseBotItemNumber(value)
+    if (number === null) {
+      throw new BotItemError('invalid_argument', `${value}: an item link is item:<number>.`)
+    }
+    return { kind: 'item', ref: String(number) }
   }
   if (scheme === 'pr') {
     if (!parseBotItemPrRef(body)) {
@@ -196,6 +205,15 @@ export function parseItemLink(ref: string): BotItemLinkInput {
     throw new BotItemError('invalid_argument', 'An empty link.')
   }
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
+}
+
+/** Refuses a link to an item this computer doesn't have. */
+export async function assertLinkedItemsExist(
+  store: BotItemsRemote,
+  links: readonly BotItemLinkInput[]
+): Promise<void> {
+  const numbers = links.flatMap((link) => (link.kind === 'item' ? [link.ref] : []))
+  await Promise.all(numbers.map((number) => resolveItem(store, number)))
 }
 
 /** A file in the folder of the item's bot, by its path there: one form, from whichever folder it was linked. */

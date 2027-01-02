@@ -4,7 +4,10 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-s
 import { structuredAgentSessionSendSwitchesAgent } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { updateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import { TerminalUpdateAdmissionClosedError } from '../../../runtime/terminal/stop/terminal-update-admission'
-import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
+import {
+  QueuedMessageAdmissionUnavailableError,
+  QueuedMessageNotOwedError
+} from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
   StructuredAgentSessionHostDeps,
@@ -22,6 +25,7 @@ import { AgentSessionJournalError } from '../../agent-session-journal/writing/jo
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
+import { markAutomaticRelease } from '../providers/structured-agent-session-dispatch-input'
 import { isOrchestrationMessage } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   admitQueuedMessage,
@@ -32,7 +36,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 type QueuedMessageDrainDeps = {
-  assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
   chatPaused?: (sessionId: string) => boolean
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
@@ -233,9 +237,14 @@ export class StructuredAgentSessionQueuedMessageDrain {
       await (refused?.command
         ? journal.queuedMessages.withdraw([result.messageId])
         : settleRefusedQueuedCard(journal.queuedMessages, result.messageId, refused?.error))
+      if (refused?.error instanceof QueuedMessageNotOwedError) {
+        this.schedule(sessionId)
+        return
+      }
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
+      markAutomaticRelease(journal, result.clientMessageId)
       // A picked card is told at its handover, whatever agent the chat is on by then.
       if (!(this.deps.isProviderSwitchReleased?.() && result.targetSelection)) {
         this.admitted(sessionId, result)

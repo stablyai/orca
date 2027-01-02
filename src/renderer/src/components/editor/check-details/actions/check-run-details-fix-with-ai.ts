@@ -7,7 +7,8 @@ import {
   isCheckRunDetailsFixCandidate,
   resolveCheckRunDetailsFixCheck,
   resolveHostedReviewForCheckRunDetailsFix,
-  resolveCheckRunDetailsFixRepo
+  resolveCheckRunDetailsFixRepo,
+  resolveCheckRunDetailsFixWorktree
 } from './check-run-details-fix-context'
 import { openSourceControlAiSettingsTarget } from '@/components/right-sidebar/source-control/panel/source-control-ai-settings-navigation'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
@@ -17,7 +18,6 @@ import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/exec
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { resolveSourceControlActionRecipe } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import { saveSourceControlAiActionRecipeForTarget } from '@/components/right-sidebar/source-control/ai/recipe-persistence'
 import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
@@ -28,7 +28,6 @@ import type {
 import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
 
 async function startCheckRunDetailsFixWithAI(args: {
@@ -126,12 +125,9 @@ export function useCheckRunDetailsFixWithAI(args: {
   const repo = useAppStoreFields(CHECK_RUN_DETAILS_FIX_STATE_FIELDS, (state) =>
     resolveCheckRunDetailsFixRepo(args.worktreeId, state)
   )
-  const worktree = useMemo(() => {
-    if (!args.worktreeId) {
-      return null
-    }
-    return findFirstIndexedWorktree(selectWorktreesByRepo(useAppStore.getState()), args.worktreeId)
-  }, [args.worktreeId])
+  const worktree = useAppStoreFields(CHECK_RUN_DETAILS_FIX_STATE_FIELDS, (state) =>
+    resolveCheckRunDetailsFixWorktree(args.worktreeId, state)
+  )
   const canFixWithAI = isCheckRunDetailsFixCandidate(args.check, args.details)
   const disabledReason = useAppStoreFields(CHECK_RUN_DETAILS_FIX_STATE_FIELDS, (state) =>
     getCheckRunDetailsFixDisabledReason(args.worktreeId, t, state)

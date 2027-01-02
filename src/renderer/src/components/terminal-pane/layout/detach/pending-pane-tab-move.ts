@@ -17,6 +17,10 @@ import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 const movingLeaves = new Set<string>()
 
+export function isPaneTabMovePending(leafId: string): boolean {
+  return movingLeaves.has(leafId)
+}
+
 /** Both kinds of tab drop must wait for the previous transfer of the same pane to settle. */
 export function holdPaneTabMove(
   state: Pick<AppState, 'terminalLayoutsByTabId'>,

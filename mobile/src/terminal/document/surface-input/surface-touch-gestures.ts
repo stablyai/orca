@@ -52,7 +52,7 @@ export type TerminalTouchState = {
   pinchSurfY: number
 } & TerminalTouchSwipeState
 
-export function updateTouchVelocity(scope: TerminalDocumentScope, deltaY: number, dt: number) {
+function updateTouchVelocity(scope: TerminalDocumentScope, deltaY: number, dt: number) {
   if (dt <= 0) {
     return
   }

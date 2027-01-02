@@ -3,7 +3,7 @@ import {
   MOBILE_WEB_PAGE_STATEMENT_VERSION,
   mobileWebPageStatement
 } from '#shared/mobile-web-bundle/page-statement'
-import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import type { MobileWebBundleManifestRead } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
 
 type PageKey = { readonly id: string; readonly publicKey: string }

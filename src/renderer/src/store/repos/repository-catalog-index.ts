@@ -4,7 +4,7 @@ const repoMapCache = new WeakMap<
   readonly Repo[],
   { byId: Map<string, Repo>; rowsById: Map<string, Repo[]> }
 >()
-const rowsByIdOfMap = new WeakMap<Map<string, Repo>, Map<string, Repo[]>>()
+const rowsByIdOfMap = new WeakMap<ReadonlyMap<string, Repo>, Map<string, Repo[]>>()
 
 function getRepoSnapshot(repos: readonly Repo[]) {
   const cached = repoMapCache.get(repos)
@@ -39,7 +39,10 @@ export function getIndexedReposById(repos: readonly Repo[], repoId: string): rea
 }
 
 /** Every row behind a map from getIndexedRepoMap (which keeps one per id), so a same-id pair stays whole. */
-export function getRepoRowsBehindMap(map: Map<string, Repo>, repoId: string): readonly Repo[] {
+export function getRepoRowsBehindMap(
+  map: ReadonlyMap<string, Repo>,
+  repoId: string
+): readonly Repo[] {
   const rows = rowsByIdOfMap.get(map)?.get(repoId)
   if (rows) {
     return rows

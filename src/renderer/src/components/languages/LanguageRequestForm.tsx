@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { onboardingLanguageMetadata } from '../onboarding/onboarding-language-telemetry'
+import { onboardingLanguageMetadata } from './onboarding-language-telemetry'
 
 /** The picker's footer row; flat like the other dialogs' footers. Shared with the request form. */
 export const LANGUAGE_PICKER_FOOTER_CLASS =

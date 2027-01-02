@@ -25,6 +25,7 @@ import {
   type AutomationRunWorkspaceRecord
 } from './automation-run-view-state'
 import { getRuntimeEnvironmentIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 
 export type AutomationRunPaneTarget = {
   tabId: string
@@ -110,12 +111,53 @@ function resolveMovedAutomationRunPane(
   return { tabId: matches[0], paneKey: makePaneKey(matches[0], leafId), leafId, ptyId }
 }
 
-/** Paired runs name server tab/pane/PTY identities; local mirrors use server terminal handles, so require a PTY from that server instead of comparing its internal PTY ID. */
+// A paired mirror holds the server's terminal handle, so the run's own PTY id cannot name it.
+function resolveMovedPairedAutomationRunPane(
+  ownerEnvironmentId: string,
+  leafId: string,
+  terminals: AutomationRunTerminalState
+): AutomationRunPaneTarget | null {
+  const matches: AutomationRunPaneTarget[] = []
+  for (const tabId of terminals.workspaceTerminalTabIds()) {
+    const layout = terminals.terminalLayoutsByTabId[tabId]
+    const ptyId = layout?.ptyIdsByLeafId?.[leafId]
+    if (
+      !layout?.root ||
+      !ptyId ||
+      !terminalLayoutContainsLeaf(layout.root, leafId) ||
+      parseRemoteRuntimePtyId(ptyId)?.environmentId !== ownerEnvironmentId ||
+      !(terminals.ptyIdsByTabId[tabId] ?? []).includes(ptyId) ||
+      !terminals.hasTerminalTab(tabId)
+    ) {
+      continue
+    }
+    matches.push({ tabId, paneKey: makePaneKey(tabId, leafId), leafId, ptyId })
+  }
+  return matches.length === 1 ? matches[0] : null
+}
+
+/** True only when the server's own layout binds the run's leaf to another PTY, in any terminal tab; missing layout data (an older server, an unloaded workspace) proves nothing. */
+function isServerPaneRebound(
+  environmentId: string,
+  worktreeId: string,
+  leafId: string,
+  terminalPtyId: string
+): boolean {
+  const serverPtyId = serverLayoutApplyRoute(environmentId, worktreeId)
+    ?.serverLayout?.()
+    ?.tabs.filter((tab) => tab.kind === 'terminal')
+    .flatMap((tab) => tab.terminal?.panes ?? [])
+    .find((candidate) => candidate.leafId === leafId)?.ptyId
+  return serverPtyId !== undefined && serverPtyId !== terminalPtyId
+}
+
+/** Paired runs name server tab/pane/PTY identities, but local mirrors hold server terminal handles: compare the PTY in the server's own layout, then require a mirrored PTY from that server. */
 function resolveAutomationRunTerminalTarget(
   run: AutomationRunWorkspaceRecord,
   terminals: AutomationRunTerminalState,
+  worktreeId: string,
   ownerEnvironmentId: string | null
-): AutomationRunPaneTarget | null {
+): AutomationRunPaneTarget | 'rebound' | null {
   const tabId = getAutomationRunOpenTabId(run)
   if (!tabId) {
     return null
@@ -133,6 +175,12 @@ function resolveAutomationRunTerminalTarget(
   if (local || !ownerEnvironmentId || !parsed || isWebTerminalSurfaceTabId(tabId)) {
     return local
   }
+  if (
+    run.terminalPtyId &&
+    isServerPaneRebound(ownerEnvironmentId, worktreeId, parsed.leafId, run.terminalPtyId)
+  ) {
+    return 'rebound'
+  }
   const mirroredTabId = toWebTerminalSurfaceTabId(tabId)
   const layout = terminals.terminalLayoutsByTabId[mirroredTabId]
   const mirroredPtyId = layout?.ptyIdsByLeafId?.[parsed.leafId]
@@ -146,7 +194,9 @@ function resolveAutomationRunTerminalTarget(
     parseRemoteRuntimePtyId(mirroredPtyId)?.environmentId !== ownerEnvironmentId ||
     !(terminals.ptyIdsByTabId[mirroredTabId] ?? []).includes(mirroredPtyId)
   ) {
-    return null
+    return run.terminalPtyId
+      ? resolveMovedPairedAutomationRunPane(ownerEnvironmentId, parsed.leafId, terminals)
+      : null
   }
   return {
     tabId: mirroredTabId,
@@ -154,6 +204,13 @@ function resolveAutomationRunTerminalTarget(
     leafId: parsed.leafId,
     ptyId: mirroredPtyId
   }
+}
+
+function recordedServerPane(run: AutomationRunWorkspaceRecord, environmentId: string | null) {
+  const pane = parsePaneKey(run.terminalPaneKey ?? '')
+  return environmentId && run.workspaceId && pane && run.terminalPtyId
+    ? { environmentId, worktreeId: run.workspaceId, pane, terminalPtyId: run.terminalPtyId }
+    : null
 }
 
 /** Historical physical ownership comes from the acquired namespace and recorded pane, never today's definition. */
@@ -219,7 +276,7 @@ export function resolveAutomationRunTarget(
         }
         const ownerEnvironmentId = route.route.runtimeEnvironmentId
         const tabs = state.unifiedTabsByWorktree[row.id] ?? []
-        const terminalTarget = resolveAutomationRunTerminalTarget(
+        const resolved = resolveAutomationRunTerminalTarget(
           run,
           {
             hasTerminalTab: (tabId) => {
@@ -270,9 +327,12 @@ export function resolveAutomationRunTarget(
             terminalLayoutsByTabId: state.terminalLayoutsByTabId,
             ptyIdsByTabId: state.ptyIdsByTabId
           },
+          row.id,
           ownerEnvironmentId
         )
-        return [{ worktree, ownerEnvironmentId, terminalTarget }]
+        const paneRebound = resolved === 'rebound'
+        const terminalTarget = paneRebound ? null : resolved
+        return [{ worktree, ownerEnvironmentId, terminalTarget, paneRebound }]
       })
     : []
   const exact = candidates.filter((candidate) => candidate.terminalTarget)
@@ -282,23 +342,33 @@ export function resolveAutomationRunTarget(
   const matches = exact.length ? exact : historical
   const target = matches.length === 1 ? matches[0] : null
   // The serving host can verify its recorded pane before this client's catalogs arrive.
-  const ownerOnly =
-    fresh &&
-    environmentId &&
-    run.workspaceId &&
-    parsePaneKey(run.terminalPaneKey ?? '') &&
-    run.terminalPtyId
+  const recorded = fresh ? recordedServerPane(run, environmentId) : null
+  // Why only without an exact match: a duplicate row's rebound pane must not reject the run's real one.
+  const paneRebound =
+    exact.length === 0 &&
+    (target
+      ? target.paneRebound
+      : candidates.some((candidate) => candidate.paneRebound) ||
+        (recorded !== null &&
+          isServerPaneRebound(
+            recorded.environmentId,
+            recorded.worktreeId,
+            recorded.pane.leafId,
+            recorded.terminalPtyId
+          )))
+  const ownerOnly = !paneRebound && recorded !== null
   return {
     worktree: target?.worktree ?? null,
     catalogAuthority: fresh ? authority : null,
     ownerEnvironmentId: target?.ownerEnvironmentId ?? (ownerOnly ? environmentId : null),
     expectedPairingRevision: authority?.kind === 'runtime' ? authority.pairingRevision : undefined,
     terminalTarget: target?.terminalTarget ?? null,
+    paneRebound,
     viewState: getAutomationRunViewState({
       run,
-      workspaceExists: !!target || !!ownerOnly,
+      workspaceExists: !!target || ownerOnly,
       terminalTargetExists: !!target?.terminalTarget,
-      terminalOnPairedServer: !!target?.ownerEnvironmentId || !!ownerOnly
+      terminalOnPairedServer: !paneRebound && (!!target?.ownerEnvironmentId || ownerOnly)
     })
   }
 }
