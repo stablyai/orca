@@ -9,6 +9,7 @@ import {
   foldFinalSigma,
   isFileNameFilterQueryTooLarge,
   lowerFileNameFilterText,
+  matchFileNameInitials,
   prepareFileNameFilterPaths,
   splitFileNameFilterTokens
 } from '#shared/file-listing/file-name-filter-tokens'
@@ -94,7 +95,9 @@ export function getNameMatchRanges(
     const start = offsetsAlign ? lower.indexOf(token) : -1
     if (start !== -1 && token.length > 0) {
       ranges.push([start, start + token.length])
-    } else if (!offsetsAlign || NON_ASCII.test(token)) {
+    } else if (offsetsAlign && !NON_ASCII.test(token)) {
+      matchFileNameInitials(name, lower, token, ranges)
+    } else {
       // Like the matcher, retry composed for decomposed (NFD) names, then map back onto `name`.
       const composed = composeQuickOpenText(token)
       // Fold `lower` so case rules that read context (final sigma) agree with the matcher.
@@ -141,12 +144,12 @@ export function findNameMatches({
     return { total: 0, matches: [] }
   }
   // Candidates carry composed (NFC) paths, so decomposed names still match a non-ASCII token.
-  const { matches } = createFileNameFilterMatcher(tokens)
+  const { matchKind } = createFileNameFilterMatcher(tokens)
   const scoped = displayRootPath !== worktreePath
   let total = 0
   const kept: RankedPath[] = []
   for (const { path: relativePath, lowerPath, composedPath } of candidates) {
-    if (!matches(lowerPath, composedPath)) {
+    if (!matchKind(lowerPath, composedPath, relativePath)) {
       continue
     }
     if (
@@ -176,7 +179,8 @@ export function findNameMatches({
     const candidate = {
       relativePath,
       nameStart,
-      nameHit: matches(lowerName)
+      // Only literal basename hits get the top rank.
+      nameHit: matchKind(lowerName) === 'literal'
     }
     if (limit === null) {
       kept.push(candidate)

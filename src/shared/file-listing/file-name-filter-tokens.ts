@@ -1,5 +1,6 @@
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 import { foldSearchText } from '../locale-lowercase-index'
+import { asciiIdentifierBoundaries } from '../quick-open/quick-open-identifier-boundaries'
 import { composeQuickOpenText, NON_ASCII } from '../quick-open/quick-open-path-search'
 import { isWhitespaceCode } from '../text/whitespace-code'
 
@@ -61,15 +62,83 @@ export function prepareFileNameFilterPaths(paths: readonly string[]): {
   })
 }
 
+// Word prefixes can be ambiguous: "tapv" can match T + Ap + V in TableAppleView.
+export function matchFileNameInitials(
+  path: string,
+  lowerPath: string,
+  token: string,
+  ranges?: [number, number][]
+): boolean {
+  if (token.length < 2 || !/^[a-z0-9]+$/.test(token)) {
+    return false
+  }
+  // Reject impossible subsequences before allocating word boundaries for every listed file.
+  const nameStart = lowerPath.lastIndexOf('/') + 1
+  let position = nameStart
+  for (let i = 0; i < token.length; i++) {
+    const at = lowerPath.indexOf(token[i], position)
+    if (at === -1) {
+      return false
+    }
+    position = at + 1
+  }
+  const lower = lowerPath.slice(nameStart)
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  if (name.length !== lower.length) {
+    return false
+  }
+  const boundaries = asciiIdentifierBoundaries(name, 'filename')
+  if (!boundaries) {
+    return false
+  }
+
+  // Any shorter prefix is also reachable. Save the first way to reach it only for visible highlights.
+  const spans: [number, number][] | undefined = ranges ? [] : undefined
+  let longest = 0
+  let start = 0
+  boundaries.add(name.length)
+  for (const end of boundaries) {
+    for (let prefix = longest; prefix >= 0; prefix--) {
+      let at = prefix
+      for (let i = start; i < end && lower[i] === token[at]; i++) {
+        at++
+        if (spans) {
+          spans[at] ??= [start, i + 1]
+        }
+      }
+      longest = Math.max(longest, at)
+    }
+    if (longest === token.length) {
+      while (ranges && spans && longest > 0) {
+        const span = spans[longest]
+        ranges.push(span)
+        longest -= span[1] - span[0]
+      }
+      return true
+    }
+    start = end
+  }
+  return false
+}
+
 export function createFileNameFilterMatcher(tokens: readonly string[]) {
   const composedTokens = tokens.map(composeQuickOpenText)
   const unicodeTokens = tokens.map((token) => NON_ASCII.test(token))
-  const matches = (lowerPath: string, composedPath?: string): boolean => {
+  const matchKind = (
+    lowerPath: string,
+    composedPath?: string,
+    path?: string
+  ): 'literal' | 'initials' | false => {
+    let initials = false
     for (let index = 0; index < tokens.length; index++) {
       if (lowerPath.includes(tokens[index])) {
         continue
       }
       if (!unicodeTokens[index]) {
+        if (path && matchFileNameInitials(path, lowerPath, tokens[index])) {
+          initials = true
+          continue
+        }
         return false
       }
       composedPath ??= composeQuickOpenText(lowerPath)
@@ -77,7 +146,7 @@ export function createFileNameFilterMatcher(tokens: readonly string[]) {
         return false
       }
     }
-    return true
+    return initials ? 'initials' : 'literal'
   }
-  return { matches, usesUnicode: unicodeTokens.some(Boolean) }
+  return { matchKind, usesUnicode: unicodeTokens.some(Boolean) }
 }
