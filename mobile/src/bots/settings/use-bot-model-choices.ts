@@ -1,25 +1,26 @@
 // The bot's model and effort choices: its computer's model lists for its agent in its folder, the read the
 // desktop's Agent and model page makes, through the same shared picker rules.
 import { useEffect, useRef, useState } from 'react'
-import type { AgentSessionModelCatalogResult } from '../../../../src/shared/agent-session/agent-session-wire'
-import type { CatalogOption } from '../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import type { AgentPickerModel } from '../../../../src/shared/agent-launch/picker/agent-launch-picker'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import type { CatalogOption } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import type { AgentPickerModel } from '#shared/agent-launch/picker/agent-launch-picker'
 import {
   agentPickerEntryOptions,
   agentPickerModels
-} from '../../../../src/shared/agent-launch/picker/agent-launch-picker-catalog'
-import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { keptSetupCatalog } from '../../../../src/shared/agent-launch/picker/agent-launch-kept-setup-catalog'
-import type { BotLaunch } from '../../../../src/shared/bots/chats/bot-launch'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
-import { listedModelDescribing } from '../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
-import { parseStructuredLaunchSeedOptions } from '../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { keptSetupCatalog } from '#shared/agent-launch/picker/agent-launch-kept-setup-catalog'
+import type { BotLaunch } from '#shared/bots/chats/bot-launch'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import type { ModelListDemand } from '#shared/native-chat/input/native-chat-session-options'
+import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import {
   ULTRACODE_EFFORT,
   ULTRACODE_EFFORT_LEVEL
-} from '../../../../src/shared/native-chat/input/session-options/native-chat-effort-levels'
-import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { usesModelSpecificAcpEfforts } from '../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
+import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { usesModelSpecificAcpEfforts } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -27,7 +28,7 @@ import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-r
 
 type EffortOption = CatalogOption & { kind: { type: 'select' } }
 
-export type BotModelChoices = {
+type BotModelChoices = {
   models: AgentPickerModel[]
   /** The model a new chat starts on: the bot's, else the computer's chat default. Undefined when the
    *  listing names no default and nothing was picked. */
@@ -102,9 +103,11 @@ export function useHostTargetModelChoices(
     pickedModel?: string
     catalogOnly?: boolean
     supportsEffortDiscovery?: boolean
+    /** Each new one reads the lists again. */
+    demand?: ModelListDemand
   }
 ): HostModelChoices | null {
-  const { agent, worktree, scopeKey: key, pickedModel, catalogOnly } = target
+  const { agent, worktree, scopeKey: key, pickedModel, catalogOnly, demand } = target
   const supportsEffortDiscovery =
     target.supportsEffortDiscovery === true && agent !== null && usesModelSpecificAcpEfforts(agent)
   const [answer, setAnswer] = useState<{ key: string; host: HostModelChoices | null } | null>(null)
@@ -120,6 +123,7 @@ export function useHostTargetModelChoices(
   useEffect(() => {
     selectedModelRef.current = initialSelectedModel
   }, [initialSelectedModel])
+  const toldDemand = useRef<ModelListDemand>(undefined)
   const baseStateRef = useRef<{ loading: boolean; attempted: Set<string> }>({
     loading: false,
     attempted: new Set()
@@ -132,6 +136,13 @@ export function useHostTargetModelChoices(
     const baseState = { loading: true, attempted: new Set<string>() }
     baseStateRef.current = baseState
     const initialModel = selectedModelRef.current
+    // A reconnect reads again for the same demand, which was told already.
+    const listed = (): void => {
+      if (demand && toldDemand.current !== demand) {
+        toldDemand.current = demand
+        demand.onListed?.()
+      }
+    }
     void readHostChoices(client, agent, worktree, initialModel, catalogOnly).then(
       (nextHost) => {
         if (!live) {
@@ -142,6 +153,7 @@ export function useHostTargetModelChoices(
           baseState.attempted.add(initialModel)
         }
         setAnswer({ key, host: nextHost })
+        listed()
       },
       () => {
         if (!live) {
@@ -149,12 +161,13 @@ export function useHostTargetModelChoices(
         }
         baseState.loading = false
         setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
+        listed()
       }
     )
     return () => {
       live = false
     }
-  }, [client, online, agent, worktree, key, catalogOnly])
+  }, [client, online, agent, worktree, key, catalogOnly, demand])
   const demandedModel =
     supportsEffortDiscovery &&
     activeModel &&
@@ -256,6 +269,7 @@ export function useBotModelChoices(
     catalog: keptSetupCatalog(agent, host.catalog),
     defaultSurface: 'chat' as const,
     coherentCatalog: true,
+    ownProviders: true as const,
     terminal: {}
   }
   // The bot's own picks over the chat defaults, as a new chat of the bot seeds them.

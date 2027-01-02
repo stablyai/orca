@@ -2,15 +2,14 @@ import {
   customAcpAgentConfigSchema,
   formatCustomAcpArgsText,
   formatCustomAcpEnvText,
-  isReservedCustomAcpAgentId,
-  isValidCustomAcpAgentId,
   parseCustomAcpArgsText,
-  parseCustomAcpEnvText,
   type CustomAcpAgentConfig,
   type CustomAcpAgentPermissionModes
 } from '#shared/acp/custom-acp-agents'
 import { isValidCustomAcpHttpsUrl } from '#shared/acp/custom-acp-agent-icon'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { Translate } from '@/i18n/use-translate'
+import { checkCustomAgentCoreFields } from './custom-agent-core-fields-check'
 
 export type CustomAcpAgentFormState = {
   name: string
@@ -121,70 +120,18 @@ export function parseCustomAcpAgentForm(
   derivedId: string,
   otherIds: readonly string[],
   t: Translate,
+  platform: NodeJS.Platform,
   initial?: CustomAcpAgentConfig | null
 ): { ok: true; data: CustomAcpAgentConfig } | { ok: false; error: string } {
   const name = form.name.trim()
   const id = derivedId
-  const command = form.command.trim()
-  if (!name) {
-    return {
-      ok: false,
-      error: t('settings.chat.customAcp.errorName', 'Enter a display name for this agent.')
-    }
+  // Compared with the saved command below, so read it the way the schema saves it.
+  const command = withoutPastedWindowsPathWrapping(form.command).trim()
+  const core = checkCustomAgentCoreFields({ name, id, command, envText: form.envText }, otherIds, t)
+  if (!core.ok) {
+    return core
   }
-  if (!id) {
-    return {
-      ok: false,
-      error: t('settings.chat.customAcp.errorIdRequired', 'Enter an identifier for this agent.')
-    }
-  }
-  if (isReservedCustomAcpAgentId(id)) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorIdReserved',
-        '“{{id}}” is reserved for a built-in agent. Choose another id.',
-        { id }
-      )
-    }
-  }
-  if (!isValidCustomAcpAgentId(id)) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorIdFormat',
-        'Id must start with a letter and use only letters, digits, hyphens, or underscores.'
-      )
-    }
-  }
-  if (otherIds.includes(id)) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorIdDuplicate',
-        'An agent with id “{{id}}” already exists.',
-        { id }
-      )
-    }
-  }
-  if (!command) {
-    return {
-      ok: false,
-      error: t('settings.chat.customAcp.errorCommand', 'Enter the executable or path to launch.')
-    }
-  }
-
-  const { env, invalidLines } = parseCustomAcpEnvText(form.envText)
-  if (invalidLines.length > 0) {
-    return {
-      ok: false,
-      error: t(
-        'settings.chat.customAcp.errorEnv',
-        'Invalid environment variable line: {{line}}. Use KEY=value.',
-        { line: invalidLines[0] }
-      )
-    }
-  }
+  const { env } = core
 
   const parsedModes = parseCustomAcpPermissionModes(form, t)
   if (!parsedModes.ok) {
@@ -200,13 +147,20 @@ export function parseCustomAcpAgentForm(
     }
   }
 
-  const fullAccessArgs = parseCustomAcpArgsText(form.fullAccessArgsText)
-  const loginCommand = parseCustomAcpArgsText(form.loginCommandText)
-  const args = parseCustomAcpArgsText(form.argsText)
+  const fullAccessArgs = parseCustomAcpArgsText(form.fullAccessArgsText, platform)
+  const loginCommand = parseCustomAcpArgsText(form.loginCommandText, platform)
+  const args = parseCustomAcpArgsText(form.argsText, platform)
   const keepRegistry =
     initial?.registry &&
     initial.command === command &&
     JSON.stringify(initial.args) === JSON.stringify(args)
+  const reg = keepRegistry ? initial?.registry : undefined
+  const registry = reg && {
+    id: reg.id,
+    version: reg.version,
+    distribution: reg.distribution,
+    ...(reg.icon !== undefined ? { icon: reg.icon } : {})
+  }
   const preserveEmbeddedIcon =
     !iconUrlInput &&
     initial?.iconUrl &&
@@ -225,7 +179,7 @@ export function parseCustomAcpAgentForm(
     ...(loginCommand.length > 0 ? { loginCommand } : {}),
     ...(effectiveIconUrl ? { iconUrl: effectiveIconUrl } : {}),
     ...(effectiveIconUrl && effectiveIconMonochrome ? { iconMonochrome: true } : {}),
-    ...(keepRegistry ? { registry: initial.registry } : {})
+    ...(registry ? { registry } : {})
   })
   if (!parsed.success) {
     return {

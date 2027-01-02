@@ -13,7 +13,7 @@ export const PLUGIN_IMAGE_MIME: Record<PluginImageFormat, string> = {
 }
 
 /** Absolute bounds the host enforces for any plugin image, before per-kind rules. */
-export const PLUGIN_IMAGE_MAX_SIDE = 4096
+const PLUGIN_IMAGE_MAX_SIDE = 4096
 
 export type PluginImageInfo = { format: PluginImageFormat; width: number; height: number }
 

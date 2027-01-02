@@ -10,7 +10,7 @@ import {
   type PluginWorkerReady,
   WORKER_EVENTS,
   WORKER_METHODS
-} from '../../../../shared/plugins/workers/plugin-host-protocol'
+} from '#shared/plugins/workers/plugin-host-protocol'
 import {
   pluginEvent,
   pluginOutcomeResponse,
@@ -18,7 +18,7 @@ import {
   normalizePluginErrorCode,
   readPluginEnvelope,
   type PluginEnvelope
-} from '../../../../shared/plugins/frames/plugin-protocol'
+} from '#shared/plugins/frames/plugin-protocol'
 import type { PluginWorkerHandle, StartPluginWorkerOptions } from './plugin-host-process-types'
 import {
   requestError,
@@ -26,13 +26,19 @@ import {
   type PendingCall,
   type PluginWorkerRequestChannel
 } from './plugin-worker-requests'
+import { PluginWorkerRefusedError } from '../worker-supervision/plugin-worker-refused-error'
 import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
 import { createPluginWorkerChatConnections } from './plugin-worker-chat-connections'
+import { createPluginWorkerChatSignIns } from './plugin-worker-chat-sign-ins'
 import { createPluginWorkerCloseDeadline } from './plugin-worker-close-deadline'
-import { endPluginWorkerTree, reapPluginWorkerGroup } from './plugin-worker-tree-end'
+import {
+  createPluginWorkerJob,
+  endPluginWorkerTree,
+  reapPluginWorkerGroup
+} from './plugin-worker-tree-end'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
 
@@ -47,22 +53,21 @@ function launchPluginWorker(
   entryPath: string,
   holdsConnection: boolean
 ): { child: ChildProcess; useStructuredJson: boolean } {
-  // Its own process group lets Orca end what the worker started, even after the worker is gone.
-  const ownGroup = holdsConnection && process.platform !== 'win32' ? { detached: true } : {}
   const aotLaunch = workerEnv.resolvePluginHostAotLaunch()
   const child: ChildProcess = aotLaunch
     ? spawn(aotLaunch.program, aotLaunch.args, {
         // Windows searches cwd before PATH: beside Orca.exe, a plugin's bare `orca` would open the desktop app.
         cwd: dirname(process.platform === 'win32' ? aotLaunch.program : process.execPath),
-        ...workerEnv.pluginWorkerLaunchOptions(aotLaunch.env, false),
+        ...workerEnv.pluginWorkerLaunchOptions(aotLaunch.env, {
+          holdsConnection,
+          electronFork: false
+        }),
         serialization: aotLaunch.serialization,
-        ...(process.platform === 'win32' ? { windowsHide: true } : {}),
-        ...ownGroup
+        ...(process.platform === 'win32' ? { windowsHide: true } : {})
       })
     : fork(entryPath, [], {
         cwd: dirname(process.execPath),
-        ...workerEnv.pluginWorkerLaunchOptions(workerEnv.pluginWorkerEnv()),
-        ...ownGroup,
+        ...workerEnv.pluginWorkerLaunchOptions(workerEnv.pluginWorkerEnv(), { holdsConnection }),
         serialization: 'advanced',
         execArgv: ['--max-semi-space-size=4']
       })
@@ -83,6 +88,11 @@ export async function startPluginWorker(
   const tag = `[plugin:${pluginId}]`
 
   const { child, useStructuredJson } = launchPluginWorker(entryPath, holdsConnection)
+  // Before its first message, which is what loads the plugin.
+  const job = holdsConnection ? createPluginWorkerJob(child) : null
+  if (holdsConnection && process.platform === 'win32' && !job) {
+    log('warn', `${tag} runs without a job, so what it starts can outlive it`)
+  }
   pipePluginWorkerOutput(child.stdout, 'info', log)
   pipePluginWorkerOutput(child.stderr, 'error', log)
   workerEnv.attachPluginWorkerWatchdogPipe(child)
@@ -107,7 +117,7 @@ export async function startPluginWorker(
   let treeEnd: Promise<void> | null = null
   function killWorker(): void {
     if (holdsConnection) {
-      treeEnd ??= endPluginWorkerTree(child)
+      treeEnd ??= endPluginWorkerTree(child, job)
       chat?.endAll('the plugin is being stopped')
     } else {
       child.kill('SIGKILL')
@@ -136,6 +146,7 @@ export async function startPluginWorker(
   const chat = holdsConnection
     ? createPluginWorkerChatConnections(requests, { kill: killWorker, gone: gone.promise }, log)
     : null
+  const signIns = holdsConnection ? createPluginWorkerChatSignIns(requests) : null
 
   function rejectAllPending(reason: string): void {
     for (const [callId, entry] of pendingCommands) {
@@ -150,7 +161,7 @@ export async function startPluginWorker(
     exited = true
     exitCode = code
     if (holdsConnection) {
-      reapPluginWorkerGroup(child)
+      reapPluginWorkerGroup(child, job)
     }
     rejectAllPending(`${tag} worker exited before responding`)
     chat?.endAll('the plugin stopped')
@@ -235,7 +246,9 @@ export async function startPluginWorker(
           }
           const { method, params } = message
           void (
-            chat?.handleCall(method, params) ?? options.executeHostCall(method, params, signal)
+            chat?.handleCall(method, params) ??
+            signIns?.handleCall(method, params) ??
+            options.executeHostCall(method, params, signal)
           ).then((outcome) => {
             lastActivityAt = Date.now()
             if (inFlightHostCalls.finish(id)) {
@@ -267,7 +280,11 @@ export async function startPluginWorker(
         if (settled) {
           log('error', reason)
         }
-        fail(new Error(reason))
+        fail(
+          holdsConnection && event.payload.cannotLoad
+            ? new PluginWorkerRefusedError(reason)
+            : new Error(reason)
+        )
         rejectAllPending(reason)
         killWorker()
       }
@@ -301,7 +318,17 @@ export async function startPluginWorker(
 
   return {
     commands: ready.commands,
-    ...(chat ? { chat: { apps: ready.chatApps ?? [], connect: chat.connect } } : {}),
+    ...(chat && signIns
+      ? {
+          chat: {
+            apps: ready.chatApps ?? [],
+            signIns: ready.chatSignIns ?? [],
+            signIn: signIns.signIn,
+            connect: chat.connect,
+            holdPosts: chat.holdPosts
+          }
+        }
+      : {}),
     invokeCommand(commandId, args) {
       return sendPluginWorkerRequest(
         requests,

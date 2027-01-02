@@ -91,6 +91,44 @@ function runPromptCommands(text) {
   }
 }
 
+// A line `commands: <count>` runs that many shell steps before the reply; every tenth fails.
+function writeCommandSteps(count) {
+  const frame = { session_id: sessionId, parent_tool_use_id: null }
+  for (let step = 1; step <= count; step += 1) {
+    const id = `toolu_${randomUUID()}`
+    const failed = step % 10 === 0
+    write({
+      ...frame,
+      type: 'assistant',
+      uuid: randomUUID(),
+      message: {
+        id: randomUUID(),
+        role: 'assistant',
+        model: 'claude-fake',
+        content: [
+          { type: 'tool_use', id, name: 'Bash', input: { command: `check-part ${String(step)}` } }
+        ]
+      }
+    })
+    write({
+      ...frame,
+      type: 'user',
+      uuid: randomUUID(),
+      message: {
+        role: 'user',
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: id,
+            content: failed ? `Exit code 1\npart ${String(step)} is broken` : 'ok',
+            is_error: failed
+          }
+        ]
+      }
+    })
+  }
+}
+
 function clearActiveTurnTimers() {
   if (turnTimer) {
     clearTimeout(turnTimer)
@@ -288,6 +326,7 @@ function startTurn(frame) {
   // The CLI's --replay-user-messages echo, which opens the turn.
   write({ ...frame, isReplay: true })
   runPromptCommands(promptText(frame.message))
+  writeCommandSteps(Number(promptText(frame.message).match(/^commands: (\d+)$/m)?.[1] ?? 0))
   const question = promptText(frame.message).match(/^ask: (.+)$/m)?.[1]
   if (question) {
     askQuestion(question.split('|'))

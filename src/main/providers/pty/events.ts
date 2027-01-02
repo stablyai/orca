@@ -1,3 +1,4 @@
+import type { PtyProviderBufferSnapshot } from './provider-contract'
 import type { TerminalGitHubPRLink } from '../../../shared/terminal/links/terminal-github-pr-link-detector'
 
 export type PtyDataEvent = {
@@ -19,7 +20,17 @@ export type PtyTransientFact =
   | { kind: '2031-unsubscribe' }
   | { kind: 'foreground-changed' }
 
+export type PtyAttachScreen = Pick<
+  PtyProviderBufferSnapshot,
+  'data' | 'cols' | 'rows' | 'pendingEscapeTailAnsi' | 'kittyKeyboardFlags' | 'terminalOwner'
+> & {
+  connection?: number
+  /** Where the provider's own count was when it captured the screen; main's count can differ. */
+  providerSeq?: number
+}
+
 export type PtyBackgroundStreamEvent =
+  | { kind: 'attachScreen'; id: string; screen: PtyAttachScreen }
   | {
       id: string
       kind: 'backgroundMarker'

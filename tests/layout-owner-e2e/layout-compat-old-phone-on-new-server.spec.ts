@@ -1,12 +1,12 @@
 // Baseline: emulate mobile-android-v0.0.52 capabilities and request shapes against current serve, not a released app.
 // Record terminal/file operations, pin handling and selection across restart against main’s shapes.
-import { expect, test } from './helpers/orca-app'
+import { expect, test } from './electron-app/orca-app'
 import {
   cliClient,
   orcadNodeExecutable,
   startHeadlessOracleHost,
   type HeadlessHostKind
-} from './helpers/headless-layout-oracle-hosts'
+} from './server-hosts/headless-layout-oracle-hosts'
 import {
   pairMobileClient,
   type PairedMobileClient
@@ -17,11 +17,11 @@ import {
   readSessionTabs,
   readUntil,
   sessionTabsBaseline
-} from './helpers/layout-compat-baseline'
-import type { RuntimeCapability } from '../../src/shared/remote-runtime/protocol/protocol-version'
-import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeTerminalListResult } from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeWorktreePsSummary } from '../../src/shared/worktree/catalog/runtime-worktree-contracts'
+} from './layout-checks/layout-compat-baseline'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 
 /** What mobile-android-v0.0.52 advertises (its mobile-runtime-client-capabilities.ts). */
 const OLD_PHONE_CAPABILITIES: readonly RuntimeCapability[] = [

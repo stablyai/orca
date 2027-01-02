@@ -1,6 +1,7 @@
 // Revalidate every mount against the owner host; cache revisions to spare bytes, never failures.
 
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -80,6 +81,10 @@ export function nativeChatVisualImageCall(
         { timeoutMs: READ_TIMEOUT_MS }
       )
     } catch (error) {
+      const code = 'invalid_argument'
+      if (params.literalAmpersands && hasRuntimeRpcErrorCode(error, code)) {
+        return { ok: false, error: code }
+      }
       return isMethodMissing(error, HOSTS_BEFORE.v1_4_292) ? 'unsupported' : 'unreachable'
     }
   }

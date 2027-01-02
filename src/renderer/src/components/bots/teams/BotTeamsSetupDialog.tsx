@@ -6,12 +6,16 @@ import { TeamsIcon } from '@/components/icons/TeamsIcon'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { refreshBotTeams, useBotTeams, useBotTeamsWait } from '@/lib/bot-teams-state'
+import {
+  refreshBotTeams,
+  useBotTeams,
+  useBotTeamsWait
+} from '@/lib/bots/connectors/bot-teams-state'
 import {
   cancelConnectorConnect,
   startTeamsSetup,
   useConnectorConnect
-} from '@/lib/connector-connect-state'
+} from '@/lib/bots/connectors/connector-connect-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
 import { botTeamsCompanies, type Bot } from '#shared/bot-types'
@@ -49,14 +53,14 @@ function TeamsHowItLooks({ bot }: { bot: Bot }): React.JSX.Element {
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{bot.name}</p>
           <p className="text-xs text-muted-foreground">
-            {t('bots.teams.prepare.seen', 'This is how people see it in Teams.')}
+            {t('bots.teams.prepare.seen', 'In Teams, people see this name, not this picture.')}
           </p>
         </div>
       </div>
       <p className="text-sm">
         {t(
           'bots.teams.prepare.check',
-          'Check the name and picture first. Changing them later needs your Teams admin again.'
+          'Check the name first. Changing it later needs your Teams admin again.'
         )}
       </p>
     </>

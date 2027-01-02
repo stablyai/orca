@@ -1,7 +1,8 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import type { WebSessionIntentOwner } from './web-session-intent-owner'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { callAcceptedServer } from '../../rpc/compatibility/too-old-servers'
 import { hasRecentUserGestureFor } from '../../rpc/calls/runtime-rpc-background-read'
 
 export function isWebRuntimeSessionActive(
@@ -30,7 +31,7 @@ export function captureRuntimeEnvironmentCall(
     parseRelayedWslHostEnvironmentId(environmentId) !== null &&
     hasRecentUserGestureFor(environmentId)
   return (args) =>
-    window.api.runtimeEnvironments.call({
+    callAcceptedServer({
       selector: environmentId,
       ...args,
       expectedEnvironmentPairingRevision,

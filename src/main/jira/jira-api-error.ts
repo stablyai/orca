@@ -1,4 +1,4 @@
-import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
+import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 
 export class JiraApiError extends Error {
   constructor(
@@ -8,6 +8,11 @@ export class JiraApiError extends Error {
   ) {
     super(message)
   }
+}
+
+export function isAuthError(error: unknown): boolean {
+  // Jira 403 may mean missing project permissions; only an unscoped 401 refuses the credential.
+  return error instanceof JiraApiError && error.status === 401 && !error.scopeMismatch
 }
 
 async function readJiraError(response: Response, maxResponseBytes?: number): Promise<string> {

@@ -7,7 +7,8 @@ const LOAD_EARLIER_HEIGHT = 44
 const RETRY_PILL_HEIGHT = 28
 
 export const stylesSheet = themedStyleSheet((colors) => ({
-  gestureRoot: { flex: 1 },
+  // The chat's ground, for where its column has ridden up with the keyboard.
+  gestureRoot: { flex: 1, backgroundColor: colors.chatCanvas },
   root: {
     flex: 1,
     backgroundColor: colors.chatCanvas
@@ -24,21 +25,9 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1,
     color: colors.textSecondary
   },
-  sendError: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
+  startFailure: {
+    paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xs
-  },
-  sendErrorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  sendErrorText: {
-    ...type.chatMeta,
-    flexShrink: 1,
-    color: colors.statusRed,
-    fontWeight: '600'
   },
   floatingControls: {
     position: 'absolute',
@@ -48,6 +37,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
+  floatingControlsInRail: { display: 'none' },
   listWrap: {
     flex: 1,
     position: 'relative'

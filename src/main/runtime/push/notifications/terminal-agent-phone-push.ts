@@ -3,39 +3,39 @@ import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   agentPaneWorkspace,
   type AgentPaneChange
 } from '../../../agent-hooks/observations/agent-transition-detector'
-import type { TerminalSideEffectBatch } from '../../../../shared/terminal/output/terminal-side-effect-facts'
-import { buildAgentNotificationId } from '../../../../shared/agent-status/presentation/agent-notification-id'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
+import { buildAgentNotificationId } from '#shared/agent-status/presentation/agent-notification-id'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   AgentStatusOrchestrationContext,
   AgentStatusState
-} from '../../../../shared/agent-status/contracts/agent-status-types'
-import { resolveExplicitTerminalTitleAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+} from '#shared/agent-status/contracts/agent-status-types'
+import { resolveExplicitTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 import {
   isCoordinatorOnlyNews,
   withApprovalTitle
-} from '../../../../shared/orchestration/workers/dispatched-worker-attention'
+} from '#shared/orchestration/workers/dispatched-worker-attention'
 import {
   isBotSpawnedNewsMuted,
   type BotWorkspacePlace
-} from '../../../../shared/bots/work/bot-spawned-agent-mute'
-import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
+} from '#shared/bots/work/bot-spawned-agent-mute'
+import { agentTurnNotificationFields } from '#shared/notifications/agent-turn-notification-fields'
 import { PhoneAlertFanout } from '../mobile-push-delivery-policy'
 import {
   terminalNotificationRequests,
   threadMessageIdentity,
   type ThreadNotification
 } from '#shared/notifications/thread-snooze'
-import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
+import { isNotificationSourceEnabled } from '#shared/notifications/notification-source-gate'
 import type {
   NotificationDispatchRequest,
   NotificationSettings
-} from '../../../../shared/notifications/notification-settings-types'
+} from '#shared/notifications/notification-settings-types'
 import { buildNotificationOptions } from '../../../notifications/notification-options'
 import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
 import { TerminalAgentTurnNews } from './terminal-agent-turn-news'
@@ -62,7 +62,7 @@ type TurnNews = PaneNews & {
   windowOwned: boolean
 }
 
-export type TerminalAgentPhonePushDeps = {
+type TerminalAgentPhonePushDeps = {
   isFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
   /** A desktop window owns this host and pushes its phones itself. */
   hasWindow: () => boolean
@@ -221,6 +221,10 @@ export class TerminalAgentPhonePush {
 
   private send(news: PaneNews, windowTells = this.deps.hasWindow()): void {
     const { source, worktreeId, paneKey, row, workspaceExecutionHostId } = news
+    // This end belongs to a turn already told; a helper's question is still news.
+    if (row?.state === 'done' && row.attentionTurnAt !== undefined) {
+      return
+    }
     const liveTitle = this.deps.readTerminalTitle(paneKey)
     const turnState = withApprovalTitle(row?.state, liveTitle)
     const readOrchestration = () => this.deps.readOrchestration(paneKey)

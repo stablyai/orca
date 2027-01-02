@@ -1,17 +1,17 @@
 import { createKeyedUpdateListeners } from '../../host-screen/identity/updates/keyed-update-listeners'
 import type { QueryClient } from '@tanstack/react-query'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { useCallback, useSyncExternalStore } from 'react'
 import {
   createSameHostBotIndexCache,
   type SameHostBotIndex
-} from '../../../../src/shared/bots/core/agent-message-sender-bot'
-import type { BotRowStatus } from '../../../../src/shared/bots/sidebar/bot-row-status'
+} from '#shared/bots/core/agent-message-sender-bot'
+import type { BotRowStatus } from '#shared/bots/sidebar/bot-row-status'
 import type { PhoneBot } from './host-bots-operations'
-import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
+import type { BotOthersWork } from '#shared/bots/sharing/bot-others-work'
 import type { HostBotsEntry, PendingHostBotRead } from './host-bot-store-types'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
-import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type { PendingHostBotRead } from './host-bot-store-types'
 

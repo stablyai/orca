@@ -15,9 +15,9 @@ import {
 export const USAGE_LIMIT_STALL_MARGIN_MS = 15 * 60_000
 /** With no time to promise, the coordinator hears again this long after the stop. */
 export const USAGE_LIMIT_UNKNOWN_RESET_STALL_MS = 30 * 60_000
-/** After a start, Orca's continue sweep gets its first passes before a passed deadline fires. */
+/** After a start or a sleep, Orca's continue sweep gets its first passes before a passed deadline fires. */
 export const USAGE_LIMIT_STALL_STARTUP_GRACE_MS = 2 * 60_000
-/** After a start, a continue Orca still has due holds the reminder back this long at most: its sweep
+/** After either, a continue Orca still has due holds the reminder back this long at most: its sweep
  *  sends a few per pass, so a fleet freed by one reset takes minutes. */
 export const USAGE_LIMIT_STALL_STARTUP_DEFER_MS = 10 * 60_000
 /** A reminder naming a later continue is the next promise. Orca chains at most 5 continues of one

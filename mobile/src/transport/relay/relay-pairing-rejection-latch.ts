@@ -1,4 +1,4 @@
-import { PairedE2EEAuthenticationError } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+import { PairedE2EEAuthenticationError } from '#shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 
 // Allow transient post-pairing E2EE refusals; match direct AUTH_RETRY_BUDGET before suggesting re-pair.
 const RELAY_PAIRING_REJECTION_BUDGET = 3

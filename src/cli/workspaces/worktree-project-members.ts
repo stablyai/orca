@@ -1,4 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -15,7 +14,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type { RuntimeRepoList } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { normalizeTypedName, stripWrappingQuotes } from '#shared/text/typed-name-normalization'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
-import { setupHostId } from '../projects/project-selector'
+import { foldTypedName, setupHostId } from '../projects/project-selector'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -95,7 +94,7 @@ function resolveSingleMemberSelector(
 
   // An explicit member ID is the escape hatch when another repository has the same name.
   const exactMember = explicitId && members.find((member) => member.id === key)
-  const matches = exactMember
+  const directMatches = exactMember
     ? [exactMember]
     : members.filter(
         (member) =>
@@ -103,6 +102,10 @@ function resolveSingleMemberSelector(
           member.repoId === key ||
           (!explicitId && matchesMemberNameOrPath(member, key, setup.path))
       )
+  const matches =
+    directMatches.length > 0 || explicitId
+      ? directMatches
+      : members.filter((member) => foldTypedName(member.displayName) === foldTypedName(key))
   if (matches.length > 1) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -132,20 +135,6 @@ function resolveSingleMemberSelector(
   return match.id
 }
 
-async function listProjectsForMemberSelection(client: RuntimeClient): Promise<Project[]> {
-  try {
-    return (await client.call('project.list')).result.projects
-  } catch (error) {
-    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_68)) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'This Orca server does not support Multi-Repo Project member selection yet. Update Orca on the server and try again.'
-      )
-    }
-    throw error
-  }
-}
-
 export async function resolveSelectedProjectGitMemberIds(
   flags: Map<string, string | boolean>,
   client: RuntimeClient,
@@ -162,7 +151,7 @@ export async function resolveSelectedProjectGitMemberIds(
       `--member is only supported for local Multi-Repo Project setups (resolved host: ${resolvedHostId}).`
     )
   }
-  const projects = await listProjectsForMemberSelection(client)
+  const { projects } = (await client.call('project.list')).result
   const project = projects.find((candidate) => candidate.id === setup.projectId)
   if (!project) {
     throw new RuntimeClientError(

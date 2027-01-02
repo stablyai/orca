@@ -20,7 +20,7 @@ import {
 } from '#shared/agent-launch/picker/agent-launch-picker-groups'
 
 /** A choice of model, or of the agent's own default without one. */
-export type AgentModelPick = (entry: AgentPickerEntry, model?: string) => void
+type AgentModelPick = (entry: AgentPickerEntry, model?: string) => void
 export type AgentModelIdentity = { agent: TuiAgent; model?: string }
 
 const BOTS = 'bots'
@@ -171,9 +171,7 @@ export function agentModelHomeSections({
               key: `more:${entry.agent}`,
               label: open
                 ? t('agentPicker.fewerModels', 'Fewer models')
-                : t('agentPicker.moreModelsWithCount', 'More models ({{total}})', {
-                    total: hiddenCount
-                  }),
+                : t('agentPicker.countMore', '{{count}} more', { count: hiddenCount }),
               toggles: open ? ('open' as const) : ('closed' as const),
               onSelect: () =>
                 onToggle(
@@ -188,6 +186,8 @@ export function agentModelHomeSections({
   const group = (entry: AgentPickerEntry): Section => {
     const reserved = pendingGroups?.has(entry.agent) === true
     const rows = listedRows(entry, false, reserved ? PENDING_GROUP_ROWS : undefined)
+    // Its heading folds it, which stays in view however long the list.
+    const fold = rows.at(-1)?.toggles === 'open' ? rows.pop() : undefined
     const loading = !agentPickerListsModels(entry) && entry.catalogRead === 'pending'
     return {
       key: entry.agent,
@@ -198,7 +198,9 @@ export function agentModelHomeSections({
       ),
       rows: rows.length || loading ? rows : [agentRow(entry)],
       loading,
-      reservedHeight: reserved || loading
+      reservedHeight: reserved || loading,
+      onFold: fold && (() => fold.onSelect(false)),
+      jumps: [{ key: entry.agent, label: entry.label, icon: entry.agent }]
     }
   }
   /** One row for good: models that load later open under it instead of moving the rows below. */
@@ -208,26 +210,39 @@ export function agentModelHomeSections({
     }
     const key = `line:${entry.agent}`
     const open = expanded.has(key)
+    const listed = open || isIn(entry) ? listedRows(entry, true) : []
+    const picked = listed.find((row) => row.current)
+    const opened = (picked ?? listed[0])?.key
+    const row = agentRow(entry)
     return [
       {
         // The same key as before its models came, so the highlight and check stay on it.
-        ...agentRow(entry),
+        ...row,
+        // Its card sets the picked model, which only this names while folded.
+        detail: open ? row.detail : (picked?.label ?? row.detail),
         disabled: false,
         current: !open && isIn(entry),
         toggles: open ? 'open' : 'closed',
-        onSelect: () => onToggle(key)
+        opened,
+        onSelect: () => onToggle(key, open ? row.key : (opened ?? listedRows(entry, true)[0]?.key))
       },
-      ...(open ? listedRows(entry, true) : [])
+      ...(open ? listed : [])
     ]
   }
   const contacts = choices.filter((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
   const contactsShown = contacts.filter((choice) => expanded.has(BOTS) || !choice.searchOnly)
   const hidden = contacts.length - contactsShown.length
-  const others = entries.filter((entry) => !grouped.has(entry.agent)).flatMap(line)
+  const botsTitle = t('agentPicker.bots', 'Bots')
+  const ungrouped = entries.filter((entry) => !grouped.has(entry.agent))
   return [
     {
       key: BOTS,
-      title: t('agentPicker.bots', 'Bots'),
+      title: botsTitle,
+      onFold:
+        expanded.has(BOTS) && contacts.some((choice) => choice.searchOnly)
+          ? () => onToggle(BOTS)
+          : undefined,
+      jumps: [{ key: BOTS, label: botsTitle, icon: contacts.slice(0, 2) }],
       rows: [
         ...contactsShown.map(choiceRow),
         ...(hidden
@@ -248,7 +263,13 @@ export function agentModelHomeSections({
       title: grouped.size
         ? t('agentPicker.otherAgents', 'Other agents')
         : t('agentPicker.agents', 'Agents'),
-      rows: others
+      rows: ungrouped.flatMap(line),
+      jumps: ungrouped.map(({ agent, label }) => ({
+        key: agentPickerModelRowKey(agent),
+        label,
+        icon: agent,
+        isRow: true
+      }))
     },
     { key: 'blank', rows: blankTerminal ? [choiceRow(blankTerminal)] : [] }
   ].filter((section) => section.rows.length > 0 || ('loading' in section && section.loading))

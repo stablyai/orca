@@ -45,7 +45,7 @@ export function botStartingPermission(
 export type BotAccessApprovers = 'asker' | 'owner' | 'people-only'
 
 /** The lines under a permission, in order: the fallback, Codex's sandbox (only Codex sets one), the caveat. */
-export function botPermissionNotes(
+function botPermissionNotes(
   agent: string,
   permission: BotStartingPermission,
   approvers: BotAccessApprovers = 'asker'
@@ -185,7 +185,8 @@ export type BotAccessConfirmRow =
  *  access, a starting mode this side can't read (it may never ask), or Google; else `medium` (amber). */
 export function botAccessConfirm(input: {
   permission: BotStartingPermission
-  connector: BotAccessConnector
+  /** None where the bot can't work in it there yet. */
+  connector: BotAccessConnector | null
   google: boolean
 }): { tone: 'high' | 'medium'; rows: BotAccessConfirmRow[] } {
   const { mode } = input.permission
@@ -203,14 +204,14 @@ export function botAccessConfirm(input: {
               : 'approves'
       },
       ...(input.google ? [{ kind: 'google' as const }] : []),
-      { kind: 'connector', connector: input.connector }
+      ...(input.connector ? [{ kind: 'connector' as const, connector: input.connector }] : [])
     ]
   }
 }
 
-export type BotAccessFix = 'google-off' | 'ask-for-approval'
+type BotAccessFix = 'google-off' | 'ask-for-approval'
 
-export type BotAccessAdvice = {
+type BotAccessAdvice = {
   /** Someone else can ask, and the setup reaches far: Full access, or Google on and signed in. */
   open: boolean
   fixes: BotAccessFix[]

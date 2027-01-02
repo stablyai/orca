@@ -1,4 +1,6 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -12,6 +14,7 @@ import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
 import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
+import { NativeChatEscapeStopSetting } from './NativeChatEscapeStopSetting'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -22,6 +25,8 @@ import {
   nativeChatScrollsToLatestOnSend
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
+import { needsPromptHistory } from '@/components/native-chat/prompt-history/prompt-history-offer'
+import { setPromptHistoryEnabled } from '@/components/native-chat/prompt-history/prompt-history'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
@@ -59,8 +64,13 @@ export function ChatBehaviorSetting({
     ) === 'supported'
   // Only force-on locally; older remote hosts may still treat switching and auto-continue separately.
   const automaticSwitchingOn =
-    hostScope.target.kind === 'local' && settings.automaticAccountSwitching === true
+    hostScope.target.kind === 'local' &&
+    // A provider that doesn't switch follows this choice, so it stays editable.
+    AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.every((provider) =>
+      isAutomaticSwitchingOn(settings, provider)
+    )
   const entries = getChatBehaviorEntriesByKey()
+  const promptHistoryOffered = needsPromptHistory(settings)
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
       ? [getChatPermissionSearchEntry(typedPermissions)]
@@ -72,6 +82,7 @@ export function ChatBehaviorSetting({
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
     entries.sendShortcut,
+    entries.escapeToStop,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
@@ -79,6 +90,7 @@ export function ChatBehaviorSetting({
     entries.bareGitHubReferences,
     entries.composerSpellcheck,
     entries.composerMarkdown,
+    ...(promptHistoryOffered ? [entries.promptHistory] : []),
     entries.composerDetails,
     entries.continueInTerminalButton,
     entries.promptSuggestions,
@@ -95,8 +107,9 @@ export function ChatBehaviorSetting({
   const linksBareGitHubReferences = nativeChatLinksBareGitHubReferences(settings)
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
+  const promptHistoryEnabled = settings.nativeChatPromptHistory !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
-  const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton !== false
+  const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton === true
   return (
     <SettingsGroup id="chat-behavior" title={getChatBehaviorTitle(t)}>
       <ChatPermissionSetting
@@ -234,6 +247,12 @@ export function ChatBehaviorSetting({
           description={entries.sendShortcut.description}
         />
       </SearchableSetting>
+      <NativeChatEscapeStopSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        entry={entries.escapeToStop}
+        forceVisible={forceVisible}
+      />
       {hostQueuesMessages ? (
         <SearchableSetting
           {...entries.queueFollowUps}
@@ -349,6 +368,22 @@ export function ChatBehaviorSetting({
           onChange={() => updateSettings({ nativeChatComposerMarkdown: !composerMarkdownEnabled })}
         />
       </SearchableSetting>
+      {promptHistoryOffered ? (
+        <SearchableSetting
+          {...entries.promptHistory}
+          id={entries.promptHistory.targetSectionId}
+          forceVisible={forceVisible}
+          className="max-w-none"
+        >
+          <SettingsSwitchRow
+            label={entries.promptHistory.title}
+            description={entries.promptHistory.description}
+            checked={promptHistoryEnabled}
+            ariaLabel={entries.promptHistory.title}
+            onChange={() => void setPromptHistoryEnabled(!promptHistoryEnabled)}
+          />
+        </SearchableSetting>
+      ) : null}
       <SearchableSetting
         {...entries.composerDetails}
         id={entries.composerDetails.targetSectionId}

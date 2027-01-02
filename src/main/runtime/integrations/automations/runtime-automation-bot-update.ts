@@ -4,10 +4,11 @@ import type {
   Automation,
   AutomationBotTarget,
   AutomationUpdateInput
-} from '../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
+import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
 import { resultPlaceApp } from '../../../bots/runs/bot-result-place'
+import { assertCodeAccess } from '../../../automations/github-code-access'
 import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
 import {
   assertCloudTakesTriggers,
@@ -18,8 +19,9 @@ import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
 } from './runtime-automation-run-context'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
+  assertBotAutomationAgentExists,
   assertBotHearsEventTriggers,
   assertNoBotOwnedSettings,
   botAutomationAgent,
@@ -28,13 +30,19 @@ import {
   withCheckedBotChat
 } from './runtime-automation-target'
 
-/** Whose automation it is was stamped from the chat that made it; an edit never changes it. */
+/** Whose automation it is was stamped from the chat that made it; an edit never changes it. Whom its
+ *  runs are for changes only as `editedFor` says. */
 function withSavedHome(
   target: AutomationBotTarget,
   saved: AutomationBotTarget
 ): AutomationBotTarget {
-  const { home: _sent, ...rest } = target
-  return saved.home ? { ...rest, home: saved.home } : rest
+  const { home: _sent, isFor: now, ...rest } = target
+  const isFor = now ?? saved.isFor
+  return {
+    ...rest,
+    ...(saved.home ? { home: saved.home } : {}),
+    ...(isFor && isFor.kind !== 'owner' ? { isFor } : {})
+  }
 }
 
 type BotAutomationLookups = Pick<
@@ -43,6 +51,7 @@ type BotAutomationLookups = Pick<
   | 'triggerPeople'
   | 'localTriggerRefs'
   | 'cloudTriggers'
+  | 'gitHubState'
   | 'placeRefs'
   | 'resultPlaces'
   | 'botChat'
@@ -63,6 +72,7 @@ export async function botAutomationCreateRules(
           github2: true,
           workflows: true,
           ciFinished: true,
+          releases: true,
           except: true,
           project: true
         },
@@ -80,6 +90,9 @@ export async function botAutomationCreateRules(
         (...asked) => lookups.resultPlaces(bot, input.askers, ...asked)
       )
     : {}
+  if (bot) {
+    await assertCodeAccess(lookups.gitHubState, bot, placed.on)
+  }
   return { on: placed.on ?? rules, bot: placed.bot ?? inChat }
 }
 
@@ -101,6 +114,9 @@ export async function patchBotAutomationUpdate(
     : patch.bot
       ? botAutomationAgent(patch.bot, bot)
       : botAutomationSetup(current.bot, bot).agent
+  if (patch.bot) {
+    assertBotAutomationAgentExists(store, patch.bot, current.bot)
+  }
   assertNoBotOwnedSettings(updates, agent)
   patch.bot &&= await withCheckedBotChat(
     withSavedHome(patch.bot, current.bot),
@@ -128,6 +144,16 @@ export async function patchBotAutomationUpdate(
       bot && ((...asked) => lookups.resultPlaces(bot, updates.askers, ...asked))
     )
   )
+  if (bot) {
+    // Another bot can listen in other accounts, so what was saved for the last one says nothing of it.
+    const moved = bot.id !== current.bot.botId
+    await assertCodeAccess(
+      lookups.gitHubState,
+      bot,
+      patch.on ?? (moved ? current.on : undefined),
+      moved ? [] : current.on
+    )
+  }
   // Whoever changes what is posted there must see the place, also one the edit keeps; outside Slack
   // another bot must reach it too.
   const place = patch.bot?.resultsTo ?? current.bot.resultsTo

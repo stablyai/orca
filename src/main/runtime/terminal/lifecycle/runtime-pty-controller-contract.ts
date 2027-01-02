@@ -1,3 +1,4 @@
+import type { SavedKittyImage } from '../../../daemon/emulation/kitty-image-screens'
 import type { DaemonLaunchNoteChange } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import type {
   TerminalLimitStatus,
@@ -99,6 +100,7 @@ export type RuntimePtyController = {
     launchToken?: string
     commandDelivery?: 'renderer' | 'provider'
     startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
+    userWroteCommand?: true
     env?: Record<string, string>
     envToDelete?: string[]
     resumeProviderSession?: AgentProviderSessionMetadata
@@ -172,7 +174,8 @@ export type RuntimePtyController = {
   writeWithSettlement?(
     ptyId: string,
     data: string,
-    inputKind: TerminalInputKind
+    inputKind: TerminalInputKind,
+    policy?: 'typing'
   ): WriteSettlement | Promise<WriteSettlement>
   /** Attach existing local daemon output without creating, resizing or focusing; refuse uncertain, SSH-scoped or non-daemon sessions. */
   attach?(ptyId: string): Promise<boolean>
@@ -250,6 +253,7 @@ export type RuntimePtyController = {
     ptyId: string,
     opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null>
+  readProviderImages?(ptyId: string, paintedSeq?: number): Promise<SavedKittyImage[]>
   supportsVisibleProjectionSnapshot?(ptyId: string): boolean
   canProvideAuthoritativeBufferSnapshot?(ptyId: string): boolean
   // Probe renderer authority before hydration.
@@ -261,6 +265,8 @@ export type RuntimePtyController = {
     timeoutMs?: number,
     signal?: AbortSignal
   ): Promise<boolean>
+  /** The runtime dropped this terminal's record, so nobody can ask for its screen any more. */
+  forgetRendererSerializer?(ptyId: string): void
   getSize?(ptyId: string): { cols: number; rows: number } | null
   /** False only when the owning provider proved the PTY absent; null = unknown (never a denial). */
   probePtyLiveness?(ptyId: string): Promise<boolean | null>

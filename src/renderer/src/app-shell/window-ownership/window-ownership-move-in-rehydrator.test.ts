@@ -2,15 +2,18 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+} from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowOwnershipSnapshot
-} from '../../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { AppState } from '@/store/types'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { makeTabGroup, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { createWindowOwnershipMoveInRehydrator } from './window-ownership-move-in-rehydrator'
 
 const WS_KEY = 'repo-002::/work/repo-002/feat-0001'
@@ -22,6 +25,7 @@ function makeFakeStore() {
     activeWorktreeId: null,
     tabsByWorktree: {},
     groupsByWorktree: {},
+    unifiedTabsByWorktree: {},
     ptyIdsByTabId: {},
     terminalLayoutsByTabId: {},
     localOnlyScrollbackByTabId: {},
@@ -209,6 +213,107 @@ describe('createWindowOwnershipMoveInRehydrator failure bounds and confirmation'
     expect(confirmOk).toHaveBeenCalledWith(LOCAL_EXECUTION_HOST_ID, [WS_KEY])
     expect(events).toEqual(['hydrate-ok', 'confirm-ok'])
     rehydratorOk.dispose()
+  })
+
+  it('keeps a diff tab and unsaved text that main drew before the saved session arrived', async () => {
+    const store = createTestStore()
+    const session = Promise.withResolvers<WorkspaceSessionState>()
+    let snapshot: WindowOwnershipSnapshot = {
+      claims: [],
+      ownerByWorkspace: { [WS_IDENTITY]: 'win-project' }
+    }
+    let moveIn = (): void => {}
+    store.setState({
+      workspaceSessionReady: true,
+      worktreesByRepo: {
+        'repo-002': [makeWorktree({ id: WS_KEY, repoId: 'repo-002', path: '/w', hostId: 'local' })]
+      }
+    })
+    const rehydrator = createWindowOwnershipMoveInRehydrator({
+      store,
+      getSession: () => session.promise,
+      confirmRehydration: async () => {},
+      acknowledged: { forget: vi.fn() },
+      getSnapshot: () => snapshot,
+      subscribeSnapshot: (listener) => {
+        moveIn = listener
+        return () => {}
+      },
+      getWindowKey: () => MAIN_WINDOW_KEY,
+      onResumeAfterHold: () => {},
+      runHydration: (apply) => apply()
+    })
+    snapshot = { claims: [], ownerByWorkspace: { [WS_IDENTITY]: MAIN_WINDOW_KEY } }
+    moveIn()
+
+    const saved = makeNonEmptySession()
+    const file = (mode: 'diff' | 'edit') => ({
+      id: `/${mode}.ts`,
+      filePath: `/${mode}.ts`,
+      relativePath: `${mode}.ts`,
+      worktreeId: WS_KEY,
+      language: 'typescript',
+      isDirty: mode === 'edit',
+      mode
+    })
+    const tab = (id: string, contentType: 'terminal' | 'diff' | 'editor') =>
+      makeUnifiedTab({ id, entityId: id, contentType, worktreeId: WS_KEY, groupId: 'group' })
+    const tabs = [tab('tab-f1', 'terminal'), tab('/diff.ts', 'diff'), tab('/edit.ts', 'editor')]
+    store.setState({
+      tabsByWorktree: saved.tabsByWorktree,
+      unifiedTabsByWorktree: { [WS_KEY]: tabs },
+      groupsByWorktree: {
+        [WS_KEY]: [
+          makeTabGroup({
+            id: 'group',
+            worktreeId: WS_KEY,
+            activeTabId: '/diff.ts',
+            tabOrder: ['tab-f1', '/diff.ts', '/edit.ts']
+          })
+        ]
+      },
+      activeGroupIdByWorktree: { [WS_KEY]: 'group' },
+      openFiles: [file('diff'), file('edit')],
+      editorDrafts: { '/edit.ts': 'typed' }
+    })
+    session.resolve({
+      ...saved,
+      unifiedTabs: { [WS_KEY]: tabs.filter(({ id }) => id !== '/diff.ts') },
+      openFilesByWorktree: {
+        [WS_KEY]: [
+          {
+            filePath: '/edit.ts',
+            relativePath: 'edit.ts',
+            worktreeId: WS_KEY,
+            language: 'typescript',
+            dirtyDraftContent: 'typed'
+          }
+        ]
+      },
+      tabGroups: {
+        [WS_KEY]: [
+          {
+            id: 'group',
+            worktreeId: WS_KEY,
+            activeTabId: 'tab-f1',
+            tabOrder: ['tab-f1', '/edit.ts']
+          }
+        ]
+      }
+    })
+    await rehydrator.waitForWriteHold()
+    rehydrator.dispose()
+
+    const state = store.getState()
+    expect(state.groupsByWorktree[WS_KEY]).toEqual([
+      expect.objectContaining({
+        activeTabId: '/diff.ts',
+        tabOrder: ['tab-f1', '/diff.ts', '/edit.ts']
+      })
+    ])
+    expect(state.openFiles.map(({ id }) => id)).toEqual(['/diff.ts', '/edit.ts'])
+    expect(state.editorDrafts).toEqual({ '/edit.ts': 'typed' })
+    expect(state.localOnlyScrollbackByTabId).toEqual({ 'tab-f1': { 'leaf-1': 'parked output' } })
   })
 
   it('passes applied workspace keys (not whole partition) when confirming a runtime partition move-in', async () => {

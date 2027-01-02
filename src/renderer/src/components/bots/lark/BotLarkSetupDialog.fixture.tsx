@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { PortalContainerContext } from '../../ui/portal-container-context'
@@ -150,30 +150,15 @@ function seedCrossHostDuplicate(holderHostId: ExecutionHostId): () => void {
   }
 }
 
-export const regionFeishu = defineFixture({
+export const region = defineFixture({
   width: 560,
   render: () => <Stage height={320} step={{ kind: 'region', region: 'feishu', error: null }} />
-})
-export const regionLark = defineFixture({
-  width: 560,
-  render: () => <Stage height={320} step={{ kind: 'region', region: 'lark', error: null }} />
-})
-export const regionLarkOlderPairedServer = defineFixture({
-  width: 560,
-  setup: seedCrossHostDuplicate(MAC_STUDIO_HOST),
-  render: () => (
-    <Stage
-      height={320}
-      bot={MAC_STUDIO_BOT}
-      step={{ kind: 'region', region: 'lark', error: null }}
-    />
-  )
 })
 export const qr = defineFixture({
   width: 560,
   render: () => (
     <Stage
-      height={440}
+      height={480}
       step={{ kind: 'qr', region: 'feishu', session: makeSession(), expired: false, error: null }}
     />
   )
@@ -182,7 +167,7 @@ export const qrExpired = defineFixture({
   width: 560,
   render: () => (
     <Stage
-      height={440}
+      height={480}
       step={{ kind: 'qr', region: 'feishu', session: makeSession(), expired: true, error: null }}
     />
   )
@@ -191,7 +176,7 @@ export const qrDenied = defineFixture({
   width: 560,
   render: () => (
     <Stage
-      height={440}
+      height={480}
       step={{
         kind: 'qr',
         region: 'feishu',
@@ -233,6 +218,19 @@ export const manualDuplicatePairedServer = defineFixture({
   interact: fillAndConnectManual,
   render: () => <Stage height={660} step={{ kind: 'manual', region: 'feishu', error: null }} />
 })
+export const manualOlderPairedServer = defineFixture({
+  width: 560,
+  setup: seedCrossHostDuplicate(LOCAL_EXECUTION_HOST_ID),
+  interact: async () =>
+    clickWhenShown((button) => button.textContent?.startsWith('Advanced') ?? false),
+  render: () => (
+    <Stage
+      height={660}
+      bot={MAC_STUDIO_BOT}
+      step={{ kind: 'manual', region: 'feishu', error: null }}
+    />
+  )
+})
 export const manualDuplicateLocal = defineFixture({
   width: 560,
   setup: seedCrossHostDuplicate(LOCAL_EXECUTION_HOST_ID),
@@ -255,6 +253,6 @@ export const qrInvalidEndpointSetting = defineFixture({
   width: 560,
   setup: stubInvalidEndpointSetting,
   interact: async () =>
-    clickWhenShown((button) => button.textContent?.startsWith('Show QR code') ?? false),
+    clickWhenShown((button) => button.textContent?.startsWith('Feishu') ?? false),
   render: () => <Stage height={440} step={{ kind: 'region', region: 'feishu', error: null }} />
 })

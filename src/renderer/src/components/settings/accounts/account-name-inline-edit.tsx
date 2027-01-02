@@ -1,5 +1,6 @@
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { useRef, useState } from 'react'
-import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../../../../shared/agent-accounts/managed-account-display-names'
+import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '#shared/agent-accounts/managed-account-display-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { useBlurSaveOnUnmount } from '@/lib/text-input/focus/use-blur-save-on-unmount'
@@ -109,7 +110,7 @@ export function AccountNameInlineEdit({
         style={{ font: 'inherit' }}
         aria-label={t('accounts.rename.inputLabel', 'Account name')}
         onChange={(event) => setValue(event.target.value)}
-        onBlur={commit}
+        onBlur={(event) => runOnFieldLeave(event.currentTarget, commit)}
         onKeyDown={handleKeyDown}
         surface="inline"
         className="col-start-1 row-start-1"

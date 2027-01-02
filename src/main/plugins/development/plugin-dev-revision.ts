@@ -26,7 +26,7 @@ export function pluginDevChangeCount(root: string): number {
 }
 
 /** Changes exactly when the dev watcher saw an edit under `root`; never hashes the tree. */
-export function pluginDevRevision(root: string): string {
+function pluginDevRevision(root: string): string {
   return `dev-${RUN_NONCE}-${revisions.get(resolve(root)) ?? 0}`
 }
 

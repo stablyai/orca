@@ -14,18 +14,18 @@ import { AgentMenuLoadingRows } from './launch-menu/AgentMenuLoadingRows'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAgentPickerDraftScope } from './agent-launch-picker-drafts'
 import type { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
-import type { AgentPickerRailVariant } from './AgentPickerAgentRail'
-import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import type { AgentPickerRailVariant } from './launch-picker/AgentPickerAgentRail'
+import { isAgentMenuZeroReady } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import { AgentLaunchPickerTrigger } from './AgentLaunchPickerTriggerLabel'
-import { useAgentLaunchPickerTypedQuery } from './use-agent-launch-picker-typed-query'
-import type { AgentLaunchDefaultsFields } from './AgentLaunchDefaultsFields'
+import { useAgentLaunchPickerTypedQuery } from './launch-picker/use-agent-launch-picker-typed-query'
+import type { AgentLaunchDefaultsFields } from './launch-setup/AgentLaunchDefaultsFields'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
 import { rememberPickedAgentModel } from './agent-launch-setup-state'
-import { useAgentLaunchPickerFieldText } from './use-agent-launch-picker-field-text'
+import { useAgentLaunchPickerFieldText } from './launch-picker/use-agent-launch-picker-field-text'
 import { useAgentLaunchPickerInventory } from './use-agent-launch-picker-inventory'
-import { closedAgentPickerReads } from './use-closed-agent-picker-inventory'
+import { closedAgentPickerReads } from './picker-catalog/use-closed-agent-picker-inventory'
 import {
   readAgentLaunchPickerPlacement,
   type AgentLaunchPickerPlacement
@@ -33,12 +33,12 @@ import {
 import {
   useAgentLaunchPickerEffortStep,
   type AgentLaunchPickerEffortStep
-} from './use-agent-launch-picker-effort-step'
+} from './launch-picker/use-agent-launch-picker-effort-step'
 import {
   agentPickerDraft,
   type AgentPickerDraft,
   type AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 const AGENT_LAUNCH_PICKER_SIDE_OFFSET = 4
 const AGENT_LAUNCH_PICKER_COLLISION_PADDING = 8
@@ -46,10 +46,13 @@ const PLACEMENT_GAP = AGENT_LAUNCH_PICKER_SIDE_OFFSET + AGENT_LAUNCH_PICKER_COLL
 
 // The open menu's rows, search and setup card load apart from the closed field; mounting warms them.
 // Contained in the popup's own boundary so a failed chunk never unmounts the composer or settings pane.
-const AgentLaunchPickerPopupBody = lazyWithPreload(() => import('./AgentLaunchPickerPopupBody'), {
-  reloadKey: 'agent-launch-picker-popup',
-  canRecover: () => false
-})
+const AgentLaunchPickerPopupBody = lazyWithPreload(
+  () => import('./launch-picker/AgentLaunchPickerPopupBody'),
+  {
+    reloadKey: 'agent-launch-picker-popup',
+    canRecover: () => false
+  }
+)
 
 const portalOrInline = (node: ReactNode, container: HTMLElement | null | undefined) =>
   container ? createPortal(node, container) : container === undefined ? node : null
@@ -63,6 +66,7 @@ export const AgentLaunchPicker = memo(
     triggerLabel,
     triggerDetail,
     triggerIcon,
+    triggerNamesAgent,
     effort,
     chatModel,
     stepEffortRef,
@@ -104,6 +108,8 @@ export const AgentLaunchPicker = memo(
     /** In place of the agent's icon, with triggerLabel, for a choice that names no agent: the
      *  label reads muted, as a placeholder. */
     triggerIcon?: ReactNode
+    /** The triggerIcon is the picked agent's own, so the label is no placeholder. */
+    triggerNamesAgent?: boolean
     /** Model already resolved by the owning settings page, for the trigger summary only. */
     defaultModelLabel?: string
     /** The start page's model pill, for a box that becomes a chat: opens the flat model-and-bot picker
@@ -264,6 +270,8 @@ export const AgentLaunchPicker = memo(
     const { label, detail, spokenName, surfaceAside, terminalPill } = useAgentLaunchPickerFieldText(
       {
         agent,
+        executionHostId:
+          model.state === 'settled' ? model.pickerContext?.executionHostId : model.executionHostId,
         entry,
         draft,
         surface,
@@ -290,13 +298,16 @@ export const AgentLaunchPicker = memo(
           label: t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal'),
           icon: <Terminal className="size-4" />,
           matches: agentPickerBlankTerminalMatches,
+          // A picked custom chat agent can be missing from the rows, which must not check this one.
+          checked: agent !== null && !tuiAgent ? false : undefined,
           isDefault: defaultAgent === 'blank',
           onSetDefault: onSetDefault ? () => onSetDefault('blank') : undefined,
           onSelect: onSelectBlankTerminal
         }
       : null
     const defaultChoice =
-      triggerLabel !== undefined && (!chip || Boolean(triggerIcon))
+      (agent !== null && !tuiAgent) ||
+      (triggerLabel !== undefined && (!chip || Boolean(triggerIcon)))
         ? null
         : (tuiAgent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
@@ -316,7 +327,7 @@ export const AgentLaunchPicker = memo(
             label={label}
             detail={detail}
             effortOf={{ agent, model: chatModel, effort }}
-            muted={Boolean(triggerIcon)}
+            muted={Boolean(triggerIcon) && !triggerNamesAgent}
             surface={surfaceAside}
             terminalBadge={terminalPill}
             isDefault={defaultChoice !== null && defaultAgent === defaultChoice}

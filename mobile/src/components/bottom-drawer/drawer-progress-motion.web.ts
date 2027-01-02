@@ -21,6 +21,8 @@ type Drawer = {
   sheet: HTMLElement
   backdrop: HTMLElement
   geometry: () => { travel: number; sheetHeight: number }
+  /** How far the keyboard holds the sheet up. */
+  lift: SharedValue<number>
   /** The progress the sheet's own style shows. */
   drawn: number
   layer: Layer | null
@@ -105,6 +107,20 @@ function refitLayer(drawer: Drawer | undefined): void {
   )
 }
 
+/** Ends a close as the sheet leaves the screen: the rest of its curve shows nothing and holds the page's taps. */
+function finishOnceGone(drawer: Drawer, layer: Layer): void {
+  if (drawer.layer !== layer) {
+    return
+  }
+  const { travel, sheetHeight } = drawer.geometry()
+  if (liveOffset(drawer, travel) >= sheetHeight + drawer.lift.value) {
+    cancelLayer(drawer)
+    layer.move.onDone?.()
+    return
+  }
+  requestAnimationFrame(() => finishOnceGone(drawer, layer))
+}
+
 // Runs in a microtask queued after Reanimated's, so the sheet's new style is already written.
 function applyNext(drawer: Drawer): void {
   drawer.queued = false
@@ -143,6 +159,9 @@ function applyNext(drawer: Drawer): void {
         cancelLayer(drawer)
         layer.move.onDone?.()
       }
+    }
+    if (move.to === 0) {
+      requestAnimationFrame(() => finishOnceGone(drawer, layer))
     }
   } catch (error) {
     // The style is already at the end; a missed onDone would strand the sheet's Modal over the page.
@@ -215,9 +234,10 @@ export function useDrawerPageLayers(args: {
   progress: SharedValue<number>
   fade: SharedValue<number>
   sheetHeight: SharedValue<number>
+  lift: SharedValue<number>
   screenHeight: number
 }): { sheetRef: (node: unknown) => void; backdropRef: (node: unknown) => void } {
-  const { progress, fade, sheetHeight } = args
+  const { progress, fade, sheetHeight, lift } = args
   const screenHeight = useRef(args.screenHeight)
   useLayoutEffect(() => {
     screenHeight.current = args.screenHeight
@@ -258,6 +278,7 @@ export function useDrawerPageLayers(args: {
         travel: bottomDrawerTravel(sheetHeight.value, screenHeight.current),
         sheetHeight: sheetHeight.value
       }),
+      lift,
       drawn: progress.value,
       layer: null,
       next: null,
@@ -272,6 +293,6 @@ export function useDrawerPageLayers(args: {
         drawers.delete(progress)
       }
     }
-  }, [progress, fade, sheetHeight])
+  }, [progress, fade, sheetHeight, lift])
   return { sheetRef, backdropRef }
 }

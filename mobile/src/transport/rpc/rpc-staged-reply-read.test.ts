@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../src/shared/remote-runtime/remote-runtime-memory-limits'
+import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '#shared/remote-runtime/remote-runtime-memory-limits'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
   RuntimeRpcReadStagedReplyParamsSchema,
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
   RUNTIME_RPC_STAGED_REPLY_PART_CHARS
-} from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+} from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { createStableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../connection/mobile-runtime-client-capabilities'
 import { readWorktreeCatalogSnapshot } from '../../worktree/catalog/worktree-catalog-snapshot-client'

@@ -6,6 +6,11 @@ import { normalizePairingBase64 } from '../../../../shared/remote-runtime/pairin
 import { PAIRING_INPUT_MAX_CHARACTERS } from '../../../../shared/remote-runtime/pairing/mobile-pairing-protocol-limits'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { classifyRuntimeHostRePair } from '../../../../shared/remote-runtime/host-status/runtime-host-pairing-identity'
+import {
+  parseHostAccessLink,
+  type HostAccessLinkErrorKind
+} from '#shared/remote-runtime/pairing/remote-pairing-address'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import type { StoredWebRuntimeEnvironment } from './web-runtime-environment'
 
 type SavedServerIdentity = Pick<StoredWebRuntimeEnvironment, 'hostDescriptor'> & {
@@ -27,7 +32,7 @@ export type WebPairingOffer = {
   hostDescriptor?: RuntimeHostDescriptor
 }
 
-export type WebPairingStartupDecision =
+type WebPairingStartupDecision =
   | { kind: 'auto-save-runtime-offer'; offer: WebPairingOffer }
   | { kind: 'show-connect'; initialPairingInput: string | null }
   | { kind: 'confirm-replace-saved-server'; initialPairingInput: string }
@@ -56,6 +61,27 @@ export function parseWebPairingInput(input: string): WebPairingOffer | null {
 export function readPairingInputFromLocation(
   location: Pick<Location, 'search' | 'hash'>
 ): string | null {
+  const linked = readLinkedPairingInput(location)
+  if (linked || location.search.length + location.hash.length > PAIRING_INPUT_MAX_CHARACTERS) {
+    return linked
+  }
+  return location.hash.replace(/^#/, '').trim() || null
+}
+
+/** Why this page's pairing link can't be read; null for a readable link or unrelated fragment. */
+export function readPairingLinkProblem(
+  location: Pick<Location, 'search' | 'hash'>
+): HostAccessLinkErrorKind | null {
+  const linked = readLinkedPairingInput(location)
+  return linked && !parseWebPairingInput(linked) ? pairingInputProblem(linked) : null
+}
+
+export function pairingInputProblem(unreadableInput: string): HostAccessLinkErrorKind {
+  const parsed = parseHostAccessLink(unreadableInput)
+  return parsed.ok ? 'invalid-input' : parsed.kind
+}
+
+function readLinkedPairingInput(location: Pick<Location, 'search' | 'hash'>): string | null {
   if (location.search.length + location.hash.length > PAIRING_INPUT_MAX_CHARACTERS) {
     return null
   }
@@ -81,7 +107,7 @@ export function readPairingInputFromLocation(
       return value.trim()
     }
   }
-  return hash
+  return null
 }
 
 export function decideWebPairingStartup(args: {
@@ -195,12 +221,7 @@ function extractPairingCodeFromUrl(url: string): string | null {
 }
 
 function base64UrlToBytes(value: string): Uint8Array {
-  const binary = globalThis.atob(normalizePairingBase64(value))
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-  return bytes
+  return decodeBase64Bytes(normalizePairingBase64(value))
 }
 
 function normalizeWebSocketEndpoint(endpoint: string): string {

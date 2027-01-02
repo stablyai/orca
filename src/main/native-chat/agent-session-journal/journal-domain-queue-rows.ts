@@ -1,8 +1,8 @@
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { structuredAgentSessionCommandTurnIdentity } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionCommandTurnIdentity } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { QueuedMessageRow, QueuedMessageState } from './queued-messages/queued-message-table'
 import {
   extractJournalQueueCardOwner,
@@ -89,6 +89,54 @@ export function insertJournalDomainQueueRow(
     stored.payload,
     stored.ownerJson
   )
+}
+
+/** Room in front of the queue for sends that come back later, each after the one before. */
+const CAME_BACK_ROOM = 1024
+
+/** Where an unsent direct send comes back: behind those accepted before it, ahead of the cards
+ *  still waiting for their first send. */
+export function cameBackQueuePosition(
+  db: Database.Database,
+  target: Target,
+  acceptedSequence: number
+): number {
+  const firstUnsent = db
+    .prepare(`SELECT position FROM journal_queue_cards AS card INDEXED BY journal_queue_order
+      WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='waiting'
+        AND NOT EXISTS(SELECT 1 FROM journal_submission_attempts AS attempt
+          WHERE attempt.session_id=card.session_id AND attempt.epoch=card.epoch AND attempt.current=1
+            AND attempt.message_id=card.message_id AND attempt.admission_family_id IS NULL)
+      ORDER BY position LIMIT 1`)
+    .get(target.sessionId, target.epoch)
+  // Nearest first, so a long queue's bodies are not all parsed.
+  const before = db
+    .prepare(`SELECT position FROM journal_queue_cards INDEXED BY journal_queue_order
+      WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND position<?
+        AND (json_extract(payload_json,'$.queuedAt.epoch')=epoch
+          AND json_extract(payload_json,'$.queuedAt.sequence')>?) IS NOT 1
+      ORDER BY position DESC LIMIT 1`)
+    .get(
+      target.sessionId,
+      target.epoch,
+      Number(firstUnsent?.position ?? Infinity),
+      acceptedSequence
+    )
+  if (!before) {
+    const lowest = db
+      .prepare(
+        'SELECT MIN(position) AS position FROM journal_queue_cards WHERE session_id=? AND epoch=?'
+      )
+      .get(target.sessionId, target.epoch)
+    return Math.min(0, Number(lowest?.position ?? 0)) - CAME_BACK_ROOM
+  }
+  const position = Number(before.position)
+  // Settled cards keep their places, so they bound the gap too.
+  const next = db
+    .prepare(`SELECT MIN(position) AS position FROM journal_queue_cards
+      WHERE session_id=? AND epoch=? AND position>?`)
+    .get(target.sessionId, target.epoch, position)?.position
+  return next == null || Number(next) > position + 1 ? position + 1 : (position + Number(next)) / 2
 }
 
 /** Rewrites content or state in place; the next revision ends edit holds on the addressed one. */

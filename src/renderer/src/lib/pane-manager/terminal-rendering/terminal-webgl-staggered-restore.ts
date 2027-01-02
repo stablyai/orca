@@ -3,7 +3,7 @@ import { getWindowHiddenDeadline, invokeBestEffort } from './terminal-webgl-wind
 // Stagger invisible prewarmed restores one per frame after visible panes paint on unminimize.
 const STAGGERED_RESTORE_FALLBACK_MS = 16
 
-export type StaggeredRestoreEntry = {
+type StaggeredRestoreEntry = {
   terminalKey?: object
   view: Window & typeof globalThis
   tracked: boolean

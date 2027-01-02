@@ -85,7 +85,7 @@ export async function resolveBrowserRouteSessionPartitionAfterRetirement(
   return resolveBrowserRouteSessionPartition(dependencies, input, derivePartition)
 }
 
-export function resolveBrowserRouteSessionPartition(
+function resolveBrowserRouteSessionPartition(
   dependencies: BrowserRouteSessionRegistryDependencies,
   input: BrowserRoutePreparePageInput,
   derivePartition: (identity: BrowserRoutePartitionIdentity) => DerivedBrowserRoutePartition

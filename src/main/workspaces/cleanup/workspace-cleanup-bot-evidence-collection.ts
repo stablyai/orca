@@ -1,18 +1,18 @@
 // Pass-level bot evidence preparation for workspace cleanup (orchestration, bot-items, and potential-bot gating).
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { PRCacheView } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import type { WorkspaceCleanupEvaluationInput } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import {
   hasEnabledGeneralWorkspaceCleanupRule,
   hasEnabledWorkspaceCleanupRule,
   resolveWorkspaceCleanupPolicy,
   type ResolvedWorkspaceCleanupPolicy,
   type WorkspaceCleanupRules
-} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { splitWorktreeId } from '../../../shared/worktree/id'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { splitWorktreeId } from '#shared/worktree/id'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { loadedBotGroupHomeFolderIds } from '../../bots/groups/bot-group-runtime-registry'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import {
@@ -177,7 +177,7 @@ export async function collectBotCleanupPreGitContext(args: {
 }): Promise<BotCleanupPreGitContext> {
   const { store, runtime, summaries, anyRuleEnabled } = args
   const readBots = () => [
-    ...store.getBots(),
+    ...store.getBotsWithHome(),
     ...loadedBotGroupHomeFolderIds(runtime).map((folderWorkspaceId) => ({ folderWorkspaceId }))
   ]
   const orchestrationSnapshot = anyRuleEnabled

@@ -5,17 +5,17 @@ import {
   type AgentSendChatTarget,
   type AgentWaitResult,
   type AgentWaitVerdict as WaitVerdict
-} from '../../../shared/agent-conversations/agent-conversation-contracts'
+} from '#shared/agent-conversations/agent-conversation-contracts'
 import {
   isAbortSignalReason,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   beforeDeadline,
   DEADLINE_PASSED,
   monotonicNow
-} from '../../../shared/concurrency/deadline-settle-notifier'
-import { agentSendResultSchema } from '../../../shared/agent-conversations/agent-send-receipt-schema'
+} from '#shared/concurrency/deadline-settle-notifier'
+import { agentSendResultSchema } from '#shared/agent-conversations/agent-send-receipt-schema'
 import type { RpcContext } from '../rpc/core'
 import { requireInstalledStructuredHost } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'

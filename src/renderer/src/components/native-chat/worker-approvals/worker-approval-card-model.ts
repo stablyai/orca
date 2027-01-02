@@ -1,14 +1,14 @@
-import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import type { ChatApproval } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import {
   workerApprovalOfferedDecisions,
   type WorkerApprovalAnswerDecision,
   type WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 import type { Translate } from '@/i18n/use-translate'
 import {
   workerApprovalRecord,
   type WorkerApprovalRecordSentence
-} from '../../../../../shared/orchestration/approvals/worker-approval-record'
+} from '#shared/orchestration/approvals/worker-approval-record'
 import {
   approvalRecordDetail,
   type NativeChatApprovalRecordLine

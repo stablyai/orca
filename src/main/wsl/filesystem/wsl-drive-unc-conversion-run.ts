@@ -37,7 +37,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { rewriteWslDriveUncState, wslDriveUncRewriteRoots } from './wsl-drive-unc-state-rewrite'
 import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 
-export type WslDriveUncConversionRunDeps = Pick<
+type WslDriveUncConversionRunDeps = Pick<
   WslDriveProjectRepairDeps,
   'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder'
 > & {

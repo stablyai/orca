@@ -5,6 +5,7 @@ import {
   getObservedAccountUsage,
   type AccountUsageObservations
 } from '../agent-usage/rate-limits/account-usage-observations'
+import { snapCodexWindowMinutes } from '../agent-usage/rate-limits/codex-window-minutes'
 import * as rlWin from '../agent-usage/rate-limits/rate-limit-spent-windows'
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
 import {
@@ -41,7 +42,7 @@ const fin = (n?: number | null): n is number => typeof n === 'number' && Number.
 const winFor = (r: ProviderRateLimits, b: string) =>
   ({ 'c.fableWeekly': r.fableWeekly, 'c.5h': r.session, 'c.7d': r.weekly })[b]
 const codexBucket = (b: string) =>
-  b === 'x.w.299' ? 'x.w.300' : b === 'x.w.10079' ? 'x.w.10080' : b
+  b.startsWith('x.w.') ? `x.w.${snapCodexWindowMinutes(Number(b.slice(4)))}` : b
 export const cooldownBucketWindow = (r: ProviderRateLimits, b: string) =>
   winFor(r, b) ??
   [r.session, r.weekly, r.monthly].find(
@@ -54,6 +55,7 @@ const bucketRoom = (r: ProviderRateLimits, b?: string) => {
 }
 const isRoomReadingAfter = (cur: Reading, since: number, b?: string) =>
   cur?.status === 'ok' &&
+  !cur.usageMetadata?.hydrated &&
   cur.usageMetadata?.source !== 'live-session' &&
   cur.updatedAt > since &&
   bucketRoom(cur, b)

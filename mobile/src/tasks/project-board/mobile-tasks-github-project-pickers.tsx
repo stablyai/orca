@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { MobileSearchField } from '../../components/controls/MobileSearchField'
+import { View, Text, Pressable } from 'react-native'
 import { TextField } from '../../components/composer-input/TextField'
-import { Search, AlertTriangle } from 'lucide-react-native'
+import { AlertTriangle } from 'lucide-react-native'
 import { pressedStyle } from '../../theme/mobile-theme'
 import {
   githubProjectIdentityKey as githubProjectKey,
   toGitHubProjectIdentity,
   type GitHubProjectIdentity as GitHubProjectRef
-} from '../../../../src/shared/github/projects/project-identity'
+} from '#shared/github/projects/project-identity'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoardSheetModel } from './project-board-sheet-model'
 import { PickerModal } from '../../components/sheets/PickerModal'
@@ -17,6 +18,7 @@ import {
   PROJECT_VIEW_DEFAULT_SORT,
   TASK_SECONDARY_DRAWER_Z_INDEX
 } from '../task-list/mobile-tasks-options'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 export function renderMobileTasksGitHubProjectPicker(model: ProjectBoardSheetModel) {
   const { setShowGitHubProjectPicker, showGitHubProjectPicker, styles, t, taskUiReady } = model
@@ -71,8 +73,8 @@ export function renderMobileTasksGitHubProjectPickerBody(
   const count = githubProjectPartialFailures.length
   const nothingListed =
     githubProjects.length === 0 &&
-    pinnedGitHubProjects.length === 0 &&
-    recentGitHubProjects.length === 0
+    githubProjectSettings.pinned.length === 0 &&
+    githubProjectSettings.recent.length === 0
   const listError = typeof githubProjectsLoad === 'object' ? githubProjectsLoad.error : ''
   const isSearching = githubProjectPickerSearch.trim().length > 0
   const showEmpty = count === 0 || (isSearching && githubProjects.length > 0)
@@ -83,6 +85,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
     githubProjectKey(activeGitHubProject) === githubProjectKey(project)
   const inlineAction = (label: string, run: () => void) => (
     <Pressable
+      accessibilityRole="button"
       style={({ pressed }) => [styles.inlineSaveButtonCompact, pressed && pressedStyle]}
       onPress={(event) => {
         event.stopPropagation()
@@ -127,13 +130,10 @@ export function renderMobileTasksGitHubProjectPickerBody(
   return (
     <>
       <View style={styles.projectPickerControls}>
-        <TextField
+        <MobileSearchField
           value={githubProjectPickerSearch}
           onChangeText={setGithubProjectPickerSearch}
           placeholder={t('tasks.githubProjectPickers.searchProjects', 'Search projects')}
-          leading={<Search size={16} color={colors.textMuted} />}
-          autoCapitalize="none"
-          autoCorrect={false}
         />
         <View style={styles.projectPasteRow}>
           <TextField
@@ -160,6 +160,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
             ]}
             disabled={githubProjectPasteBusy || githubProjectPasteInput.trim().length === 0}
             onPress={() => void resolveGitHubProjectFromInput()}
+            accessibilityRole="button"
           >
             <Text style={styles.inlineSaveText}>
               {githubProjectPasteBusy
@@ -218,9 +219,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
 
       {nothingListed && githubProjectsLoad === 'loading' ? (
         <ListGroup>
-          <View key="loading" style={styles.drawerLoadingRow}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-          </View>
+          <WaitSpinner style={styles.drawerLoadingRow} />
         </ListGroup>
       ) : nothingListed ? (
         retryRow
@@ -235,7 +234,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
                   return projectRow(
                     `pinned:${key}`,
                     project,
-                    project.summary?.title ?? `#${project.number}`,
+                    project.title,
                     inlineAction(t('common.remove', 'Remove'), () =>
                       persistGitHubProjectSettings({
                         ...githubProjectSettings,
@@ -259,7 +258,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
                   return projectRow(
                     `recent:${key}`,
                     project,
-                    project.summary?.title ?? `#${project.number}`,
+                    project.title,
                     githubProjectSettings.lastViewByProject[key]?.viewId
                       ? inlineAction(t('tasks.githubProjectPickers.pin', 'Pin'), () =>
                           persistGitHubProjectSettings({

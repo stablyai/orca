@@ -4,11 +4,15 @@ import { quotePowerShellLiteral as powerShellLiteral } from '#shared/shell/launc
 import { normalizeWindowsRemotePath } from '../../remote-host/ssh-remote-platform'
 
 /** Unique staging names avoid locks from prior writers: contact loss never proves their death (docs/agents-md-refs/ssh-execution-boundary.md). */
-export const WINDOWS_STAGED_WRITE_SUFFIX = '.orca-partial'
+const WINDOWS_STAGED_WRITE_SUFFIX = '.orca-partial'
 
 export function makeWindowsStagingPath(remotePath: string): string {
   return `${remotePath}${WINDOWS_STAGED_WRITE_SUFFIX}-${randomBytes(6).toString('hex')}`
 }
+
+// PowerShell binds $null to empty string, which File.Replace rejects; NullString.Value supplies a null backup path (measured on 5.1).
+const REPLACE_OR_MOVE_STAGED_FILE =
+  'try { [System.IO.File]::Replace($staging, $path, [NullString]::Value) } catch [System.IO.FileNotFoundException] { [System.IO.File]::Move($staging, $path) }'
 
 export type WindowsPublishMode = 'create' | 'exclusive' | 'append'
 
@@ -40,13 +44,36 @@ export function makeWindowsPublishStagedFileCommand(
   if (mode === 'exclusive') {
     return powerShellCommand([...preamble, '[System.IO.File]::Move($staging, $path)'].join('; '))
   }
+  return powerShellCommand([...preamble, REPLACE_OR_MOVE_STAGED_FILE].join('; '))
+}
+
+/** Every file staged under the folder with this suffix; the count proves none went missing before its publish. */
+export function makeWindowsPublishStagedTreeCommand(
+  remoteDir: string,
+  suffix: string,
+  fileCount: number
+): string {
   return powerShellCommand(
     [
-      ...preamble,
-      // PowerShell binds $null to empty string, which File.Replace rejects; NullString.Value supplies a null backup path (measured on 5.1).
-      'try { [System.IO.File]::Replace($staging, $path, [NullString]::Value) } catch [System.IO.FileNotFoundException] { [System.IO.File]::Move($staging, $path) }'
+      '$ErrorActionPreference = "Stop"',
+      `$staged = ${windowsStagedTreeFiles(remoteDir, suffix)}`,
+      `if ($staged.Length -ne ${fileCount}) { throw "Found $($staged.Length) of ${fileCount} uploaded files" }`,
+      `foreach ($staging in $staged) { $path = $staging.Substring(0, $staging.Length - ${suffix.length}); ${REPLACE_OR_MOVE_STAGED_FILE} }`
     ].join('; ')
   )
+}
+
+export function makeWindowsDiscardStagedTreeCommand(remoteDir: string, suffix: string): string {
+  return powerShellCommand(
+    [
+      '$ErrorActionPreference = "SilentlyContinue"',
+      `foreach ($staging in ${windowsStagedTreeFiles(remoteDir, suffix)}) { [System.IO.File]::Delete($staging) }`
+    ].join('; ')
+  )
+}
+
+function windowsStagedTreeFiles(remoteDir: string, suffix: string): string {
+  return `[System.IO.Directory]::GetFiles(${powerShellLiteral(remoteDir)}, ${powerShellLiteral(`*${suffix}`)}, [System.IO.SearchOption]::AllDirectories)`
 }
 
 /** Best-effort removal of a staged file whose write was abandoned. Never asserts the writer died. */

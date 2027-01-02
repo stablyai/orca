@@ -1,5 +1,5 @@
 /** Each returns whether the text landed; `scopeKey` is where the draft is now, if it moved. */
-export type ComposerInsert = (text: string, scopeKey?: string) => boolean
+type ComposerInsert = (text: string, scopeKey?: string) => boolean
 
 /** One open question's claim on a dictation. Once it ends, words and a waiting submit aimed at it are dropped. */
 export type DictationAnswer = {

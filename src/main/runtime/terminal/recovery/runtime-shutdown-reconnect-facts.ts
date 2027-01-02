@@ -14,7 +14,7 @@ import {
   type ShutdownReconnectFacts
 } from './shutdown-reconnect-facts'
 
-export type ShutdownReconnectFactsHost = {
+type ShutdownReconnectFactsHost = {
   store: RuntimeStore | null
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   isPtyKnownExited(ptyId: string): boolean
