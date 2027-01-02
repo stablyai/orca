@@ -1,6 +1,9 @@
 import { readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import {
+  PLUGIN_MANIFEST_FILENAME,
+  type PluginManifest
+} from '../../../shared/plugins/manifest/plugin-manifest'
 import {
   PLUGIN_SYNTAX_CONFIGURATION_MAX_BYTES,
   PLUGIN_SYNTAX_GRAMMAR_MAX_BYTES
@@ -10,6 +13,7 @@ import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-
 import { PLUGIN_NEW_FILE_TEMPLATE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-new-file-contribution'
 import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
 import { validatePluginImageArtifacts } from '../media/plugin-image-artifact-validation'
+import { pluginInstallFiles } from '#shared/plugins/installation/plugin-install-files'
 import { validatePluginFontArtifacts } from '../media/plugin-font-files'
 import { PLUGIN_FONT_FILE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-font-contribution'
 import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
@@ -33,7 +37,7 @@ export const PLUGIN_ICON_THEME_MAX_BYTES = 64 * 1024
 
 type DeclaredArtifact =
   | { label: string; path: string; kind: 'file'; maxBytes: number }
-  | { label: string; path: string; kind: 'directory' }
+  | { label: string; path: string; kind: 'directory' | 'entry' }
 
 function declaredFile(label: string, path: string | undefined, maxBytes: number) {
   return path === undefined ? [] : [{ label, path, kind: 'file' as const, maxBytes }]
@@ -150,9 +154,26 @@ export async function validateDeclaredPluginArtifacts(
   rootDir: string,
   manifest: PluginManifest,
   // Why: installed plugins predate the case rule, so startup must not drop them on macOS/Windows.
-  { allowCaseMismatch = false }: { allowCaseMismatch?: boolean } = {}
+  {
+    allowCaseMismatch = false,
+    checkFileRoots = true
+  }: {
+    allowCaseMismatch?: boolean
+    checkFileRoots?: boolean
+  } = {}
 ): Promise<PluginArtifactValidationResult> {
+  const files = pluginInstallFiles(manifest)
   const artifacts = declaredArtifactPaths(manifest)
+  if (files && !allowCaseMismatch) {
+    for (const path of files.roots) {
+      if (path === '.git' || path.startsWith('.git/')) {
+        return { ok: false, error: `files cannot include Git metadata: ${path}` }
+      }
+      if (checkFileRoots) {
+        artifacts.push({ label: 'files entry', path, kind: 'entry' })
+      }
+    }
+  }
   if (artifacts.length === 0) {
     return { ok: true }
   }
@@ -169,10 +190,20 @@ export async function validateDeclaredPluginArtifacts(
   let rootReal: string
   try {
     rootReal = await realpath(resolve(rootDir))
+    if (files && !allowCaseMismatch) {
+      // A volume may resolve aliases that a directory walk will not select for copying.
+      const names = await listDirectory(resolve(rootDir))
+      if (!names.some((name) => name.toLowerCase() === PLUGIN_MANIFEST_FILENAME)) {
+        return { ok: false, error: `name the plugin manifest ${PLUGIN_MANIFEST_FILENAME}` }
+      }
+    }
   } catch (error) {
     return { ok: false, error: errorMessage(error) }
   }
   for (const artifact of artifacts) {
+    if (files && !files.includes(normalizePluginManifestEntryPath(artifact.path))) {
+      return { ok: false, error: `files must include ${artifact.label} ${artifact.path}` }
+    }
     if (seen.has(artifact.path)) {
       continue
     }
@@ -251,12 +282,19 @@ export async function validatePluginInstallContent(
   return { ok: true }
 }
 
+/** Bundles and installed versions are already packaged. Their complete contents are pinned. */
+export type PluginInstallTreeKind = 'source' | 'bundled' | 'installed'
+
 /** Every check install runs on a plugin's files, in install's order. */
 export async function validatePluginInstallTree(
   rootDir: string,
-  manifest: PluginManifest
+  manifest: PluginManifest,
+  tree: PluginInstallTreeKind = 'source'
 ): Promise<PluginArtifactValidationResult> {
-  const declared = await validateDeclaredPluginArtifacts(rootDir, manifest)
+  // Empty selection roots contribute no bytes to the installed hash. Only the source needs them.
+  const declared = await validateDeclaredPluginArtifacts(rootDir, manifest, {
+    checkFileRoots: tree === 'source'
+  })
   return declared.ok ? validatePluginInstallContent(rootDir, manifest) : declared
 }
 

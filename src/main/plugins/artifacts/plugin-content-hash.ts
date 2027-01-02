@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
+import { pluginInstallFiles } from '#shared/plugins/installation/plugin-install-files'
+import {
+  PLUGIN_MANIFEST_FILENAME,
+  type PluginManifest
+} from '#shared/plugins/manifest/plugin-manifest'
 import { pluginPathSegmentError } from '../../../shared/plugins/installation/plugin-path-safety'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isNestedWorktree } from './plugin-nested-worktree'
@@ -107,10 +112,12 @@ export async function hashPluginTree(
   root: string,
   options: {
     fileDigests?: Map<string, string>
-    fileDigestPaths?: ReadonlySet<string>
+    fileDigestPaths?: Pick<ReadonlySet<string>, 'has'>
     devFolder?: boolean
     manifestPaths?: ReadonlySet<string>
     only?: ReadonlySet<string>
+    /** Install selection on case-sensitive, slash-separated source paths. */
+    include?: (path: string) => boolean
   } = {}
 ): Promise<PluginTreeHashResult> {
   const files: PluginFile[] = []
@@ -129,8 +136,13 @@ export async function hashPluginTree(
     let totalBytes = 0
     let fileCount = 0
     for (const file of files) {
-      // Normalize separators so the same tree hashes identically on Windows.
-      const rel = relative(root, file.path).replaceAll('\\', '/')
+      const fromRoot = relative(root, file.path)
+      // Match the copy filter. A literal backslash on POSIX is part of a filename.
+      if (options.include && !options.include(fromRoot.split(sep).join('/'))) {
+        continue
+      }
+      // Keep existing tree identities, including the original cross-platform path framing.
+      const rel = fromRoot.replaceAll('\\', '/')
       // Why lowercased: macOS and Windows open `Orca-Plugin.json` for `orca-plugin.json`.
       if (options.only && !options.only.has(rel.toLowerCase())) {
         continue
@@ -162,6 +174,29 @@ export async function hashPluginTree(
   } catch (error) {
     return { ok: false, error: errorMessage(error) }
   }
+}
+
+/** The file selection must come from the same manifest bytes included in the source hash. */
+export async function hashPluginSourceTree(
+  root: string,
+  manifest: PluginManifest,
+  manifestBytes: Uint8Array
+): Promise<PluginTreeHashResult> {
+  const fileDigests = new Map<string, string>()
+  const result = await hashPluginTree(root, {
+    fileDigests,
+    fileDigestPaths: { has: (path) => path.toLowerCase() === PLUGIN_MANIFEST_FILENAME },
+    include: pluginInstallFiles(manifest)?.includes
+  })
+  if (!result.ok) {
+    return result
+  }
+  const digest =
+    fileDigests.get(PLUGIN_MANIFEST_FILENAME) ??
+    [...fileDigests].find(([path]) => path.toLowerCase() === PLUGIN_MANIFEST_FILENAME)?.[1]
+  return digest === createHash('sha256').update(manifestBytes).digest('hex')
+    ? result
+    : { ok: false, error: 'plugin manifest changed during inspection; try again' }
 }
 
 function hashLength(hash: ReturnType<typeof createHash>, length: number): void {

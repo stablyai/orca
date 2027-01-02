@@ -21,13 +21,18 @@ import type {
   PluginInstallSource,
   PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
+import {
+  validatePluginInstallTree,
+  type PluginInstallTreeKind
+} from '../artifacts/plugin-artifact-validation'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
-import { hashPluginTree } from '../artifacts/plugin-content-hash'
+import { hashPluginSourceTree, hashPluginTree } from '../artifacts/plugin-content-hash'
+import { pluginInstallFiles } from '#shared/plugins/installation/plugin-install-files'
 import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-integrity'
 import { publishPluginInstall } from './plugin-install-publication'
 import { discardUnpublishedPluginVersion } from './plugin-install-provenance'
-import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
+import { readPluginManifestFileBytes } from '../artifacts/plugin-manifest-file'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
@@ -58,10 +63,10 @@ export type PluginInstallInspection =
 async function readInstallManifest(
   rootDir: string,
   hostVersion: string
-): Promise<{ ok: true; manifest: PluginManifest } | { ok: false; error: string }> {
-  let rawText: string
+): Promise<{ ok: true; manifest: PluginManifest; bytes: Buffer } | { ok: false; error: string }> {
+  let bytes: Buffer
   try {
-    rawText = await readPluginManifestText(rootDir)
+    bytes = await readPluginManifestFileBytes(rootDir)
   } catch (error) {
     return {
       ok: false,
@@ -70,7 +75,7 @@ async function readInstallManifest(
   }
   let raw: unknown
   try {
-    raw = JSON.parse(rawText)
+    raw = JSON.parse(withoutByteOrderMark(bytes.toString('utf8')))
   } catch (error) {
     return { ok: false, error: `invalid manifest: ${errorMessage(error)}` }
   }
@@ -85,7 +90,7 @@ async function readInstallManifest(
       error: `plugin requires Orca ${parsed.manifest.engines.orca} (this is ${hostVersion})`
     }
   }
-  return { ok: true, manifest: parsed.manifest }
+  return { ok: true, manifest: parsed.manifest, bytes }
 }
 
 /** Who names the install: a listing's exact key, or a publisher derived from the source. */
@@ -100,6 +105,7 @@ function identityPublisher(identity: PluginInstallIdentity): string {
 /** Preview and install share tree verification so reviewed bytes obey install policy. */
 export async function inspectPluginInstallTree(input: {
   rootDir: string
+  tree: PluginInstallTreeKind
   hostVersion: string
   identity: PluginInstallIdentity
   /** Catalog-pinned release these bytes must match exactly. */
@@ -118,13 +124,16 @@ export async function inspectPluginInstallTree(input: {
       error: `plugin manifest id ${manifest.id} does not match marketplace listing ${input.identity.pluginKey}`
     }
   }
-  const declaredArtifacts = await validatePluginInstallTree(input.rootDir, manifest)
+  const declaredArtifacts = await validatePluginInstallTree(input.rootDir, manifest, input.tree)
   if (!declaredArtifacts.ok) {
     return { ok: false, error: `invalid declared artifact: ${declaredArtifacts.error}` }
   }
-  const treeHash = await hashPluginTree(input.rootDir)
+  const treeHash =
+    input.tree === 'source'
+      ? await hashPluginSourceTree(input.rootDir, manifest, sourceManifest.bytes)
+      : await hashPluginTree(input.rootDir)
   if (!treeHash.ok) {
-    return { ok: false, error: treeHash.error }
+    return treeHash
   }
   const releaseError =
     input.release &&
@@ -162,8 +171,11 @@ export async function installStagedPluginTree(input: {
   /** Runs inside the install lock only after all validation succeeds, right before publication. */
   beforePublish?: () => Promise<void>
 }): Promise<PluginInstallResult> {
+  // The desktop release index pins the whole packaged tree, including files outside a source selection.
+  const tree = input.source.kind === 'bundled' ? 'bundled' : 'source'
   const sourceInspection = await inspectPluginInstallTree({
     rootDir: input.stagingDir,
+    tree,
     hostVersion: input.hostVersion,
     identity: input.identity,
     ...(input.release
@@ -177,7 +189,13 @@ export async function installStagedPluginTree(input: {
     input.expectedContentHash !== undefined &&
     sourceInspection.contentHash !== input.expectedContentHash
   ) {
-    return { ok: false, error: 'the plugin folder changed while it was being installed; run again' }
+    return {
+      ok: false,
+      error:
+        tree === 'bundled'
+          ? 'bundled plugin content does not match its release index'
+          : 'the plugin folder changed while it was being installed; run again'
+    }
   }
   const trustError = pluginInstallTrustError(sourceInspection.pluginKey, input.source)
   if (trustError) {
@@ -223,13 +241,21 @@ export async function installStagedPluginTree(input: {
       // Rehash the copy before publication because the source may change during copying.
       // Why: verbatimSymlinks copies a linked root as a link (EPERM on Windows, symlinked install on POSIX).
       const stagingRoot = await realpath(input.stagingDir).catch(() => resolve(input.stagingDir))
+      const files = tree === 'source' ? pluginInstallFiles(manifest) : undefined
       await copyPath(stagingRoot, stagedVersionDir, {
         recursive: true,
         verbatimSymlinks: true,
         // Exclude source-control metadata before copying so repository size cannot bypass install limits.
         filter: (source) => {
           const fromRoot = relative(stagingRoot, resolve(source))
-          return fromRoot !== '.git' && !fromRoot.startsWith(`.git${sep}`)
+          if (fromRoot === '.git' || fromRoot.startsWith(`.git${sep}`)) {
+            return false
+          }
+          if (!files || !fromRoot) {
+            return true
+          }
+          const path = fromRoot.split(sep).join('/')
+          return files.includes(path) || files.parents.has(path)
         }
       })
       const copiedHash = await hashPluginTree(stagedVersionDir)
@@ -249,7 +275,11 @@ export async function installStagedPluginTree(input: {
         return { ok: false, error: 'plugin manifest identity changed while it was being staged' }
       }
       manifest = withPluginPublisher(copiedManifest.manifest, manifest.publisher)
-      const copiedArtifacts = await validatePluginInstallTree(stagedVersionDir, manifest)
+      const copiedArtifacts = await validatePluginInstallTree(
+        stagedVersionDir,
+        manifest,
+        'installed'
+      )
       if (!copiedArtifacts.ok) {
         return { ok: false, error: `copied artifact validation failed: ${copiedArtifacts.error}` }
       }
@@ -276,7 +306,7 @@ export async function installStagedPluginTree(input: {
       return { ok: false, error: 'installed plugin manifest identity does not match its directory' }
     }
     manifest = withPluginPublisher(existingManifest.manifest, manifest.publisher)
-    const existingArtifacts = await validatePluginInstallTree(versionDir, manifest)
+    const existingArtifacts = await validatePluginInstallTree(versionDir, manifest, 'installed')
     if (!existingArtifacts.ok) {
       return {
         ok: false,

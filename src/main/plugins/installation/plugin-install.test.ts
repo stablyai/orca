@@ -1,4 +1,5 @@
-import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdtemp, mkdir, readdir, readFile, rm, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +10,7 @@ import {
   rollbackInstalledPlugin
 } from './plugin-install'
 import { PluginService } from '../plugin-service'
+import * as artifactValidation from '../artifacts/plugin-artifact-validation'
 import { PluginMarketplaceInstaller } from '../catalog/plugin-marketplace-installer'
 import { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
 import { updatePluginFromCli } from '../cli/plugin-cli-update'
@@ -68,6 +70,31 @@ async function writePluginSource(
   }
 }
 
+async function writeSelectedPlugin(
+  root: string,
+  files: string[],
+  version = '1.0.0'
+): Promise<string> {
+  await mkdir(join(root, 'ui'), { recursive: true })
+  await writeFile(join(root, 'ui', 'panel.html'), '<h1>Panel</h1>')
+  // On case-insensitive volumes the manifest reader also accepts this spelling.
+  const manifestName = existsSync(join(root, 'UI')) ? 'Orca-Plugin.json' : 'orca-plugin.json'
+  await writeFile(
+    join(root, manifestName),
+    JSON.stringify({
+      manifestVersion: 2,
+      execution: 'sandboxed-ui',
+      id: 'demo',
+      name: 'Demo',
+      version,
+      engines: { orca: '>=1.4.328' },
+      files,
+      contributes: { panels: [{ id: 'panel', title: 'Panel', entry: 'ui/panel.html' }] }
+    })
+  )
+  return manifestName
+}
+
 afterEach(async () => {
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
@@ -76,6 +103,134 @@ afterEach(async () => {
 })
 
 describe('installPluginFromLocalPath', () => {
+  it('publishes only the selected files under the hash approved for a plugin', async () => {
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    const install = () =>
+      installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.328' })
+    const manifestName = await writeSelectedPlugin(sourcePath, ['ui'])
+    const manifestPath = join(sourcePath, manifestName)
+    await writeFile(manifestPath, `\uFEFF${await readFile(manifestPath, 'utf8')}`)
+    await writeFile(join(sourcePath, 'ui-dev.js'), 'repository only')
+    if (process.platform !== 'win32') {
+      // This is a sibling of ui, even though a Windows path parser would put it inside ui.
+      await writeFile(join(sourcePath, 'ui\\dev.js'), 'repository only')
+    }
+    await writeFile(join(sourcePath, 'README.md'), 'About')
+    await writeFile(join(sourcePath, 'LICENSE'), 'Terms')
+    const first = await install()
+    if (!first.ok) {
+      throw new Error(first.error)
+    }
+    const installed = join(pluginsDir, first.pluginKey, first.contentHash)
+    expect((await readdir(installed)).sort()).toEqual(
+      ['LICENSE', 'README.md', manifestName, 'ui'].sort()
+    )
+    expect(await readFile(join(installed, 'ui', 'panel.html'), 'utf8')).toBe('<h1>Panel</h1>')
+    await writeFile(join(sourcePath, 'ui-dev.js'), 'changed')
+    expect(await install()).toMatchObject({ ok: true, contentHash: first.contentHash })
+    await writeSelectedPlugin(sourcePath, ['ui-dev.js'])
+    expect(await install()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('ui/panel.html')
+    })
+  })
+
+  it('preserves the original manifest bytes when decoding replaces an invalid UTF-8 byte', async () => {
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    await writePluginSource(sourcePath)
+    const file = join(sourcePath, 'orca-plugin.json')
+    const bytes = await readFile(file)
+    bytes[bytes.indexOf('Demo')] = 0xff
+    await writeFile(file, bytes)
+
+    const result = await installPluginFromLocalPath({
+      pluginsDir,
+      sourcePath,
+      hostVersion: '1.4.328'
+    })
+    if (!result.ok) {
+      throw new Error(result.error)
+    }
+    const installed = await readFile(
+      join(pluginsDir, result.pluginKey, result.contentHash, 'orca-plugin.json')
+    )
+    expect(installed).toHaveLength(bytes.length)
+    expect(installed.equals(bytes)).toBe(true)
+  })
+
+  it('does not publish an old file selection with a manifest saved before hashing', async () => {
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    await writeSelectedPlugin(sourcePath, ['ui'])
+    await writeFile(join(sourcePath, 'theme.css'), 'body {}')
+    const validate = artifactValidation.validatePluginInstallTree
+    vi.spyOn(artifactValidation, 'validatePluginInstallTree').mockImplementationOnce(
+      async (...args) => {
+        const result = await validate(...args)
+        await writeSelectedPlugin(sourcePath, ['ui', 'theme.css'])
+        return result
+      }
+    )
+
+    const result = await installPluginFromLocalPath({
+      pluginsDir,
+      sourcePath,
+      hostVersion: '1.4.328'
+    })
+    expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/manifest changed/) })
+    expect((await readPluginLockfile(pluginsDir)).plugins).toEqual({})
+  })
+
+  it('rejects Git metadata before approving a selection the installer cannot copy', async () => {
+    const path = await tempRoot('orca-plugin-source-')
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    await mkdir(join(path, '.git'))
+    await writeFile(join(path, '.git', 'config'), 'local')
+    for (const entry of ['.git', '.git/config']) {
+      await writeSelectedPlugin(path, ['ui', entry])
+      await expect(
+        stagePluginLocalInstall({ pluginsDir, path, hostVersion: '1.4.328' })
+      ).rejects.toThrow(/\.git/)
+    }
+  })
+
+  it('verifies all installed files on rollback without requiring empty packaging directories', async () => {
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    const hostVersion = '1.4.328'
+    const install = async (version: string) => {
+      await writeSelectedPlugin(sourcePath, ['ui', 'empty'], version)
+      const result = await installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion })
+      if (!result.ok) {
+        throw new Error(result.error)
+      }
+      return result
+    }
+    await mkdir(join(sourcePath, 'empty'))
+    const first = await install('1.0.0')
+    const current = await install('2.0.0')
+    const pluginDir = join(pluginsDir, first.pluginKey)
+    const retained = join(pluginDir, first.contentHash)
+    const rollback = () =>
+      rollbackInstalledPlugin({ pluginsDir, hostVersion, pluginKey: first.pluginKey })
+    await writeFile(join(retained, 'extra.txt'), 'unexpected')
+    expect(await rollback()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('integrity')
+    })
+    expect(await readPluginCurrentPointer(pluginDir)).toBe(current.contentHash)
+    await rm(join(retained, 'extra.txt'))
+    await rmdir(join(retained, 'empty'))
+    expect(await rollback()).toMatchObject({ ok: true, contentHash: first.contentHash })
+    expect((await install('1.0.0')).contentHash).toBe(first.contentHash)
+    await rmdir(join(sourcePath, 'empty'))
+    await expect(
+      stagePluginLocalInstall({ pluginsDir, path: sourcePath, hostVersion })
+    ).rejects.toThrow(/files entry empty/)
+  })
+
   it('keeps the current plugin and never offers a failed update as a rollback', async () => {
     const sourcePath = await tempRoot('orca-plugin-source-')
     const pluginsDir = await tempRoot('orca-plugin-installs-')

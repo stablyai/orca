@@ -118,6 +118,7 @@ export async function inspectPreviewFiles(
     })
     const inspection = await inspectPluginInstallTree({
       rootDir: stagingDirectory,
+      tree: 'source',
       hostVersion,
       identity: { pluginKey },
       ...(listing.release ? { release: { record: listing.release, resolvedCommit } } : {})

@@ -6,11 +6,7 @@ import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 // Bound startup/preview metadata reads independently of artifact payload sizes.
 const PLUGIN_MANIFEST_MAX_BYTES = 1024 * 1024
 
-/** The manifest text with any BOM kept, for strict checks that must reject what older Orca cannot read. */
-export async function readPluginManifestFileText(
-  rootDir: string,
-  observeBytes?: (bytes: Buffer) => void
-): Promise<string> {
+export async function readPluginManifestFileBytes(rootDir: string): Promise<Buffer> {
   const chunks: Buffer[] = []
   let totalBytes = 0
   const stream = createReadStream(join(rootDir, PLUGIN_MANIFEST_FILENAME))
@@ -22,7 +18,15 @@ export async function readPluginManifestFileText(
     }
     chunks.push(bytes)
   }
-  const bytes = Buffer.concat(chunks, totalBytes)
+  return Buffer.concat(chunks, totalBytes)
+}
+
+/** The manifest text with any BOM kept, for strict checks that must reject what older Orca cannot read. */
+export async function readPluginManifestFileText(
+  rootDir: string,
+  observeBytes?: (bytes: Buffer) => void
+): Promise<string> {
+  const bytes = await readPluginManifestFileBytes(rootDir)
   observeBytes?.(bytes)
   return bytes.toString('utf8')
 }

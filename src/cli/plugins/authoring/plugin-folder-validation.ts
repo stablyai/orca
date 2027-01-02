@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
-import { hashPluginTree } from '../../../main/plugins/artifacts/plugin-content-hash'
+import {
+  hashPluginSourceTree,
+  hashPluginTree
+} from '../../../main/plugins/artifacts/plugin-content-hash'
 import {
   validateDeclaredPluginArtifacts,
   validatePluginInstallContent
@@ -101,14 +104,23 @@ async function contentErrors(root: string, manifest: PluginManifest): Promise<st
 
 /** The checks `pnpm validate:plugin` runs, plus every file Orca reads at load. Offline; never runs plugin code. */
 export async function validatePluginTarget(target: string): Promise<PluginValidationReport> {
+  const { source: _source, ...report } = await readPluginTarget(target)
+  return report
+}
+
+async function readPluginTarget(
+  target: string
+): Promise<PluginValidationReport & { source?: { manifest: PluginManifest; bytes: Buffer } }> {
   const file = resolveTargetFile(target)
   const root = dirname(file)
   const name = basename(file)
   const kind = name === PLUGIN_CATALOG_FILENAME ? 'catalog' : 'plugin'
   let raw: unknown
+  let bytes: Buffer
   let encodingErrors: string[]
   try {
-    ;({ raw, errors: encodingErrors } = parsePluginFileText(readFileSync(file, 'utf8')))
+    bytes = readFileSync(file)
+    ;({ raw, errors: encodingErrors } = parsePluginFileText(bytes.toString('utf8')))
   } catch (error) {
     const detail = errorMessage(error)
     return { path: root, file, kind, valid: false, errors: [`invalid JSON: ${detail}`] }
@@ -128,6 +140,7 @@ export async function validatePluginTarget(target: string): Promise<PluginValida
     ...(parsed.warnings ?? [])
   ]
   return {
+    source: { manifest, bytes },
     path: root,
     file,
     kind,
@@ -155,11 +168,13 @@ export type PluginInspection = PluginValidationReport & {
 }
 
 export async function inspectPluginFolder(target: string): Promise<PluginInspection> {
-  const report = await validatePluginTarget(target)
+  const { source, ...report } = await readPluginTarget(target)
   if (report.kind !== 'plugin') {
     return report
   }
-  const hashed = await hashPluginTree(report.path)
+  const hashed = source
+    ? await hashPluginSourceTree(report.path, source.manifest, source.bytes)
+    : await hashPluginTree(report.path)
   return hashed.ok
     ? {
         ...report,
