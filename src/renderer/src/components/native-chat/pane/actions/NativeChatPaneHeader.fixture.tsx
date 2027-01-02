@@ -136,6 +136,9 @@ const LONG_NAME = 'Atlas Research and Release Coordination Assistant'
 type BotChatSceneOptions = {
   side?: boolean
   older?: boolean
+  unverified?: boolean
+  split?: boolean
+  hover?: boolean
   name?: string
   expect?: 'not rendered' | 'hidden' | 'shown'
 }
@@ -146,8 +149,11 @@ function botChatScene(
   {
     side = false,
     older = false,
+    unverified = false,
+    split = false,
+    hover = false,
     name = bot.name,
-    expect = side || older ? 'not rendered' : 'shown'
+    expect = 'shown'
   }: BotChatSceneOptions = {}
 ) {
   const ruled = hostId === 'local' || !older
@@ -196,13 +202,24 @@ function botChatScene(
     width: width + 32,
     store: {
       workspaceSessionReady: true,
-      runtimeStatusByEnvironmentId: new Map([['fixture-server', serverStatus(older)]]),
+      runtimeStatusByEnvironmentId: unverified
+        ? new Map()
+        : new Map([['fixture-server', serverStatus(older)]]),
       unifiedTabsByWorktree: { [HOME]: [tab] },
       groupsByWorktree: {
         [HOME]: [{ id: tab.groupId, worktreeId: HOME, activeTabId: tab.id, tabOrder: [tab.id] }]
       },
       activeGroupIdByWorktree: { [HOME]: tab.groupId },
-      layoutByWorktree: { [HOME]: { type: 'leaf', groupId: tab.groupId } }
+      layoutByWorktree: {
+        [HOME]: split
+          ? {
+              type: 'split',
+              direction: 'horizontal',
+              first: { type: 'leaf', groupId: tab.groupId },
+              second: { type: 'leaf', groupId: 'neighbor' }
+            }
+          : { type: 'leaf', groupId: tab.groupId }
+      }
     },
     setup: () => {
       setBotHostListing({
@@ -265,7 +282,7 @@ function botChatScene(
         <div data-home-fixture-measurement="" className="mt-3 text-2xs text-muted-foreground" />
       </div>
     ),
-    interact: (frame) => {
+    interact: async (frame) => {
       const owner = readBots().find((entry) => entry.id === bot.id)
       if (owner?.hostId !== hostId) {
         throw new Error('Fixture bot host did not match the requested scene')
@@ -285,12 +302,41 @@ function botChatScene(
       if (visibility !== expect) {
         throw new Error(`Expected banner ${expect}, got ${visibility}`)
       }
+      if (older && banner?.matches('button')) {
+        throw new Error('Older servers should only show the bot name')
+      }
       const nameElement = banner?.querySelector<HTMLElement>('[data-bot-home-banner-name]')
-      if (visibility === 'shown' && !nameElement?.getBoundingClientRect().width) {
-        throw new Error('Home fixture did not show the banner with its name')
+      if (
+        visibility === 'shown' &&
+        (!nameElement?.getBoundingClientRect().width || nameElement.textContent !== name)
+      ) {
+        throw new Error('The chat header should show the current bot name')
+      }
+      if (split && banner) {
+        const controls = header.querySelector<HTMLElement>('[data-pane-header-buttons]')!
+        if (banner.getBoundingClientRect().right > controls.getBoundingClientRect().left) {
+          throw new Error('The bot name overlaps the split pane controls')
+        }
       }
       frame.querySelector<HTMLElement>('[data-home-fixture-measurement]')!.textContent =
         `Pane ${width}px · header content ${containerWidth}px · banner ${visibility}`
+      if (hover) {
+        const trigger = frame.querySelector<HTMLElement>('[data-testid="sortable-tab"]')
+        if (!trigger?.getAttribute('aria-label')?.includes(name)) {
+          throw new Error('The accessible tab label should include the full bot name')
+        }
+        trigger.focus()
+        trigger.dispatchEvent(
+          new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })
+        )
+        await new Promise((resolve) => setTimeout(resolve, 900))
+        if (
+          !document.querySelector('[data-tab-hover-card-program]')?.textContent?.includes(name) ||
+          document.querySelector('[data-tab-hover-card-title]')?.textContent !== label
+        ) {
+          throw new Error('The preview should show both the chat title and the full bot name')
+        }
+      }
     }
   })
 }
@@ -304,5 +350,29 @@ export const pairedHomeOlderServer = botChatScene(PAIRED_HOST, 720, { older: tru
 
 export const localSideChat = botChatScene('local', 720, { side: true })
 export const pairedSideChat = botChatScene(PAIRED_HOST, 720, { side: true })
+export const pairedSideChatOlderServer = botChatScene(PAIRED_HOST, 720, { side: true, older: true })
+export const pairedSideChatUnverified = botChatScene(PAIRED_HOST, 720, {
+  side: true,
+  unverified: true,
+  expect: 'not rendered'
+})
 
 export const localSideChatNarrow = botChatScene('local', 300, { side: true, name: LONG_NAME })
+export const splitSideChat = botChatScene('local', 300, {
+  side: true,
+  split: true,
+  name: LONG_NAME
+})
+export const pairedSideChatPreview = botChatScene(PAIRED_HOST, 264, {
+  side: true,
+  older: true,
+  hover: true,
+  name: LONG_NAME,
+  expect: 'hidden'
+})
+export const localHomePreview = botChatScene('local', 720, { hover: true })
+export const localSideChatPreview = botChatScene('local', 720, {
+  side: true,
+  hover: true,
+  name: 'Orion Assistant'
+})

@@ -21,7 +21,7 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isHostedBotChatTab } from '#shared/bots/chats/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
-import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
+import { useBotHomeRuleApplies, useBotHostVerified } from '@/lib/bot-host-status'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
@@ -83,6 +83,7 @@ export function NativeChatPaneHeader({
   // A bot's chats stay native chats.
   const onBotPage = bot !== null
   const homeRule = useBotHomeRuleApplies(bot)
+  const hostVerified = useBotHostVerified(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   const hostedChat = useAppStore((state) => {
     const tab = state.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
     return Boolean(
@@ -107,12 +108,13 @@ export function NativeChatPaneHeader({
   const documentDark = useDocumentDarkTheme()
   const light = colorScheme ? colorScheme === 'light' : !documentDark
   const viewerHome = useViewerHome(bot, worktreeId)
+  const bannerBot = hostedChat && hostVerified ? bot : null
   // Whose Home this chat is: the Home slot is the viewer's own, or the person's whose workspace this is.
   const homeOf =
-    hostedChat && homeRule && bot
+    bannerBot && homeRule
       ? nativeChat.sessionId === viewerHome
         ? 'viewer'
-        : botHomeOfSession(bot, nativeChat.sessionId)
+        : botHomeOfSession(bannerBot, nativeChat.sessionId)
       : null
   const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   const viewedPerson = useViewedTeammateName(homeOf === 'owner' ? worktreeId : '')
@@ -135,12 +137,17 @@ export function NativeChatPaneHeader({
       ref={headerRef}
       className="pane-title-bar z-20"
       data-chromeless=""
+      data-bot-side-chat={bannerBot && homeOf === null ? '' : undefined}
       data-active-pane={focused ? '' : undefined}
       data-pane-title-surface={light ? 'light' : 'dark'}
       style={HEADER_STYLE}
     >
-      {homeOf !== null && bot ? (
-        <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
+      {bannerBot ? (
+        <BotHomeBanner
+          bot={bannerBot}
+          note={homeNote}
+          opensPage={homeRule && sharedHost === null}
+        />
       ) : null}
       <PaneHeaderButtons
         surface="chat"
