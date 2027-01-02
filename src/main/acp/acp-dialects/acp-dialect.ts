@@ -305,6 +305,8 @@ export type AcpDialect = AcpDialectBase & {
   /** A non-empty `plan` after a visible reply with no intervening tool call is a todo reminder
    *  sending the agent back to work, so it marks an in-turn reply boundary (OMP). */
   planEndsReply?: true
+  /** A Stop hook's receipt that sends the agent back to work, so the reply before it was finished. */
+  stopHookSendBack?(update: ToolCallUpdate): boolean
   /** The used count omits the system prompt until the session's first model response, so it is
    *  held back until one completes. */
   usageAwaitsResponse?: true
