@@ -9,6 +9,7 @@ import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-w
 import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { runOnFieldLeave } from '../../ui/run-on-field-leave'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
@@ -150,7 +151,7 @@ export function RemoteWorkspaceDirectorySetting({
           editedRef.current = true
           setDraft(e.target.value)
         }}
-        onBlur={handleBlur}
+        onBlur={(e) => runOnFieldLeave(e.currentTarget, handleBlur)}
         onKeyDown={(e) => {
           if (isImeCompositionKeyDown(e)) {
             return
