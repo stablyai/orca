@@ -31,8 +31,10 @@ export type SystemSshLoopbackRouteArgs = {
 }
 
 export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOptions): string[] {
+  // Reuse one SSH connection across execs to avoid a fresh handshake per command.
+  const controlPath = getOrcaControlSocketPath(target, options)
   if (options?.sharedLoginOnly) {
-    return sharedLoginOnlyArgs(getOrcaControlSocketPath(target, options))
+    return sharedLoginOnlyArgs(controlPath)
   }
   const args: string[] = []
 
@@ -56,8 +58,6 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
   // OpenSSH rejects Orca's command if ssh_config also supplies a RemoteCommand.
   args.push('-T', '-o', 'RemoteCommand=none')
 
-  // Reuse one SSH connection across execs to avoid a fresh handshake per command.
-  const controlPath = getOrcaControlSocketPath(target, options)
   const forceDisableControlMaster =
     options?.disableControlMaster === true ||
     target.systemSshConnectionReuse === false ||
