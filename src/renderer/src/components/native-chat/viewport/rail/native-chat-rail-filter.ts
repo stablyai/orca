@@ -38,7 +38,7 @@ export function filterNativeChatRailItems(
   query: string
 ): readonly NativeChatRailResult[] {
   const phrase = buildLocaleLowercaseIndex(query).text
-  const words = phrase.split(/\s+/)
+  const words = [...new Set(phrase.split(/\s+/))]
   const results: NativeChatRailResult[] = []
   for (const item of items) {
     const index = searchIndexOf(item)
