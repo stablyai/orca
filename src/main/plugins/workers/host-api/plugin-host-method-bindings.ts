@@ -165,11 +165,11 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       return services.appearance.apply(pluginId, params, scope)
     }
   ),
-  'editor.readTypography': bind(api['editor.readTypography'], async (_params, { services }) => {
+  'editor.readTypography': bind(api['editor.readTypography'], async (_, { services, scope }) => {
     if (!services.editorTypography) {
       throw new PluginHostCallError('unavailable', 'editor settings are unavailable on this host')
     }
-    return services.editorTypography.read()
+    return services.editorTypography.read(scope.callerWebContentsId)
   }),
   'workspace.readContext': bind(
     api['workspace.readContext'],
