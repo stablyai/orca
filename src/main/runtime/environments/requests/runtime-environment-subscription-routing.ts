@@ -246,7 +246,6 @@ export async function subscribeRuntimeEnvironment(
     },
     (handle) => handle.close(),
     signal,
-    0,
     callbacksWithMarkUsed.onError
   )
   return { ...subscription, close: () => completeTimed() }

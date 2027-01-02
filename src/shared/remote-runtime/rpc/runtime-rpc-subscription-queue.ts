@@ -16,11 +16,10 @@ export function enqueueRuntimeSubscription<T>(
   open: (complete: () => void) => Promise<T>,
   close: (handle: T) => void,
   signal?: AbortSignal,
-  retainedBytes = 0,
   onTimeout?: (error: { code: string; message: string }) => void
 ): Promise<T> {
   if (!isQueuedSubscriptionRead(method, params)) {
-    return pool.enqueue(selector, method, () => open(() => {}), retainedBytes, signal, params)
+    return pool.enqueue(selector, method, () => open(() => {}), 0, signal, params)
   }
   const setup = Promise.withResolvers<T>()
   const completion = Promise.withResolvers<void>()
@@ -88,7 +87,7 @@ export function enqueueRuntimeSubscription<T>(
           )
         await completion.promise
       },
-      retainedBytes,
+      0,
       signal,
       params
     )

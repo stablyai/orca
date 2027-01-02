@@ -98,7 +98,6 @@ export function createWebRuntimeEnvironmentSubscriber(
         },
         (handle) => handle.unsubscribe(),
         controller.signal,
-        0,
         (error) => callbacks.onError?.(error)
       )
     } finally {
