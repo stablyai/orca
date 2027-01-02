@@ -3,14 +3,16 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { peopleTurnIsFor } from '../../../../../bots/turns/bot-turn-for'
+import { turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { parseBotAddress } from '#shared/bot-roster'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { readActingSender, type ActingSender } from './bot-recipient'
-import { askedInConversation } from './bot-request-record'
+import { answersRequest, askedInConversation } from './bot-request-record'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { mayNameSession } from './session-recipient'
 
 type PeerMailSending = {
@@ -20,6 +22,8 @@ type PeerMailSending = {
    *  its answer goes back there. Called before delivery: the answer can come first. Returns how to
    *  forget it when nothing was delivered. */
   recordAsk: (messageId: string, type: string, peerConversation: string) => () => void
+  /** The sending chat shows the request and its answer on a card, as one to a bot here would. */
+  onCard: boolean
 }
 
 const NOTHING_RECORDED: PeerMailSending['recordAsk'] = () => () => {}
@@ -31,7 +35,7 @@ export async function peerMailSendingAskers(
   runtime: OrcaRuntimeService,
   orchestrationCaller: OrchestrationEntryCaller | undefined,
   caller: { address: string; paneKey: string | null },
-  mail: { to: string; chat?: string; item?: string }
+  mail: { to: string; type?: string; chat?: string; item?: string }
 ): Promise<PeerMailSending> {
   const mayReachBot =
     parseBotAddress(mail.to) !== null ||
@@ -39,20 +43,30 @@ export async function peerMailSendingAskers(
     mail.chat !== undefined ||
     mail.item !== undefined
   if (!mayReachBot) {
-    return { sendingFor: {}, recordAsk: NOTHING_RECORDED }
+    return { sendingFor: {}, recordAsk: NOTHING_RECORDED, onCard: false }
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const acting = await callerActsIn(runtime, orchestrationCaller, caller)
   if (!acting) {
-    return { sendingFor: {}, recordAsk: NOTHING_RECORDED }
+    return { sendingFor: {}, recordAsk: NOTHING_RECORDED, onCard: false }
   }
   const sendingFor = {
     askers: requestAskersOf(acting.turn),
-    isFor: peopleTurnIsFor(acting.turn)
+    isFor: turnsWorkIsFor(acting.turn)
   }
   const asked = askedInConversation(runtime, acting)
+  const onCard =
+    (mail.type === 'question' || mail.type === 'handoff') &&
+    parseBotAddress(mail.to) !== null &&
+    parseOrcaSessionAddress(caller.address) !== null &&
+    !acting.worker &&
+    acting.sessionId !== null &&
+    !isBotGroupMemberSession(acting.sessionId) &&
+    asked.askedInConversation === undefined &&
+    answersRequest(db, acting).answersRequest === undefined
   return {
     sendingFor,
+    onCard,
     recordAsk: (messageId, type, peerConversation) => {
       // A retried send has the same id; the earlier try may have been delivered.
       if (

@@ -1,8 +1,8 @@
-import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { isRestoreSpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { beginPtySpawnForWorktree } from '../../../pty/host-env/fresh-spawn-routing'
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import { assemblePtySpawnLaunchOptions } from '../spawn/spawn-options-assembly'
-import { seedPtySpawnSize } from '../spawn/spawn-size-seed'
+import { seedPtySpawnSize } from '../../../pty/delivery/spawn-size-seed'
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/accounts/native-account-launch'
 import type { PtyIpcSpawnState } from './spawn-state'
@@ -53,6 +53,9 @@ export async function buildPtyIpcSpawnOptions(
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  if (ctx.dataAccountAttachOnly) {
+    ctx.spawnOptions.attachOnly = true
+  }
   ctx.applyTeamRules = launch.applyTeamRules
   if (args.wslPassiveRestore === true) {
     ctx.spawnOptions.wslPassiveRestore = true

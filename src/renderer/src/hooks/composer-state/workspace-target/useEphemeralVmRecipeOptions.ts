@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/execution-host/execution-host'
+import type { OrcaVmRecipe } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
-import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useTranslate } from '@/i18n/use-translate'
 
 type EphemeralVmRecipeOptionsArgs = {
   enabled: boolean
@@ -32,6 +32,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   restoringRecipe: boolean
   error: string | null
 } {
+  const t = useTranslate()
   const [recipes, setRecipes] = useState<OrcaVmRecipe[]>([])
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null)
   const [listed, setListed] = useState(false)
@@ -75,7 +76,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           }
           const nextRecipes = result.recipes ?? []
           setRecipes(nextRecipes)
-          setListed(result.status !== 'error')
+          setListed(result.status !== 'error' || result.messageCode === 'orcaYamlParseFailed')
           setSettled(true)
           setSelectedRecipeId((current) => {
             if (resetSelection) {
@@ -143,8 +144,11 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
     })
   }, [canLoad, load])
 
-  useUiLanguageRevision(canLoad && errors.length > 0)
-  const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null
+  const error =
+    errors
+      .map((failure) => ephemeralVmErrorText(failure, t))
+      .filter(Boolean)
+      .join('\n') || null
   const unlistedRecipeId =
     !listed && canLoad && args.isRestoredTarget && !userChangedSelection
       ? (args.initialRecipeId ?? null)

@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useTranslate } from '@/i18n/use-translate'
-import type { HostHeaderRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { HostHeaderRow } from '#shared/sidebar-list/hosts/host-section-rows'
 
 const LazyHostSectionHeaderMenuBody = lazyWithRetry(
   () =>

@@ -1,7 +1,7 @@
 import type {
   RateLimitBucket,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
 
 const MODEL_ID_TO_BUCKET_NAME: Record<string, string> = {
@@ -30,7 +30,7 @@ function humanizeModelId(modelId: string): string {
     .join(' ')
 }
 
-export function getBucketName(modelId: string): string {
+function getBucketName(modelId: string): string {
   return MODEL_ID_TO_BUCKET_NAME[modelId] ?? humanizeModelId(modelId)
 }
 

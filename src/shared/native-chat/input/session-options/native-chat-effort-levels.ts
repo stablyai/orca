@@ -11,7 +11,7 @@ export const ULTRACODE_EFFORT = 'ultracode'
 export const ULTRACODE_EFFORT_LEVEL = 'xhigh'
 
 /** Effort set by a recipe's own Arguments: a state to show, never a level to pick. */
-export const ARGUMENTS_EFFORT = 'arguments'
+const ARGUMENTS_EFFORT = 'arguments'
 
 /** The agent's own default level: no effort chosen means this stop. */
 export const isDefaultEffortLevel = (choice: SessionOptionSelectChoice): boolean =>

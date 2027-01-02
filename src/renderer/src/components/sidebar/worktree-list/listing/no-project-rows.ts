@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import { isThreadHomeOpen } from '@/store/workspaces/catalog/folders-on-offer'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { groupedBy } from '#shared/collections/grouped-by'
 import {
@@ -84,13 +85,6 @@ export function isSharedThreadHome(
     worktree.pendingFirstAgentMessageRename !== false &&
     !isThreadWorktree(worktree)
   )
-}
-
-export function isThreadHomeOpen(
-  state: Pick<AppState, 'unifiedTabsByWorktree' | 'activeWorkspaceKey'>,
-  key: string
-): boolean {
-  return state.activeWorkspaceKey === key || (state.unifiedTabsByWorktree[key]?.length ?? 0) > 0
 }
 
 /** Each computer's folder for threads without a project, while something is open in it. Main sends

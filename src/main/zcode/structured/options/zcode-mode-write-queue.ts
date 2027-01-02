@@ -42,7 +42,7 @@ export function resolveZcodeStartupPermissionMode(
   return !overridden && launchPermission === 'own' ? 'own' : (runningPermission ?? 'unconfirmed')
 }
 
-export type ZcodeModeWriteQueueDeps = {
+type ZcodeModeWriteQueueDeps = {
   isOpen: () => boolean
   runningPermissionMode: () => AgentChatPermissionChoice | undefined
   writeOption: (

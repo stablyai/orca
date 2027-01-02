@@ -11,14 +11,10 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { botItemAskedIntent, useBotItemAnswerSend } from './bot-item-answer-sent'
 import { useBotItemOffline } from '../bot-item-offline-context'
 import { useBotItemSkippedLines } from './use-bot-item-skipped-lines'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type {
-  BotItem,
-  BotItemCommentSkill,
-  BotItemEvent
-} from '../../../../../../shared/bots/items/bot-items'
-import type { BotItemQuestionShape } from '../../../../../../shared/bots/items/bot-item-ask'
-import type { BotItemQuestionStepsSend } from '../../../../../../shared/bots/items/use-bot-item-question-steps'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem, BotItemCommentSkill, BotItemEvent } from '#shared/bots/items/bot-items'
+import type { BotItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import type { BotItemQuestionStepsSend } from '#shared/bots/items/use-bot-item-question-steps'
 import {
   botItemCommentOverLimit,
   botItemHeldAnswer,
@@ -28,22 +24,27 @@ import {
   type BotItemHeldAnswer,
   type BotItemHeldAnswersLimit,
   type BotItemHeldComment
-} from '../../../../../../shared/bots/items/bot-item-held-answers'
+} from '#shared/bots/items/bot-item-held-answers'
 import {
   botItemAskLine,
   botItemWaitingAsk,
   botItemWaitingLine
-} from '../../../../../../shared/bots/items/bot-item-question-answers'
-import { botItemWaitsOnNoQuestion } from '../../../../../../shared/bots/items/bot-item-reply-target'
-import type { BotItemPendingComment } from '../../../../../../shared/bots/items/bot-item-pending-comments'
-import { botItemSentAnswers } from '../../../../../../shared/bots/items/bot-item-sent-answers'
+} from '#shared/bots/items/bot-item-question-answers'
+import { botItemWaitsOnNoQuestion } from '#shared/bots/items/bot-item-reply-target'
+import type { BotItemPendingComment } from '#shared/bots/items/bot-item-pending-comments'
+import { botItemSentAnswers } from '#shared/bots/items/bot-item-sent-answers'
 import {
   botItemCommentDraftScope,
   useBotItemCommentDraftEmpty,
   useBotItemReplyTarget
 } from '../comments/bot-item-comment-draft'
 import { botItemHeldAnswersScope, useBotItemHeldAnswers } from './bot-item-held-answers'
-import { useBotItemReopenedLine } from './bot-item-other-drafts'
+import {
+  botItemCommentWithLineDraft,
+  botItemOtherDraftsScope,
+  dropBotItemLineDraft,
+  useBotItemReopenedLine
+} from './bot-item-other-drafts'
 import type {
   BotItemQuestionSteps,
   BotItemQuickReplyActions,
@@ -239,6 +240,19 @@ export function useBotItemQuestionSteps(
       return lines.length > 0 ? 'empty' : 'none'
     }
   )
+  // The card still shows what was checked and typed there, so the box's answer takes it along.
+  const commentWithLineDraft = (
+    ask: { askId: string; shape: BotItemQuestionShape },
+    index: number,
+    comment: string
+  ): string =>
+    botItemCommentWithLineDraft(
+      botItemOtherDraftsScope(bot, item.uid, ask.askId),
+      ask.shape,
+      index,
+      picks[index] ?? null,
+      comment
+    )
   const fromBox = useLatestHandler(
     (
       text: string,
@@ -246,13 +260,14 @@ export function useBotItemQuestionSteps(
       replyingTo: string | null,
       skills?: readonly BotItemCommentSkill[]
     ): BotItemHeldAnswersLimit | BotItemHeldInBox | null => {
-      const answer = waiting ? botItemHeldAnswer(text, paths, skills) : null
       const line = waiting
         ? shape.decisions.findIndex((_, index) => replyingTo === `${askId}:${index}`)
         : -1
       // The reply target decides which line the box names; it names only open lines.
-      if (answer && lines.includes(line)) {
-        const result = holdOrSend(line, answer, true)
+      if (waiting && lines.includes(line)) {
+        const answer = botItemHeldAnswer(text, paths, skills)
+        const words = commentWithLineDraft(waiting, line, answer.words)
+        const result = holdOrSend(line, { ...answer, words }, true)
         if (!result || 'heldAskId' in result) {
           target.release()
           settle(line)
@@ -262,8 +277,12 @@ export function useBotItemQuestionSteps(
       if (offline) {
         return null
       }
-      if (answer && picks.some(Boolean)) {
-        const comment = botItemHeldAnswersComment(shape, picks, answer)
+      if (waiting && picks.some(Boolean)) {
+        const comment = botItemHeldAnswersComment(
+          shape,
+          picks,
+          botItemHeldAnswer(text, paths, skills)
+        )
         const over = botItemCommentOverLimit(comment)
         if (over) {
           return over
@@ -272,17 +291,22 @@ export function useBotItemQuestionSteps(
         post(comment, skipped.length ? lines.filter((at) => !picks[at]) : undefined)
         return null
       }
-      const over = botItemLoneCommentOverLimit(text, paths, skills)
+      const questionId = !waiting && oneLine?.id === replyingTo ? oneLine.eventId : undefined
+      const words = questionId !== undefined && asked ? commentWithLineDraft(asked, 0, text) : text
+      const over = botItemLoneCommentOverLimit(words, paths, skills)
       if (over) {
         return over
       }
       target.release()
-      const questionId = !waiting && oneLine?.id === replyingTo ? oneLine.eventId : undefined
       const intent =
         questionId !== undefined
-          ? (botItemAskedIntent(asked, text) ?? { askId: questionId, shape: NO_ASK, answers: [] })
+          ? (botItemAskedIntent(asked, words) ?? { askId: questionId, shape: NO_ASK, answers: [] })
           : undefined
-      send(text, paths, questionId, questionId === undefined, skills, undefined, intent)
+      send(words, paths, questionId, questionId === undefined, skills, undefined, intent)
+      // The comment carries them now: kept on the card, a second answer would send them again.
+      if (questionId !== undefined && asked) {
+        dropBotItemLineDraft(botItemOtherDraftsScope(bot, item.uid, asked.askId), asked.shape, 0)
+      }
       return null
     }
   )

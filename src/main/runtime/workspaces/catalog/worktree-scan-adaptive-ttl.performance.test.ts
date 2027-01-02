@@ -3,8 +3,8 @@
 // adaptive TTL through the real listDetectedGitWorktrees entry point while keeping small repos at 5s
 // and explicit invalidations immediate.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
 import * as admin from './repo-worktree-admin-fingerprint'
 
@@ -18,7 +18,7 @@ import {
   listDetectedGitWorktrees
 } from '../../../workspaces/catalog/detected-worktree-scan-cache'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
-import { setWorktreeAdminWatchCoveragePredicate } from './worktree-scan-admin-budget'
+import { setWorktreeAdminWatchCoverageTokenProvider } from './worktree-scan-admin-budget'
 
 function makeWorktrees(count: number, repoTag: string, commitSeq: number): GitWorktreeInfo[] {
   const head = String(commitSeq).padStart(40, '0')
@@ -51,7 +51,7 @@ describe('adaptive worktree scan TTL performance contract', () => {
     listRepoWorktreesForDetectedScan.mockReset()
   })
   afterEach(() => {
-    setWorktreeAdminWatchCoveragePredicate(null)
+    setWorktreeAdminWatchCoverageTokenProvider(null)
     vi.restoreAllMocks()
     vi.useRealTimers()
   })

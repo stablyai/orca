@@ -3,7 +3,7 @@ import type { WebContents } from 'electron'
 import type {
   BrowserFileChooserAnswerResult,
   BrowserFileChooserRequest
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
@@ -15,7 +15,7 @@ import { withTimeout as rejectAfterTimeout } from '../../cdp/commands/cdp-comman
 const PAGE_REPLY_TIMEOUT_MS = 2_000
 
 /** A device streaming a server page that opens the page's file pickers on itself. */
-export type BrowserFileChooserViewer = {
+type BrowserFileChooserViewer = {
   pairedDeviceId: string
   ask: (request: BrowserFileChooserRequest) => void
 }

@@ -1,4 +1,4 @@
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 
 export type StructuredAgentSessionChildExit = {

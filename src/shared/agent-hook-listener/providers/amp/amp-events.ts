@@ -3,7 +3,7 @@ import {
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
 import { readFirstString } from '../../interactive-tool'
-import { readBoundedString } from '../../grok-result-discovery'
+import { readBoundedString } from '../grok/grok-result-discovery'
 import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
@@ -90,7 +90,7 @@ export function normalizeAmpEvent(
   return normalized
 }
 
-export function getAmpCacheKey(paneKey: string, hookPayload: Record<string, unknown>): string {
+function getAmpCacheKey(paneKey: string, hookPayload: Record<string, unknown>): string {
   const threadId = readBoundedString(
     hookPayload,
     ['threadId', 'threadID', 'thread_id'],
@@ -100,7 +100,7 @@ export function getAmpCacheKey(paneKey: string, hookPayload: Record<string, unkn
   return threadId ? `${paneKey}\0amp:${threadId}` : paneKey
 }
 
-export function pruneAmpThreadCacheKeys(
+function pruneAmpThreadCacheKeys(
   state: HookListenerState,
   paneKey: string,
   currentCacheKey: string

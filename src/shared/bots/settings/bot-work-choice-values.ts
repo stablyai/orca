@@ -33,7 +33,7 @@ export type BotWorkChoiceDefaults = {
 const oneOf = <T extends string>(values: readonly T[], ...picks: (T | undefined)[]): T =>
   picks.find((pick) => pick !== undefined && values.includes(pick)) ?? values[0]!
 
-/** The bot's own choice, else the host's default, else today's way (each list's first value). */
+/** The bot's own choice, else the host's default, else each list's first value. */
 export function botWorkChoices(
   bot: { codeWork?: BotWorkChoices['codeWork']; questions?: BotWorkChoices['questions'] } | null,
   settings: BotWorkChoiceDefaults | null | undefined

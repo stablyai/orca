@@ -4,17 +4,18 @@ import type { BridgeRpcClientDiagnostic } from '../client-state/bridge-client-di
 import type { BridgeShellSession } from '../client-state/bridge-client-session'
 import { splitComputerChannels, type ComputerChannels } from '../app-page/page-computers'
 import type { BridgeInitRoute } from '../protocol/bridge-init-route'
+import { createFlingStop } from './page-fling'
 import {
   createOrcaBridgePageTransport,
   readOrcaBridgePageChannel
 } from './orca-bridge-page-channel'
 
 // Stamp boot progress to distinguish no script, thrown startup and unanswered shell; unbridged and shell-too-old are terminal states.
-export type PageMountState = 'started' | 'unbridged' | 'shell-too-old' | 'shell-ready' | 'mounted'
+type PageMountState = 'started' | 'unbridged' | 'shell-too-old' | 'shell-ready' | 'mounted'
 
-export const PAGE_MOUNT_STATE_KEY = 'orcaWebEntry'
-export const PAGE_SESSION_ID_KEY = 'orcaWebSessionId'
-export const PAGE_BUILD_ID_KEY = 'orcaWebBuildId'
+const PAGE_MOUNT_STATE_KEY = 'orcaWebEntry'
+const PAGE_SESSION_ID_KEY = 'orcaWebSessionId'
+const PAGE_BUILD_ID_KEY = 'orcaWebBuildId'
 
 export type PageMountTarget = { dataset: DOMStringMap }
 
@@ -22,7 +23,7 @@ export function stampPageMountState(target: PageMountTarget, state: PageMountSta
   target.dataset[PAGE_MOUNT_STATE_KEY] = state
 }
 
-export function createPageDiagnosticReporter(): (diagnostic: BridgeRpcClientDiagnostic) => void {
+function createPageDiagnosticReporter(): (diagnostic: BridgeRpcClientDiagnostic) => void {
   const reported = new Set<BridgeRpcClientDiagnostic['kind']>()
   return (diagnostic) => {
     if (reported.has(diagnostic.kind)) {
@@ -47,17 +48,18 @@ export function createShellPageClient(onParked?: (pathname: string) => void): {
   const client = createBridgeRpcClient({
     ...createOrcaBridgePageTransport(channels.own),
     onDiagnostic: createPageDiagnosticReporter(),
+    onBack: createFlingStop(),
     ...(onParked === undefined ? {} : { onParked })
   })
   return { client, channels }
 }
 
-export function shellRouteHref(route: BridgeInitRoute): string {
+function shellRouteHref(route: BridgeInitRoute): string {
   const search = new URLSearchParams(route.params ?? {}).toString()
   return search === '' ? route.pathname : `${route.pathname}?${search}`
 }
 
-export type ShellPageBootstrapOptions = {
+type ShellPageBootstrapOptions = {
   target: PageMountTarget
   client: BridgeRpcClient | null
   replaceUrl: (href: string) => void

@@ -6,7 +6,7 @@ import {
   encodeTerminalStreamFrame,
   encodeTerminalStreamJson,
   encodeTerminalStreamText
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import {
   getRemoteRuntimeTerminalMultiplexer,
   resetRemoteRuntimeTerminalMultiplexersForTests
@@ -287,6 +287,20 @@ describe('remote terminal frame-drop resync', () => {
       server.replaySnapshotCoveredOutput('eee')
       server.output('fff')
       expect(data).toEqual(['é', '界', 'ddd', 'eee', 'fff'])
+    } finally {
+      stream.close()
+    }
+  })
+
+  it('delivers output that starts with a byte order mark without a resync', async () => {
+    const { data, snapshots, stream } = await subscribeClient()
+    try {
+      server.output('aaa')
+      server.output('\uFEFFbbb')
+      server.output('ccc')
+
+      expect(data).toEqual(['aaa', '\uFEFFbbb', 'ccc'])
+      expect(snapshots).toEqual(['INITIAL'])
     } finally {
       stream.close()
     }

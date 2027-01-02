@@ -278,7 +278,7 @@ export const agentHookTransportBlockedSchema = lazyZodSchema(() =>
   z.object({ count: z.number().int().nonnegative() }).strict()
 )
 
-export const AGENT_HOOK_LATE_STAGES = ['start', 'files', 'input', 'listener'] as const
+const AGENT_HOOK_LATE_STAGES = ['start', 'files', 'input', 'listener'] as const
 export type AgentHookLateStage = (typeof AGENT_HOOK_LATE_STAGES)[number]
 const AGENT_HOOK_LATE_STAGE_SET: ReadonlySet<string> = new Set(AGENT_HOOK_LATE_STAGES)
 
@@ -287,7 +287,7 @@ export function isAgentHookLateStage(value: unknown): value is AgentHookLateStag
 }
 
 // Closed enums only; the helper sends no pane identifiers, paths or payloads.
-export const agentHookRanLongSchema = lazyZodSchema(() =>
+const agentHookRanLongSchema = lazyZodSchema(() =>
   z
     .object({
       agent: z.enum(AGENT_HOOK_SOURCES),
@@ -343,6 +343,28 @@ export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
         'disabled_after_failure'
       ]),
       detail: z.enum(RUST_NATIVE_DAEMON_LAUNCH_DETAILS).optional()
+    })
+    .strict()
+)
+
+const APPIMAGE_COPY_PROBLEMS = ['too_slow', 'disk_space', 'cannot_run_programs', 'other'] as const
+export type AppImageCopyProblem = (typeof APPIMAGE_COPY_PROBLEMS)[number]
+
+// Records once per session why the terminal service started without the unpacked AppImage copy.
+export const appImageCopyMissingSchema = lazyZodSchema(() =>
+  z.object({ problem: z.enum(APPIMAGE_COPY_PROBLEMS) }).strict()
+)
+
+const SLOW_PROCESS_START_DURATION_BUCKETS = ['4s_10s', '10s_30s', '30s_60s', 'gte_60s'] as const
+
+// Records process creations that took 4 s or more, once per session per program kind.
+export const slowProcessStartSchema = lazyZodSchema(() =>
+  z
+    .object({
+      program: z.enum(['chat_reader', 'heavy_worker', 'runtime_other', 'agent']),
+      thread: z.enum(['worker', 'main']),
+      outcome: z.enum(['used', 'moved_in_process', 'replaced', 'failed']),
+      duration: z.enum(SLOW_PROCESS_START_DURATION_BUCKETS)
     })
     .strict()
 )

@@ -2,6 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react'
 import { Activity, Moon } from 'lucide-react'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
+import { agentRowTimeAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import { useAgentRowConversationNaming } from '@/components/dashboard/rows/use-agent-row-conversation-name'
 import { useAgentSendTargetRow } from '@/components/dashboard/rows/use-agent-send-target-row'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
@@ -13,7 +14,9 @@ import { cn } from '@/lib/class-names'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useNow } from '@/lib/window-activity/use-now'
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { RowDoneButton } from '../../threads/unified/RowDoneButton'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
@@ -33,7 +36,7 @@ import {
 } from '../surface/worktree-card-frame-geometry'
 import { AgentMarkIcon } from './AgentMarkIcon'
 import CacheTimer, { usePromptCacheCountdownForPane } from './CacheTimer'
-import { getCompactAgentStatus, getCompactAgentTimestamp } from './worktree-card-compact-agent-row'
+import { getCompactAgentStatus } from './worktree-card-compact-agent-row'
 
 /** What every thread row takes from the workspace they share. */
 export type ThreadRowLook = {
@@ -235,9 +238,7 @@ function AgentRowStatus({
   const sleepingLabel = t('auto.components.sidebar.WorktreeCardStatusSlot.sleeping', 'Sleeping')
   const time = (
     <WorktreeCardSlot
-      signal={
-        look.offline ? { kind: 'offline' } : { kind: 'time', at: getCompactAgentTimestamp(agent) }
-      }
+      signal={look.offline ? { kind: 'offline' } : { kind: 'time', at: agentRowTimeAt(agent) }}
       now={now}
       timeTone={unread ? 'unread' : undefined}
     />
@@ -316,6 +317,8 @@ export function ThreadAgentRow({
   archiveRunning: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const executionHostId = look.card.worktree.hostId
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const { name, forked } = useAgentRowConversationNaming(agent)
   const now = useNow(30_000)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, true)
@@ -370,9 +373,15 @@ export function ThreadAgentRow({
         <>
           <span
             className="inline-flex size-3.5 shrink-0 items-center justify-center"
-            title={formatAgentTypeLabel(agent.agentType)}
+            title={recomputeOn([revision, statuses], () =>
+              getAgentLabel(agent.agentType, executionHostId, statuses)
+            )}
           >
-            <AgentMarkIcon agentType={agent.agentType} active={LIVE_KINDS.has(signal.kind)} />
+            <AgentMarkIcon
+              agentType={agent.agentType}
+              executionHostId={executionHostId}
+              active={LIVE_KINDS.has(signal.kind)}
+            />
           </span>
           {message ? <span className="min-w-0 flex-1 truncate leading-3.5">{message}</span> : null}
           {cacheTimer ? (

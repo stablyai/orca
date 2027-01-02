@@ -1,12 +1,14 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getProjectGroupExecutionHostIdForRows } from '#shared/sidebar-list/hosts/host-filtering'
 import { sortActivityAt } from '../workspace-list/workspace-list-ordering'
-import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
-import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
-import type { ProjectSectionEntry } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
-import { fullyHiddenProjectGroupIds } from '../../../../src/shared/project/catalog/hidden-projects'
-import { getProjectGroupHeaderKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
-import { withRepoSectionDisplayLabels } from '../../../../src/shared/sidebar-list/sections/project-section-order'
-import { getFolderBoundGroupingRoots } from '../../../../src/shared/sidebar-list/folders/folder-workspace-occurrences'
-import { walkProjectGroupTree } from '../../../../src/shared/sidebar-list/sections/project-group-tree'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { ProjectSectionEntry } from '#shared/sidebar-list/sections/project-section-grouping'
+import { fullyHiddenProjectGroupIds } from '#shared/project/catalog/hidden-projects'
+import { getProjectGroupHeaderKey } from '#shared/sidebar-list/sections/group-keys'
+import { withRepoSectionDisplayLabels } from '#shared/sidebar-list/sections/project-section-order'
+import { getFolderBoundGroupingRoots } from '#shared/sidebar-list/folders/folder-workspace-occurrences'
+import { walkProjectGroupTree } from '#shared/sidebar-list/sections/project-group-tree'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
 import type { ProjectSectionCatalog } from './project-section-catalog'
 import type {
@@ -26,7 +28,7 @@ export type GroupTreePlacement = {
   rowView: Pick<WorktreeRowView, 'projectGroupDepth' | 'inFolderScanGroup'>
 }
 
-export type GroupFolderRows = {
+type GroupFolderRows = {
   /** Each listed group's folder workspaces and the rows nested under them, as its folder lane. */
   folderRowsByGroupId: Map<string, Worktree[]>
   /** The rows nested under them; they still count in their own projects, only their display moves. */
@@ -86,10 +88,41 @@ export function bindGroupFolderRows(
   }
 }
 
+function groupsHiddenWhenEmpty({
+  projectGroups,
+  repos,
+  unlistedHostIds
+}: Pick<
+  ProjectSectionCatalog,
+  'projectGroups' | 'repos' | 'unlistedHostIds'
+>): ReadonlySet<string> {
+  const hidden = fullyHiddenProjectGroupIds(projectGroups, repos)
+  if (!unlistedHostIds?.length) {
+    return hidden
+  }
+  const unlisted = new Set(unlistedHostIds)
+  const candidates = new Map(projectGroups.map((group) => [group.id, group]))
+  for (const group of projectGroups) {
+    if (unlisted.has(getProjectGroupExecutionHostIdForRows(group, LOCAL_EXECUTION_HOST_ID))) {
+      continue
+    }
+    // The tree shares ids across hosts. Keep a listed copy and the ancestors that lead to it.
+    let current = candidates.get(group.id)
+    while (current) {
+      candidates.delete(current.id)
+      current = current.parentGroupId ? candidates.get(current.parentGroupId) : undefined
+    }
+  }
+  return new Set([...hidden, ...candidates.keys()])
+}
+
 // The desktop sidebar's group tree, as sections in list order; without groups, its plain project list.
 export function planProjectGroupTree<S extends object>(args: {
   entries: readonly ProjectEntry[]
-  catalog: Pick<ProjectSectionCatalog, 'projectGroups' | 'projectOrderBy' | 'repoOrder' | 'repos'>
+  catalog: Pick<
+    ProjectSectionCatalog,
+    'projectGroups' | 'projectOrderBy' | 'repoOrder' | 'repos' | 'unlistedHostIds'
+  >
   folderRowsByGroupId: ReadonlyMap<string, Worktree[]>
   /** Unlisted rows; one whose project has no section ranks its registration's group. */
   activityOnlyItems: readonly Worktree[]
@@ -146,7 +179,7 @@ export function planProjectGroupTree<S extends object>(args: {
         ])
       ),
       hideEmptyGroups: args.narrowed,
-      hiddenGroupIds: fullyHiddenProjectGroupIds(args.catalog.projectGroups, args.catalog.repos),
+      hiddenGroupIds: groupsHiddenWhenEmpty(args.catalog),
       // Same Recent ranking as the desktop: a group's own sessions count as its activity.
       folderActivityByGroupId: activityByGroupId,
       projectOrderBy: args.catalog.projectOrderBy,

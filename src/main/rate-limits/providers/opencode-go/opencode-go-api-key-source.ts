@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   compareOpenCodeClaimPriority,
@@ -7,10 +7,12 @@ import {
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveOpenCodeDataDirectory } from '../../../opencode/accounts/opencode-data-directory'
 import { readOpenCodeGoCredential } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import type { OpenCodeConsoleLogin } from '../../../foreign-sqlite-readers/opencode-go-credential-result'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import {
   detectOpenCodeCredentialBackend,
+  type OpenCodeAgentEnabled,
   type OpenCodeCredentialBackend
 } from '../../../opencode/accounts/opencode-credential-backend'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
@@ -31,19 +33,26 @@ export type OpenCodeGoApiKeyTier =
   | 'opencode-auth-file'
   | 'opencode-credential-database'
 
+type OpenCodeGoStoredKey = { key: string; tier: OpenCodeGoApiKeyTier }
+
 export type OpenCodeGoApiKeyResolution =
-  | { status: 'found'; key: string; tier: OpenCodeGoApiKeyTier }
-  /** Console sign-in usage is scoped to its org. */
-  | { status: 'found'; key: string; tier: 'opencode-console-login'; orgId: string }
+  /** alternate, then consoleLogin: tried when the key is rejected or has no Go. */
+  | {
+      status: 'found'
+      key: string
+      tier: OpenCodeGoApiKeyTier
+      alternate?: OpenCodeGoStoredKey
+      consoleLogin?: OpenCodeConsoleLogin
+    }
+  /** Console sign-in usage is scoped to its org, when it names one. */
+  | ({ status: 'found'; tier: 'opencode-console-login' } & OpenCodeConsoleLogin)
   | { status: 'missing' }
   /** A credential database failed to read while OPENCODE_API_KEY was set. */
   | { status: 'credential-database-unreadable' }
 
-type OpenCodeConsoleLogin = { key: string; orgId: string }
-
 export type OpenCodeCredentialDatabaseGoKeyRead =
-  | { status: 'found'; key: string }
   /** consoleLogin: the first OpenCode Console sign-in seen; callers try it after every Go key tier. */
+  | { status: 'found'; key: string; consoleLogin?: OpenCodeConsoleLogin }
   | { status: 'missing' | 'unreadable'; consoleLogin?: OpenCodeConsoleLogin }
 
 export function getOpenCodeAuthFilePath(
@@ -90,16 +99,12 @@ function readOpenCodeInlineGoKey(environment: NodeJS.ProcessEnv): {
 }
 
 /** OpenCode 1.x /connect stores opencode-go as an api record with a key in auth.json. */
-export function readOpenCodeAuthFileGoKey(
+export async function readOpenCodeAuthFileGoKey(
   environment: NodeJS.ProcessEnv = process.env,
   homeDirectory?: string
-): string | null {
-  const path = getOpenCodeAuthFilePath(environment, homeDirectory)
-  if (!existsSync(path)) {
-    return null
-  }
+): Promise<string | null> {
   try {
-    const raw = readFileSync(path, 'utf-8')
+    const raw = await readFile(getOpenCodeAuthFilePath(environment, homeDirectory), 'utf-8')
     if (raw.length > MAX_AUTH_FILE_BYTES) {
       return null
     }
@@ -146,9 +151,10 @@ export async function readOpenCodeCredentialDatabaseGoKey(
     const read = await readOpenCodeGoCredential(path)
     if (read.status === 'found') {
       if (read.integration === 'opencode-go') {
-        return { status: 'found', key: read.key }
+        consoleLogin ??= read.consoleLogin
+        return { status: 'found', key: read.key, ...(consoleLogin && { consoleLogin }) }
       }
-      consoleLogin ??= { key: read.key, orgId: read.orgId }
+      consoleLogin ??= { key: read.key, ...(read.orgId && { orgId: read.orgId }) }
     }
     // An unreadable/foreign/locked DB may hold a key; continue looking before declaring absence.
     sawUnreadable ||= read.status === 'unreadable'
@@ -156,13 +162,34 @@ export async function readOpenCodeCredentialDatabaseGoKey(
   return { status: sawUnreadable ? 'unreadable' : 'missing', ...(consoleLogin && { consoleLogin }) }
 }
 
+/** The key OpenCode 1.x would use. */
+async function readOpenCodeV1GoKey(
+  environment: NodeJS.ProcessEnv,
+  inlineHidesAuthFile: boolean
+): Promise<OpenCodeGoStoredKey | null> {
+  const inline = readOpenCodeInlineGoKey(environment)
+  if (inline.key) {
+    return { key: inline.key, tier: 'opencode-auth-content' }
+  }
+  return inline.configured && inlineHidesAuthFile ? null : readAuthFileGoKey(environment)
+}
+
+async function readAuthFileGoKey(
+  environment: NodeJS.ProcessEnv
+): Promise<OpenCodeGoStoredKey | null> {
+  const key = await readOpenCodeAuthFileGoKey(environment)
+  return key ? { key, tier: 'opencode-auth-file' } : null
+}
+
 /** Settings wins; V1 uses inline/file auth, V2 prefers SQLite, and stored keys outrank the shared env key.
- * Unknown backends may use only env; unreadable V2 databases withhold env because it may belong to Zen.
+ * For a disabled CLI of unknown version, SQLite wins and a differing V1 or env key is the alternate.
+ * Undetected backends may use only env; unreadable V2 databases withhold env because it may belong to Zen.
  * An OpenCode 2 Console sign-in comes last: it is often Zen-only and must not mask a working Go key. */
 export async function resolveOpenCodeGoApiKey(input: {
   settingsOverride?: string
   environment?: NodeJS.ProcessEnv
   backend?: OpenCodeCredentialBackend
+  isAgentEnabled?: OpenCodeAgentEnabled
   cwd?: string
 }): Promise<OpenCodeGoApiKeyResolution> {
   const override = trimmedKey(input.settingsOverride)
@@ -185,35 +212,53 @@ export async function resolveOpenCodeGoApiKey(input: {
     }
   }
   const detected = input.backend
-    ? { backend: input.backend, managedCopy: false }
-    : await detectOpenCodeCredentialBackend(environment, input.cwd)
+    ? { backend: input.backend, source: 'enabled-cli' }
+    : await detectOpenCodeCredentialBackend(environment, input.cwd, input.isAgentEnabled)
   const backend = detected?.backend
+  const versionUnknown = detected?.source === 'disabled-cli'
+  const fromEnvironment = trimmedKey(environment[OPENCODE_API_KEY_ENV])
   let databaseUnreadable = false
   let consoleLogin: OpenCodeConsoleLogin | undefined
   if (backend === 'v2') {
     const fromDatabase = await readOpenCodeCredentialDatabaseGoKey(environment)
     if (fromDatabase.status === 'found') {
-      return { status: 'found', key: fromDatabase.key, tier: 'opencode-credential-database' }
+      // OpenCode 2 imports auth.json once, so 1.x may since use a newer key or only the env key.
+      const environmentKey: OpenCodeGoStoredKey | null = fromEnvironment
+        ? { key: fromEnvironment, tier: 'environment' }
+        : null
+      const alternate = versionUnknown
+        ? ((await readOpenCodeV1GoKey(environment, false)) ?? environmentKey)
+        : null
+      return {
+        ...fromDatabase,
+        tier: 'opencode-credential-database',
+        ...(alternate && alternate.key !== fromDatabase.key && { alternate })
+      }
     }
     databaseUnreadable = fromDatabase.status === 'unreadable'
     consoleLogin = fromDatabase.consoleLogin
   }
-  const inline = backend === 'v1' ? readOpenCodeInlineGoKey(environment) : null
-  if (inline?.key) {
-    return { status: 'found', key: inline.key, tier: 'opencode-auth-content' }
+  // OpenCode 2 ignores the inline value, so for an unknown version it must not hide auth.json.
+  const stored =
+    backend === 'v1' || versionUnknown
+      ? await readOpenCodeV1GoKey(environment, !versionUnknown)
+      : backend
+        ? await readAuthFileGoKey(environment)
+        : null
+  if (stored) {
+    return { status: 'found', ...stored, ...(consoleLogin && { consoleLogin }) }
   }
-  const fromAuthFile =
-    backend && !inline?.configured ? readOpenCodeAuthFileGoKey(environment) : null
-  if (fromAuthFile) {
-    return { status: 'found', key: fromAuthFile, tier: 'opencode-auth-file' }
-  }
-  const fromEnvironment = trimmedKey(environment[OPENCODE_API_KEY_ENV])
-  // Orca's own copy is only a hint, so its unreadable database does not withhold the env key.
-  if (fromEnvironment && databaseUnreadable && !detected?.managedCopy) {
+  // Without an enabled CLI the backend is only a hint, so its unreadable database keeps the env key.
+  if (fromEnvironment && databaseUnreadable && detected?.source === 'enabled-cli') {
     return { status: 'credential-database-unreadable' }
   }
   if (fromEnvironment) {
-    return { status: 'found', key: fromEnvironment, tier: 'environment' }
+    return {
+      status: 'found',
+      key: fromEnvironment,
+      tier: 'environment',
+      ...(consoleLogin && { consoleLogin })
+    }
   }
   if (consoleLogin) {
     return { status: 'found', ...consoleLogin, tier: 'opencode-console-login' }

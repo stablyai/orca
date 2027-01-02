@@ -147,6 +147,7 @@ export function updateEphemeralVmRuntimeStatus(
   const next = EphemeralVmRuntimeRecordSchema.parse({
     ...existing,
     ...(args.status ? { status: args.status } : {}),
+    ...(args.keepForCommitRecovery ? { keepForCommitRecovery: true } : {}),
     ...(args.cleanupStatus ? { cleanupStatus: args.cleanupStatus } : {}),
     ...(args.cleanupLastAttemptAt !== undefined
       ? { cleanupLastAttemptAt: args.cleanupLastAttemptAt }

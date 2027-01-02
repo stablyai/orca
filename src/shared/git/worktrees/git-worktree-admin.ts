@@ -37,7 +37,8 @@ function hostPathLib(platform: NodeJS.Platform = process.platform) {
   return platform === 'win32' ? path.win32 : path.posix
 }
 
-function hostPathKey(value: string, platform: NodeJS.Platform = process.platform): string {
+/** Equal for every spelling of one path on this host. */
+export function hostPathKey(value: string, platform: NodeJS.Platform = process.platform): string {
   const unc = parseWslUncPath(value)
   const drive = unc ? toWindowsWslDrivePath(unc.linuxPath) : null
   const normalized = foldDarwinPrivateTmp(hostPathLib(platform).resolve(drive ?? value), platform)
@@ -50,7 +51,8 @@ function hostPathKey(value: string, platform: NodeJS.Platform = process.platform
 export async function readWorktreeAdminDirectories(
   repoPath: string,
   options: GitAdminReadOptions,
-  requireDirectDirectories = false
+  requireDirectDirectories = false,
+  concurrency = ADMIN_READ_CONCURRENCY
 ): Promise<WorktreeAdminDirectory[]> {
   const rawCommonDir = await resolveGitCommonDirectory(repoPath, options)
   if (!rawCommonDir) {
@@ -81,7 +83,7 @@ export async function readWorktreeAdminDirectories(
   // only after the in-flight ones do, so its caller's checks still cover them.
   const linked = await mapWithConcurrencyUntilFailure(
     entries.filter((entry) => entry.isDirectory()),
-    ADMIN_READ_CONCURRENCY,
+    concurrency,
     async (entry): Promise<WorktreeAdminDirectory> => {
       const gitDir = path.join(adminDir, entry.name)
       options.beforeTouch?.()

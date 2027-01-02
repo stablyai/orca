@@ -1,6 +1,6 @@
 // Google rules ride the host's automation tick beside Look around, on desktop and `orca serve` alike.
 import { access } from 'node:fs/promises'
-import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { isGoogleTrigger } from '#shared/automation-google-triggers'
 import type { AutomationService } from '../automations/automation-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeAutomationCommands } from '../runtime/integrations/automations/runtime-automation-commands'
@@ -47,18 +47,18 @@ export function bindGoogleTriggersToAutomations(
           ([
             { GoogleTriggerChecker },
             { googleApi },
-            { listGoogleAccounts, readGoogleDefaultAccount },
+            { listGoogleAccountsIfReadable, readGoogleDefaultAccount },
             { readGoogleTriggerState, writeGoogleTriggerState }
           ]) => {
             const instance = new GoogleTriggerChecker({
               automations: () => store.listAutomations(),
               bots: () => store.getBots(),
               accounts: async () =>
-                (await listGoogleAccounts()).flatMap((entry) =>
+                (await listGoogleAccountsIfReadable())?.map((entry) =>
                   'record' in entry && entry.record.status === 'connected'
-                    ? [entry.record.email]
-                    : []
-                ),
+                    ? entry.record.email
+                    : { unavailable: entry.email }
+                ) ?? null,
               defaultAccount: readGoogleDefaultAccount,
               api: (account) => googleApi(account),
               runForEvent: (automationId, event, skip) =>

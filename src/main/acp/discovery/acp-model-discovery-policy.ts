@@ -1,6 +1,6 @@
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 
@@ -118,6 +118,8 @@ export type AcpModelDiscovery =
         }
       ): Promise<AgentSessionModelOption[]>
       listingNamesConfiguredModel: boolean
+      /** The agent answered with built-in rows because it couldn't reach its model server. */
+      isOfflineFallback?(initialized: InitializeResponse): boolean
     }
   | {
       kind: 'command'
@@ -188,6 +190,19 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
   return (
     acpListingSessionInChatFolder(discovery) ||
     (discovery.kind === 'session' && discovery.prepareChatFolderListing !== undefined)
+  )
+}
+
+/** Whether a workspace-scoped custom ACP session listing resolves and spawns in the chat folder. */
+export function acpListingRunsInWorkspace(
+  spec: { custom?: true; modelDiscovery: AcpModelDiscovery },
+  workspace: string
+): boolean {
+  return Boolean(
+    spec.custom &&
+    spec.modelDiscovery.kind === 'session' &&
+    !spec.modelDiscovery.inPrivateFolder &&
+    workspace
   )
 }
 

@@ -1,6 +1,6 @@
 import type { TextStyle } from 'react-native'
 import { codeFontFamily } from './mobile-code-font'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Desktop's main.css tokens per scheme; keep mobile on these instead of introducing inline colors.
 
@@ -18,6 +18,8 @@ const darkColors = {
   // Sheets sit a step above the screen, their groups a step above the sheet (the desktop's sidebar and secondary).
   sheetSurface: '#171717',
   sheetGroup: '#262626',
+  // A whole screen of a sheet's own groups (MCP servers, a bot's panel).
+  panelPage: '#171717',
   // A page of grouped rows (Settings): the screen's own black in dark.
   groupedPage: '#0a0a0a',
   // A translucent grey that reads on any surface: off switches, and chips or picked segments on a sheet group.
@@ -45,8 +47,9 @@ const darkColors = {
   cardPillFill: '#262626',
   // A text field's edge, 3:1 on the screen, a sheet and a sheet group (WCAG 1.4.11): desktop's dark --ring.
   inputBorder: '#737373',
-  skillToken: '#8ab4f8',
-  skillTokenSurface: 'rgba(59, 130, 246, 0.2)',
+  // A command or skill in chat text: desktop's --chat-invocation.
+  skillToken: '#d2a8ff',
+  accentBlueSurface: 'rgba(59, 130, 246, 0.2)',
   // Your own message: --chat-user-surface and --chat-user-border over --chat-canvas, text in --chat-foreground-strong.
   chatUserSurface: '#262626',
   chatUserBorder: 'rgba(250, 250, 250, 0.06)',
@@ -129,6 +132,11 @@ const darkColors = {
   // Desktop's `--chat-diff-*`: decoration mixed toward foreground for tinted rows.
   chatDiffAdded: '#a5ccac',
   chatDiffRemoved: '#d68273',
+  // Desktop's `--diff-*-background` and `--diff-*-emphasis`, for a bot's changed lines.
+  textDiffAddedBg: 'rgba(129, 184, 139, 0.16)',
+  textDiffRemovedBg: 'rgba(199, 78, 57, 0.18)',
+  textDiffAddedWord: 'rgba(129, 184, 139, 0.2)',
+  textDiffRemovedWord: 'rgba(199, 78, 57, 0.2)',
 
   // GitHub's Primer dark syntax palette (prettylights); type is its built-in orange, tag covers keys and tag names.
   syntaxComment: '#8b949e',
@@ -158,6 +166,7 @@ const lightColors: MobilePalette = {
   sheetSurface: '#f5f5f5',
   sheetGroup: '#ffffff',
   // Grey under white groups, as iOS does; on white the groups vanish.
+  panelPage: '#f5f5f5',
   groupedPage: '#f5f5f5',
   translucentFill: 'rgba(120, 120, 128, 0.16)',
   composerSurface: '#ffffff',
@@ -176,8 +185,8 @@ const lightColors: MobilePalette = {
   cardPillFill: 'rgba(120, 120, 128, 0.16)',
   // Desktop's light --ring (#a1a1a1) is under 3:1 on white, so both schemes share the dark one.
   inputBorder: '#737373',
-  skillToken: '#1d4ed8',
-  skillTokenSurface: 'rgba(59, 130, 246, 0.12)',
+  skillToken: '#6639ba',
+  accentBlueSurface: 'rgba(59, 130, 246, 0.12)',
   chatUserSurface: '#f5f5f5',
   chatUserBorder: 'rgba(10, 10, 10, 0.07)',
   chatForegroundStrong: '#1e1e1e',
@@ -235,6 +244,10 @@ const lightColors: MobilePalette = {
   diffFoldText: '#0969da',
   chatDiffAdded: '#415a0b',
   chatDiffRemoved: '#7c0808',
+  textDiffAddedBg: 'rgba(88, 124, 12, 0.13)',
+  textDiffRemovedBg: 'rgba(173, 7, 7, 0.11)',
+  textDiffAddedWord: 'rgba(88, 124, 12, 0.15)',
+  textDiffRemovedWord: 'rgba(173, 7, 7, 0.15)',
 
   // GitHub's Primer light syntax palette (prettylights).
   syntaxComment: '#59636e',
@@ -250,7 +263,30 @@ const lightColors: MobilePalette = {
   terminalBg: '#1a1b26'
 }
 
-const palettes: Record<MobileColorScheme, MobilePalette> = { dark: darkColors, light: lightColors }
+let palettes: Record<MobileColorScheme, MobilePalette> = { dark: darkColors, light: lightColors }
+
+/**
+ * The iPhone Duo shows two pages and its side strip at once, so there every page stands on one ground.
+ * Called before the first render: styles built from a palette are kept.
+ */
+export function applyOneGround(): void {
+  palettes = {
+    dark: {
+      ...darkColors,
+      chatCanvas: darkColors.bgBase,
+      panelPage: darkColors.bgBase,
+      markdownCodeBlockOnChat: '#151515'
+    },
+    // As in dark, grey groups on the page's own ground, or a grey list stands beside a white chat.
+    light: {
+      ...lightColors,
+      groupedPage: lightColors.bgBase,
+      panelPage: lightColors.bgBase,
+      sheetSurface: lightColors.bgBase,
+      sheetGroup: lightColors.bgRaised
+    }
+  }
+}
 
 export function paletteForScheme(scheme: MobileColorScheme): MobilePalette {
   return palettes[scheme]

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { ClaudeAccountSelectionChange } from '../../../../shared/agent-accounts/managed-account-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { ClaudeAccountSelectionChange } from '#shared/agent-accounts/managed-account-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { OrcaRuntimeService } from '../../orca-runtime'
 
 const capture = (name: string): string =>
@@ -15,6 +15,8 @@ const CLAUDE_SUGGESTION = `${CLAUDE_EMPTY}\x1b7\x1b[2mrun the tests again\x1b[22
 // Claude 2.1.358 full-screen and unfocused, so without a native cursor or a painted caret.
 const RULE = '─'.repeat(100)
 const CLAUDE_SHELL = `\x1b[?1049h\x1b[?25l${RULE}\r\n!\u00a0rm -rf bui\x1b7\r\n${RULE}\r\n\r\n  ! for shell mode\x1b8`
+// Taller than its box, with the cursor back at the start. It begins like Claude's placeholder.
+const CLAUDE_TALL_DRAFT = `\x1b[?1049h\x1b[?1004h\x1b[?25l${RULE}\r\n❯ \x1b7Try "make deploy" first\r\n  second line\r\n─── ↓ 5 more ${'─'.repeat(87)}\x1b8`
 // Codex drops its footer under a draft taller than its composer and marks the hidden top with a dim arrow.
 const CODEX_TALL_DRAFT =
   '\x1b[?25h\x1b[H\x1b[2J\x1b[10;1H\x1b[1m›\x1b[22m fourth line\x1b[10;97H\x1b[2m↑\x1b[22m' +
@@ -84,7 +86,7 @@ async function runtimeShowing(panes: [ptyId: string, agent: TuiAgent, screen: st
     serializeProviderBuffer: async (ptyId) =>
       ptyId.startsWith('unshown')
         ? {
-            data: ptyId === 'unshown-draft' ? CLAUDE_DRAFT : CLAUDE_EMPTY,
+            data: ptyId === 'unshown-tall-draft' ? CLAUDE_TALL_DRAFT : CLAUDE_EMPTY,
             cols: 100,
             rows: 30,
             seq: 1,
@@ -155,6 +157,7 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
       '\x1b[1m!\x1b[0m \x1b7\r\n\r\n  gpt-5.4 default · ~\r\n  Shell mode\x1b8'
     ],
     ['claude-shell', 'claude', CLAUDE_SHELL],
+    ['claude-tall-draft', 'claude', CLAUDE_TALL_DRAFT],
     ['codex-tall-draft', 'codex', CODEX_TALL_DRAFT],
     ['codex-placeholder', 'codex', capture('codex-0-137-0-rotating-placeholder')],
     ['agy-draft', 'antigravity', capture('antigravity-1-4-11-draft-with-background-task')],
@@ -171,6 +174,7 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     'codex-shell',
     'codex-shell-empty',
     'claude-shell',
+    'claude-tall-draft',
     'codex-tall-draft',
     'agy-draft'
   ])
@@ -181,8 +185,9 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     '!rm -rf bui'
   ])
   // Part of a draft must not pass for the whole.
-  const partial = ['codex-ruled-tall', 'codex-filled-full']
+  const partial = ['codex-ruled-tall', 'codex-filled-full', 'claude-tall-draft']
   expect(partial.map((ptyId) => panes.parts.screens.readCaughtUpComposerTypedText(ptyId))).toEqual([
+    null,
     null,
     null
   ])
@@ -221,4 +226,17 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
   await vi.waitFor(() =>
     expect(wouldStop).toEqual([...switched, ['typed', true], ['mid-frame', true]])
   )
+})
+
+it("restarts no terminal over a tall draft that only the daemon's snapshot shows", async () => {
+  const panes = await runtimeShowing([])
+  panes.parts.registry.registerPty('unshown-tall-draft', 'wt-1')
+  panes.runClaudeConversation('unshown-tall-draft', 'a')
+  panes.showSelectedClaudeAccount('b')
+  const restart = vi.spyOn(panes.parts.restarts, 'restartAgentPaneInPlace')
+
+  expect(
+    await panes.parts.usageLimits.moveRunningClaudePanes({ ...A_TO_B, runningSessions: 'restart' })
+  ).toMatchObject({ notMoved: 1 })
+  expect(restart).not.toHaveBeenCalled()
 })

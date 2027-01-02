@@ -1,7 +1,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
-import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import type { CsvFilePreview } from '../csv/preview/csv-file-content'
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 
@@ -45,6 +45,7 @@ export type FileContent = {
   isImage?: boolean
   mimeType?: string
   fileIdentity?: string
+  contentByteLength?: number
   /** Editor baseline of `content` as it was read, when the read already hashed it. */
   diskSignature?: string
   /** The grant that served a host file outside every workspace, renewed or minted by the read. */

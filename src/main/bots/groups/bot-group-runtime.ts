@@ -17,6 +17,9 @@ import type {
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botGroupRoomMembers, isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
+import { botWorkAllowed, botWorkAttempt } from '../../runtime/construction/bot-work-allowed'
+import type { BotGroupRemoteHandOffIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
@@ -58,7 +61,7 @@ import {
   type GroupPeerScope
 } from './bot-group-peer-requests'
 import { groupAnswerTurn, saveGroupPeerAnswer, type GroupAnswerTurn } from './bot-group-peer-answer'
-import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
+import { handOffRemoteAnswerMentions, noteGroupTurnMailed } from './bot-group-mention-handoffs'
 import type { GroupTurnOperation } from './bot-group-turn-operation'
 import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
@@ -326,6 +329,23 @@ export class BotGroupRuntime {
     }
   }
   saveAnswer = (turn: GroupAnswerTurn, text: string) => saveGroupPeerAnswer(this, turn, text)
+  /** A remote member's answer reached the room: members its whole body names take their turns. */
+  remoteAnswerPlaced = (intent: BotGroupRemoteHandOffIntent): void => {
+    const settle = (): void => {
+      const allowed = botWorkAllowed(this.runtime, settle)
+      const isCurrent = botWorkAttempt(() => !isHostShuttingDown() && this.ownsDatabase(), allowed)
+      if (!isCurrent()) {
+        return
+      }
+      void handOffRemoteAnswerMentions(this, intent, isCurrent).catch((error: unknown) => {
+        console.warn('[bot-groups] could not hand off a remote answer', error)
+        void import('./bot-group-latest')
+          .then(({ retryBotGroupReplies }) => retryBotGroupReplies(this))
+          .catch(() => undefined)
+      })
+    }
+    settle()
+  }
   recordWorker = (operation: string | null, dispatchId: string) =>
     recordGroupWorker(this, operation, dispatchId)
 }

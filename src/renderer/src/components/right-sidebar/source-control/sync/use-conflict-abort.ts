@@ -11,12 +11,12 @@ import {
 import type {
   GitAbortOperationRequest,
   GitConflictOperation
-} from '../../../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 import type { AbortConflictOperation } from '../listing/operation-target'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { refreshSourceControlAfterRemoteAction } from './remote-refresh'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { uncodedFailureToastText, extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toastIfOperationRunChanged } from './operation-run-changed-toast'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -127,16 +127,18 @@ export function useSourceControlConflictAbort({
                   )
             )
             toast.error(
-              isRebase
-                ? translate(
-                    'auto.components.right.sidebar.SourceControl.abortRebaseFailed',
-                    'Abort rebase failed'
-                  )
-                : translate(
-                    'auto.components.right.sidebar.SourceControl.abortMergeFailed',
-                    'Abort merge failed'
-                  ),
-              { description: message }
+              ...uncodedFailureToastText(
+                isRebase
+                  ? translate(
+                      'auto.components.right.sidebar.SourceControl.abortRebaseFailed',
+                      'Abort rebase failed'
+                    )
+                  : translate(
+                      'auto.components.right.sidebar.SourceControl.abortMergeFailed',
+                      'Abort merge failed'
+                    ),
+                message
+              )
             )
             operationStore.setState({
               remoteActionError: {

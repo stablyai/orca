@@ -6,14 +6,22 @@ export type CanvasReleaseHooks =
       onSyncHold?: () => void
       onRelease?: () => void
       onBeforeRestore?: () => void
+      getWebglContext?: () => WebGL2RenderingContext | undefined
       isSynchronizedFrameActive?: () => boolean
       /** False for laid-out hidden prewarms (e.g. opacity:0 worktrees) so unminimize defers them after visible paint. */
       isVisible?: () => boolean
     }
 
-export type CanvasGeometryTarget = {
+type FlushParentBoxProbe = {
+  isConnected: boolean
+  getClientRects: () => { length: number }
+}
+
+type CanvasGeometryTarget = {
   terminalKey?: object
   hasBox: boolean
+  flushingFrontBuffer: boolean
+  flushParent: FlushParentBoxProbe | null
   boxHiddenDeadline: number | null
   lastDevicePixelSize: { width: number; height: number } | null
   syncHiddenState: () => void
@@ -23,6 +31,7 @@ export type CanvasReleaseRecord = CanvasGeometryTarget & {
   view: Window & typeof globalThis
   disconnectObservers?: () => void
   cancelTimer: () => void
+  cancelFrontBufferFlush: (() => void) | null
   timer: number | null
   timerDeadline: number | null
   unsubscribeReleasable: (() => void) | null
@@ -33,6 +42,8 @@ export type CanvasReleaseRecord = CanvasGeometryTarget & {
   suspendedDeadline: number | null
   atlasShrunk: boolean
   released: boolean
+  frontBufferFlushed: boolean
+  frontBufferFlushRegrowthRetries: number
   tracked: boolean
   canRelease: () => boolean
   onBeforeRestore?: () => void
@@ -115,7 +126,8 @@ export function reconcileVisibleCanvasBox(
   canvas: HTMLCanvasElement,
   target: CanvasGeometryTarget
 ): void {
-  if (!target.hasBox && canvas.isConnected && canvas.getClientRects().length > 0) {
+  const probe: FlushParentBoxProbe | null = target.flushingFrontBuffer ? target.flushParent : canvas
+  if (!target.hasBox && probe && probe.isConnected && probe.getClientRects().length > 0) {
     target.hasBox = true
     target.boxHiddenDeadline = null
   }
@@ -129,6 +141,9 @@ export function observeWebglCanvasGeometry(
   hiddenReleaseDelayMs: number
 ): () => void {
   const resize = new view.ResizeObserver((entries) => {
+    if (target.flushingFrontBuffer) {
+      return
+    }
     const entry = entries.at(-1)
     const box = entry?.contentRect
     const nextHasBox = Boolean(box && (box.width > 0 || box.height > 0))
@@ -150,6 +165,9 @@ export function observeWebglCanvasGeometry(
   })
   // Why: a resize while hidden regrows the backing without a box change, so no resize entry follows.
   const mutation = new view.MutationObserver(() => {
+    if (target.flushingFrontBuffer) {
+      return
+    }
     if (canvas.width > 0 && canvas.height > 0) {
       reconcileVisibleCanvasBox(canvas, target)
     }

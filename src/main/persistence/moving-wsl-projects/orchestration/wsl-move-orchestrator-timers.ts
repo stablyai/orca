@@ -12,6 +12,8 @@ import {
 import { WslMoveOrchestratorAwayWaits } from './wsl-move-orchestrator-away'
 import type { WslMoveOrchestratorStepEnd } from './wsl-move-orchestrator-step'
 
+const LONGEST_RECHECK_MS = WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS.at(-1)!
+
 export class WslMoveOrchestratorTimers {
   private readonly timers = new Map<string, () => void>()
   private readonly away: WslMoveOrchestratorAwayWaits
@@ -28,7 +30,9 @@ export class WslMoveOrchestratorTimers {
     this.cancelState(key)
     const delay = wslMoveOrchestratorTimerDelay(record, this.ports.now())
     if (delay !== null && !disposed) {
-      this.arm(key, record.distro, delay)
+      const { state } = record
+      const due = state.kind === 'backoff' ? state.nextAttemptAt : undefined
+      this.arm(key, record.distro, delay, due)
     }
   }
 
@@ -41,11 +45,17 @@ export class WslMoveOrchestratorTimers {
     }
   }
 
-  private arm(key: string, distro: string, delay: number): void {
+  /** `notBefore`: a timer can fire a millisecond early, and a step then would learn nothing. */
+  private arm(key: string, distro: string, delay: number, notBefore = 0): void {
     this.timers.set(
       key,
       this.ports.schedule(delay, () => {
         this.timers.delete(key)
+        const left = notBefore - this.ports.now()
+        if (left > 0) {
+          this.arm(key, distro, Math.min(left, LONGEST_RECHECK_MS), notBefore)
+          return
+        }
         void this.fire(distro)
       })
     )
@@ -64,7 +74,7 @@ export class WslMoveOrchestratorTimers {
     this.away.afterStep(key, record, end, disposed)
     const unwatched = !this.timers.has(key) && !this.away.waits(key)
     if (wslMoveIsWaiting(record) && unwatched && !disposed) {
-      this.arm(key, record.distro, WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS.at(-1)!)
+      this.arm(key, record.distro, LONGEST_RECHECK_MS)
     }
   }
 

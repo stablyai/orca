@@ -18,6 +18,10 @@ import {
 import { homeListStylesSheet as stylesSheet } from './home-list-styles'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { spacing, type } from '../theme/mobile-theme'
+import {
+  HomeComputerUpdateButton,
+  type HomeComputerUpdate
+} from './updates/HomeComputerUpdateButton'
 
 const MACHINE_GLYPHS: Record<'laptop' | 'desktop' | 'server', LucideIcon> = {
   laptop: Laptop,
@@ -75,6 +79,8 @@ export function MobileHomeDesktopRow(props: {
   /** Folded away under Not connected: how long ago it was last connected ("3d"), which tells
    *  same-named computers apart. */
   seenAgo?: string
+  /** Its Orca update, which takes the right of the row while there is one. */
+  update?: HomeComputerUpdate
   onPress: () => void
   /** None when the row has no actions. */
   onLongPress: (() => void) | undefined
@@ -158,6 +164,7 @@ export function MobileHomeDesktopRow(props: {
     : seen && !credentialHint
       ? seen
       : statusLabel
+  const { update } = props
   const needsYou = connected ? props.needsYou : 0
   const needsYouLabel =
     needsYou > 0
@@ -181,7 +188,7 @@ export function MobileHomeDesktopRow(props: {
     title: display.title
   })
 
-  return (
+  const row = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -193,13 +200,22 @@ export function MobileHomeDesktopRow(props: {
           props.onLongPress?.()
         }
       }}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+      style={({ pressed }) => [
+        styles.row,
+        update && ownStyles.besideUpdate,
+        pressed && styles.rowPressed
+      ]}
       onPress={props.onPress}
       onLongPress={props.onLongPress}
       delayLongPress={400}
     >
       <View style={styles.status}>
-        <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
+        <View
+          style={[
+            styles.statusDot,
+            { backgroundColor: update?.away ? colors.statusAmber : dotColor }
+          ]}
+        />
       </View>
       <View style={[styles.text, ownStyles.text]}>
         {/* One line: the name, then how it is on the right; a problem's hint follows under it. */}
@@ -207,13 +223,13 @@ export function MobileHomeDesktopRow(props: {
           <Text style={[styles.title, ownStyles.name]} numberOfLines={1}>
             {display.title}
           </Text>
-          {state ? (
+          {state && !update ? (
             <Text style={[ownStyles.state, { color: statusColor }]} numberOfLines={1}>
               {state}
             </Text>
           ) : null}
         </View>
-        {details.map((line) => (
+        {(update?.away ? [] : details).map((line) => (
           <Text key={line.key} style={styles.detail} numberOfLines={3}>
             {line.text}
           </Text>
@@ -221,9 +237,19 @@ export function MobileHomeDesktopRow(props: {
       </View>
     </Pressable>
   )
+  return update ? (
+    <View style={ownStyles.withUpdate}>
+      {row}
+      <HomeComputerUpdateButton computer={display.title} update={update} />
+    </View>
+  ) : (
+    row
+  )
 }
 
 const ownStylesSheet = themedStyleSheet(() => ({
+  withUpdate: { flexDirection: 'row', alignItems: 'center' },
+  besideUpdate: { flex: 1, minWidth: 0 },
   line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 24 },
   text: { paddingBottom: 11, paddingRight: spacing.lg },
   name: { flexShrink: 1, fontWeight: '400' },

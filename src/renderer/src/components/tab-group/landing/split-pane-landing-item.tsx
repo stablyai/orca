@@ -1,4 +1,9 @@
 import { useEffect, useEffectEvent } from 'react'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 
 /** Hide shortcuts on narrow cards so labels keep the room. */
 export function LandingItemShortcut({ label }: { label: string | null }): React.JSX.Element | null {
@@ -13,8 +18,8 @@ export function LandingItemShortcut({ label }: { label: string | null }): React.
 }
 
 export function landingQueryMatches(label: string, query: string): boolean {
-  const needle = query.trim().toLowerCase()
-  return needle === '' || label.toLowerCase().includes(needle)
+  const text = foldSearchText(label)
+  return toSearchWords(query).every((word) => includesComposedSearchText(text, word))
 }
 
 /** Fires after a result group commits a different set of rows, never on a re-render that

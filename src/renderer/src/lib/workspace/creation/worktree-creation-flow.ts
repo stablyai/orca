@@ -11,7 +11,7 @@ import {
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   isInstantFolderWorktreeCreation,
   showWorktreeCreationError
@@ -274,6 +274,7 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     environmentCheck: undefined,
     checkoutProgress: undefined,
     worktreeId: undefined,
+    workspaceCreated: undefined,
     chatHandedOffAt: undefined
   })
   store.setActivePendingWorktreeCreation(creationId)

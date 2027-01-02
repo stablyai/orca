@@ -45,9 +45,7 @@ export function collectLocalBotIdsByHome(
   return existingBotIdsByHome
 }
 
-export type CatalogBotGroupsSource =
-  | readonly CatalogBotGroupRef[]
-  | (() => readonly CatalogBotGroupRef[])
+type CatalogBotGroupsSource = readonly CatalogBotGroupRef[] | (() => readonly CatalogBotGroupRef[])
 
 function resolveBotGroups(source?: CatalogBotGroupsSource): readonly CatalogBotGroupRef[] {
   return typeof source === 'function' ? source() : (source ?? [])
@@ -250,7 +248,7 @@ export function prunePendingWorktreesFromScan(
 
 export function watchFallbackOwnershipRows(params: {
   readonly listResolvedWorktrees: () => Promise<unknown>
-  readonly hasResolvedWorktrees: () => boolean
+  readonly hasCurrentResolvedWorktrees: () => boolean
   readonly onRefreshed: () => void
   readonly onScheduleReconcile: () => void
   readonly onClientEvent: (
@@ -259,9 +257,13 @@ export function watchFallbackOwnershipRows(params: {
   ) => () => void
   readonly store: RuntimeStore | null
 }): () => void {
+  let disposed = false
   let refreshInFlight = false
   let refreshQueued = false
   const refreshFallbackRows = (): void => {
+    if (disposed) {
+      return
+    }
     if (refreshInFlight) {
       refreshQueued = true
       return
@@ -270,13 +272,16 @@ export function watchFallbackOwnershipRows(params: {
     void params
       .listResolvedWorktrees()
       .then(() => {
+        if (disposed) {
+          return
+        }
         params.onRefreshed()
         params.onScheduleReconcile()
       })
       .catch(() => {})
       .finally(() => {
         refreshInFlight = false
-        if (refreshQueued) {
+        if (!disposed && refreshQueued) {
           refreshQueued = false
           refreshFallbackRows()
         }
@@ -291,14 +296,16 @@ export function watchFallbackOwnershipRows(params: {
     { consumesTerminalSideEffects: false }
   )
   const unsubStore = params.store?.onStateWritten?.((domains, options) => {
-    if (savedWorkspaceMembershipState(domains, options)) {
+    if (!disposed && savedWorkspaceMembershipState(domains, options)) {
       params.onScheduleReconcile()
     }
   })
-  if (!params.hasResolvedWorktrees()) {
+  if (!params.hasCurrentResolvedWorktrees()) {
     refreshFallbackRows()
   }
   return () => {
+    disposed = true
+    refreshQueued = false
     unsubEvents()
     unsubStore?.()
   }

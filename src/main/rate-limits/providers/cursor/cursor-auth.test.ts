@@ -10,9 +10,10 @@ import type * as Keychain from '../../../macos-keychain/generic-password'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../../shared/secure-storage/windows-security-addon'
-import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
+} from '#shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { readCursorAuthSession } from './cursor-auth'
+import { isCursorKeychainAllowed, rememberCursorKeychainAllowed } from './cursor-keychain-consent'
 import { CursorKeychainPrompt } from './cursor-keychain-prompt'
 import { clearRejectedCursorTokens } from './cursor-session-token'
 import { resetCursorSafeStorageCacheForTests } from './cursor-windows-safe-storage'
@@ -45,6 +46,7 @@ let dir: string
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'cursor-auth-'))
   resetCursorSafeStorageCacheForTests()
+  rememberCursorKeychainAllowed(false)
   clearRejectedCursorTokens()
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   vi.mocked(runProcess).mockReset()
@@ -140,11 +142,39 @@ function nextKeychainPrompt() {
   return started.promise
 }
 
+it('asks for the Keychain only on a click until someone allows it once (#66829)', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'mac-safe-storage-secret', 1003))
+  const background = () => readCursorAuthSession(desktopSessionOptions())
+  const restart = () => resetCursorSafeStorageCacheForTests()
+  expect(await background()).toMatchObject({ failureKind: 'keychain-permission-needed' })
+  expect(execFile).not.toHaveBeenCalled()
+
+  const clicked = nextKeychainPrompt()
+  const click = readCursorAuthSession({ ...desktopSessionOptions(), asked: true })
+  ;(await clicked).finish(null, 'mac-safe-storage-secret\n')
+  expect(await click).toMatchObject({ status: 'ok' })
+  expect(await isCursorKeychainAllowed()).toBe(true)
+
+  // "Allow" instead of "Always Allow": macOS asks at the next launch, and then no more.
+  restart()
+  const relaunch = nextKeychainPrompt()
+  const poll = background()
+  await relaunch
+  await vi.advanceTimersByTimeAsync(3_250)
+  expect(await poll).toMatchObject({ failureKind: 'keychain-unavailable' })
+  restart()
+  expect(await background()).toMatchObject({ failureKind: 'keychain-permission-needed' })
+  expect(execFile).toHaveBeenCalledTimes(2)
+})
+
 it('keeps one Keychain prompt open until it is answered, for polls and clicks (#91381)', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
   const unanswered = { status: 'error', failureKind: 'keychain-unavailable' }
   ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'mac-safe-storage-secret', 1003))
+  rememberCursorKeychainAllowed(true)
   const shown = nextKeychainPrompt()
   const poll = readCursorAuthSession(desktopSessionOptions())
   const prompt = await shown
@@ -183,6 +213,7 @@ it('keeps one Keychain prompt open until it is answered, for polls and clicks (#
 it('decrypts cursor-safe-storage:v1: IDE tokens on macOS and Linux (#37785)', async () => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
   ideProfile(safeStorageCbcEncrypt(jwt, 'v10', 'mac-safe-storage-secret', 1003))
+  rememberCursorKeychainAllowed(true)
   const prompt = nextKeychainPrompt()
   const read = readCursorAuthSession(desktopSessionOptions())
   ;(await prompt).finish(null, 'mac-safe-storage-secret\n')

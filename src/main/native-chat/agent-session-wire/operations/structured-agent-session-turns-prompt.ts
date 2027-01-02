@@ -1,9 +1,9 @@
 import { stat } from 'node:fs/promises'
 import { basename, isAbsolute } from 'node:path'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
   agentSessionPromptQuestions,
@@ -13,15 +13,15 @@ import {
   legacyAgentSessionSelectedOptionId,
   type AgentSessionPromptResponse,
   type AgentSessionQuestionAnswer
-} from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+} from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import type {
   AgentJournalApprovalItem,
   AgentJournalQuestionItem,
   AgentJournalResolution
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionPromptResult } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionPromptResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionRefusalReason } from '#shared/agent-session/failures/agent-session-refusal-details'
 import { isAgentSessionAttachmentExpiredError } from '../../agent-session-attachments/agent-session-attachment-claims'
 import {
   AgentSessionPromptAnswerRejectedError,
@@ -151,7 +151,7 @@ export async function performPrompt(
   const choice = readPromptChoice(prompt, input)
   if (!choice) {
     return invalid(
-      'optionRejected',
+      'promptAnswerInvalid',
       input.optionId !== undefined
         ? `Option ${input.optionId} is not offered by item ${input.itemId}.`
         : `The answers do not match the questions on item ${input.itemId}.`
@@ -168,7 +168,7 @@ export async function performPrompt(
         Buffer.byteLength(other, 'utf8') > AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES
     )
   ) {
-    return invalid('optionRejected', 'The answer is too long with its files. Shorten it.')
+    return invalid('promptAnswerInvalid', 'The answer is too long with its files. Shorten it.')
   }
   const missing = await missingAttachments(choice.answers)
   if (missing.length > 0) {
@@ -222,7 +222,17 @@ export async function performPrompt(
       return invalid('promptGone', error.message)
     }
     if (!committed.item && error instanceof AgentSessionPromptAnswerRejectedError) {
-      return invalid('optionRejected', error.message)
+      return {
+        ok: false,
+        refusal: refuse(
+          'agent_session_operation_invalid',
+          {
+            reason: 'promptAnswerInvalid',
+            ...(error.answerProblem ? { answerProblem: error.answerProblem } : {})
+          },
+          error.message
+        )
+      }
     }
     if (!committed.item && isAgentSessionAttachmentExpiredError(error)) {
       return {

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type React from 'react'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import {
   readCombinedDiffViewMemory,
@@ -11,6 +12,7 @@ export function useCombinedDiffViewPersist({
   combinedGitStatusSignature,
   entryCount,
   entrySignature,
+  listSnapshot,
   memoryLeaseRef,
   scrollContainerRef,
   sectionHeights,
@@ -21,6 +23,7 @@ export function useCombinedDiffViewPersist({
   combinedGitStatusSignature: string
   entryCount: number
   entrySignature: string
+  listSnapshot: readonly GitStatusEntry[] | undefined
   memoryLeaseRef: React.RefObject<CombinedDiffViewLease | null>
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
   sectionHeights: Record<number, number>
@@ -42,6 +45,7 @@ export function useCombinedDiffViewPersist({
         gitStatusSignature: combinedGitStatusSignature,
         sections,
         sectionHeights,
+        listSnapshot,
         loadedIndices: Array.from(loadedIndicesRef.current).filter(
           (index) => !sections[index]?.loading
         )
@@ -51,6 +55,7 @@ export function useCombinedDiffViewPersist({
     combinedGitStatusSignature,
     entryCount,
     entrySignature,
+    listSnapshot,
     loadedIndicesRef,
     memoryLeaseRef,
     scrollContainerRef,

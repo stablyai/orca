@@ -1,12 +1,14 @@
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { SUMMARY_STATE_ORDER } from '@/lib/agent-status/presentation/agent-summary-state-order'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { agentRowDisplayDotState as getAgentDotState } from '#shared/agent-row-dot-state'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type SummaryAgentGroup = {
+type SummaryAgentGroup = {
   state: AgentDotState
   agents: DashboardAgentRowData[]
 }
@@ -231,11 +233,13 @@ export function summarizeAgents(
 
 export function summarizeAgentIdentities(
   agents: DashboardAgentRowData[],
-  t: Translate = translate
+  t: Translate = translate,
+  executionHostId?: ExecutionHostId,
+  statuses?: HostStructuredAgentsStatuses
 ): string {
   return agents
     .map((agent) => {
-      const agentLabel = formatAgentTypeLabel(agent.agentType)
+      const agentLabel = getAgentLabel(agent.agentType, executionHostId, statuses)
       const stateLabel = formatSummaryStateLabel(getAgentDotState(agent), t)
       return t('sidebar.agentSummary.agentIdentityState', '{{agent}} {{status}}', {
         agent: agentLabel,

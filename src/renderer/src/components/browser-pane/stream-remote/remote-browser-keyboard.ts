@@ -3,7 +3,7 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 import {
   shortcutProducesText,
   textInputOwnsComposition
-} from '../../../../../shared/keybindings/text-input-shortcut-policy'
+} from '#shared/keybindings/text-input-shortcut-policy'
 
 type RemoteBrowserKeyboardEvent = {
   key: string

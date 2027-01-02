@@ -1,4 +1,6 @@
+import type { InputAck, InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import type { SavedKittyImage } from '../../daemon/emulation/kitty-image-screens'
 import type { DaemonLaunchNoteChange } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type {
   PtyFencedTerminationRequest,
@@ -78,6 +80,8 @@ export type PtySpawnOptions = {
   startupNotice?: string
   commandDelivery?: 'renderer' | 'provider'
   startupCommandDelivery?: StartupCommandDelivery
+  /** A person wrote `command`, so the shell may keep it in its history; never set for lines Orca builds, which can hold a prompt. */
+  userWroteCommand?: true
   /** Minimal allowlisted launch ownership preserved by daemon reattach. */
   launchAgent?: TuiAgent
   /** Workspace identity also scopes local shell history. */
@@ -166,8 +170,18 @@ export type IPtyProvider = {
   /** Exact provider readback: false only when the provider answered that the PTY is absent. */
   probePtyLiveness?: (id: string) => Promise<boolean | null>
   write(id: string, data: string): boolean | void
+  writeNumbered?(
+    id: string,
+    data: string,
+    frame: NumberedInput,
+    reply: InputReply
+  ): InputAck['reason']
   /** Durable claims require real write settlement; fire-and-forget providers must report inability to settle. */
-  writeWithSettlement: (id: string, data: string) => WriteSettlement | Promise<WriteSettlement>
+  writeWithSettlement: (
+    id: string,
+    data: string,
+    policy?: 'typing'
+  ) => WriteSettlement | Promise<WriteSettlement>
   resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void
   /** Best-effort kernel backpressure; unsupported/legacy providers omit or no-op, leaving output caps to bound memory. */
   pauseProducer?: (id: string) => void
@@ -183,6 +197,8 @@ export type IPtyProvider = {
     id: string,
     opts?: PtyProviderBufferSnapshotOptions
   ) => Promise<PtyProviderBufferSnapshot | null>
+  /** Images the text of the snapshot at `paintedSeq` cannot carry. */
+  getImages?: (id: string, paintedSeq?: number) => Promise<SavedKittyImage[]>
   supportsVisibleProjectionSnapshot?(id: string): boolean
   /** Whether this exact PTY can return a sequence-safe provider snapshot. */
   canProvideAuthoritativeBufferSnapshot?: (id: string) => boolean

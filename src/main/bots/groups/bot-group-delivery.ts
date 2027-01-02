@@ -1,15 +1,16 @@
-import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { z } from 'zod'
-import type {
-  BotGroupMessage,
-  BotGroupSend,
-  BotGroupTurn
-} from '../../../shared/bots/groups/bot-group'
-import { isBotGroupPersonPost } from '../../../shared/bots/groups/bot-group-turn-takeovers'
-import { botGroupPostReach } from '../../../shared/bots/groups/bot-group-post-reach'
+import {
+  botGroupRemoteKey,
+  type BotGroupMessage,
+  type BotGroupSend,
+  type BotGroupTurn
+} from '#shared/bots/groups/bot-group'
+import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { botGroupPostReach } from '#shared/bots/groups/bot-group-post-reach'
 import { titleThread } from './bot-group-thread-rename'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import * as attachments from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from '../chats/bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
@@ -32,7 +33,8 @@ import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { placeRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
-import { remoteAsksFor } from './bot-group-remote-question'
+import { remoteAsksFor, type RemoteQuestion } from './bot-group-remote-question'
+import { otherMemberNames } from './bot-group-remote-members'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 
 export type SendBotGroupMessageOptions = {
@@ -46,7 +48,7 @@ export async function sendBotGroupMessage(
   options: SendBotGroupMessageOptions = {}
 ): Promise<BotGroupMessage> {
   // The remote questions of a post stored by this call; a replayed send dispatches none.
-  let remoteBodies: Map<string, string> | null = null
+  let remoteQuestions: Map<string, RemoteQuestion> | null = null
   const message = await runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
     const existing = groups.store.message(input.messageId)
     if (existing) {
@@ -96,11 +98,15 @@ export async function sendBotGroupMessage(
     const remote = remoteAsksFor(
       group,
       audience,
-      history,
-      completed,
       { id: input.messageId, text: input.text, images, ...(command ? { command } : {}) },
-      groups.store.get(group.id).name,
-      (id) => groups.store.message(id)
+      {
+        groupName: groups.store.get(group.id).name,
+        peerNames: (member) => otherMemberNames(group, bots, botGroupRemoteKey(member)),
+        history,
+        completed,
+        postOf: (id) => groups.store.message(id)
+      },
+      options.local === true
     )
     const stored = groups.store.append(
       {
@@ -122,13 +128,15 @@ export async function sendBotGroupMessage(
     if (input.threadId && !command) {
       titleThread(groups, input.threadId, stored)
     }
-    remoteBodies = remote?.bodies ?? null
+    remoteQuestions = remote?.questions ?? null
     return stored
   })
   // Marks its asks in flight before any reader can see the post.
-  void deliverRemoteAsks(groups, message, remoteBodies)
+  void deliverRemoteAsks(groups, message, remoteQuestions)
   groups.changed(message.groupId)
   for (const turn of message.turns) {
+    // Ends the move of a bot that is being moved, whose turn goes on as soon as the bot stays.
+    groups.runtime.parts.bots.records.departures.turnsAway(turn.botId)
     void deliverTurn(groups, message, turn)
   }
   return message
@@ -144,6 +152,11 @@ export async function deliverTurn(
   owns: () => boolean = groups.ownsDatabase
 ): Promise<string | undefined> {
   if (groups.deliveries.has(turn.operationId)) {
+    return undefined
+  }
+  const { departures } = groups.runtime.parts.bots.records
+  if (!run && departures.leaving().has(turn.botId)) {
+    // Stays pending: it goes on once the bot stays (releaseHeldBotMail), or ends as the bot leaves the room.
     return undefined
   }
   async function submit(context: string, isCurrent: () => boolean): Promise<string | undefined> {
@@ -183,15 +196,7 @@ export async function deliverTurn(
           botName: turn.botName,
           roomName: group.name,
           threadTitle: message.threadId ? botGroupRoomTitle(group, message.threadId) : undefined,
-          peerNames: groups.runtime.parts.bots.records
-            .list()
-            .filter(
-              (bot) =>
-                bot.id !== turn.botId &&
-                !bot.paused &&
-                group.members.some((member) => member.botId === bot.id)
-            )
-            .map((bot) => bot.name),
+          peerNames: otherMemberNames(group, groups.runtime.parts.bots.records.list(), turn.botId),
           context,
           run,
           cliCommand: botSessionCliCommand(turn.sessionId)

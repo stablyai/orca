@@ -11,10 +11,12 @@ import { HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
 import { useHostScreenController, type HostScreenController } from './use-host-screen-controller'
+import type { OnRowPatched } from './workspace-actions/use-host-worktree-row-writes'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
 import { useThemedStyles } from '../theme/themed-styles'
-import { SentWorkspaceCards } from '../new-workspace/sent/SentWorkspaceCards'
+import { useSentWorkspaces } from '../new-workspace/sent/sent-workspaces'
+import { SentWorkspaceTray } from '../new-workspace/sent/SentWorkspaceTray'
 
 // As long as the app's other transient toasts stay up.
 const NOTICE_TOAST_MS = 3_000
@@ -27,9 +29,9 @@ function HostNoticeToast({
   controller: HostScreenController
   bottomBarHeight: number
 }) {
-  const { noticeParam, routeNotice, setDismissedNotice, state } = controller
+  const { noticeParam, routeNotice, dismissRouteNotice, state } = controller
   // The update notice takes this spot while it shows.
-  const hidden = controller.hidden || controller.actions.deleteFailure?.hostUpdate === true
+  const hidden = controller.hidden || controller.actions.hostUpdateFailure !== null
   const { actionError, serverNotice, setActionError, setServerNotice } = state
   const sheetOpen =
     state.showWorkspaceOptions || state.actionTarget !== null || state.showNewWorktree
@@ -45,8 +47,8 @@ function HostNoticeToast({
         setActionError('')
       } else if (serverNotice) {
         setServerNotice(null)
-      } else {
-        setDismissedNotice(noticeParam ?? null)
+      } else if (noticeParam) {
+        dismissRouteNotice(noticeParam)
       }
     }, NOTICE_TOAST_MS)
     return () => clearTimeout(timer)
@@ -57,7 +59,7 @@ function HostNoticeToast({
     setActionError,
     setServerNotice,
     noticeParam,
-    setDismissedNotice
+    dismissRouteNotice
   ])
   return <TransientToast message={notice} bottomInset={bottomBarHeight} />
 }
@@ -78,6 +80,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
   const botGroupEditor = useMobileBotGroupEditor(controller)
+  const sent = useSentWorkspaces()
   if (controller.state.error) {
     return (
       <View style={styles.container}>
@@ -96,14 +99,19 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
         <HostScreenHeader controller={controller} />
       </SafeAreaView>
       <HostWorkspaceListWhenVisible
+        // Each computer has its own first open.
+        key={controller.hostId}
         hidden={controller.hidden}
         controller={controller}
         botGroupEditor={botGroupEditor}
         bottomBarHeight={bottomBarHeight}
       />
       <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />
-      <SentWorkspaceCards
+      <SentWorkspaceTray
+        sent={sent}
         bottomInset={bottomBarHeight}
+        overSearchBar
+        hidden={controller.hidden}
         onOpen={controller.actions.navigateFromHostList}
         onEdit={controller.actions.openLauncherOn}
       >
@@ -113,7 +121,7 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
             <HostScreenOverlays controller={controller} bottomBarHeight={toastInset} />
           </>
         )}
-      </SentWorkspaceCards>
+      </SentWorkspaceTray>
       {botGroupEditor.sheets}
     </View>
   )
@@ -125,22 +133,23 @@ export type RowPress = { row: Worktree; hostId: string; computer?: string; swipe
 /** This screen's controller and row sheets without its list, for Home. */
 export function HostRowSheets(props: {
   press: RowPress
+  failureComputer?: string
   /** The press is still waiting for its sheet. */
   asked: boolean
   /** Nothing of this computer's shows or reads: another one's sheet is up, or the list is out of sight. */
   paused: boolean
   bottomInset: number
   onOpenChange: (hostId: string, open: boolean) => void
-  onRowTaken: (hostId: string, row: Worktree, taken: boolean | 'deleted') => void
+  onRowPatched: (hostId: string, ...patched: Parameters<OnRowPatched>) => ReturnType<OnRowPatched>
 }) {
-  const { press, paused, onOpenChange, onRowTaken } = props
+  const { press, paused, onOpenChange, onRowPatched } = props
   const { hostId } = press
   const controller = useHostScreenController({
     hostId,
     hidden: paused,
-    onRowTaken: useCallback(
-      (row: Worktree, taken: boolean | 'deleted') => onRowTaken(hostId, row, taken),
-      [hostId, onRowTaken]
+    onRowPatched: useCallback<OnRowPatched>(
+      (...patched) => onRowPatched(hostId, ...patched),
+      [hostId, onRowPatched]
     )
   })
   const { actions, state } = controller
@@ -154,7 +163,7 @@ export function HostRowSheets(props: {
     [
       state.actionTarget,
       actions.archiveTrustRequest,
-      actions.archiveHookFailure,
+      actions.hostUpdateFailure,
       actions.deleteFailure
     ].some(Boolean) || state.actionError !== ''
   // Told again for each press: one may land while something already shows.
@@ -165,6 +174,7 @@ export function HostRowSheets(props: {
         controller={controller}
         bottomBarHeight={props.bottomInset}
         computer={press.computer}
+        failureComputer={props.failureComputer}
         confirmOnly={press.swiped}
       />
       <HostNoticeToast controller={controller} bottomBarHeight={props.bottomInset} />

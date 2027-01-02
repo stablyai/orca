@@ -214,6 +214,39 @@ describe('decideMacUpdateReopenGuard', () => {
     expect(onDisk).not.toHaveProperty('committedAt')
   })
 
+  it('reopens the updated app in its data folder only for the installer launch', async () => {
+    rmSync(fixture.parkPath, { force: true })
+    const userDataDir = join(fixture.root, 'External Drive', 'orca data')
+    await parkServeSupervisorsForInstall(fixture.execPath, [], {
+      macUserDataRoot: fixture.macUserDataRoot,
+      listBlockers: async () => [],
+      now: () => fixture.baseNow
+    })
+    await commitServeSupervisorPark(
+      async () => [],
+      () => fixture.baseNow,
+      { sourceVersion: '1.0.0', targetVersion: '1.1.0', userDataDir }
+    )
+    const decide = (overrides: Partial<MacUpdateReopenGuardInput> = {}) =>
+      decideMacUpdateReopenGuard(fixture.input({ currentVersion: '1.1.0', ...overrides }))
+
+    // An unplugged drive opens the default profile instead of recreating the folder.
+    expect(decide()).toBe('continue')
+    mkdirSync(userDataDir, { recursive: true })
+    expect(decide()).toEqual({ reopenUserDataDir: userDataDir, parkPath: fixture.parkPath })
+
+    expect(decide({ now: () => fixture.baseNow + MAC_UPDATE_REOPEN_GUARD_MAX_AGE_MS + 1 })).toBe(
+      'continue'
+    )
+    for (const arg of ['--serve', '--user-data-dir=/tmp/b', 'orca://x', '--orca-background-open']) {
+      expect(decide({ argv: [fixture.execPath, arg] })).toBe('continue')
+    }
+
+    await releaseServeSupervisorPark()
+    expect(decide()).toBe('continue')
+    expect(readFileSync(fixture.parkPath, 'utf8')).not.toContain('userDataDir')
+  })
+
   it('refreshes committedAt when deferred macOS staging finishes after 95s before quit', async () => {
     rmSync(fixture.parkPath, { force: true })
     vi.useFakeTimers()

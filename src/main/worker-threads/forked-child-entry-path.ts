@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
 import { resolveMainBundleDir } from './worker-thread-entry-path'
 
 /** Plain-Node entries import this module; the build guard rejects literal Electron requires. */
@@ -23,7 +23,7 @@ export function resolveForkedChildEntryPath(
 }
 
 /** For ELECTRON_RUN_AS_NODE, which exposes resourcesPath but no app root. */
-export function resolveForkedChildEntryPathWithoutApp(
+function resolveForkedChildEntryPathWithoutApp(
   entryFileName: string,
   bundleDir: string,
   resourcesPath: string | undefined,

@@ -1,8 +1,8 @@
 // A new bot's first run in a chat: which rules its turn carries, from SOUL.md as the turn starts.
 import { join } from 'node:path'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isStarterSoul } from '../../../shared/bot-soul'
-import { isProposalSoul } from '../../../shared/bots/create/bot-proposal'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isStarterSoul } from '#shared/bot-soul'
+import { isProposalSoul } from '#shared/bots/create/bot-proposal'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { botFirstRunRules } from './bot-preamble'
 import type { BotFirstRun } from './bot-turn-context-types'

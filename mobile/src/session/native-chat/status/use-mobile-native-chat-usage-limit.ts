@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import {
   latestNativeChatUsageLimitCut,
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
-} from '../../../../../src/shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
   nativeChatUsageLimitAutoContinueKind,
   usageLimitContinueAtForCut,
@@ -11,11 +11,11 @@ import {
   usageLimitContinueStateForCut,
   usageLimitSwitchResetAtForCut,
   type NativeChatUsageLimitAutoContinueKind
-} from '../../../../../src/shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
-import type { AgentJournalRenderItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionLatestTurn } from '../../../../../src/shared/agent-session/agent-session-wire'
-import type { AgentJournalCardSubmission } from '../../../../../src/shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalCardSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { mobileStructuredSessionStatusFeed } from '../agent-session/mobile-structured-session-status-feed'
 import {
   antigravityChatAccounts,
@@ -27,7 +27,7 @@ import type {
   StructuredMobileSession
 } from '../agent-session/mobile-structured-agent-session-contract'
 import { subscribeToAppState } from '../../../hooks/use-now'
-import { subscribeToNothing } from '../../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** The usage-limit row the person can act on: the latest cut while nothing is running or sending. */
 export type MobileNativeChatUsageLimit = {
@@ -96,6 +96,46 @@ export function useUsageLimitTimePassed(at: number | undefined, live: boolean): 
   return useSyncExternalStore(subscribe, read, read)
 }
 
+/** Which times the card names and acts on; only the current limit's card has `actions`. */
+export function useLimitTimes(
+  actions: Pick<MobileNativeChatUsageLimit, 'continueAt' | 'limitedAccount' | 'switchAt'> | null,
+  resetsAt: number | undefined
+) {
+  const live = actions !== null
+  // Continue applies at the cut's own reset, or earlier once the host says the chat moved accounts;
+  // a move onto an account itself out of quota waits for that account, even past this reset.
+  const movedOutOfQuota = actions?.limitedAccount !== undefined
+  const resetAt =
+    resetsAt !== undefined && actions?.continueAt !== undefined
+      ? movedOutOfQuota
+        ? actions.continueAt
+        : Math.min(resetsAt, actions.continueAt)
+      : resetsAt
+  const resetPassed = useUsageLimitTimePassed(resetAt, live)
+  // The card names the time the host waits for.
+  const shownAt = actions?.continueAt ?? resetsAt
+  const sameTime = shownAt === resetAt
+  const shownLaterPassed = useUsageLimitTimePassed(sameTime ? undefined : shownAt, live)
+  const shownPassed = sameTime ? resetPassed : shownLaterPassed
+  // Continue can apply before this limit's own reset; only past both has the limit reset.
+  const ownResetPassed = useUsageLimitTimePassed(shownAt === resetsAt ? undefined : resetsAt, live)
+  const switchPassed = useUsageLimitTimePassed(actions?.switchAt, live)
+  return {
+    resetPassed,
+    shownAt,
+    shownPassed,
+    switchAt: switchPassed ? undefined : actions?.switchAt,
+    hasReset: shownPassed && (shownAt === resetsAt || ownResetPassed)
+  }
+}
+
+/** Whether a limit stands in the chat's way: not one it goes on from by itself, nor one that reset. */
+export function useMobileNativeChatLimitReached(limit: MobileNativeChatUsageLimit | null): boolean {
+  const passed = useUsageLimitTimePassed(limit?.continueAt, limit !== null)
+  const continues = limit?.autoContinuePending ?? limit?.autoContinue === 'scheduled'
+  return limit !== null && !continues && !passed
+}
+
 export function useMobileNativeChatUsageLimit(
   chat: Pick<
     MobileStructuredAgentSessionArgs,
@@ -159,7 +199,7 @@ export function useMobileNativeChatUsageLimit(
     () =>
       feed && sessionId
         ? usageLimitContinueAtForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, cut)
-        : undefined,
+        : cut?.resetsAt,
     [feed, sessionId, cut]
   )
   const continueAt = useSyncExternalStore(subscribe, readContinueAt, readContinueAt)

@@ -5,6 +5,7 @@ import {
   normalizeAntigravityText
 } from './antigravity-transcript-prompt-digests'
 import type {
+  AntigravityAssistantText,
   AntigravityTranscriptTurn,
   DecodedAntigravityStep
 } from './antigravity-transcript-turn-matching'
@@ -27,6 +28,8 @@ type TranscriptCounters = {
 export type TranscriptReadState = TranscriptCounters & {
   rawTurns: RawTurn[]
   seenRecordIds: Map<string, SeenLoc>
+  /** The latest model step, if it failed: a discard that comes next means this one. */
+  failedStep?: DecodedAntigravityStep
 }
 
 /** Delta over `base` so failed or unterminated reads leave a cached checkpoint untouched. */
@@ -35,6 +38,7 @@ export type TranscriptReadOverlay = TranscriptCounters & {
   patchedTurns: Map<number, RawTurn>
   appendedTurns: RawTurn[]
   addedRecordIds: Map<string, SeenLoc>
+  failedStep?: DecodedAntigravityStep
 }
 
 export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptReadOverlay {
@@ -51,6 +55,7 @@ export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptR
     patchedTurns: new Map(),
     appendedTurns: [],
     addedRecordIds: new Map(),
+    failedStep: state.failedStep,
     retainedBytes: state.retainedBytes,
     heapBytes: state.heapBytes,
     rawBytes: state.rawBytes,
@@ -95,6 +100,15 @@ export function recordTranscriptSystemMessage(overlay: TranscriptReadOverlay): v
   const current = mutableOverlayTurn(overlay, tailIndex)
   if (current) {
     current.sawSystemMessage = true
+  }
+}
+
+/** Marks the step instead of removing it, so the places of later steps stay valid. */
+export function recordTranscriptDiscard(overlay: TranscriptReadOverlay): void {
+  const { failedStep } = overlay
+  overlay.failedStep = undefined
+  if (failedStep) {
+    recordTranscriptStep(overlay, { ...failedStep, discarded: true })
   }
 }
 
@@ -158,7 +172,38 @@ export function commitTranscriptOverlay(overlay: TranscriptReadOverlay): Transcr
   base.heapBytes = overlay.heapBytes
   base.rawBytes = overlay.rawBytes
   base.rawLines = overlay.rawLines
+  base.failedStep = overlay.failedStep
   return base
+}
+
+function assistantText(steps: readonly DecodedAntigravityStep[]): AntigravityAssistantText {
+  const join = (pick: (e: DecodedAntigravityStep) => string) =>
+    normalizeAntigravityText(steps.map(pick).filter(Boolean).join('\n'))
+  const fullAssist = join((e) => e.fullText)
+  const boundedAssist = join((e) => e.boundedText)
+  return {
+    hasAssistText: fullAssist.length > 0 || boundedAssist.length > 0,
+    fullAssistDigest: fullAssist.length > 0 ? digestAntigravityText(fullAssist) : null,
+    boundedAssistDigest: boundedAssist.length > 0 ? digestAntigravityText(boundedAssist) : null
+  }
+}
+
+export function finalizeTranscriptTurn(
+  user: DecodedAntigravityStep | null,
+  steps: readonly DecodedAntigravityStep[]
+): AntigravityTranscriptTurn {
+  const kept = steps.filter((step) => !step.discarded)
+  const lastReply = steps.findLastIndex((step) => !step.discarded && step.fullText)
+  const replaced = steps.filter((step, index) => step.discarded && index < lastReply)
+  return {
+    user,
+    steps,
+    assistants: kept,
+    ...assistantText(steps),
+    ...(kept.length < steps.length
+      ? { discards: { steps: replaced, keptText: assistantText(kept) } }
+      : {})
+  }
 }
 
 export function materializeTranscriptTurns(
@@ -175,17 +220,10 @@ export function materializeTranscriptTurns(
       continue
     }
     if (!turn.finalized) {
-      const join = (pick: (e: DecodedAntigravityStep) => string) =>
-        normalizeAntigravityText(turn.assistants.map(pick).filter(Boolean).join('\n'))
-      const fullAssist = join((e) => e.fullText)
-      const boundedAssist = join((e) => e.boundedText)
-      turn.finalized = {
-        user: turn.user,
-        assistants: [...turn.assistants],
-        hasAssistText: fullAssist.length > 0 || boundedAssist.length > 0,
-        fullAssistDigest: fullAssist.length > 0 ? digestAntigravityText(fullAssist) : null,
-        boundedAssistDigest: boundedAssist.length > 0 ? digestAntigravityText(boundedAssist) : null
-      }
+      turn.finalized = finalizeTranscriptTurn(turn.user, turn.assistants)
+    }
+    if (!turn.user && turn.finalized.discards && turn.finalized.assistants.length === 0) {
+      continue
     }
     // Detach the returned turn and assistants array so callers cannot mutate cached state.
     turns.push({ ...turn.finalized, assistants: [...turn.finalized.assistants] })

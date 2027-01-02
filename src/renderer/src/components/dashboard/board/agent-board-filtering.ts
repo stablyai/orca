@@ -3,6 +3,7 @@ import type {
   DashboardCardReview
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   composeQuickOpenText,
   type ComposedSearchQuery
@@ -32,23 +33,24 @@ function cardSearchText(card: DashboardCard): string {
   if (cached !== undefined) {
     return cached
   }
-  const text = [
-    card.worktreeName,
-    card.repoName,
-    card.agentType,
-    card.conversationName,
-    card.task,
-    card.lastUserMessage,
-    card.lastAgentMessage,
-    card.askSummary,
-    card.review ? `#${card.review.number}` : '',
-    ...(card.subagents?.map((subagent) => subagent.name) ?? []),
-    // Last, so queries spanning adjacent fields keep matching.
-    formatAgentTypeLabel(card.agentType, '')
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase()
+  const text = foldSearchText(
+    [
+      card.worktreeName,
+      card.repoName,
+      card.agentType,
+      card.conversationName,
+      card.task,
+      card.lastUserMessage,
+      card.lastAgentMessage,
+      card.askSummary,
+      card.review ? `#${card.review.number}` : '',
+      ...(card.subagents?.map((subagent) => subagent.name) ?? []),
+      // Last, so queries spanning adjacent fields keep matching.
+      formatAgentTypeLabel(card.agentType, '')
+    ]
+      .filter(Boolean)
+      .join(' ')
+  )
   searchTextByCard.set(card, text)
   return text
 }
@@ -66,14 +68,16 @@ function cardComposedSearchText(card: DashboardCard): string {
 
 export function matchesDashboardCard(
   card: DashboardCard,
-  query: ComposedSearchQuery,
+  searchWords: readonly ComposedSearchQuery[],
   filters: DashboardFilters
 ): boolean {
   const reviewState = card.review?.state ?? (card.hasReview ? null : 'none')
   return (
-    (query.lower.length === 0 ||
-      cardSearchText(card).includes(query.lower) ||
-      (query.composed !== null && cardComposedSearchText(card).includes(query.composed))) &&
+    searchWords.every(
+      (word) =>
+        cardSearchText(card).includes(word.lower) ||
+        (word.composed !== null && cardComposedSearchText(card).includes(word.composed))
+    ) &&
     (filters.projects.length === 0 || filters.projects.includes(card.repoId)) &&
     (filters.workspaceStatuses.length === 0 ||
       (card.workspaceStatusId !== undefined &&

@@ -3,7 +3,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatEnvironmentDoctorChecks,
   type EnvironmentDoctorResult
-} from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
+} from '#shared/workspace-setup/environment-doctor/environment-doctor-types'
 import { runEnvironmentDoctor } from '../../main/environment-doctor/environment-doctor'
 import { createHostEnvironmentDoctorDeps } from '../../main/environment-doctor/environment-doctor-host'
 
@@ -19,6 +19,8 @@ export const VM_ENV_HANDLERS: Record<string, CommandHandler> = {
     if (!result.ok) {
       process.exitCode = 1
     }
+    // An unanswered Keychain question must not hold the finished command open.
+    process.stdout.write('', () => process.exit())
   }
 }
 

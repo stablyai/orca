@@ -1,11 +1,11 @@
-export const SHELL_STARTUP_IDENTITY_PREFIX = '\x1b]777;orca-shell-start:'
+const SHELL_STARTUP_IDENTITY_PREFIX = '\x1b]777;orca-shell-start:'
 const POSSIBLE_PID_SUFFIX = /^\d{0,20}$/
 
 export type ShellStartupIdentityScanState = {
   heldBytes: string
 }
 
-export type ShellStartupIdentityScanResult = {
+type ShellStartupIdentityScanResult = {
   output: string
   shellPid: number | null
 }

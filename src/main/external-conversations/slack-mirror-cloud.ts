@@ -36,7 +36,7 @@ const NoContent = lazyZodSchema(() => z.undefined())
 const ORCA_MENTION = /\[([^\]\n]{1,200})\]\((?:bot|bot-chat):[^)\s]{1,400}\)/g
 
 /** The text and attachment paths of a person's message, as Slack gets them. */
-export async function slackMirrorContent(body: AgentJournalMessageItem): Promise<{
+async function slackMirrorContent(body: AgentJournalMessageItem): Promise<{
   text: string
   paths: string[]
 }> {

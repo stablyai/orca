@@ -13,7 +13,7 @@ import {
 // A newer read generation can supersede the first page while the chat's read owner reactivates.
 const MAX_RESTORE_ATTEMPTS = 5
 /** A sequence can prove a bookmark is missing, but reaching it still takes one remote read per page. */
-export const NATIVE_CHAT_RESTORE_MAX_PAGES = 3
+const NATIVE_CHAT_RESTORE_MAX_PAGES = 3
 
 export type NativeChatReadingPosition = { messageId: string; offset: number; sequence?: number }
 
@@ -66,7 +66,7 @@ function readingPositionOf(
   return messageId
     ? {
         messageId,
-        offset: Math.max(0, top - drawnTop),
+        offset: top - drawnTop, // Negative when the row starts below the viewport's top.
         ...(sequence !== undefined ? { sequence } : {})
       }
     : null

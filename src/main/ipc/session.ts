@@ -3,19 +3,19 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeEnvIdOf } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { registerBrowserHistoryEdits } from './browser-history-edits'
-import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
+import { createWindowSessionFencer } from '../runtime/window-ownership/window-view/window-view-session-fencer'
 import { runWithDraftWriteWindow } from '../runtime/terminal/surface/window-layout-editor-drafts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { advanceSavedPartitionForViewWrite } from '../runtime/terminal/surface/saved-partition-layout-cache'
 import { windowViewPatchForMain, windowViewSaveForMain } from '../persistence/window-save-view'
 import { windowWrittenWorkspaces } from '../persistence/window-session-written-workspaces'
 import {
   parseWindowViewRecord,
   type WindowViewRecord
-} from '../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/workspace-layout/persistence/window-view-record'
 import {
   defaultMainSessionSender,
   isSessionPartitionFenced,
@@ -25,19 +25,19 @@ import {
   type SessionSenderResolver
 } from './session-write-trace'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
-import type { WorkspaceSessionSetResult } from '../../shared/workspace-session/workspace-session-set'
+import type { WorkspaceSessionSetResult } from '#shared/workspace-session/workspace-session-set'
 import { isNoopWindowSessionPatch } from '../persistence/window-session-patch-noop'
 import { noteWindowSessionSaveUnchangedIfLoaded } from '../browser/extensions/browser-extension-runtime-hooks'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   applyWorkspaceSessionEntriesPatch,
   storedDifferently,
   type WorkspaceSessionEntriesPatch,
   type WorkspaceSessionEntriesPatchResult
-} from '../../shared/workspace-session/workspace-session-entries-patch'
+} from '#shared/workspace-session/workspace-session-entries-patch'
 import {
   checkpointHistoryFilters,
   windowSessionWrite,
@@ -65,7 +65,8 @@ export function registerSessionHandlers(
   store: Store,
   runtime: OrcaRuntimeService,
   ipc: IpcHandleRegistrar,
-  resolveSender: SessionSenderResolver = defaultMainSessionSender
+  resolveSender: SessionSenderResolver = defaultMainSessionSender,
+  reportPatchStatus = false
 ): void {
   // Why: renderer saves would change a fenced host's frozen source partition, or write back what a
   // WSL move rewrote under this window before main reloads it.
@@ -268,6 +269,7 @@ export function registerSessionHandlers(
         sender,
         rejectedForeign
       })
+      return reportPatchStatus ? result.status : undefined
     }
   )
 
