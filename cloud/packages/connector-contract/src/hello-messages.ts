@@ -75,6 +75,9 @@ const isNotPlaceSource = (entry: unknown) =>
   typeof entry.source === 'string' &&
   !CONNECTOR_PLACE_SOURCES.some((known) => known === entry.source)
 
+const rowsFit = (rows: { members: string[] }[], maxRows: number, maxPeople: number) =>
+  rows.length <= maxRows && rows.reduce((count, row) => count + row.members.length, 0) <= maxPeople
+
 // A workspace of a source this cloud doesn't know yet is dropped, not refused, so a newer machine's
 // hello still lands.
 const BotWorkspacesSchema = z.preprocess(
@@ -84,16 +87,18 @@ const BotWorkspacesSchema = z.preprocess(
     .array(ConnectorBotWorkspaceSchema)
     .refine(
       (workspaces) =>
-        workspaces.filter((workspace) => !(workspace.source in OWN_APP_ROWS)).length <=
-          CONNECTOR_LIMITS.maxBotWorkspaces &&
-        Object.entries(OWN_APP_ROWS).every(([source, maxRows]) => {
-          const rows = workspaces.filter((workspace) => workspace.source === source)
-          return (
-            rows.length <= maxRows &&
-            rows.reduce((count, row) => count + row.members.length, 0) <=
-              CONNECTOR_LIMITS.maxBotMembers
+        rowsFit(
+          workspaces.filter((workspace) => !(workspace.source in OWN_APP_ROWS)),
+          CONNECTOR_LIMITS.maxBotWorkspaces,
+          CONNECTOR_LIMITS.maxBotWorkspacePeople
+        ) &&
+        Object.entries(OWN_APP_ROWS).every(([source, maxRows]) =>
+          rowsFit(
+            workspaces.filter((workspace) => workspace.source === source),
+            maxRows,
+            CONNECTOR_LIMITS.maxBotMembers
           )
-        })
+        )
     )
     .optional()
 )

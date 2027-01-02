@@ -44,7 +44,8 @@ describe('Teams in a hello', () => {
       [
         ...rows('slack', 8, 200, slackId),
         ...rows('teams', 8, 200, guid),
-        ...rows('linear', 8, 400, guid)
+        ...rows('linear', 16, 400, guid),
+        ...rows('github', 8, 0, guid)
       ],
       20
     )
@@ -59,7 +60,17 @@ describe('Teams in a hello', () => {
     expect(accepts(rows('teams', 1, 200, guid))).toBe(true)
     expect(accepts([...rows('teams', 2, 200, guid), ...rows('teams', 1, 1, guid)])).toBe(false)
     expect(accepts(rows('teams', 9, 9, guid))).toBe(false)
-    expect(accepts([...rows('teams', 8, 8, guid), ...rows('linear', 9, 9, guid)])).toBe(false)
+    expect(accepts([...rows('teams', 8, 8, guid), ...rows('linear', 25, 25, guid)])).toBe(false)
+  })
+
+  it('counts places and their people over the apps every bot shares', () => {
+    const places = (count: number, people: number) =>
+      accepts([...rows('linear', count, people, guid), ...rows('github', 12, 0, guid)])
+    expect(places(12, 396)).toBe(true)
+    expect(places(13, 13)).toBe(false)
+    expect(places(12, 408)).toBe(false)
+    // What an app that knows only 8 places sends at most.
+    expect(accepts(rows('linear', 8, 400, guid))).toBe(true)
   })
 })
 

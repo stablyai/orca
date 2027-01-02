@@ -159,8 +159,15 @@ describe('the connector contract and the copies of it in src/shared', () => {
 
   it('hold the same limits', async () => {
     const limits = (await load(`${CLOUD}/connector-limits.ts`)).CONNECTOR_LIMITS
-    // The contract has this one without a name, in its hello schema.
-    const { maxBotMemberIdLength: _unnamed, ...clientLimits } = CONNECTOR_CLIENT_LIMITS
+    const {
+      // The contract has this one without a name, in its hello schema.
+      maxBotMemberIdLength: _unnamed,
+      // The cloud takes more first: one that takes 8 refuses the whole hello of an app sending 9.
+      maxBotWorkspaces: appPlaces,
+      ...clientLimits
+    } = CONNECTOR_CLIENT_LIMITS
+    expect(limits).toMatchObject({ maxBotWorkspaces: 24 })
+    expect(appPlaces).toBeLessThanOrEqual(24)
     const copies: Record<string, Record<string, number>> = {
       'connectors/connector-client-limits.ts': clientLimits,
       'connectors/connector-turn-activity-contract.ts': {

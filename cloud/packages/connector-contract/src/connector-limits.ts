@@ -69,8 +69,10 @@ export const CONNECTOR_LIMITS = {
   maxReviewComments: 30,
   maxReviewPathLength: 256,
   maxReviewCommentChars: 1_000,
-  // One per Linear workspace or GitHub installation, each with its own maxBotWorkspaceMembers.
-  maxBotWorkspaces: 8,
+  // One per Linear workspace, GitHub installation or Discord server, each with its own
+  // maxBotWorkspaceMembers, and together at most maxBotWorkspacePeople.
+  maxBotWorkspaces: 24,
+  maxBotWorkspacePeople: 400,
   // Slack's rows, beside those: one per workspace the bot's app is in, together holding at most
   // maxBotMembers people (the bot's one Slack list, split by workspace).
   maxBotSlackWorkspaces: 8,
