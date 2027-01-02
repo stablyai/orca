@@ -1,5 +1,6 @@
 import { parseLineColumn, type LineHashLocation } from '../../file-links/file-link-location'
 import { resolveTerminalFileUrlTarget } from './terminal-file-url-target'
+import { isProseUrlTerminator } from '../../text/prose-url-boundary'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
 // Share OSC 8 resolution for plain file URIs missed by HTTP/local-path detectors.
@@ -129,8 +130,9 @@ export function detectTerminalFileUriLinks(
       continue
     }
     let link = toFileUriLink(trimmed, startIndex)
-    // A final ideographic full stop can also belong to the filename. Keep that reading for host checks.
-    if (guesses && trimmed.endsWith('。') && link?.pathText.endsWith('。')) {
+    // A final prose mark can also belong to the filename. Keep that reading for host checks.
+    const finalChar = trimmed.at(-1) ?? ''
+    if (guesses && isProseUrlTerminator(finalChar) && link?.pathText.endsWith(finalChar)) {
       const prose = toFileUriLink(trimmed.slice(0, -1), startIndex)
       if (prose && !prose.pathText.endsWith('/')) {
         guesses.push(link)
