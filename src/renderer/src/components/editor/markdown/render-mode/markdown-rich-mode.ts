@@ -240,8 +240,11 @@ export function stripMarkdownCode(content: string): string {
   return sanitized
 }
 
-const LIST_MARKER = /(?:[-+*]|(\d{1,9})[.)])(?=[ \t])/y
+const LIST_MARKER = /(?:[-+*]|(\d{1,9})[.)])(?![^ \t\r\n])/y
 const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/
+
+// Comments and these elements may contain blank lines; other HTML blocks end at one.
+const HTML_BLOCK = /<(?:(!--)|(script|pre|style|textarea)\b|[a-z!?/])/iy
 
 // Tabs advance to the next multiple of four columns.
 function skipIndent(content: string, start: number, end: number, column: number) {
@@ -252,7 +255,18 @@ function skipIndent(content: string, start: number, end: number, column: number)
   return { offset, column }
 }
 
-/** Reports fence lines and fenced code, including fences indented under list items. */
+// Inside list items the editor parser expands tabs, so they may follow a closing fence.
+function trimLineEnd(content: string, start: number, end: number): number {
+  while (end > start && (content[end - 1] === ' ' || content[end - 1] === '\t')) {
+    end -= 1
+  }
+  return end
+}
+
+/**
+ * Reports fence lines and fenced code, including fences indented under list items.
+ * Where the open items are uncertain it forgets them, because taking real HTML for code skips the check.
+ */
 function createCodeLineScanner(): (content: string, start: number, end: number) => boolean {
   let tracker = createMarkdownFenceTracker()
   // Content columns of the open list items, outermost first.
@@ -260,14 +274,18 @@ function createCodeLineScanner(): (content: string, start: number, end: number) 
   // Set while inside a fence that only its list item's indentation makes valid.
   let fenceColumn: number | null = null
   let afterBlank = true
+  // What ends the open HTML block, whose lines cannot start list items.
+  let htmlEnd: RegExp | null = null
 
   return (content, start, end) => {
     const indent = skipIndent(content, start, end, 0)
     const blank = indent.offset === end
+    const followsBlank = afterBlank
+    afterBlank = blank
     if (fenceColumn !== null) {
       if (blank || indent.column >= fenceColumn) {
         if (indent.column - fenceColumn <= 3) {
-          tracker.consumeRange(content, indent.offset, end)
+          tracker.consumeRange(content, indent.offset, trimLineEnd(content, indent.offset, end))
           fenceColumn = tracker.insideFence ? fenceColumn : null
         }
         return true
@@ -280,16 +298,25 @@ function createCodeLineScanner(): (content: string, start: number, end: number) 
       tracker.consumeRange(content, start, end)
       return true
     }
+    if (htmlEnd) {
+      htmlEnd = htmlEnd.test(content.slice(start, end)) ? null : htmlEnd
+      return tracker.consumeRange(content, start, end)
+    }
     if (blank) {
-      afterBlank = true
       return false
     }
-    while (items.length > 0 && indent.column < items.at(-1)!) {
-      items.pop()
+    if (indent.column < (items.at(-1) ?? 0)) {
+      LIST_MARKER.lastIndex = indent.offset
+      if (followsBlank || LIST_MARKER.test(content)) {
+        while (items.length > 0 && indent.column < items.at(-1)!) {
+          items.pop()
+        }
+      } else {
+        // This line may end the item or lazily continue its paragraph.
+        items.length = 0
+      }
     }
     const parent = items.at(-1) ?? 0
-    const followsBlank = afterBlank
-    afterBlank = false
     if (indent.column - parent <= 3) {
       openListItems(content, indent, end, followsBlank)
       if (fenceColumn !== null) {
@@ -313,6 +340,15 @@ function createCodeLineScanner(): (content: string, start: number, end: number) 
       return
     }
     for (;;) {
+      HTML_BLOCK.lastIndex = offset
+      const html = HTML_BLOCK.exec(content)
+      if (html) {
+        const close = html[1] ? /-->/ : html[2] ? new RegExp(`</${html[2]}>`, 'i') : /^[ \t]*$/
+        htmlEnd = close.test(content.slice(offset, end)) ? null : close
+        // Until the block ends, its lines cannot show which items are still open.
+        items.length = htmlEnd ? 0 : items.length
+        return
+      }
       LIST_MARKER.lastIndex = offset
       const marker = LIST_MARKER.exec(content)
       // Only a list starting at 1 may interrupt a paragraph.
@@ -321,7 +357,12 @@ function createCodeLineScanner(): (content: string, start: number, end: number) 
       }
       const markerEnd = column + marker[0].length
       const text = skipIndent(content, offset + marker[0].length, end, markerEnd)
-      if (text.offset >= end) {
+      const gap = content.slice(offset + marker[0].length, text.offset)
+      const uncertainTab = gap.includes('\t') && (column % 4 !== 0 || (items.at(-1) ?? 0) % 4 !== 0)
+      if (text.offset >= end || uncertainTab) {
+        // An empty item's extent depends on the next line, and the editor parser counts tab
+        // stops from the parent item's content column.
+        items.length = 0
         return
       }
       const isIndentedCode = text.column - markerEnd > 4

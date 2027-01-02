@@ -785,6 +785,13 @@ describe('rich mode eligibility for large files with fences in list items', () =
       `- a\n  - \`\`\`\n    code\n    \`\`\`\n\n    ${tag}`
     ],
     ['a number that only continues a paragraph', `text\n2. not a list\n\n      \`\`\`\n   ${tag}`],
+    ['an empty nested item', `- item\n  1.\n     ~~~\n  ${tag}\n     ~~~`],
+    ['an empty nested item with CRLF', `- item\r\n  1.\r\n     ~~~\r\n  ${tag}\r\n     ~~~`],
+    ['a tab after the closing fence', `- a\n  - b\n\n    ~~~\n    code\n    ~~~\t\n\n    ${tag}`],
+    ['a lazy paragraph line', `- item\n  - x\n  lazy\n\n    ~~~\n  ${tag}\n    ~~~`],
+    ['a list-like line in a comment', `<!--\n- item\n    ~~~\n  -->\n  ${tag}\n    ~~~`],
+    ['a list-like line in an HTML block', `<div>\n- item\n\n    ~~~\n  ${tag}\n    ~~~`],
+    ['a tab after a nested marker', `- a\n  -\t~~~\n    ${tag}`],
     ['a list in a quote', `> - a\n>   - b\n>\n>     \`\`\`\n>     \`\`\`\n>\n> ${tag}`]
   ])('keeps real HTML visible to the check: %s', (_, markdown) => {
     expect(stripMarkdownCode(markdown)).toContain(tag)
