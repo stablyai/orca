@@ -45,6 +45,9 @@
     "mobile-fit-debug": [
       "84aa7cc18ed03df90f40c3c70650a0ad3df941a5e1f80870bd00cf6b9b7f7eab"
     ],
+    "orca-azure-boards": [
+      "3abf79740a799131d68f1695119e528c451785a3ad8968532bed4b9f91b18f43"
+    ],
     "orca-azure-devops-pr": [
       "61736d7dda1718009b1cb007c44be15f186dcd5b6754d9c9b1aa24244e2513b0"
     ],

@@ -34,6 +34,22 @@
       ]
     },
     {
+      "name": "orca-azure-boards",
+      "sourcePath": "skills/orca-azure-boards",
+      "packageDigest": "e39f86c0a64f758b57a1490774138cd9602aad9bf64d34793105540eb93de370",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3374,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "3abf79740a799131d68f1695119e528c451785a3ad8968532bed4b9f91b18f43",
+          "textNormalizedSha256": "3abf79740a799131d68f1695119e528c451785a3ad8968532bed4b9f91b18f43",
+          "identitySha256": "3abf79740a799131d68f1695119e528c451785a3ad8968532bed4b9f91b18f43"
+        }
+      ]
+    },
+    {
       "name": "orca-azure-devops-pr",
       "sourcePath": "skills/orca-azure-devops-pr",
       "packageDigest": "9682296dfd3dafa118e75ebd7982d039af749b60887c691cbd375d495ef4cecf",

@@ -3,6 +3,7 @@ import { AGENT_HANDLER_GROUPS } from '../agents/agent-handler-groups'
 import { AUTH_HANDLER_GROUP } from '../accounts/auth-handler-group'
 import { BOT_HANDLER_GROUPS } from '../bots/bot-handler-groups'
 import { BROWSER_HANDLER_GROUPS } from '../browser/browser-handler-groups'
+import { AZURE_BOARDS_HANDLER_GROUP } from '../azure-boards/azure-boards-handler-group'
 import { AZURE_DEVOPS_HANDLER_GROUP } from '../azure-devops/azure-devops-handler-group'
 import { JIRA_HANDLER_GROUP } from '../jira/jira-handler-group'
 import { LINEAR_HANDLER_GROUP } from '../linear/linear-handler-group'
@@ -21,6 +22,7 @@ export type HandlerGroup = {
 
 export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   JIRA_HANDLER_GROUP,
+  AZURE_BOARDS_HANDLER_GROUP,
   AZURE_DEVOPS_HANDLER_GROUP,
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,

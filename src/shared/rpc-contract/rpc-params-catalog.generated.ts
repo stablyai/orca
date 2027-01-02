@@ -193,6 +193,15 @@ import {
   AutomationUpdate
 } from './automations/automation-params'
 import {
+  AzureBoardsRepo,
+  AzureBoardsSearch,
+  AzureBoardsWorkItem,
+  AzureBoardsWorkItemAssigneeSet,
+  AzureBoardsWorkItemCommentAdd,
+  AzureBoardsWorkItemComments,
+  AzureBoardsWorkItemStateSet
+} from './azure-boards/azure-boards-params'
+import {
   AzureDevOpsPr,
   AzureDevOpsPrBranch,
   AzureDevOpsPrBuild,
@@ -200,7 +209,6 @@ import {
   AzureDevOpsPrFiles,
   AzureDevOpsPrVote
 } from './azure-devops/azure-devops-pr-review-params'
-import { AzureDevOpsRepo } from './azure-devops/azure-devops-repo-params'
 import {
   BotAvatarRead,
   BotAvatarUpload,
@@ -1588,8 +1596,17 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.runs': AutomationRuns,
   'automation.show': AutomationId,
   'automation.update': AutomationUpdate,
+  'azureBoards.addComment': AzureBoardsWorkItemCommentAdd,
+  'azureBoards.assigned': AzureBoardsRepo,
+  'azureBoards.connection': AzureBoardsRepo,
+  'azureBoards.search': AzureBoardsSearch,
+  'azureBoards.setAssignee': AzureBoardsWorkItemAssigneeSet,
+  'azureBoards.setState': AzureBoardsWorkItemStateSet,
+  'azureBoards.teams': AzureBoardsRepo,
+  'azureBoards.workItem': AzureBoardsWorkItem,
+  'azureBoards.workItemComments': AzureBoardsWorkItemComments,
   'azureDevOps.pr': AzureDevOpsPr,
-  'azureDevOps.prAwaitingReview': AzureDevOpsRepo,
+  'azureDevOps.prAwaitingReview': AzureBoardsRepo,
   'azureDevOps.prBuild': AzureDevOpsPrBuild,
   'azureDevOps.prChecks': AzureDevOpsPr,
   'azureDevOps.prComment': AzureDevOpsPrComment,

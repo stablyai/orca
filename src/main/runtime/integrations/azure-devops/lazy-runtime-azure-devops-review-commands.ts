@@ -7,7 +7,7 @@ type AzureDevOpsReviewCommandSurface = Pick<
 >
 
 /** Loads a command class on first use; a failed import is retried by the next call. */
-function lazyInstance<T>(load: () => Promise<T>): () => Promise<T> {
+export function lazyInstance<T>(load: () => Promise<T>): () => Promise<T> {
   let instance: Promise<T> | null = null
   return () =>
     (instance ??= load().catch((error: unknown) => {

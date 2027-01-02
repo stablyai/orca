@@ -105,6 +105,10 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS = [
         .AZURE_DEVOPS_PR_REVIEW_METHODS
   ),
   prefixRpcMethodGroup(
+    ['azureBoards.'],
+    async () => (await import('./integrations/azure-boards/azure-boards')).AZURE_BOARDS_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['computer.'],
     async () => (await import('./computer/computer')).COMPUTER_METHODS
   ),
