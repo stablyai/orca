@@ -15,7 +15,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/acp/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_RESTART } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   ACP_PROTOCOL_VERSION,
   type InitializeResponse
@@ -336,6 +338,8 @@ describe('pre-session authenticate failure on reopen', () => {
     antigravityChatAuth?: AntigravityChatAuthConfig
     kept?: boolean
     cursor?: string
+    adopted?: true
+    lossKeys?: readonly { key: string; reason: string }[]
     commitSessionMigration?: () => Promise<void>
     discardSessionMigration?: () => Promise<void>
     poisoned?: Set<string>
@@ -392,14 +396,18 @@ describe('pre-session authenticate failure on reopen', () => {
       resume: {
         sessionId: 'saved-conv-1',
         key: 'k',
-        ...(options.cursor ? { cursor: options.cursor } : {}),
+        ...(options.cursor !== undefined ? { cursor: options.cursor } : {}),
+        ...(options.adopted ? { adopted: true as const } : {}),
         mayBeUnsaved: options.mayBeUnsaved ?? (async () => false),
-        lossKeys: []
+        lossKeys: options.lossKeys ?? []
       }
     }
+    const applied: ProviderTimelineEvent[] = []
     const lane = {
       dispose: () => {},
-      apply: () => {},
+      apply: (events: readonly ProviderTimelineEvent[]) => {
+        applied.push(...events)
+      },
       translator: { finishLoad: () => {}, contextModels: () => [] }
     }
     const input = {
@@ -431,7 +439,7 @@ describe('pre-session authenticate failure on reopen', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the handshake-read members are exercised here.
       input as unknown as Parameters<typeof initializeAcpStructuredSession>[0]
     )
-    return { result, calls, warnings }
+    return { result, calls, warnings, applied }
   }
 
   const listedModels = {
@@ -526,6 +534,48 @@ describe('pre-session authenticate failure on reopen', () => {
     })
     await expect(cancelledTakeover.result).rejects.toThrow()
     expect(discardCancelled).not.toHaveBeenCalled()
+  })
+
+  it('explains cursorless model mismatch; keeps unreadable and prior rows distinct', async () => {
+    const warningTexts = (events: readonly ProviderTimelineEvent[]) =>
+      events.flatMap((event) =>
+        event.type === 'item.update' && event.lossWarning && event.body.kind === 'status'
+          ? [{ item: event.item, text: event.body.text }]
+          : []
+      )
+    const unlistedModels = {
+      currentModelId: 'gemini-4-carbon',
+      availableModels: listedModels.availableModels
+    }
+    for (const cursor of [undefined, '']) {
+      const run = await reopenAntigravityWithApiKey({
+        adopted: true,
+        ...(cursor !== undefined ? { cursor } : {}),
+        lossKeys: [{ key: 'older', reason: 'backend-changed' }],
+        request: async (method) =>
+          method === 'session/resume'
+            ? { models: unlistedModels }
+            : method === 'session/new'
+              ? { sessionId: 'replacement-conv', models: listedModels }
+              : {}
+      })
+      await run.result
+      expect(warningTexts(run.applied)).toEqual([
+        { item: 'session-not-restored:older', text: ANTIGRAVITY_RESTART.unknown },
+        { item: 'session-not-restored:k', text: ANTIGRAVITY_RESTART.models }
+      ])
+    }
+
+    const unreadable = await reopenAntigravityWithApiKey({
+      adopted: true,
+      cursor: '{',
+      request: async (method) =>
+        method === 'session/new' ? { sessionId: 'replacement-conv', models: listedModels } : {}
+    })
+    await unreadable.result
+    expect(warningTexts(unreadable.applied)).toEqual([
+      { item: 'session-not-restored:k', text: ANTIGRAVITY_RESTART.unreadable }
+    ])
   })
 })
 
