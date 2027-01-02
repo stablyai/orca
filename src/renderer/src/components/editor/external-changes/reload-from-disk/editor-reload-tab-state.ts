@@ -142,9 +142,8 @@ export function reloadOtherViewsAfterSave(file: OpenFile, savedViewIds: readonly
       // Unsaved text stays, and an unchanged save must not flag it as changed on disk.
       (tab) => !savedViewIds.includes(tab.id) && !isEditorModelDirty(useAppStore.getState(), tab)
     )
-  if (others(useAppStore.getState().openFiles).length > 0) {
-    reloadEditorFileThroughWatcherPath(file, others)
-  }
+  // Also without another tab of this file: View all shows its text and is no tab of it.
+  reloadEditorFileThroughWatcherPath(file, others)
 }
 
 export async function readDisk(
