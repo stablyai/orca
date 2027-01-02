@@ -48,6 +48,7 @@ import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
   openFolderWorkspace,
+  openRuntimeWorktree,
   openWslHostWorkspace,
   openWorkspaceFile,
   pluginEditorOpened,
@@ -276,6 +277,8 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
+      case 'open-runtime-worktree':
+        return openRuntimeWorktree(request)
       case 'open-wsl-host-workspace':
         return openWslHostWorkspace(request)
       case 'end-capture': {

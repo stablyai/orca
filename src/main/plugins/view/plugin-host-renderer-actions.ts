@@ -19,6 +19,7 @@ export type PluginHostRendererActions = {
   openFile(worktreeId: string, relativePath: string, wslHosts: WslHosts): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string, wslHosts: WslHosts): Promise<void>
+  openRuntimeWorktree(worktreeId: string, executionHostId: `runtime:${string}`): Promise<void>
   openWslHostWorkspace(workspaceId: string, wslHosts: WslHosts): Promise<void>
 }
 
@@ -64,6 +65,8 @@ export function getPluginHostRendererActions(
         runAction: (action) => ask({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId, wslHosts) =>
           ask({ kind: 'open-folder-workspace', folderWorkspaceId, wslHosts }),
+        openRuntimeWorktree: (worktreeId, executionHostId) =>
+          ask({ kind: 'open-runtime-worktree', worktreeId, executionHostId }),
         openWslHostWorkspace: (workspaceId, wslHosts) =>
           ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts })
       }

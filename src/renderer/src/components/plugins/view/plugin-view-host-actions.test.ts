@@ -4,7 +4,11 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { makeBot } from '@/components/automations/automations-page-fixtures'
 import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
-import { openWorkspaceFile, openWslHostWorkspace } from './plugin-view-host-actions'
+import {
+  openRuntimeWorktree,
+  openWorkspaceFile,
+  openWslHostWorkspace
+} from './plugin-view-host-actions'
 
 const UBUNTU = 'runtime:wsl%3AUbuntu'
 const COPY = 'runtime:wsl%3ACopy'
@@ -220,5 +224,39 @@ describe("a plugin's open on a WSL host", () => {
 
   it("refuses a host-naming id of a server that is not one of this computer's WSL hosts", async () => {
     expect(await openFile(UBUNTU_ID, [])).toMatchObject({ code: 'workspace_not_found' })
+  })
+})
+
+describe("a plugin's open on a paired server", () => {
+  const worktreeId = 'repo::/srv/w'
+  const open = (executionHostId: `runtime:${string}`) =>
+    openRuntimeWorktree({
+      kind: 'open-runtime-worktree',
+      requestId: 'r1',
+      worktreeId,
+      executionHostId
+    })
+  afterEach(() => {
+    useAppStore.setState(initialState, true)
+    vi.unstubAllGlobals()
+  })
+  it('refuses another server with a matching id and selects the exact SSH owner', () => {
+    vi.stubGlobal('window', globalThis)
+    useAppStore.setState({
+      worktreesByRepo: {
+        repo: [
+          makeWorktree({
+            id: worktreeId,
+            repoId: 'repo',
+            path: '/srv/w',
+            hostId: 'ssh:box',
+            runtimeOwnerEnvironmentId: 'env1'
+          })
+        ]
+      }
+    })
+    expect(open('runtime:env2')).toMatchObject({ ok: false, code: 'workspace_not_found' })
+    expect(open('runtime:env1')).toMatchObject({ ok: true })
+    expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe('ssh:box')
   })
 })

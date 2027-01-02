@@ -20,6 +20,7 @@ import {
   PLUGIN_HOST_ID_MAX_LENGTH,
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+import { pluginRuntimeWorkspaceId } from './plugin-runtime-workspace-id'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -70,7 +71,13 @@ export type PluginAgentStatusRow = {
 
 export type PluginWorkspaceContext = z.output<typeof pluginWorkspaceContextSchema>
 
-type Context = { worktreeId: string; identityKey?: string; branch: string; displayName: string }
+type Context = {
+  worktreeId: string
+  identityKey?: string
+  runtimeEnvironmentId?: string
+  branch: string
+  displayName: string
+}
 
 /** The session id a plugin may see: what `agent.resume` accepts, else none. */
 export function pluginAgentSessionId(
@@ -129,10 +136,15 @@ export function projectPluginWorkspaceContext(
   if (!context) {
     return null
   }
-  const workspaceId = pluginListedWorkspaceId({
-    id: context.worktreeId,
-    identityKey: context.identityKey
-  })
+  // A paired server's workspace is listed as `runtime:<environment>|<its id>`.
+  const runtimeId = context.runtimeEnvironmentId
+    ? pluginRuntimeWorkspaceId(context.runtimeEnvironmentId, context.worktreeId)
+    : undefined
+  const workspaceId = context.runtimeEnvironmentId
+    ? runtimeId && runtimeId.length <= PLUGIN_HOST_ID_MAX_LENGTH
+      ? runtimeId
+      : undefined
+    : pluginListedWorkspaceId({ id: context.worktreeId, identityKey: context.identityKey })
   return {
     ...(workspaceId ? { workspaceId } : {}),
     branch: sliceAtCodeUnitLimit(

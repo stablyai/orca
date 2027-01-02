@@ -6,17 +6,24 @@ import {
   PLUGIN_WORKSPACE_LIST_LIMIT,
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import {
+  parseExecutionHostId,
+  getRepoExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../shared/project/catalog/hidden-projects'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostServices } from './plugin-host-method-bindings'
+import type { PluginPairedRuntimeHosts } from './plugin-paired-runtime-hosts'
+import { listPluginRuntimeWorkspaces } from './plugin-host-runtime-workspace-list'
 import type { PluginWslHosts } from './plugin-wsl-hosts'
 import { listPluginWslHostWorkspaces } from './plugin-wsl-host-workspace-list'
 import {
   fitsPluginBounds,
   PLUGIN_WORKSPACE_LABEL_MAX,
   pluginRepoRow,
-  projectPluginWorkspaceListing
+  projectPluginWorkspaceListing,
+  type PluginWorkspaceRow
 } from './plugin-workspace-listing-rows'
 
 type WorkspaceList = PluginHostResult<'workspace.list'>
@@ -121,8 +128,8 @@ function projectHostId(repo: {
 }
 
 /**
- * `workspace.list`: Git worktrees (and folder projects), then project-group folders, then with
- * `wsl` the same of each running WSL host. With `includeStatus`, each of this Orca's own rows it
+ * `workspace.list`: Git worktrees (and folder projects), then project-group folders, then running
+ * WSL hosts and paired servers. With `includeStatus`, each of this Orca's own rows it
  * has a status for carries it. `statusSource` keys the shared status listing (the runtime RPC the
  * call came through).
  */
@@ -130,45 +137,85 @@ export async function listPluginWorkspaces(
   call: PluginRuntimeRpc,
   includeStatus: boolean,
   statusSource: PluginStatusListingOwner = call,
-  wsl: { hosts?: PluginWslHosts | null; signal?: AbortSignal } = {}
+  remote: {
+    hosts?: PluginWslHosts | null
+    pairedRuntimes?: PluginPairedRuntimeHosts | null
+    signal?: AbortSignal
+  } = {}
 ): Promise<WorkspaceList> {
-  const [listed, repos, folders, statuses, onWsl] = await Promise.all([
+  const [listed, repos, folders, statuses, onWsl, paired] = await Promise.all([
     call('worktree.list', { limit: PLUGIN_WORKSPACE_LIST_LIMIT }),
     call('repo.list', {}),
     call('folderWorkspace.list', undefined),
     includeStatus ? workspaceStatuses(call, statusSource) : null,
-    listPluginWslHostWorkspaces(wsl.hosts, wsl.signal)
+    listPluginWslHostWorkspaces(remote.hosts, remote.signal),
+    listPluginRuntimeWorkspaces(remote.pairedRuntimes, remote.signal)
   ])
-  // A host that answered is the authority on its workspaces; a leftover row here is not listed too.
-  const answered = new Set(onWsl.hosts.map(({ hostId }) => hostId))
   const own = projectPluginWorkspaceListing({ listed, repos, folders })
-  const ownRows = [...own.worktreeRows, ...own.projectFolders]
-    .filter(({ hostId }) => hostId === null || !answered.has(hostId))
-    .map((row) => {
-      const status = statuses?.byId.get(row.id)
-      return status ? { ...row, status } : row
-    })
-  const wslRows = onWsl.hosts.flatMap(({ listing }) => [
-    ...listing.worktreeRows,
-    ...listing.projectFolders
-  ])
-  const candidates = [...ownRows, ...wslRows]
+  const remoteHosts = [...onWsl.hosts, ...paired.hosts]
+  const answeredWsl = new Set(onWsl.hosts.map(({ hostId }) => hostId))
+  const skipped = [...onWsl.skipped, ...paired.skipped]
+  // Keep the slot of a paired worktree already listed here, even when the list is full.
+  const replacements = new Map(
+    paired.hosts.flatMap(({ listing }) =>
+      listing.worktreeRows.map(({ row }) => [row.id, row] as const)
+    )
+  )
+  const placed = new Set<PluginWorkspaceRow>()
+  const candidates: PluginWorkspaceRow[] = []
+  function addLocal(row: PluginWorkspaceRow, rawId: string): void {
+    if (row.hostId && answeredWsl.has(row.hostId)) {
+      return
+    }
+    if (row.hostId && replacements.size > 0) {
+      const host = parseExecutionHostId(row.hostId)
+      const replacement = host && replacements.get(composeWorktreeHostIdentity(host.id, rawId))
+      if (replacement) {
+        if (!placed.has(replacement)) {
+          placed.add(replacement)
+          candidates.push(replacement)
+        }
+        return
+      }
+    }
+    const status = statuses?.byId.get(row.id)
+    candidates.push(status ? { ...row, status } : row)
+  }
+  for (const { row, rawId } of own.worktreeRows) {
+    addLocal(row, rawId)
+  }
+  for (const folder of own.projectFolders) {
+    addLocal(folder, folder.id)
+  }
+  const ownStatusMissing =
+    statuses?.truncated &&
+    candidates
+      .slice(0, PLUGIN_WORKSPACE_LIST_LIMIT)
+      .some((row) => fitsPluginBounds(row) && !placed.has(row) && !('status' in row))
+  for (const { listing } of remoteHosts) {
+    for (const { row } of listing.worktreeRows) {
+      if (!placed.has(row)) {
+        candidates.push(row)
+      }
+    }
+    for (const folder of listing.projectFolders) {
+      candidates.push(folder)
+    }
+  }
   const workspaces = candidates.slice(0, PLUGIN_WORKSPACE_LIST_LIMIT).filter(fitsPluginBounds)
   return {
     workspaces,
     truncated:
       own.worktreesTruncated ||
-      onWsl.hosts.some(({ listing }) => listing.worktreesTruncated) ||
+      remoteHosts.some(({ listing }) => listing.worktreesTruncated) ||
       workspaces.length < candidates.length,
-    // A WSL host's rows never carry a status, so only this Orca's rows count.
+    // Remote rows never carry a status, so only this Orca's rows count.
     ...(statuses
       ? {
-          statusTruncated:
-            statuses.truncated &&
-            workspaces.some((row) => !answered.has(row.hostId ?? '') && !('status' in row))
+          statusTruncated: ownStatusMissing === true
         }
       : {}),
-    ...(onWsl.skipped.length > 0 ? { skippedHosts: onWsl.skipped } : {})
+    ...(skipped.length > 0 ? { skippedHosts: skipped } : {})
   }
 }
 
