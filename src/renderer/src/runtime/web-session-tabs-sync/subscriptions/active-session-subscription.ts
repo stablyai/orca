@@ -49,7 +49,7 @@ import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remot
 import type { SessionTabsSnapshotHandler } from '../visibility-resume/visibility-resume-types'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
 import * as streamEvents from './session-tabs-stream-events'
-import { holdWhileRelayedHostAsleep } from './relayed-host-held-subscription'
+import { holdWhileHostRefuses } from './refusing-host-held-subscription'
 
 type Ref<T> = { current: T }
 
@@ -224,7 +224,7 @@ export function installActiveSessionTabsSubscription({
 
   const streamed = { environmentId, worktreeId: activeWorktreeId }
   const parking = installWindowVisibilitySubscriptionParking([
-    holdWhileRelayedHostAsleep(environmentId, {
+    holdWhileHostRefuses(environmentId, {
       subscribe: (isCurrent, { ended }) =>
         openStream(
           streamed,
