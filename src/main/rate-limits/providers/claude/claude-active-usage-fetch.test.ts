@@ -1,17 +1,25 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { setMainHttpClient } from '../../../network/http-client'
 import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
+import type * as ClaudeCredentials from './claude-oauth-credentials'
 import type * as ClaudeVersions from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { RateLimitService } from '../../service/rate-limit-service'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
+import { readClaudePlan, setClaudePlanStore } from './claude-oauth-profile-plan'
+import { UsageReadingsStore } from '../../readings/usage-readings-store'
 import { clearClaudeUsageAdmissionForTests } from './claude-usage-admission'
 
-vi.mock('./claude-oauth-credentials', () => ({
-  readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
+vi.mock('./claude-oauth-credentials', async (importOriginal) => ({
+  ...(await importOriginal<typeof ClaudeCredentials>()),
+  readClaudeOAuthCredentials: async () => ({
+    token: 'token',
+    source: 'credentials-file',
+    ...managed.credentials
+  }),
   resolveClaudeOAuthCredentialReadOptions: () => undefined
 }))
 
@@ -20,7 +28,7 @@ vi.mock('../../../claude/cli-capabilities/claude-hook-event-versions', async (im
   probeRecentClaudeCliVersion: async () => '2.1.337'
 }))
 
-const managed = vi.hoisted(() => ({ file: '' }))
+const managed = vi.hoisted(() => ({ file: '', credentials: {} }))
 vi.mock('../../../claude/configuration/claude-managed-settings-file', () => ({
   claudeManagedSettingsFile: () => managed.file
 }))
@@ -50,6 +58,7 @@ beforeEach(() => {
 
 afterEach(() => {
   clearClaudeUsageAdmissionForTests()
+  managed.credentials = {}
   setPlatform(realPlatform)
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
@@ -103,6 +112,62 @@ it('fails closed without calling the app-wide route when the settings proxy is d
   }
 })
 
+const claudeMax = () => Response.json({ organization: { organization_type: 'claude_max' } })
+
+it('asks once an hour and shows a saved plan only to the sign-in it was read for', async () => {
+  let asked = 0
+  let answer = claudeMax
+  setMainHttpClient({ fetch: async () => ((asked += 1), answer()), proxySession: () => null })
+  const read = (login: string, pressed?: boolean) =>
+    readClaudePlan(undefined, login, 'token', undefined, true, pressed)
+  // The second read arrives while the first one's question is still out.
+  await expect(Promise.all([read('alice'), read('alice')])).resolves.toEqual(['max', 'max'])
+  await expect(read('alice')).resolves.toBe('max')
+  expect(asked).toBe(1)
+  // A person's refresh does not wait for the hour, and keeps the last answer when it fails.
+  answer = () => Response.json({ organization: { organization_type: 'claude_team' } })
+  await expect(read('alice', true)).resolves.toBe('team')
+  answer = () => new Response('{}', { status: 500 })
+  await expect(read('alice', true)).resolves.toBe('team')
+  expect(asked).toBe(3)
+  await expect(read('bob')).resolves.toBeUndefined()
+})
+
+it('keeps the saved plans of two Claude folders apart', async () => {
+  let asked = 0
+  setMainHttpClient({
+    fetch: async () => ((asked += 1), claudeMax()),
+    proxySession: () => null
+  })
+  for (const folder of ['one', 'two', 'one', 'two']) {
+    const account = { configDir: join(configDir, folder) }
+    await readClaudePlan(undefined, folder, 'token', account, true)
+  }
+  expect(asked).toBe(2)
+})
+
+it('keeps a sign-in without account ids apart and writes no token hash', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  const file = join(configDir, 'readings.json')
+  const store = new UsageReadingsStore(file)
+  setClaudePlanStore(store)
+  let profile = claudeMax
+  setMainHttpClient({
+    fetch: async (url) => (url.endsWith('/usage') ? Response.json({}) : profile()),
+    proxySession: () => null
+  })
+  const read = async (refreshTokenHash: string) => {
+    managed.credentials = { refreshTokenHash }
+    const authPreparation = { configDir, envPatch: {}, provenance: 'system' }
+    return (await fetchActiveClaudeRateLimits({ authPreparation })).planType
+  }
+  await expect(read('first')).resolves.toBe('max')
+  profile = () => new Response('{}', { status: 500 })
+  await expect(read('second')).resolves.toBeUndefined()
+  store.stop()
+  expect(existsSync(file)).toBe(false)
+})
+
 const refusedPlan = () =>
   Response.json(
     {
@@ -125,8 +190,9 @@ it('reads a refused subscription as one, and asks again once the person refreshe
   let paid = false
   let sent = 0
   setMainHttpClient({
-    fetch: async () => {
-      sent += 1
+    fetch: async (url) => {
+      // Counts usage reads only: a successful one also starts the profile lookup for the plan.
+      sent += String(url).endsWith('/usage') ? 1 : 0
       return paid
         ? Response.json({ seven_day: { utilization: 4, resets_at: '2099-01-01T00:00:00Z' } })
         : refusedPlan()
@@ -191,7 +257,10 @@ it('asks again after a refused subscription only once Claude reports newer usage
   const answers = [refusedPlan(), refusedPlan()]
   let sent = 0
   setMainHttpClient({
-    fetch: async () => {
+    fetch: async (url) => {
+      if (url.endsWith('/oauth/profile')) {
+        return Response.json({})
+      }
       sent += 1
       return (
         answers.shift() ??
@@ -245,6 +314,9 @@ it.each([12, 90, 100])('sends only the plain usage read on a refresh at %i%%', a
   const sent: { url: string; method?: string; userAgent: string | null }[] = []
   setMainHttpClient({
     fetch: async (url, init) => {
+      if (url.endsWith('/oauth/profile')) {
+        return Response.json({})
+      }
       sent.push({
         url,
         method: init?.method,

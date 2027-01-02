@@ -209,6 +209,21 @@ describe('UsageReadingsStore', () => {
     ])
   })
 
+  it('keeps a saved plan across a restart until its account is removed', async () => {
+    const filePath = createTempFile()
+    const key = 'local|claude|acct-a|host:null'
+    const first = new UsageReadingsStore(filePath, { now: () => BASE_MS })
+    ;(await first.plans())[key] = { login: 'alice/org/pro', plan: 'max', askedAt: BASE_MS }
+    first.savePlans()
+    first.stop()
+
+    const second = new UsageReadingsStore(filePath, { now: () => BASE_MS })
+    expect((await second.plans())[key]?.plan).toBe('max')
+    second.deleteAccount('local', 'claude', 'acct-a')
+    second.stop()
+    expect(readFileSync(filePath, 'utf-8')).not.toContain('acct-a')
+  })
+
   it('never leaves a removed account on disk when the app quits before the first load', () => {
     const filePath = createTempFile()
     const key = buildUsageReadingSeriesKey('local', 'codex', 'acct-gone', 'weekly')

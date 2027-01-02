@@ -124,7 +124,8 @@ function recordFailedAccountProxy(proxyUrl: string, error: unknown, now: number)
   failedAccountProxyBackoff.set(proxyUrl, { until: now + FAILED_PROXY_BACKOFF_MS, message })
 }
 
-async function requestClaudeOAuthUsage(
+export async function requestClaudeOAuth(
+  url: string,
   token: string,
   hooks: ClaudeOAuthRequestHooks | undefined,
   signal: AbortSignal | undefined,
@@ -161,7 +162,7 @@ async function requestClaudeOAuthUsage(
     try {
       const response = await client.fetchThroughProxy(
         accountProxy,
-        OAUTH_USAGE_URL,
+        url,
         oauthRequestInit(token, signal, beforeSend)
       )
       failedAccountProxyBackoff.delete(proxyKey)
@@ -169,7 +170,8 @@ async function requestClaudeOAuthUsage(
     } catch (error) {
       const skip =
         error instanceof ClaudeAdmissionHeldError || error instanceof ClaudeDispatchCancelledError
-      if (!skip && !signal?.aborted) {
+      // Only usage pauses the proxy: the optional profile lookup must not hold usage back.
+      if (!skip && !signal?.aborted && url === OAUTH_USAGE_URL) {
         recordFailedAccountProxy(proxyKey, error, Date.now())
       }
       throw error
@@ -177,7 +179,7 @@ async function requestClaudeOAuthUsage(
   }
   await ensureProxyFromEnvironment()
   guard()
-  return client.fetch(OAUTH_USAGE_URL, oauthRequestInit(token, signal, beforeSend))
+  return client.fetch(url, oauthRequestInit(token, signal, beforeSend))
 }
 
 export async function fetchClaudeOAuthUsage(
@@ -195,7 +197,7 @@ export async function fetchClaudeOAuthUsage(
 
   let data: OAuthUsageResponse
   try {
-    const response = await requestClaudeOAuthUsage(token, hooks, signal, account)
+    const response = await requestClaudeOAuth(OAUTH_USAGE_URL, token, hooks, signal, account)
     if (!response.ok) {
       const onParsedError = hooks?.onHttpErrorResponse?.(response)
       const error = await createOAuthUsageError(response)

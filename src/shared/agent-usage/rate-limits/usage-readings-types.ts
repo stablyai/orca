@@ -98,7 +98,11 @@ type UsageReadingSeries = {
 export type UsageReadingsSnapshot = {
   version: typeof USAGE_READINGS_VERSION
   series: Record<string, UsageReadingSeries>
+  /** Claude's last answer about each account's plan; no token or email. */
+  plans?: Record<string, SavedAccountPlan>
 }
+
+export type SavedAccountPlan = { login: string; plan?: string; askedAt: number }
 
 type ParsedUsageReadingSeriesKey = {
   hostId: string
@@ -301,5 +305,19 @@ export function parseUsageReadingsSnapshot(
       sanitized = true
     }
   }
-  return { snapshot: { version: USAGE_READINGS_VERSION, series }, sanitized }
+  const plans = Object.entries(isPlainRecord(raw.plans) ? raw.plans : {}).filter(
+    (entry): entry is [string, SavedAccountPlan] =>
+      isPlainRecord(entry[1]) &&
+      typeof entry[1].login === 'string' &&
+      typeof entry[1].askedAt === 'number' &&
+      (entry[1].plan === undefined || typeof entry[1].plan === 'string')
+  )
+  return {
+    snapshot: {
+      version: USAGE_READINGS_VERSION,
+      series,
+      ...(plans.length > 0 ? { plans: Object.fromEntries(plans) } : {})
+    },
+    sanitized
+  }
 }

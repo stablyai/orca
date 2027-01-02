@@ -8,6 +8,7 @@ import {
   type ClaudeOAuthCredentialReadResult,
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
+import { readClaudePlan } from './claude-oauth-profile-plan'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
 import { OAuthUsageError } from './claude-oauth-usage-error'
@@ -202,9 +203,19 @@ async function readActiveClaudeRateLimits(
   if (usage.status !== 'ok') {
     return usage
   }
+  const savedPlan = await readClaudePlan(
+    auth?.readingAccount,
+    `${credentials.signedInAs ?? credentials.refreshTokenHash ?? dig}/${credentials.planType}`,
+    tok,
+    proxy,
+    // Without account ids the sign-in is named by a token hash, which is never written to disk.
+    credentials.signedInAs !== undefined,
+    exp
+  )
+  const planType = savedPlan ?? credentials.planType
   return {
     ...usage,
-    ...(credentials.planType ? { planType: credentials.planType } : {}),
+    ...(planType ? { planType } : {}),
     usageMetadata: { ...usage.usageMetadata, ...metadata }
   }
 }

@@ -37,6 +37,8 @@ export type ClaudeOAuthCredentialReadResult = {
   refreshTokenExpiresAt?: number
   /** Last plan Claude Code wrote beside this token, e.g. "pro" or "max_20x"; not live billing. */
   planType?: string
+  /** Account and organization ids of the sign-in, when Claude Code records them. */
+  signedInAs?: string
   mcpOAuthServers?: readonly ClaudeMcpOAuthEntry[]
   source: ClaudeOAuthCredentialSource
   keychainUnavailable?: boolean
@@ -59,7 +61,9 @@ const schema = lazyZodSchema(() =>
         refreshTokenExpiresAt: z.unknown().optional(),
         // Plan metadata never decides whether the token is usable.
         subscriptionType: z.unknown().optional(),
-        rateLimitTier: z.unknown().optional()
+        rateLimitTier: z.unknown().optional(),
+        accountUuid: z.unknown().optional(),
+        organizationUuid: z.unknown().optional()
       })
       .optional(),
     // A malformed MCP entry must never hide the Claude login itself.
@@ -125,6 +129,9 @@ export function parseClaudeOAuthCredentialsJson(
         ? { refreshTokenExpiresAt: oauth.refreshTokenExpiresAt }
         : {}),
       ...(planType ? { planType } : {}),
+      ...(oauth?.accountUuid
+        ? { signedInAs: [oauth.accountUuid, oauth.organizationUuid].join('/') }
+        : {}),
       ...(mcpOAuthServers ? { mcpOAuthServers } : {}),
       source
     }
@@ -133,7 +140,7 @@ export function parseClaudeOAuthCredentialsJson(
   }
 }
 // The tier only refines Max ("default_claude_max_20x" → "max_20x"); it never names a plan alone.
-function readClaudePlanType(subscription: unknown, tier: unknown): string | undefined {
+export function readClaudePlanType(subscription: unknown, tier: unknown): string | undefined {
   const plan = typeof subscription === 'string' ? subscription.trim() : ''
   if (!plan) {
     return undefined

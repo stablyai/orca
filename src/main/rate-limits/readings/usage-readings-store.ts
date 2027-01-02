@@ -19,6 +19,7 @@ import {
   pruneUsageReadingsSnapshot,
   resolveUsageReadingAccountKey,
   USAGE_READINGS_RETENTION_SEC,
+  type SavedAccountPlan,
   type UsageReadingsSnapshot
 } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
@@ -101,6 +102,16 @@ export class UsageReadingsStore {
       return true
     }
     return this.applyDeleteAccount(readingsAccountKey(hostId, provider, accountKey))
+  }
+
+  /** The saved plans, for the caller to read and change; call savePlans after a change. */
+  async plans(): Promise<Record<string, SavedAccountPlan>> {
+    await this.ensureLoaded()
+    return (this.snapshot.plans ??= {})
+  }
+
+  savePlans(): void {
+    this.markDirtyAndSchedule()
   }
 
   async getSnapshot(hostId?: string): Promise<UsageReadingsSnapshot> {
@@ -270,6 +281,12 @@ export class UsageReadingsStore {
 
   private applyDeleteAccount(accountKey: string): boolean {
     let deleted = false
+    for (const key of Object.keys(this.snapshot.plans ?? {})) {
+      if (key.startsWith(`${accountKey}|`)) {
+        delete this.snapshot.plans![key]
+        deleted = true
+      }
+    }
     for (const key of Object.keys(this.snapshot.series)) {
       const parsed = parseUsageReadingSeriesKey(key)
       if (parsed && `${parsed.hostId}|${parsed.provider}|${parsed.accountKey}` === accountKey) {
