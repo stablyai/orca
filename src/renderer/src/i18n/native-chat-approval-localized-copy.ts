@@ -3,8 +3,8 @@ import { translate } from '@/i18n/i18n'
 import {
   NATIVE_CHAT_APPROVAL_COPY as COPY,
   type NativeChatApprovalSay
-} from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
-import { approvalJournalTitle } from '../../../../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+} from '../../../shared/native-chat/input/native-chat-interactive-prompt'
+import { approvalJournalTitle } from '../../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 
 const PIECES: Record<keyof typeof COPY, (values?: { value0: string }) => string> = {
   title: (values) => translate('components.native-chat.approval.title', COPY.title, values),

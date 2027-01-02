@@ -22,6 +22,7 @@ import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-compo
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { isNativeChatCodeRunTerminalTarget } from '../../markdown/code/native-chat-code-run-terminal-target'
 
 // Keep open state/query with the retained chat so reopen preserves its last search.
 export type NativeChatFind = {
@@ -173,7 +174,14 @@ export function useNativeChatFind(
     const platform = getShortcutPlatform()
     const onKeyDown = (e: KeyboardEvent): void => {
       const root = rootRef.current
-      if (e.defaultPrevented || !root || !(e.target instanceof Node) || !root.contains(e.target)) {
+      // A Play run's terminal keeps its own Mod+F.
+      if (
+        e.defaultPrevented ||
+        !root ||
+        !(e.target instanceof Element) ||
+        !root.contains(e.target) ||
+        e.target.closest('[data-native-chat-code-run-terminal]')
+      ) {
         return
       }
       if (!keybindingMatchesAction('chat.find', e, platform, useAppStore.getState().keybindings)) {
@@ -201,7 +209,9 @@ export function useNativeChatFind(
         event.keyCode === 229 ||
         // Under a subagent sheet the bar is out of reach; Esc belongs to the sheet.
         rootRef.current?.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`) ||
-        ownsEscape(event.target)
+        ownsEscape(event.target) ||
+        // The run's terminal gets its own Escape (a prompt's cancel), even with Find open.
+        isNativeChatCodeRunTerminalTarget(event.target)
       ) {
         return
       }

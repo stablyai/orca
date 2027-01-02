@@ -4,7 +4,7 @@ import { NativeChatApprovalCard } from '../../native-chat/prompts/NativeChatAppr
 import { NativeChatQuestionCard } from '../../native-chat/prompts/NativeChatQuestionCard'
 import { NativeChatStructuredQuestionCard } from '../../native-chat/prompts/NativeChatStructuredQuestionCard'
 import { chatApprovalFromJournal } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
-import { sayNativeChatApprovalTranslated } from '../../native-chat/prompts/native-chat-interactive-prompt'
+import { sayNativeChatApprovalTranslated } from '@/i18n/native-chat-approval-localized-copy'
 import { agentSessionPromptQuestions } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { formatAskAnswer } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'

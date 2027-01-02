@@ -12,6 +12,7 @@ import type { TerminalInput } from '../input/terminal-input-contract'
 import type { PtyHost } from '../lifecycle/pty-host-contract'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
 import type { TerminalRecords } from '../records/terminal-records-contract'
+import type { CodeBlockRuns } from './code-block-runs'
 import type { CommandCodeCompletion } from './command-code-completion'
 import type { HeadlessScreens } from './headless-screens-contract'
 import type { PtyEscapeTails } from './pty-escape-tails'
@@ -34,6 +35,8 @@ export type TerminalOutput = {
   readonly terminalSideEffects: TerminalSideEffects
   readonly agentStatusPublisher: TerminalAgentStatusPublisher
   readonly commandCodeCompletion: CommandCodeCompletion
+  /** Chat code blocks run in this terminal, tracked from its output. */
+  readonly codeBlockRuns: CodeBlockRuns
 
   modeTrackerOf(ptyId: string): TerminalKittyKeyboardModeTracker | undefined
   adoptModeTracker(ptyId: string, tracker: TerminalKittyKeyboardModeTracker): void

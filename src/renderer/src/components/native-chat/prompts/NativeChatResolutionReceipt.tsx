@@ -13,7 +13,7 @@ import {
 } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { NativeChatApprovalRecord } from './NativeChatApprovalRecord'
 import { ownApprovalRecordLine } from './native-chat-approval-record'
-import { sayNativeChatApprovalTranslated } from './native-chat-interactive-prompt'
+import { sayNativeChatApprovalTranslated } from '@/i18n/native-chat-approval-localized-copy'
 import { approvalJournalTitle } from '../../../../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import {
   NATIVE_CHAT_RECEIPT_COPY,

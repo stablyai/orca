@@ -23,6 +23,7 @@ import {
 } from '../wait/reattached-paint-ledger'
 import type { CommandCodeCompletion } from './command-code-completion'
 import { type PreScannedEscapeBoundary, PtyEscapeTails } from './pty-escape-tails'
+import { CodeBlockRuns } from './code-block-runs'
 import { PtyOutputSequences } from './pty-output-sequences'
 import { RecentPtyOutputs } from './recent-pty-outputs'
 import {
@@ -43,6 +44,7 @@ export class TerminalOutputPart implements TerminalOutput {
   readonly outputSequences = new PtyOutputSequences()
   /** Headless emulation and renderer delivery share one partial-escape tail per PTY. */
   readonly escapeTails = new PtyEscapeTails()
+  readonly codeBlockRuns = new CodeBlockRuns()
   readonly terminalSideEffects: TerminalSideEffects
   readonly agentStatusPublisher: TerminalAgentStatusPublisher
   readonly commandCodeCompletion: CommandCodeCompletion
