@@ -125,6 +125,14 @@ export function updatePersistedUI(
   const nextUI = {
     ...currentUI,
     ...durableUpdates,
+    // Panel widths arrive as a baseline diff from a paired web client; merge them into the host record.
+    rightSidebarWidthByPanel:
+      sanitizedUpdates.rightSidebarWidthByPanel !== undefined
+        ? {
+            ...previousUI.rightSidebarWidthByPanel,
+            ...sanitizedUpdates.rightSidebarWidthByPanel
+          }
+        : previousUI.rightSidebarWidthByPanel,
     ...(durableUpdates.statusBarItems !== undefined ? DEFAULT_ON_STATUS_BAR_FLAGS : {}),
     workspaceCleanup: mergeWorkspaceCleanupUIState(
       currentUI.workspaceCleanup,

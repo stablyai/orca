@@ -9,6 +9,8 @@ type UseSidebarResizeOptions<T extends HTMLElement> = {
   deltaSign: 1 | -1
   renderedExtraWidth?: number
   setWidth: (width: number) => void
+  /** When this changes mid-drag (for example, the resized panel), cancel the drag without saving. */
+  cancelKey?: string
   onDraftWidthChange?: (width: number) => void
   /** 'y' resizes a stacked section's height; `width` options then mean height. */
   axis?: 'x' | 'y'
@@ -74,6 +76,7 @@ export function useSidebarResize<T extends HTMLElement>({
   deltaSign,
   renderedExtraWidth = 0,
   setWidth,
+  cancelKey,
   onDraftWidthChange,
   axis = 'x',
   measureStartSize,
@@ -84,6 +87,7 @@ export function useSidebarResize<T extends HTMLElement>({
 }: UseSidebarResizeOptions<T>): UseSidebarResizeResult<T> {
   const containerRef = useRef<T | null>(null)
   const dragRef = useRef<AbortController | null>(null)
+  const dragCancelKeyRef = useRef(cancelKey)
   const startXRef = useRef(0)
   const startWidthRef = useRef(width)
   const draftWidthRef = useRef(width)
@@ -130,6 +134,21 @@ export function useSidebarResize<T extends HTMLElement>({
   )
 
   useLayoutEffect(() => {
+    if (dragRef.current && dragCancelKeyRef.current !== cancelKey) {
+      // The resized panel changed mid-drag (for example a keyboard shortcut): drop the gesture
+      // instead of saving its draft width to the new panel, then draw that panel's own width.
+      dragRef.current.abort()
+      dragRef.current = null
+      setIsResizing(false)
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current)
+        frameRef.current = null
+      }
+      resetDocumentStyles()
+      releasePtyResizes()
+      onResizeEnd?.(null)
+    }
+    dragCancelKeyRef.current = cancelKey
     if (dragRef.current) {
       return
     }
@@ -137,7 +156,15 @@ export function useSidebarResize<T extends HTMLElement>({
     draftWidthRef.current = width
     applyRenderedWidth(width)
     onDraftWidthChange?.(width)
-  }, [applyRenderedWidth, onDraftWidthChange, width])
+  }, [
+    applyRenderedWidth,
+    cancelKey,
+    onDraftWidthChange,
+    onResizeEnd,
+    releasePtyResizes,
+    resetDocumentStyles,
+    width
+  ])
 
   const stopResize = useCallback(() => {
     if (!dragRef.current) {

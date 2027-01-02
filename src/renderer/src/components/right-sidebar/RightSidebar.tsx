@@ -182,6 +182,7 @@ function RightSidebarInner(): React.JSX.Element {
     deltaSign: -1,
     renderedExtraWidth: activityBarSideWidth,
     setWidth: setPanelWidth,
+    cancelKey: effectiveTab,
     onDraftWidthChange: announceDraftWidth
   })
   const topActivityStripRef = useMeasuredWidth(setTopActivityStripWidth)

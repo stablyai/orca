@@ -107,7 +107,11 @@ export function parseRightSidebarWidthByPanel(value: unknown): Record<string, nu
       widths[panel] = width
     }
   }
-  return Object.keys(widths).length > 0 ? widths : undefined
+  if (Object.keys(widths).length > 0) {
+    return widths
+  }
+  // An explicitly empty record is a secondary window's mask against the main window's resizes.
+  return Object.keys(value).length === 0 ? widths : undefined
 }
 
 /** Parse and sanitize a persisted or IPC-supplied per-window UI chrome record; returns undefined when empty or invalid. */

@@ -10,7 +10,7 @@ import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
@@ -130,7 +130,9 @@ function RightSidebarLoadingFallback({
   const pendingBot = useSharedBotPendingBot()
   const panel = pendingBot ? 'bot-chats' : awaitsWorkspace ? null : effectiveTab
   const widthPanel = panel ?? effectiveTab
-  const savedWidth = useAppStore((s) => selectRightSidebarPanelWidth(s, widthPanel))
+  const savedWidth = useAppStoreFields(['rightSidebarWidth', 'rightSidebarWidthByPanel'], (s) =>
+    selectRightSidebarPanelWidth(s, widthPanel)
+  )
   const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
   const isFolderWorkspace = items.activeFolderWorkspaceKey !== null
   useEffect(() => {
@@ -158,6 +160,7 @@ function RightSidebarLoadingFallback({
     deltaSign: -1,
     renderedExtraWidth: activityBarWidth,
     setWidth: (width) => setRightSidebarWidth(width, widthPanel),
+    cancelKey: widthPanel,
     onDraftWidthChange: announceDraftWidth,
     onResizeEnd: () => onResizingChange?.(false)
   })
@@ -238,7 +241,7 @@ function RightSidebarLoadingFallback({
           onResizingChange?.(true)
           onResizeStart(event)
         }}
-        onWidthChange={setRightSidebarWidth}
+        onWidthChange={(width) => setRightSidebarWidth(width, widthPanel)}
       />
       {activityBarPosition === 'side' ? (
         <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset" />

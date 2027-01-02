@@ -3,6 +3,7 @@ import {
   parseRightSidebarWidthByPanel,
   parseWindowChromeUIState
 } from '#shared/ui-chrome/window-chrome-ui-state-parse'
+import { changedRightSidebarPanelWidths } from '@/web/preload-api/preferences/web-new-host-ui-keys'
 import { clampRightSidebarPanelWidth, selectRightSidebarPanelWidth } from './right-sidebar-width'
 
 describe('selectRightSidebarPanelWidth', () => {
@@ -40,6 +41,13 @@ describe('parseRightSidebarWidthByPanel', () => {
     expect(parseRightSidebarWidthByPanel(null)).toBeUndefined()
   })
 
+  it('keeps an explicitly empty record as a secondary-window mask', () => {
+    expect(parseRightSidebarWidthByPanel({})).toEqual({})
+    expect(
+      parseWindowChromeUIState({ rightSidebarWidthByPanel: {} })?.rightSidebarWidthByPanel
+    ).toEqual({})
+  })
+
   it('keeps the record on the parsed window chrome state', () => {
     const parsed = parseWindowChromeUIState({
       rightSidebarWidth: 300,
@@ -54,5 +62,18 @@ describe('clampRightSidebarPanelWidth', () => {
   it('keeps the minimum and the viewport limit', () => {
     expect(clampRightSidebarPanelWidth(100, 1400, 0)).toBe(220)
     expect(clampRightSidebarPanelWidth(520, 800, 0)).toBe(480)
+  })
+})
+
+describe('changedRightSidebarPanelWidths', () => {
+  it('sends only widths that differ from the write baseline', () => {
+    expect(
+      changedRightSidebarPanelWidths(
+        { explorer: 300, 'bot-activity': 500 },
+        { explorer: 300, 'bot-activity': 400 }
+      )
+    ).toEqual({ 'bot-activity': 500 })
+    expect(changedRightSidebarPanelWidths({ explorer: 300 }, { explorer: 300 })).toBeUndefined()
+    expect(changedRightSidebarPanelWidths({ explorer: 300 }, undefined)).toEqual({ explorer: 300 })
   })
 })
