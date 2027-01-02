@@ -25,7 +25,7 @@ import { useCombinedDiffViewRestore } from './remember-view/use-combined-diff-vi
 import { buildCombinedDiffViewTabSuccession } from './remember-view/combined-diff-view-tab-scope'
 import { readCombinedDiffViewSeed } from './remember-view/combined-diff-view-seed'
 import { useCombinedDiffDirectScrollInput } from './scroll-viewport/use-combined-diff-direct-scroll-input'
-import { useCombinedDiffHeldLine } from './scroll-viewport/use-combined-diff-held-line'
+import { useCombinedDiffAnchorLine } from './scroll-viewport/use-combined-diff-anchor-line'
 import { useCombinedDiffScrollAnchors } from './scroll-viewport/use-combined-diff-scroll-anchors'
 import { useCombinedDiffScrollPersistence } from './scroll-viewport/use-combined-diff-scroll-persistence'
 import { useCombinedDiffScrollbar } from './scroll-viewport/use-combined-diff-scrollbar'
@@ -178,7 +178,6 @@ export default function CombinedDiffViewer({
     programmaticScrollMarks,
     renderedIndicesRef: registry.renderedIndicesRef,
     rowKeys: sectionRowKeys.rowKeys,
-    scrollAnchorRef: restore.scrollAnchorRef,
     scrollContainerRef,
     scrollMargin: noticeHeight,
     scrollOffsetRef: restore.scrollOffsetRef,
@@ -186,14 +185,13 @@ export default function CombinedDiffViewer({
     sections,
     sideBySide: preferences.sideBySide
   })
-  // Before the anchors, which put the list back.
-  useCombinedDiffHeldLine({
+  useCombinedDiffAnchorLine({
     diffWordWrap,
+    hasSections: sections.length > 0,
     requestScrollRestore,
     scrollAnchorRef: restore.scrollAnchorRef,
     scrollContainerRef,
-    setSectionHeights,
-    virtualizer
+    sectionHeights
   })
   const anchors = useCombinedDiffScrollAnchors({
     endDirectScrollInput,

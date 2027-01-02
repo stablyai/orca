@@ -183,6 +183,7 @@ export function useDiffCommentDraftZone({
         ? remapDiffCommentDraft(requestedDraft, restore.baseLines, baseLines)
         : requestedDraft
       disposeDraftZone()
+      let cardWidth = 0
       editor.changeViewZones((accessor) => {
         const entry = createDiffCommentDraftZoneEntry(
           editor,
@@ -206,15 +207,17 @@ export function useDiffCommentDraftZone({
               entry.body = body
             }
           },
-          resizeZone: (typed) => {
+          resizeZone: () => {
             if (draftZoneRef.current === entry) {
               // Monaco calls onDomNodeTop before unhiding the zone, so the card's first layout is the first focusable point.
               entry.delegate.focusDraft()
               resizeDiffCommentZone(editor, entry)
-              // Only typing scrolls: not a refresh, and not a pane that got narrower.
-              if (typed) {
+              // Only typing scrolls: not a refresh, and not a pane that got narrower. A hidden card has no width.
+              const width = entry.domNode.firstElementChild?.clientWidth ?? 0
+              if (entry.body !== initialBody && (cardWidth === 0 || width === cardWidth)) {
                 revealFocusedDiffCommentDraft(entry)
               }
+              cardWidth = width || cardWidth
             }
           },
           onCancel: () => {

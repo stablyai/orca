@@ -3,8 +3,7 @@ import type { Range } from '@tanstack/react-virtual'
 export function getCombinedDiffRenderRange(
   range: Range,
   estimateHeight: (index: number) => number,
-  viewportHeight: number,
-  heldIndex = -1
+  viewportHeight: number
 ): number[] {
   let start = range.startIndex
   let end = range.endIndex
@@ -25,7 +24,5 @@ export function getCombinedDiffRenderRange(
     }
     end += 1
   }
-  const indices = Array.from({ length: end - start + 1 }, (_, offset) => start + offset)
-  // New heights can push the file being read out of range; unmounting it would start its editor over.
-  return [...new Set(indices).add(heldIndex)].filter((i) => i >= 0).sort((a, b) => a - b)
+  return Array.from({ length: end - start + 1 }, (_, offset) => start + offset)
 }

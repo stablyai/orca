@@ -49,7 +49,6 @@ import {
 } from './diff-model-line-ending'
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useDiffViewerEditorOptions } from './use-diff-viewer-editor-options'
-import { useHeldDiffLine } from './use-held-diff-line'
 import { useDiffViewerOptionSync } from './use-diff-viewer-option-sync'
 import { diffModelContents } from './diff-model-file-text'
 import { appStoreActions } from '@/store/actions'
@@ -388,7 +387,6 @@ export default function DiffViewer({
     diffWordWrap,
     transientModelKey: disposeModelsOnUnmount ? modelKey : null
   })
-  const paneRef = useHeldDiffLine(modifiedEditor, diffWordWrap)
   const editorOptions = useDiffViewerEditorOptions(language, editable, sideBySide, diffWordWrap)
 
   return (
@@ -397,7 +395,7 @@ export default function DiffViewer({
       data-editor-monaco-surface={renderLimit.limited ? undefined : 'true'}
       className={`flex flex-col flex-1 min-h-0 ${renderLimit.limited ? '' : MONACO_CARD_INSET_CLASS}`}
     >
-      <div ref={paneRef} className="flex-1 min-h-0 relative">
+      <div className="flex-1 min-h-0 relative">
         {renderLimit.limited ? (
           <LargeDiffFallback
             filePath={relativePath}

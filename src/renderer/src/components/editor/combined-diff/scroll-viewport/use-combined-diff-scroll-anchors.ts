@@ -146,8 +146,9 @@ export function useCombinedDiffScrollAnchors({
 
   const persistScrollAnchor = useCallback((): void => {
     const container = scrollContainerRef.current
+    // While a new width is laid out, the place keeps its line.
     const anchor =
-      container && !placeHeldRef.current
+      container && !placeHeldRef.current && !scrollAnchorRef.current?.line
         ? findVirtualizedDomScrollAnchor<HTMLElement>({
             allowNegativeOffset: true,
             getItemElementKey: getCombinedDiffSectionElementKey,

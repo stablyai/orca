@@ -3,25 +3,25 @@ type Caret = [start: number, end: number]
 // Edit boxes that had the focus when their card was torn down; the rebuilt card takes it back.
 const interruptedCarets = new Map<string, Caret>()
 
-// What had the focus last in each diff; a menu or a tab elsewhere takes the focus, not the place.
-const lastUsed = new WeakMap<HTMLElement, Element>()
+// The note box used last in each diff, until something else in that diff is used.
+const lastUsedBoxes = new WeakMap<HTMLElement, HTMLTextAreaElement>()
 const boxesLeftInUse = new WeakSet<HTMLTextAreaElement>()
 
-export function trackLastUsed(diffNode: HTMLElement): void {
+/** Pressing a tab takes the focus before the diff leaves, so its last box is remembered here. */
+export function trackLastUsedNoteBox(diffNode: HTMLElement): void {
   diffNode.addEventListener('focusin', ({ target }) => {
-    if (target instanceof Element) {
-      lastUsed.set(diffNode, target)
+    if (target instanceof HTMLTextAreaElement && target.closest('.orca-diff-comment-inline')) {
+      lastUsedBoxes.set(diffNode, target)
+    } else {
+      lastUsedBoxes.delete(diffNode)
     }
   })
 }
 
-export const findLastUsed = (diffNode: HTMLElement): Element | undefined => lastUsed.get(diffNode)
-
 /** Call when the diff leaves, before its boxes do. Returns whether a box with text was in use. */
 export function leaveLastUsedNoteBox(diffNode: HTMLElement): boolean {
-  const box = findLastUsed(diffNode)
-  const isNote = box instanceof HTMLTextAreaElement && box.closest('.orca-diff-comment-inline')
-  if (!isNote || !box.isConnected || !box.value.trim()) {
+  const box = lastUsedBoxes.get(diffNode)
+  if (!box?.isConnected || !box.value.trim()) {
     return false
   }
   boxesLeftInUse.add(box)
