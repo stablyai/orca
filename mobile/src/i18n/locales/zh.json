@@ -4890,6 +4890,8 @@
       "checkingCapabilities": "正在检查桌面支持的功能，请稍后重试"
     },
     "terminalActionSheetActions": {
+      "copyTerminalId": "复制终端 ID",
+      "terminalIdCopied": "已复制终端 ID",
       "clearTerminal": "清空终端",
       "rename": "重命名",
       "useDesktopWidth": "使用桌面宽度",

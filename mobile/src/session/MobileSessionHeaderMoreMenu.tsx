@@ -267,6 +267,11 @@ export function MobileSessionHeaderMoreMenu({
               onToggleDisplayMode: (handle) =>
                 void controller.streamDisplay.toggleDisplayMode(handle),
               onRename: controller.sheets.setRenameTarget,
+              onCopyTerminalId: (handle) =>
+                void controller.markdownActions.copyMarkdownText(
+                  handle,
+                  t('session.terminalActionSheetActions.terminalIdCopied', 'Terminal ID copied')
+                ),
               onClear: (target) => void controller.terminalInput.handleClearTerminal(target),
               t
             })

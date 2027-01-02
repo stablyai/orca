@@ -1,4 +1,4 @@
-import { Eraser, Monitor, Pencil, Smartphone } from 'lucide-react-native'
+import { Copy, Eraser, Monitor, Pencil, Smartphone } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type { MobileNativeChatTab } from '../../../session/native-chat/conversation/mobile-native-chat-eligibility'
@@ -20,6 +20,7 @@ export function getMobileTerminalActionSheetActions<
   isPhoneMode: (handle: string) => boolean
   onToggleDisplayMode: (handle: string) => void
   onRename: (target: Target) => void
+  onCopyTerminalId: (handle: string) => void
   onClear: (target: Target) => void
   t: Translate
 }): ActionSheetAction[] {
@@ -61,6 +62,14 @@ export function getMobileTerminalActionSheetActions<
       closeBeforePress: true,
       onPress: () => {
         args.onRename(target)
+      }
+    },
+    {
+      id: 'copyTerminalId',
+      label: t('session.terminalActionSheetActions.copyTerminalId', 'Copy Terminal ID'),
+      icon: Copy,
+      onPress: () => {
+        args.onCopyTerminalId(target.handle)
       }
     },
     ...onTerminal({

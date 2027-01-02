@@ -5148,6 +5148,8 @@
       "checkingCapabilities": "Проверяем возможности Orca на компьютере — повторите попытку чуть позже"
     },
     "terminalActionSheetActions": {
+      "copyTerminalId": "Копировать ID терминала",
+      "terminalIdCopied": "ID терминала скопирован",
       "clearTerminal": "Очистить терминал",
       "rename": "Переименовать",
       "useDesktopWidth": "Использовать ширину компьютера",

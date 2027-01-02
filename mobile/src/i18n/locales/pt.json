@@ -5093,6 +5093,8 @@
       "checkingCapabilities": "Verificando os recursos do desktop — tente novamente em instantes"
     },
     "terminalActionSheetActions": {
+      "copyTerminalId": "Copiar ID do Terminal",
+      "terminalIdCopied": "ID do Terminal copiado",
       "clearTerminal": "Limpar Terminal",
       "rename": "Renomear",
       "useDesktopWidth": "Usar largura de desktop",
