@@ -5,7 +5,7 @@ import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-wor
 import { moveProjectPin, toggleProjectPin } from '@/lib/workspace/creation/pinned-projects'
 import { appStoreActions } from '@/store/actions'
 
-const PROJECT_PIN_KEYBINDING = 'Alt+P'
+export const PROJECT_PIN_KEYBINDING = 'Alt+P'
 
 /** Alt+P pins the armed project; Alt+Up and Alt+Down move its pin. */
 export function useProjectPins({
@@ -65,4 +65,23 @@ export function useProjectPins({
   )
 
   return { togglePinInPlace, movePin, handlePinKey }
+}
+
+/** In the row, Alt+P pins the focused project; Alt+Left and Alt+Right move its pin. Null for any other key. */
+export function pinsAfterRowKey(
+  event: React.KeyboardEvent,
+  id: string,
+  pinnedIds: readonly string[],
+  shownIds: readonly string[]
+): readonly string[] | null {
+  if (keybindingMatchesInput(PROJECT_PIN_KEYBINDING, event, getShortcutPlatform())) {
+    return toggleProjectPin(pinnedIds, id)
+  }
+  const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
+  if (!step || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return null
+  }
+  const shownPins = shownIds.filter((shown) => pinnedIds.includes(shown))
+  const over = shownPins.includes(id) ? shownPins[shownPins.indexOf(id) + step] : undefined
+  return over ? moveProjectPin(pinnedIds, (pin) => shownPins.includes(pin), id, over) : null
 }

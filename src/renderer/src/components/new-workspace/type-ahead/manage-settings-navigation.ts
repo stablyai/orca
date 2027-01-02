@@ -3,6 +3,7 @@ import {
   ConfirmationDialogContext,
   type ConfirmationDialogContextValue
 } from '@/lib/confirmation/confirmation-dialog-context'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 
@@ -60,14 +61,14 @@ export function useConfirmDiscardDraftAction(
 export function useManageProjectsSettingsAction(
   hasUnsavedDraft: boolean,
   onBeforeOpen?: () => void
-): (repoId: string | null) => void {
+): (repoId: string | null, hostId?: ExecutionHostId) => void {
   const confirm = useContext(ConfirmationDialogContext)
   return useCallback(
-    (repoId: string | null) => {
+    (repoId: string | null, hostId?: ExecutionHostId) => {
       void confirmDiscardUnsavedDraft(confirm, hasUnsavedDraft, 'projects').then((approved) => {
         if (approved) {
           onBeforeOpen?.()
-          openManageProjectsSettings(repoId)
+          openManageProjectsSettings(repoId, hostId)
         }
       })
     },
@@ -89,11 +90,13 @@ export function useManageHostsSettingsAction(
   }, [confirm, hasUnsavedDraft, onBeforeOpen])
 }
 
-export function openManageProjectsSettings(repoId?: string | null): void {
+export function openManageProjectsSettings(repoId?: string | null, hostId?: ExecutionHostId): void {
   const state = useAppStore.getState()
   const targetRepoId = repoId || state.repos[0]?.id || null
   state.openSettingsTarget(
-    targetRepoId ? { pane: 'repo', repoId: targetRepoId } : { pane: 'general', repoId: null }
+    targetRepoId
+      ? { pane: 'repo', repoId: targetRepoId, ...(repoId && hostId ? { hostId } : {}) }
+      : { pane: 'general', repoId: null }
   )
   state.openSettingsPage()
   state.closeModal()
