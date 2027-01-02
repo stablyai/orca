@@ -22,7 +22,7 @@ import {
   invalidateVerifiedTreeCache,
   type RecordedSkillTreeStat
 } from './bot-skill-copy-stat-cache'
-import { digestSkillTree, fingerprintSkillTree } from './bot-skill-copy-tree'
+import { digestSkillTree, fingerprintSkillTree, isSameRealDir } from './bot-skill-copy-tree'
 
 export type StagedManagedSkillCopy = {
   mode: 'missing' | 'replace-link' | 'replace-copy'
@@ -43,12 +43,7 @@ export type StagedManagedSkillCopy = {
 
 async function validateStagedBeforePublish(item: StagedManagedSkillCopy): Promise<boolean> {
   const dirStat = await lstat(item.staged, { bigint: true }).catch(() => null)
-  if (
-    !dirStat?.isDirectory() ||
-    dirStat.isSymbolicLink() ||
-    dirStat.dev !== item.stagedDirIdentity.dev ||
-    dirStat.ino !== item.stagedDirIdentity.ino
-  ) {
+  if (!isSameRealDir(dirStat, item.stagedDirIdentity)) {
     return false
   }
   if (item.destStat) {
@@ -133,98 +128,96 @@ async function retirePublishedBackup(args: {
   return removed ? null : { name: backupName, status: 'retiring' }
 }
 
-async function swapStagedSkillCopy(args: {
+type SkillCopySwap = {
   home: string
   realHome: string
   agentSkillsDir: string
   parentIdentity: DirIdentity
   item: StagedManagedSkillCopy
-  backupName: string | undefined
   recorded: ManagedSkillCopyMap
   platform: NodeJS.Platform
   onIncomplete?: () => void
-}): Promise<boolean> {
-  const { home, realHome, agentSkillsDir, parentIdentity, item, backupName, recorded, platform } =
-    args
-  const fail = (restore = true): true => {
-    if (restore) {
-      restorePreviousRecord(recorded, item)
-    }
-    args.onIncomplete?.()
-    return true
-  }
-  if (
-    !(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity)) ||
-    !(await validateStagedBeforePublish(item))
-  ) {
-    return fail()
-  }
-  if (item.mode === 'replace-copy') {
-    const previous = item.previous!
-    const backup = join(agentSkillsDir, backupName!)
-    try {
-      await renameWithWindowsRetry(item.dest, backup)
-    } catch (error) {
-      console.warn('[bots] a skill copy could not be displaced', item.entry, error)
-      return fail()
-    }
-    const displaced = await verifyPristineSkillTree(backup, previous)
-    if (displaced !== 'pristine') {
-      const restored = await renameWithWindowsRetry(backup, item.dest).then(
-        () => true,
-        () => false
-      )
-      if (!restored) {
-        recordPendingBackupRecovery(recorded, item, backupName!)
-        return fail(false)
-      }
-      invalidateVerifiedTreeCache(item.dest, platform)
-      if (displaced === 'unreadable') {
-        return fail()
-      }
-      dropManagedCopyTracking(recorded, item.entry, previous)
-      return true
-    }
-    try {
-      await renameWithWindowsRetry(item.staged, item.dest)
-      item.published = true
-    } catch (error) {
-      console.warn('[bots] a staged skill copy could not be published', item.entry, error)
-      const restored = await renameWithWindowsRetry(backup, item.dest).then(
-        () => true,
-        () => false
-      )
-      if (restored) {
-        invalidateVerifiedTreeCache(item.dest, platform)
-        return fail()
-      }
-      recordPendingBackupRecovery(recorded, item, backupName!)
-      return fail(false)
-    }
-    invalidateVerifiedTreeCache(item.dest, platform)
-    // Re-verify right before retirement so a late save through an open handle is never deleted.
-    const cleanup = await retirePublishedBackup({
-      home,
-      realHome,
-      agentSkillsDir,
-      parentIdentity,
-      backupName: backupName!,
-      expectedRecord: previous,
-      backupDigest: item.liveDigest!
-    })
-    if (cleanup?.status === 'retiring') {
-      args.onIncomplete?.()
-    }
-    recorded.set(item.entry, buildFinalEntry(item, cleanup ?? undefined))
+}
+
+/** Puts the previous record back after a failed swap; like the swaps, returns whether `recorded` changed. */
+function abandonSwap({ recorded, item, onIncomplete }: SkillCopySwap): true {
+  restorePreviousRecord(recorded, item)
+  onIncomplete?.()
+  return true
+}
+
+/** Moves the previous copy aside, publishes the staged one and retires the previous copy. */
+async function swapOverPreviousCopy(swap: SkillCopySwap, backupName: string): Promise<boolean> {
+  const { home, realHome, agentSkillsDir, parentIdentity, item, recorded, platform } = swap
+  const previous = item.previous!
+  const backup = join(agentSkillsDir, backupName)
+  const putPreviousBack = (): Promise<boolean> =>
+    renameWithWindowsRetry(backup, item.dest).then(
+      () => true,
+      () => false
+    )
+  const leaveForRecovery = (): true => {
+    recordPendingBackupRecovery(recorded, item, backupName)
+    swap.onIncomplete?.()
     return true
   }
 
+  try {
+    await renameWithWindowsRetry(item.dest, backup)
+  } catch (error) {
+    console.warn('[bots] a skill copy could not be displaced', item.entry, error)
+    return abandonSwap(swap)
+  }
+  const displaced = await verifyPristineSkillTree(backup, previous)
+  if (displaced !== 'pristine') {
+    if (!(await putPreviousBack())) {
+      return leaveForRecovery()
+    }
+    invalidateVerifiedTreeCache(item.dest, platform)
+    if (displaced === 'unreadable') {
+      return abandonSwap(swap)
+    }
+    dropManagedCopyTracking(recorded, item.entry, previous)
+    return true
+  }
+  try {
+    await renameWithWindowsRetry(item.staged, item.dest)
+    item.published = true
+  } catch (error) {
+    console.warn('[bots] a staged skill copy could not be published', item.entry, error)
+    if (!(await putPreviousBack())) {
+      return leaveForRecovery()
+    }
+    invalidateVerifiedTreeCache(item.dest, platform)
+    return abandonSwap(swap)
+  }
+  invalidateVerifiedTreeCache(item.dest, platform)
+  // Re-verify right before retirement so a late save through an open handle is never deleted.
+  const cleanup = await retirePublishedBackup({
+    home,
+    realHome,
+    agentSkillsDir,
+    parentIdentity,
+    backupName,
+    expectedRecord: previous,
+    backupDigest: item.liveDigest!
+  })
+  if (cleanup?.status === 'retiring') {
+    swap.onIncomplete?.()
+  }
+  recorded.set(item.entry, buildFinalEntry(item, cleanup ?? undefined))
+  return true
+}
+
+/** Publishes a copy where nothing, or only Orca's own link, is in the way. */
+async function publishFirstCopy(swap: SkillCopySwap): Promise<boolean> {
+  const { item, platform } = swap
   try {
     if (
       item.mode === 'replace-link' &&
       !(await removeVerifiedLink(item.dest, item.source, platform))
     ) {
-      return fail()
+      return abandonSwap(swap)
     }
     await renameWithWindowsRetry(item.staged, item.dest)
     item.published = true
@@ -232,7 +225,7 @@ async function swapStagedSkillCopy(args: {
     return false
   } catch (error) {
     console.warn('[bots] a skill copy could not be published', item.entry, error)
-    return fail()
+    return abandonSwap(swap)
   }
 }
 
@@ -278,17 +271,26 @@ export async function commitManagedSkillCopies(args: {
       writeAhead.forEach((value, key) => recorded.set(key, value))
       dirty = false
       for (const item of stagedCopies) {
-        const changed = await swapStagedSkillCopy({
+        const swap: SkillCopySwap = {
           home,
           realHome,
           agentSkillsDir,
           parentIdentity,
           item,
-          backupName: backupNames.get(item),
           recorded,
           platform,
           onIncomplete
-        })
+        }
+        // Checked here, not in a helper: nothing may run between the checks and the first rename.
+        const ready =
+          (await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity)) &&
+          (await validateStagedBeforePublish(item))
+        const backupName = backupNames.get(item)
+        const changed = !ready
+          ? abandonSwap(swap)
+          : backupName === undefined
+            ? await publishFirstCopy(swap)
+            : await swapOverPreviousCopy(swap, backupName)
         dirty ||= changed
       }
     }
