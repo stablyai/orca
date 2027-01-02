@@ -2,6 +2,7 @@ import { carryBrowserInitializationReceipt } from '../tab-projection/browser-ini
 import { collectUnhydratedMirroredTabRetractions } from '../agent-status/mirrored-status-tab-retractions'
 import { isWebSessionTabsWorktreeRemovalFrame } from '../tracking/session-tabs-inventory-absence'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type {
   WebSessionTabsBatchContext,
   WebSessionTabsSnapshotApplyOptions,
@@ -13,7 +14,6 @@ import {
 } from '../closing/web-session-close-intent'
 import {
   peekWebSessionFocusIntent,
-  resolveWebSessionVisibleTabId,
   clearWebSessionFocusIntent
 } from '../navigation/web-session-focus-intent'
 import {
@@ -37,17 +37,17 @@ import {
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '../../native-chat/local-sessions/local-structured-session-owner'
 import { wslMovedLocalChatIds } from '@/runtime/workspace-layout/server/wsl-moved-host-chat-copies'
 import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { resolveNavigationIntentTab } from './navigation-intent-tab'
 import { logHostTerminalTabsShrunk } from '../tab-projection/host-terminal-tab-drop-log'
 
-export function prepareWebSessionTabsSnapshotBase(
+/** The host's list minus tabs the user just closed here, and minus chats a moved project now owns locally. */
+function withoutTabsBeingClosed(
   state: WebSessionTabsSyncState,
   rawSnapshot: RuntimeMobileSessionTabsResult,
   environmentId: string,
   worktreeId: string,
-  now: number,
-  batchContext: WebSessionTabsBatchContext | undefined,
-  options: WebSessionTabsSnapshotApplyOptions | undefined
-) {
+  now: number
+): RuntimeMobileSessionTabsResult {
   const snapshotHostTabId = (tab: RuntimeMobileSessionTabsResult['tabs'][number]): string =>
     tab.type === 'terminal' ? tab.parentTabId : tab.id
   reconcileWebSessionCloseIntents(
@@ -62,49 +62,60 @@ export function prepareWebSessionTabsSnapshotBase(
   const isLeftOut = (tab: RuntimeMobileSessionTabsResult['tabs'][number]): boolean =>
     (tab.type === 'agent-session' && localChatIds?.has(tab.sessionId) === true) ||
     isWebSessionCloseIntentPending({ environmentId }, worktreeId, snapshotHostTabId(tab), now)
-  const snapshot: RuntimeMobileSessionTabsResult = rawSnapshot.tabs.some(isLeftOut)
+  const snapshot = rawSnapshot.tabs.some(isLeftOut)
     ? { ...rawSnapshot, tabs: rawSnapshot.tabs.filter((tab) => !isLeftOut(tab)) }
     : rawSnapshot
   carryBrowserInitializationReceipt(rawSnapshot, snapshot)
+  return snapshot
+}
+
+/** Terminal tabs this client drew before the host listed them, with the host tab that takes over. */
+function collectProvisionalHandoffs(
+  currentTerminalTabs: readonly TerminalTab[],
+  nextHostTerminalTabIds: ReadonlySet<string>,
+  environmentId: string,
+  worktreeId: string
+): Map<string, string> {
+  const hostTabIdByProvisionalId = new Map<string, string>()
+  for (const tab of currentTerminalTabs) {
+    if (isMirroredTerminalSurfaceId(tab.id)) {
+      continue
+    }
+    if (nextHostTerminalTabIds.has(tab.id)) {
+      hostTabIdByProvisionalId.set(tab.id, tab.id)
+      continue
+    }
+    const handoff = {
+      environmentId,
+      worktreeId,
+      provisionalTabId: tab.id
+    }
+    const hostTabId = resolveWebAgentSessionHandoff(handoff)
+    if (
+      hostTabId !== null &&
+      (nextHostTerminalTabIds.has(hostTabId) ||
+        isWebAgentSessionHandoffPostCreateSnapshotConfirmed(handoff))
+    ) {
+      hostTabIdByProvisionalId.set(tab.id, hostTabId)
+    }
+  }
+  return hostTabIdByProvisionalId
+}
+
+export function prepareWebSessionTabsSnapshotBase(
+  state: WebSessionTabsSyncState,
+  rawSnapshot: RuntimeMobileSessionTabsResult,
+  environmentId: string,
+  worktreeId: string,
+  now: number,
+  batchContext: WebSessionTabsBatchContext | undefined,
+  options: WebSessionTabsSnapshotApplyOptions | undefined
+) {
+  const snapshot = withoutTabsBeingClosed(state, rawSnapshot, environmentId, worktreeId, now)
   // Why: only a caller-recorded create intent may focus its arriving tab; unsolicited server-active must not steal focus (#5435).
   const focusIntent = peekWebSessionFocusIntent({ environmentId }, worktreeId)
-  const focusIntentHostTabId = focusIntent?.hostTabId ?? null
-  const matchingFocusIntentTab =
-    focusIntentHostTabId === null
-      ? null
-      : focusIntent?.leafId
-        ? (snapshot.tabs.find(
-            (tab) =>
-              tab.type === 'terminal' &&
-              tab.leafId === focusIntent.leafId &&
-              (tab.id === focusIntentHostTabId || tab.parentTabId === focusIntentHostTabId)
-          ) ?? null)
-        : (snapshot.tabs.find(
-            (tab) =>
-              tab.id === focusIntentHostTabId ||
-              (tab.type === 'terminal' && tab.parentTabId === focusIntentHostTabId) ||
-              (tab.type === 'browser' && tab.browserPageId === focusIntentHostTabId)
-          ) ?? null)
-  const expectedCurrentLocalTabId = focusIntent?.expectedCurrentLocalTabId
-  const currentVisibleLocalTabId = resolveWebSessionVisibleTabId(state, worktreeId)
-  const expectedCurrentLocalLeafId = focusIntent?.expectedCurrentLocalLeafId
-  const currentVisibleLocalLeafId = currentVisibleLocalTabId
-    ? (state.terminalLayoutsByTabId[currentVisibleLocalTabId]?.activeLeafId ?? null)
-    : null
-  const callerFocusIntentTab =
-    matchingFocusIntentTab &&
-    (expectedCurrentLocalTabId === undefined ||
-      expectedCurrentLocalTabId === currentVisibleLocalTabId) &&
-    (expectedCurrentLocalLeafId === undefined ||
-      currentVisibleLocalLeafId === expectedCurrentLocalLeafId ||
-      currentVisibleLocalLeafId === focusIntent?.leafId)
-      ? matchingFocusIntentTab
-      : null
-  const followIntentTab =
-    snapshot.navigationIntent === 'follow'
-      ? (snapshot.tabs.find((tab) => tab.id === snapshot.activeTabId) ?? null)
-      : null
-  const navigationIntentTab = callerFocusIntentTab ?? followIntentTab
+  const { matchingFocusIntentTab, callerFocusIntentTab, navigationIntentTab } =
+    resolveNavigationIntentTab(state, snapshot, worktreeId, focusIntent)
   const honorSnapshotActiveFocus = navigationIntentTab !== null
   if (matchingFocusIntentTab && !options?.preserveFocusIntent) {
     clearWebSessionFocusIntent({ environmentId }, worktreeId)
@@ -122,29 +133,12 @@ export function prepareWebSessionTabsSnapshotBase(
     terminalSurfaceTabs.map((tab) => toWebTerminalSurfaceTabId(tab.parentTabId))
   )
   const nextHostTerminalTabIds = new Set(terminalSurfaceTabs.map((tab) => tab.parentTabId))
-  const provisionalHandoffHostTabIds = new Map<string, string>()
-  for (const tab of currentTerminalTabs) {
-    if (isMirroredTerminalSurfaceId(tab.id)) {
-      continue
-    }
-    if (nextHostTerminalTabIds.has(tab.id)) {
-      provisionalHandoffHostTabIds.set(tab.id, tab.id)
-      continue
-    }
-    const handoff = {
-      environmentId,
-      worktreeId,
-      provisionalTabId: tab.id
-    }
-    const hostTabId = resolveWebAgentSessionHandoff(handoff)
-    if (
-      hostTabId !== null &&
-      (nextHostTerminalTabIds.has(hostTabId) ||
-        isWebAgentSessionHandoffPostCreateSnapshotConfirmed(handoff))
-    ) {
-      provisionalHandoffHostTabIds.set(tab.id, hostTabId)
-    }
-  }
+  const provisionalHandoffHostTabIds = collectProvisionalHandoffs(
+    currentTerminalTabs,
+    nextHostTerminalTabIds,
+    environmentId,
+    worktreeId
+  )
   const exactProvisionalHandoffs = new Set(provisionalHandoffHostTabIds.keys())
   const hostRetiredTerminals = collectHostRetiredTerminals(snapshot, environmentId)
   const retainedTerminalTabs = reconcilesTerminals
