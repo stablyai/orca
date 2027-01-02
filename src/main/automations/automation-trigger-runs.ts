@@ -208,9 +208,11 @@ async function recordQueuedSkip(
  * Asked inside the automation's lane just before an event would start a new run, never for a fold, a
  * miss or a refusal. reserve may hold the event until a time (it starts nothing and is offered again
  * then), refuse it (it starts nothing), or give the event to start with and the id the run must have;
- * created sees the run before it is launched.
+ * created sees the run before it is launched. check throws where the event is no longer this host's: asked
+ * before anything of it is written, also for a fold, a miss or a refusal.
  */
 export type EventStartGate = {
+  check?(): void
   reserve(
     automation: Automation
   ): Promise<{ retryAt: number } | { refused: true } | { event: AutomationRunEvent; runId: string }>
@@ -291,6 +293,7 @@ async function admitEvent(
       active &&
       !(active.status === 'dispatched' && (await runWaitsAtLimit(active).catch(() => true)))
     ) {
+      gate?.check?.()
       folded = await ctx.runs.foldEvent(automationId, active.id, event)
     }
   }
@@ -300,10 +303,12 @@ async function admitEvent(
   const scheduledFor = event.occurredAt
   // Events are never wake-gated, so no settle wait is credited.
   if (missedBeyondGrace({ automation, scheduledFor, now: Date.now(), wakeGateDelayMs: 0 })) {
+    gate?.check?.()
     return { run: await recordMissedRun({ runs: ctx.runs, automation, scheduledFor, event }) }
   }
   const target = ctx.resolveTarget(automation)
   const refusal = await ctx.describeRefusal(target, automation, 'event')
+  gate?.check?.()
   const repeated = refusal
     ? await ctx.runs.repeatSkip(automationId, refusal.error, scheduledFor, event)
     : null
@@ -324,6 +329,7 @@ async function admitEvent(
   if (reserved) {
     waitForMove()
   }
+  gate?.check?.()
   const run = await ctx.runs.createRun(
     automation,
     scheduledFor,

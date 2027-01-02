@@ -266,17 +266,21 @@ export class WebhookCallRuns {
     }
     // Asked only when the call would start a new run, so a fold or a miss never counts toward the caps.
     const gate: { asked: 'no' | 'started' | 'held' } = { asked: 'no' }
+    const check = () => {
+      if (!this.deps.ledger.call(call.callId)) {
+        // Another account signed in meanwhile, which may have the bot now, and nothing of this call.
+        throw new DeliverAgainError('the call is not this account’s')
+      }
+    }
     const run = await this.deps.runForEvent(call.automationId, event, {
+      check,
       reserve: async () => {
         const runId = call.reservedRunId ?? randomUUID()
         if (!call.reservedRunId) {
           this.deps.ledger.bind(call.callId, { reservedRunId: runId })
         }
         const answer = await this.deps.cloud.start(call.callId, runId)
-        if (!this.deps.ledger.call(call.callId)) {
-          // Another account signed in meanwhile, which may have the bot now, and nothing of this call.
-          throw new DeliverAgainError('the call is not this account’s')
-        }
+        check()
         if (answer?.ok && answer.value.started) {
           gate.asked = 'started'
           // Only a call whose run starts gets a file, so a held, folded or cancelled one leaves none.

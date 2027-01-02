@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ConnectorAck } from '#shared/connectors/connector-cloud-contract'
 import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
+import { runForEvent } from '../automations/automation-trigger-runs'
 import { ConnectorDeliveryAcks } from '../connector-cloud/connector-delivery-acks'
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
 import { WebhookCallEnds } from './webhook-call-ends'
@@ -155,23 +156,28 @@ it("leaves an account's file alone when another signs in before its confirmed en
 it('writes nothing of a call once another account signed in while it was starting', async () => {
   const home = join(folder, 'scout')
   const webhook = { id: 'wh-wh_aaaaaaaaaaaaaaaa', source: 'webhook', event: 'call' } as const
-  const started = async (next: string) => {
+  /** With `late`, it changes while the call is read, and the call is too old to start. */
+  const started = async (next: string, late = false) => {
     let account = 'ada'
     const before = launch(false, () => account)
-    before.end(next)
+    before.end(late ? `${next}late` : next)
     const reserved = vi.fn()
+    const written = vi.fn(async () => ({ status: 'pending' }))
     const routes: WebhookCloudCalls = {
       ...webhookCloudCalls(() => null),
-      envelope: async () => ({
-        ok: true,
-        value: {
-          receivedAt: 1,
-          contentType: null,
-          headers: {},
-          body: { kind: 'text', value: 'sent to ada' },
-          truncated: false
+      envelope: async () => {
+        account = late ? next : account
+        return {
+          ok: true,
+          value: {
+            receivedAt: 1,
+            contentType: null,
+            headers: {},
+            body: { kind: 'text', value: 'sent to ada' },
+            truncated: false
+          }
         }
-      }),
+      },
       start: async () => {
         account = next
         return { ok: true, value: { started: true } }
@@ -195,7 +201,25 @@ it('writes nothing of a call once another account signed in while it was startin
       newerAgentBotIds: () => new Set(),
       bot: () => undefined,
       notifyOwner: () => {},
-      runForEvent: async (_id, _event, gate) => {
+      runForEvent: async (id, event, gate) => {
+        if (late) {
+          const rule = { ...webhook, id: event.triggerId }
+          const automation = { id, enabled: true, createdAt: 0, missedRunGraceMinutes: 0 }
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a missed event uses only these
+          const context = {
+            store: {
+              listAutomations: () => [{ ...automation, on: [rule] }],
+              listAutomationRuns: () => [],
+              parts: { automations: { leavesWithBot: () => false } }
+            },
+            runs: { repeatSkip: async () => null, createRun: written, updateRun: written },
+            inLane: (_id: string, run: () => Promise<unknown>) => run()
+          } as unknown as Parameters<typeof runForEvent>[0]
+          const old = { ...event, occurredAt: event.occurredAt - 86_400_000 }
+          await runForEvent(context, id, old, gate).catch(reserved)
+          reserved(written.mock.calls.length)
+          return null
+        }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a webhook's gate reads nothing of it
         reserved(await gate.reserve({} as never).catch((error: unknown) => error))
         return null
@@ -208,6 +232,8 @@ it('writes nothing of a call once another account signed in while it was startin
   }
   expect(await started('lea')).toBeInstanceOf(DeliverAgainError)
   expect(existsSync(home)).toBe(false)
+  expect(await started('lea', true)).toBeInstanceOf(DeliverAgainError)
+  expect(await started('ada', true)).toBeGreaterThan(0)
   expect(await started('ada')).toMatchObject({ event: { text: 'sent to ada' } })
   expect(existsSync(home)).toBe(true)
 })
