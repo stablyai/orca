@@ -1,3 +1,4 @@
+import type { resolveDaemonPtyStartupBarrier } from './daemon-pty-startup-barrier-request'
 import type { DaemonPtyEventRouting } from './daemon-pty-event-routing'
 import {
   isDaemonRestartInFlight,
@@ -66,7 +67,7 @@ export type DaemonPtySpawnContext = {
   effectiveCwd: string | undefined
   effectiveCols: number
   effectiveRows: number
-  shellReadySupported: boolean
+  prepareShell(cwd: string | undefined): ReturnType<typeof resolveDaemonPtyStartupBarrier>
   shellReadyTimeoutMs: number | undefined
   historySeedSegments: readonly string[] | null
   detectColdRestore(options?: { ignoreCleanEnd?: boolean }): Promise<ColdRestoreInfo | null>
@@ -87,19 +88,21 @@ export class DaemonPtySpawnRequest {
     context: DaemonPtySpawnContext,
     historySeedSegments: readonly string[] | null
   ): Promise<CreateOrAttachResult> {
+    let launch = context.prepareShell(context.effectiveCwd)
     const shellRequest = context.attachOnly
       ? undefined
       : await resolveWindowsHostShellRequestAsync({
           shellOverride: context.opts.shellOverride,
           terminalWindowsPowerShellImplementation:
             context.opts.terminalWindowsPowerShellImplementation,
-          env: context.opts.env
+          env: launch.opts.env
         })
     const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
     ): Promise<CreateOrAttachReply> => {
-      const { opts, sessionId } = context
+      const { opts, shellReadySupported } = launch
+      const { sessionId } = context
       if (isHostStoppingOrShuttingDown()) {
         throw new Error('Terminal startup canceled during shutdown')
       }
@@ -133,7 +136,7 @@ export class DaemonPtySpawnRequest {
           : (context.wslDistro ?? opts.terminalWindowsWslDistro),
         terminalWindowsPowerShellImplementation:
           shellRequest?.terminalWindowsPowerShellImplementation,
-        shellReadySupported: context.attachOnly ? false : context.shellReadySupported,
+        shellReadySupported: context.attachOnly ? false : shellReadySupported,
         ...(!context.attachOnly && context.shellReadyTimeoutMs !== undefined
           ? { shellReadyTimeoutMs: context.shellReadyTimeoutMs }
           : {}),
@@ -240,6 +243,9 @@ export class DaemonPtySpawnRequest {
       }
       context.effectiveCwd = requestedCwd
       context.restoreInfo = { ...recovered, cwd: requestedCwd }
+      if (process.platform !== 'win32') {
+        launch = context.prepareShell(requestedCwd)
+      }
       return deliverSeedAndCreate()
     })
     return historySeedUnavailable && result.historySeeded === undefined

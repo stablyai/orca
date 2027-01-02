@@ -266,15 +266,18 @@ export class DaemonPtySessionSpawn {
       const effectiveCols = sleptScreen?.cols ?? restoreInfo?.cols ?? opts.cols
       const effectiveRows = sleptScreen?.rows ?? restoreInfo?.rows ?? opts.rows
 
-      // A running shell keeps the history file it started with; only a new one needs the file checks.
-      const launchOpts = running ? opts : withHistoryIsolation(opts, wslDistro)
-      const barrier = resolveDaemonPtyStartupBarrier(
-        launchOpts,
-        wslDistro,
-        (shell) => resolveUnixShell(shell, launchOpts.env?.PATH).path
-      )
+      const prepareShell = (cwd: string | undefined) => {
+        // A running shell keeps its history file. A Unix retry in another folder starts a new shell.
+        const keepsRunningShell = running && (cwd === effectiveCwd || process.platform === 'win32')
+        const launchOpts = keepsRunningShell ? opts : withHistoryIsolation(opts, wslDistro, cwd)
+        return resolveDaemonPtyStartupBarrier(
+          launchOpts,
+          wslDistro,
+          (shell) => resolveUnixShell(shell, cwd, launchOpts.env?.PATH).path
+        )
+      }
       return {
-        opts: barrier.opts,
+        opts,
         minted,
         operation,
         historyRecovery,
@@ -289,7 +292,7 @@ export class DaemonPtySessionSpawn {
         effectiveCwd,
         effectiveCols,
         effectiveRows,
-        shellReadySupported: barrier.shellReadySupported,
+        prepareShell,
         shellReadyTimeoutMs: undefined,
         historySeedSegments: sleptScreen
           ? sleptScreenSeedSegments(sleptScreen.scrollback, effectiveRows)

@@ -4,13 +4,17 @@ import type * as pty from 'node-pty'
 import { nodePtyNativeBuildEntryDir, usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
 import { TERMINAL_SPAWN_ISSUE_REQUEST } from '#shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
 import { errorMessage } from '#shared/errors/error-message'
-import { resolveExecutableCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  pathEnvRelativeTo,
+  resolveExecutableCommand
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
 } from '../shell-launch/macos/tcc-login-shell'
 import { windowsAttemptEnv } from '../shell-launch/windows/shell-fallback-chain'
 import { createFallbackShellPreparation, UNIX_SHELL_FALLBACKS } from './local-pty-fallback-shell'
+import { resolveSafePtyDefaultCwd } from '../working-directory/default-cwd'
 import { formatLocalPtyEnvironmentDiag } from '../working-directory/validation'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 
@@ -61,15 +65,20 @@ export function getShellValidationError(shellPath: string): string | null {
  *  since the child can only exit. */
 export function resolveUnixShell(
   shellPath: string,
+  cwd: string | null | undefined,
   pathEnv = process.env.PATH
 ): { path: string; isFallback: boolean } {
   // Only execvp knows the folder that another relative path starts from.
   if (shellPath.includes('/') && !/^~?\//.test(shellPath)) {
     return { path: shellPath, isFallback: false }
   }
+  const searchPath =
+    cwd === null
+      ? pathEnv
+      : pathEnvRelativeTo(pathEnv || '/usr/bin:/bin', cwd || resolveSafePtyDefaultCwd())
   const candidates = [shellPath, ...UNIX_SHELL_FALLBACKS]
   for (const candidate of candidates) {
-    const path = resolveExecutableCommand(candidate, { pathEnv })
+    const path = resolveExecutableCommand(candidate, { pathEnv: searchPath })
     if (path) {
       return { path, isFallback: candidate !== shellPath }
     }

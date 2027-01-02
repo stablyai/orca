@@ -205,7 +205,7 @@ function paneHistoryShell(paneShellPath: () => string): OrcadMigrationShellHisto
 /** Resolve like pane spawn: host setting, SHELL, then executable fallback. */
 export function resolveNewPaneShellPath(defaultShell: string | undefined): string {
   try {
-    return resolveUnixShell(resolveUnixPaneShellPath({}, undefined, defaultShell)).path
+    return resolveUnixShell(resolveUnixPaneShellPath({}, undefined, defaultShell), null).path
   } catch {
     return ''
   }

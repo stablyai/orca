@@ -189,7 +189,7 @@ export function createPtyShellLaunchPlan(
   } else {
     rescrubDaemonPtyEnvironment(env, opts)
     const preferredShellPath = shellPath
-    const shell = resolveUnixShell(shellPath, env.PATH)
+    const shell = resolveUnixShell(shellPath, spawnCwd, env.PATH)
     shellPath = shell.path
     if (shell.isFallback) {
       env.SHELL = shellPath
