@@ -25,9 +25,14 @@ import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { pickCheckedSetupApproval } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
-import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '#shared/agent-session/identity/orca-session-address'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
@@ -53,6 +58,18 @@ function buildForkWorkspaceName(sourceName: string): string {
 
 function resolveTuiAgent(value: string | null | undefined): TuiAgent | null {
   return value && Object.hasOwn(TUI_AGENT_CONFIG, value) ? (value as TuiAgent) : null
+}
+
+function formatParentSessionAddress(value: string | null | undefined): string | null {
+  if (!value) {
+    return null
+  }
+  const parsed = parseOrcaSessionAddress(value)
+  return parsed
+    ? formatOrcaSessionAddress(parsed)
+    : isOrcaSessionId(value)
+      ? formatOrcaSessionAddress(value)
+      : null
 }
 
 function getUsableForkBase(
@@ -91,42 +108,40 @@ export async function prepareAgentSessionForkFromPane({
   )
   const agent = sourceAgent ?? tabAgent
   let parentSessionId = sourceStatus?.orcaSessionId
-  if (parentSessionId === null) {
-    const target = tryRuntimeTargetForWorktreeOwner(state, worktreeId)
+  let parentProviderSession = sourceStatus?.providerSession
+    ? `${sourceStatus.providerSession.key}=${sourceStatus.providerSession.id}`
+    : undefined
+  if (parentSessionId === null && sourceStatus?.providerSession) {
+    const target = tryRuntimeTargetForWorktreeOwner(useAppStore.getState(), worktreeId)
     if (target) {
       try {
-        const result = await callRuntimeRpc(target, 'terminal.agentId', {
+        const resolved = await callRuntimeRpc(target, 'terminal.agentId', {
           paneKey: toHostSessionPaneKey(paneKey),
           worktreeId
         })
         const current = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
-        parentSessionId =
-          current?.providerSession?.key === sourceStatus?.providerSession?.key &&
-          current?.providerSession?.id === sourceStatus?.providerSession?.id
-            ? result.orcaSessionId
-            : undefined
+        const providerUnchanged =
+          current?.providerSession?.key === sourceStatus.providerSession.key &&
+          current.providerSession.id === sourceStatus.providerSession.id
+        if (providerUnchanged) {
+          parentSessionId = resolved.orcaSessionId
+          parentProviderSession = `${sourceStatus.providerSession.key}=${sourceStatus.providerSession.id}`
+        } else {
+          parentSessionId = undefined
+          parentProviderSession = undefined
+        }
       } catch {
-        parentSessionId = undefined
+        // Identity lookup is best effort; the captured context remains forkable.
       }
-    } else {
-      parentSessionId = undefined
     }
   }
-  const currentStatus = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
-  const sessionUnchanged =
-    currentStatus?.providerSession?.key === sourceStatus?.providerSession?.key &&
-    currentStatus?.providerSession?.id === sourceStatus?.providerSession?.id
   // This forks context, not the process; xterm capture works for both local and SSH panes.
   const prompt = buildAgentSessionForkPrompt({
     capturedText: readTerminalContextText(pane.terminal),
     sourceLabel: paneKey,
     agentLabel: agent,
-    parentSessionId: sessionUnchanged ? parentSessionId : undefined,
-    parentProviderSession: sourceStatus?.providerSession
-      ? sessionUnchanged
-        ? `${sourceStatus.providerSession.key}=${sourceStatus.providerSession.id}`
-        : undefined
-      : undefined
+    parentSessionId: formatParentSessionAddress(parentSessionId),
+    parentProviderSession
   })
 
   if (!prompt) {
