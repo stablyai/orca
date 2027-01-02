@@ -107,35 +107,9 @@ export function prepareLoadedTerminalSettings(
   }
   const { sourceControlAi: migratedSourceControlAi, legacyCommitMessageAi } =
     resolveLoadedSourceControlAi(parsed.settings, defaults, markNeedsSave)
-  migratedExternalVisibility.repos = migratedExternalVisibility.repos.map((loaded) => {
-    const worktreeBasePath = expandWorktreeBasePathHome(loaded)
-    const repo =
-      worktreeBasePath === loaded.worktreeBasePath ? loaded : { ...loaded, worktreeBasePath }
-    if (repo !== loaded) {
-      markNeedsSave()
-    }
-    const actionOverrides = migrateActionPermissionArgs(repo.sourceControlAi?.actionOverrides)
-    if (actionOverrides === repo.sourceControlAi?.actionOverrides) {
-      return repo
-    }
-    markNeedsSave()
-    return { ...repo, sourceControlAi: { ...repo.sourceControlAi, actionOverrides } }
-  })
-  // Legacy Option-as-Alt true broke non-US characters; let the layout probe choose once.
-  const rawOptionAsAlt = parsed.settings?.terminalMacOptionAsAlt
-  const alreadyMigrated = parsed.settings?.terminalMacOptionAsAltMigrated === true
-  const migratedOptionAsAlt: 'auto' | 'true' | 'false' | 'left' | 'right' = alreadyMigrated
-    ? (rawOptionAsAlt ?? 'auto')
-    : rawOptionAsAlt === undefined || rawOptionAsAlt === 'true'
-      ? 'auto'
-      : rawOptionAsAlt
-  const floatingTerminalDefaultedForAllUsers =
-    parsed.settings?.floatingTerminalDefaultedForAllUsers === true
-  // Existing profiles flip the old persisted off default once and keep later opt-outs; new ones start off.
-  const floatingTerminalCohortDefault = parsed.settings?.floatingWorkspaceInSettings !== false
-  const migratedFloatingTerminalEnabled = floatingTerminalDefaultedForAllUsers
-    ? (parsed.settings?.floatingTerminalEnabled ?? floatingTerminalCohortDefault)
-    : floatingTerminalCohortDefault
+  migratedExternalVisibility.repos = migratedExternalVisibility.repos.map((repo) =>
+    migrateLoadedRepo(repo, markNeedsSave)
+  )
   // Legacy off values conflate default and opt-out; migrate only unstamped profiles.
   const migratedOsc52Clipboard = normalizeOsc52ClipboardDefaultOn(parsed.settings)
   const osc52ClipboardNoticePending =
@@ -148,42 +122,27 @@ export function prepareLoadedTerminalSettings(
   if (parsed.settings?.terminalColorOverridesSplit !== true) {
     markNeedsSave()
   }
-  const floatingTerminalCwdMigrated =
-    parsed.settings?.floatingTerminalCwdMigratedToAppWorkspace === true
-  // Repair the old empty notes-directory migration; terminal cwd and notes now resolve separately.
-  const configuredFloatingTerminalCwd = floatingTerminalCwdMigrated
-    ? !parsed.settings?.floatingTerminalCwd
-      ? defaults.settings.floatingTerminalCwd
-      : parsed.settings.floatingTerminalCwd
-    : parsed.settings?.floatingTerminalCwd === undefined
-      ? defaults.settings.floatingTerminalCwd
-      : parsed.settings.floatingTerminalCwd
-  const normalizedFloatingTerminalTrustedCwds = normalizeFloatingWorkspaceTrustedCwds(
+  const configuredFloatingTerminalCwd = configuredFloatingCwd(
+    parsed.settings,
+    defaults.settings.floatingTerminalCwd
+  )
+  const trusted = normalizeFloatingWorkspaceTrustedCwds(
     parsed.settings?.floatingTerminalTrustedCwds,
     homeDir
   )
-  const migratedFloatingTerminalTrustedCwds = [...normalizedFloatingTerminalTrustedCwds.trustedCwds]
-  const rawLegacyFloatingTerminalCwd = parsed.settings?.floatingTerminalCwd
-  const shouldTrustLegacyFloatingTerminalCwd =
-    !floatingTerminalCwdMigrated &&
-    typeof rawLegacyFloatingTerminalCwd === 'string' &&
-    rawLegacyFloatingTerminalCwd.trim().length > 0 &&
-    rawLegacyFloatingTerminalCwd.trim() !== '~'
-  if (!floatingTerminalCwdMigrated) {
+  const migratedFloatingTerminalTrustedCwds = [...trusted.trustedCwds]
+  if (parsed.settings?.floatingTerminalCwdMigratedToAppWorkspace !== true) {
     markNeedsSave()
   }
-  if (shouldTrustLegacyFloatingTerminalCwd && rawLegacyFloatingTerminalCwd) {
-    const canonicalLegacyCwd = canonicalizePersistedFloatingWorkspaceDirectory(
-      rawLegacyFloatingTerminalCwd,
-      homeDir
-    )
-    if (canonicalLegacyCwd && !migratedFloatingTerminalTrustedCwds.includes(canonicalLegacyCwd)) {
-      // An explicitly configured legacy floating cwd establishes prior trust.
-      migratedFloatingTerminalTrustedCwds.push(canonicalLegacyCwd)
-      normalizedFloatingTerminalTrustedCwds.changed = true
-    }
+  // An explicitly configured legacy floating cwd establishes prior trust.
+  const legacyCwd = legacyFloatingCwd(parsed.settings)
+  const legacyRoot =
+    legacyCwd && canonicalizePersistedFloatingWorkspaceDirectory(legacyCwd, homeDir)
+  const trustsLegacyRoot = legacyRoot && !trusted.trustedCwds.includes(legacyRoot)
+  if (trustsLegacyRoot) {
+    migratedFloatingTerminalTrustedCwds.push(legacyRoot)
   }
-  if (normalizedFloatingTerminalTrustedCwds.changed) {
+  if (trusted.changed || trustsLegacyRoot) {
     markNeedsSave()
   }
   // Why: settings are raw JSON here; a malformed cwd falls back to the default instead of failing reads.
@@ -206,14 +165,66 @@ export function prepareLoadedTerminalSettings(
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
     salvagedLegacyCommitMessageAi: legacyCommitMessageAi,
-    migratedOptionAsAlt,
-    migratedFloatingTerminalEnabled,
+    migratedOptionAsAlt: migrateOptionAsAlt(parsed.settings),
+    migratedFloatingTerminalEnabled: migrateFloatingTerminalEnabled(parsed.settings),
     migratedOsc52Clipboard,
     migratedTerminalColorOverrides,
     migratedFloatingTerminalCwd,
     migratedFloatingTerminalTrustedCwds,
     osc52ClipboardNoticePending
   }
+}
+
+function migrateLoadedRepo(loaded: Repo, markNeedsSave: () => void): Repo {
+  const worktreeBasePath = expandWorktreeBasePathHome(loaded)
+  const repo =
+    worktreeBasePath === loaded.worktreeBasePath ? loaded : { ...loaded, worktreeBasePath }
+  if (repo !== loaded) {
+    markNeedsSave()
+  }
+  const actionOverrides = migrateActionPermissionArgs(repo.sourceControlAi?.actionOverrides)
+  if (actionOverrides === repo.sourceControlAi?.actionOverrides) {
+    return repo
+  }
+  markNeedsSave()
+  return { ...repo, sourceControlAi: { ...repo.sourceControlAi, actionOverrides } }
+}
+
+/** Legacy Option-as-Alt true broke non-US characters; let the layout probe choose once. */
+function migrateOptionAsAlt(
+  settings: GlobalSettings | undefined
+): GlobalSettings['terminalMacOptionAsAlt'] {
+  const stored = settings?.terminalMacOptionAsAlt
+  if (settings?.terminalMacOptionAsAltMigrated === true) {
+    return stored ?? 'auto'
+  }
+  return stored === undefined || stored === 'true' ? 'auto' : stored
+}
+
+/** Existing profiles flip the old persisted off default once and keep later opt-outs; new ones start off. */
+function migrateFloatingTerminalEnabled(settings: GlobalSettings | undefined): boolean {
+  const cohortDefault = settings?.floatingWorkspaceInSettings !== false
+  return settings?.floatingTerminalDefaultedForAllUsers === true
+    ? (settings.floatingTerminalEnabled ?? cohortDefault)
+    : cohortDefault
+}
+
+/** Repair the old empty notes-directory migration; terminal cwd and notes now resolve separately. */
+function configuredFloatingCwd(settings: GlobalSettings | undefined, defaultCwd: string): unknown {
+  const stored: unknown = settings?.floatingTerminalCwd
+  const isUnset =
+    settings?.floatingTerminalCwdMigratedToAppWorkspace === true ? !stored : stored === undefined
+  return isUnset ? defaultCwd : stored
+}
+
+/** The folder a profile from before the migration had chosen; null for none or the home folder. */
+function legacyFloatingCwd(settings: GlobalSettings | undefined): string | null {
+  const stored: unknown = settings?.floatingTerminalCwd
+  return settings?.floatingTerminalCwdMigratedToAppWorkspace !== true &&
+    typeof stored === 'string' &&
+    !['', '~'].includes(stored.trim())
+    ? stored
+    : null
 }
 
 function resolveLoadedSourceControlAi(
