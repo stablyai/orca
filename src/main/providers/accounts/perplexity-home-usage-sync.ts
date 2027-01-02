@@ -2,8 +2,8 @@ import type { Store } from '../../persistence/loading-store/store'
 import { refreshAfterCredentialChange } from '../../rate-limits/service/credential-change-rate-limit-refresh'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 
-/** Rereads Perplexity usage when Settings points its CLI at another account: a new home, or a new
- *  Command, whose wrapper can choose one. */
+/** Rereads Perplexity usage when Settings may point its CLI at another account: a new Command or a
+ *  change to its environment, which holds the home and anything a wrapper reads. */
 export function installPerplexityHomeUsageSync(
   store: Pick<Store, 'getSettings' | 'onSettingsChanged'>,
   rateLimits: Pick<RateLimitService, 'refresh' | 'discardPerplexityUsage'>
@@ -11,7 +11,9 @@ export function installPerplexityHomeUsageSync(
   const readAccount = (): string => {
     const settings = store.getSettings()
     return JSON.stringify([
-      settings.agentDefaultEnv?.perplexity?.PPLX_HOME,
+      Object.entries(settings.agentDefaultEnv?.perplexity ?? {}).sort(([a], [b]) =>
+        a.localeCompare(b)
+      ),
       settings.agentCmdOverrides?.perplexity?.trim()
     ])
   }
@@ -25,7 +27,7 @@ export function installPerplexityHomeUsageSync(
     refreshAfterCredentialChange(
       rateLimits,
       (service) => service.discardPerplexityUsage(),
-      '[perplexity] failed to refresh usage after its home or command changed:'
+      '[perplexity] failed to refresh usage after its command or environment changed:'
     )
   })
 }
