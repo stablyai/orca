@@ -12,13 +12,7 @@ import { readPageHostProfile } from '../../mobile-web-shell/bridge/page-lifecycl
 import { readPageDeviceStore } from '../../mobile-web-shell/bridge/page-storage/page-device-store'
 import { phoneBotSchema, type PhoneBot } from '../core/host-bots-operations'
 import { keptServerBotStore, type KeptServerBotStore } from './kept-server-bot-store'
-import {
-  keptBotsGeneration,
-  keptBotsUsable,
-  keptSlot,
-  savedMentionLists as saved,
-  subscribeKeptBotsFence
-} from './kept-bots-fence'
+import { keptBotsGeneration, keptBotsUsable } from './kept-bots-fence'
 
 const READ_UNAVAILABLE = { status: 'unavailable' } as const
 const WRITE_UNAVAILABLE = { written: false, refusal: 'unavailable' } as const
@@ -84,16 +78,11 @@ const mentionDeviceStore = async (hostId: string): Promise<KeptServerBotStore | 
     ? pageMentionStore
     : keptServerBotStore()
 
-type Kept = { record: ReturnType<typeof recordOf>; text: string; generation: number }
+type Kept = { record: ReturnType<typeof recordOf>; generation: number }
 const pending = new Map<string, Map<string, Kept>>()
 const flushing = new Map<string, Promise<void>>()
-// A computer unpaired or revoked: every server is compared with the phone's copy again.
-subscribeKeptBotsFence(() => saved.clear())
 
-async function saveChanged(
-  pairedHostId: string,
-  batch: ReadonlyMap<string, Kept>
-): Promise<boolean> {
+async function saveChanged(pairedHostId: string, batch: ReadonlyMap<string, Kept>): Promise<void> {
   const usable = ([, kept]: readonly [unknown, Kept]) =>
     keptBotsUsable(pairedHostId, kept.generation)
   const entries = [...batch].filter(usable)
@@ -101,51 +90,43 @@ async function saveChanged(
   const keys = entries.map(([exec]) => mentionListingStoreKey(exec))
   const current = await store?.read(pairedHostId, 'cache', keys)
   if (!store || current?.status !== 'ok') {
-    return false
+    return
   }
   const ops = entries.flatMap((entry, i) => {
-    const [row, { record, text }] = [current.values[i], entry[1]]
-    if (!usable(entry) || (row && JSON.stringify(decodeDeviceStoreValue(row)) === text)) {
+    const [row, { record }] = [current.values[i], entry[1]]
+    const same = row && JSON.stringify(decodeDeviceStoreValue(row)) === JSON.stringify(record)
+    if (same || !usable(entry)) {
       return []
     }
     // Uncompressed, so a long list never stalls the JS thread; one over the cap removes the older row.
     const value = encodeDeviceStoreValue(record, 0)
     return [{ key: keys[i]!, value: value.length > DEVICE_STORE_MAX_VALUE_LENGTH ? null : value }]
   })
-  return !ops.length || (await store.write(pairedHostId, 'cache', ops)).written
+  if (ops.length) {
+    await store.write(pairedHostId, 'cache', ops)
+  }
 }
 
 async function flush(pairedHostId: string): Promise<void> {
-  // Lists that land together are saved together.
+  // Lists that land together, or during a save, are compared in one read.
   await Promise.resolve()
   for (let batch = pending.get(pairedHostId); batch; batch = pending.get(pairedHostId)) {
     pending.delete(pairedHostId)
-    if (!(await saveChanged(pairedHostId, batch).catch(() => false))) {
-      // Not saved, so each server's next read tries again.
-      batch.forEach((kept, exec) => {
-        const at = keptSlot(pairedHostId, mentionListingStoreKey(exec))
-        void (saved.get(at) === kept && saved.delete(at))
-      })
-    }
+    // Not saved, so each server's next read tries again.
+    await saveChanged(pairedHostId, batch).catch(() => {})
   }
   flushing.delete(pairedHostId)
 }
 
-/** Saves a server's complete list in the background, only when it differs from what this page last saved. */
+/** Saves a server's complete list in the background, only when it differs from the phone's copy. */
 export function keepMentionBotListing(
   pairedHostId: string,
   exec: string,
   installationId: string,
   bots: readonly KeptMentionBot[]
 ): void {
-  const at = keptSlot(pairedHostId, mentionListingStoreKey(exec))
-  const generation = keptBotsGeneration(pairedHostId)
   const record = recordOf(installationId, bots)
-  const kept = { record, text: JSON.stringify(record), generation }
-  if (saved.get(at)?.text === kept.text || !keptBotsUsable(pairedHostId, generation)) {
-    return
-  }
-  saved.set(at, kept)
+  const kept = { record, generation: keptBotsGeneration(pairedHostId) }
   pending.set(pairedHostId, (pending.get(pairedHostId) ?? new Map()).set(exec, kept))
   if (!flushing.has(pairedHostId)) {
     flushing.set(pairedHostId, flush(pairedHostId))

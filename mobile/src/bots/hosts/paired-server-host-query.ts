@@ -198,7 +198,8 @@ export function buildRelayedServerTargets(
         server,
         hostLabel: s.label,
         offline: !connected || s.relay !== 'ready',
-        restorableOffline: !authFailed && s.relay === 'unavailable' && Boolean(installationId)
+        // One listed ready is away too while the phone has lost its computer.
+        restorableOffline: !authFailed && s.relay !== 'update-needed' && Boolean(installationId)
       })
     }
   }

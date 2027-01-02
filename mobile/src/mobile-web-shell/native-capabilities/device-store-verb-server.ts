@@ -1,4 +1,3 @@
-import { keptSlot, savedMentionLists } from '../../bots/hosts/kept-bots-fence'
 import type { DeviceStore } from '../../device-store/device-store-contract'
 import { DEVICE_STORE_MAX_VALUE_LENGTH } from '../../device-store/device-store-value-codec'
 import {
@@ -16,8 +15,6 @@ export async function serveDeviceStoreVerb(
 ): Promise<BridgeStoreReadResult | BridgeStoreWriteResult> {
   const call = storeParamsSchema.parse(params)
   if (call.action === 'write') {
-    // The docked sidebar can stay in view beside the page that writes, so nothing else tells it.
-    call.ops.forEach((op) => savedMentionLists.delete(keptSlot(hostId, op.key)))
     return store.write(hostId, call.table, call.ops)
   }
   // Reads only as many keys as are sure to fit the reply budget, so no value is decrypted and then dropped;

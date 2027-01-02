@@ -21,7 +21,6 @@ import {
   encodeDeviceStoreValue
 } from '../../device-store/device-store-value-codec'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { serveDeviceStoreVerb } from '../../mobile-web-shell/native-capabilities/device-store-verb-server'
 import { NO_APP_FACTS } from '../../mobile-web-shell/bridge/app-page/bridge-app-page'
 import * as pageComputers from '../../mobile-web-shell/bridge/app-page/page-computers'
 import { publishPageHostProfile } from '../../mobile-web-shell/bridge/page-lifecycle/page-host-profile'
@@ -37,6 +36,8 @@ import {
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { hostQueryOptions } from '../../query/host-query'
 import { seedConnectionHostStatus } from '../../query/host-status-query'
+import { HostStatusGatesContext } from '../../components/host-connection/host-protocol-gates-context'
+import type { HostStatusGates } from '../../transport/connection/host-status-gates'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -56,7 +57,6 @@ import {
   readKeptMentionBotListings
 } from './kept-mention-bot-listings'
 import { forgetKeptBots, setKeptBotsRevoked } from './kept-server-bot-listings'
-import { savedMentionLists } from './kept-bots-fence'
 import { mobilePairedServerHostStore } from './paired-server-host-query'
 import { useMobileCrossHostMentions } from './use-mobile-cross-host-mentions'
 
@@ -222,6 +222,8 @@ async function mountMentions(init: {
   open?: boolean
   pairedHostId?: string
   hostKey?: string
+  /** As on a host's own page, which keeps its computer's capabilities through a lost connection. */
+  gates?: HostStatusGates
 }) {
   let latest!: ReturnType<typeof useMobileCrossHostMentions>
   let cur = {
@@ -235,13 +237,19 @@ async function mountMentions(init: {
     return null
   }
   let root!: ReturnType<typeof create>
-  await act(async () => void (root = create(createElement(Harness, cur))))
+  const view = () =>
+    createElement(
+      HostStatusGatesContext.Provider,
+      { value: init.gates ?? null },
+      createElement(Harness, cur)
+    )
+  await act(async () => void (root = create(view())))
   await flushAct()
   return {
     latest: () => latest,
     update: async (patch: Partial<typeof cur>) => {
       cur = { ...cur, ...patch }
-      await act(async () => void root.update(createElement(Harness, cur)))
+      await act(async () => void root.update(view()))
       await flushAct()
     },
     unmount: async () => (await act(async () => void root.unmount()), await flushAct())
@@ -412,37 +420,50 @@ describe('bots a paired server last listed, kept for @', () => {
     expect(storedMac()).toEqual(rec([]))
   })
 
-  it.each(['a page comes back to view', 'the app serves another page its save'])(
-    'leaves no deleted bot and loses no new one after two screens took turns saving, once %s',
-    async (how) => {
+  // Each screen is its own copy of the code over the phone's one store; the native sidebar stays in view beside a page.
+  const openScreen = async (native: boolean) => {
+    vi.resetModules()
+    const phone = {
+      read: (_id: string, ...a: Parameters<typeof mem.store.read>) => mem.store.read(...a),
+      write: (_id: string, ...a: Parameters<typeof mem.store.write>) => mem.store.write(...a)
+    }
+    vi.doMock('./kept-server-bot-store', () => ({
+      keptServerBotStore: async () => (native ? phone : null)
+    }))
+    const own = await import('./kept-mention-bot-listings')
+    if (!native) {
+      const profile = await import('../../mobile-web-shell/bridge/page-lifecycle/page-host-profile')
+      const store = await import('../../mobile-web-shell/bridge/page-storage/page-device-store')
+      void (profile.publishPageHostProfile(LINUX_PROFILE), store.publishPageDeviceStore(mem.store))
+    }
+    return async (bots: Parameters<typeof keepMac>[0]) => {
+      own.keepMentionBotListing('host-linux', MAC_EXEC, 'inst-env-mac', bots)
+      await flushAct()
+    }
+  }
+
+  it.each([
+    ['a chat page', false, 'the docked sidebar', true],
+    ['the docked sidebar', true, 'a chat page', false],
+    ['Home', false, 'a chat page', false]
+  ])(
+    'leaves no deleted bot and loses no new one when %s (native %s) reads last, after %s (native %s)',
+    async (_last, lastNative, _between, betweenNative) => {
       const [devex, fox] = [testBot('bot-devex', 'Devex'), testBot('fox', 'Fox')]
-      for (const [first, second] of [
+      const [last, between] = [await openScreen(lastNative), await openScreen(betweenNative)]
+      for (const [now, stale] of [
         [[], [devex]],
         [[devex, fox], [devex]]
       ]) {
-        void (resetHost(), keepMac(first), await flushAct())
-        const ops = [{ key: MAC_STORE_KEY, value: encM(second.map((b) => row(b.id, b.name))) }]
-        if (how.startsWith('a page')) {
-          void (await mem.store.write('cache', ops), savedMentionLists.clear())
-        } else {
-          const phone = {
-            write: (_id: string, ...a: Parameters<typeof mem.store.write>) => mem.store.write(...a)
-          }
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a write only calls write.
-          await serveDeviceStoreVerb(phone as never, 'host-linux', {
-            action: 'write',
-            table: 'cache',
-            ops
-          })
-        }
-        void (keepMac(first), await flushAct(), resetHost())
-        expect(await offlineIds()).toEqual(first.map((b) => b.id))
+        void (await last(now), await between(stale), await last(now), resetHost())
+        expect(await offlineIds()).toEqual(now.map((b) => b.id))
       }
     }
   )
 
   it('offers the saved list of a server listed as ready that does not answer, until it does', async () => {
-    const rpc = onlineMac(() => [testBot('bot-live', 'Live')])
+    let hosts = [macRelay({ relay: 'ready' })]
+    const rpc = onlineMac(() => [testBot('bot-live', 'Live')], { relays: () => hosts })
     const answer = rpc.client.sendRequest
     let down = true
     rpc.client.sendRequest = async (method, params, options) => {
@@ -452,11 +473,34 @@ describe('bots a paired server last listed, kept for @', () => {
       return answer(method, params, options)
     }
     void (seedMac(), clr())
-    const m = await mountMentions({ client: rpc.client })
+    const gates: HostStatusGates = {
+      hostCapabilities: [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY],
+      floatingWorkspaceEnabled: false,
+      desktopAppVersion: null,
+      compatVerdict: { kind: 'ok' },
+      hostProtocolWindow: {},
+      statusPending: false,
+      statusReadable: true
+    }
+    const m = await mountMentions({ client: rpc.client, gates })
     const shown = () => m.latest().bots.map((b) => [b.id, b.hostOffline])
     expect([shown(), rw()]).toEqual([[['bot-devex', true]], [1, 0]])
     void (await reconnect(rpc.client))
     expect(shown()).toEqual([['bot-devex', true]])
+    // The phone losing its computer leaves them; a server removed, paired anew or needing an update loses them.
+    for (const gone of [
+      [],
+      [macRelay({ relay: 'ready', installationId: 'inst-new' })],
+      [macRelay({ relay: 'update-needed' })]
+    ]) {
+      await act(async () => void rpc.client.pushState('disconnected'))
+      await flushAct()
+      expect(shown()).toEqual([['bot-devex', true]])
+      void ((hosts = gone), await reconnect(rpc.client))
+      expect(shown()).toEqual([])
+      void ((hosts = [macRelay({ relay: 'ready' })]), await reconnect(rpc.client))
+      expect(shown()).toEqual([['bot-devex', true]])
+    }
     void ((down = false), await reconnect(rpc.client))
     expect(shown()).toEqual([['bot-live', false]])
     await m.unmount()
@@ -573,55 +617,67 @@ describe('bots a paired server last listed, kept for @', () => {
     }
   })
 
-  it.each([10, 100])('costs no storage for %i unchanged servers', async (count) => {
-    const hosts = (ready: boolean) =>
-      Array.from({ length: count }, (_, i) =>
-        relay(`env-${i}`, `Host ${i}`, ready ? { relay: 'ready' } : {})
+  it.each([10, 100])(
+    'compares %i servers in one read per refresh, and writes only changed rows',
+    async (count) => {
+      const hosts = (ready: boolean) =>
+        Array.from({ length: count }, (_, i) =>
+          relay(`env-${i}`, `Host ${i}`, ready ? { relay: 'ready' } : {})
+        )
+      const bots = new Map<string, ReturnType<typeof testBot>>(
+        hosts(true).map((h, i) => [h.hostId, testBot(`bot-${i}`, `Bot ${i}`)])
       )
-    const bots = new Map<string, ReturnType<typeof testBot>>(
-      hosts(true).map((h, i) => [h.hostId, testBot(`bot-${i}`, `Bot ${i}`)])
-    )
-    const online = makeLinuxRpc({
-      relays: () => hosts(true),
-      botsReply: (exec) => ({ botsEnabled: true, bots: [bots.get(exec ?? '')] })
-    })
-    const readAll = async () => {
-      void (await readers.Home(online.client), await flushAct())
-      void (await readers.sidebar(online.client), await flushAct())
-    }
-    const rowsIn = (calls: readonly (readonly unknown[])[]) => calls.flat().length
-    await readAll()
-    expect([mem.rows.size, rowsIn(mem.readCalls), rowsIn(mem.writeCalls)]).toEqual([
-      count,
-      count,
-      count
-    ])
-    void (clr(), await readAll(), await readAll())
-    expect(rw()).toEqual([0, 0])
-    void (bots.set('runtime:env-3', testBot('bot-3', 'Renamed')), await readAll())
-    expect([rowsIn(mem.readCalls), mem.writeCalls.map((ops) => ops.map((op) => op.key))]).toEqual([
-      1,
-      [[mentionListingStoreKey('runtime:env-3')]]
-    ])
-    // A new page compares each saved row once and writes none.
-    void (resetHost(), clr(), await readAll(), await readAll())
-    expect([rowsIn(mem.readCalls), mem.writeCalls.length]).toEqual([count, 0])
-    // So does a page that comes back to view, and nothing more while it stays there.
-    void (savedMentionLists.clear(), clr(), await readAll(), await readAll(), await readAll())
-    expect([rowsIn(mem.readCalls), mem.writeCalls.length]).toEqual([count, 0])
+      const online = makeLinuxRpc({
+        relays: () => hosts(true),
+        botsReply: (exec) => ({ botsEnabled: true, bots: [bots.get(exec ?? '')] })
+      })
+      const execs = [...bots.keys()]
+      const changed = mentionListingStoreKey('runtime:env-3')
+      // Rows per read, then the keys of each write.
+      const home = async () => {
+        void (clr(), await readers.Home(online.client), await flushAct())
+        return [
+          mem.readCalls.map((keys) => keys.length),
+          mem.writeCalls.map((ops) => ops.map((op) => op.key))
+        ]
+      }
+      expect(await home()).toEqual([[count], [execs.map(mentionListingStoreKey)]])
+      expect(await home()).toEqual([[count], []])
+      // A phone that refuses the save is asked again by the next refresh, never in a loop.
+      void (bots.set('runtime:env-3', testBot('bot-3', 'Renamed')), mem.setFailWrites(true))
+      expect(await home()).toEqual([[count], [[changed]]])
+      mem.setFailWrites(false)
+      expect(await home()).toEqual([[count], [[changed]]])
+      expect(await home()).toEqual([[count], []])
+      // Lists that land one by one during a read share the next one, each server's newest list only.
+      const releaseRead = (clr(), mem.holdNextRead())
+      for (const name of ['Older', 'Renamed']) {
+        for (const [exec, bot] of bots) {
+          const list = [exec === 'runtime:env-3' ? testBot('bot-3', name) : bot]
+          keepMentionBotListing('host-linux', exec, `inst-${exec.slice(8)}`, list)
+          await flushAct()
+        }
+      }
+      void (releaseRead(), await flushAct())
+      expect([mem.readCalls.map((keys) => keys.length), mem.writeCalls]).toEqual([[1, count], []])
 
-    // Away: nothing while `@` is closed, one batched read on open, none on reopening or reconnecting during it.
-    void (resetHost(), clr())
-    const offline = makeLinuxRpc({ relays: () => hosts(false) })
-    const release = mem.holdNextRead()
-    const m = await mountMentions({ client: offline.client, open: false })
-    expect([rw(), offline.methods]).toEqual([[0, 0], []])
-    void (await m.update({ open: true }), await reconnect(offline.client))
-    void (release(), await flushAct())
-    for (let i = 0; i < 3; i++) {
-      void (await m.update({ open: false }), await m.update({ open: true }))
+      // Away: nothing while `@` is closed, one batched read on open, none on reopening or reconnecting during it.
+      void (resetHost(), clr())
+      const offline = makeLinuxRpc({ relays: () => hosts(false) })
+      const release = mem.holdNextRead()
+      const m = await mountMentions({ client: offline.client, open: false })
+      expect([rw(), offline.methods]).toEqual([[0, 0], []])
+      void (await m.update({ open: true }), await reconnect(offline.client))
+      void (release(), await flushAct())
+      for (let i = 0; i < 3; i++) {
+        void (await m.update({ open: false }), await m.update({ open: true }))
+      }
+      expect([m.latest().bots.length, rw(), mem.readCalls[0]?.length]).toEqual([
+        count,
+        [1, 0],
+        count
+      ])
+      await m.unmount()
     }
-    expect([m.latest().bots.length, rw(), mem.readCalls[0]?.length]).toEqual([count, [1, 0], count])
-    await m.unmount()
-  })
+  )
 })
