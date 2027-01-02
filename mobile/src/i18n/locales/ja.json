@@ -1105,6 +1105,7 @@
       "weeklyHasReset": "{{agent}} の週間の上限がリセットされました",
       "weeklyModelHasReset": "{{agent}} のモデル別の週間上限がリセットされました",
       "creditsHasReset": "{{agent}} の追加使用量の上限がリセットされました",
+      "canContinueNow": "{{agent}} は今すぐ続行できます",
       "limitHasReset": "{{agent}} の上限がリセットされました",
       "metaResets": "{{time}} にリセット",
       "metaLimitedAccount": "{{account}} · {{time}}",

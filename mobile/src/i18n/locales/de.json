@@ -1110,6 +1110,7 @@
       "weeklyHasReset": "{{agent}}: Wochenlimit zurückgesetzt",
       "weeklyModelHasReset": "{{agent}}: Wochenlimit für das Modell zurückgesetzt",
       "creditsHasReset": "{{agent}}: Limit für zusätzliche Nutzung zurückgesetzt",
+      "canContinueNow": "{{agent}} kann jetzt fortfahren",
       "limitHasReset": "{{agent}}: Limit zurückgesetzt",
       "metaResets": "Zurücksetzung: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",

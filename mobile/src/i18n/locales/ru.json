@@ -1097,6 +1097,7 @@
       "weeklyHasReset": "{{agent}}: лимит на неделю сброшен",
       "weeklyModelHasReset": "{{agent}}: недельный лимит для модели сброшен",
       "creditsHasReset": "{{agent}}: лимит дополнительного использования сброшен",
+      "canContinueNow": "{{agent}} может продолжить работу сейчас",
       "limitHasReset": "{{agent}}: лимит сброшен",
       "metaResets": "Сброс: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",

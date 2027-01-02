@@ -4692,6 +4692,7 @@
       "weeklyHasReset": "{{agent}}'s weekly limit has reset",
       "weeklyModelHasReset": "{{agent}}'s weekly model limit has reset",
       "creditsHasReset": "{{agent}}'s extra usage limit has reset",
+      "canContinueNow": "{{agent}} can continue now",
       "limitHasReset": "{{agent}}'s limit has reset",
       "metaResets": "Resets {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",

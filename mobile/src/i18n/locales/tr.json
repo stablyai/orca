@@ -1057,6 +1057,7 @@
       "weeklyHasReset": "{{agent}} haftalık sınırı sıfırlandı",
       "weeklyModelHasReset": "{{agent}} haftalık model sınırı sıfırlandı",
       "creditsHasReset": "{{agent}} ek kullanım sınırı sıfırlandı",
+      "canContinueNow": "{{agent}} şimdi devam edebilir",
       "limitHasReset": "{{agent}} sınırı sıfırlandı",
       "metaResets": "Sıfırlanma zamanı: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",

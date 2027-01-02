@@ -47,6 +47,9 @@ export function nativeChatUsageLimitReached(
   }
 }
 
+/** iOS can't balance lines: keeps the last word from standing alone. */
+const keepLastWordCompany = (text: string) => text.replace(/ (?=\S+$)/, '\u00A0')
+
 /** The card's sentence once the limit has reset. */
 export function nativeChatUsageLimitHasReset(
   limit: AgentSessionUsageLimit | undefined,
@@ -78,8 +81,19 @@ export function nativeChatUsageLimitHasReset(
         return t('chat.usageLimit.limitHasReset', "{{agent}}'s limit has reset", { agent })
     }
   }
-  // iOS can't balance lines: keep the last word from standing alone.
-  return say().replace(/ (?=\S+$)/, '\u00A0')
+  return keepLastWordCompany(say())
+}
+
+/** The card's sentence once the chat can go on before the limit's own reset, in the computer's words:
+ *  the host says only when, not whether another account or new room on this one allows it. */
+export function nativeChatUsageLimitCanContinue(
+  agentName: string | null | undefined,
+  t: Translate
+): string {
+  const agent = agentName || t('chat.usageLimit.theAgent', 'The agent')
+  return keepLastWordCompany(
+    t('chat.usageLimit.canContinueNow', '{{agent}} can continue now', { agent })
+  )
 }
 
 /** The card's muted time: the reset Orca waits for, on the account the chat moved to when that
