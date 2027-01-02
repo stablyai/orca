@@ -50,7 +50,7 @@ const sentSchema = z.object({
 })
 
 /** A new automation as first sent under its key; `untouched` is the form its saved edits are laid over. */
-export type SentAutomation = {
+type SentAutomation = {
   creationKey: string
   form: AutomationDraft
   untouched: AutomationDraft
