@@ -134,7 +134,7 @@ export function AiVaultPanelHeader({
             }}
             aria-disabled={refreshDisabled || undefined}
             aria-busy={refreshBusy}
-            className="size-6 aria-disabled:cursor-default aria-disabled:hover:bg-transparent aria-disabled:hover:text-current dark:aria-disabled:hover:bg-transparent"
+            className="size-6 aria-disabled:cursor-default"
           >
             {refreshBusy ? (
               <LoaderCircle className="size-3 animate-spin" />

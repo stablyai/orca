@@ -238,10 +238,12 @@ export function useAiVaultSearch(
       if (!started) {
         return
       }
-      if (pending) {
-        followUp ??= 'indexed'
-      } else {
+      if (!pending) {
         void run()
+        return
+      }
+      if (followUp === null) {
+        followUp = 'indexed'
       }
     })
     if (carryFreshRef.current === searchKey) {
@@ -295,7 +297,10 @@ export function useAiVaultSearch(
           previous && { ...previous, hits: previous.hits.filter((entry) => entry !== hit) }
       ),
     refresh: () => runFresh.current?.(),
-    retry: () => setRevision((value) => value + 1),
+    retry: () => {
+      carryFreshRef.current = null
+      setRevision((value) => value + 1)
+    },
     loadMore: () => {
       if (current?.response?.kind === 'results' && current.response.page.cursor) {
         loadPage.current?.(current.response.page.cursor)
