@@ -34,6 +34,8 @@ export class WebhookHostLedger {
   // The last write failed: memory holds what disk lacks, so the next save writes even if unchanged.
   private unsaved = false
   private unreadable = false
+  // The disk failed, not the content: the next use reads again, and nothing is saved until one works.
+  private unread = false
   private readonly newerAgentHooks: NewerAgentHooks<LedgerHook>
 
   constructor(
@@ -60,6 +62,10 @@ export class WebhookHostLedger {
       const loaded = this.read()
       const ledger = loaded?.account === account ? loaded : emptyLedger(account)
       ledger.hooks = this.newerAgentHooks.load(account, ledger.hooks)
+      if (this.unread || this.newerAgentHooks.unread) {
+        this.stored = null
+        return ledger
+      }
       this.stored = ledger
     }
     return this.stored
@@ -73,13 +79,20 @@ export class WebhookHostLedger {
     }
   }
 
+  /** Signed in, but the file can't be read for now, so what it holds is unknown. */
+  isUnread(): boolean {
+    return this.ledger() !== null && this.stored === null
+  }
+
   /** Signed in, and what the file had was read. */
   isWhole(): boolean {
     return this.ledger() !== null && !this.unreadable && !this.newerAgentHooks.unreadable
   }
 
   private read(): StoredLedger | null {
+    const failedBefore = this.unread
     this.unreadable = false
+    this.unread = false
     try {
       const parsed = StoredLedger.safeParse(JSON.parse(readFileSync(this.path, 'utf8')))
       this.unreadable = !parsed.success
@@ -87,7 +100,10 @@ export class WebhookHostLedger {
     } catch (error) {
       if (!isFileMissing(error)) {
         this.unreadable = true
-        console.warn('[webhooks] the host ledger was unreadable; starting a new one')
+        this.unread = !(error instanceof SyntaxError)
+        if (!failedBefore) {
+          console.warn('[webhooks] the host ledger was unreadable', error)
+        }
       }
       return null
     }
@@ -112,6 +128,9 @@ export class WebhookHostLedger {
     const ledger = this.ledger()
     if (!ledger) {
       return false
+    }
+    if (!this.stored) {
+      throw new Error('webhooks_unreadable')
     }
     const next = structuredClone(ledger)
     change(next)

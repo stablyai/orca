@@ -12,10 +12,13 @@ export class WebhookRecoverySweep {
   private started = false
   // Call files the last pass left, owned or still in their grace.
   private callFilesLeft = 0
+  // No pass has read the ledger since the start, or since it could not be read.
+  private behind = true
 
   constructor(
     private readonly deps: {
       ledger: WebhookHostLedger
+      catchUp: () => void
       settleRuns: () => void
       reconcileHooks: () => void
       botFolders: () => readonly string[]
@@ -33,12 +36,14 @@ export class WebhookRecoverySweep {
     this.arm()
   }
 
-  /** Runs the timer while a call, intent, unconfirmed hook change or call file is left. */
+  /** Runs the timer until a pass has read the ledger, and while a call, intent, unconfirmed hook change or call file is left. */
   arm(): void {
     const { ledger } = this.deps
+    this.behind ||= ledger.isUnread()
     const needed =
       this.started &&
-      (this.callFilesLeft > 0 ||
+      (this.behind ||
+        this.callFilesLeft > 0 ||
         ledger.calls().length > 0 ||
         ledger.intents().length > 0 ||
         ledger.hooks().some((hook) => hook.change))
@@ -58,6 +63,14 @@ export class WebhookRecoverySweep {
     this.sweeping = true
     const { ledger } = this.deps
     try {
+      if (ledger.isUnread()) {
+        this.behind = true
+        return
+      }
+      if (this.behind) {
+        this.behind = false
+        this.deps.catchUp()
+      }
       this.deps.settleRuns()
       const now = Date.now()
       ledger.prune(now, isSettledWebhookCall)

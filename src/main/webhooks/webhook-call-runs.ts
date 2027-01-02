@@ -15,6 +15,7 @@ import type { WebhookCallView } from '../../../cloud/packages/connector-contract
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 import { webhookCallQuote, webhookCallView, writeWebhookCallFile } from './webhook-call-file'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
+import { DeliverAgainError } from '../connector-cloud/connector-deliver-again'
 import type { WebhookCloudCalls } from './webhook-cloud-routes'
 import type { LedgerCall, WebhookHostLedger } from './webhook-host-ledger'
 import { WebhookStartSlots } from './webhook-start-slots'
@@ -79,12 +80,16 @@ export class WebhookCallRuns {
   /**
    * Takes a call delivered for a hook's rule. Ours once it's in the ledger, so the delivery is
    * acknowledged then and a resend is a no-op. False refuses a call from an older hook generation.
+   * While the ledger can't be read, the cloud is asked to deliver it again.
    */
   receive(delivery: TriggerDelivery, event: AutomationRunEvent): boolean {
     const fields = delivery.event.webhook
     const hookId = hookIdOfRule(delivery.triggerId)
     if (!fields || !hookId) {
       return false
+    }
+    if (this.deps.ledger.isUnread()) {
+      throw new DeliverAgainError('webhooks_unreadable')
     }
     if (this.deps.ledger.call(fields.callId)) {
       return true

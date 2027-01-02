@@ -128,6 +128,7 @@ export class WebhookHostService {
     })
     this.sweep = new WebhookRecoverySweep({
       ledger: this.ledger,
+      catchUp: () => this.catchUp(),
       settleRuns: () => this.runs.sweep(),
       reconcileHooks: () => void this.hooks.reconcile(),
       botFolders: deps.botFolders
@@ -141,10 +142,15 @@ export class WebhookHostService {
 
   /** One recovery pass now, resolved once done; the sweep timer runs only while something is left to recover. */
   start(): Promise<void> {
+    return this.sweep.start()
+  }
+
+  /** What a start does, and the first pass after the ledger could not be read. */
+  private catchUp(): void {
     this.ledger.refile()
     this.runs.resume()
     void this.hooks.reconcile()
-    return this.sweep.start()
+    this.ends.reportAll()
   }
 
   stop(): void {
