@@ -19,7 +19,7 @@ import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/ses
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 import { readBotWriteTurn } from '../access/write-turn'
 
-/** What is kept of who asked goes to the bot with the answer, so a stand-in for a name is left out. */
+/** What is kept of who asked goes to the bot with the answer, so only a name it may hear is. */
 function asBotHears(one: BotRequestAsker): BotRequestAsker {
   if (one.kind !== 'person' || nameForBot(one.name)) {
     return one

@@ -1,10 +1,10 @@
-// Whom a bot hears of by name.
+// Whom a bot hears of by name: whatever a bot is told, it may repeat to anyone.
 import { BOT_TEAMMATE_FALLBACK_NAME } from '#shared/bots/chats/bot-home-of'
 
-/** The name, unless there is none. */
+/** The name, unless there is none or it is a mail address, as some accounts have for one. */
 export function nameForBot(name: string | null | undefined): string | null {
   const known = name?.trim()
-  return known && known !== BOT_TEAMMATE_FALLBACK_NAME ? known : null
+  return known && !known.includes('@') && known !== BOT_TEAMMATE_FALLBACK_NAME ? known : null
 }
 
 /** Who decided a request, as `by` keeps them: nobody for the owner. */
