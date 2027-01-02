@@ -19,6 +19,8 @@ export function createRuntimeAutomations(deps: AutomationDeps): {
     showManagedWorktree: (...args) => deps.catalog.showManagedWorktree(...args),
     supportsAutomationChat: (...args) => deps.chatHost.supportsAutomationChat(...args)
   })
+  automationController.changed = (...change) =>
+    deps.host.service.parts.bots.workReports.automationChanged(...change)
   const automations = new RuntimeAutomationCommands({
     controller: automationController,
     store,
