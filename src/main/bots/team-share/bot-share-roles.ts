@@ -32,7 +32,6 @@ import {
   type TeamBotChange
 } from '../team-audit/team-bot-changes'
 import type { TeamBotReports } from '../team-audit/team-bot-reports'
-import { nameForBot } from './name-for-bot'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
@@ -203,10 +202,9 @@ export class BotShareRoles {
     )
   }
 
-  /** Who a Member is sent to: the bot's owner, then the others who decide. Never by a mail address. */
+  /** Who a Member's app sends them to: the bot's owner, then the others who decide. */
   adminNames(botId: string, ownerName: string | null): string[] {
-    const known = (name: string | null | undefined) =>
-      (isBotLevelsReleased() ? nameForBot(name) : name?.trim()) || []
+    const known = (name: string | null | undefined) => name?.trim() || []
     return [...new Set([ownerName, ...this.deciders(botId).map(({ name }) => name)].flatMap(known))]
   }
 

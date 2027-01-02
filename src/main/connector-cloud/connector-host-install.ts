@@ -96,7 +96,7 @@ export function installConnectorHost({
   })
   const google = new ConnectorBotGoogle({
     bots: () =>
-      withTeamOffers(store.getBots(), (id) =>
+      withTeamOffers(store.parts.bots.getOurBots(), (id) =>
         runtime.parts.bots.records.shareRoles.offeringTeam(id)
       ),
     accounts: () => getGoogleConnect()?.accounts() ?? null
@@ -149,8 +149,14 @@ export function installConnectorHost({
     runForEvent: (automationId, event, gate) =>
       runtime.parts.commands.automations.runForEvent(automationId, event, gate)
   })
+  const { records } = runtime.parts.bots
   const avatars = new BotAvatarSync({
-    bots: runtime.parts.bots.records,
+    bots: {
+      enabled: () => records.enabled(),
+      readAvatarImage: (...args) => records.readAvatarImage(...args),
+      slackIcons: records.slackIcons,
+      list: () => store.parts.bots.getOurBots()
+    },
     cloud: () => runtime.parts.bots.getConnectorCloud()
   })
   runtime.parts.bots.setConnectorCloud(
@@ -228,6 +234,7 @@ export function installConnectorHost({
   )
   // A team turning bots on or off, Orca Cloud answering again, or a sign-in: each is a real step for the
   // pictures, so one that failed to send goes then.
+  stops.push(onTeamSharingSwitched(() => runtime.parts.bots.records.oldOwners.settle()))
   stops.push(onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => avatars.changed()))
   if (connector) {
     stops.push(connector.onBack((why) => avatars.retryOwed(why)))
@@ -236,6 +243,7 @@ export function installConnectorHost({
         // Each healthy poll says 'answered': that would cut a wait the cloud asked for short.
         if (why !== 'answered') {
           void runtime.parts.bots.teamBotReports.send()
+          runtime.parts.bots.records.oldOwners.settle()
         }
       })
     )
