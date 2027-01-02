@@ -1,7 +1,10 @@
 import type { AgentGroupSummary } from '@/store/slices/agent-status/projection/agent-row-display-model'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import {
+  isCustomCliAgentCandidate,
+  useHostAgentCatalogRevision
+} from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import React, { useCallback, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
@@ -95,7 +98,14 @@ export function CompactAgentSummaryButton({
   unreadByPaneKey
 }: CompactAgentSummaryButtonProps): React.JSX.Element {
   const t = useTranslate()
-  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
+  const customAgentCandidate = precomputedGroups
+    ? (precomputedGroups
+        .flatMap((group) => group.identities)
+        .find((identity) => isCustomCliAgentCandidate(identity.agentType))?.agentType ?? null)
+    : (agents.find(
+        (row) => row.rowSource !== 'subagent' && isCustomCliAgentCandidate(row.agentType)
+      )?.agentType ?? null)
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId, customAgentCandidate)
   const isUnread = unreadByPaneKey
     ? (agent: DashboardAgentRowData) => unreadByPaneKey[agent.paneKey] ?? false
     : undefined

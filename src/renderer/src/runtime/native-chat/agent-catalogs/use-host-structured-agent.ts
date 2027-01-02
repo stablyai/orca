@@ -1,19 +1,32 @@
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
+import {
+  customAgentLabelsVersion,
+  subscribeCustomAgentLabels
+} from '#shared/agent-status/presentation/custom-agent-label-registry'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import type { AgentSessionRegisteredAgent } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
 import type { AgentSessionCapabilities } from '#shared/agent-session/capabilities/agent-session-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
+  parseRoutableExecutionHostId,
   toRuntimeExecutionHostId
 } from '#shared/execution-host/execution-host'
 import {
+  isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
 } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
+  hostCustomCliCatalogVersion,
+  readHostCustomCliAgents,
+  subscribeHostCustomCliCatalog,
+  warmHostAgentLaunchPreferences
+} from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
+import {
+  readHostStructuredAgents,
   readHostStructuredAgentsForRuntime,
   subscribeHostStructuredAgents,
   type HostStructuredAgentsStatuses
@@ -23,17 +36,53 @@ export { useHostStructuredAgentsVersion } from './chat-provider-agents'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const EMPTY_RUNTIME_STATUSES: ReadonlyMap<string, RuntimeEnvironmentStatus> = new Map()
+const ZERO_VERSION = (): number => 0
+
+export function isCustomCliAgentCandidate(agentType: string | null | undefined): boolean {
+  return (
+    Boolean(agentType) &&
+    agentType !== 'unknown' &&
+    agentType !== 'qodercli' &&
+    agentType !== 'qoderclicn' &&
+    agentTypeToIconAgent(agentType) === null
+  )
+}
 
 /** Catalog revision and stable single-host statuses map for host-scoped agent labels/icons; wakes only on catalog updates or this host's paired runtimeId changes. */
-export function useHostAgentCatalogRevision(executionHostId?: string): {
+export function useHostAgentCatalogRevision(
+  executionHostId?: string,
+  agentType?: string | null
+): {
   revision: string
   statuses: HostStructuredAgentsStatuses
 } {
   const agentsVersion = useHostStructuredAgentsVersion()
-  const parsed = executionHostId ? parseExecutionHostId(executionHostId) : null
+  const parsed =
+    executionHostId === undefined ? null : parseRoutableExecutionHostId(executionHostId)
   const environmentId = parsed?.kind === 'runtime' ? parsed.environmentId : null
+  const tracksLocalLabels =
+    executionHostId === undefined || parsed?.kind === 'local' || parsed?.kind === 'ssh'
+  const subscribeCustomCli =
+    environmentId !== null
+      ? subscribeHostCustomCliCatalog
+      : tracksLocalLabels
+        ? subscribeCustomAgentLabels
+        : subscribeToNothing
+  const readCustomCliVersion =
+    environmentId !== null
+      ? hostCustomCliCatalogVersion
+      : tracksLocalLabels
+        ? customAgentLabelsVersion
+        : ZERO_VERSION
+  const customCliVersion = useAppViewExternalStore(
+    subscribeCustomCli,
+    readCustomCliVersion,
+    readCustomCliVersion
+  )
   const runtimeId = useRuntimeHostStatusViewSelector(environmentId, (entry) =>
-    environmentId === null ? null : (lastVerifiedRuntimeStatus(entry)?.runtimeId ?? null)
+    environmentId === null || isRuntimeHostContactRevoked(entry)
+      ? null
+      : (lastVerifiedRuntimeStatus(entry)?.runtimeId ?? null)
   )
   const statuses = useMemo<HostStructuredAgentsStatuses>(() => {
     if (environmentId === null) {
@@ -59,8 +108,20 @@ export function useHostAgentCatalogRevision(executionHostId?: string): {
       ]
     ])
   }, [environmentId, runtimeId])
+  const needsPairedCustomCliWarm =
+    environmentId !== null &&
+    runtimeId !== null &&
+    isCustomCliAgentCandidate(agentType) &&
+    readHostStructuredAgents(executionHostId!, statuses)?.some((row) => row.agent === agentType) !==
+      true &&
+    readHostCustomCliAgents(executionHostId!, statuses) === undefined
+  useEffect(() => {
+    if (needsPairedCustomCliWarm && environmentId !== null && runtimeId !== null) {
+      warmHostAgentLaunchPreferences(environmentId, runtimeId)
+    }
+  }, [environmentId, needsPairedCustomCliWarm, runtimeId])
   return {
-    revision: `${agentsVersion}:${runtimeId ?? ''}`,
+    revision: `${agentsVersion}:${customCliVersion}:${runtimeId ?? ''}`,
     statuses
   }
 }
