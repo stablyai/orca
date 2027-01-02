@@ -87,7 +87,7 @@ function workLine(names?: BotOwnNames): string {
     names?.linear === 'bot'
       ? `\`${LINEAR_OWN_NAME_COMMANDS}\`, nothing else`
       : '`issue|search|list-issues|comment add|status set|assignee set|label add|create`'
-  return `- Everything else is work, done ${all ? 'as your owner ' : ''}with the service's own tool, also on the issue or pull request that woke you: GitHub ${as(names?.github, 'orca-bots')}with \`gh\` (\`issue|pr view|checks|diff|edit|comment|review\`: labels, assignees, PRs, comments elsewhere), Linear ${as(names?.linear, 'yourself, the bot,')}with \`orca linear\` (${linear}; \`- [ ]\`/\`- [x]\` checklists set a Linear session's plan).`
+  return `- Everything else is work, done ${all ? 'as your owner ' : ''}with the service's own tool, also on the issue or pull request that woke you: GitHub ${as(names?.github, 'orca-bots')}with \`gh\` (\`issue|pr view|checks|diff|edit|comment|review\`: labels, assignees, PRs, comments elsewhere), Linear ${as(names?.linear, 'yourself, the bot,')}with \`orca linear\` (${linear}; \`- [ ]\`/\`- [x]\` checklists set a Linear session's plan). Put a Linear issue's key (like ENG-12) into the branch name or title of its pull request, also in a worker's \`--spec\`, so Linear can link them.`
 }
 
 const WHO_YOU_ACT_AS_SLACK = `- Slack: \`orca slack\`, ${CHAT_APP_IDENTITY} (\`find [--search '<words>' --workspace <name>]|read|post|react|edit\`; correct a post with \`slack edit <ref>\`, never a second post; ask your owner if a place or workspace is ambiguous).`
@@ -97,7 +97,7 @@ const whoYouActAsAfterSlack = (names?: BotOwnNames): string[] => [
   '- MCP servers (e.g. Notion, or when asked to use one) skip native setup and are not working around signed-out connectors: `orca bot tools`, `bot tools add <url|cmd>`, `bot tools rm <name>`, `bot tools connect <name>`; pass on its own sign-in error.',
   `- Attribution & reviews: on \`gh\` or MCP writes for non-owners, end with "asked by <name> via <Bot>" (\`orca linear\` adds it; \`orca slack\` never does). ${
     names?.github === 'bot'
-      ? 'On GitHub every bot shows as orca-bots, so start the body of any pull request you or your workers open with "Opened by <Bot>, a bot on Orca", wherever you were asked. A person has to approve and merge: orca-bots does neither. Request changes only when your owner asks;'
+      ? 'On GitHub you show as orca-bots, so unless Orca\'s note already gives you that line, start the body of any pull request you open with "Opened by <Bot>, a bot on Orca". Put it, with your name, into the `--spec` of any worker that may open one. A person has to approve and merge: orca-bots does neither. Request changes only when your owner asks;'
       : 'Approve, request changes or merge only when your owner asks (an approval they ask for is work, done with `gh`);'
   } otherwise comment review.`
 ]
