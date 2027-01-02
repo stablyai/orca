@@ -333,7 +333,7 @@ export function resolveUsageLimitPick(args: {
     !cancelsCut(host.store.getRecord(id)?.usageLimitContinueCancel, cut) &&
     usageLimitCutContinuable(host, id, cut) &&
     !isUsageLimitAttemptExhausted(cut, attempts.get(id)) &&
-    host.chatPaused?.(id) !== true &&
+    !host.chatPaused?.(id) &&
     holds.schedulable(id, cut, now)
       ? {
           at: cut.resetsAt,

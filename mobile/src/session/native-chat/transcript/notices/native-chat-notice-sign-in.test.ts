@@ -92,37 +92,44 @@ describe('nativeChatNoticeSignIn', () => {
 
 describe('useMobileNativeChatLimitReached', () => {
   it('keeps the limit reached when a picked account has unknown usage and no planned try, even past continueAt', () => {
-    const read = (limit: MobileNativeChatUsageLimit | null): boolean => {
-      let reached = false
-      function Probe() {
-        reached = useMobileNativeChatLimitReached(limit)
-        return null
+    const now = 1_800_000_000_000
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+    try {
+      const read = (limit: MobileNativeChatUsageLimit | null): boolean => {
+        let reached = false
+        function Probe() {
+          reached = useMobileNativeChatLimitReached(limit)
+          return null
+        }
+        let renderer: ReactTestRenderer | undefined
+        act(() => {
+          renderer = create(createElement(Probe))
+        })
+        act(() => renderer?.unmount())
+        return reached
       }
-      let renderer: ReactTestRenderer | undefined
-      act(() => {
-        renderer = create(createElement(Probe))
-      })
-      act(() => renderer?.unmount())
-      return reached
+      const base: MobileNativeChatUsageLimit = {
+        turnItemId: 'turn-1',
+        autoContinue: null,
+        continueAt: now - 1_000,
+        waitsUntil: now - 1_000,
+        switchAt: undefined,
+        limitedAccount: undefined,
+        picked: { autoAt: undefined },
+        setAutoContinue: null,
+        autoContinuePending: null,
+        canSwitchAccount: true,
+        antigravityAccounts: null,
+        continueNow: () => {}
+      }
+      expect(read(base)).toBe(true)
+      expect(read({ ...base, autoContinue: 'scheduled', picked: { autoAt: now + 60_000 } })).toBe(
+        false
+      )
+      expect(read({ ...base, picked: null })).toBe(false)
+    } finally {
+      vi.useRealTimers()
     }
-    const base: MobileNativeChatUsageLimit = {
-      turnItemId: 'turn-1',
-      autoContinue: null,
-      continueAt: Date.now() - 1_000,
-      waitsUntil: Date.now() - 1_000,
-      switchAt: undefined,
-      limitedAccount: undefined,
-      picked: { autoAt: undefined },
-      setAutoContinue: null,
-      autoContinuePending: null,
-      canSwitchAccount: true,
-      antigravityAccounts: null,
-      continueNow: () => {}
-    }
-    expect(read(base)).toBe(true)
-    expect(
-      read({ ...base, autoContinue: 'scheduled', picked: { autoAt: Date.now() + 60_000 } })
-    ).toBe(false)
-    expect(read({ ...base, picked: null })).toBe(false)
   })
 })

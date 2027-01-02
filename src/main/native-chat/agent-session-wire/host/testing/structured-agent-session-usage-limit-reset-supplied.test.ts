@@ -372,3 +372,19 @@ it('goes back to the same planned time when automatic continue is turned on agai
   await eventually(() => expect(shown()?.autoAt).toBe(NOW + 48 * HOUR))
   expect(await chat.pass(HOUR, null)).toEqual([])
 })
+
+it.each(['leaving', 'unavailable'] as const)(
+  'names no time for a picked account while its chat is %s',
+  async (pause) => {
+    const chat = await manualPickChat({ reset: NOW + 48 * HOUR })
+    chat.host.deps.chatPaused = () => pause
+    await chat.pickB(2_000)
+    await chat.pass(3_000, null)
+    await eventually(() =>
+      expect(chat.host.readStatusSummary(SESSION)?.usageLimitPick).toEqual({
+        turnItemId: expect.any(String),
+        account: 'b@example.com'
+      })
+    )
+  }
+)
