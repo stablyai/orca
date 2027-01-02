@@ -114,6 +114,7 @@ const components: Components = {
   },
   picture: ({ children }) => <>{children}</>,
   source: () => null,
+  // Today's list must not gain a remote-image fetch path.
   img: reviewCommentImage(CompactImage)
 }
 

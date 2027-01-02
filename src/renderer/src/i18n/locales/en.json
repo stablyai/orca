@@ -38405,7 +38405,6 @@
     "replyPlaceholder": "Reply…",
     "resolveConversation": "Resolve conversation",
     "unresolveConversation": "Unresolve conversation",
-    "couldNotUpdateConversation": "Couldn't update conversation",
     "couldNotSaveComment": "Couldn't save comment",
     "outdated": "Outdated"
   },

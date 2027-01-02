@@ -17,16 +17,10 @@ import { buildCopyText, CommentMoreMenu } from '../comments/comment-controls'
 import type { PRCommentsListProps } from '../comments/use-comments-list-state'
 import { reviewCommentDocumentMarkdown } from '../comments/review-comment-markdown'
 import { ReviewTextBox } from './pull-request-review-text-box'
+import './pull-request-markdown.css'
 import './pull-request-review-comment.css'
 
-export type ReviewCommentContext = Pick<
-  PRCommentsListProps,
-  | 'editImageUploadAddress'
-  | 'onOpenLocation'
-  | 'onEditComment'
-  | 'onDeleteComment'
-  | 'onSetReaction'
-> & {
+export type ReviewCommentContext = Partial<PRCommentsListProps> & {
   reviewKey: string
   now: number
   githubRepo?: React.ComponentProps<typeof CommentMarkdown>['githubRepo']
@@ -69,6 +63,11 @@ function CommentText(props: Pick<ReviewCommentContext, 'githubRepo'> & { comment
         ref={clipRef}
         data-slot="pull-request-comment"
         className="overflow-clip wrap-anywhere [&_summary]:list-none"
+        // Tab also reaches the links below the cut.
+        onFocusCapture={({ currentTarget, target }) => {
+          const end = currentTarget.getBoundingClientRect().bottom
+          setWhole((shown) => shown || target.getBoundingClientRect().bottom > end)
+        }}
         style={{ maxHeight: long && !whole && height !== null ? height : undefined }}
       >
         <CommentMarkdown
@@ -77,6 +76,7 @@ function CommentText(props: Pick<ReviewCommentContext, 'githubRepo'> & { comment
           githubRepo={githubRepo}
           variant="document"
           extension={reviewCommentDocumentMarkdown}
+          className="pull-request-markdown"
         />
       </div>
       {long && height !== null ? (
@@ -135,15 +135,15 @@ export function PullRequestReviewComment(
     comment: PRComment
     showLocation: boolean
     queue?: { queued: boolean; onToggle: () => void }
-    onReply?: () => void
+    onStartReply?: () => void
+    replyDisabledReason?: string
   }
 ): React.JSX.Element {
   const t = useTranslate()
-  const { comment, showLocation, queue, onReply } = props
+  const { comment, showLocation, queue, onStartReply, replyDisabledReason } = props
   const { onOpenLocation, onEditComment, onDeleteComment, onSetReaction } = props
   const [pickerSlot, setPickerSlot] = useState<HTMLElement | null>(null)
   const replyChosenRef = useRef(false)
-  const editRef = useRef<HTMLTextAreaElement>(null)
   const editKey = `${props.reviewKey}::edit:${comment.id}`
   const hasUnsentEdit = useHasUnsentReviewText(editKey)
   const [startedEdit, setStartedEdit] = useState(false)
@@ -159,11 +159,16 @@ export function PullRequestReviewComment(
     : t('auto.components.right.sidebar.checks.panel.content.f8a2c91d04', 'Queue for agent')
   const moreItems = (
     <>
-      {onReply ? (
-        <DropdownMenuItem onSelect={() => (replyChosenRef.current = true)}>
-          <Reply />
-          {t('auto.components.right.sidebar.checks.panel.content.c1f6fc006a', 'Reply')}
-        </DropdownMenuItem>
+      {onStartReply ? (
+        <div title={replyDisabledReason}>
+          <DropdownMenuItem
+            disabled={Boolean(replyDisabledReason)}
+            onSelect={() => (replyChosenRef.current = true)}
+          >
+            <Reply />
+            {t('auto.components.right.sidebar.checks.panel.content.c1f6fc006a', 'Reply')}
+          </DropdownMenuItem>
+        </div>
       ) : null}
       <DropdownMenuItem
         onSelect={() =>
@@ -207,7 +212,7 @@ export function PullRequestReviewComment(
             // Open the box only now, or the closing menu takes the focus from it.
             replyChosenRef.current = false
             event.preventDefault()
-            onReply?.()
+            onStartReply?.()
           }
         }}
         leadingItems={moreItems}
@@ -242,7 +247,7 @@ export function PullRequestReviewComment(
       <div className="px-3 pt-2 pb-3 text-sm leading-[22px]">
         {editing && onEditComment ? (
           <ReviewTextBox
-            textareaRef={editRef}
+            open
             draftKey={editKey}
             original={comment.body}
             autoFocus={startedEdit}

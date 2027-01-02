@@ -1,19 +1,8 @@
-/* A comment's text in its card: 12px between blocks, headings no larger than the text. */
+/* A comment's text in its card: headings no larger than the text. */
 [data-slot='pull-request-comment'] > * {
-  & > * {
-    margin-block: 12px;
-  }
   & :is(h1, h2, h3, h4, h5, h6) {
-    margin-block: 16px 8px;
     font-size: inherit;
     line-height: inherit;
-  }
-  & > :first-child,
-  & :is(h1, h2, h3, h4, h5, h6) + * {
-    margin-top: 0;
-  }
-  & > :last-child {
-    margin-bottom: 0;
   }
   & img {
     margin-block: 0;

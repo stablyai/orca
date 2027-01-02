@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Check, ChevronRight, LoaderCircle, MessageSquare } from 'lucide-react'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
@@ -9,14 +9,12 @@ import { basename } from '@/lib/path'
 import { getPRCommentGroupActionState } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import {
   discardBlankReviewTexts,
-  savedReviewTextKey,
-  useHasUnsentReviewText
+  savedReviewTextKey
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import type { PRCommentGroup } from '#shared/source-control/review-comments/pr-comment-groups'
 import { useReviewThreadResolutionInFlight } from '../comments/comment-controls'
-import type { PRCommentsListProps } from '../comments/use-comments-list-state'
 import { PullRequestReviewComment, type ReviewCommentContext } from './pull-request-review-comment'
-import { BusyLabel, ReviewCommentError, ReviewTextBox } from './pull-request-review-text-box'
+import { BusyLabel, ReviewTextBox } from './pull-request-review-text-box'
 
 export function PullRequestReviewThread({
   group,
@@ -27,13 +25,12 @@ export function PullRequestReviewThread({
   onReply,
   onResolve,
   ...context
-}: ReviewCommentContext &
-  Pick<PRCommentsListProps, 'imageUploadAddress' | 'onReply' | 'onResolve'> & {
-    group: PRCommentGroup
-    queue?: React.ComponentProps<typeof PullRequestReviewComment>['queue']
-    viewer?: { login: string; avatarUrl?: string }
-    replyDisabledReason?: string
-  }): React.JSX.Element {
+}: ReviewCommentContext & {
+  group: PRCommentGroup
+  queue?: React.ComponentProps<typeof PullRequestReviewComment>['queue']
+  viewer?: { login: string; avatarUrl?: string }
+  replyDisabledReason?: string
+}): React.JSX.Element {
   const t = useTranslate()
   const comments = group.kind === 'thread' ? [group.root, ...group.replies] : [group.comment]
   const root = comments[0]
@@ -42,31 +39,31 @@ export function PullRequestReviewThread({
   const { threadId } = root
   const inFlight = useReviewThreadResolutionInFlight(threadId)
   const [resolving, setResolving] = useState(false)
-  // The state that could not be reached, so reaching it some other way clears the error.
-  const [failedState, setFailedState] = useState<boolean | null>(null)
   const [opened, setOpened] = useState(false)
   const [replying, setReplying] = useState(false)
+  const pressedRef = useRef(false)
   const foldRef = useRef<HTMLButtonElement>(null)
+  const resolveRef = useRef<HTMLButtonElement>(null)
   const replyRef = useRef<HTMLTextAreaElement>(null)
-  const replyKey = savedReviewTextKey(context.reviewKey, `reply:${root.id}`)
-  const hasUnsentReply = useHasUnsentReviewText(replyKey)
   const busy = resolving || inFlight
   const toggleResolved = async (): Promise<void> => {
     if (!threadId || !onResolve || busy) {
       return
     }
-    setFailedState(null)
+    pressedRef.current = true
     setResolving(true)
     setOpened(resolved)
-    const done = await Promise.resolve(onResolve(threadId, !resolved)).catch(() => false)
+    // The caller says why a change was refused, as it can outlast this card.
+    await Promise.resolve(onResolve(threadId, !resolved)).catch(() => false)
     setResolving(false)
-    if (!done) {
-      setFailedState(!resolved)
-    } else if (document.activeElement === document.body) {
-      // Folding removed the button that had focus.
-      foldRef.current?.focus()
-    }
   }
+  useLayoutEffect(() => {
+    // Folding, or a refusal that unfolds, removes the button that had focus.
+    if (pressedRef.current && document.activeElement === document.body) {
+      ;(foldRef.current ?? resolveRef.current)?.focus()
+    }
+    pressedRef.current = resolving
+  }, [resolved, resolving])
   const startReply = (): void => {
     discardBlankReviewTexts(savedReviewTextKey(context.reviewKey, 'reply:'))
     setReplying(true)
@@ -78,27 +75,30 @@ export function PullRequestReviewThread({
     count === 1
       ? t('components.native-chat.githubPeek.oneComment', '1 comment')
       : t('components.native-chat.githubPeek.comments', '{{count}} comments', { count })
-  const showReply = group.kind === 'thread' || replying || hasUnsentReply
   const footer = (
     <div className="flex empty:hidden flex-col gap-3 border-t border-border p-3 dark:border-border/60">
-      {onReply && showReply ? (
-        <div className="flex items-start gap-2">
-          {viewer ? <GitHubUserAvatar {...viewer} className="mt-1.5 size-5" /> : null}
-          <ReviewTextBox
-            textareaRef={replyRef}
-            draftKey={replyKey}
-            imageUploadAddress={replyDisabledReason ? undefined : imageUploadAddress}
-            disabledReason={replyDisabledReason}
-            autoFocus={replying}
-            onSend={(body) => onReply(root, body)}
-            onClose={() => setReplying(false)}
-          />
-        </div>
-      ) : null}
+      {/* Text can wait under any comment of the thread, not only its first. */}
+      {onReply
+        ? comments.map((comment) => (
+            <ReviewTextBox
+              key={comment.id}
+              open={comment === root && (group.kind === 'thread' || replying)}
+              textareaRef={comment === root ? replyRef : undefined}
+              draftKey={savedReviewTextKey(context.reviewKey, `reply:${comment.id}`)}
+              avatar={viewer ? <GitHubUserAvatar {...viewer} className="mt-1.5 size-5" /> : null}
+              imageUploadAddress={imageUploadAddress}
+              disabledReason={replyDisabledReason}
+              autoFocus={replying}
+              onSend={(body) => onReply(comment, body)}
+              onClose={() => setReplying(false)}
+            />
+          ))
+        : null}
       {threadId && onResolve && state !== 'conversation' ? (
         <div>
           <Button
             type="button"
+            ref={resolveRef}
             variant="outline-clear"
             size="sidebar-form"
             aria-disabled={busy}
@@ -110,11 +110,6 @@ export function PullRequestReviewThread({
                 : t('pullRequestSidebar.resolveConversation', 'Resolve conversation')}
             </BusyLabel>
           </Button>
-          {failedState === !resolved ? (
-            <ReviewCommentError>
-              {t('pullRequestSidebar.couldNotUpdateConversation', "Couldn't update conversation")}
-            </ReviewCommentError>
-          ) : null}
         </div>
       ) : null}
     </div>
@@ -170,7 +165,8 @@ export function PullRequestReviewThread({
                 comment={comment}
                 showLocation={index === 0 && !resolved}
                 queue={index === 0 && !resolved ? queue : undefined}
-                onReply={onReply && group.kind !== 'thread' ? startReply : undefined}
+                onStartReply={onReply && group.kind !== 'thread' ? startReply : undefined}
+                replyDisabledReason={replyDisabledReason}
               />
             ))}
             {footer}
