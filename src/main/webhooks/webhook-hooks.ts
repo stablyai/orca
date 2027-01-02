@@ -217,6 +217,10 @@ export class WebhookHooks {
   }
 
   private async reconcileOnce(): Promise<void> {
+    // Hooks without their intents would look abandoned.
+    if (this.deps.ledger.isUnread()) {
+      return
+    }
     const wanted = new Map<string, 'live' | 'paused'>()
     for (const automation of this.deps.automations.list()) {
       const rule = automationWebhookTrigger(automation)

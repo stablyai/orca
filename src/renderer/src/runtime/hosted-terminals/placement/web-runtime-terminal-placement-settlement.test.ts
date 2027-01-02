@@ -6,8 +6,15 @@ import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RuntimeMobileSessionTerminalClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
-import { moveTabToNewWindow } from '@/lib/workspace/ownership/tab-window-moves'
+import { moveTabsToWindow, moveTabToNewWindow } from '@/lib/workspace/ownership/tab-window-moves'
 import { workspaceRefForRenderer } from '@/lib/workspace/ownership/window-ownership-snapshot-queries'
+import {
+  _resetLayoutFramePositionForTests,
+  beginLayoutFramePositions
+} from '@/runtime/workspace-layout/frames/layout-frame-position'
+import { takeMatchingHeldDragEnds } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { holdTabDropThroughLayoutOwner } from '@/runtime/workspace-layout/commands/tab-drag-layout-owner-hold'
+import { dropTabThroughLayoutOwner } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
@@ -28,7 +35,8 @@ import {
   currentWebSessionTerminalUserMoveSeq,
   noteWebSessionTerminalUserMove,
   recordWebSessionTerminalPlacement,
-  webTerminalMirroredTabId
+  webTerminalMirroredTabId,
+  webTerminalPlacementParentTabId
 } from './web-session-terminal-placement'
 
 const HOST_ID = toRuntimeExecutionHostId(ENV)
@@ -59,12 +67,18 @@ const tabGroupOf = (id: string) =>
 const groupOrderOf = (id: string) =>
   useAppStore.getState().groupsByWorktree[WT]?.find((candidate) => candidate.id === id)?.tabOrder
 const ok = (result: unknown) => ({ id: '1', ok: true, result, _meta: { runtimeId: ENV } })
+const flushMicrotasks = async (): Promise<void> => {
+  for (let i = 0; i < 8; i += 1) {
+    await Promise.resolve()
+  }
+}
 
 let savedApi: typeof window.api
 beforeEach(() => {
   savedApi = window.api
 })
 afterEach(() => {
+  _resetLayoutFramePositionForTests()
   resetWebSessionTabsSyncTestState()
   clearWebSessionTerminalPlacementsForWorktree(ENV, WT)
   setFrameDrawnServerWorkspaces(ENV, new Set())
@@ -116,9 +130,10 @@ it('keeps early-snapshot placement repair and prevents post-split snap-back', ()
   expect(tabGroupOf(tNew)).toBe(splitId)
   expect(groupOrderOf('G2')).toEqual([webTerminalMirroredTabId('t1')])
   expect(groupOrderOf(splitId)).toEqual([tNew])
-  expect(useAppStore.getState().layoutByWorktree[WT]).toEqual(
-    split(leaf('G0'), split(leaf('G2'), leaf(splitId)))
-  )
+  expect(useAppStore.getState().layoutByWorktree[WT]).toEqual({
+    ...split(leaf('G0'), split(leaf('G2'), leaf(splitId))),
+    ratio: 0.333
+  })
 })
 
 it('skips frame-drawn settlement snap-back after a user move', async () => {
@@ -148,16 +163,16 @@ it('skips frame-drawn settlement snap-back after a user move', async () => {
   expect(useAppStore.getState().layoutByWorktree[WT]).toEqual(splitLayout)
 })
 
-it('keeps a popped-out agent terminal out of targetGroupId after ensure', async () => {
-  type RpcCall = { method: string; params?: Record<string, unknown> }
-  const hostTabId = 't-resume'
+type RpcCall = { method: string; params?: Record<string, unknown> }
+
+function setupEnsureAgentEnv(args: {
+  hostTabId: string
+  returnedTabId?: string
+  runtimeCall: (call: RpcCall) => Promise<ReturnType<typeof ok>>
+  onEnsure: () => Promise<void> | void
+}) {
   const hostGroupByTab = new Map<string, string>()
-  const runtimeCall = async ({ method }: RpcCall) => {
-    if (method === 'window.claim') {
-      hostGroupByTab.set(hostTabId, 'G_POPOUT')
-    }
-    return ok({ ok: true, windowKey: 'win-2' })
-  }
+  let moveCalls = 0
   const envCall = async ({ method, params }: RpcCall) => {
     if (method === 'status.get') {
       return ok({
@@ -170,36 +185,300 @@ it('keeps a popped-out agent terminal out of targetGroupId after ensure', async 
       })
     }
     if (method === 'terminal.ensureAgentSession') {
-      hostGroupByTab.set(hostTabId, 'G0')
-      const workspace = workspaceRefForRenderer(WT, HOST_ID)
-      await moveTabToNewWindow(workspace, webTerminalMirroredTabId(hostTabId))
-      return ok({ terminal: { tabId: hostTabId, paneKey: `${hostTabId}:${LEAF_ID}` } })
+      hostGroupByTab.set(args.hostTabId, 'G0')
+      await args.onEnsure()
+      return ok({
+        terminal: {
+          tabId: args.returnedTabId ?? args.hostTabId,
+          paneKey: `${args.hostTabId}:${LEAF_ID}`
+        }
+      })
     }
     if (method === 'session.tabs.move' && typeof params?.targetGroupId === 'string') {
-      hostGroupByTab.set(String(params.tabId), params.targetGroupId)
+      moveCalls += 1
+      hostGroupByTab.set(
+        webTerminalPlacementParentTabId(String(params.tabId)),
+        params.targetGroupId
+      )
       return ok({ moved: true })
     }
     if (method === 'session.tabs.list') {
-      const target = hostGroupByTab.get(hostTabId) ?? 'G0'
-      const tabGroups = [group(target, hostTabId)]
-      return ok(makeSnapshot([surface(hostTabId, true)], { activeGroupId: target, tabGroups }))
+      const target = hostGroupByTab.get(args.hostTabId) ?? 'G0'
+      return ok(
+        makeSnapshot([surface(args.hostTabId, true)], {
+          activeGroupId: target,
+          tabGroups: [group(target, args.hostTabId)]
+        })
+      )
     }
     return ok({ ok: true })
   }
   Object.assign(window, {
-    api: { ...window.api, runtime: { call: runtimeCall }, runtimeEnvironments: { call: envCall } }
+    api: {
+      ...window.api,
+      runtime: { call: args.runtimeCall },
+      runtimeEnvironments: { call: envCall }
+    }
+  })
+  return {
+    hostGroupByTab,
+    getMoveCalls: () => moveCalls,
+    runCreate: () =>
+      createWebRuntimeSessionTerminalResult({
+        environmentId: ENV,
+        worktreeId: WT,
+        targetGroupId: 'G1',
+        launchAgent: 'claude',
+        agentSessionKind: 'resume',
+        providerSession: { key: 'session_id', id: 'sess-1' },
+        activate: false,
+        selectWorktree: false
+      })
+  }
+}
+
+it('keeps a popped-out agent terminal out of targetGroupId after ensure', async () => {
+  const hostTabId = 't-resume'
+  const claimCalled = Promise.withResolvers<void>()
+  const claimReply = Promise.withResolvers<ReturnType<typeof ok>>()
+  let claimPromise: Promise<unknown> | undefined
+  const harness = setupEnsureAgentEnv({
+    hostTabId,
+    returnedTabId: `${hostTabId}::${LEAF_ID}`,
+    runtimeCall: async ({ method }) => {
+      if (method !== 'window.claim') {
+        return ok({ ok: true, windowKey: 'win-2' })
+      }
+      claimCalled.resolve()
+      return await claimReply.promise
+    },
+    onEnsure: () => {
+      claimPromise = moveTabToNewWindow(
+        workspaceRefForRenderer(WT, HOST_ID),
+        webTerminalMirroredTabId(hostTabId)
+      )
+    }
   })
 
-  await createWebRuntimeSessionTerminalResult({
+  const createPromise = harness.runCreate()
+  await claimCalled.promise
+  await flushMicrotasks()
+  expect(harness.getMoveCalls()).toBe(0)
+
+  harness.hostGroupByTab.set(hostTabId, 'G_POPOUT')
+  claimReply.resolve(ok({ ok: true, windowKey: 'win-2' }))
+  await Promise.all([claimPromise, createPromise])
+  expect(harness.getMoveCalls()).toBe(0)
+  expect(harness.hostGroupByTab.get(hostTabId)).toBe('G_POPOUT')
+  expect(tabGroupOf(webTerminalMirroredTabId(hostTabId))).toBe('G_POPOUT')
+})
+
+it('places a resumed agent terminal into targetGroupId after a refused window move', async () => {
+  for (const deferred of [false, true]) {
+    resetWebSessionTabsSyncTestState()
+    clearWebSessionTerminalPlacementsForWorktree(ENV, WT)
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    const hostTabId = deferred ? 't-resume-deferred' : 't-resume-fast'
+    const claimCalled = Promise.withResolvers<void>()
+    const claimReply = Promise.withResolvers<ReturnType<typeof ok>>()
+    let claimPromise: Promise<unknown> | undefined
+    const harness = setupEnsureAgentEnv({
+      hostTabId,
+      returnedTabId: `${hostTabId}::${LEAF_ID}`,
+      runtimeCall: async () => {
+        claimCalled.resolve()
+        return deferred ? await claimReply.promise : ok({ ok: false, code: 'busy' })
+      },
+      onEnsure: async () => {
+        claimPromise = moveTabToNewWindow(
+          workspaceRefForRenderer(WT, HOST_ID),
+          webTerminalMirroredTabId(hostTabId)
+        )
+        if (!deferred) {
+          await claimPromise
+        }
+      }
+    })
+
+    const createPromise = harness.runCreate()
+    if (deferred) {
+      await claimCalled.promise
+      await flushMicrotasks()
+      expect(harness.getMoveCalls()).toBe(0)
+      claimReply.resolve(ok({ ok: false, code: 'target_failed' }))
+    }
+    await Promise.all([claimPromise, createPromise])
+    expect(harness.getMoveCalls()).toBe(1)
+    expect(harness.hostGroupByTab.get(hostTabId)).toBe('G1')
+    expect(tabGroupOf(webTerminalMirroredTabId(hostTabId))).toBe('G1')
+  }
+})
+
+it('pauses snapshot placement during moveTabsToWindow and settles after a thrown RPC', async () => {
+  const tNew = webTerminalMirroredTabId('t-new')
+  const tabs = [surface('t0', true), surface('t1'), surface('t-new')]
+  const groups = [group('G0', 't0', 't-new'), group('G2', 't1')]
+  const moveReply = Promise.withResolvers<ReturnType<typeof ok>>()
+  Object.assign(window, {
+    api: { ...window.api, runtime: { call: async () => await moveReply.promise } }
+  })
+  apply(
+    makeSnapshot(tabs, {
+      activeGroupId: 'G0',
+      tabGroups: groups,
+      tabGroupLayout: split(leaf('G0'), leaf('G2'))
+    })
+  )
+  const seq = currentWebSessionTerminalUserMoveSeq()
+  recordWebSessionTerminalPlacement({
     environmentId: ENV,
     worktreeId: WT,
-    targetGroupId: 'G1',
-    launchAgent: 'claude',
-    agentSessionKind: 'resume',
-    providerSession: { key: 'session_id', id: 'sess-1' },
-    activate: false,
-    selectWorktree: false
+    hostTabId: 't-new',
+    groupId: 'G2'
   })
-  expect(hostGroupByTab.get(hostTabId)).toBe('G_POPOUT')
-  expect(tabGroupOf(webTerminalMirroredTabId(hostTabId))).toBe('G_POPOUT')
+
+  const movePromise = moveTabsToWindow(workspaceRefForRenderer(WT, HOST_ID), [tNew], 'win-2')
+  const settlePromise = settleWebRuntimeTerminalPlacement(ENV, WT, 't-new', {
+    groupId: 'G2',
+    activate: false,
+    createMoveSeq: seq
+  })
+  apply(makeSnapshot(tabs, { snapshotVersion: 2, activeGroupId: 'G0', tabGroups: groups }))
+  await flushMicrotasks()
+  expect(tabGroupOf(tNew)).toBe('G0')
+
+  moveReply.reject(new Error('ipc lost'))
+  await expect(movePromise).rejects.toThrow('ipc lost')
+  await settlePromise
+  expect(tabGroupOf(tNew)).toBe('G2')
+})
+
+it('handles refused and applied layout-owner drops even after a held drag frame settles', async () => {
+  const tNew = webTerminalMirroredTabId('t-new')
+  const t2 = webTerminalMirroredTabId('t2')
+  const replies: PromiseWithResolvers<ReturnType<typeof ok>>[] = []
+  Object.assign(window, {
+    api: {
+      ...window.api,
+      runtime: {
+        call: async () => {
+          const deferred = Promise.withResolvers<ReturnType<typeof ok>>()
+          replies.push(deferred)
+          return await deferred.promise
+        }
+      }
+    }
+  })
+  const seed = () => {
+    resetWebSessionTabsSyncTestState()
+    clearWebSessionTerminalPlacementsForWorktree(ENV, WT)
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    beginLayoutFramePositions()
+    apply(
+      makeSnapshot([surface('t0', true), surface('t1'), surface('t2'), surface('t-new')], {
+        activeGroupId: 'G0',
+        tabGroups: [group('G0', 't0', 't-new'), group('G1', 't1'), group('G2', 't2')],
+        tabGroupLayout: split(leaf('G0'), split(leaf('G1'), leaf('G2')))
+      })
+    )
+    return currentWebSessionTerminalUserMoveSeq()
+  }
+  const startHeldAndResolveFrame = () => {
+    const seq = seed()
+    expect(
+      holdTabDropThroughLayoutOwner(
+        WT,
+        { kind: 'move', tabId: tNew, groupId: 'G2' },
+        { snapshot: null, onFrame: () => {}, onSettled: () => {} }
+      )
+    ).not.toBeNull()
+    const held = takeMatchingHeldDragEnds([WT], {
+      [WT]: {
+        worktreeId: WT,
+        groups: [{ id: 'G2', tabIds: [t2, tNew] }],
+        tabs: [],
+        editorFiles: [],
+        browserTabs: []
+      }
+    })
+    expect(held).toHaveLength(1)
+    held[0]!.resolve()
+    return seq
+  }
+
+  const seq1 = seed()
+  expect(dropTabThroughLayoutOwner(WT, { kind: 'move', tabId: tNew, groupId: 'G2' })).toBe(true)
+  const settle1 = settleWebRuntimeTerminalPlacement(ENV, WT, 't-new', {
+    groupId: 'G1',
+    activate: false,
+    createMoveSeq: seq1
+  })
+  await flushMicrotasks()
+  expect(tabGroupOf(tNew)).toBe('G0')
+  replies.shift()!.resolve(ok({ ok: false, code: 'group_not_found' }))
+  await settle1
+  expect(tabGroupOf(tNew)).toBe('G1')
+
+  const seq2 = startHeldAndResolveFrame()
+  const settle2 = settleWebRuntimeTerminalPlacement(ENV, WT, 't-new', {
+    groupId: 'G1',
+    activate: false,
+    createMoveSeq: seq2
+  })
+  await flushMicrotasks()
+  expect(tabGroupOf(tNew)).toBe('G0')
+  replies.shift()!.resolve(ok({ ok: false, code: 'group_not_found' }))
+  await settle2
+  expect(tabGroupOf(tNew)).toBe('G1')
+
+  const seq3 = startHeldAndResolveFrame()
+  useAppStore.getState().moveUnifiedTabToGroup(tNew, 'G2')
+  const settle3 = settleWebRuntimeTerminalPlacement(ENV, WT, 't-new', {
+    groupId: 'G1',
+    activate: false,
+    createMoveSeq: seq3
+  })
+  replies.shift()!.resolve(ok({ ok: true, result: {} }))
+  await settle3
+  expect(tabGroupOf(tNew)).toBe('G2')
+})
+
+it('preserves a committed move when an overlapping move is refused busy', async () => {
+  const tNew = webTerminalMirroredTabId('t-new')
+  const workspace = workspaceRefForRenderer(WT, HOST_ID)
+  const claimReply = Promise.withResolvers<ReturnType<typeof ok>>()
+  const busyReply = Promise.withResolvers<ReturnType<typeof ok>>()
+  Object.assign(window, {
+    api: {
+      ...window.api,
+      runtime: {
+        call: async ({ method }: RpcCall) =>
+          method === 'window.claim' ? await claimReply.promise : await busyReply.promise
+      }
+    }
+  })
+  apply(
+    makeSnapshot([surface('t0', true), surface('t1'), surface('t-new')], {
+      activeGroupId: 'G2',
+      tabGroups: [group('G0', 't0'), group('G1', 't1'), group('G2', 't-new')],
+      tabGroupLayout: split(leaf('G0'), split(leaf('G1'), leaf('G2')))
+    })
+  )
+  const seq = currentWebSessionTerminalUserMoveSeq()
+  const claimPromise = moveTabToNewWindow(workspace, tNew)
+  const busyPromise = moveTabsToWindow(workspace, [tNew], 'win-2')
+  const settlePromise = settleWebRuntimeTerminalPlacement(ENV, WT, 't-new', {
+    groupId: 'G1',
+    activate: false,
+    createMoveSeq: seq
+  })
+
+  busyReply.resolve(ok({ ok: false, code: 'busy' }))
+  await busyPromise
+  await flushMicrotasks()
+  expect(tabGroupOf(tNew)).toBe('G2')
+
+  claimReply.resolve(ok({ ok: true, windowKey: 'win-3' }))
+  await Promise.all([claimPromise, settlePromise])
+  expect(tabGroupOf(tNew)).toBe('G2')
 })

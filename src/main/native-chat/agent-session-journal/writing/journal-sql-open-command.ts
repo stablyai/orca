@@ -4,9 +4,21 @@ import type { JournalWriterCommand } from './journal-writer-command'
 import { applyJournalSqlEditLeaseCommand } from '../queued-messages/journal-sql-edit-lease-command'
 import { applyJournalDomainInputRecovery } from '../input-order/journal-domain-input-recovery'
 import { applyJournalDomainControlCommand } from './journal-domain-control-command'
-import { journalDomainQueueAwaitsReopen } from '../queued-messages/journal-domain-queue-reads'
+import {
+  journalDomainQueueAwaitsReopen,
+  readJournalDomainUserStopInForce
+} from '../queued-messages/journal-domain-queue-reads'
 import { markJournalDomainDraftsPersonal } from '../queued-messages/journal-domain-queue-pauses'
-import { queuedByPersonInOrca } from '../queued-messages/queued-message-table'
+import {
+  readJournalDomainSubmissionAttempt,
+  readJournalDomainSubmissionBody,
+  type JournalDomainSubmissionTarget
+} from '../submissions/journal-domain-submission-records'
+import { journalDomainQueueRow } from '../journal-domain-queue-rows'
+import {
+  isUnsettledQueuedMessage,
+  queuedByPersonInOrca
+} from '../queued-messages/queued-message-table'
 import { finishJournalSqlCommand } from '../journal-sql-command-result'
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
 import { journalSqlFailure, type JournalSqlFailure } from '../journal-sql-failure'
@@ -26,6 +38,8 @@ export type JournalOpenRecoveryResult = {
     failure: JournalSqlFailure
   }[]
   reopenFloor: AgentJournalCursor | null
+  /** Sends the earlier process left: kept for the person, or impossible to tell. */
+  cutSends: { returned: number; in_doubt: number }
 }
 
 /** Opening recovers journal-only obligations at the same writer position, before any reader. */
@@ -54,7 +68,11 @@ export function applyJournalSqlOpenCommand(
   if (requested !== 'keptWriter') {
     settleOpeningLiveWork(db, target, savedAt)
   }
-  const recovery: JournalOpenRecoveryResult = { failures: [], reopenFloor: null }
+  const recovery: JournalOpenRecoveryResult = {
+    failures: [],
+    reopenFloor: null,
+    cutSends: { returned: 0, in_doubt: 0 }
+  }
   const attempt = <Value>(
     step: JournalOpenRecoveryResult['failures'][number]['step'],
     run: () => Value
@@ -91,6 +109,19 @@ export function applyJournalSqlOpenCommand(
       )
     )
     returnedDraft ||= kind === 'hold-unsent' && !!result?.cards.some(queuedByPersonInOrca)
+    if (kind === 'hold-unsent' && result) {
+      const returned = result.cards.filter(
+        (card) =>
+          isUnsettledQueuedMessage(card) &&
+          queuedByPersonInOrca(card) &&
+          card.returnedRejection?.kind !== 'cancelled'
+      )
+      recovery.cutSends.returned = new Set(returned.map((card) => card.messageId)).size
+    } else if (result?.promptDispatches?.length) {
+      const dispatches = result.promptDispatches
+      recovery.cutSends.in_doubt =
+        attempt(kind, () => countUnansweredPersonalSends(db, target, dispatches)) ?? 0
+    }
     if (result && 'failure' in result.value) {
       recovery.failures.push({ step: kind, failure: result.value.failure })
     }
@@ -189,4 +220,36 @@ function settleOpeningLiveWork(
     const last = rows.at(-1)!
     after = [Number(last.ordinal), String(last.item_id)]
   }
+}
+
+/** Count each original message once, including the source cards of a combined send. */
+function countUnansweredPersonalSends(
+  db: Database.Database,
+  target: JournalDomainSubmissionTarget,
+  dispatches: readonly { clientMessageId: string }[]
+): number {
+  const stop = readJournalDomainUserStopInForce(db, target)
+  const personal = new Set<string>()
+  for (const { clientMessageId } of dispatches) {
+    const attempt = readJournalDomainSubmissionAttempt(db, target, clientMessageId)
+    if (!attempt || (stop && stop.sequence > attempt.sequence)) {
+      continue
+    }
+    const { batchMessageIds, familyId } = attempt.admission
+    if (batchMessageIds || familyId) {
+      for (const id of batchMessageIds ?? [familyId!]) {
+        const row = journalDomainQueueRow(db, target, id)
+        if (row && queuedByPersonInOrca(row.card)) {
+          personal.add(id)
+        }
+      }
+    } else if (attempt.admittedPersonal) {
+      const body =
+        attempt.admission.body ?? readJournalDomainSubmissionBody(db, target, clientMessageId)
+      if (body && queuedByPersonInOrca({ body })) {
+        personal.add(clientMessageId)
+      }
+    }
+  }
+  return personal.size
 }

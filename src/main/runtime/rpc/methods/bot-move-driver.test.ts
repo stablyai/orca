@@ -1,0 +1,366 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { BotMoveProgress } from '#shared/rpc-contract/bot-move-start'
+import type { BotMoveStep, BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
+import type { RpcContext } from '../core'
+import { cancelBotMove, startBotMove } from './bot-move-driver'
+
+const mocks = vi.hoisted(() => ({
+  there: vi.fn(),
+  send: vi.fn(),
+  locks: vi.fn((): { stopped?: string } => ({})),
+  waits: vi.fn(async () => {}),
+  copied: vi.fn(async () => {}),
+  /** The streams that were kept open and are not closed. */
+  streams: new Set<object>()
+}))
+vi.mock('node:timers/promises', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
+  setTimeout: async (_ms: number, _value: unknown, { signal }: { signal: AbortSignal }) => {
+    await mocks.waits()
+    await new Promise((resolve) => setImmediate(resolve))
+    signal.throwIfAborted()
+  }
+}))
+vi.mock('../../environments/catalog/runtime-environment-registry-root', () => ({
+  getRuntimeEnvironmentRegistryRoot: () => ''
+}))
+vi.mock('../../hosts/platform-probe/host-descriptor', () => ({
+  loadOrCreateHostInstallationId: async () => 'here'
+}))
+vi.mock('../../../updater/lifecycle/chat-move-install-hold', () => ({
+  holdChatMoveInstall: async (_id: string, run: () => Promise<unknown>) => run(),
+  releaseChatMoveInstall: () => {}
+}))
+vi.mock('./chat-move-remote', () => ({
+  readMove: async (
+    _id: string,
+    _method: string,
+    step: BotMoveStep,
+    _schema: unknown,
+    _signal: AbortSignal,
+    keepOpen?: (close: () => void) => void
+  ) => {
+    const reply = await mocks.there(step)
+    const stream = {}
+    if (keepOpen) {
+      mocks.streams.add(stream)
+      keepOpen(() => mocks.streams.delete(stream))
+    }
+    return reply
+  },
+  withRemoteHost: async (
+    _id: string,
+    _local: string,
+    signal: AbortSignal,
+    run: (remote: string, signal: AbortSignal) => Promise<unknown>
+  ) => run('there', signal)
+}))
+vi.mock('./chat-move-driver', () => ({
+  moveBotChats: async (...args: unknown[]) => {
+    await mocks.copied()
+    const quiet = args.at(-1)
+    if (typeof quiet === 'function') {
+      await quiet()
+    }
+    return mocks.locks()
+  }
+}))
+vi.mock('./chat-move-transfer', () => ({
+  transferStep: async () => ({}),
+  sendBotFolder: async (_local: unknown, sent: object) => mocks.send(sent)
+}))
+
+const params = {
+  botId: 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11',
+  from: null,
+  to: 'mini',
+  sourceLabel: 'MacBook',
+  targetLabel: 'Mac mini'
+}
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked steps read only who asks
+const ctx = { caller: { kind: 'desktop' } } as unknown as RpcContext
+
+/** The cloud's word on the move, what each computer was asked, and the copies that were sent. */
+let cloud: 'open' | 'here' | 'gone'
+let asked: string[]
+let sent: { copy: number; since?: number }[]
+let works: () => boolean
+/** The new computer started again, and threw away what it had. */
+let lost: boolean
+let take: () => BotMoveStepReply
+let accounts: { here: string | null; there: string | null }
+beforeEach(() => {
+  cloud = 'open'
+  asked = []
+  sent = []
+  lost = false
+  works = () => false
+  accounts = { here: 'ada', there: 'ada' }
+  take = () => {
+    cloud = 'gone'
+    return { answer: 'arrived' }
+  }
+  mocks.waits.mockReset()
+  mocks.copied.mockClear()
+  mocks.send.mockImplementation(async ({ copy, since }: { copy: number; since?: number }) => {
+    sent.push({ copy, since })
+    return { leftOut: [] }
+  })
+  mocks.there.mockImplementation(there)
+})
+
+const there = async (step: BotMoveStep): Promise<BotMoveStepReply> => {
+  asked.push(step.action)
+  switch (step.action) {
+    case 'account':
+      return { account: accounts.there }
+    case 'take':
+      return take()
+    case 'arrive':
+      return { answer: 'absent', copy: lost ? undefined : sent.at(-1)?.copy }
+    case 'give-up':
+      return { answer: 'cancelled' }
+    case 'look':
+    case 'lock':
+    case 'compare':
+    case 'open':
+    case 'hear':
+    case 'call-off':
+      throw new Error(`not asked there: ${step.action}`)
+  }
+}
+
+const here = async (_ctx: RpcContext, step: BotMoveStep): Promise<BotMoveStepReply> => {
+  asked.push(step.action)
+  switch (step.action) {
+    case 'account':
+      return { account: accounts.here }
+    case 'look':
+      return {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only passed on
+        bot: {} as never,
+        sessionIds: ['one'],
+        works: works(),
+        asks: false
+      }
+    case 'lock':
+      return { state: 'locked' }
+    case 'compare':
+      return { changed: { files: [], records: [] } }
+    case 'open':
+      cloud = 'open'
+      return { state: cloud }
+    case 'call-off':
+      cloud = cloud === 'gone' ? 'gone' : 'here'
+      return { state: cloud }
+    case 'hear':
+      return { state: cloud }
+    case 'arrive':
+    case 'take':
+    case 'give-up':
+      throw new Error(`not asked here: ${step.action}`)
+  }
+}
+function move(said: BotMoveProgress[] = []) {
+  const local = { step: here, chat: async () => ({ reason: 'invalid' as const }) }
+  return startBotMove(ctx, params, (progress) => said.push(progress), local)
+}
+
+// A whole copy each time would keep a large bot from ever moving while people write to it.
+it.each([false, true])(
+  'begins again when a message ended the try, and sends what the new one lacks (all: %s)',
+  async (isLost) => {
+    const taken = take
+    take = () => {
+      // The old computer turned a message away, and the bot stays.
+      cloud = 'here'
+      take = taken
+      lost = isLost
+      return { refused: 'not_yet' }
+    }
+    const said: BotMoveProgress[] = []
+    expect(await move(said)).toEqual({ result: 'moved', leftOut: [] })
+    expect(sent).toEqual([
+      { copy: 1, since: undefined },
+      { copy: 2, since: 1 },
+      { copy: 3, since: isLost ? undefined : 2 },
+      { copy: 4, since: 3 }
+    ])
+    expect(said.at(-1)).toMatchObject({ tries: 2 })
+  }
+)
+
+// Left there, the bot never moves because somebody wrote to it at the wrong moment.
+it('begins again when a message came while its chats were being locked', async () => {
+  mocks.locks.mockReturnValueOnce({ stopped: 'cancelled' })
+  const said: BotMoveProgress[] = []
+  expect(await move(said)).toEqual({ result: 'moved', leftOut: [] })
+  expect(said.at(-1)).toMatchObject({ tries: 2 })
+})
+
+// Told as failed, a person would start it once more and find the bot nowhere.
+it('says that the bot moved when only the answer to the last step was lost', async () => {
+  const taken = take
+  take = () => {
+    taken()
+    return { reason: 'offline' }
+  }
+  expect(await move()).toEqual({ result: 'moved', leftOut: [] })
+})
+
+it('gives the bot away only on a comparison of the last seconds', async () => {
+  let now = 1_000_000
+  vi.spyOn(Date, 'now').mockImplementation(() => (now += 3_000))
+  try {
+    // The first is 6 seconds old by the time it is there.
+    let slow = true
+    const late = vi.fn(async (ctx: RpcContext, step: BotMoveStep) => {
+      if (step.action === 'compare' && slow) {
+        slow = false
+        now += 6_000
+      }
+      return here(ctx, step)
+    })
+    const local = { step: late, chat: async () => ({ reason: 'invalid' as const }) }
+    await startBotMove(ctx, params, () => {}, local)
+    expect(asked.slice(asked.indexOf('open'), asked.indexOf('take'))).toEqual([
+      'open',
+      'compare',
+      'compare'
+    ])
+  } finally {
+    vi.restoreAllMocks()
+  }
+})
+
+// Two at once would lock the bot for one and give it away for the other.
+it('is called off while the bot works, and runs only once at a time', async () => {
+  works = () => true
+  const said: BotMoveProgress[] = []
+  const moved = move(said)
+  await vi.waitFor(() => expect(said.at(-1)).toMatchObject({ phase: 'works' }))
+  expect(await move()).toEqual({ result: 'stayed', reason: 'busy' })
+  // Only its own person stops it: no bot, worker or command line.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above
+  cancelBotMove({ caller: { kind: 'local-cli' } } as unknown as RpcContext, params.botId)
+  const before = said.length
+  await vi.waitFor(() => expect(said.length).toBeGreaterThan(before + 3))
+  cancelBotMove(ctx, params.botId)
+  expect(await moved).toEqual({ result: 'stayed', reason: 'cancelled' })
+  expect(asked.filter((step) => step === 'arrive')).toHaveLength(1)
+  expect(asked).not.toContain('lock')
+  expect(asked.at(-1)).toBe('give-up')
+})
+
+it.each([
+  ['grace', { reason: 'invalid', detail: 'bot_move_other_account' }],
+  [null, { reason: 'signed-out' }]
+])('sends nothing to a computer whose account is %s', async (account, why) => {
+  accounts.there = account
+  expect(await move()).toEqual({ result: 'stayed', ...why })
+  expect([asked.toSorted(), sent]).toEqual([['account', 'account'], []])
+})
+
+// The bot would answer nobody for as long as the cloud says "not yet".
+it('lets the bot go on after a minute, and begins again', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    mocks.waits.mockImplementation(async () => void vi.advanceTimersByTime(1_000))
+    const taken = take
+    take = () => (asked.includes('call-off') ? taken() : { refused: 'not_yet' })
+    const said: BotMoveProgress[] = []
+    expect(await move(said)).toEqual({ result: 'moved', leftOut: [] })
+    expect(said.at(-1)).toMatchObject({ tries: 2 })
+    expect(asked.slice(0, asked.indexOf('call-off')).filter((s) => s === 'take')).toHaveLength(60)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('says that nobody knows who has the bot when the cloud does not answer in time', async () => {
+  const silent = async (from: RpcContext, step: BotMoveStep) =>
+    step.action === 'call-off' ? new Promise<never>(() => {}) : here(from, step)
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
+  try {
+    const local = { step: silent, chat: async () => ({ reason: 'invalid' as const }) }
+    expect(await startBotMove(ctx, params, () => {}, local)).toEqual({ result: 'unknown' })
+  } finally {
+    timeout.mockRestore()
+  }
+})
+
+// One for each second of waiting would use up all that a paired computer may have open.
+it('keeps no stream open of a lock that it did not get', async () => {
+  let busy = 3
+  mocks.there.mockImplementation(async (step: BotMoveStep) => {
+    const isBusy = step.action === 'lock' && busy-- > 0
+    return isBusy ? { reason: 'busy' } : here(ctx, step)
+  })
+  let most = 0
+  mocks.waits.mockImplementation(async () => void (most = Math.max(most, mocks.streams.size)))
+  const local = {
+    step: async (_ctx: RpcContext, step: BotMoveStep) => there(step),
+    chat: async () => ({ reason: 'invalid' as const })
+  }
+  const back = { ...params, from: 'macbook', to: null }
+  expect(await startBotMove(ctx, back, () => {}, local)).toEqual({ result: 'moved', leftOut: [] })
+  expect([busy, most, mocks.streams.size]).toEqual([-1, 0, 0])
+})
+
+// The disk of either computer may not answer, and the bot would rest for as long.
+it.each(['a minute', 'Cancel'])('lets the bot go after %s while a copy hangs', async (after) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const send = mocks.send.getMockImplementation()!
+    mocks.send.mockImplementation((copy) => {
+      const hangs = asked.includes('lock') && !asked.includes('call-off')
+      return hangs ? new Promise(() => {}) : send(copy)
+    })
+    const said: BotMoveProgress[] = []
+    const moved = move(said)
+    await vi.waitFor(() => expect(asked).toContain('lock'))
+    await new Promise((resolve) => setImmediate(resolve))
+    if (after === 'Cancel') {
+      cancelBotMove(ctx, params.botId)
+      expect(await moved).toEqual({ result: 'stayed', reason: 'cancelled' })
+      expect(asked).not.toContain('open')
+    } else {
+      vi.advanceTimersByTime(60_000)
+      expect(await moved).toEqual({ result: 'moved', leftOut: [] })
+      expect(said.at(-1)).toMatchObject({ tries: 2 })
+      expect(asked.filter((step) => step === 'open')).toHaveLength(1)
+    }
+    expect(asked).toContain('call-off')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+// It would lock the bot for a move that is over.
+it('begins no step of a try that ended while its chats were being copied', async () => {
+  const hung = Promise.withResolvers<void>()
+  mocks.copied.mockImplementationOnce(() => hung.promise)
+  const moved = move()
+  await vi.waitFor(() => expect(mocks.copied).toHaveBeenCalled())
+  cancelBotMove(ctx, params.botId)
+  expect(await moved).toEqual({ result: 'stayed', reason: 'cancelled' })
+  const before = [...asked]
+  hung.resolve()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(asked).toEqual(before)
+  expect(asked).not.toContain('lock')
+})
+
+// Every chat's lock would fail, and the move would begin again for ever.
+it('goes on without the window that began it', async () => {
+  const closed = { ...ctx, signal: AbortSignal.abort(), connectionId: 'window' }
+  const step = async (from: RpcContext, asks: BotMoveStep) => {
+    expect([from.signal, from.connectionId]).toEqual([undefined, undefined])
+    return here(from, asks)
+  }
+  const local = { step, chat: async () => ({ reason: 'invalid' as const }) }
+  expect(await startBotMove(closed, params, () => {}, local)).toEqual({
+    result: 'moved',
+    leftOut: []
+  })
+})
