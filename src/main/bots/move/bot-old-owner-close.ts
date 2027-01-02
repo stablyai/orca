@@ -6,6 +6,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { forgetLocalChatApps } from '../../runtime/agent-session/bots/bot-removal'
 import { signBotOutOfComposio } from '../../runtime/rpc/methods/bots/composio/bots-composio'
 import { removeAllBotTools } from '../../runtime/rpc/methods/bots/tools/bots-tools'
+import type { Bot } from '#shared/bot-types'
 import type { BotOldOwner } from '#shared/bots/move/bot-move'
 import { imessageConnectorOn } from '../../imessage/imessage-switch'
 import { refreshSharedHosts } from '../shared-with-me/runtime-environment-shared-hosts'
@@ -54,6 +55,13 @@ export async function closeForOldOwner(
   // What was read of its apps, and of an invite to it, was from before.
   bots.notifyBotsChanged({ botIds: [botId] })
   refreshSharedHosts()
+}
+
+/** What is saved for a bot that went to somebody else's computer. Safe to repeat. */
+export async function closeForDeparted(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
+  await forgetLocalChatApps(runtime.parts.bots, bot.id)
+  await removeAllBotTools(runtime, bot)
+  await signBotOutOfComposio(runtime, bot.id)
 }
 
 /** It stays the team's. */

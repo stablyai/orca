@@ -12,11 +12,36 @@ export const BotMoveIdentity = lazyZodSchema(() =>
       installationId: z.uuid(),
       targetInstallationId: z.uuid(),
       /** Whose Orca Cloud knows the bot. Neither computer does anything of the move for another account. */
-      account: z.string().min(1)
+      account: z.string().min(1),
+      /** Who gets it on the new computer, as its owner offered: that computer does nothing of the move for
+       *  anybody else. */
+      taker: z
+        .strictObject({
+          account: z.string().min(1),
+          offerId: z.uuid(),
+          orgId: z.string().min(1),
+          orgName: z.string().optional(),
+          ownerName: z.string()
+        })
+        .optional()
     })
     .refine((move) => move.installationId !== move.targetInstallationId)
 )
 export type BotMoveIdentity = z.infer<typeof BotMoveIdentity>
+
+/** Whose Orca Cloud the new computer asks. */
+export const takerOf = ({ account, taker }: BotMoveIdentity): string => taker?.account ?? account
+
+/** The offer of a bot here to one person of its team. `installationId`: this computer. `ended`: taken back, and the
+ *  cloud may not know it yet. */
+export type BotOwnerOffer = {
+  offerId: string
+  orgId: string
+  orgName?: string
+  to: string
+  installationId: string
+  ended?: true
+}
 
 /** What a person reads who writes to it meanwhile. */
 export const BOT_IS_MOVING = 'This bot is moving to another computer. Try again in a moment.'

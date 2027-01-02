@@ -20,6 +20,7 @@ import type {
   BotArrivalState,
   BotDeparture,
   BotHandOver,
+  BotOwnerOffer,
   BotMark,
   BotOldOwner
 } from '#shared/bots/move/bot-move'
@@ -129,6 +130,11 @@ export class BotPersistence {
   /** By move. */
   getBotHandOvers(): BotHandOver[] {
     return this.botOfferRows('botHandOver').map(([, row]) => row)
+  }
+
+  /** By bot. */
+  getBotOwnerOffers(): [string, BotOwnerOffer][] {
+    return this.botOfferRows('botOwnerOffer')
   }
 
   /** The bots that are being moved and are not decided. */

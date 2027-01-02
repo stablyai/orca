@@ -150,7 +150,12 @@ function endOf(path: string, links: Index['links']): string {
   return at
 }
 
-async function listHome(home: string, leave: (path: string) => void) {
+async function listHome(
+  home: string,
+  leave: (path: string) => void,
+  /** These are neither sent nor named. */
+  without: readonly string[] = []
+) {
   const index: Pick<Index, 'folders' | 'files' | 'links'> = { folders: [], files: [], links: [] }
   const listed = new Map<string, Stats>()
   const walk = async (folder: string): Promise<void> => {
@@ -160,6 +165,9 @@ async function listHome(home: string, leave: (path: string) => void) {
     }
     for (const name of names) {
       const path = posix.join(folder, name)
+      if (without.includes(path)) {
+        continue
+      }
       const at = join(home, path)
       const stat = await lstat(at).catch(unreadable)
       if (!stat && NEEDED.includes(path)) {
@@ -233,11 +241,12 @@ export async function packBotFolder(
   home: string,
   to: string,
   records: unknown,
-  base?: PackedHome
+  base?: PackedHome,
+  without?: readonly string[]
 ): Promise<Omit<ChatMoveFile, 'id'> & { leftOut: string[]; packed: Omit<PackedHome, 'copy'> }> {
   const at = Date.now()
   const { paths: leftOut, leave } = leftOutOf()
-  const { index, listed, needed } = await listHome(home, leave)
+  const { index, listed, needed } = await listHome(home, leave, without)
   const isNeeded = new Set([...NEEDED, ...needed.values()])
   refuseTooLarge(index)
   const files: Index['files'] = []
@@ -340,13 +349,15 @@ const isSurelySame = (
 export async function changedSinceCopy(
   home: string,
   records: object,
-  base: Omit<PackedHome, 'copy'>
+  base: Omit<PackedHome, 'copy'>,
+  without?: readonly string[]
 ): Promise<{ files: string[]; records: string[] }> {
   const changed = new Set<string>()
   // What no copy can hold is news only once.
   const { index, listed } = await listHome(
     home,
-    (path) => void (base.leftOut.includes(path) || changed.add(path))
+    (path) => void (base.leftOut.includes(path) || changed.add(path)),
+    without
   )
   for (const path of base.files.keys()) {
     if (!listed.has(path)) {

@@ -463,6 +463,18 @@ describe('a second copy of the folder', () => {
     }
   )
 
+  // A new owner would get the keys its old one typed for its tools.
+  it('neither sends nor names a file that stays', async () => {
+    const stays = ['.orca/bot-tools.json']
+    write(stays[0]!, 'a key')
+    write('.orca/other.json', '{}')
+    const { packed } = await packBotFolder(home, packedAt(), {}, undefined, stays)
+    expect(readFileSync(packedAt(), 'latin1')).not.toMatch(/a key|bot-tools/)
+    expect([...packed.files.keys()]).not.toContain(stays[0])
+    write(stays[0]!, 'another')
+    expect(await changedSinceCopy(home, {}, packed, stays)).toEqual({ files: [], records: [] })
+  })
+
   it.skipIf(process.platform === 'win32')('names a file that may only now be run', async () => {
     const script = write('run.sh', 'one')
     chmodSync(script, 0o644)

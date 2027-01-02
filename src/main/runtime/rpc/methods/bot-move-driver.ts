@@ -16,7 +16,7 @@ import type { RpcContext } from '../core'
 import { endHandOver, expectHandOver, type LocalStep } from './bot-move-hand-over'
 import { hideBotMove, showBotMove } from './bot-move-runs'
 import { moveBotChats, type Local as LocalChat } from './chat-move-driver'
-import { readMove, withRemoteHost } from './chat-move-remote'
+import { readMove, withOwnerOffer, withRemoteHost } from './chat-move-remote'
 import { sendBotFolder, transferStep } from './chat-move-transfer'
 
 type Result = Extract<BotMoveProgress, { result: string }>
@@ -93,7 +93,8 @@ async function driveBotMove(
   signal: AbortSignal,
   local: { step: LocalStep; chat: LocalChat }
 ): Promise<Result | Unknown> {
-  const { botId, from, to } = params
+  const { botId, from, to, offer } = params
+  let taker: string | undefined
   const here = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
   // Counted over all tries: the new computer takes no older copy, and is sent only what changed since.
   const copies: { last: number; there?: number } = { last: 0 }
@@ -132,7 +133,10 @@ async function driveBotMove(
     if (!its.account || !there.account) {
       return { result: 'stayed', reason: 'signed-out', detail: its.account ? 'target' : 'source' }
     }
-    return its.account === there.account ? its.account : { result: 'stayed', reason: 'account' }
+    taker = offer && there.account
+    return its.account === (offer?.ownerId ?? there.account)
+      ? its.account
+      : { result: 'stayed', reason: 'account' }
   }
 
   /** Null: something came in between, and it begins again. */
@@ -147,7 +151,18 @@ async function driveBotMove(
       botId,
       installationId: from ? remote : here,
       targetInstallationId: from ? here : remote,
-      account
+      account,
+      ...(offer && taker
+        ? {
+            taker: {
+              account: taker,
+              offerId: offer.id,
+              orgId: offer.orgId,
+              orgName: offer.orgName,
+              ownerName: offer.ownerName
+            }
+          }
+        : {})
     }
     const tooLong = new AbortController()
     const active = AbortSignal.any([connected, tooLong.signal])
@@ -230,9 +245,13 @@ async function driveBotMove(
         await delay(ASK_AGAIN_MS, undefined, { signal: active })
       }
     }
+    /** It is the new owner's now, who reads nothing on the old computer any more. That one asks the cloud. */
+    let isTheirs = false
     /** From here on either computer may have it. */
     const give = async () => {
-      await expectHandOver(ctx, { move, from, to, at: Date.now() })
+      if (!offer) {
+        await expectHandOver(ctx, { move, from, to, at: Date.now() })
+      }
       const opened = await call(from, { action: 'open', move }, active)
       if (!('state' in opened) || opened.state !== 'open') {
         throw 'state' in opened ? new Stopped('changed') : refusal(opened)
@@ -253,6 +272,7 @@ async function driveBotMove(
         }
         const taken = await call(to, { action: 'take', move }, active)
         if ('answer' in taken && taken.answer !== 'absent') {
+          isTheirs = offer !== undefined && taken.answer === 'arrived'
           return
         }
         const isNo = 'reason' in taken && taken.reason !== 'offline'
@@ -327,13 +347,16 @@ async function driveBotMove(
       return reply && 'answer' in reply ? reply.answer : null
     }
     try {
+      if (isTheirs) {
+        return { result: 'moved', leftOut }
+      }
       // Whoever was first at the cloud: a bot that was taken in time has moved, whatever failed here.
       if (mayBeLocked) {
         say('ending')
         const callOff = async (active: AbortSignal) => {
           // A fault there says as little as silence.
           const ended = await call(from, { action: 'call-off', move }, active).catch(() => null)
-          if (ended && 'state' in ended) {
+          if (!offer && ended && 'state' in ended) {
             await endHandOver(ctx, move.moveId, ended.state === 'gone', local.step)
           }
           return ended && endedWith(ended, leftOut)
@@ -353,7 +376,7 @@ async function driveBotMove(
               if (its && its !== 'here') {
                 return its
               }
-              if (!its && (there === 'arrived' || there === 'cancelled')) {
+              if (!offer && !its && (there === 'arrived' || there === 'cancelled')) {
                 await endHandOver(ctx, move.moveId, there === 'arrived', local.step)
               }
               if (there === 'arrived') {
@@ -448,8 +471,8 @@ export async function startBotMove(
   tell: (progress: BotMoveProgress) => void,
   local: { step: LocalStep; chat: LocalChat }
 ): Promise<Result> {
-  const { botId, from, to } = params
-  if (!isOwnWindow(ctx) || !!from === !!to) {
+  const { botId, from, to, offer } = params
+  if (!isOwnWindow(ctx) || !!from === !!to || (offer && !from)) {
     return { result: 'stayed', reason: 'unsupported' }
   }
   if (running.has(botId)) {
@@ -471,7 +494,14 @@ export async function startBotMove(
   try {
     // Without the window's connection: what a step holds on to would end with it.
     const own = { ...ctx, signal: undefined, connectionId: undefined }
-    let last = await driveBotMove(own, params, say, cancel.signal, local)
+    const drive = () => driveBotMove(own, params, say, cancel.signal, local)
+    let last = await (from && offer
+      ? withOwnerOffer(
+          from,
+          { botId, offerId: offer.id, installationId: params.installationId },
+          drive
+        )
+      : drive())
     while ('hear' in last) {
       await delay(TRY_AGAIN_MS)
       last = (await last.hear()) ?? last

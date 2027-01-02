@@ -1,0 +1,93 @@
+// What the person a bot is offered to may do on its computer, to bring it to theirs: the steps of a move there,
+// for that bot alone, and only while the offer is open. It is asked before every step, so an offer that is taken
+// back ends a move in the middle of it. All other ways to move a bot or a chat stay closed to a teammate.
+import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
+import type { BotMoveOffered } from '#shared/rpc-contract/bot-move-start'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import type { RpcContext } from '../core'
+
+type Call = BotMoveOffered['call']
+type MoveStep = Extract<Call, { method: 'botMove.step' }>['params']
+type Its = {
+  botId: string
+  isIts: (move: BotMoveIdentity) => boolean
+  isItsChat: (chat: { sessionId: string; botMove?: string }) => boolean
+  isMoving: (botMove: string | undefined) => boolean
+}
+
+export function mayStepOffered(ctx: RpcContext, { offerId, call }: BotMoveOffered): boolean {
+  const { callerScope, runtime } = ctx
+  const { records } = runtime.parts.bots
+  if (callerScope?.kind !== 'bot-share' || callerScope.viewedBy) {
+    return false
+  }
+  const { botId, accountId } = callerScope
+  const offer = records.ownerOffers.of(botId)
+  if (offer?.offerId !== offerId || offer.to !== accountId) {
+    return false
+  }
+  const isIts = (move: BotMoveIdentity) =>
+    move.botId === botId && move.taker?.offerId === offerId && move.taker.account === accountId
+  const isItsChat = ({ sessionId, botMove }: { sessionId: string; botMove?: string }) =>
+    botMove !== undefined && botOfSession(records, sessionId)?.id === botId
+  const isMoving = (botMove: string | undefined) => records.departures.moveOf(botId) === botMove
+  return isStepThere(call, { botId, isIts, isItsChat, isMoving })
+}
+
+function isStepThere({ method, params }: Call, its: Its): boolean {
+  switch (method) {
+    case 'botMove.step':
+      return isMoveStepThere(params, its)
+    case 'chatMove.check':
+      return 'installationId' in params && 'sessionId' in params && its.isItsChat(params)
+    case 'chatMove.step':
+      return (
+        (params.action === 'stop' || params.action === 'lock' || params.action === 'end') &&
+        its.isItsChat(params) &&
+        its.isMoving(params.botMove)
+      )
+    case 'chatMove.transfer': {
+      const { step } = params
+      switch (step.action) {
+        case 'pack':
+          return step.project === null && its.isItsChat(step)
+        case 'pack-bot':
+          return its.isIts(step.move)
+        // Of the files that this caller's own steps packed.
+        case 'read':
+        case 'release':
+          return true
+        case 'hold':
+        case 'prepare':
+        case 'stage':
+        case 'unpack-bot':
+          return false
+      }
+    }
+  }
+}
+
+function isMoveStepThere(params: MoveStep, its: Its): boolean {
+  switch (params.action) {
+    case 'account':
+      return true
+    case 'look':
+      return params.botId === its.botId
+    case 'lock':
+    case 'compare':
+    case 'open':
+    case 'hear':
+    case 'call-off':
+      return its.isIts(params.move)
+    case 'arrive':
+    case 'forget':
+    case 'give-up':
+    case 'hand-over':
+    case 'keep':
+    case 'programs':
+    case 'sign-in-key':
+    case 'take':
+    case 'tools':
+      return false
+  }
+}

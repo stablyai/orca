@@ -236,6 +236,18 @@ export function botDepartures(
       }
       return (row ?? bots?.getBotOfferRow('botOldOwner', botId)) !== undefined
     },
+    /** The move that it is in, undecided. */
+    moveOf: (botId: string): string | undefined => {
+      const row = deps().getStore()?.parts.bots.getBotOfferRow('botDeparture', botId)
+      return row && row.state !== 'gone' ? row.move.moveId : undefined
+    },
+    /** Calls off the move that it is in to somebody it was offered to. */
+    stop: async (botId: string): Promise<void> => {
+      const row = rowOf(botId)
+      if (row?.move.taker && row.state !== 'gone') {
+        await callOff(row.move)
+      }
+    },
     lock: (move: BotMoveIdentity, label: string) =>
       inLane(move.botId, async () => {
         const row = rowOf(move.botId)

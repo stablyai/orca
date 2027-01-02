@@ -99,13 +99,20 @@ export function createBotRecords(
       const { changedInMovingBot } = await import('../../rpc/methods/bot-move-copy')
       return changedInMovingBot({ runtime: host.service }, move)
     },
-    endDepartedChats: async ({ moveId, botId }) => {
+    endDepartedChats: async ({ moveId, botId, taker }) => {
       await parts.leaveGroups(
         botId,
         () => host.store?.parts.bots.getBotOfferRow('botDeparture', botId)?.move.moveId === moveId
       )
       const { endBotChats } = await import('../../rpc/methods/chat-move')
       await endBotChats({ runtime: host.service }, moveId, 'arrived')
+      await records.ownerOffers.end(botId)
+      const bot = taker && host.store?.parts.bots.getBotOfferRow('botDeparture', botId)?.bot
+      if (bot) {
+        await parts.forgetLogins(botId)
+        const { closeForDeparted } = await import('../../../bots/move/bot-old-owner-close')
+        await closeForDeparted(host.service, bot)
+      }
     },
     forgetLogins: parts.forgetLogins,
     leaveBotGroups: (botId) => parts.leaveGroups(botId),

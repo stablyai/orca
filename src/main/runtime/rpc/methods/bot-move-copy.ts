@@ -13,6 +13,7 @@ import {
   movedRecordStores,
   readMovingRecords
 } from '../../../bots/move/bot-move-records'
+import { BOT_TOOLS_FILE } from '../../../bots/tools/bot-tools-path'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import {
@@ -31,6 +32,9 @@ import { requireInstalledStructuredHost } from './structured-sessions/creation/s
 /** By bot, the home this computer packed last, for every try to bring it to that computer. Lost by a restart,
  *  then the next copy is a whole one. */
 const lastHomes = new Map<string, PackedHome & { move: BotMoveIdentity; sessionIds: string[] }>()
+/** A new owner gets none of the old one's tools: their settings can hold keys. */
+const withoutOf = ({ taker }: BotMoveIdentity) => (taker ? [BOT_TOOLS_FILE] : [])
+
 /** By bot, the packing that began last, and its move. One whose try is over may still hang, and end after it. */
 const packings = new Map<string, { moveId: string; earlier: ReadonlySet<string> }>()
 const lastHomeOf = ({ botId, targetInstallationId }: BotMoveIdentity) => {
@@ -75,7 +79,8 @@ export async function packBot(
       home,
       path,
       await readMovingRecords(stores, bot, home, sessionIds, uploads),
-      last?.copy === since ? last : undefined
+      last?.copy === since ? last : undefined,
+      withoutOf(move)
     )
   )
   const { leftOut, packed, ...file } = await work.catch(async (error: unknown) => {
@@ -103,7 +108,7 @@ export async function changedInMovingBot(
   const uploads = agentSessionAttachmentStoreRoot(deps.journalDatabase.stateDirectory)
   const stores = movedRecordStores(ctx.runtime)
   const records = await readMovingRecords(stores, bot, home, base.sessionIds, uploads)
-  return changedSinceCopy(home, records, base)
+  return changedSinceCopy(home, records, base, withoutOf(move))
 }
 
 export async function unpackBot(

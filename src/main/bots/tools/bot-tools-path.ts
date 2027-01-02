@@ -1,11 +1,13 @@
 // Where a bot's tools file lives, and the address it gives one credential, read without the editor's
 // checks so the relay can compare it with the sealed one.
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
-export const botToolsPath = (folder: string): string => join(folder, '.orca', 'bot-tools.json')
+/** In the bot's home. */
+export const BOT_TOOLS_FILE = posix.join('.orca', 'bot-tools.json')
+export const botToolsPath = (folder: string): string => join(folder, BOT_TOOLS_FILE)
 
 const ToolsFile = lazyZodSchema(() =>
   z.object({
