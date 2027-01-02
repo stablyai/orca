@@ -63,7 +63,7 @@ export function useBotChatHarnessSwitch(
         if (agent === activeAgent || agent === selectedAgent) {
           return switchTo(agent, options, modelLabel)
         }
-        if (!(await confirmHomeSwitch(botName, agent))) {
+        if (!(await confirmHomeSwitch(botName, agent, undefined, hostId))) {
           return false
         }
         const canConfirm = botHostHas(hostId, AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY)

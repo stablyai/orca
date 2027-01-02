@@ -20,12 +20,14 @@ import {
   type BotAccountShare,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
-import { getActiveRpcPerson } from '../../runtime/rpc/callers/active-call'
+import { getActiveRpcActor } from '../../runtime/rpc/callers/active-call'
+import { botRecordChanges } from '../team-audit/bot-record-changes'
 import {
-  shareListChanges,
   nameForLog,
+  shareListChanges,
   teamBotEvent,
-  teamSwitchChanges
+  teamSwitchChanges,
+  type TeamBotCaller
 } from '../team-audit/team-bot-changes'
 import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import { nameForBot } from './name-for-bot'
@@ -90,7 +92,7 @@ export class BotShareRoles {
       /** After people or roles changed: the shared bots read differently. */
       changed: () => void
       /** Who got or lost a team's bot, for that team's audit log; absent where none is kept. */
-      reports?: Pick<TeamBotReports, 'isOn' | 'add'>
+      reports?: Pick<TeamBotReports, 'isOn' | 'add' | 'addOnce'>
     }
   ) {}
 
@@ -253,15 +255,16 @@ export class BotShareRoles {
 
   /** Turns "Everyone on the team" on for bots, updates it, or with null turns it off. A switch counts
    *  once it is on the disk; a newer list of the same team counts whatever the disk does. What builds
-   *  on the saved teams comes as a function, called in its turn. `arriving`: a bot that is saved right
-   *  after this. `deleted`: one that is off the list. */
+   *  on the saved teams comes as a function, called in its turn. `moving`: a bot that is saved right
+   *  after this on its new computer, or is off the list of its old one: nobody's access changed.
+   *  `deleted`: one that is off the list for good. */
   async saveTeams(
     asked: TeamChanges | (() => TeamChanges),
-    arriving?: string,
+    moving?: string,
     deleted?: Pick<Bot, 'id' | 'name'>
   ): Promise<void> {
     // Now, as another account may be signed in once it is on the disk.
-    const actor = arriving === undefined && this.deps.reports?.isOn() ? this.actor() : undefined
+    const by = moving === undefined && this.deps.reports?.isOn() ? this.caller() : {}
     // Decided in its turn: what it changes is known only once the saves before it have ended.
     const write = this.writing.then(async () => {
       const teams = this.teams()
@@ -270,7 +273,7 @@ export class BotShareRoles {
       }
       const changes = typeof asked === 'function' ? asked() : asked
       // A bot deleted meanwhile stays without a team, and one that has none needs no write.
-      const bots = new Set([...this.deps.bots().map((bot) => bot.id), arriving])
+      const bots = new Set([...this.deps.bots().map((bot) => bot.id), moving])
       const real = [...changes].filter(([id, team]) => (team ? bots.has(id) : teams.has(id)))
       if (real.length === 0) {
         return
@@ -287,9 +290,8 @@ export class BotShareRoles {
         onPublished: () => {
           const before = this.teams()
           this.count(switched)
-          // One that only moved here is shared as it was.
-          if (arriving === undefined) {
-            this.reportSwitched(before, switched, actor, deleted)
+          if (moving === undefined) {
+            this.reportSwitched(before, switched, by, deleted)
           }
         }
       })
@@ -328,17 +330,36 @@ export class BotShareRoles {
     }
   }
 
-  /** The account whose call this is; undefined for what Orca does by itself. */
-  private actor(): string | undefined {
-    const person = getActiveRpcPerson()
+  private caller(): TeamBotCaller {
+    const by = getActiveRpcActor()
+    if (by?.kind === 'agent') {
+      return { byAgent: true }
+    }
     // Another account than the bot's owner may be signed in here by now.
-    return person && (person.teammate ?? this.deps.account?.() ?? undefined)
+    const actor = by?.kind === 'teammate' ? by.accountId : by && this.deps.account?.()
+    return actor ? { actor } : {}
+  }
+
+  /** A bot was edited: what of it its team's audit log is told, once `save` has it on the disk. */
+  botSaved(before: Bot, after: Bot, save: () => Promise<void>): void {
+    const team = this.deps.reports?.isOn() ? this.teamOf(after.id) : undefined
+    if (team) {
+      const changes = botRecordChanges(before, after, this.caller())
+      const lines = this.linesOf(
+        after.id,
+        undefined,
+        changes.map((change) => ({ team, change }))
+      )
+      if (lines.length > 0) {
+        this.deps.reports?.addOnce(save(), lines)
+      }
+    }
   }
 
   private reportShares(botId: string, before: Bot['shares'], after: Bot['shares']): void {
     const team = this.deps.reports?.isOn() ? this.teamOf(botId) : undefined
     if (team) {
-      const changes = shareListChanges(before ?? [], after ?? [], this.actor())
+      const changes = shareListChanges(before ?? [], after ?? [], this.caller())
       this.report(
         botId,
         undefined,
@@ -350,30 +371,33 @@ export class BotShareRoles {
   private reportSwitched(
     before: ReadonlyMap<string, BotTeam>,
     switched: TeamChanges,
-    actor: string | undefined,
+    by: TeamBotCaller,
     deleted: Pick<Bot, 'id' | 'name'> | undefined
   ): void {
     for (const [botId, team] of this.deps.reports?.isOn() ? switched : []) {
       const had = before.get(botId)
-      const changes = teamSwitchChanges(had, team, this.sharesOf(botId), actor)
+      const ended = deleted !== undefined
+      const changes = teamSwitchChanges(had, team, this.sharesOf(botId), by, ended)
       this.report(botId, deleted, changes)
     }
   }
 
-  private report(
+  private report(...of: Parameters<BotShareRoles['linesOf']>): void {
+    this.deps.reports?.add(this.linesOf(...of))
+  }
+
+  private linesOf(
     botId: string,
     deleted: Pick<Bot, 'id' | 'name'> | undefined,
     changes: ReturnType<typeof teamSwitchChanges>
-  ): void {
+  ) {
     const bot = this.deps.bots().find(({ id }) => id === botId) ?? deleted
-    this.deps.reports?.add(
-      changes.map(({ team, change }) => ({
-        account: team.ownerId,
-        orgId: team.orgId,
-        bot: { id: botId, name: nameForLog(bot?.name ?? '') },
-        event: teamBotEvent(change, this.now())
-      }))
-    )
+    return changes.map(({ team, change }) => ({
+      account: team.ownerId,
+      orgId: team.orgId,
+      bot: { id: botId, name: nameForLog(bot?.name ?? '') },
+      event: teamBotEvent(change, this.now())
+    }))
   }
 
   /** Told whose access changed, so what they have open starts again with the new one. */

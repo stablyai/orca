@@ -322,6 +322,7 @@ export function ListRow({
       // The page reads only the aria form.
       aria-checked={selected ?? checked}
       aria-current={current || undefined}
+      aria-expanded={expanded}
       testID={testID}
       style={({ pressed }) => [...rowStyle, (pressed || current) && listRowStyles.pressed]}
     >
