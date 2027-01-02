@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { getDaemonPidPath } from '../launch/daemon-spawner'
+import { getDaemonMacCodeIdentity } from '../executable-host/macos/daemon-mac-code-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { readVerifiedDaemonPid } from '../endpoint/identity/daemon-pid-identity'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -58,13 +59,15 @@ export async function getMacDaemonTccAttributionHealth(
       tokenPath,
       protocolVersion
     )
-    if (!parsedPid) {
+    if (!parsedPid?.spawnerExecPath) {
       return 'unknown'
     }
-    if (parsedPid.spawnerExecPath) {
-      return existsSync(parsedPid.spawnerExecPath) ? 'intact' : 'severed'
+    if (!existsSync(parsedPid.spawnerExecPath)) {
+      return 'severed'
     }
-    return 'unknown'
+    // An app update recreates the spawner's path, so also ask whether the daemon's own program file is gone.
+    const identity = await getDaemonMacCodeIdentity(parsedPid.pid)
+    return identity === 'unresolvable' ? 'severed' : 'intact'
   })()
   if (cacheKey) {
     cachedMacDaemonTccAttributionHealth = { key: cacheKey, pending }

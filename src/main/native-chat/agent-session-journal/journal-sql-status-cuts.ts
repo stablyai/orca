@@ -168,7 +168,7 @@ function latestCutTurn(
       : latest
 }
 
-function inputForUserItem(state: JournalSqlStatusContext, userItemId: string | undefined) {
+export function inputForUserItem(state: JournalSqlStatusContext, userItemId: string | undefined) {
   if (!userItemId) {
     return undefined
   }

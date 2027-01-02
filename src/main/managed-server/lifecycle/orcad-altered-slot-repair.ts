@@ -13,6 +13,7 @@ import {
   isSshCommandExitError,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
+import { currentOrcadFence, OrcadFenceLostError } from '../activation/orcad-activation-fence-scope'
 import { isOrcadLaunchFailure } from '../activation/orcad-launch-failure'
 import {
   orcadSlotDir,
@@ -102,14 +103,20 @@ export async function repairAlteredOrcadSlot(
     attempts.set(conn, attempt)
     console.warn(`[orcad] Server files on ${label} are missing or altered; installing them again.`)
     const keepPresentNode = missing?.nodeProgram === 'gone'
+    const startFence = currentOrcadFence() ?? undefined
     await installOrcadSlot(
-      { ...options, ...local, target, replaceInstalled: true, keepPresentNode },
+      { ...options, ...local, target, replaceInstalled: true, keepPresentNode, startFence },
       version
     )
     attempt.ruledOut = 'It was installed again and went missing again.'
     return true
   } catch (error) {
     options.signal?.throwIfAborted()
+    // Another desktop has the host now, which says nothing about this server.
+    if (error instanceof OrcadFenceLostError) {
+      attempts.delete(conn)
+      throw error
+    }
     // The host may still be writing, so the fence must stay.
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error

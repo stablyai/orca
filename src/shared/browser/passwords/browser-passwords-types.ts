@@ -165,6 +165,10 @@ export type BrowserPasswordSavePrompt = {
   origin: string
   username: string
   mode: BrowserPasswordSavePromptMode
+  /** True when the username was guessed rather than read from the page, so it stays editable. */
+  usernameEditable?: boolean
+  /** Exact-origin saved usernames when editable, so the prompt shows Update vs Save accurately. */
+  savedUsernames?: string[]
 }
 
 export type BrowserPasswordSavePromptAction = 'save' | 'never' | 'dismiss'
