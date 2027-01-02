@@ -66,14 +66,10 @@ export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React
   const searchable = skills.length >= SHOWN_SKILLS * 2
   const searchWords = searchable ? toSearchWords(query) : []
   const hasSearch = searchWords.length > 0
-  const matches = hasSearch
-    ? skills.filter((skill) => {
-        const text = foldSearchText(
-          [skill.name, skill.description, skill.label].filter(Boolean).join('\n')
-        )
-        return searchWords.every((word) => includesComposedSearchText(text, word))
-      })
-    : skills
+  const matches = skills.filter((skill) => {
+    const text = foldSearchText([skill.name, skill.description, skill.label].join('\n'))
+    return searchWords.every((word) => includesComposedSearchText(text, word))
+  })
   const { visible, hiddenCount: hidden } = visibleWithOverflow(
     matches,
     all || hasSearch ? matches.length : SHOWN_SKILLS
