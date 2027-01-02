@@ -62,6 +62,17 @@ export async function applyClaudeMessageOptions(
   timeoutMs: number | undefined,
   signal?: AbortSignal
 ): Promise<void> {
+  await applyClaudeModelOptions(session, options, timeoutMs, signal)
+  await applyClaudeMessageMode(session, options, timeoutMs, signal)
+}
+
+/** What a reply or a /compact runs on; a /compact needs no permission mode. */
+export async function applyClaudeModelOptions(
+  session: ClaudeSession,
+  options: Pick<AgentSessionExecutionOptions, 'model' | 'effort' | 'ultracode' | 'fastMode'>,
+  timeoutMs: number | undefined,
+  signal?: AbortSignal
+): Promise<void> {
   throwIfSignalAborted(signal)
   const model = options.model
   // Claude owns the model after a refusal fallback until a pick, which is sent even if unchanged.
@@ -134,6 +145,14 @@ export async function applyClaudeMessageOptions(
     )
   }
   throwIfSignalAborted(signal)
+}
+
+async function applyClaudeMessageMode(
+  session: ClaudeSession,
+  options: AgentSessionExecutionOptions,
+  timeoutMs: number | undefined,
+  signal: AbortSignal | undefined
+): Promise<void> {
   await waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), signal)
   if (options.interactionMode !== undefined) {
     if (options.interactionMode === 'plan') {
