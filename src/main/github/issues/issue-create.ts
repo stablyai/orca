@@ -18,6 +18,52 @@ function githubIssueErrorMessage(error: unknown): string {
   return [stderr.trim(), stdout.trim()].filter(Boolean).join('\n')
 }
 
+type CreatedIssueReply = {
+  number?: number
+  html_url?: string
+  url?: string
+  labels?: unknown
+  assignees?: unknown
+}
+
+/** A reply list that can't be read proves nothing was dropped, so it reports none. */
+function namesMissingFrom(
+  reply: unknown,
+  requested: string[] | undefined,
+  nameKey: 'name' | 'login'
+): string[] {
+  if (!requested?.length || !Array.isArray(reply)) {
+    return []
+  }
+  const applied = new Set<string>()
+  for (const entry of reply) {
+    const name = typeof entry === 'string' ? entry : entry?.[nameKey]
+    if (typeof name !== 'string') {
+      return []
+    }
+    applied.add(name.toLowerCase())
+  }
+  return requested.filter((name) => !applied.has(name.toLowerCase()))
+}
+
+/** GitHub creates the issue but silently drops labels and assignees the user may not set. */
+function fieldsNotApplied(
+  reply: CreatedIssueReply,
+  fields: GitHubCreateIssueFields | undefined
+): { notApplied?: GitHubCreateIssueFields } {
+  const labels = namesMissingFrom(reply.labels, fields?.labels, 'name')
+  const assignees = namesMissingFrom(reply.assignees, fields?.assignees, 'login')
+  if (labels.length === 0 && assignees.length === 0) {
+    return {}
+  }
+  return {
+    notApplied: {
+      ...(labels.length > 0 ? { labels } : {}),
+      ...(assignees.length > 0 ? { assignees } : {})
+    }
+  }
+}
+
 /** Explicit owner/repo preserves the Tasks-selected source independently of cwd remotes. */
 export async function createIssue(
   repoPath: string,
@@ -64,10 +110,9 @@ export async function createIssue(
         })
       })
 
-    const parseIssue = (stdout: string) =>
-      JSON.parse(stdout) as { number?: number; html_url?: string; url?: string }
+    const parseIssue = (stdout: string): CreatedIssueReply => JSON.parse(stdout)
 
-    let data: { number?: number; html_url?: string; url?: string }
+    let data: CreatedIssueReply
     try {
       const { stdout } = await createIssueRequest(body)
       data = parseIssue(stdout)
@@ -96,7 +141,8 @@ export async function createIssue(
           ok: true,
           number: data.number,
           url: String(data.html_url ?? data.url ?? ''),
-          bodySaveWarning: `Issue ${identity} was created, but saving its body failed: ${patchMessage}`
+          bodySaveWarning: `Issue ${identity} was created, but saving its body failed: ${patchMessage}`,
+          ...fieldsNotApplied(data, fields)
         }
       }
     }
@@ -107,7 +153,8 @@ export async function createIssue(
     return {
       ok: true,
       number: data.number,
-      url: String(data.html_url ?? data.url ?? '')
+      url: String(data.html_url ?? data.url ?? ''),
+      ...fieldsNotApplied(data, fields)
     }
   } catch (err) {
     return { ok: false, error: githubIssueErrorMessage(err) }

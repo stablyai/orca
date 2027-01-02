@@ -18,6 +18,7 @@ import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-git
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { issueFieldsNotAppliedNotice } from './issue-fields-not-applied-notice'
 
 /**
  * GitHub search indexes lag writes, so the post-create force refresh can miss the new issue
@@ -174,7 +175,13 @@ export function useTaskPageGitHubIssueCreation(
             }
           : undefined
       }
-      if (result.bodySaveWarning) {
+      const { notApplied } = result
+      if (notApplied) {
+        toast.warning(createdIssueToast, {
+          ...createdIssueToastOptions,
+          ...issueFieldsNotAppliedNotice(notApplied, result.bodySaveWarning)
+        })
+      } else if (result.bodySaveWarning) {
         toast.warning(createdIssueToast, {
           ...createdIssueToastOptions,
           description: result.bodySaveWarning
@@ -205,7 +212,8 @@ export function useTaskPageGitHubIssueCreation(
         title,
         url: result.url,
         labels: newIssueLabels,
-        assignees: newIssueAssignees
+        assignees: newIssueAssignees,
+        notApplied
       })
       openGitHubDetailPage(stub)
       setDialogWorkItem(stub)
