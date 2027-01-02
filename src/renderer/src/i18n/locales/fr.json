@@ -6201,7 +6201,6 @@
         "48565a32bc": "Réessayer le téléchargement",
         "933c6fdf5b": "Activer et redémarrer",
         "1339b82cee": "Téléchargement HTTP/2 bloqué",
-        "7274ef6e59": "Ignorer l'astuce",
         "a726967bd3": "Ignorer",
         "e944c2de43": "Vérification de la mise à jour bloquée",
         "5b309b19f3": "La mise à jour n'a pas été installée",
@@ -27898,6 +27897,7 @@
       "cta": "Activer la recherche de sessions"
     },
     "eyebrowNew": "Nouveau",
+    "showMe": "Voir",
     "eyebrowTip": "Conseil",
     "orcaCli": {
       "title": "Laissez les agents piloter Orca avec Orca CLI",
@@ -28502,8 +28502,7 @@
         "backTitle": "Revenez en arrière à tout moment",
         "settingPath": "Paramètres › Expérimental › Barre latérale unifiée",
         "close": "Fermer",
-        "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez.",
-        "laterTitle": "Essayez la vue Fils à tout moment"
+        "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez."
       }
     },
     "agentElsewhere": "dans {{workspace}}"
@@ -31849,7 +31848,7 @@
       "exportIncompletePreview": "Certaines données enregistrées de ces projets ne peuvent pas encore être déplacées :",
       "tooLarge": "Ces projets contiennent trop de données enregistrées pour être déplacés en une seule fois. Déplacez moins de projets à la fois.",
       "pauseFailed": "Orca n'a pas pu mettre en pause les terminaux de ces projets : rien n'a donc été déplacé. Les terminaux en pause redémarrent quand vous les ouvrez. Réessayez.",
-      "terminalsStillOpen": "Rien n'a été déplacé, car ces terminaux sont encore ouverts dans les dossiers des projets : {{names}}. Fermez-les, puis réessayez.",
+      "terminalsStillOpen": "Rien n'a été déplacé, car ces terminaux ouverts appartiennent aux projets ou ont été dans leurs dossiers : {{names}}. Terminez ou enregistrez votre travail dans ces terminaux, fermez-les, puis réessayez.",
       "unknownTerminalsNamed": "Rien n'a été déplacé, car Orca ne peut pas déterminer dans quel dossier se trouvent ces terminaux : {{names}}. Fermez-les, puis réessayez.",
       "unknownTerminals": "Rien n'a été déplacé, car Orca ne peut pas déterminer dans quel dossier se trouvent certains terminaux ouverts. Fermez les terminaux flottants, de configuration et de connexion, puis réessayez.",
       "outsideTerminalsNamed": "Rien n'a été déplacé, car Orca ne peut pas déterminer dans quel dossier se trouvent ces terminaux : {{names}}. Fermez-les, ou redémarrez Orca pour les fermer, puis réessayez.",
@@ -31995,7 +31994,7 @@
         "hostUpdate": "l'hôte doit d'abord être mis à jour",
         "attemptsExhausted": "il n'a pas abouti après plusieurs tentatives"
       },
-      "openAtLastTry": "Lors de la dernière tentative, ces terminaux étaient ouverts dans les dossiers des projets : {{names}}. Fermez ceux qui le sont encore, puis réessayez.",
+      "openAtLastTry": "Lors de la dernière tentative, ces terminaux ouverts appartenaient aux projets ou avaient été dans leurs dossiers : {{names}}. Terminez ou enregistrez votre travail dans ceux qui sont encore ouverts, fermez-les, puis réessayez.",
       "finishPending": "Un déplacement précédent vers l'hôte {{distro}} est terminé là-bas. Orca le finalise ici au redémarrage, ou dès maintenant avec Revérifier.",
       "pathConflict": "Le déplacement des projets vers l'hôte {{distro}} est en pause : {{path}} existe déjà sur l'hôte en tant qu'autre projet. Supprimez l'un d'eux, puis cliquez sur Revérifier.",
       "pathConflictUnnamed": "Le déplacement des projets vers l'hôte {{distro}} est en pause : un projet existe déjà sur l'hôte en tant qu'autre projet. Supprimez l'un d'eux, puis cliquez sur Revérifier.",

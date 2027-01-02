@@ -135,6 +135,8 @@ type BotGoogleSetupAnswer = {
   run: GoogleSetupRun | null
   blocker?: GoogleSetupBlocker | null
   keyMissing?: boolean
+  /** Signed in, but the bot may not use the account yet. Absent from older hosts. */
+  awaitsAccess?: boolean
 }
 
 export type BotRpcResults = {
@@ -292,6 +294,7 @@ export type BotRpcResults = {
   'bots.teamShares.everyone': { everyone: BotTeamEveryoneView | null }
   'bots.teamShares.remove': { bot: Bot }
   'bots.teamShares.resend': { bot: Bot; emailed: boolean }
+  'bots.teamShares.setLevel': { bot: Bot }
   'bots.tidyUp.get': { tidyUp: BotTidyUpView }
   'bots.tidyUp.now': { started: true }
   'bots.tidyUp.undo': { undone: boolean; tidyUp: BotTidyUpView }

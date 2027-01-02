@@ -30,7 +30,11 @@ import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { isPersonCaller } from './access/worker-approval-access'
 import type { RpcContext } from '../../core'
 import type { WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
-import { botShareScopeOf, botShareSeesChat } from '../../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  botShareSeesChat,
+  readsAllChats
+} from '../../../../bots/team-share/bot-share-chats'
 import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
 /** Clear and Stop are the person's: this computer's Orca window, or a paired window or phone that
@@ -47,9 +51,10 @@ function requireOwner({ ctx }: { ctx: RpcContext }): void {
 /** As the host sends it: a Member's names no chat they can't open. */
 function snapshotFor(context: RpcContext, snapshot: WorkerDockSnapshot): WorkerDockSnapshot {
   const scope = botShareScopeOf(context)
-  const elsewhere = scope?.member
-    ? snapshot.elsewhere?.filter((row) => botShareSeesChat(context.runtime, scope, row.sessionId))
-    : snapshot.elsewhere
+  const elsewhere =
+    scope && !readsAllChats(scope)
+      ? snapshot.elsewhere?.filter((row) => botShareSeesChat(context.runtime, scope, row.sessionId))
+      : snapshot.elsewhere
   return { ...snapshot, ...(elsewhere ? { elsewhere } : {}), hostNow: Date.now() }
 }
 

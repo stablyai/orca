@@ -3,7 +3,7 @@ import { writeSharedPrimary } from './shared-primary-write'
 import { primaryChanges, type SharedPrimaryEdit } from '#shared/bots/settings/bot-shared-primary'
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
 import { releaseFallbackHoldsOnAgentChange } from '#shared/bots/fallback/bot-fallback-holds'
-import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
+import { withBotSharesEmailed, withShareLevelsOf } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
@@ -38,6 +38,7 @@ import {
 } from '../../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
+import { botArrivals } from '../move/bot-arrival'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -99,6 +100,8 @@ export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
   private sharesWrite: Promise<void> | null = null
+  /** The bot whose share list `sharesWrite` saves, as it was before. */
+  private beforeSharesWrite: Bot | null = null
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -115,7 +118,7 @@ export class BotController {
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.shareRoles = new BotShareRoles({
       file: deps.shareRolesFile,
-      bots: () => this.list(),
+      bots: () => this.listAsSaved(),
       changed: () => deps.notifyBotsWritten(false),
       ...(deps.accountUserId ? { account: deps.accountUserId } : {})
     })
@@ -148,6 +151,14 @@ export class BotController {
 
   list(): Bot[] {
     return this.deps.getStore()?.getBots() ?? []
+  }
+
+  /** The list with the levels that are on the disk: one still being saved gives nobody anything yet. */
+  private listAsSaved(): Bot[] {
+    const { beforeSharesWrite: before } = this
+    return before
+      ? this.list().map((bot) => (bot.id === before.id ? withShareLevelsOf(bot, before) : bot))
+      : this.list()
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -213,6 +224,12 @@ export class BotController {
     notify: () => this.deps.notifyBotsWritten(true)
   })
   readonly createFromOffer = this.offers.local
+
+  /** Bots that move here from another computer. */
+  readonly arrivals = botArrivals(
+    () => this.deps,
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
 
   /** The new bot with its home written, not yet saved; run inside the queue. */
   private async makeBot(
@@ -339,6 +356,7 @@ export class BotController {
       store.saveBot(next)
       if (updates.shares) {
         await this.persistShares(store, stored)
+        this.shareRoles.sharesSaved(bot.id, bot.shares, next.shares)
       }
       recordSeatEdits(this, bot, next)
       this.shareNames.saved(bot, next)
@@ -362,6 +380,7 @@ export class BotController {
   private async persistShares(store: BotStore, before: Bot): Promise<void> {
     const write = Promise.withResolvers<void>()
     this.sharesWrite = write.promise
+    this.beforeSharesWrite = before
     try {
       await persistBotStore(store)
     } catch (error) {
@@ -369,6 +388,7 @@ export class BotController {
       throw error
     } finally {
       this.sharesWrite = null
+      this.beforeSharesWrite = null
       write.resolve()
     }
   }

@@ -2022,6 +2022,12 @@
       "download": "Téléchargement unique de {{size}} Mo, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
       "downloadNoSize": "Téléchargement unique, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
       "downloadShort": "Téléchargement de {{size}} Mo"
+    },
+    "stateCard": {
+      "paused": "{{bot}} ne reçoit aucun message tant que vous ne le reprenez pas.",
+      "unpaired": "{{host}} n’accepte plus ce téléphone.",
+      "savedAt": "Discussion mise à jour : {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4862,7 +4868,9 @@
       "itemsNeedYou": "Éléments, {{count}} à traiter",
       "quickCommands": "Commandes rapides",
       "items": "Éléments",
-      "tabsAndFiles": "Onglets et fichiers"
+      "tabsAndFiles": "Onglets et fichiers",
+      "notPaired": "Non appairé",
+      "limitReached": "Limite atteinte"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historique des agents",
@@ -6814,7 +6822,8 @@
       "connectLinear": "Connecter Linear",
       "source": "Créer dans",
       "linearTeamsEmpty": "Aucune équipe Linear trouvée. Vérifiez la connexion à Linear sur votre ordinateur.",
-      "linearTeamsFailed": "Impossible de charger les équipes Linear."
+      "linearTeamsFailed": "Impossible de charger les équipes Linear.",
+      "draftLoadFailed": "Impossible de charger votre brouillon"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal vierge"
