@@ -193,7 +193,7 @@ export function AutomaticAccountSwitchingSetting({
   const off = providers
     ? AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.filter(
         (provider) => rotates(provider) && providers.isOff(provider)
-      ).map(getAgentLabel)
+      ).map((provider) => getAgentLabel(provider))
     : []
   const offFor =
     off.length === 0

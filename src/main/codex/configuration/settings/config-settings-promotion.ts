@@ -44,6 +44,8 @@ export type CodexSettingsBaselineSnapshotOptions = {
   mirroredMcpServerRoot?: boolean
   mirroredRefusals?: ReadonlySet<string>
   mirroredToolApprovals?: ReadonlySet<string> | null
+  /** The record this pass started from. */
+  previousToolApprovals?: ReadonlySet<string> | null
   nativeSource?: boolean
   /** Source config whose native-source mark this pass trusted without resolving it. */
   confirmNativeSource?: string
@@ -72,7 +74,7 @@ export function snapshotCodexRuntimeSettingsBaseline(
         settings.set(key, value?.raw ?? null)
       }
     }
-    writeCodexSettingsBaseline(runtimeHomePath, {
+    const baseline = {
       settings,
       conflicts,
       registrations: options.mirroredRegistrations
@@ -83,7 +85,11 @@ export function snapshotCodexRuntimeSettingsBaseline(
       mirroredRefusals: options.mirroredRefusals ?? new Set(),
       mirroredToolApprovals: options.mirroredToolApprovals,
       nativeSource: options.nativeSource
-    })
+    }
+    // A snapshot retaken now could take in an unpromoted Codex save, so the next pass records it.
+    if (!writeCodexSettingsBaseline(runtimeHomePath, baseline, options.previousToolApprovals)) {
+      throw new ConcurrentFileEditError(getCodexSettingsBaselinePath(runtimeHomePath))
+    }
     if (options.confirmNativeSource) {
       startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
     }
@@ -187,7 +193,15 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     ? { nativeSource: 'path' in checkedSource.writeTarget }
     : { nativeSource: true, confirmNativeSource: systemTomlPath }
   if (runtime.kind === 'absent') {
-    return { ...emptyPromotionPlan(), observedRuntimeConfig: null, ...nativeSource }
+    return {
+      ...emptyPromotionPlan(),
+      mirroredToolApprovals:
+        observedBaseline.kind === 'present'
+          ? observedBaseline.baseline.mirroredToolApprovals
+          : null,
+      observedRuntimeConfig: null,
+      ...nativeSource
+    }
   }
   if (observedBaseline.kind === 'indeterminate') {
     // An unreadable baseline cannot authorize mirroring over possible runtime edits.
