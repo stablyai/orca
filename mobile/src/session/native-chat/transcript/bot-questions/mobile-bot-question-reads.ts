@@ -319,3 +319,80 @@ export function useMobileBotQuestion({
   }
   return live
 }
+
+const NO_ANSWER_EVENTS: ReadonlyMap<string, ReadonlySet<string>> = new Map()
+
+/** Already-loaded answer event ids keyed by `${uid}\0${questionId}`; never fetches or infers unloaded items. */
+export function useMobileBotQuestionAnswerEvents(
+  hostKey: string,
+  asks: readonly { uid: string; questionId: string }[]
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const uidsKey = useMemo(
+    () => (hostKey ? [...new Set(asks.map(({ uid }) => uid))].sort().join('\0') : ''),
+    [asks, hostKey]
+  )
+  const keys = useMemo(
+    () => (uidsKey ? uidsKey.split('\0').map((uid) => readKey(hostKey, uid)) : []),
+    [hostKey, uidsKey]
+  )
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (keys.length === 0) {
+        return () => {}
+      }
+      for (const key of keys) {
+        const own = listeners.get(key) ?? { rows: new Set<() => void>(), parsed: new WeakMap() }
+        listeners.set(key, own)
+        own.rows.add(listener)
+      }
+      return () => {
+        for (const key of keys) {
+          const own = listeners.get(key)
+          if (!own) {
+            continue
+          }
+          own.rows.delete(listener)
+          if (own.rows.size === 0 && listeners.get(key) === own) {
+            listeners.delete(key)
+            const current = reads.get(key)
+            if (current && current !== 'gone') {
+              questionsByEvents.delete(current.events)
+            }
+          }
+        }
+      }
+    },
+    [keys]
+  )
+  const getSnapshot = useCallback(
+    () =>
+      keys.length === 0 ? '' : keys.map((key) => `${readStamp(reads.get(key)) ?? ''}`).join(','),
+    [keys]
+  )
+  const stamp = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  return useMemo(() => {
+    if (!hostKey || !stamp || asks.length === 0) {
+      return NO_ANSWER_EVENTS
+    }
+    let result: Map<string, ReadonlySet<string>> | null = null
+    for (const { uid, questionId } of asks) {
+      const key = readKey(hostKey, uid)
+      const read = reads.get(key)
+      if (!read || read === 'gone') {
+        continue
+      }
+      const state = mobileBotQuestionState(
+        questionId,
+        read,
+        questionsByEvents,
+        listeners.get(key)?.parsed
+      )
+      if (state.kind !== 'answered' || state.answers.length === 0) {
+        continue
+      }
+      result ??= new Map()
+      result.set(`${uid}\0${questionId}`, new Set(state.answers.map((answer) => answer.key)))
+    }
+    return result ?? NO_ANSWER_EVENTS
+  }, [asks, hostKey, stamp])
+}

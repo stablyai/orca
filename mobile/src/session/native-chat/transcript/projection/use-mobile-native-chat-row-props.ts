@@ -43,6 +43,8 @@ export type MobileNativeChatTurnRow = {
   /** A step of a turn that ended while the reader was up in it: it folds once they leave. */
   keptOpen?: true
   hasReceipt?: boolean
+  /** Item uids in this quiet-turn note whose answered ask actually finished as done. */
+  quietCompletionUids?: ReadonlySet<string>
   openReasoning?: ReadonlySet<string>
   mayStillGrow: boolean
   reasoningIsLive: boolean

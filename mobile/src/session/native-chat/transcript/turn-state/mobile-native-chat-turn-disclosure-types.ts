@@ -54,4 +54,6 @@ export type MobileNativeChatTurnDisclosureResult = {
   turnEnds: number
   /** Folds the turns kept open for the reader; undefined while there are none. */
   onStepsLeft: (() => void) | undefined
+  /** Item uids per quiet-turn note row whose answered ask actually finished as done. */
+  quietCompletions: ReadonlyMap<string, ReadonlySet<string>>
 }

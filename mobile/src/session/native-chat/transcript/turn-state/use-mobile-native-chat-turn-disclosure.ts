@@ -5,7 +5,14 @@ import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-ch
 import { useCallback, useMemo } from 'react'
 import { useMobileNativeChatTurnEnd } from './use-mobile-native-chat-turn-end'
 import { useMobileNativeChatScopedOpenKeys } from './use-mobile-native-chat-scoped-open-keys'
-import { foldBotTurnNotes } from '../projection/mobile-bot-item-note-turns'
+import {
+  botTurnAskedQuestions,
+  foldBotTurnNotes,
+  orderBotTurnAsks,
+  quietItemMailCompletions
+} from '../projection/mobile-bot-item-note-turns'
+import { useMobileBotCardHost } from '../bot-cards/mobile-bot-card-host'
+import { useMobileBotQuestionAnswerEvents } from '../bot-questions/mobile-bot-question-reads'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatReasoningDisclosureKey,
@@ -59,7 +66,6 @@ export function useMobileNativeChatTurnDisclosure({
   showsTurnDiffs = true
 }: MobileNativeChatTurnDisclosureInput): MobileNativeChatTurnDisclosureResult {
   const {
-    ordered,
     rows: sourceRows,
     turnKeys,
     liveTurnKey,
@@ -67,17 +73,19 @@ export function useMobileNativeChatTurnDisclosure({
     partialTurnKey
   } = useMemo(() => {
     const membership = enabled ? nativeChatTurnMembership(messages, turnJournal) : null
-    const turnKeys = membership
+    const rawTurnKeys = membership
       ? nativeChatRowsInDrawOrder(membership.turnKeys, membership.drawOrder)
       : NO_TURN_KEYS
     const ordered = membership
       ? nativeChatRowsInDrawOrder(messages, membership.drawOrder)
       : messages
-    noteMobileNativeChatSetupRowsSubset(ordered, messages)
+    const folded = foldBotTurnNotes(ordered, rawTurnKeys)
+    const reordered = orderBotTurnAsks(folded, rawTurnKeys)
+    // Link directly to messages so the no-setup-card fast path keeps its existing hop depth.
+    noteMobileNativeChatSetupRowsSubset(reordered.rows, messages)
     return {
-      ordered,
-      rows: foldBotTurnNotes(ordered, turnKeys),
-      turnKeys,
+      rows: reordered.rows,
+      turnKeys: reordered.turnKeys,
       liveTurnKey: membership?.liveTurnKey,
       partialTurnKey: membership?.partialTurnKey,
       unresolvedRowIds: membership?.unresolvedRowIds
@@ -117,6 +125,19 @@ export function useMobileNativeChatTurnDisclosure({
     completedByTurn,
     turnDiffs,
     partialTurnKey
+  )
+  const hostKey = useMobileBotCardHost()?.hostKey ?? ''
+  const askedQuestions = useMemo(
+    () => (enabled ? botTurnAskedQuestions(rows) : []),
+    [enabled, rows]
+  )
+  const answerEventIds = useMobileBotQuestionAnswerEvents(hostKey, askedQuestions)
+  const quietCompletions = useMemo(
+    () =>
+      enabled
+        ? quietItemMailCompletions(rows, turnKeys, quiet?.turns, answerEventIds)
+        : new Map<string, ReadonlySet<string>>(),
+    [answerEventIds, enabled, quiet?.turns, rows, turnKeys]
   )
   const waiting = useMemo(
     () => mobileNativeChatListedRows(enabled, rows, quiet, stopping, turnJournal),
@@ -193,7 +214,7 @@ export function useMobileNativeChatTurnDisclosure({
   )
   const liveReasoningId = line?.reasoning?.message.id
   const { effectProps, drawn } = useMobileNativeChatTurnEffects(
-    { rows, setupRows: ordered, turnKeys, inLiveWorkingTurn, isWorking },
+    { rows, setupRows: sourceRows, turnKeys, inLiveWorkingTurn, isWorking },
     answers.undrawnRows,
     quiet?.ids,
     receipts
@@ -288,6 +309,9 @@ export function useMobileNativeChatTurnDisclosure({
         ...(fold.foldedRows.has(index) || drawn.undrawnRows.has(index) ? { foldedAway: true } : {}),
         ...(fold.keptOpenRows.has(index) ? { keptOpen: true as const } : {}),
         ...(receipts?.has(message.id) ? { hasReceipt: true } : {}),
+        ...(quietCompletions.has(message.id)
+          ? { quietCompletionUids: quietCompletions.get(message.id) }
+          : {}),
         // Without a user boundary, session working state remains authoritative; bridge chat knows only its synthetic stream row is live.
         activeTurnIsWorking: enabled
           ? inLiveWorkingTurn(index)
@@ -333,6 +357,7 @@ export function useMobileNativeChatTurnDisclosure({
       turnSummaries,
       fold,
       receipts,
+      quietCompletions,
       rows,
       latestAssistantId,
       waitingOnYou,
@@ -353,6 +378,7 @@ export function useMobileNativeChatTurnDisclosure({
     onToggleTurn,
     turnEnds,
     onStepsLeft: keptOpenTurnKeys.size > 0 ? closeKeptTurns : undefined,
+    quietCompletions,
     resolveRow,
     listMessages: waiting.listMessages,
     waitingRows: waiting.waitingRows,

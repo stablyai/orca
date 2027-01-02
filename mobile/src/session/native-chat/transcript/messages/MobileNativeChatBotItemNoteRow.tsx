@@ -91,24 +91,29 @@ function ItemLine({
   note,
   rowId,
   fontScale,
-  omitChat
+  omitChat,
+  quietCompletion = false
 }: {
   row: BotItemsCardRow
   note: BotItemNoteView
   rowId: string
   fontScale: number
   omitChat: boolean
+  quietCompletion?: boolean
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const open = useContext(BotItemOpenContext)
+  const isReceipt = quietCompletion && row.item.status === 'done'
   return (
     <View>
       <MobileNativeChatNotificationRow
         leading={<MobileBotItemStatusIcon status={row.item.status} size={NOTIFICATION_MARK - 2} />}
         title={row.item.title}
         preview={botItemsCardState(row, note, t, { omitChat }).text}
+        trailing={isReceipt && open ? t('chat.question.openInItems', 'Open in Items') : undefined}
         onPress={open ? () => open(row.item.uid) : undefined}
         fontScale={fontScale}
+        testID={isReceipt ? 'bot-item-chat-completion-receipt' : undefined}
       />
       {row.comments.map((comment) => (
         <CommentQuote key={comment.key} comment={comment} rowId={rowId} fontScale={fontScale} />
@@ -208,13 +213,15 @@ export function MobileNativeChatBotItemNoteRow({
   note,
   rowId,
   fontScale,
-  othersInReply = false
+  othersInReply = false,
+  quietCompletionUids
 }: {
   note: BotItemNoteView
   rowId: string
   fontScale: number
   /** The turn's reply says what else changed, so only the questions draw here. */
   othersInReply?: boolean
+  quietCompletionUids?: ReadonlySet<string>
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -228,8 +235,15 @@ export function MobileNativeChatBotItemNoteRow({
   const others = botItemsCardOthers(rows)
   // A question that was answered, and an item the owner wrote on, each keep a line.
   const lines = rows.filter((row) => !asks.includes(row) && !others.includes(row))
-  const single = others.length === 1 ? others : []
   const drawnOthers = othersInReply ? [] : others
+  const isReceiptRow = (row: BotItemsCardRow) =>
+    row.item.status === 'done' && quietCompletionUids?.has(row.item.uid) === true
+  const receiptRows = quietCompletionUids?.size ? drawnOthers.filter(isReceiptRow) : []
+  const remainingOthers = quietCompletionUids?.size
+    ? drawnOthers.filter((row) => !isReceiptRow(row))
+    : drawnOthers
+  const single = remainingOthers.length === 1 ? remainingOthers : []
+  const itemLines = othersInReply ? lines : [...lines, ...receiptRows, ...single]
   return (
     <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
       {asks.length > 0 ? (
@@ -248,7 +262,7 @@ export function MobileNativeChatBotItemNoteRow({
       ) : null}
       {lines.length + drawnOthers.length > 0 ? (
         <View style={asks.length > 0 ? styles.linesUnderAsks : undefined}>
-          {[...lines, ...(othersInReply ? [] : single)].map((row) => (
+          {itemLines.map((row) => (
             <ItemLine
               key={row.key}
               row={row}
@@ -256,11 +270,12 @@ export function MobileNativeChatBotItemNoteRow({
               rowId={rowId}
               fontScale={fontScale}
               omitChat={openOriginChat !== null}
+              quietCompletion={isReceiptRow(row)}
             />
           ))}
-          {drawnOthers.length > 1 ? (
+          {remainingOthers.length > 1 ? (
             <ItemsLine
-              rows={drawnOthers}
+              rows={remainingOthers}
               note={note}
               fontScale={fontScale}
               chat={chat}
@@ -282,7 +297,8 @@ export function mobileNativeChatBotItemRow(
   message: NativeChatMessage,
   rowId: string,
   fontScale: number,
-  othersInReply: boolean
+  othersInReply: boolean,
+  quietCompletionUids?: ReadonlySet<string>
 ): React.JSX.Element | null {
   if (message.botItemNote) {
     return (
@@ -291,6 +307,7 @@ export function mobileNativeChatBotItemRow(
         rowId={rowId}
         fontScale={fontScale}
         othersInReply={othersInReply}
+        quietCompletionUids={quietCompletionUids}
       />
     )
   }

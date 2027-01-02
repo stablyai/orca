@@ -77,7 +77,8 @@ export function mobileBotUpdateGroups(
   resolveRow: MobileNativeChatTurnDisclosureResult['resolveRow'],
   receipts: ReadonlyMap<string, unknown> | null,
   workers: readonly WorkerDockEntry[] = [],
-  foldedMail: ReadonlySet<string> | undefined
+  foldedMail: ReadonlySet<string> | undefined,
+  ungroupedIds?: { has(id: string): boolean }
 ) {
   const attention = new Set(
     workers.flatMap((worker) =>
@@ -139,7 +140,12 @@ export function mobileBotUpdateGroups(
       })
     const role = mobileBotRowRole(row, receipts, foldedMail)
     const hidden = role === 'hidden'
-    if (role === 'kept' || (dispatch && attention.has(dispatch)) || needsAttention) {
+    if (
+      role === 'kept' ||
+      ungroupedIds?.has(row.id) ||
+      (dispatch && attention.has(dispatch)) ||
+      needsAttention
+    ) {
       flush()
       return
     }
