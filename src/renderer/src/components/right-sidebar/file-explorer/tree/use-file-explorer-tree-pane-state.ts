@@ -1,21 +1,19 @@
 import type { RefObject } from 'react'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
-import type {
-  buildFolderStatusMap,
-  buildStatusMap
-} from '../../../../../../shared/git/status/git-path-decoration'
+import type { buildFolderStatusMap, buildStatusMap } from '#shared/git/status/git-path-decoration'
 import { useWorktreeGitStatusMaps } from '@/lib/source-control/paths/use-worktree-git-status-maps'
 import { useFileDeletion } from '../mutations/useFileDeletion'
 import { useFileExplorerDragDrop } from '../mutations/useFileExplorerDragDrop'
 import { useFileExplorerHandlers } from '../mutations/useFileExplorerHandlers'
+import { useOpenedLinkClickGuard } from '../mutations/use-opened-link-click-guard'
 import { useFileExplorerImport } from '../mutations/useFileExplorerImport'
 import type { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerNodeCommands } from '../mutations/use-file-explorer-node-commands'
@@ -197,11 +195,12 @@ export function useFileExplorerTreePaneState({
   useFileExplorerWatch({
     worktreePath: listeningFilesWorktreePath,
     activeWorktreeId,
+    reconcilePaused: listeningFilesWorktreePath !== null && visibleFilesWorktreePath === null,
     dirCache,
     setDirCache,
     expanded,
     displayRootPath:
-      visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null,
+      listeningFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null,
     setSelectedPath: setSingleSelectedPath,
     refreshDir,
     refreshDirGroup: tree.refreshDirGroup,
@@ -225,7 +224,6 @@ export function useFileExplorerTreePaneState({
     worktreePath: visibleFilesWorktreePath,
     worktreeId: activeWorktreeId,
     refreshDir,
-    clearNativeDragState: dragDrop.clearNativeDragState,
     setSelectedPath: setSingleSelectedPath,
     operationOwner: rootCache?.operationOwner
   })
@@ -260,6 +258,16 @@ export function useFileExplorerTreePaneState({
     loadMoreDir
   })
 
+  const { followOpenedLink } = rowScrolling
+  const { noteOpenedLink, isClickOnRowMovedByOpenedLink } = useOpenedLinkClickGuard()
+  const markOpenedLinkAsDirectory = useCallback(
+    (path: string) => {
+      markPathAsDirectory(path)
+      followOpenedLink(path)
+      noteOpenedLink(path)
+    },
+    [followOpenedLink, markPathAsDirectory, noteOpenedLink]
+  )
   const handlers = useFileExplorerHandlers({
     activeWorktreeId,
     runtimeEnvironmentId: ownerRuntimeEnvironmentId,
@@ -268,7 +276,7 @@ export function useFileExplorerTreePaneState({
     toggleDir,
     loadDir,
     statPath,
-    markPathAsDirectory,
+    markPathAsDirectory: markOpenedLinkAsDirectory,
     setSelectedPath: setSingleSelectedPath
   })
 
@@ -289,6 +297,8 @@ export function useFileExplorerTreePaneState({
     requestDeleteAll: deletion.requestDeleteAll,
     refreshDir,
     handleClick: handlers.handleClick,
+    handleDoubleClick: handlers.handleDoubleClick,
+    isClickOnRowMovedByOpenedLink,
     toggleDir,
     scrollToIndex: rowScrolling.scrollToIndex,
     onOpenSearch,

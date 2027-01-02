@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalApprovalItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   workerApprovalOfferedDecisions,
   type WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
+import { codexMcpFormPresentation } from '../../../../codex/structured/prompts/codex-mcp-form-elicitation'
 import { codexApprovalItem } from '../../../../codex/structured/prompts/codex-structured-prompt-items'
 import {
   CODEX_COMMAND_APPROVAL_METHOD,
@@ -81,7 +82,7 @@ describe('worker approval session relay', () => {
     expect(openPayload(fallback).allowForSession).toBeUndefined()
     expect(workerApprovalOption(fallback.options, 'allowForSession')).toBeNull()
 
-    // File-change approvals with grantRoot put the granted directory in description, which relay omits.
+    // File-change approvals with grantRoot put the granted directory in description, which relay omits beside a detail.
     const withGrantRoot = codexApprovalItem({
       method: CODEX_FILE_CHANGE_APPROVAL_METHOD,
       params: {
@@ -92,6 +93,24 @@ describe('worker approval session relay', () => {
     })
     expect(openPayload(withGrantRoot).allowForSession).toBeUndefined()
     expect(workerApprovalOption(withGrantRoot.options, 'allowForSession')).toBeNull()
+  })
+
+  it('relays what a yes-or-no form asks, so a person never allows it blind', () => {
+    const body = codexMcpFormPresentation({
+      serverName: 'deploy',
+      mode: 'form',
+      message: 'Delete production release 42?',
+      requestedSchema: { type: 'object', properties: {} }
+    })?.body
+    if (body?.kind !== 'approval') {
+      throw new Error('expected an approval card')
+    }
+    expect(openPayload(body)).toMatchObject({
+      summary: { detail: 'deploy: Delete production release 42?' },
+      personOnly: true,
+      allowedActions: ['allow', 'deny']
+    })
+    expect(openPayload({ ...body, detail: 'release 42' }).summary.detail).toBe('release 42')
   })
 
   it('enforces cross-line redaction and person-only boundaries on allowForSession', async () => {

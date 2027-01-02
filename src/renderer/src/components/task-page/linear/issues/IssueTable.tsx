@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from '../../task-page-groups'
-import { memo, useState } from 'react'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { memo, useMemo, useState } from 'react'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { Worktree } from '#shared/worktree/types'
 import { ChevronDown, FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
@@ -16,10 +16,11 @@ import { linearSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
-import { formatRelativeTime } from '../../task-page-source-context'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
+import { avatarInitialFor } from '#shared/text/avatar-initial'
 
 export function TaskPageLinearIssueTable({
   groups
@@ -44,23 +45,67 @@ export function TaskPageLinearIssueTable({
   const { effectiveLinearDisplayProperties, linearIssueGridStyle, linearIssueListRows } =
     groups.linearPresentation
   const { handleOpenOrUseLinearItem } = groups.composerActions
-  let sectionCollapsed = false
+  const rowGroups = useMemo(() => {
+    const result: {
+      key: string
+      section: Extract<(typeof linearIssueListRows)[number], { type: 'section' }> | null
+      issues: LinearIssue[]
+    }[] = []
+    for (const row of linearIssueListRows) {
+      if (row.type === 'section') {
+        result.push({ key: row.key, section: row, issues: [] })
+      } else {
+        let current = result.at(-1)
+        if (!current) {
+          current = { key: '__ungrouped__', section: null, issues: [] }
+          result.push(current)
+        }
+        current.issues.push(row.issue)
+      }
+    }
+    return result
+  }, [linearIssueListRows])
+
+  const renderIssueRow = (issue: LinearIssue): React.JSX.Element => {
+    return (
+      <LinearIssueRow
+        key={issue.id}
+        issue={issue}
+        selected={issue.id === selectedLinearIssueId}
+        showWorkspace={selectedLinearWorkspaceId === 'all'}
+        attachedWorkspace={findLinearIssueWorkspaceAttachmentInIndex(
+          linearIssueAttachmentIndex,
+          issue
+        )}
+        intlLocale={intlLocale}
+        hasReachableBot={hasReachableBot}
+        linearTaskSourceContext={linearTaskSourceContext}
+        effectiveLinearDisplayProperties={effectiveLinearDisplayProperties}
+        linearIssueGridStyle={linearIssueGridStyle}
+        openLinearDetailPage={openLinearDetailPage}
+        handleOpenOrUseLinearItem={handleOpenOrUseLinearItem}
+      />
+    )
+  }
+
   return (
     <div className={cn('divide-y divide-border/50', LIST_TABLE_SPAN_TRACKS_CLASS)}>
-      {linearIssueListRows.map((row) => {
-        if (row.type === 'section') {
-          const collapsed = collapsedSections.has(row.key)
-          sectionCollapsed = collapsed
-          return (
+      {rowGroups.map((group) => {
+        if (!group.section) {
+          return group.issues.map(renderIssueRow)
+        }
+        const section = group.section
+        const collapsed = collapsedSections.has(section.key)
+        return (
+          <div key={section.key}>
             <button
-              key={row.key}
               type="button"
               aria-expanded={!collapsed}
               onClick={() => {
                 setCollapsedSections((current) => {
                   const next = new Set(current)
-                  if (!next.delete(row.key)) {
-                    next.add(row.key)
+                  if (!next.delete(section.key)) {
+                    next.add(section.key)
                   }
                   return next
                 })
@@ -68,9 +113,9 @@ export function TaskPageLinearIssueTable({
               className="flex h-9 w-full cursor-pointer items-center justify-start gap-2 rounded-md bg-muted/35 rail-page-row-gutter py-2 text-left text-sm font-medium whitespace-nowrap transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-accent/50"
             >
               <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
-                {row.label}
+                {section.label}
               </span>
-              <span className="shrink-0 text-[11px] text-muted-foreground">{row.count}</span>
+              <span className="shrink-0 text-[11px] text-muted-foreground">{section.count}</span>
               <ChevronDown
                 className={cn(
                   'size-3 shrink-0 text-muted-foreground transition-transform',
@@ -78,35 +123,12 @@ export function TaskPageLinearIssueTable({
                 )}
               />
             </button>
-          )
-        }
-        if (sectionCollapsed) {
-          return null
-        }
-        const issue = row.issue
-        // The same issue can have a different relative age on the next table update.
-        const updatedLabel = effectiveLinearDisplayProperties.has('updated')
-          ? formatRelativeTime(issue.updatedAt)
-          : null
-        return (
-          <LinearIssueRow
-            key={issue.id}
-            issue={issue}
-            selected={issue.id === selectedLinearIssueId}
-            showWorkspace={selectedLinearWorkspaceId === 'all'}
-            attachedWorkspace={findLinearIssueWorkspaceAttachmentInIndex(
-              linearIssueAttachmentIndex,
-              issue
-            )}
-            updatedLabel={updatedLabel}
-            intlLocale={intlLocale}
-            hasReachableBot={hasReachableBot}
-            linearTaskSourceContext={linearTaskSourceContext}
-            effectiveLinearDisplayProperties={effectiveLinearDisplayProperties}
-            linearIssueGridStyle={linearIssueGridStyle}
-            openLinearDetailPage={openLinearDetailPage}
-            handleOpenOrUseLinearItem={handleOpenOrUseLinearItem}
-          />
+            <Collapse open={!collapsed}>
+              <div className="divide-y divide-border/50 border-t border-border/50">
+                {group.issues.map(renderIssueRow)}
+              </div>
+            </Collapse>
+          </div>
         )
       })}
     </div>
@@ -124,7 +146,6 @@ type IssueRowProps = Pick<TaskPageGroups['sourceHosts'], 'linearTaskSourceContex
     selected: boolean
     showWorkspace: boolean
     attachedWorkspace: Worktree | null
-    updatedLabel: string | null
     intlLocale: string
     hasReachableBot: boolean
   }
@@ -134,7 +155,6 @@ const LinearIssueRow = memo(function LinearIssueRow({
   selected,
   showWorkspace,
   attachedWorkspace,
-  updatedLabel,
   intlLocale,
   hasReachableBot,
   linearTaskSourceContext,
@@ -287,11 +307,11 @@ const LinearIssueRow = memo(function LinearIssueRow({
         </div>
       ) : null}
 
-      {updatedLabel !== null ? (
+      {effectiveLinearDisplayProperties.has('updated') ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <div className="block min-w-0 truncate text-[12px] text-muted-foreground max-lg:!hidden">
-              {updatedLabel}
+              <RelativeTimeLabel at={issue.updatedAt} />
             </div>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={6}>
@@ -345,7 +365,7 @@ const LinearIssueRow = memo(function LinearIssueRow({
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
               {attachedWorkspace
-                ? (attachedWorkspaceLabel ?? t('auto.components.TaskPage.606a85c774', 'Open'))
+                ? (attachedWorkspaceLabel ?? t('auto.components.TaskPage.openAction', 'Open'))
                 : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
             </TooltipContent>
           </Tooltip>

@@ -3,14 +3,14 @@
 import { lstatSync, readdirSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type Database from '../../sqlite/sync-database'
 import type { JournalUploadCustody } from '../agent-session-journal/database/journal-legacy-custody'
 import {
   AGENT_SESSION_EXPIRED_ATTACHMENTS_MAX,
   type AgentSessionExpiredAttachment
-} from '../../../shared/agent-session/failures/agent-session-expired-attachments'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-session/failures/agent-session-expired-attachments'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isAgentSessionAttachmentPartFile,
   agentSessionAttachmentReferenceNames,
@@ -170,20 +170,6 @@ export function markUnclaimedUploadForSweep(
     )
     .run(uploadId, now, uploadId)
   return Number(result.changes) > 0
-}
-
-export function listUploadsBeingSwept(db: Database.Database): string[] {
-  return db
-    .prepare('SELECT upload_id FROM agent_session_attachment_sweeps')
-    .all()
-    .flatMap((row) =>
-      typeof row === 'object' &&
-      row !== null &&
-      'upload_id' in row &&
-      typeof row.upload_id === 'string'
-        ? [row.upload_id]
-        : []
-    )
 }
 
 export function finishUploadSweep(db: Database.Database, uploadId: string): void {

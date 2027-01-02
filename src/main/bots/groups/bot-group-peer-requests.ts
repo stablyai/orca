@@ -5,17 +5,14 @@ import {
   isBotGroupMemberSession,
   type BotGroup,
   type BotGroupMember
-} from '../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 import {
   guessedOperation,
   sendingGroupOperation,
   type GroupTurnOperation
 } from './bot-group-turn-operation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
-import {
-  startsBotGroupRequest,
-  type BotGroupPeerScope
-} from '../../../shared/bots/groups/bot-group-schema'
+import { startsBotGroupRequest, type BotGroupPeerScope } from '#shared/bots/groups/bot-group-schema'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import type { StructuredMailboxPointerHost } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -27,6 +24,7 @@ import {
   mailRoot,
   mailTurnRan,
   ownRequestMail,
+  peerAskTurn,
   rootOf
 } from './bot-group-mail-root'
 import { botGroupPeerInstruction } from './bot-group-post-label'
@@ -117,11 +115,11 @@ export function assertGroupPeerScope(groups: BotGroupRuntime, scope: GroupPeerSc
   }
 }
 
+/** The asker still gets mail about a member that was stopped or left, or it would wait forever. */
 const rootActive = (group: BotGroup, member: BotGroupMember, root: BotGroupPeerScope) =>
   root.id === group.id &&
   activeAt(group, root.sourceSessionId, root.rootSequence) &&
-  activeAt(group, root.targetSessionId, root.rootSequence) &&
-  root.rootSequence > (member.stoppedThroughSequence ?? 0)
+  activeAt(group, member.sessionId, root.rootSequence)
 
 /** Narrows a member's mail to the earliest active group request, so one notice never mixes
  *  requests. Mail of a stopped or retired request comes back as ended, for the caller to retire;
@@ -172,7 +170,7 @@ export function reserveGroupMailTurn(
   if (notice?.message !== 'mail-notice') {
     throw new Error('The group mail provenance cannot be verified.')
   }
-  const db = groups.runtime.getOrchestrationDb()
+  const db = groups.runtime.parts.orchestration.getOrchestrationDb()
   const mails = notice.messages
     .map(({ messageId }) => db.inbox.getMessageById(messageId))
     .filter((mail) => mail !== undefined)
@@ -193,7 +191,8 @@ export function reserveGroupMailTurn(
   // A reply about what the member asked for or started posts where it ends, below newer posts.
   const mailFollowUp = roots.some((root) => root.sourceSessionId === member.sessionId)
   const parentOperationIds = [...new Set(roots.flatMap((root) => root.operationId ?? []))]
-  const askedBy = asker ? first.operationId : undefined
+  // A reply's own operation is the turn that answered; what it replies to names the one that asked.
+  const askedBy = asker ? (peerAskTurn(groups, mails[0]!) ?? first.operationId) : undefined
   const source =
     askedBy && !groups.store.peerMailOperation(guessedOperation(askedBy))
       ? groups.store.operationMessage(askedBy)
@@ -223,12 +222,12 @@ export function reserveGroupMailTurn(
     groups.changed(group.id)
     return
   }
-  const bot = groups.runtime.bots.list().find((bot) => bot.id === member.botId)
+  const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === member.botId)
   if (!bot || bot.paused) {
     throw new Error('This group bot is paused or unavailable.')
   }
   const botOf = (sessionId: string) =>
-    groups.runtime.bots
+    groups.runtime.parts.bots.records
       .list()
       .find(
         (entry) => entry.id === group.members.find((other) => other.sessionId === sessionId)?.botId

@@ -7,7 +7,6 @@ import {
   useListedDomainParserReady
 } from './tab-create-entry-url-classification'
 import { useTranslate } from '../../../i18n/use-translate'
-import { BOT_CHAT_OPTION_ID_PREFIX } from './tab-agent-launch-options'
 
 type NetworkSelectionArgs = {
   activeOptions: ActiveOption[]
@@ -39,12 +38,8 @@ export function useNetworkSafeTabEntrySelection({
   const pinnedOptionIndex = pinnedOptionId
     ? activeOptions.findIndex((option) => getActiveOptionId(option) === pinnedOptionId)
     : -1
-  // A picked agent or bot chat that drops out must not hand Enter to whatever now ranks first.
-  const missingPinnedAgent =
-    pinnedOptionIndex < 0 &&
-    (pinnedOptionId?.startsWith('chat:') ||
-      pinnedOptionId?.startsWith('cli:') ||
-      pinnedOptionId?.startsWith(BOT_CHAT_OPTION_ID_PREFIX))
+  // A picked option that drops out must not hand Enter to whatever now ranks first.
+  const missingPinnedOption = pinnedOptionIndex < 0 && pinnedOptionId !== null
   const rankedOption = pinnedOptionIndex < 0 ? activeOptions[0] : undefined
   const rankedClassification =
     rankedOption?.kind === 'entry' ? rankedOption.option.classification : null
@@ -81,7 +76,7 @@ export function useNetworkSafeTabEntrySelection({
       (rankedClassification.matchKind === 'exact-path' ||
         rankedClassification.matchKind === 'exact-basename')
     )
-  const activeSelectedIndex = missingPinnedAgent
+  const activeSelectedIndex = missingPinnedOption
     ? null
     : pinnedOptionIndex >= 0
       ? pinnedOptionIndex
@@ -92,7 +87,7 @@ export function useNetworkSafeTabEntrySelection({
         : 0
   const blockedOnlyByDomainParser =
     !forcedSearch &&
-    !missingPinnedAgent &&
+    !missingPinnedOption &&
     pinnedOptionIndex < 0 &&
     domainReadiness === 'loading' &&
     fileIndexReady &&

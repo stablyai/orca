@@ -19,6 +19,16 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'bot change': {
+    file: '--file soul|memory     What to change; also accepted positionally',
+    old: "--old <lines>          Whole lines to change or remove, as they stand there; --old='---' for a line that starts with --",
+    new: '--new <lines>          What stands there instead, or what to add',
+    title:
+      '--title <text>         The change in 2 to 4 words (at most 25 characters), lowercase unless a name: keep reports shorter',
+    why: '--why <text>           Who wants it and what for, in one sentence (at most 120 characters)',
+    request:
+      '--request <id>         Send a new version of the request, by the id in the answer you got'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'
@@ -240,7 +250,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'account add': {
     agent:
-      '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
+      '--agent <id>           Account provider: claude, codex, opencode, devin, or muse (default claude)'
   },
   'agent models': {
     agent:
@@ -255,6 +265,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'computer press-key': {
     key: '--key <key>            Single key: Return, Escape, Tab, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Left, Right, Up, Down, or one letter, digit or unshifted punctuation character'
+  },
+  'tab move': {
+    focus: '--focus                Bring the destination window forward'
+  },
+  'lark post': {
+    everyone: '--everyone             Put @All in front and notify the whole group'
   },
   ...ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP,
   ...LINEAR_COMMAND_SCOPED_FLAG_HELP,

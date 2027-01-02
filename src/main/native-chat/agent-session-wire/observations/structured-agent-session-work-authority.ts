@@ -1,6 +1,6 @@
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { JournalWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import { structuredAgentSessionHandoverAuthority } from '../delivery/structured-agent-session-handing-over'

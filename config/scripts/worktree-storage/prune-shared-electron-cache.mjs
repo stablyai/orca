@@ -7,6 +7,7 @@ import { isProcessAlive } from '../development/remote-session-cleanup/remote-age
 export const DAY_MS = 24 * 60 * 60 * 1000
 export const DEFAULT_CACHE_MIN_AGE_DAYS = 7
 export const DEFAULT_STAGING_GRACE_MS = 60 * 60 * 1000
+const CACHE_ROOT_SEGMENTS = ['orca-cache', 'electron']
 const ELECTRON_VERSION = '\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?'
 const ELECTRON_PLATFORM = 'darwin|mas|linux|win32|freebsd|openbsd'
 const ELECTRON_ARCH = 'arm64|x64|ia32|arm|armv7l|mips64el|ppc64|s390x|riscv64'
@@ -213,6 +214,117 @@ function sameDirectoryIdentity(left, right) {
   )
 }
 
+const RETAINED = { outcome: 'retained', bytes: 0 }
+const SKIPPED = { outcome: 'skipped', bytes: 0 }
+
+/** Checks, measures and removes one entry; `remove` resolves to false when the entry has to stay. */
+async function pruneEntry({ apply, platform, report, warn }, entryPath, label, remove) {
+  if (platform === 'win32') {
+    const hardlinks = await checkMultipleHardlinksSafe(entryPath, warn)
+    if (hardlinks.status === 'error') {
+      return SKIPPED
+    }
+    if (hardlinks.multiple) {
+      return RETAINED
+    }
+  }
+  const size = measureTreeBytes(entryPath)
+  const description = `${entryPath}  ${(size / 1024 ** 3).toFixed(2)} GiB  (${label})`
+  if (!apply) {
+    report(`would prune  ${description}`)
+    return { outcome: 'removed', bytes: size }
+  }
+  try {
+    if (!(await remove())) {
+      return RETAINED
+    }
+    report(`pruned  ${description}`)
+    return { outcome: 'removed', bytes: size }
+  } catch (error) {
+    warn(`skip prune  ${entryPath}  (${error instanceof Error ? error.message : String(error)})`)
+    return SKIPPED
+  }
+}
+
+async function cacheRootIsUnchanged({ commonDirectory, cacheRoot }) {
+  return (await descendDirectory(commonDirectory, CACHE_ROOT_SEGMENTS)) === cacheRoot
+}
+
+const isSameOldDirectory = (current, info, cutoffMs) =>
+  sameDirectoryIdentity(current, info) && !(Number(current.mtimeMs) > cutoffMs)
+
+/** A half-built or half-removed copy whose process is gone. */
+async function pruneStagingEntry(sweep, entryPath, info, [, , , , kind, pid]) {
+  const { isAlive, platform, stagingCutoffMs } = sweep
+  if (isAlive(Number(pid)) || Number(info.mtimeMs) > stagingCutoffMs) {
+    return RETAINED
+  }
+  return pruneEntry(
+    sweep,
+    entryPath,
+    `abandoned ${kind}`,
+    async () =>
+      (await cacheRootIsUnchanged(sweep)) &&
+      isSameOldDirectory(await lstat(entryPath, { bigint: true }), info, stagingCutoffMs) &&
+      (await removeCacheTree(entryPath, platform))
+  )
+}
+
+const isReferenced = (references, entryName, version) =>
+  references.entryNames.has(entryName) || references.versions.has(version)
+
+/** A finished copy that no worktree uses any more. */
+async function pruneCacheEntry(sweep, references, entryPath, info, [entryName, version]) {
+  if (
+    !references.complete ||
+    isReferenced(references, entryName, version) ||
+    Number(info.mtimeMs) > sweep.cutoffMs
+  ) {
+    return RETAINED
+  }
+  return pruneEntry(
+    sweep,
+    entryPath,
+    'unused',
+    async () =>
+      (await cacheRootIsUnchanged(sweep)) &&
+      !(sweep.platform === 'win32' && (await hasMultipleHardlinks(entryPath))) &&
+      (await isStillUnreferenced(sweep, entryName, version)) &&
+      isSameOldDirectory(await lstat(entryPath, { bigint: true }), info, sweep.cutoffMs) &&
+      (await quarantineAndRemove(sweep, entryPath, info))
+  )
+}
+
+/** Reads the worktrees again: one may have started using the copy since the sweep began. */
+async function isStillUnreferenced({ worktrees, refreshWorktrees }, entryName, version) {
+  let currentWorktrees = worktrees
+  if (refreshWorktrees) {
+    try {
+      currentWorktrees = await refreshWorktrees()
+    } catch {
+      return false
+    }
+  }
+  const references = await collectReferencedElectronEntries(currentWorktrees)
+  return references.complete && !isReferenced(references, entryName, version)
+}
+
+/** Quarantines atomically before deletion so readers never observe a half-removed cache tree. */
+async function quarantineAndRemove({ platform, renameEntry }, entryPath, info) {
+  const quarantinePath = `${entryPath}.pruning-${process.pid}-${randomUUID()}`
+  await renameEntry(entryPath, quarantinePath)
+  const quarantined = await lstat(quarantinePath, { bigint: true })
+  // A racing publisher may have replaced the entry before rename; restore that rather than deleting it.
+  if (
+    sameDirectoryIdentity(quarantined, info) &&
+    (await removeCacheTree(quarantinePath, platform))
+  ) {
+    return true
+  }
+  await renameEntry(quarantinePath, entryPath).catch(() => {})
+  return false
+}
+
 export async function pruneUnusedSharedElectronDists({
   commonDirectory,
   worktrees,
@@ -230,18 +342,27 @@ export async function pruneUnusedSharedElectronDists({
   if (!Number.isFinite(minAgeDays) || minAgeDays < 0) {
     throw new Error('--min-age-days requires a non-negative number')
   }
-  const cacheRoot = await descendDirectory(commonDirectory, ['orca-cache', 'electron'])
+  const totals = { removed: 0, reclaimedBytes: 0, retained: 0, skipped: 0 }
+  const cacheRoot = await descendDirectory(commonDirectory, CACHE_ROOT_SEGMENTS)
   if (!cacheRoot) {
-    return { removed: 0, reclaimedBytes: 0, retained: 0, skipped: 0 }
+    return totals
   }
   const dirEntries = await readdir(cacheRoot, { withFileTypes: true })
   const references = await collectReferencedElectronEntries(worktrees)
-  const cutoffMs = nowMs - minAgeDays * DAY_MS
-  const stagingCutoffMs = nowMs - stagingGraceMs
-  let removed = 0
-  let reclaimedBytes = 0
-  let retained = 0
-  let skipped = 0
+  const sweep = {
+    commonDirectory,
+    cacheRoot,
+    worktrees,
+    refreshWorktrees,
+    apply,
+    platform,
+    cutoffMs: nowMs - minAgeDays * DAY_MS,
+    stagingCutoffMs: nowMs - stagingGraceMs,
+    isAlive,
+    renameEntry,
+    report,
+    warn
+  }
 
   for (const entry of dirEntries) {
     const entryPath = path.join(cacheRoot, entry.name)
@@ -259,150 +380,16 @@ export async function pruneUnusedSharedElectronDists({
     }
 
     const stagingMatch = STAGING_ENTRY_PATTERN.exec(entry.name)
-    if (stagingMatch) {
-      const kind = stagingMatch[4]
-      const pid = Number(stagingMatch[5])
-      if (isAlive(pid) || Number(info.mtimeMs) > stagingCutoffMs) {
-        retained += 1
-        continue
-      }
-      if (platform === 'win32') {
-        const hardlinks = await checkMultipleHardlinksSafe(entryPath, warn)
-        if (hardlinks.status === 'error') {
-          skipped += 1
-          continue
-        }
-        if (hardlinks.multiple) {
-          retained += 1
-          continue
-        }
-      }
-      const size = measureTreeBytes(entryPath)
-      if (!apply) {
-        report(
-          `would prune  ${entryPath}  ${(size / 1024 ** 3).toFixed(2)} GiB  (abandoned ${kind})`
-        )
-        removed += 1
-        reclaimedBytes += size
-        continue
-      }
-      try {
-        if ((await descendDirectory(commonDirectory, ['orca-cache', 'electron'])) !== cacheRoot) {
-          retained += 1
-          continue
-        }
-        const current = await lstat(entryPath, { bigint: true })
-        if (!sameDirectoryIdentity(current, info) || Number(current.mtimeMs) > stagingCutoffMs) {
-          retained += 1
-          continue
-        }
-        if (!(await removeCacheTree(entryPath, platform))) {
-          retained += 1
-          continue
-        }
-        report(`pruned  ${entryPath}  ${(size / 1024 ** 3).toFixed(2)} GiB  (abandoned ${kind})`)
-        removed += 1
-        reclaimedBytes += size
-      } catch (error) {
-        warn(
-          `skip prune  ${entryPath}  (${error instanceof Error ? error.message : String(error)})`
-        )
-        skipped += 1
-      }
+    const cacheMatch = stagingMatch ? null : CACHE_ENTRY_PATTERN.exec(entry.name)
+    if (!stagingMatch && !cacheMatch) {
       continue
     }
-
-    const cacheMatch = CACHE_ENTRY_PATTERN.exec(entry.name)
-    if (!cacheMatch) {
-      continue
-    }
-    if (!references.complete) {
-      retained += 1
-      continue
-    }
-    const version = cacheMatch[1]
-    if (
-      references.entryNames.has(entry.name) ||
-      references.versions.has(version) ||
-      Number(info.mtimeMs) > cutoffMs
-    ) {
-      retained += 1
-      continue
-    }
-    if (platform === 'win32') {
-      const hardlinks = await checkMultipleHardlinksSafe(entryPath, warn)
-      if (hardlinks.status === 'error') {
-        skipped += 1
-        continue
-      }
-      if (hardlinks.multiple) {
-        retained += 1
-        continue
-      }
-    }
-
-    const size = measureTreeBytes(entryPath)
-    if (!apply) {
-      report(`would prune  ${entryPath}  ${(size / 1024 ** 3).toFixed(2)} GiB  (unused)`)
-      removed += 1
-      reclaimedBytes += size
-      continue
-    }
-    try {
-      if ((await descendDirectory(commonDirectory, ['orca-cache', 'electron'])) !== cacheRoot) {
-        retained += 1
-        continue
-      }
-      if (platform === 'win32' && (await hasMultipleHardlinks(entryPath))) {
-        retained += 1
-        continue
-      }
-      let currentWorktrees = worktrees
-      if (refreshWorktrees) {
-        try {
-          currentWorktrees = await refreshWorktrees()
-        } catch {
-          retained += 1
-          continue
-        }
-      }
-      const freshReferences = await collectReferencedElectronEntries(currentWorktrees)
-      if (
-        !freshReferences.complete ||
-        freshReferences.entryNames.has(entry.name) ||
-        freshReferences.versions.has(version)
-      ) {
-        retained += 1
-        continue
-      }
-      const current = await lstat(entryPath, { bigint: true })
-      if (!sameDirectoryIdentity(current, info) || Number(current.mtimeMs) > cutoffMs) {
-        retained += 1
-        continue
-      }
-      // Quarantine atomically before deletion so readers never observe a half-removed cache tree.
-      const quarantinePath = `${entryPath}.pruning-${process.pid}-${randomUUID()}`
-      await renameEntry(entryPath, quarantinePath)
-      const quarantined = await lstat(quarantinePath, { bigint: true })
-      if (!sameDirectoryIdentity(quarantined, info)) {
-        // A racing publisher replaced the entry before rename; restore it rather than deleting it.
-        await renameEntry(quarantinePath, entryPath).catch(() => {})
-        retained += 1
-        continue
-      }
-      if (!(await removeCacheTree(quarantinePath, platform))) {
-        await renameEntry(quarantinePath, entryPath).catch(() => {})
-        retained += 1
-        continue
-      }
-      report(`pruned  ${entryPath}  ${(size / 1024 ** 3).toFixed(2)} GiB  (unused)`)
-      removed += 1
-      reclaimedBytes += size
-    } catch (error) {
-      warn(`skip prune  ${entryPath}  (${error instanceof Error ? error.message : String(error)})`)
-      skipped += 1
-    }
+    const { outcome, bytes } = stagingMatch
+      ? await pruneStagingEntry(sweep, entryPath, info, stagingMatch)
+      : await pruneCacheEntry(sweep, references, entryPath, info, cacheMatch)
+    totals[outcome] += 1
+    totals.reclaimedBytes += bytes
   }
 
-  return { removed, reclaimedBytes, retained, skipped }
+  return totals
 }

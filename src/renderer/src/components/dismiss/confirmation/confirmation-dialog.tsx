@@ -1,12 +1,13 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import {
   ConfirmationDialogContext,
   type ConfirmationDialogContextValue
 } from '@/lib/confirmation/confirmation-dialog-context'
 import type { ConfirmationDialogRequest } from './ConfirmationDialogSurface'
 import { appStoreActions } from '@/store/actions'
+import { isFloatingWorkspaceInUse } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 
 const LazyConfirmationDialogSurface = lazyWithRetry(
   () =>
@@ -57,8 +58,14 @@ export function ConfirmationDialogProvider({
         },
         { once: true }
       )
-      const opener = document.activeElement
-      setQueue((q) => [...q, { ...request, opener: q.length > 0 ? q[0].opener : opener }])
+      const origin = {
+        opener: document.activeElement,
+        fromFloatingWorkspace: isFloatingWorkspaceInUse()
+      }
+      setQueue((q) => {
+        const { opener, fromFloatingWorkspace } = q[0] ?? origin
+        return [...q, { ...request, opener, fromFloatingWorkspace }]
+      })
     })
   }, [])
 

@@ -11,9 +11,10 @@ import {
   type PersistedWindowListFile,
   type PersistedWindowRecord
 } from './window-list-types'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export const WINDOW_LIST_FILE_NAME = 'window-list.json'
+const WINDOW_LIST_FILE_NAME = 'window-list.json'
 const DEFAULT_SAVE_DEBOUNCE_MS = 500
 
 export function windowListFilePath(profileDirectory: string): string {
@@ -118,7 +119,7 @@ export function parsePersistedWindowList(raw: unknown): PersistedWindowRecord[] 
   return windows
 }
 
-export function serializePersistedWindowList(windows: readonly PersistedWindowRecord[]): string {
+function serializePersistedWindowList(windows: readonly PersistedWindowRecord[]): string {
   const file: PersistedWindowListFile = {
     version: PERSISTED_WINDOW_LIST_VERSION,
     windows: [...windows],
@@ -130,6 +131,9 @@ export function serializePersistedWindowList(windows: readonly PersistedWindowRe
 export class WindowListPersistence {
   private readonly writer: AtomicSnapshotWriter
   private saveTimer: ReturnType<typeof setTimeout> | null = null
+  private unread = false
+  // Saved windows this launch could not open, kept in the list for the next one.
+  private unopened: PersistedWindowRecord[] = []
 
   constructor(private readonly filePath: string) {
     this.writer = new AtomicSnapshotWriter(() => this.filePath, {
@@ -142,10 +146,15 @@ export class WindowListPersistence {
     let rawText: string
     try {
       rawText = await readFile(this.filePath, 'utf-8')
-    } catch {
+    } catch (error) {
       this.writer.primeCommittedContent(null)
+      this.unread = !isFileMissing(error)
+      if (this.unread) {
+        console.warn('[window-list] Could not read the saved windows:', error)
+      }
       return []
     }
+    this.unread = false
     this.writer.primeCommittedContent(rawText)
     try {
       return parsePersistedWindowList(JSON.parse(rawText))
@@ -154,26 +163,40 @@ export class WindowListPersistence {
     }
   }
 
+  private serialize(windows: readonly PersistedWindowRecord[]): string {
+    if (this.unread) {
+      throw new Error('The saved windows are not read yet, so they are not replaced')
+    }
+    return serializePersistedWindowList([...windows, ...this.unopened])
+  }
+
   scheduleWrite(
     getWindows: () => readonly PersistedWindowRecord[],
     debounceMs: number = DEFAULT_SAVE_DEBOUNCE_MS
   ): void {
     this.cancelScheduledWrite()
-    this.saveTimer = setTimeout(() => {
+    const timer = setTimeout(async () => {
+      if (this.unread) {
+        this.unopened = (await this.read()).filter(({ kind }) => kind !== 'main')
+        if (this.saveTimer !== timer) {
+          return
+        }
+      }
       this.saveTimer = null
       void this.writer
-        .write(() => serializePersistedWindowList(getWindows()))
+        .write(() => this.serialize(getWindows()))
         .catch((error) => {
           console.warn('[window-list] Failed to persist open windows:', error)
         })
     }, debounceMs)
-    this.saveTimer.unref?.()
+    this.saveTimer = timer
+    timer.unref?.()
   }
 
   writeNow(windows: readonly PersistedWindowRecord[]): Promise<void> {
     this.cancelScheduledWrite()
     return this.writer
-      .write(() => serializePersistedWindowList(windows))
+      .write(() => this.serialize(windows))
       .catch((error) => {
         console.warn('[window-list] Failed to persist open windows:', error)
       })
@@ -182,7 +205,7 @@ export class WindowListPersistence {
   writeNowSync(windows: readonly PersistedWindowRecord[]): void {
     this.cancelScheduledWrite()
     try {
-      this.writer.writeSync(() => serializePersistedWindowList(windows))
+      this.writer.writeSync(() => this.serialize(windows))
     } catch (error) {
       console.warn('[window-list] Failed to flush open windows on quit:', error)
     }

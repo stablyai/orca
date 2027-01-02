@@ -1,11 +1,11 @@
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
-import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
-import { resolveDraftPasteReadyTimeoutMs } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
-import { createDraftPasteReadyScanner } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import { isAgentForegroundProcess } from '#shared/agent-status/process/agent-process-recognition'
+import { resolveDraftPasteReadyTimeoutMs } from '#shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
+import { createDraftPasteReadyScanner } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import {
   createSetupWaitGate,
   SETUP_WAIT_GATE_MAX_MS
-} from '../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
+} from '#shared/agent-launch/startup/setup-wait-output-gate'
 import { sendAgentDraftPasteContent } from '@/lib/agent-session/messaging/paste/agent-draft-paste-content'
 import {
   writeTerminalPastePtyInput,

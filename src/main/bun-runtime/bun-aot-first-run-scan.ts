@@ -5,7 +5,8 @@ import process from 'node:process'
 import { runProcess } from '@orca/process-host'
 import {
   resolveDesktopBunAotRuntimePath,
-  setBunAotHelpersHeld
+  setBunAotHelpersHeld,
+  setProvenBunAotRuntimePath
 } from '#shared/runtime/desktop-bun-aot-runtime'
 import { unrefTimer } from '#shared/timers/unref-timer'
 import {
@@ -32,7 +33,7 @@ export async function describeBinary(binaryPath: string): Promise<string> {
 }
 
 /** True until this exact file has run once since the computer started. */
-export async function isFirstRunScanPending(
+async function isFirstRunScanPending(
   userDataPath: string,
   binaryPath: string,
   bootedAt = bootedAtMs()
@@ -57,7 +58,7 @@ export async function isFirstRunScanPending(
   }
 }
 
-export async function recordFirstRunScan(
+async function recordFirstRunScan(
   userDataPath: string,
   binary: string,
   bootedAt = bootedAtMs()
@@ -94,6 +95,7 @@ export async function holdBunAotHelpersForFirstRunScan(
       env: pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
     })
     if (result.code === 0) {
+      setProvenBunAotRuntimePath(binaryPath)
       await recordFirstRunScan(userDataPath, binary)
     }
   }

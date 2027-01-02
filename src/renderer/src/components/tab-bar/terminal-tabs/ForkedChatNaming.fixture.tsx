@@ -7,8 +7,8 @@ import type { TabBarItemActions } from '../model/use-tab-bar-item-actions'
 import { VaultSessionRow } from '../../right-sidebar/ai-vault/session-list/AiVaultSessionRow'
 import { CompactAgentRow } from '../../sidebar/workspace-card/activity/worktree-card-compact-agent-row'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 const WORKTREE = 'repo-1::/repos/orca'
 
@@ -235,7 +235,7 @@ export const sessionHistoryRows = defineFixture({
   store,
   setup: stubNamingFeed,
   render: () => (
-    <div className="divide-y divide-border bg-sidebar">
+    <div className="space-y-1.5 bg-sidebar p-2">
       {['fork', 'fork-of-fork', 'unnamed-fork', 'legacy-fork', 'user-named'].map((id, index) => (
         <VaultSessionRow
           key={id}

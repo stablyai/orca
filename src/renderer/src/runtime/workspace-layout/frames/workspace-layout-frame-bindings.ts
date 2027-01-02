@@ -10,30 +10,32 @@ import { recordDraft } from '@/store/record-transitions/keyed-record-transitions
 import { shownLiveTitle } from '@/store/workspace-layout/frames/frame-slice-live-titles'
 import { frameTabTitleChange, type FrameTitleChanges } from './frame-title-changes'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
-import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import { isTerminalLeafId } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
-import { isUtf8ByteLengthWithinLimit } from '../../../../../shared/text/utf8-byte-limits'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '#shared/terminal/replay/terminal-scrollback-limits'
+import { isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { saveTerminalLayout } from '../../../../../shared/workspace-layout/persistence/workspace-layout-save-tabs'
-import { pickStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
-import type { PaneScrollback } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { LayoutLeaf } from '../../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { saveTerminalLayout } from '#shared/workspace-layout/persistence/workspace-layout-save-tabs'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import type { PaneScrollback } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { LayoutLeaf } from '#shared/workspace-layout/workspace-layout-model'
 import { drawnTerminalTabLayout } from '@/store/terminals/hydration/workspace-terminal-layout-plan'
 import type { TerminalTabTitleUpdate } from '@/store/terminals/tabs/presentation/terminal-tab-title-batch'
 import type {
   PublishedPane,
   PublishedTab,
   PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { isDrawnTabHeld } from '../intents/layout-owner-drawn-tab-holds'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 
 type TerminalLayouts = AppState['terminalLayoutsByTabId']
+type PublishedTerminal = NonNullable<PublishedTab['terminal']>
+type LeafTest = (leafId: string) => boolean
 
 type FrameBindingsHolds = {
   keepsTerminalLayout: (tabId: string) => boolean
@@ -63,6 +65,105 @@ function sharesATerminal(layout: PublishedWorkspaceLayout): boolean {
   return false
 }
 
+/** The tree's leaves in order. Null when a build would mint new ids for some of them. */
+function keptLeafIds(root: NonNullable<PublishedTerminal['root']>): ReadonlySet<string> | null {
+  const treeLeafIds = collectLayoutLeafIdsInOrder(root)
+  if (treeLeafIds.length === 0) {
+    return null
+  }
+  const leafIds = new Set<string>()
+  for (const leafId of treeLeafIds) {
+    if (leafIds.has(leafId) || !isTerminalLeafId(leafId)) {
+      return null
+    }
+    leafIds.add(leafId)
+  }
+  return leafIds
+}
+
+/** Saved scrollback a build would keep as it is: of these leaves only, and within the session limit. */
+function keepsSavedScrollback(
+  { buffersByLeafId, scrollbackRefsByLeafId }: TerminalLayoutSnapshot,
+  leafIds: ReadonlySet<string>
+): boolean {
+  if (buffersByLeafId) {
+    const buffers = Object.entries(buffersByLeafId)
+    if (
+      buffers.length === 0 ||
+      buffers.some(
+        ([leafId, buffer]) =>
+          !leafIds.has(leafId) ||
+          !isUtf8ByteLengthWithinLimit(buffer, TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT)
+      )
+    ) {
+      return false
+    }
+  }
+  if (scrollbackRefsByLeafId) {
+    const refLeafIds = Object.keys(scrollbackRefsByLeafId)
+    return refLeafIds.length > 0 && refLeafIds.every((leafId) => leafIds.has(leafId))
+  }
+  return true
+}
+
+/** For a tab with the published tree and no scrollback: its titles, bindings and focus need no change. */
+function isDrawnAsPublished(
+  current: TerminalLayoutSnapshot,
+  terminal: PublishedTerminal,
+  leafIds: ReadonlySet<string>,
+  paneByLeafId: ReadonlyMap<string, PublishedPane>,
+  isLeafPending: LeafTest | undefined
+): boolean {
+  const bound = current.ptyIdsByLeafId
+  if (current.chatLeafId !== terminal.chatLeafId || current.titlesByLeafId || !bound) {
+    return false
+  }
+  let boundCount = 0
+  for (const leafId of leafIds) {
+    const pane = paneByLeafId.get(leafId)
+    if (
+      pane?.title !== undefined ||
+      bound[leafId] !== pane?.ptyId ||
+      current.movedPtyIdsByLeafId?.[leafId] !== pane?.movedPtyId
+    ) {
+      return false
+    }
+    boundCount += pane?.ptyId !== undefined ? 1 : 0
+  }
+  if (Object.keys(bound).length !== boundCount) {
+    return false
+  }
+  const { activeLeafId, expandedLeafId } = current
+  const resolvedActiveLeafId = resolvePtyBoundActiveLeafId({
+    root: current.root,
+    activeLeafId,
+    ptyIdsByLeafId: bound,
+    isLeafPending
+  })
+  return (
+    resolvedActiveLeafId === activeLeafId &&
+    (expandedLeafId === null || (expandedLeafId !== undefined && leafIds.has(expandedLeafId)))
+  )
+}
+
+function savedScrollbackByLeafId(
+  current: TerminalLayoutSnapshot,
+  leafIds: ReadonlySet<string>
+): Record<string, PaneScrollback> {
+  const scrollback: Record<string, PaneScrollback> = {}
+  for (const leafId of leafIds) {
+    const buffer = current.buffersByLeafId?.[leafId]
+    const scrollbackRef = current.scrollbackRefsByLeafId?.[leafId]
+    if (buffer !== undefined || scrollbackRef !== undefined) {
+      scrollback[leafId] = {
+        ...(buffer !== undefined ? { buffer } : {}),
+        ...(scrollbackRef !== undefined ? { scrollbackRef } : {})
+      }
+    }
+  }
+  return scrollback
+}
+
 /** One tab through a build's own per-tab steps (saveTerminalLayout, drawnTerminalTabLayout). Null
  *  where the store alone cannot give the build's inputs: last grids, scrollback a build would
  *  re-read, leaves normalization would re-mint, or buffers over the session limit. */
@@ -75,42 +176,15 @@ function projectTabTerminalLayout(
   if (!terminal?.root || !current.root || current.lastGridsByLeafId) {
     return null
   }
-  const rootMatches = current.root === terminal.root || sameJson(current.root, terminal.root)
+  const hasPublishedTree = current.root === terminal.root || sameJson(current.root, terminal.root)
   const hasScrollback = Boolean(current.buffersByLeafId || current.scrollbackRefsByLeafId)
-  if (hasScrollback && (!rootMatches || row.ptyId !== null)) {
+  if (hasScrollback && (!hasPublishedTree || row.ptyId !== null)) {
     return null
   }
-  const leafIds = collectLayoutLeafIdsInOrder(terminal.root)
-  if (leafIds.length === 0) {
+  const leafIds = keptLeafIds(terminal.root)
+  if (!leafIds || !keepsSavedScrollback(current, leafIds)) {
     return null
   }
-  const leafIdSet = new Set<string>()
-  for (const leafId of leafIds) {
-    if (leafIdSet.has(leafId) || !isTerminalLeafId(leafId)) {
-      return null
-    }
-    leafIdSet.add(leafId)
-  }
-  if (current.buffersByLeafId) {
-    const bufferEntries = Object.entries(current.buffersByLeafId)
-    if (
-      bufferEntries.length === 0 ||
-      bufferEntries.some(
-        ([leafId, buffer]) =>
-          !leafIdSet.has(leafId) ||
-          !isUtf8ByteLengthWithinLimit(buffer, TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT)
-      )
-    ) {
-      return null
-    }
-  }
-  if (current.scrollbackRefsByLeafId) {
-    const refKeys = Object.keys(current.scrollbackRefsByLeafId)
-    if (refKeys.length === 0 || refKeys.some((leafId) => !leafIdSet.has(leafId))) {
-      return null
-    }
-  }
-
   const paneByLeafId = new Map<string, PublishedPane>()
   let pendingLeafIds: Set<string> | undefined
   for (const pane of terminal.panes) {
@@ -121,67 +195,25 @@ function projectTabTerminalLayout(
     }
   }
   const isLeafPending = pendingLeafIds ? (leafId: string) => pendingLeafIds.has(leafId) : undefined
-
   // Skip untouched tabs without allocating a snapshot or running full normalization.
   if (
-    rootMatches &&
+    hasPublishedTree &&
     !hasScrollback &&
-    current.chatLeafId === terminal.chatLeafId &&
-    !current.titlesByLeafId &&
-    current.ptyIdsByLeafId !== undefined
+    isDrawnAsPublished(current, terminal, leafIds, paneByLeafId, isLeafPending)
   ) {
-    const bound = current.ptyIdsByLeafId
-    let expectedBoundCount = 0
-    let matches = true
-    for (const leafId of leafIds) {
-      const pane = paneByLeafId.get(leafId)
-      if (pane?.title !== undefined) {
-        matches = false
-        break
-      }
-      if (pane?.ptyId !== undefined) {
-        expectedBoundCount += 1
-      }
-      if (bound[leafId] !== pane?.ptyId) {
-        matches = false
-        break
-      }
-    }
-    if (matches && Object.keys(bound).length === expectedBoundCount) {
-      const activeLeafId = resolvePtyBoundActiveLeafId({
-        root: current.root,
-        activeLeafId: current.activeLeafId,
-        ptyIdsByLeafId: bound,
-        isLeafPending
-      })
-      if (
-        activeLeafId === current.activeLeafId &&
-        (current.expandedLeafId === null ||
-          (current.expandedLeafId !== undefined && leafIdSet.has(current.expandedLeafId)))
-      ) {
-        return current
-      }
-    }
+    return current
   }
-
   const leaves: Record<string, LayoutLeaf> = {}
   for (const pane of terminal.panes) {
-    leaves[pane.leafId] = pickStoredFields(pane, ['ptyId', 'title'])
-  }
-  const scrollback: Record<string, PaneScrollback> = {}
-  for (const leafId of leafIds) {
-    const buffer = current.buffersByLeafId?.[leafId]
-    const scrollbackRef = current.scrollbackRefsByLeafId?.[leafId]
-    if (buffer !== undefined || scrollbackRef !== undefined) {
-      scrollback[leafId] = {
-        ...(buffer !== undefined ? { buffer } : {}),
-        ...(scrollbackRef !== undefined ? { scrollbackRef } : {})
-      }
-    }
+    leaves[pane.leafId] = pickStoredFields(pane, ['ptyId', 'movedPtyId', 'title'])
   }
   const saved = saveTerminalLayout(
     { entityId: tab.entityId, panes: terminal },
-    { leaves, facts: { scrollback }, view: { panes: { [tab.entityId]: current } } }
+    {
+      leaves,
+      facts: { scrollback: savedScrollbackByLeafId(current, leafIds) },
+      view: { panes: { [tab.entityId]: current } }
+    }
   )
   const { drawn } = drawnTerminalTabLayout(
     saved,

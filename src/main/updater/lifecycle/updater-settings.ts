@@ -13,12 +13,13 @@ import type { UpdateCheckVariant } from './updater-types'
 
 export type UpdaterSettingsSource = {
   getLastUpdateCheckAt?: () => number | null
-  setLastUpdateCheckAt?: (timestamp: number) => void
+  setLastUpdateCheckAt?: (timestamp: number | null) => void
   getReleaseChannelOverride?: () => ReleaseChannel | null
   getTeamUpdatePolicy?: () => TeamUpdatePolicy | undefined
   getUpdateDelayDays?: () => number
   getAutomaticUpdateMode?: () => AutomaticUpdateMode
   getAutomaticUpdates?: () => boolean
+  areAutomaticUpdatesKnown?: () => boolean
   installMode?: UpdateInstallMode
 }
 
@@ -61,8 +62,16 @@ export class UpdaterSettings {
     this.source.setLastUpdateCheckAt?.(Date.now())
   }
 
+  clearLastCheckAt(): void {
+    this.source.setLastUpdateCheckAt?.(null)
+  }
+
   isTeamUpdatesDisabled(): boolean {
     return isTeamUpdatesDisabled(this.teamPolicy(), app.getVersion())
+  }
+
+  areAutomaticUpdatesKnown(): boolean {
+    return this.source.areAutomaticUpdatesKnown?.() ?? true
   }
 
   areBackgroundChecksEnabled(): boolean {
@@ -94,12 +103,12 @@ export class UpdaterSettings {
   private effectiveMode(): AutomaticUpdateMode {
     const team = this.teamPolicy()
     const currentVersion = app.getVersion()
-    if (isTeamUpdatesDisabled(team, currentVersion)) {
+    if (isTeamUpdatesDisabled(team, currentVersion) || !this.areAutomaticUpdatesKnown()) {
       return 'off'
     }
     const localMode =
       this.source.getAutomaticUpdateMode?.() ??
-      (this.source.getAutomaticUpdates?.() ? 'auto' : 'notify')
+      (this.source.getAutomaticUpdates?.() === false ? 'notify' : 'auto')
     if (
       localMode === 'off' &&
       (team?.forceUpdates === true || requiredMinimumVersion(team, currentVersion) !== undefined)

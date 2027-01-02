@@ -1,4 +1,5 @@
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { StructuredAgentResolutionOperation } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
@@ -49,6 +50,7 @@ export async function checkAcpLaunchVersion(
   }
   const result = await checkAgentCliVersion(
     {
+      agent: spec.agent,
       program: launch.command,
       prefixArgs: [...launch.prefixArgs, ...(spec.versionArgs ?? [])],
       cwd: (await spec.processCwd?.({ cwd: launch.cwd, env: launch.env })) ?? launch.cwd,
@@ -96,7 +98,7 @@ export async function resolveAcpVersionedSpec(
           context.wantVersion || spec.permissionModeConfig?.minimumVersion !== undefined,
           read
         )
-  if (checked.status === 'tooOld') {
+  if (checked.status === 'tooOld' && isTuiAgent(spec.agent)) {
     throw AgentCliInstallationError.tooOld(spec.agent, checked)
   }
   const launchedVersion = invocation.version ?? checked.version

@@ -22,7 +22,12 @@ const notify = (f: WebFrameMain): void => {
 const guardIf = (c: WebContents, target?: Session): void => {
   try {
     const match = target ? c.session === target : poisoned.has(c.session)
-    if (!c.isDestroyed() && !guarded.has(c) && match) {
+    if (
+      !c.isDestroyed() &&
+      !(typeof c.getType === 'function' && c.getType() === 'remote') &&
+      !guarded.has(c) &&
+      match
+    ) {
       guarded.add(c)
       // Preloads skip about:blank subframes; notify and inject on frame-created as fallback.
       c.on(

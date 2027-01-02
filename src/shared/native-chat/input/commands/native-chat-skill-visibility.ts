@@ -6,13 +6,14 @@ import {
   readsSkillSource,
   type NativeChatAgentProfile
 } from './native-chat-agent-profiles'
-import { isTokenSafe } from '../composer/native-chat-reported-skill'
+import { isTokenSafe, skillDirectoryName } from '../composer/native-chat-reported-skill'
 import { classifyPickerCommands } from '../composer/native-chat-picker-items'
 import {
   sessionReportedSkills,
   type NativeChatSessionSkill,
   type SlashCommandSuggestion
 } from './native-chat-slash-commands'
+import type { NativeChatInvocations } from './native-chat-invocation-tokens'
 import { isStructuredAgentSessionComposerCommand } from '../../../agent-session/view/structured-agent-session-composer'
 
 export function isNativeChatSkillForAgent(
@@ -54,15 +55,29 @@ export function nativeChatSkillsForAgent(
 ): DiscoveredSkill[] {
   const profile = getNativeChatAgentProfile(agent)
   const visible = result.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, result))
-  if (!profile?.skillIdFromDirectory) {
+  if (!profile) {
     return visible
   }
-  return visible.map((skill) => {
+  return visible.flatMap((skill) => {
+    // Plugin skills already go by their folder.
+    const usesFolder = !skill.pluginName && (skill.unnamed === true || !isTokenSafe(skill.name))
+    if (!profile.skillIdFromDirectory && !usesFolder) {
+      return skill
+    }
     const ids = (skill.skillFolders ?? [])
       .filter(
-        ({ rootPath, name }) => isTokenSafe(name) && readsRoot(profile, rootPath, skill, result)
+        ({ rootPath, name }) =>
+          isTokenSafe(`${profile.skillNamePrefix ?? ''}${name}`) &&
+          readsRoot(profile, rootPath, skill, result)
       )
       .map(({ name }) => name)
+    if (usesFolder && ids.length === 0) {
+      // No folder this agent reads has a name that can be typed.
+      if (skill.skillFolders?.length) {
+        return []
+      }
+      ids.push(skillDirectoryName(skill))
+    }
     // Keep the name when it is a real ID too, or when an older host sent no folders.
     return ids.length === 0 || ids.includes(skill.name)
       ? skill
@@ -79,6 +94,16 @@ export function nativeChatSessionSkills(
   return reported !== undefined && !keepsScannedSkills
     ? sessionReportedSkills(reported, agent)
     : undefined
+}
+
+/** What a sent message's tokens are checked against, from the skills the chat reported. */
+export function nativeChatInvocations(
+  agent: AgentType | null | undefined,
+  reported: readonly AgentSessionSlashCommand[] | undefined
+): NativeChatInvocations {
+  const skillPrefix = getNativeChatAgentProfile(agent)?.skillPrefix ?? '/'
+  const skills = sessionReportedSkills(reported ?? [], agent ?? undefined)
+  return { skillPrefix, skillTokens: new Set(skills.map(({ name }) => `${skillPrefix}${name}`)) }
 }
 
 export function nativeChatPickerCommands(

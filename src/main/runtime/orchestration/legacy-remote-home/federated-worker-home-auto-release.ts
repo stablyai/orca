@@ -7,7 +7,7 @@ export async function releaseFederatedWorkerAtHomeDeadline(
   runtime: WorkerTerminalReleaseRuntime,
   dispatchId: string
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
   if (!federated) {
     return

@@ -24,15 +24,3 @@ export function getLineText(scope: TerminalDocumentScope, absRow: number) {
   }
   return line.translateToString(false)
 }
-
-// Wide cells collapse in strings; convert cell columns to string offsets before slicing row text.
-export function cellColToStringIndex(scope: TerminalDocumentScope, absRow: number, col: number) {
-  if (!scope.term) {
-    return col
-  }
-  const line = scope.term.buffer.active.getLine(absRow)
-  if (!line) {
-    return col
-  }
-  return line.translateToString(false, 0, col).length
-}

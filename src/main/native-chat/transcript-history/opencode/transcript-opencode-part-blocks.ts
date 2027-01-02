@@ -12,7 +12,7 @@ import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { blockText } from '../../transcript-decoding/transcript-record-blocks'
 // Electron-free: imported by the OpenCode SQLite worker.
 
-export type OpenCodePartRow = {
+type OpenCodePartRow = {
   message_id: string
   time_updated: number
   data: string | null

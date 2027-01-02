@@ -1,5 +1,7 @@
+import { Platform } from 'react-native'
 import { readHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { readHostDeviceToken } from '../host-credentials/host-device-token-store'
+import { readMobileRelayCredentialBundle } from '../host-credentials/mobile-relay-credential-bundle'
 import { getHostCredentialWriteRevision } from '../host-credentials/host-credential-write-revision'
 import { scheduleOrphanedMobileRelayCleanup } from '../transport/relay/mobile-relay-orphan-cleanup'
 import { multiGetAsyncStorage } from '../storage/async-storage-batch'
@@ -89,10 +91,17 @@ export async function loadHostListSnapshotData(args: {
   if (hosts.length === 0) {
     return { catalog: [], profiles: [] }
   }
-  // Overlap device-key cache warm-up with token reads instead of running a second sequential keychain wave.
+  // Overlap device-key and relay-bundle warm-ups with token reads so supervisor start hits the cache immediately.
   const deviceKeyWarmups = new Map(
     hosts.map(({ id }) => [id, readHostDeviceKey(id).catch(() => null)])
   )
+  if (Platform.OS !== 'web') {
+    for (const { id } of hosts) {
+      if (overlayState.relays.has(id)) {
+        void readMobileRelayCredentialBundle(id).catch(() => null)
+      }
+    }
+  }
   const joined = await joinHostCatalogCredentials({
     storedHosts: hosts,
     relays: overlayState.relays,

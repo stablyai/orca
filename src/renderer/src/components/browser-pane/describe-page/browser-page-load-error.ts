@@ -1,5 +1,5 @@
-import type { BrowserPageAttachFailureReason } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
-import type { BrowserSessionProfile } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPageAttachFailureReason } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import { translate } from '@/i18n/i18n'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { useAppStore } from '@/store'

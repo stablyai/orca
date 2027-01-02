@@ -25,7 +25,7 @@ export type TrackedSessionEntry = {
 const trackedGuestsBySession = new Map<ProxySession, TrackedSessionEntry>()
 let nextSessionGeneration = 1
 
-export function allocateSessionGeneration(): number {
+function allocateSessionGeneration(): number {
   return nextSessionGeneration++
 }
 

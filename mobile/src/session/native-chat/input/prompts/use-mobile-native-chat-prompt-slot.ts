@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import {
   setMobileComposerFocused,
   useMobileComposerFocused
@@ -112,6 +112,13 @@ export function useMobileNativeChatPromptSlot(
   const onCard =
     promptOwnsInput && (!collapsed || workerApproval.card !== null) && !chat.onDismissSendError
   return {
+    /** Names the card or strip shown now. */
+    promptCardKey: [
+      promptShown ? active?.id : null,
+      collapsed ? 'strip' : null,
+      workerApproval.card?.key,
+      workerApproval.strip ? 'worker strip' : null
+    ].join('\0'),
     collapsed,
     chatHasPrompt,
     promptShown,

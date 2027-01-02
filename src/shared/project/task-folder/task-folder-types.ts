@@ -1,4 +1,4 @@
-export type TaskFolderMemberKind = 'git' | 'folder'
+type TaskFolderMemberKind = 'git' | 'folder'
 
 export type TaskFolderMemberInput = {
   memberId: string

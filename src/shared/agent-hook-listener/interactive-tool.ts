@@ -3,6 +3,7 @@ import type { ToolSnapshot } from './listener-event'
 import { parseAgentHookJson } from './request-body'
 import { readString, toolUpdate } from './tool-input-preview'
 import { normalizeHookEventName } from './provider-event-names'
+import { markdownFirstHeading } from '../markdown/markdown-first-heading'
 import { ellipsizeCodeUnits } from '../text/surrogate-safe-text-slice'
 
 /** Clear failed-tool metadata so compact rows show the error instead of an in-flight tool. */
@@ -20,7 +21,7 @@ export function stripHookEnvelopeKeys(record: Record<string, unknown>): Record<s
 }
 
 /** One-line description of a tool call for an approval card (Bash command, file path, else clipped JSON). */
-export function summarizeApprovalInput(toolInput: unknown): string {
+function summarizeApprovalInput(toolInput: unknown): string {
   if (toolInput && typeof toolInput === 'object') {
     const obj = toolInput as Record<string, unknown>
     const direct = obj.command ?? obj.file_path ?? obj.path ?? obj.url ?? obj.pattern
@@ -61,9 +62,19 @@ export function deriveInteractivePrompt(
     }
   }
   if (eventName === 'PermissionRequest' && typeof toolName === 'string' && toolName.length > 0) {
+    const plan =
+      typeof toolInput === 'object' && toolInput && 'plan' in toolInput ? toolInput.plan : undefined
     try {
       return JSON.stringify({
-        approval: { tool: toolName, summary: summarizeApprovalInput(toolInput), ...approvalFacts }
+        approval: {
+          tool: toolName,
+          summary: summarizeApprovalInput(toolInput),
+          // The summary cuts a plan short, so its title is read from the whole plan.
+          ...(typeof plan === 'string'
+            ? { planTitle: ellipsizeCodeUnits(markdownFirstHeading(plan) ?? '', 200) }
+            : {}),
+          ...approvalFacts
+        }
       })
     } catch {
       return undefined

@@ -1,9 +1,9 @@
 import type { TerminalCreateOptions } from './terminal-create-options'
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import { createTerminalRevealWarning, ownerSurfacing } from './terminal-presentation'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
-import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalPresentation } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 function terminalRevealViewerOptions(
   opts: Pick<TerminalCreateOptions, 'surfaceOwner' | 'agentLaunchViewer'>
@@ -16,6 +16,8 @@ function terminalRevealViewerOptions(
 
 export function revealCreatedTerminal(args: {
   notifier: Pick<RuntimeNotifier, 'revealTerminalSession' | 'rememberLaunchRecipe'> | null
+  /** Its window is not listening yet: a request would be lost and its answer never come. Asked only when a request would be sent. */
+  isWindowStarting: () => boolean
   workspace: Pick<TerminalWorkspaceLaunchScope, 'id' | 'path'>
   ptyId: string
   handle: string
@@ -34,6 +36,7 @@ export function revealCreatedTerminal(args: {
   | Promise<Pick<RuntimeTerminalCreate, 'surface' | 'warning'>> {
   const {
     notifier,
+    isWindowStarting,
     workspace,
     ptyId,
     handle,
@@ -47,10 +50,9 @@ export function revealCreatedTerminal(args: {
     tabId,
     leafId
   } = args
-  const reveal = notifier?.revealTerminalSession?.bind(notifier)
   const rememberLaunchRecipe = (): void => {
     if (effectiveLaunchConfig && !adoptedStablePane) {
-      notifier?.rememberLaunchRecipe?.(
+      notifier?.rememberLaunchRecipe(
         {
           tabId,
           leafId,
@@ -64,10 +66,10 @@ export function revealCreatedTerminal(args: {
   }
   // Why: main's layout already holds the tab, so a background create needs no window reveal (#40721).
   const background = presentation === 'background'
-  if (!background && reveal) {
+  if (!background && notifier && !isWindowStarting()) {
     return (async () => {
       try {
-        await reveal(workspace.id, {
+        await notifier.revealTerminalSession(workspace.id, {
           ptyId,
           title: launchOpts.title ?? null,
           ...(cwd !== workspace.path ? { cwd } : {}),
@@ -93,7 +95,7 @@ export function revealCreatedTerminal(args: {
     })()
   }
   rememberLaunchRecipe()
-  // Why: no window reveal ran (a caller-named or adopted background pane, or no notifier); only an explicit focus request goes unmet.
+  // Why: no window reveal ran (a caller-named or adopted background pane, a starting window, or no notifier); only an explicit focus request goes unmet.
   return {
     surface: 'background',
     warning: presentation === 'focused' ? createTerminalRevealWarning(handle) : undefined

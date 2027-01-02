@@ -7,6 +7,7 @@ import {
   createBotItemSendingCueHook,
   type BotItemPendingCommentNotice
 } from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, pressedStyle, spacing, type } from '../../theme/mobile-theme'
@@ -29,7 +30,7 @@ export function MobileBotItemUnsentLine({
   const styles = useThemedStyles(stylesSheet)
   const retrying = notice.kind === 'sending'
   return (
-    <View style={styles.line} accessibilityLiveRegion="polite">
+    <ReadFirst style={styles.line} accessibilityLiveRegion="polite">
       {retrying || notice.canRetry ? (
         <Pressable
           onPress={onRetry}
@@ -63,7 +64,7 @@ export function MobileBotItemUnsentLine({
           <Text style={styles.text}>{t('bots.items.activity.discard', 'Discard')}</Text>
         </Pressable>
       )}
-    </View>
+    </ReadFirst>
   )
 }
 

@@ -1,5 +1,10 @@
+import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import { withBotSharesEmailed, withShareLevelsOf } from '#shared/bots/sharing/bot-team-shares'
+import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
+import { BotShareRoles } from '../team-share/bot-share-roles'
+import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -28,8 +33,13 @@ import {
   type BotCreateParams,
   type BotDeleteParams
 } from '../../../shared/rpc-contract/bots-params'
+import type { ChatMoveCreateParams } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
+import { botArrivals } from '../move/bot-arrival'
+import { botMovedWith } from '../move/bot-moved-with'
+import { botDepartures } from '../move/bot-departure'
+import { botOldOwners, type TakeOverCloud } from '../move/bot-old-owner'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -40,6 +50,7 @@ import {
 } from '../workspaces/bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from '../connectors/bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from '../soul-memory/bot-memory-record'
+import { BotSoulRecord } from '../soul-memory/bot-soul-record'
 import { stampBotLinkOwners } from '../../../shared/bot-link-owners'
 import {
   BotAvatarUploadGate,
@@ -52,6 +63,12 @@ import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type {
+  BotHandOver,
+  BotMoveIdentity,
+  BotMoveLeft,
+  BotOldOwner
+} from '#shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
@@ -70,11 +87,45 @@ export type BotControllerDependencies = {
   deleteBotAutomations: (botId: string) => Promise<void>
   /** Saved on another agent: its automations that follow it record that agent. */
   botAgentChanged?: (bot: Bot) => void
+  /** Writes down that its chat app logins go; while the bot is being deleted, no new one is let in. */
+  forgetLogins?: (botId: string) => Promise<void>
+  /** Writes what a bot that moves here has in Orca's own files, and returns its settings as they are here.
+   *  Safe to repeat. `keep` writes what goes live in one save with its record, and returns how to take that
+   *  back; `live` starts it once it is saved. */
+  writeMovedRecords?: (
+    move: BotMoveIdentity,
+    path: string,
+    moved: Readonly<Record<string, string>>,
+    folderWorkspaceId: string
+  ) => Promise<{ settings: Partial<Bot>; keep: () => () => void; live: () => void }>
+  /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
+  openMovedCards?: (botId: string) => Promise<void>
+  connectorCloud?: () => TakeOverCloud | null
+  /** Closes what Orca holds for the old owner of a bot that got a new one. Safe to repeat. */
+  closeOldOwner?: (botId: string, old: BotOldOwner) => Promise<void>
+  /** Has this computer act for the team, if it acts for another one. */
+  selectTeam?: (orgId: string) => Promise<void>
+  /** Whether bots are shared with teams at all now; absent is no. */
+  sharingOn?: () => boolean
+  /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
+  endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
+  /** What changed in it since the copy the other computer has; null where that isn't known any more. */
+  changedInDepartingBot?: (move: BotMoveIdentity) => Promise<BotMoveLeft | null>
+  /** The bot stays: its chats can be used here again. */
+  unlockDepartedChats?: (move: BotMoveIdentity) => Promise<void>
+  /** The bot stays after all: its chats take what they held. */
+  releaseHeldMail?: (botId: string) => void
+  /** Installs a chat of a bot that moved here from its kept file. */
+  installArrivedChat?: (chat: ChatMoveCreateParams, file: string, worktree: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */
   leaveBotGroups?: (botId: string) => Promise<void>
   botsRoot: () => string
   /** App-owned folder for the bots' drawn Slack icons, outside their homes. */
   slackIconsRoot: () => string
+  /** Where shares come from and their roles (bot-share-roles.ts). */
+  shareRolesFile: () => string
+  /** Tells a team's audit log who has its bots. */
+  teamBotReports?: Pick<TeamBotReports, 'isOn' | 'add' | 'addOnce'> | undefined
   filesystem: BotHomeFilesystem
   /** The Orca account signed in now, recorded on the links a bot gets. */
   accountUserId?: () => string | null
@@ -86,18 +137,33 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
+  private sharesWrite: Promise<void> | null = null
+  /** The bot whose share list `sharesWrite` saves, as it was before. */
+  private beforeSharesWrite: Bot | null = null
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
+  /** Each team bot's SOUL.md as its team's audit log last knew it. */
+  readonly soul: BotSoulRecord
   /** The drawn Slack icons of colored or dressed mascots, kept in Orca's app data. */
   readonly slackIcons: BotSlackIcons
 
   /** Fires when a teammate Home's title changes (bot-share-name-changes.ts). */
   readonly shareNames = new BotShareNameChanges()
+  /** What each person a bot is shared with may do with it. */
+  readonly shareRoles: BotShareRoles
 
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
+    this.shareRoles = new BotShareRoles({
+      file: deps.shareRolesFile,
+      bots: () => this.listAsSaved(),
+      changed: () => deps.notifyBotsWritten(false),
+      ...(deps.accountUserId ? { account: deps.accountUserId } : {}),
+      ...(deps.teamBotReports ? { reports: deps.teamBotReports } : {})
+    })
+    this.soul = new BotSoulRecord(deps.filesystem, (...call) => this.shareRoles.auditOf(...call))
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(
       {
@@ -120,8 +186,21 @@ export class BotController {
     assertHostBotsEnabled(this.deps.getStore()?.getSettings())
   }
 
+  /** How `bot` works now, the host's default included; without one, the default alone. */
+  workChoices(bot: Pick<Bot, 'codeWork' | 'questions'> | null): BotWorkChoices {
+    return botWorkChoices(bot, this.deps.getStore()?.getSettings())
+  }
+
   list(): Bot[] {
     return this.deps.getStore()?.getBots() ?? []
+  }
+
+  /** The list with the levels that are on the disk: one still being saved gives nobody anything yet. */
+  private listAsSaved(): Bot[] {
+    const { beforeSharesWrite: before } = this
+    return before
+      ? this.list().map((bot) => (bot.id === before.id ? withShareLevelsOf(bot, before) : bot))
+      : this.list()
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -155,7 +234,14 @@ export class BotController {
   /** The list with what a client needs to draw it as this host's own sidebar does. */
   listing(): { bots: Bot[]; botsEnabled: boolean; hideBotCreatedWorkspaces: boolean } {
     return {
-      bots: this.list(),
+      bots: this.list().map((bot) => {
+        const belongsTo = this.oldOwners.nameOf(bot.id)
+        if (belongsTo === undefined) {
+          return bot
+        }
+        const waitsForTool = belongsTo ? undefined : this.oldOwners.heldBy(bot.id)
+        return { ...bot, belongsTo, waitsForTool }
+      }),
       botsEnabled: this.enabled(),
       hideBotCreatedWorkspaces: this.deps.getStore()?.getUI?.().hideBotCreatedWorkspaces !== false
     }
@@ -187,6 +273,48 @@ export class BotController {
     notify: () => this.deps.notifyBotsWritten(true)
   })
   readonly createFromOffer = this.offers.local
+
+  /** Bots that move here from another computer. */
+  readonly arrivals = botArrivals(
+    () => this.deps,
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
+
+  /** Bots that go to another computer. */
+  readonly departures = botDepartures(
+    () => ({ ...this.deps, shareRoles: this.shareRoles }),
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
+
+  /** Bots on this computer that are still another account's. */
+  readonly oldOwners = botOldOwners(
+    () => this.deps,
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
+
+  movedWith = (move: BotMoveIdentity): Bot | undefined =>
+    botMovedWith(
+      requireBotStore(this.deps.getStore()),
+      this.deps.connectorCloud?.()?.signedInAccount() ?? null,
+      move
+    )
+
+  /** Moves that this desktop drove, whose sign-ins may not have gone along yet. */
+  readonly handOvers = {
+    all: () => this.deps.getStore()?.parts.bots.getBotHandOvers() ?? [],
+    save: (moveId: string, row?: BotHandOver) =>
+      this.serialize(async () => {
+        const store = requireBotStore(this.deps.getStore())
+        store.parts.bots.saveBotOfferRow('botHandOver', moveId, row)
+        await persistBotStore(store)
+      })
+  }
+
+  /** The bots that Orca may start something in by itself. */
+  readonly restingHere = (): Bot[] => {
+    const leaving = this.departures.leaving()
+    return leaving.size ? this.list().filter(({ id }) => !leaving.has(id)) : this.list()
+  }
 
   /** The new bot with its home written, not yet saved; run inside the queue. */
   private async makeBot(
@@ -225,7 +353,12 @@ export class BotController {
   update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
+      const stored = requireStoredBot(store, botId)
+      // Saving writes its folder again, which may be in the Trash by now.
+      if (stored.deleting) {
+        throw new Error('bot_not_found')
+      }
+      const home = await readBotHomePicture(this.deps, stored)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
         return home.bot
@@ -243,6 +376,13 @@ export class BotController {
         assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      // A change and restore still supersede the previous Home choice if chat sync was offline.
+      if (
+        (updates.agent !== undefined || updates.launch !== undefined) &&
+        !sameBotAgentSetup(bot, updated)
+      ) {
+        updated.launchRevision = (bot.launchRevision ?? 0) + 1
+      }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
       if (pictureChoice) {
@@ -258,6 +398,11 @@ export class BotController {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
+      if (updates.shares) {
+        await this.persistShares(store, stored)
+        this.shareRoles.sharesSaved(bot.id, bot.shares, next.shares)
+      }
+      this.shareRoles.botSaved(bot, next, () => persistBotStore(store))
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
@@ -265,6 +410,50 @@ export class BotController {
       }
       return next
     })
+  }
+
+  /** Once what was changed of the bots is on disk. */
+  written = (): Promise<void> => persistBotStore(requireBotStore(this.deps.getStore()))
+
+  /** Resolves once no changed share list still waits for the disk: a hello before that could name a
+   *  share a crash takes back. */
+  async sharesSaved(): Promise<void> {
+    while (this.sharesWrite) {
+      await this.sharesWrite
+    }
+  }
+
+  /** A refused write restores the record, so a retried removal still ends the person's access. */
+  private async persistShares(store: BotStore, before: Bot): Promise<void> {
+    const write = Promise.withResolvers<void>()
+    this.sharesWrite = write.promise
+    this.beforeSharesWrite = before
+    try {
+      await persistBotStore(store)
+    } catch (error) {
+      store.saveBot(before)
+      throw error
+    } finally {
+      this.sharesWrite = null
+      this.beforeSharesWrite = null
+      write.resolve()
+    }
+  }
+
+  /** Marks an invite whose email went out. In memory at once and on disk with the next save, so a
+   *  failed write never calls it unsent. */
+  shareEmailed(botId: string, shareId: string, at: number): Promise<void> {
+    const mark = () => {
+      const store = this.deps.getStore()
+      const bot = store?.getBots().find((entry) => entry.id === botId)
+      if (store && bot?.shares) {
+        store.saveBot({ ...bot, shares: withBotSharesEmailed(bot.shares, new Set([shareId]), at) })
+        this.deps.notifyBotsWritten(false)
+      }
+    }
+    mark()
+    // Again after a change already under way, which saves over it.
+    return this.serialize(async () => mark())
   }
 
   /** A square PNG of at least Slack's 512 px becomes the bot's picture, kept in its home. With
@@ -295,6 +484,8 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const { previous, next } = await saveBotHomeChange(this.deps, store, id, of, home, agent)
+      // Its owner may have picked another agent or model in the chat itself.
+      this.shareRoles.botSaved(previous, next, () => persistBotStore(store))
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
       if (next.agent !== previous.agent) {
@@ -312,6 +503,16 @@ export class BotController {
     return this.serialize(async () => saveHomePermissionFollowed(this.deps, changes))
   }
 
+  /** For a delete: in the record only and on the disk, as its folder may be another bot's or gone. */
+  setDeleting(botId: string, state: Pick<Bot, 'paused' | 'deleting'>): Promise<void> {
+    return this.serialize(async () => {
+      const store = requireBotStore(this.deps.getStore())
+      store.saveBot({ ...requireStoredBot(store, botId), ...state, updatedAt: Date.now() })
+      this.deps.notifyBotsWritten(false)
+      await persistBotStore(store)
+    })
+  }
+
   /** Its owner's first turn in its Chat is handled, so first-run rules end; a no-op for a bot not in them. */
   endFirstRun(botId: string): Promise<void> {
     return this.serialize(async () => {
@@ -325,7 +526,12 @@ export class BotController {
     })
   }
 
-  delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
+  /** `moved`: the bot lives on, on another computer. */
+  delete(
+    params: BotDeleteParams,
+    includePending = false,
+    { moved = false } = {}
+  ): Promise<{ deleted: boolean }> {
     const { botId, deleteFolder } = params
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
@@ -334,6 +540,8 @@ export class BotController {
       if (deleteFolder) {
         await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
       }
+      // After the checks that refuse a delete; a failure leaves the bot, and its logins, to retry.
+      await this.deps.forgetLogins?.(botId)
       // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
       await this.deps.deleteBotAutomations(botId)
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
@@ -350,11 +558,22 @@ export class BotController {
           await this.deps.filesystem.removeTree(folderPath)
         }
         store.removeBot(bot)
+        const account = this.deps.connectorCloud?.()?.signedInAccount()
+        const mark =
+          store.parts.bots.getBotOfferRow('botMark', bot.id) ?? (account && { account, mark: '' })
+        if (mark) {
+          // The cloud keeps a bot that ever moved until it hears that a person deleted it. Without a
+          // mark it may have one that this computer hasn't heard of, and names it then.
+          store.parts.bots.saveBotOfferRow('botMark', bot.id, { ...mark, deleted: true })
+        }
       })
       this.specialties.delete(bot.id)
       this.avatarUploads.forget(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
+      await this.shareRoles
+        .saveTeams(new Map([[bot.id, null]]), moved ? bot.id : undefined, moved ? undefined : bot)
+        .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed', error))
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)
       return { deleted: true }

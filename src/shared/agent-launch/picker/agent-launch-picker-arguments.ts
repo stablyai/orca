@@ -7,7 +7,10 @@ import {
   agentPickerPermissionValue
 } from './agent-launch-picker-permission'
 import { agentPickerArgumentsText } from './agent-launch-picker-authority'
-import { agentPickerEffectiveChoices } from './agent-launch-picker-effective-choices'
+import {
+  agentPickerArgumentsMaySet,
+  agentPickerEffectiveChoices
+} from './agent-launch-picker-effective-choices'
 import type { AgentPickerDraft, AgentPickerEntry } from './agent-launch-picker'
 
 export type AgentArgsProjectionContext = {
@@ -36,18 +39,7 @@ export function agentPickerPanelArguments(entry: AgentPickerEntry, draft: AgentP
         'permissionMode',
         ...(catalog?.unknownModelOptions ?? []).map((option) => option.id),
         ...(catalog?.models.flatMap((model) => model.options.map((option) => option.id)) ?? [])
-      ].filter((key) => {
-        const explicit =
-          key === 'model'
-            ? draft.choices.model
-            : key === 'permissionMode'
-              ? draft.choices.permissionMode
-              : draft.choices.options?.[key]
-        return (
-          !draft.delegated?.includes(key) &&
-          (explicit === undefined || draft.literalKeys?.includes(key))
-        )
-      })
+      ].filter((key) => !draft.delegated?.includes(key) && agentPickerArgumentsMaySet(draft, key))
     )
   })
   const permission = agentPickerArgumentPermission(entry, draft)

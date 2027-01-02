@@ -22,10 +22,12 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { sharedBotEndedText } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotHoverNeedsYou } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
 import { useBotSoulDescription } from '../../settings-view/bot-soul-description'
+import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
 import { useBotHostLabel } from '../../hosts/use-bot-host-label'
 import { BotHoverShareLine, useBotShareLine } from '../../sharing/BotShareMark'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -34,13 +36,13 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 export function useBotRowDetails(
   bot: Bot,
   home: FolderWorkspace,
-  options?: { readonly skipHostReads?: boolean; readonly asks?: number }
+  options?: Omit<NonNullable<Parameters<typeof useBotRowLine>[3]>, 'skipIdleTicks'>
 ) {
   const skipHostReads = options?.skipHostReads === true
   const workspaceId = folderWorkspaceKey(home.id)
   const hostLabel = useBotHostLabel(bot.hostId)
   const down = useBotHostDown(bot.hostId)
-  const offline = down !== null
+  const offline = down !== null || isOthersBot(bot)
   const description = useBotSoulDescription({ bot, folderPath: home.folderPath }, skipHostReads)
   const activity = useBotRowLine(bot, home, undefined, {
     ...options,
@@ -78,19 +80,25 @@ export function BotHoverDetails({
   const homeLabel = windowKey
     ? t('sidebar.windowMenu.showWindow', 'Show Window')
     : t('bots.hover.openHome', 'Open {{name}}’s Home', { name: bot.name })
-  const state = down
-    ? botHostDownText(t, down)
-    : bot.paused
-      ? t('bots.row.paused', 'Paused')
-      : liveStatus === 'active'
-        ? t('bots.row.idle', 'Idle')
-        : (liveStatus === 'working' && action) || getWorktreeStatusLabel(liveStatus)
+  const ended = useSharedBotHostOf(bot.hostId)?.ended
+  const belongsTo = othersBotText(t, bot)
+  const state = ended
+    ? sharedBotEndedText(t)
+    : belongsTo
+      ? belongsTo
+      : down
+        ? botHostDownText(t, down)
+        : bot.paused
+          ? t('bots.row.paused', 'Paused')
+          : liveStatus === 'active'
+            ? t('bots.row.idle', 'Idle')
+            : (liveStatus === 'working' && action) || getWorktreeStatusLabel(liveStatus)
   const StatusIcon =
     down === 'connecting'
       ? Loader2
       : down
         ? Unplug
-        : bot.paused
+        : bot.paused || belongsTo
           ? Pause
           : liveStatus === 'active'
             ? Circle
@@ -136,7 +144,7 @@ export function BotHoverDetails({
                 ) : (
                   <StatusIndicator status={liveStatus} showTooltip={false} aria-hidden />
                 )}
-                <span className="min-w-0 truncate">{state}</span>
+                <span className={ended ? 'min-w-0 break-words' : 'min-w-0 truncate'}>{state}</span>
               </div>
             </TooltipTrigger>
             <TooltipContent side="top" className="max-w-80 break-words">
@@ -144,31 +152,33 @@ export function BotHoverDetails({
             </TooltipContent>
           </Tooltip>
         </div>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="-mt-0.5 -mr-1 shrink-0"
-              aria-label={homeLabel}
-              onClick={(event) => {
-                event.stopPropagation()
-                onOpenHome()
-              }}
-            >
-              <House className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top">{homeLabel}</TooltipContent>
-        </Tooltip>
+        {belongsTo ? null : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="-mt-0.5 -mr-1 shrink-0"
+                aria-label={homeLabel}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onOpenHome()
+                }}
+              >
+                <House className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{homeLabel}</TooltipContent>
+          </Tooltip>
+        )}
       </div>
       {shareLine ? <BotHoverShareLine line={shareLine} /> : null}
       {/* Needs you names its asks below, so the bare count line would repeat it. */}
-      {line?.kind === 'needYouElsewhere' ? null : (
+      {line?.kind === 'needYouElsewhere' || belongsTo ? null : (
         <BotHoverLatestLine line={line} now={now} belowShareLine={shareLine !== null} />
       )}
-      {down || bot.paused || windowKey ? null : (
+      {down || bot.paused || windowKey || belongsTo ? null : (
         <BotHoverNeedsYou bot={bot} onReview={onOpenHome} />
       )}
     </div>

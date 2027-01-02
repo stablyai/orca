@@ -1,6 +1,5 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import * as order from '../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import { normalizeProviderAccountOrder } from '../../../shared/agent-accounts/provider-account-order'
@@ -17,6 +16,14 @@ import { antigravityOAuthGrant } from './native-account-usage-schema'
 import { pickAutomaticSwitchSkipReason } from '../../providers/accounts/automatic-switch-reason'
 
 export type AgyQuotaGroup = 'gemini' | '3p' | 'all'
+
+/** A limit agy reported for one saved account, with the reset agy gave. */
+export type AgyQuotaRefusal = {
+  accountId: string
+  group: Exclude<AgyQuotaGroup, 'all'>
+  resetsAt: number
+  turnEndedAt: number
+}
 
 /** Maps an Antigravity model id to its shared quota group; unknown models cool all groups. */
 export const agyQuotaGroup = (model?: string): AgyQuotaGroup => {
@@ -65,43 +72,6 @@ export function agyRecordQuotaGroup(
 export const agyCooldownKey = (accountId: string, group: AgyQuotaGroup): string =>
   codec.encodeAccountCooldownKey('antigravity', { kind: 'managed', id: accountId }, `a.${group}`) ??
   `${accountId}:${group}`
-
-export function agyGroupSpentUntil(
-  reading: ProviderRateLimits | null | undefined,
-  group: AgyQuotaGroup,
-  now: number,
-  staleMs: number
-): number | null | undefined {
-  if (
-    !reading ||
-    reading.status !== 'ok' ||
-    reading.error !== null ||
-    reading.extraUsage?.enabled ||
-    now - reading.updatedAt > staleMs ||
-    !reading.buckets?.length
-  ) {
-    return undefined
-  }
-  let until: number | undefined
-  for (const bucket of reading.buckets) {
-    const matches =
-      group === 'all' ||
-      (bucket.id
-        ? bucket.id.startsWith(`${group}-`)
-        : group === 'gemini'
-          ? /^gemini\b/i.test(bucket.group ?? '')
-          : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
-    if (matches && bucket.usedPercent >= 100) {
-      if (bucket.resetsAt === null) {
-        return null
-      }
-      if (bucket.resetsAt > now) {
-        until = Math.max(until ?? 0, bucket.resetsAt)
-      }
-    }
-  }
-  return until
-}
 
 export function agyCooldownUntil(
   cooldowns: Readonly<Record<string, number>> | undefined,
@@ -184,6 +154,7 @@ export function readAgySwitchBackups(
 }
 
 type AgySwitchCutLike = {
+  spentHost?: () => boolean
   id: string
   record?: Pick<AgentSessionRecord, 'launchedAccount' | 'providerHandleChain' | 'accountHome'>
   subject?: { kind: 'terminal'; model?: string }
@@ -221,7 +192,7 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     cut.chain !== 0 ||
     cut.turnEndedAt <= after ||
     cut.turnEndedAt > now ||
-    (!onward && !cut.switchOnly && cutCooldownResetAt(cut, now) <= now) ||
+    (!onward && !cut.switchOnly && cutCooldownResetAt(cut, now) <= now && !trigger.spentHost) ||
     !handledOk ||
     !deps.source ||
     !deps.sameHome ||
@@ -256,14 +227,4 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
         group: agyQuotaGroup(backend.model)
       }
     : undefined
-}
-
-/** Optional veto from a fresh cached reading: only a matching group bucket at 0 remaining vetoes. */
-export function agyReadingVetoesGroup(
-  reading: ProviderRateLimits | null | undefined,
-  group: AgyQuotaGroup,
-  now: number,
-  staleMs: number
-): boolean {
-  return agyGroupSpentUntil(reading, group, now, staleMs) !== undefined
 }

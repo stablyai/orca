@@ -8,7 +8,6 @@ import {
   setBrowserGuestVisible,
   unregisterBrowserGuestActivity
 } from '@/lib/browser/guest/browser-guest-activity'
-import { registerBrowserClientPagePositionSync } from '../viewport/browser-client-page-position-driver'
 import {
   browserPageNeedsPaintRetention,
   onBrowserGuestPaintRetentionChange
@@ -83,26 +82,36 @@ export function syncBrowserClientPagePaintRetention(page: BrowserClientRetainedR
         'border-bottom-right-radius': rounded ? bottomRight : '',
         'border-bottom-left-radius': rounded ? bottomLeft : ''
       }
-  for (const [property, value] of Object.entries(style)) {
-    if (page.host.style.getPropertyValue(property) !== value) {
-      page.host.style.setProperty(property, value)
-    }
-  }
-  const revealed = interactive && page.host.inert
-  if (page.host.inert !== !interactive) {
-    page.host.inert = !interactive
-  }
-  if (interactive) {
-    if (page.host.hasAttribute('aria-hidden')) {
-      page.host.removeAttribute('aria-hidden')
-    }
-  } else if (page.host.getAttribute('aria-hidden') !== 'true') {
-    page.host.setAttribute('aria-hidden', 'true')
-  }
+  applyHostStyle(page.host, style)
+  const revealed = setHostInteractive(page.host, interactive)
   if (revealed) {
     // Attachment assigns the webview ref just after the initial paint sync returns.
     queueMicrotask(() => notifyBrowserAgentPageRevealed(page.identity.browserPageId))
   }
+}
+
+function applyHostStyle(host: HTMLElement, style: Record<string, string>): void {
+  for (const [property, value] of Object.entries(style)) {
+    if (host.style.getPropertyValue(property) !== value) {
+      host.style.setProperty(property, value)
+    }
+  }
+}
+
+/** Returns whether this made an inert page interactive. */
+function setHostInteractive(host: HTMLElement, interactive: boolean): boolean {
+  const revealed = interactive && host.inert
+  if (host.inert !== !interactive) {
+    host.inert = !interactive
+  }
+  if (interactive) {
+    if (host.hasAttribute('aria-hidden')) {
+      host.removeAttribute('aria-hidden')
+    }
+  } else if (host.getAttribute('aria-hidden') !== 'true') {
+    host.setAttribute('aria-hidden', 'true')
+  }
+  return revealed
 }
 
 function innerCornerRadius(radius: string, borderWidth: string): string {
@@ -139,7 +148,7 @@ function framedCardBottomRadii(container: HTMLElement, bounds: DOMRect): [string
 }
 
 /** The pane shows its page: sized, and not hidden by an ancestor's opacity or visibility. */
-function isBrowserClientPageContainerShown(
+export function isBrowserClientPageContainerShown(
   container: HTMLElement,
   bounds = container.getBoundingClientRect()
 ): boolean {
@@ -151,18 +160,22 @@ function isBrowserClientPageContainerShown(
   )
 }
 
-/** Runs `onShown` once the pane shows, so a freed page is remade only when someone looks. */
+/** Runs `onShown` once the pane shows, using event-driven observers with zero periodic timers. */
 export function whenBrowserClientPageContainerShown(
   container: HTMLElement,
   onShown: () => void
 ): () => void {
+  if (isBrowserClientPageContainerShown(container)) {
+    return (onShown(), () => {})
+  }
   let stopped = false
-  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => check())
-  const releasePositionSync = registerBrowserClientPagePositionSync(() => check())
+  const observers: { disconnect(): void }[] = []
   const stop = (): void => {
-    stopped = true
-    observer?.disconnect()
-    releasePositionSync()
+    if (!stopped) {
+      stopped = true
+      observers.forEach((o) => o.disconnect())
+      document.removeEventListener('visibilitychange', check)
+    }
   }
   const check = (): void => {
     if (!stopped && isBrowserClientPageContainerShown(container)) {
@@ -170,8 +183,25 @@ export function whenBrowserClientPageContainerShown(
       onShown()
     }
   }
-  observer?.observe(container)
-  check()
+  if (typeof Node === 'undefined' || container instanceof Node) {
+    const ro = typeof ResizeObserver === 'undefined' ? null : ResizeObserver
+    const io = typeof IntersectionObserver === 'undefined' ? null : IntersectionObserver
+    for (const Obs of [ro, io]) {
+      if (Obs) {
+        const obs = new Obs(check)
+        void (obs.observe(container), observers.push(obs))
+      }
+    }
+    if (typeof MutationObserver !== 'undefined') {
+      const mo = new MutationObserver(check)
+      const opts = { attributes: true, attributeFilter: ['style', 'class', 'hidden', 'data-state'] }
+      for (let el: Element | null = container; el; el = el.parentElement) {
+        mo.observe(el, opts)
+      }
+      observers.push(mo)
+    }
+  }
+  document.addEventListener('visibilitychange', check)
   return stop
 }
 

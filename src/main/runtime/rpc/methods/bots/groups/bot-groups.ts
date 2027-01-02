@@ -15,6 +15,7 @@ import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineMethod, type RpcContext } from '../../../core'
+import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 
 async function botGroups(runtime: OrcaRuntimeService) {
@@ -23,9 +24,12 @@ async function botGroups(runtime: OrcaRuntimeService) {
   return bots.runtimeBotGroups(runtime)
 }
 
-/** Rooms are run by their human owner, on the desktop or a paired device. */
+/** Rooms are run by their human owner, on the desktop or a paired device (never an agent CLI). */
 export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
-  if (context.caller?.kind === 'desktop' || context.caller?.kind === 'paired-device') {
+  if (
+    context.caller?.kind === 'desktop' ||
+    (context.caller?.kind === 'paired-device' && !isAgentRpcCaller(context.caller))
+  ) {
     return
   }
   throw new Error(
@@ -40,7 +44,7 @@ function assertRemoteRosterCaller(
 ): void {
   if (remoteBots !== undefined && context.caller?.kind !== 'desktop') {
     throw new Error(
-      `To add or remove bots from other computers, use ${context.runtime.readMachineName()}.`
+      `To add or remove bots from other computers, use ${context.runtime.parts.host.readMachineName()}.`
     )
   }
 }
@@ -61,7 +65,9 @@ export const BOT_GROUP_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => {
-      const groups = runtime.bots.enabled() ? await discoverStoredBotGroups(runtime) : null
+      const groups = runtime.parts.bots.records.enabled()
+        ? await discoverStoredBotGroups(runtime)
+        : null
       return { groups: groups?.store.listing() ?? [] }
     }
   }),
@@ -104,7 +110,7 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupReorder,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const groups = await botGroups(context.runtime)
       groups.store.get(params.groupId)
       groups.store.setSidebarOrder(params.groupId, params.sidebarOrder)
@@ -120,7 +126,7 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupRead,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const groups = await botGroups(context.runtime)
       return groups.read(params)
     }
@@ -133,7 +139,7 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupTurnRows,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const groups = await botGroups(context.runtime)
       return {
         items: await groups.turnRows(params, context.signal)
@@ -178,7 +184,7 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupNewThread,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const groups = await botGroups(context.runtime)
       return groups.newThread(params.groupId, {
         openTab: opensRoomTabOnHost(context, params.openTab)
@@ -193,7 +199,7 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupRenameThread,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const groups = await botGroups(context.runtime)
       return { group: await groups.renameThread(params) }
     }

@@ -1,9 +1,9 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
-import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
+import type { Repo } from '#shared/repository/repo-types'
 
 export type AutomationProjectGroup = {
   projectKey: string
@@ -64,6 +64,21 @@ function compareAutomationProjectSource(a: Repo, b: Repo): number {
     return aLocal ? -1 : 1
   }
   return (a.addedAt ?? 0) - (b.addedAt ?? 0) || a.id.localeCompare(b.id)
+}
+
+/** Names two or more projects share; only those need their path to be told apart. */
+export function sharedAutomationProjectNames(
+  groups: readonly AutomationProjectGroup[]
+): ReadonlySet<string> {
+  const counts = new Map<string, number>()
+  for (const group of groups) {
+    counts.set(group.repo.displayName, (counts.get(group.repo.displayName) ?? 0) + 1)
+  }
+  return new Set(
+    groups
+      .filter((group) => (counts.get(group.repo.displayName) ?? 0) > 1)
+      .map((group) => group.repo.displayName)
+  )
 }
 
 export function getAutomationProjectRepoDetail(repo: Repo, hostLabel?: string | null): string {

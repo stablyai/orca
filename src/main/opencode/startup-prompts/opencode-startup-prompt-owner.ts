@@ -1,6 +1,6 @@
 import type { PtySpawnOutcome } from '../../ipc/pty/spawn/spawn-outcome'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
 import type { TerminalInputPart } from '../../runtime/terminal/input/terminal-input-part'
 import type { PtyHostPart } from '../../runtime/terminal/lifecycle/pty-host-part'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
@@ -14,8 +14,9 @@ import {
 } from '#shared/agent-launch/startup/opencode-startup-prompt'
 import { OpenCodeStartupPromptClaims } from './opencode-startup-prompt-claims'
 
-type OpenCodePromptRuntime = Pick<OrcaRuntimeService, 'terminalRunFacts'> & {
+type OpenCodePromptRuntime = {
   parts: {
+    records: Pick<TerminalRecordsPart, 'terminalRunFacts'>
     input: Pick<TerminalInputPart, 'readOpenCodeStartupPromptOwner'>
     ptyHost: Pick<PtyHostPart, 'isPtyStopRequested' | 'subscribeToPtyExit'>
   }
@@ -50,7 +51,7 @@ export async function commitPtyWithOpenCodePromptIntent<
     provider: context.provider,
     connectionId: context.args.connectionId
   }
-  const facts = options.runtime?.terminalRunFacts
+  const facts = options.runtime?.parts.records.terminalRunFacts
   facts?.reserveSpawnCommit(options.result)
   try {
     const result = await commit()
@@ -81,7 +82,7 @@ function acceptedPromptSpawnResult(
   return 'kind' in result ? (result.kind === 'registration-exited' ? null : result.result) : result
 }
 
-export function bindOpenCodeStartupPromptOwner(options: {
+function bindOpenCodeStartupPromptOwner(options: {
   env: Record<string, string> | undefined
   result: PtySpawnResult
   runtime: OpenCodePromptRuntime | undefined

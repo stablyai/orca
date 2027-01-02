@@ -110,7 +110,7 @@ export class BotTidyUpRunner {
     try {
       const now = this.deps.now()
       const bots = this.deps.bots()
-      this.closeAbandoned(bots, now)
+      this.closeAbandoned(this.deps.allBots(), now)
       bots
         .filter((bot) => tidyUpOfferedNow(bot, tidyUpState(this.deps.store.get(bot.id)), now))
         .forEach((bot) => this.change(bot.id, (state) => tidyUpOfferedNow(bot, state, now)))
@@ -133,7 +133,7 @@ export class BotTidyUpRunner {
     const before = sessionId ? withoutBackgroundRun(state, sessionId) : state
     return (
       (sessionId !== undefined || !this.slots.holds(bot.id)) &&
-      tidyUpOwed(bot, before, now) &&
+      tidyUpOwed(bot, before, now, this.deps.selectedAccount?.(bot.agent)) &&
       this.idle(bot)
     )
   }

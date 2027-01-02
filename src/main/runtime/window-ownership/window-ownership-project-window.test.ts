@@ -1,6 +1,7 @@
 // Invariant tests for project-window ownership (re-created worktrees, bounded row wait, stable window numbers, closing-window guard).
 import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
+import type { Repo } from '#shared/repository/repo-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
@@ -19,11 +20,15 @@ import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
+import { bumpLocalWorktreeScanGeneration } from '../../workspaces/catalog/local-worktree-scan-generation'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { createProjectCatalogTestHosts } from '../mobile-desktop-relay/mobile-relay-server-project-catalogs.test-fixture'
 import { PairedServerRelay } from '../rpc/server/paired-server-relay'
 import type { RemoteLayoutUpstreamCallbacks } from '../workspace-layout/remote-server-layout-client'
+import { resolvedWorktreeRow } from '../workspaces/catalog/resolved-worktree-row'
+import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 import { OrcaRuntimeService } from '../orca-runtime'
+import { restoreRecord, wsClaim } from './window-ownership-service.test-fixture'
 import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 
@@ -171,9 +176,28 @@ const flushMicrotasks = async (): Promise<void> => {
 }
 
 describe('WindowOwnershipService project-window invariants', () => {
+  it('releases only the removed project reservations while another host is offline', async () => {
+    const { service, live } = makeHarness([])
+    const offline = { ...wsClaim(WS_B), hostId: 'runtime:offline' } as const
+    const remoteTwin = workspaceIdentityOf(offline.hostId, WS_2)
+    live.add('mixed')
+    await service.beginRestore(Promise.resolve([restoreRecord('mixed', wsClaim(WS_1), offline)]), {
+      [ID_2]: 'mixed',
+      [remoteTwin]: 'mixed',
+      [ID_B]: 'mixed'
+    })
+    expect(service.ownerOf(ID_2)).toBe('mixed')
+    service.itemGone({ kind: 'project', hostId: HOST, repoId: REPO_A })
+    await service.reconcileMembershipNow()
+    expect(service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+    expect(service.ownerOf(remoteTwin)).toBe('mixed')
+    expect(service.ownerOf(ID_B)).toBe('mixed')
+  })
+
   it('gives a server project window the workspaces the server lists, now and later', async () => {
     const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
-    runtime.windowOwnership.setPorts({ windows: makeHarness([]).windows })
+    runtime.parts.window.windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const upstream: RemoteLayoutUpstreamCallbacks[] = []
     const status = verifiedServerStatus('box')
     runtime.parts.layout.remoteServerLayouts.attachTransport({
@@ -193,10 +217,10 @@ describe('WindowOwnershipService project-window invariants', () => {
       layout: { worktreeId: key, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
     })
     const owner = (key: string) =>
-      runtime.windowOwnership.ownerOf(workspaceIdentityOf('runtime:box', key))
+      runtime.parts.window.windowOwnership.ownerOf(workspaceIdentityOf('runtime:box', key))
     send({ type: 'snapshot', seq: 1, epoch: 'e', workspaces: [entry(WS_1), entry(WS_B)] })
 
-    const claimed = await runtime.windowOwnership.claim(
+    const claimed = await runtime.parts.window.windowOwnership.claim(
       { kind: 'project', hostId: 'runtime:box', repoId: REPO_A },
       'new-window',
       { cause: 'user' }
@@ -231,12 +255,13 @@ describe('WindowOwnershipService project-window invariants', () => {
     })
     const runtime = new OrcaRuntimeService(store)
     vi.spyOn(runtime.parts.host, 'readStoreInstallationId').mockResolvedValue('desktop')
-    const { windowOwnership } = runtime
+    const { windowOwnership } = runtime.parts.window
     windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const relay = new PairedServerRelay({
       runtime,
       events: runtime.parts.events,
       sidebar: runtime.parts.sidebar,
+      window: runtime.parts.window,
       workers: runtime.parts.workers,
       workspaces: runtime.parts.workspaces,
       userDataPath: tmpdir(),
@@ -453,4 +478,276 @@ describe('WindowOwnershipService project-window invariants', () => {
     expect(hB.service.ownerOf(ID_1)).toBe(claimedWin)
     expect(hB.service.ownerOf(ID_2)).toBe('win-proj-b')
   })
+
+  it('refreshes revision-stale resolved worktrees for newly added project claims without rescanning unchanged inventory past TTL', async () => {
+    const repoCId = 'repo-c'
+    const wsC = `${repoCId}::/tmp/ws-c`
+    const idC = workspaceIdentityOf(HOST, wsC)
+    const makeRepo = (id: string, path: string, addedAt: number): Repo => ({
+      id,
+      path,
+      displayName: id,
+      badgeColor: '#000000',
+      addedAt
+    })
+    const toResolvedRow = (worktreeId: string, repo: Repo): ResolvedWorktree => {
+      const wt = resolvedWorktreeRow(worktreeId, HOST, repo, undefined)
+      if (!wt) {
+        throw new Error(`Invalid worktree id: ${worktreeId}`)
+      }
+      return wt
+    }
+
+    const repoA = makeRepo(REPO_A, '/tmp/ws-1', 1)
+    const repos: Repo[] = [repoA]
+    let listedRows: ResolvedWorktree[] = [toResolvedRow(WS_1, repoA)]
+    let scanGate: PromiseWithResolvers<void> | null = null
+
+    const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => repos }))
+    expect(runtime.parts.sidebar.workspaceRows).toBeNull()
+    const { windowOwnership } = runtime.parts.window
+    windowOwnership.setPorts({ windows: makeHarness([]).windows })
+
+    const computeSpy = vi
+      .spyOn(runtime.parts.catalog.worktreeCatalog, 'compute')
+      .mockImplementation(async () => {
+        const gate = scanGate
+        if (gate) {
+          await gate.promise
+        }
+        return { worktrees: [...listedRows], platformByRepoId: new Map() }
+      })
+
+    // Warm the fleet snapshot for project A before any window claims exist.
+    await runtime.parts.catalog.listResolvedWorktrees()
+    expect(computeSpy).toHaveBeenCalledTimes(1)
+
+    // Register project B and advance the inventory revision before any claim or watch exists.
+    const repoB = makeRepo(REPO_B, '/tmp/ws-b', 2)
+    repos.push(repoB)
+    listedRows = [...listedRows, toResolvedRow(WS_B, repoB)]
+    bumpLocalWorktreeScanGeneration(REPO_B)
+
+    // Hold the revision-stale rescan past the 300 ms wait and past claim commit.
+    scanGate = Promise.withResolvers<void>()
+    const claimB = await windowOwnership.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_B },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(claimB.ok).toBe(true)
+    if (!claimB.ok) {
+      throw new Error(claimB.code)
+    }
+    expect(windowOwnership.ownerOf(ID_B)).toBe(MAIN_WINDOW_KEY)
+    expect(windowOwnership.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+
+    // Release the scan without emitting any repo/worktree event; the watch must reconcile B.
+    scanGate.resolve()
+    scanGate = null
+    await vi.waitFor(() => {
+      expect(windowOwnership.ownerOf(ID_B)).toBe(claimB.windowKey)
+    })
+    expect(windowOwnership.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(computeSpy).toHaveBeenCalledTimes(2)
+
+    // Close B's window so the watch tears down, then verify fast completion transfers on first claim.
+    await windowOwnership.handleWindowClosing(claimB.windowKey, null)
+    const repoC = makeRepo(repoCId, '/tmp/ws-c', 3)
+    repos.push(repoC)
+    listedRows = [...listedRows, toResolvedRow(wsC, repoC)]
+    bumpLocalWorktreeScanGeneration(repoCId)
+
+    const claimC = await windowOwnership.claim(
+      { kind: 'project', hostId: HOST, repoId: repoCId },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(claimC.ok).toBe(true)
+    if (!claimC.ok) {
+      throw new Error(claimC.code)
+    }
+    expect(windowOwnership.ownerOf(idC)).toBe(claimC.windowKey)
+    expect(windowOwnership.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(windowOwnership.ownerOf(ID_B)).toBe(MAIN_WINDOW_KEY)
+    expect(computeSpy).toHaveBeenCalledTimes(3)
+
+    // With unchanged inventory past the 1 s TTL, repeated claims must trigger zero extra scans.
+    await windowOwnership.handleWindowClosing(claimC.windowKey, null)
+    const futureNow = Date.now() + 5_000
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(futureNow)
+    try {
+      expect(runtime.parts.catalog.worktreeCatalog.isFresh()).toBe(false)
+      const scansBefore = computeSpy.mock.calls.length
+      for (let i = 1; i <= 100; i += 1) {
+        const claimA = await windowOwnership.claim(
+          { kind: 'project', hostId: HOST, repoId: REPO_A },
+          'new-window',
+          { cause: 'user' }
+        )
+        expect(claimA.ok).toBe(true)
+        if (!claimA.ok) {
+          throw new Error(claimA.code)
+        }
+        expect(windowOwnership.ownerOf(ID_1)).toBe(claimA.windowKey)
+        await windowOwnership.handleWindowClosing(claimA.windowKey, null)
+        if (i === 10 || i === 100) {
+          expect(computeSpy).toHaveBeenCalledTimes(scansBefore)
+        }
+      }
+    } finally {
+      nowSpy.mockRestore()
+    }
+  })
+
+  it.each([
+    { rowCount: 750, readerCount: 10 },
+    { rowCount: 7_500, readerCount: 100 }
+  ])(
+    'disposes fallback membership watch on final close without post-close scans or reconciliations ($rowCount rows, $readerCount readers)',
+    async ({ rowCount, readerCount }) => {
+      const makeRepo = (id: string, path: string, addedAt: number): Repo => ({
+        id,
+        path,
+        displayName: id,
+        badgeColor: '#000000',
+        addedAt
+      })
+      const toResolvedRow = (worktreeId: string, repo: Repo): ResolvedWorktree => {
+        const wt = resolvedWorktreeRow(worktreeId, HOST, repo, undefined)
+        if (!wt) {
+          throw new Error(`Invalid worktree id: ${worktreeId}`)
+        }
+        return wt
+      }
+
+      const repoA = makeRepo(REPO_A, '/tmp/ws-1', 1)
+      const extraRepos = Array.from({ length: 10 }, (_, i) =>
+        makeRepo(`repo-extra-${i}`, `/tmp/repo-extra-${i}`, i + 2)
+      )
+      const repos: Repo[] = [repoA, ...extraRepos]
+      const extraRowCount = rowCount - 2
+      const listedRows: ResolvedWorktree[] = [
+        toResolvedRow(WS_1, repoA),
+        ...Array.from({ length: extraRowCount }, (_, i) => {
+          const extraRepo = extraRepos[i % extraRepos.length]
+          return toResolvedRow(`${extraRepo.id}::/tmp/${extraRepo.id}-ws-${i}`, extraRepo)
+        })
+      ]
+      let scanGate: PromiseWithResolvers<void> | null = null
+
+      const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => repos }))
+      expect(runtime.parts.sidebar.workspaceRows).toBeNull()
+      const { windowOwnership } = runtime.parts.window
+      windowOwnership.setPorts({ windows: makeHarness([]).windows })
+
+      const computeSpy = vi
+        .spyOn(runtime.parts.catalog.worktreeCatalog, 'compute')
+        .mockImplementation(async () => {
+          const gate = scanGate
+          if (gate) {
+            await gate.promise
+          }
+          return { worktrees: [...listedRows], platformByRepoId: new Map() }
+        })
+      const reconcileSpy = vi.spyOn(windowOwnership, 'scheduleMembershipReconcile')
+      const pruneSpy = vi.spyOn(
+        runtime.parts.workspaceCreation,
+        'prunePendingCreatedWorktreesFromScan'
+      )
+
+      // Warm fleet snapshot across repo A and the 10 extra repos before any claims exist.
+      await runtime.parts.catalog.listResolvedWorktrees()
+      expect(computeSpy).toHaveBeenCalledTimes(1)
+
+      // Add repo B, bump inventory revision, start concurrent readers, and claim B past the wait.
+      const repoB = makeRepo(REPO_B, '/tmp/ws-b', 12)
+      repos.push(repoB)
+      listedRows.push(toResolvedRow(WS_B, repoB))
+      expect(listedRows).toHaveLength(rowCount)
+      bumpLocalWorktreeScanGeneration(REPO_B)
+
+      scanGate = Promise.withResolvers<void>()
+      const readers = Array.from({ length: readerCount }, () =>
+        runtime.parts.catalog.listResolvedWorktrees()
+      )
+      const claimB = await windowOwnership.claim(
+        { kind: 'project', hostId: HOST, repoId: REPO_B },
+        'new-window',
+        { cause: 'user' }
+      )
+      expect(claimB.ok).toBe(true)
+      if (!claimB.ok) {
+        throw new Error(claimB.code)
+      }
+      expect(computeSpy).toHaveBeenCalledTimes(2)
+
+      // Queue a follow-up refresh while in flight, then close the sole claimed window.
+      runtime.parts.events.notifyReposChangedForRemoteClients()
+      await windowOwnership.handleWindowClosing(claimB.windowKey, null)
+      expect(runtime.parts.catalog.resolvedWorktrees.onInvalidate).toBeUndefined()
+
+      const computesAtClose = computeSpy.mock.calls.length
+      const reconcilesAtClose = reconcileSpy.mock.calls.length
+      const prunesAtClose = pruneSpy.mock.calls.length
+
+      // Advance inventory revision before the in-flight scan resolves; disposed watch must not rerun or reconcile.
+      bumpLocalWorktreeScanGeneration(REPO_A)
+      scanGate.resolve()
+      scanGate = null
+      const readerResults = await Promise.all(readers)
+      await flushMicrotasks()
+
+      expect(readerResults).toHaveLength(readerCount)
+      for (const rows of readerResults) {
+        expect(rows).toHaveLength(rowCount)
+      }
+      expect(computeSpy.mock.calls.length - computesAtClose).toBe(0)
+      expect(reconcileSpy.mock.calls.length - reconcilesAtClose).toBe(0)
+      expect(pruneSpy.mock.calls.length - prunesAtClose).toBe(0)
+
+      // Live replacement: closing a queued watcher and claiming a replacement while in flight must only reconcile the replacement with 0 extra computes.
+      scanGate = Promise.withResolvers<void>()
+      const claimB2 = await windowOwnership.claim(
+        { kind: 'project', hostId: HOST, repoId: REPO_B },
+        'new-window',
+        { cause: 'user' }
+      )
+      expect(claimB2.ok).toBe(true)
+      if (!claimB2.ok) {
+        throw new Error(claimB2.code)
+      }
+      expect(computeSpy).toHaveBeenCalledTimes(3)
+
+      runtime.parts.events.notifyReposChangedForRemoteClients()
+      await windowOwnership.handleWindowClosing(claimB2.windowKey, null)
+
+      const claimReplacement = await windowOwnership.claim(
+        { kind: 'project', hostId: HOST, repoId: REPO_A },
+        'new-window',
+        { cause: 'user' }
+      )
+      expect(claimReplacement.ok).toBe(true)
+      if (!claimReplacement.ok) {
+        throw new Error(claimReplacement.code)
+      }
+      expect(computeSpy).toHaveBeenCalledTimes(3)
+
+      const computesBeforeResolve = computeSpy.mock.calls.length
+      const reconcilesBeforeResolve = reconcileSpy.mock.calls.length
+      const prunesBeforeResolve = pruneSpy.mock.calls.length
+
+      bumpLocalWorktreeScanGeneration(REPO_B)
+      scanGate.resolve()
+      scanGate = null
+      await flushMicrotasks()
+
+      expect(computeSpy.mock.calls.length - computesBeforeResolve).toBe(0)
+      expect(reconcileSpy.mock.calls.length - reconcilesBeforeResolve).toBe(1)
+      expect(pruneSpy.mock.calls.length - prunesBeforeResolve).toBe(1)
+      expect(windowOwnership.ownerOf(ID_1)).toBe(claimReplacement.windowKey)
+
+      await windowOwnership.handleWindowClosing(claimReplacement.windowKey, null)
+    }
+  )
 })

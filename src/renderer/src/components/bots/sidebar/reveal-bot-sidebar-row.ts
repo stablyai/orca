@@ -2,21 +2,22 @@ import { unfoldBotFolder } from '../folders/bot-folder-storage'
 import { hydrateBotPins, isBotPin } from './ordering/bot-pins'
 import { useAppStore } from '@/store'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
-import type { TabContentType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
+import type { TabContentType } from '#shared/workspace-layout/tab-groups/tab-types'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import {
   selectBotsListed,
   sidebarSectionVisibility
 } from '@/components/sidebar/sidebar-section-visibility'
 import { botSidebarVirtualScrollers } from './rows/bot-sidebar-virtual-scroll'
-import { botSidebarHostShown } from '../../../../../shared/bots/sidebar/bot-sidebar-host-filter'
+import { botSidebarHostShown } from '#shared/bots/sidebar/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   canHidePoppedOut,
   isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 type RevealableEntry = {
   kind: 'bot' | 'group'
@@ -125,7 +126,8 @@ export function revealBotSidebarRow({
   return cancel
 }
 
-function botsFolded(state: ReturnType<typeof useAppStore.getState>): boolean {
+/** Alone in the sidebar, Bots is always open, whatever fold is saved. */
+export function botsFolded(state: ReturnType<typeof useAppStore.getState>): boolean {
   if (!state.collapsedGroups.has(BOTS_GROUP_KEY)) {
     return false
   }
@@ -150,7 +152,7 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry, sidebarKey: str
   return (
     state.sidebarOpen &&
     !botsFolded(state) &&
-    (state.sidebarBody ?? 'workspaces') !== 'agents' &&
+    !selectSidebarShowingAgents(state) &&
     selectBotsListed(state) &&
     !(entry.kind === 'bot' && entry.paused && hidesPaused) &&
     !(

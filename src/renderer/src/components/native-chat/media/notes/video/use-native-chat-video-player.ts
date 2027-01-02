@@ -11,7 +11,7 @@ import {
   stopFollowingNativeChatVideoPictures
 } from './native-chat-video-picture'
 
-export const NATIVE_CHAT_VIDEO_SPEEDS: readonly number[] = [1, 1.5, 2, 0.5]
+const NATIVE_CHAT_VIDEO_SPEEDS: readonly number[] = [1, 1.5, 2, 0.5]
 
 type PlayerState = {
   time: number

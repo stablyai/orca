@@ -16,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import { normalizeGitLabLabels, StateBadge } from './gitlab-item-dialog-parts'
 import { GitLabConversationTab } from './gitlab-conversation-tab'
 import { GitLabDescriptionTab } from './gitlab-description-tab'
@@ -28,6 +28,7 @@ import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
 import type { GitLabPrimaryActions } from './use-gitlab-primary-actions'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type Props = {
   item: GitLabWorkItem | null
@@ -78,6 +79,18 @@ export function GitLabItemDialogView({
         side="right"
         showCloseButton={false}
         className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
+        onInteractOutside={preventOutsideDismissWhenDirty(detailsEditing.hasUnsavedChanges)}
+        onEscapeKeyDown={(event) => {
+          // Radix sees Escape before the inline details form, so leave it to cancel the edit.
+          // A save disables the fields, which drops focus to the page.
+          if (
+            state.detailsSaving ||
+            (event.target instanceof Element &&
+              event.target.closest('[data-gitlab-details-editor]'))
+          ) {
+            event.preventDefault()
+          }
+        }}
       >
         <VisuallyHidden.Root>
           <SheetTitle>
@@ -270,7 +283,11 @@ export function GitLabItemDialogView({
                         ) : null
                       }
                     >
-                      <Button variant="outline" size="sm" onClick={() => onCreateWorkspace(item)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onCreateWorkspace({ ...item, title: visibleTitle })}
+                      >
                         {t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
                       </Button>
                     </TaskStartSplit>

@@ -1,8 +1,8 @@
 // Runs the agent-question decision on every edge that can change it: a take, mail leaving a
 // mailbox a taker was waiting on, a delivery pass or typed pointer ending, a Dispatch or worker
 // start changing, a passed-on request settling or waiting on its owner, a chat's status observed or
-// closed, a terminal agent's phase, and the database opening. No timers: each edge decides with
-// fresh facts, one decision per taker at a time.
+// closed, its background work changing, a terminal agent's phase, and a start having brought takers
+// back. No polling: each edge decides with fresh facts, one decision per taker at a time.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/question-edges'
 import {
@@ -26,6 +26,8 @@ import { QuestionTakerHolds } from './question-taker-holds'
 
 export type QuestionReconcilerDeps = {
   reads: QuestionPartyReads
+  /** False while a start still brings takers back, and once Orca stops: they would read as stopped. */
+  readable(): boolean
   /** The notice writer for these questions, with any wording facts read first. */
   notices(taker: string, messageIds: readonly string[]): Promise<QuestionNoticeWriter>
   /** The taker key of a chat or terminal agent, from a live session id or a pty. */
@@ -75,7 +77,8 @@ export class QuestionReconciler {
     }
   }
 
-  /** Every taker still awaiting: at open, when a chat host installs, and on pause or delete. */
+  /** Every taker still awaiting: once a start brought them back, when a chat host installs, and on
+   *  pause or delete. */
   decideAll(decide: (taker: string) => boolean = () => true): void {
     for (const taker of awaitingTakers(this.db)) {
       if (decide(taker)) {
@@ -94,6 +97,12 @@ export class QuestionReconciler {
     if (this.watching()) {
       this.partyChanged(this.deps.sessionParty(sessionId), running)
     }
+  }
+
+  /** A chat changed while a decision read it, so that decision tells nothing: the chat's next
+   *  observation decides, as when it starts running during the read. */
+  chatReadOvertaken(sessionId: string): void {
+    this.changed(`running:${this.deps.sessionParty(sessionId)}`)
   }
 
   terminalChanged(party: string | null, working: boolean): void {
@@ -303,7 +312,7 @@ export class QuestionReconciler {
   }
 
   private async decide(taker: string): Promise<void> {
-    if (this.holds.defer(taker)) {
+    if (!this.deps.readable() || this.holds.defer(taker)) {
       return
     }
     const awaiting = awaitingQuestions(this.db, taker)
@@ -333,6 +342,9 @@ export class QuestionReconciler {
       facts = await readQuestionPartyFacts(this.db, this.deps.reads, parties)
     } finally {
       this.changing.delete(changes)
+    }
+    if (!this.deps.readable()) {
+      return
     }
     if (this.holds.defer(taker)) {
       this.record(taker, parties, facts, questions)

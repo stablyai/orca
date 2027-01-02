@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { NativeChatTranscriptScope } from '../../native-chat/native-chat-transcript-scope'
 import { createNativeChatFileLinkExistence } from '../../native-chat/links/actions/native-chat-file-link-existence'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -12,7 +12,7 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 type GroupFileContext = {
   fileLinkContext: NativeChatFileLinkContext

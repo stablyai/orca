@@ -27,6 +27,8 @@ export type TerminalWorkerRestartResumeDeps = {
     session: WorkerResumeSession,
     mutationId: string
   ) => Promise<{ handle: string } | null>
+  /** Starts the pane again in its conversation, never as a shell or a fresh agent; false when it is gone. */
+  startPane: (worktreeId: string, paneKey: string, session: WorkerResumeSession) => Promise<boolean>
   terminalAuthority: (
     handle: string
   ) => { paneKey: string; processIncarnation: string; hostScope?: string } | null
@@ -188,11 +190,16 @@ export abstract class RestartResumeHolds {
       return false
     }
     this.reopening.add(dispatchId)
+    return this.inReopenSlot(() => this.reopenNow(dispatchId, worker)).finally(() =>
+      this.reopening.delete(dispatchId)
+    )
+  }
+
+  protected async inReopenSlot(start: () => Promise<boolean>): Promise<boolean> {
     await this.reopenSlot()
     try {
-      return await this.reopenNow(dispatchId, worker)
+      return await start()
     } finally {
-      this.reopening.delete(dispatchId)
       this.reopensRunning -= 1
       this.reopenQueue.shift()?.()
     }
@@ -213,7 +220,7 @@ export abstract class RestartResumeHolds {
 
   private reopenNow(dispatchId: string, worker: HeldWorker): Promise<boolean> {
     const db = this.deps.getDb()
-    // Stopped, released or dismissed while it waited: nothing starts, and today's outcome settles it.
+    // Stopped, released or dismissed while it waited: nothing starts, and `giveUp` settles it.
     if (this.held.get(dispatchId) !== worker || !db || !isWorkerRestartResumeOpen(db, dispatchId)) {
       this.giveUp(dispatchId)
       return Promise.resolve(false)

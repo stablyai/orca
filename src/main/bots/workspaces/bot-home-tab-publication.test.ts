@@ -65,8 +65,9 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal profile store stub for headless OrcaRuntimeService.
   const runtime = new OrcaRuntimeService(withInMemorySessions(storeStub) as never)
-  Object.defineProperty(runtime, 'bots', {
+  Object.defineProperty(runtime.parts.bots, 'records', {
     value: {
+      oldOwners: { nameOf: () => undefined },
       assertEnabled: () => {},
       list: () => [bot],
       setChatSession: vi.fn()

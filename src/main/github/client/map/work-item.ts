@@ -1,6 +1,6 @@
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import { isDefaultGitHubHost } from '../../../../shared/github/repositories/repository-identity-key'
-import { extractGitHubLabelData } from '../../../../shared/github/work-items/label-colors'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
+import { extractGitHubLabelData } from '#shared/github/work-items/label-colors'
 import {
   authorFieldsFromUnknown,
   createdAtFromUnknown,

@@ -1,6 +1,11 @@
 // A bot picked under `@` in a workspace chat: the message names it as `[Bot: <name>](bot:<id>)`, one on
 // a paired server as `(bot:<id>@<server id>)`, or one of its chats as `(bot-chat:<id>/<chatId>)`, bound
 // to what was picked, and only that message tells the agent who the bot is and how to ask it.
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import type { Bot } from '../../bot-types'
 import {
   BOT_ADDRESS_PREFIX,
@@ -84,13 +89,13 @@ export function botMentionChatsMatching<Chat extends { search: string }>(
   chats: readonly Chat[],
   filter: string
 ): readonly Chat[] {
-  const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+  const words = toSearchWords(filter)
   if (words.length === 0) {
     return chats
   }
   return chats.filter((chat) => {
-    const text = chat.search.toLowerCase()
-    return words.every((word) => text.includes(word))
+    const text = foldSearchText(chat.search)
+    return words.every((word) => includesComposedSearchText(text, word))
   })
 }
 
@@ -109,24 +114,37 @@ export function botMentionTokens(text: string): BotMention[] {
   return splitBotMentions(text).filter((part) => typeof part !== 'string')
 }
 
+type PositionedBotMention = BotMention & { start: number; end: number }
+
+function readBotMention(found: RegExpExecArray): PositionedBotMention | undefined {
+  const [token, escapedName, botId, client, writtenServer, chatBotId, chatId] = found
+  const name = escapedName.replace(/\\(.)/g, '$1')
+  const at = { start: found.index, end: found.index + token.length }
+  if (!botId) {
+    return { name, id: chatBotId, chatId, ...at }
+  }
+  if (client) {
+    return { name, id: botId, client, ...at }
+  }
+  if (!writtenServer) {
+    return { name, id: botId, ...at }
+  }
+  const server = decodeServer(writtenServer)
+  return server === null ? undefined : { name, id: botId, server, ...at }
+}
+
+const MENTION_AT = new RegExp(MENTION.source, 'y')
+
+/** Read just the token at the Markdown cursor, skipping escaped openers elsewhere. */
+export function botMentionAt(text: string, start: number): PositionedBotMention | undefined {
+  MENTION_AT.lastIndex = start
+  const found = MENTION_AT.exec(text)
+  return found ? readBotMention(found) : undefined
+}
+
 /** Each bot token in `text` with where it sits: `start` and `end` offsets into `text`. */
-export function botMentionsAt(text: string): (BotMention & { start: number; end: number })[] {
-  return [...text.matchAll(MENTION)].flatMap((found) => {
-    const [token, escapedName, botId, client, writtenServer, chatBotId, chatId] = found
-    const name = escapedName.replace(/\\(.)/g, '$1')
-    const at = { start: found.index, end: found.index + token.length }
-    if (!botId) {
-      return { name, id: chatBotId, chatId, ...at }
-    }
-    if (client) {
-      return { name, id: botId, client, ...at }
-    }
-    if (!writtenServer) {
-      return { name, id: botId, ...at }
-    }
-    const server = decodeServer(writtenServer)
-    return server === null ? [] : { name, id: botId, server, ...at }
-  })
+export function botMentionsAt(text: string): PositionedBotMention[] {
+  return [...text.matchAll(MENTION)].flatMap((found) => readBotMention(found) ?? [])
 }
 
 /** `text` cut at each bot token, in order: the text between, and each token's name, id and chat. */
@@ -215,7 +233,7 @@ function inert(text: string): string {
 
 /** Why a picked chat gets no command: the delivery check's reason, a chat that isn't the bot's, or the
  *  chat the message is written in. */
-export type BotMentionChatRefusal = BotChatUnreachable | 'not-its-chat' | 'self'
+type BotMentionChatRefusal = BotChatUnreachable | 'not-its-chat' | 'self'
 
 /** A picked chat as the host checked it: its id and title when it takes mail, else why not. */
 export type BotMentionChat =

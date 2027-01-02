@@ -1,4 +1,6 @@
 import { defineMethod } from '../../core'
+import { projectRemovalRpcCaller } from '../../callers/rpc-caller-identity'
+import { refuseAgentProjectInStoppedDistro } from './agent-project-stopped-distro'
 import { ownerOnly } from '../bots/access/caller-gates'
 import { refuseWindowsDriveGitMembers } from '../../../repositories/windows-drive-folder-exemption'
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
@@ -16,7 +18,7 @@ import {
   ProjectSecretBindingsList,
   ProjectSecretsReadinessCheck,
   ProjectUpdate
-} from '../../../../../shared/rpc-contract/projects/project-runtime-params'
+} from '#shared/rpc-contract/projects/project-runtime-params'
 import {
   projectCatalogIcons,
   readCatalogIcons
@@ -61,7 +63,7 @@ export const PROJECT_RUNTIME_METHODS = [
       // Members are validated before any write; a Git member never sources from a Windows drive.
       await refuseWindowsDriveGitMembers(
         params.updates.members,
-        (repoId) => context.runtime.requireStore?.().getRepo(repoId)?.path
+        (repoId) => context.runtime.parts.host.requireStore().getRepo(repoId)?.path
       )
       return {
         project: context.runtime.updateProject(params.projectId, params.updates)
@@ -95,12 +97,15 @@ export const PROJECT_RUNTIME_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectHostSetupExistingFolder,
-    handler: async (params, context) => ({
-      result: projectRepoResultVisibilityForClient(
-        await context.runtime.setupProjectExistingFolder(params),
-        context
-      )
-    })
+    handler: async (params, context) => {
+      await refuseAgentProjectInStoppedDistro(context, params)
+      return {
+        result: projectRepoResultVisibilityForClient(
+          await context.runtime.setupProjectExistingFolder(params),
+          context
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'projectHostSetup.clone',
@@ -108,12 +113,20 @@ export const PROJECT_RUNTIME_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectHostSetupClone,
-    handler: async (params, context) => ({
-      result: projectRepoResultVisibilityForClient(
-        await context.runtime.setupProjectClone(params),
-        context
-      )
-    })
+    handler: async (params, context) => {
+      await refuseAgentProjectInStoppedDistro(context, {
+        path: params.destination,
+        cloneUrl: params.url,
+        projectId: params.projectId,
+        hostId: params.hostId
+      })
+      return {
+        result: projectRepoResultVisibilityForClient(
+          await context.runtime.setupProjectClone(params),
+          context
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'projectHostSetup.update',
@@ -136,7 +149,7 @@ export const PROJECT_RUNTIME_METHODS = [
     params: ProjectHostSetupDelete,
     handler: (params, context) => ({
       result: projectRepoResultVisibilityForClient(
-        context.runtime.deleteProjectHostSetup(params),
+        context.runtime.deleteProjectHostSetup(params, projectRemovalRpcCaller(context)),
         context
       )
     })

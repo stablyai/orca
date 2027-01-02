@@ -5,7 +5,7 @@
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -28,6 +28,7 @@ import { stripSentImagePromptMarkers } from '../../../../../../shared/native-cha
 import { BotItemActivityCard, BotItemActorAvatar } from '../activity/BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from '../BotItemMarkdown'
+import { BotItemBotNamesContext } from '../BotItemAssigneeMenu'
 import type { BotItemActivityEntry } from '../../../../../../shared/bots/items/bot-item-activity'
 import {
   botItemActorName,
@@ -44,7 +45,7 @@ import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from '../questions/bot-item-held-answers'
 import type { BotItemQuickReplyActions } from '../questions/use-bot-item-question-steps'
 
-function NeedsYouTag(): React.JSX.Element {
+export function NeedsYouTag(): React.JSX.Element {
   const t = useTranslate()
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text">
@@ -151,7 +152,15 @@ export function BotItemCommentCard({
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
   )
   const showSender = showsBotItemSenderHeader(event.actor)
-  const name = showSender ? botItemActorName(event, item, t, bot, viewerAccountId) : undefined
+  const botNames = useContext(BotItemBotNamesContext)
+  // After a handover the first agent is no longer the owner, but its name is still known.
+  const otherBotName =
+    event.actor.kind === 'bot' && event.actor.botId !== item.owner.botId
+      ? botNames.get(event.actor.botId)
+      : undefined
+  const name = showSender
+    ? (otherBotName ?? botItemActorName(event, item, t, bot, viewerAccountId))
+    : undefined
   const at = isBotItemCommentUnsent(notice) ? undefined : event.at
   const fullTime = useNativeChatMessageTimeLabel(at)
   const jump =
@@ -241,13 +250,7 @@ export function BotItemCommentCard({
           ) : (
             <BotItemMarkdown
               text={words}
-              // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
-              // lists widen their own start padding.
-              className={
-                rows
-                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9'
-                  : undefined
-              }
+              className={rows ? 'text-muted-foreground [&_*]:text-muted-foreground' : undefined}
             />
           )
         ) : null}

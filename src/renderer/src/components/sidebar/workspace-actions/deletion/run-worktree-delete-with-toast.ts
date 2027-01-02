@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { readIpcErrorDetailOrName } from '@/runtime/errors/ipc-error'
+import { uncodedFailureToastText, readIpcErrorDetailOrName } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { translate } from '@/i18n/i18n'
@@ -7,8 +7,8 @@ import {
   resolveWorktreeOperationRoute,
   resolveWorktreeOperationRouteForHost
 } from '@/lib/workspace/ownership/worktree-operation-route'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { isSameWorktreeCopy, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { showLazyDeleteWorktreeFailureToast } from './load-delete-worktree-failure-toast'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
@@ -17,7 +17,7 @@ import { blockRemovalForUnsavedFilesInAnyWindow } from './removal-unsaved-files'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { openWslOfflineWorkspaceForget } from './wsl-offline-workspace-forget'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function viewWorktreeDiff(
@@ -74,7 +74,8 @@ export function runWorktreeDeleteWithToast(
   }
   const showFailureToast = (
     error: string,
-    state: ReturnType<typeof getDeleteStateForWorktreeHost>
+    state: ReturnType<typeof getDeleteStateForWorktreeHost>,
+    staysOpen = false
   ): Promise<void> => {
     const currentState = useAppStore.getState()
     const route = target.executionHostId
@@ -125,6 +126,7 @@ export function runWorktreeDeleteWithToast(
       worktreeId,
       executionHostId: target.executionHostId,
       dismissWhenRowRemoved: true,
+      staysOpen,
       instanceId: refusedRow?.instanceId,
       worktreeName,
       nestedRemovalTarget: route ? target : undefined,
@@ -157,18 +159,24 @@ export function runWorktreeDeleteWithToast(
     // Retries may fail at a different gate; show its actionable toast so another refusal is not a dead end.
     const failed = (description: string): void => {
       const retryState = deleteState()
-      if (retryState?.canForceDelete === true || retryState?.canWaiveArchiveHook === true) {
-        void showFailureToast(description, retryState)
+      const waivedArchive = retry.allowFailedArchiveHook === true
+      if (
+        retryState &&
+        (waivedArchive || retryState.canForceDelete || retryState.canWaiveArchiveHook)
+      ) {
+        void showFailureToast(description, retryState, waivedArchive)
         return
       }
-      toast.error(
+      const [title, words] = uncodedFailureToastText(
         retry.failedTitle ??
           translate(
             'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
             'Failed to delete workspace'
           ),
-        { description, ...viewAction }
+        description,
+        worktreeName
       )
+      toast.error(title, { ...words, ...viewAction })
     }
     // Why: edits made since the first attempt would close unlisted; refuse until saved or closed.
     if (
@@ -191,7 +199,7 @@ export function runWorktreeDeleteWithToast(
         ? { assertBeforeDispatch: options.assertBeforeDispatch }
         : {})
     })
-    leaveActiveWorktreeBeingDeleted([deleteTarget])
+    leaveActiveWorktreeBeingDeleted([currentRow() ?? deleteTarget])
     retryRemoval
       .then((result) => {
         if (!result.ok) {
@@ -234,11 +242,14 @@ export function runWorktreeDeleteWithToast(
     })
     .catch((err: unknown) => {
       toast.error(
-        translate(
-          'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
-          'Failed to delete workspace'
-        ),
-        { description: readIpcErrorDetailOrName(err) }
+        ...uncodedFailureToastText(
+          translate(
+            'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
+            'Failed to delete workspace'
+          ),
+          readIpcErrorDetailOrName(err),
+          worktreeName
+        )
       )
       return false
     })

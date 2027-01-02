@@ -16,14 +16,14 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { getHostSettingOverride } from '../../../../../../shared/execution-host/host-setting-overrides'
+} from '#shared/execution-host/execution-host'
+import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
 import {
   relayedWslHostOf,
   subscribeRelayedWslHosts
-} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   EXECUTION_HOST_LABEL_FIELDS,
   selectExecutionHostDisplayLabel
@@ -81,7 +81,8 @@ function EgressIndicatorButton({
               aria-label={description}
               data-testid="ssh-egress-indicator"
               data-egress={egress}
-              // Why: the address bar form focuses its input on any click inside it.
+              // Why: the address bar form focuses its input on any press/click inside it.
+              onMouseDown={(event) => event.stopPropagation()}
               onClick={(event) => event.stopPropagation()}
             >
               {icon}
@@ -97,6 +98,7 @@ function EgressIndicatorButton({
         align="start"
         sideOffset={8}
         className="w-72 p-3"
+        onMouseDown={(event) => event.stopPropagation()}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="text-sm font-medium break-words text-foreground">{description}</div>
@@ -269,7 +271,7 @@ export function SshEgressIndicator({
 }
 
 /** A teammate's page sends only loopback through the shared host (browserRouteProxyBypassRules); null while unknown. */
-export function remoteRuntimeEgressCopy(
+function remoteRuntimeEgressCopy(
   t: Translate,
   args: {
     presentation: 'client-hosted' | 'streamed'

@@ -31,7 +31,8 @@ import {
 import { isWorkspaceCleanupLockedByGit } from './workspace-cleanup-git-lock'
 import {
   createCleanupRepoReads,
-  type CleanupRepoReads
+  type CleanupRepoReads,
+  readActivityWithCompanions
 } from './workspace-cleanup-companion-evidence'
 import {
   createWorkspaceCleanupProgressEmitter,
@@ -61,7 +62,10 @@ export async function scanWorkspaceCleanup(
 ): Promise<WorkspaceCleanupScanResult> {
   throwIfWorkspaceCleanupScanAborted(options.signal)
   const scannedAt = Date.now()
-  const targetWorktreeIdsByRepo = getTargetWorktreeIdsByRepo(args)
+  const targetWorktreeIdsByRepo = getTargetWorktreeIdsByRepo(
+    args,
+    options.allowUnboundedTargets ? Number.POSITIVE_INFINITY : undefined
+  )
   if (hasTargetedWorkspaceCleanupScan(args) && targetWorktreeIdsByRepo.size === 0) {
     return { scannedAt, candidates: [], errors: [] }
   }
@@ -248,10 +252,18 @@ async function scanLocalRepoWorkspaces(
       )
       // Unasked reads must not boot a stopped distro; the row waits until it runs.
       const wslStopped = (await distroKeptStopped(worktree.path)) !== null
-      const worktreeWithActivity =
-        wslStopped || (targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent)
-          ? persistedActivityWorktree
-          : await args.repoReads.forRepo(repo).readActivity(route, worktree)
+      const companions = await args.repoReads.companionsOf(worktree)
+      const {
+        worktree: worktreeWithActivity,
+        activityUnreadable,
+        companionActivityUnreadable
+      } = wslStopped || (targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent)
+        ? {
+            worktree: persistedActivityWorktree,
+            activityUnreadable: false,
+            companionActivityUnreadable: false
+          }
+        : await readActivityWithCompanions(args.repoReads, route, { repo, worktree, companions })
       const isInactive = isWorkspaceInactiveForCleanup(worktreeWithActivity, scannedAt)
       if (!targetWorktreeIds && !includeAllWorkspaces && !isInactive) {
         return null
@@ -259,7 +271,6 @@ async function scanLocalRepoWorkspaces(
       if (!reportDiscoveredUpfront) {
         onWorktreesDiscovered?.(1)
       }
-      const companions = await args.repoReads.companionsOf(worktreeWithActivity)
       const lockedByGit =
         (await isWorkspaceCleanupLockedByGit(worktree, discovered, signal)) ||
         companions.some((companion) => companion.lockedByGit)
@@ -268,6 +279,8 @@ async function scanLocalRepoWorkspaces(
         worktree: worktreeWithActivity,
         lockedByGit,
         wslStopped,
+        activityUnreadable,
+        companionActivityUnreadable,
         scannedAt,
         route,
         prCache,
@@ -291,7 +304,8 @@ async function scanLocalRepoWorkspaces(
           repo,
           worktreeWithActivity,
           scannedAt,
-          lockedByGit
+          lockedByGit,
+          activityUnreadable
         )
       })
       const botHolds = await getRepoBotHolds()

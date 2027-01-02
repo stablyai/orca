@@ -1,5 +1,4 @@
-export const FLOATING_TERMINAL_PANEL_VIEW_STATE_STORAGE_KEY =
-  'orca-floating-terminal-panel-view-state-v1'
+const FLOATING_TERMINAL_PANEL_VIEW_STATE_STORAGE_KEY = 'orca-floating-terminal-panel-view-state-v1'
 
 export type FloatingTerminalPanelViewState = {
   open: boolean
@@ -32,7 +31,7 @@ export function readPersistedFloatingTerminalPanelViewState(): FloatingTerminalP
   }
 }
 
-export function persistFloatingTerminalPanelViewState(state: FloatingTerminalPanelViewState): void {
+function persistFloatingTerminalPanelViewState(state: FloatingTerminalPanelViewState): void {
   try {
     getWindowStorage()?.setItem(
       FLOATING_TERMINAL_PANEL_VIEW_STATE_STORAGE_KEY,

@@ -1,8 +1,8 @@
 import {
   abortSignalReason,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
-import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
+} from '#shared/concurrency/abort-signal-reason'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { field } from './shared-servers/codex-shared-server-frames'
 
 const THREAD_CLOSE_TIMEOUT_MS = 10_000

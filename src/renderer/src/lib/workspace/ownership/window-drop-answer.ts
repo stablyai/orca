@@ -1,4 +1,4 @@
-import type { WindowDropHighlightItem } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import type { WindowDropHighlightItem } from '#shared/window-ownership/window-ownership-contracts'
 import {
   ownerWindowKeyOfProject,
   ownerWindowKeyOfWorkspace,
@@ -6,7 +6,7 @@ import {
 } from './window-ownership-client'
 
 /** Past main's own limit for a window that never opens, so only a lost answer gets here. */
-export const WINDOW_DROP_ANSWER_LIMIT_MS = 12_000
+const WINDOW_DROP_ANSWER_LIMIT_MS = 12_000
 
 function ownerOf(claim: WindowDropHighlightItem['claim']): string {
   return claim.kind === 'project'

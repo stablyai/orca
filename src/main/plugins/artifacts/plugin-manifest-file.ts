@@ -1,13 +1,16 @@
 import { createReadStream } from 'node:fs'
 import { join } from 'node:path'
-import { PLUGIN_MANIFEST_FILENAME } from '../../../shared/plugins/manifest/plugin-manifest'
-import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { PLUGIN_MANIFEST_FILENAME } from '#shared/plugins/manifest/plugin-manifest'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 // Bound startup/preview metadata reads independently of artifact payload sizes.
-export const PLUGIN_MANIFEST_MAX_BYTES = 1024 * 1024
+const PLUGIN_MANIFEST_MAX_BYTES = 1024 * 1024
 
 /** The manifest text with any BOM kept, for strict checks that must reject what older Orca cannot read. */
-export async function readPluginManifestFileText(rootDir: string): Promise<string> {
+export async function readPluginManifestFileText(
+  rootDir: string,
+  observeBytes?: (bytes: Buffer) => void
+): Promise<string> {
   const chunks: Buffer[] = []
   let totalBytes = 0
   const stream = createReadStream(join(rootDir, PLUGIN_MANIFEST_FILENAME))
@@ -19,10 +22,15 @@ export async function readPluginManifestFileText(rootDir: string): Promise<strin
     }
     chunks.push(bytes)
   }
-  return Buffer.concat(chunks, totalBytes).toString('utf8')
+  const bytes = Buffer.concat(chunks, totalBytes)
+  observeBytes?.(bytes)
+  return bytes.toString('utf8')
 }
 
-export async function readPluginManifestText(rootDir: string): Promise<string> {
+export async function readPluginManifestText(
+  rootDir: string,
+  observeBytes?: (bytes: Buffer) => void
+): Promise<string> {
   // Why strip here: every caller parses this text as JSON, and an editor's BOM is not a syntax error.
-  return withoutByteOrderMark(await readPluginManifestFileText(rootDir))
+  return withoutByteOrderMark(await readPluginManifestFileText(rootDir, observeBytes))
 }
