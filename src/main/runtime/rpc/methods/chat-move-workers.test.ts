@@ -1,4 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  mintStructuredWorkerHandle,
+  mintStructuredWorkerPaneKey,
+  structuredWorkerProcessIncarnation
+} from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { botChat } from './orchestration/federation/sending-bot-turn.test-fixture'
 import { ensureRemoteDispatchRecord } from '../../orchestration/db/remote-owned/remote-dispatch-identity'
 import { openRemoteRunLink } from '../../orchestration/db/remote-owned/remote-run-links'
 import { hasRunningWorkers } from './chat-move-check'
@@ -23,6 +32,7 @@ beforeEach(async () => {
     .run(CHAT, dispatchId)
 })
 afterEach(() => {
+  setStructuredAgentSessionHost(null)
   fixture.db.close()
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -112,5 +122,61 @@ it('lets a bot go from a worker that a paired server started and never reported'
   })
   ensureRemoteDispatchRecord(db, link, { dispatchId: 'ctx_there', taskId: task.id }, undefined)
   db.db.prepare('UPDATE remote_dispatches SET creator_orca_session_id = ?').run(CHAT)
+  expect(await holds()).toBe(false)
+})
+
+/** Makes the worker one in a chat, whose agent is attached, starting or neither. */
+function chatWorkerIs(agent: 'live' | 'starting' | 'resting') {
+  const id = testOrcaSessionId('3a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
+  const handle = mintStructuredWorkerHandle()
+  const { record } = botChat('Docs', id)
+  const ownerObservation = {
+    ...record.ownerObservation,
+    claimStatus: agent === 'live' ? ('live' as const) : ('released' as const),
+    deathEvidence: agent === 'resting' ? { observedAt: NOW, evictedIdle: true as const } : null
+  }
+  const saved = { ...record, ownerObservation }
+  const store = {
+    getConversation: () => saved,
+    listConversations: () => [saved],
+    getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [id] }),
+    isSessionTabRetired: () => false,
+    isSessionInBackground: () => false
+  }
+  const host = {
+    deps: { store },
+    tabs: {
+      getPersistedVisibleSessionTabIndex: store.getVisibleSessionTabIndex,
+      isSessionTabVisible: () => true
+    },
+    hasSession: () => agent === 'live',
+    reads: { agentStarting: () => agent === 'starting' }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: liveness reads only these of the host.
+  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+  const { db } = fixture.db
+  db.prepare('UPDATE worker_dispatches SET agent_terminal_handle = ? WHERE dispatch_id = ?').run(
+    handle,
+    dispatchId
+  )
+  db.prepare('UPDATE dispatch_contexts SET assignee_handle = ? WHERE id = ?').run(
+    handle,
+    dispatchId
+  )
+  db.prepare(
+    'UPDATE worker_terminal_resources SET terminal_handle = ?, pane_key = ?, process_incarnation = ? WHERE owner_dispatch_id = ?'
+  ).run(handle, mintStructuredWorkerPaneKey(id), structuredWorkerProcessIncarnation(id), dispatchId)
+}
+
+it('holds a bot for a worker in a chat whose agent runs or is just starting', async () => {
+  chatWorkerIs('live')
+  expect(await holds()).toBe(true)
+  chatWorkerIs('starting')
+  expect(await holds()).toBe(true)
+})
+
+// Nobody would wake it, so the wait would never end.
+it('lets a bot go from a worker in a chat that was put to rest', async () => {
+  chatWorkerIs('resting')
   expect(await holds()).toBe(false)
 })

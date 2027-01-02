@@ -8,6 +8,11 @@ import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-se
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { readDispatchWorkers } from './orchestration/worker/session-workers-method'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  observeStructuredSession,
+  structuredWorkerSession
+} from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
 import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
@@ -138,7 +143,13 @@ export async function hasRunningWorkers(
       return false
     }
     if (chatSessionId) {
-      return state === 'working'
+      // One at rest says 'working' too, until somebody writes to it.
+      const running = structuredWorkerSession({ sessionId: chatSessionId })
+      return (
+        running.kind === 'here' &&
+        (observeStructuredSession(running.sessionId).status === 'live' ||
+          getStructuredAgentSessionHost()?.reads.agentStarting(running.sessionId) === true)
+      )
     }
     const seen = await agents.checkTerminalAgentPresence(address, startedAt).catch(() => null)
     return seen === 'live' || (seen !== 'exited' && agents.isTerminalRunningAgent(address))
