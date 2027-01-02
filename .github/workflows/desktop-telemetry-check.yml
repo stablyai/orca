@@ -1,0 +1,263 @@
+name: Desktop telemetry check
+
+on:
+  push:
+    branches:
+      - desktop-telemetry-check-final
+
+permissions:
+  contents: read
+
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+
+      - name: Fetch packaged terminal host
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/host-pkg" "$RUNNER_TEMP/results"
+          ZIP="$RUNNER_TEMP/host-pkg/orca-mac.zip"
+          curl -fSL "https://github.com/stablyai/orca-hourly/releases/download/v1.4.331-hourly.202701021501/Orca-1.4.331-hourly.202701021501-arm64-mac.zip" -o "$ZIP"
+          ditto -x -k "$ZIP" "$RUNNER_TEMP/host-pkg/unpacked"
+          SRC="$RUNNER_TEMP/host-pkg/unpacked/Orca.app/Contents/Resources/bin/orca-terminal-host"
+          DEST="native/orca-terminal-host/.build/darwin-arm64/orca-terminal-host"
+          mkdir -p "$(dirname "$DEST")"
+          cp "$SRC" "$DEST"
+          chmod +x "$DEST"
+          {
+            shasum -a 256 "$ZIP"
+            shasum -a 256 "$DEST"
+            "$DEST" --version
+          } | tee "$RUNNER_TEMP/results/checksums.txt"
+
+      - name: Build desktop app and stand-in CLI
+        shell: bash
+        env:
+          ORCA_BUILD_IDENTITY: stable
+          ORCA_POSTHOG_WRITE_KEY: phc_local_test_capture_key
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          set -euo pipefail
+          pnpm run build:cli
+          pnpm run build:electron-vite
+          mkdir -p "$RUNNER_TEMP/standin"
+          pnpm exec bun build --compile --outfile "$RUNNER_TEMP/standin/agy" .github/qa-telemetry/standin-agy.mjs
+          chmod +x "$RUNNER_TEMP/standin/agy"
+          "$RUNNER_TEMP/standin/agy" --version
+
+      - name: Prepare disposable keychain and firewall
+        shell: bash
+        run: |
+          set -euo pipefail
+          ORIG_KC="$(security default-keychain -d user | tr -d ' "')"
+          printf '%s\n' "$ORIG_KC" > "$RUNNER_TEMP/orig-keychain.txt"
+          KC="$RUNNER_TEMP/fixture.keychain-db"
+          security create-keychain -p "" "$KC"
+          security set-keychain-settings "$KC"
+          security unlock-keychain -p "" "$KC"
+          security list-keychains -d user -s "$KC" "$ORIG_KC"
+          security default-keychain -d user -s "$KC"
+
+          cat > "$RUNNER_TEMP/pf-block.conf" <<'EOF'
+          pass quick on lo0 all
+          block return out quick proto tcp all group = 12
+          block return out quick proto udp all group = 12
+          EOF
+          sudo pfctl -E >/dev/null 2>&1 || true
+          sudo pfctl -f "$RUNNER_TEMP/pf-block.conf"
+          BLOCK_GID="$(sudo -u "$USER" -g everyone id -g)"
+          test "$BLOCK_GID" = "12"
+          set +e
+          sudo -u "$USER" -g everyone curl -sS --max-time 4 https://us.i.posthog.com/ >/dev/null 2>&1
+          PROBE_RC=$?
+          set -e
+          {
+            cat "$RUNNER_TEMP/pf-block.conf"
+            echo "Verified group everyone GID: $BLOCK_GID"
+            echo "Blocked probe exit code for group 12 (everyone): $PROBE_RC"
+          } | tee "$RUNNER_TEMP/results/firewall.txt"
+          test "$PROBE_RC" -eq 7 -o "$PROBE_RC" -eq 6 -o "$PROBE_RC" -eq 28
+
+      - name: Run desktop telemetry suite
+        shell: bash
+        env:
+          QA_MAC_BLOCK_GROUP: everyone
+        run: |
+          set -euo pipefail
+          node .github/qa-telemetry/hosted-suite.mjs \
+            --worktree "$PWD" \
+            --scripts-dir "$PWD/.github/qa-telemetry" \
+            --out-dir "$RUNNER_TEMP/results" \
+            --agy-bin "$RUNNER_TEMP/standin/agy" \
+            --host-bin "$PWD/native/orca-terminal-host/.build/darwin-arm64/orca-terminal-host" \
+            >"$RUNNER_TEMP/results/driver.log" 2>&1
+          cat "$RUNNER_TEMP/results/driver.log"
+
+      - name: Restore firewall and keychain
+        if: always()
+        shell: bash
+        run: |
+          sudo pfctl -f /etc/pf.conf >/dev/null 2>&1 || true
+          if [ -f "$RUNNER_TEMP/orig-keychain.txt" ]; then
+            ORIG_KC="$(cat "$RUNNER_TEMP/orig-keychain.txt")"
+            security default-keychain -d user -s "$ORIG_KC" || true
+            security list-keychains -d user -s "$ORIG_KC" || true
+          fi
+          rm -f "$RUNNER_TEMP/fixture.keychain-db" || true
+
+      - name: Upload macOS results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-mac
+          path: ${{ runner.temp }}/results
+          retention-days: 3
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+
+      - name: Check WSL availability
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\results" | Out-Null
+          $out = @()
+          $out += "PSModuleAnalysisCachePath=$env:PSModuleAnalysisCachePath"
+          try {
+            $s = (& wsl.exe --status 2>&1 | Out-String)
+            $out += "wsl --status exit=$LASTEXITCODE"
+            $out += $s
+          } catch {
+            $out += "wsl --status error: $_"
+          }
+          try {
+            $l = (& wsl.exe -l -v 2>&1 | Out-String)
+            $out += "wsl -l -v exit=$LASTEXITCODE"
+            $out += $l
+          } catch {
+            $out += "wsl -l -v error: $_"
+          }
+          $out -join "`n" | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\results\wsl-check.txt"
+          Get-Content "$env:RUNNER_TEMP\results\wsl-check.txt"
+          $global:LASTEXITCODE = 0
+          exit 0
+
+      - name: Fetch packaged terminal host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\host-pkg" | Out-Null
+          $setup = "$env:RUNNER_TEMP\host-pkg\orca-windows-setup.exe"
+          & curl.exe -fSL "https://github.com/stablyai/orca-hourly/releases/download/v1.4.331-hourly.202701021501/orca-windows-setup.exe" -o $setup
+          & 7z x $setup "-o$env:RUNNER_TEMP\host-pkg\nsis" -y | Out-Null
+          & 7z x "$env:RUNNER_TEMP\host-pkg\nsis\`$PLUGINSDIR\app-64.7z" "resources/bin/orca-terminal-host.exe" "-o$env:RUNNER_TEMP\host-pkg\app" -y | Out-Null
+          $src = "$env:RUNNER_TEMP\host-pkg\app\resources\bin\orca-terminal-host.exe"
+          $dest = Join-Path $PWD "native\orca-terminal-host\.build\win32-x64\orca-terminal-host.exe"
+          New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+          Copy-Item $src $dest -Force
+          $setupHash = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower()
+          $hostHash = (Get-FileHash -Algorithm SHA256 $dest).Hash.ToLower()
+          $ver = (& $dest --version 2>&1 | Out-String).Trim()
+          @(
+            "setup_sha256=$setupHash"
+            "host_sha256=$hostHash"
+            "host_version=$ver"
+            "PSModuleAnalysisCachePath=$env:PSModuleAnalysisCachePath"
+          ) | Tee-Object "$env:RUNNER_TEMP\results\checksums.txt"
+
+      - name: Build desktop app and stand-in CLI
+        shell: bash
+        env:
+          ORCA_BUILD_IDENTITY: stable
+          ORCA_POSTHOG_WRITE_KEY: phc_local_test_capture_key
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          set -euo pipefail
+          pnpm run build:cli
+          pnpm run build:electron-vite
+          mkdir -p "$RUNNER_TEMP/standin"
+          pnpm exec bun build --compile --outfile "$RUNNER_TEMP/standin/agy.exe" .github/qa-telemetry/standin-agy.mjs
+          "$RUNNER_TEMP/standin/agy.exe" --version
+
+      - name: Configure Windows Firewall outbound non-loopback block
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $electronExe = Join-Path $PWD "node_modules\electron\dist\electron.exe"
+          $hostExe = Join-Path $PWD "native\orca-terminal-host\.build\win32-x64\orca-terminal-host.exe"
+          $agyExe = "$env:RUNNER_TEMP\standin\agy.exe"
+          netsh advfirewall set allprofiles state on | Out-Null
+          foreach ($entry in @(
+            @{ Name = 'DesktopTelemetryCheckElectron'; Path = $electronExe },
+            @{ Name = 'DesktopTelemetryCheckHost'; Path = $hostExe },
+            @{ Name = 'DesktopTelemetryCheckAgy'; Path = $agyExe }
+          )) {
+            netsh advfirewall firewall delete rule name="$($entry.Name)" 2>&1 | Out-Null
+            netsh advfirewall firewall add rule name="$($entry.Name)" dir=out action=block program="$($entry.Path)" remoteip="0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Failed to add firewall rule $($entry.Name)" }
+          }
+          $global:LASTEXITCODE = 0
+          "Windows advfirewall outbound non-loopback block added for electron.exe, orca-terminal-host.exe, and agy.exe" | Tee-Object "$env:RUNNER_TEMP\results\firewall.txt"
+
+      - name: Run desktop telemetry suite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $proc = Start-Process -FilePath "node" `
+            -ArgumentList @(
+              "$PWD\.github\qa-telemetry\hosted-suite.mjs",
+              "--worktree", "$PWD",
+              "--scripts-dir", "$PWD\.github\qa-telemetry",
+              "--out-dir", "$env:RUNNER_TEMP\results",
+              "--agy-bin", "$env:RUNNER_TEMP\standin\agy.exe",
+              "--host-bin", "$PWD\native\orca-terminal-host\.build\win32-x64\orca-terminal-host.exe"
+            ) `
+            -RedirectStandardOutput "$env:RUNNER_TEMP\results\driver.log" `
+            -RedirectStandardError "$env:RUNNER_TEMP\results\driver.err.log" `
+            -NoNewWindow -PassThru
+          $proc.WaitForExit()
+          if (Test-Path "$env:RUNNER_TEMP\results\driver.log") { Get-Content "$env:RUNNER_TEMP\results\driver.log" }
+          if (Test-Path "$env:RUNNER_TEMP\results\driver.err.log") { Get-Content "$env:RUNNER_TEMP\results\driver.err.log" }
+          exit $proc.ExitCode
+
+      - name: Cleanup Windows Firewall rules
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          foreach ($n in @('DesktopTelemetryCheckElectron', 'DesktopTelemetryCheckHost', 'DesktopTelemetryCheckAgy')) {
+            netsh advfirewall firewall delete rule name="$n" 2>&1 | Out-Null
+          }
+          $global:LASTEXITCODE = 0
+          exit 0
+
+      - name: Upload Windows results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-windows
+          path: ${{ runner.temp }}/results
+          retention-days: 3
