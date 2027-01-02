@@ -1,11 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  type EditorTabViewStateOwner,
-  EditorViewStateCache,
-  setWithLRU
-} from '@/lib/editor/view-state/editor-view-state-cache'
+import { useCallback, useMemo, useState } from 'react'
+import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import { detectCsvDelimiter } from '@/lib/editor/csv/csv-delimiter-detection'
 import { CsvDelimiterPicker, type CsvDelimiterChoice } from './csv-delimiter-picker'
+import { useCsvViewState } from './useCsvViewState'
 import { CsvGrid } from './grid/CsvGrid'
 import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -17,7 +14,6 @@ import {
   csvSourceRow,
   keepCsvRows,
   keepCsvSortOrder,
-  type CsvInspectionSort,
   type CsvKeptRows,
   type CsvRowChange
 } from './editing/csv-inspection'
@@ -28,15 +24,6 @@ import { useCsvColumnWidths } from './grid/columns/useCsvColumnWidths'
 import { buildFileViewPreferenceKey } from '@/lib/editor/appearance/file-view-preference-storage'
 import { formatCsvPreviewError } from './csv-preview-error-message'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-
-type CsvViewState = {
-  delimiterChoice: CsvDelimiterChoice
-  filter: string
-  sort: CsvInspectionSort | null
-}
-
-// Preserve CSV filter/sort/delimiter across hidden worktree parking remounts.
-const csvViewStateCache = new EditorViewStateCache<CsvViewState>()
 
 export default function CsvViewer({
   content,
@@ -70,17 +57,17 @@ export default function CsvViewer({
   const intlLocale = useIntlLocale()
   const languageRevision = useUiLanguageRevision()
   const fileId = viewStateOwner?.fileId
-  const viewStateKey =
-    viewStateKeyProp ??
-    fileId ??
+  const filePreferenceKey =
     preferenceKey ??
     buildFileViewPreferenceKey({
       worktreeId: worktreeId ?? '',
       runtimeEnvironmentId,
       filePath
     })
-  const [delimiterChoice, setDelimiterChoice] = useState<CsvDelimiterChoice>(
-    () => csvViewStateCache.get(viewStateKey)?.delimiterChoice ?? 'auto'
+  const viewStateKey = viewStateKeyProp ?? fileId ?? filePreferenceKey
+  const { delimiterChoice, setDelimiterChoice, filter, setFilter, sort, setSort } = useCsvViewState(
+    viewStateKey,
+    viewStateOwner
   )
   const detectedDelimiter = useMemo(
     () => detectCsvDelimiter(filePath, content),
@@ -97,33 +84,8 @@ export default function CsvViewer({
       return { parsed: null, error }
     }
   }, [content, delimiter, filePath])
-  const [filter, setFilter] = useState(() => csvViewStateCache.get(viewStateKey)?.filter ?? '')
   const [keptRows, setKeptRows] = useState<CsvKeptRows>()
-  const [sort, setSort] = useState<CsvInspectionSort | null>(
-    () => csvViewStateCache.get(viewStateKey)?.sort ?? null
-  )
-  useEffect(() => {
-    if (delimiterChoice === 'auto' && filter === '' && sort === null) {
-      csvViewStateCache.delete(viewStateKey)
-    } else {
-      setWithLRU(
-        csvViewStateCache,
-        viewStateKey,
-        { delimiterChoice, filter, sort },
-        undefined,
-        viewStateOwner
-      )
-    }
-  }, [delimiterChoice, filter, sort, viewStateKey, viewStateOwner])
-  const storedKey = JSON.stringify([
-    preferenceKey ??
-      buildFileViewPreferenceKey({
-        worktreeId: worktreeId ?? '',
-        runtimeEnvironmentId,
-        filePath
-      }),
-    delimiter
-  ])
+  const storedKey = JSON.stringify([filePreferenceKey, delimiter])
   const { widths: columnWidths, changeWidths } = useCsvColumnWidths(storedKey)
   const document = result.parsed
   const effectiveSort = sort && sort.column < (document?.columnCount ?? 0) ? sort : null
