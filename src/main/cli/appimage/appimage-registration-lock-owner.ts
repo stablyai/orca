@@ -1,10 +1,8 @@
-import { readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { readdir, rmdir, stat, unlink, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { lock } from '#shared/filesystem/file-lock'
 import { readManagedHookProcessIdentity } from '../../agent-hooks/installation/locking/managed-hook-owner-identity'
 
-const OWNER_FILE_NAME = 'owner'
-const RELEASE_GUARD_STALE_MS = 10_000
+const OWNER_FILE_PREFIX = 'owner '
 const OWNER_RECHECK_MS = 500
 // linux:<pid namespace>:<boot id>:<start ticks>
 const OWNER_PATTERN = /^(\d+) (linux:pid:\[\d+\]:[\da-f-]{36}:)(\d+)$/
@@ -31,7 +29,7 @@ export async function recordLockOwner(lockPath: string, owner: string | null): P
   }
   try {
     const { atime, mtime } = await stat(lockPath)
-    await writeFile(join(lockPath, OWNER_FILE_NAME), owner, { mode: 0o600 })
+    await writeFile(join(lockPath, `${OWNER_FILE_PREFIX}${owner}`), '', { mode: 0o600 })
     // The lock counts as tampered with when its folder's time changes.
     await utimes(lockPath, atime, mtime)
   } catch {
@@ -39,19 +37,22 @@ export async function recordLockOwner(lockPath: string, owner: string | null): P
   }
 }
 
-async function isOwnerGone(lockPath: string, self: LockOwner): Promise<boolean> {
-  const text = await readFile(join(lockPath, OWNER_FILE_NAME), 'utf8').catch(() => '')
-  const owner = parseOwner(text)
+/** The file of an owner that has certainly ended. Its name holds the whole identity, so no later lock has the same one. */
+async function findEndedOwnerFile(lockPath: string, self: LockOwner): Promise<string | null> {
+  const [name, ...others] = await readdir(lockPath)
+  const owner = name?.startsWith(OWNER_FILE_PREFIX)
+    ? parseOwner(name.slice(OWNER_FILE_PREFIX.length))
+    : null
   // Another boot or PID namespace says nothing about that process.
-  if (!owner || owner.system !== self.system) {
-    return false
+  if (!owner || others.length > 0 || owner.system !== self.system) {
+    return null
   }
   const identity = await readManagedHookProcessIdentity(owner.pid)
-  if (identity === null) {
-    return true
-  }
-  const running = parseOwner(`${owner.pid} ${identity}`)
-  return running?.system === owner.system && running.startTicks !== owner.startTicks
+  const running = identity === null ? null : parseOwner(`${owner.pid} ${identity}`)
+  const isGone =
+    identity === null ||
+    (running?.system === owner.system && running.startTicks !== owner.startTicks)
+  return isGone ? join(lockPath, name) : null
 }
 
 /** Removes a lock whose recorded owner has ended, such as an app that restarted while unpacking. */
@@ -64,20 +65,11 @@ export async function releaseLockOfEndedOwner(
     return
   }
   try {
-    if (!(await isOwnerGone(lockPath, self))) {
-      return
-    }
-    // One at a time, and checked again, so nobody removes the lock that a successor just took.
-    const release = await lock(`${lockPath}.release`, {
-      stale: RELEASE_GUARD_STALE_MS,
-      retries: { retries: 20, factor: 1, minTimeout: 50 }
-    })
-    try {
-      if (await isOwnerGone(lockPath, self)) {
-        await rm(lockPath, { recursive: true, force: true })
-      }
-    } finally {
-      await release()
+    const ownerFile = await findEndedOwnerFile(lockPath, self)
+    if (ownerFile) {
+      // Only one process can unlink it, and never a successor's. Without it, nobody else frees this lock early.
+      await unlink(ownerFile)
+      await rmdir(lockPath)
     }
   } catch {
     // The ordinary wait for the lock still applies.
