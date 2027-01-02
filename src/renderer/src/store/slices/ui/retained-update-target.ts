@@ -20,3 +20,16 @@ export function reconcileRetainedUpdateTarget(
     ? previous
     : { version, source: status.source }
 }
+
+export function sameUpdateTarget(
+  a: UpdateStatus | RetainedUpdateTarget,
+  b: UpdateStatus | RetainedUpdateTarget
+): boolean {
+  const versionOf = (target: typeof a) =>
+    'recovery' in target && target.recovery
+      ? target.recovery.version
+      : 'version' in target
+        ? target.version
+        : undefined
+  return versionOf(a) === versionOf(b) && a.source === b.source
+}

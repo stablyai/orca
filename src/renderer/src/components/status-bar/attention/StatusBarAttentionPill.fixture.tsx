@@ -153,7 +153,7 @@ function Bar({ hosts, updates, toggles, app, servers }: Scenario): React.JSX.Ele
   }[updates]
   const all = updates === 'all'
   const notices = [
-    app || all ? appUpdateRowNotice(app ?? READY, null, null, t) : null,
+    app || all ? appUpdateRowNotice(app ?? READY, null, null, false, t) : null,
     servers
       ? serverUpdatesNotice([{ phase: 'failed' }], false, t)
       : all

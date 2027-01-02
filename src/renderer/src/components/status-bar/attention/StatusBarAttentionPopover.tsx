@@ -11,8 +11,8 @@ import {
   type AgentCliUpdateGroup,
   type AgentCliUpdateRow
 } from '../updates/AgentCliUpdateList'
-import type { AppUpdateFailure } from '../updates/app-update-failure'
-import { AppUpdateProgressLabel } from '../updates/AppUpdateProgress'
+import type { AppUpdateFailure } from '../../maintenance/update-card/app-update-failure'
+import { AppUpdateProgressLabel } from '../../maintenance/update-card/AppUpdateProgress'
 import { StatusBarListRow } from '../updates/StatusBarListRow'
 import type { ResumeHostSummary } from './attention-summary'
 import type { AttentionUpdateId, AttentionUpdateNotice } from './attention-update-notices'

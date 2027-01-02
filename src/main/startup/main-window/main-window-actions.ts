@@ -27,6 +27,7 @@ import {
 import { acceptUserForegroundRequest } from '../../window/activation/foreground-activation-policy'
 import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
 import { mainProcessState as state } from '../main-process-state'
+import { registerRendererDocumentNavigation } from '../../window/security/renderer-document-navigation'
 import { appWindows, mainWindow } from '../../window/app-window-registry'
 import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
@@ -126,6 +127,9 @@ async function ensureMainWindowForUserAction(): Promise<{
   }
 }
 
+// The renderer pulls pending requests after subscribing, independently of page load.
+const viewListeners = new WeakMap<Electron.WebContents, boolean>()
+
 /** Shows or opens the main window and routes an app-wide view (Settings, Tasks, Automations, etc.) to it. */
 export async function openAppViewInMainWindow(request: OpenInMainWindowRequest): Promise<boolean> {
   const ready = await ensureMainWindowForUserAction()
@@ -134,7 +138,11 @@ export async function openAppViewInMainWindow(request: OpenInMainWindowRequest):
   }
   const { window: target, created } = ready
   const webContentsId = target.webContents.id
-  if (created || target.webContents.isLoadingMainFrame()) {
+  if (
+    request.view === 'app-update'
+      ? !viewListeners.get(target.webContents)
+      : created || target.webContents.isLoadingMainFrame()
+  ) {
     state.pendingOpenMainView.set(webContentsId, request)
   } else {
     state.pendingOpenMainView.clear(webContentsId)
@@ -147,6 +155,22 @@ export async function openAppViewInMainWindow(request: OpenInMainWindowRequest):
 }
 
 export function consumePendingOpenMainView(webContentsId: number): OpenInMainWindowRequest | null {
+  const contents = webContents.fromId(webContentsId)
+  if (contents && !viewListeners.has(contents)) {
+    registerRendererDocumentNavigation(contents, () => {
+      viewListeners.set(contents, false)
+      return () => {
+        viewListeners.set(contents, true)
+        const pending = state.pendingOpenMainView.consume(webContentsId)
+        if (pending) {
+          contents.send('ui:openMainView', pending)
+        }
+      }
+    })
+  }
+  if (contents) {
+    viewListeners.set(contents, true)
+  }
   return state.pendingOpenMainView.consume(webContentsId)
 }
 

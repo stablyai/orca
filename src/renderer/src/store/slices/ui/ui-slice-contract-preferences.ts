@@ -296,6 +296,8 @@ export type UISlicePersistence = {
   releaseChannelOverride: ReleaseChannel | null
   setReleaseChannelOverride: (channel: ReleaseChannel | null) => void
   // Ephemeral disclosure state; setUpdateStatus initializes it when the phase or error actionability changes.
+  updateCardClosedByUser: boolean
+  updateCardOpenRequest: number
   updateCardCollapsed: boolean
   setUpdateCardCollapsed: (collapsed: boolean) => void
   updateReassuranceSeen: boolean

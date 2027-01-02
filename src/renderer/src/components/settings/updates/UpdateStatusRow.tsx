@@ -1,5 +1,9 @@
 import type React from 'react'
 import { useState } from 'react'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
@@ -302,6 +306,48 @@ function UpdateStatusAction({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { kind, busy, disabled } = model.action
+  const reopen = useAppStoreFields(
+    [
+      'statusBarVisible',
+      'updateCardClosedByUser',
+      'dismissedUpdateVersion',
+      'updateUserInitiatedCycle',
+      'updateStatus'
+    ],
+    (s) =>
+      !s.statusBarVisible &&
+      !isWebClientLocation() &&
+      isMainWindow() &&
+      (s.updateStatus.state === 'available'
+        ? !s.updateStatus.automaticDownload &&
+          !s.updateUserInitiatedCycle &&
+          s.dismissedUpdateVersion === s.updateStatus.version
+        : s.updateCardClosedByUser &&
+          !(s.updateStatus.state === 'downloaded' && s.updateStatus.teamRestart))
+  )
+  if (reopen && !busy) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="h-7"
+        onClick={(event) => {
+          if (
+            (kind === 'check' || kind === 'retry-check') &&
+            !disabled &&
+            (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey)
+          ) {
+            runUpdateCheck(getUpdateCheckClickOptions(event))
+            return
+          }
+          appStoreActions.setUpdateCardCollapsed(false)
+        }}
+      >
+        {t('statusBar.attention.open', 'Open')}
+      </Button>
+    )
+  }
   const spinner = busy ? <Loader2 className="animate-spin" /> : null
   switch (kind) {
     case 'none':
