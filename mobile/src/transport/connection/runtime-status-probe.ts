@@ -41,9 +41,9 @@ export function recordRuntimeStatusProbe(
   observed.set(client, { epoch: hostConnectionEpoch(client), status })
 }
 
-// Cutover/timeouts may reject status.get without a connection-state edge; retry until one answer lands.
-const CUTOVER_RETRY_DELAY_MS = 250
-const FAILURE_RETRY_BASE_DELAY_MS = 1_000
+// Cutover/timeouts may reject status.get without a connection-state edge; retry promptly since cutover already authenticated the replacement.
+const CUTOVER_RETRY_DELAY_MS = 25
+const FAILURE_RETRY_BASE_DELAY_MS = 300
 const FAILURE_RETRY_MAX_DELAY_MS = 15_000
 
 // Deliver unreadable answers as null without retry; refusals/rejections retry and notify onAttemptFailed after scheduling.
@@ -57,7 +57,7 @@ export function startRuntimeStatusProbe(
   if (epoch === null) {
     return runProbe(client, { onStatus, onAttemptFailed }).stop
   }
-  // Join a read already in flight; a new start after one landed reads again, since capabilities like
+  // Join a read in flight or the connect's own; a later start reads again, since capabilities like
   // screencast follow the desktop's window and settings, not the connection.
   const running = sharedProbes.get(client)
   const joined = running?.epoch === epoch ? running : startSharedProbe(client, epoch)
@@ -102,13 +102,14 @@ function runProbe(
   client: HostStatusClient,
   listener: ProbeListener
 ): { retryNow: () => void; stop: () => void } {
-  const epoch = hostConnectionEpoch(client)
   let cancelled = false
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let failureRetries = 0
 
   function attempt(): void {
     retryTimer = null
+    // A cutover retry reads the replacement connection, so the answer is recorded under its epoch.
+    const epoch = hostConnectionEpoch(client)
     void sendHostStatusRead(client).then(
       (reply) => {
         if (cancelled) {

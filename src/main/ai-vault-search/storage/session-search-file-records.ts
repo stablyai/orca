@@ -1,17 +1,57 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import {
   fileIdentity,
   PARTIAL_FILE_CURSOR,
   type SessionSearchFileIdentity,
   type SessionSearchIndexedFile
 } from './session-search-file-cursor'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { throwIfAiVaultScanCancelled } from '../../ai-vault/scan-lifecycle/ai-vault-scan-cancellation'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
 import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type SyncDatabase from '../../sqlite/sync-database'
+import { isUnderScanRoot } from '../discovery/session-search-scan-roots'
 import { EMPTY_CONTENT_HASH, type SessionContentHash } from './session-search-content-hash'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { bumpIndexGeneration } from './session-search-index-generation'
-import type { SessionSearchFileRow, SessionSearchStateCounts } from './session-search-store-types'
+import type {
+  AntigravityColumnUpdate,
+  SessionSearchFileRow,
+  SessionSearchRecentRetirementArgs,
+  SessionSearchStateCounts
+} from './session-search-store-types'
+
+const FILES_BY_PATHS_CHUNK_SIZE = 500
+const FILES_PAGE_SIZE = 1_000
+const RETIREMENT_MTIME_PAGE_SIZE = 512
+
+const FILE_ROW_COLUMNS = `f.path, CAST(f.dev AS REAL) AS dev, CAST(f.ino AS REAL) AS ino,
+  f.mtime_ms AS mtimeMs, f.size_bytes AS sizeBytes, f.byte_offset AS byteOffset,
+  f.state, f.fail_count AS failCount, f.failed_mtime_ms AS failedMtimeMs,
+  f.session_row_id AS sessionRowId,
+  (s.id IS NOT NULL AND s.cwd IS NULL) AS cwdMissing,
+  CASE WHEN s.agent = 'antigravity' THEN s.title END AS title`
+
+function mapFileRow(row: SqliteRow): SessionSearchFileRow {
+  const byteOffset = Number(row.byteOffset)
+  return {
+    path: String(row.path),
+    identity:
+      typeof row.dev === 'number' && typeof row.ino === 'number'
+        ? { dev: row.dev, ino: row.ino }
+        : null,
+    mtimeMs: Number(row.mtimeMs),
+    sizeBytes: row.sizeBytes === null ? null : Number(row.sizeBytes),
+    byteOffset: byteOffset === PARTIAL_FILE_CURSOR ? null : byteOffset,
+    state: row.state === 'due' ? 'due' : row.state === 'failed' ? 'failed' : 'current',
+    failCount: Number(row.failCount),
+    failedMtimeMs: row.failedMtimeMs === null ? null : Number(row.failedMtimeMs),
+    sessionRowId: row.sessionRowId === null ? null : Number(row.sessionRowId),
+    cwdMissing: Number(row.cwdMissing ?? 0) !== 0,
+    title: typeof row.title === 'string' ? row.title : null
+  }
+}
 
 /** Use the sidebar’s path normalization so indexed cwd keys join its folder groups. */
 export function cwdKey(cwd: string | null): string | null {
@@ -31,6 +71,7 @@ type FileRow = SessionSearchFileCursor & {
 }
 
 export class SessionSearchFileRecords {
+  private closed = false
   private createSessionRowStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private updateProvisionalStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private contentHashStmt: ReturnType<SyncDatabase['prepare']> | null = null
@@ -42,10 +83,13 @@ export class SessionSearchFileRecords {
   private deleteSessionStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private sessionWorkspaceStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private updateCwdStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private updateTitleStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private readonly queryStmts = new Map<string, ReturnType<SyncDatabase['prepare']>>()
 
   constructor(private readonly db: SyncDatabase) {}
 
   close(): void {
+    this.closed = true
     this.createSessionRowStmt = null
     this.updateProvisionalStmt = null
     this.contentHashStmt = null
@@ -57,6 +101,17 @@ export class SessionSearchFileRecords {
     this.deleteSessionStmt = null
     this.sessionWorkspaceStmt = null
     this.updateCwdStmt = null
+    this.updateTitleStmt = null
+    this.queryStmts.clear()
+  }
+
+  private cachedStmt(sql: string): ReturnType<SyncDatabase['prepare']> {
+    let stmt = this.queryStmts.get(sql)
+    if (!stmt) {
+      stmt = this.db.prepare(sql)
+      this.queryStmts.set(sql, stmt)
+    }
+    return stmt
   }
 
   indexedFile(path: string, identity: SessionSearchFileIdentity): SessionSearchIndexedFile | null {
@@ -71,10 +126,13 @@ export class SessionSearchFileRecords {
       return null
     }
     // Older indexes can carry half-pairs; only a complete identity can prove replacement.
-    if (identity && row.dev !== null && row.ino !== null) {
-      if (row.dev !== identity.dev || row.ino !== identity.ino) {
-        return null
-      }
+    if (
+      identity &&
+      row.dev !== null &&
+      row.ino !== null &&
+      (row.dev !== identity.dev || row.ino !== identity.ino)
+    ) {
+      return null
     }
     return {
       byteOffset: row.byte_offset === PARTIAL_FILE_CURSOR ? null : row.byte_offset,
@@ -157,7 +215,7 @@ export class SessionSearchFileRecords {
   updateSession(session: AiVaultSession, rowId: number, contentHash: SessionContentHash): void {
     this.updateSessionStmt ??= this.db.prepare(
       `UPDATE sessions SET agent = ?, session_id = ?, file_path = ?, codex_home = ?, title = ?,
-        cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?, message_count = ?, resume_command = ?,
+        cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?, message_count = ?, subagent_source = ?, resume_command = ?,
         content_hash = ?, content_hash_count = ? WHERE id = ?`
     )
     this.updateSessionStmt.run(
@@ -172,6 +230,7 @@ export class SessionSearchFileRecords {
       session.createdAt,
       session.updatedAt ?? (session.agent === 'cursor' ? session.modifiedAt : null),
       session.messageCount,
+      session.subagentSource ?? null,
       session.resumeCommand,
       contentHash.hash,
       contentHash.count,
@@ -214,55 +273,151 @@ export class SessionSearchFileRecords {
     )
   }
 
-  /** List indexed file metadata rows with cwd presence for backfill detection. */
+  /** List indexed file metadata rows with the cwd presence and title that backfills compare. */
   files(): SessionSearchFileRow[] {
     return this.db
       .prepare(
-        // Numeric stat IDs may exceed SQLite's safe INTEGER-to-number read range.
-        `SELECT f.path, CAST(f.dev AS REAL) AS dev, CAST(f.ino AS REAL) AS ino,
-                f.mtime_ms AS mtimeMs, f.size_bytes AS sizeBytes,
-                f.state, f.fail_count AS failCount, f.failed_mtime_ms AS failedMtimeMs,
-                f.session_row_id AS sessionRowId,
-                (s.id IS NOT NULL AND s.cwd IS NULL) AS cwdMissing
-         FROM files f LEFT JOIN sessions s ON s.id = f.session_row_id`
+        `SELECT ${FILE_ROW_COLUMNS} FROM files f LEFT JOIN sessions s ON s.id = f.session_row_id`
       )
       .all()
-      .map((row) => ({
-        path: String(row.path),
-        identity:
-          typeof row.dev === 'number' && typeof row.ino === 'number'
-            ? { dev: row.dev, ino: row.ino }
-            : null,
-        mtimeMs: Number(row.mtimeMs),
-        sizeBytes: row.sizeBytes === null ? null : Number(row.sizeBytes),
-        state: row.state === 'due' ? 'due' : row.state === 'failed' ? 'failed' : 'current',
-        failCount: Number(row.failCount),
-        failedMtimeMs: row.failedMtimeMs === null ? null : Number(row.failedMtimeMs),
-        sessionRowId: row.sessionRowId === null ? null : Number(row.sessionRowId),
-        cwdMissing: Number(row.cwdMissing ?? 0) !== 0
-      }))
+      .map(mapFileRow)
   }
 
-  /** Backfill NULL Antigravity cwds without rewriting messages; bumps generation when rows change. */
-  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): string[] {
-    if (updates.length === 0) {
+  /** Point-lookup metadata rows for specific paths without scanning the full files table. */
+  filesByPaths(paths: readonly string[]): SessionSearchFileRow[] {
+    if (this.closed || paths.length === 0) {
       return []
     }
-    this.updateCwdStmt ??= this.db.prepare(
+    const unique = paths.length > 1 ? [...new Set(paths)] : paths
+    const stmt = this.cachedStmt(
+      `SELECT ${FILE_ROW_COLUMNS} FROM json_each(?) p
+       CROSS JOIN files f ON f.path = p.value LEFT JOIN sessions s ON s.id = f.session_row_id`
+    )
+    const rows: SessionSearchFileRow[] = []
+    for (let start = 0; start < unique.length; start += FILES_BY_PATHS_CHUNK_SIZE) {
+      const chunk = unique.slice(start, start + FILES_BY_PATHS_CHUNK_SIZE)
+      for (const row of stmt.all(JSON.stringify(chunk))) {
+        rows.push(mapFileRow(row))
+      }
+    }
+    return rows
+  }
+
+  /** Read every file row in primary-key pages, yielding between pages so IPC stays responsive. */
+  async filesPaged(signal?: AbortSignal): Promise<SessionSearchFileRow[]> {
+    throwIfAiVaultScanCancelled(signal)
+    if (this.closed) {
+      return []
+    }
+    const firstStmt = this.cachedStmt(
+      `SELECT ${FILE_ROW_COLUMNS} FROM files f LEFT JOIN sessions s ON s.id = f.session_row_id ORDER BY f.path LIMIT ?`
+    )
+    const nextStmt = this.cachedStmt(
+      `SELECT ${FILE_ROW_COLUMNS} FROM files f LEFT JOIN sessions s ON s.id = f.session_row_id WHERE f.path > ? ORDER BY f.path LIMIT ?`
+    )
+    const rows: SessionSearchFileRow[] = []
+    let afterPath: string | null = null
+    for (;;) {
+      throwIfAiVaultScanCancelled(signal)
+      if (this.closed) {
+        return []
+      }
+      const page: SqliteRow[] =
+        afterPath === null
+          ? firstStmt.all(FILES_PAGE_SIZE)
+          : nextStmt.all(afterPath, FILES_PAGE_SIZE)
+      for (const row of page) {
+        rows.push(mapFileRow(row))
+      }
+      const last: SessionSearchFileRow | undefined =
+        page.length === FILES_PAGE_SIZE ? rows.at(-1) : undefined
+      if (!last) {
+        return rows
+      }
+      afterPath = last.path
+      await yieldToEventLoop()
+    }
+  }
+
+  /** Walk `files_mtime` newest-first without joining `sessions` until `limit` eligible paths match. */
+  async recentRetirementPaths(args: SessionSearchRecentRetirementArgs): Promise<string[]> {
+    const { limit, roots, exclude, signal } = args
+    if (this.closed || signal?.aborted || limit <= 0 || roots.length === 0) {
+      return []
+    }
+    const pageSize = Math.max(RETIREMENT_MTIME_PAGE_SIZE, limit)
+    const firstStmt = this.cachedStmt(
+      'SELECT path, mtime_ms, rowid AS row_id FROM files ORDER BY mtime_ms DESC, rowid DESC LIMIT ?'
+    )
+    const tieStmt = this.cachedStmt(
+      'SELECT path, mtime_ms, rowid AS row_id FROM files WHERE mtime_ms = ? AND rowid < ? ORDER BY rowid DESC LIMIT ?'
+    )
+    const nextStmt = this.cachedStmt(
+      'SELECT path, mtime_ms, rowid AS row_id FROM files WHERE mtime_ms < ? ORDER BY mtime_ms DESC, rowid DESC LIMIT ?'
+    )
+    const result: string[] = []
+    let cursor: { mtimeMs: number; rowId: number } | null = null
+    for (;;) {
+      if (this.closed || signal?.aborted) {
+        return []
+      }
+      const page: SqliteRow[] =
+        cursor === null
+          ? firstStmt.all(pageSize)
+          : tieStmt.all(cursor.mtimeMs, cursor.rowId, pageSize)
+      if (cursor !== null && page.length < pageSize) {
+        page.push(...nextStmt.all(cursor.mtimeMs, pageSize - page.length))
+      }
+      for (const row of page) {
+        const path = String(row.path)
+        if (!exclude(path) && roots.some((root) => isUnderScanRoot(path, root))) {
+          result.push(path)
+          if (result.length >= limit) {
+            return result
+          }
+        }
+      }
+      const last: SqliteRow | undefined = page.length === pageSize ? page.at(-1) : undefined
+      const mtimeMs: number = Number(last?.mtime_ms)
+      const rowId: number = Number(last?.row_id)
+      if (!last || !Number.isFinite(mtimeMs) || !Number.isSafeInteger(rowId)) {
+        return result
+      }
+      cursor = { mtimeMs, rowId }
+      await yieldToEventLoop()
+    }
+  }
+
+  /** Fill NULL cwds or refresh titles without rewriting messages; bumps generation when rows change. */
+  updateAntigravitySessions({ column, values }: AntigravityColumnUpdate): string[] {
+    if (values.length === 0) {
+      return []
+    }
+    const updateCwd = (this.updateCwdStmt ??= this.db.prepare(
       `UPDATE sessions
          SET cwd = ?, cwd_key = ?
          WHERE id = (SELECT session_row_id FROM files WHERE path = ? AND state = 'current')
            AND agent = 'antigravity'
            AND cwd IS NULL`
-    )
+    ))
+    const updateTitle = (this.updateTitleStmt ??= this.db.prepare(
+      `UPDATE sessions
+         SET title = ?
+         WHERE id = (SELECT session_row_id FROM files WHERE path = ? AND state = 'current')
+           AND agent = 'antigravity'
+           AND title IS NOT ?`
+    ))
     const updated: string[] = []
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      for (const [path, cwd] of updates) {
-        if (!cwd) {
+      for (const [path, value] of values) {
+        if (!value) {
           continue
         }
-        const result = this.updateCwdStmt.run(cwd, cwdKey(cwd), path)
+        const result =
+          column === 'cwd'
+            ? updateCwd.run(value, cwdKey(value), path)
+            : updateTitle.run(value, path, value)
         if (result.changes > 0) {
           updated.push(path)
         }

@@ -18,12 +18,19 @@ export const WORKER_TERMINAL_LIST_STATES = [
   'released'
 ] as const
 
+const WORKER_LIST_LIMIT_ERROR = `Invalid --limit. Expected an integer between 1 and ${ORCHESTRATION_FLEET_PAGE_MAX}.`
+
 export const WorkerListParams = lazyZodSchema(() =>
   z.object({
     run: z.string().min(1).optional(),
     terminalState: z.enum(WORKER_TERMINAL_LIST_STATES).optional(),
     cursor: z.string().min(1).max(2_048).optional(),
-    limit: z.number().int().min(1).max(ORCHESTRATION_FLEET_PAGE_MAX).optional(),
+    limit: z
+      .number({ error: WORKER_LIST_LIMIT_ERROR })
+      .int(WORKER_LIST_LIMIT_ERROR)
+      .min(1, WORKER_LIST_LIMIT_ERROR)
+      .max(ORCHESTRATION_FLEET_PAGE_MAX, WORKER_LIST_LIMIT_ERROR)
+      .optional(),
     includeRemote: z.boolean().optional(),
     paginate: z.boolean().optional(),
     // A paired server's own list, paged by its cursor.

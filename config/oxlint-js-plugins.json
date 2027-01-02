@@ -12,6 +12,10 @@
   },
   "jsPlugins": [
     {
+      "name": "host-env-bootstrap-guard",
+      "specifier": "./oxlint-plugins/host-env-bootstrap-guard.mjs"
+    },
+    {
       "name": "app-store-performance",
       "specifier": "./oxlint-plugins/app-store-performance.mjs"
     },
@@ -26,9 +30,14 @@
     {
       "name": "ime-enter-guard",
       "specifier": "./oxlint-plugins/ime-enter-guard.mjs"
+    },
+    {
+      "name": "main-directory-watch-guard",
+      "specifier": "./oxlint-plugins/main-directory-watch-guard.mjs"
     }
   ],
   "rules": {
+    "host-env-bootstrap-guard/host-process-bootstrap-entry-only": "error",
     "app-store-performance/require-selector": "error",
     "app-store-performance/no-identity-selector": "error",
     "app-store-performance/no-fresh-selector-result": "error",
@@ -39,6 +48,18 @@
     "quadratic-buffer-concat/no-loop-carried-concat": "error"
   },
   "overrides": [
+    {
+      "files": ["**/src/{main,shared}/**/*.ts"],
+      "rules": {
+        "main-directory-watch-guard/no-main-fs-watch": "error"
+      }
+    },
+    {
+      "files": ["**/src/{main,shared,cli}/**/*.{ts,tsx}"],
+      "rules": {
+        "host-env-bootstrap-guard/no-top-level-process-env-mutation": "error"
+      }
+    },
     {
       "files": ["**/src/renderer/src/**/*.{ts,tsx}"],
       "rules": {

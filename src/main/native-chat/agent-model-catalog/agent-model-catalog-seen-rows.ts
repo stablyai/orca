@@ -1,15 +1,57 @@
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
-import { keepsRicherAgentModelListing } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { keepsRicherAgentModelListing } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 /** How soon a read lists again after a probe that lacked rows this process saw. */
-export const AGENT_MODEL_CATALOG_SHORT_LISTING_RELIST_MS = 5 * 60 * 1000
+const AGENT_MODEL_CATALOG_SHORT_LISTING_RELIST_MS = 5 * 60 * 1000
 
 /** Rows chats and probes listed in this process, the newest copy of each; never saved, so a
  *  restart starts over (#46905). */
 export type SeenAgentModelRows = {
   models: AgentSessionModelOption[]
   relistAfter?: number
+}
+
+/** Antigravity Studio 1.28 respelled `<model>-x-high` as `<model>-xhigh`, a level of `<model>` once
+ *  the model lists others (#80796). */
+function listedUnderNewSpelling(
+  row: AgentSessionModelOption,
+  listed: readonly AgentSessionModelOption[]
+): boolean {
+  const family = /^(.+)-x-high$/.exec(row.id)?.[1]
+  return (
+    family !== undefined &&
+    listed.some(
+      ({ id, efforts }) =>
+        id === `${family}-xhigh` ||
+        (id === family && efforts.some(({ value }) => value === 'xhigh'))
+    )
+  )
+}
+
+/** A bare model id can return as a grouped selector: same label, its levels as efforts (#81469).
+ *  One selector replaces at most one row, so a label that several listed or remembered rows share
+ *  proves nothing, nor does one listed without efforts. */
+function listedAsGroupedSelector(
+  row: AgentSessionModelOption,
+  seen: readonly AgentSessionModelOption[],
+  listed: readonly AgentSessionModelOption[]
+): boolean {
+  if (
+    row.efforts.length > 0 ||
+    seen.some(({ id, label }) => id !== row.id && label === row.label)
+  ) {
+    return false
+  }
+  const [match, rival] = listed.filter(
+    ({ label, runningOnly }) => label === row.label && !runningOnly
+  )
+  return (
+    match !== undefined &&
+    rival === undefined &&
+    match.effortsKnown !== false &&
+    match.efforts.length > 0
+  )
 }
 
 /** A probe at least as long as what was seen replaces it. A shorter one, or a chat's listing, adds
@@ -33,7 +75,15 @@ export function seenAgentModelRows(
       ? at + AGENT_MODEL_CATALOG_SHORT_LISTING_RELIST_MS
       : previous?.relistAfter
   return {
-    models: [...seen.filter((row) => !listed.some((model) => model.id === row.id)), ...listed],
+    models: [
+      ...seen.filter(
+        (row) =>
+          !listed.some((model) => model.id === row.id) &&
+          !listedUnderNewSpelling(row, listed) &&
+          !listedAsGroupedSelector(row, seen, listed)
+      ),
+      ...listed
+    ],
     ...(relistAfter !== undefined ? { relistAfter } : {})
   }
 }

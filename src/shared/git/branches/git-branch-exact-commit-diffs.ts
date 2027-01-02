@@ -2,12 +2,12 @@ import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
-export type ExactCommitDiffExecOptions = {
+type ExactCommitDiffExecOptions = {
   stdin?: string
   encoding?: 'latin1'
 }
 
-export type ExactCommitDiffExec = (
+type ExactCommitDiffExec = (
   argv: string[],
   options?: ExactCommitDiffExecOptions
 ) => Promise<{ stdout: string }>

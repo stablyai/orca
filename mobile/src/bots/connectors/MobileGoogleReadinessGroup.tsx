@@ -12,10 +12,11 @@ import {
   GOOGLE_SERVICES,
   googleApiEnableUrl,
   type GoogleService
-} from '../../../../src/shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useMobileCopyResult } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { googleChoiceLabel } from '../../session/native-chat/transcript/bot-cards/mobile-google-setup-copy'
 import { MobileNativeChatNoticePill } from '../../session/native-chat/transcript/notices/MobileNativeChatNoticePill'
@@ -24,6 +25,7 @@ import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import { openGoogleConsoleLink } from './connector-link'
 import type { PhoneGoogle, PhoneGoogleStatus } from './phone-google-accounts'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export type GoogleAccount = NonNullable<PhoneGoogleStatus['accounts']>[number]
 type Readiness = GoogleAccount['services'][number]
@@ -41,7 +43,7 @@ function knownService(name: string): GoogleService | undefined {
 }
 
 /** One row per thing the person picked (Drive, Docs and Sheets together), each at its worst. */
-export function readinessRows(
+function readinessRows(
   services: readonly Readiness[],
   t: Translate
 ): { key: string; label: string; readiness: Readiness }[] {
@@ -93,6 +95,10 @@ export function GoogleReadinessGroup(props: {
   const clipboard = useClipboardWriter()
   const { account, google } = props
   const clientId = google.status?.client?.clientId ?? null
+  const confirmation = t('bots.google.copied', 'Copied. Send it to your Google admin.')
+  const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(confirmation)
+  const copyKey = (readiness: Readiness) =>
+    JSON.stringify([account.email, clientId, readiness.service])
   const fix = (email: string, readiness: Readiness) => {
     const service = knownService(readiness.service)
     const enableUrl = readiness.enableUrl ?? (service ? googleApiEnableUrl(service) : null)
@@ -107,21 +113,23 @@ export function GoogleReadinessGroup(props: {
       case 'blocked-by-admin':
         return clientId
           ? {
-              label: t('bots.google.fix.copyForAdmin', 'Copy for your admin'),
+              label:
+                copiedKey === copyKey(readiness)
+                  ? copiedLabel
+                  : t('bots.google.fix.copyForAdmin', 'Copy for your admin'),
               onPress: () =>
-                void clipboard
-                  .writeText(
-                    t(
-                      'bots.google.adminRequest',
-                      'Please mark this Google app as Trusted in the Admin console (Security › API controls › Manage third-party app access): {{clientId}}',
-                      { clientId }
-                    )
-                  )
-                  .then(() =>
-                    props.showToast(
-                      t('bots.google.copied', 'Copied. Send it to your Google admin.')
-                    )
-                  )
+                void runCopy(
+                  copyKey(readiness),
+                  () =>
+                    clipboard.writeText(
+                      t(
+                        'bots.google.adminRequest',
+                        'Please mark this Google app as Trusted in the Admin console (Security › API controls › Manage third-party app access): {{clientId}}',
+                        { clientId }
+                      )
+                    ),
+                  () => failToast(props.showToast, t('bots.settings.copyFailed', 'Couldn’t copy'))
+                )
             }
           : null
       case 'error':
@@ -144,7 +152,9 @@ export function GoogleReadinessGroup(props: {
           ? t('bots.google.state.notAllowed', 'You didn’t allow it')
           : t('bots.google.state.allowOnHost', 'Allow again on {{host}}', { host: props.hostName })
       case 'blocked-by-admin':
-        return t('bots.google.state.adminBlocked', 'Your company’s Google admin blocked it')
+        return copiedKey === copyKey(readiness)
+          ? confirmation
+          : t('bots.google.state.adminBlocked', 'Your company’s Google admin blocked it')
       default:
         return (
           hostCopyCodeText(readiness.detailCode, t) ??
@@ -162,6 +172,7 @@ export function GoogleReadinessGroup(props: {
   const allowAgain = onAllowAgain && rows.some((row) => row.readiness.state === 'needs-permission')
   return (
     <SettingsSection
+      trailing={copyAnnouncement}
       title={t('bots.google.bot.uses', 'What it can use')}
       first={props.first}
       separatorInset={LIST_LEADING_INSET}

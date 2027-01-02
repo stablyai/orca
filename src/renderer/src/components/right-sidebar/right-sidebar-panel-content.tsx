@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useCallback, useRef, useState } from 'react'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { EmptyFileExplorer } from './file-explorer/panel/EmptyFileExplorer'
 import { lazyWithPreload as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
@@ -7,6 +8,7 @@ import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/perso
 import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
 import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
 
+const LinkedFolderList = lazy(() => import('./file-explorer/panel/LinkedFolderList'))
 const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceControl)
 const SourceControl = lazy(rightSidebarPanelLoaders.sourceControl)
 const ChecksPanel = lazy(rightSidebarPanelLoaders.checks)
@@ -29,7 +31,35 @@ function ExplorerPanel({
   const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
   // Only a committed explorer has SSH generations and cache guards to retain across ownership gaps.
   const [mounted, setMounted] = useState(false)
-  const onMount = useCallback(() => setMounted(true), [])
+  const returnFocus = useRef(false)
+  const onMount = useCallback(() => {
+    setMounted(true)
+    if (returnFocus.current) {
+      returnFocus.current = false
+      document.querySelector<HTMLElement>('[data-orca-explorer-shell]')?.focus()
+    }
+  }, [])
+  const linkedFolder = useAppStoreFields(
+    ['linkedExplorerFolder', 'activeWorktreeId', 'rightSidebarRouteRequestId'],
+    ({ linkedExplorerFolder: folder, activeWorktreeId, rightSidebarRouteRequestId }) =>
+      folder?.shownInWorktreeId === activeWorktreeId &&
+      folder?.routeRequestId === rightSidebarRouteRequestId
+        ? folder
+        : null
+  )
+  if (linkedFolder) {
+    return (
+      <LinkedFolderList.WithFallback
+        folder={linkedFolder}
+        onExit={() => {
+          returnFocus.current = true
+          appStoreActions.setRightSidebarTab('explorer')
+        }}
+        fallback={fallback}
+        recoveryEnabled={recoveryEnabled}
+      />
+    )
+  }
   return hasWorkspace || mounted ? (
     <FileExplorer.WithFallback
       onMount={onMount}
@@ -43,6 +73,7 @@ function ExplorerPanel({
 
 type RightSidebarPanelContentProps = {
   effectiveTab: ActiveRightSidebarTab
+  hidden: boolean
   tabTitle: string | undefined
   rightSidebarOpen: boolean
   focusVaultSearch: boolean
@@ -51,6 +82,7 @@ type RightSidebarPanelContentProps = {
 
 export function RightSidebarPanelContent({
   effectiveTab,
+  hidden,
   tabTitle,
   rightSidebarOpen,
   focusVaultSearch,
@@ -65,9 +97,9 @@ export function RightSidebarPanelContent({
   }
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col overflow-hidden'}
       // Bot panel rows open their hover cards outside this rect's left edge, covering nothing in it.
-      data-right-sidebar-panel=""
+      data-right-sidebar-panel={hidden ? undefined : ''}
     >
       {effectiveTab === 'explorer' && <ExplorerPanel {...loading} />}
       {effectiveTab === 'source-control' &&

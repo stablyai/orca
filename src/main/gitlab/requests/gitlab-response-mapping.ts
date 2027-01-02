@@ -190,6 +190,7 @@ type GitLabMRRawForWorkItem = {
   work_in_progress?: boolean
   web_url?: string
   url?: string
+  created_at?: string
   updated_at?: string
   source_branch?: string
   target_branch?: string
@@ -219,6 +220,7 @@ export function mapMRToWorkItem(
     state: mapMRState(data.state, data.draft || data.work_in_progress),
     url: data.web_url ?? data.url ?? '',
     labels,
+    ...(data.created_at ? { createdAt: data.created_at } : {}),
     updatedAt: data.updated_at ?? '',
     author: data.author?.username ?? null,
     branchName: data.source_branch,
@@ -242,6 +244,7 @@ type GitLabIssueRawForWorkItem = {
   state: string
   web_url?: string
   url?: string
+  created_at?: string
   updated_at?: string
   author?: { username?: string | null } | null
   labels?: ({ name: string } | string)[]
@@ -263,6 +266,7 @@ export function mapIssueToWorkItem(
     state,
     url: data.web_url ?? data.url ?? '',
     labels,
+    ...(data.created_at ? { createdAt: data.created_at } : {}),
     updatedAt: data.updated_at ?? '',
     author: data.author?.username ?? null,
     repoId,

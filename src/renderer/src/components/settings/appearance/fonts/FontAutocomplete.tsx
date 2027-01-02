@@ -7,6 +7,7 @@ import { ScrollArea } from '../../../ui/scroll-area'
 import { filterFontSuggestions, getRenderedFontSuggestions } from './font-suggestion-filter'
 import { useInstalledFontsUnavailable } from './installed-font-list'
 import { useTranslate } from '@/i18n/use-translate'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
 
 // Why: these OS-shipped fonts draw pictographs or Greek for Latin letters, so their own name would be unreadable.
@@ -32,7 +33,7 @@ function fontPreviewStyle(font: string): React.CSSProperties | undefined {
 type FontAutocompleteProps = {
   value: string
   suggestions: string[]
-  onChange: (value: string) => void
+  onChange: (value: string) => void | Promise<void>
   placeholder?: string
   ariaLabel?: string
   disabled?: boolean
@@ -66,6 +67,7 @@ export function FontAutocomplete({
   const [isFilteringQuery, setIsFilteringQuery] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const listViewportRef = useRef<HTMLDivElement | null>(null)
   const lastCommittedValueRef = useRef(value)
   const previewFontFamilyRef = useRef(onPreviewFontFamily)
   const listboxId = useId()
@@ -149,14 +151,19 @@ export function FontAutocomplete({
     setPrevHighlightedValue(value)
     if (!open || visibleSuggestions.length === 0) {
       setHighlightedIndex(-1)
-    } else if (commitMode === 'blur' && !query.trim()) {
-      // Why: an empty blur-mode draft has no pick yet, so Enter commits the draft rather than the saved font.
+    } else if (!query.trim()) {
+      // Why: an empty draft has no pick yet, so Enter must not commit the first suggestion.
       // Opening alone keeps the index: closing resets it to -1, so only an arrow key that opened the menu set one.
       if (visibleSuggestions !== prevVisibleSuggestions || value !== prevHighlightedValue) {
         setHighlightedIndex(-1)
       }
     } else {
-      const selectedIndex = visibleSuggestions.indexOf(value)
+      // Why: in blur mode `value` is still the saved font, so an exact typed name must win the highlight.
+      const exactMatchIndex = isFilteringQuery
+        ? visibleSuggestions.findIndex((font) => font.trim().toLowerCase() === normalizedQuery)
+        : -1
+      const selectedIndex =
+        exactMatchIndex >= 0 ? exactMatchIndex : visibleSuggestions.indexOf(value)
       setHighlightedIndex(Math.max(selectedIndex, 0))
     }
   }
@@ -179,7 +186,7 @@ export function FontAutocomplete({
     )
   }, [visibleSuggestions, highlightedIndex, onPreviewFontFamily, open, disabled, commitMode, query])
 
-  const commitValue = (nextValue: string): void => {
+  const commitValue = (nextValue: string): void | Promise<void> => {
     const trimmed = commitMode === 'blur' ? nextValue.trim() : nextValue
     const committed =
       (defaultOptionLabel && trimmed.toLowerCase() === defaultOptionLabel.trim().toLowerCase()
@@ -187,12 +194,19 @@ export function FontAutocomplete({
         : trimmed) || fallbackValue
     setQuery(committed)
     setIsFilteringQuery(false)
+    setOpen(false)
     if (commitMode === 'change' || committed !== lastCommittedValueRef.current) {
       lastCommittedValueRef.current = committed
-      onChange(committed)
+      return onChange(committed)
     }
-    setOpen(false)
   }
+
+  useSaveBeforeWindowClose(query, async () => {
+    // Blank text starts a new search, so quitting keeps the saved font.
+    if (commitMode === 'blur' && !disabled && query.trim() && query !== value) {
+      await commitValue(query)
+    }
+  })
 
   const focusInput = (): void => {
     inputRef.current?.focus()
@@ -218,6 +232,10 @@ export function FontAutocomplete({
                 requestSuggestions()
                 setQuery(next)
                 setIsFilteringQuery(true)
+                if (!next.trim()) {
+                  // Nothing is highlighted now, so the list would stay wherever the old pick was.
+                  listViewportRef.current?.scrollTo({ top: 0 })
+                }
                 if (commitMode === 'change') {
                   onChange(next)
                 }
@@ -230,7 +248,7 @@ export function FontAutocomplete({
               }}
               onBlur={() => {
                 if (commitMode === 'blur' && !disabled) {
-                  commitValue(query)
+                  void commitValue(query)
                 }
               }}
               onKeyDown={(e) => {
@@ -276,11 +294,14 @@ export function FontAutocomplete({
                   const highlightedFont = visibleSuggestions[highlightedIndex]
                   if (highlightedFont !== undefined) {
                     e.preventDefault()
-                    commitValue(highlightedFont)
+                    void commitValue(highlightedFont)
                   }
                 } else if (e.key === 'Enter' && commitMode === 'blur') {
                   e.preventDefault()
-                  commitValue(query)
+                  void commitValue(query)
+                } else if (e.key === 'Enter' && open && !query.trim()) {
+                  e.preventDefault()
+                  handleOpenChange(false)
                 }
               }}
               placeholder={placeholder}
@@ -307,7 +328,7 @@ export function FontAutocomplete({
                       setQuery('')
                       setIsFilteringQuery(true)
                     } else {
-                      commitValue('')
+                      void commitValue('')
                     }
                     setOpen(true)
                     focusInput()
@@ -366,6 +387,7 @@ export function FontAutocomplete({
           <ScrollArea
             className={renderedSuggestions.length > 8 ? 'h-64' : undefined}
             style={popoverAvailableHeightStyle}
+            viewportRef={listViewportRef}
             viewportProps={{ style: popoverAvailableHeightStyle }}
           >
             <div id={listboxId} role="listbox" className="p-1">
@@ -384,7 +406,7 @@ export function FontAutocomplete({
                     }}
                     onMouseDown={(e) => e.preventDefault()}
                     onMouseEnter={() => setHighlightedIndex(sourceIndex)}
-                    onClick={() => commitValue(font)}
+                    onClick={() => void commitValue(font)}
                     // Why content-visibility: each row loads its own font, so skip offscreen rows until scrolled to; 20px is the line height inside py-2.
                     className={`flex w-full items-center justify-between rounded-sm px-3 py-2 text-left text-sm transition-colors [contain-intrinsic-size:auto_20px] [content-visibility:auto] ${
                       sourceIndex === highlightedIndex

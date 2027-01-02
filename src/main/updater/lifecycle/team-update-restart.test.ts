@@ -1,8 +1,9 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
-import type { TeamUpdateRestart } from '../../../shared/updater/update-status-types'
+import { expect, it, vi } from 'vitest'
+import type { TeamUpdateRestart } from '#shared/updater/update-status-types'
+import { holdChatMoveInstall, releaseChatMoveInstall } from './chat-move-install-hold'
 import { TeamUpdateRestartController } from './team-update-restart'
 import { TeamUpdateRestartRecordStore } from './team-update-restart-record'
 
@@ -83,6 +84,44 @@ it('keeps an overdue restart bound to its original profile through native handof
     scope = original
     expect(pendingInstalls[0]()).toBe(false)
   } finally {
+    controller.cancel()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('restarts after a chat move without spending the attempt while it was held back', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-team-restart-'))
+  const file = join(directory, 'update.json')
+  const phases: string[] = []
+  let installs = 0
+  const controller = new TeamUpdateRestartController({
+    scope: () => ({ file, accountId: 'account' }),
+    deadlineHours: () => 1,
+    hasWorkingAgents: () => false,
+    publish: (_version, { phase }) => phases.push(phase),
+    install: () => installs++
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    await new TeamUpdateRestartRecordStore(file).write({
+      accountId: 'account',
+      runningVersion: '1.0.0',
+      version: '2.0.0',
+      downloadedAt: 1,
+      countdownStartedAt: 3_600_001,
+      installAttempts: 0
+    })
+    await holdChatMoveInstall('move', async () => {})
+    await controller.verified('2.0.0', '1.0.0')
+    expect(await controller.recordAttempt('2.0.0', true)).toBe(false)
+    expect([installs, phases.at(-1)]).toEqual([0, 'waiting-for-agents'])
+    releaseChatMoveInstall('move')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(installs).toBe(1)
+    expect(await controller.recordAttempt('2.0.0', true)).toBe(true)
+  } finally {
+    vi.useRealTimers()
+    releaseChatMoveInstall('move')
     controller.cancel()
     await rm(directory, { recursive: true, force: true })
   }

@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { GoogleCallParams, GoogleRef } from './google-call-params'
+import { GoogleCallParams, GoogleDownloadInParts, GoogleRef } from './google-call-params'
 const PageToken = lazyZodSchema(() => z.string().min(1).max(2_048).optional())
 
 export const GmailSearchParams = lazyZodSchema(() =>
@@ -21,7 +21,11 @@ export const GmailReadParams = lazyZodSchema(() =>
 )
 
 export const GmailAttachmentParams = lazyZodSchema(() =>
-  z.object({ ...GoogleCallParams, ref: GoogleRef })
+  z.object({ ...GoogleCallParams, ref: GoogleRef, inParts: GoogleDownloadInParts })
+)
+
+export const GoogleDownloadPartParams = lazyZodSchema(() =>
+  z.object({ downloadId: z.uuid(), part: z.number().int().nonnegative() })
 )
 
 export const CalendarListParams = lazyZodSchema(() =>

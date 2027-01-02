@@ -1,10 +1,10 @@
 // Shared inbound attachment pipeline: caps, magic-byte sniffing, single-write storage, prompt lines, and one notice.
 import { extname } from 'node:path'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   detectImageFileSignature,
   type ImageFileSignature
-} from '../../shared/file-content/image-file-signature'
+} from '#shared/file-content/image-file-signature'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { askerImageLimits, MAX_ASKER_IMAGES } from './connector-asker-images'
 
@@ -15,15 +15,21 @@ export const UNSUPPORTED_ATTACHMENT_NOTICE =
 const INBOUND_ATTACHMENTS_BUDGET_MS = 60_000
 const downloadSlots = new PrioritySemaphore(4)
 
-export type InboundAttachmentKind = 'image' | 'file' | 'audio' | 'video' | 'unsupported'
+type InboundAttachmentKind = 'image' | 'file' | 'audio' | 'video' | 'unsupported'
 export type InboundAttachmentItem = {
+  id?: string
   key: string
   name: string
   mimeType?: string
   sizeBytes?: number
   kind: InboundAttachmentKind
 }
-export type InboundAttachmentErrorKind = 'too_large' | 'permission' | 'failed'
+export type InboundAttachmentErrorKind =
+  | 'too_large'
+  | 'permission'
+  | 'external_group'
+  | 'restricted'
+  | 'failed'
 
 export class InboundAttachmentError extends Error {
   constructor(
@@ -41,6 +47,8 @@ export type PlatformAttachmentAdapter<TMessage = unknown> = {
     item: InboundAttachmentItem,
     opts: { maxBytes: number; signal: AbortSignal }
   ): Promise<Buffer>
+  /** Lines that let the assistant fetch files over the count limit itself; without it, the sender is told. */
+  listMore?(items: InboundAttachmentItem[]): string
 }
 
 type FailureReason = InboundAttachmentErrorKind | 'empty' | 'storage'
@@ -58,6 +66,15 @@ const FAILURE_COPY: Record<FailureReason, { reason: string; notice: (name: strin
     reason: 'missing file permissions',
     notice: () => 'Could not read an attachment — check bot file permissions and retry.'
   },
+  external_group: {
+    reason: 'Feishu/Lark did not allow the download in this external group',
+    notice: (name) =>
+      `Could not read ${name}: Feishu/Lark didn't allow the download in this external group. Paste its text instead.`
+  },
+  restricted: {
+    reason: 'downloads are restricted for this message or group',
+    notice: (name) => `Could not read ${name}: downloads are restricted for this message or group.`
+  },
   failed: { reason: 'could not be downloaded', notice: downloadFailedNotice },
   storage: { reason: 'could not be saved', notice: downloadFailedNotice }
 }
@@ -67,12 +84,21 @@ const formatAbout = (name: string, mime?: string, size?: number): string => {
   return meta.length > 0 ? `${name} (${meta.join(', ')})` : name
 }
 
-const storedName = (name: string, sig: ImageFileSignature | null): string => {
-  if (!sig) {
-    return name
-  }
-  const ext = extname(name)
-  return `${(ext ? name.slice(0, -ext.length) : name) || 'image'}.${sig.extension}`
+/** Sniffs image bytes (for image/file items only) and returns the stored filename, MIME type, and signature. */
+export function classifyDownloadedAttachment(
+  item: Pick<InboundAttachmentItem, 'kind' | 'name' | 'mimeType'>,
+  bytes: Buffer,
+  contentType?: string
+): { fileName: string; mimeType?: string; sig: ImageFileSignature | null } {
+  // Only image/file items may become inline images; video/audio stay path-only files.
+  const sig = item.kind === 'image' || item.kind === 'file' ? detectImageFileSignature(bytes) : null
+  const displayName = item.name || (item.kind === 'image' ? 'image' : 'file')
+  const ext = sig ? extname(displayName) : ''
+  const fileName = sig
+    ? `${(ext ? displayName.slice(0, -ext.length) : displayName) || 'image'}.${sig.extension}`
+    : displayName
+  const mimeType = sig?.mimeType ?? (contentType?.split(';')[0]?.trim() || item.mimeType)
+  return { fileName, ...(mimeType ? { mimeType } : {}), sig }
 }
 
 async function resolveAttachmentStore(ensureChat?: () => Promise<unknown> | undefined) {
@@ -119,10 +145,7 @@ async function fetchAndStore<TMessage>(
         size: bytes.byteLength
       }
     }
-    // Only image/file items may become inline images; video/audio stay path-only files.
-    const sig =
-      item.kind === 'image' || item.kind === 'file' ? detectImageFileSignature(bytes) : null
-    const fileName = storedName(displayName, sig)
+    const { fileName, sig } = classifyDownloadedAttachment({ ...item, name: displayName }, bytes)
     try {
       const path = await storeFile(fileName, bytes)
       return { kind: 'saved', fileName, path, size: bytes.byteLength, sig }
@@ -140,57 +163,25 @@ async function fetchAndStore<TMessage>(
   }
 }
 
-export async function resolveInboundAttachments<TMessage>(
-  adapter: PlatformAttachmentAdapter<TMessage>,
-  message: TMessage,
-  options: { agent?: string; ensureChat?: () => Promise<unknown> | undefined } = {}
-): Promise<{ promptLines: string[]; inlineImagePaths: string[]; notice: string | null }> {
-  const allItems = adapter.listAttachments(message)
-  if (allItems.length === 0) {
-    return { promptLines: [], inlineImagePaths: [], notice: null }
-  }
-  const limits = askerImageLimits(options.agent)
+/** A name that can't end or break its prompt line. */
+const promptFileName = (item: InboundAttachmentItem): string =>
+  item.name.replace(/[\p{Cc}\u2028\u2029[\]]+/gu, ' ').trim() ||
+  (item.kind === 'image' ? 'image' : 'file')
+
+/** One prompt line per file, images inline while they fit the agent's limits; failures also give
+ *  the sender a notice. */
+function describeOutcomes(
+  files: readonly { item: InboundAttachmentItem; name: string; out: ItemOutcome }[],
+  limits: ReturnType<typeof askerImageLimits>,
+  notices: Set<string>
+): { promptLines: string[]; inlineImagePaths: string[] } {
   let remainingInlineBytes = limits.maxTotalBytes
-  const notices = new Set<string>()
-  if (allItems.length > MAX_INBOUND_ATTACHMENTS) {
-    notices.add(
-      `Only the first ${MAX_INBOUND_ATTACHMENTS} attachments were attached; send the rest separately.`
-    )
-  }
-
-  const downloadable: { item: InboundAttachmentItem; name: string }[] = []
-  for (const item of allItems.slice(0, MAX_INBOUND_ATTACHMENTS)) {
-    if (item.kind === 'unsupported') {
-      notices.add(UNSUPPORTED_ATTACHMENT_NOTICE)
-    } else {
-      downloadable.push({
-        item,
-        name:
-          item.name.replace(/[\p{Cc}\u2028\u2029[\]]+/gu, ' ').trim() ||
-          (item.kind === 'image' ? 'image' : 'file')
-      })
-    }
-  }
-
-  const store = downloadable.length > 0 ? await resolveAttachmentStore(options.ensureChat) : null
-  const storeFile: StoreFile | null = store ? (n, b) => store.storeFile(n, b) : null
-  const bounded = AbortSignal.timeout(INBOUND_ATTACHMENTS_BUDGET_MS)
-  const outcomes = await Promise.all(
-    downloadable.map(({ item, name }) => fetchAndStore(adapter, item, name, storeFile, bounded))
-  )
-
-  const promptLines: string[] = []
   const inlineImagePaths: string[] = []
-  for (let i = 0; i < downloadable.length; i += 1) {
-    const { item, name } = downloadable[i]!
-    const out = outcomes[i]!
+  const promptLines = files.map(({ item, name, out }) => {
     if (out.kind === 'failed') {
       const copy = FAILURE_COPY[out.reason]
       notices.add(copy.notice(name))
-      promptLines.push(
-        `[file: ${formatAbout(name, item.mimeType, out.size)}, not attached: ${copy.reason}]`
-      )
-      continue
+      return `[file: ${formatAbout(name, item.mimeType, out.size)}, not attached: ${copy.reason}]`
     }
     const inline =
       out.sig !== null && out.size <= limits.maxImageBytes && out.size <= remainingInlineBytes
@@ -198,14 +189,63 @@ export async function resolveInboundAttachments<TMessage>(
       remainingInlineBytes -= out.size
       inlineImagePaths.push(out.path)
     }
-    const mime =
-      out.sig?.mimeType ??
-      (item.kind === 'image'
-        ? 'application/octet-stream'
-        : (item.mimeType ?? 'application/octet-stream'))
-    promptLines.push(
-      `[${inline ? 'image' : 'file'}: ${formatAbout(out.fileName, mime, out.size)}, saved at ${out.path}]`
+    const claimed = item.kind === 'image' ? undefined : item.mimeType
+    const mime = out.sig?.mimeType ?? claimed ?? 'application/octet-stream'
+    return `[${inline ? 'image' : 'file'}: ${formatAbout(out.fileName, mime, out.size)}, saved at ${out.path}]`
+  })
+  return { promptLines, inlineImagePaths }
+}
+
+export async function resolveInboundAttachments<TMessage>(
+  adapter: PlatformAttachmentAdapter<TMessage>,
+  message: TMessage,
+  options: {
+    agent?: string
+    ensureChat?: () => Promise<unknown> | undefined
+    signal?: AbortSignal
+  } = {}
+): Promise<{ promptLines: string[]; inlineImagePaths: string[]; notice: string | null }> {
+  const allItems = adapter.listAttachments(message)
+  if (allItems.length === 0) {
+    return { promptLines: [], inlineImagePaths: [], notice: null }
+  }
+  const limits = askerImageLimits(options.agent)
+  const notices = new Set<string>()
+  // A file no one can download is reported like any other, even past the count limit.
+  const taken = allItems.filter(
+    (item, i) =>
+      i < MAX_INBOUND_ATTACHMENTS ||
+      (adapter.listMore && (item.sizeBytes ?? 0) > MAX_INBOUND_FILE_BYTES)
+  )
+  const more = allItems.filter((item) => !taken.includes(item))
+  if (more.length > 0 && !adapter.listMore) {
+    notices.add(
+      `Only the first ${MAX_INBOUND_ATTACHMENTS} attachments were attached; send the rest separately.`
     )
+  }
+
+  const downloadable = taken.flatMap((item) =>
+    item.kind === 'unsupported' ? [] : [{ item, name: promptFileName(item) }]
+  )
+  if (downloadable.length < taken.length) {
+    notices.add(UNSUPPORTED_ATTACHMENT_NOTICE)
+  }
+
+  const store = downloadable.length > 0 ? await resolveAttachmentStore(options.ensureChat) : null
+  const storeFile: StoreFile | null = store ? (n, b) => store.storeFile(n, b) : null
+  const timeout = AbortSignal.timeout(INBOUND_ATTACHMENTS_BUDGET_MS)
+  const bounded = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+  const outcomes = await Promise.all(
+    downloadable.map(({ item, name }) => fetchAndStore(adapter, item, name, storeFile, bounded))
+  )
+
+  const { promptLines, inlineImagePaths } = describeOutcomes(
+    downloadable.map((file, i) => ({ ...file, out: outcomes[i]! })),
+    limits,
+    notices
+  )
+  if (more.length > 0 && adapter.listMore) {
+    promptLines.push(adapter.listMore(more))
   }
   return {
     promptLines,

@@ -1,6 +1,9 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeClient } from '../runtime/client'
-import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { foldTypedName } from '../projects/project-selector'
+import { isLocalEnvironmentSelector } from './local-environment-selector'
 
 export type SshTargetSummary = {
   id: string
@@ -11,11 +14,32 @@ export type SshTargetSummary = {
 }
 export type EnvironmentSummary = { id: string; name: string }
 
+// Characters cmd, PowerShell and Git Bash do not all read literally inside double quotes.
+const WINDOWS_SHELL_SPECIFIC = /[$`"\u201C-\u201E%!&|<>^\\\r\n]/
+
+export function formatSavedEnvironmentSelector({ id, name }: EnvironmentSummary): string {
+  let selector = quoteCliCommandArgument(name)
+  if (process.platform === 'win32' && selector !== name) {
+    // The environment cannot tell which shell reads the hint, so print a form they all read alike.
+    selector = WINDOWS_SHELL_SPECIFIC.test(name) ? id : `"${name}"`
+  }
+  // Desktop can save a server named local, which the CLI always routes to this machine.
+  return `--environment ${isLocalEnvironmentSelector(name) ? id : selector}`
+}
+
 export const LOCAL_HOST_LIST_NAME = 'this machine'
 
-export type HostAlternatives = {
+type HostAlternatives = {
   sshTargets: readonly SshTargetSummary[]
   environments: readonly EnvironmentSummary[]
+}
+
+export function isExactHostName(
+  host: SshTargetSummary | EnvironmentSummary,
+  selector: string
+): boolean {
+  const name = 'label' in host ? host.label : host.name
+  return host.id === selector || normalizeTypedName(name) === normalizeTypedName(selector)
 }
 
 export function findSshTargetByName(
@@ -32,7 +56,12 @@ export function findSshTargetByName(
 
 function matchesByLabel(targets: readonly SshTargetSummary[], name: string): SshTargetSummary[] {
   const wanted = normalizeTypedName(name)
-  return targets.filter((target) => normalizeTypedName(target.label) === wanted)
+  const exact = targets.filter((target) => normalizeTypedName(target.label) === wanted)
+  if (exact.length > 0) {
+    return exact
+  }
+  const folded = foldTypedName(name)
+  return targets.filter((target) => foldTypedName(target.label) === folded)
 }
 
 export function ambiguousSshTargets(
@@ -60,7 +89,14 @@ function matchesByEnvironmentName(
   name: string
 ): EnvironmentSummary[] {
   const wanted = normalizeTypedName(name)
-  return environments.filter((environment) => normalizeTypedName(environment.name) === wanted)
+  const exact = environments.filter(
+    (environment) => normalizeTypedName(environment.name) === wanted
+  )
+  if (exact.length > 0) {
+    return exact
+  }
+  const folded = foldTypedName(name)
+  return environments.filter((environment) => foldTypedName(environment.name) === folded)
 }
 
 export function ambiguousEnvironments(
@@ -86,67 +122,23 @@ export function crossKindNextSteps(
   }
   if (requested !== 'environment' && environment) {
     steps.push(
-      `"${name}" is a paired Orca server, not an SSH target. Use --environment ${quoteCliCommandArgument(environment.name)}.`
+      `"${name}" is a paired Orca server, not an SSH target. Use ${formatSavedEnvironmentSelector(environment)}.`
     )
   }
   return steps
 }
 
-/** Older hosts expose summaries through listTargets; propagate errors other than method_not_found. */
-export async function fetchSshTargetSummaries<T extends { id: string }>(
+export async function fetchSshTargetSummaries(
   client: RuntimeClient
-): Promise<{ targets: T[]; legacy: boolean }> {
-  try {
-    const result = await client.call<{ targets: T[] }>('ssh.listTargetSummaries')
-    return { targets: result.result.targets, legacy: false }
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'method_not_found')) {
-      throw error
-    }
-    const legacy = await client.call<{ targets: T[] }>('ssh.listTargets')
-    return { targets: legacy.result.targets, legacy: true }
-  }
+): Promise<RpcResultByMethod['ssh.listTargetSummaries']> {
+  return (await client.call('ssh.listTargetSummaries')).result
 }
 
 // Best-effort discovery avoids replacing selector errors with SSH enumeration failures.
-async function readSshTargetSummaries(client: RuntimeClient) {
-  try {
-    return await fetchSshTargetSummaries<SshTargetSummary>(client)
-  } catch {
-    return { targets: [], legacy: false }
-  }
-}
-
 export async function listSshTargets(client: RuntimeClient): Promise<SshTargetSummary[]> {
-  const { targets, legacy } = await readSshTargetSummaries(client)
-  return legacy ? await enrichLegacySshTargetStates(client, targets) : targets
-}
-
-async function enrichLegacySshTargetStates(
-  client: RuntimeClient,
-  targets: SshTargetSummary[]
-): Promise<SshTargetSummary[]> {
-  return Promise.all(
-    targets.map(async (target) => {
-      try {
-        const response = await client.call<{
-          state: {
-            status?: string
-            remotePlatform?: 'linux' | 'darwin' | 'win32'
-          } | null
-        }>('ssh.getState', { targetId: target.id })
-        const state = response.result.state
-        return {
-          ...target,
-          ...(state?.status === undefined
-            ? {}
-            : { connected: state.status === 'connected', connectionStatus: state.status }),
-          ...(state?.remotePlatform === undefined ? {} : { remotePlatform: state.remotePlatform })
-        }
-      } catch {
-        return target
-      }
-    })
+  return fetchSshTargetSummaries(client).then(
+    ({ targets }) => targets,
+    () => []
   )
 }
 
@@ -158,14 +150,13 @@ export async function resolveSshHostTargetId(
   bareName = false
 ): Promise<string> {
   // Strict listing: an unreachable host must not read as "no such target".
-  const { targets, legacy } = await fetchSshTargetSummaries<SshTargetSummary>(client)
+  const { targets } = await fetchSshTargetSummaries(client)
   const matched = findSshTargetByName(targets, targetId)
   if (matched) {
     return matched.id
   }
   const { RuntimeClientError } = await import('../runtime/connection/types.js')
-  const diagnosticTargets = legacy ? await enrichLegacySshTargetStates(client, targets) : targets
-  const ambiguous = ambiguousSshTargets(diagnosticTargets, targetId)
+  const ambiguous = ambiguousSshTargets(targets, targetId)
   if (ambiguous.length > 0) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -183,7 +174,7 @@ export async function resolveSshHostTargetId(
       ? `Unknown host in ${flagSpelling}: it is not this machine or a paired Orca server the command can use, and the connected Orca host has no SSH target named ${targetId}. Run \`orca host list\` to see every name.`
       : `Unknown SSH target in ${flagSpelling}: this Orca host has no SSH target named or with id ${targetId}.`,
     {
-      knownSshTargets: diagnosticTargets,
+      knownSshTargets: targets,
       knownEnvironments: environments,
       nextSteps: [
         ...crossKindNextSteps(targetId, { sshTargets: targets, environments }, 'ssh'),

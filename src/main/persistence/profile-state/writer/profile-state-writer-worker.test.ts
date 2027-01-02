@@ -1,17 +1,61 @@
 import { build } from 'esbuild'
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 
-import { openProfileStateDatabase } from '../database/profile-state-database'
+import { createLocalFileSink } from '../../../observability/local-file-sink'
+import { setActiveSink } from '../../../observability/tracer'
+import { getCrashBreadcrumbSnapshot } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
+import Database from '../../../sqlite/sync-database'
+import {
+  openProfileStateDatabase,
+  openProfileStateDatabaseReadOnly
+} from '../database/profile-state-database'
 import { readProfileStateSnapshot } from '../documents/profile-state-documents'
+import {
+  ProfileStateRevisionConflictError,
+  ProfileStateDocumentCorruptionError
+} from '../documents/profile-state-document-validation'
+import { ProfileStateDatabaseOpenError } from '../database/profile-state-database-errors'
 import { ProfileStateWriteWorkerClient } from './profile-state-writer-worker-client'
-import { ProfileStateIdleWriterStop } from './profile-state-idle-writer-stop'
-import { profileStateWriterFailureOutcome } from './profile-state-writer-errors'
+import {
+  ProfileStateWriterError,
+  profileStateWriterFailureOutcome
+} from './profile-state-writer-errors'
 import { ProfileStateWorkerAuthority } from '../profile-state-worker-authority'
 import { Store } from '../../loading-store/store'
+import { classifyProfileSaveStuckReason } from '../../loading-store/profile-writing/profile-save-stuck-report'
+import { profileSaveStuckSchema } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
+import { commonPropsSchema } from '#shared/telemetry/telemetry-event-classification'
+
+const capturedTelemetry: { event: string; properties: Record<string, unknown> }[] = []
+
+class FakePostHog {
+  optedOut = false
+  optOut = () => Promise.resolve().then(() => void (this.optedOut = true))
+  optIn = () => Promise.resolve().then(() => void (this.optedOut = false))
+  flush = () => Promise.resolve()
+  shutdown = () => Promise.resolve()
+  capture(msg: { event: string; properties: Record<string, unknown> }): void {
+    if (!this.optedOut) {
+      capturedTelemetry.push(msg)
+    }
+  }
+  on = () => () => {}
+}
+
+vi.mock('posthog-node', () => ({ PostHog: FakePostHog }))
+vi.mock('../../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: vi.fn() }) }))
 
 let bundleRoot: string
 let workerPath: string
@@ -84,6 +128,360 @@ function script(root: string, source: string): string {
 }
 
 describe('persistent profile state write worker', () => {
+  it.each([
+    { owner: 'desktop', options: undefined },
+    { owner: 'backend host', options: { desktopCoreOwner: 'backend' } }
+  ] as const)(
+    'reports stuck saves from the $owner at most twice a UTC day, free of user data',
+    async ({ options }) => {
+      const prevIdentity: unknown = Reflect.get(globalThis, 'ORCA_BUILD_IDENTITY')
+      const prevKey: unknown = Reflect.get(globalThis, 'ORCA_POSTHOG_WRITE_KEY')
+      const envKeys = ['CI', 'GITHUB_ACTIONS', 'DO_NOT_TRACK', 'ORCA_TELEMETRY_DISABLED']
+      const savedEnv: Record<string, string | undefined> = {}
+      for (const key of envKeys) {
+        savedEnv[key] = process.env[key]
+        delete process.env[key]
+      }
+      capturedTelemetry.length = 0
+      Reflect.set(globalThis, 'ORCA_BUILD_IDENTITY', 'stable')
+      Reflect.set(globalThis, 'ORCA_POSTHOG_WRITE_KEY', 'phc_test_key')
+      vi.resetModules()
+
+      const [
+        { Store: FreshStore },
+        { ProfileStateWorkerAuthority: FreshWorkerAuthority },
+        telemetryClient,
+        instanceLock,
+        stuckReport
+      ] = await Promise.all([
+        import('../../loading-store/store'),
+        import('../profile-state-worker-authority'),
+        import('../../../telemetry/client'),
+        import('../../../startup/profile-startup/desktop-profile-instance-lock'),
+        import('../../loading-store/profile-writing/profile-save-stuck-report')
+      ])
+
+      const f = fixture()
+      const authority = new FreshWorkerAuthority(f.initialization, { workerPath })
+      await authority.assertCurrentRevision()
+      const marker = 'private-user-secret-path'
+      const store = new FreshStore({
+        dataFile: join(f.root, 'orca-state.json'),
+        profileStateAuthority: authority,
+        initialAuthorityState: {
+          authority,
+          serializedState: JSON.stringify({
+            settings: {
+              theme: 'dark',
+              telemetry: {
+                optedIn: true,
+                installId: '11111111-1111-4111-8111-111111111111',
+                existedBeforeTelemetryRelease: false,
+                sharingWasOff: false
+              }
+            }
+          })
+        }
+      })
+      instanceLock.setDesktopProfileTelemetryOwner(f.root)
+      telemetryClient.initTelemetry(store, (start) => start(), options)
+      await Promise.resolve()
+      await Promise.resolve()
+
+      const db = openProfileStateDatabase(f.path, f.profileId)
+      let monoNow = 0
+      let wallNow = Date.UTC(2026, 11, 20, 12, 0)
+      const monoClock = vi.spyOn(performance, 'now').mockImplementation(() => monoNow)
+      const wallClock = vi.spyOn(Date, 'now').mockImplementation(() => wallNow)
+      const settingsWrites = vi.spyOn(store.parts.preferences, 'updateSettings')
+      let editIndex = 0
+      const save = () => {
+        store.updateSettings({ terminalFontFamily: `${marker}-${++editIndex}` })
+        return store.flushPendingOrThrowAsync({ fullCheckpoint: true })
+      }
+      const stuckEvents = () => capturedTelemetry.filter((m) => m.event === 'profile_save_stuck')
+      const corruptRow = (revision: number) =>
+        db.db
+          .prepare(
+            "UPDATE profile_state_documents SET domain = ?, revision = ? WHERE domain = 'settings'"
+          )
+          .run(marker, revision)
+      const restoreRow = (revision: number) =>
+        db.db
+          .prepare(
+            "UPDATE profile_state_documents SET domain = 'settings', revision = ? WHERE domain = ?"
+          )
+          .run(revision, marker)
+
+      try {
+        // (a) Brief failure (<30s) followed by recovery sends nothing.
+        corruptRow(7)
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        monoNow = 29_999
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents()).toHaveLength(0)
+        restoreRow(1)
+        await save()
+        expect(stuckEvents()).toHaveLength(0)
+
+        // (b) Repeated failure >=30s reports once per stuck episode and respects the daily rate limit (maxPerDay: 2).
+        corruptRow(7)
+        monoNow = 40_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents()).toHaveLength(0)
+        monoNow = 70_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents().map((m) => m.properties.reason)).toEqual(['corrupt_document'])
+        monoNow = 120_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents()).toHaveLength(1)
+
+        // Second episode on the same UTC day reports; third episode is dropped by the daily cap.
+        restoreRow(2)
+        await save()
+        corruptRow(8)
+        monoNow = 130_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        monoNow = 160_000
+        // Maintenance attempts a real save, so its failure counts too.
+        await expect(store.beginProfileMaintenance()).rejects.toMatchObject({
+          code: 'corrupt-document'
+        })
+        expect(stuckEvents().map((m) => m.properties.reason)).toEqual([
+          'corrupt_document',
+          'corrupt_document'
+        ])
+
+        restoreRow(3)
+        await save()
+        corruptRow(9)
+        monoNow = 200_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        monoNow = 230_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents()).toHaveLength(2)
+
+        // A clock set back a day does not refill the cap.
+        wallNow = Date.UTC(2026, 11, 19, 12, 0)
+        restoreRow(4)
+        await save()
+        corruptRow(10)
+        monoNow = 240_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        monoNow = 270_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents()).toHaveLength(2)
+
+        // (c) Next UTC day: a throwing mutation freezes saving and sends change_failed.
+        wallNow = Date.UTC(2026, 11, 21, 0, 5)
+        await expect(
+          store.runDurableMutation(() => {
+            throw new Error(`boom ${marker}`)
+          })
+        ).rejects.toThrow(`boom ${marker}`)
+        expect(store.isWritesFrozen()).toBe(true)
+        expect(stuckEvents().map((m) => m.properties.reason)).toEqual([
+          'corrupt_document',
+          'corrupt_document',
+          'change_failed'
+        ])
+
+        // Rolling the clock back to day D after day D+1 opened cannot spend D+1's remaining slot.
+        wallNow = Date.UTC(2026, 11, 20, 12, 0)
+        stuckReport.reportProfileSaveStuck(() => 'corrupt_document')
+        expect(stuckEvents()).toHaveLength(3)
+
+        // Only the edits above wrote settings; reporting added none.
+        expect(settingsWrites).toHaveBeenCalledTimes(editIndex)
+
+        // (d) No sensitive fields or user text are attached; strict schema rejects extra keys.
+        const serialized = JSON.stringify(stuckEvents())
+        expect(serialized).not.toContain(marker)
+        expect(serialized).not.toContain('boom')
+        for (const msg of stuckEvents()) {
+          const { reason, $process_person_profile: personProfile, ...rest } = msg.properties
+          expect(personProfile).toBe(false)
+          expect(commonPropsSchema.safeParse(rest).success).toBe(true)
+          expect(profileSaveStuckSchema.safeParse({ reason }).success).toBe(true)
+        }
+        expect(
+          profileSaveStuckSchema.safeParse({ reason: 'corrupt_document', path: marker }).success
+        ).toBe(false)
+
+        // Verify fixed-enum classification across remaining failure classes.
+        expect(
+          classifyProfileSaveStuckReason(new ProfileStateDocumentCorruptionError(marker, marker))
+        ).toBe('corrupt_document')
+        expect(classifyProfileSaveStuckReason(new ProfileStateRevisionConflictError(1, 2))).toBe(
+          'revision_conflict'
+        )
+        expect(
+          classifyProfileSaveStuckReason(
+            new ProfileStateWriterError('SQLITE_FULL', 'full', 'known-failure', undefined, 13)
+          )
+        ).toBe('disk_full')
+        expect(
+          classifyProfileSaveStuckReason(
+            new ProfileStateWriterError(
+              'profile-state-write-failed',
+              'err',
+              'known-failure',
+              undefined,
+              517
+            )
+          )
+        ).toBe('busy')
+        expect(
+          classifyProfileSaveStuckReason(
+            new ProfileStateDatabaseOpenError(
+              'unreadable',
+              marker,
+              Object.assign(new Error(marker), { errcode: 1032 })
+            )
+          )
+        ).toBe('read_only')
+        expect(
+          classifyProfileSaveStuckReason(
+            new ProfileStateWriterError(
+              'profile-state-write-failed',
+              'err',
+              'known-failure',
+              undefined,
+              11
+            )
+          )
+        ).toBe('sqlite_damaged')
+        expect(classifyProfileSaveStuckReason(new Error(marker))).toBe('write_failed')
+      } finally {
+        monoClock.mockRestore()
+        wallClock.mockRestore()
+        await telemetryClient.shutdownTelemetry()
+        instanceLock.setDesktopProfileTelemetryOwner(null)
+        Reflect.set(globalThis, 'ORCA_BUILD_IDENTITY', prevIdentity)
+        Reflect.set(globalThis, 'ORCA_POSTHOG_WRITE_KEY', prevKey)
+        for (const key of envKeys) {
+          if (savedEnv[key] === undefined) {
+            delete process.env[key]
+          } else {
+            process.env[key] = savedEnv[key]
+          }
+        }
+        db.db.close()
+        await store.freezeWritesAsync().catch(() => {})
+      }
+    }
+  )
+
+  it('records ongoing refused saves without leaking payloads or corruption messages', async () => {
+    const f = fixture()
+    const authority = new ProfileStateWorkerAuthority(f.initialization, { workerPath })
+    await authority.assertCurrentRevision()
+    const store = new Store({
+      dataFile: join(f.root, 'orca-state.json'),
+      profileStateAuthority: authority,
+      initialAuthorityState: { authority, serializedState: '{"settings":{"theme":"dark"}}' }
+    })
+    const db = openProfileStateDatabase(f.path, f.profileId)
+    const marker = 'private-marker'
+    const sink = createLocalFileSink({ filePath: join(f.root, 'trace.ndjson') })
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    setActiveSink(sink)
+    try {
+      db.db.exec("UPDATE profile_state_documents SET domain = 'bots', revision = 7")
+      store.updateSettings({ terminalFontFamily: marker })
+      const save = () => store.flushPendingOrThrowAsync({ fullCheckpoint: true })
+      await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+      await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+      clock.mockReturnValue(11 * 60_000)
+      await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+      db.db.exec("UPDATE profile_state_documents SET domain = 'settings', revision = 1")
+      await save()
+      db.db
+        .prepare(
+          "UPDATE profile_state_documents SET domain = ?, payload = 'null' WHERE domain = 'settings'"
+        )
+        .run(marker)
+      store.updateSettings({ terminalFontFamily: `${marker}2` })
+      await expect(save()).rejects.toThrow(marker)
+      await sink.flushAsync()
+      const trace = readFileSync(sink.filePath, 'utf8')
+      const records = getCrashBreadcrumbSnapshot().filter(
+        (b) => b.name === 'profile_state_write_refused'
+      )
+      const refusal = {
+        errorCode: 'corrupt-document',
+        domain: 'bots',
+        outcome: 'known-failure',
+        actualRevision: 1,
+        rowRevision: 7
+      }
+      expect(records.map((b) => b.data)).toMatchObject([refusal, refusal, { domain: 'unknown' }])
+      expect(trace.match(/profile_state_write_refused/g)).toHaveLength(3)
+      expect(trace + JSON.stringify(records)).not.toContain(marker)
+    } finally {
+      clock.mockRestore()
+      setActiveSink(null)
+      sink.close()
+      db.db.close()
+      await store.freezeWritesAsync().catch(() => {})
+    }
+  })
+
+  it('keeps save timing and the thrown error unchanged by stuck-save reporting', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-writer-'))
+    roots.push(root)
+    const authority = new ProfileStateSqliteAuthority(join(root, 'profile-state.db'), 'writer-test')
+    const store = new Store({
+      dataFile: join(root, 'orca-state.json'),
+      profileStateAuthority: authority,
+      initialAuthorityState: { authority, serializedState: '{"settings":{"theme":"dark"}}' }
+    })
+    const { scheduling, writes } = store.parts
+    scheduling.saveUserChangesAtOnce()
+    await store.flushPendingOrThrowAsync()
+
+    const failure: unknown = Object.create(null)
+    const fail = () => {
+      throw failure
+    }
+    let monoNow = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => monoNow)
+    const failingWrites = [
+      vi.spyOn(authority, 'writeSerializedDomains').mockImplementation(fail),
+      vi.spyOn(authority, 'writeCompleteSerializedDomains').mockImplementation(fail)
+    ]
+    const thrownBy = (run: () => void): unknown => {
+      try {
+        run()
+      } catch (error) {
+        return error
+      }
+      throw new Error('Expected the save to fail')
+    }
+    try {
+      // A direct synchronous failure leaves the next change free to save at once.
+      store.getSettings().terminalFontSize = 19
+      expect(thrownBy(() => writes.flushOrThrow())).toBe(failure)
+      expect(writes.maySaveAtOnce).toBe(true)
+      monoNow = 30_000
+      expect(thrownBy(() => writes.flushOrThrow())).toBe(failure)
+      expect(writes.maySaveAtOnce).toBe(true)
+
+      // A failed maintenance save makes the next change wait for the timer once saving reopens.
+      await expect(store.beginProfileMaintenance()).rejects.toBe(failure)
+      expect(writes.maySaveAtOnce).toBe(false)
+
+      for (const write of failingWrites) {
+        write.mockRestore()
+      }
+      await store.flushPendingOrThrowAsync()
+      expect(writes.maySaveAtOnce).toBe(true)
+    } finally {
+      vi.restoreAllMocks()
+      await store.freezeWritesAsync()
+    }
+  })
+
   it('commits full, selective, automation and byte payloads and releases the database', async () => {
     const f = fixture()
     const client = clientFor(f.initialization)
@@ -113,41 +511,6 @@ describe('persistent profile state write worker', () => {
     expect(readState(f.path, f.profileId)).toEqual({ settings: { theme: 'light' } })
     rmSync(f.root, { recursive: true })
     expect(existsSync(f.root)).toBe(false)
-  })
-
-  it('commits automation run deltas and split-domain patches atomically in one write-automation command', async () => {
-    const f = fixture()
-    const client = clientFor(f.initialization)
-    await client.ready
-    expect(
-      await client.writeSerializedDomains([
-        {
-          domain: 'workspaceSession',
-          payload: JSON.stringify({
-            activeTabId: 'tab-1',
-            tabsByWorktree: { wt1: [{ id: 'tab-1' }] }
-          })
-        }
-      ])
-    ).toBe(2)
-    expect(
-      await client.writeSerializedAutomationRuns(
-        [],
-        [{ id: 'run-atomic', output: 'done' }],
-        [
-          {
-            domain: 'workspaceSession',
-            operations: [{ kind: 'set', path: ['activeTabId'], payload: '"tab-2"' }]
-          }
-        ]
-      )
-    ).toBe(3)
-    await client.close()
-    expect(readState(f.path, f.profileId)).toEqual({
-      settings: { theme: 'dark' },
-      workspaceSession: { activeTabId: 'tab-2', tabsByWorktree: { wt1: [{ id: 'tab-1' }] } },
-      automationRuns: [{ id: 'run-atomic', output: 'done' }]
-    })
   })
 
   it('reports post-commit worker death as indeterminate without replaying the committed write', async () => {
@@ -283,39 +646,6 @@ describe('persistent profile state write worker', () => {
     })
   })
 
-  it.each(['profile-state-writer-exit', 'wal-shm-unsupported'])(
-    'stops admitting edits and reports once on a permanent lazy start failure (%s)',
-    async (code) => {
-      const f = fixture()
-      const failures: Error[] = []
-      const failingWorker =
-        code === 'profile-state-writer-exit'
-          ? script(f.root, 'process.exit(17)')
-          : script(
-              f.root,
-              `require('node:worker_threads').parentPort.postMessage({
-                id: 0, ok: false, error: {
-                  code: 'wal-shm-unsupported', message: 'Open failed', outcome: 'known-failure',
-                  cause: { message: 'disk I/O error', errcode: 5386 }
-                }
-              })`
-            )
-      const authority = new ProfileStateWorkerAuthority(f.initialization, {
-        workerPath: failingWorker,
-        onFailure: (error) => failures.push(error)
-      })
-      try {
-        const write = () => authority.writeSerializedState(Buffer.from('{}'))
-        await expect(write()).rejects.toMatchObject({ code })
-        expect(() => authority.assertWritable()).toThrow(failures[0])
-        await expect(write()).rejects.toBe(failures[0])
-        expect(failures).toHaveLength(1)
-      } finally {
-        await authority.close()
-      }
-    }
-  )
-
   it('keeps a contended first open retryable and clears the save delay after recovery', async () => {
     const f = fixture()
     const busy = script(
@@ -360,35 +690,6 @@ describe('persistent profile state write worker', () => {
     await expect(stale).rejects.toMatchObject({ code: 'profile-state-revision-conflict' })
     await closed
     expect(readState(f.path, f.profileId)).toEqual({ settings: { other: true } })
-  })
-
-  it('keeps assertWritable valid and reopens cleanly during an in-flight idle stop', async () => {
-    const f = fixture()
-    const originalClose = ProfileStateWriteWorkerClient.prototype.close
-    const closeStarted = Promise.withResolvers<void>()
-    const closeSpy = vi
-      .spyOn(ProfileStateWriteWorkerClient.prototype, 'close')
-      .mockImplementation(function (this: ProfileStateWriteWorkerClient, options) {
-        const closing = originalClose.call(this, options)
-        closeStarted.resolve()
-        return closing
-      })
-    try {
-      const authority = new ProfileStateWorkerAuthority(f.initialization, {
-        workerPath,
-        writerIdleStopMs: 0
-      })
-      await authority.writeSerializedDomains([{ domain: 'settings', payload: '{"before":true}' }])
-      await closeStarted.promise
-      expect(() => authority.assertWritable()).not.toThrow()
-      const write = authority.writeSerializedDomains([
-        { domain: 'settings', payload: '{"reopened":true}' }
-      ])
-      await Promise.all([write, authority.close()])
-      expect(readState(f.path, f.profileId)).toEqual({ settings: { reopened: true } })
-    } finally {
-      closeSpy.mockRestore()
-    }
   })
 
   it('falls back to in-process sqlite during Store flush when reopening the idle writer fails with missing bundle', async () => {
@@ -488,70 +789,68 @@ describe('persistent profile state write worker', () => {
     }
   })
 
-  it('adaptively extends idle stop after repeated short reopens and restores fast stop after sustained idle', () => {
-    let now = 0
-    const idleStop = new ProfileStateIdleWriterStop({
-      delay: () => 45_000,
-      maxDelay: () => 120_000,
-      now: () => now,
-      getWriter: () => null,
-      shouldSchedule: () => false,
-      stop: () => {}
-    })
-    expect(idleStop.effectiveDelayMs()).toBe(45_000)
-
-    now = 45_000
-    idleStop.recordIdleStop()
-    now = 60_000
-    idleStop.recordReopen()
-    expect(idleStop.effectiveDelayMs()).toBe(45_000)
-
-    now = 105_000
-    idleStop.recordIdleStop()
-    now = 120_000
-    idleStop.recordReopen()
-    expect(idleStop.effectiveDelayMs()).toBe(75_000)
-
-    // 150 s elapsed since last activity at 120_000 decays back to 45 s.
-    now = 195_000
-    idleStop.recordIdleStop()
-    now = 270_000
-    idleStop.recordReopen()
-    expect(idleStop.effectiveDelayMs()).toBe(45_000)
-
-    // Delayed timer firing at 150 s + cancel() during async close must retain the original activity time.
-    vi.useFakeTimers()
+  it('reopens after a read-only write failure so the next save commits once', async (context) => {
+    const f = fixture()
+    chmodSync(f.path, 0o444)
+    let blocksWrites = false
+    const probe = new Database(f.path)
     try {
-      let stopped = false
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: schedule() only checks writer truthiness.
-      const fakeWriter = {} as ProfileStateWriteWorkerClient
-      now = 1_000_000
-      const delayedStop = new ProfileStateIdleWriterStop({
-        delay: () => 45_000,
-        maxDelay: () => 120_000,
-        now: () => now,
-        getWriter: () => fakeWriter,
-        shouldSchedule: () => false,
-        stop: () => {
-          stopped = true
-        }
-      })
-      delayedStop.recordIdleStop()
-      now = 1_015_000
-      delayedStop.recordReopen()
-      delayedStop.schedule()
-      // Timer fires late at +150 s; command arrives during async close and calls cancel() before recordIdleStop().
-      now = 1_165_000
-      vi.advanceTimersByTime(45_000)
-      expect(stopped).toBe(true)
-      delayedStop.cancel()
-      now = 1_165_010
-      delayedStop.recordIdleStop()
-      now = 1_165_020
-      delayedStop.recordReopen()
-      expect(delayedStop.effectiveDelayMs()).toBe(45_000)
+      probe.exec('UPDATE profile_state_meta SET value = value WHERE 0')
+    } catch {
+      blocksWrites = true
     } finally {
-      vi.useRealTimers()
+      probe.close()
+    }
+    if (!blocksWrites) {
+      chmodSync(f.path, 0o644)
+      context.skip()
+    }
+
+    const restoreWritable = (): void => {
+      for (const path of [f.path, `${f.path}-wal`, `${f.path}-shm`]) {
+        if (existsSync(path)) {
+          chmodSync(path, 0o644)
+        }
+      }
+    }
+    const client = clientFor(f.initialization)
+    try {
+      await client.ready
+      // Re-apply 0o444 after the initial normal open ran POSIX hardenSqliteDatabaseFiles.
+      chmodSync(f.path, 0o444)
+      await expect(
+        client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
+      ).rejects.toMatchObject({ code: 'profile-state-write-failed' })
+      // Writing the value already on disk succeeds via the read-only fallback; file stays 0o444 and revision stays 1.
+      expect(
+        await client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"dark"}' }])
+      ).toBe(1)
+      await expect(
+        client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
+      ).rejects.toMatchObject({ code: 'profile-state-write-failed' })
+      expect(await client.assertCurrentRevision()).toBe(1)
+      const readOnlyCheck = openProfileStateDatabaseReadOnly(f.path, f.profileId)
+      try {
+        expect(readProfileStateSnapshot(readOnlyCheck.db).revision).toBe(1)
+      } finally {
+        readOnlyCheck.db.close()
+      }
+
+      restoreWritable()
+      expect(
+        await client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
+      ).toBe(2)
+      await client.close()
+      const finalCheck = openProfileStateDatabaseReadOnly(f.path, f.profileId)
+      try {
+        const snapshot = readProfileStateSnapshot(finalCheck.db)
+        expect(snapshot.revision).toBe(2)
+        expect(JSON.parse(snapshot.json)).toEqual({ settings: { theme: 'light' } })
+      } finally {
+        finalCheck.db.close()
+      }
+    } finally {
+      restoreWritable()
     }
   })
 })

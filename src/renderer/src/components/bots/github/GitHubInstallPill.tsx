@@ -3,15 +3,15 @@ import { Trans } from 'react-i18next'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotGitHubRead } from '@/lib/bot-github-state'
+import { useBotGitHubRead } from '@/lib/bots/connectors/bot-github-state'
 import {
   closeGitHubInstall,
   expandGitHubInstall,
   gitHubInstallChanged,
   type GitHubInstallRecord
-} from '@/lib/bot-github-install-record'
-import { useConnectorConnect } from '@/lib/connector-connect-state'
-import { ConnectorSetupPill } from '../connector-setup-surface'
+} from '@/lib/bots/connectors/bot-github-install-record'
+import { useConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
+import { ConnectorSetupPill } from '../connectors/connector-setup-surface'
 import { addedOnGitHub } from './github-install-trip'
 
 const GITHUB = { id: 'github', Icon: GitHubIcon } as const

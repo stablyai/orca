@@ -1,4 +1,4 @@
-import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
+import { textGenerationFailure } from '#shared/text-generation/text-generation-failure-copy'
 import type {
   InternalTextGenerationResult,
   TextGenerationOperation
@@ -13,7 +13,7 @@ export function localGenerationLaneKey(
   laneId?: string
 ): string {
   const key = `${operation}:local:${cwd}`
-  return laneId ? `${key}:${laneId}` : key
+  return laneId ? `${key}\0${laneId}` : key
 }
 
 export function cancelLocalGeneration(
@@ -22,6 +22,18 @@ export function cancelLocalGeneration(
   laneId?: string
 ): void {
   cancelTokensByLane.get(localGenerationLaneKey(operation, cwd, laneId))?.()
+}
+
+export function cancelLocalNaming(cwd: string): void {
+  const baseKeys = [
+    localGenerationLaneKey('branch-name', cwd),
+    localGenerationLaneKey('conversation-name', cwd)
+  ]
+  for (const [laneKey, cancel] of cancelTokensByLane) {
+    if (baseKeys.some((base) => laneKey === base || laneKey.startsWith(`${base}\0`))) {
+      cancel()
+    }
+  }
 }
 
 export function setLocalGenerationCancelToken(laneKey: string, cancel: () => void): void {

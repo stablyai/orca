@@ -1,8 +1,6 @@
 import React, { useCallback, useLayoutEffect, useRef } from 'react'
-import {
-  scrollTopCache,
-  setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { scrollTopCache } from '@/lib/editor/view-state/editor-view-state-cache'
+import { useRememberedScrollTop } from '../viewer-viewport/use-remembered-scroll-top'
 import MermaidBlock from './MermaidBlock'
 import { useMermaidDiagramExpand } from './use-mermaid-diagram-expand'
 
@@ -47,36 +45,7 @@ export default function MermaidViewer({
     restorePendingScroll()
   }, [diagramSource, restorePendingScroll])
 
-  useLayoutEffect(() => {
-    const container = rootRef.current
-    if (!container) {
-      return
-    }
-
-    let throttleTimer: ReturnType<typeof setTimeout> | null = null
-
-    const onScroll = (): void => {
-      if (throttleTimer !== null) {
-        clearTimeout(throttleTimer)
-      }
-      throttleTimer = setTimeout(() => {
-        setWithLRU(scrollTopCache, scrollCacheKey, container.scrollTop)
-        throttleTimer = null
-      }, 150)
-    }
-
-    container.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      // Before async SVG renders, zero layout must not overwrite cached scroll during quick switches or Strict Mode remounts.
-      if (container.scrollHeight > container.clientHeight || container.scrollTop > 0) {
-        setWithLRU(scrollTopCache, scrollCacheKey, container.scrollTop)
-      }
-      if (throttleTimer !== null) {
-        clearTimeout(throttleTimer)
-      }
-      container.removeEventListener('scroll', onScroll)
-    }
-  }, [scrollCacheKey])
+  useRememberedScrollTop(rootRef, scrollCacheKey)
 
   useLayoutEffect(() => {
     const container = rootRef.current

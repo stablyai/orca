@@ -1,11 +1,11 @@
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeHostStatusSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   isDisconnectedRuntimeHostState,
   runtimeHostConnectionStateForEntry
 } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { getRuntimeSessionMirrorEnvironmentIds } from '../../../lib/workspace/ownership/runtime-session-mirror-owners'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorktreeRuntimeOwnerState } from '../../../lib/workspace/ownership/worktree-runtime-owner-state'
 import { listedRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 
@@ -23,7 +23,7 @@ type RuntimeMirrorEnvironment = {
   pairingRevision?: number
 }
 
-export type RuntimeSessionMirrorTarget = {
+type RuntimeSessionMirrorTarget = {
   environmentId: string
   runtimeId: string
   connectionGeneration: number
@@ -31,10 +31,7 @@ export type RuntimeSessionMirrorTarget = {
   hostContactEpoch: number
 }
 
-export type RuntimeSessionMirrorTargetState = Omit<
-  WorktreeRuntimeOwnerState,
-  'runtimeEnvironments'
-> & {
+type RuntimeSessionMirrorTargetState = Omit<WorktreeRuntimeOwnerState, 'runtimeEnvironments'> & {
   runtimeEnvironments?: readonly RuntimeMirrorEnvironment[]
   runtimeStatusByEnvironmentId?: ReadonlyMap<string, RuntimeMirrorStatus>
   /** Shared agents' hosts, which no paired-server row lists; absent, the share list is read. */
@@ -50,7 +47,7 @@ export function getReachableRuntimeSessionMirrorTargets(
   const targets: RuntimeSessionMirrorTarget[] = []
   for (const environmentId of getRuntimeSessionMirrorEnvironmentIds(state)) {
     const entry = state.runtimeStatusByEnvironmentId?.get(environmentId)
-    // Use the shared exit verdict: ready transports can have unverifiable probes with null status while flows still deliver. Only confirmed exit permits destructive mirror teardown; checking/reconnecting do not (ssh-execution-boundary.md).
+    // Use the shared exit verdict: ready transports can have unverifiable probes with null status while flows still deliver. Only confirmed exit permits destructive mirror teardown; checking/reconnecting do not (docs/agents-md-refs/ssh-execution-boundary.md).
     if (isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))) {
       continue
     }

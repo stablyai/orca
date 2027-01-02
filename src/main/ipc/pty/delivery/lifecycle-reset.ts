@@ -4,23 +4,24 @@ import {
   didFinishLoadWebContents,
   setDidFinishLoadHandler
 } from '../provider/listener-lifecycle'
-import { tryGetProviderForPty } from '../provider/registry'
-import { settleSerializeRequest } from '../ipc/serialize-buffer'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
+import { settleSerializeRequest } from './serialize-requests'
 import { clearDeliveryResyncProbeForSlot } from './accounting'
-import { mainDeliveryBreadcrumbs } from './debug'
+import { mainDeliveryBreadcrumbs } from '../../../pty/delivery/debug'
 import { clearFlushTimerIfIdle, invalidatePendingPtyDrainClassification } from './flush'
 import {
   collectRendererScopedHiddenPtyIdsForPredicate,
   resetRendererScopedHiddenPtyDeliveryStateForPredicate
-} from './pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { clearSlotTimers, type PtyWindowDeliverySlot } from './pty-window-holder'
 import {
   activeRendererPtys,
   invalidatePendingPtyDrainPolicy,
   invalidatePendingPtyDrainPriority,
   rendererVisibilityKnownPtys,
-  visibleRendererPtys
-} from './visibility-state'
+  visibleRendererPtys,
+  visibleRendererPtySince
+} from '../../../pty/delivery/visibility-state'
 
 export function clearDidFinishLoadHandler(): void {
   if (
@@ -120,6 +121,7 @@ export function resetWindowDeliveryForLifecycleReset(
   for (const id of visibleRendererPtys) {
     if (session.ptyWindowHolders.resolveSlot(id) === slot) {
       visibleRendererPtys.delete(id)
+      visibleRendererPtySince.delete(id)
     }
   }
   session.lastLifecycleResetClearedChars = slot.inFlightTotalChars
@@ -195,6 +197,7 @@ export function handleWindowSlotDestroyed(
   for (const id of affectedPtys) {
     activeRendererPtys.delete(id)
     visibleRendererPtys.delete(id)
+    visibleRendererPtySince.delete(id)
     rendererVisibilityKnownPtys.delete(id)
   }
   resetRendererScopedHiddenPtyDeliveryStateForPredicate(

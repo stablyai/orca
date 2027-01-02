@@ -1,11 +1,11 @@
-import type { WorkspaceCleanupRunTrigger } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+import type { WorkspaceCleanupRunTrigger } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { awakeNow } from '../../power/awake-clock'
-import { WORKSPACE_CLEANUP_PASS_READ_BUDGET } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-budget'
+import { WORKSPACE_CLEANUP_PASS_READ_BUDGET } from './scan/workspace-cleanup-git-evidence-budget'
 import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 
 // Let the window restore its terminals and session drafts before the first evidence read.
 export const STARTUP_DELAY_MS = 2 * 60 * 1000
-export const HOURLY_MS = 60 * 60 * 1000
+const HOURLY_MS = 60 * 60 * 1000
 // One settings write per toggle; coalesce a burst of them into one run.
 export const SETTINGS_DEBOUNCE_MS = 10 * 1000
 const MAX_SCHEDULED_DELAY_MS = 12 * HOURLY_MS
@@ -37,11 +37,7 @@ export function scheduledDelayAfterRun(
 }
 
 /** Shrinks the per-pass read budget after slow or failed runs and recovers it after fast ones. */
-export function nextAdaptiveReadBudget(
-  currentBudget: number,
-  ranMs: number,
-  hadError: boolean
-): number {
+function nextAdaptiveReadBudget(currentBudget: number, ranMs: number, hadError: boolean): number {
   if (hadError || ranMs >= SLOW_PASS_THRESHOLD_MS) {
     return Math.max(MIN_ADAPTIVE_READ_BUDGET, Math.floor(currentBudget / 2))
   }
@@ -150,7 +146,7 @@ export function reusesEvidence(trigger: WorkspaceCleanupRunTrigger): boolean {
   return trigger === 'hourly' || trigger === 'startup' || trigger === 'settings'
 }
 
-export function evidencePassOptions(
+function evidencePassOptions(
   trigger: WorkspaceCleanupRunTrigger,
   now: number,
   readBudget = WORKSPACE_CLEANUP_PASS_READ_BUDGET

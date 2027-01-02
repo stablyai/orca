@@ -27,6 +27,8 @@ type PluginPanelProps = {
   visible?: boolean
   /** Asks the host to close this hidden panel; it loads again when next shown. */
   onEvict?: () => void
+  /** Drawn as a full page, so the right sidebar being closed does not hide it. */
+  page?: boolean
 }
 
 function PluginPanelMessage({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -40,7 +42,8 @@ function PluginPanelMessage({ children }: { children: React.ReactNode }): React.
 function PluginPanel({
   tabKey,
   visible = true,
-  onEvict
+  onEvict,
+  page = false
 }: PluginPanelProps): React.JSX.Element | null {
   const t = useTranslate()
   const panels = usePluginPanels()
@@ -103,7 +106,7 @@ function PluginPanel({
       setPanelHealth(tabKey, 'error')
       reportPluginPanelFailure(
         tabKey,
-        `the panel ${entry.status === 'error' ? 'could not be loaded' : 'stopped responding'}`
+        entry.status === 'error' ? 'could not be loaded' : 'stopped responding'
       )
     }
   }, [entry.status, setPanelHealth, staleWhileHidden, tabKey])
@@ -166,6 +169,7 @@ function PluginPanel({
         // A dev save keeps the panel (last good tree, memory atoms) and swaps only its guest.
         key={guest.dev ? `${tabKey}:dev` : panelFrameKey}
         tabKey={tabKey}
+        page={page}
         hotReload={guest.dev === true}
         panelId={panel.id}
         title={panel.title}

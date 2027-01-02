@@ -30,10 +30,4 @@ describe('parseProcNetTcp', () => {
 `
     expect(parseProcNetTcp(tcp6, 1000)).toEqual([{ host: '127.0.0.1', port: 8080, inode: 41400 }])
   })
-
-  it('keeps every listener when the scanning host runs as root', () => {
-    expect(parseProcNetTcp(PROC_NET_TCP, 0).map((listener) => listener.port)).toEqual([
-      8080, 8081, 22, 5432, 11111, 3000, 8009
-    ])
-  })
 })

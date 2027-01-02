@@ -5,14 +5,14 @@ import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktre
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AgentDetectionTarget } from './useDetectedAgents'
 import type { AppState } from '@/store/types'
 import { getLocalDetectionContextKey } from './local-detection-context-key'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
-export const AGENT_DETECTION_LOCAL_TARGET_KEY = 'local'
+const AGENT_DETECTION_LOCAL_TARGET_KEY = 'local'
 
 // Why the workspace rides along: the paired host resolves that workspace's runtime (e.g. WSL).
 function getRuntimeAgentDetectionTargetKey(environmentId: string, worktreeId: string): string {
@@ -25,7 +25,7 @@ function getLocalAgentDetectionTargetKey(worktreeId: string): string {
     : AGENT_DETECTION_LOCAL_TARGET_KEY
 }
 
-export type AgentDetectionOwnerState = Parameters<typeof getConnectionIdFromState>[0] &
+type AgentDetectionOwnerState = Parameters<typeof getConnectionIdFromState>[0] &
   WorktreeRuntimeOwnerState
 
 /** Resolve the workspace’s proven local/SSH/runtime owner, remaining undefined through hydration. Return a primitive selector key to avoid allocating targets on every store write. */
@@ -122,7 +122,7 @@ export function getContextualAgentDetectionTargetKeyForWorktree(
 }
 
 /** Qualify a bare local key with the workspace's runtime context; other keys pass through. */
-export function withLocalDetectionContext(
+function withLocalDetectionContext(
   key: string | undefined,
   state: AppState,
   worktreeId: string | null

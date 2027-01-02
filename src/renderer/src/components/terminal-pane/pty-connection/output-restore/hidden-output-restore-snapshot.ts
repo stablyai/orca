@@ -1,7 +1,11 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import {
+  safeFit,
+  safeFitAndThen,
+  type SafeFitContinuationHandle
+} from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
-import { waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
+import { waitForTerminalReplayWritesParsed } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import {
   POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET,
   POST_REPLAY_LIVE_SNAPSHOT_RESET,
@@ -10,13 +14,13 @@ import {
   POST_REPLAY_REATTACH_RESET,
   RESET_AFTER_BYTE_GAP,
   buildKittyKeyboardRestore
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { writeTerminalColorState } from '@/lib/pane-manager/terminal-rendering/terminal-color-state-apply'
-import type { TerminalColorState } from '../../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+import type { TerminalColorState } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import {
   buildMainModelSnapshotReplayWrites,
   hasPositiveTerminalDimensions,
@@ -26,12 +30,23 @@ import {
 
 import { HIDDEN_OUTPUT_RESTORE_UNAVAILABLE_WARNING } from './hidden-output-restore-limits'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
+import { createPlaceholderImageReplay } from '../reattach/placeholder-image-restore'
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { HiddenOutputRestoreSnapshotSession } from './hidden-output-restore-snapshot-session'
+import type { PtyBufferSnapshot } from '../../pty-transport/pty-transport-types'
 
-export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession): void {
+export type HiddenOutputRestoreSnapshot = {
+  pendingHiddenSnapshotFit: SafeFitContinuationHandle | null
+  writeAbandonedRestoreGap: () => void
+  writeRestoreUnavailableWarning: () => void
+  ackHiddenOutputRestoreApplied: (ptyId: string, hiddenDropEpisode: number | null) => void
+  /** Resolves with the seq of the newer image the pane kept instead, or undefined once painted. */
+  applyMainBufferSnapshot: (snapshot: PtyBufferSnapshot) => Promise<number | undefined>
+}
+
+export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnapshotSession): void {
   // Abandonment discards bytes the mirror already scanned; restore its Kitty flags into xterm after grounding.
   session.writeAbandonedRestoreGap = function (): void {
     // The CAN-led reset moves xterm's parser off the stream.
@@ -53,10 +68,8 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
       beforeWrite: session.beforeTerminalOutputWrite
     })
     const ptyId = session.transport.getPtyId()
-    const episode = session.hiddenOutputRestoreLatestDropEpisode
-    if (ptyId !== null && episode !== null) {
-      // Repeat markers for the drop episode this banner disclosed are ignored.
-      session.hiddenOutputRestoreDisclosedGap = { ptyId, episode }
+    if (ptyId !== null) {
+      session.hiddenDropEpisodes.discloseLatest(ptyId)
     }
     session.requestRemoteProgramRedraw('restore-unavailable')
   }
@@ -87,9 +100,9 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
     terminalOwner?: 'shell'
     lastTitle?: string
     colorState?: TerminalColorState
-  }): Promise<void> {
+  }): Promise<number | undefined> {
     const restorePtyId = session.transport.getPtyId()
-    const restoreGeneration = session.hiddenOutputRestoreGeneration
+    const restoreGeneration = session.hiddenRestore.generation
     if (session.hiddenOutputSnapshotScrollRestore) {
       session.cancelSnapshotScrollRestore()
     }
@@ -97,33 +110,46 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
       ptyId: restorePtyId,
       generation: restoreGeneration,
       valid: true,
-      started: false
+      started: false,
+      stopImages: (): void => images.stop()
     }
     session.hiddenOutputSnapshotScrollRestore = scrollRestore
     const colsBeforeReplay = session.pane.terminal.cols
     const rowsBeforeReplay = session.pane.terminal.rows
     const hasSnapshotDimensions = hasPositiveTerminalDimensions(snapshot.cols, snapshot.rows)
     let skippedAltFrame = false
+    let newerImageSeq: number | undefined
+    const isCurrentRestore = (): boolean =>
+      scrollRestore.valid &&
+      !session.disposed &&
+      session.transport.getPtyId() === scrollRestore.ptyId &&
+      session.hiddenRestore.generation === scrollRestore.generation
+    const images = createPlaceholderImageReplay(session, {
+      ptyId: restorePtyId ?? '',
+      paintedSeq: snapshot.seq,
+      isCurrent: isCurrentRestore
+    })
     try {
       await session.structuralReplayCoordinator.run(
         async () => {
-          if (
-            !scrollRestore.valid ||
-            session.disposed ||
-            session.transport.getPtyId() !== scrollRestore.ptyId ||
-            session.hiddenOutputRestoreGeneration !== scrollRestore.generation
-          ) {
+          if (!isCurrentRestore()) {
+            return
+          }
+          // Decided here, in paint order: the host can push a newer image while this answer waits its turn.
+          newerImageSeq = session.hiddenRestore.paintedPast(snapshot.seq)
+          if (newerImageSeq !== undefined) {
+            writeTerminalColorState(session.pane.terminal, snapshot.colorState)
             return
           }
           scrollRestore.started = true
           if (typeof snapshot.seq === 'number') {
-            session.hiddenOutputRestoreReplayingSnapshot = {
+            session.hiddenRestore.beginReplay({
               seq: snapshot.seq,
               paintsContent: restoredSnapshotPaintsPrintableContent(snapshot),
               ...(typeof snapshot.pendingDeliveryStartSeq === 'number'
                 ? { pendingDeliveryStartSeq: snapshot.pendingDeliveryStartSeq }
                 : {})
-            }
+            })
           }
           // The snapshot covers the queued bytes xterm never parsed; answer their 14t/16t like other dropped chunks.
           for (const discarded of discardTerminalOutput(session.pane.terminal)) {
@@ -166,12 +192,12 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
             session.writeReplayData(RESET_AFTER_BYTE_GAP)
             session.requestRemoteProgramRedraw('restore-imageless')
           } else {
-            for (const replayChunk of buildMainModelSnapshotReplayWrites(snapshot, {
-              skipAltFrame: skippedAltFrame,
-              paneOnAlternateScreen: session.isPaneOnAlternateScreen()
-            })) {
-              session.writeReplayData(replayChunk)
-            }
+            images.writeReplayTextAtOnce(
+              buildMainModelSnapshotReplayWrites(snapshot, {
+                skipAltFrame: skippedAltFrame,
+                paneOnAlternateScreen: session.isPaneOnAlternateScreen()
+              })
+            )
           }
           const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)
           // Match reattach’s fallback when alternateScreen is absent: xterm's buffer predates the queued replay, while the mirror has scanned the gap and this snapshot.
@@ -192,10 +218,10 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)
           if (snapshot.pendingEscapeTailAnsi) {
             // Why last: snapshot taken mid-escape; re-arm as the FINAL replay write (any later ESC aborts it) so the live tail completes it, not render literally (Bug E / #7329).
-            session.writeReplayData(snapshot.pendingEscapeTailAnsi)
+            images.writeEscapeTail(snapshot.pendingEscapeTailAnsi)
           }
           session.hiddenRendererStateDirty = false
-          session.recordRendererOrderedSeq(snapshot)
+          session.rendererSequence.record(snapshot)
           if (typeof snapshot.seq === 'number' && restorePtyId) {
             // The replay, pending escape tail included, leaves xterm exactly at the snapshot's position.
             session.streamPosition.anchor(
@@ -214,18 +240,14 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
           }
         },
         {
-          shouldRestore: () =>
-            scrollRestore.valid &&
-            !session.disposed &&
-            session.transport.getPtyId() === scrollRestore.ptyId &&
-            session.hiddenOutputRestoreGeneration === scrollRestore.generation,
+          shouldRestore: isCurrentRestore,
+          afterPresent: async () => {
+            if (isCurrentRestore() && newerImageSeq === undefined) {
+              await images.restoreImagesAfterPresent()
+            }
+          },
           afterRestore: async () => {
-            const isCurrentRestore = (): boolean =>
-              scrollRestore.valid &&
-              !session.disposed &&
-              session.transport.getPtyId() === scrollRestore.ptyId &&
-              session.hiddenOutputRestoreGeneration === scrollRestore.generation
-            if (!isCurrentRestore()) {
+            if (!isCurrentRestore() || newerImageSeq !== undefined) {
               return
             }
             const currentPtyId = session.transport.getPtyId()
@@ -253,10 +275,10 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
                     session.pane.terminal.rows !== rowsBeforeReplay
                 if (skippedAltFrame && !replayChangedDimensions) {
                   // Why: the fit landed back on the capture grid, so no SIGWINCH repaints the skipped frame; the model still holds it.
-                  const restoreWasInFlight = session.hiddenOutputRestoreInFlight !== null
+                  const restoreWasInFlight = session.hiddenRestore.inFlight !== null
                   session.markHiddenOutputRestoreNeeded()
                   if (restoreWasInFlight) {
-                    session.hiddenOutputRestoreFreshSnapshotNeeded = true
+                    session.hiddenRestore.requireFreshSnapshot()
                   }
                   return
                 }
@@ -294,5 +316,6 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
         session.hiddenOutputSnapshotScrollRestore = null
       }
     }
+    return newerImageSeq
   }
 }

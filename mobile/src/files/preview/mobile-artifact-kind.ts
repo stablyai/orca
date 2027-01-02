@@ -1,10 +1,11 @@
-export type MobileArtifactKind = 'image' | 'vector' | 'html' | 'other'
+type MobileArtifactKind = 'image' | 'vector' | 'html' | 'other'
 
 // SVG is read as text so the same reply feeds both the drawing and its source view.
 const IMAGE_MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
+  jfif: 'image/jpeg',
   gif: 'image/gif',
   webp: 'image/webp',
   bmp: 'image/bmp',

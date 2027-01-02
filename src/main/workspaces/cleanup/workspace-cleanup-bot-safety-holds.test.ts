@@ -3,24 +3,24 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { Bot } from '../../../shared/bot-types'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace/identity/workspace-scope'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import {
   evaluateWorkspaceCleanup,
   WORKSPACE_CLEANUP_RULE_GRACE_MS
-} from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { BotItemsStore } from '../../bots/bot-items-store'
+} from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
+import { botHomeFolder } from '../../bots/workspaces/bot-home'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -30,18 +30,22 @@ import {
   collectWorktreePrItemRefs,
   hasOpenOrUnverifiedReviewHold,
   normalizePathForContainment
-} from './workspace-cleanup-bot-holds'
-import { readBotItemsCleanupHolds } from './workspace-cleanup-bot-item-holds'
+} from './scan/workspace-cleanup-bot-holds'
+import {
+  readBotItemsBotFolders,
+  readBotItemsCleanupHolds
+} from './scan/workspace-cleanup-bot-item-holds'
 import {
   readCleanupUsageLimitWaitForController,
   resolvePublishedUsageLimitState
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
 import {
   createBotUsageLimitHoldChecker,
-  resolveCandidateChatWslDistros,
   type BotUsageLimitHoldHost
 } from './workspace-cleanup-bot-usage-limit'
+import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
 
@@ -74,11 +78,7 @@ function testGitEnv(): NodeJS.ProcessEnv {
 }
 
 function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: testGitEnv()
-  }).trim()
+  return execFileSync('git', args, { cwd, encoding: 'utf8', env: testGitEnv() }).trim()
 }
 
 function createFeatureWorktree(branch: string): {
@@ -89,7 +89,8 @@ function createFeatureWorktree(branch: string): {
 } {
   const root = makeTempDir('orca-bot-safety-')
   const repoPath = join(root, 'repo')
-  const worktreePath = join(root, 'wt-bot')
+  // Git lists checkouts with forward slashes on Windows, and a worktree's id carries that path.
+  const worktreePath = join(root, 'wt-bot').replaceAll('\\', '/')
   execFileSync('git', ['init', '-b', 'main', repoPath], { encoding: 'utf8', env: testGitEnv() })
   writeFileSync(join(repoPath, 'README.md'), 'init\n')
   git(repoPath, ['add', 'README.md'])
@@ -160,87 +161,15 @@ afterEach(() => {
   }
 })
 
-describe('bot worktree auto-cleanup mandatory safety invariants', () => {
-  it('Safety #1: derives WSL distro from project runtime settings for Windows checkouts and holds cold WSL usage-limit waits', async () => {
-    const repo: Repo = {
-      id: 'repo-win',
-      path: 'C:\\Users\\dev\\app',
-      displayName: 'app',
-      badgeColor: '#000',
-      addedAt: 0
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
-    const project = {
-      id: 'proj-win',
-      displayName: 'app',
-      sourceRepoIds: ['repo-win'],
-      localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' },
-      createdAt: 0,
-      updatedAt: 0
-    } as unknown as Project
-    const store = partialRuntimeStore({
-      getRepos: () => [repo],
-      getRepo: (id) => (id === repo.id ? repo : undefined),
-      getProjects: () => [project],
-      getSettings: () => ({})
-    })
-    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
-    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    try {
-      const distros = resolveCandidateChatWslDistros(store, repo, 'C:\\Users\\dev\\wt-bot')
-      expect(distros).toContain('Ubuntu')
-      expect(distros).toContain(null)
+// Unanswered, a temp folder's drive other than C: may lead into a stopped WSL distro, and cleanup keeps it.
+lastKnownWslMappedDrives.set(tmpdir().charAt(0).toUpperCase(), {
+  share: null,
+  at: 0,
+  lookup: 'read'
+})
 
-      const queriedDistros: (string | null)[] = []
-      const readWait = vi.fn(async () => 'waiting' as const)
-      const host: BotUsageLimitHoldHost = {
-        deps: {
-          store: {
-            getRecord: (id) =>
-              id === 'sess-wsl'
-                ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
-                  ({
-                    sessionId: 'sess-wsl',
-                    location: {
-                      executionHostId: 'local',
-                      workspaceKind: 'git-worktree',
-                      workspaceId: 'repo-win::C:\\Users\\dev\\wt-bot',
-                      wslDistro: 'Ubuntu'
-                    }
-                  } as never)
-                : null,
-            listVisibleSessionIds: () => [],
-            listBackgroundSessionIds: () => [],
-            isSessionTabVisible: (id) => id === 'sess-wsl',
-            isSessionInBackground: () => false,
-            listWorkspaceSessions: (location) => {
-              queriedDistros.push(location.wslDistro)
-              return location.wslDistro === 'Ubuntu'
-                ? { sessionIds: ['sess-wsl'], hasUnreadable: false }
-                : { sessionIds: [], hasUnreadable: false }
-            }
-          }
-        },
-        usageLimitContinue: {
-          isSessionCachedOrLoaded: () => false,
-          readCleanupUsageLimitWait: readWait
-        }
-      }
-      const checker = createBotUsageLimitHoldChecker({ store, getHost: () => host })
-      const outcome = await checker.checkWorkspace({
-        worktreeId: 'repo-win::C:\\Users\\dev\\wt-bot',
-        path: 'C:\\Users\\dev\\wt-bot',
-        repo
-      })
-      expect(queriedDistros).toContain('Ubuntu')
-      expect(readWait).toHaveBeenCalledWith('sess-wsl', { signal: undefined })
-      expect(outcome).toBe('waiting')
-    } finally {
-      if (originalPlatform) {
-        Object.defineProperty(process, 'platform', originalPlatform)
-      }
-    }
-  })
+describe('bot worktree auto-cleanup mandatory safety invariants', () => {
+  installRealWorkerThreadChildProcesses()
 
   it('Safety #2: never bypasses fail-closed protections for shared-folder members on SQLITE_CORRUPT', async () => {
     const { repo, worktreePath, worktreeId, headOid } =
@@ -249,6 +178,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       'repo-1::bot/shared-folder-wt': { data: makePR({ headSha: headOid }), fetchedAt: NOW }
     }
     const store = partialRuntimeStore({
+      getProjects: () => [],
       getRepos: () => [repo],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       getBots: () => [{ id: 'bot-1', folderWorkspaceId: 'fw-bot-1' } as Bot],
@@ -279,9 +209,17 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
-        getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
-        getExistingOrchestrationDb: () => {
-          throw new Error('SQLITE_CORRUPT: database disk image is malformed')
+        parts: {
+          events: { clientEvents: { on: () => () => {} } },
+          bots: {},
+          host: { readStoreInstallationId: async () => undefined },
+          orchestration: {
+            getExistingOrchestrationDb: () => {
+              throw new Error('SQLITE_CORRUPT: database disk image is malformed')
+            }
+          },
+          commands: { hostPRCache: null },
+          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
         }
       } as unknown as OrcaRuntimeService,
       globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
@@ -290,12 +228,9 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     })
     expect(workspaces[0]!.localFolderKey).toBe('folder:shared-folder-1')
     expect(workspaces[0]!.input.blockers).toContain('bot-storage-unverified')
+    const { input, policy } = workspaces[0]!
     expect(
-      evaluateWorkspaceCleanup(
-        { ...workspaces[0]!.input, lastActivityAt: OLD_ACTIVITY },
-        workspaces[0]!.policy,
-        NOW
-      )
+      evaluateWorkspaceCleanup({ ...input, lastActivityAt: OLD_ACTIVITY }, policy, NOW)
     ).toEqual({ action: 'keep', cause: 'bot-storage-unverified', reason: 'merged' })
   })
 
@@ -460,6 +395,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       }
     }
     const store = partialRuntimeStore({
+      getProjects: () => [],
       getRepos: () => [repo],
       getWorktreeMeta: (id) => (id === worktreeId ? meta : undefined),
       listAutomations: () => [automation],
@@ -469,27 +405,28 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
         issue: {}
       })
     })
+    const summary = makeSummary(worktreeId, repo.id, worktreePath, 'refs/heads/bot/auto-active')
     const workspaces = await collectWorkspaceCleanupWorkspaces({
       store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
-        getWorktreePs: async () => ({
-          truncated: false,
-          worktrees: [makeSummary(worktreeId, repo.id, worktreePath, 'refs/heads/bot/auto-active')]
-        }),
-        getExistingOrchestrationDb: () => null
+        parts: {
+          events: { clientEvents: { on: () => () => {} } },
+          bots: {},
+          host: { readStoreInstallationId: async () => undefined },
+          orchestration: { getExistingOrchestrationDb: () => null },
+          commands: { hostPRCache: null },
+          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+        }
       } as unknown as OrcaRuntimeService,
       globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
       now: NOW,
       readPairedFolderChildren: async () => ({ complete: true, children: [] })
     })
     expect(workspaces[0]!.input.blockers).toContain('bot-work-active')
+    const { input, policy } = workspaces[0]!
     expect(
-      evaluateWorkspaceCleanup(
-        { ...workspaces[0]!.input, lastActivityAt: OLD_ACTIVITY },
-        workspaces[0]!.policy,
-        NOW
-      )
+      evaluateWorkspaceCleanup({ ...input, lastActivityAt: OLD_ACTIVITY }, policy, NOW)
     ).toEqual({ action: 'keep', cause: 'bot-work-active', reason: 'merged' })
   })
 
@@ -535,6 +472,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       dispatches: ['disp-1'],
       prs: collectedPrRefs,
       automations: [],
+      readBotFolders: async () => [],
       includeFiles: true
     })
     expect(whileOpen.status).toBe('ok')
@@ -621,8 +559,11 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     const evaluations = await decideWorkspaceCleanups(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       {
-        listTerminals: async () => ({ truncated: false, terminals: [] }),
-        getLocalProvider: () => ({ listProcesses: async () => [] })
+        parts: {
+          events: { clientEvents: { on: () => () => {} } },
+          host: { getLocalProvider: () => ({ listProcesses: async () => [] }) },
+          queries: { listTerminals: async () => ({ truncated: false, terminals: [] }) }
+        }
       } as unknown as OrcaRuntimeService,
       [
         {
@@ -669,6 +610,45 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     ])
   })
 
+  it('holds a worktree in a bot folder while an open item links a file in it by its path there', async () => {
+    const itemsStore = BotItemsStore.open(':memory:')
+    openDbs.push({ dispose: () => itemsStore.dispose() })
+    const bot = { id: 'bot-1', folder: 'bot-one' }
+    const worktreePath = join(botHomeFolder(bot), 'checkouts', 'fix')
+    const readHeld = async (bots: Pick<Bot, 'id' | 'folder'>[]) => {
+      const holds = await readBotItemsCleanupHolds({
+        existingStore: async () => ({
+          activeCleanupHolds: async (query) => itemsStore.activeCleanupHolds(query)
+        }),
+        dispatches: [],
+        prs: [],
+        automations: [],
+        worktreePaths: [worktreePath, `${worktreePath}-other`],
+        readBotFolders: () => readBotItemsBotFolders(bots)
+      })
+      return holds.status === 'ok' ? [...holds.heldWorktreePaths] : holds.status
+    }
+    const item = itemsStore.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: 'Home' },
+        title: 'Plan',
+        status: 'working',
+        links: [{ kind: 'file', ref: 'checkouts/fix/docs/plan.md' }]
+      },
+      { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
+    )
+    expect(await readHeld([{ id: 'bot-1', folder: 'bot-moved' }])).toEqual([])
+    expect(await readHeld([bot])).toEqual([worktreePath])
+
+    itemsStore.ownerStatus({ uids: [item.uid], to: 'done' }, { kind: 'owner' })
+    for (const mail of itemsStore.owedMail(0).mails) {
+      itemsStore.markMailSent(mail.changes.map((change) => change.event.id))
+    }
+    expect(await readHeld([bot])).toEqual([])
+  })
+
   it('fails closed when chat host is null with refusal or persisted DB, and skips exhausted/cancelled usage-limit cuts', async () => {
     const repo: Repo = {
       id: 'repo-1',
@@ -682,7 +662,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       getHost: () => null,
       getHostRefusal: () => new Error('journal refused'),
-      hasPersistedChatDb: async () => false
+      hasPersistedChats: async () => false
     })
     expect(
       await refusedChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
@@ -692,7 +672,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       getHost: () => null,
       getHostRefusal: () => null,
-      hasPersistedChatDb: async () => true
+      hasPersistedChats: async () => true
     })
     expect(
       await unbootedDbChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
@@ -702,11 +682,44 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       getHost: () => null,
       getHostRefusal: () => null,
-      hasPersistedChatDb: async () => false
+      hasPersistedChats: async () => false
     })
     expect(
       await cleanNoDbChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
     ).toBe('none')
+
+    // A chat host that starts, or is refused, while the database is read must hold the workspace.
+    const startedHost: BotUsageLimitHoldHost = {
+      deps: {
+        store: {
+          getRecord: () => null,
+          listVisibleSessionIds: () => [],
+          listBackgroundSessionIds: () => [],
+          isSessionTabVisible: () => true,
+          isSessionInBackground: () => false,
+          listWorkspaceSessions: () => ({ sessionIds: ['waiting-chat'], hasUnreadable: false })
+        }
+      },
+      usageLimitContinue: { readCleanupUsageLimitWait: async () => 'waiting' }
+    }
+    for (const startup of [
+      { host: startedHost, refusal: null },
+      { host: null, refusal: new Error('journal refused') }
+    ]) {
+      let probed = false
+      const racedChecker = createBotUsageLimitHoldChecker({
+        store,
+        getHost: () => (probed ? startup.host : null),
+        getHostRefusal: () => (probed ? startup.refusal : null),
+        hasPersistedChats: async () => {
+          probed = true
+          return false
+        }
+      })
+      expect(
+        await racedChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
+      ).toBe('unverified')
+    }
 
     // Cancelled cut must short-circuit isEligible() completely (0 calls).
     const isEligibleSpy = vi.fn(() => true)

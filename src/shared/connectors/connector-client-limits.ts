@@ -30,6 +30,8 @@ export const CONNECTOR_CLIENT_LIMITS = {
   maxBotWorkspaces: 8,
   // Slack's rows beside those, from a cloud with `slack.teams`: together at most maxBotMembers people.
   maxBotSlackWorkspaces: 8,
+  // Teams' rows, beside both: together at most maxBotMembers people.
+  maxBotTeamsCompanies: 8,
   // A hello lists at most this many event rules of bot automations.
   maxHelloTriggers: 100
 } as const

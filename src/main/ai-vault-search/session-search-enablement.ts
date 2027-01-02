@@ -1,5 +1,5 @@
-import { changedAiVaultSearchSettings } from '../../shared/ai-vault/search/ai-vault-search-settings'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { changedAiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { updateSessionSearchInService } from '../ai-vault/scan-service/session-scanner-service-spawn'
 import { createChildSessionSearchService } from './session-search-child-service'
 import { installSessionSearchPolicySource } from './session-search-policy'

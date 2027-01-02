@@ -19,10 +19,12 @@ import type { NativeChatSkillDiscoverySnapshot } from '../../../../../../src/sha
 import {
   boundedMenuItems,
   draftAfterSkillEdit,
+  fileOnlyMentionRows,
   narrowedMenuItems,
   leadingSkillToken,
-  MENU_ROWS_PER_GROUP,
   mobileComposerSkillTokens,
+  openFileMenuEdit,
+  roomMentionRows,
   type MobileComposerStructuredCatalog
 } from './mobile-native-chat-composer-menu'
 import {
@@ -31,7 +33,7 @@ import {
   type ComposerRoomMention
 } from './MobileNativeChatComposerMenu'
 import type { SlashCommandSuggestion } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
-import { rankNativeChatRoomMembers } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
+import { botGroupMentionToken } from '../../../../../../src/shared/bots/groups/bot-group-reply-address'
 import { useBotMentionField } from './mobile-native-chat-bot-mention-display'
 import { useMobileNativeChatMentionBotMenu } from './use-mobile-native-chat-mention-bot-menu'
 import type { MentionBots } from './use-mobile-native-chat-mention-bots'
@@ -44,6 +46,8 @@ type MenuKind = 'skill' | 'command'
 // Keep a picked skill’s leading token atomic in both draft text and field rendering.
 export function useMobileNativeChatComposerMenu(input: {
   value: string
+  /** The images its `[Image #N]` name, and the draft they are in. */
+  attached?: { draft: string | null | undefined; images: readonly { id: string }[] }
   onChangeText: (text: string) => void
   agent: string | null
   /** Undefined on a terminal-backed chat. */
@@ -54,6 +58,7 @@ export function useMobileNativeChatComposerMenu(input: {
   /** Outside a room, `@` lists the chat's host's bots above the files. */
   mentionBots?: MentionBots
   onNeedFiles?: (query: string) => void
+  focused?: boolean
   /** How a picked file is written when the chat runs in a workspace sub-folder. */
   fileReference?: (path: string) => string | undefined
   skillDiscovery?: NativeChatSkillDiscoverySnapshot
@@ -80,11 +85,11 @@ export function useMobileNativeChatComposerMenu(input: {
 }) {
   const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions, skillDiscovery } =
     input
-  const field = useBotMentionField(value)
+  const field = useBotMentionField(value, input.attached, roomMentions)
   const { cursor, place: placeCaret } = field
   const [menuKind, setMenuKind] = useState<MenuKind | null>(null)
 
-  const { catalog, commandAvailable } = useMobileNativeChatComposerCatalog({
+  const { catalog, acceptsCommandText } = useMobileNativeChatComposerCatalog({
     agent,
     structuredCatalog,
     skillDiscovery,
@@ -122,6 +127,7 @@ export function useMobileNativeChatComposerMenu(input: {
   const botMenu = useMobileNativeChatMentionBotMenu(input.mentionBots)
   // Triggers read only the text before the caret, so edits after it rebuild nothing.
   const beforeCaret = value.slice(0, cursor)
+  const fileOnlyActive = botMenu.isFileOnlyActive(beforeCaret)
   const autocomplete = useMemo(
     () =>
       deriveComposerAutocomplete(
@@ -133,33 +139,36 @@ export function useMobileNativeChatComposerMenu(input: {
         catalog.discovery,
         null,
         catalog.sessionSkills,
-        commandAvailable,
-        botMenu.nameMatches
+        acceptsCommandText,
+        fileOnlyActive ? undefined : botMenu.nameMatches
       ),
-    [beforeCaret, catalog, commandAvailable, input.skillsOnly, botMenu.nameMatches]
+    [
+      beforeCaret,
+      catalog,
+      acceptsCommandText,
+      input.skillsOnly,
+      fileOnlyActive,
+      botMenu.nameMatches
+    ]
   )
   const mention = autocomplete.mode === 'mention' ? autocomplete : null
-  botMenu.follow(mention)
+  const isFileOnlyMention = botMenu.isFileOnlyMention(mention)
+  const drillOpen = mention !== null && !isFileOnlyMention && botMenu.isDrillOpen(mention)
+  useEffect(() => botMenu.follow(mention, beforeCaret), [botMenu.follow, mention, beforeCaret])
   const rows = useMemo<ComposerMenuRow[]>(() => {
     if (autocomplete.mode === 'mention' && roomMentions) {
-      const members = new Map(roomMentions.map((mention) => [mention.name, mention]))
-      return rankNativeChatRoomMembers([...members.values()], autocomplete.query)
-        .matches.slice(0, MENU_ROWS_PER_GROUP)
-        .map(({ name }) => ({
-          kind: 'member' as const,
-          id: `member:${name}`,
-          name,
-          icon: members.get(name)?.icon
-        }))
+      return roomMentionRows(roomMentions, autocomplete.query)
     }
     if (autocomplete.mode === 'mention') {
-      return botMenu.listed(autocomplete, filePaths)
+      return isFileOnlyMention
+        ? fileOnlyMentionRows(filePaths)
+        : botMenu.listed(autocomplete, filePaths)
     }
     if (autocomplete.mode !== 'slash') {
       return []
     }
     return narrowedMenuItems(boundedMenuItems(autocomplete.items), menuKind)
-  }, [autocomplete, filePaths, menuKind, roomMentions, botMenu.listed])
+  }, [autocomplete, filePaths, isFileOnlyMention, menuKind, roomMentions, botMenu.listed])
 
   const { onNeedFiles, onNeedSkills, onSlashMenuOpen, onSlashMenuDemand } = input
   // Scan disk skills only once a token needs them, as desktop does.
@@ -175,13 +184,17 @@ export function useMobileNativeChatComposerMenu(input: {
     [onNeedSkills, skillsTriggered, leadingSkillTriggered]
   )
   const openedBots = input.mentionBots?.opened
-  const botsOpen = mention !== null && !roomMentions
+  const botsOpen = mention !== null && !roomMentions && !isFileOnlyMention && !drillOpen
   useEffect(() => openedBots?.(botsOpen), [openedBots, botsOpen])
-  const mentionQuery = mention && !roomMentions ? botMenu.fileQuery(mention) : null
+  const mentionQuery =
+    mention && !roomMentions ? botMenu.fileQuery(mention, isFileOnlyMention) : null
   useEffect(
     () => void (mentionQuery !== null && onNeedFiles?.(mentionQuery)),
     [onNeedFiles, mentionQuery]
   )
+  // Asked for ahead of the `@`, which then lists files on the same key.
+  const readiesFiles = input.focused === true && mentionQuery === null && !roomMentions
+  useEffect(() => void (readiesFiles && onNeedFiles?.('')), [onNeedFiles, readiesFiles])
   const slashOpen = autocomplete.mode === 'slash'
   useEffect(() => void (slashOpen && onSlashMenuOpen?.()), [onSlashMenuOpen, slashOpen])
 
@@ -219,6 +232,7 @@ export function useMobileNativeChatComposerMenu(input: {
       return
     }
     setMenuKind(null)
+    botMenu.clearFileOnly()
     // Restore page field focus after a menu tap so typing continues at the inserted pick.
     input.focusField()
     if (isMentionBotRow(row)) {
@@ -231,10 +245,9 @@ export function useMobileNativeChatComposerMenu(input: {
       return
     }
     if (row.kind === 'file' || row.kind === 'member') {
-      const next =
-        row.kind === 'file'
-          ? applyMentionSuggestion(value, cursor, row.path, input.fileReference?.(row.path))
-          : applyMentionSuggestion(value, cursor, row.name, `@${row.name}`)
+      const name = row.kind === 'file' ? row.path : row.name
+      const token = row.kind === 'file' ? input.fileReference?.(name) : botGroupMentionToken(name)
+      const next = applyMentionSuggestion(value, cursor, name, token)
       setDraft(next.draft)
       placeCaret(next.caret)
       return
@@ -279,10 +292,10 @@ export function useMobileNativeChatComposerMenu(input: {
   }
 
   const openFileMenu = (): void => {
-    const before = value.slice(0, cursor)
-    const lead = before.length === 0 || /\s$/.test(before) ? '@' : ' @'
-    setDraft(before + lead + value.slice(cursor))
-    placeCaret(before.length + lead.length)
+    const next = openFileMenuEdit(value, cursor)
+    botMenu.openFileOnly(next.triggerKey)
+    setDraft(next.draft)
+    placeCaret(next.caret)
     input.focusField()
   }
 

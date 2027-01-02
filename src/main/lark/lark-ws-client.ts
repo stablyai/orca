@@ -13,7 +13,9 @@
  * - Control pingLoop (method=0, type=ping, SeqID=0, LogID=0, service=serviceId): 102858-102877
  *   (Note: SDK 1.77.0 line 102990 computes biz_rt as startTime - endTime; we report elapsed endTime - startTime.)
  */
+import * as tls from 'node:tls'
 import WebSocket, { type RawData } from 'ws'
+import { createEnvProxiedWebSocket } from '#shared/network/websocket/env-proxy-websocket-agent'
 import { createRoutedWebSocketAgentSelector } from '../network/websocket-proxy-route'
 import {
   applyLarkWsConfig,
@@ -25,16 +27,17 @@ import {
 } from './lark-pbbp2'
 import { pullLarkWsEndpoint } from './lark-ws-endpoint'
 
-export type { LarkWsEventHandlers } from './lark-pbbp2'
-export type LarkWsErrorInfo = {
+type LarkWsErrorInfo = {
   code?: number
   authRejected: boolean
 }
 
-export type LarkWsClientOptions = {
+type LarkWsClientOptions = {
   appId: string
   appSecret: string
   domain: string
+  /** `host[:port]` of a company's own server; it may use the company's certificates. */
+  serverAddress?: string
   handshakeTimeoutMs?: number
   pingTimeoutSec?: number
   onReady?: () => void
@@ -43,6 +46,17 @@ export type LarkWsClientOptions = {
   onError?: (error: Error, info: LarkWsErrorInfo) => void
 }
 type TimerKey = 'ping' | 'reconnect' | 'liveness'
+// Its API is reached through Chromium, which trusts the computer's certificates; Node alone does not.
+function computerCertificates(): string[] | undefined {
+  if (process.env.NODE_USE_SYSTEM_CA === '0') {
+    return undefined
+  }
+  try {
+    return [...tls.getCACertificates('default'), ...tls.getCACertificates('system')]
+  } catch {
+    return undefined
+  }
+}
 const noopErrorSink = (): void => undefined
 // Attach an 'error' sink before terminate() so closing a connecting socket never throws uncaught.
 function terminateSafe(ws: WebSocket): void {
@@ -57,6 +71,7 @@ export class LarkWsClient {
   private readonly fragments: LarkFragmentMap = new Map()
   private readonly timers: Partial<Record<TimerKey, ReturnType<typeof setTimeout>>> = {}
   private readonly wsAgentFor = createRoutedWebSocketAgentSelector()
+  private readonly ca: string[] | undefined
   private handlers: LarkWsEventHandlers = {}
   private serviceId = 0
   private socket: WebSocket | null = null
@@ -67,7 +82,9 @@ export class LarkWsClient {
   private hasEverConnected = false
   private lastWarnAt = 0
 
-  constructor(private readonly opts: LarkWsClientOptions) {}
+  constructor(private readonly opts: LarkWsClientOptions) {
+    this.ca = opts.serverAddress ? computerCertificates() : undefined
+  }
 
   private warn(msg: string, err?: unknown): void {
     const now = Date.now()
@@ -135,8 +152,9 @@ export class LarkWsClient {
       try {
         const handshakeTimeout =
           (this.opts.handshakeTimeoutMs ?? 0) > 0 ? this.opts.handshakeTimeoutMs : 15_000
-        ws = new WebSocket(url, {
+        ws = createEnvProxiedWebSocket(url, {
           agent: this.wsAgentFor(url),
+          ...(this.ca ? { ca: this.ca } : {}),
           perMessageDeflate: false,
           maxPayload: 4 * 1024 * 1024,
           handshakeTimeout

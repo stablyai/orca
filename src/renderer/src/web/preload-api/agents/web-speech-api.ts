@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import type { SpeechApi } from '../../../../../preload/api/speech/speech-api'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
@@ -119,10 +120,7 @@ export function createWebSpeechApi(): Pick<
       try {
         const audio = takePendingAudio(dictation)
         dictation.sentAudioSeconds += audio.length / dictation.sampleRate
-        const reply = await callRuntimeResult<{
-          text?: string
-          audioLimitReached?: boolean
-        }>('speech.dictation.chunk', {
+        const reply = await callRuntimeResult('speech.dictation.chunk', {
           dictationId: dictation.dictationId,
           audioBase64: encodePcm16Base64(audio),
           sampleRate: dictation.sampleRate,
@@ -132,7 +130,7 @@ export function createWebSpeechApi(): Pick<
           dictation.audioLimit = 'reached'
         }
         // The host repeats unchanged text about once a second in case a reply was lost.
-        if (reply?.text && reply.text !== dictation.textSoFar) {
+        if (typeof reply?.text === 'string' && reply.text !== dictation.textSoFar) {
           dictation.textSoFar = reply.text
           emit(partialListeners, { sessionId: dictation.sessionId, text: reply.text })
         }
@@ -220,12 +218,12 @@ export function createWebSpeechApi(): Pick<
           await cancelOnHost(dictation)
           return
         }
-        const { text } = await callRuntimeResult<{ text: string }>(
+        const { text } = await callRuntimeResult(
           'speech.dictation.finish',
           { dictationId: dictation.dictationId },
           pairedDictationFinishTimeoutMs(dictation.sentAudioSeconds)
         )
-        if (text) {
+        if (typeof text === 'string') {
           emit(finalListeners, { sessionId, text })
         }
       } catch (error) {
@@ -261,7 +259,7 @@ export function createWebSpeechApi(): Pick<
 /** The host refuses dictation unless its own voice settings allow it, so a paired browser follows them. */
 export function followHostVoiceSettings(
   local: GlobalSettings,
-  host: Partial<GlobalSettings>
+  host: Pick<HostSettingsReply, 'voice'>
 ): Partial<GlobalSettings> {
   if (!host.voice) {
     return {}

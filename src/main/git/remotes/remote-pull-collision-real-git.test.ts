@@ -3,12 +3,11 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as gitExec from '../command-runner/git-exec-file'
 import {
   getUpstreamStatus,
   invalidateGitUpstreamStatusReads
 } from '../source-control/upstream/upstream'
-import { gitFastForward, gitFetch, gitPull } from './remote'
+import { gitFetch, gitPull } from './remote'
 
 let root = ''
 let work = ''
@@ -91,62 +90,101 @@ describe('Pull and Sync against real git', () => {
   })
 
   it('stops a twin Pull with both versions in a merge conflict when no pull policy is set', async () => {
-    await seedSpacingOnlyTwin()
-
-    await expect(gitPull(work)).rejects.toThrow()
-    expect(git(work, ['diff', '--name-only', '--diff-filter=U'])).toBe('file.txt')
-    const conflicted = await readFile(join(work, 'file.txt'), 'utf8')
-    expect(conflicted).toContain('name = "AB"')
-    expect(conflicted).toContain('name = "A B"')
-  })
-
-  it('lets git refuse a twin Pull under pull.ff=only without moving HEAD', async () => {
-    git(work, ['config', 'pull.ff', 'only'])
-    await seedSpacingOnlyTwin()
+    const remoteHead = await seedSpacingOnlyTwin()
     const localHead = git(work, ['rev-parse', 'HEAD'])
 
-    await expect(gitPull(work)).rejects.toThrow()
+    // Git prints conflicts on stdout; the message must still name the conflict.
+    await expect(gitPull(work)).rejects.toThrow('CONFLICT (content): Merge conflict in file.txt')
     expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
+    expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(remoteHead)
+    const contents = await readFile(join(work, 'file.txt'), 'utf8')
+    expect(contents).toContain('name = "AB"')
+    expect(contents).toContain('name = "A B"')
+  })
+
+  it('honors pull.ff=only across pull.rebase modes', async () => {
+    const remoteHead = await seedSpacingOnlyTwin()
+    const localHead = git(work, ['rev-parse', 'HEAD'])
+    git(work, ['config', 'pull.ff', 'only'])
+
+    const setups = [
+      () => {},
+      () => git(work, ['config', 'pull.rebase', 'true']),
+      () => {
+        git(work, ['config', 'pull.rebase', 'false'])
+        git(work, ['config', 'branch.topic.rebase', 'true'])
+      }
+    ]
+    for (const setup of setups) {
+      setup()
+      await expect(gitPull(work)).rejects.toThrow('Not possible to fast-forward')
+      expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
+      expect(git(work, ['status', '--porcelain'])).toBe('')
+    }
+
+    // Behind-only pull still fast-forwards under pull.ff=only + rebase.
+    git(work, ['reset', '--hard', 'HEAD~1'])
+    await gitPull(work)
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(remoteHead)
+  })
+
+  const policies = [
+    { policy: 'plain', config: ['pull.rebase', 'false'] },
+    { policy: 'rebase', config: ['pull.rebase', 'true'] },
+    { policy: 'ff-only', config: ['pull.ff', 'only'] }
+  ] as const
+
+  it.each(policies)('$policy Pull never loses an uncommitted edit', async ({ policy, config }) => {
+    await commitFile(work, 'notes.txt', 'notes\n')
+    git(work, ['push', '-q'])
+    const before = git(work, ['rev-parse', 'HEAD'])
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'remote\n', 'remote change')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    const remoteHead = git(other, ['rev-parse', 'HEAD'])
+    git(work, ['config', ...config])
+
+    await writeFile(join(work, 'notes.txt'), 'unsaved\n')
+    const unrelated = gitPull(work)
+    // Git refuses to rebase over any edit; a merge or fast-forward only minds the files it changes.
+    await (policy === 'rebase'
+      ? expect(unrelated).rejects.toThrow('You have unstaged changes')
+      : unrelated)
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(policy === 'rebase' ? before : remoteHead)
+    expect(await readFile(join(work, 'notes.txt'), 'utf8')).toBe('unsaved\n')
+
+    git(work, ['checkout', '-q', 'notes.txt'])
+    git(work, ['reset', '-q', '--hard', before])
+    await writeFile(join(work, 'file.txt'), 'unsaved\n')
+    await expect(gitPull(work)).rejects.toThrow()
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(before)
+    expect(await readFile(join(work, 'file.txt'), 'utf8')).toBe('unsaved\n')
+  })
+
+  it('stops a rebase Pull on a conflict and keeps the local commit', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'remote\n', 'remote change')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await commitFile(work, 'file.txt', 'local\n', 'local change')
+    const localHead = git(work, ['rev-parse', 'HEAD'])
+
+    await expect(gitPull(work)).rejects.toThrow('CONFLICT (content): Merge conflict in file.txt')
+    expect(git(work, ['rev-parse', 'REBASE_HEAD'])).toBe(localHead)
+    git(work, ['rebase', '--abort'])
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
+  })
+
+  it.each(policies)('$policy Pull changes nothing without a connection', async ({ config }) => {
+    await seedSpacingOnlyTwin()
+    const localHead = git(work, ['rev-parse', 'HEAD'])
+    const upstream = git(work, ['rev-parse', 'origin/topic'])
+    git(work, ['config', ...config])
+    git(work, ['remote', 'set-url', 'origin', join(root, 'unreachable.git')])
+
+    await expect(gitPull(work)).rejects.toThrow('does not appear to be a git repository')
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
+    expect(git(work, ['rev-parse', 'origin/topic'])).toBe(upstream)
     expect(git(work, ['status', '--porcelain'])).toBe('')
-  })
-
-  it('keeps ordinary pull.rebase=true pulls unchanged when commits do not collide', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    const other = cloneTopic()
-    await commitFile(other, 'remote.txt', 'remote\n', 'remote change')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    await commitFile(work, 'local.txt', 'local\n', 'local change')
-
-    await gitPull(work)
-
-    // Linear history: HEAD has a single parent (the remote commit), not a merge commit.
-    const parents = git(work, ['rev-list', '--parents', '-n', '1', 'HEAD']).split(' ').slice(1)
-    expect(parents).toEqual([git(other, ['rev-parse', 'HEAD'])])
-    expect(await readFile(join(work, 'local.txt'), 'utf8')).toBe('local\n')
-    expect(await readFile(join(work, 'remote.txt'), 'utf8')).toBe('remote\n')
-  })
-
-  it('keeps behind-only fast-forward pulls and gitFastForward unchanged', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    const other = cloneTopic()
-    await commitFile(other, 'remote.txt', 'remote 1\n', 'remote 1')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    git(work, ['fetch', '-q'])
-
-    const original = gitExec.gitExecFileAsync
-    const commands: string[][] = []
-    vi.spyOn(gitExec, 'gitExecFileAsync').mockImplementation((args, options) => {
-      commands.push([...args])
-      return original(args, options)
-    })
-
-    await gitPull(work)
-    expect(commands.some((args) => args[0] === 'fetch')).toBe(false)
-    expect(git(work, ['rev-parse', 'HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
-
-    await commitFile(other, 'remote.txt', 'remote 2\n', 'remote 2')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    await gitFastForward(work)
-    expect(git(work, ['rev-parse', 'HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
   })
 })

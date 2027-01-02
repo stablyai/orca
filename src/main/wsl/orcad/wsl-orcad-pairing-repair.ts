@@ -1,10 +1,10 @@
 /** Use the managed SSH repair gate for refused WSL enrollment: serialize, cap attempts and require the pinned host key. Read new offers inside the local distro. */
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   findWslHostDeployment,
   refreshWslHostPairing
-} from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { readActiveManagedOrcadReadiness } from '../../managed-server/lifecycle/orcad-managed-bound-port'
 import {
   ManagedOrcadPairingRepairs,
@@ -15,16 +15,18 @@ import { OrcadManagedPairingRepairFailedError } from '../../managed-server/lifec
 import { notifyManagedOrcadPairingRepaired } from '../../managed-server/lifecycle/orcad-managed-pairing-repaired-listener'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { type WslOrcadHostTransport, createWslOrcadHostTransport } from './wsl-orcad-host-transport'
+import { endWithWslSetUp } from './wsl-orcad-set-up-stop-fence'
 import type { WslOrcadPairingRecovery } from './wsl-orcad-pairing-identity'
 import {
   assertBackgroundStillRunning,
-  assertNoHeldBackgroundStop,
-  isBackgroundFenced
+  assertNoBackgroundStopAtSpawn,
+  isBackgroundFenced,
+  proveBackgroundRunningNow
 } from './wsl-orcad-background-stop-fences'
 
 type WslOrcadHostAccess = { target: WslOrcadHostTarget; connection: WslOrcadHostTransport }
 
-export function liveWslOrcadPairingRepairDeps(
+function liveWslOrcadPairingRepairDeps(
   userDataPath: string
 ): ManagedOrcadPairingRepairDeps<WslOrcadHostAccess> {
   const record = async (environmentId: string) => {
@@ -43,13 +45,17 @@ export function liveWslOrcadPairingRepairDeps(
         distro: (await record(environment.id)).distro,
         label: environment.name
       }
-      const connection = createWslOrcadHostTransport({ target })
-      // A no-boot connect's repair runs after its deploy: its stop fence, still held, gates every
-      // wsl.exe here, loop or direct, so a terminate heard meanwhile can't boot it (E9). Only then:
-      // a gated transport notes its loop's exits as stops, which a user's transport never does.
+      // A no-boot connect's repair runs after its deploy, under its still-held stop fence. A
+      // terminate nothing has reported yet leaves no note or mark, so each wsl.exe (a loop's too)
+      // first proves the distro runs: a live loop's answer, else a running list.
+      const connection = createWslOrcadHostTransport({ target, outsideSetUp: true })
       if (isBackgroundFenced(target.distro)) {
-        connection.gateSpawns(() => assertNoHeldBackgroundStop(target.distro))
+        connection.gateSpawns(
+          () => assertNoBackgroundStopAtSpawn(target.distro),
+          (requestedAt) => proveBackgroundRunningNow(target.distro, requestedAt)
+        )
       }
+      endWithWslSetUp(target.distro, connection)
       return { target, connection }
     },
     readReadiness: async (access) => {

@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-type CostSummary = { estimatedCostUsd: number | null; hasUnpricedModels: boolean }
+export type CostSummary = { estimatedCostUsd: number | null; hasUnpricedModels?: boolean }
 
 export function unpricedCostLabel(
   label: string,

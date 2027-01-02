@@ -1,63 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  TerminalUpdateAdmission,
-  TerminalUpdateAdmissionClosedError
-} from './terminal-update-admission'
+import { TerminalUpdateAdmission } from './terminal-update-admission'
 
 afterEach(() => {
   vi.useRealTimers()
 })
 
 describe('TerminalUpdateAdmission unified paths', () => {
-  it.each(['timed', 'lease', 'exit'] as const)(
-    'queries only the one named session while closed via %s',
-    async (closeKind) => {
-      const queries: (readonly string[])[] = []
-      let reply: 'live' | 'null' | 'throw' = 'live'
-      const admission = new TerminalUpdateAdmission(async (sessionIds) => {
-        queries.push(sessionIds)
-        if (reply === 'null') {
-          return null
-        }
-        if (reply === 'throw') {
-          throw new Error('daemon silent')
-        }
-        return sessionIds.filter((id) => id === 'live-session')
-      })
-      if (closeKind === 'timed') {
-        admission.close(60_000, 'census-1')
-      } else if (closeKind === 'lease') {
-        admission.acquireCloseLease()
-      } else {
-        admission.holdUntilExit()
+  it('never authorizes a stop under a different or expired fence', async () => {
+    let now = 1_000
+    const admission = new TerminalUpdateAdmission(undefined, () => now)
+    const deadline = admission.close(60_000, 'owner')
+    const conflicted = await admission.closeAndCount({ durationMs: 60_000 }, async () => {
+      throw new Error('must not recount under another stop’s fence')
+    })
+    expect(conflicted.settled).toBe(false)
+    expect(admission.ownsFence('owner', deadline)).toBe(true)
+    expect(admission.pausesAttachedChatSends()).toBe(true)
+    now = deadline
+    expect(admission.pausesAttachedChatSends()).toBe(false)
+    const expired = await admission.closeAndCount(
+      { durationMs: 60_000, pauseChatSends: true },
+      async () => {
+        expect(admission.pausesAttachedChatSends()).toBe(true)
+        now += 60_000
+        return 0
       }
-
-      const admitted = await admission.admit('live-session')
-      expect(admitted.attachOnly).toBe(true)
-      admitted.release()
-      await expect(admission.admit('dead-session')).rejects.toBeInstanceOf(
-        TerminalUpdateAdmissionClosedError
-      )
-      reply = 'null'
-      await expect(admission.admit('live-session')).rejects.toBeInstanceOf(
-        TerminalUpdateAdmissionClosedError
-      )
-      reply = 'throw'
-      await expect(admission.admit('live-session')).rejects.toBeInstanceOf(
-        TerminalUpdateAdmissionClosedError
-      )
-      await expect(admission.admit(undefined)).rejects.toBeInstanceOf(
-        TerminalUpdateAdmissionClosedError
-      )
-
-      expect(queries).toEqual([
-        ['live-session'],
-        ['dead-session'],
-        ['live-session'],
-        ['live-session']
-      ])
-    }
-  )
+    )
+    expect(expired.settled).toBe(false)
+    expect(admission.pausesAttachedChatSends()).toBe(false)
+  })
 
   it('shares close, spawn-settle wait and count across timed and lease close modes', async () => {
     vi.useFakeTimers()

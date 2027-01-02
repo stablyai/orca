@@ -1,10 +1,7 @@
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { parseGlabApiResponse } from '../requests/glab-api-response'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-
-function isResponseObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+import { isRecord } from '#shared/validation/record'
 
 function parseDraftResponse(stdout: string): { body: string; status?: number } {
   const status = /^HTTP\/\d+(?:\.\d+)?\s+(\d{3})(?:\s|$)/.exec(stdout)?.[1]
@@ -27,17 +24,17 @@ function isUnsupportedDraftMutation(stdout: string, stderr: string): boolean {
   try {
     const payload: unknown = JSON.parse(response.body)
     return (
-      isResponseObject(payload) &&
+      isRecord(payload) &&
       !payload.data &&
       Array.isArray(payload.errors) &&
       payload.errors.length > 0 &&
       payload.errors.every((error: unknown) => {
-        if (!isResponseObject(error)) {
+        if (!isRecord(error)) {
           return false
         }
         const extensions = error.extensions
         return (
-          (isResponseObject(extensions) &&
+          (isRecord(extensions) &&
             extensions.code === 'undefinedField' &&
             extensions.typeName === 'Mutation' &&
             extensions.fieldName === 'mergeRequestSetDraft') ||
@@ -52,10 +49,11 @@ function isUnsupportedDraftMutation(stdout: string, stderr: string): boolean {
   }
 }
 
-export async function tryMarkMRReady(
+export async function mergeRequestSetDraft(
   args: string[],
   options: Parameters<typeof glabExecFileAsync>[1],
-  iid: number
+  iid: number,
+  draft: boolean
 ): Promise<boolean> {
   let stdout: string
   try {
@@ -64,7 +62,7 @@ export async function tryMarkMRReady(
     const output = extractExecError(error)
     // A terminated command cannot confirm that GitLab rejected the operation before execution.
     if (
-      isResponseObject(error) &&
+      isRecord(error) &&
       error.code === 1 &&
       !error.killed &&
       !error.signal &&
@@ -75,7 +73,11 @@ export async function tryMarkMRReady(
     throw error
   }
 
-  const failure = new Error('GitLab could not mark the merge request ready. Try again.')
+  const failure = new Error(
+    draft
+      ? 'GitLab could not mark the merge request as draft. Try again.'
+      : 'GitLab could not mark the merge request ready. Try again.'
+  )
   const response = parseDraftResponse(stdout)
   let payload: unknown
   try {
@@ -84,19 +86,18 @@ export async function tryMarkMRReady(
     throw failure
   }
   const mutation =
-    isResponseObject(payload) && isResponseObject(payload.data)
-      ? payload.data.mergeRequestSetDraft
-      : undefined
+    isRecord(payload) && isRecord(payload.data) ? payload.data.mergeRequestSetDraft : undefined
   if (
     (response.status !== undefined && response.status !== 200) ||
-    !isResponseObject(payload) ||
+    !isRecord(payload) ||
     (payload.errors !== undefined &&
       (!Array.isArray(payload.errors) || payload.errors.length > 0)) ||
-    !isResponseObject(mutation) ||
+    !isRecord(mutation) ||
     !Array.isArray(mutation.errors) ||
     mutation.errors.length > 0 ||
-    !isResponseObject(mutation.mergeRequest) ||
-    mutation.mergeRequest.iid !== String(iid)
+    !isRecord(mutation.mergeRequest) ||
+    mutation.mergeRequest.iid !== String(iid) ||
+    (draft && mutation.mergeRequest.draft !== true)
   ) {
     throw failure
   }

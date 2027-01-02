@@ -5,11 +5,12 @@ import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { SettingsDisabledControlTooltip } from './SettingsDisabledControlTooltip'
+import { useSaveNumberBeforeWindowClose } from './use-save-number-before-window-close'
 import { normalizeColor } from '@/lib/terminal/appearance/terminal-theme'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingScopeLabel } from '../host-scope/setting-scope-label'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 export { SettingsSegmentedControl } from './SettingsSegmentedControl'
 
@@ -83,8 +84,11 @@ export function SettingsRow({
 }
 
 type SettingsSwitchRowProps = {
+  id?: string
   label: React.ReactNode
   description?: React.ReactNode
+  /** Id of a description that is not shown under the label. */
+  describedBy?: string
   labelAccessory?: React.ReactNode
   note?: React.ReactNode
   checked: boolean
@@ -96,8 +100,10 @@ type SettingsSwitchRowProps = {
 }
 
 export function SettingsSwitchRow({
+  id,
   label,
   description,
+  describedBy,
   labelAccessory,
   note,
   checked,
@@ -111,6 +117,7 @@ export function SettingsSwitchRow({
   const descriptionId = description ? `${switchId}-description` : undefined
   return (
     <SettingsRow
+      id={id}
       label={label}
       // Rich labels can contain their own focusable controls, such as the history size badge.
       htmlFor={typeof label === 'string' || !ariaLabel ? switchId : undefined}
@@ -123,7 +130,7 @@ export function SettingsSwitchRow({
       control={
         <Switch
           id={switchId}
-          aria-describedby={descriptionId}
+          aria-describedby={descriptionId ?? describedBy}
           checked={checked}
           onCheckedChange={onChange}
           disabled={disabled}
@@ -206,7 +213,9 @@ type NumberFieldProps = {
   max?: number
   step?: number
   integer?: boolean
-  onChange: (value: number) => void
+  onChange: (value: number) => void | Promise<void>
+  /** False when a change can need the user's confirmation, which a closing window can't ask for. */
+  saveOnWindowClose?: boolean
   /** When set, emptying the field clears the setting instead of snapping back to the current value. */
   onClear?: () => void
   /** With `onClear`, a typed 0 clears the setting like an empty field (0 means "automatic"). */
@@ -265,6 +274,7 @@ export function NumberField({
   step = 1,
   integer = false,
   onChange,
+  saveOnWindowClose = true,
   onClear,
   clearOnZero = false,
   placeholder,
@@ -274,19 +284,20 @@ export function NumberField({
   disabledReason
 }: NumberFieldProps): React.JSX.Element {
   const t = useTranslate()
-  const [draft, setDraft] = useState(Number.isFinite(value) ? String(value) : '')
+  const savedDraft = Number.isFinite(value) ? String(value) : ''
+  const [draft, setDraft] = useState(savedDraft)
   const [prevValue, setPrevValue] = useState(value)
 
   if (value !== prevValue) {
     setPrevValue(value)
-    setDraft(Number.isFinite(value) ? String(value) : '')
+    setDraft(savedDraft)
   }
 
-  const commit = (): void => {
+  const commit = (): void | Promise<void> => {
     if (disabled) {
       return
     }
-    const revert = (): void => setDraft(Number.isFinite(value) ? String(value) : '')
+    const revert = (): void => setDraft(savedDraft)
     const trimmed = draft.trim()
     const next = Number(trimmed)
     if (trimmed === '' || (clearOnZero && next === 0)) {
@@ -304,14 +315,22 @@ export function NumberField({
     }
     if (Number.isFinite(next) && (!integer || Number.isSafeInteger(next))) {
       const clamped = max === undefined ? Math.max(min, next) : Math.min(max, Math.max(min, next))
-      if (clamped !== value) {
-        onChange(clamped)
-      }
       setDraft(String(clamped))
+      if (clamped !== value) {
+        return onChange(clamped)
+      }
     } else {
       revert()
     }
   }
+
+  useSaveNumberBeforeWindowClose({
+    draft,
+    value,
+    min,
+    max,
+    commit: () => (saveOnWindowClose ? commit() : undefined)
+  })
 
   return (
     <SettingsRow
@@ -343,10 +362,15 @@ export function NumberField({
               placeholder={placeholder}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onBlur={commit}
+              onBlur={() => void commit()}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
-                  commit()
+                  void commit()
+                }
+                if (e.key === 'Escape' && draft !== savedDraft) {
+                  // Settings closes on an Escape nothing has handled.
+                  e.preventDefault()
+                  setDraft(savedDraft)
                 }
               }}
               className="number-input-clean w-24 tabular-nums"

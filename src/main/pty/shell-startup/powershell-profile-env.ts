@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expandWindowsEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
+import { expandWindowsEnvironmentVariables } from '#shared/shell/launch/windows-environment-expansion'
 import { getSystem32ExePath } from '../../windows/windows-command-paths'
 import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
 import { stripTrailingComment } from './shell-startup-env'
@@ -20,7 +20,7 @@ const PROFILE_FILES = ['profile.ps1', 'Microsoft.PowerShell_profile.ps1']
 const USER_SHELL_FOLDERS_KEY =
   'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders'
 // Invalid Windows path characters prevent unevaluable values from selecting ~/.codex.
-export const UNEVALUABLE_PROFILE_VALUE = '<unevaluable>'
+const UNEVALUABLE_PROFILE_VALUE = '<unevaluable>'
 const HOME_VARIABLES = /\$(?:HOME|env:USERPROFILE)(?!\w)|\$\{(?:HOME|env:USERPROFILE)\}/gi
 
 const cache = new Map<string, string[]>()
@@ -41,7 +41,7 @@ export function readPowerShellProfileEnvValues(name: string, userProfile: string
   // Recognize assignment LHS even when the value cannot parse; missing it would fail open to ~/.codex (#9788).
   const assignments = [
     `^(?:\\$env:${name}|\\$\\{env:${name}\\})\\s*=(?!=)(.*)$`,
-    `^(?:Set|New)-Item\\s+(?:-Path\\s+)?['"]?env:\\\\?${name}['"]?(?=\\s|$)\\s*(?:-Value\\s+)?(.*)$`,
+    `^(?:Set-Item\\s+(?:-(?:Literal)?Path\\s+)?|New-Item\\s+(?:-Path\\s+)?)['"]?env:\\\\?${name}['"]?(?=\\s|$)\\s*(?:-Value\\s+)?(.*)$`,
     // User/Machine targets also persist values; count them conservatively.
     `^\\[(?:System\\.)?Environment\\]::SetEnvironmentVariable\\(\\s*['"]${name}['"]\\s*,(.*?)(?:,\\s*(?:'[^']*'|"[^"]*"|[\\w.:[\\]]+)\\s*)?\\)$`
   ].map((source) => new RegExp(source, 'i'))
@@ -109,8 +109,4 @@ function parsePowerShellValue(raw: string, userProfile: string): string {
   return dynamic.test(text.replace(HOME_VARIABLES, ''))
     ? UNEVALUABLE_PROFILE_VALUE
     : text.replace(HOME_VARIABLES, () => userProfile)
-}
-
-export function __resetPowerShellProfileEnvCache(): void {
-  cache.clear()
 }

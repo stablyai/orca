@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { BrowserExtensionFailure } from '../../../../../../shared/browser/extensions/browser-extension-types'
+import type { BrowserExtensionFailure } from '#shared/browser/extensions/browser-extension-types'
 
 /**
  * Toast text for a failed extension action. Tagged failures are Orca's own copy, worded in the UI

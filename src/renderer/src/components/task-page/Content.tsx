@@ -1,5 +1,4 @@
-import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
-import '../github-item-dialog/load-item-details/work-item-details-cache'
+import type { TaskPageGroups } from './task-page-groups'
 import PullRequestPage from '@/components/pull-request-page/page/surface'
 import GitHubItemDialog from '@/components/github-item-dialog/open-dialog/github-item-dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,27 +7,24 @@ import { TaskPageGitHubList } from './github/listing/List'
 import { TaskPageGitLabTodoList } from './gitlab/TodoList'
 import { TaskPageGitLabItemList } from './gitlab/ItemList'
 import { TaskPageJiraContent } from './jira/Content'
-export function TaskPageContent({
-  model
-}: {
-  model: TaskPageComposerActionsModel
-}): React.JSX.Element | null {
+export function TaskPageContent({ groups }: { groups: TaskPageGroups }): React.JSX.Element | null {
   const t = useTranslate()
+  const { repoSelection } = groups.repoScope
+  const { taskSource } = groups.sourceState
+  const { accountBackedTaskSourceHostId } = groups.sourceHosts
+  const { githubMode } = groups.githubModeState
+  const { gitlabView } = groups.gitlabPage
   const {
-    repoSelection,
-    taskSource,
-    githubMode,
-    gitlabView,
     dialogInitialTab,
     dialogWorkItem,
     dialogRepoPath,
     dialogSourceContext,
-    accountBackedTaskSourceHostId,
-    setDialogWorkItem,
-    handleDialogReviewRequestsChange,
-    closeTaskDetailPage,
-    handleUseWorkItem
-  } = model
+    dialogOpenAct,
+    setDialogWorkItem
+  } = groups.codeHostDetail
+  const { handleDialogReviewRequestsChange } = groups.githubSources
+  const { closeTaskDetailPage } = groups.detailPage
+  const { handleUseWorkItem } = groups.workspaceActions
   return taskSource === 'github' && dialogWorkItem ? (
     dialogWorkItem.type === 'pr' ? (
       <PullRequestPage
@@ -48,6 +44,7 @@ export function TaskPageContent({
     ) : (
       <GitHubItemDialog
         workItem={dialogWorkItem}
+        openAct={dialogOpenAct}
         initialTab={dialogInitialTab}
         repoPath={dialogRepoPath}
         repoId={dialogWorkItem.repoId}
@@ -70,12 +67,12 @@ export function TaskPageContent({
     </div>
   ) : taskSource === 'github' ? (
     // Join the table shell to the filter chrome without a doubled seam.
-    <TaskPageGitHubList model={model} />
+    <TaskPageGitHubList groups={groups} />
   ) : taskSource === 'gitlab' && gitlabView === 'todos' ? (
-    <TaskPageGitLabTodoList model={model} />
+    <TaskPageGitLabTodoList groups={groups} />
   ) : taskSource === 'gitlab' ? (
-    <TaskPageGitLabItemList model={model} />
+    <TaskPageGitLabItemList groups={groups} />
   ) : (
-    <TaskPageJiraContent model={model} />
+    <TaskPageJiraContent groups={groups} />
   )
 }

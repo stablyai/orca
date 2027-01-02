@@ -1,8 +1,13 @@
 import type * as React from 'react'
 
-/** Non-submenu popup triggers inside a menu; Radix subtriggers manage their own hover intent. */
-export const OPEN_NESTED_POPUP_TRIGGER_SELECTOR =
-  '[aria-haspopup][aria-expanded="true"]:not([data-slot="dropdown-menu-sub-trigger"], [data-slot="context-menu-sub-trigger"])'
+const SUBMENU_TRIGGER =
+  ':is([data-slot="dropdown-menu-sub-trigger"], [data-slot="context-menu-sub-trigger"])'
+
+// A submenu's inner chevron can also expose aria-expanded. Radix owns hover for the whole row.
+const OPEN_ARIA_POPUP_TRIGGER = `[aria-haspopup][aria-expanded="true"]:not(${SUBMENU_TRIGGER}, ${SUBMENU_TRIGGER} *)`
+
+// Radix context menu triggers expose only data-state.
+export const OPEN_NESTED_POPUP_TRIGGER_SELECTOR = `${OPEN_ARIA_POPUP_TRIGGER}, [data-slot="context-menu-trigger"][data-state="open"]`
 
 /**
  * Cancels Radix's hover focus moves when they would take focus from a surface the menu owns: the

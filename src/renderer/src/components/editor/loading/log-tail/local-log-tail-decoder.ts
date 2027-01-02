@@ -1,27 +1,23 @@
-import type { LocalLogTailReadResult } from '../../../../../../shared/file-content/local-log-tail-types'
-import { decodeBase64Bytes } from '@/lib/base64-bytes'
+import type { LocalLogTailReadResult } from '#shared/file-content/local-log-tail-types'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 
-export const LOCAL_LOG_TAIL_MAX_BYTES = 50 * 1024 * 1024
+const LOCAL_LOG_TAIL_MAX_BYTES = 50 * 1024 * 1024
 
-export type LocalLogTailDecodeResult =
+type LocalLogTailDecodeResult =
   | { kind: 'append'; content: string; hasMore: boolean }
   | { kind: 'reset' }
   | { kind: 'limit' }
 
 export class LocalLogTailDecoder {
-  readonly initialVisibleContent: string
-  private byteOffset: number
-  private fileIdentity: string
   private readonly decoder = new TextDecoder('utf-8')
   private lineCarry = ''
+  // Why from reads only: re-encoding the snapshot need not give the file's bytes (BOM, bad UTF-8).
+  private tail: string | undefined
 
-  constructor(snapshotContent: string, fileIdentity: string) {
-    const lastCompleteLineEnd = snapshotContent.lastIndexOf('\n') + 1
-    this.initialVisibleContent = snapshotContent.slice(0, lastCompleteLineEnd)
-    // Reread the trailing record as bytes to preserve UTF-8 code points split at snapshot EOF.
-    this.byteOffset = new TextEncoder().encode(this.initialVisibleContent).byteLength
-    this.fileIdentity = fileIdentity
-  }
+  constructor(
+    private byteOffset: number,
+    private fileIdentity: string
+  ) {}
 
   get nextByteOffset(): number {
     return this.byteOffset
@@ -29,6 +25,10 @@ export class LocalLogTailDecoder {
 
   get expectedIdentity(): string {
     return this.fileIdentity
+  }
+
+  get expectedTail(): string | undefined {
+    return this.tail
   }
 
   apply(result: LocalLogTailReadResult): LocalLogTailDecodeResult {
@@ -41,6 +41,7 @@ export class LocalLogTailDecoder {
 
     this.byteOffset = result.nextByteOffset
     this.fileIdentity = result.fileIdentity
+    this.tail = result.tail
     const decoded = this.decoder.decode(decodeBase64Bytes(result.contentBase64), { stream: true })
     const chunkLineEnd = decoded.lastIndexOf('\n') + 1
     const previousCarryLength = this.lineCarry.length

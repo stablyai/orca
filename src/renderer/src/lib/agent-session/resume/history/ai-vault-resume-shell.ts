@@ -1,24 +1,23 @@
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import '../../../workspace/ownership/folder-workspace-connection'
-import { findFolderWorkspaceCandidateRepos } from '../../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import { findFolderWorkspaceCandidateRepos } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import { getAiVaultResumeWorkspaceExecutionHostId } from './ai-vault-resume-target'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import {
   isWslShellName,
   resolveLocalWindowsTerminalShellOverrideForTab
-} from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
+} from '#shared/shell/launch/local-windows-terminal-runtime'
 import {
   resolveAvailableWindowsTerminalShell,
   resolveWindowsShellStartupFamily
-} from '../../../../../../shared/shell/launch/windows-terminal-shell'
+} from '#shared/shell/launch/windows-terminal-shell'
 import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
-import { resolveStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { resolveStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { getIndexedWorktreeById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectFolderWorkspaces,

@@ -29,7 +29,7 @@ If both the JSON and SQLite copies of your profile are readable but disagree, Or
 
 ## Orca CLI says "command not found"
 
-Register the CLI under [Settings → General → Orca CLI](/docs/settings). On macOS it installs a shim into `~/.local/bin`; make sure that's on your shell's `PATH`. On Windows, `orca` is a native program the installer adds to your `PATH`.
+Register the CLI under [Settings → General → Command line](/docs/settings). On macOS it installs `orca` in `/usr/local/bin`, falling back to `~/.local/bin` when `/usr/local/bin` does not exist; make sure that directory is on your shell's `PATH`. On Windows, `orca` is a native program the installer adds to your `PATH`.
 
 ## SSH connects but remote terminals fail
 
@@ -52,11 +52,11 @@ Folder download needs recursive SFTP transfer. File download may still work on s
 ## Kerberos login fails
 
 - Ensure `klist` shows a valid ticket for the host realm.
-- Confirm `GSSAPIAuthentication yes` for that Host in OpenSSH config, then re-import or re-test the target in Settings → SSH.
+- Confirm `GSSAPIAuthentication yes` for that Host in OpenSSH config, then re-import or re-test the target in Settings → Remote hosts.
 
 ## Browser says `browser_no_tab`
 
-No tab is open in the current worktree. Open one with `orca tab create --url ...` or open the browser pane manually and navigate.
+No tab is open in the current worktree. Open one with `orca browser tab create --url ...` or open the browser pane manually and navigate.
 
 ## Performance & memory
 
@@ -74,7 +74,7 @@ Orca workloads start many short-lived processes (hooks, `git status` polling, ag
 
 ## GitHub PR panel / checks / Tasks errors
 
-Rate limits, bad `gh` auth, missing scopes, and repo access issues all show up in Source Control and the PR Checks panel. See **[Troubleshooting GitHub errors](/docs/github-errors)** for the full matrix (including why **GitHub API Budget** in Settings can look fine while REST is still blocked).
+Rate limits, bad `gh` auth, missing scopes, and repo access issues all show up in Source Control and the PR Checks panel. See **[Troubleshooting GitHub errors](/docs/github-errors)** for the full matrix (including why **GitHub API budget** in Settings can look fine while REST is still blocked).
 
 If Orca says the GitHub CLI is not installed even though `gh` works in your terminal, a `gh` launcher on your `PATH` is likely hanging. Orca keeps looking past a stuck launcher and uses the copy that passes its version check, instead of reporting the CLI as missing.
 

@@ -1,7 +1,7 @@
 import type { WebContents, WebFrameMain } from 'electron'
-import { NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX } from '../../../shared/native-chat/visuals/native-chat-visual-shell'
-import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../shared/plugins/frames/plugin-frame-bridge'
-import { MCP_APP_FRAME_NAME_PREFIX } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX } from '#shared/native-chat/visuals/native-chat-visual-shell'
+import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '#shared/plugins/frames/plugin-frame-bridge'
+import { MCP_APP_FRAME_NAME_PREFIX } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 
 type NavigationFrame = Pick<WebFrameMain, 'frameTreeNodeId' | 'isDestroyed' | 'name'> & {
   parent?: NavigationFrame | null
@@ -32,7 +32,7 @@ type RegisteredFrame = {
   initialSrcdocPending: boolean
 }
 
-export function hostFrameKindForName(name: string): HostFrameKind | null {
+function hostFrameKindForName(name: string): HostFrameKind | null {
   return HOST_FRAME_KINDS.find((entry) => name.startsWith(entry.namePrefix))?.kind ?? null
 }
 

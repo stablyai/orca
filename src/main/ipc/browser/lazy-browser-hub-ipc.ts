@@ -1,6 +1,6 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { BROWSER_PASSKEY_REQUEST_LIST_CHANNEL } from '../../../shared/browser/prompts/browser-passkey-request'
-import { BROWSER_SIGN_IN_IMPORT_OFFER_LIST_CHANNEL } from '../../../shared/browser/cookies/browser-sign-in-import-offer'
+import { BROWSER_PASSKEY_REQUEST_LIST_CHANNEL } from '#shared/browser/prompts/browser-passkey-request'
+import { BROWSER_SIGN_IN_IMPORT_OFFER_LIST_CHANNEL } from '#shared/browser/cookies/browser-sign-in-import-offer'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   clientRouteCookieImportSources,
@@ -17,7 +17,7 @@ import {
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 // The invoke channels registerBrowserHandlers registers; the hub reports drift when it loads.
-const BROWSER_HUB_IPC_CHANNELS = [
+export const BROWSER_HUB_IPC_CHANNELS = [
   'browser:registerGuest',
   'browser:getGuestMetadata',
   'browser:prepareSshWorkspacePartition',
@@ -39,11 +39,11 @@ const BROWSER_HUB_IPC_CHANNELS = [
   'browser:openDevTools',
   'browser:closeDevTools',
   'browser:setDevToolsDockBounds',
+  'browser:replaceFrameMisspelling',
   'browser:addWordToDictionary',
   'browser:copyImageAt',
   'browser:setViewportOverride',
   'browser:setAnnotationViewportBridge',
-  'browser:publishClientPageMetadata',
   'browser:cancelDownload',
   'browser:preparePageAttach',
   'browser:waitForPageRestore',
@@ -62,11 +62,13 @@ const BROWSER_HUB_IPC_CHANNELS = [
   'browser:extractHoverPayload',
   'browser:navigateGrabSelection',
   'browser:session:listProfiles',
+  'browser:session:getDefaultProfile',
   'browser:session:createProfile',
   'browser:session:ensureManagedProfile',
   'browser:identity:get',
   'browser:identity:set',
   'browser:session:deleteProfile',
+  'browser:session:setDefaultProfile',
   'browser:session:importCookies',
   'browser:session:resolvePartition',
   'browser:sitePermissions:list',
@@ -84,6 +86,13 @@ const BROWSER_HUB_IPC_CHANNELS = [
   'browser:session:listSourceSites',
   'browser:session:cookieRefreshSource',
   'browser:session:refreshCookies',
+  'browser:session:chooseImportFolder',
+  'browser:session:previewImportFolder',
+  'browser:session:previewImportBrowser',
+  'browser:session:canOfferPasswordFile',
+  'browser:session:chooseImportFile',
+  'browser:session:releaseImportSource',
+  'browser:session:stopImport',
   'browser:session:importDataFromBrowser',
   'browserExtensions:list',
   'browserExtensions:setEnabled',
@@ -129,7 +138,8 @@ const ANSWERS_BEFORE_HUB_LOAD = new Map<string, (event: IpcMainInvokeEvent) => u
   [
     'browser:session:listProfiles',
     (event) => (isTrustedBrowserRenderer(event.sender) ? browserSessionProfilesBeforeHubLoad() : [])
-  ]
+  ],
+  ['browser:session:getDefaultProfile', () => null]
 ])
 
 // Electron keeps the same shims throughout. Publish only a complete table, so failures can retry.

@@ -81,6 +81,10 @@ export type FakeGetUpdatesBot = {
   webhookUrl: string
   queue: TelegramUpdate[]
   waiters: (() => void)[]
+  /** Answers the getUpdates held now with a 409. */
+  displace?: () => void
+  lastUpdateId?: number
+  lastPoll?: { offset: number; at: number }
 }
 
 export async function handleFakeGetUpdates(
@@ -96,28 +100,51 @@ export async function handleFakeGetUpdates(
     })
   }
   const offset = typeof body.offset === 'number' ? body.offset : 0
-  if (offset > 0) {
-    bot.queue = bot.queue.filter((u) => u.update_id >= offset)
+  // Like Telegram's own server: the same offset again within 500 ms gets one update.
+  const at = performance.now()
+  const limit = bot.lastPoll?.offset === offset && at < bot.lastPoll.at + 500 ? 1 : 100
+  bot.lastPoll = { offset, at }
+  // Like Telegram's own server: an offset far past the newest ID confirms nothing.
+  const confirm = () => {
+    if (offset > 0 && offset <= (bot.lastUpdateId ?? 0) + 11) {
+      bot.queue = bot.queue.filter((u) => u.update_id >= offset)
+    }
   }
+  confirm()
   const timeoutMs = Math.min(
     2000,
     Math.max(0, (typeof body.timeout === 'number' ? body.timeout : 0) * 1000)
   )
   if (bot.queue.length === 0 && timeoutMs > 0) {
+    // Like Telegram's own server: the newest request is held and the one before it ends.
+    bot.displace?.()
     await new Promise<void>((resolve) => {
+      const displace = () => {
+        sendJsonResponse(res, 409, {
+          ok: false,
+          error_code: 409,
+          description: 'Conflict: terminated by other getUpdates request'
+        })
+        done()
+      }
+      bot.displace = displace
       const timer = setTimeout(done, timeoutMs)
       function done() {
         clearTimeout(timer)
         res.off('close', done)
+        if (bot.displace === displace) {
+          bot.displace = undefined
+        }
         bot.waiters = bot.waiters.filter((waiter) => waiter !== done)
         resolve()
       }
       res.on('close', done)
       bot.waiters.push(done)
     })
+    confirm()
   }
   if (res.writableEnded || res.destroyed) {
     return
   }
-  return sendJsonResponse(res, 200, { ok: true, result: bot.queue.slice(0, 100) })
+  return sendJsonResponse(res, 200, { ok: true, result: bot.queue.slice(0, limit) })
 }

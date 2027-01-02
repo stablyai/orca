@@ -1,12 +1,12 @@
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
 import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
-import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { BulkDiscardReply } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type { GitInspectionApi } from './git-inspection-api'
 import type {
   GitCommitAction,
   GitCommitActionResult
 } from '../../../shared/git/commands/git-commit-action'
-import { ipcRenderer } from 'electron'
+import { coreIpc as ipcRenderer } from '../core-ipc'
 import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
@@ -22,7 +22,7 @@ import type {
   GitUpstreamStatus
 } from '../../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitPushLease, GitPushTarget } from '../../../shared/worktree/types'
 import type { GitUpstreamDivergedProbeMode } from '../../../shared/git/remotes/git-upstream-status'
 import type { WorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
 import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
@@ -40,6 +40,7 @@ export const gitApi = {
     worktreePath: string
     connectionId?: string
     includeIgnored?: boolean
+    includeUpstreamStatus?: boolean
     bypassEffectiveUpstreamNegativeCache?: boolean
     reuseLineStats?: boolean
     branchLineTotalMergeBase?: string
@@ -127,12 +128,14 @@ export const gitApi = {
     worktreePath: string
     connectionId?: string
     expectedUpstream: GitForkSyncExpectedUpstream
+    background?: boolean
   }): Promise<GitForkSyncResult> => ipcRenderer.invoke('git:syncFork', args),
   push: (args: {
     worktreePath: string
     worktreeId?: string
     publish?: boolean
     forceWithLease?: boolean
+    pushLease?: GitPushLease
     connectionId?: string
     pushTarget?: unknown
   }): Promise<void> => ipcRenderer.invoke('git:push', args),
@@ -266,7 +269,7 @@ export const gitApi = {
     filePaths: string[]
     connectionId?: string
     stagedPaths?: string[]
-  }): Promise<void | DiscardStagedReceipt> => ipcRenderer.invoke('git:bulkDiscard', args),
+  }): Promise<void | BulkDiscardReply> => ipcRenderer.invoke('git:bulkDiscard', args),
   remoteFileUrl: (args: {
     worktreePath: string
     relativePath: string

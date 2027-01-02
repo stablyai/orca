@@ -15,6 +15,7 @@ import {
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { ChatHostRuntime } from '../../../session-tabs/chat/structured-chat-host-contract'
 import type {
   OrchestrationEntryCaller,
   OrchestrationSessionCaller
@@ -35,7 +36,7 @@ import { structuredWorkerHostScope } from '../../../orchestration/terminal-autho
 import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../../../shared/connector-action-contract'
 import type { RpcRequest } from '../../core'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
@@ -69,6 +70,9 @@ const NEEDS_RUNNING_AGENT: ReadonlySet<string> = new Set([
 const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   'automation.create',
   'automation.update',
+  'bots.connectors',
+  'bots.github.signIn',
+  'bots.wishes.ask',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...BOT_ITEM_READ_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
@@ -120,7 +124,11 @@ export async function resolveOrchestrationSessionCaller(
   const evidence = request.orchestrationCompatibilityEvidence
   if (evidence?.agentSessionId === undefined) {
     return {
-      request: bindDeclaredSessionAddress(runtime.getOrchestrationDb(), request, callerField)
+      request: bindDeclaredSessionAddress(
+        runtime.parts.orchestration.getOrchestrationDb(),
+        request,
+        callerField
+      )
     }
   }
   const claimed: unknown = evidence?.agentSessionId
@@ -135,7 +143,7 @@ export async function resolveOrchestrationSessionCaller(
     )
   }
   const { sessionId, record } = await readActingSessionRecord(runtime, claimed, request.method)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const caller: OrchestrationSessionCaller = Object.freeze({
     ...resolveOrcaSessionParty(sessionId, db),
     sessionId,
@@ -154,7 +162,7 @@ export async function resolveOrchestrationSessionCaller(
 
 /** The record of the session an id names, refused unless that session runs on this host and may act now. */
 export async function readActingSessionRecord(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: ChatHostRuntime,
   claimed: unknown,
   method: string
 ): Promise<{ sessionId: OrcaSessionId; record: AgentSessionRecord }> {
@@ -172,7 +180,7 @@ export async function readActingSessionRecord(
 
 /** The workspace an acting session runs in, refused like readActingSessionRecord. */
 export async function readActingSessionWorkspaceKey(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: ChatHostRuntime,
   sessionId: string,
   method: string
 ): Promise<string> {
@@ -180,12 +188,12 @@ export async function readActingSessionWorkspaceKey(
 }
 
 async function readSessionRecord(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: ChatHostRuntime,
   sessionId: string
 ): Promise<AgentSessionRecord> {
   let store: AgentSessionRecordStore | null
   try {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     store = getStructuredAgentSessionHost()?.deps.store ?? null
   } catch {
     store = null

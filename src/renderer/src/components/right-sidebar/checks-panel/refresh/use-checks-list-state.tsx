@@ -1,16 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../../shared/github/checks/check-types'
-import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
-import { sortChecksBySeverity } from '../../../../../../shared/source-control/checks/pr-check-severity-order'
-import { summarizeProviderChecks } from '../../../../../../shared/source-control/checks/provider-check-summary'
-import { createCheckRunDetailsRequestId } from '@/components/editor/check-details/actions/check-run-details-tab'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import { sortChecksBySeverity } from '#shared/source-control/checks/pr-check-severity-order'
+import { getCheckCounts } from '@/components/github/pr-check-counts'
+import { createCheckRunDetailsRequestId } from '@/store/slices/editor/checks/check-run-details-tab'
 import { translate } from '@/i18n/i18n'
 import { useCheckDetailsResize } from '../logs/check-details-resize'
+import { checksPanelReviewStableKey } from '../comments/pr-comments-ai-launch-ack'
 import {
   type CheckDetailsLoadState,
   type CheckDetailsStickySurface,
@@ -27,12 +26,24 @@ export type ChecksListProps = {
   checksError?: string | null
   checksLoading: boolean
   checkDetailsContextKey: string
-  onLoadCheckDetails?: (check: PRCheckDetail) => Promise<PRCheckRunDetails | null>
+  onLoadCheckDetails?: (
+    check: PRCheckDetail,
+    options?: CheckDetailsReadOptions
+  ) => Promise<PRCheckRunDetails | null>
   worktreeId?: string
   detailsStickySurface?: CheckDetailsStickySurface
   getGitLabProjectRef?: () => GitLabProjectRef | null
   githubRepository?: GitHubRepositoryIdentity | null
+  openFirstFailure?: boolean
 }
+
+/** `wakeWslDistro`: the user's own click or Retry, which may start a stopped WSL distro. */
+export type CheckDetailsReadOptions = { wakeWslDistro?: boolean }
+
+const USER_CHECK_DETAILS_READ: CheckDetailsReadOptions = { wakeWslDistro: true }
+
+// Only remember explicit collapses across sidebar remounts.
+const collapsedFailures = new BoundedMap<string, true>({ maxEntries: 128 })
 
 export function useChecksListState({
   checks,
@@ -40,7 +51,8 @@ export function useChecksListState({
   onLoadCheckDetails,
   worktreeId: worktreeIdOverride,
   getGitLabProjectRef,
-  githubRepository
+  githubRepository,
+  openFirstFailure = true
 }: ChecksListProps) {
   const activeWorktree = useActiveWorktree()
   const resolvedWorktreeId = worktreeIdOverride ?? activeWorktree?.id ?? null
@@ -58,23 +70,28 @@ export function useChecksListState({
   )
   detailsContextRef.current = checkDetailsContextKey
   const sorted = React.useMemo(() => sortChecksBySeverity(checks), [checks])
-  const rows = React.useMemo(
-    () =>
-      sorted.map((check, index) => ({
-        check,
-        key: getCheckDetailsKey(checkDetailsContextKey, check, index)
-      })),
-    [checkDetailsContextKey, sorted]
-  )
+  const rows = React.useMemo(() => {
+    const reviewKey = checksPanelReviewStableKey(checkDetailsContextKey)
+    return sorted.map((check, index) => {
+      const key = getCheckDetailsKey(checkDetailsContextKey, check, index)
+      // Checks can report the next commit before the review refreshes.
+      const head = check.observedHeadSha
+      const collapseKey =
+        head && !checkDetailsContextKey.endsWith(`::${head}`)
+          ? getCheckDetailsKey(`${reviewKey}::${head}`, check, index)
+          : key
+      return { check, key, collapseKey }
+    })
+  }, [checkDetailsContextKey, sorted])
   // Share the pill's classifier for skipped passes and completed-without-verdict unresolved checks.
   const {
-    passed: passingCount,
-    failed: inclusiveFailingCount,
-    cancelled: cancelledCount = 0,
+    passing: passingCount,
+    failing: failingCount,
+    cancelled: cancelledCount,
+    needsAction: needsActionCount,
     pending: pendingCount,
     neutral: neutralCount
-  } = summarizeProviderChecks(checks)
-  const failingCount = inclusiveFailingCount - cancelledCount
+  } = getCheckCounts(checks)
 
   // Reconcile during render so each checks poll commits once instead of twice.
   const [reconciledFor, setReconciledFor] = useState<{
@@ -87,9 +104,15 @@ export function useChecksListState({
     if (nextDetails !== detailsByCheckKey) {
       setDetailsByCheckKey(nextDetails)
     }
+    // An empty list may still be loading, so it does not use up the one auto-expand.
+    const firstFailure =
+      openFirstFailure &&
+      (reconciledFor?.contextKey !== checkDetailsContextKey || reconciledFor.rows.length === 0)
+        ? rows.find((row) => isFailedCheck(row.check))
+        : undefined
     const autoExpandKey =
-      reconciledFor?.contextKey !== checkDetailsContextKey
-        ? rows.find((row) => isFailedCheck(row.check))?.key
+      firstFailure && !collapsedFailures.has(firstFailure.collapseKey)
+        ? firstFailure.key
         : undefined
     const nextExpanded = reconcileExpandedCheckKeys(expandedCheckKeys, rows, autoExpandKey)
     if (nextExpanded !== expandedCheckKeys) {
@@ -98,7 +121,7 @@ export function useChecksListState({
   }
 
   const requestCheckDetails = useCallback(
-    (row: { check: PRCheckDetail; key: string }) => {
+    (row: { check: PRCheckDetail; key: string }, options?: CheckDetailsReadOptions) => {
       if (detailsByCheckKey[row.key]?.loading || detailsByCheckKey[row.key]?.details) {
         return
       }
@@ -152,7 +175,7 @@ export function useChecksListState({
           gitlabProjectRef: getGitLabProjectRef?.() ?? null
         })
       }
-      const request = Promise.resolve().then(() => onLoadCheckDetails(row.check))
+      const request = Promise.resolve().then(() => onLoadCheckDetails(row.check, options))
       void request
         .then((details) => {
           if (resolvedWorktreeId) {
@@ -286,7 +309,7 @@ export function useChecksListState({
   ])
 
   const toggleCheckExpanded = useCallback(
-    (row: { check: PRCheckDetail; key: string }) => {
+    (row: CheckRow) => {
       const willExpand = !expandedCheckKeys.has(row.key)
       setExpandedCheckKeys((current) => {
         const next = new Set(current)
@@ -298,12 +321,24 @@ export function useChecksListState({
         return next
       })
       if (willExpand) {
-        requestCheckDetails(row)
+        if (openFirstFailure) {
+          collapsedFailures.delete(row.collapseKey)
+        }
+        requestCheckDetails(row, USER_CHECK_DETAILS_READ)
+      } else if (openFirstFailure && isFailedCheck(row.check)) {
+        collapsedFailures.set(row.collapseKey, true)
       }
     },
-    [expandedCheckKeys, requestCheckDetails]
+    [expandedCheckKeys, openFirstFailure, requestCheckDetails]
+  )
+  // Retry is the user's own act; auto-expand on render is not.
+  const retryCheckDetails = useCallback(
+    (row: { check: PRCheckDetail; key: string }) =>
+      requestCheckDetails(row, USER_CHECK_DETAILS_READ),
+    [requestCheckDetails]
   )
   return {
+    retryCheckDetails,
     resolvedWorktreeId,
     checksExpanded,
     setChecksExpanded,
@@ -316,6 +351,7 @@ export function useChecksListState({
     passingCount,
     failingCount,
     cancelledCount,
+    needsActionCount,
     pendingCount,
     neutralCount,
     toggleCheckExpanded,
@@ -323,7 +359,7 @@ export function useChecksListState({
   }
 }
 
-type CheckRow = { check: PRCheckDetail; key: string }
+type CheckRow = { check: PRCheckDetail; key: string; collapseKey: string }
 
 function reconcileCheckDetailsWithRows(
   current: Record<string, CheckDetailsLoadState>,
@@ -344,7 +380,9 @@ function reconcileCheckDetailsWithRows(
       !cached.loading &&
       (cached.details
         ? cached.details.status !== row.check.status ||
-          cached.details.conclusion !== row.check.conclusion
+          cached.details.conclusion !== row.check.conclusion ||
+          // A running GitHub job's steps advance while its status stays the same.
+          (row.check.status === 'in_progress' && !row.check.gitlabJobId)
         : Boolean(
             cached.errorAt &&
             (cached.errorAt.status !== row.check.status ||

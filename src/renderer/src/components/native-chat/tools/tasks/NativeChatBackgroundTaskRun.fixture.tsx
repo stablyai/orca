@@ -1,7 +1,11 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { NativeChatBackgroundTaskBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type {
+  NativeChatBackgroundTaskBlock,
+  NativeChatMessage
+} from '#shared/native-chat/native-chat-types'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatBackgroundTaskRun } from './NativeChatBackgroundTaskRun'
+import { NativeChatLoadedMessagesContext } from './native-chat-launch-call-context'
 
 /** The chat root's type and colours, so rows read as they do in a transcript. */
 const CHAT_FRAME = {
@@ -106,3 +110,107 @@ export const reportedFailureExpanded = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 400))
   }
 })
+
+const PUSH_COMMAND =
+  'example-cli add -A && example-cli commit -m "update" && example-cli push -u origin example-branch'
+const MULTILINE_PUSH_COMMAND = `example-cli add -A && example-cli commit -m "$(cat <<'MSG'
+update the example
+MSG
+)" && example-cli push`
+
+const reportedSuccess = (
+  id: string,
+  label: string,
+  command: string
+): NativeChatBackgroundTaskBlock => ({
+  type: 'background-task',
+  taskId: id,
+  parentToolUseId: `toolu_${id}`,
+  kind: 'command',
+  label,
+  state: 'done',
+  startedAt: 0,
+  settledAt: 14_000,
+  summary: `Background command "${command}" completed (exit code 0)`,
+  outputFile: `/tmp/example-tasks/${id}.output`
+})
+
+/** Provider-reported successes: the outcome sentence and log path stay behind the chevron. */
+export const reportedSuccessRows = defineFixture({
+  width: 640,
+  render: () => (
+    <div {...CHAT_FRAME}>
+      <NativeChatBackgroundTaskRun
+        block={reportedSuccess('bg-8', 'Commit and push changes', PUSH_COMMAND)}
+      />
+      <NativeChatBackgroundTaskRun
+        block={reportedSuccess('bg-9', 'Commit and push changes', MULTILINE_PUSH_COMMAND)}
+      />
+    </div>
+  )
+})
+
+const RUNNING: NativeChatBackgroundTaskBlock = {
+  type: 'background-task',
+  taskId: 'bg-10',
+  parentToolUseId: 'toolu_10',
+  kind: 'command',
+  label: 'Generate six sample pages with and without the option, two at a time',
+  state: 'working',
+  startedAt: Date.now() - 72_000
+}
+
+const LAUNCH_MESSAGES: NativeChatMessage[] = [
+  {
+    id: 'launch',
+    role: 'assistant',
+    timestamp: 0,
+    source: 'transcript',
+    blocks: [
+      {
+        type: 'tool-call',
+        name: 'Bash',
+        callId: 'toolu_10',
+        input: {
+          command: `cd ~/projects/example-app
+for page in one two three; do
+  example-cli render "$page" --option on --out "out/$page-on.html" &
+  example-cli render "$page" --option off --out "out/$page-off.html" &
+  wait
+done`,
+          description: RUNNING.label
+        }
+      }
+    ]
+  }
+]
+
+const running = (width: number, open: boolean) =>
+  defineFixture({
+    width,
+    render: () => (
+      <NativeChatLoadedMessagesContext value={LAUNCH_MESSAGES}>
+        <div {...CHAT_FRAME}>
+          <p className="text-sm text-chat-foreground-faint">Worked for 29s</p>
+          <NativeChatBackgroundTaskRun block={RUNNING} />
+          <p className="text-sm leading-relaxed text-chat-foreground">
+            The comparison is running now. I will report when the six pages are done.
+          </p>
+        </div>
+      </NativeChatLoadedMessagesContext>
+    ),
+    ...(open
+      ? {
+          interact: async (frame: HTMLElement) => {
+            frame.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click()
+            await new Promise((resolve) => setTimeout(resolve, 400))
+          }
+        }
+      : {})
+  })
+
+/** A command still running, between a turn's bar and its reply. */
+export const runningCommand = running(725, false)
+/** The same row opened on the command its launch call ran. */
+export const runningCommandOpen = running(725, true)
+export const runningCommandNarrow = running(300, true)

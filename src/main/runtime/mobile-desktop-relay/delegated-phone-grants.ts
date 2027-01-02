@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   DELEGATED_MOBILE_DEVICE_SYNC_METHOD,
   DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES,
@@ -7,12 +7,13 @@ import {
   DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY,
   DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY,
   type DelegatedPhone
-} from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { pairedDesktopInstanceId } from '../../ipc/runtime-environments/connections/paired-desktop-instance-id'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { pairedDesktopInstanceId } from '../environments/connections/paired-desktop-instance-id'
 import { relayedPhoneKey, unavailable, type RelayedPhone } from './mobile-desktop-relay-link'
+import { RelayedAccessRefusal } from './relayed-access-refusal'
 
 const SyncResultSchema = lazyZodSchema(() =>
   z.object({
@@ -72,7 +73,7 @@ export async function syncDelegatedPhoneGrants(
         : {})
     },
     // This desktop's own bookkeeping, run on every link open and client exit: never a person's call,
-    // so it neither resets a status probe's wake allowance nor holds the host awake (E9).
+    // so it neither resets a status probe's wake allowance nor holds the host awake.
     { background: true }
   )
   if (!response.ok) {
@@ -116,11 +117,9 @@ export function relayedGrantOf(
   const key = relayedPhoneKey(phone)
   const grant = grants.grants.get(key)
   if (!grant || grants.refused.has(key)) {
-    throw unavailable(
-      runtimeClient
-        ? 'The server does not accept this computer.'
-        : 'The server does not accept this phone.'
-    )
+    throw runtimeClient
+      ? new RelayedAccessRefusal('The server does not accept this computer.')
+      : unavailable('The server does not accept this phone.')
   }
   return { grant, refused: grants.refused }
 }

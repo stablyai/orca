@@ -10,13 +10,13 @@ export function completeBrowserHostPageRetirement(
   retirement: BrowserPageRetirement,
   dependencies: {
     pagePlacements: BrowserHostPagePlacementRegistry
-    leasesByClientId: Map<string, BrowserHostLeaseState>
+    leasesByKey: Map<string, BrowserHostLeaseState>
     executionHostGrants: Map<string, BrowserClientPageExecutionHostGrant>
     onClientPageReleased?: (browserPageId: string) => void
   }
 ): boolean {
   const completed = dependencies.pagePlacements.completePageRetirement(retirement, () =>
-    retireClientPageCommandLedger(dependencies.leasesByClientId, retirement)
+    retireClientPageCommandLedger(dependencies.leasesByKey, retirement)
   )
   if (completed) {
     const grant = dependencies.executionHostGrants.get(retirement.browserPageId)

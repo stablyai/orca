@@ -1,31 +1,33 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronUp, ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { EventBus } from 'pdfjs-dist/web/pdf_viewer.mjs'
+import { FindState, type EventBus } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import { useTranslate } from '@/i18n/use-translate'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
 
 type PdfFindProps = {
-  isOpen: boolean
+  focusRequest: number | null
   onClose: () => void
-  eventBusRef: React.RefObject<InstanceType<typeof EventBus> | null>
+  eventBus: InstanceType<typeof EventBus> | null
 }
 
 export default function PdfFind({
-  isOpen,
+  focusRequest,
   onClose,
-  eventBusRef
+  eventBus
 }: PdfFindProps): React.JSX.Element | null {
   const t = useTranslate()
+  const isOpen = focusRequest !== null
+  const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [activeMatch, setActiveMatch] = useState(0)
   const [totalMatches, setTotalMatches] = useState(0)
+  const [searching, setSearching] = useState(false)
   const requestQuery = getFindRequestQuery(query)
 
   const dispatchFind = useCallback(
     (type: string, findPrevious = false): void => {
-      const eventBus = eventBusRef.current
       if (!eventBus || !requestQuery) {
         return
       }
@@ -39,7 +41,7 @@ export default function PdfFind({
         findPrevious
       })
     },
-    [eventBusRef, requestQuery]
+    [eventBus, requestQuery]
   )
 
   const findNext = useCallback(() => {
@@ -54,17 +56,15 @@ export default function PdfFind({
     }
   }, [requestQuery, dispatchFind])
 
-  const handleInputRef = useCallback((input: HTMLInputElement | null) => {
-    if (!input) {
-      return
+  useLayoutEffect(() => {
+    if (focusRequest !== null) {
+      inputRef.current?.focus({ preventScroll: true })
+      inputRef.current?.select()
     }
-    input.focus()
-    input.select()
-  }, [])
+  }, [focusRequest])
 
   // Subscribe before dispatching: PDF.js can report cached counts synchronously.
   useEffect(() => {
-    const eventBus = eventBusRef.current
     if (!eventBus || !isOpen) {
       return
     }
@@ -74,33 +74,39 @@ export default function PdfFind({
       setActiveMatch(evt.matchesCount.current)
       setTotalMatches(evt.matchesCount.total)
     }
-    eventBus.on('updatefindmatchescount', handleMatchesCount)
     // Navigation and zero-result searches report counts on the control-state event.
-    eventBus.on('updatefindcontrolstate', handleMatchesCount)
+    const handleControlState = (
+      evt: Parameters<typeof handleMatchesCount>[0] & { state: number }
+    ): void => {
+      setSearching(evt.state === FindState.PENDING)
+      handleMatchesCount(evt)
+    }
+    eventBus.on('updatefindmatchescount', handleMatchesCount)
+    eventBus.on('updatefindcontrolstate', handleControlState)
     return () => {
       eventBus.off('updatefindmatchescount', handleMatchesCount)
-      eventBus.off('updatefindcontrolstate', handleMatchesCount)
+      eventBus.off('updatefindcontrolstate', handleControlState)
     }
-  }, [eventBusRef, isOpen])
+  }, [eventBus, isOpen])
 
   useEffect(() => {
     if (!isOpen) {
       return
     }
     if (!requestQuery) {
-      const eventBus = eventBusRef.current
       if (eventBus) {
         eventBus.dispatch('findbarclose', { source: null })
       }
       return
     }
     dispatchFind('')
-  }, [requestQuery, isOpen, dispatchFind, eventBusRef])
+  }, [requestQuery, isOpen, dispatchFind, eventBus])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       e.stopPropagation()
       if (e.key === 'Escape') {
+        e.preventDefault()
         onClose()
       }
     },
@@ -123,9 +129,10 @@ export default function PdfFind({
   )
 
   // Reset before the next commit so reopening the same query cannot flash stale counts.
-  if ((!isOpen || !requestQuery) && (activeMatch !== 0 || totalMatches !== 0)) {
+  if ((!isOpen || !requestQuery) && (activeMatch !== 0 || totalMatches !== 0 || searching)) {
     setActiveMatch(0)
     setTotalMatches(0)
+    setSearching(false)
   }
 
   if (!isOpen) {
@@ -139,7 +146,7 @@ export default function PdfFind({
       onKeyDown={handleKeyDown}
     >
       <ImeInput
-        ref={handleInputRef}
+        ref={inputRef}
         onKeyDown={handleInputKeyDown}
         type="text"
         value={query}
@@ -154,7 +161,9 @@ export default function PdfFind({
                 value0: activeMatch,
                 value1: totalMatches
               })
-            : t('auto.components.editor.PdfFind.d080ab37d6', 'No matches')}
+            : searching
+              ? t('editor.markdownPreview.searching', 'Searching…')
+              : t('auto.components.editor.PdfFind.d080ab37d6', 'No matches')}
         </span>
       ) : null}
       <div className="mx-0.5 h-4 w-px bg-border" />

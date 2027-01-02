@@ -1,8 +1,8 @@
 import React from 'react'
 import { Activity, Check, CircleCheck, CircleDashed, CircleStop } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
+import { useTranslate } from '@/i18n/use-translate'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import {
@@ -14,44 +14,22 @@ import {
   StateIndicatorTooltip,
   type StateIndicatorTooltipSide
 } from '@/components/agent/status/StateIndicatorTooltip'
-import type { AgentListStatus } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 
 // Share state glyphs across agent surfaces. Keep the agent identity icon separate; completion uses a check while sidebar StatusIndicator uses an emerald dot/tooltip.
 
 export type AgentDotState = AgentListStatus
 
-/** Return the accessible label shared by every visual agent-state marker. Pass the render's t
- *  where a memoized caller must follow a language switch. */
-export function agentStateLabel(state: AgentDotState, t: Translate = translate): string {
-  switch (state) {
-    case 'working':
-      return t('auto.components.AgentStateDot.working', 'Working')
-    case 'monitoring':
-      return t('auto.components.AgentStateDot.monitoring', 'Monitoring background tasks')
-    case 'blocked':
-      return t('auto.components.AgentStateDot.blocked', 'Blocked')
-    case 'waiting':
-      return t('auto.components.AgentStateDot.waiting', 'Waiting for input')
-    case 'interrupted':
-      return t('auto.components.AgentStateDot.interrupted', 'Interrupted')
-    case 'failed':
-      return t('auto.components.AgentStateDot.failed', 'Failed')
-    case 'done':
-      return t('auto.components.AgentStateDot.done', 'Done')
-    case 'idle':
-      return t('auto.components.AgentStateDot.idle', 'Idle')
-    case 'unverifiable':
-      return t('auto.components.AgentStateDot.unverifiable', 'No recent update')
-    case 'unconfirmed':
-      return t('auto.components.AgentStateDot.unconfirmed', 'Couldn’t confirm')
-    case 'permission':
-      return t('auto.components.AgentStateDot.permission', 'Needs attention')
-  }
+// The ring fills the box like the check and question glyphs; smaller it read as a blob.
+const SIZES = {
+  sm: { box: 'h-2.5 w-2.5', inner: 'size-1.5', spinnerPx: 10, icon: 'size-2.5' },
+  md: { box: 'h-3 w-3', inner: 'size-2', spinnerPx: 12, icon: 'size-3' },
+  lg: { box: 'h-3.5 w-3.5', inner: 'size-2', spinnerPx: 12, icon: 'size-3.5' }
 }
 
 type Props = {
   state: AgentDotState
-  size?: 'sm' | 'md'
+  size?: keyof typeof SIZES
   className?: string
   /** Overrides the hover tooltip; null suppresses it for an existing tooltip. */
   title?: string | null
@@ -101,11 +79,7 @@ export const AgentStateDot = React.memo(function AgentStateDot({
   unread = false
 }: Props): React.JSX.Element {
   const t = useTranslate()
-  const box = size === 'md' ? 'h-3 w-3' : 'h-2.5 w-2.5'
-  const inner = size === 'md' ? 'size-2' : 'size-1.5'
-  // The ring fills the box like the check and question glyphs; smaller it read as a blob.
-  const spinnerPx = size === 'md' ? 12 : 10
-  const icon = size === 'md' ? 'size-3' : 'size-2.5'
+  const { box, inner, spinnerPx, icon } = SIZES[size]
   const ring = progressRing(state, progress)
   const announceUnread = unread && state === 'done'
   // Pass t: React Compiler caches these on their inputs, so module translate() would keep the old language.
@@ -169,7 +143,10 @@ export const AgentStateDot = React.memo(function AgentStateDot({
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
         aria-label={stateLabel}
       >
-        <CircleStop className={cn('text-muted-foreground/75', icon)} aria-hidden="true" />
+        <CircleStop
+          className={cn('text-muted-foreground/75', size === 'lg' && '[&_rect]:fill-current', icon)}
+          aria-hidden="true"
+        />
       </span>
     )
   } else if (state === 'unverifiable' || state === 'unconfirmed') {

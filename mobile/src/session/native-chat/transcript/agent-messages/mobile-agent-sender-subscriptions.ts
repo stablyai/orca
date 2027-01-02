@@ -1,4 +1,4 @@
-import type { AgentSenderPublications } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-publication-patch'
+import type { AgentSenderPublications } from '#shared/orchestration/mailbox/agent-sender-publication-patch'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import {
   indexLiveTabs,
@@ -9,6 +9,8 @@ import {
   type MobileSenderIndex,
   type MobileTerminalIdentity
 } from './mobile-agent-sender-index'
+
+const noopUnsubscribe = () => {}
 
 function addSetEntry<K, V>(map: Map<K, Set<V>>, id: K, value: V): void {
   const existing = map.get(id)
@@ -133,6 +135,9 @@ export function createMobileAgentSenderSubscriptions(indexCache: MobileAgentSend
       identities: readonly string[],
       notify: () => void
     ): () => void {
+      if (identities.length === 0) {
+        return noopUnsubscribe
+      }
       const scopeId = mobileSenderPairKey(host, worktreeId)
       const channels = identities.map((identity) => mobileSenderPairKey(host, identity))
       addSetEntry(hostListeners, host, notify)
@@ -147,7 +152,7 @@ export function createMobileAgentSenderSubscriptions(indexCache: MobileAgentSend
   }
 }
 
-export type MobileAgentSenderSubscriptions = ReturnType<typeof createMobileAgentSenderSubscriptions>
+type MobileAgentSenderSubscriptions = ReturnType<typeof createMobileAgentSenderSubscriptions>
 
 export function createMobileAgentLiveScopes(subscriptions: MobileAgentSenderSubscriptions) {
   const liveScopes = new Map<string, MobileLiveTabScope>()

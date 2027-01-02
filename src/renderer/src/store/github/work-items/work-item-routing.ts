@@ -25,26 +25,28 @@ import {
   ipcOrRuntimeTargetForHostId
 } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
 import type { Attempt } from '../sources/source-preference-ownership'
 import { findRepoForGitHubOwner, getRuntimeRepoTarget } from '../repositories/repository-routing'
 
-export type GitHubWorkItemRequestContext = {
+type GitHubWorkItemRequestContext = {
   repoId: string
   repoPath: string
   target: GitHubWorkItemRequestTarget
 }
 
-export type GitHubWorkItemRequestTarget =
+type GitHubWorkItemRequestTarget =
   | { kind: 'environment'; environmentId: string; runtimeRepoId: string }
   | { kind: 'local' }
 
 type GitHubSourceRoutingState = Pick<AppState, 'settings' | 'repos'>
 
-export type GitHubWorkItemsListArgs = {
+type GitHubWorkItemsListArgs = {
   limit: number
   query?: string
   page?: number
+  skipExhausted?: true
   noCache?: true
   /** Local IPC only: a remote host gates its own reads. */
   wakeWslDistro?: boolean
@@ -59,17 +61,7 @@ export function settingsForGitHubRepoOwner(
   }
   const parsed = parseExecutionHostId(getRepoExecutionHostId(repo))
   // Why: local and SSH-owned GitHub lookups run on the desktop client; host focus must not redirect them to the selected runtime.
-  return withActiveRuntimeEnvironmentId(
-    settings,
-    parsed?.kind === 'runtime' ? parsed.environmentId : null
-  )
-}
-
-function withActiveRuntimeEnvironmentId(
-  settings: AppState['settings'],
-  activeRuntimeEnvironmentId: string | null
-): RuntimeFocusSettings {
-  return settings ? { ...settings, activeRuntimeEnvironmentId } : { activeRuntimeEnvironmentId }
+  return { activeRuntimeEnvironmentId: parsed?.kind === 'runtime' ? parsed.environmentId : null }
 }
 
 function settingsForGitHubTaskSource(
@@ -78,12 +70,12 @@ function settingsForGitHubTaskSource(
   sourceContext: TaskSourceContext
 ): RuntimeFocusSettings {
   const sourceHost = parseExecutionHostId(sourceContext.hostId)
-  return withActiveRuntimeEnvironmentId(
-    state.settings,
-    sourceHost?.kind === 'runtime'
-      ? sourceHost.environmentId
-      : getHostlessSourceRepoOwnerEnvironmentId(state.repos, repo?.id)
-  )
+  return {
+    activeRuntimeEnvironmentId:
+      sourceHost?.kind === 'runtime'
+        ? sourceHost.environmentId
+        : getHostlessSourceRepoOwnerEnvironmentId(state.repos, repo?.id)
+  }
 }
 
 /** A source names its host even when two registered copies share an id and path. */
@@ -232,18 +224,19 @@ export function getWorkItemsInflightKey(
 
 export function listGitHubWorkItemsForRepo(
   context: GitHubWorkItemRequestContext,
-  args: GitHubWorkItemsListArgs
+  args: GitHubWorkItemsListArgs,
+  signal?: AbortSignal
 ): Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>> {
   if (context.target.kind === 'environment') {
-    const { wakeWslDistro: _wake, ...remoteArgs } = args
-    return callRuntimeRpc<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>(
+    // The owning host honors the same user-act wake; older hosts drop it.
+    return callRuntimeRpc(
       { kind: 'environment', environmentId: context.target.environmentId },
       'github.listWorkItems',
       {
         repo: context.target.runtimeRepoId,
-        ...remoteArgs
+        ...args
       },
-      { timeoutMs: 30_000 }
+      { timeoutMs: 30_000, signal }
     )
   }
   return window.api.gh.listWorkItems({
@@ -258,13 +251,12 @@ export function countGitHubWorkItemsForRepo(
   args: { query?: string; wakeWslDistro?: boolean }
 ): Promise<number> {
   if (context.target.kind === 'environment') {
-    const { wakeWslDistro: _wake, ...remoteArgs } = args
-    return callRuntimeRpc<number>(
+    return callRuntimeRpc(
       { kind: 'environment', environmentId: context.target.environmentId },
       'github.countWorkItems',
       {
         repo: context.target.runtimeRepoId,
-        ...remoteArgs
+        ...args
       },
       { timeoutMs: 30_000 }
     )
@@ -281,6 +273,6 @@ export function isGitHubUnavailableWorkItemsError(error: unknown): boolean {
   if (error instanceof RuntimeRpcCallError && error.code !== 'runtime_error') {
     return false
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return classifyGitHubUnavailable(message) !== null
 }

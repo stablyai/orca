@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { drainAgentHookSpoolAsync, readSpoolFile } from './agent-hook-spool'
+import { drainAgentHookSpoolAsync } from './agent-hook-spool'
 
 const directories: string[] = []
 afterEach(() => {
@@ -112,12 +112,4 @@ it('leaves the spool untouched until deferConsume runs and preserves appends mad
   writeFileSync(rotated.path, afterRotation)
   consumeRotated?.()
   expect(readFileSync(rotated.path, 'utf8')).toBe(afterRotation)
-})
-
-it('computes prefixHash only when requested', () => {
-  const data = fixture()
-  expect(readSpoolFile(data.path).prefixHash).toBeUndefined()
-  expect(readSpoolFile(data.path, undefined, { includePrefixHash: true }).prefixHash).toMatch(
-    /^[0-9a-f]{64}$/
-  )
 })

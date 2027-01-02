@@ -5,7 +5,7 @@ export type NativeChatWindowRange = {
   count: number
 }
 
-export type NativeChatPinnedRowsInput = {
+type NativeChatPinnedRowsInput = {
   count: number
   /** Mount reveal targets before their cards expand and report scroll positions. */
   revealIndex?: number | null

@@ -1,5 +1,7 @@
 /** Exact Git argv for plugin downloads, shared with the real-binary compatibility matrix. */
 
+import type { PluginGitRemoteUrl } from './plugin-git-url'
+
 const PLUGIN_GIT_SETTINGS = [
   // Why per-protocol keys too: a user's `protocol.<name>.allow` outranks `protocol.allow`, and
   // an insteadOf rewrite or a redirect must not reach file, ext or plain-http transports.
@@ -29,7 +31,7 @@ export function pluginGitConfigArgs(emptyHooksPath: string): string[] {
 const BLOBLESS_FILTER = '--filter=blob:none'
 
 export function pluginGitCloneArgs(
-  url: string,
+  url: PluginGitRemoteUrl,
   ref: string,
   repository: string,
   blobless = false
@@ -51,16 +53,16 @@ export function pluginGitCloneArgs(
 }
 
 /** Branches and tags (with peeled `^{}` lines) without downloading objects. */
-export function pluginGitListRefsArgs(url: string): string[] {
+export function pluginGitListRefsArgs(url: PluginGitRemoteUrl): string[] {
   return ['ls-remote', '--tags', '--heads', '--', url]
 }
 
-export function pluginGitRemoteHeadArgs(url: string): string[] {
+export function pluginGitRemoteHeadArgs(url: PluginGitRemoteUrl): string[] {
   return ['ls-remote', '--', url, 'HEAD']
 }
 
 /** Resolves one branch, tag, full ref, or HEAD without downloading objects. */
-export function pluginGitResolveRefArgs(url: string, ref: string): string[] {
+export function pluginGitResolveRefArgs(url: PluginGitRemoteUrl, ref: string): string[] {
   if (!ref) {
     return pluginGitRemoteHeadArgs(url)
   }
@@ -71,7 +73,7 @@ export function pluginGitResolveRefArgs(url: string, ref: string): string[] {
 }
 
 /** Prints the URL after insteadOf rewrites, without contacting the remote. */
-export function pluginGitResolveUrlArgs(url: string): string[] {
+export function pluginGitResolveUrlArgs(url: PluginGitRemoteUrl): string[] {
   return ['ls-remote', '--get-url', '--', url]
 }
 

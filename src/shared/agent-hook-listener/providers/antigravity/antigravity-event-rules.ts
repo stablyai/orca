@@ -1,4 +1,8 @@
 // Antigravity lifecycle predicates shared by normalization, prefetch and result discovery.
+import {
+  isSameAgentProcess,
+  type AgentProcessIdentity
+} from '../../../agent-status/process/agent-process-presence'
 import { readFirstString } from '../../interactive-tool'
 import type { AntigravityChildWork, ToolSnapshot } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
@@ -24,16 +28,41 @@ export function resolveAntigravityPaneSession<T extends { key: string; id: strin
   return origin === 'root' ? providerSession : null
 }
 
-export function resolveAntigravityKnownRootId(
+export function resolveAntigravityActiveRoot(
   state: HookListenerState,
-  paneKey: string
-): string | undefined {
-  const existingWork = state.antigravityChildWorkByPaneKey.get(paneKey)
-  const lastStatus = state.lastStatusByPaneKey.get(paneKey)
-  return (
-    (!existingWork?.subagentParentProvisional ? existingWork?.subagentParent : undefined) ??
-    (lastStatus?.payload.agentType === 'antigravity' ? lastStatus.providerSession?.id : undefined)
-  )
+  paneKey: string,
+  incomingProcess: AgentProcessIdentity | undefined
+) {
+  const status = state.lastStatusByPaneKey.get(paneKey)
+  const knownProcess = status?.agentPresence?.process
+  const replaced =
+    status !== undefined &&
+    (status.payload.agentType !== 'antigravity' ||
+      status.agentPresence?.ended === true ||
+      Boolean(
+        knownProcess && incomingProcess && !isSameAgentProcess(knownProcess, incomingProcess)
+      ))
+  const storedWork = state.antigravityChildWorkByPaneKey.get(paneKey)
+  const replacedStatus = replaced ? status : undefined
+  const keepsFreshWork =
+    replaced &&
+    storedWork !== undefined &&
+    storedWork.replacedStatus === replacedStatus &&
+    (!storedWork.replacedProcess ||
+      !incomingProcess ||
+      isSameAgentProcess(storedWork.replacedProcess, incomingProcess))
+  const existingWork = !replaced || keepsFreshWork ? storedWork : undefined
+  const lastStatus = replaced ? undefined : status
+  return {
+    lastStatus,
+    existingWork,
+    knownRootId:
+      (!existingWork?.subagentParentProvisional ? existingWork?.subagentParent : undefined) ??
+      lastStatus?.providerSession?.id,
+    replaced,
+    clearChildWork: replaced && !keepsFreshWork,
+    replacedStatus
+  }
 }
 
 export function isAntigravityChildConversationHook(

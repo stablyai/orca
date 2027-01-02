@@ -14,13 +14,14 @@ import type { ProviderProcessLaunch } from '../../provider-process/provider-proc
 import type { PiHistoryCaptureDeps } from './history/rpc-history-capture'
 import type { PiRpcModel } from './options/rpc-model-schema'
 import type { PiRpcState } from './rpc-protocol'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 
 export type PiRpcTurnDeps = {
   lane: JsonlRpcTimelineLane
   generation: string
   send: (frame: JsonlRpcRecord) => Promise<void>
+  rootExited?: () => boolean
   request: (
     cmd: string,
     params?: Record<string, unknown>,
@@ -44,6 +45,7 @@ export type PiRpcTurnDeps = {
   onInterrupt?: () => void
   reattached?: boolean
   endedReplay?: boolean
+  replaying?: () => boolean
 }
 
 export type PiRpcKeptWork = {

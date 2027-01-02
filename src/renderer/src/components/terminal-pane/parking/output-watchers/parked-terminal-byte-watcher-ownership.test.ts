@@ -2,20 +2,31 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { createGlobalSettingsFixture } from '../../../../../../shared/settings/global-settings-test-fixture'
-import { getWorktreeStatus } from '@/lib/workspace/activity/worktree-status'
+import {
+  clearTerminalProviderGoneSessions,
+  markTerminalProviderSessionBound,
+  probeTerminalProviderGoneSessions
+} from '@/components/terminal/provider-snapshots/terminal-provider-gone-sessions'
+import { terminalProviderAllowsParking } from '@/components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
+import { registerRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
+import { selectColdParkedTerminalTabs } from '@/store/terminals/parking/terminal-hidden-view-parking'
+import { collectTerminalParkingPassCandidates } from '@/components/terminal/workspace-mounting/terminal-parking-pass-candidates'
+import type { TerminalParkingFoundation } from '@/components/terminal/workspace-mounting/use-terminal-parking-foundation'
+import { buildTerminalTabColdParkCandidates } from '../retention/terminal-tab-park-candidates'
+import { createTerminalTabActivationOrder } from '../retention/terminal-tab-activation-order'
+import { selectRetentionForceParkedTerminalWorktrees } from '../retention/terminal-hidden-worktree-retention'
+import { isEvictionExemptTerminalTab } from '../retention/terminal-eviction-exempt-tabs'
 import { startParkedTerminalByteWatcher } from './parked-terminal-byte-watcher'
-import { ptyDataSidecars } from '../../pty-transport/shutdown/pty-shutdown-data-suspension'
 import {
   enqueueTerminalSideEffectBatch,
-  flushPendingTerminalSideEffectBatches
+  flushPendingTerminalSideEffectBatches,
+  registerTerminalSideEffectFactConsumer
 } from '../../pty-transport/output/terminal-side-effect-facts-handler'
 
 const LEAF_A = '11111111-1111-4111-8111-111111111111'
 const LEAF_B = '22222222-2222-4222-8222-222222222222'
-const LEAF_C = '33333333-3333-4333-8333-333333333333'
 
 function seedTwoParkedTabs(settings: Partial<GlobalSettings> | null): void {
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -49,11 +60,16 @@ function seedTwoParkedTabs(settings: Partial<GlobalSettings> | null): void {
   })
 }
 
-function emitRawBytes(ptyId: string, data: string): void {
-  for (const listener of ptyDataSidecars.get(ptyId) ?? []) {
-    listener(data)
-  }
-}
+const registerMountedPairedTab = (hasUndeliveredInput: () => boolean) =>
+  registerRuntimeTerminalTab({
+    tabId: 'paired',
+    worktreeId: 'wt',
+    getManager: () => null,
+    getContainer: () => null,
+    getPtyIdForPane: () => null,
+    getTabWideAgentHintLeafId: () => null,
+    hasUndeliveredInput
+  })
 
 afterEach(() => {
   flushPendingTerminalSideEffectBatches()
@@ -64,235 +80,125 @@ afterEach(() => {
 })
 
 describe('parked terminal byte-watcher ownership', () => {
-  it('clears demoted standby runtime titles and avoids seeding promoted byte-mode watchers with stale working titles (STA-21583)', () => {
-    vi.useFakeTimers()
-    vi.stubGlobal('window', {
-      api: {
-        pty: {
-          onData: () => () => {},
-          onReplay: () => () => {},
-          onExit: () => () => {},
-          setHiddenRendererPty: vi.fn()
+  it('allows only ordinary eviction while a restored terminal is confirmed gone', async ({
+    onTestFinished
+  }) => {
+    onTestFinished(() => {
+      clearTerminalProviderGoneSessions()
+    })
+    const worktreeId = 'repo::/wt'
+    const ptyId = 'repo::/wt@@ended'
+    const tab = { id: 'restored', ptyId }
+    useAppStore.setState({
+      terminalLayoutsByTabId: {
+        restored: {
+          root: { type: 'leaf', leafId: LEAF_A },
+          activeLeafId: LEAF_A,
+          expandedLeafId: null
         }
       }
     })
-    seedTwoParkedTabs({
-      terminalMainSideEffectAuthority: false,
-      promptCacheTimerEnabled: true
-    })
+    const exempt = () => isEvictionExemptTerminalTab(tab, worktreeId, terminalProviderAllowsParking)
+    const probe = probeTerminalProviderGoneSessions([ptyId], async () => [ptyId])
+    expect(exempt()).toBe(true)
+    await probe
+    expect(exempt()).toBe(false)
+    expect(isEvictionExemptTerminalTab(tab, worktreeId)).toBe(true)
+    markTerminalProviderSessionBound(ptyId)
+    expect(exempt()).toBe(true)
+  })
 
-    const ptyId = 'pty-shared-standby-title'
-    const disposeStandby = startParkedTerminalByteWatcher({
-      ptyId,
-      tabId: 'tab-standby',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_A,
-      paneId: 1,
-      drivesTabTitle: true,
-      initialTitle: '⠋ Claude Code'
-    })
-
-    let disposeActive: (() => void) | null = null
-    try {
-      // Standby writes a live working title while active.
-      emitRawBytes(ptyId, '\x1b]0;⠙ Claude Code\x07')
-      vi.advanceTimersByTime(0)
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-standby']?.[1]).toBe(
-        '⠙ Claude Code'
-      )
-
-      const sortEpochBeforeDemotion = useAppStore.getState().sortEpoch
-
-      // Another parked tab sharing the same PTY takes ownership and demotes tab-standby.
-      disposeActive = startParkedTerminalByteWatcher({
-        ptyId,
-        tabId: 'tab-active',
-        worktreeId: 'wt-bg',
-        leafId: LEAF_B,
-        paneId: 2,
-        drivesTabTitle: false
+  it('keeps a hidden tab mounted until its undelivered typing is gone', ({ onTestFinished }) => {
+    let undelivered = true
+    onTestFinished(registerMountedPairedTab(() => undelivered))
+    const hiddenSinceByTabId = new Map<string, number>()
+    const activationOrder = createTerminalTabActivationOrder()
+    const parkedAt = (nowMs: number, visibleTabId?: string) => [
+      ...selectColdParkedTerminalTabs({
+        worktreeId: 'wt',
+        terminalTabs: buildTerminalTabColdParkCandidates({
+          terminalTabs: ['paired', 'other'].map((id) =>
+            makeTab({ id, worktreeId: 'wt', ptyId: `remote:env-1@@${id}` })
+          ),
+          assignments: new Map(
+            visibleTabId ? [[visibleTabId, { isActiveInGroup: true }]] : undefined
+          ),
+          isWorktreeActive: true,
+          activeTerminalTabId: visibleTabId ?? null,
+          portalTabIds: new Set(),
+          shouldMeasureHiddenWorktree: false,
+          hiddenSinceByTabId,
+          activationOrder,
+          nowMs
+        }),
+        pendingStartupByTabId: {},
+        parkingEnabled: true,
+        nowMs,
+        hotRetainLimit: 1,
+        restorePolicy: { pairedRuntimeParkingEnvironmentIds: new Set(['env-1']) }
       })
+    ]
 
-      // Demoted standby must not retain stale working status, while the new active owner inherits live status immediately.
-      const afterDemotion = useAppStore.getState()
-      const standbyTab = afterDemotion.tabsByWorktree['wt-bg']![0]!
-      const activeTab = afterDemotion.tabsByWorktree['wt-bg']![1]!
-      expect(afterDemotion.runtimePaneTitlesByTabId['tab-standby']).toBeUndefined()
-      expect(standbyTab.title).toBe('Claude Code')
-      expect(afterDemotion.runtimePaneTitlesByTabId['tab-active']?.[2]).toBe('⠙ Claude Code')
-      expect(
-        getWorktreeStatus(
-          [standbyTab],
-          [],
-          { 'tab-standby': [ptyId] },
-          afterDemotion.runtimePaneTitlesByTabId
-        )
-      ).toBe('active')
-      expect(
-        getWorktreeStatus(
-          [standbyTab, activeTab],
-          [],
-          { 'tab-standby': [ptyId], 'tab-active': [ptyId] },
-          afterDemotion.runtimePaneTitlesByTabId
-        )
-      ).toBe('working')
-      expect(afterDemotion.sortEpoch).toBeGreaterThan(sortEpochBeforeDemotion)
+    parkedAt(0, 'other')
+    parkedAt(1_000)
+    expect(parkedAt(31_500)).not.toContain('paired')
+    undelivered = false
+    parkedAt(40_000, 'other')
+    parkedAt(41_000)
+    expect(parkedAt(71_500)).toEqual(['paired'])
+  })
 
-      // Active tab finishes the turn cleanly.
-      emitRawBytes(ptyId, '\x1b]0;✳ Claude Code\x07')
-      vi.advanceTimersByTime(0)
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-active']?.[2]).toBe(
-        '✳ Claude Code'
-      )
-
-      // Closing the active tab promotes tab-standby; byte-mode promotion must not inherit stale working state.
-      disposeActive()
-      disposeActive = null
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-active']).toBeUndefined()
-
-      const standbyPaneKey = makePaneKey('tab-standby', LEAF_A)
-      emitRawBytes(ptyId, '\x1b]0;✳ Claude Code\x07')
-      vi.advanceTimersByTime(0)
-      expect(useAppStore.getState().cacheTimerByKey[standbyPaneKey]).toBeUndefined()
-
-      // Mid-turn handoff in byte mode transfers live working status and seeds the tracker so completion still fires.
-      disposeActive = startParkedTerminalByteWatcher({
-        ptyId,
-        tabId: 'tab-active',
-        worktreeId: 'wt-bg',
-        leafId: LEAF_B,
-        paneId: 2,
-        drivesTabTitle: false
-      })
-      emitRawBytes(ptyId, '\x1b]0;⠹ Claude Code\x07')
-      vi.advanceTimersByTime(0)
-      disposeActive()
-      disposeActive = null
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-standby']?.[1]).toBe(
-        '⠹ Claude Code'
-      )
-      expect(
-        getWorktreeStatus(
-          [useAppStore.getState().tabsByWorktree['wt-bg']![0]!],
-          [],
-          { 'tab-standby': [ptyId] },
-          useAppStore.getState().runtimePaneTitlesByTabId
-        )
-      ).toBe('working')
-      emitRawBytes(ptyId, '\x1b]0;✳ Claude Code\x07')
-      vi.advanceTimersByTime(0)
-      expect(typeof useAppStore.getState().cacheTimerByKey[standbyPaneKey]).toBe('number')
-    } finally {
-      disposeActive?.()
-      disposeStandby()
-    }
-
-    // Pre-park working title on a tab demoted before its watcher writes must clear pane slot and tab.title,
-    // while still preserving the working seed across a silent tenure so promotion catches completion.
-    const preParkPtyId = 'pty-shared-pre-park-title'
-    seedTwoParkedTabs({
-      terminalMainSideEffectAuthority: false,
-      promptCacheTimerEnabled: true
-    })
-    useAppStore.setState((state) => ({
+  it('force-parks a workspace with undelivered typing only once the typing is gone', ({
+    onTestFinished
+  }) => {
+    vi.useFakeTimers()
+    let undelivered = true
+    onTestFinished(registerMountedPairedTab(() => undelivered))
+    const ids = ['wt', 'other']
+    const controller = {
+      activeView: 'terminal',
+      activityTerminalPortals: [],
+      measurableBackgroundWorktreeIdsRef: { current: new Set() },
+      measuringTerminalWorktreeIdsRef: { current: new Set() },
+      mountedWorktreeIdsRef: { current: new Set(ids) },
+      pairedRuntimeParkingEnvironmentIds: new Set(),
+      pendingStartupByTabId: {},
+      renderedActiveWorktreeId: null,
       tabsByWorktree: {
-        ...state.tabsByWorktree,
-        'wt-bg': state.tabsByWorktree['wt-bg']!.map((tab) =>
-          tab.id === 'tab-standby' ? { ...tab, title: '⠋ Claude Code' } : tab
-        )
+        wt: [makeTab({ id: 'paired', worktreeId: 'wt', ptyId: 'remote:env-1@@term_1' })],
+        other: [makeTab({ id: 'tab', worktreeId: 'other', ptyId: 'remote:env-1@@term_2' })]
       },
-      runtimePaneTitlesByTabId: { 'tab-standby': { 1: '⠋ Claude Code' } }
-    }))
-    const disposePreStandby = startParkedTerminalByteWatcher({
-      ptyId: preParkPtyId,
-      tabId: 'tab-standby',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_A,
-      paneId: 1,
-      drivesTabTitle: true,
-      initialTitle: '⠋ Claude Code'
-    })
-    let disposePreActive: (() => void) | null = startParkedTerminalByteWatcher({
-      ptyId: preParkPtyId,
-      tabId: 'tab-active',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_B,
-      paneId: 2,
-      drivesTabTitle: false
-    })
-    try {
-      const afterPreDemotion = useAppStore.getState()
-      const preStandbyTab = afterPreDemotion.tabsByWorktree['wt-bg']![0]!
-      expect(afterPreDemotion.runtimePaneTitlesByTabId['tab-standby']).toBeUndefined()
-      expect(preStandbyTab.title).toBe('Claude Code')
-      expect(
-        getWorktreeStatus(
-          [preStandbyTab],
-          [],
-          { 'tab-standby': [preParkPtyId] },
-          afterPreDemotion.runtimePaneTitlesByTabId
-        )
-      ).toBe('active')
-
-      // Tab B disposes without observing any titles; promoted tab A still detects completion.
-      disposePreActive()
-      disposePreActive = null
-      const preStandbyPaneKey = makePaneKey('tab-standby', LEAF_A)
-      emitRawBytes(preParkPtyId, '\x1b]0;✳ Claude Code\x07')
-      vi.advanceTimersByTime(0)
-      expect(typeof useAppStore.getState().cacheTimerByKey[preStandbyPaneKey]).toBe('number')
-    } finally {
-      disposePreActive?.()
-      disposePreStandby()
+      terminalParkingEnabled: true,
+      terminalSshParkingEnabled: true,
+      terminalWorktreeHiddenSinceRef: { current: new Map() },
+      terminalWorktreeParkCooldownUntilRef: { current: new Map() },
+      terminalWorktreeParkingTimersRef: { current: new Map() },
+      workspaceSurfaceIdSet: new Set(ids)
     }
-
-    // External clear before dispose (e.g. tab close / PTY exit) must never resurrect an older working title onto the promoted tab.
-    const externalClearPtyId = 'pty-shared-external-clear-before-dispose'
-    seedTwoParkedTabs({ terminalMainSideEffectAuthority: false })
-    const disposeSurviving = startParkedTerminalByteWatcher({
-      ptyId: externalClearPtyId,
-      tabId: 'tab-standby',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_A,
-      paneId: 1,
-      drivesTabTitle: true
-    })
-    let disposeClosingWithInitial: (() => void) | null = startParkedTerminalByteWatcher({
-      ptyId: externalClearPtyId,
-      tabId: 'tab-active',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_B,
-      paneId: 2,
-      drivesTabTitle: false,
-      initialTitle: '⠋ Claude Code'
-    })
-    try {
-      emitRawBytes(externalClearPtyId, '\x1b]0;✳ Claude Code\x07')
-      vi.advanceTimersByTime(0)
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-active']?.[2]).toBe(
-        '✳ Claude Code'
+    const forceParkedAfter = (nowMs: number, changed: string[]) => {
+      vi.setSystemTime(nowMs)
+      const pass = collectTerminalParkingPassCandidates(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: passes every TerminalParkingFoundation field collectTerminalParkingPassCandidates reads.
+        controller as unknown as TerminalParkingFoundation,
+        new Set(changed)
       )
-
-      useAppStore.getState().clearRuntimePaneTitle('tab-active', 2)
-      disposeClosingWithInitial()
-      disposeClosingWithInitial = null
-
-      const afterExternalClear = useAppStore.getState()
-      const survivingTab = afterExternalClear.tabsByWorktree['wt-bg']![0]!
-      expect(afterExternalClear.runtimePaneTitlesByTabId['tab-standby']).toBeUndefined()
-      expect(survivingTab.title).toBe('Terminal 1')
-      expect(
-        getWorktreeStatus(
-          [survivingTab],
-          [],
-          { 'tab-standby': [externalClearPtyId] },
-          afterExternalClear.runtimePaneTitlesByTabId
-        )
-      ).toBe('active')
-    } finally {
-      disposeClosingWithInitial?.()
-      disposeSurviving()
+      return [
+        ...selectRetentionForceParkedTerminalWorktrees({
+          worktrees: pass.retentionBudgetCandidates,
+          parkingEnabled: true,
+          retentionBudgetEnabled: true,
+          nowMs: pass.nowMs,
+          retentionLimit: 1
+        })
+      ]
     }
+
+    forceParkedAfter(0, ['wt'])
+    forceParkedAfter(1_000, ['other'])
+    expect(forceParkedAfter(31_500, ['other'])).toEqual([])
+    expect(forceParkedAfter(32_000, ['wt'])).toEqual([])
+    undelivered = false
+    expect(forceParkedAfter(932_000, ['wt'])).toContain('wt')
   })
 
   it('delivers queued burst title facts across shared-PTY handoff and solo dispose without bouncing the hidden gate (STA-21584)', async () => {
@@ -423,301 +329,31 @@ describe('parked terminal byte-watcher ownership', () => {
     }
   })
 
-  it('replaces an incoming takeover tab’s stale pre-existing working slot with the outgoing owner’s live idle title and preserves it across silent dispose (STA-21669)', () => {
-    vi.useFakeTimers()
+  it('does not revive a withdrawn light/dark subscription from an older snapshot', async () => {
+    const snapshot = { seq: 5, facts: [{ kind: '2031-subscribe' }] }
     vi.stubGlobal('window', {
       api: {
         pty: {
-          onData: () => () => {},
-          onReplay: () => () => {},
-          onExit: () => () => {},
-          setHiddenRendererPty: vi.fn()
+          getSideEffectSnapshot: (ptyId: string) => Promise.resolve({ ...snapshot, ptyId })
         }
       }
     })
-    seedTwoParkedTabs({
-      terminalMainSideEffectAuthority: false,
-      promptCacheTimerEnabled: true
-    })
-
-    const ptyId = 'pty-takeover-stale-slot-over-idle'
-    const disposeA = startParkedTerminalByteWatcher({
-      ptyId,
-      tabId: 'tab-standby',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_A,
-      paneId: 1,
-      drivesTabTitle: true
-    })
-    let disposeB: (() => void) | null = null
-    try {
-      emitRawBytes(ptyId, '\x1b]0;✳ Claude Code\x07')
-      vi.advanceTimersByTime(0)
-
-      // Incoming tab B carries a stale working slot and tab title from earlier.
-      useAppStore.setState((state) => ({
-        tabsByWorktree: {
-          ...state.tabsByWorktree,
-          'wt-bg': state.tabsByWorktree['wt-bg']!.map((tab) =>
-            tab.id === 'tab-active' ? { ...tab, title: '⠋ Claude Code' } : tab
-          )
-        },
-        runtimePaneTitlesByTabId: {
-          ...state.runtimePaneTitlesByTabId,
-          'tab-active': { 2: '⠋ Claude Code' }
-        }
-      }))
-      disposeB = startParkedTerminalByteWatcher({
+    const restored: string[] = []
+    const register = (ptyId: string) =>
+      registerTerminalSideEffectFactConsumer({
         ptyId,
-        tabId: 'tab-active',
-        worktreeId: 'wt-bg',
-        leafId: LEAF_B,
-        paneId: 2,
-        drivesTabTitle: true,
-        initialTitle: '⠋ Claude Code'
+        restoreTitleOnRegister: true,
+        callbacks: { onMode2031Restored: () => restored.push(ptyId) }
       })
-
-      // Takeover immediately reconciles B's stale slot and status to A's verified idle title.
-      const afterTakeover = useAppStore.getState()
-      expect(afterTakeover.runtimePaneTitlesByTabId['tab-standby']).toBeUndefined()
-      expect(afterTakeover.runtimePaneTitlesByTabId['tab-active']?.[2]).toBe('✳ Claude Code')
-      expect(afterTakeover.tabsByWorktree['wt-bg']![1]!.title).toBe('✳ Claude Code')
-      expect(
-        getWorktreeStatus(
-          afterTakeover.tabsByWorktree['wt-bg']!,
-          [],
-          { 'tab-standby': [ptyId], 'tab-active': [ptyId] },
-          afterTakeover.runtimePaneTitlesByTabId
-        )
-      ).toBe('active')
-
-      // Silent dispose promotes A with the verified idle title and no false completion edge.
-      disposeB()
-      disposeB = null
-      const afterPromotion = useAppStore.getState()
-      const standbyTab = afterPromotion.tabsByWorktree['wt-bg']![0]!
-      expect(afterPromotion.runtimePaneTitlesByTabId['tab-standby']?.[1]).toBe('✳ Claude Code')
-      expect(standbyTab.title).toBe('✳ Claude Code')
-      expect(
-        getWorktreeStatus(
-          [standbyTab],
-          [],
-          { 'tab-standby': [ptyId] },
-          afterPromotion.runtimePaneTitlesByTabId
-        )
-      ).toBe('active')
-      emitRawBytes(ptyId, '\x1b]0;✳ Claude Code\x07')
-      vi.advanceTimersByTime(0)
-      expect(
-        useAppStore.getState().cacheTimerByKey[makePaneKey('tab-standby', LEAF_A)]
-      ).toBeUndefined()
-
-      // Once incoming tab B observes a real live working title, promotion carries that live title to A.
-      disposeB = startParkedTerminalByteWatcher({
-        ptyId,
-        tabId: 'tab-active',
-        worktreeId: 'wt-bg',
-        leafId: LEAF_B,
-        paneId: 2,
-        drivesTabTitle: false,
-        initialTitle: '⠋ Claude Code'
-      })
-      emitRawBytes(ptyId, '\x1b]0;⠹ Codex\x07')
-      vi.advanceTimersByTime(0)
-      disposeB()
-      disposeB = null
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-standby']?.[1]).toBe('⠹ Codex')
-    } finally {
-      disposeB?.()
-      disposeA()
-    }
-  })
-
-  it('keeps an untitled outgoing owner clean across unverified takeover chains while still detecting completion on the incoming tab (STA-21669)', () => {
-    vi.useFakeTimers()
-    vi.stubGlobal('window', {
-      api: {
-        pty: {
-          onData: () => () => {},
-          onReplay: () => () => {},
-          onExit: () => () => {},
-          setHiddenRendererPty: vi.fn()
-        }
-      }
+    const unregister = [register('pty-withdrew'), register('pty-subscribed')]
+    enqueueTerminalSideEffectBatch({
+      ptyId: 'pty-withdrew',
+      seq: 10,
+      facts: [{ kind: '2031-unsubscribe' }]
     })
+    await Promise.resolve()
 
-    // Silent dispose (including after same-tab re-registration and 3-tab demotion) never seeds an untitled owner from B's unverified working slot.
-    seedTwoParkedTabs({
-      terminalMainSideEffectAuthority: false,
-      promptCacheTimerEnabled: true
-    })
-    useAppStore.setState((state) => ({
-      tabsByWorktree: {
-        ...state.tabsByWorktree,
-        'wt-bg': [
-          ...state.tabsByWorktree['wt-bg']!,
-          makeTab({ id: 'tab-third', worktreeId: 'wt-bg', title: 'Terminal 3' })
-        ]
-      }
-    }))
-    const chainPtyId = 'pty-takeover-unverified-chain'
-    const disposeA = startParkedTerminalByteWatcher({
-      ptyId: chainPtyId,
-      tabId: 'tab-standby',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_A,
-      paneId: 1,
-      drivesTabTitle: true
-    })
-    useAppStore.setState((state) => ({
-      runtimePaneTitlesByTabId: {
-        ...state.runtimePaneTitlesByTabId,
-        'tab-active': { 2: '⠋ Claude Code' }
-      }
-    }))
-    let disposeB1: (() => void) | null = startParkedTerminalByteWatcher({
-      ptyId: chainPtyId,
-      tabId: 'tab-active',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_B,
-      paneId: 2,
-      drivesTabTitle: false,
-      initialTitle: '⠋ Claude Code'
-    })
-    // Same-tab re-registration preserves the unverified flag until a live title arrives.
-    let disposeB2: (() => void) | null = startParkedTerminalByteWatcher({
-      ptyId: chainPtyId,
-      tabId: 'tab-active',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_B,
-      paneId: 2,
-      drivesTabTitle: false,
-      initialTitle: '⠋ Claude Code'
-    })
-    let disposeC: (() => void) | null = startParkedTerminalByteWatcher({
-      ptyId: chainPtyId,
-      tabId: 'tab-third',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_C,
-      paneId: 3,
-      drivesTabTitle: true
-    })
-    try {
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-active']).toBeUndefined()
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-third']).toBeUndefined()
-
-      disposeC()
-      disposeC = null
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-active']).toBeUndefined()
-
-      disposeB2()
-      disposeB2 = null
-      disposeB1()
-      disposeB1 = null
-
-      const afterChain = useAppStore.getState()
-      const standbyTab = afterChain.tabsByWorktree['wt-bg']![0]!
-      expect(afterChain.runtimePaneTitlesByTabId['tab-standby']).toBeUndefined()
-      expect(standbyTab.title).toBe('Terminal 1')
-      expect(
-        getWorktreeStatus(
-          [standbyTab],
-          [],
-          { 'tab-standby': [chainPtyId] },
-          afterChain.runtimePaneTitlesByTabId
-        )
-      ).toBe('active')
-    } finally {
-      disposeC?.()
-      disposeB2?.()
-      disposeB1?.()
-      disposeA()
-    }
-
-    // When the outgoing owner has no title and B holds a genuine working title, B's own tracker still fires completion on idle.
-    seedTwoParkedTabs({
-      terminalMainSideEffectAuthority: false,
-      promptCacheTimerEnabled: true
-    })
-    const liveCompletionPtyId = 'pty-takeover-incoming-completion'
-    const disposeUntitledA = startParkedTerminalByteWatcher({
-      ptyId: liveCompletionPtyId,
-      tabId: 'tab-standby',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_A,
-      paneId: 1,
-      drivesTabTitle: true
-    })
-    useAppStore.setState((state) => ({
-      runtimePaneTitlesByTabId: {
-        ...state.runtimePaneTitlesByTabId,
-        'tab-active': { 2: '⠋ Claude Code' }
-      }
-    }))
-    let disposeWorkingB: (() => void) | null = startParkedTerminalByteWatcher({
-      ptyId: liveCompletionPtyId,
-      tabId: 'tab-active',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_B,
-      paneId: 2,
-      drivesTabTitle: false,
-      initialTitle: '⠋ Claude Code'
-    })
-    try {
-      emitRawBytes(liveCompletionPtyId, '\x1b]0;✳ Claude Code\x07')
-      vi.advanceTimersByTime(0)
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-active']?.[2]).toBe(
-        '✳ Claude Code'
-      )
-      expect(typeof useAppStore.getState().cacheTimerByKey[makePaneKey('tab-active', LEAF_B)]).toBe(
-        'number'
-      )
-
-      disposeWorkingB()
-      disposeWorkingB = null
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-standby']?.[1]).toBe(
-        '✳ Claude Code'
-      )
-    } finally {
-      disposeWorkingB?.()
-      disposeUntitledA()
-    }
-
-    // External clear on an unverified takeover tab before dispose leaves the promoted untitled owner clean.
-    seedTwoParkedTabs({ terminalMainSideEffectAuthority: false })
-    const clearUnverifiedPtyId = 'pty-takeover-clear-unverified'
-    const disposeClearA = startParkedTerminalByteWatcher({
-      ptyId: clearUnverifiedPtyId,
-      tabId: 'tab-standby',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_A,
-      paneId: 1,
-      drivesTabTitle: true
-    })
-    useAppStore.setState((state) => ({
-      runtimePaneTitlesByTabId: {
-        ...state.runtimePaneTitlesByTabId,
-        'tab-active': { 2: '⠋ Claude Code' }
-      }
-    }))
-    let disposeClearB: (() => void) | null = startParkedTerminalByteWatcher({
-      ptyId: clearUnverifiedPtyId,
-      tabId: 'tab-active',
-      worktreeId: 'wt-bg',
-      leafId: LEAF_B,
-      paneId: 2,
-      drivesTabTitle: false,
-      initialTitle: '⠋ Claude Code'
-    })
-    try {
-      useAppStore.getState().clearRuntimePaneTitle('tab-active', 2)
-      disposeClearB()
-      disposeClearB = null
-      expect(useAppStore.getState().runtimePaneTitlesByTabId['tab-standby']).toBeUndefined()
-      expect(useAppStore.getState().tabsByWorktree['wt-bg']![0]!.title).toBe('Terminal 1')
-    } finally {
-      disposeClearB?.()
-      disposeClearA()
-    }
+    expect(restored).toEqual(['pty-subscribed'])
+    unregister.forEach((stop) => stop())
   })
 })

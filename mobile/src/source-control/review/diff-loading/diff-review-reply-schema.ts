@@ -1,5 +1,6 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+import { fileTabTextDiffSchema } from '../../../files/session-documents/file-tab-doc-reply-schema'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import type {
   MobileGitBranchCompareReply as MobileGitBranchCompareResult,
   MobileGitBranchCompareSummary
@@ -76,7 +77,7 @@ function readProjectedCompareStatus(value: unknown): GitBranchCompareStatus {
   return parsed.success ? parsed.data : 'error'
 }
 
-export type MobileReviewWorktreeMetadata = {
+type MobileReviewWorktreeMetadata = {
   diffComments: unknown
   mobileDiffReview: unknown
 }
@@ -97,17 +98,16 @@ export const reviewWorktreeMetadataSchema = z
     mobileDiffReview: reply.worktree?.mobileDiffReview
   }))
 
-const reviewTextDiffSchema = z
-  .looseObject({
-    kind: z.literal('text'),
-    originalContent: z.string(),
-    modifiedContent: z.string()
-  })
-  .transform((diff) => ({
-    kind: 'text' as const,
-    originalContent: diff.originalContent,
-    modifiedContent: diff.modifiedContent
-  }))
+// The host leaves both sides empty when rendering the text would exceed its limit.
+const reviewTextDiffSchema = fileTabTextDiffSchema.transform((diff) =>
+  diff.largeDiffRenderLimit?.limited
+    ? { kind: 'too-large' as const, byteLength: undefined }
+    : {
+        kind: 'text' as const,
+        originalContent: diff.originalContent,
+        modifiedContent: diff.modifiedContent
+      }
+)
 
 // Keep what the image preview reads; a side past the host's 10 MiB read cap is too large, not binary.
 const reviewBinaryDiffSchema = z

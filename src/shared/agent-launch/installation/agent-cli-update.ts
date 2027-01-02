@@ -1,3 +1,4 @@
+export const AGENT_CLI_UPDATE_CHAT_RUNTIME_CAPABILITY = 'agent-cli-update.chat.v1' as const
 // The host answers agentCliUpdate.check and agentCliUpdate.run.
 export const AGENT_CLI_UPDATE_RUNTIME_CAPABILITY = 'agent-cli-update.v1' as const
 // The host lets phones call agentCliUpdate.check and agentCliUpdate.run; older hosts refuse phones them.
@@ -33,6 +34,9 @@ export type AgentCliUpdateAgent = (typeof AGENT_CLI_UPDATE_AGENTS)[number]
 /** What a check without `agents` answers, so clients that predate the list never see an agent they can't name. */
 export const LEGACY_AGENT_CLI_UPDATE_AGENTS: readonly AgentCliUpdateAgent[] = ['claude', 'codex']
 
+/** The CLIs whose models can need a newer version. */
+export const AGENT_CLI_MODEL_REQUIREMENT_AGENTS = ['claude', 'codex'] as const
+
 export function isAgentCliUpdateAgent(agent: string): agent is AgentCliUpdateAgent {
   return AGENT_CLI_UPDATE_AGENTS.some((known) => known === agent)
 }
@@ -57,6 +61,8 @@ export type AgentCliUpdate = {
   runnable: boolean
   /** Newest first, each brought by the latest release; absent from hosts that predate it. */
   models?: AgentCliModelRequirement[]
+  /** Auto-update is on without being chosen, and choosing it would let Orca install this; absent from older hosts. */
+  automaticOnceChosen?: true
 }
 
 /** What the user does for an update Orca can't run: run a command, open a page, or read why neither applies. */
@@ -75,9 +81,16 @@ export function agentCliManualUpdate(update: AgentCliUpdate): AgentCliManualUpda
 }
 
 export type AgentCliUpdateRunResult =
-  | { ok: true }
+  /** `version` is the one installed after it; absent when unread or the host predates it. */
+  | { ok: true; version?: string }
   /** `command` is set once Orca ran one; absent when nothing ran or the host predates it. */
-  | { ok: false; output: string; command?: string }
+  | {
+      ok: false
+      output: string
+      command?: string
+      /** The release the update aimed for; absent when unread or the host predates it. */
+      latestVersion?: string
+    }
 
 /** Models on Orca's list that even the newest release on this install channel does not yet bring. */
 export type AgentCliChannelLag = {
@@ -94,5 +107,7 @@ export type AgentCliChannelLag = {
 export type AgentCliUpdateCheckResult = {
   updates: AgentCliUpdate[]
   current?: AgentCliUpdateAgent[]
+  /** The versions of the `current` agents; absent from hosts that predate it. */
+  installed?: Partial<Record<AgentCliUpdateAgent, string>>
   channelLags?: AgentCliChannelLag[]
 }
