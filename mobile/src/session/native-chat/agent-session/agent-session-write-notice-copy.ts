@@ -228,10 +228,8 @@ function baseWriteNoticeSentences(
         'session.writeNotice.shrinkQueue',
         'Delete a queued message, or wait for one to go through, then try again.'
       ),
-    messageTooLarge: () =>
-      t('session.writeNotice.messageTooLarge', 'It is over the 256 KB limit for one message.'),
-    shortenMessage: () =>
-      t('session.writeNotice.shortenMessage', 'Shorten or split it, then send it again.'),
+    messageTooLarge: () => t('session.writeNotice.messageTooLarge', 'Message too long.'),
+    shortenMessage: () => t('session.writeNotice.shortenMessage', 'Shorten or split it.'),
     optionRejected: () =>
       t('session.writeNotice.optionRejected', "The agent didn't accept this setting."),
     pickDropsApprovals: () =>

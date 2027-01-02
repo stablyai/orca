@@ -104,6 +104,7 @@ export function NativeChatMessageList({
   turnActivity,
   stopping: stopRequested = false,
   runtimeContext,
+  executionHostId,
   botHome,
   turnBot,
   structuredAttachments = false,
@@ -196,6 +197,7 @@ export function NativeChatMessageList({
     journalSubmissions,
     inSubagent: subagentId !== null,
     agent: session.agent,
+    executionHostId,
     turnStatuses
   })
   const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
@@ -385,6 +387,7 @@ export function NativeChatMessageList({
 
   const sharedRowContext = useNativeChatTranscriptRowContext({
     session,
+    executionHostId,
     turnBot,
     hostWork,
     structuredAttachments,
@@ -481,9 +484,7 @@ export function NativeChatMessageList({
                   <NativeChatSwitchingAccountsLine
                     agent={subagentId === null ? session.agent : null}
                   >
-                    {transcript.keepsLineSpace ? (
-                      <NativeChatLiveLineSpace above={slots.at(-1)} />
-                    ) : null}
+                    {transcript.keepsLineSpace && <NativeChatLiveLineSpace above={slots.at(-1)} />}
                   </NativeChatSwitchingAccountsLine>
                 )}
                 <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />

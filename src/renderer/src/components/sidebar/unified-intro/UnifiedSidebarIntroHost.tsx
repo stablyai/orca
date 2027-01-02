@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { selectProjectsListed, sidebarSectionVisibility } from '../sidebar-section-visibility'
 import { appStoreActions } from '@/store/actions'
@@ -11,6 +12,7 @@ import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
+import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
 import { returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { PromoCardImpression, trackPromoCard } from '@/lib/notifications/promo-card-telemetry'
@@ -68,6 +70,23 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
       s.activeModal !== 'none' ||
       s.appRailIntroStage === 'preview'
   )
+  const optionsButtonShown = useAppStoreFields(
+    [
+      'settings',
+      'orcaProfileAuthStatus',
+      'activeView',
+      'sidebarOpen',
+      'sidebarBody',
+      'appRailIntroStage',
+      'worktreeCardsIntroKeptHintOpen'
+    ],
+    (s) =>
+      selectWorkspaceListShown(s) &&
+      s.settings?.experimentalUnifiedSidebar === true &&
+      selectProjectsListed(s) &&
+      !selectSidebarShowingAgents(s) &&
+      !s.worktreeCardsIntroKeptHintOpen
+  )
   const hasTurn = useCornerCardTurn(
     'unified-sidebar-intro',
     !blocked && !sectionsPreviewed && offersUnifiedSidebar(settings)
@@ -78,7 +97,8 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
       closeOutro()
     }
   }, [outro, unified])
-  if (outro && unified && !blocked) {
+  // Without its button, the way back shows in the corner.
+  if (outro && unified && !blocked && !optionsButtonShown) {
     return (
       <Suspense fallback={null}>
         <UnifiedSidebarOutroCard />

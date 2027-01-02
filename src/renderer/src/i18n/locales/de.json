@@ -2183,6 +2183,10 @@
       "agentStatusHooks": {
         "wslDescription": "Anzeigen, wenn Agenten arbeiten, warten oder fertig sind. Deaktivieren stoppt Orcas Status-Hooks auf diesem WSL-Host; Hook-Einträge, die mit der Windows-Bridge geteilt werden, bleiben bestehen."
       },
+      "codexAppVisibility": {
+        "title": "Codex-Chats in der ChatGPT-App ausblenden",
+        "description": "Hält neue Codex-Chats aus den Chatlisten der Codex- und ChatGPT-App heraus, wie es bei Bot- und Worker-Chats bereits der Fall ist. Erfordert Codex 0.169 oder neuer."
+      },
       "codexHistorySharing": {
         "title": "Codex-Verlauf zwischen Konten teilen",
         "description": "Chats über Codex-Konten hinweg fortsetzen, einschließlich ~/.codex. Beim Deaktivieren bleibt der geteilte Verlauf erhalten.",
@@ -12464,7 +12468,6 @@
           "c2ee313198": "Vorhandene Computer über SSH für Dateien, Terminals, Git und Arbeitsbereiche nutzen.",
           "7686cb5c36": "Diesen Browser mit einem gespeicherten Orca-Server verbinden.",
           "8acf3f22e0": "Orca-Statistiken, Token-Analysen für Claude, Codex, OpenCode und Muse sowie Nutzung des Grok-Abonnements.",
-          "a737a4bb22": "Tastenkürzel für häufige Aktionen.",
           "23bf7a1ad4": "Tastenkürzel",
           "7210ac09c4": "Native Desktop-Benachrichtigungen für Agentenaktivitäten und Terminalereignisse.",
           "9907545fa3": "Benachrichtigungen",
@@ -12541,7 +12544,6 @@
           "progressComplete": "{{value0}}/{{value1}} abgeschlossen"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Status",
           "8a1e78c14b": "Statusfilter für Tastenkürzel",
           "df8466f3fc": "Tastenkürzelsuche leeren",
           "f733c4b89f": "Befehl oder Tasten suchen",
@@ -12557,13 +12559,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "Terminal zuerst",
           "63308571d8": "Orca zuerst",
-          "c43c7ff5f9": "Tastenkürzel-Priorität",
           "0f55c6f15c": "Wähle, wer ein Tastenkürzel verarbeitet, wenn Orca und das Terminal es beide verwenden.",
           "7d81bebd89": "Terminal-Tastenkürzel"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "direkt bearbeiten.",
-          "38e86e206a": "Tastenkürzel grafisch anpassen oder",
           "f0b35b0b2e": "Deaktiviert, während ein Terminal oder eine TUI den Tastaturfokus hat.",
           "5c65d5db9d": "Terminal zuerst",
           "dfa8ff612f": "Wird auch ausgeführt, während ein Terminal oder eine TUI den Tastaturfokus hat.",
@@ -12572,9 +12571,7 @@
           "25b0004fbf": "Terminal aktiv",
           "781cb74d22": "Wird aus Terminalbereichen ausgeführt.",
           "cb02e00202": "Terminal",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "Das Tastenkürzel ist nicht mehr verfügbar.",
-          "9a3a3ca03d": "Tastenkürzel",
           "errors": {
             "disableFailed": "Tastenkürzel konnte nicht deaktiviert werden.",
             "launchFailed": "Dieser Editor konnte nicht gestartet werden.",
@@ -22843,22 +22840,14 @@
         "expires": "Link läuft {{when}} ab",
         "ArtifactPublishButton": {
           "a4a49da6af": "Als Artefakt teilen",
-          "confirmTitle": "Als Artefakt teilen",
-          "confirmDescription": "Dadurch wird die aktuelle Datei unter einem Link veröffentlicht, den alle mit der URL aufrufen können.",
-          "accountTitle": "Orca-Konto",
-          "accountDescription": "Anmelden, um diesen Link zu erstellen und zu verwalten.",
-          "signInAgain": "Erneut anmelden",
-          "signIn": "Anmelden",
           "publishingOffTitle": "Teilen von Artefakten ist deaktiviert",
           "publishingOffDescription": "Informationen zu öffentlichen Links ansehen und das Teilen in den Einstellungen aktivieren.",
           "openSettings": "Artefakt-Einstellungen öffnen",
-          "sharing": "Wird geteilt…",
-          "sharePublicLink": "Link erstellen",
           "shareAnyway": "Trotzdem teilen",
-          "publishedDescription": "Alle mit diesem Link können die geteilte Datei ansehen.",
           "checkingLink": "Vorhandener Link wird gesucht…",
           "checkFailed": "Es konnte nicht geprüft werden, ob bereits ein Link vorhanden ist.",
-          "tryAgain": "Erneut versuchen"
+          "tryAgain": "Erneut versuchen",
+          "shareAndCopy": "Als Artefakt teilen und öffentlichen Link kopieren"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "Teilen von Artefakten ist nicht verfügbar",
@@ -22874,10 +22863,17 @@
           "29a406be09": "Artefakte müssen Text enthalten."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "Link kopieren",
           "openLink": "Link öffnen",
-          "updating": "Wird aktualisiert…",
-          "update": "Geteilte Inhalte aktualisieren"
+          "copied": "Kopiert",
+          "updateAndCopy": "Aktualisieren und Link kopieren",
+          "manage": "Artefakte verwalten",
+          "publishing": "Wird veröffentlicht…",
+          "shared": "Diese Datei ist geteilt",
+          "live": "Dein Link ist online",
+          "updated": "Dein Link ist aktuell",
+          "copiedDescription": "Kopiert. Alle mit dem Link können sie ansehen.",
+          "publicDescription": "Alle mit dem Link können sie ansehen.",
+          "copy": "Kopieren"
         },
         "ArtifactDetailDrawer": {
           "description": "Vorschau dieses geteilten Artefakts anzeigen und es verwalten."
@@ -22920,6 +22916,16 @@
           "clear": "Auswahl aufheben",
           "selected_one": "{{count}} ausgewählt",
           "selected_other": "{{count}} ausgewählt"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "Teilen aktivieren und Link erhalten",
+          "getLink": "Link erhalten",
+          "signInAndGet": "Anmelden und Link erhalten",
+          "noticeTitle": "Einige Bilder sind nicht enthalten",
+          "title": "Diese Datei per Link teilen",
+          "description": "Alle mit dem Link können sie im Browser öffnen. Kein Orca-Konto nötig.",
+          "signInStep": "Melde dich im Browser an. Lass dies geöffnet, um deinen Link zu erhalten.",
+          "turnOnStep": "Aktiviert das Teilen auf diesem Gerät. Auch Agenten und die orca CLI können dann öffentliche Links veröffentlichen. Links bleiben öffentlich, bis sie unter „Artefakte“ gelöscht werden."
         }
       },
       "native": {
@@ -25851,7 +25857,11 @@
         "titleLimitHit": "Kontolimit erreicht",
         "titleModelLimitHit": "Limit für {{model}} erreicht",
         "titleUnnamedModelLimitHit": "Modell-Limit erreicht",
-        "titleIsBack": "{{agent}} ist wieder verfügbar",
+        "titleSessionReset": "{{agent}}: Sitzungslimit zurückgesetzt",
+        "titleWeeklyReset": "{{agent}}: Wochenlimit zurückgesetzt",
+        "titleWeeklyModelReset": "{{agent}}: Wochenlimit für das Modell zurückgesetzt",
+        "titleCreditsReset": "{{agent}}: Limit für zusätzliche Nutzung zurückgesetzt",
+        "titleLimitReset": "{{agent}}: Limit zurückgesetzt",
         "backAt": "Wieder da um {{time}}",
         "backOn": "Wieder da: {{time}}",
         "autoAt": "Auto um {{time}}",
@@ -26691,7 +26701,11 @@
         "bareGitHubReferencesCopy": "Issues und Pull Requests des Projekts öffnen. owner/repo#123 und vollständige URLs bleiben immer verlinkt.",
         "bareGitHubReferencesSearchNumber": "Issue-Nummer",
         "bareGitHubReferencesSearchAutolink": "Autolink",
-        "bareGitHubReferencesSearchPreview": "Vorschau"
+        "bareGitHubReferencesSearchPreview": "Vorschau",
+        "promptHistoryTitle": "Prompt-Verlauf",
+        "promptHistoryCopy": "Behält deine letzten 50 Prompts aus neuen Chats auf diesem Gerät. Beim Ausschalten werden sie gelöscht.",
+        "promptHistorySearchRecent": "letzte Prompts",
+        "promptHistorySearchPrivacy": "Datenschutz"
       },
       "voice": {
         "setupFailed": "Das Diktat konnte nicht eingerichtet werden.",
@@ -30343,7 +30357,7 @@
       "exportIncompletePreview": "Einige gespeicherte Zustandsdaten dieser Projekte können noch nicht übertragen werden:",
       "tooLarge": "Diese Projekte haben zu viele gespeicherte Zustandsdaten für einen einzelnen Verschiebevorgang. Weniger Projekte auf einmal verschieben.",
       "pauseFailed": "Orca konnte die Terminals in diesen Projekten nicht pausieren, daher wurde nichts verschoben. Pausierte Terminals starten beim Öffnen wieder. Erneut versuchen.",
-      "terminalsStillOpen": "Es wurde nichts verschoben, weil diese Terminals noch in den Ordnern der Projekte geöffnet sind: {{names}}. Schließe sie und versuche es erneut.",
+      "terminalsStillOpen": "Es wurde nichts verschoben, weil diese geöffneten Terminals zu den Projekten gehören oder in deren Ordnern waren: {{names}}. Beende oder speichere deine Arbeit darin, schließe die Terminals und versuche es dann erneut.",
       "unknownTerminalsNamed": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, in welchem Ordner sich diese Terminals befinden: {{names}}. Schließe sie und versuche es erneut.",
       "unknownTerminals": "Es wurde nichts verschoben, weil Orca bei einigen geöffneten Terminals nicht feststellen kann, in welchem Ordner sie sich befinden. Schließe alle schwebenden Terminals sowie Einrichtungs- und Anmeldeterminals und versuche es erneut.",
       "outsideTerminalsNamed": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, in welchem Ordner sich diese Terminals befinden: {{names}}. Schließe sie oder starte Orca neu, um sie zu schließen, und versuche es erneut.",
@@ -30488,7 +30502,7 @@
         "hostUpdate": "Der Host benötigt zunächst ein Update",
         "attemptsExhausted": "Der Vorgang wurde nach mehreren Versuchen nicht abgeschlossen"
       },
-      "openAtLastTry": "Beim letzten Versuch waren diese Terminals in den Ordnern der Projekte geöffnet: {{names}}. Schließe alle, die noch geöffnet sind, und versuche es dann erneut.",
+      "openAtLastTry": "Beim letzten Versuch gehörten diese geöffneten Terminals zu den Projekten oder waren zuvor in deren Ordnern: {{names}}. Beende oder speichere deine Arbeit in den noch geöffneten Terminals, schließe diese Terminals und versuche es dann erneut.",
       "finishPending": "Ein früherer Verschiebevorgang auf den {{distro}}-Host wurde dort abgeschlossen. Orca schließt ihn hier beim Neustart oder sofort über „Erneut prüfen“ ab.",
       "pathConflict": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: {{path}} ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
       "pathConflictUnnamed": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: Ein Projekt ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
@@ -31774,6 +31788,7 @@
         "autoMergeAlreadyMergeable": "Dieser Pull Request kann bereits gemergt werden. Statt automatischem Merge „Mergen“ verwenden.",
         "noFailedChecks": "Keine fehlgeschlagenen Checks von GitHub Actions zum erneuten Ausführen.",
         "noRerunnableChecks": "Keine erneut ausführbaren Checks gefunden.",
+        "checksHeadChanged": "Der Pull Request wurde auf einen neueren Commit aktualisiert. Prüfe die neuesten Checks, bevor du sie erneut ausführst.",
         "stackMergeInvalidResponse": "GitHub hat eine ungültige Antwort zum Stack-Merge zurückgegeben.",
         "stackMergePending": "GitHub mergt diesen Stack noch. Zum Prüfen des Status aktualisieren.",
         "rateLimited": "GitHub-Ratenlimit erreicht. In einigen Minuten erneut versuchen.",
@@ -35767,7 +35782,8 @@
         "stillTeam": "{{firstName}} kann {{agent}} über das Team wieder bekommen.",
         "title": "Zugriff von {{name}} entfernen?",
         "body": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf deinem Computer wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten.",
-        "confirm": "Zugriff entfernen"
+        "confirm": "Zugriff entfernen",
+        "bodyOf": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf dem Computer von {{owner}} wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten."
       },
       "addPlaceholderOrca": "E-Mail oder Orca-Konto",
       "namesAnd": " und ",
@@ -35782,7 +35798,19 @@
         "titleOne": "{{person}} Zugriff auf {{name}} auf deinem Computer geben?",
         "titleMany": "{{count}} Personen Zugriff auf {{name}} auf deinem Computer geben?",
         "confirm": "Zugriff gewähren",
-        "warning": "Sie erhalten denselben Zugriff wie du auf diesem Computer."
+        "warning": "Sie erhalten denselben Zugriff wie du auf diesem Computer.",
+        "titleAdmin": "{{person}} zum Admin von {{name}} machen?",
+        "confirmAdmin": "Zum Admin machen",
+        "memberFiles": "{{name}} fragen, das Befehle ausführen und deine Dateien ändern kann",
+        "memberAccounts": "Antworten bekommen, die mit deinen Konten wie GitHub und Google entstehen",
+        "memberChats": "Nur die eigenen Chats sehen",
+        "memberWarning": "Sie nutzen {{name}} als Mitglied. Teile nur mit Personen, denen du diesen Computer anvertraust.",
+        "memberChatsShared": "Eigene und mit ihnen geteilte Chats sehen",
+        "titleOneOf": "{{person}} Zugriff auf {{name}} geben?",
+        "titleManyOf": "{{count}} Personen Zugriff auf {{name}} geben?",
+        "memberFilesOf": "{{name}} fragen, das Befehle ausführen und Dateien von {{owner}} ändern kann",
+        "memberAccountsOf": "Antworten bekommen, die mit Konten von {{owner}} wie GitHub und Google entstehen",
+        "memberWarningOf": "Sie nutzen {{name}} als Mitglied. Teile nur mit Personen, denen du den Computer von {{owner}} anvertraust."
       },
       "teammate": "Teammitglied",
       "everyone": {
@@ -35796,9 +35824,23 @@
         "unreadable": "Orca kann gerade nicht lesen, wer {{agent}} über das Team hat.",
         "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
-        "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen."
+        "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen.",
+        "titleIn": "Alle in {{team}}",
+        "whoOne": "1 Person und alle, die später dazukommen",
+        "whoMany": "{{count}} Personen und alle, die später dazukommen"
       },
-      "member": "Mitglied"
+      "member": "Mitglied",
+      "level": {
+        "memberLine": "Eigene Chats mit {{agent}}.",
+        "adminLine": "Ändert {{agent}} und sieht alle Chats.",
+        "none": "Kein Zugriff",
+        "admin": "Admin",
+        "memberLineShared": "Eigene und mit ihnen geteilte Chats mit {{agent}}."
+      },
+      "accessWarningLevels": "{{name}} nutzt immer deinen Tarif, deine Dateien und deine Konten.",
+      "addedBy": "Hinzugefügt von {{name}}",
+      "theOwner": "Eigentümer",
+      "accessWarningOf": "{{name}} nutzt immer Tarif, Dateien und Konten von {{owner}}."
     },
     "sharingPage": {
       "teammates": "Teammitglieder",
@@ -36982,6 +37024,7 @@
     "noMatches": "Keine Sprache entspricht „{{query}}“.",
     "managePacks": "In Plugins durchsuchen",
     "builtIn": "Integriert",
+    "officialPacks": "Offizielle Sprachpakete",
     "coverage": "{{percent}} % übersetzt",
     "installing": "Wird installiert…",
     "changing": "Wird geändert…",
@@ -38129,6 +38172,9 @@
     "baseBranchLookupFailedHelp": "Versuche es erneut oder wähle in den Optionen einen anderen Basis-Branch.",
     "missingBaseBranchHelp": "Erstelle einen ersten Commit (z. B. auf main) oder wähle in den Optionen einen anderen Basis-Branch und versuche es erneut.",
     "moreProjects": "+{{count}} weitere",
+    "pinnedProjects": "Angeheftet",
+    "pinProject": "Projekt anheften",
+    "unpinProject": "Projekt lösen",
     "projectOrFolder": "Projekt oder Ordner",
     "clearProject": "Ohne Projekt arbeiten",
     "startFrom": "Starten von",
@@ -38217,7 +38263,23 @@
     "chooseDraftHost": "Vor dem Senden einen Host für diesen Entwurf auswählen.",
     "hostChanged": "Dieser Host hat sich geändert. Vor dem Senden erneut einen Host auswählen.",
     "hostNeedsProject": "Projekt erforderlich",
-    "hostUnavailable": "Dieser Host ist nicht verfügbar. Einen anderen Host auswählen."
+    "hostUnavailable": "Dieser Host ist nicht verfügbar. Einen anderen Host auswählen.",
+    "promptHistory": {
+      "clear": "Prompt-Verlauf löschen",
+      "turnOff": "Prompt-Verlauf ausschalten",
+      "label": "Letzte Prompts",
+      "search": "Letzte Prompts durchsuchen",
+      "noMatches": "Keine passenden Prompts",
+      "copy": "Prompt kopieren",
+      "remove": "Aus dem Verlauf entfernen",
+      "cleared": "Prompt-Verlauf gelöscht",
+      "undo": "Rückgängig",
+      "turnedOff": "Prompt-Verlauf ist ausgeschaltet",
+      "turnedOffDetail": "Gespeicherte Prompts wurden gelöscht. Wieder einschalten unter Einstellungen > Chat und Sprache > Chat-Oberfläche.",
+      "options": "Optionen für den Prompt-Verlauf",
+      "changeFailed": "Prompt-Verlauf konnte nicht geändert werden",
+      "removed": "Prompt aus dem Verlauf entfernt"
+    }
   },
   "tabMove": {
     "busy": "Dieser Tab wird noch gestartet. Versuche es gleich noch einmal.",

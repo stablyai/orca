@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AutomationGoogleTrigger } from '#shared/automation-google-triggers'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import type { GoogleApi } from './google-api-client'
 import { GoogleTriggerChecker, type GoogleTriggerCheckerDeps } from './google-trigger-checker'
 import type { GoogleTriggerState } from './google-trigger-state'
@@ -36,6 +37,47 @@ const rule = (id: string, account: string, minutesBefore: number): AutomationGoo
   event: 'starting_soon',
   account,
   minutesBefore
+})
+
+// Waited for, a bot that is being moved would hold up every other bot; taken for run, its event is lost.
+it('keeps an event due for a bot that is being moved, and goes on with the others', async () => {
+  let isMoving = true
+  let now = NOW
+  const ran: string[] = []
+  const state: GoogleTriggerState = { accounts: {}, listeners: {} }
+  const checker = new GoogleTriggerChecker({
+    automations: () =>
+      ['leaving', 'other'].map((botId) => ({
+        id: botId,
+        enabled: true,
+        bot: { botId, runsIn: 'new', resultsTo: 'chat' },
+        on: [rule(botId, 'a@x.com', 15)]
+      })),
+    bots: () => ['leaving', 'other'].map((id) => ({ id, google: true })),
+    accounts: () => ['a@x.com'],
+    defaultAccount: async () => ({ email: 'a@x.com' }),
+    api: () => calendarApi('a@x.com'),
+    runForEvent: async (id) => {
+      if (isMoving && id === 'leaving') {
+        throw new DeliverAgainError()
+      }
+      ran.push(id)
+    },
+    readState: () => state,
+    writeState: () => {},
+    now: () => now,
+    tickMs: 60_000
+  })
+  await checker.tick()
+  // The meeting has started by then.
+  now += 15 * 60_000
+  await checker.tick()
+  expect(ran).toEqual(['other'])
+  isMoving = false
+  await checker.tick()
+  await checker.tick()
+  expect(ran).toEqual(['other', 'leaving'])
+  checker.stop()
 })
 
 describe('Calendar timers follow their rule', () => {
@@ -196,8 +238,8 @@ describe('Calendar timers follow their rule', () => {
 })
 
 describe('Gmail rules while an account cannot be used', () => {
-  // Rules on a@x.com (named, and by default) and on b@x.com, which always works.
-  function mailboxes() {
+  // Rules on a@x.com (named, and by default) and on b@x.com, which always works. Each mail's subject is its id.
+  function mailboxes(namedRule: { subjectContains?: string } = {}) {
     let now = NOW
     let state: GoogleTriggerState = { accounts: {}, listeners: {} }
     const mail: { id: string; to: string; at: number }[] = []
@@ -217,7 +259,8 @@ describe('Gmail rules while an account cannot be used', () => {
           return { historyId, history: [{ messagesAdded }] }
         }
         const { id, at } = inbox.find((entry) => pathname.endsWith(`/${entry.id}`))!
-        return { id, threadId: id, internalDate: String(at), payload: { headers: [] } }
+        const headers = [{ name: 'Subject', value: id }]
+        return { id, threadId: id, internalDate: String(at), payload: { headers } }
       }
       return {
         ...calendarApi(account),
@@ -225,15 +268,15 @@ describe('Gmail rules while an account cannot be used', () => {
         find: async (_service, url, read) => read(answer(url))
       }
     }
-    const automation = (id: string, account?: string) => ({
+    const automation = (id: string, account?: string, filter = {}) => ({
       id,
       enabled: world.enabled,
       bot: { botId: id, runsIn: 'new', resultsTo: 'chat' } as const,
-      on: [{ id: 'r', source: 'gmail', event: 'new_email', account } as const]
+      on: [{ id: 'r', source: 'gmail', event: 'new_email', account, ...filter } as const]
     })
     const checker = new GoogleTriggerChecker({
       automations: () => [
-        automation('named', 'a@x.com'),
+        automation('named', 'a@x.com', namedRule),
         automation('default'),
         { ...automation('other', 'b@x.com'), enabled: true }
       ],
@@ -289,6 +332,19 @@ describe('Gmail rules while an account cannot be used', () => {
     receive('a2', 'a@x.com')
     await tick()
     expect(started).toEqual(['named a2', 'default a2'])
+  })
+
+  it('starts on a match older than 60 other new mails, once, beside a rule that takes them all', async () => {
+    const { started, receive, tick } = mailboxes({ subjectContains: 'outage' })
+    await tick()
+    receive('outage', 'a@x.com')
+    for (let index = 0; index < 60; index++) {
+      receive(`news${index}`, 'a@x.com')
+    }
+    await tick()
+    await tick()
+    expect(started.filter((run) => run.startsWith('named'))).toEqual(['named outage'])
+    expect(started.filter((run) => run.startsWith('default'))).toHaveLength(50)
   })
 })
 

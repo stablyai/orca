@@ -116,7 +116,9 @@ export function useTerminalLiveAccessoryInputCommit({
       switch (decision.kind) {
         case 'send-now': {
           // Line-ending controls also end the field session so later input cannot reuse stale text.
-          const sent = await (terminalLiveAccessoryInputEndsLine(input.bytes)
+          const sent = await (terminalLiveAccessoryInputEndsLine(input.bytes, {
+            verbatim: input.verbatim
+          })
             ? endLiveInputSessionThenSend(activeHandle, input.bytes, undefined, enqueue)
             : queueLiveInputControl(activeHandle, input.bytes, undefined, enqueue))
           return sent ? { kind: 'handled' } : { kind: 'suppress-raw' }
