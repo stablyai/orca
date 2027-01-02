@@ -1,3 +1,4 @@
+import type { BotNewChatReceipt } from '#shared/orchestration/mailbox/orchestration-send-result'
 import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '#shared/remote-runtime/remote-runtime-memory-limits'
 import type { RpcContext } from '../../../core'
 import { MEMBER_OWN } from '../../../callers/rpc-method-callers'
@@ -7,7 +8,11 @@ import { isGeneratedId } from '../../../../orchestration/db/generated-id'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { FederationRelayItemRow } from '../../../../orchestration/db/orchestration-records'
 import { withDeliveryHoldWarning } from '../messaging/send-delivery-hold'
-import { deliverPeerMailToBot, teammateMailAsker } from './peer-mail-bot-delivery'
+import {
+  deliverPeerMailToBot,
+  readNewChatReceiptForMessage,
+  teammateMailAsker
+} from './peer-mail-bot-delivery'
 import { workspaceTeammateOf } from '../../../../../bots/team-share/agent-workspace-tracker'
 import { storePeerMailForAgent } from './peer-mail-agent-store'
 import {
@@ -151,7 +156,10 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           : error
       }
       // A retry after a lost answer is acknowledged even if the recipient has since gone.
-      const delivered = async (): Promise<{ message: { id: string; to: string } } | null> => {
+      const delivered = async (): Promise<{
+        message: { id: string; to: string }
+        newChat?: BotNewChatReceipt
+      } | null> => {
         const message = db.peerMail.getPeerMailMessage(params.messageId)
         if (!message) {
           return null
@@ -167,8 +175,12 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
             NOTHING_DELIVERED
           )
         }
-        const receipt = { message: { id: params.messageId, to: params.to } }
         const stored = db.inbox.getMessageById(params.messageId)
+        const newChat = await readNewChatReceiptForMessage(runtime, stored, params.chat)
+        const receipt = {
+          message: { id: params.messageId, to: params.to },
+          ...(newChat ? { newChat } : {})
+        }
         // A retry reads the hold again; bot mail reports none, as its first answer did, and read mail is held no longer.
         return !stored || db.botRequests.getBotRequest(params.messageId)
           ? receipt

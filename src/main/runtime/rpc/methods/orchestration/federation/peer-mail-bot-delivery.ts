@@ -12,13 +12,46 @@ import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { botShareAskerOf } from '#shared/bots/chats/bot-home-of'
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import type { BotNewChatReceipt } from '#shared/orchestration/mailbox/orchestration-send-result'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { sendNewChatLaunchArgumentError } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { agentMessageSenderName } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 
 // Deliveries being admitted on this Orca, by message id.
 const admitting = new Set<string>()
 
 type MailingTeammate = Pick<BotShareCallerScope, 'botId' | 'accountId' | 'member'>
+
+/** Reconstructs the `newChat` receipt for a stored `--chat new` bot mail on retry or replay. */
+export async function readNewChatReceiptForMessage(
+  runtime: OrcaRuntimeService,
+  stored: { to_handle: string } | null | undefined,
+  chat: string | undefined
+): Promise<BotNewChatReceipt | undefined> {
+  if (chat !== 'new' || !stored) {
+    return undefined
+  }
+  const sessionId = parseOrcaSessionAddress(stored.to_handle)
+  if (!sessionId) {
+    return undefined
+  }
+  const record =
+    getStructuredAgentSessionHost()?.deps?.store?.getRecord?.(sessionId) ??
+    readAgentSessionRecordStore()?.getRecord?.(sessionId) ??
+    (await runtime.parts.host?.openAgentSessionRecordStore?.().catch(() => null))?.getRecord?.(
+      sessionId
+    )
+  if (!record) {
+    return undefined
+  }
+  return {
+    chatId: sessionId,
+    agent: record.provider,
+    ...(record.options?.model ? { model: record.options.model } : {}),
+    ...(record.options?.effort ? { effort: record.options.effort } : {})
+  }
+}
 
 /** Whom a teammate's mail is for: them, though an agent of theirs wrote it. */
 export function teammateMailAsker(
@@ -101,9 +134,11 @@ export async function deliverPeerMailToBot(
     )
   }
   // Stored by an attempt that ended before linking it: a duplicate, never a second request.
-  if (db.inbox.getMessageById(params.messageId)) {
+  const existing = db.inbox.getMessageById(params.messageId)
+  if (existing) {
     link()
-    return { delivered: true }
+    const newChat = await readNewChatReceiptForMessage(runtime, existing, params.chat)
+    return { delivered: true, ...(newChat ? { newChat } : {}) }
   }
   // A restart while a chat was made for it can leave its request held with no mail; nothing is in flight now.
   db.botRequests.releaseBotRequest(params.messageId)
