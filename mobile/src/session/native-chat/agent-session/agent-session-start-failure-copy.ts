@@ -244,6 +244,8 @@ export function startFailureCopy(t: Translate) {
       t('session.failure.codexSystemHomeMissing', COPY.codexSystemHomeMissing),
     agentCommandNotRunnable: (values) =>
       t('session.failure.agentCommandNotRunnable', COPY.agentCommandNotRunnable, values),
+    agentCommandNotPlain: (values) =>
+      t('session.failure.agentCommandNotPlain', COPY.agentCommandNotPlain, values),
     agentCommandFailed: (values) =>
       t(
         'session.failure.agentCommandFailed',
