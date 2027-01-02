@@ -53,6 +53,12 @@ export async function attachOrcadRuntimeServices(args: {
   const { firstWorkRenameDeps } =
     await import('../../agent-hooks/first-work/first-work-rename-runtime')
   registerCleanup(installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime)))
+  // Staged fork transcripts hold whole chats; none outlives the run that staged it, as on desktop.
+  const { chatForkTransferStore } =
+    await import('../../ai-vault/fork-transfer/chat-fork-transfer-store')
+  const forkTransfers = chatForkTransferStore()
+  void forkTransfers.prepare().catch(() => undefined)
+  registerCleanup(() => forkTransfers.dispose())
 
   args.attachAccounts()
   // Desktop starts these with its window; without them Folder projects with a .git never upgrade here (#59360).

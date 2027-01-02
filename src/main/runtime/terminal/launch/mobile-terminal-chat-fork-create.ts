@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises'
 import type {
   MobileTerminalCreateOptions,
   OwnedMobileTerminalCreateOptions
@@ -104,6 +105,8 @@ export class MobileChatForkCreation {
     ) {
       throw new Error('chat_fork_runtime_incompatible')
     }
+    // A cut this create made is its own until the terminal takes it; a failed preflight removes it.
+    let cutCopyPath: string | undefined
     const preflight = await (async () => {
       try {
         const throughEntryId = opts.sourceChatFork?.throughEntryId
@@ -113,7 +116,15 @@ export class MobileChatForkCreation {
           : !sourceId
             ? null
             : throughEntryId
-              ? await prepareTerminalChatForkForWorkspace(sourceId, throughEntryId, workspace.path)
+              ? await prepareTerminalChatForkForWorkspace(
+                  sourceId,
+                  throughEntryId,
+                  workspace.path,
+                  opts.signal
+                ).then((cut) => {
+                  cutCopyPath = cut.forkedSession?.filePath
+                  return cut
+                })
               : await (async () => {
                   await this.host.ensureStructuredAgentSessionHost()
                   return prepareStructuredChatCliFork(
@@ -170,6 +181,9 @@ export class MobileChatForkCreation {
           targetGroupId: opts.targetGroupId ?? placement.targetGroupId
         }
       } catch (error) {
+        if (cutCopyPath) {
+          await rm(cutCopyPath, { force: true }).catch(() => undefined)
+        }
         const code =
           error instanceof OrchestrationError
             ? error.code

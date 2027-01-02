@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type RefObject } from 'react'
+import { Platform } from 'react-native'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
@@ -65,12 +66,18 @@ export function useMobileChatForkSheet(input: {
       target: ChatForkRunTarget,
       forkFrom: StructuredAgentSessionForkSource
     ): Promise<void> => {
-      const current = latestController.current
       // The chat it was asked from may have left the screen while the sheet was up.
-      if (
-        resolveMobileNativeChatSessionId(current.selection.activeSessionTab) !== forkFrom.sessionId
-      ) {
-        current.feedback.showToast(chatForkCopy.notOnScreen(), 4000)
+      const leftScreen = (): boolean => {
+        const shown = latestController.current
+        if (
+          resolveMobileNativeChatSessionId(shown.selection.activeSessionTab) === forkFrom.sessionId
+        ) {
+          return false
+        }
+        shown.feedback.showToast(chatForkCopy.notOnScreen(), 4000)
+        return true
+      }
+      if (leftScreen()) {
         return
       }
       // The sheet's own paths beside this chat, and a new worktree's prompts, close it first; a fork
@@ -90,7 +97,11 @@ export function useMobileChatForkSheet(input: {
           })
           close()
           await closed
+          if (leftScreen()) {
+            return
+          }
         }
+        const current = latestController.current
         await runChatFork(
           {
             client: current.connection.client,
@@ -115,7 +126,7 @@ export function useMobileChatForkSheet(input: {
       } catch (error) {
         // runChatFork reports its own launch outcomes; a throw past it is a plain failure.
         const detail = error instanceof Error ? error.message.trim() : ''
-        current.feedback.showToast(
+        latestController.current.feedback.showToast(
           chatForkCopy.failed(TUI_AGENT_DISPLAY_NAMES[target.agent], detail),
           4000
         )
@@ -165,7 +176,9 @@ export function useMobileChatForkSheet(input: {
     },
     [close, fork, latestController, request, runHere]
   )
-  const source = request ? chatForkSheetSource(input.controller, fork, executionHost) : null
+  const read = request ? chatForkSheetSource(input.controller, fork, executionHost) : null
+  // A served page without the app's sheet can't ask a new worktree's branch: its Alert is a no-op.
+  const source = read && Platform.OS === 'web' ? { ...read, canNewWorktree: false } : read
   if (!request || !source) {
     return { open, sheet: null }
   }

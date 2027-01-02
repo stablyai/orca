@@ -1,9 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
-import * as z from 'zod'
-import {
-  AGENT_SESSION_AGENTS_METHOD,
-  decodeAgentSessionAgentsResult
-} from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
+import { useMemo } from 'react'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isLocalExecutionHost } from '#shared/execution-host/execution-host'
@@ -13,30 +8,12 @@ import {
   hostWorktreeCatalogQuery,
   NO_HOST_LIST_INPUT
 } from '../../host-screen/catalog/host-list-queries'
-import { defineRpcOperation, runRpcOperation } from '../../transport/rpc/rpc-operation'
-import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useMobileRegisteredAgentsState } from '../native-chat/agent-session/use-mobile-registered-agent'
 
 export type ChatForkWorkspaceRow = { worktreeId: string; name: string; detail: string }
 
-const registeredAgentsSchema = z.unknown().transform((value, ctx) => {
-  const agents = decodeAgentSessionAgentsResult(value)
-  if (!agents) {
-    ctx.addIssue({ code: 'custom' })
-    return z.NEVER
-  }
-  return agents
-})
-
-const registeredAgentsRead = defineRpcOperation({
-  name: 'agentSession.chat-fork-agents',
-  method: AGENT_SESSION_AGENTS_METHOD,
-  acceptance: 'require-result-or-throw-message',
-  barrier: 'on-settle',
-  read: rpcResultVariant('chat-fork-agents', registeredAgentsSchema)
-})
-
-const AGENTS_READ_TIMEOUT_MS = 15_000
+const NO_AGENTS: readonly TuiAgent[] = []
 const NO_ROWS: readonly ChatForkWorkspaceRow[] = []
 
 /** The chosen host's workspaces a fork can open in: its own, unarchived, other than the source. */
@@ -72,27 +49,12 @@ export function useChatForkWorkspaceRows(
   )
 }
 
-/** The agents the chosen host can start as a chat; null while unread, empty when unreadable. */
+/** The agents the chosen host can start as a chat; null while unread, empty once reads give up.
+ *  Discovery retries a failed read and reads again after a reconnect. */
 export function useChatForkTargetAgents(client: RpcClient | null): readonly TuiAgent[] | null {
-  const [read, setRead] = useState<{ client: RpcClient; agents: readonly TuiAgent[] } | null>(null)
-  useEffect(() => {
-    if (!client) {
-      return
-    }
-    let live = true
-    runRpcOperation(client, registeredAgentsRead, {}, { timeoutMs: AGENTS_READ_TIMEOUT_MS })
-      .then(
-        (rows) => rows.map((row) => row.agent).filter(isTuiAgent),
-        () => []
-      )
-      .then((agents) => {
-        if (live) {
-          setRead({ client, agents })
-        }
-      })
-    return () => {
-      live = false
-    }
-  }, [client])
-  return client && read?.client === client ? read.agents : null
+  const { rows, failed } = useMobileRegisteredAgentsState(client, true)
+  return useMemo(
+    () => (rows ? rows.map((row) => row.agent).filter(isTuiAgent) : failed ? NO_AGENTS : null),
+    [rows, failed]
+  )
 }
