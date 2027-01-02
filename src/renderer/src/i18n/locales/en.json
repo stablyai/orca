@@ -7372,8 +7372,8 @@
             "b4cdd9314e": "Clear Screen",
             "resetTerminal": "Reset Terminal",
             "8c17d6786d": "Close Pane",
-            "copyTerminalId": "Copy Terminal ID",
-            "2cf85a6a55": "Copy Pane ID",
+            "copyTerminalId": "Terminal ID",
+            "2cf85a6a55": "Pane ID",
             "06c2b0f043": "Equalize Panes",
             "98bccf4fa2": "Split Pane Down",
             "20e565d865": "Split Pane Right",
@@ -7888,7 +7888,7 @@
             "left": "Left",
             "down": "Down",
             "up": "Up",
-            "moveToPaneColumn": "Move to Split"
+            "moveToPaneColumn": "Split"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Close tab"
@@ -26496,11 +26496,11 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "Copy Session ID",
+        "copySessionId": "Session ID",
         "copySessionIdSuccess": "Session ID copied",
         "copySessionIdError": "Unable to copy session ID",
         "copySessionIdUnavailable": "No session ID to copy",
-        "copyOrcaSessionId": "Copy Orca Session ID",
+        "copyOrcaSessionId": "Orca Session ID",
         "orcaSessionIdTooltip": "Orca's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca.",
         "orcaSessionIdCopied": "Orca session ID copied",
         "orcaSessionIdCopyFailed": "Unable to copy Orca session ID",
@@ -37592,8 +37592,8 @@
     "claimFailed": "Could not move floating terminal to this window."
   },
   "tabWindow": {
-    "moveToNewWindow": "Move to New Window",
-    "moveToWindow": "Move to Window",
+    "moveToNewWindow": "New Window",
+    "moveToWindow": "Window",
     "moveGroupToNewWindow": "Move Group to New Window",
     "moveGroupToWindow": "Move Group to Window",
     "busy": "This workspace is already moving between windows.",
@@ -38265,7 +38265,7 @@
     "alreadyOpen": "This file is already open in that workspace.",
     "failed": "Could not move the tab to that workspace.",
     "otherHost": "Tabs can only move between workspaces on the same host.",
-    "menuItem": "Move to Workspace"
+    "menuItem": "Workspace"
   },
   "pullRequestSidebar": {
     "changes": "Changes",

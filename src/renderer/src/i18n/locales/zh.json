@@ -6016,8 +6016,8 @@
             "b4cdd9314e": "清屏",
             "resetTerminal": "重置终端",
             "8c17d6786d": "关闭窗格",
-            "copyTerminalId": "复制终端 ID",
-            "2cf85a6a55": "复制窗格 ID",
+            "copyTerminalId": "终端 ID",
+            "2cf85a6a55": "窗格 ID",
             "06c2b0f043": "均衡窗格大小",
             "98bccf4fa2": "向下拆分窗格",
             "20e565d865": "向右拆分窗格",
@@ -6532,7 +6532,7 @@
             "left": "左",
             "down": "下",
             "up": "上",
-            "moveToPaneColumn": "移至拆分"
+            "moveToPaneColumn": "拆分"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "关闭选项卡"
@@ -25006,11 +25006,11 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "复制会话 ID",
+        "copySessionId": "会话 ID",
         "copySessionIdSuccess": "已复制会话 ID",
         "copySessionIdError": "复制会话 ID 失败",
         "copySessionIdUnavailable": "没有可复制的会话 ID",
-        "copyOrcaSessionId": "复制 Orca 会话 ID",
+        "copyOrcaSessionId": "Orca 会话 ID",
         "orcaSessionIdTooltip": "Orca 为此智能体分配的 ID，与智能体 CLI 自身的会话 ID 不同，智能体之间通过 Orca 用它来指代彼此",
         "orcaSessionIdCopied": "已复制 Orca 会话 ID",
         "orcaSessionIdCopyFailed": "复制 Orca 会话 ID 失败",
@@ -37685,8 +37685,8 @@
     "claimFailed": "无法将浮动终端移至此窗口。"
   },
   "tabWindow": {
-    "moveToNewWindow": "移至新窗口",
-    "moveToWindow": "移至窗口",
+    "moveToNewWindow": "新窗口",
+    "moveToWindow": "窗口",
     "moveGroupToNewWindow": "将分组移至新窗口",
     "moveGroupToWindow": "将分组移至窗口",
     "busy": "此工作区正在窗口间移动。",
@@ -38248,7 +38248,7 @@
     "alreadyOpen": "此文件已在该工作区中打开。",
     "failed": "无法将标签页移到该工作区。",
     "otherHost": "标签页只能在同一主机上的工作区之间移动。",
-    "menuItem": "移至工作区"
+    "menuItem": "工作区"
   },
   "pullRequestSidebar": {
     "changes": "更改",

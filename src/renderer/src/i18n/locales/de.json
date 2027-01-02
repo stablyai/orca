@@ -7356,8 +7356,8 @@
             "b4cdd9314e": "Bildschirm leeren",
             "resetTerminal": "Terminal zurücksetzen",
             "8c17d6786d": "Bereich schließen",
-            "copyTerminalId": "Terminal-ID kopieren",
-            "2cf85a6a55": "Bereichs-ID kopieren",
+            "copyTerminalId": "Terminal-ID",
+            "2cf85a6a55": "Bereichs-ID",
             "06c2b0f043": "Bereichsgrößen angleichen",
             "98bccf4fa2": "Bereich nach unten teilen",
             "20e565d865": "Bereich nach rechts teilen",
@@ -7872,7 +7872,7 @@
             "left": "Links",
             "down": "Unten",
             "up": "Oben",
-            "moveToPaneColumn": "In geteilten Bereich verschieben"
+            "moveToPaneColumn": "Geteilter Bereich"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Tab schließen"
@@ -26479,11 +26479,11 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyId": "ID kopieren",
-        "copySessionId": "Sitzungs-ID kopieren",
+        "copySessionId": "Sitzungs-ID",
         "copySessionIdSuccess": "Sitzungs-ID kopiert",
         "copySessionIdError": "Sitzungs-ID konnte nicht kopiert werden",
         "copySessionIdUnavailable": "Keine Sitzungs-ID zum Kopieren",
-        "copyOrcaSessionId": "Orca-Sitzungs-ID kopieren",
+        "copyOrcaSessionId": "Orca-Sitzungs-ID",
         "orcaSessionIdTooltip": "Orcas ID für diesen Agenten, getrennt von der eigenen Sitzungs-ID der Agenten-CLI. Agenten verwenden sie, um sich über Orca gegenseitig anzusprechen.",
         "orcaSessionIdCopied": "Orca-Sitzungs-ID kopiert",
         "orcaSessionIdCopyFailed": "Orca-Sitzungs-ID konnte nicht kopiert werden"
@@ -37691,8 +37691,8 @@
     "claimFailed": "Schwebendes Terminal konnte nicht in dieses Fenster verschoben werden."
   },
   "tabWindow": {
-    "moveToNewWindow": "In neues Fenster verschieben",
-    "moveToWindow": "In Fenster verschieben",
+    "moveToNewWindow": "Neues Fenster",
+    "moveToWindow": "Fenster",
     "moveGroupToNewWindow": "Gruppe in neues Fenster verschieben",
     "moveGroupToWindow": "Gruppe in Fenster verschieben",
     "busy": "Dieser Arbeitsbereich wird bereits zwischen Fenstern verschoben.",
@@ -38258,7 +38258,7 @@
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
     "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
-    "menuItem": "In Arbeitsbereich verschieben"
+    "menuItem": "Arbeitsbereich"
   },
   "pullRequestSidebar": {
     "changes": "Änderungen",

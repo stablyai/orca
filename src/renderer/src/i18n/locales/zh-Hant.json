@@ -7353,8 +7353,8 @@
             "b4cdd9314e": "清除螢幕",
             "resetTerminal": "重設終端機",
             "8c17d6786d": "關閉窗格",
-            "copyTerminalId": "複製終端機 ID",
-            "2cf85a6a55": "複製窗格 ID",
+            "copyTerminalId": "終端機 ID",
+            "2cf85a6a55": "窗格 ID",
             "06c2b0f043": "均衡窗格大小",
             "98bccf4fa2": "向下分割窗格",
             "20e565d865": "向右分割窗格",
@@ -7869,7 +7869,7 @@
             "left": "左",
             "down": "下",
             "up": "上",
-            "moveToPaneColumn": "移至分割窗格"
+            "moveToPaneColumn": "分割窗格"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "關閉分頁"
@@ -26475,11 +26475,11 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "複製工作階段 ID",
+        "copySessionId": "工作階段 ID",
         "copySessionIdSuccess": "已複製工作階段 ID",
         "copySessionIdError": "複製工作階段 ID 失敗",
         "copySessionIdUnavailable": "沒有可複製的工作階段 ID",
-        "copyOrcaSessionId": "複製 Orca 工作階段 ID",
+        "copyOrcaSessionId": "Orca 工作階段 ID",
         "orcaSessionIdTooltip": "Orca 為此代理程式指定的 ID，與代理程式 CLI 自己的工作階段 ID 不同。代理程式透過 Orca 互相指稱時會使用它。",
         "orcaSessionIdCopied": "已複製 Orca 工作階段 ID",
         "orcaSessionIdCopyFailed": "無法複製 Orca 工作階段 ID",
@@ -37480,8 +37480,8 @@
     "claimFailed": "無法將浮動終端機移至此視窗。"
   },
   "tabWindow": {
-    "moveToNewWindow": "移至新視窗",
-    "moveToWindow": "移至視窗",
+    "moveToNewWindow": "新視窗",
+    "moveToWindow": "視窗",
     "moveGroupToNewWindow": "將群組移至新視窗",
     "moveGroupToWindow": "將群組移至視窗",
     "busy": "此工作區正在視窗間移動。",
@@ -38244,7 +38244,7 @@
     "alreadyOpen": "此檔案已在該工作區中開啟。",
     "failed": "無法將分頁移到該工作區。",
     "otherHost": "分頁只能在同一主機上的工作區之間移動。",
-    "menuItem": "移至工作區"
+    "menuItem": "工作區"
   },
   "pullRequestSidebar": {
     "changes": "變更",

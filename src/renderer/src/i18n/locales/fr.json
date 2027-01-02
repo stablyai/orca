@@ -6901,8 +6901,8 @@
             "b4cdd9314e": "Effacer l'écran",
             "resetTerminal": "Réinitialiser le terminal",
             "8c17d6786d": "Fermer le volet",
-            "copyTerminalId": "Copier l'ID du terminal",
-            "2cf85a6a55": "Copier l'ID du volet",
+            "copyTerminalId": "ID du terminal",
+            "2cf85a6a55": "ID du volet",
             "06c2b0f043": "Égaliser les tailles des volets",
             "98bccf4fa2": "Scinder le volet vers le bas",
             "20e565d865": "Scinder le volet vers la droite",
@@ -7422,7 +7422,7 @@
             "left": "Gauche",
             "down": "Bas",
             "up": "Haut",
-            "moveToPaneColumn": "Déplacer vers la scission"
+            "moveToPaneColumn": "Scission"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Fermer l'onglet"
@@ -26355,11 +26355,11 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyId": "Copier l'ID",
-        "copySessionId": "Copier l'ID de session",
+        "copySessionId": "ID de session",
         "copySessionIdSuccess": "ID de session copié",
         "copySessionIdError": "Impossible de copier l'ID de session",
         "copySessionIdUnavailable": "Aucun ID de session à copier",
-        "copyOrcaSessionId": "Copier l'ID de session Orca",
+        "copyOrcaSessionId": "ID de session Orca",
         "orcaSessionIdTooltip": "L'ID qu'Orca attribue à cet agent, distinct de l'ID de session propre au CLI de l'agent. Les agents l'utilisent pour se désigner entre eux via Orca.",
         "orcaSessionIdCopied": "ID de session Orca copié",
         "orcaSessionIdCopyFailed": "Impossible de copier l'ID de session Orca"
@@ -38380,8 +38380,8 @@
     "claimFailed": "Impossible de déplacer le terminal flottant vers cette fenêtre."
   },
   "tabWindow": {
-    "moveToNewWindow": "Déplacer vers une nouvelle fenêtre",
-    "moveToWindow": "Déplacer vers la fenêtre",
+    "moveToNewWindow": "Nouvelle fenêtre",
+    "moveToWindow": "Fenêtre",
     "moveGroupToNewWindow": "Déplacer le groupe vers une nouvelle fenêtre",
     "moveGroupToWindow": "Déplacer le groupe vers la fenêtre",
     "busy": "Cet espace de travail est déjà en cours de déplacement entre les fenêtres.",
@@ -38957,7 +38957,7 @@
     "alreadyOpen": "Ce fichier est déjà ouvert dans cet espace de travail.",
     "failed": "Impossible de déplacer l’onglet vers cet espace de travail.",
     "otherHost": "Les onglets ne peuvent être déplacés qu’entre des espaces de travail du même hôte.",
-    "menuItem": "Déplacer vers un espace de travail"
+    "menuItem": "Espace de travail"
   },
   "pullRequestSidebar": {
     "changes": "Modifications",

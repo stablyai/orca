@@ -90,13 +90,14 @@ export function TabWorkspaceLayoutMenuSection({
           animation="none"
           className="max-w-[calc(100vw-1rem)] whitespace-nowrap"
         >
+          {windowModel ? <TabWindowMenuItems model={windowModel} menuKind="context" /> : null}
           {canMoveToSplit ? (
             <ContextMenuSub>
               <ContextMenuSubTrigger className="[&>svg:last-child]:size-3.5">
                 <Columns2 className="size-3.5 shrink-0" />
                 {t(
                   'auto.components.tab.bar.TabWorkspaceLayoutMenuSection.moveToPaneColumn',
-                  'Move to Split'
+                  'Split'
                 )}
               </ContextMenuSubTrigger>
               <ContextMenuSubContent
@@ -120,7 +121,6 @@ export function TabWorkspaceLayoutMenuSection({
               </ContextMenuSubContent>
             </ContextMenuSub>
           ) : null}
-          {windowModel ? <TabWindowMenuItems model={windowModel} menuKind="context" /> : null}
           {worktreeId ? <TabWorkspaceSubmenu worktreeId={worktreeId} tabId={unifiedTabId} /> : null}
         </ContextMenuSubContent>
       </ContextMenuSub>

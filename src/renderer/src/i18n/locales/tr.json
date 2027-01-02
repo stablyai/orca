@@ -7356,8 +7356,8 @@
             "b4cdd9314e": "Ekranı Temizle",
             "resetTerminal": "Terminali Sıfırla",
             "8c17d6786d": "Bölmeyi kapat",
-            "copyTerminalId": "Terminal Kimliğini Kopyala",
-            "2cf85a6a55": "Bölme kimliğini kopyala",
+            "copyTerminalId": "Terminal Kimliği",
+            "2cf85a6a55": "Bölme Kimliği",
             "06c2b0f043": "Bölme boyutlarını eşitle",
             "98bccf4fa2": "Bölmeyi Aşağı Böl",
             "20e565d865": "Bölmeyi Sağa Böl",
@@ -7872,7 +7872,7 @@
             "left": "Sol",
             "down": "Aşağı",
             "up": "Yukarı",
-            "moveToPaneColumn": "Bölüme taşı"
+            "moveToPaneColumn": "Bölüm"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Sekmeyi kapat"
@@ -26478,11 +26478,11 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "Oturum Kimliğini Kopyala",
+        "copySessionId": "Oturum Kimliği",
         "copySessionIdSuccess": "Oturum Kimliği kopyalandı",
         "copySessionIdError": "Oturum kimliği kopyalanamadı",
         "copySessionIdUnavailable": "Kopyalanacak oturum kimliği yok",
-        "copyOrcaSessionId": "Orca Oturum Kimliğini Kopyala",
+        "copyOrcaSessionId": "Orca Oturum Kimliği",
         "orcaSessionIdTooltip": "Orca’nın bu ajana verdiği kimliktir. Ajanın CLI'sindeki oturum kimliğinden ayrıdır. Ajanlar Orca üzerinden birbirlerine başvururken bu kimliği kullanır.",
         "orcaSessionIdCopied": "Orca oturum kimliği kopyalandı",
         "orcaSessionIdCopyFailed": "Orca oturum kimliği kopyalanamıyor",
@@ -37691,8 +37691,8 @@
     "claimFailed": "Yüzen terminal bu pencereye taşınamadı."
   },
   "tabWindow": {
-    "moveToNewWindow": "Yeni Pencereye Taşı",
-    "moveToWindow": "Pencereye Taşı",
+    "moveToNewWindow": "Yeni Pencere",
+    "moveToWindow": "Pencere",
     "moveGroupToNewWindow": "Grubu Yeni Pencereye Taşı",
     "moveGroupToWindow": "Grubu Pencereye Taşı",
     "busy": "Bu çalışma alanı zaten pencereler arasında taşınıyor.",
@@ -38258,7 +38258,7 @@
     "alreadyOpen": "Bu dosya o çalışma alanında zaten açık.",
     "failed": "Sekme o çalışma alanına taşınamadı.",
     "otherHost": "Sekmeler yalnızca aynı ana makinedeki çalışma alanları arasında taşınabilir.",
-    "menuItem": "Çalışma Alanına Taşı"
+    "menuItem": "Çalışma Alanı"
   },
   "pullRequestSidebar": {
     "changes": "Değişiklikler",

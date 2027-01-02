@@ -7664,8 +7664,8 @@
             "b4cdd9314e": "Очистить экран",
             "resetTerminal": "Сбросить терминал",
             "8c17d6786d": "Закрыть панель",
-            "copyTerminalId": "Копировать ID терминала",
-            "2cf85a6a55": "Копировать ID панели",
+            "copyTerminalId": "ID терминала",
+            "2cf85a6a55": "ID панели",
             "06c2b0f043": "Выровнять размеры панелей",
             "98bccf4fa2": "Разделить панель вниз",
             "20e565d865": "Разделить панель вправо",
@@ -8190,7 +8190,7 @@
             "left": "Слева",
             "down": "Вниз",
             "up": "Вверх",
-            "moveToPaneColumn": "Переместить в разделённую панель"
+            "moveToPaneColumn": "Разделённая панель"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Закрыть вкладку"
@@ -27460,11 +27460,11 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "Копировать ID сессии",
+        "copySessionId": "ID сессии",
         "copySessionIdSuccess": "ID сессии скопирован",
         "copySessionIdError": "Не удалось скопировать ID сессии",
         "copySessionIdUnavailable": "Нет ID сессии для копирования",
-        "copyOrcaSessionId": "Копировать ID сессии Orca",
+        "copyOrcaSessionId": "ID сессии Orca",
         "orcaSessionIdTooltip": "ID этого агента в Orca, отдельный от собственного ID сессии CLI агента. Агенты используют его, чтобы обращаться друг к другу через Orca.",
         "orcaSessionIdCopied": "ID сессии Orca скопирован",
         "orcaSessionIdCopyFailed": "Не удалось скопировать ID сессии Orca",
@@ -38922,8 +38922,8 @@
     "claimFailed": "Не удалось переместить плавающий терминал в это окно."
   },
   "tabWindow": {
-    "moveToNewWindow": "Переместить в новое окно",
-    "moveToWindow": "Переместить в окно",
+    "moveToNewWindow": "Новое окно",
+    "moveToWindow": "Окно",
     "moveGroupToNewWindow": "Переместить группу в новое окно",
     "moveGroupToWindow": "Переместить группу в окно",
     "busy": "Это рабочее пространство уже перемещается между окнами.",
@@ -39664,7 +39664,7 @@
     "alreadyOpen": "Этот файл уже открыт в том рабочем пространстве.",
     "failed": "Не удалось переместить вкладку в это рабочее пространство.",
     "otherHost": "Вкладки можно перемещать только между рабочими пространствами на одном хосте.",
-    "menuItem": "Переместить в рабочее пространство"
+    "menuItem": "Рабочее пространство"
   },
   "pullRequestSidebar": {
     "changes": "Изменения",
