@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { BotMoveStepReply, type BotMoveStep } from '#shared/rpc-contract/bot-move-step'
 import type { BotMoveProgress, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeEnvironmentRegistryRoot } from '../../environments/catalog/runtime-environment-registry-root'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import {
@@ -18,7 +19,7 @@ import { readMove, withRemoteHost } from './chat-move-remote'
 import { sendBotFolder, transferStep } from './chat-move-transfer'
 
 type Result = Extract<BotMoveProgress, { result: string }>
-/** Nobody here knows who has the bot. `hear` asks the old computer once more. */
+/** Nobody here knows who has the bot. `hear` asks both computers once more: one may never answer again. */
 type Unknown = { hear: () => Promise<Result | null> }
 type Reason = Extract<Result, { result: 'stayed' }>['reason']
 type LocalStep = (
@@ -194,11 +195,9 @@ async function driveBotMove(
           mayBeLocked = true
           rests = setTimeout(() => tooLong.abort(), REST_MS)
           let close: (() => void) | undefined
-          const locked = await call(
-            from,
-            { action: 'lock', move },
-            active,
-            (stop) => (close = stop)
+          // From here to the end of the try: an update in between would leave the bot locked.
+          const locked = await holdChatMoveInstall(botId, () =>
+            call(from, { action: 'lock', move }, active, (stop) => (close = stop))
           )
           if ('state' in locked) {
             release = close
@@ -211,6 +210,9 @@ async function driveBotMove(
           if (!('reason' in locked) || locked.reason !== 'busy') {
             throw refusal(locked)
           }
+          // It said so without a lock.
+          mayBeLocked = false
+          releaseChatMoveInstall(botId)
         }
         say(asks ? 'asks' : works ? 'works' : 'message')
         await delay(ASK_AGAIN_MS, undefined, { signal: active })
@@ -240,7 +242,8 @@ async function driveBotMove(
         if ('answer' in taken && taken.answer !== 'absent') {
           return
         }
-        if ('refused' in taken && taken.refused !== 'not_yet') {
+        const isNo = 'reason' in taken && taken.reason !== 'offline'
+        if (isNo || ('refused' in taken && taken.refused !== 'not_yet')) {
           throw refusal(taken, 'target')
         }
         const now = await call(from, { action: 'hear', move }, active)
@@ -278,7 +281,7 @@ async function driveBotMove(
         throw new Stopped(chats.reason)
       }
       if (chats.stopped) {
-        throw new Stopped(chats.stopped, chats.sessionId)
+        throw new Stopped(chats.stopped, chats.detail)
       }
       await copyFolder(sessionIds)
       await give()
@@ -295,6 +298,10 @@ async function driveBotMove(
     }
     clearTimeout(rests)
     const ending = AbortSignal.timeout(ENDING_MS)
+    const giveUp = async (active: AbortSignal) => {
+      const reply = await call(to, { action: 'give-up', move }, active).catch(() => null)
+      return reply && 'answer' in reply ? reply.answer : null
+    }
     try {
       // Whoever was first at the cloud: a bot that was taken in time has moved, whatever failed here.
       if (mayBeLocked) {
@@ -319,8 +326,16 @@ async function driveBotMove(
           say('unknown')
           return {
             hear: async () => {
-              const later = await callOff(AbortSignal.timeout(ENDING_MS))
-              return later === 'here' ? { result: 'stayed', reason: 'offline' } : later
+              const soon = AbortSignal.timeout(ENDING_MS)
+              const [its, there] = await Promise.all([callOff(soon), giveUp(soon)])
+              if (its && its !== 'here') {
+                return its
+              }
+              if (there === 'arrived') {
+                return { result: 'moved', leftOut, left: null }
+              }
+              const reason = signal.aborted ? 'cancelled' : 'offline'
+              return its || there === 'cancelled' ? { result: 'stayed', reason } : null
             }
           }
         }
@@ -330,10 +345,11 @@ async function driveBotMove(
       }
     } finally {
       release?.()
+      releaseChatMoveInstall(botId)
     }
     const next = AGAIN[why.reason === 'invalid' ? (why.detail ?? '') : why.reason]
     if (signal.aborted || next === undefined) {
-      await call(to, { action: 'give-up', move }, ending)
+      await giveUp(ending)
       const reason = signal.aborted ? 'cancelled' : why.reason
       return { result: 'stayed', reason, ...(why.detail ? { detail: why.detail } : {}) }
     }
@@ -343,8 +359,12 @@ async function driveBotMove(
   }
 
   let result: Result | Unknown | null = null
+  const paired = (from ?? to)!
   for (let tries = 1; !result;) {
-    const answer = await withRemoteHost((from ?? to)!, here, signal, async (remote, active) => {
+    const answer = await withRemoteHost(paired, here, signal, async (remote, active) => {
+      if (remote !== params.installationId) {
+        return { reason: 'wrong-host' as const }
+      }
       const account = await sharedAccount(remote, active)
       if (typeof account !== 'string') {
         result = account
@@ -359,6 +379,10 @@ async function driveBotMove(
     if (!result && answer) {
       if (answer.reason !== 'offline') {
         return { result: 'stayed', reason: answer.reason }
+      }
+      const known = await listEnvironments(getRuntimeEnvironmentRegistryRoot())
+      if (!known.some(({ id }) => id === paired)) {
+        return { result: 'stayed', reason: 'wrong-host' }
       }
       waits = 'offline'
       idle++
@@ -375,20 +399,21 @@ async function driveBotMove(
 }
 
 /** By bot. A move goes on when the window that asked for it closes. */
-const running = new Map<string, AbortController>()
+const running = new Map<string, { run: string; cancel: AbortController }>()
 
 /** Only a person's own window, never a bot, a worker or a command line, moves a bot or stops that. */
 const isOwnWindow = (ctx: RpcContext) => ctx.caller?.kind === 'desktop'
 
-export function cancelBotMove(ctx: RpcContext, botId: string): void {
+/** By run, not by bot: a window may still show the last one while another has begun. */
+export function cancelBotMove(ctx: RpcContext, run: string): void {
   if (!isOwnWindow(ctx)) {
     return
   }
-  const move = running.get(botId)
+  const move = running.values().find((each) => each.run === run)
   if (move) {
-    move.abort()
+    move.cancel.abort()
   } else {
-    hideBotMove(botId)
+    hideBotMove(run)
   }
 }
 
@@ -406,28 +431,22 @@ export async function startBotMove(
     return { result: 'stayed', reason: 'busy' }
   }
   const cancel = new AbortController()
-  running.set(botId, cancel)
+  const run = randomUUID()
+  running.set(botId, { run, cancel })
   const say = (progress: BotMoveProgress) => {
-    showBotMove(params, progress)
+    showBotMove({ ...params, run, progress })
     tell(progress)
   }
   const end = (result: Result) => {
-    showBotMove(params, result)
+    showBotMove({ ...params, run, progress: result })
     return result
   }
+  // From its first moment on, every window shows it and can call it off.
+  say({ phase: 'copying', tries: 1 })
   try {
-    // An update in between would leave the bot locked.
-    let last = await holdChatMoveInstall(botId, () =>
-      // Without the window's connection: what a step holds on to would end with it.
-      driveBotMove(
-        { ...ctx, signal: undefined, connectionId: undefined },
-        params,
-        say,
-        cancel.signal,
-        local
-      )
-    )
-    releaseChatMoveInstall(botId)
+    // Without the window's connection: what a step holds on to would end with it.
+    const own = { ...ctx, signal: undefined, connectionId: undefined }
+    let last = await driveBotMove(own, params, say, cancel.signal, local)
     while ('hear' in last) {
       await delay(TRY_AGAIN_MS)
       last = (await last.hear()) ?? last

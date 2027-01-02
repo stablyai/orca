@@ -10,13 +10,15 @@ export const BotMoveStart = lazyZodSchema(() =>
     botId: z.uuid(),
     from: z.string().min(1).nullable(),
     to: z.string().min(1).nullable(),
+    /** The paired computer that the person confirmed. Another one behind the same pairing gets nothing. */
+    installationId: z.uuid(),
     sourceLabel: ChatMoveLockParams.shape.label,
     targetLabel: ChatMoveLockParams.shape.label
   })
 )
 export type BotMoveStart = z.infer<typeof BotMoveStart>
 /** Calls a move off, or puts away what one ended with. */
-export const BotMoveCancel = lazyZodSchema(() => z.strictObject({ botId: z.uuid() }))
+export const BotMoveCancel = lazyZodSchema(() => z.strictObject({ run: z.uuid() }))
 
 export const BotMoveProgress = lazyZodSchema(() =>
   z.union([
@@ -48,7 +50,7 @@ export const BotMoveProgress = lazyZodSchema(() =>
     }),
     /** The bot is on the old computer as before, and only the person can remove why. `detail`: what was said no
      *  with, or what is in the way; for 'disk' and 'signed-out', 'source' or 'target'; for 'absent', the file
-     *  that is missing in the bot's home. */
+     *  that is missing in the bot's home; for 'not-installed', the agent that the new computer lacks. */
     z.strictObject({
       result: z.literal('stayed'),
       reason: chatMoveReason,
@@ -58,5 +60,10 @@ export const BotMoveProgress = lazyZodSchema(() =>
 )
 export type BotMoveProgress = z.infer<typeof BotMoveProgress>
 
-/** A move as every window of its desktop shows it, until it has moved or a person put away why it didn't. */
-export type BotMoveRun = BotMoveStart & { progress: BotMoveProgress }
+/** A move as every window of its desktop shows it, until the bot is there with everything, or a person put away
+ *  what it ended with. */
+export type BotMoveRun = BotMoveStart & {
+  /** Each start is another run. */
+  run: string
+  progress: BotMoveProgress
+}
