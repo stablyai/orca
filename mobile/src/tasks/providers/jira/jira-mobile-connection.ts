@@ -22,7 +22,7 @@ export type MobileJiraConnection = {
   unavailableReason: string | null
   /** The phone chose this site, so a status read already out must not put the old one back. */
   sitePicked?: true
-  /** No status has arrived on this connection yet. */
+  /** No live status has arrived on this connection yet; what shows is empty or kept from before. */
   unread?: true
 }
 

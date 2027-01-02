@@ -57,11 +57,12 @@ vi.mock('../../../platform/external-links/external-link', () => ({
   openExternalLink: vi.fn()
 }))
 
-const route = vi.hoisted(() => ({
+type Route = { hostId: string; client: unknown; state: string; hostCapabilities: string[] }
+const route = vi.hoisted((): Route => ({
   hostId: 'desktop-a',
-  client: null as unknown,
+  client: null,
   state: 'connected',
-  hostCapabilities: [] as string[]
+  hostCapabilities: []
 }))
 vi.mock('expo-router', () => ({ useLocalSearchParams: () => ({ hostId: route.hostId }) }))
 vi.mock('../../../navigation/route-handoff', () => ({ useRouteHandoff: () => null }))
@@ -308,6 +309,7 @@ const REFUSED_A = site('a', true)
 const B = site('b')
 const C = site('c')
 const C_DRAFT = ['c.atlassian.net/jira/your-work?tab=1', 'C@ACME.COM', 'replacement-token']
+const A_DRAFT = ['a.atlassian.net', 'a@acme.com', 'replacement-token']
 const B_DRAFT = ['b.atlassian.net', 'b@acme.com', 'replacement-token']
 
 // Query answers land in microtasks, so one turn of the event loop settles every read.
@@ -317,7 +319,7 @@ function useTasks() {
   const state = useMobileTasksRouteAndItemState()
   const tasksSupported =
     state.tasksSupportState.kind === 'supported' && state.tasksSupportState.client === state.client
-  const settings = useMobileTasksClientSettingsActions({
+  const model = {
     ...state,
     tasksSupported,
     setTaskStateHydrated: () => {},
@@ -325,10 +327,23 @@ function useTasks() {
     setTrustedOrcaHooks: () => {},
     setLinearStatusPickerItem: () => {},
     taskUiReady: tasksSupported
-  } as never)
-  const inert = new Proxy({}, { get: () => () => {} }) as never
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projections left out are read by lists and boards, which this does not render.
+  const settings = useMobileTasksClientSettingsActions(model as never)
+  const noop = () => {}
   return useMobileTasksProviderLoadActions(
-    useMobileTasksRuntimeHydration(settings, inert, inert, inert, inert)
+    useMobileTasksRuntimeHydration(
+      settings,
+      { closeOrcaYamlTrustPrompt: noop, closeWorkspaceCreation: noop },
+      {
+        closeBoardPickers: noop,
+        setGithubProjectHiddenFieldIdsByView: noop,
+        setGithubProjectSettings: noop,
+        setGithubProjectTable: noop
+      },
+      { closeProjectRow: noop, setProjectRepoNotInOrca: noop },
+      { setActionItem: () => 0 }
+    )
   )
 }
 
@@ -350,7 +365,7 @@ async function openFormFromRefusedA(draft = C_DRAFT) {
     jira: { sites: [REFUSED_A, B], selectedSiteId: 'b' }
   }
   const queries = { client: new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } }) }
-  const show = (next: Partial<typeof route>) =>
+  const show = (next: Partial<Route>) =>
     settle(() => {
       Object.assign(route, next)
       const element = createElement(QueryClientProvider, queries, createElement(Tasks))
@@ -360,6 +375,7 @@ async function openFormFromRefusedA(draft = C_DRAFT) {
         tree = create(element)
       }
     })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: picking a site reads only setJiraConnection, which is the real one.
   const pick = (id: string) => act(() => selectMobileTasksJiraSite(tasks as never, id))
   const open = () =>
     settle(() => {
@@ -472,15 +488,27 @@ describe('a saved or lost sign-in proves nothing more than the phone read', () =
     expect(form.shown()).toEqual({ draft: B_DRAFT, site: 'a' })
   })
 
-  it('when it was sent before the first status after a reconnect', async () => {
-    const form = await openFormFromRefusedA(B_DRAFT)
-    const status = form.holdStatus()
-    await form.reconnect()
-    form.desktop.connect = loseAnswer
-    await form.submit()
-    await settle(status.release)
-    expect(form.shown()).toEqual({ draft: B_DRAFT, site: 'a' })
-  })
+  it.each(['before', 'after'])(
+    'when it was sent ahead of the first status, from a form opened %s the reconnect',
+    async (opened) => {
+      const form = await openFormFromRefusedA(A_DRAFT)
+      if (opened === 'after') {
+        await form.cancel()
+      }
+      form.desktop.jira.sites = [site('a'), B]
+      const status = form.holdStatus()
+      await form.reconnect()
+      if (opened === 'after') {
+        form.pick('a')
+        await form.open()
+        fillDraft(tree!, A_DRAFT)
+      }
+      form.desktop.connect = loseAnswer
+      await form.submit()
+      await settle(status.release)
+      expect(form.shown()).toEqual({ draft: A_DRAFT, site: 'a' })
+    }
+  )
 
   it('when its site was refused only after the last full status', async () => {
     const form = await openFormFromRefusedA()
@@ -529,15 +557,14 @@ describe('Connect Jira closes on the site just signed in', () => {
     await form.check()
     form.pick('a')
     await form.open()
-    const draft = ['a.atlassian.net', 'a@acme.com', 'replacement-token']
-    fillDraft(tree!, draft)
+    fillDraft(tree!, A_DRAFT)
     form.desktop.connect = loseAnswer
     await form.submit()
     const status = form.holdStatus()
     await form.reconnect()
-    expect(form.shown().draft).toEqual(draft)
+    expect(form.shown().draft).toEqual(A_DRAFT)
     await settle(status.release)
-    expect(form.shown()).toEqual({ draft, site: 'a' })
+    expect(form.shown()).toEqual({ draft: A_DRAFT, site: 'a' })
     form.desktop.jira.sites = [site('a'), B]
     await form.reconnect()
     expect(form.shown()).toEqual({ draft: CLOSED, site: 'a' })

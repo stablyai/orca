@@ -146,7 +146,7 @@ export function useMobileTasksRuntimeHydration(
     if (kept.hydration && !viewShownRef.current) {
       // An open Connect Jira form takes only live answers: a kept one can predate a refusal.
       if (kept.jira && !jiraAccountBindingRef.current) {
-        setJiraConnection(kept.jira)
+        setJiraConnection({ ...kept.jira, unread: true })
       }
       applyView(kept.hydration)
     }
@@ -243,7 +243,7 @@ export function useMobileTasksRuntimeHydration(
     ) {
       setTasksSupportState({ kind: 'supported', client })
       if (kept.jira && !jiraAccountBindingRef.current) {
-        setJiraConnection(kept.jira)
+        setJiraConnection({ ...kept.jira, unread: true })
       }
       applyHydration(kept.hydration)
       applied = kept.hydration
