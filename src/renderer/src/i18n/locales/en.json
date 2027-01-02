@@ -35501,6 +35501,8 @@
       },
       "row": {
         "cancel": "Cancel",
+        "cancelItem": "Cancel item {{number}}",
+        "cancelWarning": "This cancels the entire item and may stop linked workers.",
         "done": "Done",
         "more": "More",
         "select": "Select {{title}}",
