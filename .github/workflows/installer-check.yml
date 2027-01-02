@@ -1,0 +1,75 @@
+name: Installer purge check
+on:
+  push:
+    branches: [brennanb2025/installer-purge-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      DO_NOT_TRACK: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: cp -r qa "$RUNNER_TEMP/qa"
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: 99e80aeea4d49cbf2d440a4d0abd7e01cc6cefe6
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Linux desktop
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb dbus libsecret-tools gnome-keyring
+      - name: Build target
+        shell: bash
+        env:
+          ORCA_CI_MAIN_SOURCEMAPS: '0'
+          VITE_EXPOSE_STORE: 'true'
+        run: |
+          mkdir -p isolated/home isolated/run && chmod 700 isolated/run
+          cp "$RUNNER_TEMP"/qa/* .
+          node patch.mjs
+          node config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
+          pnpm run build:electron-vite:parallel --mode e2e
+          pnpm run ensure:electron-runtime
+          node -e "console.log('BIN='+require('electron'))" >> "$GITHUB_ENV"
+      - name: Block credential calls
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $guard='native/windows-security/index.js'
+          Add-Content -LiteralPath $guard -Value @'
+
+          for (const name of ['readGenericCredential', 'writeGenericCredential', 'compareAndWriteGenericCredential']) {
+            module.exports[name] = () => {
+              require('node:fs').appendFileSync(process.env.QA_CREDENTIAL_LOG, name + '\n');
+              if (name === 'readGenericCredential') return null;
+              throw new Error('Credential Manager blocked by QA fixture');
+            };
+          }
+          '@
+      - name: Drive installer purge check
+        shell: bash
+        run: |
+          failed=0
+          for kind in cli leavecli section refreshcli; do
+            echo "=== CASE $kind ($RUNNER_OS) ==="
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              xvfb-run -a env -u DBUS_SESSION_BUS_ADDRESS -u GNOME_KEYRING_CONTROL HOME="$PWD/isolated/home" XDG_RUNTIME_DIR="$PWD/isolated/run" XDG_DATA_DIRS="$PWD/none" XDG_CONFIG_HOME="$PWD/isolated/home/.config" XDG_DATA_HOME="$PWD/isolated/home/.local/share" dbus-run-session --config-file="$PWD/bus.conf" -- bash private-keyring.sh node drive.mjs "$kind" now || failed=1
+            else
+              node drive.mjs "$kind" now || failed=1
+            fi
+          done
+          exit "$failed"
