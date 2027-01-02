@@ -69,6 +69,12 @@ export const LedgerHook = lazyZodSchema(() =>
 )
 export type LedgerHook = z.infer<typeof LedgerHook>
 
+/** A moving bot's. */
+export const MovedWebhooks = lazyZodSchema(() =>
+  z.strictObject({ hooks: z.array(LedgerHook), calls: z.array(LedgerCall) })
+)
+export type MovedWebhooks = z.infer<typeof MovedWebhooks>
+
 // A create that may have minted a hook before its automation was saved.
 const LedgerIntent = lazyZodSchema(() =>
   z.object({

@@ -350,6 +350,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
               listFilter={listFilter}
               onListFilterChange={onListFilterChange}
               hostEntries={hostFilterMenu.hosts}
+              legacyHostScopeKey={legacyScopeStableKey}
             />
           </div>
         }
@@ -363,6 +364,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
                 filter={shownFilter}
                 onChange={onListFilterChange}
                 hostEntries={hostFilterMenu.hosts}
+                legacyHostScopeKey={legacyScopeStableKey}
                 hostLabel={hostFilterMenu.selectedLabel}
                 onClearHost={() => {
                   onListFilterChange({ ...listFilter, hostStableKeys: [] })

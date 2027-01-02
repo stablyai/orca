@@ -16,15 +16,15 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import {
-  automationFilterExecutionHostId,
-  filterAutomationAgentOptions
+  filterAutomationAgentOptions,
+  formatAutomationAgentFilterValues
 } from './automation-list-agent-filter'
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
@@ -38,24 +38,29 @@ import {
   type AutomationListStatusFilter
 } from './automation-list-view'
 
+const EMPTY_CUSTOM_AGENTS: readonly { id: string; name: string }[] = []
+
 export function AutomationListFilterPills({
   filter,
   onChange,
   hostEntries,
+  legacyHostScopeKey,
   hostLabel,
   onClearHost
 }: {
   filter: AutomationListFilter
   onChange: (next: AutomationListFilter) => void
   hostEntries?: readonly AutomationHostCatalogEntry[]
+  legacyHostScopeKey?: string | null
   /** Label of the selected host filter, when one is active and clearable here. */
   hostLabel?: string | null
   onClearHost?: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const agentsVersion = useHostStructuredAgentsVersion()
+  const runtimeStatuses = useRuntimeStatusByEnvironmentId()
+  const customAgents = useAppStoreKey('settings', (settings) => settings?.customAcpAgents)
   const removeBotFilterLabel = useRemoveBotFilterLabel()
-  const agentExecutionHostId = automationFilterExecutionHostId(filter.hostStableKeys, hostEntries)
   const statusLabel = t('auto.components.automations.AutomationsPage.tableStatus', 'Status')
   const lastRunLabel = t('auto.components.automations.AutomationListFilterMenu.lastRun', 'Last run')
   const statusValueLabel =
@@ -73,8 +78,11 @@ export function AutomationListFilterPills({
           ? t('auto.components.automations.AutomationListFilterMenu.neverRan', 'Never ran')
           : null
   const agentValueLabel = filter.agentIds.length
-    ? recomputeOn([agentsVersion], () =>
-        filter.agentIds.map((agentId) => getAgentLabel(agentId, agentExecutionHostId)).join(', ')
+    ? recomputeOn([agentsVersion, customAgents], () =>
+        formatAutomationAgentFilterValues(filter.agentIds, filter.hostStableKeys, hostEntries, {
+          legacyHostScopeKey,
+          runtimeStatuses
+        })
       )
     : null
   const hostPillLabel = onClearHost ? (hostLabel ?? null) : null
@@ -170,18 +178,20 @@ function AutomationHostFilterRows({
 export function AutomationListFilterMenu({
   filter,
   onChange,
-  hostEntries
+  hostEntries,
+  legacyHostScopeKey
 }: {
   filter: AutomationListFilter
   onChange: (next: AutomationListFilter) => void
   /** Reuses the host catalog so this menu can never disagree with the row data. */
   hostEntries?: readonly AutomationHostCatalogEntry[]
+  legacyHostScopeKey?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const agentsVersion = useHostStructuredAgentsVersion()
+  const runtimeStatuses = useRuntimeStatusByEnvironmentId()
   const activeCount = countAutomationListFilters(filter)
   const selectedHostKeys = filter.hostStableKeys ?? []
-  const agentExecutionHostId = automationFilterExecutionHostId(selectedHostKeys, hostEntries)
 
   const toggleHost = (stableKey: string): void => {
     const nextHostKeys = selectedHostKeys.includes(stableKey)
@@ -192,11 +202,18 @@ export function AutomationListFilterMenu({
   const statusLabel = t('auto.components.automations.AutomationsPage.tableStatus', 'Status')
   const lastRunLabel = t('auto.components.automations.AutomationListFilterMenu.lastRun', 'Last run')
   const agentLabel = t('auto.components.automations.AutomationListFilterMenu.agent', 'Agent')
-  const customAgents = useAppStoreKey('settings')?.customAcpAgents ?? []
+  const customAgents =
+    useAppStoreKey('settings', (settings) => settings?.customAcpAgents) ?? EMPTY_CUSTOM_AGENTS
   const selectedAgentIds = filter.agentIds
   const [agentQuery, setAgentQuery] = React.useState('')
   const filteredAgents = recomputeOn([agentsVersion], () =>
-    filterAutomationAgentOptions(customAgents, agentQuery, agentExecutionHostId)
+    filterAutomationAgentOptions(customAgents, agentQuery, {
+      selectedHostKeys,
+      legacyHostScopeKey,
+      hostEntries,
+      selectedAgentIds,
+      runtimeStatuses
+    })
   )
 
   const toggleAgent = (agentId: (typeof filteredAgents)[number]['id']): void => {
@@ -331,7 +348,11 @@ export function AutomationListFilterMenu({
                 onSelect={(event) => event.preventDefault()}
               >
                 <span className="inline-flex size-3.5 shrink-0 items-center justify-center [&_img]:size-3.5 [&_svg]:size-3.5!">
-                  <AgentIcon agent={agent.id} executionHostId={agentExecutionHostId} size={14} />
+                  <AgentIcon
+                    agent={agent.agentId}
+                    executionHostId={agent.executionHostId}
+                    size={14}
+                  />
                 </span>
                 <span className="max-w-56 truncate">{agent.label}</span>
               </DropdownMenuCheckboxItem>
