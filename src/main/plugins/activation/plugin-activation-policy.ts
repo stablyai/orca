@@ -70,6 +70,22 @@ export type PluginPolicySource = Pick<
   | 'getRequiredPlugins'
 >
 
+/** Whether the person turned this plugin or all plugins off, or Orca blocked it: true by key alone,
+ *  so also for a plugin whose folder can't be read now. */
+export function isPluginTurnedOff(
+  source: Pick<
+    PluginPolicySource,
+    'isPluginSystemEnabled' | 'getDisabledPlugins' | 'getPluginKillListEntry'
+  >,
+  pluginKey: string
+): boolean {
+  return (
+    !source.isPluginSystemEnabled() ||
+    source.getDisabledPlugins().includes(pluginKey) ||
+    source.getPluginKillListEntry?.(pluginKey) != null
+  )
+}
+
 /** Live consent state. The feature flag is an authority boundary, not only a discovery hint:
  *  callers fail closed immediately even before async reconciliation ends. */
 export function livePluginActivationState(
