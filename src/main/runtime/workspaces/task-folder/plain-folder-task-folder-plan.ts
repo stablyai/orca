@@ -10,6 +10,7 @@ import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-pla
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-create-collision'
 import type { Store } from '../../../persistence/loading-store/store'
+import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import {
   getBranchConflictKind,
   resolveBranchConflictOrFlatten
@@ -124,6 +125,10 @@ async function assertValidNestedTaskParent(
       )
     }
     if (normalizedParentReal) {
+      // Why: realpath on a WSL path can start a stopped distro, and string comparison above already catches identical paths.
+      if (isWslBackedPath(trimmed)) {
+        continue
+      }
       const rootRealPath = await fs.realpath(trimmed).catch(() => null)
       if (
         rootRealPath &&
