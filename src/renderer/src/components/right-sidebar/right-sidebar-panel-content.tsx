@@ -7,7 +7,7 @@ import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chro
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
 import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
-import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { useAgentOfHome } from '@/lib/bots/workspaces/bot-workspace'
 import { isOthersBot } from '@/lib/bots/others-bot'
 
 const LinkedFolderList = lazy(() => import('./file-explorer/panel/LinkedFolderList'))
@@ -93,7 +93,7 @@ export function RightSidebarPanelContent({
   const isFolderWorkspace = useAppStoreKey('activeWorkspaceKey', (activeWorkspaceKey) =>
     activeWorkspaceKey ? physicalWorkspaceOf(activeWorkspaceKey).startsWith('folder:') : false
   )
-  const bot = useBotForWorkspace(useAppStoreKey('activeWorktreeId', (id) => id))
+  const bot = useAgentOfHome(useAppStoreKey('activeWorktreeId', (id) => id))
   if (bot && isOthersBot(bot)) {
     return <div className="flex-1" />
   }

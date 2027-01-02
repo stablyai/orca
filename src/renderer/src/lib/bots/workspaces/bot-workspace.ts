@@ -102,7 +102,7 @@ const folderOf = (workspaceId: string | null): string | null => {
 }
 
 /** The agent whose home this is, also while bots are off: another owner's stays closed then too. */
-export function useAgentOfHome(workspaceId: string): Bot | null {
+export function useAgentOfHome(workspaceId: string | null): Bot | null {
   return findBotByWorkspace(useBotsForHome(folderOf(workspaceId)), workspaceId)
 }
 
