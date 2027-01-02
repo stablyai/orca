@@ -147,6 +147,8 @@ export function SelectionAddToChatPopover({
           hideWhenDetached
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
+          // Closing the offer uses the key up: it must not also dismiss a waiting plan or its reply.
+          onEscapeKeyDown={(event) => event.stopPropagation()}
           // Keeps the selection, and the focus, where they are until the quote is taken.
           onMouseDown={(event) => event.preventDefault()}
           // Never takes focus itself, so it must not keep the composer from taking it.

@@ -11,6 +11,7 @@ import { flushSync } from 'react-dom'
 import {
   formatNativeChatQuote,
   nativeChatSelectionText,
+  readNativeChatQuotableSelection,
   shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
@@ -36,6 +37,7 @@ import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { findEditablePrimarySelectionPasteTarget } from '@/lib/clipboard/primary-selection/primary-selection-paste'
 import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSessionIdMenuItem'
 import { NativeChatSelectionQuote } from '../../selection-quotes/NativeChatSelectionQuote'
+import { openQuoteTarget } from '../../selection-quotes/open-quote-target'
 import { NativeChatPaneMenuItems } from './NativeChatPaneMenuItems'
 import { NativeChatStructuredPaneMenuItems } from './NativeChatStructuredPaneMenuItems'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
@@ -201,8 +203,12 @@ export function useNativeChatContextMenu({
       const selectedText = getNativeChatSelectedText(root)
       const missesSelection =
         selectedText !== '' && menuPointMissesSelection(event.clientX, event.clientY)
-      // Native menus drop a selection the press missed; editors own theirs, so only a reply's goes.
-      if (missesSelection && root && readNativeChatTranscriptSelection(root)) {
+      // Native menus drop a selection the press missed; editors own theirs, so only the chat's goes.
+      if (
+        missesSelection &&
+        root &&
+        (readNativeChatTranscriptSelection(root) || readNativeChatQuotableSelection(root))
+      ) {
         window.getSelection()?.removeAllRanges()
       }
       setState({
@@ -284,7 +290,9 @@ export function useNativeChatContextMenu({
             target={target}
             onQuote={(text) => {
               closeBeforeFocus()
-              composerRef.current?.appendText(formatNativeChatQuote(text))
+              openQuoteTarget(rootRef.current, composerRef.current)?.appendText(
+                formatNativeChatQuote(text)
+              )
             }}
             onReply={(replyTo) => {
               closeBeforeFocus()

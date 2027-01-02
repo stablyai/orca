@@ -26189,6 +26189,7 @@
         "deleted": "This chat was deleted on {{computer}}."
       },
       "loadingLatestMessages": "Loading latest messages…",
+      "quoteTooLong": "This quote is too long for the reply.",
       "terminalInstall": {
         "installing": "Installing {{agent}}",
         "terminal": "Installs in a terminal.",

@@ -7,6 +7,7 @@ import {
   readNativeChatQuotableSelection
 } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelection } from './native-chat-transcript-selection'
+import { openQuoteTarget } from './open-quote-target'
 import { SelectionAddToChatPopover } from './SelectionAddToChatPopover'
 
 function copyTranscriptSelectionOnSelect(root: HTMLElement): void {
@@ -47,10 +48,14 @@ export function NativeChatSelectionQuote({
       rootRef={rootRef}
       enabled={enabled}
       readQuotable={(root) =>
-        composerRef.current?.acceptsText() ? readNativeChatQuotableSelection(root) : null
+        openQuoteTarget(root, composerRef.current) ? readNativeChatQuotableSelection(root) : null
       }
       onSelectionSettled={copyTranscriptSelectionOnSelect}
-      onAdd={(text) => composerRef.current?.appendText(formatNativeChatQuote(text))}
+      onAdd={(text) =>
+        openQuoteTarget(rootRef.current, composerRef.current)?.appendText(
+          formatNativeChatQuote(text)
+        )
+      }
     />
   )
 }
