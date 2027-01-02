@@ -100,6 +100,13 @@ it.each([
   expect(await savedNextRun(save, 'paused')).toBe('nextRunAt: none')
 })
 
-it('prints the saved automation when its bot cannot be read after the save', async () => {
-  expect(await savedNextRun(EDIT, 'unreadable')).toBe('nextRunAt: 2030-01-01T00:00:00.000Z')
-})
+it.each([
+  ['create', CREATE],
+  ['edit', EDIT],
+  ['edit --enabled', ENABLE]
+])(
+  '%s says the next run is unknown when its bot cannot be read after the save',
+  async (_name, save) => {
+    expect(await savedNextRun(save, 'unreadable')).toBe('nextRunAt: unknown')
+  }
+)
