@@ -33,6 +33,7 @@ export function TaskPageLinearIssueTable({
     | 'linearAttachments'
     | 'linearPresentation'
     | 'composerActions'
+    | 'activeLinearList'
   >
 }): React.JSX.Element | null {
   const intlLocale = useIntlLocale()
@@ -45,6 +46,7 @@ export function TaskPageLinearIssueTable({
   const { effectiveLinearDisplayProperties, linearIssueGridStyle, linearIssueListRows } =
     groups.linearPresentation
   const { handleOpenOrUseLinearItem } = groups.composerActions
+  const { activeLinearIssueHasMore } = groups.activeLinearList
   const rowGroups = useMemo(() => {
     const result: {
       key: string
@@ -115,7 +117,10 @@ export function TaskPageLinearIssueTable({
               <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
                 {section.label}
               </span>
-              <span className="shrink-0 text-[11px] text-muted-foreground">{section.count}</span>
+              <span className="shrink-0 text-[11px] text-muted-foreground">
+                {section.count}
+                {activeLinearIssueHasMore ? '+' : null}
+              </span>
               <ChevronDown
                 className={cn(
                   'size-3 shrink-0 text-muted-foreground transition-transform',

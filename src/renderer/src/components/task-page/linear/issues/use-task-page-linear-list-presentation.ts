@@ -14,7 +14,7 @@ export function useTaskPageLinearListPresentation(
   const { linearDisplayProperties, linearGroupBy, linearOrderBy, linearTeamPropertyTouched } =
     groups.linearView
   const { linearTeamOptions, linearTeamSelection } = groups.linearTeamPicker
-  const { pagedLinearIssues } = groups.linearListPage
+  const { filteredLinearIssues } = groups.linearListPage
   const selectedLinearTeamForExternalLink = useMemo(() => {
     if (linearTeamSelection.size !== 1) {
       return null
@@ -54,8 +54,8 @@ export function useTaskPageLinearListPresentation(
     [linearIssueGridTemplate]
   )
   const linearIssueSections = useMemo(
-    () => groupLinearIssues(pagedLinearIssues, linearGroupBy, linearOrderBy, t),
-    [pagedLinearIssues, linearGroupBy, linearOrderBy, t]
+    () => groupLinearIssues(filteredLinearIssues, linearGroupBy, linearOrderBy, t),
+    [filteredLinearIssues, linearGroupBy, linearOrderBy, t]
   )
   const linearIssueListRows = useMemo<LinearIssueListRow[]>(
     () =>

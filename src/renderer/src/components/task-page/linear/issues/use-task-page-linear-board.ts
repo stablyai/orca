@@ -40,17 +40,17 @@ export function useTaskPageLinearBoard(
     linearBoardUpdatingIssueIds,
     setLinearBoardUpdatingIssueIds
   } = groups.linearBoardDrag
-  const { filteredLinearIssues, pagedLinearIssues } = groups.linearListPage
+  const { filteredLinearIssues } = groups.linearListPage
   const { invalidateLinearIssueLists } = appStoreActions
   const linearBoardSections = useMemo(
     () =>
       groupLinearIssues(
-        pagedLinearIssues,
+        filteredLinearIssues,
         linearGroupBy === 'none' ? 'status' : linearGroupBy,
         linearOrderBy,
         t
       ),
-    [pagedLinearIssues, linearGroupBy, linearOrderBy, t]
+    [filteredLinearIssues, linearGroupBy, linearOrderBy, t]
   )
   const linearStatusBoardEnabled = linearGroupBy === 'none' || linearGroupBy === 'status'
   const handleLinearBoardCardDragStart = useCallback(

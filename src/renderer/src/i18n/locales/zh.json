@@ -5186,7 +5186,6 @@
         "editReviewersWithCurrent": "编辑评审人：{{value0}}",
         "linearEmptyAttributeFilter": "没有匹配所选筛选条件的问题，请清除筛选条件或尝试其他条件",
         "linearEmptyUnfilteredScope": "此工作区范围内没有问题，请尝试搜索或调整团队",
-        "linearFetchMore": "加载更多",
         "linearHasWorktreeLoadFailed": "无法加载关联到 Orca 工作区的 Linear 议题",
         "linearHasWorktreePartialLoadFailed": "部分关联到 Orca 工作区的 Linear 议题无法加载，请刷新后重试",
         "linearHasWorktreeSearchPlaceholder": "筛选关联到 Orca 工作区的议题...",
@@ -30828,7 +30827,6 @@
     "linear": {
       "updateAccess": "更新访问权限",
       "addAccess": "添加 Linear 访问",
-      "fetchMore": "加载更多",
       "connectionFailed": "连接失败",
       "listLabel": "Linear 列表",
       "projectNotFound": "未找到项目",

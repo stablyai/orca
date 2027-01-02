@@ -5187,7 +5187,6 @@
         "editReviewersWithCurrent": "리뷰어 편집: {{value0}}",
         "linearEmptyAttributeFilter": "선택한 필터와 일치하는 이슈가 없습니다. 필터를 지우거나 다른 조건을 시도하세요.",
         "linearEmptyUnfilteredScope": "이 워크스페이스 범위에 이슈가 없습니다. 검색하거나 팀을 조정해 보세요.",
-        "linearFetchMore": "더 불러오기",
         "linearHasWorktreeLoadFailed": "Orca 워크스페이스에 연결된 Linear 이슈를 불러올 수 없습니다.",
         "linearHasWorktreePartialLoadFailed": "Orca 워크스페이스에 연결된 일부 Linear 이슈를 불러올 수 없습니다. 새로고침해 다시 시도하세요.",
         "linearHasWorktreeSearchPlaceholder": "Orca 워크스페이스에 연결된 이슈 필터...",
@@ -30930,7 +30929,6 @@
     "linear": {
       "updateAccess": "액세스 업데이트",
       "addAccess": "Linear 액세스 추가",
-      "fetchMore": "더 불러오기",
       "connectionFailed": "연결 실패",
       "listLabel": "Linear 목록",
       "projectNotFound": "프로젝트를 찾을 수 없습니다.",

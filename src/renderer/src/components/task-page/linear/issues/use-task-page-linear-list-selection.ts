@@ -48,8 +48,6 @@ export function useTaskPageLinearListSelection(
   const {
     linearIssues,
     linearIssueLimit,
-    linearIssuePage,
-    linearIssueLoadingTargetPage,
     linearIssuesHasMore,
     linearLoading,
     linearError,
@@ -60,8 +58,6 @@ export function useTaskPageLinearListSelection(
     linearProjectTab,
     linearProjectIssuesResult,
     linearProjectIssueLimit,
-    linearProjectIssuePage,
-    linearProjectIssueLoadingTargetPage,
     linearProjectIssuesLoading,
     linearProjectIssuesError
   } = groups.linearProject
@@ -69,8 +65,6 @@ export function useTaskPageLinearListSelection(
     selectedLinearCustomView,
     linearCustomViewIssuesResult,
     linearCustomViewIssueLimit,
-    linearCustomViewIssuePage,
-    linearCustomViewIssueLoadingTargetPage,
     linearCustomViewContentsLoading,
     linearCustomViewContentsError
   } = groups.linearCustomViews
@@ -138,18 +132,13 @@ export function useTaskPageLinearListSelection(
     selectedLinearCustomView?.model === 'issue' &&
     Boolean(linearCustomViewIssuesResult.hasMore) &&
     linearCustomViewIssueLimit < LINEAR_ISSUE_LIST_MAX
-  const activeLinearIssuePage =
+  // More issues exist in Linear than are loaded, whether or not more can still be requested.
+  const activeLinearIssueHasMore =
     selectedLinearProject && linearProjectTab === 'issues'
-      ? linearProjectIssuePage
+      ? Boolean(linearProjectIssuesResult.hasMore)
       : selectedLinearCustomView?.model === 'issue'
-        ? linearCustomViewIssuePage
-        : linearIssuePage
-  const activeLinearIssueLoadingTargetPage =
-    selectedLinearProject && linearProjectTab === 'issues'
-      ? linearProjectIssueLoadingTargetPage
-      : selectedLinearCustomView?.model === 'issue'
-        ? linearCustomViewIssueLoadingTargetPage
-        : linearIssueLoadingTargetPage
+        ? Boolean(linearCustomViewIssuesResult.hasMore)
+        : linearIssuesHasMore
   const activeLinearIssueCanLoadMore =
     selectedLinearProject && linearProjectTab === 'issues'
       ? canLoadMoreLinearProjectIssues
@@ -158,12 +147,6 @@ export function useTaskPageLinearListSelection(
         : canLoadMorePlainLinearIssues
   const activeLinearIssueCanRequestMore =
     activeLinearIssueCanLoadMore && !activeLinearIssueHasCollectionError
-  const activeLinearIssueLimit =
-    selectedLinearProject && linearProjectTab === 'issues'
-      ? linearProjectIssueLimit
-      : selectedLinearCustomView?.model === 'issue'
-        ? linearCustomViewIssueLimit
-        : linearIssueLimit
   const displayedLinearIssues = activeLinearIssues
   const linearIssueTeams = useMemo(
     () => linearTeamsFromIssues(displayedLinearIssues),
@@ -204,10 +187,8 @@ export function useTaskPageLinearListSelection(
       activeLinearIssueError,
       activeLinearIssueHasCollectionError,
       activeLinearIssueContextLabel,
-      activeLinearIssuePage,
-      activeLinearIssueLoadingTargetPage,
+      activeLinearIssueHasMore,
       activeLinearIssueCanRequestMore,
-      activeLinearIssueLimit,
       displayedLinearIssues
     }
   }

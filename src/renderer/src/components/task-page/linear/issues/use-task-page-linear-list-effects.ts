@@ -57,8 +57,6 @@ export function useTaskPageLinearListEffects(
     linearSearchTeamKey,
     linearIssueLimit,
     setLinearIssueLimit,
-    setLinearIssuePage,
-    setLinearIssueLoadingTargetPage,
     setLinearLoading,
     setLinearError,
     linearSearchInput,
@@ -79,8 +77,6 @@ export function useTaskPageLinearListEffects(
   useTaskPageLinearViewPersistence(groups)
   useEffect(() => {
     setLinearIssueLimit(LINEAR_ITEM_LIMIT)
-    setLinearIssuePage(0)
-    setLinearIssueLoadingTargetPage(null)
   }, [
     appliedLinearSearch,
     linearMode,
@@ -88,9 +84,7 @@ export function useTaskPageLinearListEffects(
     selectedLinearProject?.id,
     selectedLinearWorkspaceId,
     taskSource,
-    setLinearIssueLimit,
-    setLinearIssueLoadingTargetPage,
-    setLinearIssuePage
+    setLinearIssueLimit
   ])
 
   useEffect(() => {
@@ -209,7 +203,7 @@ export function useTaskPageLinearListEffects(
                 }
               : {}),
             ...(result && (!retainRows || failure.partial)
-              ? { hasMore: taskPageLinearIssuesHaveMore(result, effectiveLinearIssueLimit) }
+              ? { hasMore: taskPageLinearIssuesHaveMore(result) }
               : {}),
             ...failure,
             loading: view.kind === 'loading' && (retainRows || forceRefresh || result === null)

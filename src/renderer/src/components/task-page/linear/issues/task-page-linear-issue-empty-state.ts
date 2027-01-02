@@ -35,11 +35,3 @@ export function resolveLinearIssueEmptyKind(options: {
   }
   return 'unfiltered-scope'
 }
-
-export function shouldOfferLinearIssueFetchMore(options: {
-  emptyKind: LinearIssueEmptyKind
-  serverHasMore: boolean
-}): boolean {
-  // Offer more only when client-team filtering thinned a larger server window; server-filtered empties cannot benefit.
-  return options.emptyKind === 'client-team' && options.serverHasMore
-}

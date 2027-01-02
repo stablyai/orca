@@ -153,10 +153,6 @@ export function useTaskPageLinearViewState(
   const [linearProjectDetailError, setLinearProjectDetailError] = useState<string | null>(null)
   const [linearProjectTab, setLinearProjectTab] = useState<LinearProjectTab>('overview')
   const [linearProjectIssueLimit, setLinearProjectIssueLimit] = useState(LINEAR_ITEM_LIMIT)
-  const [linearProjectIssuePage, setLinearProjectIssuePage] = useState(0)
-  const [linearProjectIssueLoadingTargetPage, setLinearProjectIssueLoadingTargetPage] = useState<
-    number | null
-  >(null)
   const linearProjectIssueResult = useLinearIssueListResult<LinearCollectionResult<LinearIssue>>(
     JSON.stringify([
       scopeKey,
@@ -254,10 +250,6 @@ export function useTaskPageLinearViewState(
       setLinearProjectIssuesResult,
       linearProjectIssueLimit,
       setLinearProjectIssueLimit,
-      linearProjectIssuePage,
-      setLinearProjectIssuePage,
-      linearProjectIssueLoadingTargetPage,
-      setLinearProjectIssueLoadingTargetPage,
       linearProjectIssuesLoading,
       setLinearProjectIssuesLoading,
       linearProjectIssuesError,

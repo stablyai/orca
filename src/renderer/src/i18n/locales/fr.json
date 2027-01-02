@@ -6060,7 +6060,6 @@
         "editReviewersWithCurrent": "Modifier les reviewers : {{value0}}",
         "linearEmptyAttributeFilter": "Aucune issue ne correspond aux filtres sélectionnés. Effacez un filtre ou essayez d'autres critères.",
         "linearEmptyUnfilteredScope": "Aucune issue dans le périmètre de cet espace de travail. Essayez de rechercher ou d'ajuster les équipes.",
-        "linearFetchMore": "Charger plus",
         "jiraSortAscending": "croissant",
         "jiraSortDescending": "décroissant",
         "jiraSortBy": "Trier par",
@@ -31513,7 +31512,6 @@
     "linear": {
       "updateAccess": "Mettre à jour l’accès",
       "addAccess": "Ajouter l'accès Linear",
-      "fetchMore": "Charger plus",
       "connectionFailed": "Échec de la connexion",
       "listLabel": "Liste Linear",
       "projectNotFound": "Le projet est introuvable.",
