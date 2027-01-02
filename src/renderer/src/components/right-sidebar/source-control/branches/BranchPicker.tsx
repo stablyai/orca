@@ -45,8 +45,11 @@ export function BranchPicker({
   }, [picker.open, showCopyBranch, branch, picker.rows])
   // Use the same keyed list so a pending copy survives discovery of the current branch.
   const rows = fallbackCurrentRow ? [fallbackCurrentRow, ...picker.rows] : picker.rows
-  // Remote discovery may finish after cmdk has already highlighted a prefix match.
-  const currentRemote = rows.find((row) => row.current && row.exact)
+  // A full remote name can resolve to the current branch. Until discovery settles,
+  // keep Enter off prefix matches unless the user navigates to one.
+  const possibleRemote =
+    picker.branchQuery.endsWith(`/${branch}`) && rows.some((row) => row.searching)
+  const currentRemote = rows.find((row) => row.current && (row.exact || possibleRemote))
   const [selection, setSelection] = useState<{ row: BranchPickerRow; value: string }>()
   return (
     <Popover open={picker.open} onOpenChange={picker.setOpen}>
@@ -72,7 +75,7 @@ export function BranchPicker({
           shouldFilter={false}
           value={
             currentRemote
-              ? selection?.row === currentRemote
+              ? selection?.row.target === currentRemote.target
                 ? selection.value
                 : `local:${currentRemote.label}`
               : undefined
@@ -82,7 +85,10 @@ export function BranchPicker({
           <CommandInput
             placeholder={t('sourceControl.branchPicker.search', 'Search branches')}
             value={picker.query}
-            onValueChange={picker.setQuery}
+            onValueChange={(query) => {
+              setSelection(undefined)
+              picker.setQuery(query)
+            }}
           />
           {[blocker, picker.error ?? picker.discoveryError].map(
             (reason) =>
@@ -110,7 +116,7 @@ export function BranchPicker({
                 exactCurrentMatch={
                   row.current === true &&
                   picker.branchQuery !== '' &&
-                  (picker.branchQuery === row.label || row.exact === true)
+                  (picker.branchQuery === row.label || row === currentRemote)
                 }
                 showCopy={row.current && showCopyBranch && (!searched || searched === row.label)}
               />
