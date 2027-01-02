@@ -350,6 +350,13 @@ describe('a bot that gets a new owner on the same computer', () => {
     await vi.waitFor(() => expect(again).toHaveLength(1))
     // The cloud said `not_yet`.
     expect(owners.of(id)?.phase).toBe('said')
+    // Lea signs out, and can come back to what Lea said yes to.
+    cloud.account = null
+    expect([undefined, 'lea', 'ben'].map((next) => owners.letsIn(id, next))).toEqual([
+      true,
+      true,
+      false
+    ])
     const over = async (account: string, to: string) => {
       cloud.account = account
       const signedIn = await owners.begin({ ...MAYA, to }, [id])

@@ -224,15 +224,16 @@ export function botOldOwners(
     of: (botId: string): BotOldOwner | undefined =>
       deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId),
     /** Whether the bot keeps `next` not from signing in: it waits for an answer about its new owner or has one,
-     *  or they are who takes it. */
+     *  or they are who takes it, also as they come back before that is over. */
     letsIn: (botId: string, next?: string): boolean => {
       const row = deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId)
+      if (row?.phase !== 'said') {
+        return row !== undefined
+      }
       const isIn = () => deps().connectorCloud?.()?.signedInAccount() === next
-      return (
-        row !== undefined &&
-        (row.phase !== 'said' ||
-          (next !== undefined && row.to === next && (signingIn > 0 || isIn())))
-      )
+      return next === undefined
+        ? row.named
+        : row.to === next && (row.named || signingIn > 0 || isIn())
     },
     /** Before the new owner `to` is signed in: the bots here rest. One whose earlier hand-over isn't over keeps
      *  that. The answer is called once that sign-in is over, with whether they are signed in. */
