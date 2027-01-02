@@ -16,6 +16,7 @@ const ACTIVE_TYPING_HOLD_MS = 1500
 
 export type PtyDeliveryHold =
   | AntigravityDeliveryScreenHold
+  | 'dictation'
   | 'draft'
   | 'open-subagent'
   | 'overlay'

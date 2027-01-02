@@ -13,8 +13,9 @@ const CLAUDE_COVERED_INPUT_RE =
 const CLAUDE_PROMPT_SEARCH_RE = /^\s*(?:search prompts|no matching prompt):/
 const CLAUDE_INPUT_ROW_RE = /^(?:\u276F|!\u00A0)/
 
-function showsInputBox(lines: readonly string[]): boolean {
-  return lines.some(
+/** The prompt row of Claude's input box, or -1 without a box. */
+export function findClaudeInputRow(lines: readonly string[]): number {
+  return lines.findLastIndex(
     (line, index) =>
       CLAUDE_INPUT_ROW_RE.test(line) && COMPOSER_TOP_FRAME_PREFIX.test(lines[index - 1] ?? '')
   )
@@ -34,6 +35,6 @@ export function showsOpenClaudeMenu(screen: Pick<RuledScreen, 'lines'> | null): 
     (CLAUDE_MENU_KEY_ROW_RE.test(tail.join(' ').replace(/\s+/g, ' ')) ||
       tail.some((line) => CLAUDE_COVERED_INPUT_RE.test(line)) ||
       painted.some((line) => CLAUDE_MENU_TOP_RE.test(line))) &&
-    !showsInputBox(lines)
+    findClaudeInputRow(lines) === -1
   )
 }

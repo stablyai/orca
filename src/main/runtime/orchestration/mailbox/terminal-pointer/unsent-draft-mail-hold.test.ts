@@ -329,6 +329,50 @@ it.each<{ shown: string; agent?: TuiAgent; rows: string[] }>([
   }
 })
 
+/** Claude Code 2.1.354 during dictation. The box is empty until Claude hears the first words. */
+const dictationComposer = (indicator: string): string =>
+  `\x1b[?1049h\x1b[?1004h\x1b[?25l${claudeComposer()}\x1b[20;${80 - indicator.length}H${indicator}` +
+  `\x1b[22;3H\x1b[38;2;224;189;82m\u2582\x1b[m\x1b[3G`
+
+it.each(['● REC · tap to send', 'listening…', 'Transcribing…'])(
+  'never types mail into an empty box under "%s", and sends one notice for all of it after',
+  async (indicator) => {
+    const claude = await claudeWithMail()
+    const facts = claude.runtime.parts.records.terminalRunFacts
+    try {
+      facts.recordInput(PTY_ID, 'driving', ' ')
+      await claude.paint(dictationComposer(indicator))
+      const deliveredAt = [claude.sendMail(), claude.sendMail()]
+
+      await vi.advanceTimersByTimeAsync(9 * MINUTE)
+      expect(claude.write).not.toHaveBeenCalled()
+
+      await claude.paint(claudeComposer())
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(pointerCount(claude.write)).toBe(1)
+      expect(deliveredAt.map((read) => read())).toEqual([expect.any(String), expect.any(String)])
+    } finally {
+      claude.db.close()
+    }
+  }
+)
+
+it('delivers under a dictation indicator older than any recording Claude allows', async () => {
+  const claude = await claudeWithMail()
+  try {
+    claude.runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', ' ')
+    await claude.paint(dictationComposer('● REC · tap to send'))
+    const deliveredAt = claude.sendMail()
+
+    await vi.advanceTimersByTimeAsync(9 * MINUTE)
+    expect(deliveredAt()).toBeNull()
+    await vi.advanceTimersByTimeAsync(2 * MINUTE)
+    expect(deliveredAt()).toEqual(expect.any(String))
+  } finally {
+    claude.db.close()
+  }
+})
+
 // On a loaded machine: each look at the processes takes longer than the editor's own repaints.
 it.each([
   { opened: 'before the mail came', typed: 0 },
