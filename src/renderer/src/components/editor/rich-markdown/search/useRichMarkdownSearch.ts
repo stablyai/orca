@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
+import type { EditorEvents } from '@tiptap/core'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -8,6 +9,7 @@ import {
 } from '../../markdown-preview/search/markdown-preview-search'
 import { isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge } from '#shared/text-search/text-match-ranges'
 import {
+  activeRichMarkdownSearchMatchStart,
   createRichMarkdownSearchPlugin,
   findRichMarkdownSearchMatches,
   richMarkdownSearchPluginKey
@@ -220,9 +222,24 @@ export function useRichMarkdownSearch({
     [getLiveMatches, searchQuery]
   )
 
-  const handleEditorUpdate = useCallback(() => {
-    setSearchRevision((current) => current + 1)
-  }, [])
+  const handleEditorTransaction = useCallback(
+    ({ editor: changed, transaction }: EditorEvents['transaction']) => {
+      if (!transaction.docChanged) {
+        return
+      }
+      // Matches added or removed above must not hand the highlight, and Replace, to another one.
+      const activeStart = activeRichMarkdownSearchMatchStart(changed.state)
+      if (activeStart !== null) {
+        const index = findMatches(changed.state.doc, searchRequestQuery, {
+          matchCase,
+          wholeWord
+        }).findIndex((match) => match.to > activeStart)
+        setRawActiveMatchIndex(index)
+      }
+      setSearchRevision((current) => current + 1)
+    },
+    [findMatches, matchCase, searchRequestQuery, wholeWord]
+  )
 
   useEffect(() => {
     if (!editor) {
@@ -242,11 +259,12 @@ export function useRichMarkdownSearch({
       return
     }
 
-    editor.on('update', handleEditorUpdate)
+    // Why: a reload from disk or another view emits no 'update'.
+    editor.on('transaction', handleEditorTransaction)
     return () => {
-      editor.off('update', handleEditorUpdate)
+      editor.off('transaction', handleEditorTransaction)
     }
-  }, [editor, handleEditorUpdate, isSearchOpen])
+  }, [editor, handleEditorTransaction, isSearchOpen])
 
   useEffect(() => {
     if (!isSearchOpen) {
