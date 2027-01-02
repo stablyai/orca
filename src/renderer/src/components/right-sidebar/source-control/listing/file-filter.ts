@@ -42,17 +42,12 @@ export function filterSourceControlPathEntries<T extends SourceControlPathEntry>
   if (filter.tooLarge) {
     return []
   }
-  const words = toSearchWords(filter.normalizedFilter)
-  if (words.length === 0) {
+  if (!filter.normalizedFilter) {
     return entries
   }
+  const searchWords = toSearchWords(filter.normalizedFilter)
   return entries.filter(({ path, oldPath }) => {
-    const foldedPath = foldSearchText(path)
-    const foldedOldPath = oldPath !== undefined ? foldSearchText(oldPath) : null
-    return words.every(
-      (word) =>
-        includesComposedSearchText(foldedPath, word) ||
-        (foldedOldPath !== null && includesComposedSearchText(foldedOldPath, word))
-    )
+    const text = foldSearchText(`${path}\n${oldPath ?? ''}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
   })
 }
