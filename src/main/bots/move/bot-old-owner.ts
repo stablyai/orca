@@ -44,7 +44,8 @@ async function askForBot(
   cloud: TakeOverCloud,
   botId: string,
   { accountId, orgId, moveId, phase }: BotOldOwner,
-  mayAsk: () => boolean
+  mayAsk: () => boolean,
+  selectTeam: BotControllerDependencies['selectTeam']
 ): Promise<{ mark?: string | undefined } | 'refused' | 'not yet' | 'not asked' | null> {
   const path = `${CONNECTOR_PATHS.bots}/${encodeURIComponent(botId)}/take-overs/${moveId}`
   const body = { v: 1, orgId, ownerId: accountId }
@@ -62,6 +63,12 @@ async function askForBot(
   }
   // A server from before this answers 404 without a reason.
   const error = result.error ?? (result.status === 404 ? 'not_found' : '')
+  if (error === 'team_not_active' && mayAsk()) {
+    // For the next try: choosing it at the sign-in may have failed, or been cut.
+    await selectTeam?.(orgId).catch((failed: unknown) => {
+      console.warn('[bots] could not choose the team of a bot that gets a new owner', failed)
+    })
+  }
   if (phase === 'asked' && SAID_FIRST.has(error)) {
     return null
   }
@@ -166,7 +173,7 @@ export function botOldOwners(
       if (row.phase !== 'asked' && !(await save(botId, row, asked))) {
         return false
       }
-      const answer = await askForBot(cloud, botId, row, () => mayGoOn(asked))
+      const answer = await askForBot(cloud, botId, row, () => mayGoOn(asked), deps().selectTeam)
       if (answer === null) {
         return true
       }

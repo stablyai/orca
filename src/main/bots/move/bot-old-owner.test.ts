@@ -60,6 +60,7 @@ function start() {
   const closeOldOwner = vi.fn<NonNullable<BotControllerDependencies['closeOldOwner']>>(
     async () => {}
   )
+  const selectTeam = vi.fn<(orgId: string) => Promise<void>>(async () => {})
   const deps: BotControllerDependencies = {
     getStore: () => store,
     notifyBotsWritten: () => {},
@@ -73,6 +74,7 @@ function start() {
     accountUserId: () => cloud.account,
     connectorCloud: () => reached,
     closeOldOwner,
+    selectTeam,
     sharingOn: () => cloud.sharing
   }
   const bots = new BotController(deps)
@@ -83,7 +85,7 @@ function start() {
     (work) => work(store),
     () => new Promise((done) => again.push(done))
   )
-  return { store, bots, owners, cloud, again, closeOldOwner }
+  return { store, bots, owners, cloud, again, closeOldOwner, selectTeam }
 }
 
 /** Once what the steps before have begun is done. */
@@ -345,7 +347,7 @@ describe('a bot that gets a new owner on the same computer', () => {
   })
 
   it('is never at work for a third account, and its old owner’s only while it surely is theirs', async () => {
-    const { id, cloud, owners, again, rests, signIn } = await office()
+    const { id, cloud, owners, again, rests, signIn, selectTeam } = await office()
     await signIn()
     await vi.waitFor(() => expect(again).toHaveLength(1))
     // The cloud said `not_yet`.
@@ -381,6 +383,8 @@ describe('a bot that gets a new owner on the same computer', () => {
       await here(owners)
       expect([rests(), owners.of(id)?.phase]).toEqual([true, 'asked'])
     }
+    // Else it would say so for good.
+    expect(selectTeam.mock.calls).toEqual([['org_acme']])
     // This it says after.
     cloud.answer = no(409, 'not_offered')
     cloud.account = 'lea'
