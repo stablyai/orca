@@ -64,8 +64,10 @@ export function isAgentCapabilitiesDone(state: AgentCapabilitiesState): boolean 
   )
 }
 
-// Upgrade eligibility keeps the pre-browser rules as the live checklist evolves.
-export function hasCompletedPreBrowserSetup(input: FeatureWallSetupProgressInput): boolean {
+type SetupGuideProgressInput = FeatureWallSetupProgressInput & { taskSourceUnconfirmed: boolean }
+
+// Resolve independent requirements first. An unverified task source must not decide a one-time migration.
+export function hasCompletedPreBrowserSetup(input: SetupGuideProgressInput): boolean | undefined {
   return (
     Boolean(input.settings?.defaultTuiAgent) &&
     input.settings?.defaultTuiAgent !== 'blank' &&
@@ -74,9 +76,9 @@ export function hasCompletedPreBrowserSetup(input: FeatureWallSetupProgressInput
     input.settings.notifications.agentTaskComplete === true &&
     hasFeatureInteraction(input.featureInteractions, 'terminal-pane-split') &&
     countAvailableNonMainWorktrees(selectWorktreesByRepo(input)) >= 1 &&
-    input.hasConnectedTaskSource &&
     setupGuideAgentCapabilitiesDone(input) &&
-    input.hasSetupScript
+    input.hasSetupScript &&
+    (input.taskSourceUnconfirmed ? undefined : input.hasConnectedTaskSource)
   )
 }
 
@@ -111,9 +113,9 @@ export function getFeatureWallSetupProgress(
   }
 }
 
-export function getSetupGuideProgressSnapshot(input: FeatureWallSetupProgressInput): {
+export function getSetupGuideProgressSnapshot(input: SetupGuideProgressInput): {
   rawProgress: FeatureWallSetupProgress
-  preBrowserSetupComplete: boolean
+  preBrowserSetupComplete: boolean | undefined
 } {
   return {
     rawProgress: getFeatureWallSetupProgress(input),

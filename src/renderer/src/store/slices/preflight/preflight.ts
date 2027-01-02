@@ -1,3 +1,4 @@
+import { isGhAuthUnconfirmed } from '#shared/github/accounts/gh-preflight-auth'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { getActiveWorkspaceOwnerTarget } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
@@ -25,7 +26,9 @@ export type PreflightSlice = {
   preflightStatusHost: PreflightStatusHost | null
 
   /** `wakeWslDistro`: a click meant to start the focused workspace's stopped WSL distro; focus is not one. */
-  refreshPreflightStatus: (options?: PreflightCheckOptions) => Promise<void>
+  refreshPreflightStatus: (
+    options?: PreflightCheckOptions & { retryUnconfirmedGhFor?: string }
+  ) => Promise<void>
   invalidatePreflightStatus: () => void
 }
 
@@ -94,6 +97,15 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
     const wake = options?.wakeWslDistro === true
     const context = getLocalPreflightContext(get())
     const contextKey = localPreflightContextKey(context)
+    // A deferred GitHub retry may run after a host switch or a conclusive check.
+    if (
+      options?.retryUnconfirmedGhFor !== undefined &&
+      (options.retryUnconfirmedGhFor !== contextKey ||
+        get().preflightStatusContextKey !== contextKey ||
+        !isGhAuthUnconfirmed(get().preflightStatus?.gh))
+    ) {
+      return
+    }
     if (!force && forcedPreflightRequest?.key === contextKey) {
       return forcedPreflightRequest.promise
     }

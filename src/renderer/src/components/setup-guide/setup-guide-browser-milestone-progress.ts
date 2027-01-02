@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   FEATURE_WALL_SETUP_STEPS,
@@ -9,7 +9,8 @@ import { appStoreActions } from '@/store/actions'
 
 export function useSetupGuideBrowserMilestoneProgress(
   rawProgress: FeatureWallSetupProgress,
-  preBrowserSetupComplete: boolean
+  preBrowserSetupComplete: boolean | undefined,
+  verification: { contextKey: string; retryAt: number | undefined } | undefined
 ): FeatureWallSetupProgress {
   const setupGuideSidebarDismissed = useAppStoreKey('setupGuideSidebarDismissed')
   const browserMilestoneMigrated = useAppStoreKey('setupGuideBrowserMilestoneMigrated')
@@ -22,10 +23,42 @@ export function useSetupGuideBrowserMilestoneProgress(
           setupGuideSidebarDismissed
         })
       : false
-  const effectiveLegacyComplete = browserMilestoneLegacyComplete || pendingLegacyComplete
+  const effectiveLegacyComplete = browserMilestoneLegacyComplete || pendingLegacyComplete === true
+
+  // A forced check temporarily clears readiness. Keep the attempt across that
+  // transition so another provisional response cannot start a refresh loop.
+  const attemptedContext = useRef<string | null>(null)
+  const contextKey = verification?.contextKey
+  const retryAt = verification?.retryAt
+  useEffect(() => {
+    if (contextKey === undefined) {
+      attemptedContext.current = null
+      return
+    }
+    if (pendingLegacyComplete !== undefined) {
+      return
+    }
+    const verify = (): void => {
+      attemptedContext.current = contextKey
+      void appStoreActions.refreshPreflightStatus({
+        force: true,
+        retryUnconfirmedGhFor: contextKey
+      })
+    }
+    if (retryAt !== undefined && retryAt > Date.now()) {
+      const timer = setTimeout(verify, retryAt - Date.now())
+      return () => clearTimeout(timer)
+    }
+    if (attemptedContext.current !== contextKey) {
+      verify()
+    }
+    // The user can unlock Keychain outside Orca without closing the guide.
+    window.addEventListener('focus', verify)
+    return () => window.removeEventListener('focus', verify)
+  }, [contextKey, pendingLegacyComplete, retryAt])
 
   useEffect(() => {
-    if (browserMilestoneMigrated || !rawProgress.ready) {
+    if (browserMilestoneMigrated || !rawProgress.ready || pendingLegacyComplete === undefined) {
       return
     }
     markBrowserMilestoneMigrated(pendingLegacyComplete)
@@ -43,9 +76,9 @@ export function useSetupGuideBrowserMilestoneProgress(
 }
 
 export function shouldMarkBrowserMilestoneLegacyComplete(input: {
-  preBrowserSetupComplete: boolean
+  preBrowserSetupComplete: boolean | undefined
   setupGuideSidebarDismissed: boolean
-}): boolean {
+}): boolean | undefined {
   return input.setupGuideSidebarDismissed || input.preBrowserSetupComplete
 }
 

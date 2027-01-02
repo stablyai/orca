@@ -1,3 +1,4 @@
+import { isGhAuthUnconfirmed } from '#shared/github/accounts/gh-preflight-auth'
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -41,13 +42,14 @@ export function useFeatureWallTaskSourcePresentation(
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
+  const githubUnconfirmed = isGhAuthUnconfirmed(preflightStatus?.gh)
 
   useEffect(() => {
     if (!isOpen) {
       return
     }
     // Refresh connection facts before choosing setup-oriented tour copy.
-    if (!preflightStatusCurrent || !preflightStatusChecked) {
+    if (!preflightStatusCurrent || !preflightStatusChecked || githubUnconfirmed) {
       void refreshPreflightStatus()
     }
     if (!linearStatusCurrent || !linearStatusChecked) {
@@ -60,6 +62,7 @@ export function useFeatureWallTaskSourcePresentation(
     checkJiraConnection,
     checkLinearConnection,
     expectedPreflightContextKey,
+    githubUnconfirmed,
     isOpen,
     jiraStatusCurrent,
     jiraStatusChecked,
@@ -78,7 +81,7 @@ export function useFeatureWallTaskSourcePresentation(
     preflightStatus: preflightStatus && {
       ...preflightStatus,
       gh:
-        preflightStatus.gh.fromWslCache || preflightStatus.gh.authRetryAt
+        githubUnconfirmed || preflightStatus.gh.fromWslCache || preflightStatus.gh.authRetryAt
           ? undefined
           : preflightStatus.gh,
       glab: preflightStatus.glab?.fromWslCache ? undefined : preflightStatus.glab

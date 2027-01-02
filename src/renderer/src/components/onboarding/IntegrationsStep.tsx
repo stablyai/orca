@@ -1,3 +1,4 @@
+import { isGhAuthUnconfirmed } from '#shared/github/accounts/gh-preflight-auth'
 import { useEffect, useState } from 'react'
 import { ExternalLink, Github, Terminal } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
@@ -105,7 +106,7 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
                 : t('auto.components.onboarding.IntegrationsStep.d6e5dba05a', 'Sign in')}
             </Button>
           ) : null}
-          {state !== 'connected' ? (
+          {state !== 'connected' || isGhAuthUnconfirmed(preflightStatus?.gh) ? (
             <Button
               variant="ghost"
               size="sm"
