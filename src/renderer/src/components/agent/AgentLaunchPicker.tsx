@@ -1,3 +1,6 @@
+import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { shallow } from '@/store/shallow'
 import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -14,18 +17,18 @@ import { AgentMenuLoadingRows } from './launch-menu/AgentMenuLoadingRows'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAgentPickerDraftScope } from './agent-launch-picker-drafts'
 import type { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
-import type { AgentPickerRailVariant } from './AgentPickerAgentRail'
+import type { AgentPickerRailVariant } from './launch-picker/AgentPickerAgentRail'
 import { isAgentMenuZeroReady } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import { AgentLaunchPickerTrigger } from './AgentLaunchPickerTriggerLabel'
-import { useAgentLaunchPickerTypedQuery } from './use-agent-launch-picker-typed-query'
-import type { AgentLaunchDefaultsFields } from './AgentLaunchDefaultsFields'
+import { useAgentLaunchPickerTypedQuery } from './launch-picker/use-agent-launch-picker-typed-query'
+import type { AgentLaunchDefaultsFields } from './launch-setup/AgentLaunchDefaultsFields'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
 import { rememberPickedAgentModel } from './agent-launch-setup-state'
-import { useAgentLaunchPickerFieldText } from './use-agent-launch-picker-field-text'
+import { useAgentLaunchPickerFieldText } from './launch-picker/use-agent-launch-picker-field-text'
 import { useAgentLaunchPickerInventory } from './use-agent-launch-picker-inventory'
-import { closedAgentPickerReads } from './use-closed-agent-picker-inventory'
+import { closedAgentPickerReads } from './picker-catalog/use-closed-agent-picker-inventory'
 import {
   readAgentLaunchPickerPlacement,
   type AgentLaunchPickerPlacement
@@ -33,7 +36,7 @@ import {
 import {
   useAgentLaunchPickerEffortStep,
   type AgentLaunchPickerEffortStep
-} from './use-agent-launch-picker-effort-step'
+} from './launch-picker/use-agent-launch-picker-effort-step'
 import {
   agentPickerDraft,
   type AgentPickerDraft,
@@ -46,10 +49,13 @@ const PLACEMENT_GAP = AGENT_LAUNCH_PICKER_SIDE_OFFSET + AGENT_LAUNCH_PICKER_COLL
 
 // The open menu's rows, search and setup card load apart from the closed field; mounting warms them.
 // Contained in the popup's own boundary so a failed chunk never unmounts the composer or settings pane.
-const AgentLaunchPickerPopupBody = lazyWithPreload(() => import('./AgentLaunchPickerPopupBody'), {
-  reloadKey: 'agent-launch-picker-popup',
-  canRecover: () => false
-})
+const AgentLaunchPickerPopupBody = lazyWithPreload(
+  () => import('./launch-picker/AgentLaunchPickerPopupBody'),
+  {
+    reloadKey: 'agent-launch-picker-popup',
+    canRecover: () => false
+  }
+)
 
 const portalOrInline = (node: ReactNode, container: HTMLElement | null | undefined) =>
   container ? createPortal(node, container) : container === undefined ? node : null
@@ -196,6 +202,36 @@ export const AgentLaunchPicker = memo(
       },
       [onOpenChange, leading, getPendingEntries, setInitialQuery]
     )
+    useEffect(() => {
+      if (!chip || disabled || open) {
+        return
+      }
+      const platform = getShortcutPlatform()
+      const onKeyDown = (event: KeyboardEvent): void => {
+        if (
+          !event.shiftKey ||
+          event.defaultPrevented ||
+          isImeOwnedKeyboardEvent(event) ||
+          !(event.target instanceof Node) ||
+          trigger.current?.disabled ||
+          !trigger.current?.closest('[data-start-page-box]')?.contains(event.target) ||
+          !(
+            keybindingMatchesInput('Ctrl+Shift+M', event, platform) ||
+            keybindingMatchesInput('Mod+Shift+I', event, platform)
+          )
+        ) {
+          return
+        }
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        if (!event.repeat) {
+          setOpen(true)
+        }
+      }
+      // Inside the composer these chords take priority over Ports and New Markdown.
+      addAppKeyListener('keydown', onKeyDown, { first: true })
+      return () => removeAppKeyListener('keydown', onKeyDown)
+    }, [chip, disabled, open, setOpen])
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
     const tuiAgent = agent && isTuiAgent(agent) ? agent : null
     const observedEntries = useAgentLaunchPickerInventory(
@@ -267,6 +303,8 @@ export const AgentLaunchPicker = memo(
     const { label, detail, spokenName, surfaceAside, terminalPill } = useAgentLaunchPickerFieldText(
       {
         agent,
+        executionHostId:
+          model.state === 'settled' ? model.pickerContext?.executionHostId : model.executionHostId,
         entry,
         draft,
         surface,

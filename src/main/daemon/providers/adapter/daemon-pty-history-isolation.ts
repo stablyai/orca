@@ -1,5 +1,5 @@
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
-import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
+import { resolveUnixShell } from '../../../providers/local-pty/local-pty-executable-spawn'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import {
   injectHistoryEnv,
@@ -23,16 +23,20 @@ export function isolatesHistory(
 /** Gives a new shell the history file of its workspace. */
 export function withHistoryIsolation(
   opts: PtySpawnOptions,
-  wslDistro: string | undefined
+  wslDistro: string | undefined,
+  effectiveCwd: string | undefined
 ): PtySpawnOptions {
   if (!isolatesHistory(opts, wslDistro)) {
     return opts
   }
   const env = { ...opts.env }
-  const preferredShell = wslDistro
+  const shellPath = wslDistro
     ? 'bash'
-    : opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh'
-  const shellPath = resolveUnixShellPath(preferredShell)
+    : resolveUnixShell(
+        opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh',
+        effectiveCwd,
+        env.PATH
+      ).path
   const result = injectHistoryEnv(
     env,
     opts.worktreeId,

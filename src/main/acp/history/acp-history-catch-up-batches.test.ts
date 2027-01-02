@@ -285,6 +285,54 @@ describe('ACP history catch-up batch splitting', () => {
     ])
   })
 
+  it('does not rewrite a tool row whose end an earlier import saw', async () => {
+    const { journal, sink, warnings, logger } = await openHarness()
+    const importTool = async (status: 'in_progress' | 'completed') => {
+      await catchUpAcpHistory({
+        sessionId: SESSION,
+        agent: 'opencode',
+        providerSessionId: PROVIDER_SESSION,
+        dialect: OPENCODE_DIALECT,
+        identity: 'user-message-id',
+        frames: [
+          chunkFrame('user', 'msg_u1', 'Initial prompt'),
+          chunkFrame('agent', 'msg_initial', 'Initial reply'),
+          chunkFrame('user', 'msg_outside', 'List the files'),
+          {
+            method: 'session/update',
+            params: {
+              sessionId: PROVIDER_SESSION,
+              update: {
+                sessionUpdate: 'tool_call',
+                toolCallId: 'call-1',
+                title: 'ls',
+                kind: 'execute',
+                status,
+                rawInput: { command: 'ls' }
+              }
+            }
+          }
+        ],
+        sink,
+        assertCurrent: () => {},
+        logger
+      })
+      return (await readTestJournalItems(journal)).find(({ body }) => body.kind === 'tool-call')
+    }
+
+    expect(await importTool('in_progress')).toMatchObject({
+      revision: 1,
+      body: { state: 'running' }
+    })
+    const ended = await importTool('completed')
+    expect(ended).toMatchObject({
+      revision: 2,
+      body: { state: 'completed', completedAt: 1_700_000_000 }
+    })
+    expect(await importTool('completed')).toEqual(ended)
+    expect(warnings).toEqual([])
+  })
+
   it('splits >1,024 mixed native follow-ups, tombstones, and outside turns in order and stays idempotent', async () => {
     const { journal, sink, warnings, logger } = await openHarness({ withDividerForTurn: 'msg_u1' })
     const followupCount = 1_021

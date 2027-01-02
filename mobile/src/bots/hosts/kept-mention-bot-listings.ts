@@ -63,7 +63,7 @@ export const mentionListingStoreKey = (execHostId: ExecutionHostId): string =>
 const pageStore = (hostId: string) =>
   readPageComputers()?.storeOf(hostId) ??
   (readPageComputers() === null && readPageHostProfile()?.id === hostId
-    ? readPageDeviceStore()
+    ? readPageDeviceStore(hostId)
     : null)
 
 const pageMentionStore: KeptServerBotStore = {
@@ -84,8 +84,8 @@ const pageMentionStore: KeptServerBotStore = {
   }
 }
 
-const mentionDeviceStore = (): Promise<KeptServerBotStore | null> =>
-  readPageComputers() !== null || readPageDeviceStore() !== null
+const mentionDeviceStore = (hostId: string): Promise<KeptServerBotStore | null> =>
+  readPageComputers() !== null || readPageDeviceStore(hostId) !== null
     ? Promise.resolve(pageMentionStore)
     : keptServerBotStore()
 
@@ -168,7 +168,7 @@ function startFlush(pairedHostId: string): Promise<void> {
     for (let batch = pending.get(pairedHostId); batch?.size; batch = pending.get(pairedHostId)) {
       pending.delete(pairedHostId)
       const entries = [...batch].filter(([, op]) => keptBotsUsable(pairedHostId, op.generation))
-      const store = entries.length ? await mentionDeviceStore().catch(() => null) : null
+      const store = entries.length ? await mentionDeviceStore(pairedHostId).catch(() => null) : null
       const usable = store
         ? entries.filter(([, op]) => keptBotsUsable(pairedHostId, op.generation))
         : []
@@ -349,7 +349,7 @@ export async function readKeptMentionBotListings(
   void (pending.get(pairedHostId)?.size && startFlush(pairedHostId))
   await flushing.get(pairedHostId)?.catch(() => undefined)
   const store = keptBotsUsable(pairedHostId, generation)
-    ? await mentionDeviceStore().catch(() => null)
+    ? await mentionDeviceStore(pairedHostId).catch(() => null)
     : null
   const mentionKeys = targets.map((t) => mentionListingStoreKey(t.exec))
   const pass1 = store

@@ -20,7 +20,6 @@ import { QuickCommandsToolbar } from './QuickCommandsToolbar'
 import { QUICK_COMMANDS_SETTINGS_TARGET_ID } from './quick-commands-search'
 import { GLOBAL_SCOPE_KEY } from './QuickCommandsScopeFilter'
 import {
-  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
@@ -30,6 +29,7 @@ import {
   shouldShowTerminalQuickCommandHostOwnership
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { appStoreActions } from '@/store/actions'
+import { getQuickCommandScopeRepos } from '@/lib/terminal/quick-commands/quick-command-scope-repos'
 
 type QuickCommandsPaneProps = {
   settings: GlobalSettings
@@ -151,11 +151,8 @@ export function QuickCommandsPane({
   }
 
   const hostRepos = useMemo(
-    () =>
-      selectedEnvironmentId
-        ? repos.filter((repo) => getRepoExecutionHostId(repo) === selectedHostId)
-        : repos,
-    [repos, selectedEnvironmentId, selectedHostId]
+    () => getQuickCommandScopeRepos(repos, selectedHostId),
+    [repos, selectedHostId]
   )
   const repoById = useMemo(() => new Map(hostRepos.map((repo) => [repo.id, repo])), [hostRepos])
 

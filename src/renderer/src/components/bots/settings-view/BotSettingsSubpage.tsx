@@ -21,7 +21,13 @@ import { BotWhoCanAskPage } from './BotWhoCanAskPage'
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
 function SoulPage({ bot, home }: { bot: Bot; home: BotHome }): React.JSX.Element {
-  return <BotSoulBody home={home} onOpenAsFile={() => openBotHomeFileTab(bot, home, 'SOUL.md')} />
+  return (
+    <BotSoulBody
+      bot={bot}
+      home={home}
+      onOpenAsFile={() => openBotHomeFileTab(bot, home, 'SOUL.md')}
+    />
+  )
 }
 
 /** The bot's home folder isn't loaded in this window, so its files can't be read here. */
@@ -29,11 +35,15 @@ function NoHome({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   return (
     <p className="px-1 text-xs leading-5 text-muted-foreground">
-      {t(
-        'bots.settingsView.noHome',
-        'Can’t open {{name}}’s soul and memory here. They stay in its folder at {{path}}.',
-        { name: bot.name, path: botFolderDisplay(bot.folder) }
-      )}
+      {bot.shareViewer
+        ? t('bots.settingsView.noHomeShared', 'Can’t open {{name}}’s soul and memory here.', {
+            name: bot.name
+          })
+        : t(
+            'bots.settingsView.noHome',
+            'Can’t open {{name}}’s soul and memory here. They stay in its folder at {{path}}.',
+            { name: bot.name, path: botFolderDisplay(bot.folder) }
+          )}
     </p>
   )
 }

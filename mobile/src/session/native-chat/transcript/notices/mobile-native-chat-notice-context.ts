@@ -1,3 +1,4 @@
+import type { AgentSessionFailureView } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
 import type { ChatAccountSignIn } from '../../../../accounts/sign-in/use-chat-account-sign-in'
 import { createContext } from 'react'
@@ -8,9 +9,11 @@ import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-
 /** What a notice row needs: the Orca host behind the chat (null when unnamed), the agent, and Continue for an Orca-stopped turn. */
 export type MobileNativeChatNoticeView = {
   hostName: string | null
+  /** Raw agent id for built-in setup/sign-in lookups; never a custom agent's display name. */
+  agent?: string
   agentName?: string
   /** A group room has no /clear, so some notices say another way out there. */
-  view?: 'chat' | 'group'
+  view?: AgentSessionFailureView
   continuation?: Pick<
     MobileStructuredInterruptedContinue,
     'continueAvailable' | 'offeredTurnItemId' | 'continueNow'

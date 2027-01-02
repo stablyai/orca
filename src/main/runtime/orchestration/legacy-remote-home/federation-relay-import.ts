@@ -79,7 +79,7 @@ export class FederationRelayImportStore extends OrchestrationStore {
         // A worker's non-reply status to its Run home records a passive progress note instead of waking.
         // Older remote hosts send replies as status with threadId and no replyTo; preserve those as waking.
         if (message.type === 'status' && !params.message.replyTo && !params.message.threadId) {
-          const note = formatWorkerStatusNote(params.message.subject, params.message.body)
+          const { note } = formatWorkerStatusNote(params.message.subject, params.message.body)
           progressUpdated = updateDispatchProgressNoteInTransaction(this.orchestration, {
             dispatchId: params.dispatchId,
             note

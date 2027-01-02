@@ -81,7 +81,7 @@ export function createBotUpdateSwitchTracker(sf: 'settings' | 'bot_set', ag: boo
       void (st !== 'superseded' && emitSw(sf, o, st === 'synced' ? undefined : SYNC_F[st]))
   }
 }
-export const composerBotSwitchOrigin = (t?: TBy, c?: CBy): S.BotAgentSwitchOrigin =>
+const composerBotSwitchOrigin = (t?: TBy, c?: CBy): S.BotAgentSwitchOrigin =>
   (t?.by === 'host' && 'desktop') ||
   (t?.by === 'agent' && 'cli') ||
   (t?.by === 'device' && (t.phone?.trim() ? 'mobile' : 'paired')) ||

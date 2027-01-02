@@ -14,7 +14,9 @@ import { cn } from '@/lib/class-names'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useNow } from '@/lib/window-activity/use-now'
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { RowDoneButton } from '../../threads/unified/RowDoneButton'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
@@ -315,6 +317,8 @@ export function ThreadAgentRow({
   archiveRunning: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const executionHostId = look.card.worktree.hostId
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const { name, forked } = useAgentRowConversationNaming(agent)
   const now = useNow(30_000)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, true)
@@ -369,9 +373,15 @@ export function ThreadAgentRow({
         <>
           <span
             className="inline-flex size-3.5 shrink-0 items-center justify-center"
-            title={formatAgentTypeLabel(agent.agentType)}
+            title={recomputeOn([revision, statuses], () =>
+              getAgentLabel(agent.agentType, executionHostId, statuses)
+            )}
           >
-            <AgentMarkIcon agentType={agent.agentType} active={LIVE_KINDS.has(signal.kind)} />
+            <AgentMarkIcon
+              agentType={agent.agentType}
+              executionHostId={executionHostId}
+              active={LIVE_KINDS.has(signal.kind)}
+            />
           </span>
           {message ? <span className="min-w-0 flex-1 truncate leading-3.5">{message}</span> : null}
           {cacheTimer ? (

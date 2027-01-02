@@ -1,3 +1,6 @@
+import { adoptDesktopBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
+import { createHostedBrowserSockets } from './backend-hosted-browser'
+import { createDesktopPairing } from './backend-desktop-pairing'
 import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import { setTerminalViewAttributes } from '../runtime/terminal/view/terminal-view-attribute-store'
 import { installBackendMobileHost } from './backend-mobile-host'
@@ -51,7 +54,11 @@ import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/brow
 import { createBackendRuntimeControl } from './backend-runtime-control'
 import { setBrowserHostClientProfileResolver } from '../runtime/browser-host/profiles/browser-host-client-profile-metadata'
 import { setManagedBrowserProfileDeleter } from '../runtime/browser-host/profiles/managed-browser-profile-removal'
-import { backendBrowserCommands, backendBrowserServices } from './backend-browser-commands'
+import {
+  backendBrowserCommands,
+  backendBrowserServices,
+  backendPlacementHost
+} from './backend-browser-commands'
 import { setRuntimeBrowserCommandsFactory } from '../runtime/browser/installation/runtime-browser-commands-factory'
 import { prepareDesktopBackendBrowserHost } from './backend-browser-startup'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
@@ -60,9 +67,11 @@ import { configureBackendWslHostsGate, createBackendWslStartup } from './backend
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { adoptOrcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
+import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
 import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
+import { profileStateWriterFailureOutcome } from '../persistence/profile-state/writer/profile-state-writer-errors'
 
 export type DesktopBackendRuntimeHost = {
   terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
@@ -89,6 +98,7 @@ export async function startDesktopBackendRuntimeHost(args: {
 }): Promise<DesktopBackendRuntimeHost> {
   const { config, control, abortSignal, progress, registerCleanup, runQuitHandlers } = args
   args.registerWorkerReceiver(installBackendHeavyWorkerHost(control))
+  let desktopDispatcher: RpcDispatcher | undefined
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined
@@ -98,6 +108,9 @@ export async function startDesktopBackendRuntimeHost(args: {
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
   restoreBackendSshHolds(config.sshHolds)
+  if (config.browserHostClientId) {
+    adoptDesktopBrowserClientHostId(config.browserHostClientId)
+  }
   await configureBackendWslHostsGate(config)
   if (config.orcaRootTrace) {
     adoptOrcaRootTraceAtEntry(config.orcaRootTrace)
@@ -203,6 +216,14 @@ export async function startDesktopBackendRuntimeHost(args: {
     }
   })
   const mobile = installBackendMobileHost({ callHost, notifyHost, hostSend, registerCleanup })
+  const placementHost = backendPlacementHost(control, abortSignal)
+  const hostedBrowser = createHostedBrowserSockets(
+    config.paths.userData,
+    control,
+    placementHost.closeHost,
+    config.heldBrowserServers
+  )
+  registerCleanup(hostedBrowser.dispose)
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
   const liveBrowserPages = new Map<string, BrowserPageRow>()
   let browserHost: RuntimeBrowserCommandHost | undefined
@@ -237,10 +258,16 @@ export async function startDesktopBackendRuntimeHost(args: {
             }
           : undefined,
       relayNetwork: () => httpClient?.relayNetwork,
-      openBrowser: async (url, consoleOrigin) => {
-        await callHost({ op: 'openExternal', url, consoleOrigin })
+      browsers: {
+        async openAccount(url, consoleOrigin) {
+          await callHost({ op: 'openExternal', url, consoleOrigin })
+        },
+        async openSignIn(url) {
+          await callHost({ op: 'openSignInPage', url })
+        }
       },
       hasSavedTabWindows: config.windowRestore?.records.some((record) => record.kind === 'tab'),
+      desktopPairing: createDesktopPairing(placementHost, hostedBrowser),
       desktopTerminal: { ...terminalIpcHost.desktopTerminal, systemAppearance: appearance },
       options: { noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
@@ -250,6 +277,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       statusBarVisibility: statusBarVisibility.source,
       installDesktopAgentStatusPublisher: backendAgentStatusPublisher(hostSend, terminalIpcHost),
       startDesktopConnections: (runtime, store, connectorLifetime) => {
+        // Saved-server cleanup must recognize local teammate views before it inspects held pages.
+        desktopDispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+        setTeammateViewHost({ runtime, dispatcher: desktopDispatcher })
+        registerCleanup(() => setTeammateViewHost(null))
         registerBackendSharedBotHosts({
           runtime,
           store,
@@ -262,6 +293,7 @@ export async function startDesktopBackendRuntimeHost(args: {
           config.desktopLaunchId
         )
         return startBackendSsh({
+          placementHost,
           pages: documentLifecycle,
           userDataPath: config.paths.userData,
           registerCleanup,
@@ -279,8 +311,8 @@ export async function startDesktopBackendRuntimeHost(args: {
           awaitAfterProfileSave
         })
       },
-      helperRuntime: createBackendBunRuntime((path, held) => {
-        void notifyHost({ op: 'bunAotRuntime', path, held })
+      helperRuntime: createBackendBunRuntime((path, held, proven) => {
+        void notifyHost({ op: 'bunAotRuntime', path, held, proven })
       }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
@@ -307,7 +339,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
         }
-        await prepareBackendFirstRunEducation(store, config)
+        await Promise.all([
+          prepareBackendFirstRunEducation(store, config),
+          initializeSharedCodexServerRollout(
+            config.build,
+            store.getSettings().telemetry?.installId ?? null
+          )
+        ])
         backendTelemetry = installBackendTelemetry({
           config,
           store,
@@ -328,6 +366,14 @@ export async function startDesktopBackendRuntimeHost(args: {
         profileSaveDelayed = delayed
         void notifyHost({ op: 'profileSaveDelay', delayed })
       },
+      onPersistenceFailure: (error) => {
+        console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error)
+        void notifyHost({
+          op: 'profileSaveFailure',
+          message: error.message,
+          outcome: profileStateWriterFailureOutcome(error)
+        })
+      },
       runQuitHandlers,
       onProgress: progress,
       exposeRuntime(runtime, store, services) {
@@ -342,9 +388,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       closeObservability = close
     }
   )
-  if (!activatedRuntime || !activatedStore || !activatedServices) {
+  if (!desktopDispatcher || !activatedRuntime || !activatedStore || !activatedServices) {
     throw new Error('Backend runtime activation did not expose runtime.')
   }
+  const dispatcher = desktopDispatcher
   const runtime = activatedRuntime
   const updateBrowserRows = attachBackendBrowserRows(runtime, liveBrowserPages)
   registerCleanup(() => setBrowserHostClientProfileResolver(null))
@@ -379,11 +426,9 @@ export async function startDesktopBackendRuntimeHost(args: {
     telemetry: backendTelemetry,
     awaitAfterProfileSave
   })
+  coreIpcHost.reportMissingHandlers()
   const upkeep = createDesktopCoreUpkeep({ runtime, store, userDataPath: config.paths.userData })
   registerCleanup(() => upkeep.dispose())
-  const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
-  setTeammateViewHost({ runtime, dispatcher })
-  registerCleanup(() => setTeammateViewHost(null))
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
   registerCleanup(() => documentLifecycle.dispose())
 
@@ -413,6 +458,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       documentLifecycle,
       dispatcher,
       upkeep,
+      hostedBrowser,
       updateBrowserRows,
       browserHost,
       backendTelemetry

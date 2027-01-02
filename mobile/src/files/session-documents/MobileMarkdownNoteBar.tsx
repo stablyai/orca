@@ -1,5 +1,6 @@
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
 import { MobilePendingButton } from '../../components/controls/MobilePendingButton'
 import { feedback, spacing, type } from '../../theme/mobile-theme'
@@ -21,7 +22,8 @@ export type MobileMarkdownNoteBarProps = {
   quiet?: MobileMarkdownNoteBarAction
   /** The next step at the trailing edge, e.g. Save; secondary for a step that changes nothing. */
   primary?: MobileMarkdownNoteBarAction & {
-    id: 'save' | 'overwrite' | 'refresh' | 'restore' | 'copy'
+    /** What it acts on too, where the next draft's bar looks the same. */
+    id: string
     secondary?: boolean
   }
 }
@@ -33,7 +35,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
   const primaryStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const insets = useSafeAreaInsets()
   const once = usePressOnce(primary?.id)
-  const ink = primary?.secondary ? colors.textPrimary : colors.onAccent
+  const ink = primary?.secondary ? colors.textPrimary : colors.bgBase
   // With no quiet action, the reason takes the leading slot beside the button.
   const inlineReason = reason && !quiet && primary ? reason : null
   return (
@@ -47,7 +49,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
         </Text>
       ) : null}
       {quiet || primary ? (
-        <View style={styles.row}>
+        <ReadFirst style={styles.row}>
           {inlineReason ? (
             <Text
               style={[
@@ -90,7 +92,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
               spinnerColor={ink}
             />
           ) : null}
-        </View>
+        </ReadFirst>
       ) : null}
     </View>
   )
@@ -101,6 +103,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingTop: spacing.sm,
     paddingHorizontal: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
     backgroundColor: colors.chatCanvas
   },
   reason: {
@@ -121,7 +125,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   quietLabel: { ...type.button, color: colors.textSecondary },
   // The sheet's primary button, kept wide enough that Save and Refresh read as the bar's one action.
   button: { minWidth: 120 },
-  buttonSecondary: { backgroundColor: colors.translucentFill },
+  buttonSecondary: { backgroundColor: colors.bgRaised },
   pressed: { opacity: feedback.pressedOpacity },
   disabled: { opacity: feedback.disabledOpacity }
 }))

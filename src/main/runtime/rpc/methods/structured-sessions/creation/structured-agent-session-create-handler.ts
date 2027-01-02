@@ -192,6 +192,8 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         params.resumeFrom.providerSessionId,
         created.value.sessionId
       )
+      // The terminal's thread row gives way to the chat that took its conversation over.
+      ctx.runtime.parts.threads.dropAdoptedTerminals()
     }
     if (!selects && created.ok && workspaceId && ctx.pairedDeviceId) {
       await pickForCaller(ctx, workspaceId, created.value.sessionId)

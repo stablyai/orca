@@ -1,14 +1,25 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { AppState } from '@/store/types'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
+import { applyWorktreeMetaToRow } from './worktree-meta-update-application'
 import type { WorktreeMetaBatchUpdate } from './worktree-meta-update-options'
 
-const REVERTIBLE_FIELDS = ['isPinned', 'workspaceStatus', 'manualOrder'] as const
+const REVERTIBLE_FIELDS = [
+  'isPinned',
+  'workspaceStatus',
+  'manualOrder',
+  'displayName',
+  'comment',
+  'pendingFirstAgentMessageRename',
+  'firstAgentMessageRenameError'
+] as const
 
 type RevertibleField = (typeof REVERTIBLE_FIELDS)[number]
-type RevertibleValues = Partial<Pick<WorktreeMeta, RevertibleField>>
+type RevertibleValues = Partial<Pick<WorktreeMeta, RevertibleField>> &
+  Pick<Worktree, 'displayNameMode'>
 
 type UnsavedField = {
   /** The last value the host is known to hold; a second failed write must not restore the first. */
@@ -34,6 +45,9 @@ function copyField<Field extends RevertibleField>(
   field: Field
 ): void {
   to[field] = from[field]
+  if (field === 'displayName') {
+    to.displayNameMode = from.displayNameMode
+  }
 }
 
 /** Call with the state from before the optimistic write, and end every write with one of the below. */
@@ -59,7 +73,9 @@ export function beginRowWrite(
     unsavedFields.set(key, unsaved)
     return { field, key }
   })
-  return { worktreeId, executionHostId: hostId, id, fields, values: updates }
+  // A cleared name shows as the branch name, so only the applied row tells what a failure must undo.
+  const values = 'displayName' in updates ? applyWorktreeMetaToRow(row, updates) : updates
+  return { worktreeId, executionHostId: hostId, id, fields, values }
 }
 
 export function endRowWrite(write: UnsavedRowWrite | null, saved: boolean): void {

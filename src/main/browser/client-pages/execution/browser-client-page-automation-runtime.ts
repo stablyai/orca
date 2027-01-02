@@ -11,7 +11,8 @@ type AutomationPageInput = {
   browserProfileId: string
   method: BrowserClientAutomationMethod
   params: Record<string, unknown>
-  agent: boolean
+  /** Undefined when an older server does not say who called. */
+  agent: boolean | undefined
   registration: BrowserRoutePageGuestIdentity
 }
 
@@ -32,7 +33,7 @@ type AutomationRuntimeDependencies = {
 export type BrowserClientPageAutomationRpc = (
   method: BrowserClientAutomationMethod,
   params: Record<string, unknown>,
-  agent: boolean,
+  agent: boolean | undefined,
   signal: AbortSignal,
   beforeInvoke?: () => void
 ) => Promise<unknown>

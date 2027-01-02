@@ -184,7 +184,10 @@ export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
     Partial<
-      Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies' | 'teams' | 'incomplete'>
+      Pick<
+        HostBotsEntry,
+        'needsYou' | 'connectorStatus' | 'threadReplies' | 'teams' | 'incomplete' | 'movedHomes'
+      >
     >,
   source?: number,
   installationId?: string | null,
@@ -198,7 +201,8 @@ export function publishHostBots(
     connectorStatus,
     threadReplies = false,
     teams,
-    incomplete
+    incomplete,
+    movedHomes
   } = read
   setBotHostKeys(key, bots)
   entries.set(key, {
@@ -213,6 +217,7 @@ export function publishHostBots(
     connectorStatus,
     threadReplies,
     ...(teams === undefined ? {} : { teams }),
+    ...(movedHomes ? { movedHomes } : {}),
     statusByBotId: entries.get(key)?.statusByBotId ?? new Map(),
     ...(entries.get(key)?.othersWork ? { othersWork: entries.get(key)?.othersWork } : {})
   })

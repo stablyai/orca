@@ -9,6 +9,7 @@ import { useAppStore } from '@/store/index'
 import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import type { AppState } from '@/store/types'
 import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
+import { returnFocusAfterTabDrag } from './tab-drag-focus-return'
 
 /** As long as a dragged pane rests on a tab before that tab shows. */
 export const DRAG_HOLD_PREVIEW_MS = 350
@@ -54,6 +55,9 @@ function goBack(preview: WindowWorkspaceRef & { origin: Origin }): void {
   const { startPages, showStartPage } = useAppStore.getState()
   if (origin.startPageId && startPages.some(({ id }) => id === origin.startPageId)) {
     showStartPage(origin.startPageId)
+  }
+  if (origin.workspaceKey !== null) {
+    returnFocusAfterTabDrag(origin.workspaceKey)
   }
 }
 

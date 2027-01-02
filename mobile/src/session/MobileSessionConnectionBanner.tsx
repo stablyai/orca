@@ -20,7 +20,7 @@ export type MobileSessionConnectionBannerController = Pick<
 >
 
 /** Overlaid below the session header, for what its status line doesn't say: the way on from a refused pairing, a
- *  stalled read, or how old a stored chat or terminal is. */
+ *  stalled read, or how old a stored terminal is. */
 export const MobileSessionConnectionBanner = memo(function MobileSessionConnectionBanner({
   controller: { nativeChat, presentation, streams, tabReconciliation, tabState },
   connectionIssue
@@ -32,22 +32,23 @@ export const MobileSessionConnectionBanner = memo(function MobileSessionConnecti
   const locale = useMobileUiLocale()
   const router = useRouteHandoff()
   const stalled = !connectionIssue && presentation.hostRequestStalled
-  const savedAt = nativeChat.showNativeChat
-    ? nativeChat.nativeChatController.nativeChatSession.savedAt
-    : streams.showsLastRows
-      ? tabReconciliation.terminalLastRows.find((rows) => rows.handle === tabState.activeHandle)
-          ?.savedAt
-      : null
+  const savedAt = streams.showsLastRows
+    ? tabReconciliation.terminalLastRows.find((rows) => rows.handle === tabState.activeHandle)
+        ?.savedAt
+    : null
   const refused = presentation.connectionVerdict.kind === 'auth-failed'
-  const message = refused
-    ? t('worktree.hostWorkspaceListStates.pairingRefused', 'Pairing was refused')
-    : stalled
-      ? t('common.waitingForHost', 'Waiting for your computer…')
-      : isConnectionOutage(presentation.connectionVerdict) && savedAt != null
-        ? t('components.hostOfflineBanner.asOf', 'As of {{time}}', {
-            time: formatOfflineAsOfTime(savedAt, t, locale)
-          })
-        : null
+  // A chat says it above its message box.
+  const message = nativeChat.showNativeChat
+    ? null
+    : refused
+      ? t('worktree.hostWorkspaceListStates.pairingRefused', 'Pairing was refused')
+      : stalled
+        ? t('common.waitingForHost', 'Waiting for your computer…')
+        : isConnectionOutage(presentation.connectionVerdict) && savedAt != null
+          ? t('components.hostOfflineBanner.asOf', 'As of {{time}}', {
+              time: formatOfflineAsOfTime(savedAt, t, locale)
+            })
+          : null
   return (
     <View pointerEvents="box-none" style={styles.overlay}>
       <Presence animateHeight={false}>

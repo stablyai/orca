@@ -203,7 +203,8 @@ export function isClaudeNoLoginStartFailure(error: unknown): error is AgentSessi
 export function claudeAuthDiagnostic(
   initialization: unknown,
   init: ClaudeInitObservation | null,
-  settings: unknown
+  settings: unknown,
+  settingSources: readonly string[] = CLAUDE_DEFAULT_SETTING_SOURCES
 ): ClaudeAuthDiagnostic {
   const env = isPlainRecord(settings) && isPlainRecord(settings.env) ? settings.env : {}
   const account =
@@ -221,7 +222,7 @@ export function claudeAuthDiagnostic(
     baseUrlConfigured: configured('ANTHROPIC_BASE_URL'),
     authTokenConfigured: configured('ANTHROPIC_AUTH_TOKEN'),
     apiKeyConfigured: configured('ANTHROPIC_API_KEY'),
-    settingSources: CLAUDE_DEFAULT_SETTING_SOURCES
+    settingSources
   }
 }
 

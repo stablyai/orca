@@ -9,6 +9,7 @@ import {
 } from '../refs/fork-remotes/fork-remote-refspec'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
+import { iterateProcessOutputLines } from '#shared/process-observation/process-output-field-scanner'
 import {
   listBranchRemoteConfig,
   remoteHasOrcaProvenance,
@@ -16,6 +17,7 @@ import {
   type GitRemoteExec,
   type WorktreePushTargetStore
 } from './worktree-push-target-cleanup'
+import type { ForkRemoteConfigQueue } from './worktree-push-target-setup'
 
 const NEVER_MIGRATE_REMOTE_NAMES = new Set(['origin', 'upstream'])
 // A pr-* name alone does not prove ownership.
@@ -60,12 +62,32 @@ function collectProvenBranchesByRemote(
   return branchesByRemote
 }
 
+async function listBranchUpstreams(
+  execGit: GitRemoteExec,
+  repoPath: string
+): Promise<Map<string, Set<string>>> {
+  const { stdout } = await execGit(
+    ['for-each-ref', '--format=%(upstream:remotename)%00%(upstream:remoteref)', 'refs/heads/'],
+    repoPath
+  )
+  const upstreams = new Map<string, Set<string>>()
+  for (const row of iterateProcessOutputLines(stdout)) {
+    const [remote, ref] = row.split('\0')
+    if (ref?.startsWith('refs/heads/')) {
+      const branches = upstreams.get(remote) ?? new Set<string>()
+      upstreams.set(remote, branches.add(ref.slice('refs/heads/'.length)))
+    }
+  }
+  return upstreams
+}
+
 /** Return rewritten remotes after narrowing and best-effort local ref pruning. */
 export async function migrateForkRemoteRefspecsWithExec(
   repoPath: string,
   repoId: string,
   store: WorktreePushTargetStore,
-  execGit: GitRemoteExec
+  execGit: GitRemoteExec,
+  queueConfig: ForkRemoteConfigQueue = (write) => write()
 ): Promise<string[]> {
   const fetchUrls = await readRemoteFetchUrls(execGit, repoPath)
   const branchesByRemote = collectProvenBranchesByRemote(store, repoId, fetchUrls)
@@ -92,41 +114,53 @@ export async function migrateForkRemoteRefspecsWithExec(
     }
   }
   const migrated: string[] = []
+  let upstreams: Map<string, Set<string>> | undefined
   for (const remoteName of candidateNames) {
     if (NEVER_MIGRATE_REMOTE_NAMES.has(remoteName)) {
       continue
     }
-    if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {
-      continue
-    }
     const branches = branchesByRemote.get(remoteName) ?? new Set<string>()
-    const before = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
-    const wasWide = before.includes(wildcardForkFetchRefspec(remoteName))
-    try {
-      if (branches.size === 0) {
-        // Unpinned stock-wide remotes can stop fetching without removal; preserve custom refspecs on user-configured remotes.
-        if (!wasWide) {
-          continue
-        }
-        await clearForkRemoteFetchRefspec(execGit, repoPath, remoteName)
-      } else {
-        for (const branch of branches) {
-          await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, branch)
+    // One turn per remote, so a waiting setup never sits behind the whole sweep.
+    const narrowed = await queueConfig(async () => {
+      if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {
+        return false
+      }
+      const before = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
+      const wasWide = before.includes(wildcardForkFetchRefspec(remoteName))
+      // A preserved local branch can track a differently named PR head after its workspace is gone.
+      if (wasWide && before.length === 1 && branches.size > 0) {
+        upstreams ??= await listBranchUpstreams(execGit, repoPath)
+        for (const branch of upstreams.get(remoteName) ?? []) {
+          branches.add(branch)
         }
       }
-    } catch (error) {
-      // A failed config write must not prune this remote or stop the rest of the sweep.
-      console.warn(`[worktrees] Could not narrow fetch refspec for ${remoteName}:`, error)
-      continue
-    }
-    // Concurrent removal may leave config-only ghosts; recheck URL and repair best-effort without claiming a lock.
-    if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {
-      await execGit(['config', '--remove-section', `remote.${remoteName}`], repoPath).catch(
-        () => {}
-      )
-      continue
-    }
-    if (!wasWide) {
+      try {
+        if (branches.size === 0) {
+          // Unpinned stock-wide remotes can stop fetching without removal; preserve custom refspecs on user-configured remotes.
+          if (!wasWide) {
+            return false
+          }
+          await clearForkRemoteFetchRefspec(execGit, repoPath, remoteName)
+        } else {
+          for (const branch of branches) {
+            await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, branch)
+          }
+        }
+      } catch (error) {
+        // A failed config write must not prune this remote or stop the rest of the sweep.
+        console.warn(`[worktrees] Could not narrow fetch refspec for ${remoteName}:`, error)
+        return false
+      }
+      // Concurrent removal may leave config-only ghosts; recheck URL and repair best-effort without claiming a lock.
+      if (!(await remoteHasUrl(execGit, repoPath, remoteName))) {
+        await execGit(['config', '--remove-section', `remote.${remoteName}`], repoPath).catch(
+          () => {}
+        )
+        return false
+      }
+      return wasWide
+    })
+    if (!narrowed) {
       continue
     }
     // Ref pruning is local and best-effort; fetch narrowing survives cleanup failure.
@@ -150,15 +184,20 @@ export async function migrateForkRemoteRefspecs(
   repoPath: string,
   repoId: string,
   store: WorktreePushTargetStore,
-  gitOptions: { wslDistro?: string } = {}
+  gitOptions: { wslDistro?: string },
+  queueConfig: ForkRemoteConfigQueue
 ): Promise<void> {
   if (!shouldMigrateNow(repoId)) {
     return
   }
   lastMigratedAtByRepoId.set(repoId, Date.now())
   try {
-    const migrated = await migrateForkRemoteRefspecsWithExec(repoPath, repoId, store, (args, cwd) =>
-      gitExecFileAsync(args, { cwd, ...gitOptions })
+    const migrated = await migrateForkRemoteRefspecsWithExec(
+      repoPath,
+      repoId,
+      store,
+      (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions }),
+      queueConfig
     )
     if (migrated.length > 0) {
       console.log(
