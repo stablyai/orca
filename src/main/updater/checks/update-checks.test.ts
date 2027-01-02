@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { AUTO_UPDATE_HOURLY_CHECK_INTERVAL_MS } from '#shared/updater/automatic-update-mode'
 import type { UpdateStatus } from '#shared/updater/update-status-types'
 import * as S from '../lifecycle/updater-state'
 const { appBus, powerBus, N } = await vi.hoisted(async () => {
@@ -13,20 +12,11 @@ vi.mock('electron', () => ({
 vi.mock('../nudges/nudge-campaign', () => ({ fetchNudge: N, shouldApplyNudge: () => false }))
 import { createUpdaterCollaborators } from '../updater-collaborators'
 const DL: UpdateStatus = { state: 'downloaded', version: '1.6.0' }
-const [CHECK, HOURLY, RETRY] = [
-  S.AUTO_UPDATE_CHECK_INTERVAL_MS,
-  AUTO_UPDATE_HOURLY_CHECK_INTERVAL_MS,
-  S.AUTO_UPDATE_RETRY_INTERVAL_MS
-]
+const HOUR = 3_600_000
+const [CHECK, RETRY] = [S.AUTO_UPDATE_CHECK_INTERVAL_MS, S.AUTO_UPDATE_RETRY_INTERVAL_MS]
 const active: ReturnType<typeof createUpdaterCollaborators>[] = []
 const noop = () => {}
-function makeHarness(
-  status: UpdateStatus,
-  last = 0,
-  extraSettings: Partial<
-    Parameters<ReturnType<typeof createUpdaterCollaborators>['settings']['connect']>[0]
-  > = {}
-) {
+function makeHarness(status: UpdateStatus, last = 0, delayDays?: number) {
   const u = createUpdaterCollaborators()
   active.push(u)
   const st: { nudge: string | null; last: number } = { nudge: null, last }
@@ -35,7 +25,7 @@ function makeHarness(
   u.settings.connect({
     ...s1,
     setLastUpdateCheckAt: (ts) => void (st.last = ts ?? 0),
-    ...extraSettings
+    ...(delayDays === undefined ? {} : { getUpdateDelayDays: () => delayDays })
   })
   const n1 = { getPendingUpdateNudgeId: () => st.nudge, getDismissedUpdateNudgeId: () => null }
   const setN = (id: string | null) => void (st.nudge = id)
@@ -101,52 +91,34 @@ it('enforces retry backoff across focus and resume events until expiry or succes
   u.schedule.recordCompletedCheck()
   u.schedule.scheduleIn(CHECK)
   step(0, 5, 2)
-  step(HOURLY - 1_000, 3, 2)
+  step(HOUR - 1_000, 3, 2)
   step(1_000, 0, 3)
 })
-it('checks hourly for plain stable, keeps 6h when delayed or offering, and still retries failures after 1h', () => {
+it('checks hourly for regular stable, keeps 6h when delayed or offering, and still retries failures after 1h', () => {
   vi.useFakeTimers()
-  const baseNow = 100 * 3_600_000
-  vi.setSystemTime(baseNow)
-  const plain = makeHarness({ state: 'idle' }, baseNow)
-  const plainRuns = vi.spyOn(plain.u.checks, 'runInBackground').mockImplementation(() => {
-    plain.u.schedule.recordCompletedCheck()
-    plain.u.schedule.scheduleIn(CHECK)
-    return true
-  })
-  plain.u.monitors.start({ lastUpdateCheckAt: baseNow })
-  vi.advanceTimersByTime(HOURLY - 1_000)
-  expect(plainRuns).toHaveBeenCalledTimes(0)
-  vi.advanceTimersByTime(1_000)
-  expect(plainRuns).toHaveBeenCalledTimes(1)
-  // First failure after hourly routine checks still retries after 1h, not 2h.
-  plainRuns.mockImplementation(() => {
-    plain.u.schedule.scheduleIn(RETRY)
-    return true
-  })
-  plain.u.schedule.scheduleIn(RETRY)
-  vi.advanceTimersByTime(RETRY - 1_000)
-  expect(plainRuns).toHaveBeenCalledTimes(1)
-  vi.advanceTimersByTime(1_000)
-  expect(plainRuns).toHaveBeenCalledTimes(2)
-  vi.advanceTimersByTime(RETRY)
-  expect(plainRuns).toHaveBeenCalledTimes(2)
-  vi.advanceTimersByTime(RETRY)
-  expect(plainRuns).toHaveBeenCalledTimes(3)
-
-  const delayed = makeHarness({ state: 'idle' }, baseNow, { getUpdateDelayDays: () => 7 })
-  const delayedRuns = vi.spyOn(delayed.u.checks, 'runInBackground').mockReturnValue(true)
-  delayed.u.monitors.start({ lastUpdateCheckAt: Date.now() })
-  vi.advanceTimersByTime(CHECK - 1_000)
-  expect(delayedRuns).toHaveBeenCalledTimes(0)
-  vi.advanceTimersByTime(1_000)
-  expect(delayedRuns).toHaveBeenCalledTimes(1)
-
-  const waiting = makeHarness({ state: 'available', version: '1.6.0', changelog: null }, Date.now())
-  const waitingRuns = vi.spyOn(waiting.u.checks, 'runInBackground').mockReturnValue(true)
-  waiting.u.monitors.start({ lastUpdateCheckAt: Date.now() })
-  vi.advanceTimersByTime(CHECK - 1_000)
-  expect(waitingRuns).toHaveBeenCalledTimes(0)
-  vi.advanceTimersByTime(1_000)
-  expect(waitingRuns).toHaveBeenCalledTimes(1)
+  vi.setSystemTime(100 * HOUR)
+  const cases: [UpdateStatus, number | undefined, number][] = [
+    [{ state: 'idle' }, undefined, 1],
+    [{ state: 'idle' }, 7, 6],
+    [{ state: 'available', version: '1.6.0', changelog: null }, undefined, 6]
+  ]
+  for (const [status, delayDays, hours] of cases) {
+    const now = Date.now()
+    const { u } = makeHarness(status, now, delayDays)
+    const runSpy = vi.spyOn(u.checks, 'runInBackground').mockReturnValue(true)
+    u.monitors.start({ lastUpdateCheckAt: now })
+    expect(u.schedule.isRetryBackoffActive()).toBe(false)
+    vi.advanceTimersByTime(hours * HOUR - 1)
+    expect(runSpy).toHaveBeenCalledTimes(0)
+    vi.advanceTimersByTime(1)
+    expect(runSpy).toHaveBeenCalledTimes(1)
+    if (hours === 1) {
+      u.schedule.scheduleIn(RETRY)
+      vi.advanceTimersByTime(HOUR - 1)
+      expect(runSpy).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(1)
+      expect(runSpy).toHaveBeenCalledTimes(2)
+    }
+    u.schedule.clear()
+  }
 })
