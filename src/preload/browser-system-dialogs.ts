@@ -7,19 +7,21 @@ import {
   BROWSER_AGENT_LEAD_CHANNEL,
   BROWSER_AGENT_LEAD_QUERY_CHANNEL,
   BROWSER_PRINT_REFUSED_CHANNEL,
-  BROWSER_PRINTS_HERE_CHANNEL
+  BROWSER_PRINTS_HERE_CHANNEL,
+  BROWSER_WINDOW_PROMPT_CHANNEL
 } from '#shared/browser/guest-lifecycle/browser-system-dialogs'
 import { BROWSER_SHARED_WORKER_POISONED_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-shared-worker-guard'
 import { installBrowserAppBadgeGuard } from './browser/badging/browser-app-badge-guard'
 import { installBrowserPasskeyRequestWatch } from './browser/passkeys/browser-passkey-request-watch'
 import { installBrowserPrintGuard } from './browser/printing/browser-print-guard'
+import { installBrowserWindowPrompt } from './browser/window-controls/browser-window-prompt-installation'
 import { installBrowserGuestSharedWorkerGuard } from './browser/workers/browser-guest-shared-worker-guard'
 import { installStreamedBrowserClipboard } from './browser/clipboard/browser-streamed-clipboard'
 
 // A session preload: it runs in every frame of every browser page, popup and serve window.
 const electron: {
   contextBridge: ContextBridge
-  ipcRenderer: Pick<IpcRenderer, 'send' | 'on' | 'invoke'>
+  ipcRenderer: Pick<IpcRenderer, 'send' | 'sendSync' | 'on' | 'invoke'>
 } = require('electron')
 const { contextBridge, ipcRenderer } = electron
 
@@ -61,6 +63,13 @@ contextBridge.executeInMainWorld({
       ipcRenderer.send(BROWSER_PRINT_REFUSED_CHANNEL)
       return false
     }
+  ]
+})
+contextBridge.executeInMainWorld({
+  func: installBrowserWindowPrompt,
+  args: [
+    (message: string, defaultText: string): string | null | false =>
+      ipcRenderer.sendSync(BROWSER_WINDOW_PROMPT_CHANNEL, message, defaultText)
   ]
 })
 const swKey = Symbol.for(BROWSER_SHARED_WORKER_POISONED_CHANNEL)

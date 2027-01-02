@@ -48,6 +48,7 @@ import {
   isDocPreviewSession
 } from '../../browser/document-preview/doc-preview-protocol'
 import { gateWebviewAttachForSessionInit } from './webview-first-load-hold'
+import { guestHtmlFullscreenExit } from '../presentation/webview-html-fullscreen-escape'
 import { parseChromeExtensionUrl } from '#shared/browser/extensions/browser-extension-url'
 import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
 import {
@@ -263,7 +264,11 @@ export function installBrowserWebviewHostPolicy(
     // Install popup/navigation policy at creation or early redirects/target=_blank can outrun registration.
     browserManager.attachGuestPolicies(guest)
     trackBrowserGuestNativeTheme(guest)
-    installBrowserJavaScriptDialogs(guest, () => browserManager.resolvePagePromptTarget(guest))
+    installBrowserJavaScriptDialogs(
+      guest,
+      () => browserManager.resolvePagePromptTarget(guest),
+      () => guestHtmlFullscreenExit(guest)?.()
+    )
     // Route guests stay blank until exact main-owned registration and override generic popup routing.
     const routeGuest = browserRouteWebContentsRegistry.attachGuest(guest)
     // Proxies cannot block WebRTC UDP; enforce it per WebContents.
