@@ -1,5 +1,5 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
-import type { EditorPathMutationTarget } from '@/lib/editor/autosave/editor-autosave'
+import type { EditorPathMutationTarget, SavedFileText } from '@/lib/editor/autosave/editor-autosave'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import {
@@ -262,17 +262,17 @@ function trimInactiveDiffBodies(): void {
 function invalidateCleanSections(
   view: CachedCombinedDiffViewState,
   isStale: (section: DiffSection) => boolean,
-  savedContent?: string
+  saved?: SavedFileText
 ): CachedCombinedDiffViewState {
   let changed = false
   const sections = view.sections.map((section) => {
     if (!isReloadableSection(section) || !isStale(section)) {
       return section
     }
-    const saved = savedContent === undefined ? null : withTextSavedElsewhere(section, savedContent)
-    changed ||= saved !== section
-    if (saved) {
-      return saved
+    const updated = saved ? withTextSavedElsewhere(section, saved) : null
+    changed ||= updated !== section
+    if (updated) {
+      return updated
     }
     return {
       ...section,
@@ -298,13 +298,13 @@ function invalidateCleanSections(
 function invalidateCachedViews(
   matches: (memory: CombinedDiffViewMemory) => boolean,
   isStale: (section: DiffSection) => boolean,
-  savedContent?: string
+  saved?: SavedFileText
 ): void {
   for (const [viewKey, memory] of memoryByViewKey) {
     if (!memory.view || !matches(memory)) {
       continue
     }
-    const view = invalidateCleanSections(memory.view, isStale, savedContent)
+    const view = invalidateCleanSections(memory.view, isStale, saved)
     if (view !== memory.view) {
       memoryByViewKey.set(viewKey, { ...memory, view })
     }
@@ -313,13 +313,13 @@ function invalidateCachedViews(
 
 export function forgetCombinedDiffViewsShowingPath({
   relativePath,
-  savedContent,
+  saved,
   worktreeId
 }: EditorPathMutationTarget): void {
   invalidateCachedViews(
-    (memory) => savedContent === undefined || memory.worktreeId === worktreeId,
+    (memory) => !saved || memory.worktreeId === worktreeId,
     (section) => section.path === relativePath,
-    savedContent
+    saved
   )
 }
 

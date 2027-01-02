@@ -9,6 +9,8 @@ import {
   getStoredTextDiffResult,
   isPrunedTextDiffResult
 } from '../../diff/large-files/large-diff-section-content'
+import type { SavedFileText } from '@/lib/editor/autosave/editor-autosave'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 
 // Null diff results already imply clean state: dirty can only come from a mounted, loaded editor.
@@ -43,13 +45,26 @@ export function withWrittenDiffText(section: DiffSection, written: GitDiffTextRe
  *  A read would empty the review of a file committed since. */
 export function withTextSavedElsewhere(
   section: DiffSection,
-  modifiedContent: string
+  saved: SavedFileText,
+  isReading = false
 ): DiffSection | null {
   if (section.area !== 'unstaged' && section.area !== 'untracked') {
     return section
   }
   const { diffResult } = section
+  const readFrom = section.operation?.context
   if (
+    readFrom?.expectedExecutionHostId &&
+    (readFrom.expectedExecutionHostId !== saved.context.expectedExecutionHostId ||
+      runtimeTargetEnvironmentId(readFrom.target) !==
+        runtimeTargetEnvironmentId(saved.context.target))
+  ) {
+    return section
+  }
+  if (
+    // A read under way may predate the save.
+    isReading ||
+    !readFrom?.expectedExecutionHostId ||
     hasUnsavedEdit(section) ||
     section.error ||
     diffResult?.kind !== 'text' ||
@@ -60,7 +75,7 @@ export function withTextSavedElsewhere(
     return null
   }
   if (
-    diffResult.modifiedContent === modifiedContent &&
+    diffResult.modifiedContent === saved.content &&
     diffResult.modifiedUtf8DiskSignature === undefined
   ) {
     return section
@@ -68,7 +83,7 @@ export function withTextSavedElsewhere(
   return {
     ...withWrittenDiffText(section, {
       ...diffResult,
-      modifiedContent,
+      modifiedContent: saved.content,
       modifiedUtf8DiskSignature: undefined
     }),
     bom: undefined,

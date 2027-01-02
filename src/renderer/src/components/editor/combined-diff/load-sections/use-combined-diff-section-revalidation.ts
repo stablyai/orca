@@ -160,13 +160,13 @@ export function useCombinedDiffSectionRevalidation({
         const index = sectionIndexByKeyRef.current.get(key)
         if (index !== undefined) {
           const section = sectionsRef.current[index]
-          const { savedContent } = detail
+          const { saved } = detail
+          const isReading = loadingIndicesRef.current.has(index)
           const withSave = (item: DiffSection | undefined): DiffSection | null =>
-            item && savedContent !== undefined ? withTextSavedElsewhere(item, savedContent) : null
-          const saved = withSave(section)
-          // A read under way may predate the save.
-          if (saved && (area === 'staged' || !loadingIndicesRef.current.has(index))) {
-            if (saved !== section) {
+            item && saved ? withTextSavedElsewhere(item, saved, isReading) : null
+          const updated = withSave(section)
+          if (updated) {
+            if (updated !== section) {
               setSections((prev) =>
                 prev.map((item, i) => (i === index ? (withSave(item) ?? item) : item))
               )

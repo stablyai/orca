@@ -37,7 +37,11 @@ vi.mock('../../diff/sections/DiffSectionBody', () => ({
 
 vi.mock('../load-sections/combined-diff-section-connection', () => ({
   acquireCombinedDiffSectionOperation: () => ({
-    context: { target: { kind: 'local' }, worktreePath: '/repo' },
+    context: {
+      target: { kind: 'local' },
+      expectedExecutionHostId: 'local',
+      worktreePath: '/repo'
+    },
     assertCurrent: () => {}
   })
 }))
@@ -534,7 +538,12 @@ it.each([
         relativePath: path,
         worktreeId: reviewFile.worktreeId
       })
-      act(() => reloadOtherViewsAfterSave(tab, [tab.id], 'saved\n'))
+      act(() =>
+        reloadOtherViewsAfterSave(tab, [tab.id], {
+          content: 'saved\n',
+          context: { target: { kind: 'local' }, expectedExecutionHostId: 'local' }
+        })
+      )
     }
     await act(async () => publishStatus([{ ...other, area }]))
     if (view === 'hidden') {
@@ -551,6 +560,41 @@ it.each([
       { path: edited.path, ...kept },
       { path: other.path, ...kept }
     ])
+    expect(gitDiff).not.toHaveBeenCalled()
+  }
+)
+
+// Wrong text: a workspace on two hosts has one id, so a save on the other host names the same file.
+it.each(['shown', 'hidden'] as const)(
+  'keeps the text of a %s review when the same file is saved on another host',
+  async (view) => {
+    publishStatus([edited, other])
+    let review = await openReview()
+    const gitDiff = vi.fn(async () => savedDiff)
+    vi.stubGlobal('api', { git: { diff: gitDiff } })
+    if (view === 'hidden') {
+      review.unmount()
+    }
+    const tab = makeOpenFile({
+      id: other.path,
+      filePath: `/repo/${other.path}`,
+      relativePath: other.path,
+      worktreeId: reviewFile.worktreeId
+    })
+    act(() =>
+      reloadOtherViewsAfterSave(tab, [tab.id], {
+        content: 'saved on b\n',
+        context: { target: { kind: 'local' }, expectedExecutionHostId: 'ssh:b' }
+      })
+    )
+    if (view === 'hidden') {
+      review = await openReview()
+    }
+    vi.useFakeTimers()
+    act(() => review.result.current.loadSection(1))
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+
+    expect(review.result.current.sections[1]).toMatchObject({ modifiedContent: 'on disk\n' })
     expect(gitDiff).not.toHaveBeenCalled()
   }
 )
