@@ -8,7 +8,9 @@ import { E2EEChannel } from './e2ee-channel'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribeRemoteRuntimeTransport } from '../../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import { createRemoteRuntimeClientHandshake } from '../../../../../shared/remote-runtime/remote-runtime-client-framing'
-import { openRemoteRuntimeWebSocket } from '#shared/remote-runtime/requests/remote-runtime-request-websocket'
+import { RemoteRuntimeRequestConnection } from '#shared/remote-runtime/requests/remote-runtime-request-connection'
+import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import { openRemoteRuntimePassthroughSocket } from '#shared/remote-runtime/remote-runtime-passthrough-socket'
 import {
   configureRemoteRuntimeE2EEV2HostLatch,
   remoteRuntimeE2EEV2HostLatchStore
@@ -44,6 +46,10 @@ type TestHost = {
   capabilities: unknown[]
   requests: string[]
   rejectedCiphersHellos: () => number
+  /** The framing of every hello, one per socket that got that far. */
+  hellos: ('legacy' | 'v2')[]
+  sockets: { opened: number; live: () => number }
+  on: { connect?: () => void; hello?: (ws: WebSocket) => void | Promise<'drop' | void> }
   close: () => Promise<void>
 }
 
@@ -59,6 +65,8 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
   const authFramings: TestHost['authFramings'] = []
   const capabilities: unknown[] = []
   const requests: string[] = []
+  const hellos: TestHost['hellos'] = []
+  const on: TestHost['on'] = {}
   let rejectedCiphersHellos = 0
   const hostCapabilities =
     kind === 'current'
@@ -67,7 +75,10 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
         ? [E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY]
         : []
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+  const sockets = { opened: 0, live: () => server.clients.size }
   server.on('connection', (ws: WebSocket) => {
+    sockets.opened += 1
+    on.connect?.()
     let sawHello = false
     const channel = new E2EEChannel(ws, {
       serverSecretKey: keyPair.secretKey,
@@ -95,11 +106,15 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
         method === 'status.get' ? { runtimeId: 'r', capabilities: hostCapabilities } : 'pong'
       reply(JSON.stringify({ id, ok: true, result, _meta: { runtimeId: 'r' } }))
     })
-    ws.on('message', (data: Buffer) => {
+    ws.on('message', async (data: Buffer) => {
       const text = data.toString()
       if (!sawHello) {
         sawHello = true
         const hello = JSON.parse(text)
+        hellos.push(hello.publicKeyB64 ? 'legacy' : 'v2')
+        if ((await on.hello?.(ws)) === 'drop') {
+          return
+        }
         // A host from before v2 rejects a hello without a legacy public key; a pre-AES-GCM v2 host rejects `ciphers`.
         if (kind === 'pre-v2' && !hello.publicKeyB64) {
           ws.close(4001, 'Invalid e2ee_hello')
@@ -127,6 +142,9 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
     capabilities,
     requests,
     rejectedCiphersHellos: () => rejectedCiphersHellos,
+    hellos,
+    sockets,
+    on,
     close: () =>
       new Promise((resolve) => {
         for (const client of server.clients) {
@@ -166,29 +184,129 @@ afterEach(async () => {
 })
 
 describe('remote runtime client E2EE framing', () => {
-  it('fails only the pending dial if another connection authenticates v2 before open', async () => {
+  // A long-lived opener picks legacy, then another connection proves v2 before this one signs in.
+  const prove = (host: TestHost) => () =>
+    remoteRuntimeE2EEV2HostLatchStore().latch(host.connection.hostPublicKeyB64)
+  const openers: Record<
+    string,
+    (host: TestHost, timeoutMs: number, signal?: AbortSignal) => Promise<unknown>
+  > = {
+    subscription: (host, timeoutMs, signal) =>
+      new Promise((resolve, reject) => {
+        subscribeRemoteRuntimeTransport(
+          host.connection,
+          'test.call',
+          undefined,
+          timeoutMs,
+          { onResponse: resolve, onError: reject },
+          { signal }
+        ).catch(reject)
+      }),
+    pooled: (host, timeoutMs, signal) =>
+      new RemoteRuntimeRequestConnection(host.connection).request(
+        'test.call',
+        undefined,
+        timeoutMs,
+        signal
+      ),
+    shared: (host, timeoutMs, signal) => {
+      const control = new RemoteRuntimeSharedControlConnection(host.connection)
+      return control
+        .request('test.call', undefined, timeoutMs, undefined, signal)
+        .finally(() => control.close())
+    },
+    'relayed phone': (host, timeoutMs) =>
+      new Promise((resolve, reject) => {
+        openRemoteRuntimePassthroughSocket(
+          host.connection,
+          [],
+          { onText: resolve, onBinary: () => {}, onClose: reject },
+          { timeoutMs }
+        ).then(
+          (socket) => socket.send(JSON.stringify({ id: 'phone-1', method: 'test.call' })),
+          reject
+        )
+      })
+  }
+
+  it.each(
+    Object.keys(openers).flatMap((opener) =>
+      (['connect', 'hello'] as const).map((stage) => [opener, stage] as const)
+    )
+  )('starts a %s over on v2 when the host is proven at its %s', async (opener, stage) => {
     const host = await startHost('current')
-    const result = Promise.withResolvers<string>()
-    const onOpen = vi.fn()
-    const opened = openRemoteRuntimeWebSocket(host.connection, {
-      onOpen,
-      onFrame: () => {},
-      onClose: () => result.resolve('closed'),
-      onError: (_, error) => result.resolve(error.code)
-    })
-    if (!opened.ok) {
-      throw opened.error
-    }
-    try {
-      remoteRuntimeE2EEV2HostLatchStore().latch(host.connection.hostPublicKeyB64)
-      await expect(result.promise).resolves.toBe('remote_runtime_unavailable')
-      expect(onOpen).not.toHaveBeenCalled()
-      expect(host.authFramings).toEqual([])
-    } finally {
-      opened.socket.cleanup()
-      opened.socket.ws.terminate()
-    }
+    host.on[stage] = prove(host)
+
+    await openers[opener](host, 8_000)
+
+    expect(host.hellos).toEqual(stage === 'connect' ? ['v2'] : ['legacy', 'v2'])
+    expect(host.sockets.opened).toBe(2)
+    expect(host.authFramings).toEqual(['v2'])
+    expect(host.requests).toEqual(['test.call over v2'])
   })
+
+  it.each(Object.keys(openers))(
+    'ends a cancelled or overdue %s restart inside its first limit and sends nothing',
+    async (opener) => {
+      const host = await startHost('current')
+      host.on.hello = async () => {
+        if (host.hellos.at(-1) === 'v2') {
+          return 'drop'
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1_200))
+        return prove(host)()
+      }
+      const startedAt = performance.now()
+      await expect(openers[opener](host, 2_000)).rejects.toThrow(/timed out/i)
+      // The first opening used 1.2 s, so a fresh limit for the second would end after 3.2 s.
+      expect(performance.now() - startedAt).toBeLessThan(3_000)
+      expect(host.hellos).toEqual(['legacy', 'v2'])
+
+      if (opener !== 'relayed phone') {
+        remoteRuntimeE2EEV2HostLatchStore().unlatch(host.connection.hostPublicKeyB64)
+        const cancel = new AbortController()
+        host.on.hello = async () => {
+          if (host.hellos.at(-1) === 'legacy') {
+            return prove(host)()
+          }
+          cancel.abort(new Error('cancelled'))
+          return 'drop'
+        }
+        await expect(openers[opener](host, 8_000, cancel.signal)).rejects.toThrow('cancelled')
+        expect(host.hellos).toEqual(['legacy', 'v2', 'legacy', 'v2'])
+      }
+      await vi.waitFor(() => expect(host.sockets.live()).toBe(0), { timeout: 5_000 })
+      expect(host.requests).toEqual([])
+      expect(host.authFramings).toEqual([])
+    },
+    20_000
+  )
+
+  it.each(['subscription', 'pooled'])(
+    'restarts a %s once: no legacy after a faked refusal, no loop on a second change',
+    async (opener) => {
+      const refusing = await startHost('current')
+      refusing.on.hello = async (ws) => {
+        if (refusing.hellos.at(-1) === 'legacy') {
+          return prove(refusing)()
+        }
+        ws.close(4001, 'Invalid e2ee_hello')
+        return 'drop'
+      }
+      await expect(openers[opener](refusing, 5_000)).rejects.toThrow()
+      expect(refusing.hellos).toEqual(['legacy', 'v2'])
+
+      const flapping = await startHost('current')
+      let proven = true
+      // Unproven when each dial picks its framing, proven again when that dial's own check runs.
+      vi.spyOn(remoteRuntimeE2EEV2HostLatchStore(), 'isLatched').mockImplementation(
+        () => (proven = !proven)
+      )
+      await expect(openers[opener](flapping, 5_000)).rejects.toThrow()
+      expect(flapping.sockets.opened).toBe(2)
+      expect(flapping.hellos).toEqual([])
+    }
+  )
 
   it('falls back to legacy for a host from before v2 without failing the request', async () => {
     const host = await startHost('pre-v2')

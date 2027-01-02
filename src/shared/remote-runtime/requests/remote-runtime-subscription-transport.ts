@@ -57,10 +57,11 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
         options
       })
     } catch (error) {
+      const refusal = handshake.v2Refusal(error)
       if (
         retried ||
         options?.signal?.aborted ||
-        handshake.v2Refusal(error) !== 'cipher-fallback' ||
+        (refusal !== 'cipher-fallback' && refusal !== 'proven-since') ||
         deadline - performance.now() <= 0
       ) {
         throw error

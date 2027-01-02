@@ -132,14 +132,14 @@ function openDirectRuntimeChannel(
   if (!opened.ok) {
     return opened
   }
-  socket = opened.socket
-  const { ws, handshake, cleanup } = opened.socket
+  const live = opened.socket
+  socket = live
   const send = (frame: () => string | Uint8Array): boolean => {
-    if (ended || ws.readyState !== 1) {
+    if (ended || live.ws.readyState !== 1) {
       return false
     }
     try {
-      ws.send(frame())
+      live.ws.send(frame())
       return true
     } catch {
       return false
@@ -147,14 +147,14 @@ function openDirectRuntimeChannel(
   }
   const channel: AuthenticatedRuntimeChannel = {
     state: () =>
-      ended || ws.readyState > 1 ? 'closed' : ws.readyState === 1 ? 'open' : 'connecting',
-    sendText: (plaintext) => send(() => handshake.channel.sealText(plaintext)),
-    sendBinary: (plaintext) => send(() => handshake.channel.sealBinary(plaintext)),
+      ended || live.ws.readyState > 1 ? 'closed' : live.ws.readyState === 1 ? 'open' : 'connecting',
+    sendText: (plaintext) => send(() => live.handshake.channel.sealText(plaintext)),
+    sendBinary: (plaintext) => send(() => live.handshake.channel.sealBinary(plaintext)),
     close: () => {
       ended = true
       try {
-        cleanup()
-        ws.close()
+        live.cleanup()
+        live.ws.close()
       } catch {
         // Best-effort close of the control socket.
       }

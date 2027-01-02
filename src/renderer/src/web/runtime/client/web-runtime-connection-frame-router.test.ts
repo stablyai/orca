@@ -77,3 +77,31 @@ it('delivers surviving terminal output after another terminal ends on the same s
     }
   ])
 })
+
+it('closes a waiting helper socket when another socket proved v2 during its legacy hello', async () => {
+  const primitives = NODE_PAIRED_E2EE_PRIMITIVES
+  let proven = false
+  const handshake = createPairedE2EEClientHandshake({
+    primitives,
+    hostPublicKeyB64: primitives.publicKeyToBase64(primitives.generateKeyPair().publicKey),
+    framing: 'legacy',
+    legacyGate: { mayUseLegacy: () => !proven }
+  })
+  handshake.helloText()
+  proven = true
+  const events: string[] = []
+
+  await routeWebRuntimeConnectionFrame(JSON.stringify({ type: 'e2ee_ready' }), undefined, {
+    getState: () => 'handshaking',
+    getHandshake: () => handshake,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the router only closes the socket here.
+    getSocket: () => ({ close: () => events.push('closed') }) as unknown as WebSocket,
+    pending: new Map(),
+    subscriptions: new Map(),
+    sendAuth: () => events.push('sent the token'),
+    setConnected: () => events.push('connected'),
+    authRejected: () => events.push('rejected')
+  })
+
+  expect(events).toEqual(['closed'])
+})
