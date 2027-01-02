@@ -90,7 +90,12 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   // A review linked after a branch switch must not sit beside the previous branch's target.
   const linksReviewOverStaleTarget =
     metaUpdates.pushTarget === undefined &&
-    HOSTED_REVIEW_LINK_KEYS.some((key) => metaUpdates[key] != null) &&
+    HOSTED_REVIEW_LINK_KEYS.some(
+      (key) =>
+        metaUpdates[key] != null &&
+        // Adding an issue re-sends the unchanged link; that must not hide the switch.
+        (metaUpdates[key] !== worktree[key] || metaUpdates.linkedItemsSelectionChanged !== false)
+    ) &&
     hostedReviewClearUpdates(
       savedHostedReviewOwner(worktree),
       args.currentBranch ?? worktree.branch,

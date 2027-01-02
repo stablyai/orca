@@ -37,7 +37,7 @@ function windowWith(
   listDetected?: () => Promise<DetectedWorktreeListResult>
 ) {
   const listKnownLocal = vi.fn(known)
-  const updateMeta = vi.fn(async () => undefined)
+  const updateMeta = vi.fn(async (_args: { updates: Partial<Worktree> }): Promise<void> => {})
   vi.stubGlobal('window', {
     ...globalThis.window,
     api: { worktrees: { listKnownLocal, listDetected, updateMeta } }
@@ -110,6 +110,29 @@ it.each([
   await vi.waitFor(() => expect(view.rows()?.[0]?.linkedPR).toBe(relinked))
   expect(view.rows()?.[0]?.pushTarget).toBeUndefined()
   expect(view.updateMeta).toHaveBeenCalledTimes(relinked ? 0 : 1)
+})
+
+it('keeps a review linked beside the push target of the branch checked out before a restart', async () => {
+  const now = { branch: 'refs/heads/new', head: 'bbb' }
+  const pushTarget = { remoteName: 'origin', branchName: 'old', localBranchName: 'old' }
+  const id = `${repoId}::/repo1/linked`
+  let saved = detected('linked', { ...now, pushTarget })
+  const view = windowWith(
+    async () => [listing([saved])],
+    async () => listing([saved], { authoritative: true })
+  )
+  view.updateMeta.mockImplementation(async ({ updates }) => {
+    saved = { ...saved, ...updates }
+  })
+  await view.show()
+  await view.store
+    .getState()
+    .updateWorktreeMeta(id, { linkedPR: 99 }, { suppressHostedReviewRefresh: true })
+  view.store.getState().updateWorktreeGitIdentity(id, now, 'local')
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(view.rows()?.[0]?.linkedPR).toBe(99)
+  expect(view.rows()?.[0]?.pushTarget).toBeUndefined()
+  expect(saved.linkedPR).toBe(99)
 })
 
 // Each status poll repeats the update; a repo whose listing keeps failing must not be listed each time.
