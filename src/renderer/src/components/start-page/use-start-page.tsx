@@ -9,7 +9,6 @@ import type {
   NativeChatComposerDraftImage
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { Worktree } from '#shared/worktree/types'
 import {
   asksForNewWorkspace,
@@ -67,7 +66,7 @@ type StartPageArgs = {
   /** Opened as a chat without a project, by nobody's draft. */
   opensChat: boolean
   hostUpdate: StartPageHostUpdate | null
-  agent: TuiAgent | null
+  agent: string | null
   readAgentPick: () => ComposerAgentPick | undefined
   choice: AgentLaunchChoice | undefined
   readPickerInputs: StartPagePlacementArgs['readPickerInputs']
@@ -117,7 +116,8 @@ function useStartPageInputs({
   // Clearing the name keeps its row, which still has the cursor.
   const [nameOpen, setNameOpen] = useState(hasName)
   // A name typed in the options waits for them to close: its row would move them mid-word.
-  if (hasName && !nameOpen && !cardProps.advancedOpen) {
+  // A question about it can't wait: Create has stopped, and only the row asks it.
+  if (hasName && !nameOpen && (!cardProps.advancedOpen || cardProps.githubNumberChoice)) {
     setNameOpen(true)
   }
   const project = cardProps.projectOptions.find(({ id }) => id === cardProps.selectedProjectId)
@@ -310,12 +310,12 @@ function usePageDraft(
 function quickOpenProps(
   { noProject, composer: { cardProps } }: StartPageArgs,
   hasContact: boolean,
-  open: ReturnType<typeof useStartPagePlacement>['openQuickTab']
+  { workspace, openQuickTab }: ReturnType<typeof useStartPagePlacement>
 ): StartPageComposerProps['quickOpen'] {
   if (!noProject.offered) {
     return undefined
   }
-  // Quick tabs need a fresh thread folder even when a project supplies the host.
+  // Without a chosen workspace, a quick tab needs a host that can make its thread folder.
   const host = parseRoutableExecutionHostId(
     hasContact
       ? noProject.defaultChatHost
@@ -326,7 +326,11 @@ function quickOpenProps(
           : cardProps.selectedRepoExecutionHostId
   )
   return host && host.kind !== 'ssh'
-    ? { disabled: false, onOpen: (tab) => open(tab, host.id) }
+    ? {
+        disabled: false,
+        // A bot or group hides the chosen workspace without clearing it.
+        onOpen: (tab) => openQuickTab(tab, host.id, hasContact ? null : workspace)
+      }
     : undefined
 }
 
@@ -375,7 +379,7 @@ export function useStartPage(args: StartPageArgs) {
   }
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
-        quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
+        quickOpen: quickOpenProps(args, contacts.picked !== null, placement),
         draftScopeKey: taskBox.draftScopeKey,
         showOnlySelectedProject: taskBox.projectStart && !noProject.hasChoice,
         startsThread,
@@ -496,6 +500,7 @@ export function useStartPage(args: StartPageArgs) {
       ? contacts.startDisabled
       : placement.startDisabled || noProject.blockedReason !== null,
     terminalCommand,
+    chatModel: chat.chatModel,
     /** For an event: the form as it is now. */
     readResume,
     /** Keeps the draft until the workspace is there; a plain terminal is never told the task. */

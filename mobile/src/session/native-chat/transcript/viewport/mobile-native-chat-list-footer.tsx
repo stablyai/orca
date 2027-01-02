@@ -1,7 +1,8 @@
 import { Fragment, type ReactElement } from 'react'
 import { View } from 'react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 import { MobileNativeChatAwaitingInputRow } from '../messages/MobileNativeChatAwaitingInputRow'
 import { MobileNativeChatLiveLine } from '../messages/MobileNativeChatLiveLine'
@@ -18,6 +19,7 @@ export function mobileNativeChatListFooter(args: {
   /** The gap under the last row the list draws. */
   gapAbove: number
   agent: string | null | undefined
+  agentLabel?: (agent: string) => string
   onToggleReasoning: (key: string) => void
   fontScale: number
   waitingRows: readonly MobileNativeChatListRow[]
@@ -35,7 +37,7 @@ export function mobileNativeChatListFooter(args: {
     ) : shownLine ? (
       <MobileNativeChatLiveLine
         line={shownLine}
-        waitingOn={args.agent ? (tuiAgentDisplayName(args.agent) ?? args.agent) : null}
+        waitingOn={args.agent ? (args.agentLabel ?? mobileTuiAgentLabel)(args.agent) : null}
         onToggleReasoning={args.onToggleReasoning}
         fontScale={args.fontScale}
         gapAbove={args.gapAbove}
@@ -53,4 +55,11 @@ export function mobileNativeChatListFooter(args: {
       ))}
     </>
   )
+}
+
+export function useMobileNativeChatListFooter(
+  args: Omit<Parameters<typeof mobileNativeChatListFooter>[0], 'agentLabel'>
+): ReactElement | null {
+  const agentLabel = useMobileTuiAgentLabels()
+  return mobileNativeChatListFooter({ ...args, agentLabel })
 }

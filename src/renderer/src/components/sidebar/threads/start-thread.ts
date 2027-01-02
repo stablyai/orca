@@ -1,4 +1,3 @@
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -18,6 +17,7 @@ import { useAppStore } from '@/store'
 import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
 import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { agentLaunchPromptArrived } from '@/lib/agent-session/launch/prompt/new-agent-prompt-outcome'
@@ -76,7 +76,7 @@ export function createThreadOwnerChangeCheck(hostId: ExecutionHostId) {
 
 type ThreadLaunchOptions = {
   /** Null opens a plain terminal; absent uses the workspace's default agent. */
-  agent?: TuiAgent | null
+  agent?: string | null
   /** What a plain terminal runs first. */
   terminalCommand?: string
   /** With a null agent: opened in place of the terminal. */
@@ -275,7 +275,7 @@ export async function startThread(
       }
       options.onOpening?.()
       if (options.quickTab && options.quickTab !== 'terminal') {
-        return await openProjectlessTab(worktreeId, options.quickTab, () => {
+        return await openBrowserOrFileTab(worktreeId, options.quickTab, () => {
           const state = useAppStore.getState()
           return (
             !stale() &&
@@ -341,7 +341,7 @@ export async function startThread(
           ? findWorkspaceWithoutOpening(worktreeId, host.id)
           : activateAndRevealWorkspaceWithOutcome(worktreeId, activation)
         used = !inBackground && workspaceNavigationRequested(outcome)
-        opening = reportAgentWorkspaceActivation(outcome, agent)
+        opening = reportAgentWorkspaceActivation(outcome, isTuiAgent(agent) ? agent : undefined)
         if (ownedElsewhere(outcome)) {
           reportOpenElsewhere()
         }
@@ -398,10 +398,13 @@ async function discardUnusedThread(allocated: FolderWorkspace, hostId: Execution
   ) {
     return
   }
-  await appStoreActions.deleteFolderWorkspace(allocated.id, { executionHostId: hostId })
+  await appStoreActions.deleteFolderWorkspace(allocated.id, {
+    executionHostId: hostId,
+    automatic: true
+  })
 }
 
-async function openProjectlessTab(
+async function openBrowserOrFileTab(
   worktreeId: string,
   tab: 'browser' | 'file',
   stillHere: () => boolean

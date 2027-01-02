@@ -2,9 +2,12 @@ import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import { buildFreshShellViewportSequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
+import { isRecord } from '#shared/validation/record'
 import { HeadlessEmulator } from '../emulation/headless-emulator'
+import { parseSavedKittyImages, type SavedKittyImage } from '../emulation/kitty-image-screens'
 import type { DaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import type { PendingOutputRecord } from '../protocol/daemon-rpc-contract'
+import type { PendingOutputPart } from './session-pending-output'
 import type { RustPtySubprocessMeta } from './session-subprocess-handle'
 import type {
   BaseVisibleProjectionSnapshot,
@@ -32,6 +35,10 @@ export type OutputPlaneHandoverState = {
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
   pendingOutputClearSeq?: number
+  /** What an overflow kept; older daemons omit it, and so does a bundle it does not fit. */
+  pendingOutputParts?: PendingOutputPart[]
+  /** Older daemons omit it, and so does a bundle it does not fit. */
+  images?: SavedKittyImage[]
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
@@ -76,6 +83,8 @@ export type OutputPlaneHandoverHydration = {
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
   pendingOutputClearSeq?: number
+  pendingOutputParts?: PendingOutputPart[]
+  images: SavedKittyImage[]
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
@@ -114,6 +123,45 @@ function deserializeSuspendedCheckpoint(
   }
 }
 
+function isPendingOutputRecord(value: unknown): value is PendingOutputRecord {
+  if (!isRecord(value)) {
+    return false
+  }
+  return (
+    value.kind === 'clear' ||
+    (value.kind === 'output' && typeof value.data === 'string') ||
+    (value.kind === 'resize' && Number.isInteger(value.cols) && Number.isInteger(value.rows))
+  )
+}
+
+function isScreen(base: unknown): boolean {
+  return (
+    isRecord(base) &&
+    typeof base.snapshotAnsi === 'string' &&
+    typeof base.scrollbackAnsi === 'string' &&
+    typeof base.rehydrateSequences === 'string' &&
+    ['string', 'undefined'].includes(typeof base.pendingEscapeTailAnsi) &&
+    isRecord(base.modes) &&
+    Number.isInteger(base.cols) &&
+    Number.isInteger(base.rows)
+  )
+}
+
+/** Hydration must not throw over it: that would cost the session its whole screen. */
+function arePendingOutputParts(value: unknown): value is PendingOutputPart[] {
+  return (
+    Array.isArray(value) &&
+    (value.length === 1 || value.length === 2) &&
+    value.every(
+      (part, index) =>
+        isRecord(part) &&
+        (isScreen(part.base) || (index === 1 && part.base === null)) &&
+        Array.isArray(part.records) &&
+        part.records.every(isPendingOutputRecord)
+    )
+  )
+}
+
 export function hydrateOutputPlaneHandoverState(
   serialized: OutputPlaneHandoverState
 ): OutputPlaneHandoverHydration {
@@ -125,6 +173,10 @@ export function hydrateOutputPlaneHandoverState(
     pendingOutputSeq: serialized.pendingOutputSeq,
     pendingOutputOverflowed: serialized.pendingOutputOverflowed,
     pendingOutputClearSeq: serialized.pendingOutputClearSeq,
+    ...(serialized.pendingOutputOverflowed && arePendingOutputParts(serialized.pendingOutputParts)
+      ? { pendingOutputParts: serialized.pendingOutputParts }
+      : {}),
+    images: parseSavedKittyImages(serialized.images),
     historySeeded: serialized.historySeeded,
     historySeedShellPosition: serialized.historySeedShellPosition
   }
@@ -180,6 +232,8 @@ export function buildOutputPlaneHandoverState(params: {
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
   pendingOutputClearSeq?: number
+  pendingOutputParts?: PendingOutputPart[] | undefined
+  images?: SavedKittyImage[]
   historySeeded?: boolean
   historySeedShellPosition?: string
 }): OutputPlaneHandoverState | null {
@@ -194,6 +248,8 @@ export function buildOutputPlaneHandoverState(params: {
     pendingOutputSeq: params.pendingOutputSeq,
     pendingOutputOverflowed: params.pendingOutputOverflowed,
     pendingOutputClearSeq: params.pendingOutputClearSeq,
+    ...(params.pendingOutputParts ? { pendingOutputParts: params.pendingOutputParts } : {}),
+    ...(params.images?.length ? { images: params.images } : {}),
     ...(params.historySeeded !== undefined ? { historySeeded: params.historySeeded } : {}),
     ...(params.historySeedShellPosition !== undefined
       ? { historySeedShellPosition: params.historySeedShellPosition }

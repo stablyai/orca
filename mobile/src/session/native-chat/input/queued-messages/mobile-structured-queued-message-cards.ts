@@ -45,14 +45,15 @@ function queuedMessageCardCaption(
   statedFailures: readonly AgentSessionFailureFact[],
   t: Translate,
   hostUpdate: string | undefined,
-  agentWorking: boolean
+  agentWorking: boolean,
+  agentLabel: (agent: string) => string = mobileTuiAgentLabel
 ): string | null {
   switch (card.hold) {
     case 'returned': {
       const notice = queuedMessageReturnedNotice(
         card,
         card.returnedRejection?.kind === 'attachmentInvalid' && card.switchesTo
-          ? mobileTuiAgentLabel(card.switchesTo)
+          ? agentLabel(card.switchesTo)
           : agentName,
         statedFailures
       )
@@ -83,7 +84,6 @@ function queuedMessageCardCaption(
             "Couldn't send — tap Send to retry once the agent finishes"
           )
         : t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
-    // The phone draws no card for a send still on its way.
     case 'sending':
       return null
     case 'turn':
@@ -92,7 +92,7 @@ function queuedMessageCardCaption(
         return null
       }
       const destination = t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-        agent: mobileTuiAgentLabel(card.switchesTo)
+        agent: agentLabel(card.switchesTo)
       })
       return card.waitsForBackgroundTasks
         ? `${destination} · ${t('session.writeNotice.backgroundTasksRunning', 'Background tasks are still running.')}`
@@ -134,6 +134,7 @@ export function mobileQueuedMessageCards(
     statedFailures?: readonly AgentSessionFailureFact[]
     /** The chat's computer's shared update line, so a returned card's update notice names it. */
     hostUpdate?: string
+    agentLabel?: (agent: string) => string
   } = {}
 ): MobileQueuedMessageCard[] {
   return projectQueuedMessageCards(queuedMessages, submissions, facts).map((card) => ({
@@ -146,9 +147,37 @@ export function mobileQueuedMessageCards(
       facts.statedFailures ?? [],
       t,
       facts.hostUpdate,
-      facts.agentWorking === true
+      facts.agentWorking === true,
+      facts.agentLabel
     )
   }))
+}
+
+export type MobileQueueingSend = Pick<AgentSessionQueuedMessage, 'body' | 'targetAgent'> & {
+  clientMessageId: string
+}
+
+/** This phone's sends on their way to the queue, read as the cards the host will list last. */
+export function mobileSendingQueuedMessageCards(
+  sends: readonly MobileQueueingSend[],
+  queuedMessages: readonly AgentSessionQueuedMessage[] | null | undefined,
+  submissions: readonly AgentJournalSubmission[],
+  t: Translate,
+  facts: Parameters<typeof mobileQueuedMessageCards>[3]
+): MobileQueuedMessageCard[] {
+  const sending = sends.map(
+    ({ clientMessageId, body, targetAgent }, index): AgentSessionQueuedMessage => ({
+      messageId: clientMessageId,
+      position: Number.MAX_SAFE_INTEGER - sends.length + index,
+      body,
+      state: 'waiting',
+      ...(targetAgent ? { targetAgent } : {})
+    })
+  )
+  const sendingIds = new Set(sending.map((message) => message.messageId))
+  return mobileQueuedMessageCards([...(queuedMessages ?? []), ...sending], submissions, t, facts)
+    .filter((card) => sendingIds.has(card.messageId))
+    .map((card) => ({ ...card, hold: 'sending', resumeEligible: undefined }))
 }
 
 const NO_FACTS: readonly AgentSessionFailureFact[] = []

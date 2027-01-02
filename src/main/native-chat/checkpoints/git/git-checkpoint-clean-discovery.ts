@@ -1,6 +1,6 @@
 import { constants as bufferConstants } from 'node:buffer'
 import { lstat } from 'node:fs/promises'
-import { decodeGitCQuotedPath } from '#shared/git/paths/git-cquoted-path'
+import { decodeGitCQuotedPath } from '#shared/text/git-cquoted-path'
 import type { FindOlderFiles } from './git-checkpoint-clean-older-files'
 import { selectCleanDirectoryTargets } from './git-checkpoint-clean-selection'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'

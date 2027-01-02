@@ -7,17 +7,24 @@ const CLICK_WITHIN_MS = 700
 
 /**
  * A row can move between a finger landing and lifting, and the browser then clicks whatever is under the
- * finger by the end. The click goes to what was pressed instead.
+ * finger by the end. The click goes to what was pressed instead, and to nothing once that has gone: the next
+ * request's Allow can be what took its place.
  */
 export function startOpeningWhatWasPressed(): void {
-  let pressed: Element | null = null
+  let pressed: { origin: Element; control: Element | null } | null = null
   let from = { x: 0, y: 0 }
   let liftedAt = 0
   const listen = { capture: true, passive: true }
+  const lift = (): void => void (liftedAt = performance.now())
   document.addEventListener(
     'touchstart',
     ({ target, touches }) => {
-      pressed = touches.length === 1 && target instanceof Element ? target : null
+      // On the target itself: once that is taken away, its events no longer reach the document.
+      target?.addEventListener('touchend', lift, { once: true, passive: true })
+      pressed =
+        touches.length === 1 && target instanceof Element
+          ? { origin: target, control: target.closest(CONTROL) }
+          : null
       from = { x: touches[0].clientX, y: touches[0].clientY }
     },
     listen
@@ -31,31 +38,45 @@ export function startOpeningWhatWasPressed(): void {
     },
     listen
   )
-  document.addEventListener('touchend', () => void (liftedAt = performance.now()), listen)
   document.addEventListener('touchcancel', () => void (pressed = null), listen)
   document.addEventListener(
     'click',
     (event) => {
-      const origin = pressed
+      const press = pressed
       pressed = null
-      const control = origin?.closest(CONTROL)
       if (
         !event.isTrusted ||
         // A keyboard's or a screen reader's.
         event.detail === 0 ||
-        !origin?.isConnected ||
-        !control ||
+        press === null ||
         !(event.target instanceof Element) ||
-        event.target.closest(CONTROL) === control ||
-        performance.now() - liftedAt > CLICK_WITHIN_MS ||
+        performance.now() - liftedAt > CLICK_WITHIN_MS
+      ) {
+        return
+      }
+      const { control } = press
+      const reached = event.target.closest(CONTROL)
+      if (
+        reached === control ||
+        // Beside a control: the browser gives it the tap, which is fine unless it has come under the finger since.
+        (control === null &&
+          document.elementFromPoint(from.x, from.y)?.closest(CONTROL) !== reached)
+      ) {
+        return
+      }
+      event.stopImmediatePropagation()
+      event.preventDefault()
+      // Its icon or label can be redrawn mid-press.
+      const origin = press.origin.isConnected ? press.origin : control
+      if (
+        !control?.isConnected ||
+        !origin ||
         // Shut off since, as a sheet on its way out is.
         control.closest('[inert]') ||
         getComputedStyle(origin).pointerEvents === 'none'
       ) {
         return
       }
-      event.stopImmediatePropagation()
-      event.preventDefault()
       const { clientX, clientY } = event
       origin.dispatchEvent(
         new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX, clientY })

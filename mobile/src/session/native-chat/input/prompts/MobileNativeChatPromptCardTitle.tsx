@@ -4,6 +4,7 @@ import { ChevronDown, X } from 'lucide-react-native'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { MOVES_ON } from '../../../../platform/repeat-tap'
 import { feedback, pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -195,6 +196,7 @@ export function MobileNativeChatPromptCardSend({
   const colors = useMobileColors()
   return (
     <Pressable
+      {...MOVES_ON}
       accessible={false}
       importantForAccessibility="no"
       disabled={disabled || pending}
@@ -208,7 +210,7 @@ export function MobileNativeChatPromptCardSend({
         onPress={onPress}
         style={[styles.next, skips && styles.nextSkip]}
         labelStyle={[styles.nextText, skips && styles.nextSkipText]}
-        spinnerColor={skips ? colors.textPrimary : colors.onAccent}
+        spinnerColor={skips ? colors.textPrimary : colors.bgBase}
       />
     </Pressable>
   )

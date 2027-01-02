@@ -248,13 +248,14 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     srv.addResource('om_bot_img', 'img_bot_1', png(PNG_B))
     srv.addResource('om_own_dm_img', 'img_own_1', png(PNG_B))
 
-    // Someone who may not ask gets nothing, even by quoting a person who may.
+    // Someone who may not ask gets nothing, even by quoting a person who may, and is told so alone.
     await pushQuote(srv, 'om_outsider_ask', 'om_kai_img', GROUP, 'ou_outsider_paz')
-    await vi.waitFor(() =>
-      expect(
-        srv.ops.some((op) => op.content?.includes('owner and people they added can ask'))
-      ).toBe(true)
-    )
+    await vi.waitFor(() => expect(srv.ops).toHaveLength(1))
+    expect(srv.ops[0]).toMatchObject({
+      kind: 'private',
+      targetId: `${GROUP.chat_id}:ou_outsider_paz`,
+      content: expect.stringContaining('owner and people they added can ask')
+    })
     expect(deliveries).toEqual([])
     expect(srv.getMessageRequests).toEqual([])
     expect(srv.resourceRequests).toEqual([])
@@ -276,6 +277,25 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     await pushQuote(srv, 'om_ask_dm', 'om_own_dm_img', DIRECT, 'ou_owner_mira')
     await receives(3, PNG_B, { name: 'Mira' })
     expect(srv.ops.some((op) => op.content?.includes('Skipped'))).toBe(false)
+  })
+
+  it('hands over a long quoted message whole, and says so when one is too long', async () => {
+    const whole = `${'Add an export button.\n'.repeat(908)}Staging only, no prod.!!`
+    expect(whole).toHaveLength(20_000)
+    const text = (id: string, words: string) => [
+      quotable(id, 'oc_private_grp', person('ou_member_kai'), 'text', { text: words })
+    ]
+    const { server: srv, deliveries } = await boot({
+      messagesById: { om_long: text('om_long', whole), om_longer: text('om_longer', `${whole}!`) }
+    })
+    await pushQuote(srv, 'om_ask_long', 'om_long', GROUP, 'ou_owner_mira')
+    await vi.waitFor(() => expect(deliveries).toHaveLength(1))
+    expect(deliveries[0]!.asker?.context).toEqual([{ kind: 'quoted', name: 'Kai', text: whole }])
+    await pushQuote(srv, 'om_ask_longer', 'om_longer', GROUP, 'ou_owner_mira')
+    await vi.waitFor(() => expect(deliveries).toHaveLength(2))
+    expect(deliveries[1]!.asker?.context).toEqual([
+      { kind: 'quoted', name: 'Kai', text: expect.stringMatching(/\[quoted message truncated\]$/) }
+    ])
   })
 
   it('includes files inside a quoted forward, but none it cannot download or from outside this chat', async () => {

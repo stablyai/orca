@@ -62,6 +62,13 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         )
         return
       }
+      if (payload.kind === 'attachScreen') {
+        const screens = session.runtime?.parts.screens
+        if (screens && !screens.headlessTerminals.has(payload.id)) {
+          screens.headlessRetention.attachScreens.set(payload.id, payload.screen)
+        }
+        return
+      }
       if (payload.kind === 'dataGap') {
         providerSnapshotRequiredPtys.add(payload.id)
         // The kept tail may start inside an escape whose head the provider dropped.
@@ -114,6 +121,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       }
       // Its distro's hook relay may idle out once no bridge terminal remains.
       const wasWslBridgePty = wslLocalPtyPresence.noteExited(payload.id)
+      const hostCrashed = payload.hostLost && !payload.hostStopping && !wasWslBridgePty
       const syntheticExit = session.consumeSyntheticKillExit(payload.id, payload.incarnationId)
       // Daemon restart replaces processes while their panes survive.
       const settleRestartStop = payload.replacedByRestart
@@ -139,7 +147,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
             providerExitObserved: true,
             ...(viewShown ? { viewShown } : {}),
             ...(payload.cause ? { cause: payload.cause } : {}),
-            ...(payload.hostLost ? { hostLost: true } : {})
+            ...(payload.hostLost ? { hostLost: true } : {}),
+            ...(hostCrashed ? { hostCrashed: true } : {})
           })
         }
         // Control replies may overtake stream data; physical exit must still retire late output.
@@ -151,9 +160,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           id: payload.id,
           code: payload.code,
           ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
-          ...(payload.hostLost && !payload.hostStopping && !wasWslBridgePty
-            ? { hostLost: true }
-            : {}),
+          ...(hostCrashed ? { hostLost: true } : {}),
           ...(payload.hostStopping ? { hostStopping: true } : {})
         })
       } finally {

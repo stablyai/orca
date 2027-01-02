@@ -24,11 +24,11 @@ import {
 } from '../session/native-chat/preferences/native-chat-text-settings'
 import {
   nativeChatLineSpacingSegments,
-  NativeChatTextPreview,
   NativeChatTextSizeSlider,
   nativeChatTextSizeLabel,
   StackedRow
 } from './native-chat-text-controls'
+import { NativeChatTextPreview } from './NativeChatTextPreview'
 import { SettingsScreen, SettingsSection, settingsScreenStylesSheet } from './settings-screen-frame'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -102,7 +102,7 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
         <NativeChatTextPreview size={size} />
         <SettingsSection
           title={t('settings.nativeChatText.heading', 'Text')}
-          footer={t('settings.nativeChatText.footer', 'Pinch to resize text in chat.')}
+          footer={t('settings.nativeChatText.footer', 'Text size is also in each chat’s menu.')}
         >
           <StackedRow
             key="size"

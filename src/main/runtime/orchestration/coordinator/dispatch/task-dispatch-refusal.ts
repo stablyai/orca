@@ -30,6 +30,7 @@ export function taskNotStartableError(
       taskId: task.id,
       status: task.status,
       unmetDependencies: unmetTaskDependencies(db, task),
+      pendingGateId: db.decisionGates.listGates({ taskId: task.id, status: 'pending' })[0]?.id,
       ...(retryOf ? { retryOf } : {}),
       ...(failureCount !== undefined ? { failureCount } : {})
     })

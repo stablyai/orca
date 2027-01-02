@@ -20,14 +20,18 @@ const LIST_ITEMS = 'thread/items/list'
 type Request = (method: string, params: Record<string, unknown>) => Promise<Record<string, unknown>>
 
 // Only helper recovery reads historical message bodies. The primary snapshot seeds replay.
-function replayItem(item: CodexThreadItem): CodexThreadItem {
+function replayItem(item: CodexThreadItem, keepCommand: (id: string) => boolean): CodexThreadItem {
   if (
     item.type === CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE ||
     item.type === CODEX_SUBAGENT_ITEM_TYPE
   ) {
     return item
   }
-  if (item.type === 'commandExecution') {
+  if (
+    item.type === 'commandExecution' &&
+    (keepCommand(item.id) ||
+      (item.status !== 'completed' && item.status !== 'failed' && item.status !== 'declined'))
+  ) {
     const { aggregatedOutput: _output, ...command } = item
     return command
   }
@@ -52,6 +56,7 @@ async function latestTurn(request: Request) {
 async function readItems(
   request: Request,
   turnId: string,
+  keepCommand: (id: string) => boolean,
   itemsSaved?: (items: readonly CodexThreadItem[]) => Promise<boolean>
 ): Promise<CodexThreadItem[]> {
   const items: CodexThreadItem[] = []
@@ -94,12 +99,14 @@ async function readItems(
       }
       ids.add(item.id)
       read.push(item)
-      const kept = replayItem(item)
-      bytes += Buffer.byteLength(JSON.stringify(kept))
-      items.push(kept)
     }
     if (itemsSaved && !(await itemsSaved(read))) {
       throw new Error('Missing saved item in running oversized Codex turn')
+    }
+    for (const item of read) {
+      const kept = replayItem(item, keepCommand)
+      bytes += Buffer.byteLength(JSON.stringify(kept))
+      items.push(kept)
     }
     const next = page.nextCursor
     if (next !== null && (typeof next !== 'string' || !next || cursors.has(next))) {
@@ -124,6 +131,7 @@ export async function readOversizedPrimaryTurn(
     threadId: string
     signal?: AbortSignal
     timeoutMs: number
+    savedRunning?: ReadonlySet<string>
     savedRows?: SavedCodexRows
     savedHelpers?: ReadonlySet<string>
   },
@@ -145,13 +153,24 @@ export async function readOversizedPrimaryTurn(
     return readRecord(page)
   }
   let first = await latestTurn(request)
+  // Even a finished command is restated as running when the relay carried it or saw it end.
+  const relayed = new Set<string>()
+  for (const work of [connection.relay?.openWork(), connection.relay?.endedWork()]) {
+    for (const [owner, id] of work?.command ?? []) {
+      if (owner === threadId && id) {
+        relayed.add(id)
+      }
+    }
+  }
+  const keepCommand = (id: string) =>
+    relayed.has(id) || input.savedRunning?.has(`${threadId}\u0000${id}`) === true
   for (let attempt = 0; ; attempt++) {
     // A shared server replays nothing, so an item that finished unseen would never reach the chat.
     const itemsSaved =
       connection.relay?.rebuilt && first.status === 'inProgress'
         ? savedCodexItemsCheck(input, first.id)
         : undefined
-    const items = await readItems(request, first.id, itemsSaved)
+    const items = await readItems(request, first.id, keepCommand, itemsSaved)
     const last = await latestTurn(request)
     if (first.id === last.id && first.status === last.status && first.revision === last.revision) {
       // Only a verified turn may claim a shared server's helpers or follow them into their history.

@@ -1,12 +1,18 @@
 import { BackendDocumentDelivery, serverStreamEndpoint } from '../backend/backend-document-delivery'
 import { setupDriverWriteHarness } from '../ipc/pty/delivery/pty-window-holder-test-harness'
 import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
-import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
+import {
+  isDocumentRuntimeMethod,
+  isRenewableDocumentStream
+} from '#shared/rpc-contract/document-runtime-methods'
+import { BACKEND_RUNTIME_SUBSCRIBE_METHOD } from '#shared/backend/backend-document-ipc'
+import { STREAMING_RPC_METHODS } from '../runtime/rpc/callers/declared-rpc-callers.generated'
 import { createMockPortPair, openDocument } from './backend-document-port-test-harness'
 import { EventEmitter } from 'node:events'
 import { MessageChannel, type MessagePort as NodeMessagePort } from 'node:worker_threads'
 import { describe, expect, it, vi } from 'vitest'
 import { BackendDocumentPeers } from '../backend/backend-document-peers'
+import { WslHostVisibleWorkByWindow } from '../ipc/wsl/wsl-host-visible-work-windows'
 import { BackendDocumentSenderLifecycle } from '../backend/backend-document-sender-lifecycle'
 import { requestTerminalTabCloseFromRenderer } from '../window/renderer-relays/terminal-tab-close-request-relay'
 import {
@@ -674,4 +680,68 @@ it('retires server output and keeps the replacement page out of the old stream',
   expect(old.watchRetirement().signal.aborted).toBe(true)
   old.send('runtimeEnvironments:subscriptionEvent', input)
   expect(events).toEqual([input])
+})
+
+it('keeps the replacement document’s WSL work when the old document closes late', () => {
+  let visible: string[] = []
+  const work = new WslHostVisibleWorkByWindow((ids) => {
+    visible = ids
+  })
+  const senders = createBackendSyntheticSenderRegistry()
+  const old = senders.get(1)
+  const replacement = createBackendSyntheticSenderRegistry()
+  const current = replacement.get(1)
+  work.report(old, ['first'])
+  work.report(current, ['busy'])
+  senders.cleanup(1)
+  expect(visible).toEqual(['busy'])
+  work.report(old, ['late'])
+  replacement.cleanup(1)
+  expect(visible).toEqual([])
+})
+
+const NOT_FOLLOWED_BY_WINDOW = new Set([
+  'agentSessionAttachment.uploadStream',
+  'browser.clientHost.attach',
+  'browser.downloadCopyStream',
+  'browser.grab.watch',
+  'browser.screencast',
+  'botMove.start',
+  'botMove.step',
+  'chatMove.check',
+  'chatMove.start',
+  'chatMove.step',
+  'chatMove.transfer',
+  'desktopBrowserBridge.attach',
+  'files.watch',
+  'jira.attachmentImage',
+  'jira.getIssueStream',
+  'jira.issueCommentsStream',
+  'mobileWeb.bundle.packStream',
+  'nativeChat.subscribe',
+  'network.browserTunnel',
+  'network.portForward',
+  'notifications.subscribe',
+  'orcaAccount.subscribe',
+  'runtime.clientEvents.subscribe',
+  'terminal.multiplex',
+  'terminal.subscribe',
+  'workspaceCleanup.scanStream',
+  'workspaceSpace.analyzeStream'
+])
+
+it('classifies every streaming RPC method as window-followed or explicitly excluded', () => {
+  const serverStreams = new Set(STREAMING_RPC_METHODS)
+  for (const method of STREAMING_RPC_METHODS) {
+    const listed = isDocumentRuntimeMethod(BACKEND_RUNTIME_SUBSCRIBE_METHOD, method)
+    const excluded = NOT_FOLLOWED_BY_WINDOW.has(method)
+    expect(listed !== excluded, `${method}: listed=${listed}, excluded=${excluded}`).toBe(true)
+    expect(isRenewableDocumentStream(method)).toBe(listed && method !== 'agentSession.subscribe')
+  }
+  for (const method of NOT_FOLLOWED_BY_WINDOW) {
+    expect(serverStreams.has(method)).toBe(true)
+  }
+  expect(isRenewableDocumentStream('status.get')).toBe(false)
+  expect(isRenewableDocumentStream('agentSession.currentRequests')).toBe(false)
+  expect(isRenewableDocumentStream('agentSession.conversationOutline')).toBe(false)
 })

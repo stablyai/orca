@@ -237,15 +237,41 @@ export function buildPairingTargets(
   return [...byKey.values()]
 }
 
+export function mergeCrossHostMentionSources(p: {
+  activeHostKey: string
+  activeInstallationId: string | null
+  serverSources: readonly HostTarget[]
+  clientSources: readonly HostTarget[]
+}): HostTarget[] {
+  const liveClientInstalls = new Set(
+    p.clientSources.flatMap((c) =>
+      !c.offline && c.installationId?.trim() ? [c.installationId] : []
+    )
+  )
+  const serverSources = liveClientInstalls.size
+    ? p.serverSources.filter(
+        (s) => !(s.offline && s.installationId?.trim() && liveClientInstalls.has(s.installationId))
+      )
+    : p.serverSources
+  return resolveCrossHostMentionSources({
+    activeHostKey: p.activeHostKey,
+    activeInstallationId: p.activeInstallationId,
+    serverSources,
+    clientSources: p.clientSources
+  })
+}
+
 export function resolveMobileCrossHostSources(p: {
   hostKey: string
   pairedHostId: string
   activeEnvId: string | null
   activeInstallId: string | null
+  activePeerFingerprint?: string | null
   serverTargets: readonly HostTarget[]
   pairingTargets: readonly HostTarget[]
   snapshots: ReadonlyMap<string, PairedServerHostSnapshot>
   catalogById: ReadonlyMap<string, PublicHostCatalogEntry>
+  onClientSources?: (clients: readonly HostTarget[]) => void
 }): HostTarget[] {
   const byKey = new Map(p.pairingTargets.map((t) => [t.hostKey, t]))
   const reads = new Map<string, PairedServerHostRead>()
@@ -257,8 +283,9 @@ export function resolveMobileCrossHostSources(p: {
       reads.set(k, s.read)
     }
   }
+  const directFp = p.activePeerFingerprint?.trim() || null
   const pubKey = p.catalogById.get(p.pairedHostId)?.publicKeyB64 ?? ''
-  let key = p.activeEnvId ? null : fingerprintPublicKeyB64(pubKey)
+  let key = p.activeEnvId ? null : (directFp ?? fingerprintPublicKeyB64(pubKey))
   if (!key && !p.activeEnvId && p.activeInstallId) {
     for (const c of p.pairingTargets) {
       if (c.hostKey === p.hostKey || c.exec !== LOCAL_EXECUTION_HOST_ID) {
@@ -297,7 +324,8 @@ export function resolveMobileCrossHostSources(p: {
           : c.hostLabel
     })
   }
-  return resolveCrossHostMentionSources({
+  p.onClientSources?.(clientSources)
+  return mergeCrossHostMentionSources({
     activeHostKey: p.hostKey,
     activeInstallationId: p.activeInstallId,
     serverSources: p.activeEnvId ? [] : p.serverTargets,

@@ -14,7 +14,7 @@ import { afterAll, expect, it, vi } from 'vitest'
 import type { BotMemoryChange } from '#shared/bot-memory-lines'
 import type { BotMemoryAuthor } from '#shared/bots/soul-memory/bot-memory-history'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
-import { botMemoryEditorSave } from './bot-memory-editor-save'
+import { botHomeEditorSave } from './bot-memory-editor-save'
 import { NO_BOT_MEMORY_HISTORY } from './bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
 
@@ -37,7 +37,8 @@ const host = (botsRoot: string) => {
       bots: () => [{ id: 'bot-1', folder: 'scout' }],
       botsRoot: () => botsRoot,
       fs: localBotHomeFilesystem,
-      record: { change, started: () => {} }
+      record: { change, started: () => {} },
+      soul: { hears: () => false, wrote: () => {} }
     }
   }
 }
@@ -52,7 +53,7 @@ it('records a save made before any chat read MEMORY.md as the owner taking the l
     append: async (_botId, by, change) => void rows.push({ by, change })
   })
 
-  const saved = await botMemoryEditorSave(path, { ...host(join(dir, 'cold')).host, record })
+  const saved = await botHomeEditorSave(path, { ...host(join(dir, 'cold')).host, record })
   writeFileSync(path, '- keep\n')
   saved?.('- keep\n')
   await record.after('bot-1', async () => undefined)
@@ -71,7 +72,7 @@ it('leaves the file as a later save wrote it when an earlier save is recorded af
   const [both, one] = ['- a\n- b\n', '- a\n']
   writeFileSync(path, both)
   const record = createBotMemoryRecord(localBotHomeFilesystem)
-  const save = () => botMemoryEditorSave(path, { ...host(join(dir, 'later')).host, record })
+  const save = () => botHomeEditorSave(path, { ...host(join(dir, 'later')).host, record })
 
   // An overwrite and a save both read the file; the save lands first, the overwrite last.
   const [overwrite, earlier] = [await save(), await save()]
@@ -90,7 +91,7 @@ it('knows a bot home that is itself a symlink by its resolved path', async () =>
   symlinkSync(join(dir, 'linked', 'storage', 'scout'), join(dir, 'linked', 'scout'), 'junction')
   const { change, host: linked } = host(join(dir, 'linked'))
 
-  const saved = await botMemoryEditorSave(
+  const saved = await botHomeEditorSave(
     join(dir, 'linked', 'storage', 'scout', 'MEMORY.md'),
     linked
   )
@@ -109,7 +110,7 @@ it('keeps an owner removal that a later save kept when a turn end put the line b
   const path = join(dir, 'two', 'scout', 'MEMORY.md')
   writeFileSync(path, '- a\n- b\n')
   const record = createBotMemoryRecord(localBotHomeFilesystem)
-  const save = () => botMemoryEditorSave(path, { ...host(join(dir, 'two')).host, record })
+  const save = () => botHomeEditorSave(path, { ...host(join(dir, 'two')).host, record })
   let release = (): void => {}
   const released = new Promise<void>((resolve) => (release = resolve))
   const turnEnd = record.after('bot-1', async () => {

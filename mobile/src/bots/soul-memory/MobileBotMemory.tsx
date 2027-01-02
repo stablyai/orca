@@ -13,6 +13,7 @@ import {
   parseBotMemoryFacts
 } from '#shared/bot-memory-lines'
 import { botMemoryFactHasWords } from '#shared/bot-memory-quick-add'
+import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import {
@@ -94,7 +95,8 @@ export function MobileBotMemoryEditPage(props: {
   text: string
   disabled: boolean
   actions: MemoryActions
-  onClose: () => void
+  onSaved: () => void
+  onCancel: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -108,31 +110,25 @@ export function MobileBotMemoryEditPage(props: {
       ...(now ? { fact: now.text } : {})
     })
     if (saved) {
-      props.onClose()
+      props.onSaved()
     }
   }
   return (
     <>
       <SheetHeader
         title={t('bots.memory.title', 'Memory')}
-        leading={{
-          label: t('bots.memory.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: props.onClose
-        }}
+        leading={{ label: t('bots.memory.cancel', 'Cancel'), onPress: props.onCancel }}
         trailing={{
           label: t('bots.memory.save', 'Save'),
-          symbol: 'check',
           onPress: () => void save(),
           disabled: props.disabled || draft.trim() === '',
           busy: actions.busy
         }}
       />
-      <TextField
+      <MessageBox
         accessibilityLabel={t('bots.memory.fact', 'Memory')}
         value={draft}
         onChangeText={props.onChange}
-        multiline
         autoFocus
         editable={!actions.busy}
         style={styles.field}
@@ -381,7 +377,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   tabs: { marginTop: spacing.sm },
   count: { color: colors.textSecondary, fontWeight: '500' },
   quickAdd: { marginTop: spacing.md },
-  field: { marginTop: spacing.sm, minHeight: 96, paddingVertical: spacing.md },
+  field: { marginTop: spacing.sm },
   gauge: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   gaugeText: { fontSize: 13, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   gaugeTrack: {

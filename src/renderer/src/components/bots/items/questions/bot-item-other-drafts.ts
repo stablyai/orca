@@ -4,7 +4,7 @@
 // as unsent. Drafts edited past the held answer Change put there are the line's newer answer.
 import { useCallback, useMemo, useState } from 'react'
 import * as z from 'zod'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { BotRef } from '@/lib/bot-hosts'
 import {
   botItemPicksText,
   botItemSplitMultiAnswer,
@@ -82,7 +82,7 @@ function botItemOtherDraftEdit(
 }
 
 export function botItemOtherDraftsScope(bot: BotRef, uid: string, askId: string): string {
-  return `bot-item-other:${botRefKey(bot)}:${uid}:${askId}`
+  return `bot-item-other:${bot.hostId}:${uid}:${askId}`
 }
 
 function updateBotItemLineDrafts(
@@ -103,7 +103,11 @@ function updateBotItemLineDrafts(
 const droppedLine = (line: BotItemLineDraft): BotItemLineDraft =>
   line.words || line.checked ? { words: '' } : line
 
-function dropBotItemLineDraft(scopeKey: string, shape: BotItemQuestionShape, index: number): void {
+export function dropBotItemLineDraft(
+  scopeKey: string,
+  shape: BotItemQuestionShape,
+  index: number
+): void {
   updateBotItemLineDrafts(scopeKey, shape, (line, at) => (at === index ? droppedLine(line) : line))
 }
 
@@ -211,6 +215,28 @@ export function botItemLineDraftEdit(
   return decision.multi && checked
     ? botItemPicksText(decision.replies, checked, words) || null
     : botItemOtherDraftEdit(decision, pick, words)
+}
+
+/** A comment that answers a line, after what the line's card shows unsent: its checked options and
+ *  Other… words. Of a held line, only what was edited past its pick. */
+export function botItemCommentWithLineDraft(
+  scopeKey: string,
+  shape: BotItemQuestionShape,
+  index: number,
+  pick: BotItemHeldAnswer | null,
+  comment: string
+): string {
+  const decision = shape.decisions[index]
+  const line = readBotItemLineDrafts(shape, readNativeChatDraftCache(scopeKey))[index]
+  if (!decision || !line) {
+    return comment
+  }
+  const { words } = line
+  const checked = line.checked && new Set(line.checked)
+  const unsent = pick
+    ? botItemLineDraftEdit(decision, pick, words, checked)
+    : botItemPicksText(decision.replies, checked ?? new Set(), words)
+  return [unsent, comment].filter(Boolean).join(', ')
 }
 
 /** The picked line open to change: the one Change reopened. On mount or a new ask, a line whose

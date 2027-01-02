@@ -20,8 +20,8 @@ import { orcadNodeRuntimeExecutable } from '#shared/remote-runtime/orcad-distrib
 import {
   nodeRuntimeStoreDir,
   remoteNodeRuntimePresentCommand
-} from '../../../managed-server/install/orcad-remote-node-runtime'
-import { REMOTE_NODE_RUNTIME_READY } from '../../../managed-server/install/orcad-remote-node-runtime-report'
+} from '../../../managed-server/install/node-runtime/orcad-remote-node-runtime'
+import { REMOTE_NODE_RUNTIME_READY } from '../../../managed-server/install/node-runtime/orcad-remote-node-runtime-report'
 import { resolveRemoteNodePath } from '../../remote-host/node-toolchain/ssh-remote-node-resolution'
 
 const MAX_CENSUS_PIPES = 32

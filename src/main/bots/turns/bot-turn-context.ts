@@ -39,6 +39,7 @@ import {
   rewoundBotTurnFiles,
   runningBotTurn
 } from './bot-turn-given'
+import { createAgentMailRuleNotes } from './agent-mail-rule-note'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from '../soul-memory/bot-turn-end-memory'
 import type { BotAgent } from '#shared/bot-types'
@@ -48,10 +49,19 @@ import type { BotRulesOwner } from './bot-preamble'
 import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from '../soul-memory/bot-memory-record'
+import type { BotSoulRecord } from '../soul-memory/bot-soul-record'
 
 export type { BotTurnContext } from './bot-turn-context-types'
 
 const NO_FIRST_RUN: BotFirstRun = { active: () => false, turnReplied: () => null }
+
+type BotTurnFileRecords = {
+  memory: Pick<
+    BotMemoryRecord,
+    'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
+  >
+  soul?: Pick<BotSoulRecord, 'hears' | 'look' | 'wrote'>
+}
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
@@ -65,17 +75,16 @@ export function createBotTurnContext(
     sessionId: string,
     message: AgentJournalMessageItem
   ) => Promise<string | null> = async () => null,
-  /** Each bot's MEMORY.md as Orca last recorded it, which Forget also updates. */
-  record: Pick<
-    BotMemoryRecord,
-    'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
-  > = createBotMemoryRecord(fs),
+  /** Each bot's MEMORY.md as Orca last recorded it, which Forget also updates, and who looks at its SOUL.md. */
+  { memory: record, soul }: BotTurnFileRecords = {
+    memory: createBotMemoryRecord(fs)
+  },
   linkedSkills: BotTurnLinkedSkills = NO_BOT_TURN_LINKED_SKILLS,
   /** The chats and live work visible to this turn. */
   recentChats: BotTurnNotes['recentChats'] = async () => null,
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
   turnNote: BotTurnNoteRead = async () => null,
-  currentBot: (botId: string) => BotRulesOwner | null = () => null,
+  currentBot: (botId: string, sessionId: string) => BotRulesOwner | null = () => null,
   turnEndWaitMs?: number,
   /** Current connected chat apps, so connection changes refresh an already-running chat on its next turn. */
   currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
@@ -84,6 +93,7 @@ export function createBotTurnContext(
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
   const compactions = new Map<string, number>()
+  const mailRule = createAgentMailRuleNotes()
   /** What a chat compacted before its first launch here held, so its resend isn't called an edit. */
   const heldAtRest = new Map<string, AgentSessionBotContextKeys>()
   const compactionGeneration = (sessionId: string) => compactions.get(sessionId) ?? 0
@@ -136,7 +146,7 @@ export function createBotTurnContext(
       resolvedBotTurnRules(
         entry.orcaRules,
         entry.botId,
-        currentBot(entry.botId),
+        currentBot(entry.botId, sessionId),
         currentBotChatApps
       ),
       held,
@@ -146,7 +156,8 @@ export function createBotTurnContext(
         if (sent) {
           carry(sessionId, id, { orcaRules: true })
         }
-      }
+      },
+      entry.recovery?.rules
     )
   /** `personTurn`: the turn opens with a person's words, which the chat's lists and work ride with. */
   const planTurn = async (
@@ -154,16 +165,18 @@ export function createBotTurnContext(
     message: AgentJournalMessageItem,
     held: Held,
     id: string | undefined,
-    personTurn: boolean
+    personTurn: boolean,
+    context?: string
   ): Promise<TurnPlan | null> => {
     const stored = await storedAfterTurn(sessionId)
     if (!stored) {
       return null
     }
     const gen = compactionGeneration(sessionId)
-    update(sessionId, rewoundBotTurnFiles(stored, held))
+    update(sessionId, rewoundBotTurnFiles(stored, held, context))
     const recorded = given.get(sessionId) ?? stored
     const receiptVersion = record.version(stored.botId)
+    soul?.look(stored.botId, stored.folder)
     const noteId = personTurn ? id : undefined
     const [entry, files, topics, work, recent, unanswered] = await Promise.all([
       relinked(sessionId, stored),
@@ -232,12 +245,14 @@ export function createBotTurnContext(
     return withOrcaRules(sessionId, entry, held, plan, id)
   }
   const chat: Omit<BotTurnContext, 'workerLaunched'> = {
+    starting: mailRule.forget,
     launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {
       if (!resumed) {
         turnEnd.clear(sessionId)
         firstRunEnd.clear(sessionId)
       }
       record.started(botId, files.memory)
+      soul?.look(botId, folder)
       given.set(
         sessionId,
         launchedBotTurnGiven({
@@ -281,10 +296,17 @@ export function createBotTurnContext(
         ? { ...botLaunchedInstructions(entry.orcaRules), botContextKeys: entry.launchedHomeKeys }
         : null
     },
-    providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),
+    // A bot's opening has it.
+    mailRule: (sessionId, ...mail) =>
+      given.has(sessionId) ? null : mailRule.note(sessionId, ...mail),
+    providerDisconnected: (sessionId) => {
+      mailRule.forget(sessionId)
+      update(sessionId, { lists: unknownBotLists() })
+    },
     openedInstructions: (id, prompt) => update(id, openedBotPrompt(given.get(id), prompt)),
     compacted: (sessionId, held, liveContext) => {
       compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)
+      mailRule.forget(sessionId)
       const entry = given.get(sessionId)
       if (entry) {
         update(sessionId, clearedBotTurnFiles(entry, liveContext))
@@ -294,17 +316,19 @@ export function createBotTurnContext(
     },
     compactionGeneration,
     unrun: (sessionId, id) => {
+      mailRule.forget(sessionId)
       const entry = given.get(sessionId)
       const withdrawn = entry && unrunBotTurn(entry, id)
       if (!withdrawn) {
         return undefined
       }
-      entry.carried.find((turn) => turn.id === id)?.unsayNote?.()
       update(sessionId, withdrawn.fields)
       return withdrawn.context
     },
-    launchUpdate: (sessionId, message, held, id) => planTurn(sessionId, message, held, id, false),
-    plan: (sessionId, message, held, id) => planTurn(sessionId, message, held, id, true),
+    launchUpdate: (sessionId, message, held, id, context) =>
+      planTurn(sessionId, message, held, id, false, context),
+    plan: (sessionId, message, held, id, context) =>
+      planTurn(sessionId, message, held, id, true, context),
     handedOver: (sessionId) =>
       markTurnActive(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
     turnRunning: (sessionId) => markTurnActive(sessionId),
@@ -319,7 +343,7 @@ export function createBotTurnContext(
     },
     turnEnded: (sessionId, turnId, readItems, writeNote, _ended, recordBotContextKeys) => {
       const done = endBotTurnMemory(
-        { fs, chats, record, given, update, readTopics, compactionGeneration },
+        { fs, chats, record, soul, given, update, readTopics, compactionGeneration },
         sessionId,
         turnId,
         readItems,

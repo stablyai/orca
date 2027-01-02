@@ -2,7 +2,7 @@ import type {
   RuntimePtyWorktreeRecord,
   RuntimeHeadlessTerminal
 } from '../records/runtime-terminal-state-records'
-import { KittyPlaceholderImages } from './kitty-placeholder-images'
+import { KittyPlaceholderImages } from '../../../daemon/emulation/kitty-placeholder-images'
 import { getLoadedHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
 import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
 import { getTerminalViewAttributes } from '../view/terminal-view-attribute-store'
@@ -93,7 +93,7 @@ export class HeadlessTerminalModels {
     }
     const constructed: RuntimeHeadlessTerminal = {
       emulator,
-      placeholderImages: new KittyPlaceholderImages(emulator.responderParser),
+      placeholderImages: KittyPlaceholderImages.of(emulator),
       outputSequence: 0,
       writeChain: Promise.resolve(),
       providerOwnsScrollback,

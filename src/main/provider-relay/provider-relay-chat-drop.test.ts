@@ -90,6 +90,7 @@ afterEach(() => {
   forgetListedProviderRelayChat('chat-unproven-uncached')
   forgetListedProviderRelayChat('chat-stays-closed')
   forgetListedProviderRelayChat('chat-reopened')
+  forgetListedProviderRelayChat('chat-reopen-mid-retry')
 })
 
 describe('stopListedDedicatedProviderRelay', () => {
@@ -194,5 +195,22 @@ describe('stopListedDedicatedProviderRelay', () => {
     expect(attempts).toHaveLength(2)
     expect(closeCalls).toEqual(['relay-chat-stays-closed'])
     expect([...relays.keys()]).toEqual(['relay-chat-reopened'])
+  })
+
+  it('aborts a dedicated close if the chat reopens while the run gate is pending', async () => {
+    const chatKey = 'chat-reopen-mid-retry'
+    const info = liveRelayInfo(chatKey, 'relay-mid-retry')
+    const { client, relays, closeCalls } = fakeDaemonClient()
+    relays.set(info.relayId, info)
+
+    let stillClosed = true
+    installProviderRelayRunGate(async () => {
+      rememberKeptProviderRelay(chatKey, { channel: providerRelayChannel(client), info })
+      stillClosed = false
+      return 'kept'
+    })
+    expect(await stopListedDedicatedProviderRelay(chatKey, () => stillClosed)).toBe(false)
+    expect(closeCalls).toEqual([])
+    expect(relays.has(info.relayId)).toBe(true)
   })
 })

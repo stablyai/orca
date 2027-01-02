@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
-import { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
+import { KittyPlaceholderImages } from '../../../daemon/emulation/kitty-placeholder-images'
 import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import { evaluatePtyDeliveryHold } from './terminal-delivery-hold'
 
@@ -54,7 +54,7 @@ async function hold(
     facts,
     state: {
       emulator,
-      placeholderImages: new KittyPlaceholderImages(emulator.responderParser),
+      placeholderImages: KittyPlaceholderImages.of(emulator),
       outputSequence: 0,
       writeChain: Promise.resolve(),
       ownership: new PtyShellOwnershipMirror(async () => false)

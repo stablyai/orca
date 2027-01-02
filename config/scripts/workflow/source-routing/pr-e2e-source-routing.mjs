@@ -36,7 +36,7 @@ export const PR_E2E_SOURCE_ROUTES = [
     // Covers the IPC, daemon PTY, preload and renderer owners the WSL launch crosses.
     matches: (file) =>
       isProductSource(file) &&
-      /(?:^(?:config\/scripts\/runtime-verification\/participation\/(?:verify-wsl-e2e-participation|verify-playwright-participation)\.mjs$|src\/main\/(?:wsl[/-]|ipc\/wsl\/|runtime\/environments\/managed-orcad\/wsl-|pty\/.*wsl|(?:daemon\/)?providers\/wsl)|src\/shared\/(?:wsl-|shell\/wsl\/|remote-runtime\/(?:wsl-hosts\/|host-(?:catalog|store)\/.*wsl)|shell\/launch\/(?:windows-terminal-shell|shell-argument-quoting))|src\/preload\/api\/wsl\/|src\/renderer\/src\/(?:runtime\/hosts\/wsl\/|components\/terminal-pane\/.*wsl|.*(?:terminal-paste|pty-paste))|\.github\/(?:actions\/setup-wsl-test-runtime\/|workflows\/windows-wsl-e2e\.yml))|^(?:tests\/e2e\/golden-journeys\/golden-stub-agent\.ts|tests\/e2e\/golden-journeys\/golden-tab-bar-agent-launch\.spec\.ts|tests\/e2e\/remote\/wsl-hosts\/wsl-golden-stub-agent\.ts)$)/.test(
+      /(?:^(?:config\/scripts\/runtime-verification\/participation\/(?:verify-wsl-e2e-participation|verify-playwright-participation)\.mjs$|src\/main\/(?:wsl[/-]|ipc\/wsl\/|runtime\/environments\/managed-orcad\/wsl-|pty\/.*wsl|(?:daemon\/)?providers\/wsl)|src\/shared\/(?:wsl-|backend\/backend-wsl-ipc-channels\.ts$|shell\/wsl\/|remote-runtime\/(?:wsl-hosts\/|host-(?:catalog|store)\/.*wsl)|shell\/launch\/(?:windows-terminal-shell|shell-argument-quoting))|src\/preload\/api\/wsl\/|src\/renderer\/src\/(?:runtime\/hosts\/wsl\/|components\/terminal-pane\/.*wsl|.*(?:terminal-paste|pty-paste))|\.github\/(?:actions\/setup-wsl-test-runtime\/|workflows\/windows-wsl-e2e\.yml))|^(?:tests\/e2e\/golden-journeys\/golden-stub-agent\.ts|tests\/e2e\/golden-journeys\/golden-tab-bar-agent-launch\.spec\.ts|tests\/e2e\/remote\/wsl-hosts\/wsl-golden-stub-agent\.ts)$)/.test(
         file
       )
   },
@@ -139,6 +139,11 @@ export const PR_E2E_SOURCE_ROUTES = [
   }
 ]
 
+// Kept out of the routes above: those also run on Linux, where this journey can only skip.
+const WSL_PROJECT_MOVE_SPEC = 'tests/e2e/golden-journeys/golden-wsl-project-move.spec.ts'
+const WSL_PROJECT_MOVE_SOURCE_RE =
+  /^(?:src\/(?:renderer\/src\/components\/wsl-drive-project\/|main\/(?:wsl\/filesystem\/(?:distro-worktree-move\/|wsl-drive-|(?:moved-worktree|saved-state)-rekey|rekey-path-map\.ts$)|ipc\/wsl\/(?:distro-worktree-move-|lazy-wsl-drive-project-handlers|restart-to-finish-move|wsl-drive-)|startup\/wsl-startup\/journaled-project-moves\.ts$)|shared\/wsl-move\/(?:distro-worktree-move-|wsl-drive-)|preload\/api\/wsl\/wsl-drive-)|config\/scripts\/runtime-verification\/participation\/|\.github\/workflows\/windows-wsl-e2e\.yml$)/
+
 const ORCAD_E2E_SPEC_PATTERN =
   /^tests\/layout-owner-e2e\/layout-compat-(?:old-desktop-on-new-server|old-phone-on-new-server)\.spec\.ts$/
 
@@ -183,7 +188,15 @@ export function hasWslSourceChange(changedPaths) {
   const route = PR_E2E_SOURCE_ROUTES.find(
     (candidate) => candidate.id === 'terminal.windows-wsl-launch-and-paste'
   )
-  return changedPaths.some(route.matches)
+  return changedPaths.some(route.matches) || hasWslProjectMoveChange(changedPaths)
+}
+
+export function hasWslProjectMoveChange(changedPaths) {
+  return changedPaths.some(
+    (file) =>
+      file === WSL_PROJECT_MOVE_SPEC ||
+      (isProductSource(file) && WSL_PROJECT_MOVE_SOURCE_RE.test(file))
+  )
 }
 
 export function needsOrcadForPrE2e(changedPaths, options = {}) {
@@ -242,6 +255,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.stdout.write(`${shouldRunReusablePrE2e(changedPaths, options)}\n`)
   } else if (process.argv.includes('--wsl-source')) {
     process.stdout.write(`${hasWslSourceChange(changedPaths)}\n`)
+  } else if (process.argv.includes('--wsl-project-move')) {
+    process.stdout.write(`${hasWslProjectMoveChange(changedPaths)}\n`)
   } else if (process.argv.includes('--needs-orcad')) {
     process.stdout.write(`${needsOrcadForPrE2e(changedPaths, options)}\n`)
   } else if (process.argv.includes('--needs-old-release')) {

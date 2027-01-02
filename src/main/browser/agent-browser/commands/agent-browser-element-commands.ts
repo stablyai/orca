@@ -15,12 +15,14 @@ import {
   FILL_ELEMENT_FUNCTION,
   SELECT_OPTION_TARGET_FUNCTION,
   FOCUS_ELEMENT_FUNCTION,
-  SCROLL_PANEL_FUNCTION,
+  SCROLL_VIEW_FUNCTION,
   SELECT_ALL_ELEMENT_FUNCTION
 } from '../../cdp/input/browser-element-functions'
 import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
+import { isAgentBrowserNoEffectWarning } from '../protocol/agent-browser-batch-command'
 import type { AgentBrowserElementCalls } from './agent-browser-element-calls'
+import { dragElement } from './agent-browser-element-drag'
 import type { AgentBrowserKeyCommands } from './agent-browser-key-commands'
 
 // What agent-browser scrolls when no amount is given.
@@ -100,8 +102,7 @@ export class AgentBrowserElementCommands {
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        // agent-browser replies `{ dragged: true, source, target }`.
-        await this.executor.execAgentBrowser(sessionName, ['drag', from, to])
+        await dragElement(this.executor, this.elementCalls, sessionName, from, to)
         return { dragged: { from, to } }
       },
       { elements: [from, to] }
@@ -189,7 +190,8 @@ export class AgentBrowserElementCommands {
           sessionName,
           element,
           'select an option in',
-          SELECT_OPTION_TARGET_FUNCTION
+          SELECT_OPTION_TARGET_FUNCTION,
+          { args: [value] }
         )
         await this.executor.execAgentBrowser(sessionName, ['select', element, value])
         return { selected: value }
@@ -237,8 +239,13 @@ export class AgentBrowserElementCommands {
       browserPageId,
       async (sessionName) => {
         const args = checked ? ['check', element] : ['uncheck', element]
-        await this.executor.execAgentBrowser(sessionName, args)
-        return { checked }
+        let unchanged = false
+        await this.executor.execAgentBrowser(sessionName, args, {
+          onWarning: (warning) => {
+            unchanged = isAgentBrowserNoEffectWarning(warning)
+          }
+        })
+        return { checked: unchanged ? !checked : checked }
       },
       { elements: [element] }
     )
@@ -256,15 +263,15 @@ export class AgentBrowserElementCommands {
         pointAtTarget: false
       })
       const distance = (direction === 'up' ? -1 : 1) * (amount ?? DEFAULT_SCROLL_PIXELS)
-      const panelScrolled = await this.elementCalls.callElementFunction(
+      const scrolled = await this.elementCalls.callElementFunction(
         sessionName,
         target,
         'the page',
         'scroll',
-        SCROLL_PANEL_FUNCTION,
+        SCROLL_VIEW_FUNCTION,
         { args: [distance] }
       )
-      if (panelScrolled === true) {
+      if (scrolled === true) {
         return { scrolled: direction }
       }
       const args = ['scroll', direction]

@@ -90,7 +90,8 @@ export function createJiraConnectionActions(
         ) {
           return
         }
-        if (get().jiraStatusContextKey !== contextKey || get().jiraStatus.connected) {
+        // A lost reply is not a sign-out, so keep what this host last reported.
+        if (get().jiraStatusContextKey !== contextKey) {
           set((state) => jiraStatusUpdate(state, contextKey, { connected: false, viewer: null }))
         } else if (!get().jiraStatusChecked) {
           set({ jiraStatusChecked: true, jiraStatusContextKey: contextKey })
@@ -111,7 +112,13 @@ export function createJiraConnectionActions(
           isCurrentJiraRuntimeContext(contextKey, get().settings)
         ) {
           set((state) =>
-            jiraStatusUpdate(state, contextKey, { connected: true, viewer: result.viewer })
+            jiraStatusUpdate(
+              state,
+              contextKey,
+              { connected: true, viewer: result.viewer },
+              // It lacks the saved sites, so a failed read below must not keep it.
+              { jiraStatusContextKey: null }
+            )
           )
           void get().checkJiraConnection()
         } else if (result.ok) {
@@ -181,6 +188,9 @@ export function createJiraConnectionActions(
         return
       }
       clearJiraInflightRequests()
+      // The saved status and any read in flight predate the sign-out, so neither may outlast it.
+      nextJiraStatusReadGeneration()
+      set({ jiraStatusContextKey: null })
       const status = await jiraStatus(source)
       if (
         !isCurrentJiraMutation(requestGeneration) ||

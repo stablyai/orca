@@ -2,11 +2,18 @@ import { translate } from '@/i18n/i18n'
 import { shouldHandleTextControlPaste as isRemoteFileBrowserPathResolveTextTooLarge } from '@/lib/text-input/paste/text-control-paste'
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
-import { driveRootOf, isDrivePath, joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
+import {
+  driveRootOf,
+  isDrivePath,
+  isUncBrowsePath,
+  joinHostBrowsePath
+} from '#shared/file-access/host-browse-paths'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   matchComposedSearchText,
-  toComposedSearchQuery
+  toComposedSearchQuery,
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 
 export type DirEntry = {
@@ -27,12 +34,11 @@ export function filterEntries(entries: DirEntry[], filter: string): DirEntry[] {
   if (isRemoteFileBrowserFilterQueryTooLarge(filter)) {
     return []
   }
-  const trimmedFilter = filter.trim()
-  if (!trimmedFilter) {
-    return entries
-  }
-  const query = toComposedSearchQuery(trimmedFilter)
-  return entries.filter((e) => includesComposedSearchText(e.name.toLowerCase(), query))
+  const words = toSearchWords(filter)
+  return entries.filter((e) => {
+    const folded = foldSearchText(e.name)
+    return words.every((word) => includesComposedSearchText(folded, word))
+  })
 }
 
 // Enter prefers a unique folder; otherwise a unique file shows a hint, and ambiguous matches do nothing.
@@ -91,10 +97,15 @@ export function shouldDeferRemoteFileBrowserPasteResolve(text: string): boolean 
 function withoutCopyAsPathQuotes(raw: string): string {
   const text = raw.trim()
   const unquoted = text.slice(1)
-  if (!text.startsWith('"') || !isDrivePath(unquoted)) {
+  if (!text.startsWith('"') || !(isDrivePath(unquoted) || isUncBrowsePath(unquoted))) {
     return raw
   }
   return unquoted.endsWith('"') ? unquoted.slice(0, -1) : unquoted
+}
+
+/** `\\server\share` with nothing after it: the share name may still be half typed. */
+export function isUnfinishedUncShare(raw: string): boolean {
+  return /^(\s*")?[\\/]{2}[^\\/]+[\\/][^\\/]+$/.test(raw)
 }
 
 export function parsePathInput(
@@ -121,10 +132,15 @@ export function parsePathInput(
   let base: 'root' | 'home' | 'cwd' | 'drive'
   let driveRoot: string | undefined
   let remainder: string
+  const unc = pathFlavor === 'win32' ? /^(\/\/[^/]+\/[^/]+)\/?(.*)$/s.exec(path) : null
   if (pathFlavor === 'win32' && isDrivePath(path)) {
     base = 'drive'
     driveRoot = driveRootOf(path)
     remainder = path.slice(2).replace(/^\//, '')
+  } else if (unc) {
+    base = 'drive'
+    driveRoot = `${unc[1]}/`
+    remainder = unc[2]
   } else if (path.startsWith('/')) {
     base = 'root'
     remainder = path.slice(1)
@@ -137,7 +153,7 @@ export function parsePathInput(
   }
 
   // Reject repeated separators so the resolved path agrees with the visible input.
-  if (path.includes('//')) {
+  if (path.includes('//', unc ? 2 : 0)) {
     return {
       mode: 'path',
       base,
@@ -153,7 +169,7 @@ export function parsePathInput(
 
   // Reject controls before directory resolution: quoting alone cannot protect line-based listings or NUL boundaries.
   // eslint-disable-next-line no-control-regex
-  if (/[\x00-\x1F]/.test(remainder)) {
+  if (/[\x00-\x1F]/.test(path)) {
     return {
       mode: 'path',
       base,
@@ -195,7 +211,11 @@ export function typedBrowsePath(
       path = joinHostBrowsePath(path, segment, pathFlavor)
     }
   }
-  // A paired server trims the path, so a bare trailing space would open another folder.
+  return withTrailingSpaceKept(path)
+}
+
+/** Later trims drop a folder name's own trailing space unless a separator follows it. */
+export function withTrailingSpaceKept(path: string): string {
   return /\s$/.test(path) ? `${path}/` : path
 }
 
@@ -214,7 +234,7 @@ function entryNameMatches(
   query: ReturnType<typeof toComposedSearchQuery>,
   match: (text: string, query: string) => true | null
 ): boolean {
-  return matchComposedSearchText(name.toLowerCase(), query, match) !== null
+  return matchComposedSearchText(foldSearchText(name), query, match) !== null
 }
 
 export function resolveSegmentStep(
@@ -245,10 +265,16 @@ export function resolveSegmentStep(
     }
   }
   // When literal matching fails, align path resolution with the case-insensitive filter.
-  const query = toComposedSearchQuery(segment)
+  const typedQuery = toComposedSearchQuery(segment)
+  const query = toComposedSearchQuery(foldSearchText(segment))
   // Why: Linux can hold both Unicode spellings of a name; prefer the typed one, but never let a file hide a folder.
   const ciExact =
-    baseEntries.find((e) => e.isDirectory && e.name.toLowerCase() === query.lower) ??
+    baseEntries.find((e) => e.isDirectory && e.name.toLowerCase() === typedQuery.lower) ??
+    baseEntries.find(
+      (e) =>
+        e.isDirectory &&
+        matchComposedSearchText(e.name.toLowerCase(), typedQuery, equalsOrNull) !== null
+    ) ??
     baseEntries.find((e) => e.isDirectory && entryNameMatches(e.name, query, equalsOrNull)) ??
     baseEntries.find((e) => entryNameMatches(e.name, query, equalsOrNull))
   if (ciExact) {

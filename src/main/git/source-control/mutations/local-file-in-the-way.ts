@@ -29,18 +29,14 @@ const ENTRIES_PER_TURN = 5_000
 // hash-object --stdin-paths cannot take a raw newline or leading quote.
 const UNHASHABLE_PATH = /^"|[\r\n]/
 
-type LocalFileScope = { ignoredOnly?: boolean; includeHeadTree?: boolean }
-
 /**
- * The first untracked local file that writing the incoming entries would replace or remove, unless
- * its content is the same. `ignoredOnly` counts only files Git ignores; `includeHeadTree` treats
- * files in HEAD as tracked even when the index no longer has them.
+ * `incoming`: each path to write, null where no local file can match. `directories`: paths that
+ * may already be a folder.
  */
-export async function findLocalFileInTheWay(
-  incomingDiff: string,
-  execution: ReturnType<typeof gitOptionsForWorktree>,
-  { ignoredOnly = false, includeHeadTree = false }: LocalFileScope
-): Promise<string | null> {
+async function readIncomingEntries(incomingDiff: string): Promise<{
+  incoming: Map<string, { mode: string; oid: string } | null>
+  directories: Set<string>
+}> {
   const fields = incomingDiff.split('\0')
   const incoming = new Map<string, { mode: string; oid: string } | null>()
   // A parent folder or gitlink can reuse an existing directory; only a file there is in the way.
@@ -78,6 +74,22 @@ export async function findLocalFileInTheWay(
       incoming.set(path, null)
     }
   }
+  return { incoming, directories }
+}
+
+type LocalFileScope = { ignoredOnly?: boolean; includeHeadTree?: boolean }
+
+/**
+ * The first untracked local file that writing the incoming entries would replace or remove, unless
+ * its content is the same. `ignoredOnly` counts only files Git ignores; `includeHeadTree` treats
+ * files in HEAD as tracked even when the index no longer has them.
+ */
+export async function findLocalFileInTheWay(
+  incomingDiff: string,
+  execution: ReturnType<typeof gitOptionsForWorktree>,
+  { ignoredOnly = false, includeHeadTree = false }: LocalFileScope
+): Promise<string | null> {
+  const { incoming, directories } = await readIncomingEntries(incomingDiff)
   const { stdout: root } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], execution)
   const { hostWorktree, toHostPath } = worktreeHostPaths(root.replace(/\r?\n$/, ''), {
     ...execution,

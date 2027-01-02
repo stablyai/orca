@@ -1,4 +1,6 @@
 import { installBrowserGuestNativeToolKeys } from './browser/element-grab/browser-guest-native-tool-keys'
+import { subscribeToMacShortcutLayout } from './keyboard/mac-shortcut-layout-subscription'
+import { setMacShortcutLayout } from '#shared/keybindings/mac-shortcut-layout'
 import { installBrowserGuestExecution } from './browser/element-grab/browser-guest-execution'
 import type { ContextBridge, IpcRenderer, WebFrame } from 'electron'
 import { installBrowserPasswordDetector } from './browser/passwords/browser-password-detector'
@@ -30,14 +32,23 @@ import {
 // Raw require keeps the sandboxed preload standalone in the CJS build.
 const electron: {
   contextBridge: ContextBridge
-  ipcRenderer: Pick<IpcRenderer, 'send' | 'sendToHost' | 'sendSync' | 'on'>
+  ipcRenderer: Pick<IpcRenderer, 'send' | 'sendToHost' | 'sendSync' | 'on' | 'removeListener'>
   webFrame: WebFrame
 } = require('electron')
 const { contextBridge, ipcRenderer } = electron
 installNativeChatVisualGuestTheme(ipcRenderer, electron.webFrame)
 
+if (location.origin === 'https://github.com') {
+  // Remove once electron/electron#56405 (size container in content-visibility: auto crashes) is fixed; slot keeps closed <details> closed.
+  electron.webFrame.insertCSS(
+    '*:not([hidden], slot), *::before, *::after { content-visibility: visible !important; }',
+    { cssOrigin: 'user' }
+  )
+}
+
 // Subframe window.close() is already inert; preserve the frame's own implementation.
 if (process.isMainFrame) {
+  subscribeToMacShortcutLayout(ipcRenderer, setMacShortcutLayout)
   const retireNativePolicy = installBrowserGuestNativeToolKeys({
     send: (channel, payload) => ipcRenderer.send(channel, payload),
     on: (channel, listener) =>

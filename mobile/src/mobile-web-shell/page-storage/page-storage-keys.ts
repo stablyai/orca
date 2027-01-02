@@ -65,7 +65,7 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminalSplitLayout',
   /** Terminal font, line spacing and weight. */
   'orca:terminalFontStyle',
-  /** Chat text size, font and spacing; a pinch in a chat saves here. */
+  /** Chat text size, font and spacing; a chat's Text size sheet saves here. */
   'orca:nativeChatText',
   'orca:keepPlaceOnSend',
   /** The New Tab sheet's Chat or CLI pick. */

@@ -1,7 +1,3 @@
-import { GlassPressable } from '../../components/controls/GlassPressable'
-import { pressFeedbackStyle } from '../../components/controls/press-feedback'
-import { glassSurface } from '../../components/glass/glass-surface'
-import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useEffect, useRef, useState, type ComponentType, type Ref, type RefObject } from 'react'
 import {
   Keyboard as SoftKeyboard,
@@ -253,10 +249,9 @@ type BarButtonSpec = {
 function BarButton({ button, ref }: { button: BarButtonSpec; ref?: Ref<HostInstance> }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  const reduceMotion = useReduceMotion()
   const { icon: Icon } = button
   return (
-    <GlassPressable
+    <Pressable
       ref={ref}
       collapsable={false}
       onPress={button.onPress}
@@ -264,22 +259,24 @@ function BarButton({ button, ref }: { button: BarButtonSpec; ref?: Ref<HostInsta
       accessibilityRole="button"
       accessibilityLabel={button.accessibilityLabel}
       accessibilityState={{ disabled: button.disabled === true }}
-      style={(pressed) => [
+      style={({ pressed }) => [
         styles.button,
-        pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion }),
+        pressed && styles.pressed,
         button.disabled && styles.disabled
       ]}
     >
       <Icon size={20} color={colors.textPrimary} strokeWidth={2.2} />
-    </GlassPressable>
+    </Pressable>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   bar: {
     zIndex: 20,
     paddingTop: spacing.sm,
     paddingHorizontal: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
     backgroundColor: colors.chatCanvas
   },
   row: {
@@ -296,11 +293,9 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    ...glassSurface('bar', scheme, {
-      backgroundColor: colors.sheetGroup,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.composerBorder
-    })
+    backgroundColor: colors.bgRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.composerBorder
   },
   pressed: {
     opacity: feedback.pressedOpacity

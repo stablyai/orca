@@ -9,7 +9,7 @@ import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice
 import { createMobileSessionTerminalCreateFeedback } from './mobile-session-terminal-create-feedback'
 import { buildTerminalSendParams } from '../../input-delivery/terminal-send-request'
 import type { MobileNewTabAgentOption } from '../../../session/agent-launch/mobile-new-tab-agent-options'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { formatMobileAgentTypeLabel } from '../../../agents/mobile-tui-agents'
 import {
   hostSupportsMobileChatFork,
   mobileChatForkCreateReplyMessage,
@@ -45,6 +45,7 @@ import { showPendingTerminal } from './pending-terminal-tab'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { TERMINAL_HIDDEN } from '#shared/terminal/input/terminal-question'
 import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
@@ -106,6 +107,13 @@ async function launchCustomChatInWorkspace(
   return 'reported-failure'
 }
 
+function notifyCreatedTerminalTab(
+  options: MobileSessionTerminalCreateOptions | undefined,
+  tab: MobileSessionTab
+): void {
+  options?.onTerminalTab?.(tab.id, tab.type === 'terminal' ? tab.terminal : undefined)
+}
+
 export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
   const { worktreeId } = scope.route
   const { client, hostCapabilities } = scope.connection
@@ -139,7 +147,9 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
     const sourceFork = options?.sourceChatFork
     const sourceOutcome = (value: CreateOutcome): CreateOutcome | undefined =>
       sourceFork ? value : undefined
-    const agentName = sourceFork ? formatAgentTypeLabel(sourceFork.agent) : ''
+    const agentName = sourceFork
+      ? formatMobileAgentTypeLabel(sourceFork.agent, client?.getHostScope?.())
+      : ''
     const { isRouteCurrent, isCurrent } = captureCreateOwner(sourceFork?.sessionId)
     const { reportFork, reportCreateFailure } = createMobileSessionTerminalCreateFeedback({
       sourceFork,
@@ -279,6 +289,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       if (forkMessage) {
         reportFork(forkMessage)
       }
+      notifyCreatedTerminalTab(options, created)
       if (sourceFork || options?.terminalView) {
         scope.nativeChat.nativeChatController.setTabView(created.id, 'terminal')
       }
@@ -295,15 +306,16 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       if (typeof createdHandle === 'string') {
         if (options?.initialPrompt?.trim()) {
           void client
-            .sendRequest(
-              'terminal.send',
-              buildTerminalSendParams({
+            .sendRequest('terminal.send', {
+              ...buildTerminalSendParams({
                 terminal: createdHandle,
                 text: options.typedPrompt ?? options.initialPrompt,
                 enter: options.enter !== false,
                 deviceToken: deviceTokenRef.current
-              })
-            )
+              }),
+              interactivePromptSeen: null,
+              screenQuestionSeen: TERMINAL_HIDDEN
+            })
             .then((sendResponse) => {
               if (!sendResponse.ok) {
                 throw new Error(sendResponse.error.message || terminalCreateCopy.sendNotesFailed())
@@ -357,8 +369,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         return sourceOutcome('created')
       }
       if (made[0]) {
-        if (made.length === 1 && tabSwitchSeqRef.current === switchSeq) {
-          scope.selection.switchSessionTabRef.current?.(made[0])
+        if (!isCurrent()) {
+          return sourceOutcome('accepted')
+        }
+        if (made.length === 1) {
+          notifyCreatedTerminalTab(options, made[0])
+          if (tabSwitchSeqRef.current === switchSeq) {
+            scope.selection.switchSessionTabRef.current?.(made[0])
+          }
         }
         return sourceOutcome('created')
       }

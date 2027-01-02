@@ -53,7 +53,7 @@ export type MobileNativeChatListHandle = {
   easeToEnd?: () => void
   /** Lists that pin a sent message to the top note which row is newest before the send. */
   expectSentRow?: () => void
-  /** Stop looking for a sent row after a failure. */
+  /** Stop looking for a sent row after a failure or a scroll away from the end. */
   forgetSentRow?: () => void
   /** Cancel a pending pin or stop its glide at the current reading position. */
   keepPlaceOnSend?: () => void
@@ -89,7 +89,7 @@ export type MobileNativeChatTailFollow = {
   pinToTail: (event?: LayoutChangeEvent) => void
   pinToTailAfterContentResize: (_width: number, height: number) => void
   jumpToTail: () => void
-  /** Keep the reading position if requested. Otherwise pin the sent row or follow the latest reply. */
+  /** Runs a send; once it lands, follows the tail unless the list pinned the sent row or the reader left. */
   sendWithPin: (send: () => Promise<boolean>) => Promise<boolean>
   onStructuredSendSettled: (clientMessageId: string) => void
   releaseFollow: () => void
@@ -124,6 +124,7 @@ export function useMobileNativeChatTailFollow(args: {
   // Event handlers read intent at event time, before a re-render lands.
   const followingRef = useRef(true)
   const atTailRef = useRef(true)
+  const readerLeftTailRef = useRef(false)
   const userScrollActiveRef = useRef(false)
   const userScrollSettleFrameRef = useRef<number | null>(null)
   const scopeKeyRef = useRef(scopeKey)
@@ -249,6 +250,7 @@ export function useMobileNativeChatTailFollow(args: {
       pinned.sawEnd(fromEnd, byReader)
       setAtTail(fromEnd <= AT_TAIL_SLOP)
       if (byReader) {
+        readerLeftTailRef.current = fromEnd > AT_TAIL_SLOP
         setFollowing(fromEnd <= 1 && !pinned.active())
         setReaderAway(fromEnd > 1)
       }
@@ -273,16 +275,25 @@ export function useMobileNativeChatTailFollow(args: {
     [clearUserScrollSettle, hasItems, pinned, pinToTail, setAtTail, setFollowing]
   )
 
-  // The reader chose the tail (a following send or a jump to latest), even while the chat's rows are still loading.
+  // The reader chose the tail (send, jump to latest), even while the chat's rows are still loading.
   const jumpToTail = useCallback(() => {
     forgetMobileNativeChatPlace(scopeKeyRef.current)
     followTail(true)
   }, [followTail])
 
+  // Watch a departure during the send separately from a send that started further up.
+  const watchReaderLeaving = useCallback(() => {
+    if (!atTailRef.current) {
+      return () => false
+    }
+    readerLeftTailRef.current = false
+    return () => readerLeftTailRef.current && !atTailRef.current
+  }, [])
   const { sendWithPin, notePinned, chatChanged } = useMobileNativeChatSendWithPin({
     listRef,
     pinned,
     jumpToTail,
+    watchReaderLeaving,
     shouldKeepPlace: useCallback(() => keepPlaceOnSend && !followingRef.current, [keepPlaceOnSend])
   })
 

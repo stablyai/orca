@@ -8,6 +8,8 @@ export function useMobileNativeChatSendWithPin(args: {
   pinned: MobileNativeChatPinnedTurn
   jumpToTail: () => void
   shouldKeepPlace: () => boolean
+  /** Starts at a send; says later whether the reader has since scrolled away from the end. */
+  watchReaderLeaving: () => () => boolean
 }): {
   /** Keep the reading position if requested. Otherwise pin the sent row or follow the latest reply. */
   sendWithPin: (send: () => Promise<boolean>) => Promise<boolean>
@@ -16,7 +18,7 @@ export function useMobileNativeChatSendWithPin(args: {
   /** Sends still running belong to the chat left behind, even if it is opened again. */
   chatChanged: () => void
 } {
-  const { listRef, pinned, jumpToTail, shouldKeepPlace } = args
+  const { listRef, pinned, jumpToTail, shouldKeepPlace, watchReaderLeaving } = args
   // Suppress jumps from a previous chat or before the reader chose to stay put.
   const [sends] = useState(() => ({ latest: 0, pinned: 0, ignoreThrough: 0 }))
   const sendWithPin = useCallback(
@@ -28,6 +30,7 @@ export function useMobileNativeChatSendWithPin(args: {
         return send()
       }
       const mine = (sends.latest += 1)
+      const readerLeft = watchReaderLeaving()
       listRef.current?.expectSentRow?.()
       const sent = await send()
       // A reader can suppress the jump while the previous pin still needs its queue answer.
@@ -37,7 +40,12 @@ export function useMobileNativeChatSendWithPin(args: {
       if (sent) {
         // Not pinned, as when sent mid-reply without a row: it lands below the fold.
         if (mine > sends.ignoreThrough && sends.pinned < mine) {
-          jumpToTail()
+          if (!readerLeft()) {
+            jumpToTail()
+          } else if (sends.latest === mine) {
+            // Its row may still draw, and would pull the reader down as well.
+            listRef.current?.forgetSentRow?.()
+          }
         }
         return true
       }
@@ -50,7 +58,7 @@ export function useMobileNativeChatSendWithPin(args: {
       }
       return false
     },
-    [jumpToTail, listRef, pinned, sends, shouldKeepPlace]
+    [jumpToTail, listRef, pinned, sends, shouldKeepPlace, watchReaderLeaving]
   )
   const notePinned = useCallback(() => {
     sends.pinned = sends.latest

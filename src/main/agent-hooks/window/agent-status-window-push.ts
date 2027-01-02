@@ -13,7 +13,9 @@ export type AgentStatusWindowPushRuntime = OwnerWindowAgentStatusRuntime & {
   parts: {
     agents: Pick<
       PaneAgentsPart,
-      'getAgentStatusOrchestrationContextForPaneKey' | 'getAgentStatusTerminalHandleForPaneKey'
+      | 'agentTransitions'
+      | 'getAgentStatusOrchestrationContextForPaneKey'
+      | 'getAgentStatusTerminalHandleForPaneKey'
     >
     launches: Pick<TerminalLaunches, 'getLaunchStatementForPaneKey'>
   }
@@ -61,6 +63,7 @@ export function buildAgentStatusWindowPush(
   }
   const launchConfig = runtime?.parts.launches.getLaunchStatementForPaneKey(paneKey, {
     agentType: payload.agentType,
+    harness: payload.harness,
     launchToken: row.launchToken,
     providerSession: row.providerSession
   })
@@ -89,7 +92,7 @@ export function buildAgentStatusWindowPush(
     worktreeId,
     connectionId,
     statusEvent: {
-      ...base,
+      ...(runtime?.parts.agents.agentTransitions.withLimitSwitch(base) ?? base),
       ...(row.authorityRestartId &&
         row.isReplay !== true && { authorityRestartId: row.authorityRestartId }),
       ...(launchConfig !== undefined && { launchConfig }),

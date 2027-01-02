@@ -15,7 +15,10 @@ import {
   Strikethrough
 } from 'lucide-react'
 
-import { getRichMarkdownSelectedLinkAttributes } from '@/components/editor/rich-markdown/links/rich-markdown-selected-link-actions'
+import {
+  getRichMarkdownSelectedLinkAttributes,
+  removeRichMarkdownSelectedLink
+} from '@/components/editor/rich-markdown/links/rich-markdown-selected-link-actions'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { LinearIssueLinkPopover } from './LinearIssueLinkPopover'
 import { cn } from '@/lib/class-names'
@@ -242,9 +245,7 @@ export function LinearIssueMarkdownToolbar({
             disabled={disabled}
             onClick={() =>
               runCommand((nextEditor) => {
-                if (getRichMarkdownSelectedLinkAttributes(nextEditor)) {
-                  nextEditor.chain().focus().extendMarkRange('link').unsetLink().run()
-                } else {
+                if (!removeRichMarkdownSelectedLink(nextEditor)) {
                   openLinkInput()
                 }
               })

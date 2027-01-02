@@ -2,7 +2,11 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { APPEARANCE_EDITOR_THEME_SETTING_ID, getCodeEditorThemeEntries } from './appearance-search'
+import {
+  APPEARANCE_DARK_EDITOR_THEME_SETTING_ID,
+  APPEARANCE_EDITOR_THEME_SETTING_ID,
+  getCodeEditorThemeEntries
+} from './appearance-search'
 import { getThemeSlotSearchEntries } from './appearance-theme-slot-search'
 import { AppearanceThemeSlotSelect, CodeEditorThemeSelect } from './themes/AppearanceThemeControl'
 
@@ -78,8 +82,11 @@ export function AppearanceThemeSlotSettings({
       {editorThemeSlots.map((slot) => (
         <SearchableSetting
           key={slot.base}
-          // The light row comes first, so it stands for both editor theme rows.
-          id={slot.base === 'light' ? APPEARANCE_EDITOR_THEME_SETTING_ID : undefined}
+          id={
+            slot.base === 'light'
+              ? APPEARANCE_EDITOR_THEME_SETTING_ID
+              : APPEARANCE_DARK_EDITOR_THEME_SETTING_ID
+          }
           title={slot.title}
           description={editorThemeEntry?.description}
           keywords={editorThemeEntry?.keywords ?? []}

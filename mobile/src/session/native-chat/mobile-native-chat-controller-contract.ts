@@ -44,6 +44,7 @@ import type { MobileStructuredAccountUsage } from './usage/use-mobile-structured
 import type { MobileNativeChatVisualSource } from './visual/mobile-native-chat-visual-read'
 import type { NativeChatContextUsageSummary } from '#shared/native-chat/native-chat-context-usage-summary'
 import type { useMobileStructuredSessionCommands } from './composer/commands/use-mobile-structured-session-commands'
+import type { MobileStreamedReply } from './transcript/ingestion/mobile-streamed-reply'
 import type { MobileChatAttentionRead } from './status/use-mobile-chat-attention-read'
 import type { MobileNativeChatUsageLimit } from './status/use-mobile-native-chat-usage-limit'
 
@@ -85,6 +86,8 @@ export type MobileNativeChatController = {
   nativeChatWorkingStartedAt: number | null
   nativeChatSettledTurns: NativeChatSettledTurns | null
   nativeChatTurnJournal: NativeChatTurnJournal | null
+  /** Reply text past the session's messages and the turn journal, which hold still while it streams. */
+  nativeChatStreamedReply: MobileStreamedReply | null
   nativeChatReceipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   nativeChatActionablePromptIds: readonly string[] | undefined
   nativeChatCommandRefusalCauses: MobileNativeChatCommandRefusalCauses
@@ -166,6 +169,7 @@ export type MobileNativeChatController = {
   nativeChatUsageLimit: MobileNativeChatUsageLimit | null
   /** Rows whose failure no later successful turn resolved. */
   nativeChatUnresolvedFailureRows: ReadonlySet<string>
+  nativeChatStartFailureId: string | null
   /** Suggested next message for an empty, idle composer; null when unavailable. */
   nativeChatPromptSuggestion: string | null
   nativeChatPickedTargetSelection?: StructuredAgentSessionTargetSelection
