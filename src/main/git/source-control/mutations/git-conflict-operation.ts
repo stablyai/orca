@@ -21,6 +21,7 @@ import {
   INCOMING_DIFF_ARGS,
   INCOMING_DIFF_MAX_BUFFER
 } from './local-file-in-the-way'
+import { AUTOSTASH_FILES } from '../../worktrees/removal/autostashed-edits'
 import { assertOperationRunIdentity } from './operation-run-identity'
 
 // HEAD detection races may yield unknown for one poll; rebase directories persist more reliably than REBASE_HEAD.
@@ -175,10 +176,16 @@ export async function refuseAbortOverIgnoredFile(
   startFiles: readonly string[] = []
 ): Promise<void> {
   const gitDir = await resolveGitDir(execution.cwd, execution)
-  let target = 'HEAD'
-  for (const file of startFiles) {
+  let start = 'HEAD'
+  const stashes: string[] = []
+  for (const file of [...startFiles, ...AUTOSTASH_FILES]) {
     try {
-      target = (await readFile(path.join(gitDir, file), 'utf8')).trim()
+      const commit = (await readFile(path.join(gitDir, file), 'utf8')).trim()
+      if (startFiles.includes(file)) {
+        start = commit
+      } else {
+        stashes.push(commit)
+      }
     } catch (error) {
       // ENOTDIR would mean Git's folder was not found, not that the file is absent.
       if (!hasErrorCode(error, 'ENOENT')) {
@@ -186,11 +193,16 @@ export async function refuseAbortOverIgnoredFile(
       }
     }
   }
-  const { stdout } = await gitExecFileAsync(
-    ['diff-index', '--cached', '-R', ...INCOMING_DIFF_ARGS, '--diff-filter=A', target, '--'],
-    { ...execution, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
-  )
-  const inTheWay = await findLocalFileInTheWay(stdout, execution, { ignoredOnly: true })
+  let incoming = ''
+  // Abort also puts autostashed files back.
+  for (const commit of [start, ...stashes]) {
+    const { stdout } = await gitExecFileAsync(
+      ['diff-index', '--cached', '-R', ...INCOMING_DIFF_ARGS, '--diff-filter=A', commit, '--'],
+      { ...execution, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
+    )
+    incoming += stdout
+  }
+  const inTheWay = await findLocalFileInTheWay(incoming, execution, { ignoredOnly: true })
   if (inTheWay !== null) {
     throw new Error(
       `Abort would overwrite an ignored file (${inTheWay}). Move or remove it, then try again.`
