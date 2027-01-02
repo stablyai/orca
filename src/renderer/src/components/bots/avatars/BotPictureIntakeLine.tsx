@@ -33,7 +33,7 @@ export function useIntakeErrorMessage(): (error: BotAvatarIntakeError) => string
       case 'animated_too_big':
         return t(
           'bots.avatar.intake.animatedTooBig',
-          'That animated image is over 2 MB once converted. Try a smaller GIF.'
+          'That animated image is over the size limit once processed. Try a smaller or shorter animation.'
         )
     }
   }

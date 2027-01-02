@@ -1,25 +1,40 @@
-// Pure TypeScript GIF87a/GIF89a decoder and frame compositor for animated bot avatar transcoding.
+// Pure TypeScript GIF87a/GIF89a decoder and streaming frame compositor for animated bot avatar transcoding.
+import { BOT_AVATAR_ANIMATED_TOO_LARGE } from './apng-encoder'
+import { collectGifSubBlocks, decodeGifLzw, skipGifSubBlocks } from './gif-lzw'
 
 const MAX_GIF_DIMENSION = 4096
 const MAX_GIF_PIXELS = 16 * 1024 * 1024
-const MAX_GIF_FRAMES = 512
+export const MAX_GIF_FRAMES = 256
 const DEFAULT_ZERO_DELAY_CS = 10
 
 const INTERLACE_STARTS = [0, 4, 2, 1] as const
 const INTERLACE_STEPS = [8, 8, 4, 2] as const
 
-type DecodedGifFrame = {
-  rgba: Uint8Array
-  /** Frame duration in centiseconds (1/100 s). */
-  delayCs: number
-}
-
-type DecodedGif = {
+type GifHeader = {
   width: number
   height: number
-  /** APNG-compatible loop count: 0 = infinite, 1 = play once, N = play N times. */
-  loopCount: number
-  frames: readonly DecodedGifFrame[]
+}
+
+type DecodedGifSummary = {
+  width: number
+  height: number
+  /** Raw GIF NETSCAPE2.0/ANIMEXTS1.0 loop count (0 = infinite, N > 0 = repeat N times), or null if absent. */
+  loopCount: number | null
+  frameCount: number
+}
+
+type ParsedGifScreen = {
+  width: number
+  height: number
+  globalColorTable: Uint8Array | null
+  next: number
+}
+
+type GraphicControl = {
+  disposal: number
+  delayCs: number
+  hasTransparency: boolean
+  transparentIndex: number
 }
 
 export function hasGifSignature(bytes: Uint8Array): boolean {
@@ -50,147 +65,104 @@ function matchesAscii(bytes: Uint8Array, offset: number, text: string): boolean 
   return true
 }
 
-function skipSubBlocks(bytes: Uint8Array, start: number): number {
-  let offset = start
-  while (offset < bytes.byteLength) {
-    const size = bytes[offset++]!
-    if (size === 0) {
-      return offset
-    }
-    offset += size
-    if (offset > bytes.byteLength) {
-      throw new Error('bot_avatar_invalid')
-    }
-  }
-  throw new Error('bot_avatar_invalid')
-}
-
-function collectSubBlocks(bytes: Uint8Array, start: number): { data: Uint8Array; next: number } {
-  let offset = start
-  let total = 0
-  while (offset < bytes.byteLength) {
-    const size = bytes[offset++]!
-    if (size === 0) {
-      const data = new Uint8Array(total)
-      let read = start
-      let write = 0
-      while (true) {
-        const blockSize = bytes[read++]!
-        if (blockSize === 0) {
-          break
-        }
-        data.set(bytes.subarray(read, read + blockSize), write)
-        read += blockSize
-        write += blockSize
-      }
-      return { data, next: offset }
-    }
-    total += size
-    offset += size
-    if (offset > bytes.byteLength) {
-      throw new Error('bot_avatar_invalid')
-    }
-  }
-  throw new Error('bot_avatar_invalid')
-}
-
-function decodeLzw(data: Uint8Array, minCodeSize: number, pixelCount: number): Uint8Array {
-  if (minCodeSize < 2 || minCodeSize > 11) {
+function parseGifScreen(bytes: Uint8Array): ParsedGifScreen {
+  if (!hasGifSignature(bytes) || bytes.byteLength < 13) {
     throw new Error('bot_avatar_invalid')
   }
-  const clearCode = 1 << minCodeSize
-  const eoiCode = clearCode + 1
-  const prefix = new Int16Array(4096)
-  const suffix = new Uint8Array(4096)
-  const stack = new Uint8Array(4096)
-  const output = new Uint8Array(pixelCount)
-
-  let codeSize = minCodeSize + 1
-  let codeMask = (1 << codeSize) - 1
-  let nextCode = eoiCode + 1
-  let prevCode = -1
-  let firstChar = 0
-
-  let bitBuffer = 0
-  let bitCount = 0
-  let bytePos = 0
-  let outPos = 0
-
-  const readCode = (): number => {
-    while (bitCount < codeSize) {
-      if (bytePos >= data.byteLength) {
-        throw new Error('bot_avatar_invalid')
-      }
-      bitBuffer |= data[bytePos++]! << bitCount
-      bitCount += 8
-    }
-    const code = bitBuffer & codeMask
-    bitBuffer >>>= codeSize
-    bitCount -= codeSize
-    return code
+  const width = readU16Le(bytes, 6)
+  const height = readU16Le(bytes, 8)
+  if (width === 0 || height === 0) {
+    throw new Error('bot_avatar_invalid')
   }
-
-  while (outPos < pixelCount) {
-    const code = readCode()
-    if (code === clearCode) {
-      codeSize = minCodeSize + 1
-      codeMask = (1 << codeSize) - 1
-      nextCode = eoiCode + 1
-      prevCode = -1
-      continue
+  const packed = bytes[10]!
+  let offset = 13
+  let globalColorTable: Uint8Array | null = null
+  if ((packed & 0x80) !== 0) {
+    const tableBytes = 3 * (1 << ((packed & 0x07) + 1))
+    if (offset + tableBytes > bytes.byteLength) {
+      throw new Error('bot_avatar_invalid')
     }
-    if (code === eoiCode) {
+    globalColorTable = bytes.subarray(offset, offset + tableBytes)
+    offset += tableBytes
+  }
+  return { width, height, globalColorTable, next: offset }
+}
+
+/**
+ * Lightweight structural scan that counts image frames (capped at 2) without LZW decompression
+ * or MAX_GIF_DIMENSION checks, so valid oversized single-frame GIFs can fall back to static canvas.
+ * Throws `bot_avatar_invalid` on malformed or truncated GIF streams.
+ */
+export function probeGifFrameCount(bytes: Uint8Array): number {
+  const screen = parseGifScreen(bytes)
+  let offset = screen.next
+  let frameCount = 0
+  let sawTrailer = false
+
+  while (offset < bytes.byteLength) {
+    const introducer = bytes[offset++]!
+    if (introducer === 0x3b) {
+      sawTrailer = true
       break
     }
-    if (prevCode === -1) {
-      if (code >= clearCode) {
-        throw new Error('bot_avatar_invalid')
-      }
-      output[outPos++] = code
-      prevCode = code
-      firstChar = code
+    if (introducer === 0x00) {
       continue
     }
-
-    let cur = code
-    let stackTop = 0
-    if (cur >= nextCode) {
-      if (cur > nextCode) {
+    if (introducer === 0x21) {
+      if (offset >= bytes.byteLength) {
         throw new Error('bot_avatar_invalid')
       }
-      stack[stackTop++] = firstChar
-      cur = prevCode
+      const label = bytes[offset++]!
+      if (label === 0xf9) {
+        if (offset + 6 > bytes.byteLength || bytes[offset] !== 4 || bytes[offset + 5] !== 0x00) {
+          throw new Error('bot_avatar_invalid')
+        }
+        offset += 6
+      } else {
+        offset = skipGifSubBlocks(bytes, offset)
+      }
+      continue
     }
-    while (cur >= clearCode) {
-      if (stackTop >= 4096) {
+    if (introducer === 0x2c) {
+      if (offset + 9 > bytes.byteLength) {
         throw new Error('bot_avatar_invalid')
       }
-      stack[stackTop++] = suffix[cur]!
-      cur = prefix[cur]!
-    }
-    firstChar = cur
-    stack[stackTop++] = firstChar
-
-    while (stackTop > 0 && outPos < pixelCount) {
-      output[outPos++] = stack[--stackTop]!
-    }
-
-    if (nextCode < 4096) {
-      prefix[nextCode] = prevCode
-      suffix[nextCode] = firstChar
-      nextCode += 1
-      if (nextCode > codeMask && codeSize < 12) {
-        codeSize += 1
-        codeMask = (1 << codeSize) - 1
+      const frameWidth = readU16Le(bytes, offset + 4)
+      const frameHeight = readU16Le(bytes, offset + 6)
+      const imagePacked = bytes[offset + 8]!
+      offset += 9
+      if (frameWidth === 0 || frameHeight === 0) {
+        throw new Error('bot_avatar_invalid')
       }
+      const hasLocalColorTable = (imagePacked & 0x80) !== 0
+      if (hasLocalColorTable) {
+        const lctBytes = 3 * (1 << ((imagePacked & 0x07) + 1))
+        if (offset + lctBytes > bytes.byteLength) {
+          throw new Error('bot_avatar_invalid')
+        }
+        offset += lctBytes
+      }
+      if ((!screen.globalColorTable && !hasLocalColorTable) || offset >= bytes.byteLength) {
+        throw new Error('bot_avatar_invalid')
+      }
+      const minCodeSize = bytes[offset++]!
+      if (minCodeSize < 2 || minCodeSize > 11) {
+        throw new Error('bot_avatar_invalid')
+      }
+      offset = skipGifSubBlocks(bytes, offset)
+      frameCount += 1
+      if (frameCount >= 2) {
+        return frameCount
+      }
+      continue
     }
-    prevCode = code
-  }
-
-  if (outPos < pixelCount) {
     throw new Error('bot_avatar_invalid')
   }
-  return output
+
+  if (frameCount === 0 || !sawTrailer) {
+    throw new Error('bot_avatar_invalid')
+  }
+  return frameCount
 }
 
 function clearRect(
@@ -211,13 +183,6 @@ function clearRect(
     const end = (y * canvasWidth + x1) * 4
     canvas.fill(0, start, end)
   }
-}
-
-type GraphicControl = {
-  disposal: number
-  delayCs: number
-  hasTransparency: boolean
-  transparentIndex: number
 }
 
 function readApplicationExtension(
@@ -322,106 +287,31 @@ function paintFramePixels(params: {
   }
 }
 
-function readImageFrame(params: {
-  bytes: Uint8Array
-  start: number
-  canvas: Uint8Array
-  canvasWidth: number
-  canvasHeight: number
-  globalColorTable: Uint8Array | null
-  gce: GraphicControl
-}): { frame: DecodedGifFrame; next: number } {
-  const { bytes, canvas, canvasWidth, canvasHeight, globalColorTable, gce } = params
-  let offset = params.start
-  if (offset + 9 > bytes.byteLength) {
-    throw new Error('bot_avatar_invalid')
+/**
+ * Decodes every frame of a GIF onto one reused full-canvas RGBA buffer, invoking `onFrame`
+ * per composited frame so callers can crop/scale without retaining full-resolution history.
+ */
+export function decodeGifFrames(
+  bytes: Uint8Array,
+  options: {
+    maxFrames?: number
+    onHeader?: (header: GifHeader) => void
+    onFrame: (rgba: Uint8Array, delayCs: number) => void
   }
-  const left = readU16Le(bytes, offset)
-  const top = readU16Le(bytes, offset + 2)
-  const frameWidth = readU16Le(bytes, offset + 4)
-  const frameHeight = readU16Le(bytes, offset + 6)
-  const imagePacked = bytes[offset + 8]!
-  offset += 9
-  if (frameWidth === 0 || frameHeight === 0) {
+): DecodedGifSummary {
+  const screen = parseGifScreen(bytes)
+  const { width, height, globalColorTable } = screen
+  if (width > MAX_GIF_DIMENSION || height > MAX_GIF_DIMENSION || width * height > MAX_GIF_PIXELS) {
     throw new Error('bot_avatar_invalid')
   }
 
-  let colorTable = globalColorTable
-  if ((imagePacked & 0x80) !== 0) {
-    const lctBytes = 3 * (1 << ((imagePacked & 0x07) + 1))
-    if (offset + lctBytes > bytes.byteLength) {
-      throw new Error('bot_avatar_invalid')
-    }
-    colorTable = bytes.subarray(offset, offset + lctBytes)
-    offset += lctBytes
-  }
-  if (!colorTable || offset >= bytes.byteLength) {
-    throw new Error('bot_avatar_invalid')
-  }
-
-  const minCodeSize = bytes[offset++]!
-  const { data: lzwData, next } = collectSubBlocks(bytes, offset)
-  const indices = decodeLzw(lzwData, minCodeSize, frameWidth * frameHeight)
-  const previous = gce.disposal === 3 ? canvas.slice() : null
-
-  paintFramePixels({
-    canvas,
-    canvasWidth,
-    canvasHeight,
-    left,
-    top,
-    frameWidth,
-    frameHeight,
-    interlaced: (imagePacked & 0x40) !== 0,
-    indices,
-    colorTable,
-    gce
-  })
-
-  const frame: DecodedGifFrame = {
-    rgba: canvas.slice(),
-    delayCs: gce.delayCs === 0 ? DEFAULT_ZERO_DELAY_CS : gce.delayCs
-  }
-  if (gce.disposal === 2) {
-    clearRect(canvas, canvasWidth, canvasHeight, left, top, frameWidth, frameHeight)
-  } else if (gce.disposal === 3 && previous) {
-    canvas.set(previous)
-  }
-  return { frame, next }
-}
-
-/** Decodes every frame of a GIF into composited full-canvas RGBA buffers. Throws on malformed input. */
-export function decodeGifFrames(bytes: Uint8Array): DecodedGif {
-  if (!hasGifSignature(bytes) || bytes.byteLength < 13) {
-    throw new Error('bot_avatar_invalid')
-  }
-  const width = readU16Le(bytes, 6)
-  const height = readU16Le(bytes, 8)
-  if (
-    width === 0 ||
-    height === 0 ||
-    width > MAX_GIF_DIMENSION ||
-    height > MAX_GIF_DIMENSION ||
-    width * height > MAX_GIF_PIXELS
-  ) {
-    throw new Error('bot_avatar_invalid')
-  }
-
-  const packed = bytes[10]!
-  let offset = 13
-  let globalColorTable: Uint8Array | null = null
-  if ((packed & 0x80) !== 0) {
-    const tableBytes = 3 * (1 << ((packed & 0x07) + 1))
-    if (offset + tableBytes > bytes.byteLength) {
-      throw new Error('bot_avatar_invalid')
-    }
-    globalColorTable = bytes.subarray(offset, offset + tableBytes)
-    offset += tableBytes
-  }
-
+  options.onHeader?.({ width, height })
+  const maxFrames = options.maxFrames ?? MAX_GIF_FRAMES
   const canvas = new Uint8Array(width * height * 4)
-  const frames: DecodedGifFrame[] = []
-  let loopCount = 1
+  let previousCanvas: Uint8Array | null = null
+  let offset = screen.next
+  let frameCount = 0
+  let loopCount: number | null = null
   let gce: GraphicControl = { disposal: 0, delayCs: 0, hasTransparency: false, transparentIndex: 0 }
 
   while (offset < bytes.byteLength) {
@@ -456,26 +346,78 @@ export function decodeGifFrames(bytes: Uint8Array): DecodedGif {
           loopCount = app.loopCount
         }
       } else {
-        offset = skipSubBlocks(bytes, offset)
+        offset = skipGifSubBlocks(bytes, offset)
       }
       continue
     }
 
     if (introducer === 0x2c) {
-      if (frames.length >= MAX_GIF_FRAMES) {
+      if (frameCount >= maxFrames) {
+        throw new Error(BOT_AVATAR_ANIMATED_TOO_LARGE)
+      }
+      if (offset + 9 > bytes.byteLength) {
         throw new Error('bot_avatar_invalid')
       }
-      const decoded = readImageFrame({
-        bytes,
-        start: offset,
+      const left = readU16Le(bytes, offset)
+      const top = readU16Le(bytes, offset + 2)
+      const frameWidth = readU16Le(bytes, offset + 4)
+      const frameHeight = readU16Le(bytes, offset + 6)
+      const imagePacked = bytes[offset + 8]!
+      offset += 9
+      if (
+        frameWidth === 0 ||
+        frameHeight === 0 ||
+        frameWidth > MAX_GIF_DIMENSION ||
+        frameHeight > MAX_GIF_DIMENSION ||
+        frameWidth * frameHeight > MAX_GIF_PIXELS
+      ) {
+        throw new Error('bot_avatar_invalid')
+      }
+
+      let colorTable = globalColorTable
+      if ((imagePacked & 0x80) !== 0) {
+        const lctBytes = 3 * (1 << ((imagePacked & 0x07) + 1))
+        if (offset + lctBytes > bytes.byteLength) {
+          throw new Error('bot_avatar_invalid')
+        }
+        colorTable = bytes.subarray(offset, offset + lctBytes)
+        offset += lctBytes
+      }
+      if (!colorTable || offset >= bytes.byteLength) {
+        throw new Error('bot_avatar_invalid')
+      }
+
+      const minCodeSize = bytes[offset++]!
+      const { data: lzwData, next } = collectGifSubBlocks(bytes, offset)
+      offset = next
+      const indices = decodeGifLzw(lzwData, minCodeSize, frameWidth * frameHeight)
+
+      if (gce.disposal === 3) {
+        previousCanvas ??= new Uint8Array(canvas.byteLength)
+        previousCanvas.set(canvas)
+      }
+      paintFramePixels({
         canvas,
         canvasWidth: width,
         canvasHeight: height,
-        globalColorTable,
+        left,
+        top,
+        frameWidth,
+        frameHeight,
+        interlaced: (imagePacked & 0x40) !== 0,
+        indices,
+        colorTable,
         gce
       })
-      frames.push(decoded.frame)
-      offset = decoded.next
+
+      options.onFrame(canvas, gce.delayCs === 0 ? DEFAULT_ZERO_DELAY_CS : gce.delayCs)
+      frameCount += 1
+
+      if (gce.disposal === 2) {
+        clearRect(canvas, width, height, left, top, frameWidth, frameHeight)
+      } else if (gce.disposal === 3 && previousCanvas) {
+        canvas.set(previousCanvas)
+      }
       gce = { disposal: 0, delayCs: 0, hasTransparency: false, transparentIndex: 0 }
       continue
     }
@@ -483,8 +425,8 @@ export function decodeGifFrames(bytes: Uint8Array): DecodedGif {
     throw new Error('bot_avatar_invalid')
   }
 
-  if (frames.length === 0) {
+  if (frameCount === 0) {
     throw new Error('bot_avatar_invalid')
   }
-  return { width, height, loopCount, frames }
+  return { width, height, loopCount, frameCount }
 }

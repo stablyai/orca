@@ -60,8 +60,11 @@ export function extractExactPalette(
   return { palette: { rgb, alpha, count }, colorToIndex }
 }
 
-/** Builds a shared <= 256-color median-cut palette (reserving index 0 for transparency when present). */
-export function buildQuantizedPalette(frames: readonly ApngFrameInput[]): {
+/** Builds a shared <= `maxEntries`-color median-cut palette (reserving index 0 for transparency when present). */
+export function buildQuantizedPalette(
+  frames: readonly ApngFrameInput[],
+  maxEntries = 256
+): {
   palette: ApngPalette
   hasTransparent: boolean
   lut: Uint8Array
@@ -103,7 +106,8 @@ export function buildQuantizedPalette(frames: readonly ApngFrameInput[]): {
     }
   }
 
-  const maxColors = hasTransparent ? 255 : 256
+  const clampedEntries = Math.max(2, Math.min(256, maxEntries))
+  const maxColors = hasTransparent ? clampedEntries - 1 : clampedEntries
   const boxes: ColorBucket[][] = buckets.length > 0 ? [buckets] : []
   while (boxes.length < maxColors) {
     let bestBoxIndex = -1

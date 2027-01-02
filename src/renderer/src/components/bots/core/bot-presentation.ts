@@ -9,6 +9,7 @@ import {
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { getIntlLocale, translate } from '@/i18n/i18n'
+import { BOT_AVATAR_ANIMATED_TOO_LARGE } from '@/lib/bots/avatars/apng-encoder'
 import { BOT_AVATAR_TOO_BUSY } from '../../../../../shared/bots/avatars/bot-avatar-square'
 import { refusedForOlderHostPurposeLimit } from '../../../../../shared/bots/create/bot-proposal'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../../shared/worktree/removal/removal'
@@ -169,6 +170,12 @@ export function botErrorMessage(error: unknown): string {
     return translate(
       'bots.errors.avatarTooBusy',
       'That image has too much detail to send. Try a simpler one.'
+    )
+  }
+  if (error instanceof Error && error.message === BOT_AVATAR_ANIMATED_TOO_LARGE) {
+    return translate(
+      'bots.avatar.intake.animatedTooBig',
+      'That animated image is over the size limit once processed. Try a smaller or shorter animation.'
     )
   }
   if (error instanceof Error && error.message === UNSAVED_DRAFTS_REMOVAL_REFUSAL) {

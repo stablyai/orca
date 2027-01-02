@@ -1,12 +1,22 @@
 // An uploaded picture, cropped square from its center and scaled to Slack's 512 px, as base64 PNG.
-import { BOT_AVATAR_SIZE, MAX_BOT_AVATAR_BYTES, isBotAvatarImage } from '#shared/bot-avatar'
+import { BOT_AVATAR_SIZE } from '#shared/bot-avatar'
 import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { drawSquareBotAvatar, fitBotAvatarPng } from '#shared/bots/avatars/bot-avatar-square'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '#shared/remote-runtime/paired-request-budget'
 import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'
-import { convertAnimatedGifToApng } from './animated-bot-avatar'
-import { BOT_AVATAR_ANIMATED_TOO_LARGE, isAnimatedPng } from './apng-encoder'
+import {
+  processAnimatedAvatar,
+  recompressAnimatedApng,
+  type AnimatedAvatarResult
+} from './animated-bot-avatar'
+import type {
+  AnimatedAvatarWorkerRequest,
+  AnimatedAvatarWorkerResponse
+} from './animated-bot-avatar.worker'
+import { hasApngAnimationControl } from './apng-decoder'
+import { isAnimatedPng } from './apng-encoder'
 import { pictureTint, rememberPictureTint } from './avatar-picture-tint'
+import { hasGifSignature } from './gif-decoder'
 
 // A paired server closes the connection on a larger request; 1 KB is left for the bot id and revision.
 const PAIRED_HOST_AVATAR_MAX_BASE64_CHARS = PAIRED_REQUEST_PARAMS_MAX_BYTES - 1024
@@ -19,29 +29,84 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(chunks.join(''))
 }
 
+async function runAnimatedWorker<T>(
+  request: AnimatedAvatarWorkerRequest,
+  extract: (response: Extract<AnimatedAvatarWorkerResponse, { ok: true }>) => T,
+  fallback: () => T
+): Promise<T> {
+  if (typeof Worker === 'undefined') {
+    return fallback()
+  }
+  let worker: Worker
+  try {
+    worker = new Worker(new URL('./animated-bot-avatar.worker.ts', import.meta.url), {
+      type: 'module'
+    })
+  } catch {
+    return fallback()
+  }
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      worker.onmessage = ({ data }: MessageEvent<AnimatedAvatarWorkerResponse>) => {
+        if (!data.ok) {
+          reject(new Error(data.message))
+          return
+        }
+        resolve(extract(data))
+      }
+      worker.onerror = (event) => {
+        reject(new Error(event.message || 'bot_avatar_invalid'))
+      }
+      worker.onmessageerror = () => {
+        reject(new Error('bot_avatar_invalid'))
+      }
+      const copy = new Uint8Array(request.bytes)
+      const message: AnimatedAvatarWorkerRequest =
+        request.kind === 'process'
+          ? { kind: 'process', bytes: copy }
+          : { kind: 'recompress', bytes: copy, maxBytes: request.maxBytes }
+      worker.postMessage(message, [copy.buffer])
+    })
+  } finally {
+    worker.onmessage = null
+    worker.onerror = null
+    worker.onmessageerror = null
+    worker.terminate()
+  }
+}
+
+async function processAnimatedAvatarAsync(bytes: Uint8Array): Promise<AnimatedAvatarResult | null> {
+  return runAnimatedWorker(
+    { kind: 'process', bytes },
+    (response) => (response.kind === 'process' ? response.result : null),
+    () => processAnimatedAvatar(bytes)
+  )
+}
+
+async function recompressAnimatedApngAsync(
+  bytes: Uint8Array,
+  maxBytes: number
+): Promise<Uint8Array> {
+  return runAnimatedWorker(
+    { kind: 'recompress', bytes, maxBytes },
+    (response) => {
+      if (response.kind !== 'recompress') {
+        throw new Error('bot_avatar_invalid')
+      }
+      return response.apng
+    },
+    () => recompressAnimatedApng(bytes, maxBytes)
+  )
+}
+
 export async function squareAvatarPng(file: Blob): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const animatedGif = convertAnimatedGifToApng(bytes)
-  if (animatedGif) {
-    const base64 = bytesToBase64(animatedGif.apng)
-    rememberPictureTint(base64, pictureTint(animatedGif.firstFrameRgba, BOT_AVATAR_SIZE))
-    return base64
-  }
-  if (isAnimatedPng(bytes)) {
-    if (isBotAvatarImage(bytes)) {
-      // Decode once through the browser so corrupt image data is rejected and the first frame supplies the tint.
-      return withSquareAvatar(file, async (square) => {
-        const tint = pictureTint(
-          square.getImageData(0, 0, BOT_AVATAR_SIZE, BOT_AVATAR_SIZE).data,
-          BOT_AVATAR_SIZE
-        )
-        const base64 = bytesToBase64(bytes)
-        rememberPictureTint(base64, tint)
-        return base64
-      })
-    }
-    if (bytes.byteLength > MAX_BOT_AVATAR_BYTES) {
-      throw new Error(BOT_AVATAR_ANIMATED_TOO_LARGE)
+  if (hasGifSignature(bytes) || hasApngAnimationControl(bytes)) {
+    const animated = await processAnimatedAvatarAsync(bytes)
+    if (animated) {
+      const base64 = bytesToBase64(animated.apng)
+      rememberPictureTint(base64, pictureTint(animated.firstFrameRgba, BOT_AVATAR_SIZE))
+      return base64
     }
   }
   return withSquareAvatar(file, async (square) => {
@@ -56,12 +121,18 @@ export async function squareAvatarPng(file: Blob): Promise<string> {
   })
 }
 
-/** `png` as one request to a paired host can carry it: softened when its base64 is over that limit. */
+/** `png` as one request to a paired host can carry it: softened (or re-quantized for APNG) when over that limit. */
 export async function pairedHostAvatarPng(png: string): Promise<string> {
   if (png.length <= PAIRED_HOST_AVATAR_MAX_BASE64_CHARS) {
     return png
   }
-  return withSquareAvatar(new Blob([decodeBase64Bytes(png)], { type: 'image/png' }), (square) =>
+  const bytes = decodeBase64Bytes(png)
+  if (hasApngAnimationControl(bytes) || isAnimatedPng(bytes)) {
+    const maxRawBytes = Math.floor(PAIRED_HOST_AVATAR_MAX_BASE64_CHARS / 4) * 3
+    const recompressed = await recompressAnimatedApngAsync(bytes, maxRawBytes)
+    return bytesToBase64(recompressed)
+  }
+  return withSquareAvatar(new Blob([bytes], { type: 'image/png' }), (square) =>
     fitBotAvatarPng(square.canvas, pngBase64, PAIRED_HOST_AVATAR_MAX_BASE64_CHARS)
   )
 }

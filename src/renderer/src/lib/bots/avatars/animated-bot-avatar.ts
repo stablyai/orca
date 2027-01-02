@@ -1,4 +1,4 @@
-// Transcodes an animated GIF into a center-cropped square 512 px APNG for bot avatars.
+// Transcodes animated GIFs and APNGs into center-cropped square 512 px APNGs for bot avatars.
 import {
   BOT_AVATAR_SIZE,
   MAX_BOT_AVATAR_BYTES,
@@ -6,10 +6,18 @@ import {
   isBotAvatarImage
 } from '#shared/bot-avatar'
 import { BOT_AVATAR_TOO_SMALL } from '#shared/bots/avatars/bot-avatar-square'
-import { encodeApng } from './apng-encoder'
-import { decodeGifFrames, hasGifSignature } from './gif-decoder'
+import { decodeApngFrames, hasApngAnimationControl } from './apng-decoder'
+import { BOT_AVATAR_ANIMATED_TOO_LARGE, encodeApng } from './apng-encoder'
+import type { ApngFrameInput } from './apng-palette'
+import { MAX_GIF_FRAMES, decodeGifFrames, hasGifSignature, probeGifFrameCount } from './gif-decoder'
 
-type AnimatedGifAvatar = {
+const MAX_ANIMATED_AVATAR_FRAMES = MAX_GIF_FRAMES
+const MAX_APNG_PASSTHROUGH_FRAMES = 1024
+const SCALED_FRAME_BYTES = BOT_AVATAR_SIZE * BOT_AVATAR_SIZE * 4
+const MAX_SCALED_FRAME_BYTES = 256 * 1024 * 1024
+const COMPACT_PALETTE_SIZES = [128, 64, 32] as const
+
+export type AnimatedAvatarResult = {
   apng: Uint8Array
   firstFrameRgba: Uint8ClampedArray
 }
@@ -112,40 +120,68 @@ function cropAndScaleBilinear(
   return out
 }
 
+function scaleCenterSquare(rgba: Uint8Array, width: number, height: number): Uint8Array {
+  if (width === BOT_AVATAR_SIZE && height === BOT_AVATAR_SIZE) {
+    return rgba.slice()
+  }
+  const side = Math.min(width, height)
+  const cropX = Math.floor((width - side) / 2)
+  const cropY = Math.floor((height - side) / 2)
+  // Exact integer upscales (e.g. 256 -> 512) keep crisp edges and pack far smaller than smoothed upscales.
+  return side <= BOT_AVATAR_SIZE && BOT_AVATAR_SIZE % side === 0
+    ? cropAndScaleNearest(rgba, width, cropX, cropY, side, BOT_AVATAR_SIZE)
+    : cropAndScaleBilinear(rgba, width, cropX, cropY, side, BOT_AVATAR_SIZE)
+}
+
 /**
  * Converts a multi-frame GIF into a square 512 px APNG.
  * Returns null for non-GIF bytes or single-frame GIFs so callers keep the static canvas path.
- * Throws on corrupt GIFs, undersized GIFs (< 128 px), or outputs exceeding MAX_BOT_AVATAR_BYTES.
+ * Throws on corrupt GIFs, undersized GIFs (< 128 px), or outputs exceeding limits.
  */
-export function convertAnimatedGifToApng(bytes: Uint8Array): AnimatedGifAvatar | null {
+export function convertAnimatedGifToApng(bytes: Uint8Array): AnimatedAvatarResult | null {
   if (!hasGifSignature(bytes)) {
     return null
   }
-  const gif = decodeGifFrames(bytes)
-  if (gif.frames.length < 2) {
+  if (probeGifFrameCount(bytes) < 2) {
     return null
   }
 
-  const side = Math.min(gif.width, gif.height)
-  if (side < MIN_BOT_AVATAR_SOURCE_SIDE) {
-    throw new Error(BOT_AVATAR_TOO_SMALL)
+  let gifWidth = 0
+  let gifHeight = 0
+  let scaledBytes = 0
+  const scaledFrames: ApngFrameInput[] = []
+
+  const gif = decodeGifFrames(bytes, {
+    maxFrames: MAX_ANIMATED_AVATAR_FRAMES,
+    onHeader: ({ width, height }) => {
+      if (Math.min(width, height) < MIN_BOT_AVATAR_SOURCE_SIDE) {
+        throw new Error(BOT_AVATAR_TOO_SMALL)
+      }
+      gifWidth = width
+      gifHeight = height
+    },
+    onFrame: (rgba, delayCs) => {
+      scaledBytes += SCALED_FRAME_BYTES
+      if (scaledBytes > MAX_SCALED_FRAME_BYTES) {
+        throw new Error(BOT_AVATAR_ANIMATED_TOO_LARGE)
+      }
+      scaledFrames.push({
+        rgba: scaleCenterSquare(rgba, gifWidth, gifHeight),
+        delayCs
+      })
+    }
+  })
+
+  if (scaledFrames.length < 2) {
+    return null
   }
 
-  const cropX = Math.floor((gif.width - side) / 2)
-  const cropY = Math.floor((gif.height - side) / 2)
-  // Exact integer upscales (e.g. 256 -> 512) keep crisp edges and pack far smaller than smoothed upscales.
-  const useNearest = side <= BOT_AVATAR_SIZE && BOT_AVATAR_SIZE % side === 0
-  const scaledFrames = gif.frames.map((frame) => ({
-    rgba: useNearest
-      ? cropAndScaleNearest(frame.rgba, gif.width, cropX, cropY, side, BOT_AVATAR_SIZE)
-      : cropAndScaleBilinear(frame.rgba, gif.width, cropX, cropY, side, BOT_AVATAR_SIZE),
-    delayCs: frame.delayCs
-  }))
-
+  // GIF NETSCAPE2.0 positive N means N repeats after the first play (N + 1 total plays); 0 = infinite.
+  const numPlays = gif.loopCount === null ? 1 : gif.loopCount === 0 ? 0 : gif.loopCount + 1
   const apng = encodeApng({
     width: BOT_AVATAR_SIZE,
     height: BOT_AVATAR_SIZE,
-    loopCount: gif.loopCount,
+    loopCount: numPlays,
     frames: scaledFrames,
     maxBytes: MAX_BOT_AVATAR_BYTES
   })
@@ -158,4 +194,125 @@ export function convertAnimatedGifToApng(bytes: Uint8Array): AnimatedGifAvatar |
     apng,
     firstFrameRgba: new Uint8ClampedArray(first.buffer, first.byteOffset, first.byteLength)
   }
+}
+
+/**
+ * Validates and (when dimensions or byte size do not qualify) resizes/re-encodes a multi-frame APNG.
+ * Returns null for non-APNG inputs. Never allows a multi-frame APNG to fall through to static flattening.
+ */
+export function convertAnimatedPngToApng(bytes: Uint8Array): AnimatedAvatarResult | null {
+  if (!hasApngAnimationControl(bytes)) {
+    return null
+  }
+
+  if (isBotAvatarImage(bytes)) {
+    const firstFrames: Uint8Array[] = []
+    let width = 0
+    let height = 0
+    decodeApngFrames(bytes, {
+      maxFrames: MAX_APNG_PASSTHROUGH_FRAMES,
+      onHeader: (header) => {
+        width = header.width
+        height = header.height
+      },
+      onFrame: (rgba, _delayCs, frameIndex) => {
+        if (frameIndex === 0) {
+          firstFrames.push(scaleCenterSquare(rgba, width, height))
+        }
+      }
+    })
+    const first = firstFrames[0]
+    if (!first) {
+      throw new Error('bot_avatar_invalid')
+    }
+    return {
+      apng: bytes,
+      firstFrameRgba: new Uint8ClampedArray(first.buffer, first.byteOffset, first.byteLength)
+    }
+  }
+
+  let srcWidth = 0
+  let srcHeight = 0
+  let scaledBytes = 0
+  const scaledFrames: ApngFrameInput[] = []
+  const header = decodeApngFrames(bytes, {
+    maxFrames: MAX_ANIMATED_AVATAR_FRAMES,
+    onHeader: ({ width, height }) => {
+      if (Math.min(width, height) < MIN_BOT_AVATAR_SOURCE_SIDE) {
+        throw new Error(BOT_AVATAR_TOO_SMALL)
+      }
+      srcWidth = width
+      srcHeight = height
+    },
+    onFrame: (rgba, delayCs) => {
+      scaledBytes += SCALED_FRAME_BYTES
+      if (scaledBytes > MAX_SCALED_FRAME_BYTES) {
+        throw new Error(BOT_AVATAR_ANIMATED_TOO_LARGE)
+      }
+      scaledFrames.push({
+        rgba: scaleCenterSquare(rgba, srcWidth, srcHeight),
+        delayCs
+      })
+    }
+  })
+
+  const apng = encodeApng({
+    width: BOT_AVATAR_SIZE,
+    height: BOT_AVATAR_SIZE,
+    loopCount: header.numPlays,
+    frames: scaledFrames,
+    maxBytes: MAX_BOT_AVATAR_BYTES
+  })
+  if (!isBotAvatarImage(apng)) {
+    throw new Error('bot_avatar_invalid')
+  }
+  const first = scaledFrames[0]!.rgba
+  return {
+    apng,
+    firstFrameRgba: new Uint8ClampedArray(first.buffer, first.byteOffset, first.byteLength)
+  }
+}
+
+/** Processes either an animated GIF or an animated PNG; returns null for static images. */
+export function processAnimatedAvatar(bytes: Uint8Array): AnimatedAvatarResult | null {
+  return convertAnimatedGifToApng(bytes) ?? convertAnimatedPngToApng(bytes)
+}
+
+/** Re-encodes an animated APNG with progressively tighter palettes to fit `maxBytes` (e.g. paired hosts). */
+export function recompressAnimatedApng(bytes: Uint8Array, maxBytes: number): Uint8Array {
+  let srcWidth = 0
+  let srcHeight = 0
+  let scaledBytes = 0
+  const scaledFrames: ApngFrameInput[] = []
+
+  const header = decodeApngFrames(bytes, {
+    maxFrames: MAX_ANIMATED_AVATAR_FRAMES,
+    onHeader: ({ width, height }) => {
+      if (Math.min(width, height) < MIN_BOT_AVATAR_SOURCE_SIDE) {
+        throw new Error(BOT_AVATAR_TOO_SMALL)
+      }
+      srcWidth = width
+      srcHeight = height
+    },
+    onFrame: (rgba, delayCs) => {
+      scaledBytes += SCALED_FRAME_BYTES
+      if (scaledBytes > MAX_SCALED_FRAME_BYTES) {
+        throw new Error(BOT_AVATAR_ANIMATED_TOO_LARGE)
+      }
+      scaledFrames.push({
+        rgba: scaleCenterSquare(rgba, srcWidth, srcHeight),
+        delayCs
+      })
+    }
+  })
+
+  return encodeApng({
+    width: BOT_AVATAR_SIZE,
+    height: BOT_AVATAR_SIZE,
+    loopCount: header.numPlays,
+    frames: scaledFrames,
+    maxBytes,
+    preferCompact: true,
+    paletteSizes: COMPACT_PALETTE_SIZES
+  })
 }

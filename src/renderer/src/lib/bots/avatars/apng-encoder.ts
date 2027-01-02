@@ -10,11 +10,12 @@ import {
   type ApngRect
 } from './apng-palette'
 
-const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+export const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const COLOR_TYPE_PALETTE = 3
 const COLOR_TYPE_RGBA = 6
 const APNG_DISPOSE_OP_NONE = 0
 const APNG_BLEND_OP_SOURCE = 0
+const DEFAULT_QUANTIZED_PALETTE_SIZES = [256, 128, 64, 32] as const
 
 export const BOT_AVATAR_ANIMATED_TOO_LARGE = 'bot_avatar_animated_too_large'
 
@@ -30,7 +31,7 @@ const CRC32_TABLE = (() => {
   return table
 })()
 
-function crc32(bytes: Uint8Array): number {
+export function crc32(bytes: Uint8Array): number {
   let c = 0xffffffff
   for (let i = 0; i < bytes.byteLength; i += 1) {
     c = CRC32_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8)
@@ -38,7 +39,7 @@ function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0
 }
 
-function readU32Be(bytes: Uint8Array, offset: number): number {
+export function readU32Be(bytes: Uint8Array, offset: number): number {
   return (
     (((bytes[offset]! << 24) >>> 0) |
       (bytes[offset + 1]! << 16) |
@@ -46,6 +47,10 @@ function readU32Be(bytes: Uint8Array, offset: number): number {
       bytes[offset + 3]!) >>>
     0
   )
+}
+
+export function readU16Be(bytes: Uint8Array, offset: number): number {
+  return (bytes[offset]! << 8) | bytes[offset + 1]!
 }
 
 function writeU32Be(target: Uint8Array, offset: number, value: number): void {
@@ -60,7 +65,7 @@ function writeU16Be(target: Uint8Array, offset: number, value: number): void {
   target[offset + 1] = value & 0xff
 }
 
-function chunkType(bytes: Uint8Array, offset: number): string {
+export function chunkType(bytes: Uint8Array, offset: number): string {
   return String.fromCharCode(
     bytes[offset]!,
     bytes[offset + 1]!,
@@ -319,6 +324,9 @@ export function encodeApng(input: {
   loopCount: number
   frames: readonly ApngFrameInput[]
   maxBytes: number
+  /** Skip full RGBA and try tighter quantized palettes directly (used when recompressing for paired hosts). */
+  preferCompact?: boolean
+  paletteSizes?: readonly number[]
 }): Uint8Array {
   const rects: ApngRect[] = [{ x: 0, y: 0, width: input.width, height: input.height }]
   for (let i = 1; i < input.frames.length; i += 1) {
@@ -327,7 +335,8 @@ export function encodeApng(input: {
     )
   }
 
-  const exact = extractExactPalette(input.frames)
+  const paletteSizes = input.paletteSizes ?? DEFAULT_QUANTIZED_PALETTE_SIZES
+  const exact = input.preferCompact ? null : extractExactPalette(input.frames)
   if (exact) {
     const indexedFrames = input.frames.map((frame, i) => ({
       rect: rects[i]!,
@@ -358,50 +367,54 @@ export function encodeApng(input: {
     if (maxCompressed.byteLength <= input.maxBytes) {
       return maxCompressed
     }
-    throw new Error(BOT_AVATAR_ANIMATED_TOO_LARGE)
+  } else if (!input.preferCompact) {
+    const rgbaFrames = input.frames.map((frame, i) => ({
+      rect: rects[i]!,
+      delayCs: frame.delayCs,
+      raw: cropRgbaRect(frame.rgba, input.width, rects[i]!)
+    }))
+    const rgbaEncoded = assembleApng({
+      width: input.width,
+      height: input.height,
+      loopCount: input.loopCount,
+      colorType: COLOR_TYPE_RGBA,
+      palette: null,
+      frames: rgbaFrames,
+      level: 6
+    })
+    if (rgbaEncoded.byteLength <= input.maxBytes) {
+      return rgbaEncoded
+    }
   }
 
-  const rgbaFrames = input.frames.map((frame, i) => ({
-    rect: rects[i]!,
-    delayCs: frame.delayCs,
-    raw: cropRgbaRect(frame.rgba, input.width, rects[i]!)
-  }))
-  const rgbaEncoded = assembleApng({
-    width: input.width,
-    height: input.height,
-    loopCount: input.loopCount,
-    colorType: COLOR_TYPE_RGBA,
-    palette: null,
-    frames: rgbaFrames,
-    level: 6
-  })
-  if (rgbaEncoded.byteLength <= input.maxBytes) {
-    return rgbaEncoded
-  }
-
-  const quantized = buildQuantizedPalette(input.frames)
-  const quantizedFrames = input.frames.map((frame, i) => ({
-    rect: rects[i]!,
-    delayCs: frame.delayCs,
-    raw: mapQuantizedIndexed(
-      frame.rgba,
-      input.width,
-      rects[i]!,
-      quantized.hasTransparent,
-      quantized.lut
-    )
-  }))
-  const quantizedEncoded = assembleApng({
-    width: input.width,
-    height: input.height,
-    loopCount: input.loopCount,
-    colorType: COLOR_TYPE_PALETTE,
-    palette: quantized.palette,
-    frames: quantizedFrames,
-    level: 9
-  })
-  if (quantizedEncoded.byteLength <= input.maxBytes) {
-    return quantizedEncoded
+  for (const maxEntries of paletteSizes) {
+    if (exact && maxEntries >= exact.palette.count) {
+      continue
+    }
+    const quantized = buildQuantizedPalette(input.frames, maxEntries)
+    const quantizedFrames = input.frames.map((frame, i) => ({
+      rect: rects[i]!,
+      delayCs: frame.delayCs,
+      raw: mapQuantizedIndexed(
+        frame.rgba,
+        input.width,
+        rects[i]!,
+        quantized.hasTransparent,
+        quantized.lut
+      )
+    }))
+    const quantizedEncoded = assembleApng({
+      width: input.width,
+      height: input.height,
+      loopCount: input.loopCount,
+      colorType: COLOR_TYPE_PALETTE,
+      palette: quantized.palette,
+      frames: quantizedFrames,
+      level: 9
+    })
+    if (quantizedEncoded.byteLength <= input.maxBytes) {
+      return quantizedEncoded
+    }
   }
 
   throw new Error(BOT_AVATAR_ANIMATED_TOO_LARGE)
