@@ -3745,7 +3745,8 @@
       "useAppHostList": "Remova este host pela lista de hosts no app Orca."
     },
     "routeNotice": {
-      "worktreeMissing": "Esse espaço de trabalho não existe mais neste host."
+      "worktreeMissing": "Esse espaço de trabalho não existe mais neste host.",
+      "botMoved": "Este bot agora está em outro computador."
     }
   },
   "hostScreen": {
@@ -3924,6 +3925,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Falha ao confiar no script de arquivamento.",
+      "archiveTimeoutKept": "O tempo limite do script de arquivamento foi atingido e o Orca não pôde confirmar que ele parou. Por isso, o espaço de trabalho foi mantido. Verifique os processos em execução e tente novamente.",
       "archiveUnreadable": "O script de arquivamento não foi executado: não é possível ler orca.yaml. O espaço de trabalho foi mantido. Corrija o arquivo ou exclua novamente para excluir sem o script.",
       "keptUnconfirmed": "Não foi possível verificar com o Git, então o Orca manteve o espaço de trabalho.",
       "keptListed": "O Git lista um checkout neste caminho, então o Orca manteve o espaço de trabalho.",
@@ -8015,7 +8017,6 @@
       "nameTaken": "Outro bot já tem esse nome.",
       "deleteFailed": "Algo deu errado. Tente novamente.",
       "deleteTitle": "Excluir {{name}}?",
-      "deleteDetail": "A pasta dele continua em {{path}}, com a alma e a memória.",
       "deleteConfirm": "Excluir bot",
       "useWorkers": "Usar agentes worker",
       "trackTasks": "Acompanhar tarefas e perguntas",
@@ -8072,7 +8073,6 @@
       "computerFoot": "Os conectores, ferramentas e arquivos dele ficam em {{host}}.",
       "computerDetail": "Executa os chats, ferramentas e automações deste bot",
       "copyFailed": "Não foi possível copiar",
-      "deleteDetailNoPath": "A pasta dele continua em {{host}}, com a alma e a memória.",
       "backToAgent": "Voltar para Agente e modelo",
       "useChatDefaults": "Usar os padrões dos chats",
       "requests_many": "{{count}} pedidos",
@@ -9337,6 +9337,14 @@
       "failed": "Não foi possível concluir a configuração",
       "tryAgain": "Tentar novamente",
       "namesMore": "{{names}} e mais {{count}}"
+    },
+    "move": {
+      "row": {
+        "moving": "Movendo para {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} está sendo movido para {{computer}}. Você poderá escrever para o bot lá em instantes."
+      }
     },
     "accessRequest": {
       "review": "Revisão"
@@ -10821,7 +10829,8 @@
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
-      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}.",
+      "botOnly": "Isto exclui para sempre {{name}}. Os chats e arquivos dele continuam."
     },
     "people": {
       "title": "Pessoas",
@@ -10832,6 +10841,10 @@
       "invited": "Convidado"
     },
     "member": {
+      "sharedBotsNotice": "Os bots compartilhados agora têm permissões. Agora você vê apenas seus próprios chats. O proprietário do bot pode dar mais acesso a você.",
+      "otherChat": "Você não pode abrir este chat",
+      "otherChatAsk": "Como membro, você vê apenas seus próprios chats com {{bot}}. Se precisar de algo deste, fale com {{owner}}.",
+      "itsOwner": "o proprietário",
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso."
     }

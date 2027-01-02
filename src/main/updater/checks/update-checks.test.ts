@@ -10,16 +10,20 @@ vi.mock('electron', () => ({
   powerMonitor: powerBus
 }))
 vi.mock('../nudges/nudge-campaign', () => ({ fetchNudge: N, shouldApplyNudge: () => false }))
+import { ReleaseFeedPin } from '../releases/release-feed-pin'
 import { createUpdaterCollaborators } from '../updater-collaborators'
 const DL: UpdateStatus = { state: 'downloaded', version: '1.6.0' }
 const HOUR = 3_600_000
 const [CHECK, RETRY] = [S.AUTO_UPDATE_CHECK_INTERVAL_MS, S.AUTO_UPDATE_RETRY_INTERVAL_MS]
 const active: ReturnType<typeof createUpdaterCollaborators>[] = []
-const noop = () => {}
 function makeHarness(status: UpdateStatus, last = 0, delayDays?: number) {
   const u = createUpdaterCollaborators()
   active.push(u)
-  const st: { nudge: string | null; last: number } = { nudge: null, last }
+  const st: { nudge: string | null; dismissed: string | null; last: number } = {
+    nudge: null,
+    dismissed: null,
+    last
+  }
   const mode = () => 'auto' as const
   const s1 = { getAutomaticUpdateMode: mode, getLastUpdateCheckAt: () => st.last }
   u.settings.connect({
@@ -27,9 +31,17 @@ function makeHarness(status: UpdateStatus, last = 0, delayDays?: number) {
     setLastUpdateCheckAt: (ts) => void (st.last = ts ?? 0),
     ...(delayDays === undefined ? {} : { getUpdateDelayDays: () => delayDays })
   })
-  const n1 = { getPendingUpdateNudgeId: () => st.nudge, getDismissedUpdateNudgeId: () => null }
+  const n1 = {
+    getPendingUpdateNudgeId: () => st.nudge,
+    getDismissedUpdateNudgeId: () => st.dismissed
+  }
   const setN = (id: string | null) => void (st.nudge = id)
-  u.nudges.connectStore({ ...n1, setPendingUpdateNudgeId: setN, setDismissedUpdateNudgeId: noop })
+  const setDismissed = (id: string | null) => void (st.dismissed = id)
+  u.nudges.connectStore({
+    ...n1,
+    setPendingUpdateNudgeId: setN,
+    setDismissedUpdateNudgeId: setDismissed
+  })
   u.status.send(status)
   vi.spyOn(u.check, 'launch').mockResolvedValue(undefined)
   const beginSpy = vi.spyOn(u.check, 'beginInBackground')
@@ -152,3 +164,19 @@ it.each([1, 6])(
     expect(runSpy).toHaveBeenCalledTimes(1)
   }
 )
+it('closing an old error leaves a starting check and its nudge alone', async () => {
+  const { u, st } = makeHarness({ state: 'error', message: 'Network timeout' })
+  let finishPin = (): void => {}
+  const pin = new Promise<'ready'>((resolve) => (finishPin = () => resolve('ready')))
+  vi.spyOn(ReleaseFeedPin.prototype, 'pinDefault').mockReturnValue(pin)
+  u.nudges.start('nudge-1')
+  expect(u.checks.runInBackground('nudge-1')).toBe(true)
+  u.status.dismissError()
+  expect(u.status.current).toEqual({ state: 'idle' })
+  finishPin()
+  await pin
+  await Promise.resolve()
+  expect(u.check.launch).toHaveBeenCalledTimes(1)
+  expect(st).toMatchObject({ nudge: 'nudge-1', dismissed: null })
+  u.check.finish()
+})

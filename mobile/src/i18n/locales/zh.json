@@ -3583,7 +3583,8 @@
       "useAppHostList": "请在 Orca 应用的主机列表中移除此主机。"
     },
     "routeNotice": {
-      "worktreeMissing": "该工作区在此主机上已不存在。"
+      "worktreeMissing": "该工作区在此主机上已不存在。",
+      "botMoved": "此 bot 现在位于另一台电脑上。"
     }
   },
   "hostScreen": {
@@ -3760,6 +3761,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "信任归档脚本失败。",
+      "archiveTimeoutKept": "归档脚本运行超时，Orca 无法确认脚本是否已停止，因此保留了工作区。请检查正在运行的进程，然后重试。",
       "archiveUnreadable": "归档脚本未运行：无法读取 orca.yaml。工作区已保留。请修复该文件，或再次删除以在不运行脚本的情况下删除。",
       "keptUnconfirmed": "无法通过 Git 确认，因此 Orca 保留了此工作区",
       "keptListed": "Git 在此路径下列出了一个检出目录，因此 Orca 保留了此工作区",
@@ -7643,7 +7645,6 @@
       "nameTaken": "已有其他 bot 使用此名称",
       "deleteFailed": "出了点问题，请重试",
       "deleteTitle": "要删除 {{name}} 吗？",
-      "deleteDetail": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
       "useWorkers": "使用工作者智能体",
       "trackTasks": "跟踪任务和问题",
@@ -7700,7 +7701,6 @@
       "computerFoot": "它的连接器、工具和文件都位于 {{host}}",
       "computerDetail": "运行此 bot 的聊天、工具和自动化",
       "copyFailed": "无法复制",
-      "deleteDetailNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆",
       "backToAgent": "返回智能体和模型",
       "tidyEveryDayLine": "每天 {{time}} 之后",
       "tidyEveryWeekLine": "每 7 天 {{time}} 之后",
@@ -9056,6 +9056,14 @@
       "tryAgain": "重试",
       "namesMore": "{{names}} 以及另外 {{count}} 个"
     },
+    "move": {
+      "row": {
+        "moving": "正在移到 {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} 正在移到 {{computer}}。稍后你就可以在那里给它发消息。"
+      }
+    },
     "accessRequest": {
       "review": "审核"
     },
@@ -10403,7 +10411,8 @@
       "changed": "情况有变，因此 {{name}} 尚未删除",
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中",
+      "botOnly": "这将永久删除 {{name}}。它的聊天和文件会保留"
     },
     "people": {
       "title": "人员",
@@ -10414,6 +10423,10 @@
       "invited": "已邀请"
     },
     "member": {
+      "sharedBotsNotice": "共享机器人现在有权限设置了。现在你只能看到自己的聊天。机器人的所有者可以给你更多权限。",
+      "otherChat": "你无法打开此聊天",
+      "otherChatAsk": "作为成员，你只能看到自己与 {{bot}} 的聊天。如果需要此聊天中的内容，请询问 {{owner}}。",
+      "itsOwner": "所有者",
       "askAdmin": "只有管理员可以执行此操作。请联系 {{names}}。",
       "adminOnly": "只有管理员可以执行此操作。"
     }

@@ -1,12 +1,21 @@
 import { expect, it, vi } from 'vitest'
 import type { BotMoveStep } from '#shared/rpc-contract/bot-move-step'
+import { botMovedWith } from '../../../bots/move/bot-moved-with'
 import { BOT_MOVE_METHODS } from './bot-move'
 
 const mocks = vi.hoisted(() => ({
   works: vi.fn(),
   chats: vi.fn(),
   changed: vi.fn(),
-  held: vi.fn()
+  held: vi.fn(),
+  signIns: vi.fn()
+}))
+vi.mock('./bot-move-sign-ins', () => ({
+  canKeepSignIns: () => true,
+  signInKey: () => (mocks.signIns('key'), { key: 'k' }),
+  sealSignIns: async () => (mocks.signIns('seal'), { sealed: '', isWhole: true }),
+  keepSignIns: async () => (mocks.signIns('keep'), { kept: [], isWhole: true }),
+  forgetSignIns: async () => void mocks.signIns('forget')
 }))
 vi.mock('../../hosts/platform-probe/host-descriptor', () => ({
   loadOrCreateHostInstallationId: async () => 'a3726ef1-0613-47a4-831c-ce0764261a9e'
@@ -42,7 +51,16 @@ const move = {
   account: 'ada'
 }
 
-function start() {
+const incoming = {
+  ...move,
+  installationId: move.targetInstallationId,
+  targetInstallationId: installationId
+}
+
+function start({
+  rows = {},
+  account = 'ada'
+}: { rows?: Record<string, unknown>; account?: string } = {}) {
   const done: string[] = []
   const departures = {
     lock: async () => void done.push('lock'),
@@ -51,15 +69,27 @@ function start() {
       return 'here'
     },
     open: async (): Promise<unknown> => null,
+    hear: async () => 'gone',
     leftBehind: (): unknown => undefined
   }
   const arrivals = {
+    settled: async () => false,
     take: async () => {
       throw new Error('bot_move_changed')
     }
   }
   const bots = [{ id: botId, name: 'Scout', agent: 'claude', folder: 'scout' }]
-  const records = { list: () => bots, departures, arrivals }
+  const store = {
+    getBots: () => bots,
+    parts: { bots: { getBotOfferRow: (kind: string) => rows[kind] } }
+  }
+  const records = {
+    list: () => bots,
+    departures,
+    arrivals,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: it reads only the two rows and the bots
+    movedWith: (its: typeof move) => botMovedWith(store as never, account, its)
+  }
   const ask = async (step: BotMoveStep) => {
     let answer: unknown
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step reads only the bots' records
@@ -151,4 +181,33 @@ it('does nothing for another computer, and never takes a fault for an answer', a
     throw new Error('disk full')
   }
   await expect(ask({ action: 'open', move })).rejects.toThrow('disk full')
+})
+
+// Anybody who may ask for a step could else put sign-ins into a bot that never moved, or read those of one
+// that went for another account or to another computer.
+it('touches sign-ins only for the move that the bot came or went with', async () => {
+  const gone = { move, state: 'gone', bot: { id: botId, folder: 'scout' } }
+  const arrived = { move: incoming, state: 'arrived' }
+  const ask = async (step: BotMoveStep, rows: Record<string, unknown>, account = 'ada') => {
+    const { ask: asking, bots } = start({ rows, account })
+    return [await asking(step), bots.length]
+  }
+  const key = { action: 'sign-in-key', move: incoming } as const
+  const over = { action: 'hand-over', move, key: 'x' } as const
+  const busy = [{ reason: 'busy' }, 1]
+  expect(await ask(key, {})).toEqual(busy)
+  expect(await ask(key, { botArrival: { ...arrived, state: 'arriving' } })).toEqual(busy)
+  expect(await ask(key, { botArrival: arrived }, 'bob')).toEqual(busy)
+  expect(await ask({ action: 'keep', move: incoming, sealed: '', part: 0, of: 1 }, {})).toEqual(
+    busy
+  )
+  expect(await ask(over, { botDeparture: gone }, 'bob')).toEqual(busy)
+  const other = { ...move, targetInstallationId: 'f2c1f2a4-3d3c-4c55-9a5e-0e5d7f2b9c10' }
+  const elsewhere = { botDeparture: { ...gone, move: { ...move, account: 'bob' } } }
+  expect(await ask({ ...over, move: other }, { botDeparture: { ...gone } })).toEqual(busy)
+  expect(await ask({ action: 'forget', move, kept: ['tool:x'] }, elsewhere)).toEqual(busy)
+  expect(mocks.signIns).not.toHaveBeenCalled()
+  await ask(key, { botArrival: arrived })
+  await ask(over, { botDeparture: gone })
+  expect(mocks.signIns.mock.calls).toEqual([['key'], ['seal']])
 })

@@ -4979,7 +4979,19 @@
         "targetHost": "Vínculos no host",
         "checkShort": "Verificar",
         "emptyState": "Nenhum segredo ainda",
-        "hostUnsupported": "Atualize o Orca em {{host}} para gerenciar segredos lá."
+        "hostUnsupported": "Atualize o Orca em {{host}} para gerenciar segredos lá.",
+        "saveAgain": "O Orca não recebeu resposta. Salve o segredo novamente para garantir.",
+        "clearAgain": "O Orca não recebeu resposta. Limpe o valor novamente para garantir.",
+        "reconnectToRetry": "Reconecte o computador e tente novamente.",
+        "saveFailedHere": "Não foi possível salvar {{name}} neste dispositivo.",
+        "saveFailedOnHost": "Não foi possível salvar {{name}} em {{host}}.",
+        "clearFailedHere": "Não foi possível limpar {{name}} neste dispositivo.",
+        "clearFailedOnHost": "Não foi possível limpar {{name}} em {{host}}.",
+        "saveUnsureHere": "Talvez {{name}} não tenha sido salvo neste dispositivo.",
+        "saveUnsureOnHost": "Talvez {{name}} não tenha sido salvo em {{host}}.",
+        "clearUnsureHere": "Talvez {{name}} ainda esteja salvo neste dispositivo.",
+        "clearUnsureOnHost": "Talvez {{name}} ainda esteja salvo em {{host}}.",
+        "updateToRetry": "Atualize o Orca lá e tente novamente."
       },
       "hub": {
         "general": "Geral",
@@ -15808,20 +15820,13 @@
           "modalTitle": "Ativar acesso a tickets do Linear",
           "modalPrompt": "Permita que os agentes leiam e editem o ticket do Linear anexado.",
           "dontShowAgain": "Não mostrar novamente",
-          "missingSkill": "A skill de agente do Linear está faltando.",
-          "title": "Configurar skill de agente do Linear",
-          "remoteCopy": "Isso instala a configuração do host; ambientes de agente remotos podem precisar de configuração separada.",
-          "hostCopy": "Instale para transferências de agente do host a partir do trabalho vinculado do Linear.",
-          "dismiss": "Dispensar configuração da skill de agente do Linear",
           "setup": "Configurar",
-          "recheck": "Verificar novamente",
           "successTitle": "O acesso a tickets do Linear está pronto",
           "successDescription": "Os agentes agora podem ler e atualizar tickets do Linear vinculados a partir deste espaço de trabalho.",
           "successDescriptionWsl": "Os agentes WSL agora podem usar tickets do Linear vinculados a partir deste espaço de trabalho.",
           "successDescriptionRemote": "Os agentes do host agora podem usar tickets do Linear vinculados. Ambientes de agente remotos ainda podem precisar de sua própria configuração.",
           "successStatus": "Acesso a tickets do Linear pronto",
           "done": "Concluído",
-          "wslCopy": "Instale para transferências de agente WSL a partir do trabalho vinculado do Linear.",
           "wslLabel": "Padrão do WSL",
           "toastMissingSkill": "A skill do Linear está faltando",
           "toastInstallSkillDescription": "Instale a skill do Linear para permitir que seus agentes leiam e editem tarefas do Linear através da CLI do Orca.",
@@ -30237,6 +30242,7 @@
       "deletedApproveBody": "O espaço de trabalho foi excluído sem executar o script. Aprove o script para que ele possa ser executado ao remover espaços de trabalho no futuro. Aprove somente se você confiar em <repo/>.",
       "inspectionFailed": "Não foi possível carregar orca.yaml para aprovação.",
       "inspectionFailedDescription": "Verifique se o host do repositório está acessível e se o arquivo orca.yaml é válido. Depois, tente novamente.",
+      "timeoutKept": "O tempo limite do script de arquivamento foi atingido e o Orca não pôde confirmar que ele parou. Por isso, o espaço de trabalho foi mantido. Verifique os processos em execução e tente novamente.",
       "unreadableKept": "O script de arquivamento não foi executado: não é possível ler orca.yaml. O espaço de trabalho foi mantido. Corrija o arquivo ou exclua novamente para excluir sem o script.",
       "saveFailed": "Não foi possível salvar a aprovação de orca.yaml.",
       "saveFailedDescription": "Verifique se o host do repositório está acessível e tente novamente."
@@ -34039,7 +34045,6 @@
       "waitingFor": "Aguardando {{label}}",
       "waitingForUntil": "Aguardando {{label}} · até {{time}}",
       "deleteTitle": "Excluir {{name}}?",
-      "deleteDescription": "A pasta permanece em {{path}}, com sua alma e memória.",
       "deleteConfirm": "Excluir bot",
       "rename": "Renomear",
       "resume": "Retomar bot",
@@ -34051,8 +34056,7 @@
       "settings": "Configurações do bot…",
       "connecting": "Conectando…",
       "share": "Compartilhar…",
-      "permissionNeeded": "Permissão necessária",
-      "deleteDescriptionNoPath": "A pasta dele continua em {{host}}, com a alma e a memória."
+      "permissionNeeded": "Permissão necessária"
     },
     "items": {
       "view": {
@@ -36529,11 +36533,11 @@
       },
       "member": "Membro",
       "level": {
-        "memberLine": "Conversas próprias com {{agent}}.",
-        "adminLine": "Altera {{agent}} e vê todas as conversas.",
+        "memberLine": "Usa {{agent}}. Vê apenas as próprias conversas.",
+        "adminLine": "Vê todas as conversas e pode alterar {{agent}}.",
         "none": "Sem acesso",
         "admin": "Administrador",
-        "memberLineShared": "Conversas próprias com {{agent}} e as compartilhadas com a pessoa."
+        "memberLineShared": "Usa {{agent}}. Vê as próprias conversas e as compartilhadas com a pessoa."
       },
       "accessWarningLevels": "{{name}} sempre usa seu plano, seus arquivos e suas contas.",
       "addedBy": "Adição de {{name}}",
@@ -37345,6 +37349,10 @@
       }
     },
     "member": {
+      "otherChat": "Você não pode abrir este chat",
+      "otherChatAsk": "Como membro, você vê apenas seus próprios chats com {{bot}}. Se precisar de algo deste, fale com {{owner}}.",
+      "itsOwner": "o proprietário",
+      "ownChatsOnly": "Você vê apenas seus próprios chats. Para ver todos os chats ou alterar {{bot}}, fale com {{owner}} para se tornar administrador.",
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso.",
       "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir.",
@@ -37361,9 +37369,14 @@
       "changed": "Algo mudou, então {{name}} ainda não foi excluído.",
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
+      "botOnly": "Isto exclui para sempre {{name}}. Os chats e arquivos dele continuam.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
     },
     "move": {
+      "cancel": "Cancelar movimentação",
+      "menu": "Mover para um computador",
+      "offline": "Off-line",
+      "thisComputer": "Este computador",
       "row": {
         "stopped": "Não foi possível mover",
         "moving": "Movendo para {{computer}}…",
@@ -37407,7 +37420,20 @@
       "resume": "Retomar",
       "keepHere": "Manter aqui",
       "details": "Detalhes",
-      "tryAgain": "Tentar novamente"
+      "tryAgain": "Tentar novamente",
+      "ask": {
+        "tools": "{{count}} ferramentas",
+        "comesAlong": "Os chats, a memória e as automações de {{name}} vão junto.",
+        "signIn": "Você precisará entrar novamente em {{apps}}.",
+        "agentMissing": "O bot não poderá trabalhar lá até que você instale o {{agent}} em {{computer}}.",
+        "agentSignedOut": "O bot não poderá trabalhar lá até que você entre no {{agent}} em {{computer}}.",
+        "programs": "As ferramentas do bot precisam de programas que não estão em {{computer}}: {{list}}.",
+        "title": "Mover {{name}} para {{computer}}?",
+        "confirm": "Mover",
+        "hostTools": "As ferramentas de {{computer}} que o bot usa continuam lá.",
+        "unchecked": "O Orca não conseguiu verificar tudo, então pode faltar algo em {{computer}}.",
+        "comesAlongGoogle": "Os chats, a memória e as automações de {{name}}, além de uma cópia do login dele no Google, também são transferidos."
+      }
     },
     "wish": {
       "you": "você",
@@ -37453,6 +37479,13 @@
       "share": "Compartilhar chat",
       "failed": "Não foi possível alterar com quem este chat é compartilhado",
       "ended": "“{{title}}” não é mais compartilhado com você."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Agora você vê apenas seus próprios chats. O proprietário do bot pode dar mais acesso a você.",
+      "dismiss": "Dispensar",
+      "title": "Os bots compartilhados agora têm permissões",
+      "line": "Escolha quem pode ver todos os chats e alterar o bot.",
+      "choose": "Escolher"
     }
   },
   "speechModelUpdate": {
@@ -38386,9 +38419,6 @@
   "sidebarPill": {
     "avail": "Atualização do Orca",
     "details": "Detalhes",
-    "dl": "Baixando {{p}}%",
-    "orcaFail": "Falha ao atualizar o Orca",
-    "prep": "Preparando…",
     "ready": "Orca pronto",
     "readyTitle": "Orca v{{v}} pronto"
   },
@@ -39089,5 +39119,73 @@
     "back": "Voltar",
     "next": "Próximo",
     "gotIt": "Entendi"
+  },
+  "websites": {
+    "edit": "Editar site…",
+    "address": {
+      "invalid": "Digite o endereço de um site, como linear.app.",
+      "blockedScheme": "Só é possível fixar endereços da web. Este começa com “{{scheme}}:”.",
+      "credentials": "Remova o nome de usuário e a senha deste endereço.",
+      "insecure": "Este endereço não é seguro.",
+      "useHttps": "Usar https em vez disso",
+      "duplicate": "{{name}} já está fixado.",
+      "openIt": "Abrir",
+      "label": "Endereço",
+      "placeholder": "Cole um link ou digite um endereço"
+    },
+    "fromHistory": "Sites que você visita",
+    "icon": "Ícone",
+    "iconFromSite": "Ícone do próprio site",
+    "iconLetter": "Letra sobre {{color}}",
+    "note": {
+      "local": "Abre neste computador. O ícone aparece após sua primeira visita.",
+      "unreached": "O Orca não conseguiu consultar este site. Você ainda pode fixá-lo: talvez ele exija login ou sua VPN.",
+      "signIn": "Em seguida, faça login na página ou importe seu login de outro navegador."
+    },
+    "editTitle": "Editar site",
+    "name": "Nome",
+    "defaultLogins": "Suas abas do navegador",
+    "openLinksIn": "Abrir links de nova aba em",
+    "linksInOrca": "Uma aba do navegador do Orca",
+    "linksInSystem": "Seu navegador padrão",
+    "backToPinned": "Voltar à página fixada",
+    "linkCopied": "Link copiado",
+    "copyLink": "Copiar link",
+    "limit": "Você pode fixar até {{count}} sites. Desafixe um primeiro.",
+    "iconUpload": "Enviar imagem…",
+    "iconCustom": "Sua imagem",
+    "iconFailed": "Não foi possível usar essa imagem. Tente um arquivo PNG, JPEG, WebP, SVG ou ICO de até 10 MB.",
+    "unpinFromRail": "Desafixar da barra de apps",
+    "pinToRail": "Fixar na barra de apps",
+    "pinHost": "Fixar {{host}} na barra de apps",
+    "pinHostDescription": "Abra-o a partir de qualquer espaço de trabalho",
+    "searchDescription": "Site fixado · {{address}}",
+    "addWebsite": "Site…",
+    "groupTitle": "Sites",
+    "pinned": "Site fixado: {{name}}",
+    "open": "Abrir",
+    "editShort": "Editar",
+    "unpin": "Desafixar site",
+    "pinAction": "Fixar site…",
+    "saveFailed": "Não foi possível salvar seus sites fixados. Tente novamente.",
+    "pinTitle": "Fixar um site",
+    "pinDescription": "Tenha qualquer site a um clique, em todos os espaços de trabalho.",
+    "options": "Opções",
+    "signedInAs": "Usar logins de",
+    "save": "Salvar",
+    "pin": "Fixar",
+    "signIn": {
+      "label": "Ajuda para entrar",
+      "title": "Continue conectado a {{name}}.",
+      "onPage": "Entre uma vez na página abaixo.",
+      "either": "Faça login uma vez abaixo ou importe seu login de outro navegador.",
+      "import": "Importar login…",
+      "dismiss": "Ocultar ajuda para entrar"
+    },
+    "pinThisInstead": "Fixar esta página em vez disso",
+    "unpinned": "{{name}} desafixado",
+    "undo": "Desfazer",
+    "openedInTab": "{{host}} aberto em uma aba do navegador",
+    "rename": "Renomear"
   }
 }

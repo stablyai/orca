@@ -3652,7 +3652,8 @@
       "useAppHostList": "このホストは Orca アプリのホスト一覧から削除してください。"
     },
     "routeNotice": {
-      "worktreeMissing": "そのワークスペースはこのホスト上にもう存在しません。"
+      "worktreeMissing": "そのワークスペースはこのホスト上にもう存在しません。",
+      "botMoved": "このボットは現在、別のコンピュータにあります。"
     }
   },
   "hostScreen": {
@@ -3829,6 +3830,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "アーカイブスクリプトの信頼設定に失敗しました。",
+      "archiveTimeoutKept": "アーカイブスクリプトがタイムアウトし、Orca が停止を確認できなかったため、ワークスペースを保持しました。実行中のプロセスを確認してから、もう一度お試しください。",
       "archiveUnreadable": "アーカイブスクリプトは実行されませんでした。orca.yaml を読み取れません。ワークスペースは保持されています。ファイルを修正するか、もう一度削除するとスクリプトなしで削除されます。",
       "keptUnconfirmed": "Git で確認できなかったため、Orca はワークスペースを保持しました。",
       "keptListed": "Git にこのパスのチェックアウトが登録されているため、Orca はワークスペースを保持しました。",
@@ -7832,7 +7834,6 @@
       "nameTaken": "その名前はすでに別のボットが使っています。",
       "deleteFailed": "問題が発生しました。再試行してください。",
       "deleteTitle": "{{name}} を削除しますか？",
-      "deleteDetail": "フォルダーはソウルとメモリーとともに {{path}} に残ります。",
       "deleteConfirm": "ボットを削除",
       "useWorkers": "ワーカー Agent を使う",
       "trackTasks": "タスクと質問を追跡する",
@@ -7887,7 +7888,6 @@
       "computerFoot": "コネクター、ツール、ファイルは {{host}} にあります。",
       "computerDetail": "このボットのチャット、ツール、オートメーションを実行",
       "copyFailed": "コピーできませんでした",
-      "deleteDetailNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。",
       "backToAgent": "Agent とモデルに戻る",
       "useChatDefaults": "チャットのデフォルトを使用",
       "memoryFiles_one": "{{count}} 個のファイル",
@@ -9128,6 +9128,14 @@
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
       "namesMore": "{{names}} ほか {{count}} 件"
+    },
+    "move": {
+      "row": {
+        "moving": "{{computer}} に移動中…"
+      },
+      "phone": {
+        "moving": "{{name}} を {{computer}} に移動しています。まもなく、移動先でこのボットにメッセージを送れるようになります。"
+      }
     },
     "accessRequest": {
       "review": "レビュー"
@@ -10601,7 +10609,8 @@
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
-      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。",
+      "botOnly": "{{name}} が完全に削除されます。チャットとファイルは残ります。"
     },
     "people": {
       "title": "メンバー",
@@ -10612,6 +10621,10 @@
       "invited": "招待済み"
     },
     "member": {
+      "sharedBotsNotice": "共有ボットに権限を設定できるようになりました。表示されるのは自分のチャットだけになりました。ボットの所有者は、あなたのアクセス権を増やせます。",
+      "otherChat": "このチャットは開けません",
+      "otherChatAsk": "メンバーには、{{bot}} との自分のチャットだけが表示されます。このチャットの内容が必要な場合は、{{owner}} に聞いてください。",
+      "itsOwner": "所有者",
       "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
       "adminOnly": "この操作は管理者のみが行えます。"
     }

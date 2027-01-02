@@ -1,3 +1,4 @@
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { join } from 'node:path'
 import { deleteAutomationsOfBot } from '../../../bots/automations/bot-automations-removal'
@@ -64,6 +65,12 @@ export function createBotRecords(
         .then(({ releaseHeldBotMail }) => releaseHeldBotMail(host.service, { id }))
         .catch((error: unknown) => console.warn('[bots] could not resume a bot that stays', error)),
     connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
+    sharingOn: teamSharingOn,
+    closeOldOwner: async (botId, old) => {
+      await parts.forgetLogins(botId)
+      const { closeForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
+      await closeForOldOwner(host.service, botId, old)
+    },
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
       await openMovedCards(host.service.parts.bots.botItems, botId)

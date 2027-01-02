@@ -82,7 +82,7 @@ export const chips = defineFixture({
   width: 700,
   store: { settings: createGlobalSettingsFixture(), repos, pinnedProjectIds: ['repo-5', 'repo-7'] },
   render: () => (
-    <div className="pt-16">
+    <div className="bg-chat-canvas pt-16">
       <Preview />
     </div>
   )

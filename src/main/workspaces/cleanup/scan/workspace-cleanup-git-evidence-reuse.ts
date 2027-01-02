@@ -33,6 +33,7 @@ import {
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
   WorkspaceCleanupScanCancelledError,
+  throwIfWorkspaceCleanupScanAborted,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
 
@@ -144,7 +145,8 @@ function repoEvidenceReuse(args: {
   const { repo, prCache, repoRefs, signal, prior, next, budget, backlog, now } = args
   const readKeys = async (
     worktree: Worktree,
-    coordinatorBranch: string | null | undefined
+    coordinatorBranch: string | null | undefined,
+    saved?: Entry
   ): Promise<EvidenceKeys | null> => {
     // Always re-verify prunable checkouts fresh on disk rather than reusing cached absence.
     // Without a listed HEAD, a moved checkout would look unchanged.
@@ -158,31 +160,42 @@ function repoEvidenceReuse(args: {
     if (indexMtime === null || remotes === null) {
       return null
     }
+    const review = readWorkspaceReviewPR(worktree, repo, prCache)
+    const branchName = worktree.branch.replace(/^refs\/heads\//, '')
+    const local = JSON.stringify([
+      worktree.path,
+      repo.path,
+      worktree.branch,
+      worktree.head,
+      worktree.lastActivityAt,
+      indexMtime,
+      // orca.yaml shared directories are not keyed; a change there only delays a cleanup.
+      repo.symlinkPaths ?? [],
+      // Status reads upstream ahead/behind, and the upstream is usually the same-named remote branch.
+      remotes.oidsByBranch.get(branchName) ?? []
+    ])
+    const reviewKey = JSON.stringify([
+      coordinatorBranch ?? null,
+      review
+        ? [review.number, review.state, review.headSha, review.confirmedContainedHeadOid]
+        : null
+    ])
+    // A fresh, unchanged landed row never compares drift again; skip base and coordinator ref lookups.
+    if (
+      saved?.landed &&
+      saved.keys.local === local &&
+      saved.keys.review === reviewKey &&
+      isFresh(saved, worktree.id, now)
+    ) {
+      return { local, review: reviewKey, drift: saved.keys.drift, remotes: remotes.hash }
+    }
     const [baseOid, coordinatorOid] = await Promise.all([
       resolveWorkspaceCleanupBaseOid(worktree, repo, repoRefs),
       coordinatorBranch ? repoRefs.commitOid(`refs/heads/${coordinatorBranch}`) : null
     ])
-    const review = readWorkspaceReviewPR(worktree, repo, prCache)
-    const branchName = worktree.branch.replace(/^refs\/heads\//, '')
     return {
-      local: JSON.stringify([
-        worktree.path,
-        repo.path,
-        worktree.branch,
-        worktree.head,
-        worktree.lastActivityAt,
-        indexMtime,
-        // orca.yaml shared directories are not keyed; a change there only delays a cleanup.
-        repo.symlinkPaths ?? [],
-        // Status reads upstream ahead/behind, and the upstream is usually the same-named remote branch.
-        remotes.oidsByBranch.get(branchName) ?? []
-      ]),
-      review: JSON.stringify([
-        coordinatorBranch ?? null,
-        review
-          ? [review.number, review.state, review.headSha, review.confirmedContainedHeadOid]
-          : null
-      ]),
+      local,
+      review: reviewKey,
       drift: JSON.stringify([baseOid, coordinatorOid]),
       remotes: remotes.hash
     }
@@ -191,14 +204,15 @@ function repoEvidenceReuse(args: {
   let filesystemStalled = false
   const readKeysWithinDeadline = async (
     worktree: Worktree,
-    coordinatorBranch: string | null | undefined
+    coordinatorBranch: string | null | undefined,
+    saved?: Entry
   ): Promise<EvidenceKeys | null> => {
     if (filesystemStalled) {
       return null
     }
     try {
       return await withWorkspaceCleanupTimeout(
-        () => readKeys(worktree, coordinatorBranch).catch(() => null),
+        () => readKeys(worktree, coordinatorBranch, saved).catch(() => null),
         WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
         'Timed out reading the cleanup evidence fingerprint.',
         signal
@@ -217,35 +231,46 @@ function repoEvidenceReuse(args: {
       filesystemStalled = true
     },
     read: async (worktree, coordinatorBranch, parts) => {
-      const keys = await readKeysWithinDeadline(worktree, coordinatorBranch)
+      throwIfWorkspaceCleanupScanAborted(signal)
       const saved = prior.get(worktree.id)
-      const entry = keys ? saved : undefined
-      const localUnchanged = Boolean(keys && entry && entry.keys.local === keys.local)
-      const localReused = Boolean(localUnchanged && entry && isFresh(entry, worktree.id, now))
-      if (localReused && entry && keys && refsReusable(entry, keys)) {
-        budget.markCurrent(worktree.id)
-        next.set(worktree.id, { ...entry, keys })
-        return { local: entry.local, refs: entry.refs }
-      }
-      // One checkout's own change is rare and may free or protect it now; fleet-wide drift takes turns.
-      const urgent = Boolean(
-        keys && entry && (!localUnchanged || entry.keys.review !== keys.review)
-      )
-      if (!budget.admit(worktree.id, urgent)) {
-        if (!localUnchanged || !entry) {
+      let keys: EvidenceKeys | null
+      let entry: Entry | undefined
+      let localReused = false
+      if (!saved) {
+        // Without a prior entry this row cannot reuse or be urgent; defer before stat/ref I/O.
+        if (!budget.admit(worktree.id, false)) {
           backlog.count += 1
-          if (saved) {
-            // A changed row stays urgent next pass; one whose keys were unreadable is compared then, not re-read.
-            next.set(worktree.id, saved)
-          }
           return 'deferred'
         }
-        if (!localReused) {
-          backlog.count += 1
+        keys = await readKeysWithinDeadline(worktree, coordinatorBranch)
+      } else {
+        keys = await readKeysWithinDeadline(worktree, coordinatorBranch, saved)
+        entry = keys ? saved : undefined
+        const localUnchanged = Boolean(keys && entry && entry.keys.local === keys.local)
+        localReused = Boolean(localUnchanged && entry && isFresh(entry, worktree.id, now))
+        if (localReused && entry && keys && refsReusable(entry, keys)) {
+          budget.markCurrent(worktree.id)
+          next.set(worktree.id, { ...entry, keys })
+          return { local: entry.local, refs: entry.refs }
         }
-        // The old keys stay, so the row still reads as stale; a removal re-reads fresh anyway.
-        next.set(worktree.id, entry)
-        return { local: entry.local, refs: entry.refs }
+        // One checkout's own change is rare and may free or protect it now; fleet-wide drift takes turns.
+        const urgent = Boolean(
+          keys && entry && (!localUnchanged || entry.keys.review !== keys.review)
+        )
+        if (!budget.admit(worktree.id, urgent)) {
+          if (!localUnchanged || !entry) {
+            backlog.count += 1
+            // A changed row stays urgent next pass; one whose keys were unreadable is compared then, not re-read.
+            next.set(worktree.id, saved)
+            return 'deferred'
+          }
+          if (!localReused) {
+            backlog.count += 1
+          }
+          // The old keys stay, so the row still reads as stale; a removal re-reads fresh anyway.
+          next.set(worktree.id, entry)
+          return { local: entry.local, refs: entry.refs }
+        }
       }
       const local = localReused && entry ? entry.local : await parts.readLocal()
       if (!local) {

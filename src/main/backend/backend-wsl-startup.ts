@@ -141,7 +141,7 @@ export function createBackendWslStartup(
       progress('wsl-move-startup')
       const { startWslMoveStartup } =
         await import('../persistence/moving-wsl-projects/startup/wsl-move-startup')
-      if (coreReadyAt !== undefined) {
+      const guardSurvivingWindows = async () => {
         // Until the window relay takes over, a surviving page cannot confirm a safe rewrite.
         const { setWslMoveReloadableWindows } =
           await import('../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold')
@@ -159,11 +159,18 @@ export function createBackendWslStartup(
           }
         ])
       }
+      if (coreReadyAt !== undefined) {
+        await guardSurvivingWindows()
+      }
       await startWslMoveStartup(
         userDataPath,
         store,
         backendWslMoveBrowserCookies(userDataPath, callHost)
       )
+      // The bounded startup wait may finish before recovery, even on the first core.
+      if (coreReadyAt === undefined) {
+        await guardSurvivingWindows()
+      }
     }
   }
 }
