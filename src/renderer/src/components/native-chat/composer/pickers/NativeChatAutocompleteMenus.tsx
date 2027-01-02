@@ -126,6 +126,7 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
           <PickerOption
             key={item.id}
             item={item}
+            skillPrefix={autocomplete.prefix}
             index={index}
             activeIndex={activeIndex}
             listboxId={listboxId}
@@ -161,6 +162,7 @@ export const NativeChatPickerMenu = memo(function NativeChatPickerMenu({
 
 function PickerOption({
   item,
+  skillPrefix,
   index,
   activeIndex,
   listboxId,
@@ -168,6 +170,7 @@ function PickerOption({
   onChoose
 }: {
   item: NativeChatPickerItem
+  skillPrefix?: '/' | '$'
   index: number
   activeIndex: number
   listboxId: string
@@ -176,6 +179,10 @@ function PickerOption({
 }): React.JSX.Element {
   const t = useTranslate()
   const annotation = getPickerAnnotation(item, t)
+  const shownToken =
+    item.kind === 'skill' && skillPrefix && item.token.startsWith('$')
+      ? `${skillPrefix}${item.token.slice(1)}`
+      : item.token
   // Pass `t` into description lookups so React Compiler invalidates this memo block on UI language switch.
   const description =
     item.kind === 'command'
@@ -201,11 +208,11 @@ function PickerOption({
           <span
             className={`min-w-0 truncate text-chat-code font-medium${item.kind === 'skill' && item.displayName ? '' : ' font-mono'}`}
           >
-            {item.kind === 'skill' && item.displayName ? item.displayName : item.token}
+            {item.kind === 'skill' && item.displayName ? item.displayName : shownToken}
           </span>
           {item.kind === 'skill' && item.displayName ? (
             <span className="min-w-0 truncate font-mono text-2xs text-muted-foreground">
-              {item.token}
+              {shownToken}
             </span>
           ) : null}
           {item.argumentHint ? (

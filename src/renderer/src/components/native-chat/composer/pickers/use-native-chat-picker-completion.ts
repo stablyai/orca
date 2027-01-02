@@ -104,7 +104,14 @@ export function useNativeChatPickerCompletion(args: {
       const result = applyPickerSuggestion(text, at, item)
       const from = result.caret - result.insertedToken.length - 1
       if (item.kind === 'skill' && textareaRef.current?.insertSkill) {
-        textareaRef.current.insertSkill(from, result.replacedEnd, result.insertedToken, item.path)
+        // The editor shows the chosen prefix. The backing token still invokes the provider's skill.
+        textareaRef.current.insertSkill(
+          from,
+          result.replacedEnd,
+          result.insertedToken,
+          item.path,
+          item.token.startsWith('$') ? autocomplete.prefix : undefined
+        )
       }
       commitCompletion({
         textareaRef,
