@@ -46,13 +46,19 @@ const formSchema = draftSchema.partial({
   setupTrustHash: true
 })
 const sentSchema = z.object({
-  sent: z.object({ creationKey: z.string(), form: formSchema, untouched: formSchema })
+  sent: z.object({
+    creationKey: z.string(),
+    form: formSchema,
+    firstForm: formSchema.optional(),
+    untouched: formSchema
+  })
 })
 
-/** A new automation as first sent under its key; `untouched` is the form its saved edits are laid over. */
+/** A new automation as sent under its key; `firstForm` preserves the first send (absent in older records), and `untouched` is the form its saved edits are laid over. */
 type SentAutomation = {
   creationKey: string
   form: AutomationDraft
+  firstForm?: AutomationDraft
   untouched: AutomationDraft
 }
 
@@ -191,10 +197,12 @@ export function saveAutomationEditorDraft(
 /** Saved before the new automation goes out, so the same form can't make a second one after a restart. */
 export async function keepSentAutomation(key: string, sent: SentAutomation): Promise<void> {
   const slot = slotFor(key)
-  // Sent again under the same key, the first form stays: the computer may have made that one.
-  if (slot.sent?.creationKey !== sent.creationKey) {
-    slot.sent = sent
-  }
+  // Sent again under the same key, the first form stays: the computer may have made that one,
+  // while `form` tracks the latest retry so reverting to the first form still counts as an edit.
+  slot.sent =
+    slot.sent?.creationKey === sent.creationKey
+      ? { ...sent, firstForm: slot.sent.firstForm ?? slot.sent.form }
+      : sent
   slot.row.save('immediate')
   await slot.row.load()
 }
@@ -206,6 +214,15 @@ export function readSentAutomation(key: string): SentAutomation | undefined {
 
 export function loadAutomationEditorDraft(key: string): Promise<void> {
   return slotFor(key).row.load()
+}
+
+/** Loads the row's edits, or `undefined` when device storage could not be read. */
+export async function loadAutomationEditorDraftEdits(
+  key: string
+): Promise<AutomationDraftEdits | null | undefined> {
+  const slot = slotFor(key)
+  await slot.row.load()
+  return slot.row.readable() ? slot.edits : undefined
 }
 
 export async function loadSentAutomation(key: string): Promise<SentAutomation | undefined> {
