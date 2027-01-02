@@ -316,7 +316,7 @@ function FilterPage(props: {
     <>
       <SheetHeader
         title={t('mcpServers.filter', 'Filter')}
-        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: props.onDone }}
+        trailing={{ label: t('common.done', 'Done'), onPress: props.onDone }}
       />
       <SettingsSection first radioGroup>
         {choice(null, t('mcpServers.allApps', 'All apps'))}

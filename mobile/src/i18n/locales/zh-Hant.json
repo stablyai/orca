@@ -10483,6 +10483,7 @@
       "backToBots": "返回 Bots",
       "newChat": "新聊天",
       "yourChats": "你的聊天",
+      "backLabel": "Bots",
       "reconnecting": "正在重新連線至 {{owner}} 的電腦…"
     },
     "newAgentChatUnavailable": "無法使用",
