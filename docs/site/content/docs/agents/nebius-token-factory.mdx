@@ -1,0 +1,80 @@
+---
+title: Use Nebius Token Factory with OpenCode
+description: Connect Nebius Token Factory in OpenCode, select a tool-capable model, and run the configured agent in local or remote Orca workspaces.
+---
+
+Orca runs OpenCode with the provider and model you configure in OpenCode.
+[Nebius Token Factory](https://tokenfactory.nebius.com/) is available through
+OpenCode's existing provider catalog; you do not need a separate Orca adapter or proxy.
+
+## Connect on the workspace host
+
+Install [OpenCode](https://opencode.ai/docs/) and create a Token Factory account
+and API key using the [Token Factory quickstart](https://docs.tokenfactory.nebius.com/quickstart).
+Use the machine and user account that will run OpenCode for this workspace.
+For SSH workspaces, configure OpenCode on the remote host rather than only on your desktop.
+
+1. Start `opencode` in the workspace.
+1. Run `/connect`, find **Nebius Token Factory**, and enter your key.
+1. Run `/models` and select a currently available, tool-capable Nebius model.
+1. Launch OpenCode from Orca's [agent picker](/docs/agents/supported).
+1. Check `/models` again in that session before sending a task.
+
+Keep the key in OpenCode's credential store. Do not put it in a repository or a
+shared launch command. If you use `NEBIUS_API_KEY` instead, it must be available
+to the OpenCode process on the host that runs the workspace.
+
+## Select the full model ID
+
+OpenCode identifies a model as `<provider-id>/<model-id>`. For example:
+
+```text
+nebius/openai/gpt-oss-120b
+```
+
+Here `nebius` is the OpenCode provider; `openai/gpt-oss-120b` is the complete
+Token Factory model ID. Confirm the ID in `/models` before using it: account
+availability and catalogs can change.
+
+To set the default for new work, merge the model field into your existing
+`opencode.json` or `opencode.jsonc`, preserving any other settings:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "nebius/openai/gpt-oss-120b"
+}
+```
+
+An existing session can retain its previous model, and an unavailable configured
+model can fall back to another one. Inspect `/models` in the actual session;
+a saved default is not proof of the selected model. OpenCode's
+[model guide](https://opencode.ai/docs/models/) explains session and default precedence.
+
+The catalog owns the Token Factory base URL, `https://api.tokenfactory.nebius.com/v1`.
+Avoid copying a second provider definition or a static model list into Orca.
+
+## Try a small coding task
+
+In a disposable repository or worktree with a known failing test, ask the agent to:
+
+1. Reproduce the failing test before editing.
+1. Make the smallest repair and run the affected tests.
+1. Summarize the diff and remaining failures for review.
+
+Check the selected provider/model, the before/after test output, and Orca's diff
+before accepting the change. Model access and usage are provided by your Token
+Factory account; Orca does not include that access. This setup guide does not
+establish model quality or a successful provider-backed coding run.
+
+## Troubleshooting
+
+- **Provider missing:** update OpenCode and check its [provider guide](https://opencode.ai/docs/providers/).
+- **Credentials work locally but not remotely:** connect from the workspace host and project;
+  another project's credentials/configuration may not be available there.
+- **Unexpected model:** inspect `/models`, session state, and any agent/command model overrides.
+  Start a fresh session after changing the default and verify the selection again.
+- **Model unavailable:** select a currently available model in your account instead of assuming
+  that a catalog entry guarantees serving availability.
+- **Tools fail:** use a model that supports function calling and preserve the OpenCode provider path.
+  This route uses OpenAI-compatible Chat Completions; do not assume Responses API parity.
