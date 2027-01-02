@@ -29353,7 +29353,6 @@
       "changed": "Le compte natif a changé. Sélectionnez à nouveau un compte enregistré avant de lancer agy.",
       "refresh": "Actualiser les comptes",
       "saved": "Compte Google enregistré",
-      "remove": "Retirer",
       "searchDescription": "Enregistrez et sélectionnez les comptes Google agy natifs sur l’hôte d’exécution.",
       "title": "Antigravity",
       "keyword": {
@@ -39100,7 +39099,18 @@
     "notLinked": "Cette {{review}} n’est pas liée à cet espace de travail.",
     "openedAt": "Ouverte le {{date}}",
     "refreshing": "Actualisation…",
-    "searchLabels": "Rechercher des étiquettes"
+    "searchLabels": "Rechercher des étiquettes",
+    "couldNotLoadReviewers": "Impossible de charger les reviewers",
+    "couldNotUpdateReviewers": "Impossible de mettre à jour les reviewers",
+    "editReviewers": "Modifier les reviewers",
+    "noReviewers": "Aucun reviewer",
+    "reviewRequested": "Review demandée à {{login}}",
+    "reviewerApproved": "{{login}} a approuvé",
+    "reviewerAskedChanges": "{{login}} a demandé des modifications",
+    "reviewerCommented": "{{login}} a commenté",
+    "reviewerDismissed": "Review de {{login}} révoquée",
+    "searchReviewers": "Rechercher des reviewers",
+    "someReviewersNotListed": "Certains reviewers ne sont pas listés"
   },
   "announcements": {
     "dismiss": "Ignorer",

@@ -29168,7 +29168,8 @@
       "changed": "The native account changed. Select a saved account again before launching agy.",
       "refresh": "Refresh accounts",
       "saved": "Saved Google account",
-      "remove": "Remove",
+      "removeTitle": "Remove Antigravity Account?",
+      "removeDescription": "Orca deletes the sign-in it saved for this account on {{host}}. Your Antigravity CLI login stays. If this account is selected, the next Antigravity you start with a Google account uses the Antigravity CLI login.",
       "searchDescription": "Save and select native agy Google accounts on the execution host.",
       "title": "Antigravity",
       "keyword": {

@@ -28820,7 +28820,6 @@
       "changed": "本机账户已更改，在启动 agy 之前再次选择已保存的账户",
       "refresh": "刷新账户",
       "saved": "已保存的 Google 账户",
-      "remove": "移除",
       "searchDescription": "在执行主机上保存并选择本机 agy Google 账户",
       "title": "Antigravity",
       "keyword": {
@@ -38388,7 +38387,18 @@
     "notLinked": "此 {{review}} 未关联到此工作区",
     "openedAt": "创建于 {{date}}",
     "refreshing": "正在刷新…",
-    "searchLabels": "搜索标签"
+    "searchLabels": "搜索标签",
+    "couldNotLoadReviewers": "无法加载评审人",
+    "couldNotUpdateReviewers": "无法更新评审人",
+    "editReviewers": "编辑评审人",
+    "noReviewers": "没有评审人",
+    "reviewRequested": "已请求 {{login}} 评审",
+    "reviewerApproved": "{{login}} 已批准",
+    "reviewerAskedChanges": "{{login}} 已请求更改",
+    "reviewerCommented": "{{login}} 已评论",
+    "reviewerDismissed": "{{login}} 的评审已撤销",
+    "searchReviewers": "搜索评审人",
+    "someReviewersNotListed": "部分评审人未列出"
   },
   "announcements": {
     "dismiss": "关闭",

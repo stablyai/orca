@@ -28308,7 +28308,6 @@
       "chatFailed": "No se pudo iniciar sesión. Inténtalo de nuevo.",
       "chatReadFailed": "No se pudo comprobar el inicio de sesión en {{host}}.",
       "retry": "Reintentar",
-      "remove": "Eliminar",
       "changed": "La cuenta nativa cambió. Selecciona de nuevo una cuenta guardada antes de iniciar agy.",
       "refresh": "Actualizar cuentas",
       "saved": "Cuenta de Google guardada",
@@ -39103,7 +39102,18 @@
     "notLinked": "Este {{review}} no está vinculado a este espacio de trabajo.",
     "openedAt": "Abierto el {{date}}",
     "refreshing": "Actualizando…",
-    "searchLabels": "Buscar etiquetas"
+    "searchLabels": "Buscar etiquetas",
+    "couldNotLoadReviewers": "No se pudieron cargar los revisores",
+    "couldNotUpdateReviewers": "No se pudieron actualizar los revisores",
+    "editReviewers": "Editar revisores",
+    "noReviewers": "Sin revisores",
+    "reviewRequested": "Revisión solicitada a {{login}}",
+    "reviewerApproved": "{{login}} aprobó",
+    "reviewerAskedChanges": "{{login}} solicitó cambios",
+    "reviewerCommented": "{{login}} comentó",
+    "reviewerDismissed": "Revisión de {{login}} descartada",
+    "searchReviewers": "Buscar revisores",
+    "someReviewersNotListed": "Algunos revisores no aparecen en la lista"
   },
   "announcements": {
     "dismiss": "Descartar",
