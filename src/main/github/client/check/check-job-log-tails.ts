@@ -1,6 +1,7 @@
 import type { PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { sliceCheckLogTail } from '#shared/source-control/checks/logs/check-job-log-tail-slice'
 import { compareJobLogPriority } from '#shared/source-control/checks/pr-check-severity-order'
+import { isFailedCheckState } from '#shared/source-control/checks/pr-check-step-status'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type { GhExecOptions } from './../github-exec-scope'
@@ -36,18 +37,6 @@ function setPrCheckLogTailCache(cacheKey: string, value: string): void {
   }
 }
 
-function isCheckJobFailureState(state: string | null | undefined): boolean {
-  return (
-    state === 'failure' ||
-    state === 'failed' ||
-    state === 'action_required' ||
-    state === 'cancelled' ||
-    state === 'stale' ||
-    state === 'startup_failure' ||
-    state === 'timed_out'
-  )
-}
-
 function getCheckJobLogTailCacheKey(
   job: PRCheckRunDetails['jobs'][number],
   ownerRepo: GitHubApiRepository,
@@ -80,7 +69,7 @@ export async function attachFailedJobLogTails(
   for (const job of jobs) {
     job.logTail = null
   }
-  const failedJobs = jobs.filter((job) => isCheckJobFailureState(job.conclusion ?? job.status))
+  const failedJobs = jobs.filter((job) => isFailedCheckState(job.conclusion ?? job.status))
   for (const job of failedJobs) {
     job.logState = 'not_requested'
   }

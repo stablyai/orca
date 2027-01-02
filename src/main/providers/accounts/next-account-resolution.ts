@@ -126,6 +126,19 @@ export function usageRejectsLogin(
 export const classifyAccountUsage = (r: AR, a: AA, w: MW, n: number) =>
   evalClaude(r, a, w, n, STALE_THRESHOLD_MS).status
 
+function isHydratedNonSpentReading(
+  demand: order.AccountQuotaDemand,
+  latest: AccountReading,
+  auth: AccountAuthentication,
+  now: number
+): boolean {
+  if (!latest?.usageMetadata?.hydrated) {
+    return false
+  }
+  const opts = { auth, staleMs: STALE_THRESHOLD_MS }
+  return order.evaluatePayerDemand(demand, latest, now, opts).status !== 'spent'
+}
+
 export type NextHostAccountResolution =
   | {
       candidate: AccountCandidate
@@ -330,6 +343,7 @@ export async function resolveNextHostAccount(input: {
       if (
         !latest ||
         now - latest.updatedAt > STALE_THRESHOLD_MS ||
+        isHydratedNonSpentReading(demand, latest, account, now) ||
         payers.some((payer) => {
           const marks = payer && cooldownIndex.get(codec.cooldownPayerMapKey(payer))
           return marks?.some(
@@ -375,7 +389,11 @@ export async function resolveNextHostAccount(input: {
       if (!unknown) {
         return knownRoomPick(picked, rank, unread)
       }
-      if (latest?.status === 'ok' && now - latest.updatedAt <= STALE_THRESHOLD_MS) {
+      if (
+        latest?.status === 'ok' &&
+        !latest.usageMetadata?.hydrated &&
+        now - latest.updatedAt <= STALE_THRESHOLD_MS
+      ) {
         return picked
       }
       deferred.slice(index).forEach((entry) => entry.unknown && unread.add(entry.key))

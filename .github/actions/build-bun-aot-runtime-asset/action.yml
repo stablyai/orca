@@ -159,6 +159,9 @@ runs:
       run: |
         set -euo pipefail
         mkdir -p .build/orca-runtime-order
+        # The recorded terminals run in it.
+        (cd native && rustup toolchain install)
+        node config/scripts/native-build/build-orca-terminal-host.mjs
         pnpm run build:packages
         node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
           config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs \

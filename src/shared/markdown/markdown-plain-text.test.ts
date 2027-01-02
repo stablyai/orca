@@ -8,6 +8,12 @@ it('resolves reference links with no space after the definition colon', () => {
   expect(markdownPlainText('[docs][]\n\n[docs]:/help', { isWholeSource: true })).toBe('docs')
 })
 
+it('resolves shortcut references only when they are defined', () => {
+  const source =
+    'Read [Guide], ![Logo], [TODO], [^1] and [Guide][missing].\n\n[guide]: /g\n[logo]: /l.png\n[^1]: /n'
+  expect(markdownPlainText(source)).toBe('Read Guide, Logo, [TODO], [^1] and [Guide][missing].')
+})
+
 it('preserves quoted file patterns with wildcard extensions', () => {
   // Why: `"*.test.*"` was not held as a glob, so its two stars read as emphasis and the command lost them.
   expect(markdownPlainText('**Found** tests with rg -g "*.test.*"')).toBe(

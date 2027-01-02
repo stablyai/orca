@@ -4,7 +4,7 @@
 // its look (today's art, with its tile color and outfit or neither). Until one is drawn it goes as the
 // mascot id, unless the cloud already took a drawing: that one stays, since the id shows older art.
 import { createHash } from 'node:crypto'
-import { parseBotAvatar } from '#shared/bot-avatar'
+import { parseBotAvatar, type ParsedBotAvatar } from '#shared/bot-avatar'
 import { botSlackIconLegacyLook } from '#shared/bots/connectors/bot-slack-icon'
 import { type BotLookupIndex, createBotLookupIndex } from '#shared/bots/core/bot-lookup-index'
 import { botHasSyncedConnector } from '#shared/bots/connectors/bot-synced-connector'
@@ -32,6 +32,33 @@ type SyncedBot = Pick<
   | 'discordServers'
   | 'teamsCompanies'
 >
+
+type SendAttempt = {
+  bot: SyncedBot
+  avatar: string
+  /** Counts of real steps, outages ended and icons kept when it started. */
+  writes: number
+  recoveries: number
+  icons: number | undefined
+  /** It carries the drawn icon, not the mascot id. */
+  carried: boolean
+  sentAs: string | null
+}
+type SendAnswer = { ok: true } | { ok: false; error: string } | null
+
+function avatarRequest(
+  parsed: Extract<ParsedBotAvatar, { kind: 'mascot' | 'upload' }>,
+  icon: { version: string; png: string } | null,
+  png: Buffer | null
+): ConnectorBotAvatarRequest | null {
+  if (icon) {
+    return { v: 1, kind: 'upload', version: icon.version, png: icon.png }
+  }
+  if (parsed.kind === 'mascot') {
+    return { v: 1, kind: 'mascot', id: parsed.id }
+  }
+  return png && { v: 1, kind: 'upload', version: parsed.version, png: png.toString('base64') }
+}
 
 // A failed send tries again after this, unless a bot write retries it first.
 const RETRY_MS = 60_000
@@ -241,115 +268,133 @@ export class BotAvatarSync {
       return
     }
     this.sending.set(bot.id, avatar)
-    const writes = this.writes
-    const recoveries = this.recoveries
-    const icons = this.icons.get(bot.id)
-    let sent = false
-    let refused = false
-    let carried = false
-    let left = false
-    let sentAs: string | null = null
-    let signInNeeded = false
+    const attempt: SendAttempt = {
+      bot,
+      avatar,
+      writes: this.writes,
+      recoveries: this.recoveries,
+      icons: this.icons.get(bot.id),
+      carried: false,
+      sentAs: null
+    }
+    let answer: SendAnswer = null
+    // Every wait stays in here: after the last one, nothing may come between the answer and settling it.
     try {
       const png = parsed.kind === 'upload' ? await this.deps.bots.readAvatarImage(bot.id) : null
       const icon = parsed.kind === 'mascot' ? await this.mascotIcon(bot) : null
-      const body: ConnectorBotAvatarRequest | null = icon
-        ? { v: 1, kind: 'upload', version: icon.version, png: icon.png }
-        : parsed.kind === 'mascot'
-          ? { v: 1, kind: 'mascot', id: parsed.id }
-          : png && { v: 1, kind: 'upload', version: parsed.version, png: png.toString('base64') }
-      carried = icon !== null
+      const body = avatarRequest(parsed, icon, png)
+      attempt.carried = icon !== null
       // The drawing the cloud last took for this bot, kept across restarts by the icon store.
       const shown = parsed.kind === 'mascot' && !icon ? await this.shown.get(bot.id) : null
       // Read after the last wait, so the hold-back and the record go by the account the send goes as.
       const account = this.sent.account()
-      sentAs = account
+      attempt.sentAs = account
       // The window draws a new look right after the write: until it does, Slack keeps the last drawing.
-      left =
+      const left =
         parsed.kind === 'mascot' &&
         !icon &&
         shown?.account === account &&
         shown.mascot === parsed.id
-      const result = left
-        ? ({ ok: true } as const)
-        : body && (await botsCloudClient(cloud).setAvatar(bot.id, body))
-      sent = result?.ok === true
+      answer = left ? { ok: true } : body && (await botsCloudClient(cloud).setAvatar(bot.id, body))
       // Marked unless another account signed in during the send: which one took it is unknown then. A
       // sign-out or quit's fence (no account now) leaves the account the send went as.
-      if (sent && !left && !this.sent.anotherThan(account)) {
+      if (answer?.ok && !left && !this.sent.anotherThan(account)) {
         this.shown.mark(
           bot.id,
-          carried && parsed.kind === 'mascot' ? { account, mascot: parsed.id } : null
+          icon && parsed.kind === 'mascot' ? { account, mascot: parsed.id } : null
         )
       }
-      refused = result?.ok === false && result.error === 'unknown_bot'
-      signInNeeded =
-        result?.ok === false &&
-        (result.error === SIGNED_OUT.error || connectorStopNeedsSignIn(result.error))
     } catch (error) {
       console.error('Failed to send the bot’s picture to the cloud:', error)
     }
+    this.settle(attempt, answer)
+  }
+
+  private settle(attempt: SendAttempt, answer: SendAnswer): void {
+    const { bot, carried } = attempt
     this.sending.delete(bot.id)
     // A drawing's bytes are held only while its send is out; whatever comes next reads them again.
     if (carried) {
       this.prepared.delete(bot.id)
     }
+    const iconKept = attempt.icons !== this.icons.get(bot.id)
     // A bot write or a new drawing came in while this one was on its way.
-    const stepped = writes !== this.writes || icons !== this.icons.get(bot.id)
-    if (sent && icons !== this.icons.get(bot.id)) {
+    const stepped = attempt.writes !== this.writes || iconKept
+    if (answer?.ok && iconKept) {
       // An icon was kept after this send read none: it goes next.
       this.sent.delete(bot.id)
       this.changedWhileSending.delete(bot.id)
       this.resend(bot.id)
-    } else if (sent) {
-      this.owed.delete(bot.id)
-      this.sent.set(bot.id, sentAs, avatar)
-      // Another account signed in while it was out: its sign-in pass skipped this bot, so it goes again.
-      if (this.sent.anotherThan(sentAs)) {
-        this.resend(bot.id)
-      }
-      // Kept only for a retry: once taken, its bytes are let go.
-      this.prepared.delete(bot.id)
-      // The picture may have changed while this one was on its way: only then is the roster read again.
-      // While bots are off, turning them on reads it again.
-      // Not a real step for other bots: ones owed a drawing keep waiting for theirs.
-      if (this.changedWhileSending.delete(bot.id) && this.deps.bots.enabled()) {
-        this.pass(true)
-      }
-    } else if (refused && stepped) {
-      // A bot write meanwhile may have registered it, or changed its picture: that write's own pass skipped
-      // this bot while it was in flight, so only this bot goes again.
-      this.resend(bot.id)
-    } else if (refused && carried) {
-      // The cloud doesn't know this bot yet, and the picture is a drawing: its bytes wait for a real step
-      // (the write that links the bot is one) rather than going again on the backoff timer.
-      this.owed.add(bot.id, true)
-    } else if (refused) {
-      // The cloud doesn't know this bot: it is asked again less and less often, or after a write.
-      const before = this.refused.get(bot.id)
-      const waitMs = Math.min(
-        before?.avatar === avatar ? before.waitMs * 2 : RETRY_MS,
-        MAX_REFUSED_WAIT_MS
-      )
-      this.refused.set(bot.id, { avatar, waitMs, until: Date.now() + waitMs })
-      this.retryLater()
+    } else if (answer?.ok) {
+      this.settleTaken(attempt)
+    } else if (answer?.error === 'unknown_bot') {
+      this.settleRefused(attempt, stepped)
     } else {
-      // The cloud may have taken it before the answer was lost: what it holds is unknown.
-      this.sent.delete(bot.id)
-      // A real step that came in meanwhile still gets its try for this bot (its own pass skipped it in
-      // flight); other bots already had theirs.
-      if (stepped || recoveries !== this.recoveries) {
-        this.resend(bot.id)
-      } else if (carried || signInNeeded) {
-        // A drawing, or any picture while the account must sign in again, waits for a real step (the
-        // sign-in is one), never the minute timer.
-        this.owed.add(bot.id)
-      } else {
-        this.retryLater()
-      }
+      this.settleFailed(attempt, stepped, answer?.error ?? null)
     }
     this.changedWhileSending.delete(bot.id)
     this.pump()
+  }
+
+  private settleTaken({ bot, avatar, sentAs }: SendAttempt): void {
+    this.owed.delete(bot.id)
+    this.sent.set(bot.id, sentAs, avatar)
+    // Another account signed in while it was out: its sign-in pass skipped this bot, so it goes again.
+    if (this.sent.anotherThan(sentAs)) {
+      this.resend(bot.id)
+    }
+    // Kept only for a retry: once taken, its bytes are let go.
+    this.prepared.delete(bot.id)
+    // The picture may have changed while this one was on its way: only then is the roster read again.
+    // While bots are off, turning them on reads it again.
+    // Not a real step for other bots: ones owed a drawing keep waiting for theirs.
+    if (this.changedWhileSending.delete(bot.id) && this.deps.bots.enabled()) {
+      this.pass(true)
+    }
+  }
+
+  /** The cloud doesn't know this bot (yet). */
+  private settleRefused({ bot, avatar, carried }: SendAttempt, stepped: boolean): void {
+    if (stepped) {
+      // A bot write meanwhile may have registered it, or changed its picture: that write's own pass skipped
+      // this bot while it was in flight, so only this bot goes again.
+      this.resend(bot.id)
+      return
+    }
+    if (carried) {
+      // A drawing's bytes wait for a real step (the write that links the bot is one) rather than going
+      // again on the backoff timer.
+      this.owed.add(bot.id, true)
+      return
+    }
+    // It is asked again less and less often, or after a write.
+    const before = this.refused.get(bot.id)
+    const waitMs = Math.min(
+      before?.avatar === avatar ? before.waitMs * 2 : RETRY_MS,
+      MAX_REFUSED_WAIT_MS
+    )
+    this.refused.set(bot.id, { avatar, waitMs, until: Date.now() + waitMs })
+    this.retryLater()
+  }
+
+  /** The cloud may have taken it before the answer was lost: what it holds is unknown. */
+  private settleFailed(
+    { bot, carried, recoveries }: SendAttempt,
+    stepped: boolean,
+    error: string | null
+  ): void {
+    this.sent.delete(bot.id)
+    // A real step that came in meanwhile still gets its try for this bot (its own pass skipped it in
+    // flight); other bots already had theirs.
+    if (stepped || recoveries !== this.recoveries) {
+      this.resend(bot.id)
+    } else if (carried || error === SIGNED_OUT.error || connectorStopNeedsSignIn(error)) {
+      // A drawing, or any picture while the account must sign in again, waits for a real step (the
+      // sign-in is one), never the minute timer.
+      this.owed.add(bot.id)
+    } else {
+      this.retryLater()
+    }
   }
 
   // The drawn icon for the mascot's look now, named by its bytes as an upload is; null sends the mascot

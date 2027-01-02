@@ -82,6 +82,8 @@ type Deps = {
   hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
+  /** Whether a Claude launch on this home bills an API key or gateway, its login shell included. */
+  usesNonSubscriptionAuth?: (home: string) => Promise<boolean>
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
   hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
   transcript: RecoveryTranscriptReader
@@ -117,7 +119,14 @@ export async function switchAccountAfterLimit(
   const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
   let accounts = deps.lane.accounts(settings) ?? []
   const checkHome =
-    provider === 'claude' ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)) : undefined
+    provider === 'claude'
+      ? (p: string) =>
+          timed(
+            hasClaudeNonSubscriptionSettingsEnv(p).then(
+              (inSettings) => inSettings || (deps.usesNonSubscriptionAuth?.(p) ?? false)
+            )
+          )
+      : undefined
   settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
     ...deps,
     skipHome: checkHome && ((p) => checkHome(p).then((r) => !r.ok || r.value))

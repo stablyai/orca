@@ -26,6 +26,8 @@ export type WorkspaceCleanupScanOptions = {
   findAutomationRun?: WorkspaceCleanupAutomationRunLookup
   /** Background runner only; manual scans always read fresh evidence. */
   gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
+  /** In-process runner passes scan all targets in one call so per-repo listings and ref snapshots are shared. */
+  allowUnboundedTargets?: boolean
 }
 
 export type WorkspaceCleanupScanRepoProgress = {

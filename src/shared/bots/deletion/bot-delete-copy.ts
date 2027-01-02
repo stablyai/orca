@@ -37,14 +37,12 @@ export function agentCopiesText(
       })
 }
 
-export const copiesLeftText = (
-  t: Translate,
-  agents: readonly string[],
-  nameAgents: NameAgents
-): string =>
-  t('bots.delete.copiesLeft', 'Some chats may still be in {{agents}}.', {
-    agents: nameAgents(agents)
+/** For a bot on an older Orca, whose delete keeps the folder and chats. */
+export function botOnlyDeleteText(t: Translate, name: string): string {
+  return t('bots.delete.botOnly', 'This permanently deletes {{name}}. Its chats and files stay.', {
+    name
   })
+}
 
 export function botDeleteText(
   t: Translate,

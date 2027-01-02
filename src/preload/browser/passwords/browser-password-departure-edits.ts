@@ -9,6 +9,7 @@ import {
 } from '#shared/browser/passwords/browser-passwords-types'
 import {
   BROWSER_PASSWORD_RETRACTION_MS,
+  BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS,
   samePasswordInput,
   webEndpoint
 } from '#shared/browser/passwords/browser-password-same-form'
@@ -30,16 +31,43 @@ export type LoginEdits = {
     root: WeakRef<BrowserPasswordFormRoot>
     at: number
     action: string | null
+    submitterAction: string | null | undefined
     usernameFieldName: string | null
     passwordFieldName: string | null
   }
-  invalidated?: 'retry' | 'sticky'
+  invalidated?: 'retry' | 'attempt-sticky' | 'sticky'
   unsubmitted?: {
     field: WeakRef<HTMLInputElement>
     reportedRoot?: WeakRef<BrowserPasswordFormRoot>
     retry: boolean
   }
   forms: WeakMap<HTMLFormElement, WeakRef<HTMLInputElement>>
+}
+
+function matchesSubmittedLogin(
+  last: NonNullable<LoginEdits['submittedLogin']>,
+  input: HTMLInputElement,
+  capture: BrowserPasswordGuestCapture | null
+): boolean {
+  const root = last.root.deref()
+  // Only a still-mounted form has a stable identity. Formless inputs all share the document.
+  if (root instanceof HTMLFormElement && root.isConnected) {
+    return root === formRootOf(input)
+  }
+  return (
+    capture !== null &&
+    last.action === webEndpoint(capture.action) &&
+    last.usernameFieldName === capture.usernameFieldName &&
+    last.passwordFieldName === capture.passwordFieldName
+  )
+}
+
+export function recordEditedDiscard(edits: LoginEdits, reason: 'sticky' | 'retry'): void {
+  if (reason === 'sticky') {
+    edits.invalidated = edits.invalidated === 'sticky' ? 'sticky' : 'attempt-sticky'
+  } else {
+    edits.invalidated ??= 'retry'
+  }
 }
 
 export function recordSubmission(
@@ -56,6 +84,12 @@ export function recordSubmission(
       root: new WeakRef(form.root),
       at: performance.now(),
       action: webEndpoint(payload.action),
+      submitterAction:
+        payload.submitterAction === null
+          ? null
+          : payload.submitterAction
+            ? webEndpoint(payload.submitterAction)
+            : undefined,
       usernameFieldName: payload.usernameFieldName,
       passwordFieldName: payload.passwordFieldName
     }
@@ -66,6 +100,30 @@ export function recordSubmission(
     edits.forms.delete(form.root)
   }
   return true
+}
+
+function canClearInvalidated(
+  edits: LoginEdits,
+  last: NonNullable<LoginEdits['submittedLogin']>,
+  capture: BrowserPasswordGuestCapture,
+  elapsed: number
+): boolean {
+  if (!edits.invalidated || edits.invalidated === 'retry') {
+    return true
+  }
+  if (
+    edits.invalidated !== 'attempt-sticky' ||
+    elapsed < BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS
+  ) {
+    return false
+  }
+  const root = last.root.deref()
+  // A remounted formaction submission gets a new formSignature and distinct or unknown endpoint, so keep its veto until 10s.
+  return (
+    (root instanceof HTMLFormElement && root.isConnected) ||
+    last.submitterAction === undefined ||
+    (last.submitterAction !== null && last.submitterAction === webEndpoint(capture.action))
+  )
 }
 
 export function recordEdit(
@@ -86,29 +144,31 @@ export function recordEdit(
     ) {
       const sameForm =
         root instanceof HTMLFormElement && root.isConnected && root === formRootOf(input)
-      edits.invalidated =
-        sameForm && !watch.hasActiveWatch ? (edits.invalidated ?? 'retry') : 'sticky'
+      if (sameForm && !watch.hasActiveWatch) {
+        edits.invalidated ??= 'retry'
+      } else {
+        edits.invalidated =
+          matchesSubmittedLogin(last, input, capture) && edits.invalidated !== 'sticky'
+            ? 'attempt-sticky'
+            : 'sticky'
+      }
     }
     return
   }
   const reported = !!readBrowserPasswordCapture(capture)
-  // Only a still-mounted form has a stable identity. Formless inputs all share the document.
-  const retry =
-    !!last &&
-    reported &&
-    (root instanceof HTMLFormElement && root.isConnected
-      ? root === formRootOf(input)
-      : last.action === webEndpoint(capture.action) &&
-        last.usernameFieldName === capture.usernameFieldName &&
-        last.passwordFieldName === capture.passwordFieldName)
-  const expired = last && reported && performance.now() - last.at >= BROWSER_PASSWORD_RETRACTION_MS
+  const retry = !!last && reported && matchesSubmittedLogin(last, input, capture)
+  const elapsed = last ? performance.now() - last.at : 0
+  const expired = !!last && reported && elapsed >= BROWSER_PASSWORD_RETRACTION_MS
   if (expired) {
     edits.submittedLogin = undefined
   }
   if (!reported && last && !expired && !watch.watchesField) {
     edits.invalidated = 'sticky'
   }
-  if (reported && (!last || expired || (retry && edits.invalidated !== 'sticky'))) {
+  if (
+    reported &&
+    (!last || expired || (retry && canClearInvalidated(edits, last, capture, elapsed)))
+  ) {
     edits.invalidated = undefined
   }
   edits.unsubmitted = {

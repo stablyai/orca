@@ -47,7 +47,7 @@ export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   /** Resume the saved thread on later children after close/death. */
   restartable?: true
   /** Whether a start now would run a newer Claude than the live child; yes by default. */
-  newerCliInstalled?: () => Promise<boolean>
+  newerCliInstalled?: NonNullable<StructuredAgentSessionAdapter['newerCliInstalled']>
   noteCliUpdated?: () => void
   /** Startup never answers; queued input cannot run. */
   starting?: true

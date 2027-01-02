@@ -34,7 +34,11 @@ import { claimSleepRecordForPane, isUnclaimedRunningSleepRecord } from './sleep-
 export type PaneResumeStartup = MobileTerminalResumeCommand & {
   resumeClaim: AgentSessionResumeClaim
 }
-export type PaneSleepWakeDecision = { agent: ResumableTuiAgent; result: TerminalAgentWakeResult }
+export type PaneSleepWakeDecision = {
+  agent: ResumableTuiAgent
+  result: TerminalAgentWakeResult
+  launchConfig?: SleepingAgentSessionRecord['launchConfig']
+}
 export type PaneStartupResolution = {
   startup: PaneResumeStartup | Record<string, never> | undefined
   sleepWake?: PaneSleepWakeDecision
@@ -69,7 +73,9 @@ function wakeResolution(
     !reboot &&
     sleep &&
     (worktreeSleepOnly ? sleep.origin === 'worktree-sleep' : isPaneSleepRecord(sleep))
-  return eligible ? { startup, sleepWake: { agent: sleep.agent, result } } : { startup }
+  return eligible
+    ? { startup, sleepWake: { agent: sleep.agent, result, launchConfig: sleep.launchConfig } }
+    : { startup }
 }
 
 /** Whether and how a pane restarts with the conversation it last ran. */

@@ -88,6 +88,8 @@ export type WriteHooksJsonAsyncOptions = {
   serialized?: string
   expectedRaw?: string | null
   shouldContinue?: () => boolean
+  /** Replace a symlink with a file of its own instead of writing to its target. */
+  replaceLink?: boolean
 }
 
 export async function writeHooksJsonAsync(
@@ -156,7 +158,7 @@ async function writeHooksJsonAtomically(
 ): Promise<void> {
   let writePath: string
   try {
-    writePath = await resolveLinkedWritePath(configPath)
+    writePath = options?.replaceLink ? configPath : await resolveLinkedWritePath(configPath)
   } catch (error) {
     if (options?.expectedRaw !== undefined && isErrorCode(error, 'ENOENT')) {
       throw new ConcurrentFileEditError(configPath)
@@ -183,7 +185,9 @@ async function writeHooksJsonAtomically(
     if (options?.expectedRaw === undefined) {
       return
     }
-    const currentPath = await resolveLinkedWritePath(configPath).catch(() => null)
+    const currentPath = options?.replaceLink
+      ? configPath
+      : await resolveLinkedWritePath(configPath).catch(() => null)
     const currentRaw =
       currentPath === writePath
         ? await readFile(writePath, 'utf8').catch((error: unknown) =>

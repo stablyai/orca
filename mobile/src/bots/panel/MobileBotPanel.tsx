@@ -96,6 +96,8 @@ export function MobileBotPanel(props: {
   online: boolean
   /** The computer the bot runs on, for "Studio Mac is offline." */
   hostName: string
+  /** False while `hostName` is the fallback stand-in rather than the computer's real name. */
+  hostNameKnown: boolean
   hostId: string
   executionHost?: ExecutionHostId
   worktreeId: string
@@ -415,6 +417,7 @@ export function MobileBotPanel(props: {
           showToast={showToast}
           online={props.online}
           hostName={props.hostName}
+          hostNameKnown={props.hostNameKnown}
           home={props.home}
           accessRequests={accessRequests}
           onAskInChat={props.onStartSuggestion}

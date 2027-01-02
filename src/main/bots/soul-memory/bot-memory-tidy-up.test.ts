@@ -627,6 +627,7 @@ it.each([
             records: {
               enabled: () => true,
               list: () => [bot],
+              restingHere: () => [bot],
               memory: {},
               shareRoles: { accessOf: () => 'none', hasMembers: () => false }
             },

@@ -4,7 +4,6 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SshConnectionStore } from '../../ssh/targets/ssh-connection-store'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
-import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { registerSshBrowseHandler } from './ssh-browse'
 import { submitCredential } from './ssh-passphrase'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -77,8 +76,4 @@ export async function registerSshHandlers(
     })
   }
   return result
-}
-
-export function getSshConnectionStore(): SshConnectionStore | null {
-  return getSshTargetRegistryStore()
 }
