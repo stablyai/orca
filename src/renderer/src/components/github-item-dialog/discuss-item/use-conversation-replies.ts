@@ -12,10 +12,14 @@ import {
   addIssueCommentForRepo,
   addPRReviewCommentReplyForRepo
 } from '@/components/github/github-work-item-comment-mutations'
-import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/checks-panel/comments/pr-comment-conversation-reply-body'
+import {
+  buildPRCommentConversationReplyBody,
+  commentBodyKeepingBlockIndent
+} from '@/lib/source-control/review/comments/pr-comment-conversation-reply-body'
 import {
   attachPRReviewReplyParent,
-  canPostPRReviewThreadReply
+  canPostPRReviewThreadReply,
+  resolvePRReviewReplyTarget
 } from '@/components/right-sidebar/checks-panel/comments/pr-comments-ai-launch-ack'
 import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -44,7 +48,7 @@ export function useConversationReplies({
 }): {
   replyingTo: number | null
   toggleReply: (commentId: number) => void
-  cancelReply: () => void
+  cancelReply: (commentId: number) => void
   /** Resolves true once GitHub has the reply. */
   postReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 } {
@@ -59,7 +63,9 @@ export function useConversationReplies({
   const toggleReply = useCallback((commentId: number): void => {
     setReplyingTo((current) => (current === commentId ? null : commentId))
   }, [])
-  const cancelReply = useCallback((): void => setReplyingTo(null), [])
+  const cancelReply = useCallback((commentId: number): void => {
+    setReplyingTo((current) => (current === commentId ? null : current))
+  }, [])
 
   const postReply = useCallback(
     async (comment: PRComment, replyBody: string): Promise<boolean> => {
@@ -73,19 +79,22 @@ export function useConversationReplies({
         return false
       }
       // Reply within review threads instead of creating unrelated top-level conversation comments.
-      const isReviewThreadReply = item.type === 'pr' && canPostPRReviewThreadReply(comment)
-      const result = isReviewThreadReply
+      const reviewTarget =
+        item.type === 'pr' && canPostPRReviewThreadReply(comment)
+          ? resolvePRReviewReplyTarget(comments, comment)
+          : null
+      const result = reviewTarget
         ? await addPRReviewCommentReplyForRepo({
             repoPath: repoPath ?? '',
             repoId: repoId ?? item.repoId,
             sourceContext,
             prNumber: item.number,
             prRepo,
-            commentId: comment.id,
-            body: replyBody.trim(),
-            threadId: comment.threadId,
-            path: comment.path,
-            line: comment.line
+            commentId: reviewTarget.id,
+            body: commentBodyKeepingBlockIndent(replyBody),
+            threadId: reviewTarget.threadId,
+            path: reviewTarget.path,
+            line: reviewTarget.line
           })
         : await addIssueCommentForRepo({
             repoPath: repoPath ?? '',
@@ -106,7 +115,7 @@ export function useConversationReplies({
         return false
       }
       onCommentAdded(
-        isReviewThreadReply ? attachPRReviewReplyParent(result.comment, comment) : result.comment
+        reviewTarget ? attachPRReviewReplyParent(result.comment, reviewTarget) : result.comment
       )
       setReplyingTo((current) => (current === comment.id ? null : current))
       toast.success(translate('auto.components.GitHubItemDialog.10f4ff5be8', 'Reply posted.'))
@@ -114,6 +123,7 @@ export function useConversationReplies({
     },
     [
       canUseRepoMutationContext,
+      comments,
       item.number,
       item.repoId,
       item.type,

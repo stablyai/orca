@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../../../../shared/remote-runtime/paired-request-budget'
-import { LayoutReportViewParams } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-params'
+import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '#shared/remote-runtime/paired-request-budget'
+import { LayoutReportViewParams } from '#shared/rpc-contract/workspace-layout/workspace-layout-params'
 import type { SelectionState } from '../../sync-runtime-graph/window-workspace-views'
 import { createServerViewReport } from './server-layout-view-report'
 

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { hashMarkdownContent } from '../../../src/shared/editor/markdown/mobile-markdown-document'
+import { hashMarkdownContent } from '#shared/editor/markdown/mobile-markdown-document'
+import { withSourceStyle } from '../components/rich-markdown/source-style'
 import {
   getDocumentEditDraftOffer,
   getDocumentEditDraftSnapshot,
   holdDocumentEditDraftOffer,
   loadDocumentEditDraft,
+  onDocumentEditDraftAdopted,
   releaseDocumentEditDraft,
   saveDocumentEditDraft,
   type DocumentEditDraft,
@@ -22,6 +24,15 @@ type DraftState = {
   phase: 'pending' | 'ready'
   // Edits saved before the page was killed, waiting for a decision; hidden while there is newer typing.
   offer: DocumentEditDraft | null
+}
+
+/** Whether the host's note is this draft, saved in the file's own spelling. */
+async function savedInSourceStyle(draft: DocumentEditDraft, hostContent: string): Promise<boolean> {
+  // The host still has the version these edits were typed over, so they never reached it.
+  if (draft.baseHash === hashMarkdownContent(hostContent)) {
+    return false
+  }
+  return (await withSourceStyle(hostContent, draft.content)) === hostContent
 }
 
 /**
@@ -53,11 +64,13 @@ export function useDocumentEditDraft({
   }
   const hasNewEdits = base !== null && live !== base
   const baseHash = useMemo(() => (base === null ? null : hashMarkdownContent(base)), [base])
-  const latest = useRef({ base, live, markdown })
+  const latest = useRef({ base, live, markdown, onRestore })
   useEffect(() => {
-    latest.current = { base, live, markdown }
+    latest.current = { base, live, markdown, onRestore }
   })
 
+  // Typing reruns the decision below; the slow comparison is shared between those runs.
+  const savedCheck = useRef<{ stored: string; host: string; saved: Promise<boolean> } | null>(null)
   const canDecide = draftKey !== null && base !== null && state.phase === 'pending'
   // Rerun on typing too, so a read the store dropped is retried.
   useEffect(() => {
@@ -65,18 +78,34 @@ export function useDocumentEditDraft({
       return
     }
     let active = true
-    void loadDocumentEditDraft(draftKey, latest.current.markdown).then((stored) => {
+    void loadDocumentEditDraft(draftKey, latest.current.markdown).then(async (stored) => {
       if (!active || stored === undefined) {
         return
       }
+      const checked = latest.current
+      let savedAs: string | null = null
+      if (stored && checked.markdown && checked.base !== null && stored.content !== checked.base) {
+        // Tabs with the same words can be based on different versions.
+        const key = JSON.stringify([stored.baseHash, stored.content])
+        const host = checked.base
+        if (savedCheck.current?.stored !== key || savedCheck.current.host !== host) {
+          savedCheck.current = { stored: key, host, saved: savedInSourceStyle(stored, host) }
+        }
+        savedAs = (await savedCheck.current.saved) ? host : null
+        if (!active) {
+          return
+        }
+      }
       const { base: hostContent, live: shown, markdown: location } = latest.current
+      const reachedHost =
+        stored?.content === hostContent || (savedAs !== null && savedAs === hostContent)
       const held = getDocumentEditDraftOffer(draftKey)
       let offer = stored ?? held
-      if (stored && (stored.content === shown || stored.content === hostContent)) {
+      if (stored && (stored.content === shown || reachedHost)) {
         // The newest edits are on screen or reached the host, so only what they were typed over is left to offer.
         offer = held && held !== stored ? held : (stored.older ?? null)
       }
-      if (stored?.content === hostContent) {
+      if (reachedHost) {
         saveDocumentEditDraft(draftKey, offer, location)
       }
       holdDocumentEditDraftOffer(draftKey, offer)
@@ -91,14 +120,35 @@ export function useDocumentEditDraft({
     }
   }, [canDecide, draftKey, live])
 
+  useEffect(
+    () =>
+      draftKey
+        ? onDocumentEditDraftAdopted(draftKey, (before, now) => {
+            const { base: hostContent, live: shown, onRestore: show } = latest.current
+            // The very edits that were replaced are on screen, so what replaced them goes there.
+            if (before?.content === shown && hostContent !== null) {
+              if (now === null) {
+                show(hostContent)
+              } else if (now.baseHash === hashMarkdownContent(hostContent)) {
+                show(now.content)
+              }
+            }
+            setState({ key: draftKey, phase: 'pending', offer: null })
+          })
+        : undefined,
+    [draftKey]
+  )
+
   // A document left clean lets its row go once nothing is pending.
   useEffect(() => (draftKey ? () => releaseDocumentEditDraft(draftKey) : undefined), [draftKey])
 
+  // The host can close a dirty Markdown tab before its draft finishes loading.
+  const shouldPersist = editable || (markdown !== undefined && hasNewEdits)
   useEffect(() => {
     if (
       state.key !== draftKey ||
       state.phase !== 'ready' ||
-      !editable ||
+      !shouldPersist ||
       !draftKey ||
       baseHash === null
     ) {
@@ -112,7 +162,7 @@ export function useDocumentEditDraft({
         : withOlderEditDraft({ content: live, baseHash, savedAt: Date.now() }, state.offer),
       latest.current.markdown
     )
-  }, [base, baseHash, draftKey, editable, live, state])
+  }, [base, baseHash, draftKey, live, shouldPersist, state])
 
   const offer: DocumentEditDraftOffer | null =
     state.key === draftKey && state.offer && base !== null && !hasNewEdits

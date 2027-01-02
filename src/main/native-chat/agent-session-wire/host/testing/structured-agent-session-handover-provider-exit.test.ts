@@ -60,7 +60,10 @@ function pauseDispatchForFreshAdmission(current: QueuedMessageTestRig): Promise<
       }
       signal?.addEventListener('abort', () => resolve(), { once: true })
     })
-    await admitFreshInput!(() => ({ kind: 'sent' as const, response: Promise.resolve() }), signal)
+    await admitFreshInput!(
+      () => ({ kind: 'write' as const, send: () => Promise.resolve() }),
+      signal
+    )
     return { state: 'admitted' as const }
   })
   return entered
@@ -214,7 +217,7 @@ describe('pre-dispatch handover provider exit', () => {
     })
 
     const sub = (await rig.submission(sent.id))!
-    expect(sub.rejection).toMatchObject({ kind: 'cancelled' })
+    expect(sub.rejection).toMatchObject({ kind: 'cancelled', neverReachedAgent: true })
     expect(agentSubmissionNeverHandedOver(sub)).toBe(false)
     expect(dispatchRejectedByTransientStartFailure(sub)).toBe(false)
     expect(failures).toEqual([])

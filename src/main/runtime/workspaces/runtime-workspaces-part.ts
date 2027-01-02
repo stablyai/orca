@@ -90,6 +90,12 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
     return this.recipeRemovals.owns(...args)
   }
 
+  trackRelayedWorkspaceRemoval(
+    ...args: Parameters<RecipeWorkspaceRemovals['trackRelayed']>
+  ): ReturnType<RecipeWorkspaceRemovals['trackRelayed']> {
+    return this.recipeRemovals.trackRelayed(...args)
+  }
+
   removeRecipeWorkspace(
     ...args: Parameters<RecipeWorkspaceRemovals['remove']>
   ): ReturnType<RecipeWorkspaceRemovals['remove']> {
@@ -143,7 +149,7 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
   }
 
   notifyWorkspaceSleep(notice: WorkspaceSleepNotice): void {
-    this.deps.window.notifier?.workspaceSleepChanged?.(notice)
+    this.deps.window.notifier?.workspaceSleepChanged(notice)
   }
 
   getTerminalSleepClientEventSnapshot(): RuntimeClientEvent[] {

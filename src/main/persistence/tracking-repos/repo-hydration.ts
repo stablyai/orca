@@ -13,9 +13,9 @@ import { sanitizeAgentWorkspaceTrustDecision } from '../../../shared/agent-launc
 import {
   sanitizeForkSyncMode,
   sanitizeGitRemoteIdentity,
-  sanitizeRepoProjectHostSetupMethod,
-  sanitizeRepoUpstream
+  sanitizeRepoProjectHostSetupMethod
 } from './repo-sanitization'
+import { sanitizeRepoUpstream } from '#shared/repository/repo-row-normalization'
 import {
   normalizeCustomWorktreeVisibilitySources,
   normalizeWorktreeVisibilitySourcePreferences

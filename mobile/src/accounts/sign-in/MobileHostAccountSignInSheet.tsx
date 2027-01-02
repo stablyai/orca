@@ -1,13 +1,13 @@
 // Sign in to Claude or Codex on the paired computer, as bot import's numbered steps: open the page
 // in the phone's browser, then paste its code back (Claude) or enter the shown code there (Codex).
 // The desktop's HostAccountSignInPrompt.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { ArrowUpRight, CircleAlert, Copy } from 'lucide-react-native'
 import {
   isHostAccountSignInPage,
   type HostAccountSignInProvider
-} from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
+} from '#shared/agent-accounts/host-account-sign-in-types'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { TextField } from '../../components/composer-input/TextField'
 import { groupFieldStylesSheet } from '../../components/composer-input/composer-input-styles'
@@ -21,6 +21,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
+import { triggerError } from '../../platform/haptics/haptics'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -47,8 +48,13 @@ export function MobileHostAccountSignInSheet(props: {
     status?.phase === 'waiting' || status?.phase === 'verifying' ? status.prompt : undefined
   // Only the provider's own sign-in page is ever opened.
   const url = prompt && isHostAccountSignInPage(shown, prompt.url) ? prompt.url : null
+  const [codeHeld, setCodeHeld] = useState(false)
   return (
-    <BottomDrawer visible={props.open} onClose={props.onCancel}>
+    <BottomDrawer
+      visible={props.open}
+      onClose={props.onCancel}
+      dismissible={!codeHeld && status?.phase !== 'verifying'}
+    >
       <SheetHeader
         title={
           shown === 'claude'
@@ -77,6 +83,7 @@ export function MobileHostAccountSignInSheet(props: {
       ) : !url || !status ? (
         <MobileStateView
           loading
+          onRetry={null}
           title={t('accounts.hostSignIn.starting', 'Starting sign-in on {{host}}…', {
             host: props.hostName
           })}
@@ -87,6 +94,7 @@ export function MobileHostAccountSignInSheet(props: {
           url={url}
           verifying={status.phase === 'verifying'}
           submitCode={props.submitCode}
+          onCodeHeldChange={setCodeHeld}
         />
       ) : (
         <DeviceCodeSteps key={status.flowId} url={url} userCode={prompt?.userCode ?? null} />
@@ -117,16 +125,25 @@ function CopyRow(props: { label: string; text: string }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const clipboard = useClipboardWriter()
-  const [copied, setCopied] = useState(false)
+  const [result, setResult] = useState<'copied' | 'failed' | null>(null)
   return (
     <ListRow
       key="copy"
       leading={<Copy size={16} color={colors.textSecondary} />}
-      title={copied ? t('accounts.hostSignIn.copied', 'Copied') : props.label}
+      title={
+        result === 'copied'
+          ? t('accounts.hostSignIn.copied', 'Copied')
+          : result === 'failed'
+            ? t('bots.settings.copyFailed', 'Couldn’t copy')
+            : props.label
+      }
       onPress={() =>
         void clipboard.writeText(props.text).then(
-          () => setCopied(true),
-          () => undefined
+          () => setResult('copied'),
+          () => {
+            triggerError()
+            setResult('failed')
+          }
         )
       }
     />
@@ -138,6 +155,7 @@ function PastedCodeSteps(props: {
   url: string
   verifying: boolean
   submitCode: (code: string) => Promise<void>
+  onCodeHeldChange: (held: boolean) => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -148,6 +166,9 @@ function PastedCodeSteps(props: {
   const [refusal, setRefusal] = useState<string | null>(null)
   const trimmed = code.trim()
   const busy = sending || props.verifying
+  const { onCodeHeldChange } = props
+  // The code goes with this step, so a failed or new sign-in can be dismissed again.
+  useEffect(() => () => onCodeHeldChange(false), [onCodeHeldChange])
   const submit = () => {
     if (!trimmed || busy) {
       return
@@ -176,6 +197,7 @@ function PastedCodeSteps(props: {
           value={code}
           onChangeText={(text) => {
             setCode(text)
+            onCodeHeldChange(text.trim().length > 0)
             setRefusal(null)
           }}
           placeholder={t('accounts.hostSignIn.codePlaceholder', 'Code from the page')}
@@ -207,8 +229,8 @@ function PastedCodeSteps(props: {
   )
 }
 
-/** Codex: the page takes the shown code, and the computer hears when it's done. */
-function DeviceCodeSteps(props: { url: string; userCode: string | null }) {
+/** Codex, and a bot's GitHub account: the page takes the shown code, and the computer hears when it's done. */
+export function DeviceCodeSteps(props: { url: string; userCode: string | null }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)

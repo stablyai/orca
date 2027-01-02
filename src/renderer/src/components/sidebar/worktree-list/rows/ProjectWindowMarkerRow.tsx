@@ -29,7 +29,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import type {
   ProjectWindowMarkerRow,
   ProjectWindowMarkerWorktreeRef
-} from '../../../../../../shared/sidebar-list/row-types'
+} from '#shared/sidebar-list/row-types'
 import { selectWorktreeActivityStatus } from '../../workspace-card/activity/use-worktree-activity-status'
 import { useWorktreeShortcutKeys } from '../listing/use-worktree-shortcut-digit'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
@@ -152,8 +152,9 @@ function ProjectWindowAggregateStatus({
       >
         <AgentQuestionIcon className="size-3 shrink-0" />
         <span>
-          {t('sidebar.windowMarker.aggregateNeedsYou', '{{count}} needs you', {
-            count: counts.needsYou
+          {t('sidebar.windowMarker.aggregateNeedsYou', '{{count}} need you', {
+            count: counts.needsYou,
+            defaultValue_one: '{{count}} needs you'
           })}
         </span>
       </span>

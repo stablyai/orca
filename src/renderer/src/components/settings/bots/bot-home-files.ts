@@ -4,13 +4,13 @@ import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
-} from '../../../../../shared/file-write/file-write-disk-precondition'
-import { resolveRuntimePath } from '../../../../../shared/file-access/cross-platform-path'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/file-write/file-write-disk-precondition'
+import { resolveRuntimePath } from '#shared/file-access/cross-platform-path'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 /** A bot's home: its host and folder workspace, and the folder's path on that host. */
 export type BotHome = {
@@ -47,7 +47,7 @@ export async function readBotHomeFile(home: BotHome, relativePath: string): Prom
 }
 
 /** A save this window made to a file in a bot's home. */
-export type BotHomeFileSaved = { home: BotHome; relativePath: string; content: string }
+type BotHomeFileSaved = { home: BotHome; relativePath: string; content: string }
 
 const saveListeners = new Set<(saved: BotHomeFileSaved) => void>()
 

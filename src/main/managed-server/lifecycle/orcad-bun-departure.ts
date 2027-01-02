@@ -2,8 +2,8 @@
 import {
   orcadRuntimePairOf,
   orcadSlotToRun
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
@@ -28,7 +28,7 @@ import {
 } from '../install/orcad-remote-process-control'
 import { stopNeverReadyOrcadSlot } from '../activation/orcad-interrupted-start'
 import { findHungUnpublishedServer } from './orcad-never-published-server'
-import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
+import { preflightInstalledOrcad } from '../install/launch/orcad-remote-preflight'
 
 const SILENT_FOR_MS = 2 * 60_000
 // The readiness wait of a launch: a slow host may still be starting it.

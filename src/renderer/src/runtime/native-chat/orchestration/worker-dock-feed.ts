@@ -1,34 +1,49 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { HOSTS_BEFORE, isMethodMissing, isRefusedByHost } from '#shared/older-versions/hosts-before'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { useCallback, useSyncExternalStore } from 'react'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WorkerDockPresence } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorkerDockPresence } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
 import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
-import {
-  WorkerDockSnapshot,
-  type WorkerDockEntry
-} from '../../../../../shared/orchestration/dock/worker-dock'
+import { WorkerDockSnapshot, type WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
 import { toClientPaneKey } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 import { currentOnOlderHosts } from './worker-dock-older-host-roster'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type State = {
   snapshot: WorkerDockSnapshot | null
   available: boolean
+  retryingInitialStartup: boolean
   rows: ReadonlyMap<string, WorkerDockEntry>
   /** Counts every publication that lost the feed. It is read live, so a loss and a recovery
    *  published before React renders still show as a change. */
   losses: number
 }
-const EMPTY: State = { snapshot: null, available: true, rows: new Map(), losses: 0 }
+const EMPTY: State = {
+  snapshot: null,
+  available: true,
+  retryingInitialStartup: false,
+  rows: new Map(),
+  losses: 0
+}
+
+function isPermanentWorkerDockError(error: unknown): boolean {
+  return (
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_272) ||
+    isRefusedByHost(error) ||
+    hasRuntimeRpcErrorCode(error, 'forbidden') ||
+    hasRuntimeRpcErrorCode(error, 'unsupported_method') ||
+    hasRuntimeRpcErrorCode(error, 'unsupported')
+  )
+}
 
 class WorkerDockFeed {
   state = EMPTY
@@ -40,6 +55,7 @@ class WorkerDockFeed {
   private retry: ReturnType<typeof setTimeout> | undefined
   private aging: ReturnType<typeof setTimeout> | undefined
   private generation = 0
+  private lostRevision = false
   private active = false
   private clockOffsetMs = 0
   get unused(): boolean {
@@ -75,9 +91,21 @@ class WorkerDockFeed {
       }))
     }
   }
-  private publish(snapshot: WorkerDockSnapshot | null, available: boolean): void {
-    if (snapshot && this.state.snapshot && snapshot.revision < this.state.snapshot.revision) {
+  private publish(
+    snapshot: WorkerDockSnapshot | null,
+    available: boolean,
+    retryingInitialStartup = false
+  ): void {
+    if (
+      snapshot &&
+      !this.lostRevision &&
+      this.state.snapshot &&
+      snapshot.revision < this.state.snapshot.revision
+    ) {
       return
+    }
+    if (snapshot && snapshot !== this.state.snapshot) {
+      this.lostRevision = false
     }
     // Hosts predating currentOnly still include settled entries in the same snapshot.
     if (snapshot && !snapshot.currentOnly) {
@@ -128,10 +156,11 @@ class WorkerDockFeed {
         }
       }
     }
-    this.live = this.active
+    this.live = this.active && !this.lostRevision
     this.state = {
       snapshot: snapshot ?? this.state.snapshot,
       available,
+      retryingInitialStartup,
       rows,
       losses: this.state.losses + (available ? 0 : 1)
     }
@@ -147,7 +176,7 @@ class WorkerDockFeed {
     this.retry = undefined
     this.active = true
     this.live = false
-    const generation = ++this.generation
+    let generation = ++this.generation
     const live = () => generation === this.generation && this.listeners.size > 0
     const lose = (error?: unknown) => {
       if (!live()) {
@@ -158,15 +187,17 @@ class WorkerDockFeed {
       this.live = false
       this.stop?.()
       this.stop = undefined
-      this.publish(null, false)
-      const code = error && typeof error === 'object' && 'code' in error ? error.code : null
-      if (
-        !isMethodMissing(error, HOSTS_BEFORE.v1_4_272) &&
-        code !== 'forbidden' &&
-        code !== 'unsupported_method'
-      ) {
+      const retryable = !isPermanentWorkerDockError(error)
+      const retryingInitialStartup =
+        retryable &&
+        !hasRuntimeRpcErrorCode(error, 'invalid_runtime_response') &&
+        this.target.kind === 'environment' &&
+        this.state.snapshot === null &&
+        this.state.losses === 0
+      if (retryable) {
         this.retry = setTimeout(() => this.open(), 5000)
       }
+      this.publish(null, false, retryingInitialStartup)
     }
     void subscribeRuntimeRpc(
       this.target,
@@ -183,6 +214,14 @@ class WorkerDockFeed {
           } else {
             lose({ code: 'invalid_runtime_response' })
           }
+        },
+        onLost: () => {
+          if (!live()) {
+            return
+          }
+          generation = ++this.generation
+          this.lostRevision = true
+          this.publish(null, false)
         },
         onError: lose,
         onClose: lose
@@ -221,7 +260,9 @@ class WorkerDockFeed {
           this.active = false
           this.live = false
           clearTimeout(this.retry)
+          this.retry = undefined
           clearTimeout(this.aging)
+          this.aging = undefined
           this.stop?.()
           this.stop = undefined
         } else {

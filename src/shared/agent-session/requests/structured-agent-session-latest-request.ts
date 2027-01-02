@@ -186,7 +186,7 @@ function rejectedSubmissionsByItem(
 }
 
 /** Recovery dates its own settle; older provider ends without clocks use their turn publication. */
-function turnEndedAt(
+export function turnEndedAt(
   item: AgentJournalRenderItem,
   turn: AgentJournalTurnLifecycle
 ): number | undefined {

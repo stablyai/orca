@@ -1,14 +1,9 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
-import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
-import { UNNAMED_THREAD_HOME } from '#shared/folder-workspaces/thread-home'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
-import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/worktree-execution-host-alias'
-import { resolveIndexedFolderWorkspaceOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { useTranslate } from '@/i18n/use-translate'
 import { useShallow } from '@/store/shallow'
-import { useAppStoreEntry, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useIsWorktreePickingSendTarget } from '../../workspace-card/activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../../workspace-card/activity/worktree-card-agents-expansion-state'
 import type { WorktreeCardController } from '../../workspace-card/controller/use-worktree-card-controller'
@@ -20,73 +15,12 @@ import {
   useUnifiedThreads,
   type CardThreads
 } from './unified-threads-store'
+import { useIsUnnamedThread, useThreadHomeTabs } from './use-thread-home-tabs'
 
 const paused = () => () => {}
 const NONE: readonly SidebarThread[] = []
 const noRows = () => NONE
 const NO_TABS: readonly Tab[] = []
-
-/** Every tab of a thread without a project, or none while an agent's own row or name says what it is. */
-function useThreadHomeTabs(card: WorktreeCardController, listed: boolean): readonly Tab[] {
-  const { worktree } = card
-  const allTabs = useAppStoreEntry(
-    'unifiedTabsByWorktree',
-    listed && isThreadHomeWorktree(worktree) ? worktree.id : null
-  )
-  const ambiguous = useAppStoreKeyWhen(
-    !!allTabs?.length,
-    'folderWorkspaces',
-    (folders) =>
-      !!card.folderWorkspaceId &&
-      resolveIndexedFolderWorkspaceOwner(folders, card.folderWorkspaceId).kind === 'ambiguous',
-    false
-  )
-  const groups = useAppStoreEntry(
-    'groupsByWorktree',
-    allTabs && allTabs.length > 1 ? worktree.id : null
-  )
-  const tabs = useMemo(() => {
-    if (!allTabs?.length) {
-      return NO_TABS
-    }
-    const owned = allTabs.filter((tab) =>
-      tab.executionHostId
-        ? isExecutionHostAliasForWorktree(tab.executionHostId, worktree)
-        : !ambiguous
-    )
-    if (!groups?.length || owned.length < 2) {
-      return owned
-    }
-    const remaining = new Map(owned.map((tab) => [tab.id, tab]))
-    const ordered: Tab[] = []
-    for (const group of groups) {
-      for (const id of group.tabOrder) {
-        const tab = remaining.get(id)
-        if (tab && tab.groupId === group.id) {
-          ordered.push(tab)
-          remaining.delete(id)
-        }
-      }
-    }
-    return [...ordered, ...remaining.values()]
-  }, [allTabs, ambiguous, groups, worktree])
-  const agentTabs = useAppStoreEntry(
-    'tabsByWorktree',
-    tabs.length ? worktree.id : null,
-    (terminals) =>
-      terminals?.some(
-        (terminal) =>
-          terminal.launchAgent &&
-          tabs.some((tab) => tab.contentType === 'terminal' && tab.entityId === terminal.id)
-      ) === true
-  )
-  return !tabs.length ||
-    agentTabs ||
-    card.inlineAgentRows.length > 0 ||
-    tabs.some(({ contentType }) => contentType === 'agent-session' || contentType === 'room')
-    ? NO_TABS
-    : tabs
-}
 
 /** The rows a card draws under its agents, or null when it has none; always null while the Unified sidebar is off. */
 export function useCardThreadRows(
@@ -127,15 +61,10 @@ export function useCardThreadRows(
     () =>
       useUnifiedThreads.getState().earlier.get(earlierCardKey(identity, worktree.repoId)) ?? NONE
   )
-  const t = useTranslate()
-  const tabs = useThreadHomeTabs(card, listed)
-  const replacesTitle =
-    tabs.length > 0 &&
-    (worktree.displayName === UNNAMED_THREAD_HOME ||
-      worktree.displayName === t('threads.untitled', 'New thread')) &&
-    worktree.pendingFirstAgentMessageRename !== false &&
-    !card.titleRenaming &&
-    !card.shouldBeginRename
+  const homeTabs = useThreadHomeTabs(worktree, listed)
+  const tabs = card.inlineAgentRows.length > 0 ? NO_TABS : homeTabs
+  const unnamed = useIsUnnamedThread(worktree)
+  const replacesTitle = tabs.length > 0 && unnamed && !card.titleRenaming && !card.shouldBeginRename
   // The tabs already include these.
   const readsTerminals = listed && showTerminals && tabs.length === 0
   const terminals = useSyncExternalStore(

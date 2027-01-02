@@ -1,18 +1,18 @@
 // Converts an agent's existing picture (uploaded PNG or mascot) to a bounded JPEG for new one-tap Telegram pairing.
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { readBotAvatarPng } from '@/lib/bot-avatar-rpc'
-import { BOT_AVATAR_SIZE, parseBotAvatar } from '../../../../../shared/bot-avatar'
-import type { Bot } from '../../../../../shared/bot-types'
-import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import { TELEGRAM_INITIAL_PHOTO_MAX_BYTES } from '../../../../../shared/rpc-contract/bots-connector-setup-params'
+import { BOT_AVATAR_SIZE, parseBotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { wornBotOutfit } from '#shared/bots/avatars/bot-avatar-outfit'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { TELEGRAM_INITIAL_PHOTO_MAX_BYTES } from '#shared/rpc-contract/bots-connector-setup-params'
 import { drawBotSlackIcon } from '../connectors/bot-slack-icon-raster'
 
 const PHOTO_PREP_TIMEOUT_MS = 2_000
 const JPEG_QUALITIES = [0.85, 0.72, 0.58] as const
 
 /** Draws a PNG data URL onto a white-filled 512 px canvas and encodes a bounded base64 JPEG. */
-export async function pngDataUrlToBoundedJpegBase64(
+async function pngDataUrlToBoundedJpegBase64(
   dataUrl: string,
   maxBytes = TELEGRAM_INITIAL_PHOTO_MAX_BYTES
 ): Promise<string | undefined> {

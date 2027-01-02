@@ -19,6 +19,8 @@ import { useWorktreeShortcutKeys } from '../../worktree-list/listing/use-worktre
 import { SharedHomeThreads, useSplitsIntoThreads } from '../../threads/unified/SharedHomeThreads'
 import { TabCards } from '../../threads/unified/TabCards'
 import { useCardThreadRows } from '../../threads/unified/use-card-thread-rows'
+import { useIsUnnamedThread } from '../../threads/unified/use-thread-home-tabs'
+import { agentThreadName } from '../../threads/unified/unnamed-thread-name'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
 
 let contentObserver: ResizeObserver | undefined
@@ -61,19 +63,38 @@ export function WorktreeCardSurface({ card }: CardSurfaceProps): React.JSX.Eleme
   )
 }
 
+const drawTabCard = (card: WorktreeCardController): React.JSX.Element => <CardSurface card={card} />
+
 function UnifiedCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
   const ownCard = <UnifiedCard card={card} />
-  return useSplitsIntoThreads(card) ? <SharedHomeThreads card={card} fallback={ownCard} /> : ownCard
+  return useSplitsIntoThreads(card) ? (
+    <SharedHomeThreads card={card} drawTab={drawTabCard} fallback={ownCard} />
+  ) : (
+    ownCard
+  )
 }
 
 function UnifiedCard({ card }: CardSurfaceProps): React.JSX.Element {
   const threadRows = useCardThreadRows(card)
+  const unnamed = useIsUnnamedThread(card.worktree)
   if (threadRows?.replacesTitle) {
-    return (
-      <TabCards card={card} rows={threadRows} draw={(tabCard) => <CardSurface card={tabCard} />} />
-    )
+    return <TabCards card={card} rows={threadRows} draw={drawTabCard} />
   }
-  return <CardSurface card={threadRows ? { ...card, threadRows } : card} />
+  const [agent] = card.inlineAgentRows
+  const name = unnamed && agent ? agentThreadName(agent.entry) : null
+  return (
+    <CardSurface
+      card={
+        threadRows || name
+          ? {
+              ...card,
+              ...(threadRows ? { threadRows } : {}),
+              ...(name ? { visibleCardTitle: name } : {})
+            }
+          : card
+      }
+    />
+  )
 }
 
 function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
@@ -157,7 +178,9 @@ function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
         titleOnlyCard
           ? card.compactLine
             ? 'py-px'
-            : 'py-2'
+            : card.tab?.minimalList === false
+              ? 'pt-1.25 pb-1.5'
+              : 'py-2'
           : newCardStyleV2
             ? 'py-1.5'
             : 'pt-1.25 pb-1.5',

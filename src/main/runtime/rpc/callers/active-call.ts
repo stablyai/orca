@@ -8,17 +8,53 @@ export type ActiveRpcDesktopBridgeRequester = {
   terminalHandle?: string
 }
 
-type ActiveRpcCall = {
+export type RpcCallRecord = {
   mobileFiles: boolean
   caller: RpcCallerIdentity | undefined
   agentSessionId: string | undefined
   /** The desktop installation a paired device's socket declared, when it declared one. */
   clientInstanceId?: string
   desktopBridgeRequester?: ActiveRpcDesktopBridgeRequester
+  /** The teammate who acts, by the share their device signed in with; absent for the owner. */
+  teammate?: string
 }
 
 // Lets code far below a handler tell an agent's CLI call from a person's relayed input.
-const activeCall = new AsyncLocalStorage<ActiveRpcCall>()
+const activeCall = new AsyncLocalStorage<RpcCallRecord & { browserLifetime?: AbortSignal }>()
+
+export function currentRpcCallRecord(): RpcCallRecord | undefined {
+  const current = activeCall.getStore()
+  if (!current?.browserLifetime) {
+    return current
+  }
+  const { browserLifetime: _, ...record } = current
+  return record
+}
+
+export function runWithBrowserRpcCall<T>(
+  record: RpcCallRecord | undefined,
+  browserLifetime: AbortSignal,
+  run: () => T
+): T {
+  return activeCall.run(
+    {
+      ...(record ?? { caller: undefined, agentSessionId: undefined, mobileFiles: false }),
+      browserLifetime
+    },
+    run
+  )
+}
+
+export function browserCallLifetime(): AbortSignal | undefined {
+  return activeCall.getStore()?.browserLifetime
+}
+
+export function outsideBrowserCallLifetime<T>(work: () => T): T {
+  const record = activeCall.getStore()
+  return record?.browserLifetime
+    ? activeCall.run({ ...record, browserLifetime: undefined }, work)
+    : work()
+}
 
 export function runWithActiveRpcCaller<T>(
   caller: RpcCallerIdentity | undefined,
@@ -26,7 +62,8 @@ export function runWithActiveRpcCaller<T>(
   claimedAgentSessionId?: string,
   clientInstanceId?: string,
   mobileFiles = false,
-  desktopBridgeRequester?: ActiveRpcDesktopBridgeRequester
+  desktopBridgeRequester?: ActiveRpcDesktopBridgeRequester,
+  teammate?: string
 ): T {
   // Only this host's CLI can name a chat here; as in the handoff card, other callers act for a person.
   const agentSessionId =
@@ -39,7 +76,8 @@ export function runWithActiveRpcCaller<T>(
       agentSessionId,
       mobileFiles,
       ...(clientInstanceId ? { clientInstanceId } : {}),
-      ...(desktopBridgeRequester ? { desktopBridgeRequester } : {})
+      ...(desktopBridgeRequester ? { desktopBridgeRequester } : {}),
+      ...(teammate ? { teammate } : {})
     },
     run
   )
@@ -66,6 +104,17 @@ export function getActiveRpcAgentSessionId(): string | undefined {
 /** Paired desktop or local CLI session/terminal driving the current RPC handler, for SSH bridge routing. */
 export function getActiveRpcDesktopBridgeRequester(): ActiveRpcDesktopBridgeRequester | undefined {
   return activeCall.getStore()?.desktopBridgeRequester
+}
+
+/** Who acts in this call: a teammate's account, or the owner; undefined outside any call. */
+export function getActiveRpcPerson(): { teammate: string | null } | undefined {
+  const call = activeCall.getStore()
+  return call && { teammate: call.teammate ?? null }
+}
+
+/** Runs what no caller asked for now, such as a delivery handled by a loop that a call once started. */
+export function outsideActiveRpcCall<T>(run: () => T): T {
+  return activeCall.exit(run)
 }
 
 /** Re-enters this call later, for work a queue runs from inside another caller's call. */

@@ -99,7 +99,7 @@ describe('a launch step that timed out is withdrawn', () => {
       },
       // Another mutation of this session runs first; the run's send waits behind it.
       send: async (_caller: unknown, params: { beforeRun?: () => void | Promise<void> }) => {
-        await queued.held
+        await queued.wait()
         await params.beforeRun?.()
         sent.push('prompt')
         return { ok: true, result: { status: 'sent', clientMessageId: 'm1' } }
@@ -124,7 +124,7 @@ describe('a launch step that timed out is withdrawn', () => {
       store,
       automation.id,
       STRUCTURED_AGENT_SESSION_START_WAIT_MS,
-      queued.release
+      queued
     )
 
     expect(failed).toMatchObject({ status: 'dispatch_failed', errorCode: 'chatDidNotTakeRun' })
@@ -191,7 +191,7 @@ describe('a launch step that timed out is withdrawn', () => {
         workspaceCreation: {
           createManagedWorktree: async (args: { signal?: AbortSignal }) => {
             createSignals.push(args.signal)
-            await created.held
+            await created.wait()
             const ports = portsFor(args)
             await ports.createTerminal('id:r1::wt2', {})
             ports.sendFollowup('terminal-1', { agent: 'claude', prompt: 'Check' }, {})
@@ -213,7 +213,7 @@ describe('a launch step that timed out is withdrawn', () => {
       store,
       automation.id,
       resolveWorktreeAddTimeoutMs() + TERMINAL_AGENT_START_LIMIT_MS,
-      created.release
+      created
     )
 
     expect(failed).toMatchObject({

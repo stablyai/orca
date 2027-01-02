@@ -9,7 +9,10 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
-import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
+import type {
+  ClaudeAccountSelectionTarget,
+  NormalizedClaudeAccountSelectionTarget
+} from '../../claude-accounts/selection/runtime-selection'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { UsageReadingSource } from './usage-reading-source'
@@ -47,6 +50,10 @@ export class RateLimitService {
 
   attach(mainWindow: BrowserWindow, publishToWindows?: (state: RateLimitState) => void): void {
     this.parts.lifecycle.attach(mainWindow, publishToWindows)
+  }
+
+  setDesktopPublisher(publish: ((state: RateLimitState) => void) | null): void {
+    this.parts.window.publishState = publish
   }
 
   refreshOnOwnerReturn(): Promise<void> {
@@ -245,8 +252,10 @@ export class RateLimitService {
     return this.parts.liveClaude.bind(...args)
   }
 
-  setInactiveClaudeAccountsResolver(resolver: () => InactiveClaudeAccount[]): void {
-    this.parts.inactiveClaude.setAccountsResolver(resolver)
+  setInactiveClaudeAccountsResolver(
+    resolver: (shown: NormalizedClaudeAccountSelectionTarget) => InactiveClaudeAccount[]
+  ): void {
+    this.parts.inactiveClaude.setAccountsResolver(() => resolver(this.parts.claude.target))
   }
 
   fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false, force = false): Promise<void> {

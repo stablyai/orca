@@ -15,7 +15,8 @@ export const CONNECTOR_ASKER_PLACE_KINDS = [
 export type ConnectorAskerPlaceKind = (typeof CONNECTOR_ASKER_PLACE_KINDS)[number]
 
 const createPersonFields = () => ({
-  userId: z.string().min(1).max(128),
+  // A plugin's chat app may have ids of up to 512 characters.
+  userId: z.string().min(1).max(512),
   name: z.string().min(1).max(200).optional()
 })
 
@@ -104,7 +105,7 @@ export const ConnectorAsker = lazyZodSchema(() =>
   z.object({
     ...createPersonFields(),
     role: z.enum(['owner', 'member']),
-    place: z.object({ kind: z.enum(CONNECTOR_ASKER_PLACE_KINDS), id: z.string().min(1).max(256) }),
+    place: z.object({ kind: z.enum(CONNECTOR_ASKER_PLACE_KINDS), id: z.string().min(1).max(512) }),
     text: z.string().min(1),
     context: z.array(ConnectorContextItem),
     // Shown with the asker's tag: where they wrote it, and their picture. Unchecked here; see
@@ -121,9 +122,14 @@ export const ConnectorAsker = lazyZodSchema(() =>
     // The Orca account the asker's Slack login is linked to, as the cloud stamped it: a teammate the
     // bot is shared with, asking through Slack.
     viaAccount: z.string().min(1).max(128).optional().catch(undefined),
+    // Never beside viaAccount: the linked account of a person added by hand under Who can ask, whom the
+    // bot is shared with too. Read only for what they may change of a bot on a team.
+    sharedAccount: z.string().min(1).max(128).optional().catch(undefined),
     // Orca's own lines on where it was asked (GitHub: the branch, how to post there): the agent reads
     // them after the message, and the chat doesn't show them.
-    note: z.string().min(1).max(4000).optional().catch(undefined)
+    note: z.string().min(1).max(4000).optional().catch(undefined),
+    // A plugin's chat app only: its own name.
+    appName: z.string().min(1).max(120).optional().catch(undefined)
   })
 )
 export type ConnectorAsker = z.infer<typeof ConnectorAsker>

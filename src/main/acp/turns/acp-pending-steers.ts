@@ -1,16 +1,16 @@
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import { acpSteerCommandText } from '../../../shared/agent-session/requests/acp-command-text'
+import { acpSteerCommandText } from '#shared/agent-session/requests/acp-command-text'
 import {
   agentSessionFailureFact,
   type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalMessageItem,
   AgentJournalNotAnswered
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AcpSteeringOutcome } from '../acp-dialects/acp-steering-dialect'
 import { AcpAgentError } from '../transport/acp-errors'
 import type {
@@ -81,6 +81,8 @@ export class AcpPendingSteers {
       launchPromptSteer?: (send: AcpTurnSend) => void
       /** Remaining ms to defer a promptRequired cancel while the active turn still has live work. */
       liveWorkWaitMs?: () => number
+      /** The prompt only waits for input, so mail may cancel it. */
+      waitsForInput?: () => boolean
       onSettled: () => void
     }
   ) {}
@@ -94,7 +96,7 @@ export class AcpPendingSteers {
     const mode =
       this.deps.dialect?.promptSteers === true
         ? 'wait'
-        : this.cancelsToSteer(send)
+        : this.cancelsToSteer(send, steer)
           ? 'cancel'
           : steer
     this.queue.push({ send, mode })
@@ -105,7 +107,16 @@ export class AcpPendingSteers {
     }
   }
 
-  private cancelsToSteer(send: AcpTurnSend): boolean {
+  private cancelsToSteer(send: AcpTurnSend, mode: AcpSteerMode): boolean {
+    if (
+      mode === 'mail' &&
+      send.automaticRelease &&
+      this.deps.dialect?.inputWait &&
+      !this.turns.waitsForInput?.()
+    ) {
+      // The wait ended while this mail was prepared; only a person may cut working turns.
+      return false
+    }
     return !this.deps.steering && !this.deps.steeringUnconfirmed && !send.steerCommand
   }
 
@@ -152,7 +163,7 @@ export class AcpPendingSteers {
         } while (steer && this.turns.canPromptSteer?.())
         return
       }
-      if (next.mode !== 'wait' && this.cancelsToSteer(next.send)) {
+      if (next.mode !== 'wait' && this.cancelsToSteer(next.send, next.mode)) {
         next.mode = 'cancel'
       }
       if (next.mode === 'cancel') {

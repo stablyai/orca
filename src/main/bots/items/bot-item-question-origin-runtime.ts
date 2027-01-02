@@ -1,8 +1,8 @@
 // Runtime wiring for Slack item-ask durable draining, answer admission, and legacy press handling.
-import { orcaCloudNeedsSignIn } from '../../../shared/bots/hosts/host-orca-sign-in'
-import type { ConnectorActionResponse } from '../../../shared/connector-action-contract'
-import { ConnectorItemAskSyncResponse } from '../../../shared/connector-item-ask-contract'
-import { CONNECTOR_PATHS } from '../../../shared/connectors/connector-cloud-paths'
+import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
+import { ConnectorItemAskSyncResponse } from '#shared/connectors/connector-item-ask-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
 import {
   postConnectorAction,
   type ConnectorActionRequest
@@ -10,6 +10,7 @@ import {
 import { SIGNED_OUT, type ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import type { ConnectorReplyBody } from '../../connector-cloud/connector-replies'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
+import { localReplyAccount } from '../../external-conversations/local-connector-replies'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -21,13 +22,12 @@ import {
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { resolveBotItemRuntimeHostId } from './bot-item-answer-format'
 import type { OriginThread } from './bot-item-question-origin-card'
-import { BotItemSlackDrain } from './bot-item-slack-drain'
+import { BotItemSlackDrain, type BotItemSlackDrainDeps } from './bot-item-slack-drain'
 import { botMailSession } from '../chats/bot-mail-chat'
 
 const ORIGIN_ACT_TIMEOUT_MS = 30_000
 
 export type BotItemOriginRuntimeDeps = {
-  enabled?: boolean | (() => boolean)
   linkOfChat: (botId: string, chatId: string) => Promise<OriginThread | null>
   runningTurn: (thread: OriginThread) => number | null
   cloudFeatures: () => ReadonlySet<string> | null
@@ -48,8 +48,6 @@ export function runtimeBotItemQuestionOrigin(
   runtime: OrcaRuntimeService
 ): BotItemOriginRuntimeDeps {
   return {
-    enabled: () =>
-      runtime.parts.host.requireStore().getSettings().experimentalSlackQuestionCards === true,
     linkOfChat: async (botId, chatId) => {
       const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       const live = bot ? await botChatTakingMail(runtime, bot, chatId) : null
@@ -88,7 +86,7 @@ export function runtimeBotItemQuestionOrigin(
 }
 
 /** Host-side pending-reply gate for `BotItemSlackDrain`: live work, settling turns, outbox, and journal. */
-export function runtimeSlackDrainReplyPending(runtime: {
+function runtimeSlackDrainReplyPending(runtime: {
   parts: { bots: Pick<RuntimeBotsPart, 'getExternalConversationSeam' | 'getConnectorCloud'> }
 }): (
   link: Pick<OriginThread, 'source' | 'externalId'> & { sessionId?: string; paneKey?: string }
@@ -113,7 +111,8 @@ export function runtimeSlackDrainReplyPending(runtime: {
     if (!replies) {
       throw new Error('structured_session_host_unavailable')
     }
-    const account = cloud?.signedInAccount() ?? undefined
+    // A local app's rows are its own account's, not the signed-in one's.
+    const account = localReplyAccount(link) ?? cloud?.signedInAccount() ?? undefined
     const excludeDeliveryIds = cloud?.setAsideReplyIds()
     return await replies.unsentAnswer(link.sessionId, link, undefined, {
       ...(account === undefined ? {} : { account }),
@@ -123,16 +122,27 @@ export function runtimeSlackDrainReplyPending(runtime: {
 }
 
 /** Durable host-side drain wired to this runtime's bots store, live links, and connector cloud. */
-export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
+export function runtimeBotItemSlackDrain(
+  runtime: OrcaRuntimeService,
+  local?: Partial<BotItemSlackDrainDeps>
+): BotItemSlackDrain {
   const origin = runtimeBotItemQuestionOrigin(runtime)
+  const sync: BotItemSlackDrainDeps['sync'] =
+    local?.sync ??
+    (async (request, signal) =>
+      (await runtime.parts.bots
+        .getConnectorCloud()
+        ?.call(CONNECTOR_PATHS.itemAsks, request, ConnectorItemAskSyncResponse, {
+          signal,
+          timeoutMs: ORIGIN_ACT_TIMEOUT_MS
+        })) ?? SIGNED_OUT)
   return new BotItemSlackDrain({
-    enabled: () =>
-      runtime.parts.host.requireStore().getSettings().experimentalSlackQuestionCards === true,
     existingStore: () => runtime.parts.bots.botItems.existingStore(false),
     accountId: () => runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null,
     knownAccountId: () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null,
     hostId: resolveBotItemRuntimeHostId,
     cloudFeatures: () => runtime.parts.bots.getConnectorCloud()?.cloudFeatures() ?? null,
+    refreshCloudFeatures: () => runtime.parts.bots.getConnectorCloud()?.refreshCloudFeatures(),
     hasActiveHello: () => runtime.parts.bots.getConnectorCloud()?.hasActiveHello() === true,
     bot: (botId) => runtime.parts.bots.records.list().find((entry) => entry.id === botId),
     linkOfChat: async (botId, chatId) => {
@@ -149,47 +159,21 @@ export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSl
         : null
     },
     replyPending: runtimeSlackDrainReplyPending(runtime),
-    sync: async (request, signal) =>
-      (await runtime.parts.bots
-        .getConnectorCloud()
-        ?.call(CONNECTOR_PATHS.itemAsks, request, ConnectorItemAskSyncResponse, {
-          signal,
-          timeoutMs: ORIGIN_ACT_TIMEOUT_MS
-        })) ?? SIGNED_OUT,
-    note: origin.note
+    note: origin.note,
+    ...local,
+    // The card of a bot that moved away is the other computer's now.
+    sync: async (request, signal, i) =>
+      runtime.parts.host.requireStore().parts.bots.getGoneBots().has(i.botId)
+        ? SIGNED_OUT
+        : await sync(request, signal, i)
   })
 }
 
-/** Installs the durable Slack item-ask drain on `runtime`, watches its toggle, and starts recovery. */
-export function installRuntimeBotItemSlackDrain(
-  runtime: OrcaRuntimeService,
-  store: {
-    getSettings: () => { experimentalSlackQuestionCards?: boolean }
-    onSettingsChanged?: (
-      listener: (updates: unknown, settings: { experimentalSlackQuestionCards?: boolean }) => void
-    ) => () => void
-  }
-): BotItemSlackDrain {
+/** Installs the durable Slack item-ask drain on `runtime` and starts recovery. */
+export function installRuntimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
   const slackDrain = runtimeBotItemSlackDrain(runtime)
   runtime.parts.bots.botItems.slackDrain?.dispose()
   runtime.parts.bots.botItems.slackDrain = slackDrain
-  let slackCardsEnabled = store.getSettings().experimentalSlackQuestionCards === true
-  const stopSlackCardsWatch = store.onSettingsChanged?.((_updates, settings) => {
-    const next = settings.experimentalSlackQuestionCards === true
-    if (next !== slackCardsEnabled) {
-      slackCardsEnabled = next
-      if (!next) {
-        void slackDrain.onDisabled()
-      }
-    }
-  })
-  if (stopSlackCardsWatch) {
-    const disposeDrain = slackDrain.dispose
-    slackDrain.dispose = () => {
-      stopSlackCardsWatch()
-      disposeDrain()
-    }
-  }
   void slackDrain.startRecovery()
   return slackDrain
 }

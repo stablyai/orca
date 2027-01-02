@@ -4,7 +4,7 @@ import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE } from '@/runtime/files/reads/runtime-paged-file-read'
 import * as ct from './editor-panel-content-types'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
-import { toRemoteRuntimeClientErrorLike } from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import { toRemoteRuntimeClientErrorLike } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import * as wo from '@/diagnostics/telemetry/workflow-outcomes'
 
 const MISSING_RE = /\b(?:enoent|no such file or directory|file not found|does not exist)\b/i

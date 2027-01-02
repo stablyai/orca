@@ -65,15 +65,17 @@ it('enforces file auth store and strips multiline workspace pins on BOM/CRLF man
   })
 })
 
-it('keeps managed accounts and the shared login mirror on file storage', () => {
+it('forces the file auth store in an Orca account home but not in the shared home of the own login', () => {
   const user = 'cli_auth_credentials_store = "keyring"\n'
   const accountHome = '/data/orca/codex-accounts/a1/home'
   const sharedHome = '/data/orca/codex-runtime-home/home'
   const forced = applyMeasuredRuntimeOwnedConfig(user, accountHome, null, false)
   expect(parseToml(forced)).toEqual({ cli_auth_credentials_store: 'file' })
-  expect(applyMeasuredRuntimeOwnedConfig(user, sharedHome, forced, false)).toBe(forced)
+  expect(applyMeasuredRuntimeOwnedConfig(user, sharedHome, null, false)).toBe(user)
   // An accounts folder behind a symlink is stored under its resolved name.
   expect(applyMeasuredRuntimeOwnedConfig(user, '/data/logins/a1/home', null, false)).toBe(forced)
+  // A line an earlier build left in the shared home goes away.
+  expect(applyMeasuredRuntimeOwnedConfig(forced, sharedHome, null, false)).toBe('')
 })
 
 it('keeps a BOM config valid TOML when promoting a setting or registration into it', () => {

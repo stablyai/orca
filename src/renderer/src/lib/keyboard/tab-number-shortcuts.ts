@@ -2,8 +2,8 @@ import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-ter
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { dedupeTabOrder } from '../../../../shared/workspace-layout/tab-groups/tab-order'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { dedupeTabOrder } from '#shared/workspace-layout/tab-groups/tab-order'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
@@ -130,6 +130,7 @@ function selectTabNumberTarget(
         worktreeId,
         tabId: target.entityId,
         environmentId: runtimeEnvironmentId,
+        expectedCurrentLocalTabId: target.id,
         leafId: activeLeafId
       })
     }
@@ -144,7 +145,8 @@ function selectTabNumberTarget(
       void activateWebRuntimeSessionTab({
         worktreeId,
         tabId: target.id,
-        environmentId: runtimeEnvironmentId
+        environmentId: runtimeEnvironmentId,
+        expectedCurrentLocalTabId: target.id
       })
     }
     store.setActiveBrowserTab(target.entityId, worktreeId)

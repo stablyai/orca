@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   statSync,
   writeFileSync
 } from 'node:fs'
@@ -29,6 +30,7 @@ import {
 } from '#shared/agent-hook-listener/transport/endpoint-publication'
 import { getManagedScript as getAntigravityScript } from '../../../antigravity/hooks/hook-script'
 import { getManagedScript as getClaudeScript } from '../../../claude/hooks/hook-script'
+import { HOOK_PARENT_CAPTURE } from './hook-process-capture'
 import { getManagedStatusLineScript } from '../../../claude/hooks/statusline-script'
 import { getManagedScript as getCodexScript } from '../../../codex/hooks/definitions/codex-hook-script'
 import { buildCommandCodeManagedScript } from '../../../command-code/command-code-managed-script'
@@ -466,6 +468,79 @@ describe('agent hook token auth and argv isolation', () => {
         expect(params.get('version')).toBe('1')
       }
     })
+
+    it.skipIf(process.platform !== 'darwin')(
+      'reports the nearest Claude PID when a CLAUDE_CODE_SHELL_PREFIX wrapper hides it from $PPID',
+      async () => {
+        const scriptPath = join(workDir, 'claude-wrapper-hook.sh')
+        writeFileSync(
+          scriptPath,
+          getClaudeScript('posix', { source: 'claude', decidesPreToolUse: true }),
+          { mode: 0o700 }
+        )
+        const claudeBin = join(workDir, 'claude')
+        symlinkSync(process.execPath, claudeBin)
+        const versionedDir = join(workDir, 'share', 'claude', 'versions')
+        mkdirSync(versionedDir, { recursive: true })
+        const versionedClaudeBin = join(versionedDir, '2.1.0')
+        symlinkSync(process.execPath, versionedClaudeBin)
+        const npmClaudeBin = join(workDir, 'claude.exe')
+        symlinkSync(process.execPath, npmClaudeBin)
+
+        const hookRunnerJs = join(workDir, 'hook-runner.cjs')
+        writeFileSync(
+          hookRunnerJs,
+          `process.stdout.write(String(process.pid))
+const { status } = require('node:child_process').spawnSync('/bin/sh', ['-c', process.env.HOOK_CMD], {
+  input: '{"hook_event_name":"Stop"}'
+})
+process.exit(status ?? 1)`
+        )
+        const claudeJs = join(workDir, 'claude.cjs')
+        writeFileSync(
+          claudeJs,
+          `const [bin, script] = process.argv.slice(2)
+const { status } = require('node:child_process').spawnSync(bin, [script], { stdio: 'inherit' })
+process.exit(status ?? 1)`
+        )
+
+        const reportThrough = async (hookRunnerBin: string) => {
+          const child = spawn(claudeBin, [claudeJs, hookRunnerBin, hookRunnerJs], {
+            env: {
+              PATH: '/usr/bin:/bin',
+              HOME: workDir,
+              TMPDIR: workDir,
+              ORCA_PANE_KEY: PANE_KEY,
+              ORCA_AGENT_HOOK_PORT: String(port),
+              ORCA_AGENT_HOOK_TOKEN: SECRET_TOKEN,
+              HOOK_CMD: `${HOOK_PARENT_CAPTURE}exec /bin/sh "${scriptPath}"`
+            }
+          })
+          let stdout = ''
+          child.stdout.on('data', (chunk: Buffer) => {
+            stdout += chunk.toString()
+          })
+          const code = await new Promise((resolve) => child.on('close', resolve))
+          expect(code).toBe(0)
+          const agentProcess = new URLSearchParams(received.at(-1)?.body).get('agentProcess')
+          return {
+            claudePid: child.pid,
+            hookRunnerPid: Number(stdout),
+            reportedPid: JSON.parse(agentProcess ?? '{}').pid
+          }
+        }
+
+        const wrapped = await reportThrough(process.execPath)
+        expect(wrapped.reportedPid).toBe(wrapped.claudePid)
+
+        // An inner Claude started by its real path must not be reported as the outer one.
+        for (const innerClaudeBin of [versionedClaudeBin, npmClaudeBin]) {
+          const nested = await reportThrough(innerClaudeBin)
+          expect(nested.reportedPid).toBe(nested.hookRunnerPid)
+        }
+        expect(received).toHaveLength(3)
+      }
+    )
 
     it('rejects FIFO transcript paths without blocking sync or async readers', async () => {
       const fifoPath = join(workDir, 'hook-transcript.fifo')

@@ -6,10 +6,10 @@ import {
   cleanupCompanionMembersForWorktree
 } from '../task-folder/project-worktree-companion-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   resolveWorktreeRemovalHome,
@@ -25,6 +25,7 @@ import {
   type ProvenOrphanCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
+import { shouldDeleteWorkspaceBranch } from '../../../workspaces/removal/should-delete-workspace-branch'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
@@ -34,7 +35,7 @@ import {
   UNREGISTERED_MISSING_WORKTREE_MESSAGE
 } from '../../../workspaces/removal/worktree-removal-safety'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
 import { isLocalRuntimeWorktreePathMissing } from '../catalog/runtime-worktree-filesystem'
@@ -111,17 +112,15 @@ export async function removeRuntimeUnregisteredWorktree(args: {
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
     }
     // The other repositories are still on disk even though this checkout is gone.
-    if (args.keepCompanionChanges) {
-      await assertStoredWorktreeCompanionsClean(
-        args.store,
-        target.id,
-        target.path,
-        args.force,
-        route.hostId,
-        args.allowUnverifiedPtyStop,
-        true
-      )
-    }
+    await assertStoredWorktreeCompanionsClean(
+      args.store,
+      target.id,
+      target.path,
+      args.force,
+      route.hostId,
+      args.allowUnverifiedPtyStop,
+      { checkForcedChanges: args.keepCompanionChanges }
+    )
     const gate = await args.acquireWatcherRemoval(target.path)
     let finalized = false
     try {
@@ -139,10 +138,11 @@ export async function removeRuntimeUnregisteredWorktree(args: {
           taskFolderRoot: removedMeta.taskFolderRoot,
           members: removedMeta.taskFolderMembers,
           anchorCheckoutPath: target.path,
+          worktreeId: target.id,
           discardSubmoduleWork: args.allowUnverifiedPtyStop,
           keepCompanionChanges: args.keepCompanionChanges,
           force: args.force,
-          deleteBranch: removedMeta.preserveBranchOnDelete !== true,
+          deleteBranch: shouldDeleteWorkspaceBranch(removedMeta),
           isRetry: true,
           onRemainingMembers: (remaining) => {
             args.store.setWorktreeMeta(

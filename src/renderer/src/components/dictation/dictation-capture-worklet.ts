@@ -1,5 +1,5 @@
 // Runs in AudioWorkletGlobalScope, off the renderer's main thread.
-import { measureDictationAudioChunk } from '../../../../shared/speech/dictation/dictation-audio-meter'
+import { measureDictationAudioChunk } from '#shared/speech/dictation/dictation-audio-meter'
 import { StreamingSincResampler } from './streaming-sinc-resampler'
 import {
   DICTATION_CAPTURE_WORKLET_NAME,

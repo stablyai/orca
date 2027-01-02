@@ -14,7 +14,9 @@ export function threadSortTime(
   const promoteReturns = groupBy === 'none'
   return (thread) => {
     const record = records.get(thread.paneKey) ?? thread.saved
-    const sent = record?.sentAt || record?.turn || thread.tab.createdAt || thread.latestTimestamp
+    // Reopening a thread makes a new tab, which is not a message.
+    const opened = Math.min(thread.tab.createdAt, record?.at ?? Infinity)
+    const sent = record?.sentAt || record?.turn || opened || thread.latestTimestamp
     if (!promoteReturns) {
       return sent
     }

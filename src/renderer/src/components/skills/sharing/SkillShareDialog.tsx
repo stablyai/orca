@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ignoreHeldKey } from '@/components/ui/held-key-guard'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   SKILL_SHARE_NAME_TAKEN_ERROR,
   type SkillSharePreview,
   type SkillShareProgress
-} from '../../../../../shared/skills/sharing/skill-sharing-contract'
-import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
+} from '#shared/skills/sharing/skill-sharing-contract'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import {
   SkillShareDialogHeader,
   SkillSharePreparationReview,
@@ -77,6 +79,7 @@ export function SkillShareDialog({
   const [cancelling, setCancelling] = useState(false)
   const [publishingNewVersion, setPublishingNewVersion] = useState(false)
   const generation = useRef(0)
+  const publishingRef = useRef(false)
   const cancellationRequested = useRef(false)
   /** Raised to prepare again while the dialog stays open. */
   const [preparation, setPreparation] = useState(0)
@@ -210,9 +213,10 @@ export function SkillShareDialog({
   )
 
   const publish = async (): Promise<void> => {
-    if (!preview) {
+    if (!preview || publishingRef.current) {
       return
     }
+    publishingRef.current = true
     setPublishing(true)
     cancellationRequested.current = false
     setError(null)
@@ -251,6 +255,7 @@ export function SkillShareDialog({
               ))
       )
     } finally {
+      publishingRef.current = false
       cancellationRequested.current = false
       setCancelling(false)
       setPublishing(false)
@@ -277,11 +282,20 @@ export function SkillShareDialog({
     }
   }
 
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () => !shareUrl && releaseNotes.trim() !== ''
+  )
+
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !publishing && void close()}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && !publishing && !publishingRef.current && void close()}
+    >
       {/* Scroll review independently so progress, errors and publishing controls stay visible in short windows. */}
       <DialogContent
         className="grid max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-xl [&>*]:min-w-0"
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
         {...(skillShareDialogHasDescription(Boolean(shareUrl), publishingNewVersion)
           ? {}
           : { 'aria-describedby': undefined })}
@@ -304,6 +318,7 @@ export function SkillShareDialog({
               hasCloudAccount={hasCloudAccount}
               releaseNotes={releaseNotes}
               publishingNewVersion={publishingNewVersion}
+              readOnly={publishing}
               onReleaseNotesChange={setReleaseNotes}
               onSubmit={() => void publish()}
             />
@@ -355,6 +370,7 @@ export function SkillShareDialog({
                   ref={publishButtonRef}
                   type="button"
                   disabled={!preview || preparing}
+                  onKeyDown={ignoreHeldKey(undefined)}
                   onClick={() => void publish()}
                 >
                   <Share2 className="size-4" />

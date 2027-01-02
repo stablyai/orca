@@ -37,7 +37,9 @@ import { listDetectedGitWorktrees } from '../../../workspaces/catalog/detected-w
 import { registerDetectedWorktreeScanInvalidation } from '../../../workspaces/catalog/register-detected-worktree-scan-invalidation'
 import {
   extendOrcaWorktreeSettle,
-  runOrcaWorktreeMutation
+  holdsWatchedWorktreeStructure,
+  runOrcaWorktreeMutation,
+  WORKTREE_CREATE_MUTATION_MAX_HOLD_MS
 } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import {
   closeWorktreeRemovalRecords,
@@ -298,7 +300,10 @@ it('projects accepted background removal without rescanning Git and holds mid-re
         runWorktreeChangeInvalidators(changedRepoId)
       }
       sendWorktreesChanged()
-    }
+    },
+    workspaceMetadataSet: () => {},
+    workspaceCleanupRunFinished: () => {},
+    codexHistorySizeChanged: () => {}
   })
 
   let acceptanceCheck: Promise<void> | undefined
@@ -354,18 +359,19 @@ it('projects accepted background removal without rescanning Git and holds mid-re
     options: {}
   } as unknown as WorktreeIpcContext
 
-  const accepted = await removeRegisteredLocalWorktree(
+  const accepted = await removeRegisteredLocalWorktree({
     context,
-    { worktreeId, force: true },
+    args: { worktreeId, force: true },
     repo,
-    repo.id,
-    listedWorktree,
-    'local',
-    undefined,
-    {},
-    false,
-    true
-  )
+    repoId: repo.id,
+    registeredWorktree: listedWorktree,
+    removalHostId: 'local',
+    removedMeta: undefined,
+    localWorktreeGitOptions: {},
+    hasLocalWorktreeGitOptions: false,
+    deleteBranch: true,
+    assertShown: async () => {}
+  })
   expect(acceptanceCheck).toBeDefined()
   await acceptanceCheck
   await settle()
@@ -384,4 +390,89 @@ it('projects accepted background removal without rescanning Git and holds mid-re
 
   expect(rendererLists.at(-1)).not.toContain('refs/heads/removable')
   expect(worktreeListRuns.count - beforeWatcherEcho).toBe(1)
+})
+
+it('holds mid-create watcher echoes past 13s on a slow large-repo add and lists once when it finishes', async () => {
+  const { gitCommon, notice, settle, rendererLists } = rendererHarness()
+  await listDetectedGitWorktrees(store, repo)
+  const before = worktreeListRuns.count
+
+  let finishCheckout!: () => void
+  const checkout = new Promise<void>((resolve) => {
+    finishCheckout = resolve
+  })
+  let added!: () => void
+  const addDone = new Promise<void>((resolve) => {
+    added = resolve
+  })
+  const create = runOrcaWorktreeMutation(
+    repo.id,
+    async () => {
+      const result = await addWorktree(
+        repo.path,
+        join(scratchDir, 'slow-feature'),
+        'slow-feature',
+        'HEAD'
+      )
+      added()
+      await checkout
+      return result
+    },
+    { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS }
+  )
+  await addDone
+
+  // Simulate a 24s large-repo worktree add emitting watcher notices past the 13s short burst cap.
+  await vi.advanceTimersByTimeAsync(14_000)
+  notice(gitCommon)
+  await settle()
+  await vi.advanceTimersByTimeAsync(3_000)
+  notice(gitCommon)
+  await settle()
+  await vi.advanceTimersByTimeAsync(3_000)
+  notice(gitCommon)
+  await settle()
+  expect(worktreeListRuns.count - before).toBe(0)
+
+  finishCheckout()
+  await create
+  notice(gitCommon)
+  await settle()
+  await vi.advanceTimersByTimeAsync(1_500)
+  notice(scratchDir)
+  await settle(5_000)
+
+  expect(rendererLists.at(-1)).toContain('refs/heads/slow-feature')
+  expect(worktreeListRuns.count - before).toBe(1)
+})
+
+it('caps back-to-back extended mutations so a continuous burst cannot mute watcher notices indefinitely', async () => {
+  const burstRepoId = 'extended-burst-cap-repo'
+  for (let i = 0; i < 8; i += 1) {
+    await runOrcaWorktreeMutation(
+      burstRepoId,
+      async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      },
+      { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS }
+    )
+    await vi.advanceTimersByTimeAsync(1_500)
+  }
+  expect(holdsWatchedWorktreeStructure(burstRepoId)).toBe(true)
+
+  for (let i = 0; i < 20; i += 1) {
+    await runOrcaWorktreeMutation(
+      burstRepoId,
+      async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      },
+      { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS }
+    )
+    await vi.advanceTimersByTimeAsync(1_500)
+  }
+  expect(holdsWatchedWorktreeStructure(burstRepoId)).toBe(false)
+
+  // Let the settled hold expire and evict its entry cleanly before the next test.
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(holdsWatchedWorktreeStructure(burstRepoId)).toBe(false)
 })

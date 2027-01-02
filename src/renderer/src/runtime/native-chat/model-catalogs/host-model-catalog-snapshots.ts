@@ -1,11 +1,12 @@
-import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import {
   selectHostModelCatalogSnapshot,
   withHostModelCatalogAnswer,
   type HostModelCatalogLaunch,
   type HostModelCatalogSnapshot
-} from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+import { createListenerSet } from '#shared/collections/listener-set'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
 import { structuredAgentSessionHostKey } from '../host-capabilities/structured-agent-session-host-capability'
 
@@ -18,17 +19,22 @@ const hostWideGenerations = new Map<string, number>()
 const agentGenerations = new Map<string, number>()
 const hostWideRefreshGenerations = new Map<string, number>()
 const agentRefreshGenerations = new Map<string, number>()
-export type HostModelCatalogForgetOptions = {
+type HostModelCatalogForgetOptions = {
   invalidateMenus?: boolean
   refreshChats?: boolean
   evictHost?: boolean
 }
-export type HostModelCatalogForgottenListener = (
+type HostModelCatalogForgottenListener = (
   hostKey: string,
   agents?: readonly string[],
   options?: HostModelCatalogForgetOptions
 ) => void
 const forgottenListeners = new Set<HostModelCatalogForgottenListener>()
+type HostModelCatalogListedListener = (hostKey: string, agent: string, worktree: string) => void
+const listedListeners = new Set<HostModelCatalogListedListener>()
+const changes = createListenerSet()
+/** Called after any host's answer is recorded or dropped. */
+export const subscribeHostModelCatalogSnapshots = changes.subscribe
 // Bumped per host and agent by each chat's answer, so an older preload never replaces it.
 const chatAnswers = new Map<string, number>()
 
@@ -55,9 +61,11 @@ export function recordHostModelCatalogSnapshot(
   worktree: string | null,
   catalog: AgentSessionModelCatalogResult
 ): void {
-  const key = snapshotKey(structuredAgentSessionHostKey(target), agent)
-  const next = withHostModelCatalogAnswer(snapshots.get(key), worktree, catalog)
-  if (worktree !== null && next !== snapshots.get(key) && next?.byWorktree.has(worktree)) {
+  const hostKey = structuredAgentSessionHostKey(target)
+  const key = snapshotKey(hostKey, agent)
+  const previous = snapshots.get(key)
+  const next = withHostModelCatalogAnswer(previous, worktree, catalog)
+  if (worktree !== null && next !== previous && next?.byWorktree.has(worktree)) {
     chatAnswers.set(key, (chatAnswers.get(key) ?? 0) + 1)
   }
   if (next) {
@@ -65,6 +73,21 @@ export function recordHostModelCatalogSnapshot(
   } else {
     snapshots.delete(key)
   }
+  if (
+    worktree !== null &&
+    catalog.origin !== 'unknown' &&
+    catalog.models.length > 0 &&
+    !catalog.unavailable &&
+    !catalog.listingInProgress &&
+    !catalog.waitExpired
+  ) {
+    // Before notify: closed pickers re-read during it, and a workspace's listed answer retires its older failure.
+    for (const listener of Array.from(listedListeners)) {
+      listener(hostKey, agent, worktree)
+    }
+  }
+  // Even with the same lists: why an agent listed none is kept outside them.
+  changes.notify()
 }
 
 /** Drop all or selected agents’ host answers when the account a new chat pins may change. */
@@ -124,6 +147,7 @@ function notifyForgottenListeners(
       listener(hostKey, agents, options)
     }
   }
+  changes.notify()
 }
 
 /** Changes only when this host's catalog for `agent` (or the whole host) is dropped. */
@@ -156,6 +180,14 @@ export function hostModelCatalogRefreshGeneration(
     (hostWideRefreshGenerations.get(hostKey) ?? 0) +
     (agentRefreshGenerations.get(snapshotKey(hostKey, agent)) ?? 0)
   )
+}
+
+/** Called when a workspace-scoped answer lists models, before subscribers re-read. */
+export function subscribeHostModelCatalogListed(
+  listener: HostModelCatalogListedListener
+): () => void {
+  listedListeners.add(listener)
+  return () => listedListeners.delete(listener)
 }
 
 export function subscribeHostModelCatalogForgotten(

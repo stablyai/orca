@@ -19,8 +19,21 @@ export function NewWorkspacePageScreen() {
   return <NewWorkspaceLauncher hostId={firstParam(params.hostId)} />
 }
 
-export function NewWorkspaceLauncher({ hostId }: { hostId: string }) {
+export function NewWorkspaceLauncher({
+  hostId,
+  closesOnSend,
+  onClose,
+  onOpenSession
+}: {
+  hostId: string
+  closesOnSend?: boolean
+  /** In place of going back at once. */
+  onClose?: () => void
+  /** In place of the session taking this route's place. */
+  onOpenSession?: (href: string) => void
+}) {
   const router = useRouteHandoff()
+  const openSession = onOpenSession ?? ((href: string) => router.replace(href))
   const { client, state: connState } = useHostClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
   const connected = connState === 'connected'
@@ -30,14 +43,16 @@ export function NewWorkspaceLauncher({ hostId }: { hostId: string }) {
   return (
     <NewWorktreeModalController
       visible
+      closesOnSend={closesOnSend}
       client={client}
       hostCapabilities={hostCapabilities}
       hostId={hostId}
       hostLabelById={hostLabelById}
       existingWorktrees={worktrees}
+      existingWorktreesLoading={worktrees === undefined}
       openExternalUrl={openExternalLink}
       onCreated={(worktreeId, name, warning, executionHost) =>
-        router.replace(
+        openSession(
           workspaceRouteHref(
             hostNewWorktreeSessionRoute(hostId, worktreeId, name, warning),
             executionHost
@@ -45,12 +60,12 @@ export function NewWorkspaceLauncher({ hostId }: { hostId: string }) {
         )
       }
       onThreadStarted={(thread, executionHost) =>
-        router.replace(workspaceRouteHref(startedThreadSessionRoute(hostId, thread), executionHost))
+        openSession(workspaceRouteHref(startedThreadSessionRoute(hostId, thread), executionHost))
       }
       onClose={(reason) => {
         // A successful launch replaces this route. Back would pop the page under it too.
         if (reason === 'cancel') {
-          router.back()
+          ;(onClose ?? router.back)()
         }
       }}
     />

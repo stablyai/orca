@@ -26,23 +26,39 @@ function keyedToWorkspace(row: SavedThread, workspace: string): boolean {
   return row.key.startsWith(`[${JSON.stringify(row.host)},${JSON.stringify(workspace)},`)
 }
 
+type ThreadsByPane = Map<string, SavedThread[]>
+
+// Saved history is large and rarely changes; only the live overlay is grouped on every pass.
+const savedByPane = new WeakMap<ReadonlyMap<string, SavedThread>, ThreadsByPane>()
+
+function groupSavedByPane(saved: ReadonlyMap<string, SavedThread>): ThreadsByPane {
+  let groups = savedByPane.get(saved)
+  if (!groups) {
+    groups = Map.groupBy(saved.values(), ({ pane }) => pane)
+    savedByPane.set(saved, groups)
+  }
+  return groups
+}
+
 /** The record an open pane had in the workspace its tab was moved from: pane IDs are never reused. */
 export function movedRecordLookup(
   saved: ReadonlyMap<string, SavedThread>,
   recent: ReadonlyMap<string, SavedThread>
 ): (row: SavedThread) => SavedThread | undefined {
-  let byPane: Map<string, SavedThread[]> | undefined
+  let recentByPane: ThreadsByPane | undefined
   return (row) => {
-    byPane ??= Map.groupBy(new Map([...saved, ...recent]).values(), ({ pane }) => pane)
-    return byPane
-      .get(row.pane)
-      ?.findLast(
-        (old) =>
-          old.host === row.host &&
-          old.agent === row.agent &&
-          (!old.provider || !row.provider || old.provider === row.provider) &&
-          !keyedToWorkspace(old, row.workspace)
-      )
+    recentByPane ??= Map.groupBy(recent.values(), ({ pane }) => pane)
+    const moved = (old: SavedThread) =>
+      old.host === row.host &&
+      old.agent === row.agent &&
+      (!old.provider || !row.provider || old.provider === row.provider) &&
+      !keyedToWorkspace(old, row.workspace)
+    return (
+      recentByPane.get(row.pane)?.findLast(moved) ??
+      groupSavedByPane(saved)
+        .get(row.pane)
+        ?.findLast((old) => !recent.has(old.key) && moved(old))
+    )
   }
 }
 

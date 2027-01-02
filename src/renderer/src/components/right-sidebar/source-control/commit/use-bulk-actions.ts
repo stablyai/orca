@@ -1,9 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { toast } from 'sonner'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { translate } from '@/i18n/i18n'
+import { failureToastText } from '@/runtime/errors/ipc-error'
+import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import { readGitCommandFailureMessage } from './git-command-failure-message'
 import {
   bulkStageRuntimeGitPaths,
@@ -14,13 +16,13 @@ import {
   getStageAllPaths,
   getUnstageAllPaths,
   isStageableStatusEntry
-} from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/source-control/listing/source-control-discard-all-sequence'
 import type {
   SourceControlDisplaySectionId,
   SourceControlEntryGroups
-} from '../../../../../../shared/source-control/listing/source-control-section-order'
+} from '#shared/source-control/listing/source-control-section-order'
 import type { FlatEntry } from '../listing/use-selection'
-import type { GitStageWorktreeScope } from '../../../../../../shared/git/paths/git-stage-worktree-scope'
+import type { GitStageWorktreeScope } from '#shared/git/paths/git-stage-worktree-scope'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { saveEditorsBeforeStage } from './git-path-mutation-editor-hold'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
@@ -36,11 +38,14 @@ export type SourceControlBulkOperation = {
 function reportBulkMutationFailure(error: unknown): void {
   console.error('[SourceControl] bulk stage/unstage failed', error)
   toast.error(
-    translate(
-      'auto.components.right.sidebar.use.source.control.bulk.actions.2f67630884',
-      'Bulk stage/unstage failed'
-    ),
-    { description: readGitCommandFailureMessage(error) }
+    ...failureToastText(
+      isBackendOutcomeUnknown(error),
+      translate(
+        'auto.components.right.sidebar.use.source.control.bulk.actions.2f67630884',
+        'Bulk stage/unstage failed'
+      ),
+      readGitCommandFailureMessage(error)
+    )
   )
 }
 

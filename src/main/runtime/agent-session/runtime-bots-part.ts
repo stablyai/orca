@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { botGitHubOf } from '../../bots/github/bot-github-runtime'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type { Bot, BotAgent } from '#shared/bot-types'
 import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
@@ -26,11 +28,16 @@ import { watchBotSettingsChangeSources } from '../../bots/settings/bot-settings-
 import type { BotShareDownloadPolicy } from '../../bots/sharing/bot-share-receive'
 import type { BotShareService } from '../../bots/sharing/bot-share-service'
 import type { BotInviteCloudCall } from '../../bots/team-share/bot-invite-email'
+import type { BotTeamEveryone } from '../../bots/team-share/bot-team-everyone'
+import { TeamBotReports } from '../../bots/team-audit/team-bot-reports'
+import { teamSharingOn } from '../../bots/team-share/team-sharing-switch'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { ConnectorGitHubInstallations } from '../../connector-cloud/connector-github-installations'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
 import type { SlackMirror } from '../../external-conversations/slack-mirror'
 import type { IMessageHost } from '../../imessage/imessage-host'
+import type { InstalledChatAppHost } from '../../plugins/chat-apps/chat-app-host-install'
 import type { InstalledLarkHost, LarkHostService } from '../../lark/lark-host-install'
 import type { AdmittedMessage } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -47,7 +54,9 @@ import type { QuestionReconcilerInstall } from '../orchestration/mailbox/questio
 import { restoredMailNeedsRunningAgent } from '../orchestration/mailbox/structured-pointer/restored-mail-admission'
 import type { RuntimeWorktreeLineageController } from '../workspaces/lineage/runtime-worktree-lineage-controller'
 import { AgentQuestionChecks } from './bots/agent-question-checks'
-import { BotAnnouncements } from './bots/bot-announcements'
+import type { BotWishes } from '../../bots/wishes/bot-wishes'
+import { runtimeBotWishes } from '../../bots/wishes/runtime-bot-wishes'
+import { BotAnnouncements, type BotChatShareChange } from './bots/bot-announcements'
 import { botAttentionRules } from './bots/bot-attention-rules'
 import { createBotRecords } from './bots/bot-records'
 import { forgetDeletedBot, leaveBotGroups, type BotMessagingHosts } from './bots/bot-removal'
@@ -61,12 +70,14 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   phoneAccess: Pick<PhoneAccountAccess, 'renew' | 'phones' | 'teammates'> | null = null
   /** This host's signed-in Orca Cloud calls, set where its connector installs. */
   botCloudAuth: BotInviteCloudCall | null = null
+  /** "Everyone on the team"; null on a host without Orca Cloud. */
+  botTeamEveryone: Pick<BotTeamEveryone, 'view' | 'set' | 'offers' | 'answered'> | null = null
   /** The host's access requests; null on a host without a connector. */
   botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered'> | null = null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<
     ConnectorGitHubInstallations,
-    'track' | 'ids' | 'firstAnswer'
+    'track' | 'ids' | 'firstAnswer' | 'appUser'
   > | null = null
   /** Null until Telegram is configured or its setup starts. */
   telegramHost: TelegramHostService | null = null
@@ -75,14 +86,23 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   larkHost: LarkHostService | null = null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
   imessageHost: IMessageHost | null = null
+  /** Accounts of chat app plugins; null where no connector is installed. */
+  chatAppHostLifecycle: InstalledChatAppHost | null = null
 
   readonly records: BotController
+  /** What a team's audit log is told of who has its bots. */
+  readonly teamBotReports = new TeamBotReports({
+    file: () => join(getProfileUserDataPath(), 'team-bot-reports.json'),
+    on: () => teamSharingOn() && isBotLevelsReleased(),
+    cloud: () => this.getConnectorCloud()
+  })
   readonly unsettledBotSessions = new UnsettledBotSessions()
   readonly lookAround: BotLookAroundStore
   readonly pairedBotRosters: RuntimeBots['pairedBotRosters']
   readonly botWork: RuntimeBots['botWork']
   readonly botItems: RuntimeBots['botItems']
   readonly botItemDispatchHolds: RuntimeBots['botItemDispatchHolds']
+  readonly botWishes: BotWishes
   readonly botChangeNotices: BotChangeNotices
   readonly botChatTreeWorkers = new BotChatTreeWorkerCache()
   readonly botGroupHomeIds: RuntimeBots['botGroupHomeIds']
@@ -114,7 +134,12 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
       },
       leaveGroups: (botId) => leaveBotGroups(deps, botId),
       forget: (botId) => this.forgetBot(botId),
-      servedProfileId: () => this.servedOrcaProfileId
+      forgetLogins: async (botId) => {
+        await botGitHubOf(this).disconnect(botId)
+        await this.chatAppHostLifecycle?.forgetBot(botId)
+      },
+      servedProfileId: () => this.servedOrcaProfileId,
+      teamBotReports: this.teamBotReports
     })
     this.announcements = new BotAnnouncements(deps, this.records, () =>
       this.botItems.needsYouCounts(Date.now())
@@ -137,6 +162,9 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     this.botWork = this.work.botWork
     this.botItems = this.work.botItems
     this.botItemDispatchHolds = this.work.dispatchHolds
+    this.botWishes = runtimeBotWishes(host.service, this.records, (botId) =>
+      this.notifyBotsChanged({ botIds: [botId], kinds: ['access'] })
+    )
     // Every window's and phone's settings rows re-read on what changes them from outside their settings.
     watchBotSettingsChangeSources((botId) =>
       this.notifyBotsChanged({ kinds: ['settings'], ...(botId ? { botIds: [botId] } : {}) })
@@ -159,6 +187,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   readonly notifySharedBotsChanged = (): void => this.announcements.emit({ kinds: ['bot'] })
 
+  /** A deleted bot's copies were cleaned up; these agents may still have some. */
+  readonly notifyCopiesLeft = (botId: string, copiesLeft: readonly string[]): void =>
+    this.announcements.emit({ botIds: [botId], kinds: ['chats'], copiesLeft })
+
   readonly notifyBotAccessRequestsChanged = (): void =>
     this.notifyBotsChanged({ kinds: ['access'] })
 
@@ -175,6 +207,13 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   onBotsWritten(listener: () => void): () => void {
     return this.announcements.onWritten(listener)
   }
+
+  onChatSharesChanged(listener: (change: BotChatShareChange) => void): () => void {
+    return this.announcements.onChatSharesChanged(listener)
+  }
+
+  readonly chatSharesChanged = (change: BotChatShareChange): void =>
+    this.announcements.chatSharesChanged(change)
 
   agentListChangedBotIds(paneKeys: ReadonlySet<string> | null): string[] | undefined {
     return this.workspaces.botsShownIn(paneKeys)
@@ -197,6 +236,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
         lookAround: this.lookAround,
         unsettledSessions: this.unsettledBotSessions,
         work: this.work,
+        wishes: this.botWishes,
         messaging: this
       },
       botId
@@ -252,6 +292,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   setBotSessions(hooks: BotSessionHooks): void {
     this.botSessionHooks = hooks
     this.work.catchUp()
+    void this.botWishes.tellOwed()
   }
 
   setBotChatTree(index: BotChatTreeIndex): void {
@@ -320,7 +361,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   /** A Slack conversation link was dropped or reassigned: retire open Slack cards by original cycle. */
   onConversationUnlinked(dropped: { source: string; externalId: string; botId?: string }): void {
-    void this.botItems.slackDrain?.onUnlinked(dropped)
+    this.botItems.eachCardDrain((drain) => void drain.onUnlinked(dropped))
   }
 
   /** Null in `orca serve` and in builds without cloud auth. */
@@ -334,7 +375,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   serveOrcaProfile(profileId: string): void {
     if (this.servedOrcaProfileId && this.servedOrcaProfileId !== profileId) {
-      this.botItems.slackDrain?.resetForSwitch()
+      this.botItems.eachCardDrain((drain) => drain.resetForSwitch())
     }
     this.servedOrcaProfileId = profileId
   }

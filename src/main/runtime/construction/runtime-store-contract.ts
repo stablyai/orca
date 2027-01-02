@@ -1,4 +1,4 @@
-import type { ClientReadableSettings } from '../client/settings/client-readable-settings'
+import type { ClientReadableSettings } from '#shared/rpc-contract/client-ui/client-readable-setting-declarations'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -8,6 +8,7 @@ import type { VoiceSettings } from '../../../shared/speech/speech-types'
 type StorePart<Name extends keyof StoreParts> = Pick<StoreParts[Name], keyof StoreParts[Name]>
 
 export type RuntimeStoreParts = {
+  automations: Pick<StoreParts['automations'], 'putMovedAutomations'>
   preferences?: Pick<StoreParts['preferences'], 'getBrowserDefaultUrl'>
   sessionSnapshots: StorePart<'sessionSnapshots'>
   ptyBindings?: Partial<StorePart<'ptyBindings'>>
@@ -22,6 +23,7 @@ export type RuntimeStoreParts = {
   metadata: StorePart<'metadata'>
   projects: StorePart<'projects'>
   mobileTabSelections?: Partial<StorePart<'mobileTabSelections'>>
+  hostRepoCatalogSnapshots?: Partial<StorePart<'hostRepoCatalogSnapshots'>>
 }
 
 export type RuntimeStore = {
@@ -126,6 +128,7 @@ export type RuntimeStore = {
   deleteAutomation: Store['deleteAutomation']
   getBots: Store['getBots']
   getBotsIncludingPending: Store['getBotsIncludingPending']
+  getBotsWithHome: Store['getBotsWithHome']
   saveBot: Store['saveBot']
   removeBot: Store['removeBot']
   saveBotOfferDraft: Store['saveBotOfferDraft']
@@ -174,6 +177,8 @@ export type RuntimeStore = {
     agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
     agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
     agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
+    customAcpAgents?: GlobalSettings['customAcpAgents']
+    customCliAgents?: GlobalSettings['customCliAgents']
     agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
     agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
     terminalWindowsShell?: GlobalSettings['terminalWindowsShell']

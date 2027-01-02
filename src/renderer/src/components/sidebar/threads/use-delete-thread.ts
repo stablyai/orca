@@ -1,11 +1,17 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { shownThreadTitle } from './unified/thread-list-title'
 import { createThreadOwnerChangeCheck } from './start-thread'
 import type { SavedThread, SidebarThread, useThreadHistory } from './thread-history'
+import { canReopenThread } from './can-reopen-thread'
+import { nextSnoozeRevision } from './snooze/snooze-history'
+import { launchPaneKey } from './thread-record'
 
 type History = ReturnType<typeof useThreadHistory>
 
@@ -21,8 +27,16 @@ export function useDeleteThread(history: History, cancelReopen: () => void) {
   }, [history])
   const [deleting, setDeleting] = useState<string | null>(null)
   const deleteThread = async (thread: SidebarThread) => {
+    if (deleting) {
+      return
+    }
     const record = history.records.get(thread.paneKey)
-    if (!record || deleting) {
+    if (!record) {
+      // A worker listed only because it needs an answer has no saved thread.
+      if (thread.waitingWorkers) {
+        setDeleting(thread.paneKey)
+        await confirmAndCloseWorker(thread, confirm, t).finally(() => setDeleting(null))
+      }
       return
     }
     setDeleting(record.key)
@@ -31,6 +45,72 @@ export function useDeleteThread(history: History, cancelReopen: () => void) {
     )
   }
   return { deleting, deleteThread }
+}
+
+function deleteDescription(historyOnly: boolean, t: ReturnType<typeof useTranslate>) {
+  // Orca in a browser keeps its own history, which reaches no other device.
+  if (isWebClientLocation()) {
+    return historyOnly
+      ? t('threads.deleteClosedHere', 'Removes it from the sidebar. Saved sessions and files stay.')
+      : t(
+          'threads.deleteOpenHere',
+          'Closes the pane and stops any running agent. Saved sessions and files stay.'
+        )
+  }
+  return historyOnly
+    ? t(
+        'threads.deleteClosed',
+        'Removes it from the list on all your devices. Saved sessions and files stay.'
+      )
+    : t(
+        'threads.deleteOpen',
+        'Closes the pane, stops any running agent and removes the thread from all your devices. Saved sessions and files stay.'
+      )
+}
+
+function confirmDelete(
+  thread: SidebarThread,
+  historyOnly: boolean,
+  confirm: ReturnType<typeof useConfirmationDialog>,
+  t: ReturnType<typeof useTranslate>
+) {
+  if (useAppStore.getState().settings?.skipDeleteThreadConfirm) {
+    return Promise.resolve(true)
+  }
+  return confirm({
+    title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', {
+      title: shownThreadTitle(thread, t)
+    }),
+    description: deleteDescription(historyOnly, t),
+    confirmLabel: t('common.delete', 'Delete'),
+    confirmVariant: 'destructive',
+    dontAskAgain: {
+      onConfirmed: () => persistConfirmationSkipPreference('skipDeleteThreadConfirm')
+    }
+  })
+}
+
+async function confirmAndCloseWorker(
+  thread: SidebarThread,
+  confirm: ReturnType<typeof useConfirmationDialog>,
+  t: ReturnType<typeof useTranslate>
+) {
+  const failed = () => toast.error(t('threads.closeError', 'Could not close the thread.'))
+  try {
+    const { prepareUnsavedWorkerClose } = await import('./close-unsaved-worker')
+    const worker = await prepareUnsavedWorkerClose(thread)
+    if (!(await confirmDelete(thread, worker.rowOnly, confirm, t))) {
+      return
+    }
+    const result = await worker.close()
+    if (result === 'changed') {
+      toast.error(t('threads.changed', 'The thread changed. Try again.'))
+    } else if (result === 'failed') {
+      failed()
+    }
+  } catch {
+    failed()
+  }
 }
 
 async function confirmAndDeleteThread(
@@ -65,23 +145,7 @@ async function confirmAndDeleteThread(
       changed()
       return
     }
-    const confirmed = await confirm({
-      title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', {
-        title: shownThreadTitle(thread, t)
-      }),
-      description: historyOnly
-        ? t(
-            'threads.deleteClosed',
-            'This removes the thread from the sidebar. Saved sessions and workspace files are kept.'
-          )
-        : t(
-            'threads.deleteOpen',
-            'This closes the pane, stops any running agent, and removes the thread from the sidebar. Saved sessions and workspace files are kept.'
-          ),
-      confirmLabel: t('threads.delete', 'Delete thread'),
-      confirmVariant: 'destructive'
-    })
-    if (!confirmed) {
+    if (!(await confirmDelete(thread, !!historyOnly, confirm, t))) {
       return
     }
     const row = current()
@@ -137,7 +201,9 @@ async function confirmAndDeleteThread(
           const currentRow = resolveStop()
           if (currentRow) {
             const transient =
-              currentRow.pane === `launch-${thread.tab.id}` && currentRow.completionAt === undefined
+              currentRow.tabOnly &&
+              currentRow.pane === launchPaneKey(thread.tab.id) &&
+              currentRow.completionAt === undefined
             await history.replace(
               currentRow,
               transient ? null : { ...currentRow, pendingClose: undefined }
@@ -159,10 +225,19 @@ async function confirmAndDeleteThread(
     const stop = previous.pendingClose
     const launch =
       stop?.kind === 'terminal' && previous.pane === `launch-${parsePaneKey(stop.pane)?.tabId}`
+    // Other computers can still have it: they must learn that it was deleted, and when.
     const marker =
-      historyOnly || launch || previous.pane === `launch-${thread.tab.id}`
+      launch ||
+      previous.pane === `launch-${thread.tab.id}` ||
+      (historyOnly && !canReopenThread(previous))
         ? null
-        : { ...previous, pendingClose: undefined, deleted: true, title: '' }
+        : {
+            ...previous,
+            pendingClose: undefined,
+            deleted: true,
+            title: '',
+            completionAt: nextSnoozeRevision(previous)
+          }
     await history.replace(previous, marker).catch(() => {
       toast.error(t('threads.deleteError', 'Could not delete the thread.'))
     })

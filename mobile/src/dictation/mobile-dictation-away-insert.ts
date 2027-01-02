@@ -13,9 +13,20 @@ import {
 } from '../terminal/input-delivery/terminal-send-request'
 import { insertDictationText } from './mobile-dictation-text-insertion'
 
+// An item comment or answer has its own draft, outside the chat's tab.
+export type MobileDictationDraftWriter = {
+  insert: (text: string) => boolean
+  release?: () => void
+}
+
 // Where a dictation's words go when its screen is gone or behind another: the chat's draft, or the terminal's input.
 export type MobileDictationAwayTarget =
-  | { readonly field: 'chat'; readonly scope: string; readonly question?: string | null }
+  | {
+      readonly field: 'chat'
+      readonly scope: string
+      readonly question?: string | null
+      readonly writer?: MobileDictationDraftWriter
+    }
   | { readonly field: 'draft'; readonly draft: { readonly key: string; readonly field: string } }
   | { readonly field: 'live'; readonly handle: string }
   | null
@@ -39,6 +50,9 @@ export async function insertMobileDictationAway(
     return persistDurableDraftFields(key)
   }
   if (target?.field === 'chat') {
+    if (target.writer) {
+      return target.writer.insert(text)
+    }
     if (!mobileNativeChatDraftTakesWords(target.scope, target.question ?? null)) {
       return false
     }
@@ -60,7 +74,9 @@ export async function insertMobileDictationAway(
         text,
         enter: false,
         // No phone identity: a phone may only claim a terminal it is watching, and this one is off screen; the words go in as plain typed input.
-        deviceToken: null
+        deviceToken: null,
+        // Nobody sees what it asks by now. No question reads like this, so any holds the words back.
+        requireInteractivePrompt: 'none'
       }),
       TERMINAL_INPUT_SEND_OPTIONS
     )

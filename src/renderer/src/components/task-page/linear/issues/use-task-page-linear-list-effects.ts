@@ -6,7 +6,6 @@ import {
 } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearCollectionResult } from '../../../../../../shared/linear/workspace-types'
-import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
 import { useEffect, useEffectEvent } from 'react'
 import { isIntegrationCredentialDecryptionError } from '../../../../../../shared/secure-storage/integration-credential-errors'
 import { useTaskPageLinearViewPersistence } from './use-task-page-linear-view-persistence'
@@ -18,9 +17,9 @@ import {
   buildLinearIssueListRequestSignature
 } from '@/components/task-page/linear/issues/task-page-linear-issue-request'
 import { linearIssueAttributeFilterSignature } from '../../../../../../shared/linear/issue-attribute-filter'
-import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import {
   taskPageLinearIssuesHaveMore,
+  taskPageLinearReadError,
   reconcileTaskPageLinearIssuesAfterLandingRefresh,
   shouldRetainTaskPageLinearIssues,
   updateRetainedTaskPageLinearIssues
@@ -55,6 +54,7 @@ export function useTaskPageLinearListEffects(
       data: linearRows
     },
     linearTeamKey,
+    linearSearchTeamKey,
     linearIssueLimit,
     setLinearIssueLimit,
     setLinearIssuePage,
@@ -73,6 +73,7 @@ export function useTaskPageLinearListEffects(
   const { selectedLinearCustomView } = groups.linearCustomViews
   const { searchLinearIssues, listLinearIssues, getCachedLinearIssues } = appStoreActions
   const getLinearRows = useEffectEvent(() => linearRows)
+  const readTeamKey = appliedLinearSearch.trim() ? linearSearchTeamKey : linearTeamKey
   // Why: debounce the Linear search input so we don't fire a request per keystroke (matching GitHub search).
   useTaskSearchDebouncedApply(linearSearchInput, taskResumeApplied, setAppliedLinearSearch)
   useTaskPageLinearViewPersistence(groups)
@@ -113,7 +114,7 @@ export function useTaskPageLinearListEffects(
     const trimmed = appliedLinearSearch.trim()
     const effectiveLinearIssueLimit = clampLinearIssueListLimit(linearIssueLimit)
     const searchActive = trimmed.length > 0
-    const teamIds = linearTeamKey?.split(',')
+    const teamIds = readTeamKey?.split(',')
     const listReadArgs = buildLinearIssueListReadArgs({
       filter: 'all',
       limit: effectiveLinearIssueLimit,
@@ -126,7 +127,8 @@ export function useTaskPageLinearListEffects(
       ? ({
           kind: 'search',
           query: trimmed,
-          limit: LINEAR_ITEM_LIMIT
+          limit: LINEAR_ITEM_LIMIT,
+          teamIds
         } as const)
       : listReadArgs
     const cachedResult = getCachedLinearIssues(readArgs, {
@@ -194,7 +196,7 @@ export function useTaskPageLinearListEffects(
           }
           const result = view.data
           const issues = result ? (Array.isArray(result) ? result : result.items) : null
-          const collectionError = result && !Array.isArray(result) ? result.errors?.[0] : undefined
+          const failure = taskPageLinearReadError(view, selectedLinearWorkspaceId)
           const retainRows = shouldRetainTaskPageLinearIssues(getLinearRows().length, view)
           consumeLinearRead(lease, view, {
             ...(issues
@@ -206,19 +208,10 @@ export function useTaskPageLinearListEffects(
                       : issues
                 }
               : {}),
-            ...(result && !retainRows
+            ...(result && (!retainRows || failure.partial)
               ? { hasMore: taskPageLinearIssuesHaveMore(result, effectiveLinearIssueLimit) }
               : {}),
-            ...(view.kind === 'data' || view.kind === 'error'
-              ? {
-                  error:
-                    view.kind === 'error'
-                      ? taskProviderErrorText(linearIssueReadError(view.error))
-                      : collectionError
-                        ? taskProviderErrorText(linearIssueReadError(collectionError.message))
-                        : null
-                }
-              : {}),
+            ...failure,
             loading: view.kind === 'loading' && (retainRows || forceRefresh || result === null)
           })
         }
@@ -227,6 +220,7 @@ export function useTaskPageLinearListEffects(
       readArgs.kind === 'search'
         ? observe(
             searchLinearIssues(readArgs.query, LINEAR_ITEM_LIMIT, {
+              teamIds,
               force: forceRefresh || shouldProbeOnLanding,
               sourceContext: linearTaskSourceContext,
               workspaceId: selectedLinearWorkspaceId
@@ -250,7 +244,7 @@ export function useTaskPageLinearListEffects(
     selectedLinearWorkspaceId,
     appliedLinearSearch,
     linearIssueLimit,
-    linearTeamKey,
+    readTeamKey,
     linearRefreshNonce,
     linearAttributeFilter,
     linearAttributeFilterWorkspaceId,

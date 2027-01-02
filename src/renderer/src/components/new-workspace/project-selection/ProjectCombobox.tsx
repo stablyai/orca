@@ -1,6 +1,6 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Search, Check } from 'lucide-react'
+import { ChevronDown, Search } from 'lucide-react'
 import { isWithinAddProjectMenu } from '@/components/sidebar/project-admission/menu/add-project-menu-dom'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
 import { START_PAGE_PROJECT_DIGITS } from '@/lib/workspace/creation/start-page-project-shortcut'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAmbiguousProjectOptionIds, projectComboboxSections } from './project-combobox-matching'
 import {
@@ -15,8 +16,10 @@ import {
   ProjectComboboxAddProjectOption,
   type ProjectComboboxAddProjectMenu
 } from './ProjectComboboxAddProjectOption'
-import { ChatOption, ProjectOptionMark, ProjectOptionRow } from './ProjectComboboxRow'
+import { ChatOption, ProjectOptionMark } from './ProjectComboboxRow'
 import { translateProjectOptionDetail } from './project-combobox-localized-copy'
+import { ProjectComboboxSections } from './ProjectComboboxSections'
+import { useProjectPins } from './use-project-pins'
 import { useRecentProjectIds } from './use-recent-project-ids'
 import { isWithinComboboxRoot, useTypeAheadCombobox } from '../type-ahead/use-type-ahead-combobox'
 import {
@@ -39,7 +42,7 @@ type ProjectComboboxProps = {
     chatSelected: boolean
   }
   onAddProject?: () => void
-  onManageProjects?: () => void
+  onManageProjects: () => void
   addProjectMenu?: ProjectComboboxAddProjectMenu
   placeholder?: string
   triggerClassName?: string
@@ -90,27 +93,29 @@ export default function ProjectCombobox({
   // The field's own arrow keys arm a row from the closed list, so its order must already match.
   const defaultRecentIds = useRecentProjectIds(!searchInMenu)
   const recentIds = menuTrigger?.recentIds ?? defaultRecentIds
-  const hasAddProjectRow = Boolean(onAddProject || addProjectMenu)
-  const hasManageProjectsRow = Boolean(onManageProjects)
+  const pinnedIds = useAppStoreKey('pinnedProjectIds')
   const sectionsFor = useCallback(
-    (query: string) =>
+    (query: string, pins = pinnedIds) =>
       projectComboboxSections(
         options,
         query,
         recentIds,
-        searchInMenu ? START_PAGE_PROJECT_DIGITS.length : undefined
+        searchInMenu ? START_PAGE_PROJECT_DIGITS.length : undefined,
+        pins
       ),
-    [options, recentIds, searchInMenu]
+    [options, pinnedIds, recentIds, searchInMenu]
   )
   // Derive keys from the displayed sections: folder grouping changes raw rank order, so keyboard selection must follow what users see.
   const deriveRowKeys = useCallback(
-    (query: string): string[] => [
+    (query: string, pins?: readonly string[]): string[] => [
       ...(onChat && !query ? [CHAT_KEY] : []),
-      ...sectionsFor(query).flatMap((section) => section.items.map((match) => match.option.id)),
-      ...(hasAddProjectRow ? [ADD_PROJECT_KEY] : []),
-      ...(hasManageProjectsRow ? [MANAGE_PROJECTS_KEY] : [])
+      ...sectionsFor(query, pins).flatMap((section) =>
+        section.items.map((match) => match.option.id)
+      ),
+      ADD_PROJECT_KEY,
+      MANAGE_PROJECTS_KEY
     ],
-    [hasAddProjectRow, hasManageProjectsRow, onChat, sectionsFor]
+    [onChat, sectionsFor]
   )
   const {
     query,
@@ -125,7 +130,11 @@ export default function ProjectCombobox({
     inputRef,
     listId,
     setListNode
-  } = useTypeAheadCombobox(deriveRowKeys, { openState, nonDefaultKeys: NON_DEFAULT_PROJECT_KEYS })
+  } = useTypeAheadCombobox(deriveRowKeys, {
+    openState,
+    nonDefaultKeys: NON_DEFAULT_PROJECT_KEYS,
+    currentKey: searchInMenu ? value : null
+  })
 
   useImperativeHandle(
     openSearchRef,
@@ -172,7 +181,7 @@ export default function ProjectCombobox({
         return
       }
       if (key === MANAGE_PROJECTS_KEY) {
-        onManageProjects?.()
+        onManageProjects()
         return
       }
       onValueChange(key)
@@ -181,6 +190,15 @@ export default function ProjectCombobox({
     [close, onAddProject, onChat, onManageProjects, onValueChange, onValueSelected]
   )
 
+  const { togglePinInPlace, movePin, handlePinKey } = useProjectPins({
+    options,
+    pinnedIds,
+    query,
+    armedKey: open ? armedKey : null,
+    arm,
+    deriveRowKeys
+  })
+
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>): void => {
       if (event.key === 'Tab' && searchInMenu) {
@@ -188,6 +206,11 @@ export default function ProjectCombobox({
         event.stopPropagation()
         close()
         menuTriggerRef.current?.focus()
+        return
+      }
+      if (handlePinKey(event)) {
+        event.preventDefault()
+        event.stopPropagation()
         return
       }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -243,6 +266,7 @@ export default function ProjectCombobox({
       close,
       commit,
       committed,
+      handlePinKey,
       moveArm,
       open,
       query,
@@ -292,11 +316,15 @@ export default function ProjectCombobox({
       }}
       onKeyDown={handleKeyDown}
       className={cn(
-        'w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground',
+        'w-full min-w-0 bg-transparent outline-none placeholder:text-muted-foreground',
+        searchInMenu ? 'text-[13px]' : 'text-sm',
         committed && !searchInMenu && 'text-transparent caret-foreground'
       )}
     />
   )
+
+  // Chat above and Add project below already say there are no projects.
+  const isPlainEmptyMenu = Boolean(onChat) && !query && options.length === 0
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -419,7 +447,7 @@ export default function ProjectCombobox({
             <div
               ref={setListNode}
               role="presentation"
-              className="max-h-72 min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-sleek"
+              className="max-h-[min(26rem,calc(var(--radix-popover-content-available-height)-8rem))] min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-sleek"
             >
               {menuTrigger?.onChat && !query ? (
                 <ChatOption
@@ -434,10 +462,10 @@ export default function ProjectCombobox({
                   onChoose={() => commit(CHAT_KEY)}
                 />
               ) : null}
-              {sections.every((section) => section.items.length === 0) ? (
+              {sections.every((section) => section.items.length === 0) && !isPlainEmptyMenu ? (
                 // Match row height so empty results stay visually neutral.
-                <p className="flex h-8 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">
-                  {options.length === 0
+                <p className="flex h-8 items-center px-2.5 text-[13px] leading-4 text-muted-foreground">
+                  {options.length === 0 && !query
                     ? t(
                         'auto.components.new.workspace.ProjectCombobox.noProjects',
                         'No projects yet.'
@@ -448,46 +476,22 @@ export default function ProjectCombobox({
                       )}
                 </p>
               ) : null}
-              {sections.map((section) => (
-                // Group role preserves accessible ownership and makes section headings announceable.
-                <div key={section.key} role="group" aria-label={section.heading ?? undefined}>
-                  {section.heading ? (
-                    <div
-                      aria-hidden="true"
-                      className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase"
-                    >
-                      {section.heading}
-                    </div>
-                  ) : null}
-                  {section.items.map((scored) => (
-                    <ProjectOptionRow
-                      key={scored.option.id}
-                      option={scored.option}
-                      nameHits={scored.nameHits}
-                      detailHits={scored.detailHits}
-                      armed={armedKey === scored.option.id}
-                      current={scored.option.id === value}
-                      trailing={
-                        menuTrigger && (
-                          <>
-                            {menuTrigger.shortcut(scored.option.id)}
-                            {scored.option.id === value ? (
-                              <Check className="size-3.5 shrink-0" />
-                            ) : null}
-                          </>
-                        )
-                      }
-                      ambiguous={ambiguous.has(scored.option.id)}
-                      optionId={armedKey === scored.option.id ? `${listId}-armed` : undefined}
-                      onArm={() => {
-                        setCascadeOpen(false)
-                        arm(scored.option.id)
-                      }}
-                      onCommit={() => commit(scored.option.id)}
-                    />
-                  ))}
-                </div>
-              ))}
+              <ProjectComboboxSections
+                sections={sections}
+                value={value}
+                armedKey={armedKey}
+                listId={listId}
+                pinnedIds={pinnedIds}
+                ambiguous={ambiguous}
+                shortcut={menuTrigger?.shortcut}
+                onArm={(id) => {
+                  setCascadeOpen(false)
+                  arm(id)
+                }}
+                onCommit={commit}
+                onTogglePin={togglePinInPlace}
+                onMovePin={movePin}
+              />
             </div>
             <ProjectComboboxAddProjectOption
               optionId={armedKey === ADD_PROJECT_KEY ? `${listId}-armed` : undefined}
@@ -497,8 +501,6 @@ export default function ProjectCombobox({
               cascadeOpen={cascadeOpen}
               cascadeAutoFocus={cascadeAutoFocus}
               addProjectMenu={addProjectMenu}
-              onAddProject={onAddProject}
-              onManageProjects={onManageProjects}
               onArm={() => arm(ADD_PROJECT_KEY)}
               onArmManage={() => {
                 setCascadeOpen(false)

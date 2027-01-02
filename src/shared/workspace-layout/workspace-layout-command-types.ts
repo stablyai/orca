@@ -49,6 +49,8 @@ export type LayoutCommand =
       createdAt?: number
       /** A quick command tab's label, so a later save of it matches main's copy. */
       quickCommandLabel?: string
+      /** "Terminal N" numbers taken in other workspaces listed with this one. */
+      usedOrdinals?: number[]
       creation?: Partial<LayoutModel.LayoutTerminalCreation>
       initial?: InitialSurfaceReason
       /** A live terminal no pane shows: its pane when main holds one, else this tab, bound to it. */
@@ -257,7 +259,7 @@ export type DefaultTerminalTab = {
 }
 
 /** Terminals, chats and browser tabs keep their ids; editor tabs take the ids of their new owner. */
-export type WorkspaceTabMove = {
+type WorkspaceTabMove = {
   tabId: string
   newTabId: string
   newEntityId: string
@@ -398,6 +400,8 @@ export type LayoutApplyReply = (
 
 export type LayoutContext = Pane.PaneStartGuard & {
   visibility?: LayoutClientVisibility
+  /** False keeps group sizes when a split or close changes a row or column; absent shares it evenly. */
+  equalizeGroupSplits?: boolean
   mintId: () => string
   /** Pane ids must be UUIDs (pane keys and PTY env carry them). */
   mintLeafId: () => string

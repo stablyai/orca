@@ -13,6 +13,7 @@ import {
   readItemSlackIntents,
   reconcileSlackIntents,
   retireBotSlackIntents,
+  setSlackIntentCard,
   syncSlackIntentsForAction
 } from './bot-item-slack-intents'
 import type { BotItemTransactions } from './bot-item-transactions'
@@ -23,27 +24,22 @@ export class BotItemSlackIntentQueue {
   constructor(
     private readonly db: SyncDatabase,
     private readonly readOnly: boolean,
-    private enabled: boolean,
     private readonly transactions: Pick<BotItemTransactions, 'run'>
   ) {}
-
-  /** Updates the live host toggle for creating new Slack item-question intents without reopening. */
-  setEnabled(enabled: boolean): void {
-    this.enabled = enabled
-  }
 
   private hasTable = (): boolean => (this.tableFound ??= hasItemSlackIntentsTable(this.db))
 
   /** Inside the write's own transaction, so an intent never outlives a write that rolled back. */
   planForAction(actionId: number | null): void {
     if (actionId !== null && this.hasTable()) {
-      syncSlackIntentsForAction(this.db, actionId, this.enabled)
+      syncSlackIntentsForAction(this.db, actionId)
     }
   }
 
   dirty = (limit = 100) => (this.hasTable() ? readDirtySlackIntents(this.db, limit) : [])
+  /** Nothing while read-only: what is sent couldn't be noted, so it would be sent again and again. */
   dirtyPage = (accountId: string, hostId: string, afterUid = '', afterCycle = 0, limit = 100) =>
-    this.hasTable()
+    !this.readOnly && this.hasTable()
       ? readDirtySlackIntentsPage(this.db, accountId, hostId, afterUid, afterCycle, limit)
       : []
   open = (limit = 200, afterUid = '', afterCycle = 0) =>
@@ -53,6 +49,10 @@ export class BotItemSlackIntentQueue {
     !this.readOnly &&
     this.hasTable() &&
     this.transactions.run(() => ackSlackIntent(this.db, uid, cycle, revision))
+  setCard = (uid: string, cycle: number, card: string) =>
+    !this.readOnly &&
+    this.hasTable() &&
+    this.transactions.run(() => setSlackIntentCard(this.db, uid, cycle, card))
   retire = (
     target: Parameters<typeof retireSlackIntents>[1],
     reason?: Parameters<typeof retireSlackIntents>[2],
@@ -63,13 +63,13 @@ export class BotItemSlackIntentQueue {
       : 0
   reconcile = (now = Date.now()) =>
     !this.readOnly && this.hasTable()
-      ? this.transactions.run(() => reconcileSlackIntents(this.db, this.enabled, now))
+      ? this.transactions.run(() => reconcileSlackIntents(this.db, now))
       : { reconciledEvents: 0, retiredStale: 0 }
 
   /** Inside the caller's transaction, once the deleted bot's items are closed. */
   retireBot(botId: string, now: number): void {
     if (this.hasTable()) {
-      reconcileSlackIntents(this.db, this.enabled, now)
+      reconcileSlackIntents(this.db, now)
       retireBotSlackIntents(this.db, botId, 'canceled', now)
     }
   }

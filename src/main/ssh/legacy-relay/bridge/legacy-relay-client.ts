@@ -17,7 +17,7 @@ const METHOD_NOT_FOUND = -32601
 // Longer than the relay's 30s owner grace, which a different client clamps to 250ms on asking.
 const OWNER_RETRY_BUDGET_MS = 35_000
 
-export const REMOTE_CLI_UNAVAILABLE =
+const REMOTE_CLI_UNAVAILABLE =
   'This terminal was started by an older version of Orca, so orca commands are unavailable ' +
   'in it. Run them in a new terminal on this host.'
 
@@ -43,7 +43,7 @@ type LegacyRelayClientOptions = {
 }
 
 /** Another client holds this relay's terminals while attached; never displaced. */
-export class LegacyRelayOwnerHeldError extends Error {
+class LegacyRelayOwnerHeldError extends Error {
   readonly code = 'legacy_relay_owner_held'
   constructor() {
     super('Another Orca client is attached to this relay')

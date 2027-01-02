@@ -1,4 +1,4 @@
-import type { QueuedEditLeaseLoss } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-lease'
+import type { QueuedEditLeaseLoss } from '#shared/native-chat/input/queued-messages/queued-message-edit-lease'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { createMobileQueuedEdit } from './mobile-queued-message-edit-open'
 import {
@@ -10,14 +10,14 @@ import {
   useRef,
   useState
 } from 'react'
-import { agentSessionSendBodyFingerprint } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { queuedMessageWithEdit } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { queuedMessageWithEdit } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   mobileQueuedEditValueKey,
   snapshotMobileQueuedEditInputs
 } from './mobile-queued-message-edit-value'
 import { settleMobileQueuedEdit } from './mobile-queued-message-edit-outcome'
-import { queuedEditPublicationKey } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-publication'
+import { queuedEditPublicationKey } from '#shared/native-chat/input/queued-messages/queued-message-edit-publication'
 import { startMobileQueuedEditLease } from './mobile-queued-message-edit-lease'
 import {
   useMobileNativeChatDraftInputs,
@@ -37,7 +37,7 @@ import {
 } from './mobile-queued-message-edit-draft'
 
 export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditArgs) {
-  const { sessionKey, sessionId, client, mutate, onSendError, onActionResolved } = args
+  const { sessionKey, sessionId, client, mutate, remove, onSendError, onActionResolved } = args
   const active = useRef<Edit | null>(null)
   const [shown, setShown] = useState<Edit | null>(null)
   const latest = useRef(args)
@@ -48,8 +48,10 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
       edit.published = {
         messages: args.messages,
         submissions: args.submissions ?? [],
-        cards: args.cards
+        cards: args.cards,
+        fence: args.fence
       }
+      edit.deleteFingerprintCapable = args.deleteFingerprintCapable === true
     }
   })
   useMobileNativeChatDraftInputs(shown?.scopeKey ?? null)
@@ -176,7 +178,8 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
     const fields = serializeMobileQueuedEdit(edit, args.imagesCapable, args.skillsCapable)
     const desired = queuedMessageWithEdit(edit.body, fields)
     if (!desired.ok) {
-      return false
+      // The card leaving the queue closes this edit; until then the host keeps holding the message.
+      return desired.reason === 'empty' ? remove(edit.messageId) : false
     }
     if (
       !edit.uncertain &&
@@ -212,6 +215,7 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
     close,
     mutate,
     onActionResolved,
+    remove,
     render,
     sessionId,
     settle
@@ -249,8 +253,14 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
 
   const editing = active.current
   const inputDestination = editing ? mobileNativeChatDraftDestination(editing.scopeKey) : null
+  const typed =
+    shown &&
+    queuedMessageWithEdit(
+      shown.body,
+      serializeMobileQueuedEdit(shown, args.imagesCapable, args.skillsCapable)
+    )
   const editor: MobileQueuedMessageInlineEditor | undefined =
-    shown?.scope === sessionKey
+    shown?.scope === sessionKey && typed
       ? {
           messageId: shown.messageId,
           scopeKey: shown.scopeKey,
@@ -260,11 +270,8 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
           text: shown.text,
           saving: mobileQueuedEditSaving(shown),
           canSave:
-            !mobileQueuedEditSaveHeld(shown, args.imagesCapable) &&
-            queuedMessageWithEdit(
-              shown.body,
-              serializeMobileQueuedEdit(shown, args.imagesCapable, args.skillsCapable)
-            ).ok,
+            (typed.ok || typed.reason === 'empty') &&
+            !mobileQueuedEditSaveHeld(shown, args.imagesCapable),
           insertDictation: (insert) => {
             const inserted =
               editing &&

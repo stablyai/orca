@@ -10,6 +10,7 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import { cachedSessionRefsForSession } from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { noteSlicedSessionPatch } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { ownerKeyBelongsToRepo } from '../../../orca-profiles/project-transfer/profile-project-worktree-identity'
+import { ownedByPairedHost } from '../../restoring-sessions/persisted-repo-workspace-keys'
 import { isWslMoveProjectSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { REMOVE_PROJECT_NON_SESSION_DOMAINS } from '../../profile-save-domains'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
@@ -26,8 +27,9 @@ export function collectRemovedRepoWorktreeMetaIds(
   for (const key of Object.keys(worktreeMeta)) {
     if (
       key.startsWith(prefix) &&
-      (pruneHostId === null ||
-        (worktreeMeta[key]?.hostId ?? LOCAL_EXECUTION_HOST_ID) === pruneHostId)
+      (pruneHostId === null
+        ? !ownedByPairedHost(worktreeMeta[key]?.hostId)
+        : (worktreeMeta[key]?.hostId ?? LOCAL_EXECUTION_HOST_ID) === pruneHostId)
     ) {
       removed.add(key)
     }

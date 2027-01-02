@@ -3,14 +3,18 @@ import {
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
 import { TERMINAL_WORKTREE_HOT_RETAIN_LIMIT } from '@/store/terminals/parking/terminal-hidden-view-parking'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { AppState } from '../../../store/types'
 import {
   runtimeHostStatusEntry,
   subscribeAppStoreWithStatuses,
   type RuntimeStatuses
 } from '../../../store/slices/runtime-status/views/runtime-status-owner'
-import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+import {
+  getRuntimeEnvironmentRevision,
+  listedRuntimeEnvironmentRevision
+} from '../../rpc/environment-revisions/runtime-environment-revision'
+import { subscribeSharedBotHosts } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type {
   ActiveSessionTabsSubscription,
   ActiveSubscriptionArgs,
@@ -18,7 +22,7 @@ import type {
 } from './active-session-subscription'
 
 // Match selected plus hot-retained mounted worktrees; a smaller pool resubscribes on every switch among panes that never park.
-export const WARM_WORKTREE_SESSION_SUBSCRIPTION_LIMIT = 1 + TERMINAL_WORKTREE_HOT_RETAIN_LIMIT
+const WARM_WORKTREE_SESSION_SUBSCRIPTION_LIMIT = 1 + TERMINAL_WORKTREE_HOT_RETAIN_LIMIT
 
 type StreamIdentity = {
   connectionGeneration: number
@@ -67,7 +71,7 @@ function currentStreamIdentity(
   return streamIdentity(
     status?.connectionGeneration ?? 0,
     lastVerifiedRuntimeStatus(status)?.runtimeId ?? null,
-    environment ? (environment.pairingRevision ?? environment.createdAt) : undefined
+    listedRuntimeEnvironmentRevision(environment, environmentId)
   )
 }
 
@@ -124,6 +128,16 @@ export function createWarmWorktreeSessionSubscriptions(
       }
     }
   )
+
+  // A share taken away or dismissed changes neither list above. This hears it before the streams held for
+  // its host, which would take the missing row for a host they may follow.
+  const unsubscribeSharedHosts = subscribeSharedBotHosts(() => {
+    for (const [key, entry] of entries) {
+      if (getRuntimeEnvironmentRevision(entry.environmentId) !== entry.pairingRevision) {
+        drop(key)
+      }
+    }
+  })
 
   return {
     select: (args, runtimeId) => {
@@ -188,6 +202,7 @@ export function createWarmWorktreeSessionSubscriptions(
     },
     dispose: () => {
       unsubscribeStore()
+      unsubscribeSharedHosts()
       unsubscribeVisibility()
       selectedKey = null
       for (const key of entries.keys()) {

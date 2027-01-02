@@ -101,9 +101,6 @@
   "auto.components.GitHubItemDialog.f4b1292569": {
     "ko": "이 체크에 기본 AI 에이전트 시작"
   },
-  "auto.components.GitLabItemDialog.00d0d25825": {
-    "ko": "파일, 줄, 댓글이 필요합니다."
-  },
   "auto.components.GitLabItemDialog.4168eb2c51": {
     "ko": "해결"
   },
@@ -466,9 +463,6 @@
   },
   "auto.components.activity.ActivityPrototypePage.b29191b3e0": {
     "ko": "워크트리"
-  },
-  "auto.components.agent.AgentCombobox.48c6a5a9b4": {
-    "ko": "에이전트 검색..."
   },
   "auto.components.agent.AgentCombobox.986f946354": {
     "ko": "빈 터미널"
@@ -1877,9 +1871,6 @@
   "auto.components.settings.ShortcutTerminalPolicyControl.0f55c6f15c": {
     "ko": "Orca와 터미널이 같은 단축키를 사용할 때 어느 쪽에서 처리할지 선택하세요."
   },
-  "auto.components.settings.ShortcutsPane.4b7ae34062": {
-    "ko": "파일을 직접 편집하세요."
-  },
   "auto.components.settings.SourceControlAiActionRecipeDefaults.2037c78a6f": {
     "ko": "템플릿"
   },
@@ -2899,9 +2890,6 @@
   },
   "auto.components.settings.terminal.search.abaa24752d": {
     "ko": "키보드"
-  },
-  "auto.components.settings.terminal.search.ask_before_closing_running_terminals_description": {
-    "ko": "실행 중인 명령이나 에이전트가 있는 터미널을 닫기 전에 확인합니다."
   },
   "auto.components.settings.terminal.search.ask_before_closing_running_terminals_title": {
     "ko": "실행 중인 터미널을 닫기 전에 확인"
@@ -4097,9 +4085,6 @@
   "auto.components.settings.terminal.search.tui": {
     "ko": "TUI"
   },
-  "auto.components.settings.terminal.search.running": {
-    "ko": "실행 중"
-  },
   "auto.components.settings.terminal.search.minimumContrast.contrast": {
     "ko": "대비"
   },
@@ -5065,9 +5050,6 @@
   },
   "auto.components.settings.Settings.c6c01ac209": {
     "ko": "휴대폰에서 터미널과 에이전트를 제어하세요."
-  },
-  "auto.components.settings.MobileRelayBetaNotice.notice": {
-    "ko": "Orca Relay는 베타 버전입니다."
   },
   "auto.components.settings.MobilePairingConnectionOptions.relaySignInDetail": {
     "ko": "이 데스크톱에서 Orca에 로그인하고 휴대폰 연결을 Orca 서버를 통해 전달합니다. LAN 연결에는 계정이 필요하지 않습니다."

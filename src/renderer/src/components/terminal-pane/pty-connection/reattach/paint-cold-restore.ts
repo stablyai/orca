@@ -1,9 +1,11 @@
 import { waitForTerminalReplayWritesParsed } from '@/lib/pane-manager/terminal-replay/replay-guard'
+import { terminalHasStoredInlineImages } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import {
   POST_REPLAY_MODE_RESET,
   RESET_GRAPHIC_RENDITION,
   RELEASE_SYNCHRONIZED_OUTPUT
 } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildFreshShellAfterHistorySequence } from '#shared/terminal/viewport/terminal-fresh-shell-viewport'
 import type { PtyConnectResult } from '../../pty-transport/pty-transport-types'
 import { resolvePositiveTerminalDimensions } from '../../snapshots/terminal-snapshot-replay-paint'
 import { mainStartsPane } from '../spawn/main-starts-pane'
@@ -11,8 +13,10 @@ import {
   applyTerminalLaunchResult,
   captureTerminalLaunchContext
 } from '../startup/terminal-launch-result-policy'
+import { groundEndedPaneOutput, scrollEndedPaneOutputAway } from './kept-pane-output'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
 import { readColdRestoreDestinationRows } from './reattach-grid-fit'
+import { dropRepeatedOldRows } from './repeated-old-rows'
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import type { ReattachPayloadSession } from './reattach-payload-session'
 
@@ -23,9 +27,16 @@ export async function paintColdRestore(
   result: PtyConnectResult,
   coldRestore: NonNullable<PtyConnectResult['coldRestore']>
 ): Promise<boolean> {
+  if (session.mainStartAttach?.keepsOutput) {
+    return startBelowKeptOutput(session, ctx, result)
+  }
   const destinationRows = readColdRestoreDestinationRows(session.pane)
   // Why: shrinking first would promote clipped stale viewport rows into scrollback, beyond the reach of a later viewport-only clear.
-  session.writeReplayData(`${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[H`)
+  const endedPane = scrollEndedPaneOutputAway(session)
+  const dropsRepeats = session.wokenFromSleep === true && !endedPane
+  if (!endedPane) {
+    session.writeReplayData(`${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[H`)
+  }
   await waitForTerminalReplayWritesParsed(session.pane.terminal)
   if (!ctx.isCurrentReattachPayload()) {
     return false
@@ -47,6 +58,7 @@ export async function paintColdRestore(
       session.suppressStructuralReplayPtyResize = false
     }
   }
+  const oldRowsEnd = dropsRepeats ? session.pane.terminal.registerMarker() : undefined
   // Guard raw replay queries from auto-replying into the fresh shell (replay-guard.ts).
   session.writeReplayData(`${RESET_GRAPHIC_RENDITION}${coldRestore.scrollback}`)
   const preparedResume = applyColdRestoreResume(session, ctx, result)
@@ -63,6 +75,36 @@ export async function paintColdRestore(
   if (preparedResume && !ctx.coldRestoreStartup) {
     session.schedulePendingStartupCommandDelivery()
   }
+  if (oldRowsEnd) {
+    await waitForTerminalReplayWritesParsed(session.pane.terminal)
+    // The saved text holds no images, so only the old rows still show them.
+    if (!terminalHasStoredInlineImages(session.pane.terminal)) {
+      dropRepeatedOldRows(session.pane.terminal, oldRowsEnd)
+    }
+    oldRowsEnd.dispose()
+  }
+  return true
+}
+
+/** The pane already shows all its ended terminal printed, so only that program's modes go. */
+async function startBelowKeptOutput(
+  session: ReattachPayloadSession,
+  ctx: ReattachPayloadContext,
+  result: PtyConnectResult
+): Promise<boolean> {
+  const { terminal } = session.pane
+  groundEndedPaneOutput(session)
+  await waitForTerminalReplayWritesParsed(terminal)
+  if (!ctx.isCurrentReattachPayload()) {
+    return false
+  }
+  applyColdRestoreResume(session, ctx, result)
+  if (result.coldRestore?.shellPositionAnsi !== undefined) {
+    session.writeReplayData(buildFreshShellAfterHistorySequence(terminal))
+  } else {
+    session.writeFreshShellViewport()
+  }
+  ackPaintedColdRestore(session, ctx.ptyId)
   return true
 }
 

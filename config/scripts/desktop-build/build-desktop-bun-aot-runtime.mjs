@@ -22,7 +22,6 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { gzipSync } from 'node:zlib'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
 import {
@@ -31,9 +30,15 @@ import {
 } from '../../bundled-bun-aot-runtime.cjs'
 import { buildSqliteMacos, SQLITE_MACOS_PIN } from '../native-build/macos/build-sqlite-macos.mjs'
 import { smokeUsageBackend } from './usage-backend-smoke.mjs'
+import { smokeWorkerHost } from './worker-host-smoke.mjs'
 import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
-import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
-import { BUN_AOT_TYPED_SOURCE_ARGS } from './bun-aot-typed-source.mjs'
+import {
+  assertUsableDesktopOrder,
+  mergePortableAotOrderFiles,
+  supportsBunAotOrder
+} from './bun-aot-order-file.mjs'
+import { BUN_AOT_UNSHIPPED_MODULES, runBunAotBuild } from './bun-aot-compile.mjs'
+import { BUN_AOT_TSCONFIG } from './bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
 const argv = process.argv.slice(2)
@@ -51,7 +56,8 @@ const outDir = resolve(
     join(ROOT, 'out', includeCore ? 'desktop-bun-aot-core' : 'desktop-bun-aot')
 )
 const shouldSmoke = argv.includes('--smoke')
-const disableTrim = argv.includes('--no-trim')
+// Automatic trim only, since plugins may use any API; none on macOS, where trimmed builds start slower.
+const disableTrim = argv.includes('--no-trim') || process.platform === 'darwin'
 const keepFunctionSource = argv.includes('--keep-function-source')
 const isReleaseAsset = argv.includes('--release-asset')
 const recordOrder = argv.includes('--record-order')
@@ -80,6 +86,9 @@ if (
 }
 const useAotOrder =
   !recordOrder && !disableAotOrder && existsSync(orderFilePath) && bunSupportsOrder
+if (useAotOrder && explicitOrderFilePath) {
+  assertUsableDesktopOrder(explicitOrderFilePath)
+}
 if (recordOrder && process.platform !== 'linux') {
   throw new Error('--record-order is only supported on Linux (Bun --aot-record-order limitation).')
 }
@@ -107,7 +116,7 @@ const core = includeCore
       bundledWorkerEntries,
       ROOT
     )
-  : { entries: [], externalModules: [], defineArgs: [] }
+  : { entries: [], externalModules: [], defines: {}, defineArgs: [] }
 
 const { version: rootPackageVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const cliVersion = resolveBundledBunAotCliVersion(rootPackageVersion)
@@ -129,43 +138,33 @@ const stageDir =
   shouldSmoke || recordOrder ? mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-stage-')) : null
 const buildBinPath = stageDir ? join(stageDir, binaryFileName) : runtimeBinPath
 
-const externalModules = [
-  'electron',
-  'node-pty',
-  '@parcel/watcher',
-  'fsevents',
-  'cpu-features',
-  ...core.externalModules
-]
-const bunArgs = [
-  'build',
-  entryPoint,
-  ...bundledWorkerEntries,
-  ...core.entries,
-  '--compile',
-  '--minify',
-  '--no-compile-autoload-dotenv',
-  '--no-compile-autoload-bunfig',
-  '--aot',
-  ...BUN_AOT_TYPED_SOURCE_ARGS,
-  '--aot-allow-code-from-disk',
-  ...(recordOrder ? ['--aot-record-order'] : []),
-  ...(useAotOrder ? [`--aot-order=${orderFilePath}`] : []),
-  ...(disableTrim ? [] : ['--trim']),
-  ...(keepFunctionSource ? [] : ['--no-compile-function-source']),
-  '--define',
-  `__ORCA_CLI_VERSION__=${JSON.stringify(cliVersion)}`,
-  '--define',
-  '__ORCA_BUN_AOT__=true',
-  '--define',
-  '__ORCA_BUNDLED_AOT_WORKERS__=true',
-  '--define',
-  `__ORCA_DESKTOP_AOT_USAGE_ONLY__=${String(!includeCore)}`,
-  ...core.defineArgs,
-  '--outfile',
-  buildBinPath,
-  ...externalModules.flatMap((mod) => ['--external', mod])
-]
+const bunBuildConfig = {
+  entrypoints: [entryPoint, ...bundledWorkerEntries, ...core.entries],
+  minify: true,
+  conditions: ['orca-source'],
+  tsconfig: BUN_AOT_TSCONFIG,
+  subsetMainLocales: includeCore,
+  define: {
+    __ORCA_CLI_VERSION__: JSON.stringify(cliVersion),
+    __ORCA_BUN_AOT__: 'true',
+    __ORCA_BUNDLED_AOT_WORKERS__: 'true',
+    __ORCA_DESKTOP_AOT_USAGE_ONLY__: String(!includeCore),
+    ...core.defines
+  },
+  external: core.externalModules,
+  externalIfImported: BUN_AOT_UNSHIPPED_MODULES,
+  compile: {
+    outfile: buildBinPath,
+    aot: true,
+    aotAllowCodeFromDisk: true,
+    ...(recordOrder ? { aotRecordOrder: true } : {}),
+    ...(useAotOrder ? { aotOrder: orderFilePath } : {}),
+    ...(disableTrim ? {} : { trim: true }),
+    ...(keepFunctionSource ? {} : { functionSource: false }),
+    autoloadDotenv: false,
+    autoloadBunfig: false
+  }
+}
 
 function promoteBinary(sourcePath, targetPath) {
   if (sourcePath === targetPath) {
@@ -237,7 +236,7 @@ function waitForChildExit(child, signal) {
 
 try {
   const compileStart = performance.now()
-  const compileResult = spawnSync(bunExecutable, bunArgs, { cwd: ROOT, stdio: 'inherit' })
+  const compileResult = runBunAotBuild(bunExecutable, bunBuildConfig, ROOT)
   if (compileResult.error) {
     throw new Error(`Failed to invoke ${bunExecutable}: ${compileResult.error.message}`)
   }
@@ -336,121 +335,22 @@ try {
         buildBinPath,
         isolatedCwd,
         cliVersion,
+        recordOrder,
         orderEnv: orderEnv('backend'),
         probeTimeoutMs,
         waitForChildExit
       })
       const backendMs = (performance.now() - backendStart).toFixed(1)
       const utilityStart = performance.now()
-      const smokeJournalDb = join(isolatedCwd, 'smoke-journal.db')
-      const smokeDb = new DatabaseSync(smokeJournalDb)
-      try {
-        smokeDb.exec('PRAGMA journal_mode = WAL')
-      } finally {
-        smokeDb.close()
-      }
-      await new Promise((resolveUtility, rejectUtility) => {
-        const child = spawn(buildBinPath, ['--orca-internal-child', 'utility-worker-host-entry'], {
-          cwd: isolatedCwd,
-          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-          env: { ...process.env, ...orderEnv('utility') }
-        })
-        let stderr = ''
-        let settled = false
-        const settle = (signal, error) => {
-          if (settled) {
-            return
-          }
-          settled = true
-          clearTimeout(timer)
-          void waitForChildExit(child, signal).then(() => {
-            if (error) {
-              rejectUtility(error)
-            } else {
-              resolveUtility()
-            }
-          })
-        }
-        const timer = setTimeout(() => {
-          settle(
-            'SIGKILL',
-            new Error(`utility-worker-host-entry smoke timed out. stderr=${stderr}`)
-          )
-        }, probeTimeoutMs)
-        child.once('error', (error) => {
-          settle('SIGKILL', new Error(`utility-worker-host-entry spawn error: ${error.message}`))
-        })
-        child.stderr.on('data', (chunk) => {
-          stderr += chunk.toString('utf8')
-        })
-        const loadedPorts = new Set()
-        let lastWorkerMessage = ''
-        child.on('message', (raw) => {
-          if (settled || !raw || typeof raw !== 'object') {
-            return
-          }
-          if (raw.__orcaBackendIpc === 'child' && raw.data?.type === 'ready') {
-            child.send({
-              __orcaBackendIpc: 'parent',
-              portIds: [1],
-              data: {
-                type: 'spawn',
-                id: 1,
-                name: 'orca-worktree-catalog',
-                filename: '/nonexistent/worktree-catalog-worker-entry.js'
-              }
-            })
-            child.send({
-              __orcaBackendIpc: 'parent',
-              portIds: [2],
-              data: {
-                type: 'spawn',
-                id: 2,
-                name: 'orca-journal-sql-reader',
-                filename: '/nonexistent/journal-sql-reader-entry.js',
-                workerData: {
-                  filename: smokeJournalDb,
-                  originalFilename: smokeJournalDb
-                }
-              }
-            })
-          } else if (raw.__orcaBackendIpc === 'port-msg' && raw.data?.type === 'loaded') {
-            loadedPorts.add(raw.portId)
-            if (loadedPorts.has(1) && loadedPorts.has(2)) {
-              settle('SIGTERM')
-            }
-          } else if (
-            raw.__orcaBackendIpc === 'port-msg' &&
-            raw.data?.type === 'json-message' &&
-            typeof raw.data.json === 'string'
-          ) {
-            lastWorkerMessage = raw.data.json
-            if (raw.data.json.includes('"type":"failed"')) {
-              settle(
-                'SIGKILL',
-                new Error(
-                  `utility-worker-host-entry worker (portId=${raw.portId}) reported failure: ${raw.data.json} stderr=${stderr}`
-                )
-              )
-            }
-          } else if (
-            raw.__orcaBackendIpc === 'port-msg' &&
-            (raw.data?.type === 'error' || raw.data?.type === 'exit')
-          ) {
-            settle(
-              'SIGKILL',
-              new Error(
-                `utility-worker-host-entry worker (portId=${raw.portId}) failed: ${JSON.stringify(raw.data)} lastMessage=${lastWorkerMessage} stderr=${stderr}`
-              )
-            )
-          }
-        })
-        child.once('exit', (code) => {
-          settle(
-            'SIGKILL',
-            new Error(`utility-worker-host-entry exited early (code=${code}). stderr=${stderr}`)
-          )
-        })
+      await smokeWorkerHost({
+        buildBinPath,
+        bunExecutable,
+        root: ROOT,
+        isolatedCwd,
+        recordOrder,
+        orderEnv: orderEnv('utility'),
+        probeTimeoutMs,
+        waitForChildExit
       })
       const utilityMs = (performance.now() - utilityStart).toFixed(1)
       const scannerStart = performance.now()
@@ -468,6 +368,20 @@ try {
         let stderr = ''
         let settled = false
         let querySent = false
+        const sendRecordedRequest = () => {
+          const request = fixture.recordedRequests.shift()
+          if (request) {
+            child.send({ type: 'request', id: 2, ...request })
+            return
+          }
+          try {
+            child.send({ type: 'shutdown' })
+          } catch {
+            settle('SIGTERM')
+            return
+          }
+          settle(null)
+        }
         const settle = (signal, error) => {
           if (settled) {
             return
@@ -533,14 +447,10 @@ try {
               )
               return
             }
-            try {
-              child.send({ type: 'shutdown' })
-            } catch {
-              settle('SIGTERM')
-              return
-            }
-            settle(null)
-          } else if (raw.type === 'error' && raw.id === 1) {
+            sendRecordedRequest()
+          } else if (raw.type === 'result' && raw.id === 2) {
+            sendRecordedRequest()
+          } else if (raw.type === 'error' && (raw.id === 1 || raw.id === 2)) {
             settle(
               'SIGKILL',
               new Error(
@@ -583,6 +493,7 @@ try {
           )
         }
         const summary = mergePortableAotOrderFiles(orderInputs, orderFilePath)
+        assertUsableDesktopOrder(orderFilePath)
         console.log(
           `[build-desktop-bun-aot] Recorded portable AOT order profile ${orderFilePath} (${summary.lineCount} lines, ${summary.moduleCount} modules, ${summary.functionCount} functions)`
         )

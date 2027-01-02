@@ -4,6 +4,8 @@ import { applySidebarIntroUpdate } from '#shared/settings/sidebar-sections-intro
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { useCornerCards } from '@/lib/notifications/corner-card-turns'
+import { NotificationCardStack } from '../../notifications/NotificationCardStack'
 import { SidebarSectionsIntroHost } from '../sections-intro/SidebarSectionsIntroHost'
 import { useLauncherIntro } from './launcher-intro'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
@@ -31,13 +33,21 @@ function HostShot(): React.JSX.Element {
         </div>
       ) : null}
       <SidebarSectionsIntroHost />
-      <UnifiedSidebarIntroHost />
+      <NotificationCardStack>
+        <UnifiedSidebarIntroHost />
+      </NotificationCardStack>
     </div>
   )
 }
 
 function saveSettingsInMemory(failOnce: boolean): void {
   useLauncherIntro.setState(useLauncherIntro.getInitialState())
+  // Skips the break a promotion waits for.
+  useCornerCards.setState({
+    current: 'unified-sidebar-intro',
+    waiting: new Set(['unified-sidebar-intro']),
+    orcaUpdateShowing: false
+  })
   window.api.settings.set = async (patch) => {
     if (failOnce && patch.unifiedSidebarView?.workspaces === false) {
       failOnce = false

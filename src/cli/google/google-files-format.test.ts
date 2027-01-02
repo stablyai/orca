@@ -81,13 +81,31 @@ it('keeps the next-rows line whole, so a tab name cannot close the fence or forg
   ).toContain('cannot be printed safely')
 })
 
+it('rejects an overflowing number before a Sheets write can skip the cell as null', async () => {
+  const client = new RuntimeClient(tmpdir(), 1_000, null, null)
+  vi.spyOn(client, 'call').mockRejectedValue(new Error('unexpected Sheets write'))
+  const flags = new Map([
+    ['ref', 'sheet-1'],
+    ['range', 'A1'],
+    ['values', '[[1e309,7]]']
+  ])
+  await expect(
+    GOOGLE_FILES_HANDLERS['sheets write']({ flags, client, cwd: tmpdir(), json: true })
+  ).rejects.toMatchObject({ code: 'invalid_argument' })
+})
+
 it('sends an unquoted long ID with its exact digits, so upsert cannot match another row', async () => {
   const client = new RuntimeClient(tmpdir(), 1_000, null, null)
   const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('sent'))
   const flags = new Map([
     ['ref', 'sheet-1'],
     ['key', 'SKU'],
-    ['values', '[[9007199254740993,7],[-9007199254740993,1.5]]']
+    [
+      'values',
+      `[[9007199254740993,7],[-9007199254740993,1.5],
+        [9007199254740993.0,1e21],[9.007199254740993e15,9007199254740993.5],
+        [-900719925474099300E-2,0.012345678901234560],[9.00719925474099301e+18,1e300]]`
+    ]
   ])
   await expect(
     GOOGLE_FILES_HANDLERS['sheets upsert']({ flags, client, cwd: tmpdir(), json: true })
@@ -97,7 +115,11 @@ it('sends an unquoted long ID with its exact digits, so upsert cannot match anot
     expect.objectContaining({
       values: [
         ['9007199254740993', 7],
-        ['-9007199254740993', 1.5]
+        ['-9007199254740993', 1.5],
+        ['9007199254740993', 1e21],
+        ['9007199254740993', 9007199254740994],
+        ['-9007199254740993', 0.01234567890123456],
+        ['9007199254740993010', 1e300]
       ]
     })
   )

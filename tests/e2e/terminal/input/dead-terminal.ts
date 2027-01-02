@@ -15,7 +15,7 @@ export async function removeWorktreeViaStore(page: TestPage, worktreeId: string)
       return
     }
     const result = await state.removeWorktree(
-      { id, executionHostId: worktree.hostId ?? null },
+      { id, executionHostId: worktree.hostId ?? null, checkoutId: worktree.checkoutId ?? null },
       true
     )
     if (!result.ok) {

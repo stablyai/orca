@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import type { SessionOptionDescriptor } from '../../../../src/shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -17,7 +17,6 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import type { NewWorktreeAgentOption } from '../creation/runtime/new-worktree-agent-selection'
 import { LauncherSearchSheet } from './LauncherSearchSheet'
 import { launcherStylesSheet } from './launcher-styles'
-import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import {
   LauncherPickerHome,
   LauncherPickerOption,
@@ -121,6 +120,7 @@ export function LauncherModelPicker(props: {
       value={
         option.valueSource === 'unknown' ? defaultLabel : mobileSessionOptionSummaryValue(option, t)
       }
+      valueLines={to === 'model' ? 3 : undefined}
       disabled={false}
       onPress={() => setPage(to)}
     />
@@ -155,7 +155,7 @@ export function LauncherModelPicker(props: {
           trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
         />
         <View style={styles.pageTop} />
-        <RisenSheetRows style={searchesModels && styles.results}>
+        <View style={searchesModels && styles.results}>
           {page === 'home' ? (
             <LauncherPickerHome
               title={titles.agent}
@@ -217,12 +217,13 @@ export function LauncherModelPicker(props: {
               onInvokeAction={goHome}
             />
           )}
-        </RisenSheetRows>
+        </View>
       </BottomDrawer>
       <LauncherSearchSheet
         visible={visible && searching}
         placeholder={searchLabel}
         onClose={() => setSearching(false)}
+        onSearch={models.onSearch}
       >
         {searchAll}
       </LauncherSearchSheet>

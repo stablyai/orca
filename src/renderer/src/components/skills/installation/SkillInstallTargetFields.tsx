@@ -7,14 +7,15 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { SKILL_INSTALL_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
-import type { SkillInstallProviderId } from '../../../../../shared/skills/installation/skill-install-providers'
+import { isRuntimeServerTooOld } from '#shared/execution-host/runtime-execution-host-health'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { SkillInstallProviderId } from '#shared/skills/installation/skill-install-providers'
 import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { useWslHostsSettingOn } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { findWslHostForDistro } from '../../wsl-move/wsl-move-scope-rows'
+import { findWslHostForDistro } from '../../wsl-move/start-move/wsl-move-scope-rows'
 import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
 import type { SkillInstallHostBlock } from './use-skill-install-host-block'
 import { SkillInstallAgentPicker } from './SkillInstallAgentPicker'
@@ -34,11 +35,10 @@ export function SkillInstallTargetFields(props: {
   executionTarget: { kind: 'wsl'; distro: string } | null
   onExecutionTargetChange(value: { kind: 'wsl'; distro: string } | null): void
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
-  runtimeStatus: ReadonlyMap<string, { status: { capabilities?: string[] } | null }>
+  runtimeStatus: ReadonlyMap<string, RuntimeEnvironmentStatus>
   hostBlock: SkillInstallHostBlock | null
   onLeave(): void
   workspaceChoices: readonly SkillInstallWorkspaceChoice[]
-  requiredCapability?: string
   providers: ReadonlySet<SkillInstallProviderId>
   detectedAgents: readonly string[] | null
   onProvidersChange(next: Set<SkillInstallProviderId>): void
@@ -237,8 +237,7 @@ export function SkillInstallTargetFields(props: {
 function skillInstallMachineOptions(
   props: {
     runtimeEnvironments: readonly { id: string; name: string }[]
-    runtimeStatus: ReadonlyMap<string, { status: { capabilities?: string[] } | null }>
-    requiredCapability?: string
+    runtimeStatus: ReadonlyMap<string, RuntimeEnvironmentStatus>
   },
   t: Translate = translate
 ): HostComboboxOption[] {
@@ -247,16 +246,12 @@ function skillInstallMachineOptions(
     label: t('auto.components.skills.SkillInstallTargetFields.8562dd1e6e', 'This computer')
   }
   const environments = props.runtimeEnvironments.map((environment): HostComboboxOption => {
-    const status = props.runtimeStatus.get(environment.id)?.status
-    const unsupported =
-      status !== null &&
-      status !== undefined &&
-      status.capabilities?.includes(props.requiredCapability ?? SKILL_INSTALL_CAPABILITY) !== true
+    const tooOld = isRuntimeServerTooOld(props.runtimeStatus.get(environment.id))
     return {
       id: environment.id,
       label: environment.name,
-      disabled: unsupported,
-      detail: unsupported
+      disabled: tooOld,
+      detail: tooOld
         ? t('auto.components.skills.SkillInstallTargetFields.0785d0a503', '— update required')
         : undefined
     }

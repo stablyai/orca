@@ -9,7 +9,7 @@ import { assignWorkspaceSessionPartition } from '../../terminal-topology/pane-ow
 import type { HeldLayoutsPoint } from '../workspace-sessions/held-layouts'
 import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-context'
 
-export type PartitionRefSnapshot = {
+type PartitionRefSnapshot = {
   local: WorkspaceSessionState
   remote: Map<WorkspaceSessionPartitionId, WorkspaceSessionState>
   held: HeldLayoutsPoint

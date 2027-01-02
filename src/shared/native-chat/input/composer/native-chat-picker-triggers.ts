@@ -1,14 +1,16 @@
 import type { NativeChatPickerItem } from './native-chat-picker-items'
+import { foldSearchText } from '../../../locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../quick-open/quick-open-path-search'
 
 // `/` is the composer's trigger for every agent. A draft-leading slash is the one
-// that can dispatch; elsewhere the token starts after whitespace and its query
+// that can dispatch; elsewhere it opens after whitespace, or CJK plus an ASCII letter/digit, and
 // allows native `skill:` namespaces while ordinary file paths stay prose.
 export const LEADING_SLASH_TRIGGER = /^\/(\S*)$/
-export const MID_PROMPT_SLASH_TRIGGER = /\s\/(skill:\S*|[^\s/]*)$/
+export const MID_PROMPT_SLASH_TRIGGER =
+  /\/((?<=\s\/)(?:skill:\S*|[^\s/]*)|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30fc\uff0c\u3002\uff01\uff1f\u3001\uff1a\uff1b\uff08\uff09\u3010\u3011\u300a\u300b\u300c\u300d\u300e\u300f\u201c\u201d\u2018\u2019\u2026\u2014]\/)(?:skill:[A-Za-z0-9_.:/-]{0,194}|[A-Za-z0-9][A-Za-z0-9_:-]{0,199}))$/u
 // An agent whose skills carry their own sigil (Codex `$`) also opens its skills alone on it.
 const SKILL_SIGIL_TRIGGER = /(?:^|\s)\$(\S*)$/
 const COMMON_ENV_VARS = new Set(
@@ -17,6 +19,8 @@ const COMMON_ENV_VARS = new Set(
 // Skill names and localized display names can be non-ASCII; shell forms start with punctuation or digits.
 const LEADING_SKILL_NAME = /^[\p{L}\p{M}\p{N}_:-]*/u
 const LEADING_ASCII_NAME = /^[\w:-]*/
+// Ends on a name character, so punctuation typed after the name stays.
+const LEADING_PUNCTUATED_NAME = /^\S*[\p{L}\p{M}\p{N}_:-]/u
 
 /** Match caret $ skill queries, excluding shell forms ($HOME, $5, $(pwd), $?) as Codex does. */
 export function matchSkillSigil(before: string): string | null {
@@ -55,14 +59,14 @@ export function applyPickerSuggestion(
   }
   // Composed too, so an item listed for its decomposed (NFD) name still absorbs the typed rest.
   const completesName = (rest: string): boolean => {
-    const typedName = toComposedSearchQuery(`${query}${rest}`)
-    return names.some((name) => includesComposedSearchText(name.toLowerCase(), typedName))
+    const typedName = toComposedSearchQuery(foldSearchText(`${query}${rest}`))
+    return names.some((name) => includesComposedSearchText(foldSearchText(name), typedName))
   }
-  // The ASCII run is the fallback: Chinese prose can follow a name with no space between.
+  // Longest run first: a name can hold quotes, and Chinese prose can follow it with no space between.
   const rest =
     query === ''
       ? undefined
-      : [LEADING_SKILL_NAME, LEADING_ASCII_NAME]
+      : [LEADING_PUNCTUATED_NAME, LEADING_SKILL_NAME, LEADING_ASCII_NAME]
           .map((pattern) => draft.slice(caret).match(pattern)?.[0] ?? '')
           .find(completesName)
   const nameEnd = caret + (rest?.length ?? 0)

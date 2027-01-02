@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AntigravityAccountSignIn } from './AntigravityAccountSignIn'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
@@ -37,12 +37,14 @@ function signInControls(
     signInDisabled: false,
     url: null,
     line: 'Waiting for you to finish signing in with Google…',
-    copy: { status: 'idle', copy: () => {} },
+    copy: { status: 'idle', copyText: () => {} },
     copyLabel: 'Copy sign-in link',
     start: () => {},
     addAccount: () => {},
     startForAccount: () => {},
+    startedHere: false,
     cancel: () => {},
+    leave: () => {},
     dismissError: () => {},
     send: () => {},
     ...overrides
@@ -53,6 +55,7 @@ function rows(
   state: AntigravityAccountState | null,
   options: {
     error?: string | AntigravityAccountError | null
+    choosing?: boolean
     windowsHost?: boolean
     signIn?: AntigravityChatSignInControls
   } = {}
@@ -60,7 +63,15 @@ function rows(
   return (
     <div className="bg-background p-6">
       <SettingsGroup title="Antigravity">
-        {options.signIn && <AntigravityAccountSignIn signIn={options.signIn} busy={false} />}
+        {options.signIn && (
+          <AntigravityAccountSignIn
+            signIn={options.signIn}
+            choice={options.choosing ? { start: () => {}, close: () => {} } : undefined}
+            busy={false}
+            otherMethods={['oauth-business', 'gemini-api-key', 'agent-platform']}
+            onPickOther={() => {}}
+          />
+        )}
         <AntigravityAgyAccountRows
           state={state}
           error={
@@ -75,7 +86,7 @@ function rows(
             editingId: null,
             pendingIds: new Set(),
             start: () => {},
-            save: () => {},
+            save: async () => {},
             cancel: () => {}
           }}
           {...(options.signIn ? { signIn: options.signIn } : {})}
@@ -120,13 +131,81 @@ export const notSignedInSignInFailed = defineFixture({
     )
 })
 
-export const signingIn = defineFixture({
-  width,
-  render: () =>
-    rows(
-      { accounts: [saved], activeAccountId: null, selectedAccountId: null, currentAccount: null },
-      { signIn: signInControls({ ownFlow: true }) }
+const SIGN_IN_URL = 'https://accounts.google.com/o/oauth2/auth?client_id=example'
+
+/** The dialog over the pane; the frame is tall enough to hold it. */
+const signInDialog = (
+  overrides: Partial<AntigravityChatSignInControls> = {},
+  frameWidth = width,
+  choosing = false
+) =>
+  defineFixture({
+    width: frameWidth,
+    render: () => (
+      <div className="min-h-105 bg-background">
+        {rows(
+          {
+            accounts: [saved, personal],
+            activeAccountId: saved.id,
+            selectedAccountId: saved.id,
+            currentAccount: loggedIn(saved)
+          },
+          {
+            choosing,
+            signIn: signInControls({
+              ownFlow: !choosing,
+              startedHere: !choosing,
+              url: choosing ? null : SIGN_IN_URL,
+              ...overrides
+            })
+          }
+        )}
+      </div>
     )
+  })
+
+export const signingInChoice = signInDialog({}, width, true)
+export const signingInRecovery = signInDialog({
+  startedHere: false,
+  alert: 'Could not cancel sign-in.'
+})
+export const signingIn = signInDialog({ url: null })
+export const signingInReady = signInDialog()
+export const signingInReadyNarrow = signInDialog({}, 380)
+export const signingInPasteCode = signInDialog({ browserOpened: true })
+export const signingInPasteCodeNarrow = signInDialog({ browserOpened: true }, 380)
+export const signingInVerifying = signInDialog({
+  url: null,
+  flow: { flowId: 'flow', phase: 'verifying' }
+})
+export const signingInFailed = signInDialog({
+  ownFlow: false,
+  url: null,
+  alert: 'Sign-in failed. Try again.'
+})
+
+/** Continue with Google moves to the code, and a refused one says why. */
+export const signingInCodeRefused = defineFixture({
+  ...signInDialog({
+    send: (_pasted, refused) => refused('Paste the code Google shows after you sign in.')
+  }),
+  interact: async () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 250))
+    window.api.shell.openUrl = async () => {}
+    const dialog = document.querySelector('[data-slot="dialog-content"]')
+    const press = (label: string) =>
+      [...(dialog?.querySelectorAll('button') ?? [])]
+        .find((button) => button.textContent?.startsWith(label))
+        ?.click()
+    press('Continue with Google')
+    await settle()
+    const input = dialog?.querySelector('input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'wrong')
+    input?.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    press('Continue')
+    await settle()
+  }
 })
 
 export const currentLoginNotSaved = defineFixture({
@@ -342,6 +421,21 @@ export const saveFailedOnCurrentLogin = defineFixture({
         signIn: signInControls(),
         error: 'Could not reach Google to identify the Antigravity account; nothing was saved.'
       }
+    )
+})
+
+export const adcRefreshFailed = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [],
+        activeAccountId: null,
+        selectedAccountId: null,
+        agyAdcAuth: true,
+        currentAccount: null
+      },
+      { error: 'Antigravity accounts could not be loaded.', signIn: signInControls() }
     )
 })
 

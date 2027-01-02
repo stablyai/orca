@@ -2,6 +2,7 @@ import {
   offHostLimitRecorder,
   type CooldownStore
 } from '../../terminal/recovery/terminal-usage-limit-cooldown'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { claudeLaunchAccountId } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
@@ -91,7 +92,11 @@ export const liveSnapshotGuards = (
     ? {
         sessionRowPaneKeys: (sessionId: string): string[] =>
           rt.getAgentStatusRowsForSessionId!(sessionId)
-            .filter((row) => row.agentType === agent && row.providerSession?.id === sessionId)
+            .filter(
+              (row) =>
+                conversationAgentOf(row.agentType) === agent &&
+                row.providerSession?.id === sessionId
+            )
             .map((row) => row.paneKey)
       }
     : {})

@@ -1,11 +1,11 @@
 // One host read about a bot (its Activity, its chats tree, its Items), shared by every surface showing
 // that bot. Ordinary reads serialize and may supersede a stalled automatic retry.
-import { documentHidden } from '@/lib/bot-visibility-listener'
+import { documentHidden } from '@/lib/bots/hosts/bot-visibility-listener'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
+import { reuseEqualJson } from '#shared/reuse-equal-json'
 import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
-import { BotReadMoreFailed } from '../../../../../shared/bots/core/bot-read-more-failed'
+import { BotReadMoreFailed } from '#shared/bots/core/bot-read-more-failed'
 import { addBotReadAsk, botReadLoadAsk, type BotHostReadOptions } from './bot-host-read-asks'
 import { callBotRpcWithAuthority, type BotReadAuthority } from './bot-read-authority'
 import {
@@ -75,6 +75,8 @@ type BotReadMethod =
   | 'bots.activity'
   | 'bots.chatTree'
   | 'bots.items.owner.list'
+  | 'bots.wishes.list'
+  | 'bots.projectChoices'
   | 'pairedServerAsks.list'
 
 export function createBotHostRead<T, Method extends BotReadMethod>(
