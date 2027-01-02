@@ -37,6 +37,7 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
+import { useUnifiedIntroShowing } from '../unified-intro/launcher-intro'
 
 const SetupScriptPromptCardShell = lazy(() =>
   import('./SetupScriptPromptCardShell').then((module) => ({
@@ -48,6 +49,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
   const sidebarOpen = useAppStoreKey('sidebarOpen')
+  const introShowing = useUnifiedIntroShowing()
   const repos = useAppStoreKey('repos')
   const activeRepoId = useAppStoreKey('activeRepoId')
   const activeWorktree = useWorktreeById(useAppStoreKey('activeWorktreeId'))
@@ -128,6 +130,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   useEffect(() => {
     if (
       !sidebarOpen ||
+      introShowing ||
       !activeRepo ||
       !isGitRepoKind(activeRepo) ||
       isSuppressed ||
@@ -145,7 +148,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
       promptState,
       trackedPromptKeys: trackedPromptKeysRef.current
     })
-  }, [activeRepo, activeRepoHostIdentity, isSuppressed, promptState, sidebarOpen])
+  }, [activeRepo, activeRepoHostIdentity, introShowing, isSuppressed, promptState, sidebarOpen])
 
   const handleConfigure = useCallback(() => {
     if (!activeRepo) {
@@ -359,8 +362,10 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     })
   }, [activeRepo, editedSetupDraft, promptState, saveSetupCandidate])
 
+  // Hide rather than unmount during the unified sidebar walkthrough so unsaved edits survive.
   const promptTargetHidden =
     !sidebarOpen ||
+    introShowing ||
     !activeRepo ||
     !activeRepoHostIdentity ||
     !isGitRepoKind(activeRepo) ||

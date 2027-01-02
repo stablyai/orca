@@ -4,7 +4,6 @@ import { translate } from '@/i18n/i18n'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { useCornerCards } from '@/lib/notifications/corner-card-turns'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 
 /** `open` runs from Try it until its hint is answered; `outro` is the card after that. */
@@ -20,10 +19,9 @@ export const useLauncherIntro = create<{
   outro: false
 }))
 
-/** Other one-time prompts wait their turn. */
+/** Active unified-sidebar walkthrough on the sidebar (`open` / `outro`). */
 export function useUnifiedIntroShowing(): boolean {
-  const offering = useCornerCards((state) => state.current === 'unified-sidebar-intro')
-  const showing = useLauncherIntro((state) => offering || state.saving || state.open || state.outro)
+  const showing = useLauncherIntro((state) => state.open || state.outro)
   return isMainWindow() && showing
 }
 
