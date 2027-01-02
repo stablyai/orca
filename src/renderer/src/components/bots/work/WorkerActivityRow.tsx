@@ -76,7 +76,7 @@ function Elapsed({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const open = sessionWorkerIsRunning(worker)
-  const counting = open && look.group === 'working'
+  const counting = open && look.group === 'working' && !look.phase
   const now = useNow(1_000, counting)
   if (open && !counting) {
     return <>{sessionWorkerRestingLabel(look, coordinator)}</>
@@ -157,7 +157,8 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                 >
                   <AgentTypeIcon agentType={worker?.agent ?? null} size={14} />
                 </NativeChatEventIcon>
-              ) : look && !(worker?.state === 'working' && look.group === 'working') ? (
+              ) : look &&
+                !(worker?.state === 'working' && look.group === 'working' && !look.phase) ? (
                 <StatusIndicator status={look.status} />
               ) : props.dot ? (
                 <AgentStateDot state={props.dot} />
@@ -172,7 +173,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             meta={
               props.meta !== undefined ? (
                 props.meta
-              ) : worker && look && (look.group !== 'working' || badge) ? (
+              ) : worker && look && (look.group !== 'working' || badge || look.phase) ? (
                 <Elapsed worker={worker} look={look} coordinator={props.coordinator} />
               ) : null
             }
