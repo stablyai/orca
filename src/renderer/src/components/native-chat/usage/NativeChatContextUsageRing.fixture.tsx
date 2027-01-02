@@ -77,3 +77,49 @@ export const percentOnly = defineFixture({
     frame.querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')?.click()
   }
 })
+
+export const withCompact = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="flex h-[28rem] items-end justify-end bg-background p-4">
+      <NativeChatContextUsageRing usage={usage} onCompact={() => {}} />
+    </div>
+  ),
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')?.click()
+  }
+})
+
+const longBreakdown = summarizeContextUsage({
+  usedTokens: 912_000,
+  windowTokens: 1_000_000,
+  percentage: 91.2,
+  estimated: false,
+  categories: [
+    { name: 'System prompt', tokens: 4_100 },
+    { name: 'System tools', tokens: 8_900 },
+    { name: 'MCP tools', tokens: 61_000 },
+    { name: 'MCP instructions', tokens: 3_200 },
+    { name: 'Custom agents', tokens: 2_400 },
+    { name: 'Memory files', tokens: 5_700 },
+    { name: 'Skills', tokens: 6_300 },
+    { name: 'Messages', tokens: 787_400 },
+    { name: 'Free space', tokens: 55_000 },
+    { name: 'Autocompact buffer', tokens: 33_000 },
+    ...['github', 'linear', 'slack', 'notion', 'sentry', 'figma'].map((server, index) => ({
+      name: `mcp__${server}`,
+      tokens: 40_000 - index * 4_000,
+      deferred: true as const
+    }))
+  ]
+})
+
+/** More rows than the card's height cap: they scroll, and Compact stays below them. */
+export const withCompactScrolling = defineFixture({
+  ...withCompact,
+  render: () => (
+    <div className="flex h-[34rem] items-end justify-end bg-background p-4">
+      <NativeChatContextUsageRing usage={longBreakdown} onCompact={() => {}} />
+    </div>
+  )
+})

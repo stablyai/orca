@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -317,9 +318,12 @@ function scrollCardByKey(
 
 /** Composer ring for context-window usage; hover, click, tap, or Enter shows the provider's breakdown. */
 export function NativeChatContextUsageRing({
-  usage
+  usage,
+  onCompact
 }: {
   usage: NativeChatContextUsageSummary
+  /** Present only where the chat can compact. */
+  onCompact?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
@@ -423,6 +427,25 @@ export function NativeChatContextUsageRing({
             percent={percent}
             scrollerRef={cardScroller}
           />
+          {onCompact ? (
+            // Below the scrolling rows, so a long breakdown never hides it.
+            <div className="shrink-0 border-t border-border px-4 py-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full"
+                // As the ring: a click must not pull focus out of the composer.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setOpen(false)
+                  onCompact()
+                }}
+              >
+                {t('components.native-chat.contextUsage.compact', 'Compact')}
+              </Button>
+            </div>
+          ) : null}
         </PopoverContent>
       </Popover>
     </div>
