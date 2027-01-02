@@ -14,7 +14,7 @@ import {
   type MobileDictationChunk
 } from './mobile-dictation-chunk-order'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import { hostDictationTerms } from './runtime-dictation-terms'
+import { hostDictationTermsWithWorkspace } from './runtime-dictation-terms'
 import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cleanup'
 import type { DictationTerm } from '#shared/speech/dictation/dictation-dictionary'
 import { cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
@@ -48,7 +48,13 @@ export class RuntimeMobileDictationController {
   private readonly sessions = new Map<string, MobileDictationSession>()
   private readonly preparing = new Map<string, { id: string; cancel: () => void }>()
 
-  constructor(private readonly getStore: () => RuntimeStore | null) {}
+  constructor(
+    private readonly getStore: () => RuntimeStore | null,
+    private readonly resolveTerms: (
+      store: RuntimeStore,
+      worktreeId: string | undefined
+    ) => Promise<DictationTerm[]> = hostDictationTermsWithWorkspace
+  ) {}
 
   async start(params: {
     dictationId: string
@@ -73,7 +79,7 @@ export class RuntimeMobileDictationController {
     if (!clientId) {
       throw new Error('dictation_requires_mobile_client')
     }
-    // A canceled start waiting on a model must not resume later and stop a newer recording.
+    // A canceled start waiting on model readiness or vocabulary must not overwrite a newer recording.
     const preparation = new AbortController()
     const attempt = {
       id: params.dictationId,
@@ -81,6 +87,9 @@ export class RuntimeMobileDictationController {
     }
     this.preparing.get(clientId)?.cancel()
     this.preparing.set(clientId, attempt)
+    const owner = `mobile:${clientId}:${params.dictationId}`
+    let session: MobileDictationSession
+    let terms: DictationTerm[]
     try {
       const modelState = await waitForPromiseWithSignal(
         getSpeechModelManager(store).getModelState(modelId),
@@ -96,29 +105,35 @@ export class RuntimeMobileDictationController {
         await this.stopSession(previous, { discard: true })
         preparation.signal.throwIfAborted()
       }
+      terms = await waitForPromiseWithSignal(
+        this.resolveTerms(store, params.worktreeId),
+        preparation.signal
+      )
+      preparation.signal.throwIfAborted()
+      if (this.preparing.get(clientId) !== attempt) {
+        throw new Error('dictation_canceled')
+      }
+      session = {
+        id: params.dictationId,
+        owner,
+        clientId,
+        modelId,
+        terms,
+        state: 'starting',
+        transcript: new DictationTranscript(),
+        errors: [],
+        reportedRevision: 0,
+        reportedAt: 0,
+        chunkOrder: new MobileDictationChunkOrder(),
+        audioLimitReached: false
+      }
+      this.sessions.set(clientId, session)
     } finally {
       if (this.preparing.get(clientId) === attempt) {
         this.preparing.delete(clientId)
       }
     }
 
-    const owner = `mobile:${clientId}:${params.dictationId}`
-    const terms = hostDictationTerms(store, params.worktreeId)
-    const session: MobileDictationSession = {
-      id: params.dictationId,
-      owner,
-      clientId,
-      modelId,
-      terms,
-      state: 'starting',
-      transcript: new DictationTranscript(),
-      errors: [],
-      reportedRevision: 0,
-      reportedAt: 0,
-      chunkOrder: new MobileDictationChunkOrder(),
-      audioLimitReached: false
-    }
-    this.sessions.set(clientId, session)
     try {
       await getSpeechSttService(store).startDictation(
         modelId,
@@ -128,6 +143,9 @@ export class RuntimeMobileDictationController {
         dictationTextSettingsFor({ ...store.getSettings(), voice })
       )
       if (this.sessions.get(clientId) !== session) {
+        await getSpeechSttService(store)
+          .stopDictation(owner, { discard: true })
+          .catch(() => undefined)
         throw new Error('dictation_canceled')
       }
       session.state = 'active'

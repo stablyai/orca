@@ -26815,7 +26815,9 @@
           "add": "新增",
           "repoNameHint": "將存放庫名稱用作提示",
           "repoNameHintDescription": "幫助辨識存放庫名稱。",
-          "repoSaveFailed": "無法儲存此存放庫的術語。執行此存放庫的主機可能需要更新 Orca。"
+          "repoSaveFailed": "無法儲存此存放庫的術語。執行此存放庫的主機可能需要更新 Orca。",
+          "workspaceSymbols": "從工作區符號產生詞彙表",
+          "workspaceSymbolsDescription": "從作用中工作區開啟及最近編輯的檔案與代理對話中擷取符號識別符，供內建聽寫使用（啟用雲端轉錄時也會將其作為關鍵字傳送）。手動定義的拼寫始終優先。與外部工具共用詞彙表在專案設定中依專案個別控制。"
         },
         "micTest": {
           "test": "測試",
@@ -27831,6 +27833,15 @@
     "paneHeader": {
       "split": "分割窗格",
       "buttons": "窗格標題列按鈕"
+    },
+    "RepositoryDictationVocabularySection": {
+      "title": "共用聽寫詞彙表",
+      "description": "允許外部聽寫工具透過本機 CLI 或 RPC 讀取此專案篩選後的工作區符號術語、代理對話中的識別符，以及個人聽寫詞典術語與口語別名。絕不共用原始檔或對話紀錄。",
+      "keywordDictation": "聽寫",
+      "keywordVocabulary": "詞彙表",
+      "keywordSymbols": "工作區符號",
+      "keywordTools": "voxt voltip",
+      "saveFailed": "無法儲存聽寫詞彙表共用設定。此專案所在主機上的 Orca 可能需要更新。"
     }
   },
   "dashboardPopout": {

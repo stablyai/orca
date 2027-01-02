@@ -17,6 +17,7 @@ export function normalizeDictationTerms(value: unknown): DictationTerm[] | undef
   for (const entry of value) {
     const term: unknown = entry?.term
     const heardAs: unknown = entry?.heardAs
+    const hint: unknown = entry?.hint
     if (typeof term !== 'string' || !term.trim()) {
       continue
     }
@@ -31,7 +32,8 @@ export function normalizeDictationTerms(value: unknown): DictationTerm[] | undef
     seen.add(id)
     terms.push({
       term: spelling,
-      ...(alias ? { heardAs: alias } : {})
+      ...(alias ? { heardAs: alias } : {}),
+      ...(hint === true ? { hint: true as const } : {})
     })
   }
   return terms.slice(0, MAX_DICTATION_TERMS)

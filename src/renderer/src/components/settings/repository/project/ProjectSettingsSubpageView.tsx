@@ -19,6 +19,7 @@ import { getRepositoryIconSectionId } from '../repository-settings-targets'
 import { RepositoryIconPicker } from '../identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from '../RepositoryJiraProjectSection'
+import { RepositoryDictationVocabularySection } from '../RepositoryDictationVocabularySection'
 import { RepositorySidebarVisibilitySection } from '../RepositorySidebarVisibilitySection'
 import { RepositoryWorkspaceCleanupSection } from '../workspace-cleanup/RepositoryWorkspaceCleanupSection'
 import { RepositoryWorktreeDefaultsSection } from '../worktrees/RepositoryWorktreeDefaultsSection'
@@ -112,6 +113,12 @@ export function ProjectSettingsSubpageView(
             </div>
             <RepositoryJiraProjectSection
               key={`${selectedHostId}:${repo.id}`}
+              repo={repo}
+              updateRepo={updateSelectedRepo}
+              forceVisible
+            />
+            <RepositoryDictationVocabularySection
+              key={`dictation-vocab:${selectedHostId}:${repo.id}`}
               repo={repo}
               updateRepo={updateSelectedRepo}
               forceVisible

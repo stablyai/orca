@@ -16,6 +16,7 @@ import {
 import { getRepositoryFormatterSearchEntry } from './RepositoryFormatterSection'
 import { getRepositoryAgentTrustSearchEntry } from './RepositoryAgentTrustSection'
 import { getRepositoryBrowserProfileSearchEntry } from './RepositoryBrowserProfileSection'
+import { getRepositoryDictationVocabularySearchEntry } from './RepositoryDictationVocabularySection'
 import {
   getProjectEnvVarsSearchEntry,
   getProjectMembersSearchEntry,
@@ -164,6 +165,7 @@ function getRepositorySearchParts(
   return {
     agentTrust: getRepositoryAgentTrustSearchEntry(),
     browserProfile: getRepositoryBrowserProfileSearchEntry(t),
+    dictationVocabularySharing: getRepositoryDictationVocabularySearchEntry(t),
     jira,
     displayName,
     icon,
@@ -197,7 +199,7 @@ export function getRepositoryPaneSearchEntries(
   }
   add('worktrees', getRepositoryFormatterSearchEntry(t))
   add('agents', parts.agentTrust, parts.browserProfile)
-  add('general', parts.jira, parts.displayName, parts.icon)
+  add('general', parts.jira, parts.dictationVocabularySharing, parts.displayName, parts.icon)
   add('members', getProjectMembersSearchEntry(t))
   add(
     'secrets',
@@ -229,6 +231,7 @@ export function getRepositoryPaneSearchMetadata(
   const identity = [
     parts.agentTrust,
     parts.browserProfile,
+    parts.dictationVocabularySharing,
     parts.jira,
     parts.displayName,
     parts.icon

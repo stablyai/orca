@@ -79,6 +79,8 @@ const oneOf =
 
 const string: FieldCheck = (value) => (typeof value === 'string' ? value : undefined)
 
+const booleanValue: FieldCheck = (value) => (typeof value === 'boolean' ? value : undefined)
+
 const finiteNumber: FieldCheck = (value) => (Number.isFinite(value) ? value : undefined)
 
 const stringList: FieldCheck = (value) =>
@@ -105,6 +107,7 @@ export const REPO_UPDATE_CHECKS = {
   kind: null,
   symlinkPaths: clearable(stringList),
   dictationTerms: dropUnless(normalizeDictationTerms),
+  dictationVocabularySharing: dropUnless(booleanValue),
   issueSourcePreference: clearable(oneOf(ISSUE_SOURCE_PREFERENCES)),
   defaultJiraProject: dropUnless(normalizeJiraProjectReference),
   ghAccount: clearable(orNull((value) => normalizeGhAccountBinding(value) ?? undefined)),

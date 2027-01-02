@@ -162,6 +162,23 @@ export declare function dpapiUnprotectData(blob: Uint8Array): Uint8Array | null
 /** Encrypts under the current user with DPAPI (no entropy); throws on failure. Used to seed tests. */
 export declare function dpapiProtectData(data: Uint8Array): Uint8Array
 
+export type VerifiedRegularFileRead = {
+  /** Normalized DOS/UNC path bound to the opened handle via GetFinalPathNameByHandleW. */
+  finalPath: string
+  /** Up to `maxBytes` read directly from that verified handle. */
+  data: Uint8Array
+}
+
+/**
+ * Opens each path with FILE_FLAG_OPEN_REPARSE_POINT off the main thread, rejects non-disk files,
+ * directories, and reparse points on the opened handle, resolves its kernel final path via
+ * GetFinalPathNameByHandleW, and reads up to `maxBytes` directly from that same handle.
+ */
+export declare function readVerifiedRegularFilesAsync(
+  paths: readonly string[],
+  maxBytes: number
+): Promise<(VerifiedRegularFileRead | null)[]>
+
 /** Whether the resolved binary exports `name`; loads it, but calls nothing else. */
 export declare function hasNativeExport(name: string): boolean
 

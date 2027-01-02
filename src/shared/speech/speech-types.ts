@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { DictationTerm } from './dictation/dictation-dictionary'
 export type SpeechModelType =
   | 'transducer'
@@ -141,6 +142,8 @@ export type VoiceSettings = {
   dictationTerms?: DictationTerm[]
   /** Adds the current repo's name as a hint (DictationTerm.hint). Absent = on. */
   dictationRepoNameHint?: boolean
+  /** Generates dynamic built-in dictation terms from symbols in the active workspace. Absent = on. */
+  dictationWorkspaceVocabulary?: boolean
   /** Sends each dictation's text through the AI cleanup agent before it lands. Absent = off. */
   aiCleanup?: boolean
   /** The agent the user agreed to send dictated text to; cleanup stays off for any other. */
@@ -154,6 +157,15 @@ export type VoiceSettings = {
 /** Where a dictation goes: an engine in the desktop's own process takes repoTerms, a host resolves worktreeId itself. */
 export type DictationContext = {
   worktreeId?: string
+  /** Owning host for `worktreeId`; remote SSH/runtime paths must never be scanned on local desktop disk. */
+  executionHostId?: ExecutionHostId
+  worktreePath?: string
+  /** Open files in the active local worktree (active editor file first) for prioritized symbol extraction. */
+  openFilePaths?: string[]
+  /** Open worktree-relative file paths for owning-host remote workspace symbol extraction. */
+  openFileRelativePaths?: string[]
+  /** Pre-sanitized technical identifiers from active conversation context (never raw prose). */
+  conversationTerms?: string[]
   repoTerms?: DictationTerm[]
   repoName?: string
 }

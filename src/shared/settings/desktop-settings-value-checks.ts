@@ -253,6 +253,7 @@ export const VOICE_FIELD_CHECKS: { readonly [K in keyof VoiceSettings]-?: ValueC
   speechGpu: isOpt(isOneOf(['auto', 'off'])),
   dictationTerms: isOpt((v) => Array.isArray(v) && v.every(isStrictObject(DICTATION_TERM_SPEC))),
   dictationRepoNameHint: isOpt(isBool),
+  dictationWorkspaceVocabulary: isOpt(isBool),
   aiCleanup: isOpt(isBool),
   aiCleanupConsentAgent: isOpt(isStr),
   aiCleanupInstructions: isOpt(isStr),

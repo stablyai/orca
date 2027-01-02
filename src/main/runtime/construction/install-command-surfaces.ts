@@ -32,6 +32,7 @@ export function installCommandSurfaces(
     nativeChatDraftResolutions: startupPrompts.nativeChatDraftResolutions,
     accounts: host.accounts,
     mobileSpeechOwners: commands.mobileSpeechOwners,
+    dictationVocabulary: commands.dictationVocabulary,
     browserDrivers: browser.browserDrivers,
     messageWaiters: input.messageWaiters
   })

@@ -28175,7 +28175,9 @@
           "add": "Adicionar",
           "repoNameHint": "Usar o nome do repositório como dica",
           "repoNameHintDescription": "Ajuda a reconhecer o nome do repositório.",
-          "repoSaveFailed": "Não foi possível salvar os termos do repositório. O host deste repositório pode precisar de uma atualização do Orca."
+          "repoSaveFailed": "Não foi possível salvar os termos do repositório. O host deste repositório pode precisar de uma atualização do Orca.",
+          "workspaceSymbols": "Gerar vocabulário a partir de símbolos do espaço de trabalho",
+          "workspaceSymbolsDescription": "Extrai identificadores de símbolos de arquivos abertos e editados recentemente e de conversas com agentes no espaço de trabalho ativo para o ditado integrado (e os envia como palavras-chave quando a transcrição na nuvem está ativada). Grafias manuais sempre têm prioridade. Compartilhar o vocabulário com ferramentas externas é controlado separadamente por projeto nas Configurações do projeto."
         },
         "micTest": {
           "test": "Testar",
@@ -29235,6 +29237,15 @@
     "paneHeader": {
       "split": "Dividir",
       "buttons": "Botões do cabeçalho"
+    },
+    "RepositoryDictationVocabularySection": {
+      "title": "Compartilhar vocabulário de ditado",
+      "description": "Permite que ferramentas externas de ditado leiam termos filtrados de símbolos do espaço de trabalho, identificadores de conversas com agentes e termos do seu dicionário pessoal de ditado com aliases falados deste projeto via CLI local ou RPC. Nunca compartilha arquivos-fonte nem transcrições de chat.",
+      "keywordDictation": "ditado",
+      "keywordVocabulary": "vocabulário",
+      "keywordSymbols": "símbolos do espaço de trabalho",
+      "keywordTools": "voxt voltip",
+      "saveFailed": "Não foi possível salvar o compartilhamento do vocabulário de ditado. O Orca no host deste projeto pode precisar de uma atualização."
     }
   },
   "csv": {

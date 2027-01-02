@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import type { GrantAccessOptions, WindowsAce, WindowsDacl } from '@orca/windows-security'
 import type { WindowsSecurityAddon } from './windows-security-addon'
 
@@ -151,6 +151,21 @@ export function createFakeWindowsSecurity(): FakeWindowsSecurity {
     processResourcesAsync: async () => [],
     dpapiUnprotectData: (blob) => blob,
     dpapiProtectData: (data) => data,
+    readVerifiedRegularFilesAsync: async (addonPaths, maxBytes) =>
+      addonPaths.map((addonPath) => {
+        const filePath = plainPath(addonPath)
+        if (!existsSync(filePath)) {
+          return null
+        }
+        const info = lstatSync(filePath)
+        if (info.isSymbolicLink() || !info.isFile()) {
+          return null
+        }
+        return {
+          finalPath: realpathSync(filePath),
+          data: readFileSync(filePath).subarray(0, maxBytes)
+        }
+      }),
     hasNativeExport: () => true,
     getDaclAces: (addonPath) => {
       const path = record('get', addonPath)

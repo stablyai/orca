@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { MAX_DICTATION_VOCABULARY_LIMIT } from '../../speech/dictation/dictation-vocabulary-types'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
 
 const AUDIO_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
@@ -101,5 +102,21 @@ export const OPENAI_SPEECH_KEY_MAX_LENGTH = 1024
 export const OpenAiSpeechKeySet = lazyZodSchema(() =>
   z.object({
     apiKey: z.string().trim().min(1).max(OPENAI_SPEECH_KEY_MAX_LENGTH)
+  })
+)
+
+export const DictationVocabularyRead = lazyZodSchema(() =>
+  z
+    .object({
+      worktree: OptionalString,
+      limit: z.number().int().min(1).max(MAX_DICTATION_VOCABULARY_LIMIT).optional()
+    })
+    .optional()
+)
+
+export const DictationWorkspaceSymbolsScan = lazyZodSchema(() =>
+  z.object({
+    worktree: requiredString('Missing worktree selector'),
+    openFileRelativePaths: z.array(z.string().min(1).max(1024)).max(20).optional()
   })
 )

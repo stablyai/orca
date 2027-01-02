@@ -26800,7 +26800,9 @@
           "add": "Ekle",
           "repoNameHint": "Repo adını ipucu olarak kullan",
           "repoNameHintDescription": "Repo adının tanınmasına yardımcı olur.",
-          "repoSaveFailed": "Reponun terimleri kaydedilemedi. Bu reponun ana makinesinde Orca güncellemesi gerekebilir."
+          "repoSaveFailed": "Reponun terimleri kaydedilemedi. Bu reponun ana makinesinde Orca güncellemesi gerekebilir.",
+          "workspaceSymbols": "Çalışma alanı sembollerinden sözlük oluştur",
+          "workspaceSymbolsDescription": "Yerleşik dikte için etkin çalışma alanındaki açık ve yakın zamanda düzenlenmiş dosyalardan ve ajan sohbetlerinden sembol tanımlayıcılarını çıkarır (bulut dökümü açık olduğunda bunları anahtar sözcük olarak da gönderir). Elle tanımlanan yazımlar her zaman önceliklidir. Sözlüğün harici araçlarla paylaşımı Proje Ayarları bölümünde proje bazında ayrı olarak kontrol edilir."
         },
         "micTest": {
           "test": "Test et",
@@ -27834,6 +27836,15 @@
     "paneHeader": {
       "split": "Böl",
       "buttons": "Başlık düğmeleri"
+    },
+    "RepositoryDictationVocabularySection": {
+      "title": "Dikte sözlüğünü paylaş",
+      "description": "Harici dikte araçlarının bu proje için filtrelenmiş çalışma alanı sembol terimlerini, ajan sohbeti tanımlayıcılarını ve kişisel dikte sözlüğünüzdeki terimler ile konuşma takma adlarını yerel CLI veya RPC üzerinden okumasına izin verir. Kaynak dosyaları veya sohbet dökümleri asla paylaşılmaz.",
+      "keywordDictation": "dikte",
+      "keywordVocabulary": "sözlük",
+      "keywordSymbols": "çalışma alanı sembolleri",
+      "keywordTools": "voxt voltip",
+      "saveFailed": "Dikte sözlüğü paylaşımı kaydedilemedi. Bu projenin barındırıcısındaki Orca uygulamasının güncellenmesi gerekebilir."
     }
   },
   "dashboardPopout": {

@@ -14,6 +14,7 @@ import { getRepositoryIconSectionId } from './repository-settings-targets'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
+import { RepositoryDictationVocabularySection } from './RepositoryDictationVocabularySection'
 import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
 import { RepositoryWindowsRuntimeSection } from './runtime/RepositoryWindowsRuntimeSection'
@@ -111,6 +112,12 @@ export function RepositoryIdentitySearchRows(
 
       <RepositoryJiraProjectSection
         key={`${selectedHostId}:${repo.id}`}
+        repo={repo}
+        updateRepo={updateSelectedRepo}
+        forceVisible={forceVisible}
+      />
+      <RepositoryDictationVocabularySection
+        key={`dictation-vocab:${selectedHostId}:${repo.id}`}
         repo={repo}
         updateRepo={updateSelectedRepo}
         forceVisible={forceVisible}

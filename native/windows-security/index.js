@@ -37,6 +37,8 @@ module.exports = {
   processResourcesAsync: () => getAddon().processResourcesAsync(),
   dpapiUnprotectData: (blob) => getAddon().dpapiUnprotectData(blob),
   dpapiProtectData: (data) => getAddon().dpapiProtectData(data),
+  readVerifiedRegularFilesAsync: (paths, maxBytes) =>
+    getAddon().readVerifiedRegularFilesAsync(paths, maxBytes),
   // Reads the binding this package resolved, so a build probe tests the binary the app loads.
   hasNativeExport: (name) => typeof getAddon()[name] === 'function'
 }

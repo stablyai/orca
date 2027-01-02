@@ -5,6 +5,7 @@ import type { RuntimeMessageWaiters } from '../orchestration/mailbox/runtime-mes
 import type { RuntimeMobileDictationController } from '../speech/runtime-mobile-dictation-controller'
 import type { RuntimeMobileSpeechCatalog } from '../speech/runtime-mobile-speech-catalog'
 import type { LazyMobileSpeechOwners } from '../speech/lazy-mobile-speech-owners'
+import type { RuntimeDictationVocabularyController } from '../speech/runtime-dictation-vocabulary-controller'
 import type { RuntimeNativeChatDraftResolutions } from '../agent-session/launch/runtime-native-chat-draft-resolutions'
 import type { RuntimeSessionSearchSettingsController } from '../integrations/ai-vault/runtime-session-search-settings'
 
@@ -26,6 +27,8 @@ export type RuntimeServiceCommandSurface = {
   feedMobileDictation: RuntimeMobileDictationController['feed']
   finishMobileDictation: RuntimeMobileDictationController['finish']
   cancelMobileDictation: RuntimeMobileDictationController['cancel']
+  getDictationVocabulary: RuntimeDictationVocabularyController['getVocabulary']
+  scanDictationWorkspaceSymbols: RuntimeDictationVocabularyController['scanWorkspaceSymbols']
   getAllBrowserDrivers: RuntimeBrowserDriverController['getAll']
   reclaimBrowserForDesktop: RuntimeBrowserDriverController['reclaimForDesktop']
   waitForMessage: RuntimeMessageWaiters['wait']
@@ -39,6 +42,7 @@ type RuntimeServiceCommandOwners = {
   nativeChatDraftResolutions: RuntimeNativeChatDraftResolutions
   accounts: RuntimeAccountController
   mobileSpeechOwners: LazyMobileSpeechOwners
+  dictationVocabulary: RuntimeDictationVocabularyController
   browserDrivers: RuntimeBrowserDriverController
   messageWaiters: RuntimeMessageWaiters
 }
@@ -52,6 +56,7 @@ export function installRuntimeServiceCommandSurface(
   const drafts = owners.nativeChatDraftResolutions
   const accounts = owners.accounts
   const speechOwners = owners.mobileSpeechOwners
+  const dictationVocabulary = owners.dictationVocabulary
   const browsers = owners.browserDrivers
   const waiters = owners.messageWaiters
   Object.assign(target, {
@@ -90,6 +95,9 @@ export function installRuntimeServiceCommandSurface(
         .then((dictation) => dictation.finish(params, accounts.getCommitMessageAgentEnvironment())),
     cancelMobileDictation: (params) =>
       speechOwners.loadMobileDictation().then((dictation) => dictation.cancel(params)),
+    getDictationVocabulary: dictationVocabulary.getVocabulary.bind(dictationVocabulary),
+    scanDictationWorkspaceSymbols:
+      dictationVocabulary.scanWorkspaceSymbols.bind(dictationVocabulary),
     getAllBrowserDrivers: browsers.getAll.bind(browsers),
     reclaimBrowserForDesktop: browsers.reclaimForDesktop.bind(browsers),
     waitForMessage: waiters.wait.bind(waiters),

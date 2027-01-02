@@ -4,7 +4,7 @@ import { SPEECH_MODEL_CATALOG } from './model-catalog'
 import { getSupportedSpeechModelSelection } from './speech-platform-support'
 
 export function reconcileUnsupportedSpeechSettings(
-  store: Store,
+  store: Pick<Store, 'getSettings' | 'updateSettings'>,
   platform: NodeJS.Platform = process.platform,
   architecture: string = process.arch
 ): boolean {

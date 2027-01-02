@@ -19,6 +19,7 @@ export type RawWindowsSecurityBinding = Omit<
   | 'processResourcesAsync'
   | 'dpapiUnprotectData'
   | 'dpapiProtectData'
+  | 'readVerifiedRegularFilesAsync'
 > &
   Partial<
     Pick<
@@ -29,6 +30,7 @@ export type RawWindowsSecurityBinding = Omit<
       | 'processResourcesAsync'
       | 'dpapiUnprotectData'
       | 'dpapiProtectData'
+      | 'readVerifiedRegularFilesAsync'
     >
   >
 
@@ -263,6 +265,20 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
           throw new Error('dpapiProtectData is unavailable in windows-security; rebuild the addon')
         }
         return raw.dpapiProtectData(data)
+      },
+      readVerifiedRegularFilesAsync: async (paths, maxBytes) => {
+        if (
+          typeof raw.readVerifiedRegularFilesAsync !== 'function' ||
+          raw.hasNativeExport?.('readVerifiedRegularFilesAsync') === false
+        ) {
+          throw new Error(
+            'readVerifiedRegularFilesAsync is unavailable in windows-security; rebuild the addon'
+          )
+        }
+        return raw.readVerifiedRegularFilesAsync(
+          paths.map((filePath) => toNamespacedPath(filePath)),
+          maxBytes
+        )
       },
       // Staged orcad binaries are loaded directly (.node) without index.js's hasNativeExport wrapper.
       hasNativeExport: (name) =>

@@ -32,6 +32,7 @@ import { publishDictationMeter } from './dictation-meter-store'
 import { useDictationSilenceStop } from './use-dictation-silence-stop'
 import { stopAfterSilenceSeconds } from '#shared/speech/dictation/dictation-silence-stop'
 import { useDictationSpeechEvents } from './use-dictation-speech-events'
+import { useDictationVocabularyRefresh } from './use-dictation-vocabulary-refresh'
 import { useDictationSpeechModelSetup } from './use-dictation-speech-model-setup'
 import { shouldHoldForCleanup, useDictationCleanup } from './use-dictation-cleanup'
 import { NO_DICTATION_LIVE_TEXT } from '@/store/slices/dictation/dictation'
@@ -51,6 +52,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
   const setLiveText = appStoreActions.setLiveText
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const voice = useAppStoreKey('settings', (settings) => settings?.voice)
+  useDictationVocabularyRefresh(voice)
   const terminalShortcutPolicy = useAppStoreKey(
     'settings',
     (settings) => settings?.terminalShortcutPolicy

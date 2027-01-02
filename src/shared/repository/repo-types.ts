@@ -124,6 +124,8 @@ export type Repo = {
   orcadRetained?: OrcadRetainedMarker
   /** Dictation terms used only in this repo, kept in Orca (on the repo's host), never in the checkout. */
   dictationTerms?: DictationTerm[]
+  /** Opt-in: allow external tools via local CLI/RPC to read sanitized dictation terms for this repo. Absent/false = off. */
+  dictationVocabularySharing?: boolean
   /** Browser profile new tabs in this repo use, on the repo's own host. Absent follows the Browser setting. */
   browserProfileId?: string
 }

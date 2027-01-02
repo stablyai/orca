@@ -80,7 +80,11 @@ describe('which project fields an update may clear', () => {
   })
 
   it('never clears or replaces a saved value with a malformed one', () => {
-    expect(sanitizeEveryField(true)).toStrictEqual(all(UNCHECKED, true))
+    expect(sanitizeEveryField(true)).toStrictEqual({
+      ...all(UNCHECKED, true),
+      dictationVocabularySharing: true
+    })
+    expect(sanitizeRepoUpdate({ dictationVocabularySharing: 'yes' })).toStrictEqual({})
     expect(() => sanitizeRepoUpdate({ editorFormatter: 7 })).toThrow()
   })
 })

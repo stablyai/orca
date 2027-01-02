@@ -9,6 +9,7 @@
 #include <wincred.h>
 
 #include "connection-owner.h"
+#include "contained-file-read.h"
 #include "drive-connection.h"
 #include "isolated-spawn.h"
 #include "process-resources.h"
@@ -684,6 +685,8 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
               Napi::Function::New(env, IsolatedSpawnBreaksAwayFromJob));
   exports.Set("dpapiUnprotectData", Napi::Function::New(env, DpapiUnprotectData));
   exports.Set("dpapiProtectData", Napi::Function::New(env, DpapiProtectData));
+  exports.Set("readVerifiedRegularFilesAsync",
+              Napi::Function::New(env, ReadVerifiedRegularFilesAsync));
   return exports;
 }
 

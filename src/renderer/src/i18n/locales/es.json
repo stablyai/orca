@@ -25749,7 +25749,9 @@
           "add": "Añadir",
           "repoNameHint": "Usar el nombre del repo como pista",
           "repoNameHintDescription": "Ayuda a reconocer el nombre del repo.",
-          "repoSaveFailed": "No se pudieron guardar los términos del repo. Puede que el host de este repo necesite actualizar Orca."
+          "repoSaveFailed": "No se pudieron guardar los términos del repo. Puede que el host de este repo necesite actualizar Orca.",
+          "workspaceSymbols": "Generar vocabulario a partir de símbolos del espacio de trabajo",
+          "workspaceSymbolsDescription": "Extrae identificadores de símbolos de archivos abiertos y editados recientemente y de conversaciones con agentes en el espacio de trabajo activo para el dictado integrado (y los envía como palabras clave cuando la transcripción en la nube está activada). Las grafías manuales siempre tienen prioridad. Compartir el vocabulario con herramientas externas se controla por separado por proyecto en Ajustes del proyecto."
         },
         "micTest": {
           "test": "Probar",
@@ -26947,6 +26949,15 @@
     "paneHeader": {
       "split": "Dividir",
       "buttons": "Botones del encabezado"
+    },
+    "RepositoryDictationVocabularySection": {
+      "title": "Compartir vocabulario de dictado",
+      "description": "Permite que herramientas externas de dictado lean términos filtrados de símbolos del espacio de trabajo, identificadores de conversaciones con agentes y términos de tu diccionario personal de dictado con alias hablados para este proyecto mediante CLI o RPC local. Nunca comparte archivos fuente ni transcripciones de chat.",
+      "keywordDictation": "dictado",
+      "keywordVocabulary": "vocabulario",
+      "keywordSymbols": "símbolos del espacio de trabajo",
+      "keywordTools": "voxt voltip",
+      "saveFailed": "No se pudo guardar la configuración para compartir el vocabulario de dictado. Es posible que Orca en el host de este proyecto necesite una actualización."
     }
   },
   "dashboardPopout": {
