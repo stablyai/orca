@@ -18,6 +18,7 @@ export type PairedLocalSplitLayout = {
   groupLayout?: TabGroupLayoutNode
   activeGroupId?: string | null
   updatedAt: number
+  accessedAt?: number
 }
 
 function isSplitDirection(value: unknown): value is TabGroupSplitDirection {
@@ -150,11 +151,16 @@ export function parsePairedLocalSplitLayout(raw: unknown): PairedLocalSplitLayou
       : groups[0]!.id
   const updatedAt =
     typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0
+  const accessedAt =
+    typeof raw.accessedAt === 'number' && Number.isFinite(raw.accessedAt)
+      ? raw.accessedAt
+      : undefined
   return {
     groups,
     ...(groupLayout ? { groupLayout } : {}),
     activeGroupId,
-    updatedAt
+    updatedAt,
+    ...(accessedAt !== undefined ? { accessedAt } : {})
   }
 }
 

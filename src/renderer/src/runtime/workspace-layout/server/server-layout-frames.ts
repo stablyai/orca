@@ -6,7 +6,8 @@ import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/t
 import {
   createPairedSeparateLayoutObserver,
   forgetPairedLocalSplitLayoutHost,
-  forgetPairedLocalSplitLayoutWorkspace
+  forgetPairedLocalSplitLayoutWorkspace,
+  movePairedLocalFrameTabToGroup
 } from './paired-local-split-layout-controller'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
@@ -83,6 +84,29 @@ const needsClientHostedPlacementRefresh = (s: AppState, e: string, w: string, sk
 /** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
   return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
+}
+
+function createSeparateLayoutForStream(options: {
+  store: FramesStore
+  environmentId: string
+  isLive: () => boolean
+  getGated: () => ReadonlySet<string>
+  isApplyingFrame: () => boolean
+  onEnabled: () => void
+  onDisabled: () => void
+}) {
+  return createPairedSeparateLayoutObserver({
+    environmentId: options.environmentId,
+    initialSeparate: isSeparatePairedSplitLayoutWorkspace(
+      options.store.getState().settings,
+      options.environmentId
+    ),
+    isLive: options.isLive,
+    getGated: options.getGated,
+    isApplyingFrame: options.isApplyingFrame,
+    onEnabled: options.onEnabled,
+    onDisabled: options.onDisabled
+  })
 }
 
 function openServerFrames(
@@ -205,22 +229,14 @@ function openServerFrames(
   }
   const stopControlWatch = onServerControlConnected(environmentId, reportAgain)
   const frameStore = createServerFramesStore(store, environmentId, () => gated)
-  const separateLayout = createPairedSeparateLayoutObserver({
+  const separateLayout = createSeparateLayoutForStream({
+    store,
     environmentId,
-    initialSeparate: isSeparatePairedSplitLayoutWorkspace(store.getState().settings, environmentId),
     isLive: () => live,
     getGated: () => gated,
     isApplyingFrame: () => frameStore.isApplying(),
-    onEnabled: () => {
-      viewReport.close()
-      viewReport.reset()
-    },
-    onDisabled: () => {
-      if (live) {
-        sync.redraw(gated)
-        reportAgain()
-      }
-    }
+    onEnabled: () => (viewReport.close(), viewReport.reset()),
+    onDisabled: () => void (live && (sync.redraw(gated), reportAgain()))
   })
 
   const handleWaitTimer = followServerHandles(translator, (frame) => sync.receive(frame))
@@ -369,7 +385,9 @@ function openServerFrames(
           worktreeId,
           translator,
           redraw: () => sync.redraw([worktreeId]),
-          capabilities: serverCapabilities()
+          capabilities: serverCapabilities(),
+          moveLocalTabToGroup: (tabId, groupId, index) =>
+            movePairedLocalFrameTabToGroup(store.getState(), worktreeId, tabId, groupId, index)
         })
       : null
   )

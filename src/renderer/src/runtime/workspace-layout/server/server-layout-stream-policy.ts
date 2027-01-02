@@ -160,8 +160,10 @@ export function createServerLayoutApplyRoute(options: {
   >
   readonly redraw: () => void
   readonly capabilities: readonly string[]
+  readonly moveLocalTabToGroup?: (tabId: string, groupId: string, index?: number) => boolean
 }): ServerLayoutApplyRoute {
-  const { environmentId, worktreeId, translator, redraw, capabilities } = options
+  const { environmentId, worktreeId, translator, redraw, capabilities, moveLocalTabToGroup } =
+    options
   return {
     environmentId,
     serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
@@ -172,7 +174,8 @@ export function createServerLayoutApplyRoute(options: {
     guardsDrawnGroupRatios: capabilities.includes(LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY),
     movesPanesToTabs: capabilities.includes(LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY),
     movesTabsToWorkspaces: capabilities.includes(LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY),
-    serverLayout: () => translator.serverLayout(worktreeId)
+    serverLayout: () => translator.serverLayout(worktreeId),
+    ...(moveLocalTabToGroup ? { moveLocalTabToGroup } : {})
   }
 }
 

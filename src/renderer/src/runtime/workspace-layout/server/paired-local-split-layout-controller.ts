@@ -8,7 +8,8 @@ import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/publishe
 import {
   isSeparatePairedSplitLayoutWorkspace,
   mergeLocalSplitViewSelection,
-  reconcilePublishedLayoutWithLocalSplitLayout
+  reconcilePublishedLayoutWithLocalSplitLayout,
+  relocateTabInLocalSplitLayout
 } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
 import {
   hydratePairedLocalSplitGroups,
@@ -16,9 +17,15 @@ import {
   type PairedLocalSplitLayout
 } from '#shared/workspace-layout/tab-groups/paired-local-split-layout-codec'
 import { createPairedLocalSplitLayoutStore } from '#shared/workspace-layout/tab-groups/paired-local-split-layout-storage'
-import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import type {
+  Tab,
+  TabGroup,
+  TabGroupLayoutNode
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
+import { isDrawnTabHeld } from '../intents/layout-owner-drawn-tab-holds'
 import type { WindowLayoutCommand } from '../commands/layout-apply-send'
 import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
 
@@ -107,7 +114,7 @@ export function sanitizeCommandForSeparatePairedSplitLayout(
   worktreeId: string,
   command: WindowLayoutCommand,
   route: ServerLayoutApplyRoute
-): { command: WindowLayoutCommand; localTargetGroupId?: string } {
+): { command: WindowLayoutCommand; localTargetGroupId?: string; localTargetIndex?: number } {
   if (command.type === 'openEditorTab') {
     recordPairedLocalPendingTabGroup(environmentId, worktreeId, command.tabId, command.groupId)
     const { groupId: _g, split: _s, index: _i, ...rest } = command
@@ -147,8 +154,12 @@ export function sanitizeCommandForSeparatePairedSplitLayout(
         : undefined) ??
       serverLayout?.groups[0]?.id ??
       command.groupId
-    const { index: _i, ...rest } = command
-    return { command: { ...rest, groupId: serverGroupId }, localTargetGroupId: command.groupId }
+    const { index: localTargetIndex, ...rest } = command
+    return {
+      command: { ...rest, groupId: serverGroupId },
+      localTargetGroupId: command.groupId,
+      ...(localTargetIndex !== undefined ? { localTargetIndex } : {})
+    }
   }
   return { command }
 }
@@ -158,6 +169,7 @@ type LocalSplitStoreSlice = {
   groupsByWorktree: Record<string, TabGroup[]>
   layoutByWorktree?: Record<string, TabGroupLayoutNode>
   activeGroupIdByWorktree: Record<string, string>
+  unifiedTabsByWorktree?: Record<string, Tab[]>
 }
 
 function sameLocalSplitStructure(
@@ -225,23 +237,99 @@ export function seedPairedLocalSplitLayoutsOnEnable(
   }
 }
 
+const DEFAULT_HELD_TABS: Pick<HeldDrawnTabs, 'isTabHeld'> = {
+  isTabHeld: isDrawnTabHeld
+}
+
+function collectReservedLocalSplitGroupIds(options: {
+  environmentId: string
+  worktreeId: string
+  drawnGroups: readonly TabGroup[]
+  drawnTabs: readonly Tab[]
+  existing: PairedLocalSplitLayout | null
+  remoteTabIds: ReadonlySet<string>
+  held: Pick<HeldDrawnTabs, 'isTabHeld'>
+}): Set<string> {
+  const { environmentId, worktreeId, drawnGroups, drawnTabs, existing, remoteTabIds, held } =
+    options
+  const entityByTabId = new Map<string, string>()
+  for (const tab of drawnTabs) {
+    entityByTabId.set(tab.id, tab.entityId)
+  }
+  const isHeldUnpublished = (tabId: string): boolean => {
+    if (remoteTabIds.has(tabId)) {
+      return false
+    }
+    if (held.isTabHeld(worktreeId, tabId)) {
+      return true
+    }
+    const entityId = entityByTabId.get(tabId)
+    return entityId !== undefined && held.isTabHeld(worktreeId, entityId)
+  }
+
+  const reserved = new Set<string>()
+  const remembered = new Set<string>()
+  const rememberHeldGroup = (tabId: string, groupId: string): void => {
+    if (remembered.has(tabId)) {
+      return
+    }
+    remembered.add(tabId)
+    recordPairedLocalPendingTabGroup(environmentId, worktreeId, tabId, groupId)
+    const entityId = entityByTabId.get(tabId)
+    if (entityId && entityId !== tabId) {
+      recordPairedLocalPendingTabGroup(environmentId, worktreeId, entityId, groupId)
+    }
+  }
+
+  for (const group of drawnGroups) {
+    if (group.tabOrder.length === 0 || held.isTabHeld(worktreeId, group.id)) {
+      reserved.add(group.id)
+    }
+    for (const tabId of group.tabOrder) {
+      if (isHeldUnpublished(tabId)) {
+        reserved.add(group.id)
+        rememberHeldGroup(tabId, group.id)
+      }
+    }
+  }
+  for (const group of existing?.groups ?? []) {
+    if (held.isTabHeld(worktreeId, group.id)) {
+      reserved.add(group.id)
+    }
+    for (const tabId of group.tabIds) {
+      if (isHeldUnpublished(tabId)) {
+        reserved.add(group.id)
+        rememberHeldGroup(tabId, group.id)
+      }
+    }
+  }
+  return reserved
+}
+
 /** Project one server-published workspace layout onto this computer's local split layout. */
 export function projectPairedServerLayoutWithLocalSplits(
   environmentId: string,
   worktreeId: string,
   state: LocalSplitStoreSlice,
   remoteLayout: PublishedWorkspaceLayout,
-  view: DesktopLayoutView
+  view: DesktopLayoutView,
+  held: Pick<HeldDrawnTabs, 'isTabHeld'> = DEFAULT_HELD_TABS
 ): { layout: PublishedWorkspaceLayout; view: DesktopLayoutView } {
   if (!isSeparatePairedSplitLayoutWorkspace(state.settings, environmentId, worktreeId)) {
     return { layout: remoteLayout, view }
   }
   const hostId = toRuntimeExecutionHostId(environmentId)
   const existing = pairedLocalSplitLayoutStore.get(hostId, worktreeId)
-  const drawnGroups = state.groupsByWorktree[worktreeId] ?? []
-  const reservedEmptyGroupIds = new Set(
-    drawnGroups.filter((group) => group.tabOrder.length === 0).map((group) => group.id)
-  )
+  const remoteTabIds = new Set(remoteLayout.tabs.map((tab) => tab.id))
+  const reservedEmptyGroupIds = collectReservedLocalSplitGroupIds({
+    environmentId,
+    worktreeId,
+    drawnGroups: state.groupsByWorktree[worktreeId] ?? [],
+    drawnTabs: state.unifiedTabsByWorktree?.[worktreeId] ?? [],
+    existing,
+    remoteTabIds,
+    held
+  })
   const preferredGroupIdByTabId = peekPairedLocalPendingTabGroups(environmentId, worktreeId)
   const { layout, reconciled } = reconcilePublishedLayoutWithLocalSplitLayout(
     remoteLayout,
@@ -252,7 +340,6 @@ export function projectPairedServerLayoutWithLocalSplits(
       preferredGroupIdByTabId
     }
   )
-  const remoteTabIds = new Set(remoteLayout.tabs.map((tab) => tab.id))
   consumeMatchedPendingTabGroups(environmentId, worktreeId, remoteTabIds)
 
   if (reconciled.groups.length > 0) {
@@ -273,6 +360,93 @@ export function projectPairedServerLayoutWithLocalSplits(
     layout,
     view: mergeLocalSplitViewSelection(view, worktreeId, reconciled)
   }
+}
+
+/**
+ * Apply a requested local target group after a server reply whose answering frame may already
+ * have projected the minted tab into the local active group. Relocates the tab immediately when
+ * already placed; otherwise records a pending target for the upcoming frame.
+ */
+export function applyPairedLocalTabTargetAfterReply(options: {
+  environmentId: string
+  worktreeId: string
+  tabId: string
+  targetGroupId: string
+  targetIndex?: number
+  moveLocalTabToGroup?: (tabId: string, groupId: string, index?: number) => boolean
+  redraw?: () => void
+}): boolean {
+  const {
+    environmentId,
+    worktreeId,
+    tabId,
+    targetGroupId,
+    targetIndex,
+    moveLocalTabToGroup,
+    redraw
+  } = options
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  const existing = pairedLocalSplitLayoutStore.get(hostId, worktreeId)
+  const relocated = relocateTabInLocalSplitLayout(existing, tabId, targetGroupId, targetIndex)
+  if (!relocated) {
+    recordPairedLocalPendingTabGroup(environmentId, worktreeId, tabId, targetGroupId)
+    return false
+  }
+  if (!sameLocalSplitStructure(existing, relocated)) {
+    pairedLocalSplitLayoutStore.set(hostId, worktreeId, relocated)
+  }
+  const movedLocally = moveLocalTabToGroup?.(tabId, targetGroupId, targetIndex) === true
+  if (!movedLocally) {
+    redraw?.()
+  }
+  return true
+}
+
+/** Synchronously move or reorder a frame-drawn tab into a local split group in the renderer store. */
+export function movePairedLocalFrameTabToGroup(
+  state: {
+    groupsByWorktree: Record<string, TabGroup[]>
+    moveUnifiedTabToGroup: (
+      tabId: string,
+      targetGroupId: string,
+      opts?: { index?: number; activate?: boolean; recordInteraction?: boolean }
+    ) => boolean
+    reorderUnifiedTabs: (
+      groupId: string,
+      orderedTabIds: string[],
+      opts?: { recordInteraction?: boolean; layoutOwnerHandled?: boolean }
+    ) => void
+  },
+  worktreeId: string,
+  tabId: string,
+  groupId: string,
+  index?: number
+): boolean {
+  if (
+    state.moveUnifiedTabToGroup(tabId, groupId, {
+      ...(index !== undefined ? { index } : {}),
+      activate: true,
+      recordInteraction: false
+    })
+  ) {
+    return true
+  }
+  if (index === undefined) {
+    return false
+  }
+  const group = state.groupsByWorktree[worktreeId]?.find((candidate) => candidate.id === groupId)
+  if (!group || !group.tabOrder.includes(tabId)) {
+    return false
+  }
+  const withoutTab = group.tabOrder.filter((id) => id !== tabId)
+  const insertAt = Math.min(Math.max(index, 0), withoutTab.length)
+  const nextOrder = [...withoutTab]
+  nextOrder.splice(insertAt, 0, tabId)
+  state.reorderUnifiedTabs(groupId, nextOrder, {
+    recordInteraction: false,
+    layoutOwnerHandled: true
+  })
+  return true
 }
 
 /** Observe live setting toggles and local split edits for one paired server's layout stream. */

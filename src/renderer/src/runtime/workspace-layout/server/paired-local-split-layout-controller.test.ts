@@ -12,6 +12,7 @@ import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/publishe
 import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { getGeneralPaneSearchEntries } from '@/components/settings/general/general-search'
 import { matchesSettingsSearch } from '@/components/settings/search/settings-search'
+import { holdDrawnTabs } from '../intents/layout-owner-drawn-tab-holds'
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
 import {
   handleServerLayoutReply,
@@ -55,6 +56,16 @@ function emptyView(): DesktopLayoutView {
     lastFocusedAt: {},
     panes: {},
     editorDrafts: {}
+  }
+}
+
+function makeSplit(first: string, second: string, ratio = 0.5): TabGroupLayoutNode {
+  return {
+    type: 'split',
+    direction: 'horizontal',
+    ratio,
+    first: { type: 'leaf', groupId: first },
+    second: { type: 'leaf', groupId: second }
   }
 }
 
@@ -570,13 +581,7 @@ describe('live toggle transitions', () => {
       { id: 'g-left', worktreeId: WS, activeTabId: 't1', tabOrder: ['t1'] },
       { id: 'g-right', worktreeId: WS, activeTabId: 't2', tabOrder: ['t2'] }
     ]
-    const displayedLayout: TabGroupLayoutNode = {
-      type: 'split',
-      direction: 'horizontal',
-      ratio: 0.42,
-      first: { type: 'leaf', groupId: 'g-left' },
-      second: { type: 'leaf', groupId: 'g-right' }
-    }
+    const displayedLayout = makeSplit('g-left', 'g-right', 0.42)
 
     // false -> true: seed from currently displayed layout so tabs do not jump.
     seedPairedLocalSplitLayoutsOnEnable(ENV, [WS], {
@@ -621,13 +626,7 @@ describe('live toggle transitions', () => {
     ])
 
     // true -> false: resumes rendering the paired server's shared layout immediately.
-    const remoteThreeWay: TabGroupLayoutNode = {
-      type: 'split',
-      direction: 'horizontal',
-      ratio: 0.33,
-      first: { type: 'leaf', groupId: 'r1' },
-      second: { type: 'leaf', groupId: 'r2' }
-    }
+    const remoteThreeWay = makeSplit('r1', 'r2', 0.33)
     const remoteShared = makeServerLayout(
       [
         { id: 'r1', tabIds: ['t1'] },
@@ -647,5 +646,207 @@ describe('live toggle transitions', () => {
       emptyView()
     )
     expect(afterDisable.layout).toBe(remoteShared)
+  })
+
+  it('preserves local split groups containing held unpublished tabs across intervening remote frames', () => {
+    const splitTree = makeSplit('g-a', 'g-staged', 0.55)
+    const drawnGroups: TabGroup[] = [
+      { id: 'g-a', worktreeId: WS, activeTabId: 't-a', tabOrder: ['t-a'] },
+      { id: 'g-staged', worktreeId: WS, activeTabId: 'p-staged', tabOrder: ['p-staged'] }
+    ]
+    capturePairedLocalSplitLayoutFromState(ENV, WS, {
+      groupsByWorktree: { [WS]: drawnGroups },
+      layoutByWorktree: { [WS]: splitTree },
+      activeGroupIdByWorktree: { [WS]: 'g-staged' }
+    })
+
+    // Stage browser tab P in g-staged via drawn tab hold before server publishes P.
+    const releaseHold = holdDrawnTabs([{ workspace: WS, ids: ['p-staged'] }])
+    cleanups.push(releaseHold)
+
+    const stateWhileHeld = {
+      settings: { keepPairedSplitLayoutSeparate: true },
+      groupsByWorktree: { [WS]: drawnGroups },
+      layoutByWorktree: { [WS]: splitTree },
+      activeGroupIdByWorktree: { [WS]: 'g-staged' }
+    }
+
+    // Intervening remote frame omits P: group g-staged and splitTree must NOT collapse.
+    const interveningRemote = makeServerLayout([{ id: 'r1', tabIds: ['t-a'] }], {
+      type: 'leaf',
+      groupId: 'r1'
+    })
+    const duringHold = projectPairedServerLayoutWithLocalSplits(
+      ENV,
+      WS,
+      stateWhileHeld,
+      interveningRemote,
+      emptyView()
+    )
+    expect(duringHold.layout.groups.map((g) => g.id)).toEqual(['g-a', 'g-staged'])
+    expect(duringHold.layout.groupLayout).toEqual(splitTree)
+    expect(pairedLocalSplitLayoutStore.get(HOST, WS)?.groups.map((g) => g.id)).toEqual([
+      'g-a',
+      'g-staged'
+    ])
+
+    // When P finally arrives on a remote frame and hold releases, P lands in g-staged.
+    const arrivalRemote = makeServerLayout([{ id: 'r1', tabIds: ['t-a', 'p-staged'] }], {
+      type: 'leaf',
+      groupId: 'r1'
+    })
+    const onArrival = projectPairedServerLayoutWithLocalSplits(
+      ENV,
+      WS,
+      stateWhileHeld,
+      arrivalRemote,
+      emptyView()
+    )
+    releaseHold()
+    expect(onArrival.layout.groups).toEqual([
+      { id: 'g-a', tabIds: ['t-a'] },
+      { id: 'g-staged', tabIds: ['p-staged'] }
+    ])
+    expect(onArrival.layout.groupLayout).toEqual(splitTree)
+
+    // Once a held tab is cancelled (not held and omitted by remote), the emptied group collapses.
+    const afterCancel = projectPairedServerLayoutWithLocalSplits(
+      ENV,
+      WS,
+      {
+        settings: { keepPairedSplitLayoutSeparate: true },
+        groupsByWorktree: { [WS]: [drawnGroups[0]!] },
+        activeGroupIdByWorktree: { [WS]: 'g-a' }
+      },
+      interveningRemote,
+      emptyView()
+    )
+    expect(afterCancel.layout.groups).toEqual([{ id: 'g-a', tabIds: ['t-a'] }])
+  })
+
+  it('relocates detached pane tab to requested local target group after answering frame drew it in active group', () => {
+    const splitTree = makeSplit('g-a', 'g-b', 0.5)
+    const localGroups: TabGroup[] = [
+      { id: 'g-a', worktreeId: WS, activeTabId: 't-src', tabOrder: ['t-src'] },
+      { id: 'g-b', worktreeId: WS, activeTabId: 't-other', tabOrder: ['t-other'] }
+    ]
+    capturePairedLocalSplitLayoutFromState(ENV, WS, {
+      groupsByWorktree: { [WS]: localGroups },
+      layoutByWorktree: { [WS]: splitTree },
+      activeGroupIdByWorktree: { [WS]: 'g-a' }
+    })
+
+    const serverBefore = makeServerLayout([{ id: 'r1', tabIds: ['t-src', 't-other'] }], {
+      type: 'leaf',
+      groupId: 'r1'
+    })
+    const movedLocally: { tabId: string; groupId: string; index?: number }[] = []
+    let redrawCount = 0
+    cleanups.push(
+      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+        worktreeId === WS
+          ? {
+              environmentId: ENV,
+              serverTabId: (id) => id,
+              desktopTabId: (id) => id,
+              redraw: () => {
+                redrawCount += 1
+              },
+              serverLayout: () => serverBefore,
+              moveLocalTabToGroup: (tabId, groupId, index) => {
+                movedLocally.push({ tabId, groupId, index })
+                return true
+              }
+            }
+          : null
+      )
+    )
+
+    // User detaches a pane from t-src targeting g-b while g-a is active.
+    const detachApply = serverLayoutApplyFor(
+      ENV,
+      WS,
+      {
+        type: 'movePaneToNewTab',
+        tabId: 't-src',
+        leafId: 'leaf-2',
+        groupId: 'g-b',
+        index: 0,
+        windowDetach: { ptyId: 'pty-1' }
+      },
+      { settings: { activeRuntimeEnvironmentId: null, keepPairedSplitLayoutSeparate: true } }
+    )
+    expect(detachApply).not.toBeNull()
+
+    // Answering frame arrives BEFORE handleServerLayoutReply and initially projects t-detached into active g-a.
+    const answeringRemote = makeServerLayout(
+      [{ id: 'r1', tabIds: ['t-src', 't-other', 't-detached'] }],
+      { type: 'leaf', groupId: 'r1' }
+    )
+    const beforeReply = projectPairedServerLayoutWithLocalSplits(
+      ENV,
+      WS,
+      {
+        settings: { keepPairedSplitLayoutSeparate: true },
+        groupsByWorktree: { [WS]: localGroups },
+        layoutByWorktree: { [WS]: splitTree },
+        activeGroupIdByWorktree: { [WS]: 'g-a' }
+      },
+      answeringRemote,
+      emptyView()
+    )
+    expect(beforeReply.layout.groups).toEqual([
+      { id: 'g-a', tabIds: ['t-src', 't-detached'] },
+      { id: 'g-b', tabIds: ['t-other'] }
+    ])
+
+    // Reply handler runs after the answering frame and must relocate t-detached to g-b.
+    handleServerLayoutReply(
+      detachApply!,
+      'movePaneToNewTab',
+      { ok: true, result: { tabId: 't-detached' } },
+      { apply: () => {}, asToday: () => {} }
+    )
+    expect(movedLocally).toEqual([{ tabId: 't-detached', groupId: 'g-b', index: 0 }])
+    expect(redrawCount).toBe(0)
+    expect(
+      pairedLocalSplitLayoutStore.get(HOST, WS)?.groups.map((g) => ({ id: g.id, tabIds: g.tabIds }))
+    ).toEqual([
+      { id: 'g-a', tabIds: ['t-src'] },
+      { id: 'g-b', tabIds: ['t-detached', 't-other'] }
+    ])
+    expect(pairedLocalSplitLayoutStore.get(HOST, WS)?.activeGroupId).toBe('g-b')
+
+    // Subsequent incoming remote frame keeps t-detached in g-b.
+    const nextRemote = makeServerLayout(
+      [{ id: 'r1', tabIds: ['t-src', 't-other', 't-detached'] }],
+      { type: 'leaf', groupId: 'r1' }
+    )
+    const afterNextFrame = projectPairedServerLayoutWithLocalSplits(
+      ENV,
+      WS,
+      {
+        settings: { keepPairedSplitLayoutSeparate: true },
+        groupsByWorktree: {
+          [WS]: [
+            { id: 'g-a', worktreeId: WS, activeTabId: 't-src', tabOrder: ['t-src'] },
+            {
+              id: 'g-b',
+              worktreeId: WS,
+              activeTabId: 't-detached',
+              tabOrder: ['t-detached', 't-other']
+            }
+          ]
+        },
+        layoutByWorktree: { [WS]: splitTree },
+        activeGroupIdByWorktree: { [WS]: 'g-b' }
+      },
+      nextRemote,
+      emptyView()
+    )
+    expect(afterNextFrame.layout.groups).toEqual([
+      { id: 'g-a', tabIds: ['t-src'] },
+      { id: 'g-b', tabIds: ['t-detached', 't-other'] }
+    ])
   })
 })

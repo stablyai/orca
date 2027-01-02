@@ -387,3 +387,79 @@ export function mergeLocalSplitViewSelection(
       : {})
   }
 }
+
+/**
+ * Relocate an already-placed tab in a local split layout into `targetGroupId` (optionally at
+ * `targetIndex`), collapsing an emptied non-sole source group and updating active selections.
+ * Returns null if `targetGroupId` or `tabId` is absent from `localLayout`.
+ */
+export function relocateTabInLocalSplitLayout(
+  localLayout: PairedLocalSplitLayout | null | undefined,
+  tabId: string,
+  targetGroupId: string,
+  targetIndex?: number,
+  now = Date.now()
+): PairedLocalSplitLayout | null {
+  if (!localLayout || !tabId || !targetGroupId) {
+    return null
+  }
+  const hasTarget = localLayout.groups.some((group) => group.id === targetGroupId)
+  const sourceIndex = localLayout.groups.findIndex((group) => group.tabIds.includes(tabId))
+  if (!hasTarget || sourceIndex === -1) {
+    return null
+  }
+  const nextGroups: PairedLocalSplitGroup[] = []
+  for (const group of localLayout.groups) {
+    if (group.id === targetGroupId) {
+      const withoutTab = group.tabIds.filter((id) => id !== tabId)
+      const insertAt =
+        targetIndex === undefined
+          ? withoutTab.length
+          : Math.min(Math.max(targetIndex, 0), withoutTab.length)
+      const nextTabIds = [...withoutTab]
+      nextTabIds.splice(insertAt, 0, tabId)
+      const recent = (group.recentTabIds ?? []).filter(
+        (id) => id !== tabId && nextTabIds.includes(id)
+      )
+      nextGroups.push({
+        id: group.id,
+        tabIds: nextTabIds,
+        activeTabId: tabId,
+        recentTabIds: [...recent, tabId]
+      })
+      continue
+    }
+    if (!group.tabIds.includes(tabId)) {
+      nextGroups.push(group)
+      continue
+    }
+    const survivingTabIds = group.tabIds.filter((id) => id !== tabId)
+    if (survivingTabIds.length === 0) {
+      continue
+    }
+    const survivingSet = new Set(survivingTabIds)
+    const recentTabIds = (group.recentTabIds ?? []).filter((id) => survivingSet.has(id))
+    const activeTabId = pickSurvivingActiveTab(
+      group.tabIds,
+      survivingTabIds,
+      group.activeTabId,
+      recentTabIds
+    )
+    nextGroups.push({
+      id: group.id,
+      tabIds: survivingTabIds,
+      activeTabId,
+      recentTabIds:
+        activeTabId && !recentTabIds.includes(activeTabId)
+          ? [...recentTabIds, activeTabId]
+          : recentTabIds
+    })
+  }
+  const groupLayout = repairTreeForGroups(localLayout.groupLayout, nextGroups)
+  return {
+    groups: nextGroups,
+    ...(groupLayout ? { groupLayout } : {}),
+    activeGroupId: targetGroupId,
+    updatedAt: now
+  }
+}

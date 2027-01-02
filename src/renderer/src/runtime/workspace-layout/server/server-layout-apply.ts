@@ -2,8 +2,8 @@
 
 import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
 import {
+  applyPairedLocalTabTargetAfterReply,
   isSeparatePairedSplitCommand,
-  recordPairedLocalPendingTabGroup,
   sanitizeCommandForSeparatePairedSplitLayout
 } from './paired-local-split-layout-controller'
 import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
@@ -107,6 +107,7 @@ type ServerLayoutApply = {
   command: WindowLayoutCommand
   worktreeId?: string
   localTargetGroupId?: string
+  localTargetIndex?: number
   /** Set when desktop main runs ownership routing (claim joining/quiesce) before forwarding to the server:
    *  the workspace named with its host, since a bare id reads as local there. */
   desktopMainWorkspace?: string
@@ -115,6 +116,28 @@ type ServerLayoutApply = {
 /** The window's drawn tabs, which place a routed move among the server's tabs. */
 export type ServerMoveDrawnTabs = Partial<Pick<AppState, 'groupsByWorktree'>> &
   ServerRemoteClientDrawn
+
+function buildMovePaneToNewTabApply(
+  route: ServerLayoutApplyRoute,
+  worktreeId: string,
+  command: Extract<ServerRoutedCommand, { type: 'movePaneToNewTab' }>,
+  tabId: string,
+  sanitized: { localTargetGroupId?: string; localTargetIndex?: number }
+): ServerLayoutApply {
+  return {
+    route,
+    worktreeId,
+    ...(sanitized.localTargetGroupId ? { localTargetGroupId: sanitized.localTargetGroupId } : {}),
+    ...(sanitized.localTargetIndex !== undefined
+      ? { localTargetIndex: sanitized.localTargetIndex }
+      : {}),
+    command: {
+      ...command,
+      tabId,
+      windowDetach: { ...command.windowDetach, ptyId: null }
+    }
+  }
+}
 
 /** Null when the change is not sent to the paired server, e.g. a command it does not take, a workspace no server frames draw, or a
  *  tab the server's frames do not hold. */
@@ -274,18 +297,7 @@ export function serverLayoutApplyFor(
   }
   // The desktop's terminal id is not the server's; that main names the moved terminal itself.
   return effectiveCommand.type === 'movePaneToNewTab'
-    ? {
-        route,
-        worktreeId,
-        ...(sanitized.localTargetGroupId
-          ? { localTargetGroupId: sanitized.localTargetGroupId }
-          : {}),
-        command: {
-          ...effectiveCommand,
-          tabId,
-          windowDetach: { ...effectiveCommand.windowDetach, ptyId: null }
-        }
-      }
+    ? buildMovePaneToNewTabApply(route, worktreeId, effectiveCommand, tabId, sanitized)
     : { route, command: { ...effectiveCommand, tabId } }
 }
 
@@ -396,12 +408,15 @@ export function handleServerLayoutReply(
       ? reply.result
       : desktopResultForServerCommand(reply.result, server.route, server.command)
     if (server.localTargetGroupId && server.worktreeId && result.tabId) {
-      recordPairedLocalPendingTabGroup(
-        server.route.environmentId,
-        server.worktreeId,
-        result.tabId,
-        server.localTargetGroupId
-      )
+      applyPairedLocalTabTargetAfterReply({
+        environmentId: server.route.environmentId,
+        worktreeId: server.worktreeId,
+        tabId: result.tabId,
+        targetGroupId: server.localTargetGroupId,
+        ...(server.localTargetIndex !== undefined ? { targetIndex: server.localTargetIndex } : {}),
+        moveLocalTabToGroup: server.route.moveLocalTabToGroup,
+        redraw: server.route.redraw
+      })
     }
     handlers.apply(result, {
       framesKey: server.route.environmentId,

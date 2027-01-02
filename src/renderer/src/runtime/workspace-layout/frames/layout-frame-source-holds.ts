@@ -71,16 +71,17 @@ export function layoutFrameSourceHolds(
   const separateSplits =
     environmentId !== undefined &&
     isSeparatePairedSplitLayoutWorkspace(state.settings, environmentId)
+  const held = eitherHeld(WINDOW_HELD, source.heldTabs)
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
-    held: eitherHeld(WINDOW_HELD, source.heldTabs),
+    held,
     hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
     bindsRows: isRemote,
     draftsOnArrivalOnly: isRemote,
     ...(separateSplits
       ? {
           projectRemoteLayout: (key, layout, view) =>
-            projectPairedServerLayoutWithLocalSplits(environmentId, key, state, layout, view)
+            projectPairedServerLayoutWithLocalSplits(environmentId, key, state, layout, view, held)
         }
       : {}),
     arrivingFiles: source.arrivingFiles,

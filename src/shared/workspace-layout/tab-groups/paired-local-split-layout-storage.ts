@@ -1,4 +1,4 @@
-// Bounded, corruption-tolerant per-device persistence for paired workspace local split layouts.
+// Bounded, multi-window-safe, corruption-tolerant per-device persistence for paired workspace local split layouts.
 
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { isPlainRecord } from '../../validation/plain-record'
@@ -38,6 +38,42 @@ function defaultBrowserStorage(): PairedLocalSplitLayoutStorage | null {
   } catch {
     return null
   }
+}
+
+function recencyOf(layout: PairedLocalSplitLayout): number {
+  return layout.accessedAt ?? layout.updatedAt
+}
+
+function maxRecency(byHost: Map<string, Map<string, PairedLocalSplitLayout>>): number {
+  let max = Number.NEGATIVE_INFINITY
+  for (const workspaces of byHost.values()) {
+    for (const layout of workspaces.values()) {
+      const value = recencyOf(layout)
+      if (value > max) {
+        max = value
+      }
+    }
+  }
+  return max
+}
+
+function isStrictlyMostRecent(
+  byHost: Map<string, Map<string, PairedLocalSplitLayout>>,
+  targetHostId: string,
+  targetWorkspaceId: string,
+  targetRecency: number
+): boolean {
+  for (const [hostId, workspaces] of byHost) {
+    for (const [workspaceId, layout] of workspaces) {
+      if (hostId === targetHostId && workspaceId === targetWorkspaceId) {
+        continue
+      }
+      if (recencyOf(layout) >= targetRecency) {
+        return false
+      }
+    }
+  }
+  return true
 }
 
 function parseEnvelope(rawText: string | null): Map<string, Map<string, PairedLocalSplitLayout>> {
@@ -83,16 +119,26 @@ function evictOldestEntries(
   byHost: Map<string, Map<string, PairedLocalSplitLayout>>,
   maxEntries: number
 ): void {
-  const allEntries: { hostId: string; workspaceId: string; updatedAt: number }[] = []
+  const allEntries: {
+    hostId: string
+    workspaceId: string
+    recency: number
+    updatedAt: number
+  }[] = []
   for (const [hostId, workspaces] of byHost) {
     for (const [workspaceId, layout] of workspaces) {
-      allEntries.push({ hostId, workspaceId, updatedAt: layout.updatedAt })
+      allEntries.push({
+        hostId,
+        workspaceId,
+        recency: recencyOf(layout),
+        updatedAt: layout.updatedAt
+      })
     }
   }
   if (allEntries.length <= maxEntries) {
     return
   }
-  allEntries.sort((left, right) => left.updatedAt - right.updatedAt)
+  allEntries.sort((left, right) => left.recency - right.recency || left.updatedAt - right.updatedAt)
   const excess = allEntries.length - maxEntries
   for (let i = 0; i < excess; i += 1) {
     const victim = allEntries[i]!
@@ -111,29 +157,34 @@ export function createPairedLocalSplitLayoutStore(options?: {
   storage?: PairedLocalSplitLayoutStorage | null
   storageKey?: string
   maxEntries?: number
+  now?: () => number
 }): PairedLocalSplitLayoutStore {
   const storageKey = options?.storageKey ?? PAIRED_LOCAL_SPLIT_LAYOUT_STORAGE_KEY
   const maxEntries = Math.max(1, options?.maxEntries ?? DEFAULT_MAX_ENTRIES)
+  const clock = options?.now ?? Date.now
   const resolveStorage = (): PairedLocalSplitLayoutStorage | null =>
     options && 'storage' in options ? (options.storage ?? null) : defaultBrowserStorage()
 
   let loaded = false
+  let lastRawText: string | null = null
   let byHost = new Map<string, Map<string, PairedLocalSplitLayout>>()
 
-  const ensureLoaded = (): void => {
-    if (loaded) {
-      return
-    }
-    loaded = true
+  const syncFromStorage = (): void => {
     const storage = resolveStorage()
     if (!storage) {
+      loaded = true
       return
     }
     try {
-      byHost = parseEnvelope(storage.getItem(storageKey))
-      evictOldestEntries(byHost, maxEntries)
+      const rawText = storage.getItem(storageKey)
+      if (loaded && rawText === lastRawText) {
+        return
+      }
+      loaded = true
+      lastRawText = rawText
+      byHost = parseEnvelope(rawText)
     } catch {
-      byHost = new Map()
+      loaded = true
     }
   }
 
@@ -145,6 +196,7 @@ export function createPairedLocalSplitLayoutStore(options?: {
     try {
       if (byHost.size === 0) {
         storage.removeItem(storageKey)
+        lastRawText = null
         return
       }
       const hosts: PersistedEnvelope['hosts'] = {}
@@ -154,36 +206,59 @@ export function createPairedLocalSplitLayoutStore(options?: {
         }
       }
       const envelope: PersistedEnvelope = { version: STORAGE_VERSION, hosts }
-      storage.setItem(storageKey, JSON.stringify(envelope))
+      const serialized = JSON.stringify(envelope)
+      storage.setItem(storageKey, serialized)
+      lastRawText = serialized
     } catch {
       // Ignore quota or unavailable storage errors; in-memory state remains usable.
     }
   }
 
+  const nextRecency = (floor: number): number => {
+    const currentMax = maxRecency(byHost)
+    return Number.isFinite(currentMax) ? Math.max(floor, currentMax + 1) : floor
+  }
+
   return {
     get: (hostId, workspaceId) => {
-      ensureLoaded()
-      return byHost.get(hostId)?.get(workspaceId) ?? null
+      syncFromStorage()
+      const hostMap = byHost.get(hostId)
+      const entry = hostMap?.get(workspaceId) ?? null
+      if (!entry) {
+        return null
+      }
+      const currentRecency = recencyOf(entry)
+      if (!isStrictlyMostRecent(byHost, hostId, workspaceId, currentRecency)) {
+        const refreshed: PairedLocalSplitLayout = {
+          ...entry,
+          accessedAt: nextRecency(Math.max(clock(), currentRecency))
+        }
+        hostMap!.set(workspaceId, refreshed)
+        persist()
+        return refreshed
+      }
+      return entry
     },
 
     set: (hostId, workspaceId, layout) => {
-      ensureLoaded()
+      syncFromStorage()
       const parsed = parsePairedLocalSplitLayout(layout)
       if (!parsed) {
         return
       }
+      const accessedAt = nextRecency(Math.max(clock(), recencyOf(parsed)))
       let hostMap = byHost.get(hostId)
       if (!hostMap) {
         hostMap = new Map()
         byHost.set(hostId, hostMap)
       }
-      hostMap.set(workspaceId, parsed)
+      hostMap.set(workspaceId, { ...parsed, accessedAt })
       evictOldestEntries(byHost, maxEntries)
       persist()
     },
 
     removeWorkspace: (hostId, workspaceId) => {
-      ensureLoaded()
+      syncFromStorage()
       const hostMap = byHost.get(hostId)
       if (!hostMap?.delete(workspaceId)) {
         return false
@@ -196,7 +271,7 @@ export function createPairedLocalSplitLayoutStore(options?: {
     },
 
     removeHost: (hostId) => {
-      ensureLoaded()
+      syncFromStorage()
       if (!byHost.delete(hostId)) {
         return false
       }
@@ -205,7 +280,7 @@ export function createPairedLocalSplitLayoutStore(options?: {
     },
 
     pruneHostWorkspaces: (hostId, liveWorkspaceIds) => {
-      ensureLoaded()
+      syncFromStorage()
       const hostMap = byHost.get(hostId)
       if (!hostMap) {
         return false
@@ -227,7 +302,7 @@ export function createPairedLocalSplitLayoutStore(options?: {
     },
 
     listWorkspaceIds: (hostId) => {
-      ensureLoaded()
+      syncFromStorage()
       const hostMap = byHost.get(hostId)
       return hostMap ? [...hostMap.keys()] : []
     },

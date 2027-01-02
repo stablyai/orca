@@ -19,6 +19,8 @@ export type ServerLayoutApplyRoute = {
   movesTabsToWorkspaces?: boolean
   /** Latest server-native published layout for this workspace (used for server entityId lookup). */
   serverLayout?: () => PublishedWorkspaceLayout | undefined
+  /** Synchronously move a frame-drawn tab into a local split group when separate layout is active. */
+  moveLocalTabToGroup?: (tabId: string, groupId: string, index?: number) => boolean
 }
 
 /** Whose main answered a layout intent, and whose frames show the answer. */
