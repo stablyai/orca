@@ -19,6 +19,7 @@ import {
   approvalJournalDescription,
   approvalJournalOptionLabel,
   approvalJournalTitle,
+  CODEX_WRITE_STDIN_TITLE,
   type NativeChatApprovalJournalSay
 } from './approvals/native-chat-approval-journal-copy'
 
@@ -83,6 +84,8 @@ export const NATIVE_CHAT_APPROVAL_COPY = {
   applyFileChangesTitle: 'Apply file changes?',
   writeAccess: 'Write access: {{value0}}',
   runCommandTitle: 'Run a command?',
+  writeStdinTitle: CODEX_WRITE_STDIN_TITLE,
+  writeStdinWhitespace: 'Whitespace only ({{value0}})',
   approveActionTitle: 'Approve this action?',
   allowToolCallTitle: 'Allow this tool call?',
   planReviewTitle: 'Review proposed plan',

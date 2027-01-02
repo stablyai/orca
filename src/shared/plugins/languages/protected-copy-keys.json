@@ -2109,6 +2109,8 @@
     "components.native-chat.approval.stop",
     "components.native-chat.approval.title",
     "components.native-chat.approval.worker",
+    "components.native-chat.approval.writeStdinTitle",
+    "components.native-chat.approval.writeStdinWhitespace",
     "components.native-chat.approval.yes",
     "components.native-chat.composer.permissionAcceptEdits",
     "components.native-chat.composer.permissionAcceptEditsAntigravityDescription",

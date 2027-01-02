@@ -32,6 +32,10 @@ export function mobileNativeChatApprovalSay(t: Translate): NativeChatApprovalJou
         return t('chat.approval.writeAccess', COPY.writeAccess, values)
       case 'runCommandTitle':
         return t('chat.approval.runCommandTitle', COPY.runCommandTitle)
+      case 'writeStdinTitle':
+        return t('chat.approval.writeStdinTitle', COPY.writeStdinTitle)
+      case 'writeStdinWhitespace':
+        return t('chat.approval.writeStdinWhitespace', COPY.writeStdinWhitespace, values)
       case 'approveActionTitle':
         return t('chat.approval.approveActionTitle', COPY.approveActionTitle)
       case 'allowToolCallTitle':

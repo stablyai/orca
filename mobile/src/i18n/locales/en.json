@@ -5469,6 +5469,8 @@
       "applyFileChangesTitle": "Apply file changes?",
       "writeAccess": "Write access: {{value0}}",
       "runCommandTitle": "Run a command?",
+      "writeStdinTitle": "Send input to a running terminal?",
+      "writeStdinWhitespace": "Whitespace only ({{value0}})",
       "approveActionTitle": "Approve this action?",
       "allowToolCallTitle": "Allow this tool call?"
     },
