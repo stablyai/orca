@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { onTestFinished } from 'vitest'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -34,7 +35,11 @@ export function setup({
     parts: {
       bots: {
         notifyBotGroupsChanged: () => {},
-        records: { enabled: () => true, list: () => [{ id: 'scout', name: 'Scout' }] },
+        records: {
+          departures: NO_MOVING_BOTS,
+          enabled: () => true,
+          list: () => [{ id: 'scout', name: 'Scout' }]
+        },
         ...bots
       },
       orchestration: {
