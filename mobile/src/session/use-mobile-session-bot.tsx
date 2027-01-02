@@ -82,7 +82,11 @@ export function useMobileSessionBot(
   const shown = useRouteShown()
   // Only a folder can be a bot's home, and only on a host that serves bots to phones.
   const mayBeBotHome = isFolderWorkspaceRoute && botsOnPhone && hostId !== undefined
-  useLeaveMovedBot(hostId, mayBeBotHome ? hostBotsKey(hostId, executionHost) : null, worktreeId)
+  const botMoved = useLeaveMovedBot(
+    { hostId, worktreeId },
+    mayBeBotHome ? hostBotsKey(hostId, executionHost) : null,
+    visibleTabs
+  )
   const routeBot = useRouteBot({
     client,
     connState,
@@ -435,6 +439,7 @@ export function useMobileSessionBot(
 
   return {
     routeBot,
+    botMoved,
     coverBot,
     coverTitle: opensSettings
       ? t('common.loading', 'Loading…')

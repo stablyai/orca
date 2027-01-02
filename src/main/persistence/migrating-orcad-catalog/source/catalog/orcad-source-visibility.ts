@@ -27,19 +27,6 @@ export const appUserDataPath = (): string => getAppEnvironment().getPath('userDa
 
 export type CatalogStore = Pick<Store, 'getFolderWorkspaces' | 'getProjectGroups' | 'getRepos'>
 
-type MovedBots = { parts?: { bots?: Pick<Store['parts']['bots'], 'getBotDepartures'> } }
-
-/** The home of a bot that another computer has now reads as archived: lists leave it out, and a chat still
- *  open in it can go along to the new computer. */
-function movedBotHomesArchived(store: MovedBots, folders: FolderWorkspace[]): FolderWorkspace[] {
-  const moved = new Set(
-    store.parts?.bots?.getBotDepartures().map(([, { bot }]) => bot?.folderWorkspaceId)
-  )
-  return moved.size === 0
-    ? folders
-    : folders.map((folder) => (moved.has(folder.id) ? { ...folder, isArchived: true } : folder))
-}
-
 /** Delay journal reads until a host is fenced; scan the journal directory once across all fenced targets. */
 export function hiddenRetainedSourceTargetIds(
   getUserDataPath: () => string,
@@ -145,14 +132,11 @@ export function visibleProjectGroups(
 }
 
 export function visibleFolderWorkspaces(
-  store: CatalogStore & Pick<Store, 'getSshTargets'> & MovedBots,
+  store: CatalogStore & Pick<Store, 'getSshTargets'>,
   getUserDataPath = appUserDataPath
 ): FolderWorkspace[] {
   const hidden = hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets())
-  const folderWorkspaces = movedBotHomesArchived(
-    store,
-    withoutWslMovedFolderWorkspaces(store.getFolderWorkspaces())
-  )
+  const folderWorkspaces = withoutWslMovedFolderWorkspaces(store.getFolderWorkspaces())
   if (hidden.length === 0) {
     return folderWorkspaces
   }
@@ -169,15 +153,12 @@ export function visibleFolderWorkspaces(
 
 /** One listed folder by id: a keyed read that resolves only this row's host, never the whole catalog's. */
 export function visibleFolderWorkspace(
-  store: CatalogStore &
-    Pick<Store, 'getFolderWorkspace' | 'getProjectGroup' | 'getSshTargets'> &
-    MovedBots,
+  store: CatalogStore & Pick<Store, 'getFolderWorkspace' | 'getProjectGroup' | 'getSshTargets'>,
   folderWorkspaceId: string,
   getUserDataPath = appUserDataPath
 ): FolderWorkspace | null {
-  const saved = store.getFolderWorkspace(folderWorkspaceId)
-  const [row] = saved ? movedBotHomesArchived(store, withoutWslMovedFolderWorkspaces([saved])) : []
-  if (!row) {
+  const row = store.getFolderWorkspace(folderWorkspaceId)
+  if (!row || withoutWslMovedFolderWorkspaces([row]).length === 0) {
     return null
   }
   const fenced = store.getSshTargets().filter((target) => target.orcadFence)

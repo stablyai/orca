@@ -7,7 +7,7 @@ import { selectExecutionHostDisplayLabel } from './execution-host-display-label'
 export async function readComputerName(target: RuntimeClientTarget): Promise<string> {
   const saved =
     target.kind === 'local'
-      ? (await window.api.runtime.getStatus()).machineName
+      ? (await window.api.runtime.getStatus().catch(() => null))?.machineName
       : selectExecutionHostDisplayLabel(
           useAppStore.getState(),
           executionHostIdForStructuredTarget(target)

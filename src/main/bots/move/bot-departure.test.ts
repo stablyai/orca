@@ -470,11 +470,15 @@ describe('a bot that moves away', () => {
       [id],
       1
     ])
+    // Archived, it would be a bot whose home nobody can open.
+    const isArchived = () => store.getFolderWorkspaces().map((folder) => folder.isArchived)
+    expect([isArchived(), departures.movedHomes()]).toEqual([[false], []])
     failing()
     const off = departures.callOff(moveOf(id))
     await vi.waitFor(() => expect(again).toHaveLength(1))
     again.shift()!()
-    expect([await off, here()]).toEqual(['gone', []])
+    expect([await off, here(), isArchived()]).toEqual(['gone', [], [true]])
+    expect(departures.movedHomes()).toEqual(store.getFolderWorkspaces().map(({ id }) => id))
   })
 
   // A restart finds one of these, and the bot must end on exactly one computer.

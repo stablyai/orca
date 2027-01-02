@@ -47,7 +47,9 @@ export const BOT_LIST_METHOD = defineMethod({
     }
     const ui = runtime.parts.commands.getUIState()
     const viewer = itemsViewerOf(context)
-    const moving = new Map(runtime.parts.bots.records.departures.labels())
+    const { departures } = runtime.parts.bots.records
+    const moving = new Map(departures.labels())
+    const movedHomes = departures.movedHomes()
     const webhooks = runtime.parts.commands.automations.getWebhooks()
     const signInServer = orcaSignInServer(runtime.parts.host)
     return {
@@ -61,6 +63,8 @@ export const BOT_LIST_METHOD = defineMethod({
         // The computer it is on its way to, while it takes no messages here.
         ...(moving.has(bot.id) ? { movingTo: moving.get(bot.id) } : {})
       })),
+      // A phone that has one of them open leaves it.
+      ...(movedHomes.length > 0 ? { movedHomes } : {}),
       // The host's Bot options, so a phone lists its bots as this sidebar does.
       botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
       botSidebarFolders: normalizeBotFolderMirror(ui.botSidebarFolders),
