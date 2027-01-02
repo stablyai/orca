@@ -8,7 +8,6 @@ import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
 import { BOT_NAME_MAX_LENGTH, BotNameSchema, BotSchema } from '#shared/bots/core/bot-record-schemas'
-import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { BotMoveIdentity, type BotArrivalState } from '#shared/bots/move/bot-move'
 import { botFolderName } from '#shared/bots/folders/bot-folder-name'
 import { ArrivingBot } from '#shared/rpc-contract/bot-move-step'
@@ -22,6 +21,7 @@ import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
 import { botsHomeCreateInput } from '../core/bot-home-allocation'
 import { assertBotNameFree } from '../create/bot-free-name'
+import { freeBotFolder, isFree } from './free-bot-folder'
 import type { UnpackedHome } from './bot-move-folder'
 import { stepBotMove } from './bot-move-server'
 import { newBotRecord } from '../create/bot-new-record'
@@ -59,19 +59,6 @@ function nameHere(store: BotStore, name: string): string {
   }
   return free
 }
-
-/** Nothing is there, not even a link that leads nowhere. */
-const isFree = (path: string) =>
-  lstat(path).then(
-    () => false,
-    (error: unknown) => {
-      // A folder that can't be read is no answer; a search for a free name would never end.
-      if (!isDefinitiveAbsence(error)) {
-        throw error
-      }
-      return true
-    }
-  )
 
 /** What a go-live cannot get past, now or at any later start, is refused while nothing is decided. */
 async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
@@ -202,13 +189,7 @@ export function botArrivals(
       throw new Error('bot_move_folder_missing')
     }
     const root = deps().botsRoot()
-    const slug = botFolderName(home.bot.name)
-    // Also the folder of a bot whose folder is missing: it is still that bot's.
-    const taken = new Set(store.getBotsIncludingPending().map((bot) => bot.folder))
-    let folder = slug
-    for (let n = 2; taken.has(folder) || !(await isFree(join(root, folder))); n++) {
-      folder = `${slug}-${n}`
-    }
+    const folder = await freeBotFolder(store, root, home.bot.name)
     await save(store, { ...row, home: { ...home, folder } })
     await rename(from, join(root, folder))
     return folder
