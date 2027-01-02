@@ -3,6 +3,8 @@ import { Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
+import { useAppStore } from '@/store'
+import { nativeChatShowsSelectionPopover } from '../../../../../shared/native-chat/settings/native-chat-selection-popover-setting'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSelectionChangeFromCopyClamp } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 import { isSameSelection, readSelectionEnds } from './selection-ends'
@@ -39,6 +41,7 @@ export function SelectionAddToChatPopover({
   onAdd: (text: string, button: DOMRect) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const showOffer = useAppStore((state) => nativeChatShowsSelectionPopover(state.settings))
   const [request, setRequest] = useState<QuoteRequest | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const virtualRef = useMemo(() => ({ current: request?.anchor ?? null }), [request])
@@ -87,6 +90,10 @@ export function SelectionAddToChatPopover({
       resetBaseline(live)
       settleSelection(root)
       window.clearTimeout(timer)
+      // Copy on select still settles above; turning the offer off only skips the floating button.
+      if (!showOffer) {
+        return
+      }
       timer = window.setTimeout(() => {
         const quotable = readLatestQuotable(root)
         if (!quotable) {
@@ -132,7 +139,7 @@ export function SelectionAddToChatPopover({
       window.removeEventListener('blur', close)
       removeResizeListener()
     }
-  }, [enabled, rootRef])
+  }, [enabled, rootRef, showOffer])
 
   return (
     <Popover open={request !== null} onOpenChange={(open) => !open && setRequest(null)}>

@@ -3,6 +3,7 @@ import { searchKeywords } from '../search/settings-search-keywords'
 import type { Translate } from '@/i18n/use-translate'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
+import { getChatSelectionPopoverSearchEntry } from './chat-selection-popover-search'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-setting-target'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
 import { getChatBehaviorCompactionEntries } from './chat-behavior-compaction-search'
@@ -233,5 +234,9 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
 }))
 
 export function getChatBehaviorSearchEntries(t?: Translate): SettingsSearchEntry[] {
-  return [{ title: getChatBehaviorTitle(t) }, ...Object.values(getChatBehaviorEntriesByKey())]
+  return [
+    { title: getChatBehaviorTitle(t) },
+    ...Object.values(getChatBehaviorEntriesByKey()),
+    getChatSelectionPopoverSearchEntry()
+  ]
 }
