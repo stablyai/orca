@@ -6,7 +6,10 @@ import type {
   DetachedNativeSettingsProjection,
   NativeSettingsProjection
 } from '../core-desktop/native-settings-projection'
-import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
+import {
+  createBackendDesktopCoreCalls,
+  type BackendDesktopCoreClient
+} from '../ipc/runtime-client/backend-core-calls'
 import type { BackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import type { BackendShutdownCheckpointClient } from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { applyElectronProxySettings } from '../network/proxy-settings'
@@ -18,6 +21,7 @@ import type {
   OfflineUpdaterSettings,
   ProfileStateOfflineLocation
 } from '../persistence/profile-state/offline-access/profile-state-offline-settings'
+import type { BackendInstallCheck } from '../updater/install/install-preparation'
 import { applyProxyToElectronUpdaterSession } from '../updater/lifecycle/electron-updater-proxy-session'
 import {
   ensureAutoUpdaterConfigured,
@@ -42,6 +46,34 @@ function applyBothProxySessions(settings: NetworkProxySettings): Promise<unknown
     applyElectronProxySettings(settings),
     applyProxyToElectronUpdaterSession(settings)
   ])
+}
+
+function createBackendInstallCheck(
+  backend: BackendSupervisor,
+  core: Pick<BackendDesktopCoreClient, 'getUpdateBlockers'>
+): BackendInstallCheck {
+  if (isBackendNeverReady(backend)) {
+    const assertStillAbsent = (): void => {
+      if (!isBackendNeverReady(backend)) {
+        throw new Error(backendRoleMessages('runtime').disconnected)
+      }
+    }
+    return {
+      read: async () => {
+        assertStillAbsent()
+        return { runningWork: true, chatMove: false, wslMove: null }
+      },
+      assertConnected: assertStillAbsent
+    }
+  }
+  const { incarnation } = backend.getConnectionState()
+  const assertConnected = (): void => {
+    const current = backend.getConnectionState()
+    if (!incarnation || !current.connected || current.incarnation !== incarnation) {
+      throw new Error(backendRoleMessages('runtime').disconnected)
+    }
+  }
+  return { read: core.getUpdateBlockers, assertConnected }
 }
 
 /** Keep the updater in main and ask the owner of the profile to prepare each restart. */
@@ -221,30 +253,7 @@ export function scheduleBackendUpdates(
             () => false
           ),
     onBeforeUpdateQuitFailure: 'abort',
-    createBackendCheck: () => {
-      if (isBackendNeverReady(backend)) {
-        const assertStillAbsent = (): void => {
-          if (!isBackendNeverReady(backend)) {
-            throw new Error(backendRoleMessages('runtime').disconnected)
-          }
-        }
-        return {
-          read: async () => {
-            assertStillAbsent()
-            return { runningWork: true, chatMove: false, wslMove: null }
-          },
-          assertConnected: assertStillAbsent
-        }
-      }
-      const { incarnation } = backend.getConnectionState()
-      const assertConnected = (): void => {
-        const current = backend.getConnectionState()
-        if (!incarnation || !current.connected || current.incarnation !== incarnation) {
-          throw new Error(backendRoleMessages('runtime').disconnected)
-        }
-      }
-      return { read: core.getUpdateBlockers, assertConnected }
-    },
+    createBackendCheck: () => createBackendInstallCheck(backend, core),
     onBeforeUpdateQuit: async () => {
       // The result includes past failures, even for closed windows. This restart requires its own save.
       const checkpoint = await backendCheckpoints.awaitPending()
