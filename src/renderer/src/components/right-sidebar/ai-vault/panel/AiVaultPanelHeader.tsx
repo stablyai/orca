@@ -75,12 +75,6 @@ export function AiVaultPanelHeader({
   onRefresh
 }: AiVaultPanelHeaderProps): React.JSX.Element {
   const t = useTranslate()
-  const refreshLabel = searching
-    ? t('sessionSearch.panel.refreshSearchIndex', 'Refresh search index')
-    : t(
-        'auto.components.right.sidebar.AiVaultPanel.refreshSessionHistory',
-        'Refresh Session History'
-      )
   return (
     <div className="shrink-0 border-b border-sidebar-border px-2.5 py-2">
       <div className="flex items-center gap-1.5">
@@ -121,8 +115,14 @@ export function AiVaultPanelHeader({
             type="button"
             variant="ghost"
             size="icon-xs"
-            title={refreshLabel}
-            aria-label={refreshLabel}
+            title={t(
+              'auto.components.right.sidebar.AiVaultPanel.refreshSessionHistory',
+              'Refresh Session History'
+            )}
+            aria-label={t(
+              'auto.components.right.sidebar.AiVaultPanel.refreshSessionHistory',
+              'Refresh Session History'
+            )}
             onClick={onRefresh}
             disabled={searching && loading}
             aria-busy={loading}

@@ -29,7 +29,7 @@ export const AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE = 200
 
 export type AiVaultServiceScanOptions = Omit<AiVaultScanOptions, 'signal' | 'onSessionFound'>
 
-export type AiVaultServiceLane = 'cache' | 'interactive'
+export type AiVaultServiceLane = 'cache' | 'interactive' | 'reconcile'
 export type AiVaultServiceOperation =
   | 'scan'
   | 'titles'
@@ -159,9 +159,12 @@ export type AiVaultServiceChildMessage =
   // Reports whether background search indexing has settled so the parent can retire an idle child.
   | { type: 'searchState'; idle: boolean; status: AiVaultSearchStatus; epoch: number }
 
-/** Keep interactive requests from queueing behind scans and title reads. */
+/** Keep interactive requests from queueing behind scans, title reads, or freshness sweeps. */
 export function aiVaultServiceLane(operation: AiVaultServiceOperation): AiVaultServiceLane {
-  return operation === 'scan' || operation === 'titles' ? 'cache' : 'interactive'
+  if (operation === 'scan' || operation === 'titles') {
+    return 'cache'
+  }
+  return operation === 'searchReconcile' ? 'reconcile' : 'interactive'
 }
 
 export function isAiVaultServiceRequest(value: unknown): value is AiVaultServiceRequest {

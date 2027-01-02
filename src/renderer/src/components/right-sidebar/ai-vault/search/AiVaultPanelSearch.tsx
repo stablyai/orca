@@ -4,10 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { resolveAiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
-import type {
-  AiVaultSearchHostOutcome,
-  AiVaultSearchResponse
-} from '#shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchHostOutcome } from '#shared/ai-vault/search/ai-vault-search-types'
 import { canonicalExecutionHostId } from '#shared/execution-host/execution-host'
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
@@ -75,28 +72,21 @@ function describeSkippedHosts(
     : null
 }
 
-function searchRetryAction(args: {
-  noAgents: boolean
-  error: boolean
-  unavailable: string | null
-  response: AiVaultSearchResponse | null
-  onRetry: () => void
-  onRefresh: () => void
-}): (() => void) | null {
-  if (args.noAgents) {
-    return null
-  }
-  if (
-    args.error ||
-    args.unavailable ||
-    args.response?.kind === 'stale-cursor' ||
-    args.response?.kind === 'malformed-cursor'
-  ) {
-    return args.onRetry
-  }
-  return args.response?.kind === 'results' && args.response.truncated.freshness
-    ? args.onRefresh
-    : null
+function showsRetryAction(
+  noAgents: boolean,
+  error: boolean,
+  unavailable: string | null,
+  response: ReturnType<typeof useAiVaultPanelSearch>['response'],
+  freshnessTimedOut: boolean
+): boolean {
+  return (
+    !noAgents &&
+    (error ||
+      unavailable !== null ||
+      freshnessTimedOut ||
+      response?.kind === 'stale-cursor' ||
+      response?.kind === 'malformed-cursor')
+  )
 }
 
 export function AiVaultPanelSearch({
@@ -116,7 +106,7 @@ export function AiVaultPanelSearch({
   children: ReactNode
 }) {
   const t = useTranslate()
-  const { needsLocalConsent, response, error, loading, retry: onRetry, refresh: onRefresh } = search
+  const { needsLocalConsent, response, error, loading, retry: onRetry } = search
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(false)
   async function enable() {
@@ -210,25 +200,14 @@ export function AiVaultPanelSearch({
   } else if (!message && !listed && response?.kind === 'results') {
     message = t('sessionSearch.panel.noMatchesToShow', 'No matching sessions to show.')
   }
-  const freshnessNotice =
-    response?.kind === 'results' && response.truncated.freshness
-      ? t(
-          'sessionSearch.panel.freshnessTimedOut',
-          'The search index is still catching up. Recent messages may not appear yet.'
-        )
-      : null
+  const freshnessTimedOut = response?.kind === 'results' && response.truncated.freshness
+  const freshnessNotice = freshnessTimedOut
+    ? t('sessionSearch.panel.freshnessTimedOut', 'Recent messages may be missing.')
+    : null
   const skippedHosts =
     response?.kind === 'results' && response.hosts
       ? describeSkippedHosts(response.hosts, hostOptions, t)
       : null
-  const retryAction = searchRetryAction({
-    noAgents,
-    error,
-    unavailable,
-    response,
-    onRetry,
-    onRefresh
-  })
   return (
     <>
       {(message || freshnessNotice || skippedHosts) && (
@@ -250,8 +229,19 @@ export function AiVaultPanelSearch({
                 {t('sessionSearch.panel.enable', 'Enable')}
               </Button>
             </>
-          ) : retryAction ? (
-            <Button size="xs" variant="outline" disabled={loading} onClick={retryAction}>
+          ) : showsRetryAction(noAgents, error, unavailable, response, freshnessTimedOut) ? (
+            // Why aria-disabled, not disabled: the pressed button keeps focus while retrying.
+            <Button
+              size="xs"
+              variant="outline"
+              aria-disabled={loading || undefined}
+              aria-busy={loading || undefined}
+              onClick={() => {
+                if (!loading) {
+                  onRetry()
+                }
+              }}
+            >
               {t('sessionSearch.panel.retry', 'Try again')}
             </Button>
           ) : null}

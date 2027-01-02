@@ -33,7 +33,7 @@ export function installInProcessSessionSearchService(args: {
   setSessionSearchService({
     search: (request, hostScope) => instance.search(request, hostScope),
     status: async () => instance.status(),
-    reconcile: (signal) => instance.reconcile(signal)
+    reconcile: () => instance.reconcile()
   })
   return {
     apply: (settings) => instance.apply(settings),
