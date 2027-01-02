@@ -93,6 +93,7 @@ export function getStoredSettings(): GlobalSettings {
   )
   delete settings.nativeChatAutoContinueAfterUsageLimit
   delete settings.zcodePlanSite
+  settings.zcodePlanKeyUsageOnly = false
   settings.floatingTerminalEnabled = false // A browser tab cannot host it, whatever was stored (#40268).
   return settings
 }
@@ -177,6 +178,10 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       const site = result.settings.zcodePlanSite
       webRuntimeState.zcodePlanSiteRuntimeValue =
         site === 'zai' || site === 'bigmodel' ? site : null
+      webRuntimeState.zcodePlanKeyUsageOnlyRuntimeValue =
+        typeof result.settings.zcodePlanKeyUsageOnly === 'boolean'
+          ? result.settings.zcodePlanKeyUsageOnly
+          : null
     }
     Object.assign(
       runtimeSettings,

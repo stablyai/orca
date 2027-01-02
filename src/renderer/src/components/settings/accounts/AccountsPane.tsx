@@ -433,6 +433,9 @@ export function AccountsPane({
           : null,
       usageCredentialHost,
       usageCredentialHostNamed,
+      hostAvailable: hostScope.available,
+      localSettings: settings,
+      updateLocalSettings: updateSettingsOrThrow,
       usageHostSettings,
       miniMaxRateLimits,
       deepSeekRateLimits: isRemoteAccountScope

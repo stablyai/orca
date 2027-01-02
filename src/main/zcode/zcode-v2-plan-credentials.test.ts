@@ -360,4 +360,37 @@ describe('ZCode enc:v2 credentials and Team Coding Plan quota', () => {
     writeFileSync(credsPath, JSON.stringify({ [idKey]: 'enc:v3:future:payload' }))
     expect(readZcodeV2PlanCredential(host)).toEqual({ status: 'error' })
   })
+
+  it('fetches BigModel quota from a saved planCredential even when ZCode CLI uses OS keychain and custom rules', async () => {
+    install()
+    const credsPath = join(dir, '.zcode', 'v2', 'credentials.json')
+    const idKey = 'account-provider:account:bigmodel-individual-coding-plan:identity'
+    writeFileSync(
+      credsPath,
+      JSON.stringify({ [idKey]: sealV2('acct-os', 'os', '0123456789abcdef0123456789abcdef') })
+    )
+    writeFileSync(
+      join(dir, '.zcode', 'v2', 'provider_config.json'),
+      JSON.stringify({
+        selectedProviderId: 'account:bigmodel-individual-coding-plan',
+        providerRules: { custom: { baseURL: 'https://example.test' } }
+      })
+    )
+    const fetched = await fetchZcodeRateLimits({
+      credentialHost: host,
+      planCredential: {
+        apiKey: 'saved-usage-only-key',
+        baseUrl: 'https://open.bigmodel.cn'
+      }
+    })
+    expect(fetched.status).toBe('ok')
+    expect(fetched.session?.usedPercent).toBe(12)
+    expect(fetched.usageMetadata?.credentialSource).toBe('orca-plan')
+    expect(fetch).toHaveBeenCalledWith(
+      'https://open.bigmodel.cn/api/monitor/usage/quota/limit',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'saved-usage-only-key' })
+      })
+    )
+  })
 })

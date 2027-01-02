@@ -287,6 +287,8 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   // Sharing shell history can expose commands from other workspaces.
   'terminalScopeHistoryByWorktree',
   'codexTerminalServerIsolation',
+  // Controls whether ZCode chats authenticate with the saved GLM key or ZCode's own sign-in.
+  'zcodePlanKeyUsageOnly',
   'artifactSharingEnabled',
   'agentSkillSharingEnabled',
   'nestedWorkerMaxDepth',

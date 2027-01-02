@@ -41,12 +41,14 @@ type ZcodePlanCredentials = {
 async function readZcodeChatCredentials(
   env: Record<string, string>,
   runtime: ResolvedZcodeRuntime,
-  preferredSite?: ZcodePlanSite
+  preferredSite?: ZcodePlanSite,
+  usageOnly?: boolean
 ): Promise<ZcodePlanCredentials | null> {
-  let apiKey = await readZcodePlanApiKey()
+  // Usage-only mode skips Orca's saved key so ZCode behaves as if no Orca key were saved.
+  let apiKey = usageOnly ? null : await readZcodePlanApiKey()
   let site = preferredSite ?? 'zai'
   if (!apiKey) {
-    // Without an Orca key the standalone CLI owns login and credential refresh.
+    // Standalone CLI owns sign-in; Desktop's bundled runtime leaves account:* providers unentitled without host auth, so it keeps its v2 fallback.
     if (runtime.kind === 'standalone-cli') {
       return null
     }
@@ -184,7 +186,12 @@ export async function prepareZcodeAccount(
   runtime: ResolvedZcodeRuntime,
   settings: StructuredAgentCommandSettings
 ): Promise<{ account?: ZcodeAccount; env: Record<string, string> }> {
-  const credentials = await readZcodeChatCredentials(env, runtime, settings.zcodePlanSite)
+  const credentials = await readZcodeChatCredentials(
+    env,
+    runtime,
+    settings.zcodePlanSite,
+    settings.zcodePlanKeyUsageOnly === true
+  )
   const catalog = await resolveCatalog(env, runtime, settings, credentials !== null)
   if (!catalog) {
     if (credentials) {

@@ -13,11 +13,12 @@ export function settingsForZcodePlanSiteOwner(
   environment: StoredWebRuntimeEnvironment | null
 ): GlobalSettings {
   const owner = zcodePlanSiteOwner(environment)
+  const owned = Boolean(owner && owner === webRuntimeState.zcodePlanSiteRuntimeOwner)
   return {
     ...settings,
-    zcodePlanSite:
-      owner && owner === webRuntimeState.zcodePlanSiteRuntimeOwner
-        ? (webRuntimeState.zcodePlanSiteRuntimeValue ?? undefined)
-        : undefined
+    zcodePlanSite: owned ? (webRuntimeState.zcodePlanSiteRuntimeValue ?? undefined) : undefined,
+    zcodePlanKeyUsageOnly: owned
+      ? (webRuntimeState.zcodePlanKeyUsageOnlyRuntimeValue ?? false)
+      : false
   }
 }

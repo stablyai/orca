@@ -65,6 +65,7 @@ type AgentLaunchSettings = Partial<
     | 'terminalWindowsPowerShellImplementation'
     | 'httpProxyUrl'
     | 'httpProxyBypassRules'
+    | 'zcodePlanKeyUsageOnly'
   >
 >
 
@@ -108,7 +109,8 @@ type AgentExpirySettings = AgentLaunchSettings &
 
 /** Account and launch-setting changes retain display while requiring rediscovery. */
 export function createAgentModelCatalogSettingsExpiry(
-  store: Pick<AgentModelCatalogStore, 'expireScopes' | 'expireAgent' | 'expireLaunchScopes'>,
+  store: Pick<AgentModelCatalogStore, 'expireScopes' | 'expireAgent' | 'expireLaunchScopes'> &
+    Partial<Pick<AgentModelCatalogStore, 'clearAgentUnavailable'>>,
   initial: AgentExpirySettings
 ): (updates: Partial<GlobalSettings>, settings: AgentExpirySettings) => void {
   let launch = initial
@@ -127,8 +129,16 @@ export function createAgentModelCatalogSettingsExpiry(
       store.expireLaunchScopes()
     }
     const next = settings
+    const expired = new Set<string>()
     for (const agent of agentsWithChangedLaunchSettings(launch, next)) {
       store.expireAgent(agent)
+      expired.add(agent)
+    }
+    if ((launch.zcodePlanKeyUsageOnly === true) !== (next.zcodePlanKeyUsageOnly === true)) {
+      if (!expired.has('zcode')) {
+        store.expireAgent('zcode')
+      }
+      store.clearAgentUnavailable?.('zcode', 'notSignedIn')
     }
     launch = next
   }

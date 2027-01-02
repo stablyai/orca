@@ -28,7 +28,7 @@ The source depends on the provider. For most providers, Orca fetches your usage 
 - **DeepSeek prepaid balance**: add an API key under **Settings → AI Provider Accounts → DeepSeek API**. Orca also uses `DEEPSEEK_API_KEY` when no key is saved in Orca. The balance appears in the Usage popover and on the paired mobile Accounts screen.
 - **GitHub Copilot**: AI credits appear in the status bar and Accounts.
 - **ZCode**: the **Coding Plan** quota appears alongside the session history it reads from on-disk transcripts.
-- **GLM Coding Plan**: link a plan directly under **Settings → AI Provider Accounts → GLM Coding Plan** by picking the plan site (Z.AI or Zhipu BigModel) and saving the plan API key. No ZCode CLI sign-in is required, and a saved key takes priority over the ZCode CLI sign-in. The plan appears in the usage roster like any other provider.
+- **GLM Coding Plan**: link a plan directly under **Settings → AI Provider Accounts → GLM Coding Plan** by picking the plan site (Z.AI or Zhipu BigModel) and saving the plan API key. No ZCode CLI sign-in is required, and by default the saved key also authenticates ZCode Coding Plan chats. Turn on **Use saved key for usage tracking only** to keep Orca's saved key for status-bar quota only: with the standalone ZCode CLI, ZCode keeps its own sign-in and accounts (including Start Plan); with ZCode Desktop's bundled runtime, Orca skips its saved key and still falls back to ZCode's own readable v2 Coding Plan credential if present because the bundled runtime requires host auth for ZCode accounts. The plan appears in the usage roster like any other provider.
 
 ### Claude usage polling
 

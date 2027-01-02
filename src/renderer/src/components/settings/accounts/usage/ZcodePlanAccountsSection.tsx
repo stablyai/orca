@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { ZCODE_SEARCH_KEYWORDS } from '../accounts-zcode-plan-search'
 import { useRequiredField } from '@/components/ui/field-error'
 import { useState } from 'react'
@@ -17,6 +18,10 @@ import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownC
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { collectZcodeUsageWindows, ZcodeUsageWindowView } from './zcode-plan-usage-windows'
 import { ZcodePlanCredentialStatus } from './ZcodePlanCredentialStatus'
+import {
+  useZcodePlanKeyUsageOnly,
+  ZcodePlanKeyUsageOnlySetting
+} from './ZcodePlanKeyUsageOnlySetting'
 import { ZcodePlanSiteSetting } from './ZcodePlanSiteSetting'
 import { useZcodePlanCredentials } from './use-zcode-plan-credentials'
 import { ZcodeCliSetupSection } from '../../agents/launch/ZcodeCliSetupSection'
@@ -36,12 +41,18 @@ import { appStoreActions } from '@/store/actions'
 export function ZcodePlanAccountsSection({
   host,
   hostNamed,
-  usageSettings
+  hostAvailable,
+  usageSettings,
+  localSettings,
+  updateLocalSettings
 }: {
   host: UsageCredentialHost
   /** False when host.label is the generic remote fallback, which cannot fill a {{host}} slot. */
   hostNamed: boolean
+  hostAvailable: boolean
   usageSettings: UsageHostSettingsModel
+  localSettings: GlobalSettings
+  updateLocalSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
 }): React.JSX.Element {
   const t = useTranslate()
   const refreshZcodeRateLimits = appStoreActions.refreshZcodeRateLimits
@@ -55,6 +66,14 @@ export function ZcodePlanAccountsSection({
   const now = useNow(60_000)
 
   const webClient = isWebClientLocation()
+  const usageOnlySetting = useZcodePlanKeyUsageOnly({
+    host,
+    hostNamed,
+    hostAvailable,
+    webClient,
+    localSettings,
+    updateLocalSettings
+  })
   const credentialEditable = !webClient && access === 'ready'
   const accessNotice = usageCredentialAccessNotice(host, access, t, hostNamed)
   const site =
@@ -149,6 +168,7 @@ export function ZcodePlanAccountsSection({
               apiKeyConfigured={apiKeyConfigured}
               cliConfigured={status?.zcodeCliConfigured === true}
               site={site}
+              usageOnly={usageOnlySetting.usageOnly}
             />
           )}
           {staleUsageError ? <p className="text-xs text-destructive">{staleUsageError}</p> : null}
@@ -175,7 +195,7 @@ export function ZcodePlanAccountsSection({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.ZcodePlanAccountsSection.hostOnly',
-            'Change the plan site and API key in the desktop app on the computer running Orca.'
+            'Change the plan site, API key, and usage-only mode in the desktop app on the computer running Orca.'
           )}
         </p>
       ) : null}
@@ -274,6 +294,8 @@ export function ZcodePlanAccountsSection({
           )}
         </p>
       </SearchableSetting>
+
+      <ZcodePlanKeyUsageOnlySetting model={usageOnlySetting} />
 
       {!webClient && hostLabel === null ? <ZcodeCliSetupSection /> : null}
 

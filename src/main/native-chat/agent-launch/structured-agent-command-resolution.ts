@@ -65,11 +65,15 @@ export function assertStructuredAgentResolutionCurrent(
   }
 }
 
-/** `antigravityChatAuth` picks the home a host backend launches agy in; `zcodePlanSite` selects Z.AI vs BigModel. */
+/** `antigravityChatAuth` picks the home a host backend launches agy in; `zcodePlanSite` selects Z.AI vs BigModel; `zcodePlanKeyUsageOnly` keeps the saved key out of ZCode chats. */
 export type StructuredAgentCommandSettings = Partial<
   Pick<
     GlobalSettings,
-    'agentCmdOverrides' | 'agentDefaultEnv' | 'antigravityChatAuth' | 'zcodePlanSite'
+    | 'agentCmdOverrides'
+    | 'agentDefaultEnv'
+    | 'antigravityChatAuth'
+    | 'zcodePlanSite'
+    | 'zcodePlanKeyUsageOnly'
   >
 >
 type CommandSettings = StructuredAgentCommandSettings

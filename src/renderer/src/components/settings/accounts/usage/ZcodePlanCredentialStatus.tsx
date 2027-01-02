@@ -8,7 +8,8 @@ export function ZcodePlanCredentialStatus({
   hostNamed,
   apiKeyConfigured,
   cliConfigured,
-  site
+  site,
+  usageOnly
 }: {
   /** Null for this computer. */
   hostLabel: string | null
@@ -17,6 +18,7 @@ export function ZcodePlanCredentialStatus({
   apiKeyConfigured: boolean
   cliConfigured: boolean
   site: ZcodePlanSite | undefined
+  usageOnly: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   if (apiKeyConfigured) {
@@ -30,21 +32,37 @@ export function ZcodePlanCredentialStatus({
           )}
         </p>
         <p className="text-xs text-muted-foreground">
-          {hostLabel === null
-            ? t(
-                'auto.components.settings.ZcodePlanAccountsSection.keyStoredHelp',
-                'Stored locally and sent only to the selected site for usage refreshes. It takes priority over the ZCode CLI sign-in.'
-              )
-            : !hostNamed
+          {usageOnly
+            ? hostLabel === null
               ? t(
-                  'auto.components.settings.ZcodePlanAccountsSection.keyStoredOnHostHelpNoName',
-                  'Stored on the remote server and sent from there only to the selected site for usage refreshes. It takes priority over the ZCode CLI sign-in.'
+                  'auto.components.settings.ZcodePlanAccountsSection.keyStoredUsageOnlyHelp',
+                  'Stored locally and sent only to the selected site for usage refreshes. Not used for ZCode chats (standalone ZCode CLI keeps its own sign-in; ZCode Desktop’s bundled runtime uses its own stored credential).'
                 )
-              : t(
-                  'auto.components.settings.ZcodePlanAccountsSection.keyStoredOnHostHelp',
-                  'Stored on {{host}} and sent from there only to the selected site for usage refreshes. It takes priority over the ZCode CLI sign-in.',
-                  { host: hostLabel }
-                )}
+              : !hostNamed
+                ? t(
+                    'auto.components.settings.ZcodePlanAccountsSection.keyStoredUsageOnlyOnHostHelpNoName',
+                    'Stored on the remote server and sent from there only to the selected site for usage refreshes. Not used for ZCode chats (standalone ZCode CLI keeps its own sign-in; ZCode Desktop’s bundled runtime uses its own stored credential).'
+                  )
+                : t(
+                    'auto.components.settings.ZcodePlanAccountsSection.keyStoredUsageOnlyOnHostHelp',
+                    'Stored on {{host}} and sent from there only to the selected site for usage refreshes. Not used for ZCode chats (standalone ZCode CLI keeps its own sign-in; ZCode Desktop’s bundled runtime uses its own stored credential).',
+                    { host: hostLabel }
+                  )
+            : hostLabel === null
+              ? t(
+                  'auto.components.settings.ZcodePlanAccountsSection.keyStoredHelp',
+                  'Stored locally and sent to the selected site for usage refreshes and ZCode Coding Plan chats. Turn on usage-only mode below to keep ZCode’s own sign-in for chats.'
+                )
+              : !hostNamed
+                ? t(
+                    'auto.components.settings.ZcodePlanAccountsSection.keyStoredOnHostHelpNoName',
+                    'Stored on the remote server and sent from there to the selected site for usage refreshes and ZCode Coding Plan chats. Turn on usage-only mode below to keep ZCode’s own sign-in for chats.'
+                  )
+                : t(
+                    'auto.components.settings.ZcodePlanAccountsSection.keyStoredOnHostHelp',
+                    'Stored on {{host}} and sent from there to the selected site for usage refreshes and ZCode Coding Plan chats. Turn on usage-only mode below to keep ZCode’s own sign-in for chats.',
+                    { host: hostLabel }
+                  )}
         </p>
       </>
     )
