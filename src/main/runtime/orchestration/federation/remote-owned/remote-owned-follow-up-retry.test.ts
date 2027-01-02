@@ -37,6 +37,7 @@ import {
 import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
 import * as workerStartCard from '../../workers/launch/worker-start-card'
+import { callRemoteOwnedServer } from './remote-owned-calls'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -484,6 +485,57 @@ it.each(['answered', 'unanswered'])(
     })
   }
 )
+
+it('rejects a stale server-only retry before reserving and lets the latest attempt retry', async () => {
+  await withPairedServers(async (paired) => {
+    const { home, homeRpc, finishOnServer, deliver } = paired
+    const { conversationId, followUp1 } = await setupReadyFollowUp(paired)
+    const { taskId, dispatchId } = followUp1
+    finishOnServer(dispatchId, 'failed', 'First failure', 'Transient error')
+    deliver(conversationId)
+    const second = await callRemoteOwnedServer(
+      home.runtime,
+      getRemoteRunLink(home.db, conversationId)!,
+      {
+        method: 'orchestration.workerStart',
+        params: {
+          task: taskId,
+          retryOf: dispatchId,
+          adoptTaskId: taskId,
+          agent: 'codex',
+          worktree: 'id:repo::worktree'
+        },
+        requestId: 'server_retry',
+        timeoutMs: 10000,
+        whileLink: ['open']
+      }
+    )
+    if (!isStartReceipt(second)) {
+      throw new Error('expected server retry start receipt')
+    }
+    finishOnServer(second.dispatchId, 'failed', 'Second failure', 'Still failing')
+    deliver(conversationId)
+    expect(getRemoteDispatch(home.db, dispatchId)?.worker_state).toBe('failed')
+    expect(getRemoteDispatch(home.db, second.dispatchId)?.worker_state).toBe('failed')
+    expect(getRemotePlacement(home.db, taskId)).toBeUndefined()
+
+    const retry = (retryOf: string) =>
+      homeRpc(
+        'orchestration.workerStart',
+        { from: 'term_coord', on: 'server', task: taskId, retryOf, agent: 'codex' },
+        `retry_${retryOf}`
+      )
+    await expect(retry(dispatchId)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'task_not_startable', message: expect.stringContaining(second.dispatchId) }
+    })
+    expect(getRemotePlacement(home.db, taskId)).toBeUndefined()
+    await expect(retry(second.dispatchId)).resolves.toMatchObject({
+      ok: true,
+      result: { state: 'ready', taskId }
+    })
+  })
+})
 
 it('only settles the latest server-only attempt even without a placement', async () => {
   await withPairedServers(async (paired) => {

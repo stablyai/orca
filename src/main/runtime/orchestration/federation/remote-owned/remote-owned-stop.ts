@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import {
   oweRemoteDispatchStop,
   remoteStopKey,
@@ -16,6 +17,7 @@ import {
 } from '../../db/remote-owned/remote-placements'
 import { OrchestrationError } from '../../orchestration-error'
 import type { RemoteForwardKey } from './remote-forward-caller'
+import type { RemoteOwnedRuntime } from './remote-owned-calls'
 import { failedStartOutcome, inServerTerms, serverNeverAnswered } from './remote-owned-answers'
 import { sendOwedRemoteStop } from './remote-owed-actions'
 import { remoteServerName } from './remote-owned-reads'
@@ -36,7 +38,9 @@ const LatestDispatch = lazyZodSchema(() =>
 
 /** A stop is owed until the server proves it; the ordinary stop answers when it can, and the pull loop resends otherwise. */
 export async function stopRemoteWorker(
-  runtime: OrcaRuntimeService,
+  runtime: RemoteOwnedRuntime & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'ensureOrchestrationFederationRelay'> }
+  },
   link: RemoteRunLinkRow,
   dispatchId: string,
   forward: RemoteForwardKey | undefined
@@ -60,15 +64,23 @@ export async function stopRemoteWorker(
       link
     })
   } catch (error) {
-    // Unanswered, the Task half runs here at once, as a local stop's does, and the stop stays owed until the server proves it.
-    if (!serverNeverAnswered(error) || !settleRemoteAttemptHere(db, dispatchId, 'stopped')) {
+    if (!serverNeverAnswered(error)) {
+      throw inServerTerms(error, { server, forward: stopKey, link })
+    }
+    let queued = false
+    const settled = settleRemoteAttemptHere(db, dispatchId, 'stopped', (conversationId) => {
+      queued = conversationId === link.conversation_id
+    })
+    if (!settled && !queued) {
       throw inServerTerms(error, { server, forward: stopKey, link })
     }
     return {
       dispatchId,
       state: 'stop_requested',
       server,
-      next: `${server} did not answer, so its worker may still run there. Its Task is settled here, so it can be retried, and the stop is owed: this Orca sends it again until ${server} confirms the worker stopped.`
+      next: settled
+        ? `${server} did not answer, so its worker may still run there. Its Task is settled here, so it can be retried, and the stop is owed: this Orca sends it again until ${server} confirms the worker stopped.`
+        : `${server} did not answer, so its helpers may still run there. The stop is owed: this Orca sends it again until ${server} confirms the worker and its helpers stopped.`
     }
   }
 }

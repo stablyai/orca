@@ -377,15 +377,28 @@ export function remoteHoldOnTask(
 export function settleRemoteAttemptHere(
   db: OrchestrationDb,
   dispatchId: string,
-  how: 'stopped' | 'abandoned' | { endedThere: 'failed' | 'stopped' | 'abandoned' }
+  how: 'stopped' | 'abandoned' | { endedThere: 'failed' | 'stopped' | 'abandoned' },
+  onQueuedStop?: (conversationId: string) => void
 ): boolean {
   const settled = runLifecycleWriteTransaction(db.db, 'settle_remote_attempt_here', () => {
-    const record = getRemoteDispatch(db, dispatchId, 'latestOnOpenLink')
+    const record = getRemoteDispatch(
+      db,
+      dispatchId,
+      onQueuedStop ? 'withLatestOnOpenLink' : 'latestOnOpenLink'
+    )
     if (!record) {
       return false
     }
-    const task = db.tasks.getTask(record.task_id)
     const terminal = isRemoteDispatchTerminal(record)
+    if (onQueuedStop) {
+      if (how === 'stopped' && terminal && record.stop_owed === 1 && record.latest_dispatch_id) {
+        onQueuedStop(record.conversation_id)
+      }
+      if (record.latest_dispatch_id !== dispatchId) {
+        return false
+      }
+    }
+    const task = db.tasks.getTask(record.task_id)
     if (terminal && task?.status !== 'dispatched') {
       return false
     }

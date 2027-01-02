@@ -14,7 +14,8 @@ import {
   STOPPED_HERE,
   getRemoteDispatch,
   isRemoteAttemptSettledForRetry,
-  type RemoteDispatchRow
+  type RemoteDispatchRow,
+  type RemoteDispatchWithRecency
 } from '../remote-owned/remote-dispatch-records'
 
 export type RemoteOnlyRetryClaim = {
@@ -49,7 +50,9 @@ export function claimTaskForStart(
   const placement = getLiveRemotePlacement(db, taskId)
   const localPrior = start.retryOf ? db.dispatches.getDispatchContextById(start.retryOf) : undefined
   const remoteDispatch =
-    start.retryOf && (!task || !localPrior) ? getRemoteDispatch(db, start.retryOf) : undefined
+    start.retryOf && (!task || !localPrior)
+      ? getRemoteDispatch(db, start.retryOf, task ? 'any' : 'withLatestOnOpenLink')
+      : undefined
   if (!task) {
     assertRemoteOnlyTaskRetry(placement, remoteDispatch, start.remoteOnly, start.retryOf)
     return { priorFailures: 0 }
@@ -290,7 +293,7 @@ export function remoteRetryWrongServerError(taskId: string, retryOf: string): Or
  */
 function assertRemoteOnlyTaskRetry(
   placement: ReturnType<typeof getLiveRemotePlacement>,
-  prior: RemoteDispatchRow | undefined,
+  prior: RemoteDispatchWithRecency | undefined,
   remoteOnly: RemoteOnlyRetryClaim | undefined,
   retryOf: string | undefined
 ): void {
@@ -328,10 +331,14 @@ function assertRemoteOnlyTaskRetry(
       { taskId, retryOf, failureCount: DISPATCH_CIRCUIT_BREAK_FAILURES, effectsApplied: false }
     )
   }
-  if (placement?.dispatch_id && placement.dispatch_id !== retryOf) {
+  const latestId =
+    placement?.dispatch_id && placement.dispatch_id !== retryOf
+      ? placement.dispatch_id
+      : prior.latest_dispatch_id
+  if (latestId !== retryOf) {
     throw new OrchestrationError(
       'task_not_startable',
-      `Task ${taskId} cannot retry from Dispatch ${retryOf}: ${notLatestReason(placement.dispatch_id)}.`,
+      `Task ${taskId} cannot retry from Dispatch ${retryOf}: ${notLatestReason(latestId ?? undefined)}.`,
       { taskId, retryOf, effectsApplied: false }
     )
   }

@@ -72,11 +72,13 @@ export function isRemoteDispatchActive(record: Pick<RemoteDispatchRow, 'status'>
   return ACTIVE_DISPATCH_STATUSES.includes(record.status)
 }
 
+export type RemoteDispatchWithRecency = RemoteDispatchRow & { latest_dispatch_id?: string | null }
+
 export function getRemoteDispatch(
   db: OrchestrationDb,
   dispatchId: string,
-  scope: 'any' | 'latestOnOpenLink' = 'any'
-): RemoteDispatchRow | undefined {
+  scope: 'any' | 'latestOnOpenLink' | 'withLatestOnOpenLink' = 'any'
+): RemoteDispatchWithRecency | undefined {
   const guard =
     scope === 'latestOnOpenLink'
       ? `AND EXISTS (SELECT 1 FROM remote_run_links link
@@ -85,12 +87,19 @@ export function getRemoteDispatch(
                        WHERE newer.task_id = record.task_id AND newer.conversation_id = record.conversation_id
                          AND newer.rowid > record.rowid)`
       : ''
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteDispatchRow.
+  const recency =
+    scope === 'withLatestOnOpenLink'
+      ? `, (SELECT attempt.dispatch_id FROM remote_dispatches attempt
+            JOIN remote_run_links link ON link.conversation_id = attempt.conversation_id AND link.state = 'open'
+            WHERE attempt.task_id = record.task_id AND attempt.conversation_id = record.conversation_id
+            ORDER BY attempt.rowid DESC LIMIT 1) AS latest_dispatch_id`
+      : ''
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteDispatchWithRecency.
   return db.db
     .prepare(
-      `SELECT ${REMOTE_DISPATCH_COLUMNS} FROM remote_dispatches record WHERE dispatch_id = ? ${guard}`
+      `SELECT ${REMOTE_DISPATCH_COLUMNS}${recency} FROM remote_dispatches record WHERE dispatch_id = ? ${guard}`
     )
-    .get(dispatchId) as RemoteDispatchRow | undefined
+    .get(dispatchId) as RemoteDispatchWithRecency | undefined
 }
 
 type RemoteDispatchListRow = RemoteDispatchRow & {

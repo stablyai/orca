@@ -11,10 +11,14 @@ import {
 } from '../../db/remote-owned/remote-dispatch-records'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
-import { openRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-run-links'
+import {
+  closeRemoteRunLink,
+  openRemoteRunLink,
+  remoteServerPin
+} from '../../db/remote-owned/remote-run-links'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { sendOwedRemoteStop } from './remote-owed-actions'
-import type { RemoteOwnedRuntime } from './remote-owned-calls'
+import { stopRemoteWorker } from './remote-owned-stop'
 
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_server',
@@ -57,9 +61,7 @@ function createFixture(stopReceipt: unknown) {
     agent: 'codex'
   })
   const callOrchestrationWorkerServer = vi.fn().mockResolvedValue(stopReceipt)
-  const runtime: RemoteOwnedRuntime & {
-    parts: { mail: { getPeerServerAnswerStatus: () => undefined } }
-  } = {
+  const runtime = {
     parts: {
       host: {
         getRuntimeId: () => 'rt_home',
@@ -67,6 +69,7 @@ function createFixture(stopReceipt: unknown) {
       },
       orchestration: {
         getOrchestrationDb: () => db,
+        ensureOrchestrationFederationRelay: vi.fn(),
         resolveOrchestrationWorkerServer: async () => SERVER,
         callOrchestrationWorkerServer,
         coordinatorApprovalsEnabled: () => false
@@ -120,6 +123,62 @@ function makeWorkerStateQueueItem(
 }
 
 afterEach(() => vi.restoreAllMocks())
+
+describe('unanswered stops for finished workers', () => {
+  function completedWorker() {
+    const fixture = createFixture(undefined)
+    importRemoteOwnedItem(
+      fixture.db,
+      remoteServerPin(SERVER),
+      makeWorkerStateQueueItem(
+        fixture,
+        1,
+        { status: 'completed', workerState: 'succeeded', lastFailure: null },
+        { status: 'completed', result: 'Done' }
+      )
+    )
+    return fixture
+  }
+
+  it('acknowledges the queued stop without settling a completed Task again', async () => {
+    const { db, runtime, link, taskId, dispatchId } = completedWorker()
+    try {
+      runtime.parts.orchestration.callOrchestrationWorkerServer.mockRejectedValue(
+        new Error('Offline')
+      )
+      expect(db.tasks.getTask(taskId)?.status).toBe('completed')
+      await expect(stopRemoteWorker(runtime, link, dispatchId, undefined)).resolves.toMatchObject({
+        dispatchId,
+        state: 'stop_requested',
+        server: SERVER.name,
+        next: expect.not.stringMatching(/Task.*settled/i)
+      })
+      expect(db.tasks.getTask(taskId)?.status).toBe('completed')
+      expect(getRemoteDispatch(db, dispatchId)).toMatchObject({
+        stop_owed: 1,
+        task_settled_here: 0
+      })
+    } finally {
+      db.close()
+    }
+  })
+
+  it('rejects an unanswered stop when the link closes during the call', async () => {
+    const { db, runtime, link, dispatchId } = completedWorker()
+    try {
+      runtime.parts.orchestration.callOrchestrationWorkerServer.mockImplementation(async () => {
+        closeRemoteRunLink(db, link.conversation_id, 'Pairing closed')
+        throw new Error('Offline')
+      })
+      await expect(stopRemoteWorker(runtime, link, dispatchId, undefined)).rejects.toThrow(
+        'Offline'
+      )
+      expect(getRemoteDispatch(db, dispatchId)?.stop_owed).toBe(0)
+    } finally {
+      db.close()
+    }
+  })
+})
 
 describe('sendOwedRemoteStop settled-state reconciliation (#59429)', () => {
   it('keeps Task open after a failed stop proof so server restart recovery (ready) still applies', async () => {
