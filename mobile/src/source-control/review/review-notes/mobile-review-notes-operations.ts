@@ -1,7 +1,4 @@
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment, MobileDiffReviewState } from '#shared/file-review/diff-comment-types'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'

@@ -4,12 +4,12 @@ import type { HideablePaneHeaderButton } from '#shared/workspace-layout/pane-hea
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { stubBots, stubServerBots } from '../../../../component-fixtures/fixture-bots'
 import { publishBots, readBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { BOTS_HOME_PIN_RUNTIME_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
-import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { BOTS_HOME_PIN_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import TabBar from '../../../tab-bar/TabBar'
 import { NativeChatMessageList } from '../../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
@@ -31,7 +31,8 @@ function splitScene(width: number, height: number) {
             tabId="fixture-chat"
             worktreeId="fixture-workspace"
             groupId="fixture-group"
-            nativeChat={{ sessionId: 'fixture-session', agent: undefined }}
+            sessionId="fixture-session"
+            agent={undefined}
             focused
             colorScheme={undefined}
           />
@@ -47,8 +48,25 @@ function splitScene(width: number, height: number) {
 export const splitShortcut = splitScene(420, 240)
 export const splitShortcutTall = splitScene(320, 440)
 
+export const overflow = defineFixture({
+  ...splitShortcut,
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLButtonElement>('button[aria-label="More actions"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  }
+})
+
 export const settings = defineFixture({
   ...splitShortcut,
+  setup: () => {
+    const { settings } = useAppStore.getState()
+    if (settings) {
+      useAppStore.setState({
+        settings: { ...settings, paneHeaderPinnedButtons: ['chat_settings', 'split'] }
+      })
+    }
+  },
   interact: (frame) => {
     frame
       .querySelector<HTMLButtonElement>('button[aria-label="Chat settings"]')
@@ -56,7 +74,7 @@ export const settings = defineFixture({
   }
 })
 
-function headerButtons(hidden: HideablePaneHeaderButton[]) {
+function headerButtons(hidden?: HideablePaneHeaderButton[]) {
   return defineFixture({
     width: 468,
     setup: () => {
@@ -76,10 +94,11 @@ function headerButtons(hidden: HideablePaneHeaderButton[]) {
             tabId="fixture-chat"
             worktreeId="fixture-workspace"
             groupId="fixture-group"
-            nativeChat={{ sessionId: 'fixture-session', agent: 'claude' }}
+            sessionId="fixture-session"
+            agent="claude"
             focused
             colorScheme={undefined}
-            handOff={{ open: noop, disabled: false }}
+            onHandOff={noop}
           />
         </div>
       </div>
@@ -93,6 +112,31 @@ function headerButtons(hidden: HideablePaneHeaderButton[]) {
     }
   })
 }
+
+export const settingsSubmenu = defineFixture({
+  ...headerButtons(),
+  interact: async (frame) => {
+    await overflow.interact?.(frame)
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    const trigger = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-sub-trigger"]')!
+    const { left, top } = trigger.getBoundingClientRect()
+    trigger.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerType: 'mouse',
+        clientX: left + 12,
+        clientY: top + 12
+      })
+    )
+    const deadline = performance.now() + 2000
+    while (!document.querySelector('[data-slot="dropdown-menu-sub-content"]')) {
+      if (performance.now() > deadline) {
+        throw new Error('Chat settings did not open on hover')
+      }
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    }
+  }
+})
 
 export const buttonsMenu = headerButtons([])
 export const buttonsMenuHandOffHidden = headerButtons(['hand_off'])
@@ -256,7 +300,8 @@ function botChatScene(
             tabId={tab.id}
             worktreeId={HOME}
             groupId={tab.groupId}
-            nativeChat={{ sessionId: tab.entityId, agent: 'claude' }}
+            sessionId={tab.entityId}
+            agent="claude"
             focused
             colorScheme={undefined}
           />

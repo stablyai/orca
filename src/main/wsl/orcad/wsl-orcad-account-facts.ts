@@ -5,10 +5,10 @@ import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import { endWithWslSetUp } from './wsl-orcad-set-up-stop-fence'
 import { gateTransportOnBackgroundStops } from './wsl-orcad-background-stop-fences'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
-import { orcadPublicKeyCommand } from '../host-lifecycle/wsl-host-ssh-orcad-conflict'
+import { orcadPublicKeyCommand } from '../host-lifecycle/add-and-remove/wsl-host-ssh-orcad-conflict'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { ORCAD_BUN_RUNTIME_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { ORCAD_BUN_RUNTIME_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 
 const USER_MARKER = '__ORCA_WSL_USER__ '
 const KEY_MARKER = '__ORCA_WSL_KEY__ '
@@ -68,7 +68,7 @@ export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): str
 export const WSL_ACCOUNT_FACTS_COMMAND = wslAccountFactsCommand()
 
 /** `name` is null when the account has no passwd entry, so nothing may pin it. */
-export type WslLinuxAccount = { uid: string; name: string | null }
+type WslLinuxAccount = { uid: string; name: string | null }
 
 export type WslAccountFacts = {
   account?: WslLinuxAccount

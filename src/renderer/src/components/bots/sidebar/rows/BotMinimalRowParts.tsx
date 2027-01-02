@@ -13,7 +13,10 @@ import {
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { countLiveBotWorkspaces } from '#shared/bots/sidebar/bot-sidebar-workspaces'
+import {
+  countLiveBotWorkspaces,
+  type BotWorkspaceLiveCounts
+} from '#shared/bots/sidebar/bot-sidebar-workspaces'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { BotAvatarStatusBadge } from '../../avatars/bot-avatar-status-badge'
 import type { UsageLimitStopBadgeTip } from '../../core/BotUsageLimitMark'
@@ -87,18 +90,28 @@ function MinimalMark({
   mark,
   counted,
   down = null,
+  ended = false,
+  retrying = null,
   stopTip = null
 }: {
   mark: MinimalBotMark
   /** A needs-you count beside it already says it needs you. */
   counted: boolean
   down?: BotHostDown
+  ended?: boolean
+  retrying?: string | null
   stopTip?: UsageLimitStopBadgeTip | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   switch (mark) {
     case 'down':
-      return down && <LabeledIcon label={botHostDownText(t, down)}>{downIcon(down)}</LabeledIcon>
+      return ended ? (
+        <LabeledIcon label={t('bots.row.noLongerShared', 'No longer shared')}>
+          {downIcon('offline')}
+        </LabeledIcon>
+      ) : (
+        down && <LabeledIcon label={botHostDownText(t, down)}>{downIcon(down)}</LabeledIcon>
+      )
     case 'failed':
     case 'unconfirmed':
       return (
@@ -115,7 +128,13 @@ function MinimalMark({
     case 'permission':
       return counted ? null : <BotAvatarStatusBadge inline status={mark} sleeping={false} />
     case 'working':
-      return <BotAvatarStatusBadge inline status={mark} sleeping={false} />
+      return retrying ? (
+        <LabeledIcon label={retrying}>
+          <AgentWorkingSpinner size={10} />
+        </LabeledIcon>
+      ) : (
+        <BotAvatarStatusBadge inline status={mark} sleeping={false} />
+      )
     case 'limit':
       return <BotAvatarStatusBadge inline status={null} sleeping={false} stopTip={stopTip} />
     case null:
@@ -173,6 +192,8 @@ type FolderMarks = {
 type FolderEndProps = {
   members: readonly BotSidebarSelectionEntry[]
   permissions: BotAskPanes
+  /** Each bot's workers in workspaces that aren't its own, by entry id. */
+  elsewhere?: ReadonlyMap<string, BotWorkspaceLiveCounts>
   unread: boolean
   needsYou: React.ReactNode
   /** What the rows before `index` mark. */
@@ -238,7 +259,7 @@ function withRow(
 }
 
 function FoldedBot({
-  entry: { bot, home },
+  entry: { id, bot, home },
   ...props
 }: FolderEndProps & {
   entry: Extract<BotSidebarSelectionEntry, { kind: 'bot' }>
@@ -251,16 +272,19 @@ function FoldedBot({
     ) !== null
   const { workspaces } = useBotSidebarEntryWorkspaces(bot, home)
   const workers = useBotEntryWorkerStatuses(bot, workspaces, isMarker)
+  const elsewhere = props.elsewhere?.get(id)
   const activity = useBotRowLine(bot, home, undefined, {
     skipHostReads: isMarker,
     skipIdleTicks: true,
-    asks: props.permissions.get(botRefKey(bot))?.length ?? 0
+    asks: props.permissions.get(botRefKey(bot))?.length ?? 0,
+    elsewhere
   })
   const row = useBotRowMarks(
+    bot,
     activity,
     useBotHostDown(bot.hostId),
     isMarker,
-    countLiveBotWorkspaces(workers.values())
+    countLiveBotWorkspaces(workers.values(), elsewhere)
   )
   return <MinimalFolderEnd {...withRow(props, row)} />
 }

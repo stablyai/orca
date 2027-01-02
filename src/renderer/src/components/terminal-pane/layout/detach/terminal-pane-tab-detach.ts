@@ -8,9 +8,9 @@ import {
 } from './pending-pane-tab-move'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { TerminalLeafMoveRequest } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { TerminalLeafMoveRequest } from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/terminal-surface-close-intent'
 import type { PaneCwdEntry } from '../split/resolve-split-cwd'
 import { detachTerminalLayoutLeaf } from '@/lib/terminal/layout/terminal-layout-leaf-detach'
@@ -18,14 +18,14 @@ import { moveLeafThroughLayoutOwner } from './terminal-pane-detach-layout-owner'
 import {
   isWebTerminalSurfaceTabId,
   toWebTerminalSurfaceTabId
-} from '../../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import {
   moveWebRuntimeLeafToNewTab,
   settleHostPaneMove
 } from '@/runtime/hosted-terminals/actions/web-runtime-leaf-move'
 import { resolveHostTabDropTarget } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-move'
 
-export type TerminalPaneTabDetachStore = Pick<
+type TerminalPaneTabDetachStore = Pick<
   AppState,
   | 'closeTab'
   | 'createTab'
@@ -48,7 +48,7 @@ type TerminalPaneTabDetachManager = {
 type SourcePaneCwd = Pick<PaneCwdEntry, 'cwd' | 'deferredSplitSpawn' | 'pendingCwd'> &
   Partial<Pick<PaneCwdEntry, 'confirmed'>>
 
-export type DetachedTerminalPaneTab = {
+type DetachedTerminalPaneTab = {
   tab: TerminalTab
   leafId: string
   ptyId: string | null

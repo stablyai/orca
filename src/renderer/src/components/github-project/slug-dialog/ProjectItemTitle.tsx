@@ -1,5 +1,6 @@
 import React from 'react'
 import { Input } from '@/components/ui/input'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { useTranslate } from '@/i18n/use-translate'
 import type { useProjectItemTitleEdit } from './use-project-item-text-edit'
 
@@ -21,7 +22,7 @@ export function ProjectItemTitle({
       readOnly={edit.saving}
       value={edit.draft}
       onChange={(e) => edit.setDraft(e.target.value)}
-      onBlur={() => void edit.commit()}
+      onBlur={(e) => runOnFieldLeave(e.currentTarget, () => void edit.commit())}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault()

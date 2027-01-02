@@ -48,6 +48,53 @@ const workingTurn: LabReply = async (turn) => {
   await turn.say(SHORT_REPLY)
 }
 
+const COMMANDS: readonly { description: string; ms: number; pause: number }[] = [
+  {
+    description: 'Check workflow runs, release assets and local daemon processes',
+    ms: 1000,
+    pause: 1700
+  },
+  { description: 'Read the rest of the dashboard doc and rollout history', ms: 900, pause: 1500 },
+  { description: 'Inspect local AOT runtime state and policy delivery', ms: 2600, pause: 60 },
+  { description: 'List the packaged app resources', ms: 500, pause: 60 },
+  { description: 'Compare the two builds', ms: 100, pause: 700 },
+  { description: 'Read the daemon log', ms: 1200, pause: 1200 }
+]
+
+/** Commands with a pause between them, long and short, as an agent looking into something makes. */
+const commandsReply =
+  (commands: typeof COMMANDS): LabReply =>
+  async (turn) => {
+    for (const { description, ms, pause } of commands) {
+      await turn.tool({ tool: 'command', command: 'pnpm test', description }, { ms, output: 'ok' })
+      await turn.wait(pause)
+    }
+    await turn.say(SHORT_REPLY)
+  }
+const commandRun = commandsReply(COMMANDS)
+
+/** Calls and pauses as one real turn timed them; most pauses are longer than the call before. */
+const REAL_PACE: readonly { description: string; ms: number; pause: number }[] = [
+  { description: 'Check the release workflow runs', ms: 284, pause: 353 },
+  { description: 'List the published release assets', ms: 107, pause: 10_633 },
+  { description: 'Read the rollout history for this build', ms: 248, pause: 2201 },
+  { description: 'Inspect the local runtime state', ms: 146, pause: 4928 },
+  { description: 'Compare the packaged app resources', ms: 541, pause: 5017 },
+  { description: 'Find the daemon processes', ms: 211, pause: 2821 },
+  { description: 'Read the last lines of the daemon log', ms: 169, pause: 6910 },
+  { description: 'Run the packaged smoke test', ms: 7757, pause: 3238 },
+  { description: 'Check that no test process is left', ms: 311, pause: 1500 }
+]
+
+/** The same with streamed thoughts in its pauses, as most agents send. */
+const thoughtRun: LabReply = async (turn) => {
+  for (const { description, ms } of COMMANDS.slice(0, 3)) {
+    await turn.tool({ tool: 'command', command: 'pnpm test', description }, { ms, output: 'ok' })
+    await turn.think(`${THOUGHT}\n\n`.repeat(5))
+  }
+  await turn.say(SHORT_REPLY)
+}
+
 const HISTORY: readonly { text: string; reply: LabReply }[] = [
   { text: 'The order total shows too many decimals. Can you fix it?', reply: workingTurn },
   { text: 'Why did it happen?', reply: (turn) => turn.say(MEDIUM_REPLY) },
@@ -125,6 +172,33 @@ export const LAB_SCENARIOS: readonly LabScenario[] = [
     description: 'A whole turn at normal speed',
     play: (chat) =>
       chat.user('The order total shows too many decimals. Can you fix it?', workingTurn)
+  },
+  {
+    id: 'command-run',
+    label: 'Commands and pauses',
+    description: 'Short commands with thinking between them',
+    play: (chat) => chat.user('Is the new build working?', commandRun)
+  },
+  {
+    id: 'real-pace',
+    label: 'Commands at a real pace',
+    description: 'One real turn, timed as it ran',
+    play: (chat) => chat.user('Is the new build working?', commandsReply(REAL_PACE))
+  },
+  {
+    id: 'thought-run',
+    label: 'Commands and thoughts',
+    description: 'Commands with streamed thoughts between them',
+    play: (chat) => chat.user('Is the new build working?', thoughtRun)
+  },
+  {
+    id: 'long-command-run',
+    label: 'Commands in a long chat',
+    description: 'The same at the end of a full chat',
+    play: async (chat) => {
+      await historyScenario(10)(chat)
+      await chat.user('Is the new build working?', commandRun)
+    }
   },
   {
     id: 'everything',

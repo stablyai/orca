@@ -14,7 +14,7 @@ const APPIMAGE_HEADER_LENGTH = 11
 const ELF_MAGIC = Buffer.from([0x7f, 0x45, 0x4c, 0x46])
 const APPIMAGE_TYPE2_MAGIC = Buffer.from([0x41, 0x49, 0x02])
 
-export type AppImageDescriptorSnapshot = {
+type AppImageDescriptorSnapshot = {
   readonly dev: bigint
   readonly ino: bigint
   readonly size: bigint
@@ -34,7 +34,7 @@ export type AppImageDescriptor = {
   readonly close: () => void
 }
 
-export type OpenAppImageDescriptorOptions = {
+type OpenAppImageDescriptorOptions = {
   requireAppImageHeader?: boolean
 }
 

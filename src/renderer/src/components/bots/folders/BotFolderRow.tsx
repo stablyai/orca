@@ -211,6 +211,7 @@ function MinimalFolderIcon({ folder }: { folder: BotFolder }): React.JSX.Element
 export function BotFolderRow({
   row,
   permissions,
+  workersElsewhere,
   onReview,
   onPointerDown,
   dragging,
@@ -219,6 +220,7 @@ export function BotFolderRow({
 }: {
   row: FolderRow<Entry>
   permissions: BotAskPanes
+  workersElsewhere?: ReturnType<typeof useBotSidebarList>['elsewhere']
   onReview: (review: FolderReview) => void
   onPointerDown?: PointerEventHandler<HTMLElement>
   dragging: boolean
@@ -312,6 +314,7 @@ export function BotFolderRow({
                   <MinimalFolderEnd
                     members={asking}
                     permissions={permissions}
+                    elsewhere={workersElsewhere}
                     unread={unread}
                     needsYou={needsYou}
                   />

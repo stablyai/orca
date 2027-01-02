@@ -1,4 +1,4 @@
-import { OrcadWindowsLaunchFailedError } from '../install/orcad-remote-launch-windows'
+import { OrcadWindowsLaunchFailedError } from '../install/launch/orcad-remote-launch-windows'
 import { OrcadLaunchReadinessError } from './orcad-active-readiness'
 
 /** A launch that ended a run: it never became ready, or the host reported it could not start. */

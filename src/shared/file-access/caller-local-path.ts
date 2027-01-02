@@ -1,5 +1,10 @@
 import { posix, resolve as resolvePath, win32 } from 'node:path'
-import { isWslUncPath, toWindowsWslDrivePath, toWindowsWslUncPath } from './wsl-paths'
+import {
+  isWslUncPath,
+  toWindowsWslDrivePath,
+  toWindowsWslNameChars,
+  toWindowsWslUncPath
+} from './wsl-paths'
 
 /** A path a caller on this machine typed, resolved against its cwd as its shell would. */
 export function resolveCallerLocalPath(
@@ -13,7 +18,10 @@ export function resolveCallerLocalPath(
     // WSL refuses drive mounts over UNC, and a UNC cwd keeps its \\wsl$ or \\wsl.localhost spelling.
     return (
       toWindowsWslDrivePath(linuxPath) ??
-      win32.resolve(isWslUncPath(cwd) ? cwd : toWindowsWslUncPath('/', wslDistro), linuxPath)
+      win32.resolve(
+        isWslUncPath(cwd) ? cwd : toWindowsWslUncPath('/', wslDistro),
+        toWindowsWslNameChars(linuxPath)
+      )
     )
   }
   return resolvePath(cwd, inputPath)

@@ -1,9 +1,9 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   CLAUDE_AGENT_VIEW_SUBSCRIBE,
   ClaudeAgentViewSnapshot
-} from '../../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+} from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 
 type Resource = {
@@ -63,6 +63,11 @@ export function subscribeClaudeAgentViews(
           const parsed = ClaudeAgentViewSnapshot.safeParse(frame)
           if (live() && parsed.success) {
             publish(parsed.data)
+          }
+        },
+        onLost: () => {
+          if (live()) {
+            publish(EMPTY)
           }
         },
         onError: lose,

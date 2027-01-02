@@ -17,7 +17,7 @@ export const BOT_SIDEBAR_SORT_CHOICES = [
 export type BotSidebarSortBy = (typeof BOT_SIDEBAR_SORT_CHOICES)[number]['id']
 
 /** How desktop draws each row: two lines, or Minimal's one. */
-export type BotSidebarRowStyle = 'classic' | 'minimal'
+type BotSidebarRowStyle = 'classic' | 'minimal'
 
 /** The Bots section's "Bot options": how this computer's bots list, on desktop and on a paired phone. */
 export type BotSidebarView = {

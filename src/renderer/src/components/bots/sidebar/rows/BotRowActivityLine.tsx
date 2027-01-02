@@ -4,6 +4,7 @@ import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
+import { withLocalClock } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotHostDown } from '@/lib/bot-host-views'
 import {
@@ -22,6 +23,7 @@ import { chatPaneKey } from '../../../../../../shared/agent-session/view/structu
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { AGENT_SESSION_TURN_RETRY_KINDS } from '#shared/agent-session/agent-session-turn-activity-wire'
 import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { formatWaitTime } from '../../automations/bot-wait-copy'
@@ -40,7 +42,11 @@ import {
   botRowLineText,
   botRowReplyingAt
 } from '../../../../../../shared/bots/sidebar/bot-row-line'
-import { countLiveBotWorkspaces } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
+import { useBotsWorkersElsewhere } from '../../work/use-bot-workers-elsewhere'
+import {
+  countLiveBotWorkspaces,
+  type BotWorkspaceLiveCounts
+} from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import {
   useBotStatusWorkerWorkspaces,
   useLiveWorkspaceStatuses
@@ -72,6 +78,8 @@ export function useBotRowLine(
     readonly skipHostReads?: boolean
     readonly skipIdleTicks?: boolean
     readonly asks?: number
+    /** Its workers in workspaces that aren't its own, as the list counts them; left out, read here. */
+    readonly elsewhere?: BotWorkspaceLiveCounts
   }
 ): {
   line: BotRowLine | null
@@ -83,6 +91,8 @@ export function useBotRowLine(
   status: BotRowStatus
   /** How the turn its line tells of ended, when it failed or couldn't be confirmed. */
   unresolved: 'failed' | 'unconfirmed' | null
+  /** What its line says while that turn's provider is retrying. */
+  retrying: string | null
 } {
   const skipHostReads = options?.skipHostReads === true
   const t = useTranslate()
@@ -162,7 +172,20 @@ export function useBotRowLine(
     [bot.paused, home.id, workerIds]
   )
   const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
-  const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses.values()), [workerStatuses])
+  const given = options?.elsewhere
+  const readsElsewhere = !given && !skipHostReads && !bot.paused
+  const [found] = useBotsWorkersElsewhere(
+    useMemo(() => (readsElsewhere ? [{ bot, home }] : []), [readsElsewhere, bot, home]),
+    useMemo(() => [statusWorkers], [statusWorkers])
+  )
+  const workers = useMemo(
+    () =>
+      countLiveBotWorkspaces(
+        [...workerStatuses.values(), ...(found ?? []).map((worker) => worker.status)],
+        given
+      ),
+    [workerStatuses, found, given]
+  )
   // Sidebar ages tick separately. The panel also needs the clock for its next scheduled action.
   const now = useNow(
     60_000,
@@ -242,7 +265,23 @@ export function useBotRowLine(
       : undefined
   const mark = told ? agentVerdictDisplayMark(told) : null
   const unresolved = mark === 'interrupted' ? null : mark
-  return { line, quietLine, attentionCount, limit, now, needsYou: hasNeedsYou, status, unresolved }
+  const retrying =
+    quietLine?.kind === 'activity' &&
+    told?.state === 'working' &&
+    AGENT_SESSION_TURN_RETRY_KINDS.some((kind) => kind === told.mainAgent?.retrying)
+      ? quietLine.text
+      : null
+  return {
+    line,
+    quietLine,
+    attentionCount,
+    limit,
+    now,
+    needsYou: hasNeedsYou,
+    status,
+    unresolved,
+    retrying
+  }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */
@@ -312,6 +351,7 @@ export function BotRowLineText({
   quietPlace?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   if (down) {
     return <>{botHostDownText(t, down)}</>
   }
@@ -324,7 +364,7 @@ export function BotRowLineText({
             {' · '}
           </>
         ) : null}
-        {usageLimitStopText(t, limit.stop)}
+        {usageLimitStopText(t, limit.stop, withLocalClock(intlLocale))}
       </>
     )
   }
@@ -361,7 +401,7 @@ export function BotHoverLatestLine({
   }
   const age =
     line.kind === 'activity' && line.at !== null
-      ? formatUiRelativeTime(line.at - now, intlLocale)
+      ? formatUiRelativeTime(Math.min(0, line.at - now), intlLocale)
       : null
   const text = lineText(t, line, now)
   return (

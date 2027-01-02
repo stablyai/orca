@@ -21,13 +21,13 @@ export type CodexGuestCarryForward = {
   registrations: readonly CodexGuestCarriedRegistration[]
 }
 
-export type CodexGuestCarriedRegistration = {
+type CodexGuestCarriedRegistration = {
   promotion: CodexRegistrationPromotion
   system: string | null
   identity: string | null
 }
 
-export const EMPTY_GUEST_CARRY_FORWARD: CodexGuestCarryForward = {
+const EMPTY_GUEST_CARRY_FORWARD: CodexGuestCarryForward = {
   settings: new Map(),
   registrations: []
 }
@@ -53,6 +53,8 @@ export type CodexSettingsBaseline = {
   mcpServerRoot: boolean
   /** Folder refusals the last mirror copied from ~/.codex; any other refusal is the runtime's own. */
   mirroredRefusals: ReadonlySet<string>
+  /** Tool approvals ~/.codex held at the last mirror; absent when unknown, as in older baselines. */
+  mirroredToolApprovals?: ReadonlySet<string> | null
   /** False for baselines from before Orca recorded which plugin tables it mirrored. */
   tracksRegistrations?: boolean
   /** Read-only: kept values a one-way WSL build left; the next two-way pass promotes them and drops this. */
@@ -74,6 +76,7 @@ type StoredSettingsBaseline = {
   mcpServers?: string[]
   mcpServerRoot?: boolean
   mirroredRefusals?: string[]
+  mirroredToolApprovals?: string[]
   guestCarryForward?: StoredGuestCarryForward
   nativeSource?: boolean
 }
@@ -132,6 +135,9 @@ function readParsedCodexSettingsBaseline(
       // Older mirrors owned the whole MCP root; retain that removal policy for one pass.
       mcpServerRoot: parsed.mcpServers === undefined || parsed.mcpServerRoot === true,
       mirroredRefusals: readStoredNames(parsed.mirroredRefusals),
+      mirroredToolApprovals: Array.isArray(parsed.mirroredToolApprovals)
+        ? readStoredNames(parsed.mirroredToolApprovals)
+        : null,
       // Version 3 came with registration tracking.
       tracksRegistrations: parsed.version === 3,
       nativeSource: parsed.nativeSource === true,
@@ -236,6 +242,9 @@ export function writeCodexSettingsBaseline(
   if (baseline.mirroredRefusals.size > 0) {
     file.mirroredRefusals = [...baseline.mirroredRefusals]
   }
+  if (baseline.mirroredToolApprovals) {
+    file.mirroredToolApprovals = [...baseline.mirroredToolApprovals]
+  }
   if (baseline.nativeSource) {
     file.nativeSource = true
   }
@@ -268,11 +277,16 @@ type StoredBaselineEdit = (stored: StoredSettingsBaseline) => StoredSettingsBase
 export const retireCodexNativeSourceMark: StoredBaselineEdit = ({ nativeSource, ...next }) =>
   nativeSource === true ? next : null
 
-/** Record the refusals a one-way refresh copied; the rest of the baseline must not advance. */
-export function recordMirroredCodexRefusals(
-  mirroredRefusals: ReadonlySet<string>
+/** Record the permissions a one-way refresh copied; the rest of the baseline must not advance. */
+export function recordMirroredCodexPermissions(
+  mirroredRefusals: ReadonlySet<string>,
+  mirroredToolApprovals: ReadonlySet<string> | null
 ): StoredBaselineEdit {
-  return (stored) => ({ ...stored, mirroredRefusals: [...mirroredRefusals] })
+  return (stored) => ({
+    ...stored,
+    mirroredRefusals: [...mirroredRefusals],
+    mirroredToolApprovals: mirroredToolApprovals ? [...mirroredToolApprovals] : undefined
+  })
 }
 
 export function editStoredCodexBaseline(runtimeHomePath: string, edit: StoredBaselineEdit): void {

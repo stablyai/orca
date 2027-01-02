@@ -12,6 +12,8 @@ const PANE_IDENTITY_ENV_KEYS = [
   'ORCA_TAB_ID',
   'ORCA_WORKTREE_ID',
   'ORCA_AGENT_LAUNCH_TOKEN',
+  'ORCA_CUSTOM_CLI_AGENT_ID',
+  'ORCA_CUSTOM_CLAUDE_OWN_LOGIN',
   'JCODE_RUNTIME_DIR',
   ...FIGTERM_SESSION_ENV_KEYS,
   // Per-viewer: an Orca started from a remote viewer's pane must not mark its own local panes.
@@ -61,9 +63,7 @@ export function normalizeLocalCallerSessionId(
   return !requested || (!allowNumeric && isLocalCounterPtyId(requested)) ? null : requested
 }
 
-export function normalizeForegroundProcessName(
-  processName: string | null | undefined
-): string | null {
+function normalizeForegroundProcessName(processName: string | null | undefined): string | null {
   const trimmed = processName?.trim().replace(/^["']|["']$/g, '') ?? ''
   return !trimmed || trimmed === 'xterm-256color' ? null : trimmed.split(/[\\/]/).pop() || null
 }

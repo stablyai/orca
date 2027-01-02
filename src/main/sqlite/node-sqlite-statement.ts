@@ -18,7 +18,7 @@ export type RawSqliteStatement = {
   close?(): void
 }
 
-export type SqliteStatementOwner = {
+type SqliteStatementOwner = {
   prepareRaw(sql: string): RawSqliteStatement
   readExactWriteMetadata(): StatementResultingChanges
   hasOverriddenWriteMetadataFunctions(): boolean

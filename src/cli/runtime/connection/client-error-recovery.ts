@@ -1,3 +1,4 @@
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { isMethodUnknown } from '#shared/older-versions/hosts-before'
 import type { RuntimeRpcFailure } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeConnectionLostError, RuntimeRpcFailureError } from './types'
@@ -42,6 +43,40 @@ export function localRefusal(response: RuntimeRpcFailure): RuntimeRpcFailureErro
         }
       : response
   )
+}
+
+function normalizeAppVersion(value: unknown): string | null {
+  if (typeof value !== 'string' || !isValidAppVersion(value)) {
+    return null
+  }
+  return value.trim().replace(/^v/i, '')
+}
+
+/** A paired server older than this CLI knows fewer methods; a newer, equal or unknown server passes through unchanged. */
+export function remoteRefusal(
+  response: RuntimeRpcFailure,
+  method: string,
+  target: { serverName: string | null; serverVersion: string | null; clientVersion: string | null }
+): RuntimeRpcFailureError {
+  if (!isMethodUnknown(response.error)) {
+    return new RuntimeRpcFailureError(response)
+  }
+  const serverVersion = normalizeAppVersion(target.serverVersion)
+  const clientVersion = normalizeAppVersion(target.clientVersion)
+  if (!serverVersion || !clientVersion || compareAppVersions(serverVersion, clientVersion) >= 0) {
+    return new RuntimeRpcFailureError(response)
+  }
+  const subject = target.serverName
+    ? `The Orca server ${target.serverName}`
+    : 'The paired Orca server'
+  const updateTarget = target.serverName ?? 'that server'
+  return new RuntimeRpcFailureError({
+    ...response,
+    error: {
+      ...response.error,
+      message: `${subject} (${serverVersion}) is older than this CLI (${clientVersion}) and does not support ${method}. Update Orca on ${updateTarget} and try again.`
+    }
+  })
 }
 
 export function attachMutationRecovery(

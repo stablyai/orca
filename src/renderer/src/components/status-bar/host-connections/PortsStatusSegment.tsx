@@ -11,13 +11,13 @@ import {
 } from '@/lib/workspace-ports/workspace-port-host-availability'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
+import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import {
   formatRelayedWslHostLabel,
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
 import {
   getExternalWorkspacePorts,
   getWorkspacePortGroups
@@ -51,7 +51,10 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
     'workspacePortScan',
     (workspacePortScan) => workspacePortScan?.result ?? null
   )
-  const refreshing = useAppStoreKey('workspacePortScanRefreshing')
+  const refreshing = useAppStoreKey(
+    'workspacePortScanRefreshCountsByKey',
+    (counts) => Object.keys(counts).length > 0
+  )
   const [open, setOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)

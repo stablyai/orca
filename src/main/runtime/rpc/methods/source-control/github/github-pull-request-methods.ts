@@ -10,7 +10,7 @@ import {
   RerunPullRequestCheck,
   RerunPullRequestChecks,
   ReviewThread
-} from '../../../../../../shared/rpc-contract/github/github-pull-request-params'
+} from '#shared/rpc-contract/github/github-pull-request-params'
 
 export const GITHUB_PULL_REQUEST_METHODS = [
   defineMethod({
@@ -92,6 +92,7 @@ export const GITHUB_PULL_REQUEST_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.rerunRepoPRChecks(params.repo, params.prNumber, {
         headSha: params.headSha,
+        expectedHeadSha: params.expectedHeadSha,
         failedOnly: params.failedOnly,
         prRepo: params.prRepo ?? null
       })

@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useMemo, useSyncExternal
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import { useAppStore } from '@/store'
+import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import {
   useAppStoreFields,
   useAppStoreFieldsWhen,
@@ -15,19 +16,17 @@ import {
   selectActivityStampsFor,
   selectWorkspaceLastActivityAt
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import { lineageLaneStatus } from './worktree-card-lineage-lane-status'
 import {
   composeWorktreeHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-inputs'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
-import {
-  selectWorktreeActivityStatus,
-  subscribeWorktreeActivity
-} from '../activity/use-worktree-activity-status'
+import { selectWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
+import { subscribeWorktreeActivityFor } from '../activity/worktree-activity-router'
 import { useHostScopedWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import {
@@ -55,10 +54,10 @@ import { createWorkspaceUnreadSelector } from './worktree-card-workspace-unread-
 import {
   getEphemeralVmHostState,
   type ExecutionHostVmState
-} from '../../../../../../shared/execution-host/execution-host-health'
-import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
+} from '#shared/execution-host/execution-host-health'
+import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { LineageChildRef } from '#shared/sidebar-list/row-types'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
@@ -163,7 +162,7 @@ export function WorktreeCardTitleStatusProvider({
     lineageDescendantIdentities
   } = card
   const v2 = card.newCardStyleV2
-  // Open in another window, the row is its title alone in every style: no status lane, no agent lines.
+  // Open in another window, the row is its title and child control in every style: no status lane, no agent lines.
   const moved = Boolean(card.windowMarkerOwnerKey)
   const agents = card.inlineAgentRows
   const signals = useSlotAgentSignals(agents)
@@ -300,16 +299,21 @@ export function WorktreeCardTitleStatusProvider({
   // v2 rolls workspace-wide working/monitoring up to the title row's time slot. Direct children's
   // terminal status already rolls up on ChildToggle when it renders; agent rows of every collapsed
   // descendant (collapsedLineage) always roll up here, since the chip only sees direct children.
+  const view = useAppStateView()
   const trackOwnWorktreeStatus = (v2 || moved) && showStatus
   const rollUpLineageLiveWork = trackOwnWorktreeStatus && lineageCollapsed
   const rollUpChildLiveWork = rollUpLineageLiveWork && !card.showLineageChildChip
   const activityHostId = getWorktreeExecutionHostId(worktree, card.repo)
-  const getOwnWorktreeStatusSnapshot = useCallback(
-    () => selectWorktreeActivityStatus(getAppStoreState(), worktree.id, activityHostId),
-    [activityHostId, worktree.id]
+  const subscribeOwnWorktreeStatus = useCallback(
+    (listener: () => void) => subscribeWorktreeActivityFor(worktree.id, listener),
+    [worktree.id]
   )
-  const ownWorktreeStatus = useSyncExternalStore(
-    trackOwnWorktreeStatus ? subscribeWorktreeActivity : subscribeToNothing,
+  const getOwnWorktreeStatusSnapshot = useCallback(
+    () => selectWorktreeActivityStatus(view.getState(), worktree.id, activityHostId),
+    [activityHostId, view, worktree.id]
+  )
+  const ownWorktreeStatus = useAppViewExternalStore(
+    trackOwnWorktreeStatus ? subscribeOwnWorktreeStatus : subscribeToNothing,
     trackOwnWorktreeStatus ? getOwnWorktreeStatusSnapshot : getInactiveStatus,
     getInactiveStatus
   )

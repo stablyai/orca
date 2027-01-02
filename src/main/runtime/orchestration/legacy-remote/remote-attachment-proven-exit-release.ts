@@ -137,7 +137,7 @@ export async function trySettleHomeSettledExitedRemoteAttachment(args: {
 }
 
 /** Re-read retained receipt after a proven-exit check did not settle (keep-open/transfer/release may have landed). */
-export function buildRetainedRemoteReleaseReceipt(args: {
+function buildRetainedRemoteReleaseReceipt(args: {
   runtime: WorkerObservationRuntime
   dispatchId: string
   resource: WorkerTerminalResourceRow

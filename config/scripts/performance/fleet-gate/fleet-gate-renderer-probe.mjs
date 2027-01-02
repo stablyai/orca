@@ -1,7 +1,5 @@
 // Renderer counters over CDP: store publications, subscriber wakeups, no-op publications, long tasks, heap.
 
-import { locateStoreNotifications } from './fleet-gate-store-notify.mjs'
-
 function installPageCounters() {
   if (globalThis.__fleetGateRenderer) {
     return
@@ -81,23 +79,15 @@ function installPageCounters() {
   })
   observer.observe({ type: 'longtask', buffered: false })
   globalThis.__fleetGateRenderer = {
-    // Called from the breakpoint condition; returning false keeps the breakpoint from pausing.
     pub(listenerCount, next, previous) {
       state.pubs += 1
       state.wakeups += listenerCount
-      if (next && previous && typeof next === 'object' && typeof previous === 'object') {
-        let changed = false
-        for (const key in next) {
-          if (!Object.is(next[key], previous[key])) {
-            changed = true
-            break
-          }
-        }
-        if (!changed) {
-          state.noop += 1
+      for (const key in next) {
+        if (!Object.is(next[key], previous[key])) {
+          return
         }
       }
-      return false
+      state.noop += 1
     },
     ptyFor,
     startTypingEcho() {
@@ -247,82 +237,87 @@ function installLoadCounters() {
   })
 }
 
-function offsetToLocation(source, offset) {
-  let line = 0
-  let lineStart = 0
-  for (let index = source.indexOf('\n'); index !== -1 && index < offset;) {
-    line += 1
-    lineStart = index + 1
-    index = source.indexOf('\n', lineStart)
+/** Subscribes to the app store; its listener set is the one that grows with a subscription and shrinks after it. */
+function watchStore(...sets) {
+  const store = window.__store
+  const sizes = () => sets.map((set) => set.size)
+  const before = sizes()
+  const stop = store.subscribe(() => {})
+  const during = sizes()
+  stop()
+  const after = sizes()
+  const listeners = sets.find(
+    (_, index) => during[index] === before[index] + 1 && after[index] === before[index]
+  )
+  if (!listeners) {
+    return false
   }
-  return { lineNumber: line, columnNumber: offset - lineStart }
+  store.subscribe((next, previous) => {
+    globalThis.__fleetGateRenderer.pub(listeners.size - 1, next, previous)
+  })
+  return true
+}
+
+const MAX_SUBSCRIBE_WRAPPERS = 5
+
+async function attachStoreProbe(cdp) {
+  const send = async (method, params) => {
+    const reply = await cdp.send(method, params)
+    if (reply.exceptionDetails) {
+      throw new Error(reply.exceptionDetails.exception?.description ?? reply.exceptionDetails.text)
+    }
+    return reply
+  }
+  const properties = (objectId) => send('Runtime.getProperties', { objectId, ownProperties: true })
+  const closureValues = async ({ objectId }) => {
+    const { internalProperties = [] } = await properties(objectId)
+    const scopes = internalProperties.find(({ name }) => name === '[[Scopes]]')?.value
+    const innermost = scopes && (await properties(scopes.objectId)).result[0]?.value
+    return /^(Closure|Block)/.test(innermost?.description)
+      ? (await properties(innermost.objectId)).result.flatMap(({ value }) => value ?? [])
+      : []
+  }
+  const objectGroup = 'fleet-gate-store'
+  // V8 lists a function's closure only while the debugger is on.
+  await send('Debugger.enable')
+  try {
+    const { result: subscribe } = await send('Runtime.evaluate', {
+      expression: 'window.__store.subscribe',
+      objectGroup
+    })
+    // The app wraps subscribe, so the set can sit behind functions that the wrappers call.
+    let functions = [subscribe]
+    for (let depth = 0; depth <= MAX_SUBSCRIBE_WRAPPERS && functions.length > 0; depth += 1) {
+      const values = (await Promise.all(functions.map(closureValues))).flat()
+      const { result } = await send('Runtime.callFunctionOn', {
+        objectId: subscribe.objectId,
+        functionDeclaration: watchStore.toString(),
+        arguments: values
+          .filter(({ subtype }) => subtype === 'set')
+          .map(({ objectId }) => ({ objectId })),
+        returnByValue: true
+      })
+      if (result.value) {
+        return
+      }
+      functions = values.filter(({ type }) => type === 'function')
+    }
+    throw new Error("the app store's listener set was not found")
+  } finally {
+    // The handles include the store's state, which would otherwise stay in memory for the whole run.
+    await cdp.send('Runtime.releaseObjectGroup', { objectGroup }).catch(() => {})
+    await cdp.send('Debugger.disable').catch(() => {})
+  }
 }
 
 export async function installRendererProbe(page) {
   await page.evaluate(installPageCounters)
   await page.evaluate(installLoadCounters)
   const cdp = await page.context().newCDPSession(page)
-  const scripts = []
-  const onScriptParsed = (event) => scripts.push(event)
-  cdp.on('Debugger.scriptParsed', onScriptParsed)
-  const debuggerEnabled = await cdp.send('Debugger.enable').then(
-    () => true,
-    () => false
+  const storeError = await attachStoreProbe(cdp).then(
+    () => null,
+    (error) => String(error?.message ?? error).split('\n')[0]
   )
-  if (debuggerEnabled) {
-    await new Promise((resolve) => setTimeout(resolve, 1_000))
-  }
-  cdp.off('Debugger.scriptParsed', onScriptParsed)
-  let breakpoints = 0
-  let attachmentFailed = !debuggerEnabled
-  for (const script of scripts) {
-    // A split renderer chunk can contain just the store factory and its React bindings.
-    if (!script.url) {
-      continue
-    }
-    const scriptContents = await cdp
-      .send('Debugger.getScriptSource', { scriptId: script.scriptId })
-      .catch(() => null)
-    if (!scriptContents) {
-      attachmentFailed = true
-      continue
-    }
-    const { scriptSource } = scriptContents
-    if (!scriptSource) {
-      continue
-    }
-    for (const { start, end, listeners, next, previous } of locateStoreNotifications(
-      scriptSource
-    )) {
-      const possible = await cdp
-        .send('Debugger.getPossibleBreakpoints', {
-          start: { scriptId: script.scriptId, ...offsetToLocation(scriptSource, start) },
-          end: { scriptId: script.scriptId, ...offsetToLocation(scriptSource, end) },
-          restrictToFunction: true
-        })
-        .catch(() => null)
-      const location = possible?.locations[0]
-      if (!location) {
-        attachmentFailed = true
-        continue
-      }
-      const breakpoint = await cdp
-        .send('Debugger.setBreakpoint', {
-          location,
-          condition: `globalThis.__fleetGateRenderer ? globalThis.__fleetGateRenderer.pub(${listeners}.size, ${next}, ${previous}) : false`
-        })
-        .catch(() => null)
-      if (breakpoint) {
-        breakpoints += 1
-      } else {
-        attachmentFailed = true
-      }
-    }
-  }
-  const storeMeasured = breakpoints > 0 && !attachmentFailed
-  if (!storeMeasured && debuggerEnabled) {
-    await cdp.send('Debugger.disable').catch(() => {})
-  }
   let perfEnabled = false
   let trackTaskDuration = false
   let baselineTaskDurationSec = null
@@ -350,8 +345,7 @@ export async function installRendererProbe(page) {
     return typeof entry?.value === 'number' ? entry.value : null
   }
   return {
-    breakpoints,
-    storeMeasured,
+    storeError,
     async reset(options = {}) {
       await page.evaluate((opts) => globalThis.__fleetGateRenderer.reset(opts), options)
       if (options?.trackFrames) {
@@ -379,7 +373,15 @@ export async function installRendererProbe(page) {
         baselineTaskDurationSec = null
         await setPerformanceEnabled(false)
       }
-      return { ...counters, taskDurationSec, heapUsedMb: Math.round(usedSize / 1048576) }
+      const storeCounters = storeError
+        ? { pubs: Number.NaN, noop: Number.NaN, wakeups: Number.NaN }
+        : {}
+      return {
+        ...counters,
+        ...storeCounters,
+        taskDurationSec,
+        heapUsedMb: Math.round(usedSize / 1048576)
+      }
     }
   }
 }

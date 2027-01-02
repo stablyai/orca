@@ -5,6 +5,8 @@ import {
   flattenTerminalQuickCommandForReportedShell,
   loadTerminalQuickCommands
 } from './terminal-quick-commands'
+import { searchTerminalQuickCommands } from './terminal-quick-command-search'
+import type { TerminalQuickCommand } from './terminal-quick-command-types'
 
 it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   [
@@ -92,6 +94,18 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'claude "don\'t; # Tests; skip"; ls'
   ],
   [
+    'case pattern on the same line as in',
+    'linux',
+    ['case "$file" in *.js|*.ts)', 'out=$(build)', 'echo "$out"', ';;', 'esac'],
+    'case "$file" in *.js|*.ts) out=$(build); echo "$out"; ;; esac'
+  ],
+  [
+    'case header only in nested quoted text',
+    'linux',
+    ['case x in', 'x)', 'a=$(echo "$(echo "; case x in ")")', 'echo "$a"', ';;', 'esac'],
+    'case x in x) a=$(echo "$(echo "; case x in ")"); echo "$a"; ;; esac'
+  ],
+  [
     'case block',
     'linux',
     ['case $x in', 'a|b)', 'y=$(c)', '(d)', ';;', "')')", 'h', ';;', '*) e ;;', 'esac', '(f)', 'g'],
@@ -153,6 +167,13 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     ['x=$(case a in', 'a)', 'b', ';;', 'esac)', 'case a in a) c;; esac; echo come in', 'ls'],
     'x=$(case a in a) b; ;; esac); case a in a) c;; esac; echo come in; ls'
   ],
+  // Why: a semicolon right after `<(` or `>(` is a bash syntax error, so the script stops there.
+  [
+    'input and output process substitutions',
+    'linux',
+    ['cat <(', '  echo api', '  echo web', ') > >(', '  sort', ')'],
+    'cat <( echo api; echo web; ) > >( sort; )'
+  ],
   [
     'array elements that run several commands',
     'linux',
@@ -170,6 +191,32 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'linux',
     ['case $x in', 'start)', 'a', ';;', 'end)', 'b', ';;', 'esac', 'ls'],
     'case $x in start) a; ;; end) b; ;; esac; ls'
+  ],
+  // Why: bash rejects a semicolon after an opening backtick, then runs the later lines with an empty value.
+  [
+    'backticks that open, close or are text at a line end',
+    'linux',
+    ['x=`', 'a', 'b`', 'echo "`', 'c', '`"', 'echo \\`', "echo '`'", 'y=`d`', 'ls'],
+    'x=` a; b`; echo "` c; `"; echo \\`; echo \'`\'; y=`d`; ls'
+  ],
+  [
+    '`in` on the line after `for` or `case`',
+    'linux',
+    [
+      'for f',
+      'in a b',
+      'do',
+      'case $f',
+      'in',
+      'a)',
+      'c',
+      ';;',
+      'esac',
+      'done',
+      'echo for x',
+      'in y'
+    ],
+    'for f in a b; do case $f in a) c; ;; esac; done; echo for x; in y'
   ],
   [
     'case block as a condition in an array element',
@@ -228,6 +275,23 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
       '))'
     ],
     '(( a; ); b; ); echo $((a; b; ); c; ); cat <((a; b)); (( case x in x) a;; esac; b; ))'
+  ],
+  [
+    // dash runs these as commands; joined with a space, the first would delete the second line's files.
+    'nested subshells closed like arithmetic',
+    'linux',
+    [
+      '((rm a',
+      'rm b))',
+      '((cp $a $b',
+      '/bin/rm "$c"))',
+      '(( x = y[1]',
+      '- $( (a b) ) * (z)',
+      '/5/2 ))',
+      '(( x = "$(printf %s "4 ")"',
+      '+ 1 ))'
+    ],
+    '((rm a; rm b)); ((cp $a $b; /bin/rm "$c")); (( x = y[1] - $( (a b) ) * (z) /5/2 )); (( x = "$(printf %s "4 ")" + 1 ))'
   ],
   [
     'PowerShell method call before an expression',
@@ -298,6 +362,21 @@ it.each<[string, string[], string]>([
     'escaped backslash before a closing quote',
     ["printf '%s' 'first", "second' '\\\\'", 'ls'],
     "printf '%s' 'first\nsecond' '\\\\'; ls"
+  ],
+  [
+    'backslash at a line end in single quotes',
+    ["sed '1i\\", "header' file", 'ls'],
+    "sed '1i\\\nheader' file; ls"
+  ],
+  [
+    'line continuations in double quotes and outside quotes',
+    ['echo "a \\', 'b" \\', 'c', 'ls'],
+    'echo "a b" c; ls'
+  ],
+  [
+    'line continuation after an apostrophe in double quotes',
+    ['echo "it\'s \\', 'b"', 'ls'],
+    'echo "it\'s b"; ls'
   ]
 ])('keeps the line breaks of quoted text for a bracketed paste: %s', (_name, lines, expected) => {
   const { command } = flattenTerminalQuickCommand(
@@ -383,6 +462,32 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
     'claude "say `"hi; # Tests; bye`""; dir'
   ],
   [
+    'PowerShell backtick line continuations, but not an escaped backtick at a line end',
+    'powershell',
+    [
+      'docker run `',
+      '\t-p 80:80 `',
+      '  nginx',
+      'echo ``',
+      'echo a ``',
+      'cmd /c echo --% keep `',
+      'dir'
+    ],
+    'docker run -p 80:80 nginx; echo ``; echo a ``; cmd /c echo --% keep `; dir'
+  ],
+  [
+    'PowerShell literal backtick after a continued `--%`',
+    'powershell',
+    ['cmd /c echo `', '--% keep `', 'dir'],
+    'cmd /c echo --% keep `; dir'
+  ],
+  [
+    'PowerShell backticks at a line end inside quotes, which are text',
+    'powershell',
+    ["echo 'keep `", "  literal' `", '  next', 'echo "a `', 'b"', "echo 'user@'"],
+    "echo 'keep `; literal' next; echo \"a `; b\"; echo 'user@'"
+  ],
+  [
     'PowerShell curly quotes and text after `--%`',
     'powershell',
     [
@@ -419,19 +524,95 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
     'echo a; echo "say \\"hi # there\\""; x=`date # now`; echo \'it\\\'s # literal\'; echo done'
   ],
   [
+    'cmd.exe caret line continuations, but not an escaped or quoted caret at a line end',
+    'cmd',
+    [
+      'docker run -d ^',
+      '  -p 8080:80 ^',
+      '\tnginx',
+      'echo a^',
+      'b',
+      'echo ^^',
+      'echo "a ^',
+      'echo ^"c ^',
+      'd^"',
+      '# note ^',
+      'echo kept ^',
+      '# tail'
+    ],
+    'docker run -d  -p 8080:80  nginx; echo ab; echo ^^; echo "a ^; echo ^"c d^"; echo kept ^'
+  ],
+  [
     'cmd.exe on Windows keeps trailing `#` text intact',
     'cmd',
     ['echo a # b', 'dir'],
-    'echo a # b; dir'
+    'echo a # b& dir'
+  ],
+  [
+    'cmd.exe separates plain lines with `&` and drops comment lines',
+    'cmd',
+    [
+      'rem install (deps',
+      '@REM check',
+      ':: build',
+      '# note',
+      'cd %USERPROFILE%\\app',
+      'set NODE_ENV=test',
+      'cd C:\\Program Files (x86)\\App',
+      'echo first &"C:\\a & (b\\tool.exe"',
+      'type "C:\\tmp\\) )\\file.txt"',
+      'echo a ^&',
+      'remove_file'
+    ],
+    'cd %USERPROFILE%\\app& set NODE_ENV=test& cd C:\\Program Files (x86)\\App& echo first &"C:\\a & (b\\tool.exe"& type "C:\\tmp\\) )\\file.txt"& echo a ^&& remove_file'
   ]
 ])('joins a Windows saved script: %s', (_name, shellFamily, lines, expected) => {
   const { command } = flattenTerminalQuickCommand(
     { id: 'id', label: 'Label', command: lines.join('\r\n'), appendEnter: true },
     'win32',
-    shellFamily
+    shellFamily,
+    false,
+    false,
+    true
   )
   expect(command).toBe(expected)
 })
+
+it('does not put `&` in a cmd.exe script for an open pane, where another shell may be running', () => {
+  const quickCommand = {
+    id: 'id',
+    label: 'Label',
+    command: 'cd build\ndel old',
+    appendEnter: true
+  }
+  expect(flattenTerminalQuickCommand(quickCommand, 'win32', 'cmd').command).toBe(
+    'cd build; del old'
+  )
+})
+
+it.each([
+  ['if exist a (\necho b\n)\ndel c', 'if exist a (; echo b; ); del c'],
+  ['if exist a del b\ndel c', 'if exist a del b; del c'],
+  ['cd a && @for %i in (*) do echo %i\ndel c', 'cd a && @for %i in (*) do echo %i; del c'],
+  ['echo a & rem b\ndel c', 'echo a & rem b; del c'],
+  ['echo a (\ndel c', 'echo a (; del c'],
+  ['echo "a\ndel c', 'echo "a; del c'],
+  ['echo a &\n& del c', 'echo a & & del c'],
+  ['set D=new\nrmdir /s /q "%D%"', 'set D=new; rmdir /s /q "%D%"']
+])(
+  'does not put `&` in a cmd.exe script that one line could run differently: %j',
+  (script, expected) => {
+    const { command } = flattenTerminalQuickCommand(
+      { id: 'id', label: 'Label', command: script, appendEnter: true },
+      'win32',
+      'cmd',
+      false,
+      false,
+      true
+    )
+    expect(command).toBe(expected)
+  }
+)
 
 it('keeps the lines of a script with a here-document, and the text in it', () => {
   const run = (keepLineBreaks: boolean, hostPlatform: NodeJS.Platform = 'darwin') =>
@@ -487,7 +668,7 @@ it('strips a trailing `#` comment only when the shell supports `#` comments', ()
   expect(run('linux')).toBe('echo a; dir')
 })
 
-it('keeps text that PowerShell and WSL read differently when a paired host reports only its default shell', () => {
+it('keeps text that the Windows shell and WSL read differently when a paired host reports only its default shell', () => {
   const run = (shellFamily: AgentStartupShell, lines: string[]) =>
     flattenTerminalQuickCommandForReportedShell(
       { id: 'id', label: 'Label', command: lines.join('\n'), appendEnter: true },
@@ -500,6 +681,9 @@ it('keeps text that PowerShell and WSL read differently when a paired host repor
   )
   expect(run('posix', ['cd "C:\\src\\"', 'git commit -m "fix # 3"', 'git push'])).toBe(
     'cd "C:\\src\\"; git commit -m "fix # 3"; git push'
+  )
+  expect(run('cmd', ['git reset --soft HEAD^', 'git status'])).toBe(
+    'git reset --soft HEAD^; git status'
   )
 })
 
@@ -525,4 +709,29 @@ it('keeps a command whose agent this version lacks until a version has it again'
       terminalQuickCommandsUnavailable: [known]
     })
   ).toEqual({ terminalQuickCommands: [claude, known] })
+})
+
+it('matches a composed query against a decomposed macOS path in a quick command body', () => {
+  const commands: TerminalQuickCommand[] = [
+    { id: 'logs', label: 'Watch', command: 'tail -f ./ロク\u3099/app.log', appendEnter: true },
+    { id: 'test', label: 'Test', command: 'npm test', appendEnter: true }
+  ]
+
+  expect(searchTerminalQuickCommands(commands, 'ログ').map((c) => c.id)).toEqual(['logs'])
+  const named = { id: 'n', label: 'ロク\u3099', command: 'echo', appendEnter: true }
+  expect(searchTerminalQuickCommands([named], 'ログ').map((c) => c.id)).toEqual(['n'])
+})
+
+it('folds Turkish I, typographic apostrophes, and final sigma in quick command searches', () => {
+  const commands: TerminalQuickCommand[] = [
+    { id: 'istanbul', label: 'İstanbul deploy', command: 'echo deploy', appendEnter: true },
+    { id: 'isik', label: 'Işık build', command: 'echo isik', appendEnter: true },
+    { id: 'alex', label: 'Alex’s build', command: 'npm run build', appendEnter: true },
+    { id: 'odysseus', label: 'Οδυσσεύς build', command: 'echo odysseus', appendEnter: true }
+  ]
+
+  expect(searchTerminalQuickCommands(commands, 'istanbul').map((c) => c.id)).toEqual(['istanbul'])
+  expect(searchTerminalQuickCommands(commands, 'işik').map((c) => c.id)).toEqual(['isik'])
+  expect(searchTerminalQuickCommands(commands, "alex's").map((c) => c.id)).toEqual(['alex'])
+  expect(searchTerminalQuickCommands(commands, 'οδυσσεύσ').map((c) => c.id)).toEqual(['odysseus'])
 })

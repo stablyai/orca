@@ -12,7 +12,7 @@ import {
   type ClaudeOAuthCredentialReadResult
 } from './claude-oauth-credentials'
 
-export type CopiedSystemDefaultMismatch = {
+type CopiedSystemDefaultMismatch = {
   email: string
 }
 

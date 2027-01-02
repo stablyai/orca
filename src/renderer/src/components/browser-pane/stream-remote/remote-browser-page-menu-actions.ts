@@ -1,12 +1,12 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   clipboardImageCopyErrorDescription,
   copyImageToClipboard,
   imageCopyFailedMessage
 } from '@/lib/clipboard/images/clipboard-image-copy'
-import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { assertClipboardImageByteLengthWithinLimit } from '#shared/clipboard/clipboard-image'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
+import { errorMessage } from '#shared/errors/error-message'
 import type { BrowserPageContextMenuActions } from '../assemble-chrome/context-menu/browser-page-context-menu-items'
 import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
 import type {

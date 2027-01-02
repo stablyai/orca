@@ -8,6 +8,7 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { AppState } from '@/store/types'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
@@ -44,9 +45,10 @@ export function useBotEntryWorkerStatuses(
 
 /** `foldedCounts`: its workers' live counts while no line of theirs shows. */
 export function useBotRowMarks(
+  bot: Bot,
   activity: Pick<
     ReturnType<typeof useBotRowLine>,
-    'status' | 'limit' | 'now' | 'attentionCount' | 'unresolved'
+    'status' | 'limit' | 'now' | 'attentionCount' | 'unresolved' | 'retrying'
   >,
   hostDown: BotHostDown,
   isMarker: boolean,
@@ -56,6 +58,7 @@ export function useBotRowMarks(
   const intlLocale = useIntlLocale()
   const offline = hostDown !== null
   const { limit } = activity
+  const ended = useSharedBotHostOf(bot.hostId)?.ended === true
   return {
     status: offline ? null : activity.status,
     foldedStatus: offline ? null : botFoldLiveStatus(foldedCounts),
@@ -66,6 +69,8 @@ export function useBotRowMarks(
         : null,
     // Another window's row says nothing of its turns in Classic either.
     unresolved: isMarker ? null : activity.unresolved,
+    retrying: isMarker ? null : activity.retrying,
+    ended,
     down: isMarker ? null : hostDown,
     needsYou: offline ? 0 : activity.attentionCount
   }
@@ -127,7 +132,11 @@ export type BotRowMarkInput = {
   stopTip?: UsageLimitStopBadgeTip | null
   /** Its newest turn failed or couldn't be confirmed, which Classic says on the second line. */
   unresolved?: 'failed' | 'unconfirmed' | null
+  /** What its turn says while its provider retries. */
+  retrying?: string | null
   down?: BotHostDown
+  /** It is no longer shared with this account, and listed until removed. */
+  ended?: boolean
 }
 
 /** The picture's corner in Classic: what needs you first, then the workspaces folded under it. */
@@ -150,7 +159,7 @@ export type MinimalBotMark =
 
 /** The one status mark of a Minimal row. */
 export function minimalBotMark(input: BotRowMarkInput): MinimalBotMark {
-  if (input.down) {
+  if (input.down || input.ended) {
     return 'down'
   }
   if (input.stopTip) {

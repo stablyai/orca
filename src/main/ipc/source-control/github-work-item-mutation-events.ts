@@ -1,11 +1,5 @@
 import { sendToOtherFullWindows } from '../../window/app-window-routing'
-
-export type GitHubWorkItemMutation = {
-  repoPath: string
-  repoId?: string
-  type: 'issue' | 'pr'
-  number: number
-}
+import type { GitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
 export function broadcastGitHubWorkItemMutation(
   payload: GitHubWorkItemMutation,

@@ -143,6 +143,10 @@ export async function settleFrameDrawnBrowserCreate(
   if (!staged) {
     return
   }
+  // Releasing the hold redraws the tab from the frame, which would hide a close made during the wait.
+  if (!isStagedWebRuntimeBrowserTabLive(staged, context.args.worktreeId)) {
+    throw new StagedWebRuntimeBrowserTabCancelledError()
+  }
   const state = useAppStore.getState()
   if (created.browserPageId !== staged.pageId) {
     // A host that minted its own id: its frame draws that tab, so the placeholder goes.

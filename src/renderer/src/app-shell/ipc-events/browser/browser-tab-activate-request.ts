@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { IpcEventPayload } from '@/hooks/ipc-events/lazy-event-bridge'
 import { activateBrowserWorkspaceTab } from '@/lib/browser/workspace/browser-workspace-tab-activation'
 import { isClientHostedBrowserSourcePage } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import {
   findBrowserTabWorktreeId,

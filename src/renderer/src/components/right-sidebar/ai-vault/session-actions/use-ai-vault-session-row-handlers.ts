@@ -1,4 +1,4 @@
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { useLatestHandler } from '@/lib/use-latest-handler'

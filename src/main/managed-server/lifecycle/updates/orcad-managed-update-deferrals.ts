@@ -4,7 +4,7 @@ import type { OrcadActivationRecord } from '../../activation/orcad-activation-re
 type RecordedDeferral = OrcadManagedDeferral & { deferredAt: string }
 
 /** Which activation a host is on: a version alone repeats when a host moves away and back. */
-export type OrcadIncumbent = Pick<OrcadActivationRecord, 'active' | 'activatedAt'>
+type OrcadIncumbent = Pick<OrcadActivationRecord, 'active' | 'activatedAt'>
 
 type StoredDeferral = RecordedDeferral & {
   /** The host's activation when the deferral was recorded. */

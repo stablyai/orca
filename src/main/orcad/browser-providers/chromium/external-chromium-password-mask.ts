@@ -20,10 +20,7 @@ const EMPTY_REFS = new Set<string>()
 
 type SnapshotMaskSession = Pick<ExternalChromiumBrowserSession, 'runSteps'>
 
-export type ExternalChromiumSnapshotPayload =
-  | string
-  | { kind: string; [key: string]: unknown }
-  | undefined
+type ExternalChromiumSnapshotPayload = string | { kind: string; [key: string]: unknown } | undefined
 
 type SnapshotMaskOptions = {
   expectedTab?: AgentBrowserTab

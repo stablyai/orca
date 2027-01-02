@@ -2,25 +2,30 @@
 // work. Each view is built field by field from an allowlist, never by trimming the owner's answer, so a
 // field the cloud or host adds later never reaches a teammate unread. No secret, app id, install or
 // sign-in link, or other agent's id is on any list.
-import { botDiscordServers, botLinearWorkspaces, type Bot } from '../../../shared/bot-types'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../../shared/bot-tools'
-import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
-import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
+import { botDiscordServers, botLinearWorkspaces, type Bot } from '#shared/bot-types'
+import type { BotOwnTool, BotToolProblem, BotTools } from '#shared/bot-tools'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
+import type { BotToolSignInStatus } from '#shared/bot-tool-sign-in'
+import {
+  COMPOSIO_SESSION_MCP_URL,
+  type ComposioConnections,
+  type ComposioStatus
+} from '#shared/composio/composio-apps'
 import type {
   ConnectorBotSlackState,
   ConnectorBotSlackStateResponse
-} from '../../../shared/connector-bot-slack-contract'
-import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
+} from '#shared/connector-bot-slack-contract'
+import type { ConnectorLinearState } from '#shared/connector-bot-linear-contract'
 import {
   gitHubLinkedAccounts,
   gitHubUserFor,
   type ConnectorGitHubState
-} from '../../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import type {
   ConnectorDiscordGuild,
   ConnectorDiscordState,
   ConnectorDiscordUser
-} from '../../../shared/connector-bot-discord-contract'
+} from '#shared/connector-bot-discord-contract'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   BOT_TELEGRAM_NOT_CONNECTED,
@@ -44,10 +49,7 @@ import {
   BOT_TEAMS_ERRORS,
   type ConnectorBotTeamsCompany
 } from '#shared/connector-bot-teams-contract'
-import type {
-  GoogleAccountView,
-  GoogleStatusView
-} from '../../../shared/google/google-connect-types'
+import type { GoogleAccountView, GoogleStatusView } from '#shared/google/google-connect-types'
 import { CONNECTOR_CONNECT_ERRORS } from '../../../../cloud/packages/connector-contract/src/connect-messages'
 import { DEFAULT_CONNECTOR_ORIGIN } from '../../connector-cloud/connector-origin'
 import { publicTeamsPage } from '#shared/connectors/microsoft-page-url'
@@ -385,6 +387,19 @@ function googleAccount(account: GoogleAccountView): GoogleAccountView {
   }
 }
 
+/** The same without the addresses: each account by its place in the list. */
+export function withoutGoogleAddresses(view: GoogleStatusView): GoogleStatusView {
+  return {
+    ...view,
+    accounts: view.accounts.map((account, at) => ({
+      ...account,
+      email: at === 0 ? 'Google account' : `Google account ${at + 1}`
+    })),
+    defaultAccount: null,
+    bots: view.bots.map(({ id, name }) => ({ id, name }))
+  }
+}
+
 /** Read as the shared agent itself reads it (only its accounts), without the app's identity or key. */
 export function botShareGoogleStatus(view: GoogleStatusView, sharedBot: Bot): GoogleStatusView {
   return {
@@ -424,7 +439,10 @@ function ownTool(tool: BotOwnTool): BotOwnTool {
 export function botShareTools(tools: BotTools): BotTools {
   return {
     agent: tools.agent,
-    own: tools.own.map(ownTool),
+    // Its connected apps are listed as such; without its URL nothing there would tell it from a tool.
+    own: tools.own
+      .filter(({ detail }) => !isBotLevelsReleased() || !COMPOSIO_SESSION_MCP_URL.test(detail))
+      .map(ownTool),
     inherited: tools.inherited.map((tool) => ({ name: tool.name, plugin: tool.plugin })),
     hostMcpServers: tools.hostMcpServers
   }

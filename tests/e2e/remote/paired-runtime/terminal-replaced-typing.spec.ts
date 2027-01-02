@@ -3,7 +3,6 @@
  * was closed, and came back after the desktop did. The pane attaches with its saved terminal and the
  * server binds the replacement; typing after that must reach the new shell, not stay held forever.
  */
-import { createServer, type AddressInfo } from 'node:net'
 import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -14,8 +13,9 @@ import {
   stopServeElectronAppForE2E
 } from '../../desktop/electron-fixtures/electron-process-shutdown'
 import { getOrcaElectronLaunchArgs } from '../../desktop/electron-fixtures/electron-launch-args'
+import { freeLoopbackPort } from '../../desktop/electron-fixtures/free-loopback-port'
 import { RuntimeClient } from '../../../../src/cli/runtime/client'
-import { parseRemoteRuntimePtyId } from '../../../../src/shared/remote-runtime/remote-runtime-pty-id'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   readActivePaneConnection,
   type ActivePaneConnection
@@ -31,16 +31,6 @@ import {
   describeInputDelivery,
   recordTerminalInputFrames
 } from './client-hosts/terminal-input-delivery'
-
-// A fixed port: the restarted server must answer at the address the desktop paired with.
-async function freeLoopbackPort(): Promise<number> {
-  const probe = createServer()
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a TCP server listening on a port returns AddressInfo.
-  const { port } = probe.address() as AddressInfo
-  await new Promise<void>((resolve) => probe.close(() => resolve()))
-  return port
-}
 
 type ServeHost = { pairingUrl: string; stop: () => Promise<void> }
 
@@ -160,6 +150,7 @@ test('typing reaches the new shell after a paired desktop reopens on a replaced 
     ORCA_E2E_ENFORCE_SINGLE_INSTANCE_LOCK: '1',
     ORCA_E2E_HEADLESS: '1'
   })
+  // The restarted server must answer at the address the desktop paired with.
   const port = await freeLoopbackPort()
   let serve = await startServe(env, port)
   const offer = { pairingUrl: serve.pairingUrl }

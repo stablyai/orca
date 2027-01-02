@@ -17,6 +17,9 @@ import {
   type BackendPort,
   type BackendPortRpcCallOptions
 } from '#shared/backend/backend-port-rpc'
+import { BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD } from '#shared/backend/backend-document-ipc'
+import { BrowserClientHostPlacementPreparationRequest } from '#shared/browser/client-hosting/browser-client-host-placement'
+import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
@@ -46,8 +49,16 @@ import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/
 import { registerClipboardHandlers } from '../../window/clipboard/clipboard-ipc-handlers'
 import { createBackendWindowHostBridge } from '../../window/ownership/backend-window-host-bridge'
 import { PATH_ACCESS_DENIED_MESSAGE } from '../../filesystem/access/filesystem-auth'
+import {
+  clientHostRouteIdentities,
+  nextTabClientRouteIdentity,
+  type ClientHostRouteIdentity
+} from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import type * as RequestConnections from '../../runtime/environments/connections/runtime-environment-request-connections'
+import { prepareRuntimeEnvironmentBrowserPlacement } from '../../runtime/environments/browser-hosting/prepare-browser-placement'
 import { createBackendDesktopCoreCalls } from './backend-core-calls'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
+import { installBackendServerCalls } from './backend-server-calls'
 
 const mocks = vi.hoisted(
   (): {
@@ -60,6 +71,7 @@ const mocks = vi.hoisted(
         })
       | null
     userDataDir: string
+    statusSnapshots: Map<string, { status?: { capabilities?: readonly string[] } | null }>
     showMessageBox: ReturnType<typeof vi.fn>
     appQuit: ReturnType<typeof vi.fn>
   } => ({
@@ -67,6 +79,7 @@ const mocks = vi.hoisted(
     wins: new Map(),
     ipc: null,
     userDataDir: '',
+    statusSnapshots: new Map(),
     showMessageBox: vi.fn(),
     appQuit: vi.fn()
   })
@@ -113,6 +126,18 @@ vi.mock('../renderer-requests/main-renderer-sender-trust', () => ({
   isFullTrustRendererSender: () => true
 }))
 
+vi.mock(
+  '../../runtime/environments/connections/runtime-environment-request-connections',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof RequestConnections>()
+    return {
+      ...actual,
+      getRuntimeEnvironmentStatusSnapshot: (id: string) =>
+        mocks.statusSnapshots.get(id) ?? actual.getRuntimeEnvironmentStatusSnapshot(id)
+    }
+  }
+)
+
 const nodePort = (port: MessageChannel['port1']): BackendPort => ({
   postMessage: (message) => port.postMessage(message),
   onMessage: (listener) => (port.on('message', listener), () => port.off('message', listener)),
@@ -126,9 +151,10 @@ const ONE_PIXEL_PNG = Buffer.from(
 )
 
 function createWorkspaceStore(workspaceDir: string): Store {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Authorization reads only these Store accessors.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Core calls use only this Store subset.
   return {
     getSettings: () => ({ workspaceDir }),
+    onSettingsChanged: () => () => undefined,
     getRepos: () => [],
     getProjects: () => [],
     getProjectGroups: () => [],
@@ -199,6 +225,9 @@ function createCoreCallsPair(
       if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
         return coreIpc.invoke(BackendRuntimeControlInvokeParamsSchema.parse(params), signal)
       }
+      if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
+        return coreIpc.invoke(BackendRuntimeCoreIpcInvokeParamsSchema.parse(params), signal)
+      }
       throw new Error(`Unexpected method: ${method}`)
     },
     undefined,
@@ -221,6 +250,7 @@ function createCoreCallsPair(
   return {
     backendClient,
     coreCalls,
+    coreIpc,
     backendRpc,
     dispose() {
       forwarder.dispose()
@@ -256,6 +286,8 @@ afterEach(async () => {
   resetAppWindowRegistryForTests()
   mocks.wins.clear()
   mocks.handlers.clear()
+  mocks.statusSnapshots.clear()
+  clientHostRouteIdentities.clear()
   await fs.rm(tempRoot, { recursive: true, force: true })
 })
 
@@ -549,6 +581,44 @@ describe('desktop:core path authorization, attachments, and backend-death cancel
       } else {
         process.env.ORCA_DESKTOP_CORE_OWNER = prevOwner
       }
+    }
+  })
+
+  it('treats Settings next-tab placement as server when local hosting is off and an unanswered host can stream', async () => {
+    const pair = createCoreCallsPair(createWorkspaceStore(tempRoot))
+    let enabled = false
+    const envId = 'env-offline'
+    const staleJar: ClientHostRouteIdentity = {
+      orcaProfileId: 'profile',
+      storageScope: 'scope',
+      authorityConnectionIdentity: 'auth',
+      pairingAuthorityConnectionIdentity: 'pairing',
+      legacyAuthorityConnectionIdentity: 'legacy',
+      executionHostIdentity: 'exec',
+      legacyExecutionHostIdentity: 'legacy-exec'
+    }
+    clientHostRouteIdentities.set(envId, staleJar)
+    mocks.statusSnapshots.set(envId, {
+      status: { capabilities: [BROWSER_SCREENCAST_RUNTIME_CAPABILITY] }
+    })
+    pair.coreIpc.registrar.handle(
+      'runtimeEnvironments:prepareBrowserClientHostPlacement',
+      async (_event, input: unknown) =>
+        prepareRuntimeEnvironmentBrowserPlacement(
+          tempRoot,
+          { ...BrowserClientHostPlacementPreparationRequest.parse(input), enabled },
+          async () => {
+            throw new Error('unused')
+          }
+        )
+    )
+    installBackendServerCalls(pair.backendClient, async () => null)
+    try {
+      await expect(nextTabClientRouteIdentity(envId)).resolves.toBeNull()
+      enabled = true
+      await expect(nextTabClientRouteIdentity(envId)).resolves.toBe(staleJar)
+    } finally {
+      pair.dispose()
     }
   })
 })

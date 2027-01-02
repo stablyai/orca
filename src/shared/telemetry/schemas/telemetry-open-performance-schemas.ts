@@ -1,14 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export const OPEN_TIMING_BANDS = [
-  'lt_100ms',
-  'lt_300ms',
-  'lt_500ms',
-  'lt_1s',
-  'lt_3s',
-  'lt_10s'
-] as const
+const OPEN_TIMING_BANDS = ['lt_100ms', 'lt_300ms', 'lt_500ms', 'lt_1s', 'lt_3s', 'lt_10s'] as const
 
 const WORKSPACE_LONG_TASK_BANDS = ['none', '50_199ms', '200ms_plus'] as const
 
@@ -16,9 +9,9 @@ export function isSlowWorkspaceOpenBand(band: OpenTimingBand): boolean {
   return band === 'lt_1s' || band === 'lt_3s' || band === 'lt_10s'
 }
 
-export const OPEN_WORKSPACE_COUNT_BUCKETS = ['1_5', '6_20', '21_plus'] as const
+const OPEN_WORKSPACE_COUNT_BUCKETS = ['1_5', '6_20', '21_plus'] as const
 
-export const CHAT_OPEN_FAILURE_REASONS = [
+const CHAT_OPEN_FAILURE_REASONS = [
   'unreadable',
   'journal_unavailable',
   'disk_full',
@@ -28,21 +21,26 @@ export const CHAT_OPEN_FAILURE_REASONS = [
   'timed_out'
 ] as const
 
-export const WORKSPACE_OPEN_FAILURE_REASONS = ['missing', 'path_blocked', 'stalled'] as const
+const WORKSPACE_OPEN_FAILURE_REASONS = ['missing', 'path_blocked', 'stalled'] as const
 
-export const HOST_FOLDERS_TIMING_BANDS = ['lt_1s', 'lt_3s', 'lt_10s', 'over_10s'] as const
+const HOST_FOLDERS_TIMING_BANDS = ['lt_1s', 'lt_3s', 'lt_10s', 'over_10s'] as const
 
-export const HOST_FOLDERS_FAILURE_REASONS = ['unreachable', 'timed_out', 'refused'] as const
+const HOST_FOLDERS_FAILURE_REASONS = ['unreachable', 'timed_out', 'refused'] as const
+
+/** How one computer's search inside chat messages ended; `slow` counts beside the others. */
+export const CHAT_MESSAGE_SEARCH_OUTCOMES = ['completed', 'slow', 'failed'] as const
+
+export type ChatMessageSearchOutcome = (typeof CHAT_MESSAGE_SEARCH_OUTCOMES)[number]
 
 /** How filling a short chat page with older messages ended. */
-export const CHAT_FILL_OUTCOMES = ['full', 'all_shown', 'cap'] as const
+const CHAT_FILL_OUTCOMES = ['full', 'all_shown', 'cap'] as const
 
 export type WorkspaceLongTaskBand = (typeof WORKSPACE_LONG_TASK_BANDS)[number]
 export type OpenTimingBand = (typeof OPEN_TIMING_BANDS)[number]
 export type OpenWorkspaceCountBucket = (typeof OPEN_WORKSPACE_COUNT_BUCKETS)[number]
 export type ChatOpenFailureReason = (typeof CHAT_OPEN_FAILURE_REASONS)[number]
 export type ChatFillOutcome = (typeof CHAT_FILL_OUTCOMES)[number]
-export type WorkspaceOpenFailureReason = (typeof WORKSPACE_OPEN_FAILURE_REASONS)[number]
+type WorkspaceOpenFailureReason = (typeof WORKSPACE_OPEN_FAILURE_REASONS)[number]
 export type HostFoldersTimingBand = (typeof HOST_FOLDERS_TIMING_BANDS)[number]
 export type HostFoldersFailureReason = (typeof HOST_FOLDERS_FAILURE_REASONS)[number]
 
@@ -60,6 +58,10 @@ export type OpenPerformanceCountKey =
   | `workspace_failed_${WorkspaceOpenFailureReason}`
   | `host_folders_${HostFoldersTimingBand}`
   | `host_folders_failed_${HostFoldersFailureReason}`
+  | 'chat_history_shown'
+  | 'chat_history_name_picked'
+  | 'chat_history_message_picked'
+  | `chat_messages_${ChatMessageSearchOutcome}`
 
 export const openPerformanceCountSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -90,6 +92,14 @@ export const openPerformanceCountSchema = lazyZodSchema(() =>
       .object({
         kind: z.literal('host_folders_failed'),
         reason: z.enum(HOST_FOLDERS_FAILURE_REASONS)
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal('chat_history'),
+        shown: z.boolean(),
+        picked: z.enum(['name', 'message']).optional(),
+        searches: z.partialRecord(z.enum(CHAT_MESSAGE_SEARCH_OUTCOMES), z.number().int().positive())
       })
       .strict()
   ])
@@ -153,7 +163,13 @@ export const openPerformanceSummarySchema = lazyZodSchema(() => {
       host_folders_over_10s: count,
       host_folders_failed_unreachable: count,
       host_folders_failed_timed_out: count,
-      host_folders_failed_refused: count
+      host_folders_failed_refused: count,
+      chat_history_shown: count,
+      chat_history_name_picked: count,
+      chat_history_message_picked: count,
+      chat_messages_completed: count,
+      chat_messages_slow: count,
+      chat_messages_failed: count
     })
     .strict()
 })

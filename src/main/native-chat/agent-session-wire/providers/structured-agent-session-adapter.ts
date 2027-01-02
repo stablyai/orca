@@ -1,4 +1,8 @@
-import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import type { OfferedDispatchOutcome } from '../delivery/structured-agent-session-input-admission'
+import type {
+  AgentJournalMcpApp,
+  McpAppToolResult
+} from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { PrepareStructuredRewind } from './structured-agent-session-rewind-contract'
@@ -34,10 +38,7 @@ import type * as pendingRepair from '../delivery/structured-agent-session-pendin
 /** `unknown` (no timely, correlated answer) skips this idle stop and asks again later. */
 export type AgentSessionIdleConfirmation = 'idle' | 'busy' | 'unknown'
 
-import type {
-  AgentSessionCommandAdmission,
-  AgentSessionDispatchOutcome
-} from './structured-agent-session-dispatch-outcome'
+import type { AgentSessionCommandAdmission } from './structured-agent-session-dispatch-outcome'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type {
@@ -118,6 +119,7 @@ export type StructuredAgentSessionOptionsReportedEvent =
     /** A live command changed the selection, conditional on the prior input still being current. */
     commandSelection?: {
       clientMessageId: string
+      /** Without an `effort` key, only the model must still match. */
       previous: { model: string; effort?: string }
       next: { model?: string; effort?: string }
     }
@@ -172,7 +174,13 @@ export type StructuredAgentSessionMcpApps = {
   callTool(
     sessionId: string,
     /** `confirmed`: the person allowed a call the agent would otherwise run unasked. */
-    call: { server: string; tool: string; arguments: Record<string, unknown>; confirmed?: boolean }
+    call: {
+      server: string
+      tool: string
+      arguments: Record<string, unknown>
+      confirmed?: true | { target: string }
+      source?: { app: AgentJournalMcpApp; itemId: string; confirmationOwner: string | null }
+    }
   ): Promise<McpAppToolResult>
   readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
 }
@@ -203,7 +211,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   releaseAcquisition?(input: { sessionId: string }): Promise<boolean>
   hasOwnedAcquisition?(sessionId: string): boolean
   stoppedAcquisition?(sessionId: string): AcquisitionReceipt | undefined
-  dispatch(input: StructuredAgentSessionDispatchInput): Promise<AgentSessionDispatchOutcome>
+  dispatch(input: StructuredAgentSessionDispatchInput): Promise<OfferedDispatchOutcome>
   /** Narrow declared rewind per session; agent supplies the resting-session answer. */
   rewindSupport?(sessionId: string, agent?: string): AgentSessionRewindSupport
   prepareRewind?: PrepareStructuredRewind
@@ -249,7 +257,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Derive unanswered retained work from the live child; false without one. */
   holdsDispatch?(sessionId: string): boolean
   /** Background calls the provider still holds when a chat reaches a usage limit. */
-  usageLimitWork?(id: string): 'command' | 'schedule-or-workflow' | undefined
+  usageLimitWork?(id: string): { command: boolean; schedule: boolean } | undefined
   /** Settles once a usage limit's missing reset for `turnItemId` was read or given up on. */
   usageLimitResetRead?(sessionId: string, turnItemId: string): Promise<void> | undefined
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
@@ -263,6 +271,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The live agent takes another send now though earlier ones are still unread: it reads every
    *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
   takesSendNow?(sessionId: string): boolean
+  /** The running turn only waits for input, so agent mail may end it though `steeringMode` queues. */
+  takesMailNow?(sessionId: string): boolean
   /** Model-step queue boundary while background work keeps a prompt open, or while the provider
    *  runs turns of its own back to back: `'drain'` drains queued follow-ups now; `'hold'` keeps
    *  later mail behind boundary-eligible follow-ups until it settles. */
@@ -280,6 +290,10 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number,
     owesWork: () => Promise<boolean>
   ): Promise<boolean | 'pending'> | boolean
+  /** A start now would run a newer CLI than the live child's; yes while neither can be told apart. */
+  newerCliInstalled?(sessionId: string): Promise<boolean>
+  /** An update of this chat's CLI was verified, so `newerCliInstalled` must read again. */
+  noteCliUpdated?(sessionId: string): void
   /** Captures only this input's pending answer/output in the supplied live acquisition. */
   capturePendingOutput?(input: {
     sessionId: string
@@ -330,6 +344,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     acquisitionGeneration: string | null
   }): StructuredMessageSteeringInputs
+  /** Live helper-agent background command state for in-turn model-wait holds. */
+  helperBackgroundCommand?(sessionId: string): { running: boolean; endedAt?: number } | undefined
   /** Synchronous capability projection; never acquires inventory or changes saved intent. */
   projectOptions?(
     sessionId: string,

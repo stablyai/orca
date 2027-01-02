@@ -2,10 +2,11 @@ import {
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import {
   isAgyCredentialSignedIn,
-  type AgyQuotaGroup
+  type AgyQuotaGroup,
+  type AgyQuotaRefusal
 } from '../../antigravity/accounts/agy-quota-group'
 import { reserveAntigravityAutomaticLoginWrite } from '../../antigravity/chat/antigravity-chat-sign-in'
 import { agySignsInWithPersonalGoogle } from '../../antigravity/acp/antigravity-host-acp'
@@ -19,11 +20,13 @@ import type { StoredAntigravityAccount } from '../../antigravity/accounts/native
 import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
-import type {
-  AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult,
-  AutomaticAccountSwitchSkip,
-  HostAutomaticAccountSwitchRequest
+import { isTerminal } from './automatic-antigravity-switch-deferral'
+import {
+  isProvenChargeCut,
+  type AutomaticAccountSwitchCut,
+  type AutomaticAccountSwitchResult,
+  type AutomaticAccountSwitchSkip,
+  type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 import {
   boundedSwitchAwait,
@@ -116,6 +119,22 @@ export async function recordAgySwitchOnlyStops(
   return saved
 }
 
+/** Undefined unless agy gave this account's own limit a group and a reset. */
+function reportedAgyRefusal(
+  trigger: AutomaticAccountSwitchCut,
+  source: string,
+  group: AgyQuotaGroup
+): AgyQuotaRefusal | undefined {
+  const cut = agyQuotaCut(trigger)
+  const refusedAccount = trigger.onward?.accountId ?? quotaCuts.agyCutAccount(trigger)
+  return group !== 'all' &&
+    cut?.resetsAt !== undefined &&
+    refusedAccount === source &&
+    isProvenChargeCut(trigger)
+    ? { accountId: source, group, resetsAt: cut.resetsAt, turnEndedAt: cut.turnEndedAt }
+    : undefined
+}
+
 export function commitAgySwitchSelection(args: {
   trigger: AutomaticAccountSwitchCut
   cutId: string
@@ -177,6 +196,8 @@ export function commitAgySwitchSelection(args: {
         { target: hostTarget, accountId: candidate.accountId, movesRunningSessions: true },
         {
           source,
+          kind: isTerminal({ trigger }) ? 'terminal' : 'chat',
+          refusal: reportedAgyRefusal(trigger, source, args.group),
           prepare: async () => {
             const at = deps.now()
             beforeState = deps.settings()

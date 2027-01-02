@@ -10,11 +10,8 @@ import { appStoreActions } from '@/store/actions'
 import {
   getOrcaCloudTeamCapabilities,
   managesUpdates
-} from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
-import {
-  effectiveAgentCliUpdateMode,
-  agentCliPolicy
-} from '../../../../../shared/updater/agent-cli-update-mode'
+} from '#shared/orca-profiles/orca-cloud-team-policy'
+import { effectiveAgentCliUpdateMode, agentCliPolicy } from '#shared/updater/agent-cli-update-mode'
 import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
 import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
 import type { AgentCliUpdateMode } from '#shared/updater/automatic-update-mode'
@@ -38,7 +35,7 @@ import {
   getClaudeSubagentNavigationPolicyTitle,
   getClaudeSubagentNavigationPolicyBody
 } from './behavior/claude-subagent-navigation-copy'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import { translateLocalExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
 import { AgentAwakeSetting } from './behavior/AgentAwakeSetting'
@@ -53,6 +50,7 @@ import {
   getAgentGeneratedTabTitlesTitle
 } from './behavior/agent-generated-tab-title-copy'
 import { AgentStatusHooksSetting } from './behavior/AgentStatusHooksSetting'
+import { AgentCliAutoUpdateHelpPopover } from './behavior/AgentCliAutoUpdateHelpPopover'
 import {
   getAgentCliUpdateCheckDescription,
   getAgentCliUpdateCheckSearchKeywords,
@@ -184,7 +182,7 @@ export function AgentsPane({
         initial={editingCustomAgent}
         existingIds={allCustomIds}
         target={customAcp.target}
-        onSave={customAcp.saveAgent}
+        onSave={(saved) => customAcp.saveAgent(saved, editingCustomAgent)}
       />
       <CustomCliAgentDialog
         open={editingCustomCli !== null}
@@ -195,6 +193,7 @@ export function AgentsPane({
         }}
         initial={editingCustomCli}
         existingIds={allCustomIds}
+        target={customCli.target}
         onSave={customCli.saveAgent}
       />
       <SettingsGroup>
@@ -212,6 +211,11 @@ export function AgentsPane({
         </SearchableSetting>
       </SettingsGroup>
       <SettingsGroup>
+        <AgentStatusHooksSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+        />
         <CodexHistorySharingSetting
           settings={settings}
           updateSettings={updateSettings}
@@ -242,7 +246,6 @@ export function AgentsPane({
           wslDistros={wslDistros}
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
-        <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
         <ClaudeSubagentNavigationSetting
           settings={settings}
           updateSettings={updateSettings}
@@ -414,8 +417,10 @@ export function AgentCliUpdateCheckSetting({
     )
   ) : mode === 'off' ? (
     t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
+  ) : mode === 'auto' && !paired && consent?.explicit ? (
+    t('agentCliUpdate.automaticHelp', 'Updates supported CLIs. Update others manually.')
   ) : mode === 'auto' && !paired ? (
-    t('agentCliUpdate.automaticHelp', 'Update supported CLIs between sessions')
+    t('agentCliUpdate.automaticDefaultHelp', 'Updates Claude Code. Select again to add more.')
   ) : (
     t('agentCliUpdate.remindHelp', 'Show update reminders')
   )
@@ -449,6 +454,7 @@ export function AgentCliUpdateCheckSetting({
       <SettingsRow
         className="@max-sm:[&>div:last-child]:w-full @max-sm:[&_[role=radiogroup]]:w-full @max-sm:[&_[role=radio]]:w-full"
         label={title}
+        labelAccessory={<AgentCliAutoUpdateHelpPopover />}
         description={unavailable ?? description}
         control={
           <SettingsSegmentedControl<AgentCliUpdateMode>

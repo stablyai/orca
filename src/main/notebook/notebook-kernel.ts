@@ -36,7 +36,7 @@ function parseFrame(value: unknown): BridgeFrame | null {
   return outputType && isPlainRecord(content) ? { type: outputType, content } : null
 }
 
-export function createFrameReader(onFrame: (frame: BridgeFrame) => void): (text: string) => void {
+function createFrameReader(onFrame: (frame: BridgeFrame) => void): (text: string) => void {
   const parser = createNdjsonParser(
     (value) => {
       const frame = parseFrame(value)

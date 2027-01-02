@@ -1,3 +1,4 @@
+import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
 import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalColorState } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
@@ -51,6 +52,7 @@ export class HeadlessTerminalSnapshots {
       // caller's scrollback policy can be honored without painting it into alt.
       const scrollbackRows = opts.scrollbackRows ?? 0
       const snapshot = state.emulator.getSnapshot({ scrollbackRows })
+      state.placeholderImages.markSnapshot(state.outputSequence)
       const terminalOwner = state.ownership.owner
       const pendingEscapeTailAnsi =
         state.rendererSeedSeq !== undefined
@@ -99,7 +101,14 @@ export class HeadlessTerminalSnapshots {
   }
 
   /** Never awaits writeChain either; an image still in a parse backlog stays blank. */
-  readPlaceholderImageCommands(ptyId: string, imageIds: ReadonlySet<number>): string[] {
-    return this.live.get(ptyId)?.placeholderImages.replayCommands(imageIds) ?? []
+  readPlaceholderImageCommands(
+    ptyId: string,
+    imageIds: ReadonlySet<number>,
+    screen: TerminalBufferKind,
+    paintedSeq?: number
+  ): string[] {
+    return (
+      this.live.get(ptyId)?.placeholderImages.replayCommands(imageIds, screen, paintedSeq) ?? []
+    )
   }
 }

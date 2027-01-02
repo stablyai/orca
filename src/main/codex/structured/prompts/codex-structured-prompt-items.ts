@@ -86,7 +86,7 @@ function boundPromptOptionText(value: string): string {
 }
 
 /** Older providers omit availableDecisions; fall back to all supported decisions. */
-export function codexApprovalOptions(
+function codexApprovalOptions(
   params: unknown,
   allowSessionRelay = true
 ): AgentJournalPromptOption[] {
@@ -123,7 +123,7 @@ export function codexApprovalItem(input: {
       detail: boundNullablePromptText(
         codexFileChangeApprovalDetail(params.changes) ?? input.detail
       ),
-      // Relayed worker approval cards do not carry description, so do not relay session-wide grantRoot writes.
+      // Relayed worker approval cards carry description only without a detail or reason, so do not relay session-wide grantRoot writes.
       options: codexApprovalOptions(input.params, !grantRoot),
       resolution: { ...PENDING }
     }
@@ -177,7 +177,7 @@ function otherDetail(params: Record<string, unknown>): string | null {
   return detail === undefined ? null : JSON.stringify(detail)
 }
 
-export type CodexQuestionItem = {
+type CodexQuestionItem = {
   questionId: string
   identity: AgentJournalItemIdentity
   body: AgentJournalQuestionItem

@@ -1,3 +1,4 @@
+import type { TerminalViewAttributes } from '../terminal/protocol/queries/terminal-view-attributes'
 import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
 import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
@@ -15,6 +16,9 @@ export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
 export const BACKEND_CONNECTION_CHANGED = 'backend:connectionChanged'
 export const BACKEND_STALL_REPORT = 'backend:stallReport'
+export const BACKEND_AWAY_CHANGED = 'backend:awayChanged'
+export const BACKEND_AWAY_READ = 'backend:awayRead'
+export const BACKEND_AWAY_RETRY = 'backend:awayRetry'
 export const BACKEND_UTILITY_PROCESS_NAME = 'Orca backend'
 export const BACKEND_PUBLIC_USAGE_METHOD = 'usage.public'
 
@@ -101,18 +105,27 @@ export type BackendBootstrap = {
   appPath: string
   isPackaged: boolean
   desktopPid?: number
+  systemPrefersDark?: boolean
+  terminalViewAttributes?: TerminalViewAttributes
   windowRestoresTerminals?: boolean
   agentHookEndpointNamespace?: string
+  pluginShortcuts?: { overrides: Record<string, string[] | undefined>; floating?: boolean }
   orcaRootTrace?: OrcaRootTrace
   windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
+  heldBrowserServers?: { environmentId: string; viewHost?: string }[]
+  browserHostClientId?: string
+  restartElevatedTerminals?: boolean
   sshHolds?: unknown
   backendRestarted?: boolean
+  /** When the first runtime reached ready this launch, in milliseconds since the epoch. */
+  coreReadyAt?: number
   preferredSystemLanguages?: string[]
   wslHostsGate?: {
     state: 'open' | 'serve-only' | 'closed'
     policy: 'allow' | 'block' | 'missing' | null
     movedProjects: 'keep' | 'bring-back'
+    autoMove?: { atLaunch: number; confirmed: boolean; liveCap: number | null }
     bridgeOffline?: boolean
   }
   desktopOwner?: BackendDesktopOwner
@@ -140,6 +153,10 @@ export function backendBootstrapRequirements(role: BackendSupervisorRole): {
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
     'runtime-browser': 128,
+    'runtime-browser-stream': 16,
+    // A viewer can hold a document watch and a pick at once.
+    'runtime-browser-grab': 32,
+    'runtime-browser-viewer': 128,
     [BACKEND_BROWSER_ROWS]: 1,
     'runtime-browser-answer': 16,
     'runtime-call': 256,
@@ -155,22 +172,41 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     secrets: 64
   },
   maxWaiting: 4_096,
-  neverWait: ['runtime-subscribe']
+  neverWait: [
+    'runtime-subscribe',
+    'runtime-browser-stream',
+    'runtime-browser-grab',
+    'runtime-browser-viewer'
+  ]
 }
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
   ...BACKEND_RUNTIME_RPC_LIMITS,
-  neverWait: [...(BACKEND_RUNTIME_RPC_LIMITS.neverWait ?? []), DEFAULT_CHANNEL_BUCKET],
+  neverWait: [
+    ...(BACKEND_RUNTIME_RPC_LIMITS.neverWait ?? []),
+    DEFAULT_CHANNEL_BUCKET,
+    'runtimeEnvironments'
+  ],
   // A burst of input must leave room to open a replacement preview.
   resolveChannel: (method) =>
     method === 'terminalPreview:input' ? method : defaultBackendRpcChannel(method),
   channels: {
     ...BACKEND_RUNTIME_RPC_LIMITS.channels,
+    runtimeEnvironments: 256,
     pty: 64,
     terminalPreview: 32,
     'terminalPreview:input': 32
   },
   requestsPerSecond: { pty: 1024, terminalPreview: 512, 'terminalPreview:input': 512 }
+}
+
+/** Exact Claude transcript anchors observed for the automation's own completed chat turn. */
+export type AutomationClaudeChatTurn = {
+  sessionId: string
+  promptUuid: string
+  replyUuid: string
+  startedAt: number
+  completedAt: number
 }
 
 export type AutomationUsageInput = {
@@ -180,6 +216,8 @@ export type AutomationUsageInput = {
   providerSessionId?: string | null
   startedAt: number | null
   completedAt: number | null
+  /** Null asks for exact turn evidence when the reused chat's turn couldn't be proved. */
+  claudeChatTurn?: AutomationClaudeChatTurn | null
 }
 export type AutomationUsageClient = {
   getAutomationRunUsage(input: AutomationUsageInput): Promise<AutomationRunUsage>

@@ -1,4 +1,5 @@
 // Endpoint discovery for Feishu/Lark WebSocket Long Connections (`POST /callback/ws/endpoint`).
+import { getDomain } from 'tldts'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import {
   asLarkNumber,
@@ -16,7 +17,19 @@ const WS_ENDPOINT_RETRYABLE_CODE = 1000040343
 // Live `/callback/ws/endpoint` rejects bad AppID/AppSecret with 1000040345 rather than REST codes.
 const WS_ENDPOINT_INVALID_CREDENTIALS_CODE = 1000040345
 
-export type LarkWsEndpointResult =
+/** Feishu names a second host for the socket, such as msg-frontier.feishu.cn for open.feishu.cn. */
+function isSocketOfServer(socketUrl: string, serverAddress: string): boolean {
+  const { protocol, hostname } = new URL(socketUrl)
+  const own = new URL(`https://${serverAddress}`).hostname
+  // Customers of one hosting company, such as a.github.io and b.github.io, are not one domain.
+  const domainOf = (host: string) => getDomain(host, { allowPrivateDomains: true })
+  const domain = domainOf(own)
+  return (
+    protocol === 'wss:' && (hostname === own || (domain !== null && domain === domainOf(hostname)))
+  )
+}
+
+type LarkWsEndpointResult =
   | { ok: true; url: string; serviceId: number; rawConfig: unknown }
   | { ok: false; retryable: true }
   | { ok: false; retryable: false; code: number; authRejected: boolean; error: string }
@@ -25,10 +38,12 @@ export async function pullLarkWsEndpoint(opts: {
   domain: string
   appId: string
   appSecret: string
+  serverAddress?: string
 }): Promise<LarkWsEndpointResult> {
   try {
     const res = await mainSessionFetch(`${opts.domain.replace(/\/+$/, '')}/callback/ws/endpoint`, {
       method: 'POST',
+      redirect: 'error',
       headers: ENDPOINT_HEADERS,
       body: JSON.stringify({ AppID: opts.appId, AppSecret: opts.appSecret }),
       signal: AbortSignal.timeout(15_000)
@@ -57,6 +72,10 @@ export async function pullLarkWsEndpoint(opts: {
     const url = asLarkString(data?.URL)
     if (!url) {
       return { ok: false, retryable: true }
+    }
+    if (opts.serverAddress && !isSocketOfServer(url, opts.serverAddress)) {
+      const error = `live connection refused: not an encrypted address of ${opts.serverAddress}'s domain`
+      return { ok: false, retryable: false, code: 0, authRejected: false, error }
     }
     const sid = Number(new URL(url).searchParams.get('service_id') ?? '')
     return {

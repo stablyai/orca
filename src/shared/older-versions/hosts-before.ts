@@ -3,10 +3,8 @@ import { hasRuntimeRpcErrorCode } from '../remote-runtime/rpc/runtime-rpc-error-
 /** Releases that brought an RPC method we have a fallback for. Delete one once older hosts are refused; the type checker then lists its fallbacks. */
 export const HOSTS_BEFORE = {
   v1_4_68: 'v1.4.68',
-  v1_4_149: 'v1.4.149',
   v1_4_151: 'v1.4.151',
   v1_4_153: 'v1.4.153',
-  v1_4_191: 'v1.4.191',
   v1_4_199: 'v1.4.199',
   v1_4_204: 'v1.4.204',
   v1_4_206: 'v1.4.206',
@@ -56,7 +54,8 @@ export const HOSTS_BEFORE = {
   v1_4_321: 'v1.4.321',
   v1_4_323: 'v1.4.323',
   v1_4_327: 'v1.4.327',
-  v1_4_328: 'v1.4.328'
+  v1_4_328: 'v1.4.328',
+  v1_4_330: 'v1.4.330'
 } as const
 
 export type HostsBefore = (typeof HOSTS_BEFORE)[keyof typeof HOSTS_BEFORE]
@@ -74,6 +73,22 @@ export function isMethodUnknown(error: unknown): boolean {
 /** Whether a host refused a call because it is older than `_before`, the first release with the method (the newest one, for several methods). */
 export function isMethodMissing(error: unknown, _before: HostsBefore): boolean {
   return isMethodUnknown(error)
+}
+
+const UNSERVED_RELAY_METHOD =
+  /^Method '[^']+' is not served by this computer, so it is not relayed$/
+
+/** Whether the computer that passes calls on to its WSL host is too old to know the method. Its other `forbidden` refusals are about rights. */
+export function isMethodUnknownToRelay(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'forbidden' &&
+    'message' in error &&
+    typeof error.message === 'string' &&
+    UNSERVED_RELAY_METHOD.test(error.message)
+  )
 }
 
 /** Whether a host refuses to serve a call, old or not. A denied teammate, or a server relaying another's refusal, sends the code only as the message. */

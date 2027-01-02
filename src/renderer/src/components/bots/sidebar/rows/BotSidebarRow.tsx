@@ -33,7 +33,7 @@ import { BOT_NAME_MAX_LENGTH } from '../../../../../../shared/bot-types'
 export type { BotSidebarRowSelection }
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
-export type BotSidebarRowProps = {
+type BotSidebarRowProps = {
   entryKey: string
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode
@@ -58,6 +58,10 @@ export type BotSidebarRowProps = {
   down?: BotHostDown
   /** Its newest turn failed or couldn't be confirmed, which only the second line says in Classic. */
   unresolved?: 'failed' | 'unconfirmed' | null
+  /** What its turn says while its provider retries. */
+  retrying?: string | null
+  /** It is no longer shared with this account, and listed until removed. */
+  ended?: boolean
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
   actionsDisabled?: boolean
   /** The Bots section's reorder: this row is where a drag starts. */
@@ -141,6 +145,8 @@ export function BotSidebarRow({
   dimmed = false,
   down = null,
   unresolved = null,
+  retrying = null,
+  ended = false,
   actionsDisabled = false,
   dragHandle = false,
   onOpen,
@@ -185,7 +191,7 @@ export function BotSidebarRow({
   const windowMark = windowBadge ? <span className="-mr-0.75 flex">{windowBadge}</span> : null
   const end = minimal
     ? minimalBotRowEnd({
-        marks: { status, foldedStatus, stopTip, down, unresolved },
+        marks: { status, foldedStatus, stopTip, down, unresolved, retrying, ended },
         windowMark,
         isUnread,
         needsYou,

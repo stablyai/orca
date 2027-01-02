@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React, { useId, useState } from 'react'
+import React, { useEffect, useId, useState } from 'react'
 import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -26,6 +26,7 @@ function LoginField(p: {
         autoComplete="off"
         spellCheck={false}
         disabled={p.busy}
+        aria-required
         {...missing.props}
         value={p.value}
         onChange={(event) => p.onChange(event.target.value)}
@@ -41,6 +42,8 @@ export function PluginFieldsForm({
   fields,
   busy,
   initial,
+  saved,
+  onUnsavedChange,
   onEdit,
   onSubmit,
   above,
@@ -49,6 +52,9 @@ export function PluginFieldsForm({
   fields: ConnectorPluginApp['fields']
   busy: boolean
   initial?: Record<string, string>
+  /** What the host already keeps of them. */
+  saved?: Record<string, string>
+  onUnsavedChange: (unsaved: boolean) => void
   onEdit?: () => void
   onSubmit: (typed: Record<string, string>) => void
   above?: React.ReactNode
@@ -57,9 +63,18 @@ export function PluginFieldsForm({
 }): React.JSX.Element {
   const [typed, setTyped] = useState<Record<string, string>>(initial ?? {})
   const [attempted, setAttempted] = useSubmitAttempt()
+  // A plugin may name a field "toString".
+  const typedIn = (key: string): string => (Object.hasOwn(typed, key) ? typed[key]! : '')
+  const unsaved = fields.some(
+    ({ key }) => typedIn(key).trim() !== '' && typedIn(key) !== saved?.[key]
+  )
+  useEffect(() => {
+    onUnsavedChange(unsaved)
+    return () => onUnsavedChange(false)
+  }, [unsaved, onUnsavedChange])
   // A secret goes as it was typed, as spaces can belong to it.
   const values = Object.fromEntries(
-    fields.map(({ key, secret }) => [key, secret ? (typed[key] ?? '') : (typed[key] ?? '').trim()])
+    fields.map(({ key, secret }) => [key, secret ? typedIn(key) : typedIn(key).trim()])
   )
   return (
     <form
@@ -77,7 +92,7 @@ export function PluginFieldsForm({
         <LoginField
           key={field.key}
           field={field}
-          value={typed[field.key] ?? ''}
+          value={typedIn(field.key)}
           busy={busy}
           first={index === 0}
           missing={attempted && !values[field.key]}

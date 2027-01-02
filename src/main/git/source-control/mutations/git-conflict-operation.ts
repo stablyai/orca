@@ -4,7 +4,7 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import type {
   GitAbortOperationRequest,
   GitConflictOperation
-} from '../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 
 import {
   type GitRuntimeOptions,
@@ -13,7 +13,7 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
-import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
+import { runWithGitWorktreeOperationLock } from '#shared/git/worktrees/git-worktree-operation-lock'
 import { resolveGitDir } from '../resolve-git-dir'
 import { assertOperationRunIdentity } from './operation-run-identity'
 
@@ -95,6 +95,18 @@ export async function readOperationInGitDir(
   return null
 }
 
+/** False once the stopped step was committed, for example with the Commit button. */
+export async function hasUncommittedSequencerStep(
+  worktreePath: string,
+  operation: 'cherry-pick' | 'revert',
+  options: GitRuntimeOptions = {}
+): Promise<boolean> {
+  const gitDir = await resolveGitDir(worktreePath, options)
+  return pathExists(
+    path.join(gitDir, operation === 'cherry-pick' ? 'CHERRY_PICK_HEAD' : 'REVERT_HEAD')
+  )
+}
+
 /** True when Git stopped before applying the todo's first step, so --continue would drop it. */
 export async function isSequencerStepUnapplied(
   worktreePath: string,
@@ -103,7 +115,7 @@ export async function isSequencerStepUnapplied(
 ): Promise<boolean> {
   const gitDir = await resolveGitDir(worktreePath, options)
   const [hasMarker, abortSafety, head] = await Promise.all([
-    pathExists(path.join(gitDir, operation === 'cherry-pick' ? 'CHERRY_PICK_HEAD' : 'REVERT_HEAD')),
+    hasUncommittedSequencerStep(worktreePath, operation, options),
     readFile(path.join(gitDir, 'sequencer', 'abort-safety'), 'utf8').catch(() => null),
     gitExecFileAsync(
       ['rev-parse', '--verify', '--quiet', 'HEAD'],

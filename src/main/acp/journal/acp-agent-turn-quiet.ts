@@ -1,11 +1,14 @@
+import { awakeNow } from '../../power/awake-clock'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 
 // Models may pause this long between frames mid-reply.
 const QUIET_MS = 20_000
-// Running calls may be slow commands; past this they continue as background tasks.
-const CALL_QUIET_MS = 120_000
+// Slow commands and unstreamed model steps; past this a running call continues as a background task.
+const SILENT_WORK_QUIET_MS = 120_000
+// More than the two clocks drift apart while awake.
+const SLEPT_MS = 1_000
 const PASSIVE_TURN_EVENTS = new Set(['context.usage', 'turn.end', 'session.ended'])
 
 type AcpAgentTurnLane = {
@@ -30,30 +33,36 @@ export class AcpAgentTurnQuiet {
   ) {}
 
   /** Lane activity restarts the quiet period; an open request waits for its person. */
-  restart(calls = this.lane.translator.agentTurnCalls()): void {
+  restart(calls = this.lane.translator.agentTurnCalls(), at = this.now()): void {
     this.stop()
     if (calls === null || this.asking || this.disposed) {
       return
     }
-    const at = this.now()
-    this.timer = setTimeout(
-      () => {
-        this.timer = null
-        const events = this.lane.translator
-          .endAgentTurn(at)
-          .map((event) =>
-            event.type === 'turn.end' && event.outcome === 'success'
-              ? { ...event, endInferred: true as const }
-              : event
-          )
-        this.lane.apply(events)
-        if (events.length > 0) {
-          this.lane.agentTurnEnded?.()
-          this.retireLostSession()
-        }
-      },
-      calls.running ? CALL_QUIET_MS : QUIET_MS
-    )
+    const sleptBefore = Date.now() - awakeNow()
+    const quietMs =
+      calls.running || this.lane.translator.dialect.sendsWholeMessages
+        ? SILENT_WORK_QUIET_MS
+        : QUIET_MS
+    this.timer = setTimeout(() => {
+      this.timer = null
+      // The computer slept, and the agent with it, so its silence says nothing.
+      if (Date.now() - awakeNow() - sleptBefore > SLEPT_MS) {
+        this.restart(undefined, at)
+        return
+      }
+      const events = this.lane.translator
+        .endAgentTurn(at)
+        .map((event) =>
+          event.type === 'turn.end' && event.outcome === 'success'
+            ? { ...event, endInferred: true as const }
+            : event
+        )
+      this.lane.apply(events)
+      if (events.length > 0) {
+        this.lane.agentTurnEnded?.()
+        this.retireLostSession()
+      }
+    }, quietMs)
   }
 
   /** Only substantive updates refresh an open agent turn; metadata and usage frames do not. */

@@ -8,39 +8,13 @@ import { createSttGpuPolicy } from '../speech/stt-gpu-failure-marker'
 import { spawnSttWorkerWithCpuFallback } from '../speech/stt-worker-cpu-fallback'
 import { spawnSttUtilityProcess } from '../speech/stt-worker-utility-process'
 import type { SpeechServiceFactories } from '../speech/speech-runtime-service'
-import type {
-  DownloadIncomingMessage,
-  OpenSpeechDownloadRequest
-} from '../speech/speech-model-download-response'
+import { electronSpeechDownloadRequest } from './electron-speech-download-request'
+import type { OpenSpeechDownloadRequest } from '../speech/speech-model-download-response'
 
-/** Chromium honors the app's proxy settings; Node https does not. */
 export const openElectronSpeechDownloadRequest: OpenSpeechDownloadRequest = (url) => {
   const request = net.request({ method: 'GET', url })
   answerProxyLoginOnce(request, session.defaultSession)
-  return {
-    setHeader: (name, value) => {
-      request.setHeader(name, value)
-    },
-    listen: ({ error, response, redirect }) => {
-      const onResponse = (incoming: Electron.IncomingMessage): void =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron's IncomingMessage is a Readable stream at runtime; its typings omit the stream half.
-        response(incoming as unknown as DownloadIncomingMessage)
-      request.on('error', error)
-      request.on('response', onResponse)
-      request.on('redirect', redirect)
-      return () => {
-        request.off('error', error)
-        request.off('response', onResponse)
-        request.off('redirect', redirect)
-      }
-    },
-    abort: () => {
-      request.abort()
-    },
-    end: () => {
-      request.end()
-    }
-  }
+  return electronSpeechDownloadRequest(request)
 }
 
 /** Importing these factories loads Electron net. */

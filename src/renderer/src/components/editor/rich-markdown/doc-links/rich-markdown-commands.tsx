@@ -1,10 +1,11 @@
 import type React from 'react'
 import type { Editor } from '@tiptap/react'
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import {
   getMarkdownDocCompletionTarget,
   stripMarkdownExtension
 } from '../../markdown/documents/markdown-doc-links'
+import { getDocIndex } from './rich-markdown-doc-link-storage'
 
 export type DocLinkMenuState = {
   query: string
@@ -24,14 +25,16 @@ const DOC_LINK_TRIGGER_REGEX =
   /(^|[\s(\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—])\[\[([^[\]|\r\n]*)$/u
 
 /** Insert the atom directly for one undo step without a transient preview-decoration flicker. */
-export function runDocLinkCommand(
+function runDocLinkCommand(
   editor: Editor,
   menu: { from: number; to: number },
   document: MarkdownDocument
 ): void {
+  const storage = editor.storage.markdownDocLink
   const target = getMarkdownDocCompletionTarget(
     document,
-    stripMarkdownExtension(document.relativePath)
+    stripMarkdownExtension(document.relativePath),
+    storage && getDocIndex(storage)
   )
   editor
     .chain()
