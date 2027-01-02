@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import type { MobileNativeChatSendProps } from '../MobileNativeChatComposer'
+import type { MobileNativeChatSendProps } from '../mobile-native-chat-composer-props'
 
 /** A structured chat's send, which reports the message it created once the send has settled. */
 export function useMobileNativeChatSettlingSend(

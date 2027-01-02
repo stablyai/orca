@@ -12,7 +12,6 @@ import {
 import { botGoogleAccess } from '#shared/google/google-bot-accounts'
 import { GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
 import { googleSetupTurnOn } from '#shared/google/google-setup-card-view'
-import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { googleSetupAwaitsKey } from '#shared/google/google-setup-run'
 import { googleBotConnectState } from '#shared/google/google-bot-connect-state'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -39,6 +38,7 @@ import { useRouteCapability } from '../../worktree/execution-hosts/use-route-cap
 import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { GoogleSignInAsk } from './connector-pages'
 import type { PhoneGoogle } from './phone-google-accounts'
+import { readPickedFileText } from '../../platform/media-picking/picked-file-text'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { failToast } from '../../components/feedback/fail-toast'
 
@@ -155,7 +155,7 @@ export function MobileBotGoogleConnect(props: {
     }
     void (async () => {
       for await (const file of picker.pickFiles()) {
-        const text = new TextDecoder().decode(decodeBase64Bytes(file.base64))
+        const text = await readPickedFileText(file)
         googleClientImport.interpret(
           await googleClientImport.request(client, { file: text }, { failWhenDisconnected: true })
         )

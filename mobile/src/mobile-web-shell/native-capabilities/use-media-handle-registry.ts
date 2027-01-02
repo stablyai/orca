@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { AppState } from 'react-native'
 import { MediaHandleRegistry } from './media-handle-registry'
 import { recomputeOn } from '../../hooks/recompute-on'
 
@@ -27,5 +28,14 @@ export function useMediaHandleRegistry(args: {
     [args.sessionId]
   )
   useEffect(() => () => registry.releaseAll(), [registry])
+  useEffect(() => {
+    registry.setAway(AppState.currentState === 'background')
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background' || state === 'active') {
+        registry.setAway(state === 'background')
+      }
+    })
+    return () => subscription.remove()
+  }, [registry])
   return registry
 }

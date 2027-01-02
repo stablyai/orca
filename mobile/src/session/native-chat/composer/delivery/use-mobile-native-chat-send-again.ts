@@ -12,7 +12,7 @@ import {
   readMobileNativeChatDraft,
   subscribeMobileNativeChatDrafts
 } from '../drafts/mobile-native-chat-draft-table'
-import type { MobileNativeChatSendProps } from '../MobileNativeChatComposer'
+import type { MobileNativeChatSendProps } from '../mobile-native-chat-composer-props'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatFailedSend } from './use-mobile-native-chat-send-error'
 

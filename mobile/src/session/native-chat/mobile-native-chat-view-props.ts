@@ -1,3 +1,4 @@
+import type { MobilePickedFileSource } from '../../platform/media-picking/media-picker-contract'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { MobileSessionItemNavigation } from '../mobile-session-item-target'
@@ -19,7 +20,7 @@ import type {
   NativeChatSettledTurns
 } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { ComponentProps } from 'react'
-import type { MobileNativeChatSendProps } from './composer/MobileNativeChatComposer'
+import type { MobileNativeChatSendProps } from './composer/mobile-native-chat-composer-props'
 import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import type { MobileNativeChatFailedSend } from './composer/delivery/use-mobile-native-chat-send-error'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
@@ -87,6 +88,8 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     onComposerTextChange: (text: string) => void
     onAttachImage?: () => void
     onPasteImages?: (paste: MobilePastedImages) => void
+    /** A terminal-backed chat's Files and Videos rows; a structured chat brings its own. */
+    onAttachFiles?: (from: MobilePickedFileSource) => void
     attachments?: PendingNativeChatImage[]
     onRemoveAttachment?: (id: string) => void
     isAttaching?: boolean

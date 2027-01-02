@@ -115,6 +115,7 @@ export function MobileNativeChatView({
   composerScopeKey,
   onComposerTextChange,
   onAttachImage,
+  onAttachFiles,
   onPasteImages,
   attachments,
   onRemoveAttachment,
@@ -407,12 +408,11 @@ export function MobileNativeChatView({
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
           {...{ draftKey, sendSurfaceId, readOnly: member, sendRef: again.sendRef }}
-          {...{ onChangeText: onComposerTextChange, onSend: questionAnswer.send }}
+          {...{ onChangeText: onComposerTextChange, onSend: questionAnswer.send, micProcessing }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
-          {...{ steerHead: tray.steerHead, agent, sessionOptions, contextUsage }}
-          {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
-          {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
-          {...{ dictationMode, onMicPressIn, onMicPressOut }}
+          {...{ steerHead: tray.steerHead, agent, sessionOptions, contextUsage, dictationMode }}
+          {...{ onAttachImage, onPasteImages, onAttachFiles, attachments, onRemoveAttachment }}
+          {...{ isAttaching, onMicPress, onMicPressIn, onMicPressOut, micActive, micStarting }}
           {...{ ...offlineQueue.composerLock, ...Install.mobileInstallComposerLock(agentInstall) }}
           {...{ sendDisabled, placeholder: questionAnswer.placeholder ?? composerPlaceholder }}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}

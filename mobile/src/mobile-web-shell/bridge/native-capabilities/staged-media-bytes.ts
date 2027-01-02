@@ -25,12 +25,11 @@ function decodeBase64(value: string): Uint8Array {
   return bytes
 }
 
-// Join decoded bytes, then encode once; concatenated base64 chunks can put padding inside the file. Ask within the shell’s own chunk cap.
-export async function readStagedMediaItem(
+/** Decoded bytes of a staged item in the shell's own read size; checks the total against the declared length. */
+export async function* readStagedMediaBytes(
   verbs: NativeVerbs,
   item: BridgeMediaItem
-): Promise<string> {
-  let accumulator: MobileImageBase64Accumulator | undefined
+): AsyncGenerator<Uint8Array> {
   let offset = 0
   for (;;) {
     // Even empty items need one read to learn eof; the schema refuses zero-length requests.
@@ -38,25 +37,48 @@ export async function readStagedMediaItem(
     const chunk = await verbs.readMedia(item.handle, offset, length)
     const bytes = decodeBase64(chunk.base64)
     offset += bytes.byteLength
+    if (offset > item.byteLength) {
+      throw new Error(
+        `the shell answered more than the ${item.byteLength} bytes it declared for ${item.handle}`
+      )
+    }
+    yield bytes
     if (chunk.eof) {
-      if (offset !== item.byteLength) {
-        throw new Error(
-          `the shell answered ${offset} bytes for an item it declared as ${item.byteLength}`
-        )
-      }
-      if (!accumulator) {
-        return encodeBase64Bytes(bytes)
-      }
-      accumulator.append(bytes)
-      return accumulator.finish()
+      break
     }
     if (bytes.byteLength === 0) {
       // No bytes without eof cannot progress; fail rather than loop forever.
       throw new Error(`the shell answered no bytes for ${item.handle} and did not report the end`)
     }
+  }
+  if (offset !== item.byteLength) {
+    throw new Error(
+      `the shell answered ${offset} bytes for an item it declared as ${item.byteLength}`
+    )
+  }
+}
+
+// Join decoded bytes, then encode once; concatenated base64 chunks can put padding inside the file.
+export async function readStagedMediaItem(
+  verbs: NativeVerbs,
+  item: BridgeMediaItem
+): Promise<string> {
+  let first: Uint8Array | undefined
+  let accumulator: MobileImageBase64Accumulator | undefined
+  for await (const bytes of readStagedMediaBytes(verbs, item)) {
+    if (!first && !accumulator) {
+      // A one-read item encodes directly, skipping the accumulator's copy.
+      first = bytes
+      continue
+    }
     accumulator ??= new MobileImageBase64Accumulator()
+    if (first) {
+      accumulator.append(first)
+      first = undefined
+    }
     accumulator.append(bytes)
   }
+  return accumulator ? accumulator.finish() : encodeBase64Bytes(first ?? new Uint8Array(0))
 }
 
 // Keep finally cleanup quiet so it cannot replace the original read refusal.

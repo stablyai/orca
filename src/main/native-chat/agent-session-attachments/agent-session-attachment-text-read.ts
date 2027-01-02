@@ -2,7 +2,7 @@ import { readSnapshotFileRange } from '../../filesystem/local-file-io/local-file
 import { openAuthorizedDocPreviewTarget } from '../../../shared/document-preview/doc-preview-file-access'
 import { validateFileRangeRequest } from '../../../shared/file-content/file-range-read'
 import { remoteRpcResultExceedsContentBudget } from '../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
 import type {
   AttachmentTextChunk,
   AttachmentTextRequest
@@ -33,7 +33,7 @@ export async function readAttachmentTextChunk(
       handle,
       canonicalTarget,
       request,
-      AGENT_SESSION_ATTACHMENT_MAX_BYTES
+      AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES
     )
     if (
       maxContentBytes !== undefined &&

@@ -578,6 +578,7 @@
       "attachedImage": "Imagen adjunta",
       "file": "Archivo",
       "fileMeta": "{{type}} · {{size}}",
+      "fileMetaLimit": "{{type}} · {{size}} de {{max}} MB como máximo",
       "removeFile": "Quitar {{name}}",
       "removeImage": "Quitar imagen",
       "uploadingFile": "Subiendo {{name}}",
@@ -1835,6 +1836,7 @@
       "attachFailed": "No se pudo adjuntar ese archivo",
       "uploadFailed": "No se pudo subir {{name}}",
       "overLimit": "{{fileName}} supera los {{max}} MB",
+      "tooLargeToPick": "{{fileName}} es demasiado grande para seleccionarlo",
       "thatFile": "Ese archivo"
     },
     "promptSend": {
@@ -4905,7 +4907,8 @@
       "files": "Archivos",
       "photos": "Fotos",
       "skills": "Habilidades",
-      "workspaceFile": "Archivo del espacio de trabajo"
+      "workspaceFile": "Archivo del espacio de trabajo",
+      "videos": "Videos"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Abrir una copia en el terminal"
@@ -5462,6 +5465,10 @@
       "needYou_many": "{{count}} te necesitan",
       "needYou_one": "{{count}} te necesita",
       "needYou_other": "{{count}} te necesitan"
+    },
+    "nativeChatFileAttachments": {
+      "pastedTextTooLarge": "Este texto pegado supera los {{max}} MB, así que no se puede adjuntar",
+      "terminalFileReference": "Archivo de mi teléfono, guardado en este equipo como {{path}}"
     },
     "contentState": {
       "connectingTo": "Conectando con {{host}}…",

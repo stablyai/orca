@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { CopyTranslate } from '#shared/i18n/english-translate'
 import { wslFileDistro, wslReader } from '../../wsl/filesystem/wsl-unc-read-limit'
 import {
-  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES,
   agentSessionPastedImageName,
   type AgentSessionAttachmentClipboardTarget,
   type AgentSessionAttachmentPathUploadResult,
@@ -175,7 +175,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
       if (entry?.kind !== 'file') {
         return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
       }
-      if (entry.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+      if (entry.byteLength > AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES) {
         const reason = uploadOverLimitMessage(sourcePath, entry.byteLength, context.translate)
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
@@ -191,7 +191,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
               expected: entry,
               signal,
               frames: streamed ? STREAM_FRAMES : undefined,
-              maxFileBytes: AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+              maxFileBytes: AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES,
               limitLabel: 'chat attachment limit',
               writeSlice
             }),

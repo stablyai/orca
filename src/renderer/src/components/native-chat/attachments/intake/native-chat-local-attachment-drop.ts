@@ -6,7 +6,10 @@ import {
 } from '@/lib/files/drop/browser-attachment-files'
 import { basename } from '@/lib/path'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import {
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES
+} from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
   addIntakeRefusals,
   type IntakeRefusalInput
@@ -76,9 +79,11 @@ type LocalAttachmentEntryOutcome =
 
 function refusedEntry(
   entry: NativeChatReservedAttachment,
-  kind: NamedRefusalKind
+  kind: NamedRefusalKind,
+  maxBytes?: number
 ): LocalAttachmentEntryOutcome {
-  return { kind: 'refused', entry, refusal: { kind, name: basename(entry.path) } }
+  const name = basename(entry.path)
+  return { kind: 'refused', entry, refusal: { kind, name, ...(maxBytes ? { maxBytes } : {}) } }
 }
 
 function wslOfflineEntry(
@@ -196,7 +201,12 @@ async function checkPendingAttachments(
         } else if (result.reason === 'wsl-offline') {
           outcomes[index] = wslOfflineEntry(entry, result.distro)
         } else {
-          outcomes[index] = refusedEntry(entry, result.reason)
+          const inlineLimit = result.reason === 'over-limit'
+          outcomes[index] = refusedEntry(
+            entry,
+            result.reason,
+            inlineLimit ? AGENT_SESSION_ATTACHMENT_MAX_BYTES : undefined
+          )
         }
         continue
       }
@@ -227,7 +237,10 @@ async function checkPendingAttachments(
           outcomes[index] = { kind: 'upload', entry }
           continue
         }
-        if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+        if (
+          owner.kind === 'runtime-session' &&
+          stats.size > AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES
+        ) {
           outcomes[index] = refusedEntry(entry, 'over-limit')
           continue
         }

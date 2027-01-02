@@ -5,15 +5,18 @@ import {
 } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../src/shared/agent-session/agent-session-attachments'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '#shared/clipboard/clipboard-image'
 import { saveMobileClipboardImageAsTempFile } from '../../files/attachments/mobile-clipboard-image'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
   MobileFileTooLargeError,
-  MOBILE_PICKED_FILE_MAX_BYTES,
   ImageLibraryPermissionError,
-  type MobileImageSource
+  type MobileImageSource,
+  type PickedMobileFile,
+  type PickedMobileImage
 } from '../../platform/media-picking/media-picker-contract'
+import { encodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import { mobileNativeChatAttachActions } from '../../session/native-chat/composer/attachments/mobile-native-chat-attach-actions'
 import {
   NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS,
@@ -32,6 +35,26 @@ import type { LauncherTag } from './LauncherBox'
 import type { useLauncherDraft } from './use-launcher-draft'
 
 const IMAGE_FILE = /\.(?:png|jpe?g|jfif|gif|webp|avif|bmp|tiff?|hei[cf]|svg)$/i
+
+// The host's temp-file save takes one base64 payload, so a picked file is held whole up to its limit.
+async function pickedBase64(file: PickedMobileFile | PickedMobileImage): Promise<string> {
+  if ('base64' in file) {
+    return file.base64
+  }
+  if (file.byteLength > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES) {
+    throw new MobileFileTooLargeError(file.name, CLIPBOARD_IMAGE_MAX_SOURCE_BYTES)
+  }
+  const whole = new Uint8Array(file.byteLength)
+  let offset = 0
+  for await (const chunk of file.readBytes()) {
+    if (offset + chunk.byteLength > whole.byteLength) {
+      throw new MobileFileTooLargeError(file.name, CLIPBOARD_IMAGE_MAX_SOURCE_BYTES)
+    }
+    whole.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return encodeBase64Bytes(whole.subarray(0, offset))
+}
 
 /** Asks the bot's own computer; a failed read keeps the file reference. */
 async function storesPhonePhotos(client: RpcClient): Promise<boolean> {
@@ -115,14 +138,15 @@ export function useLauncherAttachments(args: {
           fileName ??
           t('chat.composerAttachments.imageNumber', 'Image #{{number}}', { number: imageNumber++ })
         setPending(t('chat.composerAttachments.uploadingFile', 'Uploading {{name}}', { name }))
-        const bytes = home ? sendableLauncherPhotoBytes(file.base64, held) : null
+        const base64 = await pickedBase64(file)
+        const bytes = home ? sendableLauncherPhotoBytes(base64, held) : null
         const photo =
           bot && bytes !== null && (await (stores ??= storesPhonePhotos(client)))
             ? { bot: bot.key, bytes }
             : undefined
         // Chosen before uploading: a store upload that fails may have landed, so it never falls back.
         const path = photo
-          ? await saveMobileChatImage(client, file.base64, {
+          ? await saveMobileChatImage(client, base64, {
               attachmentSessionId: home,
               connectionId,
               waitForReconnect: async () =>
@@ -131,7 +155,7 @@ export function useLauncherAttachments(args: {
                   NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
                 )) && picking.current
             })
-          : await saveMobileClipboardImageAsTempFile(client, file.base64, {
+          : await saveMobileClipboardImageAsTempFile(client, base64, {
               connectionId,
               fileName
             })
@@ -147,11 +171,11 @@ export function useLauncherAttachments(args: {
       }
     } catch (error) {
       setError(
-        error instanceof MobileFileTooLargeError
+        error instanceof MobileFileTooLargeError && error.maxBytes !== null
           ? t(
               'files.fileExplorerUpload.tooLarge',
               "Files over {{max}} MB can't be uploaded from the phone yet.",
-              { max: Math.floor(MOBILE_PICKED_FILE_MAX_BYTES / (1024 * 1024)) }
+              { max: Math.floor(error.maxBytes / (1024 * 1024)) }
             )
           : error instanceof ImageLibraryPermissionError
             ? t('session.useImageAttachment.permissionDenied', 'Photo permission denied')
