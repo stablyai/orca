@@ -21,6 +21,7 @@ import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repos
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { errorMessage } from '#shared/errors/error-message'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 
 type StoreState = ReturnType<typeof useAppStore.getState>
 
@@ -32,11 +33,31 @@ export async function saveFixChecksActionDefault(
   updateRepo: StoreState['updateRepo'],
   hostId?: ExecutionHostId
 ): Promise<void> {
+  let expectedRepo: StoreState['repos'][number] | undefined
+  if (target.type === 'repo') {
+    const matches = useAppStore
+      .getState()
+      .repos.filter((candidate) =>
+        hostId
+          ? repoMatchesHostIdentity(candidate, target.repoId, hostId)
+          : candidate.id === target.repoId
+      )
+    if (matches.length !== 1) {
+      throw new Error('Could not save the Source Control AI action.')
+    }
+    expectedRepo = matches[0]
+  }
+  const updateTargetRepo: StoreState['updateRepo'] = (repoId, updates, options) =>
+    hostId
+      ? updateRepo(repoId, updates, { ...options, hostId, expectedRepo })
+      : expectedRepo
+        ? updateRepo(repoId, updates, { ...options, expectedRepo })
+        : updateRepo(repoId, updates, options)
   await saveSourceControlAiActionRecipeForTarget({
     hostId,
     getStoreState: useAppStore.getState,
     updateSettings,
-    updateRepo,
+    updateRepo: updateTargetRepo,
     target,
     actionId,
     recipe

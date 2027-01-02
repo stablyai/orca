@@ -5,7 +5,10 @@ import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/v
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { resolveRepoExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
-import { resolveSourceControlActionRecipe } from '#shared/source-control/ai/source-control-ai-operation-policy'
+import {
+  captureSourceControlActionSelection,
+  resolveSourceControlActionRecipe
+} from '#shared/source-control/ai/source-control-ai-operation-policy'
 import { SourceControlAgentActionDialog } from '@/components/right-sidebar/source-control/ai/SourceControlAgentActionDialog'
 import { readSourceControlLaunchRecipeAgentId } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { useTranslate } from '@/i18n/use-translate'
@@ -49,6 +52,10 @@ export function ChecksFixDialog({
   }, [ownerHostId, repos, targetRepoId])
   const fixChecksRecipe = useMemo(
     () => resolveSourceControlActionRecipe({ settings, repo, actionId: 'fixChecks' }),
+    [repo, settings]
+  )
+  const initialFixChecksSelection = useMemo(
+    () => captureSourceControlActionSelection({ settings, repo, actionId: 'fixChecks' }),
     [repo, settings]
   )
   // Why: the fix agent runs on the repo's execution host, so its OS decides quoting (#27971).
@@ -100,6 +107,7 @@ export function ChecksFixDialog({
         'Review the prompt before starting an agent.'
       )}
       baseCommandInput={fixChecksComposerPrompt}
+      initialSelection={initialFixChecksSelection}
       connectionId={repo?.connectionId ?? null}
       repoId={targetRepoId}
       promptDelivery="submit-after-ready"

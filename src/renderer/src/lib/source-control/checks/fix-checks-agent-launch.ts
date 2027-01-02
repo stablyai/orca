@@ -4,7 +4,7 @@ import { startAgentLaunchInBackground } from '@/lib/agent-session/launch/new-tab
 import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { worktreeOwnerMatchesHost } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
@@ -39,6 +39,7 @@ import {
   findRepoOfTwinSafeWorktree,
   repoMatchesHostIdentity
 } from '@/store/repos/repo-host-identity'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveSourceControlActionRecipe } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import {
@@ -163,10 +164,23 @@ function findLaunchRepo(
   }
   const hostId = args.ownerHostId ?? args.workspaceHostId
   if (hostId) {
-    return repos.find((entry) => repoMatchesHostIdentity(entry, args.repoId, hostId)) ?? null
+    const matches = repos.filter((entry) => repoMatchesHostIdentity(entry, args.repoId, hostId))
+    return matches.length === 1 ? matches[0] : null
   }
   const matches = repos.filter((entry) => entry.id === args.repoId)
   return matches.length === 1 ? matches[0] : null
+}
+
+function legacyHostlessWorktreeMatchesHost(
+  repos: readonly Repo[],
+  worktree: { repoId: string; hostId?: string; runtimeOwnerEnvironmentId?: string },
+  hostId: ExecutionHostId
+): boolean {
+  if (worktree.hostId || worktree.runtimeOwnerEnvironmentId?.trim()) {
+    return false
+  }
+  const rows = getIndexedReposById(repos, worktree.repoId)
+  return rows.length === 1 && getRepoExecutionHostId(rows[0]) === hostId
 }
 
 export function startFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
@@ -191,7 +205,11 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
           launchHostId
             ? store
                 .allWorktrees()
-                .filter((worktree) => worktreeOwnerMatchesHost(worktree, launchHostId))
+                .filter(
+                  (worktree) =>
+                    worktreeOwnerMatchesHost(worktree, launchHostId) ||
+                    legacyHostlessWorktreeMatchesHost(store.repos, worktree, launchHostId)
+                )
             : store.allWorktrees(),
           args.repoId,
           args.item.number,
