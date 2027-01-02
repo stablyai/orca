@@ -156,9 +156,10 @@ export async function loadGitHistoryFromExecutor(
     refs,
     ...(Array.isArray(refs) ? { resolvedRefs: [] } : {})
   }
-  if (options.currentRefBefore !== undefined) {
+  const { currentRefBefore, currentRefSignal } = options
+  if (currentRefSignal || currentRefBefore !== undefined) {
     // A time already past throws here, so Git never starts late.
-    const signal = AbortSignal.timeout(options.currentRefBefore - Date.now())
+    const signal = currentRefSignal ?? AbortSignal.timeout(currentRefBefore! - Date.now())
     const args = ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD']
     const { stdout } = await git(args, cwd, undefined, { signal })
     const [oid, ref] = stdout.trim().split(/\r?\n/)

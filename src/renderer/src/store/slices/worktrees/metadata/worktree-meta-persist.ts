@@ -120,7 +120,7 @@ async function persistWorktreeMetaUntracked(
   updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
   executionHostId?: ExecutionHostId,
   identityKey?: string,
-  reviewBranch?: string
+  reviewBranch?: string | null
 ): Promise<void> {
   if (target.kind === 'local') {
     await window.api.worktrees.updateMeta({
@@ -211,8 +211,7 @@ async function persistWorktreeMetaUntracked(
     {
       worktree: identityKey ? `identity:${identityKey}` : toRuntimeWorktreeSelector(worktreeId),
       ...encodeMetaClearsForRuntimeRpc(compatibleUpdates),
-      // Only a known branch: for a link made by hand the host reads its own.
-      linkedOnBranch: reviewBranch
+      linkedOnBranch: reviewBranch ?? undefined
     },
     { timeoutMs: 15_000 }
   )

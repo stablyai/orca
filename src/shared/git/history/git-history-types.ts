@@ -71,6 +71,8 @@ export type GitHistoryOptions = {
   skip?: number
   /** Read only currentRef, with one Git command that ends by this time (epoch ms). */
   currentRefBefore?: number
+  /** The same read, ended by this signal instead; IPC cannot carry one. */
+  currentRefSignal?: AbortSignal
 }
 
 export type GitHistoryBranchRange = {

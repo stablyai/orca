@@ -326,48 +326,88 @@ it('saves a pull request found in terminal output for the branch it was confirme
   await vi.waitFor(() => expect(lag.disk()).toMatchObject({ linkedPR: 7, reviewLinkBranch: 'old' }))
 })
 
+it('replaces a review after a switch without waiting for the provider', async () => {
+  const lag = await laggingWindow('lag-replace', oldReview)
+  Object.assign(window.api.worktrees, { resolvePrBase: () => new Promise<never>(() => {}) })
+  await lag.link({ linkedPR: 2 })
+  await settled()
+  const saved = { linkedPR: 2, reviewLinkBranch: 'new', pushTarget: undefined }
+  expect(lag.disk()).toMatchObject(saved)
+  expect(lag.view.rows()?.[0]).toMatchObject(saved)
+})
+
 // In the other order, the paired computer would end without the new link.
 it.each([
-  ['clears the old review on a paired computer before it saves the new link', true],
-  ['leaves the branch to the paired computer when the window could not read it', false]
-])('%s', async (_case, windowReads) => {
+  [
+    'clears the old review on a paired computer before it saves the new link',
+    'new',
+    'new',
+    oldReview
+  ],
+  [
+    'names the branch Git answered when the paired checkout moves before the save',
+    'third',
+    'new',
+    {}
+  ],
+  ['still names that branch when the old review is cleared meanwhile', 'third', 'new', oldReview],
+  ['stops an unanswered read and lets the paired computer name the branch', 'third', 'third', {}]
+])('%s', async (_case, movesTo, savedFor, before) => {
   const id = `${repoId}::/repo1/paired`
   const hostId = 'runtime:paired' as const
+  const answers = savedFor === 'new'
   const status = {
     runtimeId: 'paired',
     runtimeProtocolVersion: 3,
     minCompatibleRuntimeClientVersion: 2,
     capabilities: RUNTIME_CAPABILITIES
   }
-  const row = detected('paired', { hostId, branch: 'refs/heads/old', head: 'aaa', ...oldReview })
+  const shown = { hostId, branch: 'refs/heads/old', head: 'aaa' }
+  const row = detected('paired', { ...shown, ...before })
   let saved = row
+  const linksReceived: unknown[] = []
+  const reply = (result: unknown) => ({ id: '1', ok: true, _meta: { runtimeId: 'paired' }, result })
   const call = async ({ method, params }: { method: string; params: HostSave }) => {
     if (method === 'worktree.set') {
       // Like the real host: the branch named, else the one it has checked out.
-      const { linkedOnBranch = 'new', ...updates } = params
+      const { linkedOnBranch = movesTo, ...updates } = params
+      linksReceived.push(updates.linkedPR)
       saved = { ...saved, ...normalizeWorkspaceAttachmentUpdate(saved, updates) }
-      saved.reviewLinkBranch = updates.linkedGitLabMR ? linkedOnBranch : undefined
+      saved.reviewLinkBranch = updates.linkedPR ? linkedOnBranch : undefined
     }
-    if (method === 'git.history' && !windowReads) {
-      throw new Error('no answer')
-    }
-    const result = method === 'status.get' ? status : method === 'git.history' ? headOn('new') : {}
-    return { id: '1', ok: true, _meta: { runtimeId: 'paired' }, result }
+    const target = answers ? undefined : { remoteName: 'origin', branchName: 'two' }
+    return reply(method === 'status.get' ? status : { pushTarget: target })
   }
-  vi.stubGlobal('window', { ...globalThis.window, api: { runtimeEnvironments: { call } } })
+  const stopRead = vi.fn()
+  const subscribe = async (_read: unknown, on: { onResponse: (response: unknown) => void }) => {
+    if (answers) {
+      on.onResponse(reply(headOn('new')))
+    }
+    return { unsubscribe: stopRead }
+  }
+  const runtimeEnvironments = { call, subscribe, cancelSubscription: async () => {} }
+  vi.stubGlobal('window', { ...globalThis.window, api: { runtimeEnvironments } })
   const store = createTestStore()
   seedStore(store, {
     repos: [{ ...TEST_REPO, executionHostId: hostId }],
     worktreesByRepo: { [repoId]: [row] }
   })
-  await store
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const linking = store
     .getState()
-    .updateWorktreeMeta(id, { linkedGitLabMR: 12 }, { suppressHostedReviewRefresh: true })
+    .updateWorktreeMeta(id, { linkedPR: 12 }, { suppressHostedReviewRefresh: true })
+  await vi.advanceTimersByTimeAsync(1_000)
+  await linking
+  vi.useRealTimers()
   await settled()
-  expect(saved).toMatchObject({ linkedGitLabMR: 12, reviewLinkBranch: 'new' })
+  expect(stopRead).toHaveBeenCalled()
+  expect(linksReceived[0]).toBe(before === oldReview ? null : 12)
+  expect(saved).toMatchObject({ linkedPR: 12, reviewLinkBranch: savedFor })
+  // A target named for the branch shown would overrule the paired computer's own read.
+  expect(saved.pushTarget ?? null).toBeNull()
   expect(selectWorktreesByRepo(store.getState())[repoId]?.[0]).toMatchObject({
-    branch: windowReads ? 'refs/heads/new' : 'refs/heads/old',
-    linkedGitLabMR: 12
+    branch: answers ? 'refs/heads/new' : 'refs/heads/old',
+    linkedPR: 12
   })
 })
 

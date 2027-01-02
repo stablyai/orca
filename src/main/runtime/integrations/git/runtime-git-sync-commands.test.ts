@@ -8,6 +8,10 @@ import { belongsToAnotherBranch } from '#shared/worktree/hosted-review/hosted-re
 import type { GitPushTarget } from '#shared/worktree/types'
 import { clearEffectiveUpstreamStatusCaches } from '../../../git/source-control/upstream/effective-upstream-status-cache'
 import { invalidateGitUpstreamStatusReads } from '../../../git/source-control/upstream/upstream'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import { GIT_METHODS } from '../../rpc/methods/source-control/git/git'
+import { noClientBrowserPages } from '../../rpc/testing/no-client-browser-pages.test-fixtures'
 import type { RuntimeGitCommandHost, RuntimeGitTarget } from './runtime-git-command-target'
 import { RuntimeGitStatusCommands } from './runtime-git-status-commands'
 import { RuntimeGitSyncCommands } from './runtime-git-sync-commands'
@@ -198,6 +202,34 @@ describe('RuntimeGitSyncCommands default pushTarget (real Git)', () => {
     expect(await s.sync.getRuntimeGitUpstreamStatus(s.sel)).toEqual(noUp)
     await expect(s.sync.pushRuntimeGit(s.sel)).rejects.toThrow()
     expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(s.prHeadSha)
+  })
+
+  it('never reads the checked-out branch for a window that gave up before Git started', async () => {
+    const s = setupForkPrWorktree()
+    const stop = new AbortController()
+    let givesUp = false
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher reads the runtime ID and git.history one method.
+    const runtime = {
+      parts: { host: { getRuntimeId: () => 'runtime-test' }, browser: noClientBrowserPages },
+      getRuntimeGitHistory: (...args: Parameters<typeof s.status.getRuntimeGitHistory>) => {
+        const reading = s.status.getRuntimeGitHistory(...args)
+        if (givesUp) {
+          stop.abort()
+        }
+        return reading
+      }
+    } as unknown as OrcaRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: GIT_METHODS })
+    const params = { worktree: s.sel, limit: 1, currentRefOnly: true }
+    const read = () =>
+      dispatcher.dispatch(
+        { id: '1', authToken: 'test', method: 'git.history', params },
+        { signal: stop.signal }
+      )
+    const currentRef = { id: 'refs/heads/fix-typo', revision: s.prHeadSha }
+    expect(await read()).toMatchObject({ ok: true, result: { currentRef, items: [] } })
+    givesUp = true
+    expect(await read()).toMatchObject({ ok: false })
   })
 
   it('refuses an explicit pushTarget saved for a branch that is no longer checked out', async () => {
