@@ -131,7 +131,6 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
         runGit,
         cached.upstream,
         undefined,
-        branchName,
         formerBranchTip
       )
       return { status, probedSameNameOriginRef: false }

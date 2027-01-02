@@ -1,4 +1,4 @@
-import { readPullFastForwardOnly, type DivergedUpstreamProbe } from './git-upstream-status'
+import type { DivergedUpstreamProbe } from './git-upstream-status'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import type { GitPushTarget } from '../../worktree/types'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
@@ -90,9 +90,6 @@ export async function getPublishTargetStatus(
     counts.ahead > 0 && counts.behind > 0 && probeDivergedUpstream
       ? await probeDivergedUpstream(remoteRef)
       : undefined
-  const pullFastForwardOnly = diverged?.hasPatchIdCollision
-    ? await readPullFastForwardOnly(runGit)
-    : false
 
   return {
     hasUpstream: true,
@@ -104,8 +101,6 @@ export async function getPublishTargetStatus(
           ...(diverged.behindCommitsArePatchEquivalent !== undefined
             ? { behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent }
             : {}),
-          ...(diverged.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
-          ...(pullFastForwardOnly ? { pullFastForwardOnly: true } : {}),
           ...(diverged.headOid ? { headOid: diverged.headOid } : {}),
           ...(diverged.upstreamOid ? { upstreamOid: diverged.upstreamOid } : {})
         }

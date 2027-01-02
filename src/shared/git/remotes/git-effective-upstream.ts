@@ -1,5 +1,5 @@
 import { getPublishTargetRemoteRef } from './git-publish-target-status'
-import { readPullFastForwardOnly, type DivergedUpstreamProbe } from './git-upstream-status'
+import type { DivergedUpstreamProbe } from './git-upstream-status'
 import { isNoUpstreamError, isUnmappedUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
@@ -7,10 +7,6 @@ import {
   resolveConfiguredBranchPushTarget
 } from './git-configured-branch-target'
 import { tracksOwnBranchOutsideOrigin } from './git-branch-tracked-remote'
-import {
-  extractDestinationBranch,
-  resolveConfiguredGitPushTarget
-} from './git-push-target-resolution'
 import { splitRemoteBranchName } from './git-remote-branch-name'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
 import { iterateProcessOutputLines } from '../../process-observation/process-output-field-scanner'
@@ -248,36 +244,9 @@ export async function resolveGitUpstreamStatus(
     runGit,
     upstream,
     probeDivergedUpstream,
-    currentBranchName ?? undefined,
     currentBranchName && (await readFormerBranchTip?.(runGit, currentBranchName, upstream))
   )
   return { upstream, status }
-}
-
-/** Uses the resolver plain Push uses; first-publish, refusals and read errors count as elsewhere. */
-async function pushDestinationIsUpstream(
-  runGit: GitCommandRunner,
-  branch: string,
-  upstreamName: string
-): Promise<boolean> {
-  // A status read never goes to the network; an answer that needs ls-remote counts as unknown.
-  let neededNetwork = false
-  const localOnly: GitCommandRunner = (args) => {
-    if (args[0] === 'ls-remote') {
-      neededNetwork = true
-      return Promise.reject(new Error('ls-remote skipped during status read'))
-    }
-    return runGit(args)
-  }
-  const target = await resolveConfiguredGitPushTarget(localOnly).catch(() => null)
-  if (neededNetwork || target?.kind !== 'target') {
-    return false
-  }
-  return upstreamNamesBranch(
-    upstreamName,
-    target.remote,
-    extractDestinationBranch(target.refspec, branch)
-  )
 }
 
 export function upstreamNamesBranch(upstreamName: string, remote: string, branch: string): boolean {
@@ -314,7 +283,6 @@ export async function getGitUpstreamStatusForUpstreamName(
   runGit: GitCommandRunner,
   upstream: EffectiveGitUpstream,
   probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
-  currentBranchName?: string,
   formerBranchTip?: string | null
 ): Promise<GitUpstreamStatus> {
   const { upstreamName } = upstream
@@ -333,16 +301,6 @@ export async function getGitUpstreamStatusForUpstreamName(
     counts.ahead > 0 && counts.behind > 0 && probeDivergedUpstream
       ? await probeDivergedUpstream(ref)
       : undefined
-  // Config reads come from the caller's config snapshot, and only twins need to know where Force Push lands.
-  const [pushesToUpstream, pullFastForwardOnly] = diverged?.hasPatchIdCollision
-    ? await Promise.all([
-        currentBranchName
-          ? pushDestinationIsUpstream(runGit, currentBranchName, upstreamName)
-          : false,
-        readPullFastForwardOnly(runGit)
-      ])
-    : [false, false]
-
   return {
     hasUpstream: true,
     upstreamName,
@@ -354,9 +312,6 @@ export async function getGitUpstreamStatusForUpstreamName(
           ...(diverged.behindCommitsArePatchEquivalent !== undefined
             ? { behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent }
             : {}),
-          ...(diverged.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
-          ...(pushesToUpstream ? { pushesToUpstream: true } : {}),
-          ...(pullFastForwardOnly ? { pullFastForwardOnly: true } : {}),
           ...(diverged.headOid ? { headOid: diverged.headOid } : {}),
           ...(diverged.upstreamOid ? { upstreamOid: diverged.upstreamOid } : {})
         }

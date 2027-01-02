@@ -1,7 +1,7 @@
 // Perf contract (PR #56596): on a diverged branch every git status poll (3s floor while files change) re-ran the
 // `git log --cherry-mark` patch-id walk, 0.2-9s of Git per poll, though only the two tips decide its answer.
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,17 +26,12 @@ async function commitFile(name: string, content: string): Promise<void> {
   git(work, ['commit', '-qm', `${name}: ${content}`])
 }
 
-/** Records every Git argv the probe spawns; `failNextWalk` rejects one patch-id walk. */
-function recordGit(failNextWalk = false): string[][] {
+/** Records every Git argv the probe spawns. */
+function recordGit(): string[][] {
   const original = gitRunner.gitExecFileAsync
   const spawned: string[][] = []
-  let failWalk = failNextWalk
   vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
     spawned.push(args)
-    if (failWalk && args.includes('--cherry-mark')) {
-      failWalk = false
-      return Promise.reject(new Error('walk timed out'))
-    }
     return original(args, options)
   })
   return spawned
@@ -76,55 +71,61 @@ afterEach(async () => {
 })
 
 describe('diverged upstream probe memo', () => {
-  // PR #70371: Sync should fetch and walk unchanged diverged tips only once before native Pull.
-  it('uses the fetched Sync comparison once for unchanged tips', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
+  // N is the number of diverged commits on each side; the counts must not grow with it.
+  it.each([
+    ['Pull', false, 1],
+    ['Pull', false, 10],
+    ['Pull', true, 1],
+    ['Pull', true, 10],
+    ['Sync', false, 1],
+    ['Sync', false, 10],
+    ['Sync', true, 1],
+    ['Sync', true, 10]
+  ] as const)('bounds %s with pull.rebase=%s at %i diverged commits', async (action, rebase, n) => {
+    git(work, ['config', 'pull.rebase', String(rebase)])
+    for (let i = 1; i < n; i += 1) {
+      await commitFile(`feature-${i}.txt`, 'feature')
+    }
+    git(work, ['push', '-q', 'origin', 'feature'])
     git(work, ['reset', '--hard', 'main'])
-    await commitFile('local.txt', 'local')
+    for (let i = 0; i < n; i += 1) {
+      await commitFile(`local-${i}.txt`, 'local')
+    }
     settle()
+    const trace = join(root, 'trace.json')
+    vi.stubEnv('GIT_TRACE2_EVENT', trace)
     const spawned = recordGit()
-    await gitFetch(work, undefined, {}, true)
-    const checked = await getUpstreamStatus(work)
-    await gitPull(work, undefined, {}, true)
-    expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(1)
-    expect(walks(spawned)).toBe(1)
-    expect(git(work, ['rev-parse', 'HEAD^'])).toBe(checked.upstreamOid)
-  })
-
-  it('retries an inconclusive collision check after a fast poll instead of rebasing', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    git(work, ['reset', '--hard', 'main'])
-    await commitFile('feature.txt', 'fea ture')
-    settle()
-    const spawned = recordGit(true)
-    await gitFetch(work, undefined, {}, true)
-    await getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' })
-    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
-    expect(walks(spawned)).toBe(2)
-    expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(work, ['rev-parse', 'origin/feature']))
-  })
-
-  it('never rebases after a truncated cherry walk', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    git(work, ['reset', '--hard', 'main'])
-    await commitFile('feature.txt', 'fea ture')
-    settle()
-    const original = gitRunner.gitExecFileAsync
-    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
-      if (args.includes('--cherry-mark')) {
-        return Promise.reject(
-          Object.assign(new Error('stdout maxBuffer length exceeded'), {
-            code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
-          })
-        )
-      }
-      return original(args, options)
-    })
-    const head = git(work, ['rev-parse', 'HEAD'])
-    await gitFetch(work, undefined, {}, true)
-    await getUpstreamStatus(work)
-    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
-    expect(git(work, ['rev-parse', 'HEAD'])).toBe(head)
+    const sync = action === 'Sync'
+    if (sync) {
+      await gitFetch(work)
+      await getUpstreamStatus(work)
+    }
+    await gitPull(work, undefined, {}, sync)
+    if (sync) {
+      const status = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' })
+      expect(status).toMatchObject({ ahead: rebase ? n : n + 1, behind: 0 })
+    }
+    // Trace2 includes the fetch Git runs internally during pull.
+    const events = (await readFile(trace, 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    const fetches = events.filter((event) => event.event === 'cmd_name' && event.name === 'fetch')
+    expect(fetches).toHaveLength(sync ? 2 : 1)
+    if (sync) {
+      expect(spawned).toHaveLength(14)
+    } else {
+      expect(spawned.map((args) => args[0])).toEqual([
+        'rev-parse',
+        'symbolic-ref',
+        'rev-parse',
+        'pull'
+      ])
+    }
+    expect(walks(spawned)).toBe(sync ? 1 : 0)
+    expect(git(work, ['rev-parse', rebase ? `HEAD~${n}` : 'HEAD^2'])).toBe(
+      git(work, ['rev-parse', 'origin/feature'])
+    )
   })
 
   it('walks patch ids once per pair of tips and again when either tip moves', async () => {
