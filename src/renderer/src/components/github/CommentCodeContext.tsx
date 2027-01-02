@@ -95,9 +95,6 @@ export function CommentCodeContext({
   const line = comment.line
   const startLine = comment.startLine ?? line
   const canUseRepoContext = canUseGitHubRepoContext(repoPath, sourceContext)
-  const canLoadCodeContext = Boolean(
-    comment.path && canUseRepoContext && file && !file.isBinary && headSha && baseSha && line
-  )
 
   useEffect(() => {
     setContents(null)
@@ -105,7 +102,7 @@ export function CommentCodeContext({
     setWslRefusal(null)
     const wakeWslDistro = wakeOnNextLoad.current
     wakeOnNextLoad.current = false
-    if (!canLoadCodeContext || !file || !headSha || !baseSha || !line) {
+    if (!canUseRepoContext || !file || !headSha || !baseSha || !line || file.isBinary) {
       return
     }
     let cancelled = false
@@ -140,7 +137,7 @@ export function CommentCodeContext({
     }
   }, [
     baseSha,
-    canLoadCodeContext,
+    canUseRepoContext,
     file,
     headSha,
     line,
@@ -202,7 +199,16 @@ export function CommentCodeContext({
     )
   }
 
-  if (!canLoadCodeContext || !comment.path || !line || !file || error) {
+  if (
+    !canUseRepoContext ||
+    !headSha ||
+    !baseSha ||
+    !comment.path ||
+    !line ||
+    !file ||
+    file.isBinary ||
+    error
+  ) {
     return null
   }
 
