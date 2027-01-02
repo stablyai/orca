@@ -1,0 +1,134 @@
+// What each of the two computers does when a bot moves between them. The order of the steps is the desktop's
+// that drives them; every step is safe to repeat, and none relies on the one before having been heard.
+import { randomUUID } from 'node:crypto'
+import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
+import type { Bot } from '#shared/bot-types'
+import { ArrivingBot, BotMoveStep, type BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
+import { readBotChats } from '../../../native-chat/chat-deletion/orca-chat-delete'
+import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
+import { defineStreamingMethod, type RpcContext } from '../core'
+import { streamMove } from './chat-move'
+import { chatWork } from './chat-move-check'
+import { changedInMovingBot } from './bot-move-copy'
+
+const refusedWith = (error: unknown): BotMoveStepReply => {
+  const code = error instanceof Error ? error.message : ''
+  if (code === 'bot_move_busy') {
+    return { reason: 'busy' }
+  }
+  // Only what this move's own code says no with: anything else is a fault, and is told as one.
+  if (/^bot_\w+$/.test(code)) {
+    return code === 'bot_move_unreachable' ? { reason: 'offline' } : { refused: code }
+  }
+  throw error
+}
+
+async function look(ctx: RpcContext, bot: Bot, signal: AbortSignal) {
+  const { host, chats } = await readBotChats(ctx.runtime, bot)
+  const sessions = chats.flatMap(({ records }) => records)
+  const works = await Promise.all(
+    sessions.map(({ sessionId }) => chatWork(host, sessionId, signal))
+  )
+  return {
+    bot: ArrivingBot.strip().parse(bot),
+    // A seat in a group stays with the group, and what a /clear ended with the computer it was written on.
+    sessionIds: sessions.flatMap(({ sessionId, conversationCommand }) =>
+      isBotGroupMemberSession(sessionId) || conversationCommand?.replacementSessionId
+        ? []
+        : [sessionId]
+    ),
+    works: works.some(({ working }) => working),
+    asks: works.some(({ asks }) => asks)
+  }
+}
+
+async function runStep(
+  ctx: RpcContext,
+  step: BotMoveStep,
+  signal: AbortSignal
+): Promise<BotMoveStepReply> {
+  const { records } = ctx.runtime.parts.bots
+  const { arrivals, departures } = records
+  const botId = step.action === 'look' ? step.botId : step.move.botId
+  const isTarget = step.action === 'arrive' || step.action === 'take' || step.action === 'give-up'
+  const asked =
+    step.action === 'look'
+      ? step.installationId
+      : isTarget
+        ? step.move.targetInstallationId
+        : step.move.installationId
+  if (asked !== (await loadOrCreateHostInstallationId(getAppEnvironment().getPath('userData')))) {
+    return { reason: 'wrong-host' }
+  }
+  const findBot = () => {
+    const bot = records.list().find(({ id }) => id === botId)
+    if (!bot || bot.deleting) {
+      throw new Error('bot_not_found')
+    }
+    return bot
+  }
+  switch (step.action) {
+    case 'look':
+      return look(ctx, findBot(), signal)
+    case 'lock': {
+      const bot = findBot()
+      await departures.lock(step.move)
+      let isLocked = false
+      try {
+        // Nothing starts any more, so what it says now holds.
+        isLocked = !(await look(ctx, bot, signal)).works && !signal.aborted
+        return isLocked ? { state: 'locked' } : { reason: 'busy' }
+      } finally {
+        // Nobody else would end a lock that the desktop never heard of.
+        await (isLocked || departures.callOff(step.move))
+      }
+    }
+    case 'compare': {
+      const changed = await changedInMovingBot(ctx, step.move)
+      // Without the earlier copy a whole new one is needed.
+      return changed ? { changed } : { reason: 'changed' }
+    }
+    case 'open':
+    case 'hear': {
+      const answer = await departures[step.action](step.move)
+      return answer === null
+        ? { reason: 'offline' }
+        : typeof answer === 'string'
+          ? { state: answer, left: departures.leftBehind(botId) }
+          : answer
+    }
+    case 'call-off':
+      return { state: await departures.callOff(step.move), left: departures.leftBehind(botId) }
+    case 'arrive':
+      return arrivals.arrive(step.move, step.bot)
+    case 'take': {
+      const answer = await arrivals.take(step.move)
+      return typeof answer === 'string' ? { answer } : answer
+    }
+    case 'give-up':
+      return { answer: await arrivals.cancel(step.move) }
+  }
+}
+
+export const BOT_MOVE_METHODS = [
+  defineStreamingMethod({
+    name: 'botMove.step',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotMoveStep,
+    handler: (params, ctx, emit) =>
+      streamMove(ctx, emit, async (signal) => {
+        const reply = await runStep(ctx, params, signal).catch(refusedWith)
+        if (params.action === 'lock' && 'state' in reply) {
+          // The desktop that drives the move keeps this open: without it, nobody would end the lock.
+          bindStructuredAgentSessionStream(ctx, `botMove.lock:${randomUUID()}`, () => {
+            void ctx.runtime.parts.bots.records.departures.callOff(params.move)
+          })
+        }
+        return reply
+      })
+  })
+]
