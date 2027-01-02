@@ -11,8 +11,13 @@ vi.mock('node:os', async (actual) => ({
   homedir: () => home.dir
 }))
 
-const { listGoogleAccounts, readGoogleAccount, saveGoogleAccount, saveGoogleDefaultAccount } =
-  await import('./google-credential-store')
+const {
+  listGoogleAccounts,
+  readGoogleAccount,
+  removeGoogleAccount,
+  saveGoogleAccount,
+  saveGoogleDefaultAccount
+} = await import('./google-credential-store')
 const { googleAccountsToMove, keepGoogleAccounts } = await import('./google-account-move')
 
 const signIn = (email: string, refreshToken: string) =>
@@ -47,17 +52,19 @@ it('lets a bot with every account use only those it had, by name', async () => {
   on('new')
   await signIn('ada@gmail.com', 'new')
   await signIn('private@gmail.com', 'new')
-  const edits: Partial<Bot>[] = []
-  await keepGoogleAccounts(sent!, async (edit) => {
-    edits.push(edit({}), edit({ google: false }))
-  })
-  expect(edits).toEqual([
-    { google: true, googleAccounts: ['work@acme.com', 'ada@gmail.com'] },
-    // Turned off there since.
-    {}
-  ])
+  let bot: Pick<Bot, 'google' | 'googleAccounts'> = {}
+  const keep = () =>
+    keepGoogleAccounts(sent!, bot, async (edit) => {
+      bot = { ...bot, ...edit(bot) }
+    })
+  await keep()
+  expect(bot).toEqual({ google: true, googleAccounts: ['work@acme.com', 'ada@gmail.com'] })
   expect((await readGoogleAccount('ada@gmail.com'))?.refreshToken).toBe('new')
   expect((await readGoogleAccount('work@acme.com'))?.refreshToken).toBe('old')
+  // The answer got lost, and somebody removed an account here before it is asked again.
+  await removeGoogleAccount('work@acme.com')
+  await keep()
+  expect(await readGoogleAccount('work@acme.com')).toBeNull()
   on('old')
   expect(await listGoogleAccounts()).toHaveLength(2)
 })

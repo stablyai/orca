@@ -16,7 +16,7 @@ function botMoveQuestionText(
   t: Translate,
   bot: Pick<Bot, 'name' | 'agent' | 'hostMcpServers'>,
   [source, computer]: [string, string],
-  { apps, tools, programs, agent, unchecked }: BotMoveNeeds
+  { apps, copiesGoogle, tools, programs, agent, unchecked }: BotMoveNeeds
 ): string {
   const { name } = bot
   const agentName = botAgentLabel(bot.agent)
@@ -30,6 +30,12 @@ function botMoveQuestionText(
     t('bots.move.ask.comesAlong', '{{name}}’s chats, memory and automations come along.', { name }),
     names.length > 0 &&
       t('bots.move.ask.signIn', 'You’ll sign in to {{apps}} again.', { apps: listed(names) }),
+    copiesGoogle &&
+      t(
+        'bots.move.ask.google',
+        'The Google accounts that it uses will be signed in on {{computer}} too, also for other bots there.',
+        { computer }
+      ),
     agent === 'missing' &&
       t(
         'bots.move.ask.agentMissing',

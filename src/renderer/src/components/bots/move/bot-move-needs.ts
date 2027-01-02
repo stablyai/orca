@@ -20,6 +20,8 @@ const ASKS_MS = 5_000
 export type BotMoveNeeds = {
   /** Names of apps, in the order they are told. */
   apps: string[]
+  /** Its Google accounts come along as a copy, which belongs to the whole computer there. */
+  copiesGoogle: boolean
   tools: string[]
   /** Programs that the bot's tools start and the new computer doesn't have. */
   programs: string[]
@@ -112,9 +114,10 @@ export async function readBotMoveNeeds(
     )
   ])
   const noAgent = listing?.unavailable?.reason
+  const usesGoogle = botGoogleAccess(bot).kind !== 'off'
   const apps = [
     gh && ghThere === false && 'GitHub',
-    !own.keeps && botGoogleAccess(bot).kind !== 'off' && 'Google',
+    !own.keeps && usesGoogle && 'Google',
     linear && linearThere === false && 'Linear',
     !own.keeps && botTelegramBots(bot).length > 0 && 'Telegram',
     !own.keeps && botLarkApps(bot).length > 0 && 'Lark',
@@ -133,6 +136,7 @@ export async function readBotMoveNeeds(
     here === null || (here && there === null)
   return {
     apps: [...new Set(apps)],
+    copiesGoogle: own.keeps && usesGoogle,
     tools: own.tools,
     programs: own.programs,
     agent: noAgent === 'notSignedIn' ? 'signed-out' : noAgent ? 'missing' : null,

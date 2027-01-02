@@ -14,41 +14,49 @@ export type TelegramBotOnMove = z.infer<typeof TelegramBotOnMove>
 
 export async function telegramBotsToMove(
   host: TelegramHostService,
-  botId: string
+  botId: string,
+  isBrief: boolean
 ): Promise<TelegramBotOnMove[]> {
   const credentials = await host.credentialStore.getBotsForBot(botId)
   return Promise.all(
     credentials.map(async (credential) => {
       // A message that is still being handled moves the place, and one place is read by one computer.
       await host.poller.stopBot(credential.telegramBotId)
-      return { credential, state: host.stateStore.copyBot(credential.telegramBotId) }
+      return { credential, state: host.stateStore.copyBot(credential.telegramBotId, isBrief) }
     })
   )
 }
 
-/** One that is connected here already stays as it is. */
+/** One that is connected here already stays as it is. Returns those that the bot has here now. */
 export async function keepTelegramBots(
   host: TelegramHostService,
   updateBot: UpdateBotFn,
   sent: readonly TelegramBotOnMove[]
-): Promise<void> {
+): Promise<string[]> {
+  const kept: string[] = []
   for (const { credential, state } of sent) {
     const { telegramBotId, botId } = credential
     const here = await host.credentialStore.getBot(telegramBotId)
     if (!here && state) {
       await host.stateStore.restoreBot(telegramBotId, state)
     }
-    if (!here || here.botId === botId) {
-      await commitTelegramLink(host, updateBot, here ?? credential, undefined)
+    const isIts = !here || here.botId === botId
+    // Null: the bot has no room for it.
+    if (isIts && (await commitTelegramLink(host, updateBot, here ?? credential, undefined))) {
+      kept.push(telegramBotId)
     }
   }
+  return kept
 }
 
 export async function forgetMovedTelegramBots(
   host: TelegramHostService,
-  botId: string
+  botId: string,
+  kept: readonly string[]
 ): Promise<void> {
   for (const { telegramBotId } of await host.credentialStore.getBotsForBot(botId)) {
-    await host.detachBot(telegramBotId)
+    if (kept.includes(telegramBotId)) {
+      await host.detachBot(telegramBotId)
+    }
   }
 }

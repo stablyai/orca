@@ -16,21 +16,26 @@ export const LarkAppOnMove = lazyZodSchema(() =>
 )
 export type LarkAppOnMove = z.infer<typeof LarkAppOnMove>
 
-export async function larkAppsToMove(host: LarkHostService, bot: Bot): Promise<LarkAppOnMove[]> {
+export async function larkAppsToMove(
+  host: LarkHostService,
+  bot: Bot,
+  isBrief: boolean
+): Promise<LarkAppOnMove[]> {
   const credentials = await host.credentialStore.getAppsForBot(bot.id)
   return credentials.flatMap((credential) => {
     const { appId } = credential
     const link = botLarkApps(bot).find((app) => app.appId === appId)
-    return link ? [{ credential, link, state: host.stateStore.copyApp(appId) }] : []
+    return link ? [{ credential, link, state: host.stateStore.copyApp(appId, isBrief) }] : []
   })
 }
 
-/** One that is connected here already stays as it is. */
+/** One that is connected here already stays as it is. Returns those that the bot has here now. */
 export async function keepLarkApps(
   host: LarkHostService,
   updateBot: (botId: string, edit: (saved: Bot) => Partial<Bot>) => Promise<unknown>,
   sent: readonly LarkAppOnMove[]
-): Promise<void> {
+): Promise<string[]> {
+  const kept: string[] = []
   for (const { credential, link, state } of sent) {
     const { appId, botId } = credential
     const here = await host.credentialStore.getApp(appId)
@@ -47,6 +52,20 @@ export async function keepLarkApps(
     })
     if (!host.getRestClient(appId)) {
       await host.connectAppWithRetry(saved)
+    }
+    kept.push(appId)
+  }
+  return kept
+}
+
+export async function forgetMovedLarkApps(
+  host: LarkHostService,
+  botId: string,
+  kept: readonly string[]
+): Promise<void> {
+  for (const { appId } of await host.credentialStore.getAppsForBot(botId)) {
+    if (kept.includes(appId)) {
+      await host.disconnectApp(appId, { deleteCredentials: true })
     }
   }
 }

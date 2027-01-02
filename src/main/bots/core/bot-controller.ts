@@ -360,6 +360,9 @@ export class BotController {
     })
   }
 
+  /** Once what was changed of the bots is on disk. */
+  written = (): Promise<void> => persistBotStore(requireBotStore(this.deps.getStore()))
+
   /** Resolves once no changed share list still waits for the disk: a hello before that could name a
    *  share a crash takes back. */
   async sharesSaved(): Promise<void> {

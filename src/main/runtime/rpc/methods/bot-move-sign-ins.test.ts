@@ -48,10 +48,11 @@ const signIn = (folder: string, token: string | null) =>
 const tokenIn = (folder: string) =>
   readBotToolOAuth(join(root, folder), 'tasks')?.record.tokens?.access_token
 
+let written = async () => {}
 // Neither of them is asked: the bot has only tools.
 const apps: Parameters<typeof keepSignIns>[3] = {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: nothing of it is called
-  records: { update: async () => undefined } as never,
+  records: { update: async () => undefined, written: () => written() } as never,
   telegramHostLifecycle: null,
   larkHostLifecycle: null
 }
@@ -131,6 +132,14 @@ it('leaves a credential that could not be read on the old computer, and brings i
   expect(readBotToolCredential(join(root, 'new'), 'notes')?.headers).toEqual({
     authorization: SECRET
   })
+})
+
+// A stop right after would leave them without the settings that use them, and the old one without both.
+it('confirms nothing before the settings are on disk', async () => {
+  written = () => Promise.reject(new Error('disk full'))
+  await expect(keep(await sealed())).rejects.toThrow('disk full')
+  written = async () => {}
+  expect(await keep(await sealed())).toMatchObject({ kept: ['tool:notes', 'tool:tasks'] })
 })
 
 // The newer one may belong to another account, and the older token may already be used up.
