@@ -92,7 +92,7 @@ export class BotShareRoles {
       /** After people or roles changed: the shared bots read differently. */
       changed: () => void
       /** Who got or lost a team's bot, for that team's audit log; absent where none is kept. */
-      reports?: Pick<TeamBotReports, 'isOn' | 'add'>
+      reports?: Pick<TeamBotReports, 'isOn' | 'add' | 'addOnce'>
     }
   ) {}
 
@@ -340,16 +340,19 @@ export class BotShareRoles {
     return actor ? { actor } : {}
   }
 
-  /** A bot was saved with an edit: what of it its team's audit log is told. */
-  botSaved(before: Bot, after: Bot): void {
+  /** A bot was edited: what of it its team's audit log is told, once `save` has it on the disk. */
+  botSaved(before: Bot, after: Bot, save: () => Promise<void>): void {
     const team = this.deps.reports?.isOn() ? this.teamOf(after.id) : undefined
     if (team) {
       const changes = botRecordChanges(before, after, this.caller())
-      this.report(
+      const lines = this.linesOf(
         after.id,
         undefined,
         changes.map((change) => ({ team, change }))
       )
+      if (lines.length > 0) {
+        this.deps.reports?.addOnce(save(), lines)
+      }
     }
   }
 
@@ -379,20 +382,22 @@ export class BotShareRoles {
     }
   }
 
-  private report(
+  private report(...of: Parameters<BotShareRoles['linesOf']>): void {
+    this.deps.reports?.add(this.linesOf(...of))
+  }
+
+  private linesOf(
     botId: string,
     deleted: Pick<Bot, 'id' | 'name'> | undefined,
     changes: ReturnType<typeof teamSwitchChanges>
-  ): void {
+  ) {
     const bot = this.deps.bots().find(({ id }) => id === botId) ?? deleted
-    this.deps.reports?.add(
-      changes.map(({ team, change }) => ({
-        account: team.ownerId,
-        orgId: team.orgId,
-        bot: { id: botId, name: nameForLog(bot?.name ?? '') },
-        event: teamBotEvent(change, this.now())
-      }))
-    )
+    return changes.map(({ team, change }) => ({
+      account: team.ownerId,
+      orgId: team.orgId,
+      bot: { id: botId, name: nameForLog(bot?.name ?? '') },
+      event: teamBotEvent(change, this.now())
+    }))
   }
 
   /** Told whose access changed, so what they have open starts again with the new one. */

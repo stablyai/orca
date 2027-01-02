@@ -67,6 +67,7 @@ const Sent = z.object({
   bot: z.object({ id: z.string(), name: z.string() }),
   events: z.array(z.record(z.string(), z.unknown()))
 })
+const LINEAR = { workspaceId: 'W1', workspaceName: 'Payroll' }
 const TAKEN: ConnectorResult<undefined> = { ok: true, value: undefined }
 
 function serve(options: { on?: boolean; answer?: ConnectorResult<undefined> } = {}) {
@@ -117,6 +118,7 @@ function serve(options: { on?: boolean; answer?: ConnectorResult<undefined> } = 
     state,
     save,
     lines,
+    edited: (before: Bot, after: Bot, save = async () => {}) => roles.botSaved(before, after, save),
     shared: (shares: BotShare[]) => (bots = [{ id: 'bot-1', name: 'Scout', shares }]),
     gone: () => (bots = [])
   }
@@ -289,17 +291,23 @@ describe('what a team’s audit log is told of its bots', () => {
     const slack = { appId: 'A1', teamId: 'T1' }
     const member = { id: 'U2', name: 'Cleo Hart', workspaceId: 'T1' }
     const connected = { ...bot, slack, members: [member], updatedAt: 2 }
-    as('usr_admin', () => host.roles.botSaved(bot, connected))
-    asAgent(() => host.roles.botSaved(connected, { ...connected, name: 'Payroll', paused: true }))
-    as(undefined, () => host.roles.botSaved({ ...connected, paused: true }, connected))
-    host.roles.botSaved(connected, { ...connected, members: [] })
-    as(undefined, () => host.roles.botSaved(connected, bot))
+    as('usr_admin', () => host.edited(bot, connected))
+    asAgent(() => host.edited(connected, { ...connected, name: 'Payroll', paused: true }))
+    as(undefined, () => host.edited({ ...connected, paused: true }, connected))
+    host.edited(connected, { ...connected, members: [], linear: LINEAR })
+    as(undefined, () => host.edited(connected, bot))
     // What Orca keeps for itself is no setting.
-    as(undefined, () => host.roles.botSaved(bot, { ...bot, launchRevision: 3, sidebarOrder: 1 }))
+    as(undefined, () => host.edited(bot, { ...bot, launchRevision: 3, sidebarOrder: 1 }))
+    // Nor is a change that did not reach the disk one.
+    as(undefined, () =>
+      host.edited(bot, { ...bot, paused: true }, () => Promise.reject(new Error('disk full')))
+    )
+    await host.reports.settled()
     expect(await host.lines()).toEqual([
       { action: 'app_connected', actor: 'usr_admin', app: 'slack' },
       { action: 'settings_changed', byAgent: true, settings: ['name', 'paused'] },
       { action: 'settings_changed', actor: OWNER, settings: ['resumed'] },
+      { action: 'app_connected', app: 'linear' },
       { action: 'settings_changed', settings: ['who_can_ask'] },
       { action: 'app_removed', actor: OWNER, app: 'slack' }
     ])

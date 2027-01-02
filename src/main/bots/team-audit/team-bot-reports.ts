@@ -106,6 +106,7 @@ export class TeamBotReports {
   private failures = 0
   private retry: ReturnType<typeof setTimeout> | undefined
   private stopped = false
+  private readonly unsaved = new Set<Promise<void>>()
   /** Lines the server refused together: each is sent alone, so only the one it can't read is given up. */
   private alone: ReadonlySet<string> = new Set()
 
@@ -141,6 +142,17 @@ export class TeamBotReports {
     }
   }
 
+  /** Adds them once what they tell of is saved; never if that fails. */
+  addOnce(saved: Promise<void>, lines: readonly TeamBotLine[]): void {
+    const adding = saved
+      .then(() => this.add(lines))
+      .catch((error: unknown) => {
+        console.warn('[bots] a change the team’s audit log is not told of was not saved', error)
+      })
+      .finally(() => this.unsaved.delete(adding))
+    this.unsaved.add(adding)
+  }
+
   /** Sends what waits for the account signed in now, until a try fails; also called as one signs in and
    *  Orca starts. */
   send(): Promise<void> {
@@ -161,6 +173,7 @@ export class TeamBotReports {
 
   /** For quit: what waits is on the disk. */
   async settled(): Promise<void> {
+    await Promise.all(this.unsaved)
     // What came before the file was read is saved once it is.
     await this.loading?.catch(() => undefined)
     await this.writer.settled()

@@ -97,7 +97,7 @@ const IN_TEAMS: ReadonlySet<string> = new Set(['installed', 'broken', 'unknown']
 
 /** Each app's connections, by what tells them apart. */
 const APPS: Record<Exclude<TeamBotApp, 'github'>, (bot: Bot) => string[]> = {
-  slack: (bot) => botSlackApps(bot).map(({ teamId }) => teamId),
+  slack: (bot) => botSlackApps(bot).map(({ teamId, appId }) => `${teamId} ${appId}`),
   linear: (bot) => botLinearWorkspaces(bot).map(({ workspaceId }) => workspaceId),
   discord: (bot) => botDiscordServers(bot).map(({ guildId }) => guildId),
   teams: (bot) =>
@@ -152,6 +152,10 @@ function settingOf(bot: Bot, field: keyof Bot): unknown {
     return { ...botTidyUp(bot), since: undefined, atSince: undefined }
   }
   const value = bot[field]
+  if (field === 'googleAccounts') {
+    // Unset is every account, and an empty list none.
+    return value
+  }
   return value === undefined || value === false || (Array.isArray(value) && value.length === 0)
     ? field === 'slackMirror' && value === undefined
       ? true
@@ -169,7 +173,9 @@ export function botRecordChanges(before: Bot, after: Bot, by: TeamBotCaller): Te
     }
     if (setting === 'who_can_ask') {
       // An app's people come and go with it.
-      if (apps.length === 0 && !samePeople(before.members, after.members)) {
+      const beside = ({ members }: Bot) =>
+        members.filter((member) => !apps.some(({ app }) => app === botMemberSource(member)))
+      if (!samePeople(beside(before), beside(after))) {
         settings.add(setting)
       }
     } else if (!isDeepStrictEqual(settingOf(before, field), settingOf(after, field))) {
