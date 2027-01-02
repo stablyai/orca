@@ -1,5 +1,3 @@
-import { RuntimeConnectionChangedBeforeSendError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../runtime/client/web-runtime-request-registry'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { enqueueRuntimeSubscription } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-subscription-queue'
 import { isTimedPRRead } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
@@ -10,8 +8,8 @@ import {
 } from '../../runtime/client/web-runtime-calls'
 import {
   RELAYED_STREAM_BINARY_CHANNEL,
-  relayedHostRuntimeMatches,
-  relayedRequestRefusal,
+  assertRelayedRequestCurrent,
+  noteRelayedHostAnswer,
   relayedRequestRoute,
   relayedStreamBinaryFrame,
   relayedStreamCallbacks,
@@ -63,17 +61,7 @@ export function createWebRuntimeEnvironmentSubscriber(
           if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
             throw new Error('runtime_manually_disconnected')
           }
-          const refusal = relayedRequestRefusal(route, method)
-          if (refusal) {
-            throw new Error(refusal.error.message)
-          }
-          if (
-            relayed &&
-            expectedEnvironmentRuntimeId !== undefined &&
-            !relayedHostRuntimeMatches(relayed, expectedEnvironmentRuntimeId)
-          ) {
-            throw new RuntimeConnectionChangedBeforeSendError(RUNTIME_CONNECTION_CHANGED_MESSAGE)
-          }
+          assertRelayedRequestCurrent(route, method, expectedEnvironmentRuntimeId)
           return client.subscribe(
             method,
             params,
@@ -103,7 +91,9 @@ export function createWebRuntimeEnvironmentSubscriber(
                 const result = manuallyDisconnectedEnvironmentIds.has(environment.id)
                   ? manuallyDisconnectedResponse(environment)
                   : response
-                if (!relayed) {
+                if (relayed) {
+                  noteRelayedHostAnswer(route, result)
+                } else {
                   updateEnvironmentFromResponse(environment, result)
                 }
                 callbacks.onResponse(result)
@@ -119,7 +109,9 @@ export function createWebRuntimeEnvironmentSubscriber(
                       ...(callbacks.onBinary
                         ? { binaryChannel: RELAYED_STREAM_BINARY_CHANNEL }
                         : {})
-                    }
+                    },
+                    beforeSend: () =>
+                      assertRelayedRequestCurrent(route, method, expectedEnvironmentRuntimeId)
                   }
                 : pinnedWebSubscriptionOptions(
                     selector,

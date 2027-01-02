@@ -125,6 +125,7 @@ export class WebRuntimeClient {
       return method === 'files.watch'
         ? subscribeWebRuntimeFileWatch({
             params,
+            executionHost: options?.route?.executionHost,
             callbacks,
             subscribe: (wrapped) =>
               this.subscribeOnCurrentConnection('files.watch', params, wrapped, options),

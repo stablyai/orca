@@ -20,7 +20,9 @@ import type {
   RuntimeRpcResponse
 } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { translate } from '@/i18n/i18n'
+import { RuntimeConnectionChangedBeforeSendError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
+import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from './web-runtime-request-registry'
 import type { WebRuntimeSubscriptionCallbacks } from './web-runtime-subscription-contract'
 import {
   getClientForEnvironment,
@@ -102,6 +104,26 @@ export function relayedHostRuntimeMatches(
   expectedRuntimeId: string
 ): boolean {
   return runtimeIdByHost.get(toRelayedWslHostEnvironmentId(relayed)) === expectedRuntimeId
+}
+
+/** Checked when a relayed request is queued and again as it is sent: the server or the host may
+ *  have changed while it waited for a connection. */
+export function assertRelayedRequestCurrent(
+  route: WebRuntimeRoute,
+  method: string,
+  expectedRuntimeId: string | undefined
+): void {
+  const refusal = relayedRequestRefusal(route, method)
+  if (refusal) {
+    throw new Error(refusal.error.message)
+  }
+  if (
+    route.relayed &&
+    expectedRuntimeId !== undefined &&
+    !relayedHostRuntimeMatches(route.relayed, expectedRuntimeId)
+  ) {
+    throw new RuntimeConnectionChangedBeforeSendError(RUNTIME_CONNECTION_CHANGED_MESSAGE)
+  }
 }
 
 /** The SSH hosts the paired server shares with this browser. A failed read answers null, so the

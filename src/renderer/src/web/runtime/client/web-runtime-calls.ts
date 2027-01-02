@@ -24,6 +24,7 @@ import {
 } from './web-runtime-session'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
+  assertRelayedRequestCurrent,
   noteRelayedHostAnswer,
   relayedHostRuntimeMatches,
   relayedRequestRefusal,
@@ -232,6 +233,7 @@ async function callRelayedHost(
       : {}),
     signal: callOptions?.signal,
     onDispatched: callOptions?.onDispatched,
+    beforeSend: () => assertRelayedRequestCurrent(route, method, expectedEnvironmentRuntimeId),
     route: {
       ...relayedRequestRoute(relayed),
       ...(callOptions?.background ? { idlePassive: true as const } : {}),

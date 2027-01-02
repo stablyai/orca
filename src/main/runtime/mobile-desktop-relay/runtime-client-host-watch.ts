@@ -57,11 +57,11 @@ export class RuntimeClientHostWatch {
   }
 
   /** A client's live link passed the full check when it opened (and is cut when that changes),
-   *  so per-call admission reads the host list only before its first link. Rejects, retryably,
-   *  while that list can't be read. */
+   *  so per-call admission reads the host list only before its first link, and while a change to it
+   *  is still being checked. Rejects, retryably, while that list can't be read. */
   owns(environmentId: string, connectionId?: string): Promise<boolean> {
     const link = connectionId ? this.links.get(linkKey(connectionId, environmentId)) : undefined
-    return link?.phone.delegatedScope === 'runtime'
+    return link?.phone.delegatedScope === 'runtime' && !this.checking
       ? Promise.resolve(true)
       : this.read(environmentId)
   }

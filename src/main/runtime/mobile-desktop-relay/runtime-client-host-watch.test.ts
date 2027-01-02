@@ -67,9 +67,11 @@ describe('RuntimeClientHostWatch', () => {
       await expect(r.watch.owns('wsl', 'client')).resolves.toBe(true)
 
       r.own.delete('wsl')
-      // While the link lives the shortcut still answers; the next event cuts it.
+      // Until the host list says it changed, the shortcut still answers.
       await expect(r.watch.owns('wsl', 'client')).resolves.toBe(true)
       r[event]()
+      // From then on the link is refused, even before it is cut.
+      await expect(r.watch.owns('wsl', 'client')).resolves.toBe(false)
       await vi.waitFor(() =>
         expect(r.end).toHaveBeenCalledWith(client, expect.any(RelayedAccessRefusal))
       )

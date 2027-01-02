@@ -9,6 +9,7 @@ import type {
 
 type FileWatchSubscriptionOptions = {
   params: unknown
+  executionHost: string | undefined
   callbacks: WebRuntimeSubscriptionCallbacks
   subscribe: (
     callbacks: WebRuntimeSubscriptionCallbacks
@@ -23,12 +24,14 @@ type FileWatchSubscriptionOptions = {
 
 export async function subscribeWebRuntimeFileWatch({
   params,
+  executionHost,
   callbacks,
   subscribe,
   call,
   teardownRetries
 }: FileWatchSubscriptionOptions): Promise<WebRuntimeTransportSubscriptionHandle> {
-  const teardownKey = JSON.stringify(params) ?? String(params)
+  // Two hosts can hold the same path, and one's failed unwatch must not block the other.
+  const teardownKey = JSON.stringify([executionHost, params])
   await Promise.all(Array.from(teardownRetries.get(teardownKey) ?? [], (retry) => retry()))
   let stopped = false
   let remoteSubscriptionId: string | null = null
