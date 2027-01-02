@@ -321,6 +321,13 @@ describe('a bot that moves here', () => {
     expect(first.live()).toEqual([[BOT_ID, 'Scout 0']])
   })
 
+  it('makes no room while this computer is signed out of Orca Cloud', async () => {
+    const here = start()
+    Object.assign(here.deps, { accountUserId: () => null })
+    await expect(here.arrivals.arrive(move, input)).rejects.toThrow('bot_move_signed_out')
+    expect(here.store.parts.bots.getBotArrivals()).toEqual([])
+  })
+
   it('refuses a name or an id taken here before anything is decided', async () => {
     const first = start()
     const { store, bots, arrivals } = first
