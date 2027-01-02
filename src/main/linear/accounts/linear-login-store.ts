@@ -14,6 +14,7 @@ import { ensureWorkspaceTokenDir, getWorkspaceLoginPath } from './linear-credent
 import {
   getWorkspaceFile,
   inWorkspaceRegistryOrder,
+  saveLoginEnd,
   workspaceLoginFileCache
 } from './linear-workspace-registry'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
@@ -107,6 +108,12 @@ export async function clearWorkspaceLogin(
   })
 }
 
+/** The person unlinked Linear: unlike a login Linear ended, nothing of it is kept. */
+export async function disconnectLinearLogin(workspaceId: string): Promise<void> {
+  await clearWorkspaceLogin(workspaceId)
+  await saveLoginEnd(workspaceId, null)
+}
+
 /** Keeps the login Connect Linear handed over, for the workspace the person signed in to. */
 export async function keepConnectedLinearLogin(
   login: LinearLogin,
@@ -129,7 +136,7 @@ export async function keepConnectedLinearLogin(
         displayName: identity.handle,
         email: identity.email ?? null
       },
-      { keepActive: true }
+      { keepActive: true, loginName: identity.name }
     )
   })
 }

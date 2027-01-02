@@ -1,6 +1,10 @@
 // What the Connect Slack dialog shows for a step waiting on Slack's approval page, once the shared
 // state says how that approval went.
-import { slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
+import {
+  slackTeamState,
+  useBotSlack,
+  type BotSlackView
+} from '@/lib/bots/connectors/bot-slack-state'
 import type { Bot } from '#shared/bot-types'
 import { slackOrcaShown } from '#shared/bots/slack-orca-setup'
 import type { ConnectorBotSlackStateResponse } from '#shared/connector-bot-slack-contract'

@@ -43,11 +43,12 @@ export type GroupShareChange = {
 /** Names the other windows' files too: a tab that went there was not closed. */
 function windowPart(
   full: PublishedWorkspaceLayout,
-  groups: ReadonlySet<string>
+  groups: ReadonlySet<string>,
+  equalizeSplits: boolean
 ): PublishedWorkspaceLayout {
   const others = full.groups.flatMap(({ id }) => (groups.has(id) ? [] : [id]))
   return {
-    ...projectLayoutGroups(full, groups),
+    ...projectLayoutGroups(full, groups, equalizeSplits),
     filesInOtherWindows: projectLayoutGroups(full, new Set(others)).editorFiles.map(
       (file) => file.filePath
     )
@@ -145,6 +146,8 @@ function applySent<T>(
 export class WindowGroupShareProjector {
   private readonly views = new Map<string, GroupView>()
 
+  constructor(private readonly equalizeSplits: () => boolean = () => true) {}
+
   has(key: string): boolean {
     return this.views.has(key)
   }
@@ -163,7 +166,7 @@ export class WindowGroupShareProjector {
     full: PublishedWorkspaceLayout,
     groups: ReadonlySet<string>
   ): PublishedWorkspaceLayout {
-    const projected = windowPart(full, groups)
+    const projected = windowPart(full, groups, this.equalizeSplits())
     this.views.set(key, viewOf(full, groups, projected))
     return projected
   }
@@ -185,7 +188,7 @@ export class WindowGroupShareProjector {
     groups: ReadonlySet<string>
   ): GroupShareChange {
     const before = this.views.get(key)
-    const projected = windowPart(full, groups)
+    const projected = windowPart(full, groups, this.equalizeSplits())
     const after = viewOf(full, groups, projected)
     this.views.set(key, after)
     // A tab that was another window's arrives whole, so its drafts and browser state come with it.
@@ -267,7 +270,7 @@ export class WindowGroupShareProjector {
     if (view && sameGroups(view.groups, groups)) {
       return view
     }
-    return full ? viewOf(full, groups, windowPart(full, groups)) : view
+    return full ? viewOf(full, groups, windowPart(full, groups, this.equalizeSplits())) : view
   }
 
   drafts(

@@ -107,7 +107,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
         {errorLine}
         {canMarkReady ? (
           <ActionButton
-            id="ready"
+            id={`ready:${pr.number}`}
             tone="secondary"
             label={t('pullRequest.prActionsSection.markReadyButton', 'Ready for review')}
             onPress={actions.markReadyForReview}
@@ -149,7 +149,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
           errorStyle={styles.errorText}
         />
         <ActionButton
-          id="resolveConflicts"
+          id={`resolveConflicts:${pr.number}`}
           tone="primary"
           icon={Sparkles}
           label={t('sourceControl.nextStep.resolveWithAgent', 'Resolve with {{agent}}', {
@@ -186,7 +186,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   if (merge.enabled) {
     action = (
       <ActionButton
-        id={`merge:${defaultMethod}`}
+        id={`merge:${pr.number}:${defaultMethod}`}
         tone="merge"
         icon={GitMerge}
         label={merge.label}
@@ -206,7 +206,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
           grow
         />
         <ActionButton
-          id="cancelAutoMerge"
+          id={`cancelAutoMerge:${pr.number}`}
           tone="secondary"
           label={t('common.cancel', 'Cancel')}
           onPress={() => actions.setAutoMerge(false)}
@@ -217,7 +217,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   } else if (githubDecision && githubDecision.autoMergeAction !== null && merge.showAutoMerge) {
     action = (
       <ActionButton
-        id={`mergeWhenReady:${defaultMethod}`}
+        id={`mergeWhenReady:${pr.number}:${defaultMethod}`}
         tone="secondary"
         icon={GitMerge}
         label={t('pullRequest.tab.mergeWhenReady', 'Merge when ready')}
@@ -248,7 +248,7 @@ function ActionButton({
   busy = false,
   grow = false
 }: {
-  /** What a press does, whatever its label says. */
+  /** What a press does and to which pull request, whatever its label says. */
   id: string
   tone: Tone
   icon?: LucideIcon

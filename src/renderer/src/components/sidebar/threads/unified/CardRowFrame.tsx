@@ -10,6 +10,7 @@ export function CardRowFrame({
   layout,
   icon,
   title,
+  shownTitle = title,
   selected,
   unread = false,
   expanded,
@@ -19,6 +20,8 @@ export function CardRowFrame({
   layout: CardRowLayout | 'tab'
   icon?: ReactNode
   title: string
+  /** Drawn in place of the title, which stays the row's accessible name. */
+  shownTitle?: ReactNode
   selected?: boolean
   unread?: boolean
   expanded?: boolean
@@ -77,7 +80,7 @@ export function CardRowFrame({
             !icon && 'tabular-nums group-hover/compact-agent-row:text-worktree-sidebar-foreground'
           )}
         >
-          {title}
+          {shownTitle}
         </span>
         {compact || isTab ? (
           end

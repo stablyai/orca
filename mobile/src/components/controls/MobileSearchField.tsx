@@ -102,7 +102,7 @@ export function MobileSearchField({
   return (
     <TextField
       inputRef={inputRef}
-      leading={<Search size={18} color={colors.textPrimary} strokeWidth={2.2} />}
+      leading={<Search size={16} color={colors.textMuted} />}
       trailing={
         clearVisible ? (
           <Pressable
@@ -134,7 +134,7 @@ export function MobileSearchField({
       onSubmitEditing={onSubmitEditing}
       onBlur={onBlur}
       onFocus={onFocus}
-      style={[composerInputStyles.filledField, styles.capsule, style]}
+      style={[composerInputStyles.filledField, style]}
       clearButtonMode="never"
       accessibilityLabel={accessibilityLabel ?? placeholder}
     />
@@ -142,7 +142,6 @@ export function MobileSearchField({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  capsule: { borderRadius: radii.button },
   clearButton: {
     // Pull the 36pt target into the field's end padding so the chip sits near the edge.
     marginRight: -spacing.sm,

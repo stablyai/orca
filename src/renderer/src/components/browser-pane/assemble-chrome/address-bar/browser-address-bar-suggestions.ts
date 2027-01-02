@@ -27,7 +27,7 @@ const MAX_BROWSER_ADDRESS_BAR_SUGGESTIONS = 8
 const BROWSER_ADDRESS_BAR_QUERY_MAX_BYTES = 2 * 1024
 
 export type BrowserAddressBarSuggestion = {
-  /** Workspace documents use absolute paths as selection identities; navigation fallbacks run path detection first. */
+  /** The address shown during preview, including the readable path for documents. */
   url: string
   title: string
   subtitle: string
@@ -41,6 +41,20 @@ export type BrowserAddressBarSuggestion = {
   docLocation?: BrowserPageDocLocation
   /** On row 0 when the bar completes the typed text inline to it: the full bar text. */
   inlineText?: string
+}
+
+export function browserAddressBarSuggestionValue({
+  url,
+  docLocation
+}: BrowserAddressBarSuggestion): string {
+  return docLocation ? JSON.stringify([docLocation.worktreeId, docLocation.filePath]) : url
+}
+
+export function findBrowserAddressBarSuggestionIndex(
+  suggestions: readonly BrowserAddressBarSuggestion[],
+  value: string | null
+): number {
+  return suggestions.findIndex((row) => browserAddressBarSuggestionValue(row) === value)
 }
 
 function toWorkspaceDocSuggestion(entry: WorkspaceDocHistoryEntry): BrowserAddressBarSuggestion {

@@ -6,7 +6,7 @@ import {
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botTelegramCalls } from './bot-connector-host-calls'
-import { createConnectorHostState } from './connector-host-state'
+import { createConnectorHostState } from './bots/connectors/connector-host-state'
 
 export type BotTelegramView =
   | { status: 'loading' }

@@ -31,9 +31,9 @@ import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform
 import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
 import { fenceLocalInstall } from './orcad-local-install'
 import { installOrcadBundle } from './orcad-remote-install'
-import { acquireInstallLock } from './remote-install-lock'
+import { acquireInstallLock } from './install-lock/remote-install-lock'
 import { gcRemoteNodeRuntimeStore } from './cleanup/remote-node-runtime-store-gc'
-import { remoteNodeRuntimeDir } from './orcad-remote-node-runtime'
+import { remoteNodeRuntimeDir } from './node-runtime/orcad-remote-node-runtime'
 
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<{ createReadStream: typeof CreateReadStream }>()

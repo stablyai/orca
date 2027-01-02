@@ -13,6 +13,7 @@ import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal
 import { botHomeFolder } from '../../bots/workspaces/bot-home'
 import { hasEffectiveArchiveScriptAsync } from '../../workspace-hooks/archive-hook-config-lookup'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
+import { noteWorkspaceRemovedInOrca } from '../../workspaces/removal/workspaces-removed-in-orca'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
   assertWslMoveProjectWritable,
@@ -37,6 +38,8 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   discardUnsavedDrafts?: boolean
   /** The texts the user confirmed discarding; any other text still refuses. */
   confirmedDrafts?: readonly ConfirmedDraft[]
+  /** No dialog here asked about unsaved text: a window that closes with this workspace hands its text over. */
+  unsavedTextUnasked?: boolean
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
@@ -88,7 +91,7 @@ export async function deleteFolderWorkspaceRow(
   }
   const local = workspace && isLocalWslMoveRow(workspace)
   if (workspace && !options.allowBotHome) {
-    const bots = store.getBotsIncludingPending()
+    const bots = store.getBotsWithHome()
     if (
       bots.some(
         (bot) =>
@@ -188,6 +191,12 @@ export async function deleteFolderWorkspaceRow(
       // A kept moved folder's tabs still need its history and metadata.
       if (!keepsWslMovedFolderSessions(workspace)) {
         cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+        if (options.unsavedTextUnasked) {
+          // After the cleanup, whose own note does not say so.
+          noteWorkspaceRemovedInOrca(worktreeId, workspace.executionHostId ?? undefined, {
+            unsavedTextUnasked: true
+          })
+        }
       }
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)

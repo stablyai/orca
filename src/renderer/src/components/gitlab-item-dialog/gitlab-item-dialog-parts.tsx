@@ -138,7 +138,8 @@ export function CommentCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const hasThread = Boolean(comment.threadId)
+  // GitLab gives a thread to every discussion, but only resolvable ones have a resolved state.
+  const resolvable = Boolean(comment.threadId) && comment.isResolved !== undefined
   return (
     <div className="rounded-md border border-border/40 bg-muted/30 p-3">
       <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -161,7 +162,7 @@ export function CommentCard({
           ) : null}
         </div>
         <div className="flex items-center gap-2">
-          {canResolve && hasThread && onResolve ? (
+          {canResolve && resolvable && onResolve ? (
             <Button
               type="button"
               variant="ghost"

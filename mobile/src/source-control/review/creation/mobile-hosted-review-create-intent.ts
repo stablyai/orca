@@ -262,7 +262,11 @@ export async function prepareMobileHostedReviewCreateIntent(
 ): Promise<MobileHostedReviewCreateIntentOutcome> {
   const initialStatus = await readMobileHostedReviewGitStatus(client, worktreeId, true)
   let currentStatus = initialStatus.ok ? initialStatus.status : input.status
-  if (!initialStatus.ok || !mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+  if (
+    !initialStatus.ok ||
+    !currentStatus ||
+    !mobileHostedReviewBranchStillMatches(input.branch, currentStatus)
+  ) {
     return {
       ok: false,
       error: initialStatus.ok
@@ -277,16 +281,44 @@ export async function prepareMobileHostedReviewCreateIntent(
 
   const isForcePushConfirmed = () =>
     input.forcePushConfirmed === true && isSameForcePush(input.status, currentStatus)
-  // Asked before the commit, so Cancel leaves the changes uncommitted.
+  // ForcePushQuestion only asks to commit when the displayed listing has entries.
+  const confirmedPushOnly = input.forcePushConfirmed === true && input.status?.entries.length === 0
   if (
-    !isForcePushConfirmed() &&
-    shouldForcePushWithLeaseForUpstream(currentStatus?.upstreamStatus)
+    confirmedPushOnly &&
+    (currentStatus.readError !== undefined ||
+      (currentStatus.didHitLimit === true && currentStatus.entries.length === 0))
   ) {
+    return {
+      ok: false,
+      error: translate(
+        'sourceControl.hostedReviewGitPreparation.refreshFailed',
+        'Unable to refresh source control'
+      ),
+      status: currentStatus
+    }
+  }
+
+  const needsForcePush = shouldForcePushWithLeaseForUpstream(currentStatus.upstreamStatus)
+  const newLocalChanges = confirmedPushOnly && currentStatus.entries.length > 0
+  if (newLocalChanges && !needsForcePush) {
+    return {
+      ok: false,
+      error: translate(
+        'sourceControl.hostedReviewCreateIntent.branchChanged',
+        'Branch changed while preparing the pull request.'
+      ),
+      status: currentStatus
+    }
+  }
+  // Asked before the commit, so Cancel leaves the changes uncommitted.
+  if (needsForcePush && (newLocalChanges || !isForcePushConfirmed())) {
     return { ...unconfirmedForcePush(currentStatus), status: currentStatus }
   }
 
   // Like desktop, catch up a behind-only branch first so the new commit does not diverge it.
-  if (isBehindOnlyUpstream(currentStatus?.upstreamStatus)) {
+  if (isBehindOnlyUpstream(currentStatus.upstreamStatus)) {
+    const wasCapped = currentStatus.didHitLimit === true
+    const listed = new Set(currentStatus.entries.flatMap(({ path, oldPath }) => [path, oldPath]))
     input.onProgress?.('fast_forwarding')
     const updated = await fastForwardMobileHostedReviewBranch(client, worktreeId)
     if (!updated.ok) {
@@ -296,17 +328,29 @@ export async function prepareMobileHostedReviewCreateIntent(
     if (!updatedStatus.ok) {
       return { ok: false, error: updatedStatus.error, status: currentStatus }
     }
-    currentStatus = updatedStatus.status
-    if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+    const after = updatedStatus.status
+    // The update can expose files the user never saw, such as ones a changed `.gitignore` had hidden.
+    if (
+      !after ||
+      !mobileHostedReviewBranchStillMatches(input.branch, after) ||
+      wasCapped ||
+      after.didHitLimit === true ||
+      after.readError !== undefined ||
+      after.entries.some(
+        ({ path, oldPath }) => !listed.has(path) || (oldPath !== undefined && !listed.has(oldPath))
+      )
+    ) {
       return {
         ok: false,
         error: translate(
           'sourceControl.hostedReviewCreateIntent.branchChanged',
           'Branch changed while preparing the pull request.'
         ),
-        status: currentStatus
+        committed: false,
+        status: after
       }
     }
+    currentStatus = after
   }
 
   const committed = await ensureLocalChangesCommitted(client, worktreeId, input, currentStatus)

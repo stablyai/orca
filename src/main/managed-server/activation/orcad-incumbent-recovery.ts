@@ -17,7 +17,7 @@ import {
   restoreOrcadStateSnapshotCommand
 } from '../host-state/orcad-state-snapshot'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
-import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
+import type { OrcadSlotProcess } from '../install/launch/orcad-never-ready-process'
 import {
   dataRootOwnerAdmission,
   ensureOrcadSlotServing,

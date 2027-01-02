@@ -213,8 +213,9 @@ export function collectHermesSubagents(
       return null
     }
     const created: LogicalChild = {
-      id: logicalId,
-      ...(parentLogicalId && parentLogicalId !== logicalId ? { parentId: parentLogicalId } : {}),
+      // Hermes stores _subagent_id only on the child's first turn, so an id built from it would change.
+      id: row.id,
+      ...(parentLogicalId ? { parentId: parentLogicalId } : {}),
       ...(subagentId ? { subagentId } : {}),
       segments: [row]
     }
@@ -271,7 +272,7 @@ export function collectHermesSubagents(
           row.ended_at === null ||
           liveLineageIds.has(row.id) ||
           byLogicalId.has(logicalId) ||
-          activeChildIds.has(logicalId)
+          activeChildIds.has(row.id)
         if (isPriority) {
           const logical = registerLogical(row, current.owner?.id, subagentId, logicalId)
           if (!logical) {

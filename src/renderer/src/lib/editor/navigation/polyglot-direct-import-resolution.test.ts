@@ -15,7 +15,7 @@ import {
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 
-describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
+describe('Python, JavaScript, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
   beforeEach(() => {
     clearDefinitionResolutionCache()
     clearComposerPsr4Cache()
@@ -360,6 +360,43 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     const quotesInComment =
       '# comment mentioning """\n"""package docstring"""\nfrom ..billing import refund'
     expect(pythonPackageImportsName(quotesInComment, 'refund', 'app/reexp/__init__.py')).toBe(true)
+  })
+
+  it('opens the public CommonJS member even when both files declare the same name', async () => {
+    const call = '  return prices.total(items)'
+    const resolve = async (content: string, loader = '') => {
+      clearDefinitionResolutionCache()
+      return resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: '/repo/receipt.cjs',
+          relativePath: 'receipt.cjs',
+          languageId: 'javascript',
+          sourceText: `${loader}const prices = require('./prices.cjs')\nfunction total(items) {\n${call}\n}`,
+          lineText: call,
+          lineNumber: 3,
+          column: 17,
+          symbolName: 'total',
+          disableWorkspaceSearch: true
+        },
+        {
+          pathsExist: async (paths) => paths.map((path) => path === '/repo/prices.cjs'),
+          readFile: async () => ({ content }),
+          searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false })
+        }
+      )
+    }
+    const helper = 'function total(items) { return items.length }'
+    const wrapper = `${helper}\nexports.total = items => total(items)`
+    expect(await resolve(wrapper)).toMatchObject([
+      { relativePath: 'prices.cjs', line: 2, column: 9 }
+    ])
+    expect(await resolve(`${helper}\nmodule.exports = { total }`)).toMatchObject([
+      { relativePath: 'prices.cjs', line: 1, column: 10 }
+    ])
+    const local = [{ relativePath: 'receipt.cjs', line: 2 }]
+    expect(await resolve('module.exports = {}\nexports.total = () => 1')).toMatchObject(local)
+    expect(await resolve(wrapper, 'require = () => ({total: () => 1}); ')).toMatchObject(local)
   })
 
   it('resolves members of unaliased Python dotted imports', async () => {

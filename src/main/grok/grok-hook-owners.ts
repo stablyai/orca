@@ -53,7 +53,7 @@ export async function hasRegisteredGrokHookOwner(directory = ownerDirectory()): 
   }
 }
 
-export async function hasLivePeer(
+async function hasLivePeer(
   directory: string,
   currentToken: string,
   probe: (pid: number) => Promise<boolean | undefined>

@@ -35,7 +35,7 @@ import {
   parseOrcadSlotProcess,
   stopNeverReadyOrcadCommand,
   type OrcadSlotProcess
-} from '../install/orcad-never-ready-process'
+} from '../install/launch/orcad-never-ready-process'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import { ORCAD_FENCE_OWNER_FILENAME, runWithOrcadFence } from './orcad-activation-fence-scope'
 

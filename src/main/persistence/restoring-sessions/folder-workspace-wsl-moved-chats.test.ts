@@ -59,7 +59,7 @@ function removeFolder(folderPath: string): Removal {
   const state = folderState(folderPath)
   const lineageRemoved: string[] = []
   const operations = new FolderWorkspacePersistenceOperations({
-    state,
+    runtime: { state },
     scheduleSave: () => {},
     removeWorkspaceLineageForRemovedFolder: (id) => lineageRemoved.push(id),
     pruneMobileClientTabSelections: () => {},
@@ -150,7 +150,7 @@ it("refuses to delete a mid-move folder's group, leaving its row and chats", asy
   loadWslMoveFence(dir)
   const state = folderState(WSL_PATH)
   const operations = new ProjectGroupPersistenceOperations({
-    state,
+    runtime: { state },
     scheduleSave: () => {},
     removeWorkspaceLineageForRemovedFolder: () => {},
     pruneMobileClientTabSelections: () => {}
@@ -203,7 +203,7 @@ it("deleting a moved project folder's group keeps its chats under its folder key
     }))
   }
   const operations = new ProjectGroupPersistenceOperations({
-    state,
+    runtime: { state },
     scheduleSave: () => {},
     removeWorkspaceLineageForRemovedFolder: () => {},
     pruneMobileClientTabSelections: () => {}

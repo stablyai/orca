@@ -10,7 +10,11 @@ import {
 } from '../hosts/omitted-host-scope-selectors'
 import { WORKTREE_PS_SINCE_READ_LIMIT } from '../workspaces/worktree-ps-recent'
 import { readWorktreePsAcrossServers } from '../workspaces/worktree-ps-fleet'
-import { agentStateWords, worktreePsOpenAgent } from '../workspaces/worktree-ps-format'
+import {
+  agentStateWords,
+  reportedStateWords,
+  worktreePsOpenAgent
+} from '../workspaces/worktree-ps-format'
 import { printResult } from '../output/command-result-output'
 import { callerChat } from '../automations/automation-caller-chat'
 import { callBots, findBot } from './bot-client'
@@ -21,8 +25,15 @@ type WorkspacesUnder = Pick<BotWorkListResult, 'workspaces'> & {
 }
 
 /** The workspaces `worktree ps` shows under the bot: its workers' and the ones handed to it. */
-async function workspacesUnder(client: RuntimeClient, botName: string): Promise<WorkspacesUnder> {
-  const ps = await readWorktreePsAcrossServers(client, { limit: WORKTREE_PS_SINCE_READ_LIMIT })
+async function workspacesUnder(
+  client: RuntimeClient,
+  botName: string,
+  json: boolean
+): Promise<WorkspacesUnder> {
+  const ps = await readWorktreePsAcrossServers(client, {
+    limit: WORKTREE_PS_SINCE_READ_LIMIT,
+    ...(!json ? { includeAgentObservation: true } : {})
+  })
     .then(async (read) => {
       await annotateOmittedHostScope(read.result, client.environmentSelector)
       return read
@@ -31,14 +42,16 @@ async function workspacesUnder(client: RuntimeClient, botName: string): Promise<
   if (!ps) {
     return {}
   }
+  const now = Date.now()
   const workspaces = ps.result.worktrees
     .filter((row) => row.bot === botName && !row.botHome)
     .map((row) => {
       const agent = worktreePsOpenAgent(row)
+      const words = agent && (json ? agentStateWords(agent.state) : reportedStateWords(agent, now))
       return {
         id: row.worktreeId,
         name: row.displayName,
-        agent: agent ? `agent ${agentStateWords(agent.state)}` : null
+        agent: words ? `agent ${words}` : null
       }
     })
   return { workspaces, ...(ps.result.hostScope ? { hostScope: ps.result.hostScope } : {}) }
@@ -62,7 +75,7 @@ export const BOT_WORK_HANDLERS: Record<string, CommandHandler> = {
       ...callerChat(),
       ...(botId ? { botId } : {})
     })
-    const under = await workspacesUnder(client, result.result.botName)
+    const under = await workspacesUnder(client, result.result.botName, json)
     printResult({ ...result, result: { ...result.result, ...under } }, json, (value) => {
       const missing = missingServersLine(value.hostScope)
       return `${formatBotWorkList(value, Date.now())}${missing ? `\n\n${missing}` : ''}`

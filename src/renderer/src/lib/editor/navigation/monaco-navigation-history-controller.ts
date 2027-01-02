@@ -1,5 +1,6 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
+import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -7,6 +8,11 @@ import { editorModelRegistry } from '../monaco/editor-model-registry'
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { getNavigationModelContext } from './monaco-navigation-context'
 import { editorNavigationHistory, type EditorNavigationLocation } from './navigation-history'
+
+type HistoryEditor = Pick<
+  Monaco.editor.ICodeEditor,
+  'getPosition' | 'setPosition' | 'revealPositionInCenterIfOutsideViewport' | 'focus'
+>
 
 type HistoryEditorContext = {
   worktreeId: string
@@ -52,6 +58,23 @@ function beginCrossFileRestore(worktreeId: string, filePath: string) {
   // Safety expiry in case the target editor was already mounted and no reveal callback fired.
   pendingRestoreTimer = window.setTimeout(() => clearPendingNavigationRestore(scope), 500)
   return scope
+}
+
+let historyReveal: {
+  reveal: PendingEditorReveal
+  visit: Readonly<EditorNavigationLocation>
+} | null = null
+
+// Left in the store, a superseded reveal would move the file's next mount to the old line.
+function clearSupersededReveal(): void {
+  if (!historyReveal || editorNavigationHistory.isCurrentVisit(historyReveal.visit)) {
+    return
+  }
+  const { pendingEditorReveal, setPendingEditorReveal } = useAppStore.getState()
+  if (pendingEditorReveal === historyReveal.reveal) {
+    setPendingEditorReveal(null)
+  }
+  historyReveal = null
 }
 
 function isPendingRestoreFor(worktreeId: string, filePath: string): boolean {
@@ -165,6 +188,7 @@ export function recordNavigationHistoryJump(
     editorNavigationHistory.record(origin)
   }
   editorNavigationHistory.record(destination, { forceNewEntry: true })
+  clearSupersededReveal()
 }
 
 /** Subscribes to explicit cursor movements and Quick Open / Go-to-Line jumps to populate history. */
@@ -232,6 +256,7 @@ export function installEditorNavigationHistoryTracking(
       },
       { forceNewEntry: isJump }
     )
+    clearSupersededReveal()
   })
 
   return () => {
@@ -242,7 +267,7 @@ export function installEditorNavigationHistoryTracking(
 /** Navigates Back or Forward in the active worktree's editor cursor history. */
 export function navigateEditorHistory(
   direction: 'back' | 'forward',
-  editorInstance: Monaco.editor.ICodeEditor,
+  editorInstance: HistoryEditor,
   context: HistoryEditorContext | null
 ): boolean {
   if (!context?.worktreeId || !context.filePath) {
@@ -271,11 +296,12 @@ export function navigateEditorHistory(
   if (!target) {
     return false
   }
+  clearSupersededReveal()
 
   const sameFile =
     areSameFilePaths(target.filePath, context.filePath) &&
     (target.mode ?? 'edit') === (context.mode ?? 'edit')
-  const restore = (editor: Monaco.editor.ICodeEditor): boolean => {
+  const restore = (editor: HistoryEditor): boolean => {
     editorNavigationHistory.runRestoring(() => {
       const nextPos = { lineNumber: target.line, column: target.column }
       editor.setPosition(nextPos)
@@ -332,21 +358,40 @@ export function navigateEditorHistory(
   )
   const clearRestore = () => clearPendingNavigationRestore(restoreScope)
   const reveal = (fileId: string | undefined): void => {
-    if (!fileId) {
+    if (!fileId || !editorNavigationHistory.isCurrentVisit(target)) {
       return clearRestore()
     }
-    if (lineRevealNeedsSourceView(filePath, language)) {
+    if (target.mode === 'diff') {
+      const { openFiles, editorViewMode } = useAppStore.getState()
+      const source = openFiles.find((file) => file.id === fileId)
+      if (source && source.mode !== 'edit') {
+        return clearRestore()
+      }
+      // Another window may have taken the file, and Changes view still reports a diff. Keep the visit identity.
+      if (source && editorViewMode[fileId] !== 'changes') {
+        Object.assign(target, {
+          filePath: source.filePath,
+          relativePath: source.relativePath,
+          mode: 'edit',
+          diffSide: undefined
+        } satisfies Partial<EditorNavigationLocation>)
+        restoreScope.filePath = source.filePath
+      }
+    }
+    if (lineRevealNeedsSourceView(restoreScope.filePath, language)) {
       state.setMarkdownViewMode(fileId, 'source')
     }
-    state.setPendingEditorReveal({
+    const pendingReveal: PendingEditorReveal = {
       fileId,
-      filePath,
+      filePath: restoreScope.filePath,
       line,
       column,
       matchLength: 0,
       lfPosition: true,
       onApplied: clearRestore
-    })
+    }
+    historyReveal = { reveal: pendingReveal, visit: target }
+    state.setPendingEditorReveal(pendingReveal)
   }
   void (typeof opened === 'string' ? reveal(opened) : opened.then(reveal))
   return true

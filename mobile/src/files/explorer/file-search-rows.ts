@@ -38,6 +38,22 @@ export function listedPathMatches(
   skip: ReadonlySet<string>
 ): string[] {
   const trimmed = query.trim()
+  const literal = matchListedSpelling(cache, trimmed, limit, skip)
+  if (!trimmed.includes('\\') || literal.length >= limit) {
+    return literal
+  }
+  // The host also reads Windows separators. A backslash can be part of a real POSIX name.
+  const path = trimmed.replaceAll('\\', '/')
+  const seen = new Set([...skip, ...literal])
+  return [...literal, ...matchListedSpelling(cache, path, limit - literal.length, seen)]
+}
+
+function matchListedSpelling(
+  cache: DirectoryCache,
+  trimmed: string,
+  limit: number,
+  skip: ReadonlySet<string>
+): string[] {
   const text = trimmed.replace(/^(?:\.\/)+/, '')
   if (!text || text.startsWith('/')) {
     return []
