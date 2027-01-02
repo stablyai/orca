@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { useWorkerDockStructuralValue } from '../tools/tasks/dock/NativeChatWorkerDockFrame'
+import { nativeChatComposerDestinationIn } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -109,16 +110,17 @@ export function NativeChatWorkerApprovalStack({
   }, [liveApprovals, t])
   const approvals = useWorkerDockStructuralValue(liveApprovals)
   const root = useRef<HTMLDivElement>(null)
-  const lastOpenedIdRef = useRef<string | null>(null)
+  const paneRef = useRef<HTMLElement | null>(null)
   const [short, setShort] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const hasApprovals = approvals.length > 0
   useEffect(() => {
-    const pane = root.current?.closest('[data-native-chat-root]')
+    const pane = root.current?.closest<HTMLElement>('[data-native-chat-root]')
     if (!pane) {
       return
     }
+    paneRef.current = pane
     const observer = new ResizeObserver(() => setShort(pane.getBoundingClientRect().height < 520))
     observer.observe(pane)
     return () => observer.disconnect()
@@ -188,30 +190,15 @@ export function NativeChatWorkerApprovalStack({
       )
   }
   const compact = short
-  const selectedEntry =
-    approvals.length > 0 && selected
-      ? open.find((entry) => entry.approval.approvalId === selected)
-      : undefined
-  // No DialogTrigger: Radix only refocuses that, so closing would drop the keyboard on the page.
-  const returnFocus = useDialogFocusReturn(Boolean(compact && selectedEntry), {
-    fallback: () => {
-      const container = root.current
-      if (!container) {
-        return null
-      }
-      const lastId = lastOpenedIdRef.current
-      const row = lastId
-        ? [
-            ...container.querySelectorAll<HTMLElement>('[data-native-chat-worker-question-summary]')
-          ].find((item) => item.dataset.nativeChatWorkerQuestionSummary === lastId)
-        : null
-      return (
-        row?.querySelector<HTMLElement>('button:not(:disabled)') ??
-        container.querySelector<HTMLElement>(
-          '[data-native-chat-worker-approval] button:not(:disabled), [data-native-chat-worker-question-summary] button:not(:disabled)'
-        )
-      )
-    }
+  const selectedEntry = selected
+    ? open.find((entry) => entry.approval.approvalId === selected)
+    : undefined
+  const returnFocus = useDialogFocusReturn(compact && selectedEntry !== undefined, {
+    // An answered prompt takes its Show button with it.
+    fallback: () =>
+      (paneRef.current && nativeChatComposerDestinationIn(paneRef.current))?.element.querySelector(
+        '[contenteditable="true"]'
+      ) ?? null
   })
   if (approvals.length === 0) {
     return (
@@ -330,7 +317,6 @@ export function NativeChatWorkerApprovalStack({
                     { name: entry.worker.label }
                   )}
                   onClick={() => {
-                    lastOpenedIdRef.current = entry.approval.approvalId
                     setSelected(entry.approval.approvalId)
                     setFolded((current) => {
                       const next = new Set(current)
