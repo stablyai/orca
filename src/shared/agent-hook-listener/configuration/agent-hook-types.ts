@@ -53,6 +53,8 @@ export type AgentHookInstallStatus = {
   /** Overrides artifact presence when the provider also counts support files. */
   hasManagedEntries?: boolean
   detail: string | null
+  /** Stable copy code for a reader; detail remains English. */
+  detailCode?: string
   skipReason?: AgentHookInstallSkipReason
   errorCode?: string
   failureKind?: AgentHookInstallFailureKind

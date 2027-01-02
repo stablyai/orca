@@ -39,6 +39,10 @@ export const HOST_COPY = {
     'You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.',
   claudeAccountAlreadyAdded: 'This Claude account is already added.',
   folderInaccessible: 'Cannot access folder: {{path}}. Check its permissions and try again.',
+  kimiHookHandEdited:
+    'Could not safely update a hand-edited Orca hook. Check its [[hooks]] table in config.toml.',
+  kimiHookUnfinishedConfig:
+    'Could not verify Kimi hooks. Close the unfinished string or array in config.toml and try again.',
   gitAmInProgress: 'Finish or abort the git am in progress before committing.',
   noMergeInProgress: 'There is no merge in progress.',
   rebaseStateChanged: 'Rebase state changed while checking.',

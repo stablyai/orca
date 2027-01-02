@@ -54,6 +54,7 @@ export type OrcaUninstallAgentEntry = {
   state: OrcaUninstallEntryState
   /** One short line, e.g. "Permission denied". */
   detail: string | null
+  detailCode?: string
 }
 
 export type OrcaUninstallHostEntry = {
