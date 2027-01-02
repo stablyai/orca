@@ -69,14 +69,26 @@ function isBoundToChord(
 /** Whether a live plugin binds a key that neither types nor edits text. */
 export function pluginBindsNonEditingChord(
   input: TextShortcutInput,
-  keybindings: KeybindingOverrides | undefined
+  keybindings: KeybindingOverrides | undefined,
+  hasActiveWorkspace: () => boolean
 ): boolean {
-  return (
-    !nativeChatPromptClaimsShortcut(input, process.platform) &&
-    chordSource
-      .commands()
-      .some((command) => isBoundToChord(command, input, keybindings, { context: 'app' }))
-  )
+  if (nativeChatPromptClaimsShortcut(input, process.platform)) {
+    return false
+  }
+  let activeWorkspace: boolean | undefined
+  const workspaceIsActive = (): boolean => {
+    if (activeWorkspace === undefined) {
+      activeWorkspace = hasActiveWorkspace()
+    }
+    return activeWorkspace
+  }
+  return chordSource
+    .commands()
+    .some(
+      (command) =>
+        (!isWorkspaceScopedPluginContext(command.context) || workspaceIsActive()) &&
+        isBoundToChord(command, input, keybindings, { context: 'app' })
+    )
 }
 
 /** Hands a key a live plugin binds back to the renderer in place of Orca's action; returns whether it did. */
@@ -87,14 +99,17 @@ export function claimChordForPlugin(args: {
   matchOptions: KeybindingMatchOptions
   isAutoRepeat: boolean
   target: Pick<WebContents, 'send'> | null
+  hasActiveWorkspace: boolean
 }): boolean {
-  const { action, input, keybindings, matchOptions, isAutoRepeat, target } = args
-  // The renderer decides workspace eligibility for raw keys that a fallback would otherwise take.
+  const { action, input, keybindings, matchOptions, isAutoRepeat, target, hasActiveWorkspace } =
+    args
+  // Workspace commands only outrank raw fallback keys when this window has an active workspace.
   const includeWorkspaceCommands =
-    isPunctuationIndexJump(action, input, process.platform) ||
-    (action.type === 'zoom' &&
-      action.direction === 'in' &&
-      !hasDirectZoomInBinding(input, process.platform, keybindings))
+    hasActiveWorkspace &&
+    (isPunctuationIndexJump(action, input, process.platform) ||
+      (action.type === 'zoom' &&
+        action.direction === 'in' &&
+        !hasDirectZoomInBinding(input, process.platform, keybindings)))
   // Why: Force Reload must not need the renderer.
   if (action.type === 'forceReload' || textInputOwnsComposition(input)) {
     return false
