@@ -123,7 +123,11 @@ function noAgentLine(row: RuntimeWorktreePsSummary): string {
     return `agents not reported by this host (status: ${row.status})`
   }
   // A terminal's title alone can say this: the agent runs, but its row is missing.
-  return isBusyStatus(row.status) ? `agent not listed (status: ${row.status})` : 'no agent open'
+  if (isBusyStatus(row.status)) {
+    return `agent not listed (status: ${row.status})`
+  }
+  const types = row.emptyChatAgentTypes
+  return types?.length ? `chat tabs with no turns yet: ${types.join(', ')}` : 'no agent open'
 }
 
 // The branch and PR name the work it was made for; a finished PR says so, as its agents may have moved on.
