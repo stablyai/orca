@@ -162,14 +162,19 @@ export function writeMovedItems(
   const files = uploads && { ...uploads.from, names, ids: movedUploadIds(moveId, names.keys()) }
   /** An item that stayed has no number here, and its old one is another item's. */
   const itemHere = (ref: string) => (Object.hasOwn(numbers, ref) ? String(numbers[ref]) : null)
+  let isTooLong = false
+  let keepsWords = false
   const textHere = (key: string, text: string) => {
     if (IDS.includes(key)) {
       return Object.hasOwn(ids, text) ? ids[text]! : text
     }
-    if (files && Object.hasOwn(SAID, key)) {
+    if (files && Object.hasOwn(SAID, key) && (key === 'path' || !keepsWords)) {
       const here = moveText(text, files, uploads.to, key === 'path')
-      // With a longer folder name here: better an old path than a question without its answers.
-      return here.length > SAID[key]! ? text : here
+      if (here.length <= SAID[key]!) {
+        return here
+      }
+      isTooLong = true
+      return text
     }
     const event = key === 'answers' ? parseBotItemEventId(text) : null
     return event === null ? text : botItemEventId(eventHere(event))
@@ -207,8 +212,19 @@ export function writeMovedItems(
       ? JSON.stringify(inJson(JSON.parse(value)))
       : textHere(column, value)
   }
+  // With a longer folder name here a question could lose its answers. Then all words of its item keep the old
+  // path, as answers are matched to the question by what they quote.
+  const inOldWords = new Set<Row[string]>()
+  for (const row of rows.item_events) {
+    isTooLong = false
+    Object.entries(row).forEach(([column, value]) => valueHere('item_events', column, value))
+    if (isTooLong) {
+      inOldWords.add(row.item_uid!)
+    }
+  }
   for (const table of NAMES) {
     for (const sentRow of rows[table]) {
+      keepsWords = inOldWords.has((table === 'items' ? sentRow.uid : sentRow.item_uid)!)
       const isOfItem = table === 'item_links' && sentRow.kind === 'item'
       const ref = isOfItem ? itemHere(String(sentRow.ref)) : sentRow.ref
       if (isOfItem && ref === null) {
