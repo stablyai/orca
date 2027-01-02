@@ -6,6 +6,8 @@ export type AgentSessionModelOption = {
   id: string
   label: string
   description?: string
+  /** What tells a row apart where its label does not, such as a model's channel and credit pool. */
+  detail?: string
   isDefault: boolean
   /** A running model its listing lacks; never folded, nor counted when folding listed rows. */
   runningOnly?: true

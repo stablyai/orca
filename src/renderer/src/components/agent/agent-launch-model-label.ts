@@ -10,7 +10,7 @@ export function launchModelLabel(agent: string, model: string | undefined): stri
   )
 }
 
-type NamedModel = { id: string; label: string }
+type NamedModel = { id: string; label: string; detail?: string }
 
 // Cache the full catalog between keystrokes, even when search hides the other provider.
 const ambiguousPiModels = new WeakMap<readonly NamedModel[], ReadonlySet<string>>()
@@ -41,12 +41,15 @@ export function piModelProviderDetail(
   entry: AgentPickerEntry,
   model: NamedModel
 ): string | undefined {
-  if (
-    entry.agent !== 'pi' ||
-    entry.catalog.origin === 'unknown' ||
-    model.label.trim() === model.id ||
-    !isPiModelOptionId(model.id)
-  ) {
+  if (entry.agent !== 'pi' || entry.catalog.origin === 'unknown' || !isPiModelOptionId(model.id)) {
+    return undefined
+  }
+  // The listing's own detail names a row's channel and credit pool, shared name or not.
+  if (model.detail) {
+    return model.detail
+  }
+  // A row named by its id gains nothing from repeating part of it.
+  if (model.label.trim() === model.id) {
     return undefined
   }
   const { models } = entry.catalog
@@ -58,7 +61,10 @@ export function piModelProviderDetail(
   if (shared.has(piNameKey(model.label))) {
     return model.id
   }
-  return shared.has(piModelKey(model.id)) ? model.id.slice(0, model.id.indexOf('/')) : undefined
+  if (shared.has(piModelKey(model.id))) {
+    return model.id.slice(0, model.id.indexOf('/'))
+  }
+  return undefined
 }
 
 /** A listed name split from the provider some agents put before it ("Amazon Bedrock / Pixtral"). */

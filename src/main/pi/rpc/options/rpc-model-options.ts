@@ -3,7 +3,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { PI_THINKING_LEVELS } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import { isPiModelOptionId } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
-import { piRpcModelSchema } from './rpc-model-schema'
+import { piRpcModelSchema, type PiRpcModel } from './rpc-model-schema'
 
 export type PiRpcRequester = {
   request(
@@ -37,6 +37,17 @@ export function parsePiModelOptionId(value: string): { provider: string; modelId
   return { provider: value.slice(0, slash), modelId: value.slice(slash + 1) }
 }
 
+/** Where a model is served and how it bills, short enough for a picker row. */
+export function piRpcModelDetail(model: PiRpcModel): string | undefined {
+  const channels = [
+    ...new Set((model.providers ?? []).flatMap(({ name }) => (name?.trim() ? [name.trim()] : [])))
+  ]
+  // The lab names a source only when no channel does; gateway rows name their route.
+  const source = channels.length ? channels.join(', ') : model.lab?.trim()
+  const detail = [source, model.creditPool?.trim()].filter(Boolean).join(' · ')
+  return detail || undefined
+}
+
 /** Native inventory projection shared by running chats and the pre-session catalog. */
 export async function readPiRpcModelOptions(
   rpc: PiRpcRequester,
@@ -47,6 +58,7 @@ export async function readPiRpcModelOptions(
   ).models
   return models.map((model) => {
     const id = piModelOptionId(model.provider, model.id)
+    const detail = piRpcModelDetail(model)
     const efforts =
       model.reasoning !== true
         ? []
@@ -59,6 +71,7 @@ export async function readPiRpcModelOptions(
     return {
       id,
       label: model.name || id,
+      ...(detail ? { detail } : {}),
       isDefault: false,
       efforts
     }

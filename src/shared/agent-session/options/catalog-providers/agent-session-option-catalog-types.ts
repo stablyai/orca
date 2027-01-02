@@ -52,6 +52,8 @@ export type CatalogModel = {
   id: string
   label: string
   description?: string
+  /** What tells a row apart where its label does not, such as a model's channel and credit pool. */
+  detail?: string
   isDefault?: boolean
   /** The model this listed row runs (Claude's alias `opus` → `claude-opus-5-5`), where the host's listing states it. */
   resolvedModel?: string

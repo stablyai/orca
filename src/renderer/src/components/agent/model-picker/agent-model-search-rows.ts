@@ -62,7 +62,8 @@ export function agentModelSearchSections({
   }
   const models = setups.map((setup): Row => {
     const { name, provider } = pickerModelName(setup.entry, setup.model)
-    const source = (shownNames.get(shownName(setup)) ?? 0) > 1 ? setup.model.id : provider
+    // Two rows the label and detail leave alike still need their model id.
+    const duplicate = (shownNames.get(shownName(setup)) ?? 0) > 1 ? setup.model.id : undefined
     const key = setupRowKey(setup)
     const named = setup.choices.options?.effort
     const effort = named && key === edited ? currentEffort : named
@@ -72,7 +73,7 @@ export function agentModelSearchSections({
       key,
       label: name,
       // The agent before the provider, which gives way first: two agents can list one model.
-      detail: rowDetail(level, setup.entry.label, source),
+      detail: rowDetail(level, setup.entry.label, provider, duplicate),
       // A row that names a level is the pick only while that level is.
       current:
         agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey &&

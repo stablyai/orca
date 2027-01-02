@@ -216,12 +216,15 @@ export function AgentLaunchModelList(props: ModelListProps) {
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
     const current =
       !browsing && (model.unlisted || (currentModel === model.id && !modelInArguments))
+    // A row's own detail names where its model comes from; a shared name needs one too.
+    const ownDetail = model.detail ?? (entry && piModelProviderDetail(entry, model))
+    const detail = ownDetail ?? modelRows.details.get(model.id)
     return (
       <AgentPickerModelRow
         key={model.id}
         value={model.id}
         label={model.label}
-        detail={(entry && piModelProviderDetail(entry, model)) ?? modelRows.details.get(model.id)}
+        detail={detail}
         legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
         disabled={modelPicksDisabled}

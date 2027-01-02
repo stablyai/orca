@@ -103,7 +103,7 @@ export function NativeChatModelCombobox({
         key={choice.value}
         value={choice.value}
         label={label}
-        detail={duplicateDetails.get(choice.value)}
+        detail={choice.detail ?? duplicateDetails.get(choice.value)}
         legacy={Boolean(searching && choice.legacy)}
         current={current}
         disabled={readOnly}
