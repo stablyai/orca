@@ -13,10 +13,11 @@ import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
 import { getGitHubLabelColor } from '../../../../shared/github/work-items/label-colors'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../shared/quick-open/quick-open-path-search'
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 
 export type PickerOption = { key: string; primary: string; secondary?: string; color?: string }
 
@@ -70,12 +71,11 @@ export function filterPullRequestPickerOptions(
   if (!matchQuery) {
     return options
   }
-  const q = toComposedSearchQuery(matchQuery)
-  return options.filter(
-    (o) =>
-      includesComposedSearchText(o.primary.toLowerCase(), q) ||
-      includesComposedSearchText((o.secondary ?? '').toLowerCase(), q)
-  )
+  const searchWords = toSearchWords(matchQuery)
+  return options.filter((o) => {
+    const text = foldSearchText(`${o.primary}\n${o.secondary ?? ''}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
+  })
 }
 
 function pickerFallbackText(

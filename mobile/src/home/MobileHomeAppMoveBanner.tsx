@@ -49,7 +49,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.md,
     paddingLeft: 14,
     paddingRight: spacing.md,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup
   },
   bannerPressed: { backgroundColor: colors.translucentFill },

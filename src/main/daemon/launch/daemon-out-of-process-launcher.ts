@@ -98,7 +98,8 @@ export function createOutOfProcessLauncher(
           ? await watchBunDaemonCrashes(
               runtimeDir,
               Boolean(replaceReason || restartOwner),
-              onIncumbentReplaced
+              onIncumbentReplaced,
+              adoptionIdentity?.launchNonce
             )
           : null
         const environment = getAppEnvironment()
