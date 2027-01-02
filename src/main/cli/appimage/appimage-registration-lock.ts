@@ -5,7 +5,7 @@ import { APPIMAGE_EXTRACTION_TIMEOUT_MS } from './appimage-extraction-pruning'
 import {
   describeLockOwner,
   recordLockOwner,
-  releaseLockOfEndedOwner
+  watchForEndedLockOwner
 } from './appimage-registration-lock-owner'
 
 const LOCK_TARGET_NAME = '.cli-registration'
@@ -34,11 +34,12 @@ export async function withAppImageRegistrationLock<T>(
   const lockPath = `${join(cacheRootPath, LOCK_TARGET_NAME)}.lock`
   const owner = await describeLockOwner()
   let release: () => Promise<void>
+  let stopWatching: (() => void) | undefined
   try {
     if (waitMs <= 0) {
       throw new Error('deadline already passed')
     }
-    await releaseLockOfEndedOwner(lockPath, owner)
+    stopWatching = await watchForEndedLockOwner(lockPath, owner)
     release = await lock(join(cacheRootPath, LOCK_TARGET_NAME), {
       lockfilePath: lockPath,
       realpath: false,
@@ -53,6 +54,8 @@ export async function withAppImageRegistrationLock<T>(
         `If no other Orca is running, remove ${lockPath} and retry.`,
       { cause: error }
     )
+  } finally {
+    stopWatching?.()
   }
   await recordLockOwner(lockPath, owner)
   try {

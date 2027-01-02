@@ -5,6 +5,7 @@ import { readManagedHookProcessIdentity } from '../../agent-hooks/installation/l
 
 const OWNER_FILE_NAME = 'owner'
 const RELEASE_GUARD_STALE_MS = 10_000
+const OWNER_RECHECK_MS = 500
 // linux:<pid namespace>:<boot id>:<start ticks>
 const OWNER_PATTERN = /^(\d+) (linux:pid:\[\d+\]:[\da-f-]{36}:)(\d+)$/
 
@@ -80,5 +81,28 @@ export async function releaseLockOfEndedOwner(
     }
   } catch {
     // The ordinary wait for the lock still applies.
+  }
+}
+
+/** Repeats the check until the returned stop: an updated app starts while the old one is still quitting. */
+export async function watchForEndedLockOwner(
+  lockPath: string,
+  selfOwner: string | null
+): Promise<() => void> {
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const check = async (): Promise<void> => {
+    await releaseLockOfEndedOwner(lockPath, selfOwner)
+    if (!stopped) {
+      timer = setTimeout(() => void check(), OWNER_RECHECK_MS)
+      timer.unref?.()
+    }
+  }
+  if (selfOwner) {
+    await check()
+  }
+  return () => {
+    stopped = true
+    clearTimeout(timer)
   }
 }

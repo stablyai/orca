@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { readManagedHookProcessIdentity } from '../../agent-hooks/installation/locking/managed-hook-owner-identity'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
 import { describeLockOwner, releaseLockOfEndedOwner } from './appimage-registration-lock-owner'
 
@@ -44,6 +45,17 @@ describe.skipIf(process.platform !== 'linux')('withAppImageRegistrationLock', ()
     expect(await isFreed()).toBe(true)
     await leaveLock(await ownerWith(process.pid, (rest) => rest.replace(/\d+$/, '1')))
     expect(await isFreed()).toBe(true)
+  })
+
+  it('frees the lock of an owner that ends while another waits for it', async () => {
+    const owner = spawn('cat')
+    const identity = await readManagedHookProcessIdentity(owner.pid!)
+    await leaveLock(`${owner.pid} ${identity}`)
+    const entered = withAppImageRegistrationLock(root, async () => owner.signalCode)
+    await releaseLockOfEndedOwner(lockPath, await describeLockOwner())
+    expect(existsSync(lockPath)).toBe(true)
+    owner.kill()
+    expect(await entered).toBe('SIGTERM')
   })
 
   it('keeps the lock of a running owner, an unknown owner, and one from another boot', async () => {
