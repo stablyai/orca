@@ -239,7 +239,7 @@ export async function initializeAcpStructuredSession(
       )
     }
   }
-  cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options, child)
+  cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options)
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
   // Only a load that reopened the chat's own conversation catches up, and only from what that
