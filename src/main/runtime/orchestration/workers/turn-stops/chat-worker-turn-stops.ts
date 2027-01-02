@@ -1,6 +1,6 @@
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
-import { agentChildWorkLiveness } from '../../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
+import { agentChildWorkLiveness } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
