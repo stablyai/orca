@@ -165,11 +165,11 @@ export function AutomationRunsView(props: {
   const t = useMobileTranslation()
   const { history, outcome } = props
   const visible = useMemo(() => {
-    const words = toSearchWords(props.query)
+    const searchWords = toSearchWords(props.query)
     return history.runs.filter(
       (run) =>
         runMatchesOutcome(run, outcome) &&
-        words.every((word) => includesComposedSearchText(foldSearchText(run.title), word))
+        searchWords.every((word) => includesComposedSearchText(foldSearchText(run.title), word))
     )
   }, [history.runs, outcome, props.query])
   const rows = useAutomationRunRows(visible, props.live, props.onSelect)
