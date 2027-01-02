@@ -115,6 +115,21 @@ function nodeFramePosition(
   return isFrame ? parseLineColumn(match[1], match[2]) : null
 }
 
+function isTrailingProseTail(text: string): boolean {
+  for (const char of text) {
+    if (
+      !isProseUrlTerminator(char) &&
+      !TRAILING_PROSE_CHARS.has(char) &&
+      char !== ')' &&
+      char !== ']' &&
+      char !== '}'
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Reads the line of `a.md#L12，…`, where the mark and the prose after it hide the position. */
 function withPositionBeforeProse(
   link: ParsedTerminalFileLink | null,
@@ -125,14 +140,18 @@ function withPositionBeforeProse(
     return link
   }
   const markOffset = findProseUrlTerminator(link.displayText.slice(suffixStart))
+  if (markOffset === -1) {
+    return link
+  }
+  const markIndex = suffixStart + markOffset
   if (
-    markOffset === -1 ||
-    (acceptsFileAnchor?.(link.pathText) &&
-      link.displayText.slice(suffixStart, suffixStart + markOffset).includes('#'))
+    acceptsFileAnchor?.(link.pathText) &&
+    link.displayText.slice(suffixStart, markIndex).includes('#') &&
+    !isTrailingProseTail(link.displayText.slice(markIndex))
   ) {
     return link
   }
-  const uriText = trimTrailingProse(link.displayText.slice(0, suffixStart + markOffset))
+  const uriText = trimTrailingProse(link.displayText.slice(0, markIndex))
   const positioned = toFileUriLink(uriText, link.startIndex)
   // Keep the whole range: a chat code span links only when a reading covers all of it.
   return positioned && positioned.line !== null
