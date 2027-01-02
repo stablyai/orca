@@ -38,6 +38,8 @@ export function MobileAgentSimpleRowContent(props: {
   slot?: AgentRowSlot
   /** A Threads row goes by its own title, over this: its project and host. */
   origin?: string
+  /** Inline ask/approval preview for Needs-you Threads rows. */
+  askPreview?: string
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -182,15 +184,17 @@ export function MobileAgentSimpleRowContent(props: {
 }
 
 function rowLines(props: Parameters<typeof MobileAgentSimpleRowContent>[0]): SimpleSessionLines {
-  const { row, origin } = props
-  return origin === undefined
-    ? simpleSessionLines(row, props.footer, props.computer, props.feedLead)
-    : {
-        title: markdownPreviewLine(row.title) || row.title,
-        chatTitle: true,
-        detail: origin || null,
-        place: null
-      }
+  const { row, origin, askPreview } = props
+  if (origin === undefined) {
+    return simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+  }
+  const detail = [origin, askPreview].filter(Boolean).join(' · ')
+  return {
+    title: markdownPreviewLine(row.title) || row.title,
+    chatTitle: true,
+    detail: detail || null,
+    place: null
+  }
 }
 
 /** News and what waits on the user stand out; what still runs or failed is plain; on Threads one already read,

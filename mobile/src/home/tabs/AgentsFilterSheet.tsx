@@ -38,6 +38,8 @@ export type AgentsFilterProps = {
   /** Group by Computer is offered only with more than one. */
   hosts: readonly HostProfile[]
   view: AgentListView
+  /** Screen default for badge count and Reset; falls back to `DEFAULT_AGENT_LIST_VIEW`. */
+  defaultView?: AgentListView
   onViewChange: (view: AgentListView) => void
   /** The agents whose projects the sheet offers. */
   agentList: AgentListInput
@@ -45,12 +47,15 @@ export type AgentsFilterProps = {
 }
 
 /** How many choices differ from the defaults; the filter button shows it. The computer is the title's. */
-export function agentsFilterCount(view: AgentListView): number {
+export function agentsFilterCount(
+  view: AgentListView,
+  defaultView: AgentListView = DEFAULT_AGENT_LIST_VIEW
+): number {
   return [
-    view.groupBy !== DEFAULT_AGENT_LIST_VIEW.groupBy,
+    view.groupBy !== defaultView.groupBy,
     view.projects.length > 0,
-    view.unreadOnly !== DEFAULT_AGENT_LIST_VIEW.unreadOnly,
-    view.showWorkers !== DEFAULT_AGENT_LIST_VIEW.showWorkers
+    view.unreadOnly !== defaultView.unreadOnly,
+    view.showWorkers !== defaultView.showWorkers
   ].filter(Boolean).length
 }
 
@@ -80,6 +85,7 @@ export function AgentsFilterSheet({
 function AgentsFilterContent({
   hosts,
   view,
+  defaultView = DEFAULT_AGENT_LIST_VIEW,
   onViewChange,
   agentList,
   hostFilter,
@@ -116,8 +122,8 @@ function AgentsFilterContent({
           title={t('agents.filterSheet.title', 'Filter')}
           leading={{
             label: t('agents.filterSheet.reset', 'Reset'),
-            onPress: () => onViewChange(DEFAULT_AGENT_LIST_VIEW),
-            disabled: agentsFilterCount(view) === 0
+            onPress: () => onViewChange(defaultView),
+            disabled: agentsFilterCount(view, defaultView) === 0
           }}
           trailing={done}
         />

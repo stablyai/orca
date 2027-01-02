@@ -42,7 +42,8 @@ function titleOf(hosts: readonly HostProfile[], id: string | null | undefined): 
 export function NewWorkspaceOverlay({
   offered,
   overHost,
-  resume
+  resume,
+  initialProject
 }: {
   /** The computers it may start on. */
   offered: readonly string[]
@@ -50,6 +51,8 @@ export function NewWorkspaceOverlay({
   overHost: boolean
   /** Opened for no computer in particular, so it starts where the unsent text is. */
   resume: boolean
+  /** Pre-selected project checkout (`checkout:[execHost,repoId]`) when launched from a project section. */
+  initialProject?: string
 }) {
   const t = useMobileTranslation()
   const router = useRouter()
@@ -65,7 +68,7 @@ export function NewWorkspaceOverlay({
     }
   }, [])
   const shownProject = useRef<string | null>(null)
-  const [carried, setCarried] = useState<string | null>(null)
+  const [carried, setCarried] = useState<string | null>(() => initialProject ?? null)
   const shownSource = useRef<ComposerSourceState | null>(null)
   const [carriedSource, setCarriedSource] = useState<ComposerSourceState | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)

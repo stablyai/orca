@@ -179,20 +179,28 @@ function AgentListRowContent(props: AgentListRowProps) {
       : needsYou
         ? needsYouWord
         : (slotWord?.text ?? stateWord)
-  // Where a Threads row runs: its project, then its host, and that host's computer when several are listed.
+  // Where a Threads row runs: its project, workspace (in flat mode when distinct), host, and computer when several are listed.
   const { executionHost, repo } = row.entry
   const agentHost = mobileAgentHostKey(row.hostId, executionHost?.id)
   const agentTypeLabel = useMobileAgentTypeLabel(agent.agentType, agentHost)
+  const workspace = row.entry.workspaceName.trim()
+  const distinctWorkspace =
+    !props.headed?.project && repo && workspace && workspace.toLowerCase() !== repo.toLowerCase()
+      ? workspace
+      : null
   const origins =
     slot && row.depth === 0 && !row.entry.bot
       ? [
-          props.headed?.project ? null : repo || row.entry.workspaceName,
+          props.headed?.project ? null : repo || workspace,
+          distinctWorkspace,
           executionHost?.label,
           !props.headed?.computer && (props.nameDesktop || !executionHost) ? desktop : null
         ].filter(Boolean)
       : undefined
   // With both named above, its workspace says where it is.
   const origin = origins && (origins.join(' · ') || row.entry.workspaceName)
+  const askPreview =
+    slot !== undefined && needsYou && !row.entry.bot ? preview || undefined : undefined
   const spokenTitle = (origins && markdownPreviewLine(title)) || title
   const place = [
     props.footer === 'agent' ? agentTypeLabel : row.entry.workspaceName,
@@ -281,6 +289,7 @@ function AgentListRowContent(props: AgentListRowProps) {
                 feedLead={props.feedLead}
                 slot={slot}
                 origin={origin}
+                askPreview={askPreview}
               />
             ) : (
               <View

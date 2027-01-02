@@ -1241,7 +1241,9 @@
       "moreActions": "More actions",
       "automations": "Automations",
       "sharedLinks": "Shared links",
-      "mcpServers": "MCP servers"
+      "mcpServers": "MCP servers",
+      "showThreads": "Show threads",
+      "showWorkspaces": "Show workspaces"
     },
     "deleteConfirm": {
       "changes_one": "{{count}} uncommitted change",
@@ -10520,7 +10522,8 @@
       "limited": "Limited",
       "stopped": "Stopped",
       "finished": "Finished",
-      "snoozed": "Snoozed"
+      "snoozed": "Snoozed",
+      "newThreadInProject": "New thread in {{project}}"
     },
     "swipe": {
       "read": "Read",

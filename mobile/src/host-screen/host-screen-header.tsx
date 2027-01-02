@@ -3,8 +3,10 @@ import { Pressable, Text, type HostInstance } from 'react-native'
 import {
   CalendarClock,
   ChevronLeft,
+  FolderGit2,
   Link,
   List,
+  MessageSquareText,
   MoreHorizontal,
   PanelLeftClose,
   Server,
@@ -31,6 +33,7 @@ import {
 } from '../transport/connection/connection-health'
 import { useHostOfflineBanner } from '../components/host-connection/HostOfflineBanner'
 import { formatOfflineAsOfTime } from '../components/host-connection/offline-as-of-time'
+import type { HostListMode } from './host-list-mode'
 import type { HostScreenController } from './use-host-screen-controller'
 import { HostSharedLinksSheet } from './host-shared-links-sheet'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
@@ -131,7 +134,17 @@ function HostConnectionStatus({
 const RECONNECT_TARGET = 44
 const RECONNECT_OVERHANG = -(RECONNECT_TARGET - type.navSubtitle.lineHeight) / 2
 
-export function HostScreenHeader({ controller }: { controller: HostScreenController }) {
+export function HostScreenHeader({
+  controller,
+  listMode,
+  onToggleListMode,
+  sessionMenuActions
+}: {
+  controller: HostScreenController
+  listMode?: HostListMode
+  onToggleListMode?: () => void
+  sessionMenuActions?: readonly ActionSheetAction[]
+}) {
   const t = useMobileTranslation()
   const {
     actions,
@@ -163,6 +176,21 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
   const mcpServers = useRouteCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   const hostPath = `/h/${encodeURIComponent(hostId)}`
 
+  const viewGroup: ActionSheetAction[] = onToggleListMode
+    ? [
+        {
+          id: 'toggle-list-mode',
+          label:
+            listMode === 'sessions'
+              ? t('hostScreen.hostScreenHeader.showWorkspaces', 'Show workspaces')
+              : t('hostScreen.hostScreenHeader.showThreads', 'Show threads'),
+          icon: listMode === 'sessions' ? FolderGit2 : MessageSquareText,
+          closeBeforePress: true,
+          onPress: onToggleListMode
+        },
+        ...(listMode === 'sessions' && sessionMenuActions ? sessionMenuActions : [])
+      ]
+    : []
   // The first four open offline too: each shows what it kept, or its own way back.
   const navigationGroup: ActionSheetAction[] = [
     {
@@ -263,7 +291,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
         <PullDownMenu
           visible={menuOpen}
           anchorRef={moreRef}
-          groups={[navigationGroup, hostGroup]}
+          groups={[...(viewGroup.length > 0 ? [viewGroup] : []), navigationGroup, hostGroup]}
           onClose={() => setMenuOpen(false)}
         />
       ) : null}

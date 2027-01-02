@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, WifiOff } from 'lucide-react-native'
+import { ChevronDown, ChevronUp, Plus, WifiOff } from 'lucide-react-native'
 import { useCallback, useMemo, type ReactElement } from 'react'
 import {
   Animated,
@@ -33,6 +33,7 @@ import {
   isThreadPlaceSection,
   NO_PULL_REQUEST,
   type AgentListGroupBy,
+  type AgentListSection,
   type AgentListSectionKind
 } from './agent-list-model'
 import {
@@ -86,7 +87,9 @@ export function MobileAgentSectionList(props: {
   actions: AgentSectionListActions
   /** Done's "Clear": every clearable row in Done and Idle, not only the shown ones. */
   onClearDone?: () => void
-  tabTitle: MobileHomeTabTitleState
+  /** Renders a `+` button on project headings to start a thread in that project. */
+  onNewInProject?: (section: AgentListSection) => void
+  tabTitle?: MobileHomeTabTitleState
   holdProps: OrderHoldProps
   empty: ReactElement | null
   /** Stands where the open threads would, over Snoozed and Done. */
@@ -190,6 +193,7 @@ export function MobileAgentSectionList(props: {
 
   // Before Snoozed and Done, which end the list.
   const firstAside = listWindow.sections.find(({ section }) => isThreadPlaceSection(section))?.key
+  const { onNewInProject } = props
   const renderSectionHeader = useCallback(
     ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) => (
       <>
@@ -201,6 +205,7 @@ export function MobileAgentSectionList(props: {
               host={section.section.hostId ? (hostById.get(section.section.hostId) ?? null) : null}
               nameDesktop={props.nameDesktop}
               first={section.key === firstKey}
+              onNewInProject={onNewInProject}
               onToggle={
                 section.disclosureKey
                   ? () => {
@@ -214,7 +219,17 @@ export function MobileAgentSectionList(props: {
         )}
       </>
     ),
-    [actions, beginFold, firstAside, firstKey, groupsMore, hostById, props.nameDesktop, styles]
+    [
+      actions,
+      beginFold,
+      firstAside,
+      firstKey,
+      groupsMore,
+      hostById,
+      onNewInProject,
+      props.nameDesktop,
+      styles
+    ]
   )
 
   const { onClearDone } = props
@@ -263,7 +278,7 @@ export function MobileAgentSectionList(props: {
   return (
     <AgentRowVisibilityContext value={viewability.store}>
       <Animated.SectionList<AgentListWindowItem, AgentListWindowSection>
-        {...props.tabTitle.scrollProps}
+        {...props.tabTitle?.scrollProps}
         {...viewability.listProps}
         {...props.holdProps}
         onScrollBeginDrag={() => {
@@ -351,9 +366,12 @@ function AgentSectionHeading(props: {
   host: HostProfile | null
   nameDesktop: boolean
   first: boolean
+  onNewInProject?: (section: AgentListSection) => void
   onToggle?: () => void
 }) {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const { entry } = props
   const { section } = entry
   // Only a last-seen computer's header names an age, so only it ticks with the clock.
@@ -408,6 +426,28 @@ function AgentSectionHeading(props: {
       badge={entry.needsYou > 0 ? { count: entry.needsYou, label: needYou } : undefined}
       expanded={props.onToggle ? entry.open : undefined}
       onToggle={props.onToggle}
+      action={
+        props.onNewInProject && section.kind === 'project' && section.rows.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t(
+              'agents.sections.newThreadInProject',
+              'New thread in {{project}}',
+              {
+                project: section.title ?? ''
+              }
+            )}
+            hitSlop={6}
+            onPress={(event) => {
+              event.stopPropagation()
+              props.onNewInProject?.(section)
+            }}
+            style={({ pressed }) => [styles.sectionAdd, pressed && styles.sectionAddPressed]}
+          >
+            <Plus size={16} color={colors.textSecondary} strokeWidth={2} />
+          </Pressable>
+        ) : undefined
+      }
       first={props.first}
     />
   )
@@ -426,5 +466,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pagerLane: { width: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
   pagerLabel: { ...type.rowSubtitle, flex: 1, color: colors.textSecondary },
-  pagerRemaining: { ...type.meta, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+  pagerRemaining: { ...type.meta, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  sectionAdd: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16
+  },
+  sectionAddPressed: { opacity: 0.55 }
 }))
