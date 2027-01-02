@@ -6,7 +6,6 @@ import { X } from 'lucide-react-native'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { FilterChip } from '../components/nav-bar/FilterChip'
-import { SheetTopFade } from '../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
@@ -32,12 +31,10 @@ export function MobileBotGroupItemsFilter({
         title={t('bots.items.filter.label', 'Filter items')}
         leading={{
           label: t('bots.items.filter.clearAll', 'Clear filters'),
-          symbol: 'reset',
           onPress: clearFilter
         }}
-        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onDone }}
+        trailing={{ label: t('common.done', 'Done'), onPress: onDone }}
       />
-      <SheetTopFade list={list} />
       <ScrollView ref={list} style={styles.root} contentContainerStyle={styles.scrollContent}>
         <SectionHeader title={t('bots.groups.items.filterShow', 'Show items from')} first />
         <ListGroup>
