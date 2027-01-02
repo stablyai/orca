@@ -197,12 +197,12 @@ export function nativeChatModelPillLabel(
       ? descriptor.kind.choices.find((entry) => entry.value === descriptor.fallbackModel)
       : undefined
   if (fallback) {
-    return nativeChatSessionChoiceLabel(fallback, say)
+    return nativeChatSessionChoiceLabel(fallback, say, 'model')
   }
   // The tooltip names the category; default sources still identify a model, while unknown sources do not.
   const choice = descriptor.valueSource === 'unknown' ? null : selectedNativeChatChoice(descriptor)
   if (choice) {
-    return nativeChatSessionChoiceLabel(choice, say)
+    return nativeChatSessionChoiceLabel(choice, say, 'model')
   }
   const placeholder = descriptor.kind.type === 'select' ? descriptor.kind.placeholder : null
   return placeholder ?? (descriptor.valueSource === 'unknown' ? unknownLabel : null) ?? say('model')

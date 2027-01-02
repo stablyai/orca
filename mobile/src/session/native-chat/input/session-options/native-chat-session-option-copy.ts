@@ -67,6 +67,12 @@ export function mobileNativeChatSessionOptionSay(t: Translate): NativeChatSessio
         return t('chat.sessionOptionCopy.signInForModels', 'Sign in to see the models you can use.')
       case 'sessionOptions':
         return t('chat.sessionOptionCopy.sessionOptions', 'Session options')
+      case 'paidFallbackModel':
+        return t(
+          'chat.sessionOptionCopy.paidFallbackModel',
+          '{{modelLabel}} (Paid fallback)',
+          values
+        )
     }
   }
 }

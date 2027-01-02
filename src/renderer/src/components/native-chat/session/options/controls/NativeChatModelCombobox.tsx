@@ -93,10 +93,10 @@ export function NativeChatModelCombobox({
   )
   const duplicateDetails = nativeChatModelDuplicateNameDetails(
     [...sections.rows, ...(sections.legacy?.rows ?? [])],
-    (choice) => nativeChatSessionChoiceLabel(choice, say)
+    (choice) => nativeChatSessionChoiceLabel(choice, say, 'model')
   )
   const renderChoice = (choice: SessionOptionSelectChoice) => {
-    const label = nativeChatSessionChoiceLabel(choice, say)
+    const label = nativeChatSessionChoiceLabel(choice, say, 'model')
     const current = choice.value === currentValue
     return (
       <AgentPickerModelRow
