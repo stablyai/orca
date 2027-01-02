@@ -12,8 +12,8 @@ export type TeamSharePerson = {
   level?: BotShareLevel
   /** They have it through the team alone, so there is nothing of theirs to remove. */
   fromTeam?: true
-  /** The Admin who added them, by name. */
-  addedBy?: string
+  /** The Admin who added them. */
+  addedBy?: BotShare['addedBy']
   /** On an Admin's list: an Admin, whom only the owner changes. */
   fixed?: true
   /** On an Admin's list: whoever looks at it. */

@@ -405,7 +405,7 @@ describe('who has the bot', () => {
       result: { bot: { shareViewer: { people: expect.any(Array) } } }
     })
     const kim = shares().find((share) => share.email === 'kim@example.com')
-    expect(kim).toMatchObject({ level: 'member', addedBy: expect.any(String) })
+    expect(kim).toMatchObject({ level: 'member', addedBy: { email: expect.any(String) } })
     // What an Admin reads leaves out who added whom, and everybody's chats.
     const read = JSON.stringify(await mate.call('bots.list'))
     expect(read).toContain('kim@example.com')
@@ -426,5 +426,76 @@ describe('who has the bot', () => {
     await setLevel(r, 'member')
     expect(await add('no@example.com')).toMatchObject(refusedAsMember)
     expect(JSON.stringify(await mate.call('bots.list'))).not.toContain('"people"')
+  })
+
+  it('changes nothing for an Admin made a Member while the change waits to be saved', async () => {
+    const r = await rigByHand()
+    const { botId } = TEAMMATE
+    const { records } = r.runtime.parts.bots
+    const shares = () => records.list().find((bot) => bot.id === botId)?.shares ?? []
+    const row = { kind: 'account' as const, level: 'member' as const, addedAt: 1 }
+    const kim = { ...row, shareId: 'kim', accountId: 'usr_kim', email: 'kim@example.com' }
+    const lee = { ...row, shareId: 'lee', accountId: 'usr_lee', email: 'lee@example.com' }
+    await records.update(botId, (saved) => ({
+      shares: [...(saved.shares ?? []), kim, { ...lee, declinedAt: 2 }]
+    }))
+    const mate = await matesComputer(r)
+    const update = records.update.bind(records)
+    for (const [method, params] of [
+      ['add', { emails: ['new@example.com'] }],
+      ['resend', { shareId: 'lee' }],
+      ['remove', { shareId: 'kim' }]
+    ] as const) {
+      await setLevel(r, 'admin')
+      const before = shares().map(({ shareId }) => shareId)
+      let saving: ReturnType<typeof update> | undefined
+      vi.spyOn(records, 'update').mockImplementationOnce(async (...change) => {
+        await update(botId, (saved) => ({
+          shares: saved.shares?.map((share) =>
+            share.kind === 'account' && share.accountId === TEAMMATE.accountId
+              ? { ...share, level: 'member' }
+              : share
+          )
+        }))
+        saving = update(...change)
+        return saving
+      })
+      // Their connection ends with the level, so how the change itself went is asked of the host.
+      await mate.call(`bots.teamShares.${method}`, { botId, ...params }).catch(() => null)
+      await expect(saving, method).rejects.toThrow('Only an Admin can do this.')
+      expect(
+        shares().map(({ shareId }) => shareId),
+        method
+      ).toEqual(before)
+    }
+  })
+
+  it('leaves whoever has the bot in any way as they are when an Admin adds them', async () => {
+    const r = await rigByHand()
+    const { botId } = TEAMMATE
+    const { records } = r.runtime.parts.bots
+    const shares = () => records.list().find((bot) => bot.id === botId)?.shares ?? []
+    const row = { kind: 'account' as const, addedAt: 1 }
+    await records.update(botId, (saved) => ({
+      shares: [
+        ...(saved.shares ?? []),
+        { ...row, shareId: 'team-k-kim', accountId: 'usr_kim', email: 'kim@example.com' },
+        { ...row, shareId: 'lee', accountId: 'usr_lee', email: 'lee@example.com', declinedAt: 2 },
+        { kind: 'invite', shareId: 'asked', email: 'asked@example.com', addedAt: 1 }
+      ]
+    }))
+    const before = shares()
+    const mate = await matesComputer(r)
+    const listed = before.map(({ email }) => email)
+    const add = (emails: string[]) => mate.call('bots.teamShares.add', { botId, emails })
+    expect(await add(listed)).toMatchObject({ ok: false })
+    expect(await add([...listed, 'new@example.com'])).toMatchObject({ ok: true })
+    expect(shares().slice(0, -1)).toEqual(before)
+    expect(shares().at(-1)).toMatchObject({ email: 'new@example.com', level: 'member' })
+    for (const method of ['remove', 'resend']) {
+      const team = { botId, shareId: 'team-k-kim' }
+      expect(await mate.call(`bots.teamShares.${method}`, team)).toMatchObject({ ok: false })
+    }
+    expect(shares().slice(0, -1)).toEqual(before)
   })
 })

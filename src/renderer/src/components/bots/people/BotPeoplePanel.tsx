@@ -197,6 +197,11 @@ function TeammatesPeople({
         : []
     )
   }, [bot, viewer, lastActive, t])
+  const manages = viewer.people !== undefined && list.showsLevels
+  // As `useBotPanelSharing` closes it: made an Admin again, they don't find it open.
+  if (!manages && sharing === 'people') {
+    setSharing(null)
+  }
   const withRows = teammates.map((person) => ({
     ...person,
     listed: list.people.find(({ key }) => key === person.shareId)
@@ -217,7 +222,7 @@ function TeammatesPeople({
         lastActiveAt: lastActive.get(OWNER_VIEW_ACCOUNT) ?? 0
       }}
       manage={
-        viewer.people
+        manages
           ? {
               list,
               waiting: list.people.filter(teamSharePersonWaiting),

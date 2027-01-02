@@ -33,8 +33,13 @@ export const BotShareEmailSchema = lazyZodSchema(() =>
 /** Read through `botShareOwnLevel`. A row with one this Orca doesn't know is not read: it gives nothing. */
 const BotShareLevelField = lazyZodSchema(() => z.enum(BOT_SHARE_LEVELS).optional())
 
-/** The Admin who added them, by name then; absent for one the owner added. */
-const AddedByField = lazyZodSchema(() => z.string().min(1).optional().catch(undefined))
+/** The Admin who added them or last asked them again, as they were called then; absent for the owner. */
+const AddedByField = lazyZodSchema(() =>
+  z
+    .object({ name: z.string().min(1), email: z.string() })
+    .optional()
+    .catch(undefined)
+)
 
 // shareId is minted on Add and kept when the invite resolves, so the cloud's row and a teammate's
 // accept name the same share throughout.
@@ -256,7 +261,8 @@ export function withBotSharesEmailed(
 /**
  * An invite signed in as an Orca account, applied to the list as the host has it now: null when
  * the share is gone or no longer that email's (removed while the cloud resolved it). An account
- * already on the list by hand keeps its own share, and the invite goes. A repeat for the account share, by
+ * already on the list by hand keeps its own share, and the invite goes; an Admin's invite to a Member
+ * also leaves one from the team as it is. A repeat for the account share, by
  * its account, gives it the name it carries. The same list back: nothing to write.
  */
 export function withBotShareResolved(
@@ -276,7 +282,8 @@ export function withBotShareResolved(
     (entry): entry is BotAccountShare =>
       entry.kind === 'account' && entry.accountId === resolved.accountId
   )
-  if (theirs && botShareOwnLevel(theirs)) {
+  const membersByAdmin = share.addedBy !== undefined && botShareOwnLevel(share) === 'member'
+  if (theirs && (botShareOwnLevel(theirs) || membersByAdmin)) {
     // Asked twice by the owner: the higher level counts. One who declined is asked again at the level shown.
     const kept =
       theirs.declinedAt === undefined &&
@@ -392,7 +399,7 @@ export function withBotSharesReached(
 export function withBotShareRenewed(
   shares: readonly BotShare[],
   shareId: string,
-  mint: () => { shareId: string; addedAt: number }
+  mint: () => Pick<BotShare, 'shareId' | 'addedAt' | 'addedBy'>
 ): readonly BotShare[] {
   return shares.map((share) => {
     if (share.shareId !== shareId || share.kind !== 'account' || share.declinedAt === undefined) {
