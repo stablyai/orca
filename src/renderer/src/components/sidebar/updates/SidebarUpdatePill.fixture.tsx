@@ -1,10 +1,15 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { SidebarUpdatePill } from './SidebarUpdatePill'
 
-export const downloadingWithCardMinimized = defineFixture({
+export const readyManualWithCardMinimized = defineFixture({
   width: 280,
   store: {
-    updateStatus: { state: 'downloading', version: '1.5.0', percent: 42 },
+    updateStatus: {
+      state: 'error',
+      message: 'Quit Orca. Reopen after installation.',
+      version: '1.5.0',
+      installOnQuit: true
+    },
     updateCardCollapsed: true
   },
   render: () => (

@@ -7,11 +7,7 @@ import type { UpdateStatus } from '#shared/updater/update-status-types'
 
 export type PillState = Pick<
   AppState,
-  | 'updateStatus'
-  | 'dismissedUpdateVersion'
-  | 'updateUserInitiatedCycle'
-  | 'updateSettingsRun'
-  | 'updateCardCollapsed'
+  'updateStatus' | 'dismissedUpdateVersion' | 'updateUserInitiatedCycle' | 'updateCardCollapsed'
 >
 type PillOpts = { isWeb?: boolean; t?: Translate }
 
@@ -41,12 +37,8 @@ export function classifyAppKind(st: PillState, isWeb: boolean) {
   ) {
     return null
   }
-  const fromSettings = st.updateSettingsRun !== null
   const req = Boolean(s.requiredByTeam || s.requiredByOrca)
   const hide = !req && ver !== null && dv === ver && !cyc
-  if (s.state === 'downloading') {
-    return s.automaticDownload ? null : ('dl' as const)
-  }
   if (s.state === 'available') {
     return s.automaticDownload || hide
       ? null
@@ -54,10 +46,7 @@ export function classifyAppKind(st: PillState, isWeb: boolean) {
         ? ('avail-man' as const)
         : ('avail' as const)
   }
-  if (s.state === 'downloaded') {
-    return s.installing && !s.automaticDownload ? ('prep' as const) : null
-  }
-  if (s.state !== 'error' || s.messageCode === 'releaseNotReady') {
+  if (s.state !== 'error') {
     return null
   }
   if (s.installBlock) {
@@ -66,9 +55,7 @@ export function classifyAppKind(st: PillState, isWeb: boolean) {
   if ((s.installOnQuit && s.version) || s.recovery?.kind === 'linux-package-install') {
     return hide ? null : ('ready-man' as const)
   }
-  const quiet = (s.automaticDownload && s.retryAction !== 'install') || (!cyc && !s.version)
-  // Settings already shows failures of runs started there inline.
-  return hide || (!req && (fromSettings || (!s.userInitiated && quiet))) ? null : ('fail' as const)
+  return null
 }
 
 export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
@@ -79,52 +66,25 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
     return null
   }
   const appVer = appVerOf(s)
-  const appUp = appKind === 'dl' || appKind === 'prep'
-  const dismissAppVer = !appUp && !s.requiredByTeam && !s.requiredByOrca ? appVer : null
+  const dismissAppVer = !s.requiredByTeam && !s.requiredByOrca ? appVer : null
 
-  let phase: 'updating' | 'failed' | 'offer'
   let label = ''
   let title: string | undefined
-  let ak: 'update' | 'retry' | null = null
 
-  if (appUp) {
-    phase = 'updating'
-    const p = s.state === 'downloading' ? Math.max(0, Math.min(100, Math.round(s.percent))) : 0
-    label =
-      appKind === 'dl'
-        ? t('sidebarPill.dl', 'Downloading {{p}}%', { p })
-        : t('sidebarPill.prep', 'Preparing…')
-  } else if (appKind === 'fail') {
-    phase = 'failed'
-    if (s.state === 'error' && s.messageCode === 'teamUpdatePolicy') {
-      label = t('settings.about.status.installBlocked', 'Install blocked')
-    } else {
-      label = t('sidebarPill.orcaFail', 'Orca failed')
-      ak = 'retry'
-    }
+  if (appKind === 'ready-man') {
+    label = t('sidebarPill.ready', 'Orca ready')
+    title = appVer ? t('sidebarPill.readyTitle', 'Orca v{{v}} ready', { v: appVer }) : undefined
   } else {
-    phase = 'offer'
-    if (appKind === 'ready-man') {
-      label = t('sidebarPill.ready', 'Orca ready')
-      title = appVer ? t('sidebarPill.readyTitle', 'Orca v{{v}} ready', { v: appVer }) : undefined
-    } else {
-      label =
-        appKind === 'wait'
-          ? t('updates.installBlock.waitingLabel', 'Update waiting')
-          : t('sidebarPill.avail', 'Orca update')
-      ak = appKind === 'avail' ? 'update' : null
-    }
+    label =
+      appKind === 'wait'
+        ? t('updates.installBlock.waitingLabel', 'Update waiting')
+        : t('sidebarPill.avail', 'Orca update')
   }
 
-  const actLabel =
-    ak === 'update' ? t('agentCliUpdate.update', 'Update') : t('common.retry', 'Retry')
-  const action = ak ? { kind: ak, label: actLabel } : null
-  const canDismiss = (phase === 'offer' || phase === 'failed') && Boolean(dismissAppVer)
+  const canDismiss = Boolean(dismissAppVer)
   return {
-    phase,
     label,
     title,
-    action,
     appKind,
     appVer,
     dismissAppVer,
