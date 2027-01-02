@@ -8,7 +8,7 @@ import {
 } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationWorkerServer } from '../../runtime/orchestration/federation/environment-transport'
-import { serverSupportsNow } from '../../runtime/orchestration/federation/remote-owned/remote-owned-capabilities'
+import { serverSupportsNow } from '../../runtime/orchestration/federation/remote-owned/remote-owned-server-capability'
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { resolveDispatchCreator } from '../../runtime/rpc/methods/orchestration/runs/dispatch-creator'
 import { dispatchWithoutGitHub } from '../../runtime/orchestration/workers/launch/worker-without-github-mark'

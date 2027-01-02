@@ -1,0 +1,647 @@
+---
+# Source: orca-worker-pool/templates/namespace.yaml
+# The pool's own namespace, enforcing the restricted Pod Security Standard. Install without --create-namespace.
+# Kept on uninstall: deleting it would delete the volumes the manager made.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: workers
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+  annotations:
+    helm.sh/resource-policy: keep
+---
+# Source: orca-worker-pool/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+spec:
+  # The pods that run agents; the on-demand manager has its own policy below.
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: orca-worker
+      app.kubernetes.io/instance: example
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: NotIn, values: [manager]}
+  # Members dial out; nothing dials in.
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.10/32
+      ports:
+        - protocol: TCP
+          port: 6768
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Private, carrier-grade NAT and link-local (cloud metadata) ranges stay closed.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+    - to:
+        - ipBlock:
+            cidr: 10.0.0.10/32
+      ports:
+        - protocol: TCP
+          port: 8443
+    - to:
+        - ipBlock:
+            cidr: 10.0.1.0/24
+---
+# Source: orca-worker-pool/templates/networkpolicy.yaml
+# The manager runs no agents and nothing dials it. It calls the Kubernetes API, whose address a NetworkPolicy
+# cannot name: its egress is limited (the members' rules plus the API) only with networkPolicy.apiServerCIDR.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: example-manager
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: orca-worker
+      app.kubernetes.io/instance: example
+      app.kubernetes.io/component: manager
+  policyTypes:
+    - Ingress
+---
+# Source: orca-worker-pool/templates/manager.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: example-manager
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+automountServiceAccountToken: false
+---
+# Source: orca-worker-pool/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: example
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+automountServiceAccountToken: false
+---
+# Source: orca-worker-pool/templates/manager.yaml
+# The worker pod the manager makes per start: it adds the name, size and home volume.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: example-manager
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+data:
+  worker-pod.yaml: |
+    metadata:
+      labels:
+        app.kubernetes.io/name: orca-worker
+        app.kubernetes.io/instance: example
+        app.kubernetes.io/part-of: example
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: orca-worker-pool-0.1.0
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: example
+      priorityClassName: low
+      terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+        - name: example-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: machine-id
+          image: registry.example.com/orca/worker@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              home=$1
+              saved="$home/.orca-machine-id"
+              valid() { printf '%s' "$1" | grep -Eq '^[0-9a-f]{32}$' && [ "$1" != 00000000000000000000000000000000 ]; }
+              id=$(cat "$saved" 2>/dev/null || true)
+              # A home whose credentials were sealed under the image's id before this init existed keeps that id.
+              if ! valid "$id" && [ -n "$(find "$home" -maxdepth 4 -name 'orcad-secret-store-*.json' 2>/dev/null | head -n 1)" ]; then
+                id=$(cat /etc/machine-id 2>/dev/null || true)
+              fi
+              valid "$id" || id=$(tr -d '-' </proc/sys/kernel/random/uuid)
+              printf '%s\n' "$id" >"$saved"
+              printf '%s\n' "$id" >/run/orca-machine/machine-id
+            - machine-id
+            - "/var/lib/orca"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: home
+              mountPath: /var/lib/orca
+            - name: machine-id
+              mountPath: /run/orca-machine
+      containers:
+        - name: orca
+          image: registry.example.com/orca/worker@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          command:
+            - "/usr/bin/tini"
+            - "--"
+            - /bin/sh
+            - -c
+          # One serve per volume (flock); it dials out to the coordinator with the mounted join link.
+          args:
+            - |
+              set -eu
+              mkdir -p "/var/lib/orca/workspaces"
+              exec flock --no-fork --nonblock "/var/lib/orca/.orca-serve.lock" \
+                orca-ide serve --bind 127.0.0.1 --port 6768 --no-pairing \
+                --join-file /etc/orca-join/link \
+                --project-root "/var/lib/orca/workspaces"
+          env:
+            - name: ORCA_ELECTRON_NO_SANDBOX
+              value: "1"
+            - name: ORCA_WORKER_FLEET
+              value: "1"
+            - name: ORCA_RESUME_WORK_ON_RESTART
+              value: "1"
+            - name: ORCA_INSTANCE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            limits:
+              memory: 2Gi
+            requests:
+              cpu: "1"
+              memory: 2Gi
+          # serve listens on loopback only, so probes run inside the pod.
+          startupProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "const s = require(\"node:net\").connect(6768, \"127.0.0.1\"); s.on(\"connect\", () => s.end()); s.on(\"error\", () => process.exit(1));"
+            timeoutSeconds: 2
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "const s = require(\"node:net\").connect(6768, \"127.0.0.1\"); s.on(\"connect\", () => s.end()); s.on(\"error\", () => process.exit(1));"
+            timeoutSeconds: 2
+            periodSeconds: 5
+          volumeMounts:
+            - name: home
+              mountPath: /var/lib/orca
+            - name: join
+              mountPath: /etc/orca-join
+              readOnly: true
+            - name: machine-id
+              mountPath: /etc/machine-id
+              subPath: machine-id
+              readOnly: true
+            - mountPath: /etc/ssl/corp
+              name: ca-bundle
+              readOnly: true
+      volumes:
+        - name: join
+          secret:
+            secretName: example-join
+            # 0400 in decimal: the manager reads this template as YAML 1.2, where 0400 is four hundred.
+            defaultMode: 256
+            items:
+              - key: link
+                path: link
+        - name: machine-id
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - configMap:
+            defaultMode: 292
+            name: corp-ca
+          name: ca-bundle
+---
+# Source: orca-worker-pool/templates/manager.yaml
+# Only this namespace, only what the manager needs to make, label and remove the pool's pods, volumes and pod tokens.
+# RBAC cannot narrow creates by name or content: run the pool in its own namespace (namespace.create) and, on
+# Kubernetes 1.30+, set manager.admissionPolicy.enabled to pin what the manager may create.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: example-manager
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, create, patch, delete]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, list, create, delete]
+  # Each pod's one-time join token, in a Secret only that pod mounts.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+---
+# Source: orca-worker-pool/templates/manager.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: example-manager
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: example-manager
+subjects:
+  - kind: ServiceAccount
+    name: example-manager
+    namespace: workers
+---
+# Source: orca-worker-pool/templates/manager.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: example-manager
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+spec:
+  replicas: 1
+  # One manager at a time: a second would join while the first still holds the pool.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: orca-worker
+      app.kubernetes.io/instance: example
+      app.kubernetes.io/component: manager
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: orca-worker
+        app.kubernetes.io/instance: example
+        app.kubernetes.io/part-of: example
+        app.kubernetes.io/managed-by: Helm
+        helm.sh/chart: orca-worker-pool-0.1.0
+        app.kubernetes.io/component: manager
+      annotations:
+        # A changed worker pod template restarts the manager, so new pods use it.
+        checksum/worker-pod: dbcaa643668433d32917d36f43b0c2bf605acc52b45f86a9740e88ea60842247
+    spec:
+      serviceAccountName: example-manager
+      # The API token goes to the manager container only (kube-api below), not to its init container.
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: example-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: machine-id
+          image: registry.example.com/orca/worker@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              home=$1
+              saved="$home/.orca-machine-id"
+              valid() { printf '%s' "$1" | grep -Eq '^[0-9a-f]{32}$' && [ "$1" != 00000000000000000000000000000000 ]; }
+              id=$(cat "$saved" 2>/dev/null || true)
+              # A home whose credentials were sealed under the image's id before this init existed keeps that id.
+              if ! valid "$id" && [ -n "$(find "$home" -maxdepth 4 -name 'orcad-secret-store-*.json' 2>/dev/null | head -n 1)" ]; then
+                id=$(cat /etc/machine-id 2>/dev/null || true)
+              fi
+              valid "$id" || id=$(tr -d '-' </proc/sys/kernel/random/uuid)
+              printf '%s\n' "$id" >"$saved"
+              printf '%s\n' "$id" >/run/orca-machine/machine-id
+            - machine-id
+            - "/var/lib/orca"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: home
+              mountPath: /var/lib/orca
+            - name: machine-id
+              mountPath: /run/orca-machine
+      containers:
+        - name: manager
+          image: registry.example.com/orca/worker@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          command:
+            - "/usr/bin/tini"
+            - "--"
+            - /bin/sh
+            - -c
+          args:
+            - |
+              set -eu
+              mkdir -p "/var/lib/orca/workspaces"
+              exec orca-ide serve --bind 127.0.0.1 --port 6768 --no-pairing \
+                --join-file /etc/orca-join/manager-link \
+                --project-root "/var/lib/orca/workspaces"
+          env:
+            - name: ORCA_ELECTRON_NO_SANDBOX
+              value: "1"
+            - name: ORCA_WORKER_FLEET
+              value: "1"
+            - name: ORCA_POOL_MANAGER
+              value: "1"
+            - name: ORCA_POOL_NAME
+              value: "example"
+            - name: ORCA_POOL_POD_PREFIX
+              value: "example"
+            - name: ORCA_POOL_WORKER_TEMPLATE
+              value: /etc/orca-pool/worker-pod.yaml
+            - name: ORCA_POOL_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: ORCA_INSTANCE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # What this install runs with; Orca shows "Needs helm upgrade" when its settings differ.
+            - name: ORCA_POOL_CHART_VALUES
+              value: "{\"agentsPerPod\":0,\"chartVersion\":\"0.1.0\",\"image\":\"registry.example.com/orca/worker@sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"managerCpu\":0.5,\"managerMemoryMib\":2048,\"networkPolicy\":true,\"persistence\":true,\"storageClass\":\"standard\",\"storageGib\":20,\"volumeRetire\":\"reuse\"}"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            limits:
+              memory: 2Gi
+            requests:
+              cpu: 500m
+              memory: 2Gi
+          startupProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "const s = require(\"node:net\").connect(6768, \"127.0.0.1\"); s.on(\"connect\", () => s.end()); s.on(\"error\", () => process.exit(1));"
+            timeoutSeconds: 2
+            periodSeconds: 5
+            failureThreshold: 60
+          volumeMounts:
+            - name: home
+              mountPath: /var/lib/orca
+            - name: join
+              mountPath: /etc/orca-join
+              readOnly: true
+            - name: worker-pod
+              mountPath: /etc/orca-pool
+              readOnly: true
+            - name: machine-id
+              mountPath: /etc/machine-id
+              subPath: machine-id
+              readOnly: true
+            - name: kube-api
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+      volumes:
+        # The manager keeps nothing: a restarted one rejoins and finds its pods by their labels.
+        - name: home
+          emptyDir: {}
+        - name: join
+          secret:
+            secretName: example-join
+            defaultMode: 0400
+            items:
+              - key: manager-link
+                path: manager-link
+        - name: worker-pod
+          configMap:
+            name: example-manager
+        - name: machine-id
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: kube-api
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+---
+# Source: orca-worker-pool/templates/admission-policy.yaml
+# RBAC cannot narrow "create pods" by name or content: this policy lets the manager's account create, change and
+# delete only this pool's objects, and create only worker pods made from the chart's template: its containers
+# (image, command, args, securityContext), its pod securityContext and its volumes, each source as rendered.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: orca-pool-workers-example
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [pods, persistentvolumeclaims, secrets]
+  matchConditions:
+    - name: pool-manager
+      expression: "request.userInfo.username == 'system:serviceaccount:workers:example-manager'"
+  variables:
+    - name: obj
+      expression: "request.operation == 'DELETE' ? oldObject : object"
+    - name: role
+      expression: "has(variables.obj.metadata.labels) && 'orca.dev/role' in variables.obj.metadata.labels ? variables.obj.metadata.labels['orca.dev/role'] : ''"
+    - name: podCreate
+      expression: "request.operation == 'CREATE' && request.resource.resource == 'pods'"
+    - name: allContainers
+      expression: "object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : [])"
+  validations:
+    - expression: "has(variables.obj.metadata.labels) && 'orca.dev/pool' in variables.obj.metadata.labels && variables.obj.metadata.labels['orca.dev/pool'] == 'example'"
+      message: the pool manager may only touch objects of its own pool
+    - expression: "request.operation != 'UPDATE' || (has(oldObject.metadata.labels) && 'orca.dev/pool' in oldObject.metadata.labels && oldObject.metadata.labels['orca.dev/pool'] == 'example')"
+      message: the pool manager may only change objects of its own pool
+    - expression: "request.operation != 'UPDATE' || request.resource.resource != 'pods' || object.spec == oldObject.spec"
+      message: the pool manager may only relabel its pods
+    - expression: >-
+        !variables.podCreate || (
+          variables.role == 'worker' &&
+          object.metadata.name.startsWith('example-') &&
+          object.spec.serviceAccountName == 'example' &&
+          has(object.spec.automountServiceAccountToken) && object.spec.automountServiceAccountToken == false &&
+          !(has(object.spec.hostNetwork) && object.spec.hostNetwork) &&
+          !(has(object.spec.hostPID) && object.spec.hostPID) &&
+          !(has(object.spec.hostIPC) && object.spec.hostIPC) &&
+          !has(object.spec.ephemeralContainers)
+        )
+      message: the pool manager may only create worker pods from the chart's template
+    - expression: >-
+        !variables.podCreate || (has(object.spec.containers) && (size(object.spec.containers) == 1 && (has(object.spec.containers[0].args) && (size(object.spec.containers[0].args) == 1 && object.spec.containers[0].args[0] == 'set -eu\nmkdir -p "/var/lib/orca/workspaces"\nexec flock --no-fork --nonblock "/var/lib/orca/.orca-serve.lock" \\\n  orca-ide serve --bind 127.0.0.1 --port 6768 --no-pairing \\\n  --join-file /etc/orca-join/link \\\n  --project-root "/var/lib/orca/workspaces"\n') && has(object.spec.containers[0].command) && (size(object.spec.containers[0].command) == 4 && object.spec.containers[0].command[0] == '/usr/bin/tini' && object.spec.containers[0].command[1] == '--' && object.spec.containers[0].command[2] == '/bin/sh' && object.spec.containers[0].command[3] == '-c') && has(object.spec.containers[0].image) && object.spec.containers[0].image == 'registry.example.com/orca/worker@sha256:0000000000000000000000000000000000000000000000000000000000000000' && has(object.spec.containers[0].name) && object.spec.containers[0].name == 'orca' && has(object.spec.containers[0].securityContext) && (has(object.spec.containers[0].securityContext.allowPrivilegeEscalation) && object.spec.containers[0].securityContext.allowPrivilegeEscalation == false && has(object.spec.containers[0].securityContext.capabilities) && (has(object.spec.containers[0].securityContext.capabilities.drop) && (size(object.spec.containers[0].securityContext.capabilities.drop) == 1 && object.spec.containers[0].securityContext.capabilities.drop[0] == 'ALL'))))))
+      message: the pool manager may only create worker pods with the template's containers (image, command, args, securityContext)
+    - expression: >-
+        !variables.podCreate || (has(object.spec.initContainers) && (size(object.spec.initContainers) == 1 && (!has(object.spec.initContainers[0].args) && has(object.spec.initContainers[0].command) && (size(object.spec.initContainers[0].command) == 5 && object.spec.initContainers[0].command[0] == '/bin/sh' && object.spec.initContainers[0].command[1] == '-c' && object.spec.initContainers[0].command[2] == 'set -eu\nhome=$1\nsaved="$home/.orca-machine-id"\nvalid() { printf \'%s\' "$1" | grep -Eq \'^[0-9a-f]{32}$\' && [ "$1" != 00000000000000000000000000000000 ]; }\nid=$(cat "$saved" 2>/dev/null || true)\n# A home whose credentials were sealed under the image\'s id before this init existed keeps that id.\nif ! valid "$id" && [ -n "$(find "$home" -maxdepth 4 -name \'orcad-secret-store-*.json\' 2>/dev/null | head -n 1)" ]; then\n  id=$(cat /etc/machine-id 2>/dev/null || true)\nfi\nvalid "$id" || id=$(tr -d \'-\' </proc/sys/kernel/random/uuid)\nprintf \'%s\\n\' "$id" >"$saved"\nprintf \'%s\\n\' "$id" >/run/orca-machine/machine-id\n' && object.spec.initContainers[0].command[3] == 'machine-id' && object.spec.initContainers[0].command[4] == '/var/lib/orca') && has(object.spec.initContainers[0].image) && object.spec.initContainers[0].image == 'registry.example.com/orca/worker@sha256:0000000000000000000000000000000000000000000000000000000000000000' && has(object.spec.initContainers[0].name) && object.spec.initContainers[0].name == 'machine-id' && has(object.spec.initContainers[0].securityContext) && (has(object.spec.initContainers[0].securityContext.allowPrivilegeEscalation) && object.spec.initContainers[0].securityContext.allowPrivilegeEscalation == false && has(object.spec.initContainers[0].securityContext.capabilities) && (has(object.spec.initContainers[0].securityContext.capabilities.drop) && (size(object.spec.initContainers[0].securityContext.capabilities.drop) == 1 && object.spec.initContainers[0].securityContext.capabilities.drop[0] == 'ALL')) && has(object.spec.initContainers[0].securityContext.readOnlyRootFilesystem) && object.spec.initContainers[0].securityContext.readOnlyRootFilesystem == true))))
+      message: the pool manager may only create worker pods with the template's initContainers (image, command, args, securityContext)
+    - expression: >-
+        !variables.podCreate || (
+          has(object.spec.securityContext) && (has(object.spec.securityContext.fsGroup) && object.spec.securityContext.fsGroup == 1000 && has(object.spec.securityContext.fsGroupChangePolicy) && object.spec.securityContext.fsGroupChangePolicy == 'OnRootMismatch' && has(object.spec.securityContext.runAsGroup) && object.spec.securityContext.runAsGroup == 1000 && has(object.spec.securityContext.runAsNonRoot) && object.spec.securityContext.runAsNonRoot == true && has(object.spec.securityContext.runAsUser) && object.spec.securityContext.runAsUser == 1000 && has(object.spec.securityContext.seccompProfile) && (has(object.spec.securityContext.seccompProfile.type) && object.spec.securityContext.seccompProfile.type == 'RuntimeDefault')) &&
+          !has(object.spec.securityContext.sysctls) &&
+          object.spec.securityContext.runAsNonRoot == true && object.spec.securityContext.runAsUser != 0 &&
+          variables.allContainers.all(c, has(c.securityContext) &&
+            has(c.securityContext.allowPrivilegeEscalation) && c.securityContext.allowPrivilegeEscalation == false &&
+            !(has(c.securityContext.privileged) && c.securityContext.privileged) &&
+            has(c.securityContext.capabilities) && has(c.securityContext.capabilities.drop) && 'ALL' in c.securityContext.capabilities.drop &&
+            (!has(c.securityContext.capabilities.add) || size(c.securityContext.capabilities.add) == 0) &&
+            !(has(c.securityContext.runAsUser) && c.securityContext.runAsUser == 0) &&
+            !(has(c.securityContext.runAsNonRoot) && !c.securityContext.runAsNonRoot) &&
+            !(has(c.securityContext.procMount) && c.securityContext.procMount != 'Default') &&
+            !(has(c.securityContext.seccompProfile) && c.securityContext.seccompProfile.type != 'RuntimeDefault'))
+        )
+      message: the pool manager may only create worker pods with the template's securityContext (non-root, no privilege, all capabilities dropped)
+    - expression: >-
+        !variables.podCreate || !has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.hostPath) && (
+          (v.name == 'home' && (has(v.emptyDir) || (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName.startsWith('example-')))) ||
+          (v.name == 'pod-token' && has(v.secret) && has(v.secret.secretName) && v.secret.secretName.startsWith(object.metadata.name + '-token-')) ||
+          (has(v.name) && v.name == 'join' && has(v.secret) && (has(v.secret.defaultMode) && v.secret.defaultMode == 256 && has(v.secret.items) && (size(v.secret.items) == 1 && (has(v.secret.items[0].key) && v.secret.items[0].key == 'link' && has(v.secret.items[0].path) && v.secret.items[0].path == 'link')) && has(v.secret.secretName) && v.secret.secretName == 'example-join')) ||
+          (has(v.emptyDir) && (has(v.emptyDir.medium) && v.emptyDir.medium == 'Memory' && has(v.emptyDir.sizeLimit) && v.emptyDir.sizeLimit == '1Mi') && has(v.name) && v.name == 'machine-id') ||
+          (has(v.configMap) && (has(v.configMap.defaultMode) && v.configMap.defaultMode == 292 && has(v.configMap.name) && v.configMap.name == 'corp-ca') && has(v.name) && v.name == 'ca-bundle')
+        ))
+      message: the pool manager may only mount the template's volumes as rendered, its pods' own home and token volumes, and never hostPath
+    - expression: >-
+        request.operation != 'CREATE' || request.resource.resource != 'persistentvolumeclaims' || (
+          variables.role == 'volume' &&
+          object.metadata.name.startsWith('example-') &&
+          !has(object.spec.dataSource) && !has(object.spec.dataSourceRef) && !has(object.spec.volumeName)
+        )
+      message: the pool manager may only create new, empty volumes for its pods
+    - expression: >-
+        request.operation != 'CREATE' || request.resource.resource != 'secrets' || (
+          variables.role == 'pod-token' && object.type == 'Opaque' &&
+          has(object.metadata.ownerReferences) && object.metadata.ownerReferences.all(o, o.kind == 'Pod')
+        )
+      message: the pool manager may only create its pods' join token Secrets
+---
+# Source: orca-worker-pool/templates/admission-policy.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: orca-pool-workers-example
+  labels:
+    app.kubernetes.io/name: orca-worker
+    app.kubernetes.io/instance: example
+    app.kubernetes.io/part-of: example
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: orca-worker-pool-0.1.0
+spec:
+  policyName: orca-pool-workers-example
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: workers

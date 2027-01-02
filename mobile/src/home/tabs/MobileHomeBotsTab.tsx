@@ -6,8 +6,11 @@ import type { HostInstance } from 'react-native'
 import { BOT_HERO_FACE } from '../../bots/avatars/MobileBotAvatar'
 import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
+import {
+  MobileOfflineBotHostsSheet,
+  useOfflineBotHostsSheet
+} from '../../bots/MobileOfflineBotHostsSheet'
 import { pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
-import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
@@ -19,9 +22,10 @@ import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { ForceReconnect } from '../../transport/connection/rpc-client-context-contract'
-import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
+import type { HomeBotRow } from '../bots/home-bot-rows'
 import { homeBotsNotice, openInFeedMessage } from '../bots/home-bots-notice'
 import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
+import { homeBotsUpdateTarget, HomeBotsUpdateRows } from '../bots/HomeBotsUpdateRows'
 import { MobileHomeBotsList } from '../bots/MobileHomeBotsList'
 import { useNeedsYouFullList } from '../bots/MobileHomeNeedsYouPage'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
@@ -75,6 +79,7 @@ export function MobileHomeBotsTab(props: {
   const [query, setQuery] = useState('')
   const [barHeight, setBarHeight] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
+  const offlineHosts = useOfflineBotHostsSheet()
   const newRef = useRef<HostInstance>(null)
   const { onBarHeightChange } = props
   const onBarHeight = useCallback(
@@ -165,6 +170,7 @@ export function MobileHomeBotsTab(props: {
         onClose={() => setMenuOpen(false)}
       />
       {newGroup.sheets}
+      <MobileOfflineBotHostsSheet hosts={offlineHosts.hosts} onClose={offlineHosts.close} />
     </>
   )
   const { rows } = bots
@@ -411,7 +417,11 @@ export function MobileHomeBotsTab(props: {
             {...needsYou.listProps}
           />
           {!narrowed && notice.lines.length > 0 ? (
-            <MobileBotsListEnd lines={notice.lines} underRows={listedRows.length > 0} />
+            <MobileBotsListEnd
+              lines={notice.lines}
+              underRows={listedRows.length > 0}
+              onManageHosts={offlineHosts.open}
+            />
           ) : null}
           <View style={styles.content}>
             {!narrowed && notice.updates.length > 0 ? (
@@ -458,30 +468,6 @@ function useBotsTabNotice(
         ? { kind: 'waiting' as const }
         : homeBotsNotice(bots, t, requests, canCreate, onDemandHosts),
     [loading, bots, t, requests, canCreate, onDemandHosts]
-  )
-}
-
-/** The paired computer, with its Update; a server is named and its computer updates it. */
-function homeBotsUpdateTarget(entry: HomeBotsUnavailable) {
-  const hostId = pairedHostIdOfBotsKey(entry.key)
-  return entry.desktopLabel === undefined && hostId
-    ? { hostId, hostName: entry.label }
-    : { serverName: entry.label }
-}
-
-function HomeBotsUpdateRows(props: { entries: readonly HomeBotsUnavailable[] }) {
-  const t = useMobileTranslation()
-  return (
-    <ListGroup>
-      {props.entries.map((entry) => (
-        <HostUpdateNotice
-          key={entry.key}
-          variant="row"
-          feature={t('home.bots.needsNewerOrca', 'Bots need a newer version.')}
-          {...homeBotsUpdateTarget(entry)}
-        />
-      ))}
-    </ListGroup>
   )
 }
 

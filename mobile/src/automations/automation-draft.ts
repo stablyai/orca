@@ -254,7 +254,8 @@ export function validateAutomationDraft(
   return null
 }
 
-function editableFields(draft: AutomationDraft): UpdateFields {
+// Shared by create and update, so nothing an update may clear with null.
+function editableFields(draft: AutomationDraft): Omit<UpdateFields, 'runsOn'> {
   return {
     name: draft.name.trim(),
     prompt: draft.prompt,

@@ -1,3 +1,4 @@
+import { usageLimitAccountFacts } from '../../worker-accounts/worker-account-report-facts'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
@@ -165,7 +166,8 @@ export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string
 }
 
 /** Waiting on mail or a live background task, or a clean finish that already reported or rests on its
- *  own question, rejected report or helpers, is deliberate. A failed request a chat showed never is. */
+ *  own question, rejected report, helpers or running parent worker, is deliberate. A failed request a
+ *  chat showed never is. */
 export function isDeliberateRest(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
@@ -196,7 +198,8 @@ export function isDeliberateRest(
   if (
     dispatchWait ||
     db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
-    (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))
+    (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId)) ||
+    db.dispatchLookup.hasRunningAttachedParent(dispatchId)
   ) {
     return runWait ?? true
   }
@@ -222,6 +225,7 @@ export function sendWorkerReport(
     dispatchId,
     handle: stop.from,
     ...(stop.requestError ? stop.requestError.facts : { stopReason: stop.reason }),
+    ...usageLimitAccountFacts(db, dispatchId, stop.requestError?.kind),
     ...(stop.closedBy ? { closedBy: stop.closedBy } : {}),
     ...(stop.approval ? { approval: stop.approval } : {})
   }

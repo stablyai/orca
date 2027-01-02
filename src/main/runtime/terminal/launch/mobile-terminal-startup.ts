@@ -54,6 +54,8 @@ type ResumableAgentSessionSource = {
   launchConfig?: SleepingAgentLaunchConfig
   /** Explicit launch model/effort to carry onto the resumed command (e.g. worker follow-up). */
   launchPreferences?: AgentLaunchPreferences
+  /** Resume in the workspace folder, not the one the transcript recorded (a worker moved here). */
+  resumeInWorktree?: boolean
   workerDispatchId?: string
 }
 
@@ -148,7 +150,8 @@ export class RuntimeMobileTerminalCommands {
           isRemote: Boolean(workspace.connectionId),
           shellOverride: launchRuntime.pty.shellOverride
         })
-      })
+      }),
+      ...(record.resumeInWorktree ? { resumeInSessionCwd: true } : {})
     })
     const workerBrief =
       record.agent === 'codebuddy' && record.workerDispatchId

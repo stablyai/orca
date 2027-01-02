@@ -10,6 +10,7 @@ import { cannotKeepGitHubApart } from '../../../../../../orchestration/workers/l
 import { withoutBotLaunchChoicesOffHost } from '../worker-bot-launch-defaults'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import type { WorkerStartInput } from '../worker-start-input'
+import { attachedRoleOf } from './worker-placement-guards'
 import {
   joinWorkerStartWarnings,
   settleWorkerLaunchPreferencesForMode,
@@ -31,7 +32,7 @@ type WorkerSurfaceFactoryArgs = {
   dispatchId: string
   terminalTitle: string
   parentPermission?: CoordinatorChatPermission
-  params: Pick<WorkerStartInput, 'modelFromBotChat' | 'effortFromBotChat'>
+  params: Pick<WorkerStartInput, 'modelFromBotChat' | 'effortFromBotChat' | 'with' | 'role'>
   /** The mode preflight chose; a terminal's launch is already settled for its host. */
   mode: AgentLaunchModeReceipt
   launch: ResolvedWorkerLaunch
@@ -90,6 +91,8 @@ export function workerSurfaceFactory(
         throw cannotKeepGitHubApart(agent)
       }
       recordSurfaceStage(args, worktreeId)
+      // Read before the launch is settled again below, which rebuilds it without the account.
+      const { accountEnv } = args.launch
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       if (args.mode.mode === 'structured') {
         args.launch = await withoutBotLaunchChoicesOffHost({
@@ -117,7 +120,9 @@ export function workerSurfaceFactory(
         runtime: args.runtime,
         worktreeId,
         agent,
+        ...attachedRoleOf(args.params),
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(accountEnv ? { accountEnv } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         title: args.terminalTitle,

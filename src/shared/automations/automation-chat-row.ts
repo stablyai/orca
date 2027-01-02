@@ -33,7 +33,8 @@ const SOURCE_MARKS = {
   teams: 'teams',
   gmail: 'google',
   calendar: 'google',
-  webhook: 'webhook'
+  webhook: 'webhook',
+  fleet: 'event'
 } as const satisfies Record<AutomationEventSource, AutomationRowMark>
 
 /** A saved automation's mark: the connector of its first event, else a wait's hourglass or a clock. */

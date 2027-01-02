@@ -129,6 +129,7 @@ class Harness {
       holdsMail: (sessionId) => chatHoldsAgentMail(this.runtime(), sessionId),
       terminal: () => null,
       terminalHandingOver: () => false,
+      shellOpen: () => false,
       botDeleted: (botId) => this.deletedBots.has(botId)
     }
     this.reconciler = new QuestionReconciler(this.db, {

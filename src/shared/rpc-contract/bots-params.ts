@@ -274,6 +274,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    runsOn,
     codeWork,
     questions,
     ...rest
@@ -283,6 +284,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest,
     ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
     ...(questions !== undefined ? { questions: questions ?? undefined } : {})
+  }
+  if (runsOn === null) {
+    delete next.runsOn
+  } else if (runsOn !== undefined) {
+    next.runsOn = runsOn
   }
   if (projectId === null) {
     delete next.projectId
@@ -383,3 +389,23 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ? withUnrecordedBotHomeAgents(next, bot.agent)
     : next
 }
+
+/** The coordinator's copies of its fleet hosts' bots; `environmentId` limits them to one host. */
+export const BotHostCopiesList = lazyZodSchema(() => z.object({ environmentId: OptionalString }))
+
+/** One copied bot of a fleet host. */
+export const BotHostCopyRef = lazyZodSchema(() =>
+  z.object({
+    environmentId: requiredString('Missing host id'),
+    botId: requiredString('Missing bot id')
+  })
+)
+
+/** Makes a copied bot again on `to` (a fleet host's name or id); absent, on this computer. */
+export const BotHostCopyRevive = lazyZodSchema(() =>
+  z.object({
+    environmentId: requiredString('Missing host id'),
+    botId: requiredString('Missing bot id'),
+    to: OptionalString
+  })
+)

@@ -1,5 +1,7 @@
 // What workerShow, workerList, workerRelease and an older host's workerRead answer, as the CLI reads it.
 import type { RuntimeTerminalRead } from '../../terminal/runtime/runtime-terminal-contracts'
+import type { PlacementExplanation } from '../hosts/host-placement-explain'
+import type { WorkerAttachment } from './worker-attach-contract'
 
 export type WorkerProjection = {
   runId?: string
@@ -24,6 +26,11 @@ export type WorkerProjection = {
 }
 
 export type WorkerShowResult = {
+  /** Why a selector placed it on its host, and why not each other one; null when none did. */
+  placement?: PlacementExplanation | null
+  /** What this agent is attached to (worker-start --with), and the agents attached to it. */
+  attachedTo?: WorkerAttachment
+  attachments?: WorkerAttachment[]
   dispatch: {
     id: string
     /** Hosts before v1.4.199 name it `task_id`. */

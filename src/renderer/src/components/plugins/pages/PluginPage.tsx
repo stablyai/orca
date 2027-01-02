@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useMobilePageEscape } from '@/components/mobile/use-mobile-page-escape'
+import { useRailPageEscape } from '@/components/rail-page/use-rail-page-escape'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageMoreMenu } from '@/components/rail-page/RailPageHeader'
 import PluginPanel from '@/components/right-sidebar/plugin-panels/PluginPanel'
@@ -24,7 +24,7 @@ export function PluginPage({
   const { title, pluginName } = live ?? page
   const hidden = useAppStoreKey('activityBarHidden', (ids) => isPluginPageHidden(ids, tabKey))
   const { closePluginsPage, openPluginsPage } = appStoreActions
-  useMobilePageEscape(closePluginsPage)
+  useRailPageEscape(closePluginsPage)
   useEffect(() => {
     // Back and Forward keep focus while their arrow still works; every other way in moves it to the page.
     if (!document.activeElement?.matches('.sidebar-toggle:enabled')) {

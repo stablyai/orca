@@ -15,6 +15,7 @@ import type { WorkerStartMutation } from './worker-start-mutation'
 import type { WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import type { ArchivedWorkerResume } from './worker-start-archive-resume'
 
 export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   /** Set internally when `model`/`effort` were defaulted from `--retry-of`, a follow-up or a bot's chat, never supplied by callers. */
@@ -25,6 +26,10 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   effortFromBotChat?: true
   /** Set internally when `worktree` was defaulted from `--retry-of`, never supplied by callers. */
   inheritedWorktree?: boolean
+  /** Set internally once `resumeFrom` restored the archive into this start's worktree. */
+  archivedResume?: ArchivedWorkerResume
+  /** Set internally for an attached tester or reviewer: its role's git guard and own directories. */
+  attachEnv?: Record<string, string>
   /** Set internally when `agent` was inherited from a local custom ACP `--retry-of` Dispatch, never supplied by callers. */
   inheritedCustomAcpAgent?: boolean
   /** Set internally when `forQuestion` is the caller's only open question, never supplied by callers. */

@@ -1,8 +1,21 @@
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const
 
 export function formatBytes(bytes: number): string {
+  const { value, unitIndex } = scaleBytes(bytes)
+  return `${value.toFixed(precisionFor(value, unitIndex))} ${BYTE_UNITS[unitIndex]}`
+}
+
+/** Used over total in the total's unit and precision, e.g. "19.3/32.0 GB", "293/469 GB". */
+export function formatBytesOfTotal(used: number, total: number): string {
+  const { value, unitIndex } = scaleBytes(total)
+  const digits = precisionFor(value, unitIndex)
+  const usedValue = Math.max(0, used) / 1024 ** unitIndex
+  return `${usedValue.toFixed(digits)}/${value.toFixed(digits)} ${BYTE_UNITS[unitIndex]}`
+}
+
+function scaleBytes(bytes: number): { value: number; unitIndex: number } {
   if (!Number.isFinite(bytes) || bytes <= 0) {
-    return '0 B'
+    return { value: 0, unitIndex: 0 }
   }
 
   let value = bytes
@@ -18,7 +31,7 @@ export function formatBytes(bytes: number): string {
     rounded /= 1024
     unitIndex += 1
   }
-  return `${rounded.toFixed(precisionFor(rounded, unitIndex))} ${BYTE_UNITS[unitIndex]}`
+  return { value: rounded, unitIndex }
 }
 
 function precisionFor(value: number, unitIndex: number): number {

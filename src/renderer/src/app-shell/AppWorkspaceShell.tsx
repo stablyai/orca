@@ -48,6 +48,7 @@ import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { LeftSidebarStyleVariables } from './appearance/left-sidebar-appearance'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
+import { FleetPageGate } from '../components/fleet/FleetPageGate'
 
 // Skips the shell render each workspace switch causes; its props only change on toggle.
 const MemoFloatingTerminalToggleButton = memo(FloatingTerminalToggleButton)
@@ -191,6 +192,7 @@ function ActivePage({
       {activeView === 'activity' ? <ActivityPrototypePage /> : null}
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
+      {activeView === 'fleet' ? <FleetPageGate /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
       <BotDialogMounts />
       {windowUsesUnifiedSidebar(unifiedSidebar) && startPageShown ? <StartPageSidebarTour /> : null}

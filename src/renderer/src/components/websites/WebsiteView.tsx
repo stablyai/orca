@@ -9,7 +9,7 @@ import {
 import BrowserPane from '@/components/browser-pane/assemble-chrome/browser-workspace-pane'
 import { WebsiteChromeContext } from '@/components/browser-pane/assemble-chrome/website-chrome-context'
 import { BrowserExtensionSidePanelDock } from '@/components/browser-pane/extension-side-panel/BrowserExtensionSidePanelDock'
-import { useMobilePageEscape } from '@/components/mobile/use-mobile-page-escape'
+import { useRailPageEscape } from '@/components/rail-page/use-rail-page-escape'
 import { isPluginPageHidden, setPluginPageHidden } from '@/components/plugins/pages/plugin-pages'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
@@ -161,7 +161,7 @@ export default function WebsiteView({
     },
     [browser.id]
   )
-  useMobilePageEscape(active ? appStoreActions.closePluginsPage : null)
+  useRailPageEscape(active ? appStoreActions.closePluginsPage : null)
   useEffect(() => {
     // Back and Forward keep focus while their arrow still works, as on a plugin page.
     if (active && !document.activeElement?.matches('.sidebar-toggle:enabled')) {

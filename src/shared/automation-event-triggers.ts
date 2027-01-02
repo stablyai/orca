@@ -10,6 +10,12 @@ import {
   type AutomationGoogleTrigger,
   type GoogleEventSource
 } from './automation-google-triggers'
+import {
+  assertFleetTrigger,
+  FLEET_TRIGGER_EVENTS,
+  isFleetTrigger,
+  type AutomationFleetTrigger
+} from './automation-fleet-triggers'
 
 /**
  * What each source can start a bot automation on. Anyone in a place the bot and its owner are in may
@@ -51,7 +57,9 @@ export const AUTOMATION_EVENT_KINDS = {
   webhook: ['call'],
   // Checked on the host that holds the Google sign-in; never sent to Orca Cloud.
   gmail: ['new_email'],
-  calendar: ['starting_soon']
+  calendar: ['starting_soon'],
+  // Checked on the coordinator that runs the fleet; never sent to Orca Cloud.
+  fleet: FLEET_TRIGGER_EVENTS
 } as const
 
 /**
@@ -90,7 +98,10 @@ export function automationEventKind(source: string, event: string): AutomationEv
 }
 
 /** A connected app's events. */
-export type ConnectorEventSource = Exclude<AutomationEventSource, 'webhook' | GoogleEventSource>
+export type ConnectorEventSource = Exclude<
+  AutomationEventSource,
+  'webhook' | 'fleet' | GoogleEventSource
+>
 /** The apps this host is connected to itself, so it matches their rules. */
 export type LocalChatEventSource = 'lark' | 'telegram'
 /** The apps whose events come through Orca Cloud. */
@@ -101,16 +112,17 @@ export type AutomationEventTrigger =
   | AutomationConnectorEventTrigger
   | AutomationWebhookTrigger
   | AutomationGoogleTrigger
+  | AutomationFleetTrigger
 
 export function isConnectorSource(source: AutomationEventSource): source is ConnectorEventSource {
-  return source !== 'webhook' && !isGoogleTrigger({ source })
+  return source !== 'webhook' && !isGoogleTrigger({ source }) && !isFleetTrigger({ source })
 }
 
 /** A connected app's rule. */
 export function isConnectorTrigger(
   trigger: AutomationEventTrigger
 ): trigger is AutomationConnectorEventTrigger {
-  return !isWebhookTrigger(trigger) && !isGoogleTrigger(trigger)
+  return !isWebhookTrigger(trigger) && !isGoogleTrigger(trigger) && !isFleetTrigger(trigger)
 }
 
 export type AutomationLocalChatTrigger = Extract<
@@ -328,6 +340,9 @@ function assertThreadResults(automation: Automation): void {
   if (triggers.some((trigger) => isGoogleTrigger(trigger))) {
     throw refuse('A Gmail or Calendar event has no thread; send its results somewhere else.')
   }
+  if (triggers.some((trigger) => isFleetTrigger(trigger))) {
+    throw refuse('A fleet event has no thread; send its results somewhere else.')
+  }
   if (automation.bot?.runsIn !== 'new') {
     throw refuse(
       "A run that answers in the event's thread needs its own conversation (--runs-in new); --runs-in chat:<id> answers in that chat's own thread."
@@ -370,6 +385,10 @@ export function assertAutomationEventTriggers(automation: Automation): void {
     }
     if (isGoogleTrigger(trigger)) {
       assertGoogleTrigger(trigger)
+      continue
+    }
+    if (isFleetTrigger(trigger)) {
+      assertFleetTrigger(trigger)
       continue
     }
     assertTriggerFilters(trigger)

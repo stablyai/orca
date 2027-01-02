@@ -13,8 +13,10 @@ import { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-re
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
 import { OnDemandServerWorktreeRows } from '../../mobile-desktop-relay/on-demand-server-worktree-rows'
+import { readRelayHostBotCounts } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
 import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { RuntimeWindowPart } from '../../window-ownership/runtime-window-part'
 import type { RuntimeWorkspacesPart } from '../../workspaces/runtime-workspaces-part'
@@ -47,6 +49,11 @@ type PairedServerRelayHost = {
     parts: {
       events: Pick<RuntimeEvents, 'clientEvents'>
       host: Pick<RuntimeHostPart, 'getStatus' | 'peekStore' | 'readMachineName' | 'requireStore'>
+      orchestration: Pick<
+        OrcaRuntimeService['parts']['orchestration'],
+        'getExistingOrchestrationDbForReceipts'
+      >
+      bots: Pick<OrcaRuntimeService['parts']['bots'], 'pairedBotRosters'>
     }
   }
 }
@@ -143,7 +150,8 @@ export class PairedServerRelay {
           ...createRecipeVmRelayLookups(this.host.userDataPath, () =>
             this.host.runtime.parts.host.peekStore()?.getRepos()
           ),
-          pendingVmCheckouts: () => pendingVmCheckouts.current()
+          pendingVmCheckouts: () => pendingVmCheckouts.current(),
+          hostBotCounts: () => readRelayHostBotCounts(this.host.runtime)
         })
       : null
     this.detachHostChanges?.()

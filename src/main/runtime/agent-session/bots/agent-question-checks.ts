@@ -18,6 +18,7 @@ import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import { waitForStartupPhases } from '../../rpc/startup/startup-phase-wait'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 /** A start that never brings them all back stops holding the askers. */
 const TAKERS_BACK_CAP_MS = 120_000
@@ -74,7 +75,7 @@ export class AgentQuestionChecks {
   }
 
   private partyReads(): Omit<QuestionPartyReads, 'chatRunning'> {
-    const { mail, input, agents, host } = this.deps
+    const { mail, input, agents, host, records } = this.deps
     const chatMail = mail().orchestrationStructuredMailboxPointerDelivery
     return {
       liveSession: liveLineageSession,
@@ -105,6 +106,14 @@ export class AgentQuestionChecks {
         }
       },
       terminalHandingOver: (ptyId) => mail().orchestrationMailboxPointerDelivery.handingOver(ptyId),
+      shellOpen: (handle) => {
+        try {
+          const { pty } = records.getTerminalPtyForHandle(handle)
+          return pty.connected && isAgentlessPty(pty)
+        } catch {
+          return false
+        }
+      },
       botDeleted: (botId) => {
         // Not the bot list: it is also empty while no store is loaded.
         const bots = host.store?.getBots()
@@ -112,4 +121,14 @@ export class AgentQuestionChecks {
       }
     }
   }
+}
+
+function isAgentlessPty(pty: RuntimePtyWorktreeRecord): boolean {
+  return (
+    pty.launchAgent === null &&
+    pty.launchCommandAgent === null &&
+    pty.foregroundAgent === null &&
+    pty.lastAgentStatus === null &&
+    pty.agentSessionOwners.length === 0
+  )
 }

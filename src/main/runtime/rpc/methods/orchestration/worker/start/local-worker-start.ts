@@ -89,6 +89,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     reopensChat: Boolean(followUp?.retainedChat || (followUp?.reopen && !followUp.reopensTerminal)),
     targetLabel,
     runtime,
+    caller: callerSession,
     resolveTarget: async () =>
       createsWorktree
         ? { repo: (await creationTargetFor(coordinatorWorktreeId)).repoSelector }

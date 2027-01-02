@@ -6,15 +6,13 @@ import { ResourcePtyPanel, type ResourcePtyEndAllConfirmation } from '../pty/Res
 import type { useResourceUsageStatusController } from '../use-resource-usage-status-controller'
 import {
   renderDaemonUnreachableBanner,
-  renderResourceUsagePopoverHeaderActions,
-  renderResourceUsageSummary
+  renderResourceUsagePopoverHeaderActions
 } from './resource-usage-popover-summary'
-import { renderResourceUsagePopoverBody } from './resource-usage-popover-body'
-import { OrphanTerminalsBanner, ResourceUsageCleanupPanel } from './resource-usage-cleanup-panel'
-import { HostRecoveryBlock } from './resource-usage-host-notice-row'
+import { ResourceUsageCleanupPanel } from './resource-usage-cleanup-panel'
 import { LocalOnlyGate } from './resource-usage-machine-scope'
 import { OpenedMachineBar, ResourceMachines } from '../machines/ResourceMachines'
 import { UsageMachineSwitcher } from '../../usage/UsageMachineSwitcher'
+import { ResourceUsageResourcesTab } from '../ResourceUsageResourcesTab'
 
 export { ResourceUsageDialogs } from './ResourceUsageDialogs'
 
@@ -31,38 +29,14 @@ export function ResourceUsagePopoverPanel({
   const ptysLabel = t('resourceManager.ptys', 'PTYs')
   const {
     setOpen,
-    sortOption,
-    setSortOption,
-    collapsedRepos,
-    collapsedWorktrees,
-    appCollapsed,
-    setAppCollapsed,
-    activeWorktreeId,
-    setPopoverBodyNode,
     daemonActions,
-    resourceSnapshot,
-    memoryUnavailable,
     serverEnvironmentId,
-    serverProblem,
     spaceScanReady,
-    unifiedRepos,
-    teammateRows,
     orphanCount,
-    memoryMetricCopy,
-    ownerSplit,
-    commitToneClass,
-    commitBadgeLabel,
     daemonUnreachable,
     sessionsOnlyError,
-    toggleRepo,
-    toggleWorktree,
-    navigateToWorktree,
     navigateToTab,
-    openChat,
-    sharedAgentUsage,
-    deleteWorktree,
     handleOpenWorkspaceCleanup,
-    handleKillSession,
     handleKillOrphans,
     endingOrphans,
     openSpaceResults
@@ -168,71 +142,7 @@ export function ResourceUsagePopoverPanel({
                   onBack={() => showMachine(false)}
                 />
               )}
-              {controller.actionError && (
-                <p role="alert" className="px-3 py-2 text-xs text-destructive">
-                  {controller.actionError}
-                </p>
-              )}
-              {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
-              {(ownerSplit || serverProblem) && (
-                <div className="min-h-0 max-h-[40%] overflow-y-auto scrollbar-sleek">
-                  {renderResourceUsageSummary(
-                    {
-                      ownerSplit,
-                      hostTotalMemory: resourceSnapshot?.host.totalMemory,
-                      commitBadgeLabel,
-                      commitToneClass,
-                      agentsUnknown: controller.agentsUnknown,
-                      unknownReason: controller.serverUnknownReason
-                    },
-                    t
-                  )}
-                </div>
-              )}
-              <OrphanTerminalsBanner
-                orphanCount={orphanCount}
-                endingOrphans={endingOrphans}
-                onEndOrphans={handleKillOrphans}
-                onOpenCleanup={() => controller.setSelectedTab('cleanup')}
-                t={t}
-              />
-              {renderResourceUsagePopoverBody(
-                {
-                  setPopoverBodyNode,
-                  unifiedRepos,
-                  teammateRows,
-                  resourceSnapshot,
-                  memoryUnavailable,
-                  sortOption,
-                  setSortOption,
-                  memoryMetricCopy,
-                  collapsedRepos,
-                  toggleRepo,
-                  collapsedWorktrees,
-                  activeWorktreeId,
-                  toggleWorktree,
-                  navigateToWorktree,
-                  navigateToTab,
-                  openChat,
-                  sharedAgentUsage,
-                  deleteWorktree,
-                  handleKillSession,
-                  appCollapsed,
-                  setAppCollapsed,
-                  daemonUnreachable,
-                  hostRecovery:
-                    serverEnvironmentId && serverProblem ? (
-                      <HostRecoveryBlock
-                        problem={serverProblem}
-                        environmentId={serverEnvironmentId}
-                        hostLabel={controller.machine.shownLabel ?? serverEnvironmentId}
-                        onLeave={() => setOpen(false)}
-                        onReconnected={controller.refreshResources}
-                      />
-                    ) : null
-                },
-                t
-              )}
+              <ResourceUsageResourcesTab controller={controller} onLeave={() => setOpen(false)} />
             </>
           )}
         </TabsContent>

@@ -1,0 +1,100 @@
+---
+title: Worker Fleet
+description: Use one Orca as a coordinator and lend it the CPU, RAM and disk of other machines and Kubernetes pods, with placement, moves and shared logins.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+The worker fleet turns one Orca into a **coordinator** and other machines into **worker hosts**. You talk only to the coordinator. It decides where each [orchestration](/docs/cli/orchestration) worker runs, starts it there, and brings its messages, questions and results back. The worktree, the agent, its builds and its tests use the host's CPU, RAM and disk.
+
+<Callout title="Experimental">
+  The worker fleet is experimental. Turn it on under Settings → Experimental → **Worker fleet** on
+  the coordinator and on every host, or run `orca orchestration fleet on` (for a headless `orca
+  serve`, also `ORCA_WORKER_FLEET=1`). Command, flag and setting names can still change.
+</Callout>
+
+## What runs where
+
+```text
+Coordinator · your main Orca
+  Runs, tasks, mail and worker records
+  Placement, leases, moves
+  Your Claude and Codex logins (optional: lent to trusted hosts)
+          │
+          │ private network (LAN, VPN, tailnet, cluster network)
+          ▼
+Worker hosts · Orca on a server, VM, Mac or Kubernetes pod
+  Worktrees, agents, terminals
+  Builds, tests, command jobs
+```
+
+Desktop and phone clients stay connected to the coordinator and see every host's workers there.
+
+## The Fleet page
+
+Open **Fleet** from the sidebar, from a host chip in the status bar or a worker row (it opens on the host the chip names), or on the phone from the **Fleet** tab on Home. Each host gets one row:
+
+- Its lease, trust and class on the name line, then bars for **CPU** (with load and cores), **Memory**, **Disk** and **Worker slots**. Bars turn amber and red as a host fills up.
+- **Last hour**: CPU, memory and worker history, sampled by the coordinator every 30 seconds. The phone's **Resources** view and the status bar's host popover show the same bars and history.
+- Its workers, each titled by its Task. Expand a host to see every agent on it, including your own chats; a collapsed host shows only its counts.
+- The host's menu: **Worker settings…** (its limits), **Trust…**, **Use as fleet worker…**, **Drain…**, and **Remove host…** for a host that is not live (away, lost or left). A removed host keeps its history in Fleet history and its bots; it comes back only if you add it again. While it still has workers, the button reads **Stop N workers and remove**.
+
+Pools show their members the same way, plus their install command and size. **Fleet history** lists past work per host and pool, including pods that are gone.
+
+To start a worker from a chat, open **Workers** → **New worker**: pick where it runs (this computer, a host or a pool) and its agent, then say what it should do. The phone has the same sheet.
+
+## Where hosts can run
+
+Anywhere Orca runs: your own physical machines, VMs at AWS, Google Cloud, Azure or any other provider, and pods in any conformant Kubernetes cluster. The fleet assumes no cloud, vendor or network product. Its only requirement is network connectivity between the coordinator and each host, on a private path (a LAN, a VPC or peered network, a VPN, a tailnet or the cluster network):
+
+| How the host comes in | Who connects to whom                                                                                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Join link             | The host dials out to the coordinator's Orca port (6768 by default) and, if you run one, the [credential gateway](/docs/fleet/trust-and-logins#credential-gateway) port. Nothing connects to the host. |
+| Pairing               | The coordinator connects to the host's Orca port (6768 by default).                                                                                                                                    |
+
+Open those ports in whatever firewall or network rules your network has, for those sources only: the coordinator's port from your hosts, or the host's port from the coordinator.
+
+Two recipes cover most setups:
+
+1. **A VM or physical machine**: install Orca, run `orca serve` (or the desktop app), run `orca join` with a link from the coordinator, approve the host in Fleet. See [Join a machine](/docs/fleet/join).
+2. **Kubernetes**: create a pool in Fleet, copy the `helm upgrade --install` command from the pool's card and run it against any conformant cluster; the pods join by themselves. See [Kubernetes worker pools](/docs/fleet/kubernetes).
+
+## Terms
+
+| Term          | Meaning                                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Coordinator   | The Orca that owns the orchestration Run, tasks and mail, places work and is the only machine you talk to.                                             |
+| Host          | A machine running Orca (`orca serve` or the desktop app) that is paired with, or joined to, the coordinator. In the CLI it is a server or environment. |
+| Worker        | One supervised agent started with `orca orchestration worker-start`. Each start is a Dispatch.                                                         |
+| Command job   | A plain command (build, test, check) run on a placed host with `job-start`, no agent.                                                                  |
+| Pool          | A group of hosts made and removed on demand, for example Kubernetes pods.                                                                              |
+| Lease         | The coordinator's view of whether a host is alive: `live`, `suspect`, `away`, `lost` or `left`.                                                        |
+| Trust         | What a host may do with the coordinator's logins: `none`, `restricted` or `owner`.                                                                     |
+| Turn boundary | The moment an agent finishes a turn. Moves and archives happen only there.                                                                             |
+
+## Pages
+
+- [Join a machine](/docs/fleet/join): join a physical machine or a VM at any provider with a single-use link, or pair it.
+- [Kubernetes worker pools](/docs/fleet/kubernetes): install pods in any cluster with one Helm command, fixed or on demand.
+- [Place work](/docs/fleet/placement): `--on` selectors, `--spread`, command jobs and limits.
+- [Move workers, chats and workspaces](/docs/fleet/moving-work): move at a turn boundary, move a whole workspace, drain a host, recover from a lost one or a recreated pod.
+- [Trust and logins](/docs/fleet/trust-and-logins): trust levels, lent logins and the credential gateway with mutual TLS.
+- [Limits and troubleshooting](/docs/fleet/troubleshooting).
+
+## Automations on fleet events
+
+An automation or bot can start when something happens in the fleet, checked by the coordinator itself as it happens:
+
+```bash
+orca automations create --name "Retry failed builds" --on "fleet.worker_failed pool=builders" --provider claude --repo app --prompt "Find out why the worker failed and fix it"
+orca automations create --name "Host watch" --on "fleet.host_offline host=build-box" --provider claude --repo app --prompt "Check what was running on build-box"
+```
+
+Events are `fleet.worker_finished`, `fleet.worker_failed`, `fleet.worker_stuck`, `fleet.host_offline`, `fleet.host_back`, `fleet.pool_full` and `fleet.pipeline_finished`. `host=` and `pool=` narrow a rule to named hosts or pools. Workers that an automation's own fleet run starts never trigger one, but a run that starts workers itself can; narrow such rules with `host=` or `pool=`.
+
+## Rules that hold everywhere
+
+- Keep every host on the same Orca version as the coordinator.
+- Use private network paths only: LAN, VPN, a tailnet or the cluster network. Orca refuses public addresses unless told otherwise; do not override that for fleet hosts.
+- A new host starts at trust `none` and takes no work until a person approves it in the Fleet view or on a paired phone. The CLI and agents can lower trust and limits, never raise them.
+- One refreshable login per machine: never sign the same Claude or Codex account in on two machines. Lend logins from the coordinator instead.

@@ -1,5 +1,8 @@
 import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
-import { agentVerdictDisplayMark } from '../../agent-status/lifecycle/agent-main-agent-verdict'
+import {
+  agentRowVerdictDisplayMark,
+  type AgentRowWorkerFacts
+} from '../../agent-status/lifecycle/agent-main-agent-verdict'
 
 export type WorktreeStatus =
   | 'active'
@@ -36,9 +39,13 @@ export function createAgentPaneActivityFlags(): AgentPaneActivityFlags {
 
 export function applyAgentPaneActivityFlags(
   flags: AgentPaneActivityFlags,
-  entry: Pick<AgentStatusEntry, 'state' | 'workingMode' | 'interrupted' | 'mainAgent'>
+  entry: Pick<
+    AgentStatusEntry,
+    'state' | 'workingMode' | 'interrupted' | 'mainAgent' | 'orchestration'
+  >,
+  orchestration: AgentRowWorkerFacts | undefined = entry.orchestration
 ): void {
-  const mark = agentVerdictDisplayMark(entry)
+  const mark = agentRowVerdictDisplayMark(entry, orchestration)
   if (entry.state === 'blocked' || entry.state === 'waiting') {
     flags.hasPermission = true
   }

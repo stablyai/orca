@@ -19,7 +19,8 @@ export function installDesktopServerLayouts(
   userDataPath: string,
   registerCleanup: (cleanup: () => void) => void,
   getLiveWindowKeys: () => readonly string[],
-  onFreezeChanged: (environmentId: string, frozen: boolean) => void
+  onFreezeChanged: (environmentId: string, frozen: boolean) => void,
+  beforeRemoval?: (environmentId: string) => Promise<void>
 ): void {
   const { remoteServerLayouts } = runtime.parts.layout
   remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
@@ -51,9 +52,10 @@ export function installDesktopServerLayouts(
   const pairedServerAskRemoval = () =>
     import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
   // Best effort while the credential still exists: what is owed goes back and the server hears it.
-  setBeforeRuntimeEnvironmentRemoval(async (environmentId) =>
-    (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
-  )
+  setBeforeRuntimeEnvironmentRemoval(async (environmentId) => {
+    await beforeRemoval?.(environmentId)
+    return (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
+  })
   setForgetRemovedRuntimeEnvironments((isKept) => forgetServersExcept(remoteServerLayouts, isKept))
   setAfterRuntimeEnvironmentRemoval(async (environmentId) => {
     remoteServerLayouts.forgetEnvironment(environmentId, { removeLastSeen: true })

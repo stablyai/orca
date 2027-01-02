@@ -1,4 +1,5 @@
 import { TERMINAL_HANDLE_STALE_ERROR } from '../identity/terminal-identity-probe'
+import { LAUNCH_ACCOUNT_GRANT_ENV } from '#shared/agent-accounts/launch-account-pin'
 import {
   claudePaneAccountEnv,
   paneOverridesClaudeAccount
@@ -103,8 +104,12 @@ export class ClaudeAgentTeamLeads {
       ...args.baseEnv
     }
     const paneEnv = args.baseEnv ?? {}
+    // A granted lead already runs on its grant's login, as a pinned `claude` skips the host's.
     const auth =
-      args.prepareAuth && this.prepareClaudeAuth && !paneOverridesClaudeAccount(paneEnv)
+      args.prepareAuth &&
+      this.prepareClaudeAuth &&
+      !paneEnv[LAUNCH_ACCOUNT_GRANT_ENV] &&
+      !paneOverridesClaudeAccount(paneEnv)
         ? await this.prepareClaudeAuth()
         : null
     const account = auth ? claudePaneAccountEnv(paneEnv, auth) : { env: {}, envToDelete: [] }

@@ -2,8 +2,8 @@ import type { ClientReadableSettings } from '#shared/rpc-contract/client-ui/clie
 import type { Store } from '../../persistence/loading-store/store'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { HostOwnedSettings } from '../../../shared/settings/host-owned-settings'
-import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type { FleetDashboardSettings } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-settings'
+import type { HostOwnedSettings } from '#shared/settings/host-owned-settings'
 
 type StorePart<Name extends keyof StoreParts> = Pick<StoreParts[Name], keyof StoreParts[Name]>
 
@@ -132,7 +132,7 @@ export type RuntimeStore = {
   saveBot: Store['saveBot']
   removeBot: Store['removeBot']
   saveBotOfferDraft: Store['saveBotOfferDraft']
-  getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
+  getSettings(): Partial<FleetDashboardSettings & Pick<GlobalSettings, 'uiLanguage'>> & {
     terminalEqualizeSplits?: boolean
     terminalEqualizeSplitsNoticePending?: boolean
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
@@ -202,7 +202,7 @@ export type RuntimeStore = {
     mobileEmulatorEnabled?: boolean
     mobileEmulatorDefaultDeviceUdid?: string | null
     machineName?: GlobalSettings['machineName']
-    voice?: VoiceSettings
+    voice?: GlobalSettings['voice']
     claudeAgentTeamsMode?: GlobalSettings['claudeAgentTeamsMode']
     claudeAccountSwitchRunningSessions?: GlobalSettings['claudeAccountSwitchRunningSessions']
     antigravityAccountSwitchRunningSessions?: GlobalSettings['antigravityAccountSwitchRunningSessions']

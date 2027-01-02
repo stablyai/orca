@@ -1,3 +1,4 @@
+import { probeBootstrapPairing } from '../../../runtime/environments/pairing/bootstrap-pairing-resolve'
 import { registerLazyRuntimeEnvironmentHandlers } from '../lazy-runtime-environment-handlers'
 import { noteWslHostWorktreeListing } from '../../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { recordHostRepoCatalogAnswer } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
@@ -155,6 +156,10 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
       }
       return result
     }
+  )
+  ipc.handle(
+    'runtimeEnvironments:probeBootstrapPairing',
+    (_event, args: { pairingCode: unknown }) => probeBootstrapPairing(args?.pairingCode)
   )
   ipc.handle(
     'runtimeEnvironments:bindTeammateView',

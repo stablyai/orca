@@ -96,7 +96,7 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
           return normalizeGhAccountBinding(value) ?? undefined
         }),
       forkSyncMode: z.enum(FORK_SYNC_MODES).optional(),
-      agentWorkspaceTrust: z.enum(AGENT_WORKSPACE_TRUST_DECISIONS).optional(),
+      agentWorkspaceTrust: z.enum(AGENT_WORKSPACE_TRUST_DECISIONS).nullable().optional(),
       externalWorktreeVisibility: z.enum(EXTERNAL_WORKTREE_VISIBILITIES).nullable().optional(),
       externalWorktreeVisibilityPromptDismissedAt: z.number().finite().optional(),
       externalWorktreeInboxBaselinePaths: z.array(z.string()).optional(),

@@ -214,6 +214,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     <div
       data-worker-dock-row={rowId}
       data-worker-dock-state={row?.state ?? 'loading'}
+      title={words.placed || undefined}
       data-worker-dock-expanded={expandedDetail ? 'true' : undefined}
       className={cn(
         '@container/dock-row min-w-0 rounded-md text-foreground',

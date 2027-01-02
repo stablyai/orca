@@ -3,6 +3,11 @@ import { prefixRpcMethodGroup, type LazyRpcMethodGroup } from '../lazy-rpc-metho
 export const LAZY_HOST_RPC_METHOD_GROUPS = [
   prefixRpcMethodGroup(
     [],
+    async () => (await import('./workspace-space/space-reclaim-methods')).SPACE_RECLAIM_METHODS,
+    { exactNames: ['workspaceSpace.reclaimScan', 'workspaceSpace.reclaimApply'] }
+  ),
+  prefixRpcMethodGroup(
+    [],
     async () => (await import('./host-management/desktop-window')).DESKTOP_WINDOW_METHODS,
     { exactNames: ['desktop.openWindowInBackground', 'desktop.openMobilePairing'] }
   ),

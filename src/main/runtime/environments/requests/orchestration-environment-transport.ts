@@ -93,7 +93,7 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
           ...(send.observeOnly ? { observeOnly: true } : {}),
           ...(send.relayed ? { relayed: true } : {}),
           ...(send.signal ? { signal: send.signal } : {}),
-          ...(send.readyOnly
+          ...(send.readyOnly || send.background
             ? { background: true, preparation: { wslStart: 'never' as const, background: true } }
             : {})
         }

@@ -121,7 +121,8 @@ export function createSequenceParts(
     records,
     hostMoves,
     sidebar,
-    ending
+    ending,
+    bots: later.bots
   })
   const graph = new WindowGraphPart({
     mainSurfaces,

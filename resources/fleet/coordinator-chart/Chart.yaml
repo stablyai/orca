@@ -1,0 +1,6 @@
+apiVersion: v2
+name: orca-coordinator
+description: An Orca coordinator in Kubernetes - one replica on a persistent volume, or an opt-in HA pair with Lease election.
+type: application
+version: 0.1.0
+appVersion: "1"

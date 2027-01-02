@@ -25,12 +25,17 @@ import type { RuntimeTerminalSend } from '../../terminal/runtime/runtime-termina
 import type { CustomCliLaunchPublicTerminal } from '../../agent-launch/custom-cli-agents'
 import type { RuntimeTerminalReveal } from '../../workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type { WindowTabCreateReply } from './window-tab-start-params'
+import type { WithRunLocation } from '../../execution-host/host-run-location'
 
 export type ExactTerminalStopResult = {
   stoppedPtyIds?: string[]
   livePtyIds?: string[]
   postStopVerified?: boolean
   postStopFailure?: string
+}
+
+type WithRunLocationRows<T extends { terminals: unknown[] }> = Omit<T, 'terminals'> & {
+  terminals: WithRunLocation<T['terminals'][number]>[]
 }
 
 export type TerminalRpcResults = {
@@ -69,7 +74,9 @@ export type TerminalRpcResults = {
   'terminal.inferCodexQuestionSkip': { applied: boolean }
   'terminal.inspectProcess': { process: TerminalProcessInspection }
   'terminal.isRunningAgent': { isRunningAgent: boolean }
-  'terminal.list': RuntimeTerminalListResult | RuntimeTerminalListResultWithoutPreview
+  'terminal.list':
+    | WithRunLocationRows<RuntimeTerminalListResult>
+    | WithRunLocationRows<RuntimeTerminalListResultWithoutPreview>
   'terminal.read': { terminal: RuntimeTerminalRead }
   'terminal.readKittyFile': TerminalKittyFileResult
   'terminal.recoverPane': { terminal: RuntimeTerminalResolvePane }
@@ -85,7 +92,7 @@ export type TerminalRpcResults = {
   'terminal.reveal': { reveal: RuntimeTerminalReveal }
   'terminal.send': { send: RuntimeTerminalSend }
   'terminal.setPaneTitle': { paneTitle: RuntimeTerminalSetPaneTitle }
-  'terminal.show': { terminal: RuntimeTerminalShow }
+  'terminal.show': { terminal: WithRunLocation<RuntimeTerminalShow> }
   'terminal.split': { split: RuntimeTerminalSplit }
   'terminal.stopExact': ExactTerminalStopResult
   'terminal.submitInput': { input: string }

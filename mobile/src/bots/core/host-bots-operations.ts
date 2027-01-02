@@ -54,6 +54,8 @@ export const phoneBotSchema = z.looseObject({
   skillProjects: salvagedOptional('skillProjects', z.array(z.string())),
   // When eligible items go stale, so the Stale group matches the desktop's.
   itemsStale: BotSchema.shape.itemsStale,
+  // Where its automations run when they name no place of their own.
+  runsOn: BotSchema.shape.runsOn,
   // How it works, and its host's default for both.
   codeWork: BotSchema.shape.codeWork,
   questions: BotSchema.shape.questions,

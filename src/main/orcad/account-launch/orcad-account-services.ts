@@ -3,7 +3,7 @@ import { launchAccountFencedError } from '../../native-chat/agent-session-wire/p
 import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeAccountServices } from '../../runtime/agent-session/environment/runtime-account-services'
 import type { Store } from '../../persistence/loading-store/store'
-import type { RuntimeAccountController } from '../../runtime/agent-session/environment/runtime-account-controller'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
@@ -53,14 +53,10 @@ type OrcadAccountServices = {
     ) => Promise<AiVaultPrepareSessionResumeResult>
   }
   listCodexSessionHomes: () => string[]
-  attachToRuntime: (runtime: {
-    parts: {
-      host: {
-        accounts: Pick<RuntimeAccountController, 'setServices' | 'setCommitMessageAgentEnvironment'>
-      }
-      usageLimits: Pick<AgentUsageLimitsPart, 'getAutomaticSwitchRuntime'>
-    }
-  }) => void
+  attachToRuntime: (
+    // The whole runtime: the fleet's pieces bind to it here too.
+    runtime: OrcaRuntimeService
+  ) => void
 }
 
 /** WSL accounts remain desktop-owned, including pushed CODEX_HOME and structured launch selection. */
@@ -179,6 +175,10 @@ export function createOrcadAccountServices(args: {
         prepareForClaudeLaunch: prepareClaudeAuth,
         resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings())
       })
+      // The fleet's host, pool and worker-account pieces bind once the runtime has its accounts.
+      void import('../../fleet/fleet-integration-wiring')
+        .then((m) => m.wireFleetPieces(runtime, args.registerCleanup))
+        .catch((error: unknown) => console.warn('[fleet] wiring failed', error))
     }
   }
 }

@@ -3,6 +3,8 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { worktreeCreateRepoSelector } from '../../runtime/rpc/methods/workspaces/worktree-create-args'
 import { WorkspaceSelectorLookup } from '../../runtime/workspaces/workspace-selector-lookup'
+import { pickRepoSelectorMatch } from '../../runtime/workspaces/catalog/repo-selector-match'
+import { hostQualifiedRepoSelector } from '../../runtime/workspaces/catalog/runtime-repo-selector'
 import { launchAutomationChatAgent } from './automation-chat-agent-launch'
 
 const launch = vi.hoisted(() => vi.fn())
@@ -45,19 +47,22 @@ it("creates a chat run's workspace on the run's host when two hosts share a repo
       validateExplicitWorktreeId: () => null,
       listResolvedWorktrees: async () => []
     },
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: never read by findRegisteredRepo
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: never read by selectRepos
     null as never,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: never read by findRegisteredRepo
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: never read by selectRepos
     null as never,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: never read by findRegisteredRepo
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: never read by selectRepos
     null as never
   )
   const { create } = launch.mock.calls[0][0].target
   const selector = worktreeCreateRepoSelector(create)
   expect(
-    lookup.findRegisteredRepo(
-      typeof selector === 'string' ? selector : selector.selector,
-      typeof selector === 'string' ? undefined : selector.hostId
+    pickRepoSelectorMatch(
+      hostQualifiedRepoSelector(
+        typeof selector === 'string' ? selector : selector.selector,
+        typeof selector === 'string' ? undefined : selector.hostId
+      ),
+      (text) => lookup.selectRepos(text)
     )
   ).toBe(remote)
 })

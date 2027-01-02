@@ -61,12 +61,11 @@ export class RuntimeProjectsPart implements RuntimeProjects {
   readonly repositories = new RuntimeRepositoryCommands({
     getStore: () => this.deps.host.store,
     resolveRepo: (selector) => this.deps.catalog.resolveRepoSelector(selector),
-    findRegisteredRepo: (selector) =>
-      this.deps.catalog.workspaceSelectors.findRegisteredRepo(selector),
     invalidateResolvedWorktrees: () => this.deps.catalog.invalidateResolvedWorktreeCache(),
     invalidateWorktreeScan: (repoId) =>
       this.deps.catalog.invalidateWorktreeScanCacheForRepo(repoId),
     notifyReposChanged: () => this.deps.events.notifyReposChanged(),
+    selectRepos: (selector) => this.deps.catalog.workspaceSelectors.selectRepos(selector),
     countLiveTerminalsForRepo: (repo) =>
       countRepoTerminalsNotKnownExited(repo, this.deps.records.ptysById.values(), (ptyId) =>
         this.deps.ptyHost.isPtyKnownExited(ptyId)

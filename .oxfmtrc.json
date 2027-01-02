@@ -12,6 +12,8 @@
     "cloud/apps/relay/src/config.ts",
     "cloud/apps/relay/src/credentials/credential-store.ts",
     "resources/licenses/**",
+    "resources/fleet/worker-pool-chart/**",
+    "resources/fleet/coordinator-chart/**",
     "resources/plugins/launch/*/**",
     ".github/actions/cloud-sql-rollout-lease/**",
     ".anti-slop-plugin/**",

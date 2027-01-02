@@ -114,6 +114,18 @@ export function selectSharedClaudeProfileState(
   return shared
 }
 
+/** For a home another Orca's workers use: past first-run screens and the auto-mode setup notice,
+ *  and none of the user's own configuration (env, helpers, MCP servers, folder approvals). */
+export function selectUnattendedClaudeState(
+  source: Record<string, unknown>
+): Record<string, unknown> {
+  return {
+    ...selectConfigFields(source, ['theme']),
+    hasCompletedOnboarding: true,
+    autoModeEnvSetup: { dismissedAt: Date.now() }
+  }
+}
+
 /** Removes unedited copies from projects whose default no longer has MCP servers. */
 function dropRemovedCopies(
   current: Record<string, unknown>,
@@ -206,6 +218,11 @@ export function mergeClaudeProfileState(
     if (key === 'hasCompletedOnboarding') {
       if (!Object.hasOwn(current, key)) {
         config[key] = true
+      }
+    } else if (key === 'autoModeEnvSetup' && isPlainRecord(value)) {
+      const own = current[key]
+      if (own === undefined || isPlainRecord(own)) {
+        config[key] = { ...value, ...own }
       }
     } else if (key === 'customApiKeyResponses' && isPlainRecord(value)) {
       config[key] = mergeRejectedApiKeys(current[key], value)

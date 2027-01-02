@@ -3,6 +3,7 @@ import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { OrchestrationError } from '../../orchestration-error'
+import { isOrchestrationMutation } from '#shared/orchestration/orchestration-rpc-contract'
 import { environmentStoreWriteCount } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { RuntimeRequestGuard } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { pairedOrchestrationPeers, type OrchestrationWorkerServer } from '../environment-transport'
@@ -24,6 +25,7 @@ export type RemoteOwnedRuntime = {
       | 'resolveOrchestrationWorkerServer'
       | 'callOrchestrationWorkerServer'
       | 'coordinatorApprovalsEnabled'
+      | 'getFederationLeases'
     >
     mail: Pick<AgentMailPart, 'notifyMessageArrived'>
   }
@@ -46,6 +48,11 @@ export async function callRemoteOwnedServer(
     whileLink: readonly RemoteRunLinkRow['state'][]
   }
 ): Promise<unknown> {
+  if (isOrchestrationMutation(call.method, call.params)) {
+    // A pool member suspended while idle wakes for a command or mail; reads never wake it.
+    const { wakePoolMember } = await import('../../hosts/pools/host-pool-growth')
+    await wakePoolMember(runtime, link.environment_id)
+  }
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
     link.environment_id

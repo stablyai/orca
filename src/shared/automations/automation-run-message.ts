@@ -75,7 +75,8 @@ const EVENT_SOURCES: Record<AutomationRunEvent['source'], true> = {
   teams: true,
   webhook: true,
   gmail: true,
-  calendar: true
+  calendar: true,
+  fleet: true
 }
 
 const EventSourceSchema = lazyZodSchema(() =>

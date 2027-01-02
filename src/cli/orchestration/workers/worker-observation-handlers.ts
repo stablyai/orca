@@ -13,6 +13,7 @@ import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { OrchestrationWorkerReadSource } from '../../../shared/orchestration/workers/orchestration-worker-output'
 import { formatWorkerRead } from './worker-output'
+import { formatPlacementExplanation } from '#shared/orchestration/hosts/host-placement-explain'
 
 export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHandler> = {
   'orchestration worker-show': async ({ flags, client, json }) => {
@@ -45,6 +46,17 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
           ...(value.observation?.reason ? [`Note: ${value.observation.reason}`] : []),
           ...(value.lastReport ? [`Last report: ${value.lastReport}`] : [])
         )
+      }
+      if (value.placement) {
+        lines.push(...formatPlacementExplanation(value.placement))
+      }
+      if (value.attachedTo) {
+        lines.push(
+          `Attached to: dispatch:${value.attachedTo.parentDispatchId} as ${value.attachedTo.role}${value.attachedTo.keep ? ' (kept)' : ''}${value.attachedTo.snapshotCommit ? ` on snapshot ${value.attachedTo.snapshotCommit.slice(0, 12)}` : ''}`
+        )
+      }
+      for (const a of value.attachments ?? []) {
+        lines.push(`Attached: dispatch:${a.dispatchId} ${a.role}${a.keep ? ' (kept)' : ''}`)
       }
       // A live PTY can contain a dead agent; show the independent agent verdict and recovery action.
       if (value.projection) {

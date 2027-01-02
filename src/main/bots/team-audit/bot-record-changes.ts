@@ -38,6 +38,7 @@ const FIELDS: Record<keyof Bot, TeamBotSetting | 'app' | 'no'> = {
   itemsStale: 'items',
   codeWork: 'how_it_works',
   questions: 'how_it_works',
+  runsOn: 'how_it_works',
   slack: 'app',
   slackApps: 'app',
   linear: 'app',

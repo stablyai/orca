@@ -9,10 +9,8 @@ import { translateLocalExecutionHostLabel } from '../../../runtime/hosts/display
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  SettingsSearchableSelect,
-  type SettingsSearchableSelectOption
-} from '../form-controls/SettingsSearchableSelect'
+import type { SettingsSearchableSelectOption } from '../form-controls/SettingsSearchableSelect'
+import { HostScopeSelect } from './HostScopeSelect'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
@@ -23,6 +21,8 @@ type SettingsHostScopePickerProps = {
   scope: SettingsHostScope
   environments: readonly PublicKnownRuntimeEnvironment[]
   onChoose: (choice: RuntimeClientTarget) => void
+  /** Pages that only list hosts offering a feature (Fleet) leave this computer out when it does not. */
+  showLocal?: boolean
 }
 
 export function shouldShowSettingsHostScopePicker(
@@ -35,7 +35,8 @@ export function shouldShowSettingsHostScopePicker(
 export function SettingsHostScopePicker({
   scope,
   environments,
-  onChoose
+  onChoose,
+  showLocal = true
 }: SettingsHostScopePickerProps): React.JSX.Element {
   const t = useTranslate()
   const hostSettingOverrides = useAppStoreKey(
@@ -47,17 +48,20 @@ export function SettingsHostScopePicker({
   const value = scopeEnvironmentId
     ? `${ENVIRONMENT_VALUE_PREFIX}${scopeEnvironmentId}`
     : LOCAL_VALUE
-  const label = t('auto.components.settings.SettingsHostScopePicker.label', 'Host')
   const selectedEnvironmentAvailable = environments.some(
     (environment) => environment.id === scopeEnvironmentId
   )
   const localLabel = translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
   const options: SettingsSearchableSelectOption[] = [
-    {
-      value: LOCAL_VALUE,
-      label: renames.get(LOCAL_EXECUTION_HOST_ID) ?? localLabel,
-      keywords: [localLabel]
-    },
+    ...(showLocal || !scopeEnvironmentId
+      ? [
+          {
+            value: LOCAL_VALUE,
+            label: renames.get(LOCAL_EXECUTION_HOST_ID) ?? localLabel,
+            keywords: [localLabel]
+          }
+        ]
+      : []),
     ...environments
       .filter((environment) => scope.available || environment.id !== scopeEnvironmentId)
       .map((environment) => ({
@@ -81,29 +85,20 @@ export function SettingsHostScopePicker({
     })
   }
   return (
-    <div className="flex min-w-0 items-center text-settings-detail">
-      <span className="sr-only">{label}</span>
-      <SettingsSearchableSelect
-        compact
-        ariaLabel={label}
-        value={value}
-        groups={[{ key: 'settings-hosts', options }]}
-        searchPlaceholder={t(
-          'auto.components.settings.SettingsSearchableSelect.searchHosts',
-          'Search hosts…'
-        )}
-        onValueChange={(next) =>
-          onChoose(
-            next.startsWith(ENVIRONMENT_VALUE_PREFIX)
-              ? {
-                  kind: 'environment',
-                  environmentId: next.slice(ENVIRONMENT_VALUE_PREFIX.length)
-                }
-              : { kind: 'local' }
-          )
-        }
-      />
-    </div>
+    <HostScopeSelect
+      value={value}
+      options={options}
+      onValueChange={(next) =>
+        onChoose(
+          next.startsWith(ENVIRONMENT_VALUE_PREFIX)
+            ? {
+                kind: 'environment',
+                environmentId: next.slice(ENVIRONMENT_VALUE_PREFIX.length)
+              }
+            : { kind: 'local' }
+        )
+      }
+    />
   )
 }
 

@@ -3,15 +3,18 @@ import { Pressable, Text, type HostInstance } from 'react-native'
 import {
   CalendarClock,
   ChevronLeft,
+  Gauge,
   Link,
   List,
   MoreHorizontal,
+  Network,
   PanelLeftClose,
   Server,
   SquareTerminal,
   UserCircle
 } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
+import { hostUsagePath } from '../fleet/host-usage-route'
 import { hostDiagnosticsAction, hostEditAction } from '../host-list-action-sheet-actions'
 import { NavBar, NavBarSubtitleText } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
@@ -35,7 +38,9 @@ import type { HostScreenController } from './use-host-screen-controller'
 import { HostSharedLinksSheet } from './host-shared-links-sheet'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
+import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { useHostFleetTitlePress } from './use-host-fleet-title-press'
 import { useComputerMenuReadAhead } from './use-computer-menu-read-ahead'
 
 function isErrorVerdict(v: ConnectionVerdict): boolean {
@@ -146,6 +151,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
     router
   } = controller
   const moreRef = useRef<HostInstance>(null)
+  const openFleet = useHostFleetTitlePress(controller)
   const [menuOpen, setMenuOpen] = useState(false)
   const [sharedLinksOpen, setSharedLinksOpen] = useState(false)
   if (hidden && (menuOpen || sharedLinksOpen)) {
@@ -161,6 +167,8 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
   const disconnected = connState !== 'connected'
   // Only on a host that serves MCP servers; a host that hasn't answered yet lists nothing.
   const mcpServers = useRouteCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
+  // Only while the coordinator's owner has its Fleet page on.
+  const fleet = useRouteCapability(FLEET_DASHBOARD_RUNTIME_CAPABILITY)
   const hostPath = `/h/${encodeURIComponent(hostId)}`
 
   // The first four open offline too: each shows what it kept, or its own way back.
@@ -186,6 +194,26 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
       closeBeforePress: true,
       onPress: () => actions.navigateFromHostList(`${hostPath}/accounts`)
     },
+    {
+      id: 'usage',
+      label: t('hostScreen.hostScreenHeader.usage', 'Usage'),
+      icon: Gauge,
+      disabled: disconnected,
+      closeBeforePress: true,
+      onPress: () => actions.navigateFromHostList(hostUsagePath(hostId))
+    },
+    ...(fleet
+      ? [
+          {
+            id: 'fleet',
+            label: t('hostScreen.hostScreenHeader.fleet', 'Fleet'),
+            icon: Network,
+            disabled: disconnected,
+            closeBeforePress: true,
+            onPress: () => actions.navigateFromHostList(`${hostPath}/fleet`)
+          }
+        ]
+      : []),
     ...(mcpServers
       ? [
           {
@@ -247,6 +275,15 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
           </>
         }
         title={hostDisplay.title}
+        onTitlePress={openFleet}
+        titleAccessibilityHint={
+          openFleet
+            ? t(
+                'hostScreen.hostScreenHeader.openFleetHint',
+                "Opens this computer's Fleet: its resources and workers"
+              )
+            : undefined
+        }
         subtitle={<HostConnectionStatus controller={controller} withReconnect />}
         refreshing={showRefreshLine}
         trailing={

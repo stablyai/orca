@@ -27,6 +27,10 @@ import {
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { resolveTuiAgentLaunchEnv } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { createOrchestrationEnvironmentTransport } from '../../runtime/environments/requests/orchestration-environment-transport'
+import { lazyHostPoolRecipes } from '../../runtime/environments/pools/lazy-host-pool-recipes'
+import { installHostPoolRecipes } from '../../runtime/orchestration/hosts/pools/host-pool-recipe-port'
+import { wireFleetPieces } from '../../fleet/fleet-integration-wiring'
+import { mayHoldGatewayCredentials } from '../../runtime/orchestration/db/hosts/host-gateway-cert-store'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../runtime/environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../runtime/environments/status/runtime-environment-status-owner'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
@@ -64,6 +68,14 @@ export function initializeMainProcessRuntime(
   const { store, stats, userDataPath } = deps
   // Desktop and headless serve alike: whichever runs the profile's cleanup reports through here.
   installLegacyJournalRetirementReporting()
+  // Worker pools run their environment recipes and pair servers through this host's catalog.
+  installHostPoolRecipes(
+    lazyHostPoolRecipes(async (environmentId) => {
+      const { invalidateRuntimeEnvironmentTransport } =
+        await import('../../runtime/environments/saved-runtime-environments')
+      await invalidateRuntimeEnvironmentTransport(environmentId)
+    })
+  )
   // Process-scope subscription covers desktop, headless serve and fleet status.
   const { runtime, observedPaneIdentities } = createSharedOrcaRuntime({
     store,
@@ -175,6 +187,16 @@ export function initializeMainProcessRuntime(
           })
         }
       }
+    },
+    async (environmentId) => {
+      // An unjoined host's gateway tokens die with it; with none ever issued there is nothing to load.
+      if (
+        mayHoldGatewayCredentials(runtime.parts.orchestration.getOrchestrationDb(), environmentId)
+      ) {
+        const { revokeGatewayLaunchesOfEnvironment } =
+          await import('../../runtime/orchestration/hosts/credential-gateway/credential-gateway-runtime')
+        revokeGatewayLaunchesOfEnvironment(runtime, environmentId)
+      }
     }
   )
   deps.registerCleanup(
@@ -188,6 +210,7 @@ export function initializeMainProcessRuntime(
     desktopHost: deps.desktopHost
   })
   runtime.parts.orchestration.startupWorkerAuthority.begin()
+  wireFleetPieces(runtime, deps.registerCleanup)
   return runtime
 }
 

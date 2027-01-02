@@ -43,6 +43,7 @@ import { botFailureMessage } from '../core/bot-failure-message'
 import { useBotScheduleSettings } from './MobileBotScheduleSettings'
 import { whoCanAskLine } from './bot-settings-lines'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
+import { MobileRunsOnPage, runsOnValue, useRunsOnChoices } from '../../fleet/mobile-runs-on'
 import { failToast } from '../../components/feedback/fail-toast'
 
 /** Pages that claim Back themselves, for the pages they open. */
@@ -89,6 +90,7 @@ export function MobileBotSettingsTab(props: {
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
   const accessBot = { ...bot, accessHost: phoneAccessHost(status, props.hostName) }
   const locked = saving || !props.online
+  const runsOnChoices = useRunsOnChoices(props.client)
   const declaredModes = useMobileRegisteredAgent(props.client, true, bot.agent)?.permissionModes
   const connected = useContext(BotHostConnectedContext)
   const offlineBanner = (
@@ -272,6 +274,22 @@ export function MobileBotSettingsTab(props: {
         />
       )
     }
+    if (page === 'runs-on' && runsOnChoices) {
+      return (
+        <MobileRunsOnPage
+          title={t('fleet.runsOn.title', 'Runs on')}
+          choices={runsOnChoices}
+          value={bot.runsOn ?? null}
+          hereDetail={t('fleet.runsOn.botHere', 'Its automations run on {{host}}.', {
+            host: props.hostName
+          })}
+          disabled={locked}
+          banner={offlineBanner}
+          onBack={backToSettings}
+          onPick={(runsOn) => void save({ runsOn })}
+        />
+      )
+    }
     if (page === 'permissions') {
       return (
         <MobileBotPermissionsPage
@@ -304,6 +322,7 @@ export function MobileBotSettingsTab(props: {
         setWorkChoice={(updates) => void save(updates)}
         onDelete={deletion.ask}
         rows={features.flatMap((feature) => feature.rows)}
+        runsOn={runsOnChoices ? runsOnValue(runsOnChoices, bot.runsOn, t) : null}
         header={
           <>
             {props.onBack ? (

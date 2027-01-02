@@ -1,6 +1,6 @@
 import type { AgentDotState } from './agent-dot-state'
 import type { AgentChildRowModel } from './agent-status/presentation/agent-child-row-model'
-import { agentVerdictDisplayMark } from './agent-status/lifecycle/agent-main-agent-verdict'
+import { agentRowVerdictDisplayMark } from './agent-status/lifecycle/agent-main-agent-verdict'
 import type {
   AgentStatusEntry,
   AgentWorkingMode
@@ -28,13 +28,17 @@ export function agentRowDotState(
 /** Use a child’s own verdict; otherwise prefer main-agent stop/failure, including failure while subagents still work. */
 export function agentRowDisplayDotState(agent: {
   state: AgentRowState
-  entry: Pick<AgentStatusEntry, 'state' | 'interrupted' | 'mainAgent' | 'workingMode'>
+  entry: Pick<
+    AgentStatusEntry,
+    'state' | 'interrupted' | 'mainAgent' | 'workingMode' | 'orchestration'
+  >
   childRow?: Pick<AgentChildRowModel, 'displayState'>
 }): AgentDotState {
   if (agent.childRow) {
     return agent.childRow.displayState
   }
   return (
-    agentVerdictDisplayMark(agent.entry) ?? agentRowDotState(agent.state, agent.entry.workingMode)
+    agentRowVerdictDisplayMark(agent.entry, agent.entry.orchestration) ??
+    agentRowDotState(agent.state, agent.entry.workingMode)
   )
 }

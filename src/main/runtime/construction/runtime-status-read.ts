@@ -51,7 +51,8 @@ export function readRuntimeStatus(
     hasOffscreen,
     hasUsageRateLimits: host.accounts.usageRateLimits() !== null,
     floatingWorkspaceEnabled,
-    consent: agentCliConsentOwner(service) !== undefined
+    consent: agentCliConsentOwner(service) !== undefined,
+    fleetSettings: settings
   })
   const degradations = buildRuntimeStatusDegradations(
     service,

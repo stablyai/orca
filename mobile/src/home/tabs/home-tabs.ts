@@ -7,6 +7,7 @@ export const HOME_TABS = [
   'feed',
   'bots',
   'agents',
+  'fleet',
   'workspaces',
   'usage',
   'automations',

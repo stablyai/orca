@@ -10,6 +10,7 @@ import type {
 import type { AutomationEventTrigger } from '../automation-event-triggers'
 import type { AutomationBotTarget } from '../automation-bot-target'
 import type { AutomationOnce } from '../automation-once'
+import type { AutomationRunsOn } from './automation-runs-on'
 
 export type {
   AutomationBotResultsTo,
@@ -89,6 +90,9 @@ export type Automation = {
   setupTrustHash?: string
   /** Hosts before v1.4.11 omit it. */
   reuseSession?: boolean
+  /** With the worker fleet on, the fleet host or selector its runs go to; absent runs here (a bot
+   *  automation then follows its bot's choice). Older hosts ignore it and run here. */
+  runsOn?: AutomationRunsOn
   timezone: string
   /**
    * The owner named the zone (`--timezone`), so it holds on every host. Otherwise it is the zone
@@ -134,6 +138,8 @@ export type AutomationCreateInput = {
   setupDecision?: SetupDecision
   setupTrustHash?: string
   reuseSession?: boolean
+  /** null (an edit's cleared choice, copied) is the same as absent. */
+  runsOn?: AutomationRunsOn | null
   timezone: string
   timezoneExplicit?: boolean
   rrule: string
@@ -143,8 +149,10 @@ export type AutomationCreateInput = {
   createdBy?: AutomationCreator
 }
 
+/** `runsOn: null` clears the choice, so its runs go back to this computer (or the bot's choice). */
 export type AutomationUpdateInput = {
   launchSetupPatch?: AutomationLaunchSetupPatch
+  runsOn?: AutomationRunsOn | null
   /** Turning it on keeps a run that came due while it was off; never saved. */
   keepDueRun?: boolean
 } & Partial<

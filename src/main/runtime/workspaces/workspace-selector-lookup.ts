@@ -9,9 +9,9 @@ import {
 } from './catalog/runtime-worktree-path-identity'
 import {
   type ExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId
+  LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
+import { pickRepoSelectorMatch } from './catalog/repo-selector-match'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
 import {
   selectSingleWorktreeCandidate,
@@ -38,6 +38,7 @@ import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import type { Repo } from '#shared/repository/repo-types'
 import {
   type RuntimeRepoSelector,
+  hostQualifiedRepoSelector,
   runtimeRepoSelectorText,
   runtimeRepoSelectorHostId
 } from './catalog/runtime-repo-selector'
@@ -334,23 +335,10 @@ export class WorkspaceSelectorLookup {
       this.store,
       runtimeRepoSelectorText(selector),
       runtimeRepoSelectorHostId(selector),
-      async (typed, hostId) => this.findRegisteredRepo(typed, hostId)
+      async (typed, hostId) =>
+        pickRepoSelectorMatch(hostQualifiedRepoSelector(typed, hostId), (text) =>
+          this.selectRepos(text)
+        )
     )
-  }
-
-  /** Matches stored paths only, never a link to one. */
-  findRegisteredRepo(selector: string, hostId?: ExecutionHostId): Repo {
-    const matches = this.selectRepos(selector)
-    const candidates = hostId
-      ? matches.filter((repo) => getRepoExecutionHostId(repo) === hostId)
-      : matches
-
-    if (candidates.length === 1) {
-      return candidates[0]
-    }
-    if (candidates.length > 1) {
-      throw new Error('selector_ambiguous')
-    }
-    throw new Error('repo_not_found')
   }
 }

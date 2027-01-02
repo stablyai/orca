@@ -1,3 +1,4 @@
+import type { WithRunLocation } from '../../execution-host/host-run-location'
 import type { DisplacedCoordinator } from '../../orchestration/displaced-coordinator'
 import type { OrchestrationAskResult } from '../../orchestration/mailbox/orchestration-ask-result'
 import type {
@@ -35,6 +36,11 @@ import type {
   RuntimeTerminalInteractiveWait,
   RuntimeTerminalRead
 } from '../../terminal/runtime/runtime-terminal-contracts'
+
+/** Each row names where it runs (absent from an Orca that predates it); execution-host owns that type. */
+type WorkerListReply = Omit<WorkerListResult, 'workers'> & {
+  workers: WithRunLocation<WorkerListResult['workers'][number]>[]
+}
 
 type RunSummary = { id: string; objective: string }
 type BoundRun = RunSummary & { consumer_generation: number }
@@ -193,7 +199,7 @@ export type OrchestrationRpcResults = {
     progressUpdatedAt?: string
   }
   'orchestration.workerAbandon': { dispatchId: string; state: string; warning: string }
-  'orchestration.workerList': WorkerListResult
+  'orchestration.workerList': WorkerListReply
   'orchestration.workerRead': OrchestrationWorkerReadResult | LegacyWorkerReadResult
   'orchestration.workerRelease': WorkerReleaseResult
   'orchestration.workerRetain': WorkerReleaseResult

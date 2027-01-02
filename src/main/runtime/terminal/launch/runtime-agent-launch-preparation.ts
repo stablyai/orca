@@ -42,6 +42,7 @@ export class RuntimeAgentLaunchPreparation {
       {
         store: this.host.getStore(),
         hostIdentity: this.host.getRuntimeId(),
+        launchEnvFor: (agent) => this.host.getAccounts().hostLaunchEnvFor(agent),
         toSessionOptions: toAgentSessionOptions
       },
       sessionOptions

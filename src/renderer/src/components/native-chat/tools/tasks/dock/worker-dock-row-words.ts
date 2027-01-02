@@ -8,6 +8,7 @@ import {
 import { workerDockAgentFacts } from './worker-dock-agent-facts'
 import {
   workerDockKindLabel,
+  workerDockPlaceLabel,
   workerDockSpokenTitle,
   workerDockStateLabel
 } from './worker-dock-labels'
@@ -26,6 +27,8 @@ export type WorkerDockRowWords = {
   lead: string
   failure: string
   facts: string
+  /** Why the scheduler chose its host, for a worker a selector or spread placed. */
+  placed: string
   /** A workflow run's own words, which take the place of `detail`. */
   run: ReturnType<typeof workerDockWorkflowSummary> | null
   card: Omit<WorkerDockRowDetails, 'time' | 'run'>
@@ -38,7 +41,7 @@ export function workerDockRowTitle(row: WorkerDockRowView): string {
 
 export function workerDockLoadingWords(t: Translate): WorkerDockRowWords {
   const title = t('components.native-chat.workerDock.loadingWorker', 'Loading worker…')
-  const none = { detail: '', lead: '', failure: '', facts: '' }
+  const none = { detail: '', lead: '', failure: '', facts: '', placed: '' }
   return { title, label: title, ...none, run: null, card: { title, state: '' } }
 }
 
@@ -66,6 +69,13 @@ export function workerDockRowWords(
     row.facts ??
     (row.kind === 'worker' && row.model ? workerDockAgentFacts({ model: row.model }) : '')
   const lead = lineLead(row, state, note)
+  const place = workerDockPlaceLabel(t, row.where)
+  const placed = row.placement
+    ? t('components.native-chat.workerDock.placedOn', 'Placed on {{host}}: {{why}}', {
+        host: row.placement.host,
+        why: row.placement.why
+      })
+    : ''
   return {
     title,
     label: joined([
@@ -73,15 +83,19 @@ export function workerDockRowWords(
       workerDockSpokenTitle(row.kind, title),
       row.kind === 'worker' ? agentLabel(row.agent, t) : '',
       run ? run.spoken : state,
+      place,
       datedNote,
       reason,
       facts,
-      remoteOwnerHint(t, row)
+      remoteOwnerHint(t, row),
+      placed
     ]),
-    detail: joined([lead, failure || doing]),
+    // Where it runs follows, so every row says which computer it is on.
+    detail: joined([lead, failure || doing, place]),
     lead,
     failure,
     facts,
+    placed,
     run,
     card: {
       title,

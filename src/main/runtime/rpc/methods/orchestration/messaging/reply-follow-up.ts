@@ -20,7 +20,7 @@ import { assertDispatchMailboxDeliverable, resolveReplyRecipient } from './recip
 import type { TerminalAgentRecipient } from './session-recipient'
 import { creatorSession } from './bot-recipient'
 import { isBotAnswerTo } from './bot-request-outcome'
-import { partyReadsRoleMailbox } from '../../../../orchestration/addressing/role-mailbox-reader'
+import { partyReadsMail } from '../../../../orchestration/addressing/role-mailbox-reader'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { StructuredMailFollowUp } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 
@@ -95,9 +95,7 @@ function refusedReplyFollowUp(
     const ownWorker =
       creator !== null && botOfSession(runtime.parts.bots.records, creator)?.id === senderBot.id
     // The mail's reader: its own address, or the Run it coordinates or the Dispatch it holds.
-    const reader =
-      replier.identity.address === original.to_handle ||
-      partyReadsRoleMailbox(db, original.to_handle, replier.identity)
+    const reader = partyReadsMail(db, original.to_handle, replier.identity)
     if (ownWorker || reader) {
       return null
     }

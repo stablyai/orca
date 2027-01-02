@@ -1,11 +1,13 @@
 import type { MobileSessionGroups } from '../mobile-session-groups'
 import { useContext, useMemo, type ComponentType } from 'react'
 import { Text, View } from 'react-native'
-import { Folder, GitBranch, ListChecks } from 'lucide-react-native'
+import { Folder, Gauge, GitBranch, ListChecks } from 'lucide-react-native'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { useFilesReadAhead } from '../../files/explorer/use-files-read-ahead'
 import { MakeRoomContext } from '../../layout/list-fold'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useRouteHandoff } from '../../navigation/route-handoff'
+import { hostUsagePath } from '../../fleet/host-usage-route'
 import { useSourceControlPrefetch } from '../../source-control/changes/use-source-control-prefetch'
 import { prStateIcon } from '../../source-control/review/status/pr-state-token'
 import { spacing, type } from '../../theme/mobile-theme'
@@ -37,7 +39,7 @@ export type MobileSessionSidebarPlacesController = Pick<
   'route' | 'connection' | 'screenLayout' | 'panelRoutes' | 'bot'
 >
 
-/** The workspace's places: a bot's Items, else Source control and Files; then Checks. */
+/** The workspace's places: a bot's Items, else Source control and Files; then Checks and Resources. */
 export function MobileSessionSidebarPlaces({
   controller,
   sidebar
@@ -48,6 +50,7 @@ export function MobileSessionSidebarPlaces({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const router = useRouteHandoff()
   const { hostId, worktreeId, isFloatingWorkspaceRoute } = controller.route
   const { itemsOnPhone, routeBot, openBotPanel } = controller.bot
   const { showChecksAction, handlePanelTap } = controller.panelRoutes
@@ -123,11 +126,17 @@ export function MobileSessionSidebarPlaces({
       : []),
     ...(showChecksAction
       ? [panel('pr', t('session.headerMoreActionsSheet.checks', 'Checks'), ListChecks)]
-      : [])
+      : []),
+    // The workspace's host as Fleet › Resources shows it, this workspace marked.
+    {
+      key: 'resources',
+      label: t('session.sidebar.resources', 'Resources'),
+      icon: Gauge,
+      current: false,
+      opensPage: true,
+      onPress: go(false, () => router.push(hostUsagePath(hostId, worktreeId)))
+    }
   ]
-  if (places.length === 0) {
-    return null
-  }
   return (
     <View style={styles.places}>
       {places.map((item) => (

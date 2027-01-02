@@ -32,6 +32,7 @@ import {
   automationRunStatusLabel,
   runMatchesOutcome
 } from './automation-run-presentation'
+import { automationRunRanOnText } from './automation-run-fleet-presentation'
 import { canOpenAutomationRunAgent } from './automation-run-agent'
 import type { MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation } from './use-automation-runs'
@@ -75,6 +76,7 @@ export function AutomationRunDetails(props: {
   const run = full.run
   const startedAt = automationRunStartedAt(run)
   const runError = automationRunErrorText(run, t)
+  const ranOnText = automationRunRanOnText((history.selected ?? props.run).ranOn, t)
   const [opening, setOpening] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -231,6 +233,13 @@ export function AutomationRunDetails(props: {
           <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
           {workspace ? (
             <ListRow title={t('automations.mobile.workspace', 'Workspace')} value={workspace} />
+          ) : null}
+          {ranOnText ? (
+            <ListRow
+              title={t('automations.mobile.ranOn', 'Ran on')}
+              subtitle={ranOnText}
+              subtitleLines={3}
+            />
           ) : null}
         </SettingsSection>
         {output === runError ? null : (

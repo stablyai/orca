@@ -51,8 +51,8 @@ const DERIVED_TERMINAL_STATE_SQL = `CASE
   WHEN r.release_state = 'unknown' THEN 'release_unknown'
   WHEN r.release_state IN ('requested', 'releasing') THEN 'release_pending'
   WHEN r.ownership_state <> 'owned' OR r.release_state = 'retained' THEN 'retained'
-  WHEN w.state IN ('succeeded', 'failed') THEN 'reclaimable'
-  WHEN w.state IN ('stopped', 'abandoned') THEN 'retained'
+  WHEN w.state IN ('succeeded', 'failed', 'stopped') THEN 'reclaimable'
+  WHEN w.state = 'abandoned' THEN 'retained'
   ELSE 'active'
 END`
 
@@ -64,7 +64,7 @@ const RESOURCE_BACKED_STATE_PREDICATE: Record<
   release_unknown: "r.release_state = 'unknown'",
   release_pending: "r.release_state IN ('requested', 'releasing')",
   reclaimable:
-    "r.release_state = 'not_requested' AND r.ownership_state = 'owned' AND w.state IN ('succeeded', 'failed')",
+    "r.release_state = 'not_requested' AND r.ownership_state = 'owned' AND w.state IN ('succeeded', 'failed', 'stopped')",
   active:
     "r.release_state = 'not_requested' AND r.ownership_state = 'owned' AND COALESCE(w.state, 'unsupervised') NOT IN ('succeeded', 'failed', 'stopped', 'abandoned')"
 }
@@ -77,7 +77,7 @@ const RETAINED_STATE_PREDICATE = `(
     AND (
       r.ownership_state <> 'owned'
       OR r.release_state = 'retained'
-      OR w.state IN ('stopped', 'abandoned')
+      OR w.state = 'abandoned'
     )
   )
 )`

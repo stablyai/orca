@@ -20,6 +20,7 @@ import {
 import { structuredAgentsDeclaringNothing } from '../../../../../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { installQuestionReconciler } from '../../../../orchestration/mailbox/questions/question-reconciler-install'
+import type { QuestionPartyReads } from '../../../../orchestration/mailbox/questions/question-party-facts'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { caller, DOCS_CHAT } from './bot-recipient.test-fixture'
 import { workerAskNotices } from './worker-ask-notices'
@@ -31,6 +32,17 @@ const OPENCODE_CHAT = {
   providerHandle: undefined,
   accountHome: { kind: 'opencode', locator: { kind: 'unmanaged' } }
 } as const
+
+/** Reads for a chat that is not receiving, with no terminal or shell open. */
+export const IDLE_READS: Omit<QuestionPartyReads, 'chatRunning'> = {
+  liveSession: (root) => root,
+  chatReceiving: () => null,
+  chatHandingOver: () => false,
+  terminal: () => null,
+  terminalHandingOver: () => false,
+  shellOpen: () => false,
+  botDeleted: () => false
+}
 
 /** A send the agent took, and where its turn stands now. */
 export async function recordTurn(
@@ -68,14 +80,7 @@ export async function setupAskedChat({
   const { reconciler, stop } = installQuestionReconciler(db, {
     takersBack: Promise.resolve(),
     isShuttingDown: () => getStructuredAgentSessionHost() === null,
-    reads: {
-      liveSession: (root) => root,
-      chatReceiving: () => (receives ? DOCS_CHAT : null),
-      chatHandingOver: () => false,
-      terminal: () => null,
-      terminalHandingOver: () => false,
-      botDeleted: () => false
-    },
+    reads: { ...IDLE_READS, chatReceiving: () => (receives ? DOCS_CHAT : null) },
     notices: async (taker) => {
       duringDecision()
       return workerAskNotices(runtime, taker)

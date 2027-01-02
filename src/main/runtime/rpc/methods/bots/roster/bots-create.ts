@@ -4,6 +4,7 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import { BotCreate, type BotCreateParams } from '../../../../../../shared/rpc-contract/bots-params'
 import { botFirstKickoff } from '../../../../../../shared/bots/create/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../../../shared/bots/workspaces/bot-made-for-workspaces'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
 import { changedBotAnswer } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { ownerOnly } from '../access/caller-gates'
@@ -80,12 +81,20 @@ async function createOwnerBot(
     runtime.parts.events.notifyMcpServersChanged()
   }
   // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
-  if (takingOver) {
-    return changedBotAnswer(context, bot)
+  if (!takingOver) {
+    sendBotFirstTurn(runtime, bot, handOff)
   }
-  // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then
-  // offers to take them over; made from another app's bot, its first turn brings that bot over; made
-  // from a link, it says whose; made from a template, it says which.
+  return changedBotAnswer(context, bot)
+}
+
+/** The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then
+ *  offers to take them over; made from another app's bot, its first turn brings that bot over; made
+ *  from a link, it says whose; made from a template, it says which. */
+export function sendBotFirstTurn(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  handOff?: BotCreateParams['handOff']
+): void {
   const first = runtimeBotChats(runtime).sendToChat(
     bot.id,
     'owner',
@@ -93,5 +102,4 @@ async function createOwnerBot(
     'bot-created'
   )
   first.catch((error: unknown) => console.warn('[bots] first-run kickoff failed:', error))
-  return changedBotAnswer(context, bot)
 }

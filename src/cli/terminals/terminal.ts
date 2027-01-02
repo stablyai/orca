@@ -3,6 +3,7 @@ import { readCallerPaneKey } from '#shared/agent-hook-listener/transport/agent-h
 import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { seenFromCaller } from '#shared/execution-host/host-run-location'
 import { shouldUseRendererBackedInteractiveTerminal } from './codex-command-classification'
 import {
   formatTerminalCreate,
@@ -69,13 +70,15 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       includeVisualLayouts: !json || flags.has('include-visual-layouts')
     })
     await annotateOmittedHostScope(result.result, client.environmentSelector)
-    printResult(result, json, formatTerminalList)
+    const terminals = seenFromCaller(result.result.terminals, client.isRemote)
+    printResult({ ...result, result: { ...result.result, terminals } }, json, formatTerminalList)
   },
   'terminal show': async ({ flags, client, cwd, json }) => {
     const result = await client.call('terminal.show', {
       terminal: await getTerminalHandle(flags, cwd, client)
     })
-    printResult(result, json, formatTerminalShow)
+    const [terminal] = seenFromCaller([result.result.terminal], client.isRemote)
+    printResult({ ...result, result: { terminal } }, json, formatTerminalShow)
   },
   'terminal read': async ({ flags, client, cwd, json }) => {
     const cursorFlag = getPresentStringFlag(flags, 'cursor')

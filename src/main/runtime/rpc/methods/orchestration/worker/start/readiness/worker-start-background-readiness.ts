@@ -38,6 +38,7 @@ import { registerWorkerStartWait } from './worker-start-waits'
 import { nextOutput, stillBlocked } from './worker-start-blocked-screen'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
+import { folderTrustHint } from './worker-start-folder-trust-hint'
 
 const QUIET_READ_MARGIN_MS = 500
 
@@ -300,7 +301,8 @@ async function watch(
 async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
   const screen = await readWorkerStartScreen(runtime.parts.queries, terminalHandle)
-  if (!isAwaitingAgent(db, dispatchId)) {
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+  if (worker?.state !== 'starting' || worker.stage !== WORKER_AWAITING_AGENT_STAGE) {
     return
   }
   // The worker may have taken the brief while its final screen was being read.
@@ -317,9 +319,11 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const failed = db.workerDispatches.failWorkerStart(
     dispatchId,
     'agent_readiness',
-    start.readiness.carriedPrompt
-      ? `The worker didn't read its brief within ${deadlineText()}.`
-      : `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
+    `${
+      start.readiness.carriedPrompt
+        ? `The worker didn't read its brief within ${deadlineText()}.`
+        : `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
+    }${folderTrustHint(screen, worker.worktree_id)}`
   )
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
     runtime.parts.mail.notifyMessageArrived(handle, type)

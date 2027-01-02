@@ -2,6 +2,10 @@
 // gets each automation without those rules. Local callers and newer clients see all.
 import { isDeepStrictEqual } from 'node:util'
 import { isGoogleTrigger } from '#shared/automation-google-triggers'
+import {
+  FLEET_TRIGGERS_RUNTIME_CAPABILITY,
+  isFleetTrigger
+} from '#shared/automation-fleet-triggers'
 import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
 import type { BotActivityRead } from '#shared/bots/work/bot-activity-schema'
 import {
@@ -25,7 +29,8 @@ export function automationForClient<A extends { on?: readonly { source: string }
     (isGoogleTrigger(rule) && !reads(GOOGLE_TRIGGERS_RUNTIME_CAPABILITY)) ||
     (rule.source === 'lark' && !reads(AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY)) ||
     (rule.source === 'telegram' && !reads(AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY)) ||
-    (rule.source === 'teams' && !reads(AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY))
+    (rule.source === 'teams' && !reads(AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY)) ||
+    (isFleetTrigger(rule) && !reads(FLEET_TRIGGERS_RUNTIME_CAPABILITY))
   const on = automation.on.filter((rule) => !hidden(rule))
   return on.length === automation.on.length ? automation : { ...automation, on }
 }

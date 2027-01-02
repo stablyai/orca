@@ -24,6 +24,7 @@ import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
 import { waitForLaunchTuiIdle, type LaunchTuiIdleRuntime } from './antigravity-announcement-dismiss'
 import { waitForCarriedWorkerReady } from './carried-worker-prompt-readiness'
+import { waitPastClaudeStartupNotices } from './claude-startup-notice'
 
 export type LaunchedAgentReadinessLane = 'composer-marker' | 'tui-idle'
 
@@ -140,24 +141,26 @@ export async function waitForWorkerStartComposer(
   if (!workerStartReadsComposerMarker(agent)) {
     return waitForLaunchTuiIdle(runtime, handle, agent, timeoutMs, signal)
   }
-  const stop = new AbortController()
-  const lanes = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal
-  try {
-    return await firstAnswer(
-      runtime.parts.input.waitForTerminal(handle, {
-        condition: 'tui-idle',
-        timeoutMs,
-        launchReadiness: true,
-        signal: lanes
-      }),
-      runtime.parts.startupPrompts.waitForFreshWorkerComposer(handle, agent, timeoutMs, {
-        requireComposerMarker: true,
-        signal: lanes
-      })
-    )
-  } finally {
-    stop.abort()
-  }
+  return waitPastClaudeStartupNotices(runtime, handle, agent, timeoutMs, signal, async (ms) => {
+    const stop = new AbortController()
+    const lanes = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal
+    try {
+      return await firstAnswer(
+        runtime.parts.input.waitForTerminal(handle, {
+          condition: 'tui-idle',
+          timeoutMs: ms,
+          launchReadiness: true,
+          signal: lanes
+        }),
+        runtime.parts.startupPrompts.waitForFreshWorkerComposer(handle, agent, ms, {
+          requireComposerMarker: true,
+          signal: lanes
+        })
+      )
+    } finally {
+      stop.abort()
+    }
+  })
 }
 
 /**

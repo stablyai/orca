@@ -36,6 +36,7 @@ import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-ord
 import type { ProgramStatusPresentation } from '#shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useWorkerRowRunsOn } from '@/components/sidebar/workspace-card/activity/WorkerHostChip'
 import { AgentElsewhereLabel } from '../../AgentElsewhereLabel'
 import { rowHasRoomForElsewhere } from '../../use-agent-elsewhere-label'
 import { RowDoneButton } from '../../threads/unified/RowDoneButton'
@@ -233,6 +234,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     ? `${shownText(order.leadingText)}${order.trailingText ? ` - ${shownText(order.trailingText)}` : ''}`
     : undefined
   const model = agent.entry.model?.trim() ?? ''
+  const runsOn = useWorkerRowRunsOn(agent)
+  const hoverTitle = runsOn ? `${rowTitle}\n${runsOn}` : rowTitle
   const at = agentRowTimeAt(agent)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
@@ -291,7 +294,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           ? AGENT_ROW_TITLE_BESIDE_ELSEWHERE
           : modelChip && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP
       )}
-      title={sendTargetDisabledReason ? undefined : rowTitle}
+      title={sendTargetDisabledReason ? undefined : hoverTitle}
     >
       <span className={leadClassName}>{shownNode(order.leadingText)}</span>
       {order.trailingText && (
@@ -422,6 +425,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       onPointerDown={(e) => e.stopPropagation()}
       onDragStart={(e) => e.stopPropagation()}
       data-workspace-agent-row=""
+      data-agent-pane-key={agent.rowSource === 'subagent' ? undefined : agent.paneKey}
       {...menuTrigger}
       data-focused-agent-pane={highlighted ? 'true' : undefined}
       data-current={view?.current ? 'true' : undefined}

@@ -61,6 +61,8 @@ type ListRowProps = {
   subtitleIcon?: ReactNode
   /** Richer content under the title, e.g. usage bars or a coloured status line. */
   detail?: ReactNode
+  /** The value, accessory and chevron end the title's line (under it when the title is long) and the detail spans the row. */
+  fullWidthDetail?: boolean
   /** A slot for an icon or a status dot, 24 pt wide or as wide as its content. */
   leading?: ReactNode
   /** 'firstLine' sits the leading slot on the title's line instead of the row's middle, for rows of three or more lines. */
@@ -131,6 +133,7 @@ export function ListRow({
   subtitleLines = 2,
   subtitleIcon,
   detail,
+  fullWidthDetail = false,
   leading,
   leadingAlign = 'center',
   value,
@@ -182,17 +185,54 @@ export function ListRow({
     destructive && listRowStyles.titleDestructive,
     accent && listRowStyles.titleAccent
   ]
+  const titleText =
+    titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
+      <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
+    ) : (
+      <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : fewestLines}>
+        {titlePrefix !== undefined ? (
+          <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
+        ) : null}
+        {titleContent ?? title}
+      </Text>
+    )
+  const trailing = (
+    <>
+      {value !== undefined ? (
+        <WithIcon icon={valueIcon} shrink>
+          <Text
+            style={[
+              listRowStyles.value,
+              valueLines > 1 && listRowStyles.valueWrapped,
+              textScale > NARROW_VALUE_TEXT_SCALE &&
+                valueIcon === undefined &&
+                !SHORT_WORD.test(value) &&
+                listRowStyles.valueNarrow,
+              compactText && listRowStyles.valueCompact,
+              valueColor !== undefined && { color: valueColor }
+            ]}
+            numberOfLines={valueLines}
+          >
+            {value}
+          </Text>
+        </WithIcon>
+      ) : null}
+      {accessory}
+      {selected ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
+      {selected === false ? <View style={listRowStyles.checkSpace} /> : null}
+      {navigates ? <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} /> : null}
+      {picker ? <ChevronsUpDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
+    </>
+  )
   const main = (
     <View style={[listRowStyles.main, keepTitle && listRowStyles.mainKept]}>
-      {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
-        <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
+      {fullWidthDetail ? (
+        <View style={listRowStyles.titleLine}>
+          <View style={listRowStyles.titleLineTitle}>{titleText}</View>
+          <View style={listRowStyles.titleLineTrailing}>{trailing}</View>
+        </View>
       ) : (
-        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : fewestLines}>
-          {titlePrefix !== undefined ? (
-            <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
-          ) : null}
-          {titleContent ?? title}
-        </Text>
+        titleText
       )}
       {subtitle !== undefined ? (
         <WithIcon icon={subtitleIcon}>
@@ -242,30 +282,7 @@ export function ListRow({
       ) : (
         main
       )}
-      {value !== undefined ? (
-        <WithIcon icon={valueIcon} shrink>
-          <Text
-            style={[
-              listRowStyles.value,
-              valueLines > 1 && listRowStyles.valueWrapped,
-              textScale > NARROW_VALUE_TEXT_SCALE &&
-                valueIcon === undefined &&
-                !SHORT_WORD.test(value) &&
-                listRowStyles.valueNarrow,
-              compactText && listRowStyles.valueCompact,
-              valueColor !== undefined && { color: valueColor }
-            ]}
-            numberOfLines={valueLines}
-          >
-            {value}
-          </Text>
-        </WithIcon>
-      ) : null}
-      {accessory}
-      {selected ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
-      {selected === false ? <View style={listRowStyles.checkSpace} /> : null}
-      {navigates ? <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} /> : null}
-      {picker ? <ChevronsUpDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
+      {fullWidthDetail ? null : trailing}
     </>
   )
   if (onPress === undefined) {
@@ -388,6 +405,22 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   leading: { minWidth: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
   leadingTop: { alignSelf: 'flex-start' },
   main: { flex: 1, minWidth: 0, gap: 2 },
+  // Wraps so a title too long for the line pushes the trailing status under it, not beside it.
+  titleLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: spacing.md
+  },
+  titleLineTitle: { flexShrink: 1, minWidth: 0 },
+  titleLineTrailing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginLeft: 'auto',
+    flexShrink: 1,
+    minWidth: 0
+  },
   mainKept: { flexShrink: 0, flexBasis: 'auto' },
   marked: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start' },
   marker: {

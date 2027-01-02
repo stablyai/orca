@@ -26,6 +26,7 @@ import type {
   AntigravityChatApiKeyStatus,
   AntigravityChatAuthDetection
 } from './antigravity-accounts-params'
+import type { WorkerLoginList, WorkerLoginState } from './worker-login-params'
 
 /** What a host's account list holds; a paired reader still allows for an older host's. */
 type AccountsSnapshot = {
@@ -88,6 +89,9 @@ export type AccountRpcResults = {
   'accounts.selectCodex': CodexRateLimitAccountsState
   'accounts.selectCodexForTarget': CodexRateLimitAccountsState
   'accounts.selectData': ManagedDataAccountsState
+  'accounts.workerLoginClear': WorkerLoginState
+  'accounts.workerLoginList': WorkerLoginList
+  'accounts.workerLoginSet': WorkerLoginState
   'accounts.zcodePlanClearApiKey': ZcodePlanCredentialsStatus
   'accounts.zcodePlanCredentialsStatus': ZcodePlanCredentialsStatus
   'accounts.zcodePlanSaveApiKey': ZcodePlanCredentialsStatus

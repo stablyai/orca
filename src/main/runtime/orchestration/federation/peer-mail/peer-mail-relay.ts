@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { importRemoteRunItem } from './peer-mail-fleet-import'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { PulledPeerMail } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -10,7 +11,6 @@ import { sharedHostOwner } from '../paired-server-asks/paired-server-display-nam
 import type { OrchestrationEnvironmentTransport } from '../environment-transport'
 import { peerMailRelayEnvironments } from './peer-mail-relay-environments'
 import * as listeningPull from './peer-mail-listening-pull'
-import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import * as remoteRunLinks from '../../db/remote-owned/remote-run-links'
 import { resendOwedRemoteActions } from '../remote-owned/remote-owed-actions'
 import { remoteServerName } from '../remote-owned/remote-owned-reads'
@@ -347,15 +347,7 @@ export class PeerMailRelay {
     replyOptions?: PeerReplySource
   ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
     if (remoteRunLinks.getRemoteRunLink(db, item.conversationId)) {
-      const [server, { deletedCoordinatorChat }] = await Promise.all([
-        this.runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId),
-        import('../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat')
-      ])
-      return importRemoteOwnedItem(db, remoteRunLinks.remoteServerPin(server), item, {
-        name: server.name,
-        notify: (handle, type) => this.runtime.parts.mail.notifyMessageArrived(handle, type),
-        deletedChat: deletedCoordinatorChat
-      })
+      return importRemoteRunItem(this.runtime, db, environmentId, item)
     }
     const stored = storePulledPeerReply(this.runtime, db, environmentId, item, replyOptions)
     return stored ? { to: stored.to_handle, type: stored.type } : undefined

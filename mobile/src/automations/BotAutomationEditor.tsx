@@ -25,7 +25,7 @@ import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { pairedHostIdOfBotsKey } from '../bots/core/host-bots-read'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
-import { eventLabel } from '../bots/core/mobile-bot-sheet-copy'
+import { eventLine } from '../bots/core/mobile-bot-sheet-copy'
 import { readBotAgentChoices } from '../bots/create/new-bot-host-reads'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationShowRead, automationUpdateWrite } from './automation-operations'
@@ -38,6 +38,7 @@ import {
   rebasedBotAutomationDraft,
   type BotAutomationDraft
 } from './bot-automation-edit-draft'
+import { BotAutomationRunsOnRows } from './BotAutomationRunsOnRows'
 import {
   replacesOtherText,
   textStarts,
@@ -460,7 +461,7 @@ export function BotAutomationEditor(props: {
                   ...events.map((trigger) => (
                     <ListRow
                       key={trigger.id}
-                      title={eventLabel(trigger, t)}
+                      title={eventLine(trigger, t)}
                       wrapTitle
                       leading={<Zap size={17} color={colors.statusAmber} strokeWidth={1.8} />}
                     />
@@ -509,6 +510,13 @@ export function BotAutomationEditor(props: {
               <ListGroup>{botRow}</ListGroup>
             </>
           )}
+          <BotAutomationRunsOnRows
+            {...{ client, disabled, present: props.present }}
+            value={form.runsOn}
+            botRunsOn={bot?.runsOn ?? null}
+            inChat={target?.runsIn === 'chat'}
+            onChange={(runsOn) => change({ runsOn })}
+          />
         </View>
       </View>
     </MobileAgentHostContext.Provider>

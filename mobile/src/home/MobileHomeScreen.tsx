@@ -57,6 +57,7 @@ import { BotOpeningToast } from './bots/BotOpeningToast'
 import { HomeSentTray } from './HomeSentTray'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
+import { MobileHomeFleetTab } from './tabs/MobileHomeFleetTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
 import { HomeTabPane } from './tabs/MobileHomeTabBar'
 import { AboveTabBar } from '../components/nav-bar/above-tab-bar'
@@ -324,6 +325,13 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     onBarHeightChange={setWorkspacesBarHeight}
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
+                  />
+                ) : id === 'fleet' ? (
+                  <MobileHomeFleetTab
+                    active={id === tab}
+                    hosts={data.sortedHosts}
+                    hostStates={data.hostStates}
+                    bottomInset={spacing.xl}
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab

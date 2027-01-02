@@ -57,8 +57,7 @@ export async function waitForLaunchTuiIdle(
   })
 }
 
-/** Dismiss stacked Antigravity startup announcement cards (`esc to dismiss`) on a fresh worker launch before typing its brief. */
-export async function dismissAntigravityAnnouncementBanners(args: {
+type StartupNoticeDismissArgs = {
   runtime: LaunchTuiIdleRuntime
   handle: string
   ptyId: string | null
@@ -66,7 +65,29 @@ export async function dismissAntigravityAnnouncementBanners(args: {
   deadline: number
   signal?: AbortSignal
   waitAgain: (remainingMs: number) => Promise<RuntimeTerminalWait>
-}): Promise<RuntimeTerminalWait> {
+}
+
+/** Dismiss stacked Antigravity startup announcement cards (`esc to dismiss`) on a fresh worker launch before typing its brief. */
+export function dismissAntigravityAnnouncementBanners(
+  args: StartupNoticeDismissArgs
+): Promise<RuntimeTerminalWait> {
+  return dismissStartupNotices({
+    ...args,
+    agent: 'antigravity',
+    shows: hasAntigravityAnnouncementBanner,
+    settled: (result) => result.satisfied || result.blockedReason !== 'agent-startup-menu-prompt'
+  })
+}
+
+/** Closes, with Esc, startup notices an agent draws over its composer, re-waiting for readiness after each,
+ *  so a brief is never typed under one. Stops when none is on screen or `settled` accepts a re-wait. */
+export async function dismissStartupNotices(
+  args: StartupNoticeDismissArgs & {
+    agent: TuiAgent
+    shows: (screenLines: readonly string[]) => boolean
+    settled: (result: RuntimeTerminalWait) => boolean
+  }
+): Promise<RuntimeTerminalWait> {
   const { runtime, handle, ptyId, deadline, signal } = args
   let result = args.initialResult
   for (let attempt = 0; attempt < MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS; attempt += 1) {
@@ -76,13 +97,13 @@ export async function dismissAntigravityAnnouncementBanners(args: {
     const screen = await Promise.resolve()
       .then(() => runtime.parts.queries.readTerminal(handle, { screen: true }))
       .catch(() => null)
-    if (!screen || screen.draft || !hasAntigravityAnnouncementBanner(screen.tail)) {
+    if (!screen || screen.draft || !args.shows(screen.tail)) {
       return result
     }
     if (
       ptyId &&
       (await runtime.parts.agents
-        .readLaunchedAgentForeground(ptyId, 'antigravity')
+        .readLaunchedAgentForeground(ptyId, args.agent)
         .catch(() => null)) === 'shell'
     ) {
       return result
@@ -106,14 +127,14 @@ export async function dismissAntigravityAnnouncementBanners(args: {
       return result
     }
     result = await args.waitAgain(remainingMs)
-    if (result.satisfied || result.blockedReason !== 'agent-startup-menu-prompt') {
+    if (args.settled(result)) {
       return result
     }
   }
   return result
 }
 
-function waitForOutputOrDelay(
+export function waitForOutputOrDelay(
   output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>,
   ptyId: string | null,
   maxWaitMs: number,

@@ -143,11 +143,13 @@ export class RuntimeAutomationController {
     const [
       { assertAutomationBotAtWrite, botAutomationAgent, resolveAutomationCreateTarget },
       { botAutomationCreateRules },
-      { defaultAutomationLaunchSetup }
+      { defaultAutomationLaunchSetup },
+      { automationSessionFields }
     ] = await Promise.all([
       import('./runtime-automation-target'),
       import('./runtime-automation-bot-update'),
-      import('./runtime-automation-default-surface')
+      import('./runtime-automation-default-surface'),
+      import('./runtime-automation-run-context')
     ])
     const { bot, target } = await resolveAutomationCreateTarget(
       this,
@@ -185,7 +187,7 @@ export class RuntimeAutomationController {
           baseBranch: input.baseBranch,
           setupDecision: input.setupDecision,
           setupTrustHash: input.setupTrustHash,
-          reuseSession: input.reuseSession,
+          ...automationSessionFields(input),
           timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
           timezoneExplicit: input.timezoneExplicit,
           rrule: input.rrule,

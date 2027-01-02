@@ -77,6 +77,19 @@ export function liveRailWorkerFailed(
   return worker.state === 'failed' || (worker.state === 'unexpected' && Boolean(worker.settlement))
 }
 
+/** As the desktop's Move: a running worker this chat owns, not already settling or stopping. */
+export function liveRailWorkerMovable(worker: LiveRailWorker): boolean {
+  const failed = worker.state === 'failed' || worker.state === 'unexpected'
+  return (
+    worker.kind === 'worker' &&
+    worker.ownerActionsAvailable !== false &&
+    (!failed || (worker.state === 'unexpected' && !worker.settlement)) &&
+    worker.stoppable &&
+    worker.state !== 'saving' &&
+    worker.state !== 'stopping'
+  )
+}
+
 export function liveRailPlanDone(plan: NativeChatTaskList): number {
   return nativeChatCompletedTaskCount(plan)
 }

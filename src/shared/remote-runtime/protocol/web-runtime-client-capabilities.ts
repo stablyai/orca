@@ -1,3 +1,4 @@
+import { FLEET_TRIGGERS_RUNTIME_CAPABILITY } from '../../automation-fleet-triggers'
 import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '../../ai-vault/contracts/ai-vault-runtime-capabilities'
 import { ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY } from '../../agent-usage/rate-limits/rate-limit-usage-updates'
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../git/commands/git-commit-action'
@@ -65,6 +66,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Same renderer as the desktop: a restored, unconfirmed agent row shows as identity only.
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
+  FLEET_TRIGGERS_RUNTIME_CAPABILITY,
   AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
   AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
   AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY,

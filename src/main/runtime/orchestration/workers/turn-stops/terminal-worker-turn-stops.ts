@@ -5,7 +5,6 @@ import {
   hookRowAgentPhase,
   hookRowTransition
 } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
-import type { RuntimeTerminalRead } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   TerminalAgentTurnNews,
   type TerminalAgentTurnNewsItem
@@ -18,12 +17,11 @@ import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
 import { showsAntigravityPermissionPrompt } from '../../../terminal/wait/antigravity-permission-prompt'
 import { showsClaudeDialog } from '../../../terminal/wait/claude-open-dialog-hold'
-import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import {
   agentBackgroundWait,
   agentLeadTurnFailedUnderChildWork
 } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
-import { WorkerBackgroundWaits, type WorkerBackgroundWaitsDeps } from './worker-background-waits'
+import { WorkerBackgroundWaits } from './worker-background-waits'
 import {
   readWorkerPresence,
   readWorkingTurnAfterSequence
@@ -31,16 +29,11 @@ import {
 import { reportedFailedLeadFence } from './reported-failed-lead-fence'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError } from './terminal-request-error'
+import { archiveWorkerTurnAtFence } from './worker-turn-fence-archive'
+import type { TerminalWorkerTurnStopsDeps } from './terminal-worker-turn-stops-deps'
 import * as limits from '../../../terminal/recovery/claude-terminal-limit'
 export { resolveTerminalWorkerDispatch }
-
-export type TerminalWorkerTurnStopsDeps = WorkerBackgroundWaitsDeps & {
-  readScreen: (handle: string) => Promise<RuntimeTerminalRead>
-  /** The pane's open approval Orca can answer. */
-  takeOpenApproval: (paneKey: string, dispatchId: string) => Promise<WorkerApprovalPayload | null>
-  /** Called only once the approval's escalation went out. */
-  markApprovalReported: (approvalId: string) => void
-}
+export type { TerminalWorkerTurnStopsDeps }
 
 /** Report a terminal worker whose turn ended (or stopped at a prompt) while its Dispatch is open. */
 type PreparedStop = TerminalAgentTurnNewsItem & {
@@ -279,6 +272,15 @@ export class TerminalWorkerTurnStops {
     )
     if (approval && sent) {
       this.deps.markApprovalReported(approval.approvalId)
+    }
+    // A pending prompt is a fence too: the tool call it asks about has not run.
+    if (resolved.target.kind === 'local') {
+      const dispatchId = resolved.target.dispatch.id
+      archiveWorkerTurnAtFence(
+        this.deps.getDb,
+        dispatchId,
+        () => this.stillStopped(stop, moved) !== null
+      )
     }
   }
 

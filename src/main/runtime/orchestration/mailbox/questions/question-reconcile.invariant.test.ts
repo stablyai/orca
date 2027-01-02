@@ -151,6 +151,7 @@ class World {
     chatHandingOver: (mailbox) => this.handing.some((mail) => mail.mailbox === mailbox),
     terminal: () => null,
     terminalHandingOver: () => false,
+    shellOpen: () => false,
     botDeleted: () => false
   }
 

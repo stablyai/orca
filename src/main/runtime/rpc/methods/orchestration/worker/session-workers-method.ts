@@ -61,7 +61,8 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
     access: { kind: 'reads', targets: { session: 'session' } },
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: MEMBER_SCOPED, viewWindow: 'own-fact' },
+    // Read-only: a bot link to a worker's chat finds that worker among its lead chat's workers.
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED, viewWindow: 'own-fact' },
     params: SessionWorkersParams,
     handler: async (
       params,

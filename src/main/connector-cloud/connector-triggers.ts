@@ -14,6 +14,7 @@ import {
   type AutomationRunEvent
 } from '../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { isFleetTrigger } from '#shared/automation-fleet-triggers'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
 
 type CloudRule = AutomationCloudEventTrigger | AutomationWebhookTrigger
@@ -33,7 +34,7 @@ function withoutNames(trigger: CloudRule): CloudRule {
 
 /**
  * Enabled bot automations' rules; a paused one lists none, so nothing is queued for it. Google,
- * Feishu/Lark rules are checked on this host and never sent. Its webhook
+ * Feishu/Lark and fleet rules are checked on this host and never sent. Its webhook
  * rule stays only until the cloud confirms the hook's own pause, so the pause, not the hello, stops it.
  */
 export function connectorTriggers(
@@ -48,7 +49,7 @@ export function connectorTriggers(
       ? (on ?? [])
           .filter(
             (trigger): trigger is CloudRule =>
-              !isGoogleTrigger(trigger) && !isLocalChatTrigger(trigger)
+              !isGoogleTrigger(trigger) && !isLocalChatTrigger(trigger) && !isFleetTrigger(trigger)
           )
           .filter((trigger) => enabled || pausing(hookIdOfRule(trigger.id) ?? ''))
           .map((trigger) => ({
@@ -105,7 +106,13 @@ export function triggerRunEvent(
       ? automation.on?.find((rule) => rule.id === delivery.triggerId)
       : undefined
   // The cloud never has a rule this host checks itself, so it can't deliver one.
-  if (!trigger || !bot || isGoogleTrigger(trigger) || isLocalChatTrigger(trigger)) {
+  if (
+    !trigger ||
+    !bot ||
+    isGoogleTrigger(trigger) ||
+    isLocalChatTrigger(trigger) ||
+    isFleetTrigger(trigger)
+  ) {
     return null
   }
   const hookId = hookIdOfRule(trigger.id)

@@ -1,4 +1,6 @@
 import { createOrchestrationEnvironmentTransport } from '../../runtime/environments/requests/orchestration-environment-transport'
+import { lazyHostPoolRecipes } from '../../runtime/environments/pools/lazy-host-pool-recipes'
+import { installHostPoolRecipes } from '../../runtime/orchestration/hosts/pools/host-pool-recipe-port'
 import {
   keepServerSharedBotHosts,
   type ServerSharedBotHosts
@@ -13,6 +15,19 @@ type PairedEnvironmentRuntimeOptions = Required<
     'orchestrationEnvironmentTransport' | 'getPairedDeviceName' | 'getPairedDeviceAccount'
   >
 >
+
+/** A headless host has no browser hosts to close: the request connection and its generation go. */
+async function retireOrcadTransport(environmentId: string): Promise<void> {
+  const [
+    { advanceRuntimeEnvironmentTransportGeneration },
+    { closeRemoteRuntimeRequestConnection }
+  ] = await Promise.all([
+    import('../../runtime/environments/connections/runtime-environment-transport-generation'),
+    import('../../runtime/environments/connections/runtime-environment-request-connections')
+  ])
+  advanceRuntimeEnvironmentTransportGeneration(environmentId)
+  closeRemoteRuntimeRequestConnection(environmentId)
+}
 
 /** Runtime options for this host's pairings: the servers it dials and the devices paired to it. */
 export function createOrcadPairedEnvironmentOptions(
@@ -29,6 +44,8 @@ export function createOrcadPairedEnvironmentOptions(
   const sharedHosts = sharedHostsOwner
     ? keepServerSharedBotHosts(sharedHostsOwner.userDataPath, sharedHostsOwner.store)
     : null
+  // A headless coordinator grows worker pools the same way the desktop does.
+  installHostPoolRecipes(lazyHostPoolRecipes(retireOrcadTransport))
   return {
     sharedHosts,
     runtimeOptions: {

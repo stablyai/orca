@@ -27,6 +27,13 @@ import {
   parseGoogleTrigger
 } from '../google/google-event-trigger-spec'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { isFleetTrigger } from '#shared/automation-fleet-triggers'
+import {
+  describeFleetTrigger,
+  formatFleetTrigger,
+  isFleetHead,
+  parseFleetTrigger
+} from '../fleet/fleet-event-trigger-spec'
 
 const FILTER_KEYS = [
   'in',
@@ -126,6 +133,9 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
   if (isGoogleTrigger(trigger)) {
     return formatGoogleTrigger(trigger)
   }
+  if (isFleetTrigger(trigger)) {
+    return formatFleetTrigger(trigger)
+  }
   return [
     `${trigger.source}.${trigger.event}`,
     ...(trigger.in?.length ? [`in=${quoteValue(trigger.in.join(','))}`] : []),
@@ -149,6 +159,9 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
   }
   if (head[3] === 'gmail.new_email' || head[3] === 'calendar.starting_soon') {
     return parseGoogleTrigger(spec, head[3], entriesOf(spec, rest))
+  }
+  if (isFleetHead(head[3])) {
+    return parseFleetTrigger(spec, head[3], entriesOf(spec, rest))
   }
   const filters = filtersOf(spec, rest)
   const sourceEvent = eventOf(head[3])
@@ -282,6 +295,9 @@ export function describeAutomationEventTrigger(trigger: AutomationEventTrigger):
   }
   if (isGoogleTrigger(trigger)) {
     return describeGoogleTrigger(trigger)
+  }
+  if (isFleetTrigger(trigger)) {
+    return describeFleetTrigger(trigger)
   }
   const words: Record<string, string> = EVENT_WORDS[trigger.source]
   return [

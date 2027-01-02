@@ -1,0 +1,16 @@
+{{- include "orca-worker-pool.applyDefaults" . }}
+{{- if .Values.namespace.create }}
+# The pool's own namespace, enforcing the restricted Pod Security Standard. Install without --create-namespace.
+# Kept on uninstall: deleting it would delete the volumes the manager made.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Release.Namespace }}
+  labels:
+    {{- include "orca-worker-pool.labels" . | nindent 4 }}
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+  annotations:
+    helm.sh/resource-policy: keep
+{{- end }}

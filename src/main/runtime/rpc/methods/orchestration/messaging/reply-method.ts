@@ -54,6 +54,7 @@ import {
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import { queueTeammateReplyHome } from './teammate-reply-home'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
 import { continueUnreadWorkerMail } from './settled-worker-follow-through'
 
@@ -78,11 +79,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     replayMutationNudge(runtime, nudge)
     return { receipt: stripMutationReplayNudge(replayedMutationReceipt) }
   },
-  handler: async (
-    params,
-    { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
-    access
-  ) => {
+  handler: async (params, ctx, access) => {
+    const { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal } =
+      ctx
     const db = runtime.parts.orchestration.getOrchestrationDb()
     const { original } = access
     const joining = joinsWorkersItMails(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
@@ -228,6 +227,10 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         `${params.id} did not come from another server, so its reply stays on this Orca. Drop --on. No reply was sent.`,
         { effectsApplied: false }
       )
+    }
+    const teammateReply = queueTeammateReplyHome(runtime, ctx, params, original)
+    if (teammateReply) {
+      return recordReceiptBeforeNudge(recordMutationReceipt, teammateReply, () => {})
     }
     if (db.runs.getRun(original.run_id)?.home_database === 'remote') {
       return await replyToRemoteRunHome({ runtime, db, original, params, signal })

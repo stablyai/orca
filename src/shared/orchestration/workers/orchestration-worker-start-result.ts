@@ -1,3 +1,5 @@
+import type { PlacementExplanation } from '../hosts/host-placement-explain'
+
 type LinkedItem = {
   number: number
   title: string
@@ -51,6 +53,14 @@ export type WorkerStartReceipt = {
   openQuestion?: string
   /** Terminals in use on the worker's computer, sent only near its cap. */
   terminals?: string
+  /** What placement did to find room (woke or made a pool member). */
+  placementNote?: string
+  /** A start on another host: the coordinator account it runs on, or why it runs on the host's own login. */
+  accountNote?: string
+  /** Why a selector placed it there, and why not each other matching host. */
+  placement?: PlacementExplanation
+  /** A resumed start: the branch it continues on. */
+  restoredBranch?: string
 }
 
 /** A send a finished worker took as its next Task: worker-start's receipt plus where it went. */

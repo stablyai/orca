@@ -5,6 +5,10 @@ import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
+import {
+  getFleetExperimentalSearchEntry,
+  getWorkerFleetExperimentalSearchEntry
+} from './fleet-experimental-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
@@ -93,6 +97,8 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
       },
       activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry(),
+      fleetDashboard: getFleetExperimentalSearchEntry(),
+      workerFleet: getWorkerFleetExperimentalSearchEntry(),
       bunAotRuntime: {
         title: translate('settings.experimental.bunAotRuntime.title', 'Bun AOT runtime'),
         description: translate(

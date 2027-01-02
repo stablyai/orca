@@ -1,3 +1,4 @@
+import { resolveWorkerAccountLaunchEnv, type WorkerAccountCaller } from './worker-account-launch'
 import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
@@ -17,6 +18,7 @@ import {
 import type { WorkerStartInput } from '../worker-start-input'
 import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import { mergeLaunchEnv } from '../../../../../../orchestration/workers/attach/git-config-env'
 import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -45,6 +47,8 @@ export async function resolveLocalWorkerStartLaunch(args: {
   reopensChat: boolean
   targetLabel: WorkerStartSelectorLabel
   runtime: OrcaRuntimeService
+  /** Who asked: a paired coordinator's grant launches only for that coordinator. */
+  caller?: WorkerAccountCaller
   resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
 }) {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
@@ -102,9 +106,25 @@ export async function resolveLocalWorkerStartLaunch(args: {
       prepared.launch.preferences ?? {}
     )
   }
+  // Before the Dispatch exists, so a refused account leaves no effects.
+  const accountEnv = await resolveWorkerAccountLaunchEnv(
+    runtime,
+    args.params,
+    prepared.agent,
+    args.caller
+  )
+  // An attached agent's role env rides with the account's: its git guard's own keys (PATH, TMPDIR,
+  // caches) win, and both sides' git config entries are kept.
+  const env = args.params.attachEnv
+    ? mergeLaunchEnv(accountEnv ?? {}, args.params.attachEnv)
+    : accountEnv
   return {
     ...prepared,
-    ...(terminalRefusal ? { launch: { ...prepared.launch, terminalRefusal } } : {}),
+    launch: {
+      ...prepared.launch,
+      ...(terminalRefusal ? { terminalRefusal } : {}),
+      ...(env ? { accountEnv: env } : {})
+    },
     ...(resumeDropWarning ? { warning: resumeDropWarning } : {})
   }
 }

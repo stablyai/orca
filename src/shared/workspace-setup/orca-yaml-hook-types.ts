@@ -54,6 +54,9 @@ export type OrcaVmRecipe = {
   suspend?: string
   resume?: string
   destroy?: string
+  /** Optional: prints the room left for new members as JSON ({"hard": {...}, "used": {...}} in
+   *  Kubernetes quantities, e.g. a namespace ResourceQuota), for pools that grow on demand. */
+  capacity?: string
   destroyDisabled?: boolean
   // Per-mode wall-clock limits; orca.yaml accepts one number for every mode or a per-mode map.
   timeoutSeconds?: OrcaVmRecipeTimeoutSeconds
@@ -62,7 +65,7 @@ export type OrcaVmRecipe = {
   passEnv?: string[]
 }
 
-export type OrcaVmRecipeLifecycleMode = 'create' | 'suspend' | 'resume' | 'destroy'
+export type OrcaVmRecipeLifecycleMode = 'create' | 'suspend' | 'resume' | 'destroy' | 'capacity'
 
 export type OrcaVmRecipeTimeoutSeconds = Partial<Record<OrcaVmRecipeLifecycleMode, number>>
 

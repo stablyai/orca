@@ -40,6 +40,8 @@ export type ResolvedWorkerLaunch = {
   receipt: OrchestrationWorkerLaunchReceipt
   /** Why a terminal cannot take these inherited preferences; a chat seeds them as its options. */
   terminalRefusal?: string
+  /** This worker's own account env; never part of a receipt, since it can hold a token. */
+  accountEnv?: Record<string, string>
 }
 
 export function createWorkerLaunchReceipt(args: {

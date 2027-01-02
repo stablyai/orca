@@ -34,6 +34,7 @@ export function useHomeTabLabels(): Record<HomeBarItemId, string> {
     feed: t('home.tabs.feed', 'Feed'),
     bots: t('home.tabs.bots', 'Bots'),
     agents: t('home.tabs.sessions', 'Threads'),
+    fleet: t('home.tabs.fleet', 'Fleet'),
     workspaces: t('homeSessions.segments.workspaces', 'Workspaces'),
     usage: t('home.tabs.usage', 'Usage'),
     activity: t('home.tabs.activity', 'Activity'),
@@ -160,7 +161,12 @@ function TabButton(props: {
       </View>
       {/* The strip is as narrow as one icon, so there the names are for screen readers only. */}
       {props.rail ? null : (
-        <Text style={[label, { color: tint }]} numberOfLines={1}>
+        <Text
+          style={[label, { color: tint }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+        >
           {props.label}
         </Text>
       )}

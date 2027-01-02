@@ -38,8 +38,8 @@ export abstract class OrchestrationConnection {
   mailReadListener: ((mailboxes: string[]) => void) | undefined
   /** Whether that listener wants reads now; false skips reading which mailboxes they came from. */
   mailReadWanted: () => boolean = () => true
-  /** The runtime's auto-release timer, re-armed whenever a deadline moves. */
-  workerTerminalAutoReleaseListener: (() => void) | undefined
+  /** The runtime's auto-release timer; re-arms on a deadline move or a kept-open limit sweep. */
+  workerTerminalAutoReleaseListener: ((options?: { sweepKeptLimit?: boolean }) => void) | undefined
   /** Told, with its id, of every change to what places or shows a Dispatch (see worker-status-notice),
    *  by any writer; bots' chats trees and Activity re-read on it. */
   workerStatusListener: DispatchRowNotice | undefined

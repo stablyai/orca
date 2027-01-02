@@ -2,7 +2,7 @@ import { UnifiedNewButton } from './UnifiedNewButton'
 import React from 'react'
 import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreFields } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -60,6 +60,7 @@ export function shouldShowAgentDashboardButton(
   return settings?.experimentalAgentDashboardPopout === true
 }
 
+const FleetSidebarEntry = lazyWithRetry(() => import('./FleetSidebarEntry'))
 const AgentDashboardSidebarEntry = lazyWithRetry(
   () => import('../../dashboard/sidebar/AgentDashboardSidebarEntry')
 )
@@ -120,6 +121,10 @@ const SidebarNav = React.memo(function SidebarNav({
     shouldShowSkillsButton(settings)
   )
   const automationsActive = highlightedPage === 'automations'
+  const showFleetButton = useAppStoreFields(
+    ['settings'],
+    (s) => s.settings?.experimentalFleetDashboard === true
+  )
   // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
   const appRailVisible = useAppStore(selectAppRailVisible)
   const mobileActive = highlightedPage === 'mobile'
@@ -301,6 +306,11 @@ const SidebarNav = React.memo(function SidebarNav({
               </ContextMenuTrigger>
               <HideSidebarMenu onHide={hideAutomationsButton} />
             </ContextMenu>
+          ) : null}
+          {showFleetButton ? (
+            <React.Suspense fallback={null}>
+              <FleetSidebarEntry />
+            </React.Suspense>
           ) : null}
           {showAgentDashboardButton ? (
             <React.Suspense fallback={<div className="h-8" aria-hidden="true" />}>

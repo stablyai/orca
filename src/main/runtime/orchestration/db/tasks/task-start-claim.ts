@@ -39,9 +39,14 @@ export function claimTaskForStart(
       start.retryOf
     )
   }
+  // A move sent again retries the attempt it moved from, though its first try's start replaced the
+  // Task's placement since.
+  const named = start.retryOf ? getRemoteRetryPrior(db, start.retryOf) : undefined
   const remotePrior =
-    start.retryOf && placement?.dispatch_id === start.retryOf
-      ? getRemoteRetryPrior(db, start.retryOf)
+    named &&
+    (placement?.dispatch_id === start.retryOf ||
+      (start.retriesAttemptHere && named.task_id === task.id))
+      ? named
       : undefined
   if (remotePrior?.status === 'circuit_broken') {
     throw circuitBrokenError(
@@ -139,7 +144,7 @@ export function claimTaskForStart(
 
 type RemoteRetryPrior = Pick<
   RemoteDispatchRow,
-  'status' | 'worker_state' | 'last_failure' | 'task_settled_here'
+  'task_id' | 'status' | 'worker_state' | 'last_failure' | 'task_settled_here'
 >
 
 function getRemoteRetryPrior(
@@ -150,7 +155,7 @@ function getRemoteRetryPrior(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteRetryPrior.
   return db.db
     .prepare(
-      'SELECT status, worker_state, last_failure, task_settled_here FROM remote_dispatches WHERE dispatch_id = ?'
+      'SELECT task_id, status, worker_state, last_failure, task_settled_here FROM remote_dispatches WHERE dispatch_id = ?'
     )
     .get(dispatchId) as RemoteRetryPrior | undefined
 }

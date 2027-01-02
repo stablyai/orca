@@ -89,7 +89,9 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Bot groups whose Items list was left on Everywhere. */
   'orca:botGroupItemsEverywhere',
   /** The one-time line about shared bots was closed. */
-  'orca:sharedBotsNoticeSeen'
+  'orca:sharedBotsNoticeSeen',
+  /** Resources opened from a workspace: that workspace, or every one on its host. */
+  'orca:fleetResourcesScope'
 ] as const
 
 /** What the app's own pages (Home) keep. Only a page opened on an app route is sent or may write these. */
@@ -148,7 +150,8 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:hiddenTaskSources',
   'orca:botGroupItemsEverywhere',
   'orca:sharedBotsNoticeSeen',
-  CLOSED_BOT_GROUP_THREADS_PREFIX
+  CLOSED_BOT_GROUP_THREADS_PREFIX,
+  'orca:fleetResourcesScope'
 ] as const
 
 /** Whether a page that declared `storageKeys` (null: declared nothing) reads this key in `init`. */

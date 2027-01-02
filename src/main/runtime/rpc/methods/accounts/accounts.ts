@@ -4,6 +4,7 @@ import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
 import { DATA_ACCOUNT_METHODS } from './data-account-methods'
 import { CLAUDE_RESET_GRANT_METHOD } from './claude-reset-grant-method'
+import { WORKER_LOGIN_METHODS } from './worker-login-methods'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
 import { isAgentRpcCaller, rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
@@ -57,6 +58,8 @@ function signInOwner({ caller }: Pick<RpcContext, 'caller'>): string {
   return rpcCallerOperationKey(caller)
 }
 
+type OtherUsageProvider = Exclude<ExplicitUsageRefreshProvider, 'claude' | 'codex'>
+
 async function refreshExplicitProviderUsage(
   rateLimits: RateLimitService | null,
   provider: ExplicitUsageRefreshProvider
@@ -89,10 +92,7 @@ async function refreshExplicitProviderUsage(
     ])
     return
   }
-  const byProvider: Record<
-    Exclude<ExplicitUsageRefreshProvider, 'claude' | 'codex'>,
-    () => Promise<unknown>
-  > = {
+  const byProvider: Record<OtherUsageProvider, () => Promise<unknown>> = {
     antigravity: async () => {
       await rateLimits.refreshAntigravity({ allowDisabled: false })
       void rateLimits.fetchInactiveAntigravityAccountsOnOpen(true).catch(() => {})
@@ -274,6 +274,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       runtime.parts.host.accounts.removeCodex(params.accountId)
   }),
   ...ACCOUNT_RENAME_METHODS,
+  ...WORKER_LOGIN_METHODS,
   defineMethod({
     name: 'accounts.addClaudeFromConfigDir',
     ...notShared('accounts-admin'),

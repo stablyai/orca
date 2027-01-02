@@ -6,6 +6,7 @@ import { remoteDockIdentitiesSql, remoteDockDetailsSql } from './worker-dock-rem
 import { readWorkerDockSnapshot } from './worker-dock-read-snapshot'
 import { epoch } from '../db/utc-timestamp'
 import { launchOptions } from './worker-dock-row-values'
+import { workerTaskTitle } from '../workers/identity/worker-identity'
 import {
   workerLaunchModel,
   workerStartOptionsAgentValue
@@ -40,6 +41,11 @@ import {
   workerDockDelegationsBackfillStarted
 } from './worker-dock-delegations'
 import { workerDockDelegationWake } from './worker-dock-delegation-wake'
+import {
+  workerDockPlacementField as placementOf,
+  WORKER_DOCK_WHERE_SQL,
+  workerDockWhereField
+} from './worker-dock-placement'
 
 const stateSql = `CASE f.state
   WHEN 'ready' THEN 'unavailable' WHEN 'succeeded' THEN CASE WHEN f.result_lost_at IS NOT NULL THEN 'unavailable' ELSE 'saving' END
@@ -215,10 +221,12 @@ function readWorkerDockOnce(
         ? db.db
             .prepare(`SELECT f.dispatch_id, f.report_id, f.reason,
       w.start_options, w.created_at, w.state,
-      EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS remote, d.progress_note, d.progress_updated_at, COALESCE(t.task_title, t.spec) AS title, t.display_name, NULL AS pairedAgent, 0 AS paired
+      fd.dispatch_id IS NOT NULL AS remote, d.progress_note, d.progress_updated_at, t.spec, t.task_title, t.display_name, NULL AS pairedAgent, 0 AS paired,
+      ${WORKER_DOCK_WHERE_SQL}
       FROM json_each(?) selected CROSS JOIN worker_dock_facts f ON f.dispatch_id = selected.value
       CROSS JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
       CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id CROSS JOIN tasks t ON t.id = d.task_id
+      LEFT JOIN federated_dispatches fd ON fd.dispatch_id = f.dispatch_id
       UNION ALL ${remoteDockDetailsSql}`)
             .all(JSON.stringify(workers.map((row) => row.dispatchId)))
             .map((row) => [row.dispatch_id, row])
@@ -239,7 +247,7 @@ function readWorkerDockOnce(
         ...identity,
         source,
         name: row.display_name ?? launch.name ?? agent ?? 'Worker',
-        title: row.title,
+        title: workerTaskTitle(row) ?? '',
         ...(agent ? { agent } : {}),
         model: paired ? null : workerLaunchModel(launch.launch),
         changedAt: identity.changedAt,
@@ -254,14 +262,17 @@ function readWorkerDockOnce(
         resultId: row.report_id ?? null,
         stoppable: row.state === 'ready' || row.state === 'start_unknown',
         ownerActionsAvailable: row.remote !== 1,
+        ...placementOf(db, identity.dispatchId),
+        ...workerDockWhereField(row),
         ...(paneKey ? { paneKey } : {})
       })
     })
-    if (workers.length < selected.length) {
+    const failures = selected.filter((row) => row.kind && row.kind !== 'worker')
+    if (failures.length) {
       rows.push(
         ...readProviderFailureRows(
           db,
-          selected.filter((row) => row.kind && row.kind !== 'worker').map((row) => row.id)
+          failures.map((row) => row.id)
         )
       )
     }

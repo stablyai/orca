@@ -98,6 +98,12 @@ export type RuntimeStatus = {
   machineName?: string
   /** Set by headless Orca servers, fixed at startup; absent on desktops and older hosts. */
   headlessServer?: true
+  /** Changes when the host or container restarts (terminals gone), not when Orca restarts. Absent on older hosts. */
+  hostIncarnation?: string
+  /** Work a remote home owns that this host froze after waking, until the home answers. */
+  wakeHolds?: { dispatchId: string; wokeAt: string }[]
+  /** This worker host paused its remote-owned work because it lost the coordinator's gateway. */
+  gatewayPaused?: boolean
   /** Orchestration peer fingerprint of this runtime's persistent E2EE key, when available. */
   peerFingerprint?: string
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */

@@ -176,13 +176,17 @@ export class RepoUpdatePersistenceOperations {
       delete repo.issueSourcePreference
       delete sanitizedUpdates.issueSourcePreference
     }
-    if ('browserProfileId' in sanitizedUpdates && sanitizedUpdates.browserProfileId == null) {
-      delete repo.browserProfileId
-      delete sanitizedUpdates.browserProfileId
-    }
-    if ('ghAccount' in sanitizedUpdates && sanitizedUpdates.ghAccount == null) {
-      delete repo.ghAccount
-      delete sanitizedUpdates.ghAccount
+    for (const key of [
+      'browserProfileId',
+      'agentWorkspaceTrust',
+      'ghAccount',
+      'externalWorktreeDiscoverySuppressedAt',
+      'hiddenAt'
+    ] as const) {
+      if (key in sanitizedUpdates && sanitizedUpdates[key] == null) {
+        delete repo[key]
+        delete sanitizedUpdates[key]
+      }
     }
     if ('worktreeBasePath' in sanitizedUpdates && sanitizedUpdates.worktreeBasePath === undefined) {
       delete repo.worktreeBasePath
@@ -219,18 +223,6 @@ export class RepoUpdatePersistenceOperations {
     ) {
       // Stamp legacy visibility safety once so later toggles retain it.
       repo.externalWorktreeVisibilityLegacy = externalWorktreeVisibilityLegacy
-    }
-    if (
-      'externalWorktreeDiscoverySuppressedAt' in sanitizedUpdates &&
-      (sanitizedUpdates.externalWorktreeDiscoverySuppressedAt === undefined ||
-        sanitizedUpdates.externalWorktreeDiscoverySuppressedAt === null)
-    ) {
-      delete repo.externalWorktreeDiscoverySuppressedAt
-      delete sanitizedUpdates.externalWorktreeDiscoverySuppressedAt
-    }
-    if ('hiddenAt' in sanitizedUpdates && sanitizedUpdates.hiddenAt == null) {
-      delete repo.hiddenAt
-      delete sanitizedUpdates.hiddenAt
     }
     if ('sourceControlAi' in sanitizedUpdates && sanitizedUpdates.sourceControlAi == null) {
       delete repo.sourceControlAi

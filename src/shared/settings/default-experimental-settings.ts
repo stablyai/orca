@@ -18,5 +18,8 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalWslHostsDefaultedOn: true,
   wslDriveLegacyGitRepoIds: [],
   experimentalOrchestrationPanel: false,
+  experimentalFleetDashboard: false,
+  experimentalWorkerFleet: false,
+  fleetOfferComputerUse: false,
   experimentalShallowCloneRepack: false
 } satisfies Partial<GlobalSettings>

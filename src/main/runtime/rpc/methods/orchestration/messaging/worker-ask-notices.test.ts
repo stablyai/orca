@@ -6,6 +6,7 @@ import { startRestingQuestionReconciler } from '../../../../orchestration/mailbo
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { caller, DOCS_CHAT, RANGER_CHAT, WORKER } from './bot-recipient.test-fixture'
 import {
+  IDLE_READS,
   recordTurn,
   setupAskedChat,
   setupChatLeavingRunning
@@ -658,14 +659,7 @@ it.each(['running', 'completed'] as const)(
     const { reconciler, stop } = installQuestionReconciler(db, {
       takersBack: Promise.resolve(),
       isShuttingDown: () => false,
-      reads: {
-        liveSession: (root) => root,
-        chatReceiving: () => null,
-        chatHandingOver: () => false,
-        terminal: () => null,
-        terminalHandingOver: () => false,
-        botDeleted: () => false
-      },
+      reads: IDLE_READS,
       notices: async (taker) => workerAskNotices(runtime, taker),
       sessionParty: (sessionId) => `session:${sessionId}`,
       terminalOfPty: () => null,

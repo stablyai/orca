@@ -8,7 +8,8 @@ const LIFECYCLE_MODES: readonly OrcaVmRecipeLifecycleMode[] = [
   'create',
   'suspend',
   'resume',
-  'destroy'
+  'destroy',
+  'capacity'
 ]
 
 // No default limit: a step only times out when its recipe sets timeoutSeconds, so recipes that

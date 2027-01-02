@@ -13,7 +13,12 @@ import { TerminalWorkerRestartOffers } from './restart-resume/terminal-worker-re
 import { TerminalWorkerRestartResume } from './restart-resume/terminal-worker-restart-resume'
 import { RestartWorkerStopReporter } from './turn-stops/restart-worker-stop-reporter'
 import { reconsiderRestAfterWait } from './turn-stops/worker-presence-report'
+import { awaitHomeAnswer } from './restart-resume/restart-home-answer'
+import { workerFleetOn } from '../federation/worker-fleet-switch'
 import type { WorkerRecovery, WorkerRecoveryDeps } from './worker-recovery-contract'
+
+/** `orca serve` on a worker host: resume orchestration workers a restart cut, without an offer. */
+export const RESUME_WORK_ON_RESTART_ENV = 'ORCA_RESUME_WORK_ON_RESTART'
 
 /** The part's own passes, which its controllers start again. */
 type RecoveryPasses = Pick<
@@ -169,10 +174,27 @@ function createRollback({ window, host, records, tabs }: WorkerRecoveryDeps) {
   })
 }
 
-function createRestartResume({ window, host, mobileTerminals, workers }: WorkerRecoveryDeps) {
+function createRestartResume({
+  window,
+  host,
+  orchestration,
+  mobileTerminals,
+  workers
+}: WorkerRecoveryDeps) {
   const resume = new TerminalWorkerRestartResume({
     ...reopenedWorkerTerminals(host.service, mobileTerminals),
-    resumeWorkOnRestart: () => host.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
+    // A headless worker host has no one to accept an offer: its operator turns resume on by env.
+    resumeWorkOnRestart: () =>
+      host.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true ||
+      process.env[RESUME_WORK_ON_RESTART_ENV] === '1',
+    // The worker fleet's switch: off, a peer Run's work resumes without waiting for its home.
+    homeAnswer: (dispatchId) => {
+      if (!workerFleetOn(() => host.store?.getSettings?.())) {
+        return null
+      }
+      const db = orchestration.getExistingOrchestrationDb()
+      return db ? awaitHomeAnswer({ getOrchestrationDb: () => db }, dispatchId) : null
+    },
     reportResting: (paneKey) => workers.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
     reportContinueWithheld: (dispatchId, handle, hold) =>
       workers.unconfirmedWorkerStarts.reportWithheldContinue(dispatchId, handle, hold),

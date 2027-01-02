@@ -17,10 +17,15 @@ import {
 } from '../../db/worker-dispatch/worker-restart-resume'
 import {
   RESTART_RESUME_REOPEN_WAIT_MS,
-  RestartResumeHolds,
   type HeldWorker,
   type PaneRestartOwner
 } from './restart-resume-holds'
+import { AccountSwitchRestartResume } from './account-switch-restart-resume'
+
+export type {
+  WorkerAccountSwitchChange,
+  WorkerAccountSwitchOutcome
+} from './account-switch-restart-resume'
 
 export {
   RESTART_RESUME_REOPEN_WAIT_MS,
@@ -32,14 +37,9 @@ export const IN_PLACE_RESTART_RESUME_WAIT_MS = 120_000
 /** Held reboot workers reopen once restored terminals are placed, or after this when no window places them. */
 const RESTART_RESUME_STARTUP_WAIT_MS = 120_000
 
-export class TerminalWorkerRestartResume extends RestartResumeHolds {
+export class TerminalWorkerRestartResume extends AccountSwitchRestartResume {
   private startupSettled = false
   private startupDeadline: { cancel: () => void } | null = null
-
-  /** A held worker is resuming; nothing else reports it. */
-  isHeld(dispatchId: string): boolean {
-    return this.held.has(dispatchId)
-  }
 
   /** Held, resumed by this start, or waiting on a person: the restart stop report has nothing to say. */
   isResumingThisStart(dispatchId: string): boolean {
@@ -314,7 +314,9 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
           continue
         }
         inPlace.timer.cancel()
-        void this.bind(dispatchId, worker, handle).catch(() => this.giveUp(dispatchId))
+        void this.bindOnceHomeAgrees(dispatchId, worker, handle).catch(() =>
+          this.giveUp(dispatchId)
+        )
       }
     }
   }

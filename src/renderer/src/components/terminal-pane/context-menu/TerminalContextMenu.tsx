@@ -40,6 +40,7 @@ import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCom
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
+import { ChatMoveToHostMenuItem } from '../../native-chat/pane/move/ChatMoveToHostMenuItem'
 import { CliChatResumeMenuItem } from '../../tab-bar/session-actions/CliChatResumeMenuItem'
 
 type TerminalContextMenuProps = {
@@ -85,6 +86,8 @@ type TerminalContextMenuProps = {
   onCopyAgentSessionId: () => void
   /** Copies `orca_session_id:<id>` from the pane's host; absent where the menu has no agent. */
   agentIdCopy?: TerminalPaneAgentIdCopy
+  /** The Claude or Codex conversation in this pane, which can move to another host. */
+  chatMove?: { paneKey: string; worktreeId: string } | null
   onRestoreTerminalFocus: () => void
 }
 
@@ -186,6 +189,7 @@ function TerminalContextMenuItems({
   onCopyPaneId,
   canCopyAgentSessionId,
   onCopyAgentSessionId,
+  chatMove,
   agentIdCopy
 }: TerminalContextMenuProps): React.JSX.Element {
   const t = useTranslate()
@@ -262,6 +266,12 @@ function TerminalContextMenuItems({
         </DropdownMenuItem>
       ) : canResumeInNewNativeChat ? (
         <CliChatResumeMenuItem Item={DropdownMenuItem} onSelect={onResumeInNewNativeChat} />
+      ) : null}
+      {chatMove ? (
+        <ChatMoveToHostMenuItem
+          source={{ kind: 'terminal', paneKey: chatMove.paneKey, worktreeId: chatMove.worktreeId }}
+          worktreeId={chatMove.worktreeId}
+        />
       ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuItem className="whitespace-nowrap" onSelect={onSplitRight}>

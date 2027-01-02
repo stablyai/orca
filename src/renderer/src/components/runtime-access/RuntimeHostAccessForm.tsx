@@ -1,7 +1,7 @@
 import { Loader2, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
-import { parseHostAccessLink } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { parseHostAccessDestination } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Checkbox } from '../ui/checkbox'
@@ -49,7 +49,7 @@ export function RuntimeHostAccessForm({
 }: RuntimeHostAccessFormProps): React.JSX.Element {
   const t = useTranslate()
   const [allowLoopback, setAllowLoopback] = useState(false)
-  const parsed = useMemo(() => parseHostAccessLink(accessLink), [accessLink])
+  const parsed = useMemo(() => parseHostAccessDestination(accessLink), [accessLink])
   const tunnelOverrideEnabled =
     allowLoopback && parsed.ok && parsed.value.endpointKind === 'loopback'
   const loopbackBlocked =

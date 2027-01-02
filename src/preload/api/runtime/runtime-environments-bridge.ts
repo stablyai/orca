@@ -1,3 +1,4 @@
+import type { BootstrapPairingProbe } from '#shared/remote-runtime/pairing/bootstrap-pairing-probe'
 import { pairedTeammateView } from './paired-teammate-view'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import {
@@ -148,6 +149,8 @@ export const runtimeEnvironmentsApi = {
     allowLoopback?: boolean
   }): Promise<VerifyAndAddRuntimeEnvironmentResult> =>
     ipcRenderer.invoke('runtimeEnvironments:verifyAndAddFromPairingCode', args),
+  probeBootstrapPairing: (args: { pairingCode: string }): Promise<BootstrapPairingProbe> =>
+    ipcRenderer.invoke('runtimeEnvironments:probeBootstrapPairing', args),
   repairFromPairingCode: (args: {
     selector: string
     pairingCode: string

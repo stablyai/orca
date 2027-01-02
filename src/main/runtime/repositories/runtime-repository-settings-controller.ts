@@ -8,7 +8,17 @@ import {
   takeHookSettingsChange
 } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
+import {
+  type RuntimeRepoSelector,
+  hostQualifiedRepoSelector,
+  runtimeRepoSelectorHostId,
+  runtimeRepoSelectorText
+} from '../workspaces/catalog/runtime-repo-selector'
+import { matchTypedOrRealPath } from '../workspaces/catalog/local-checkout-owner'
+import {
+  pickRepoSelectorMatch,
+  type RepoSelectorHiddenPreference
+} from '../workspaces/catalog/repo-selector-match'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -21,9 +31,7 @@ const PROJECT_TERMINAL_STOP_BUDGET_MS = 10_000
 
 type RuntimeRepositorySettingsDependencies = {
   getStore: () => RuntimeStore | null
-  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
-  /** Removal needs the registered path: a link to it finds nothing. */
-  findRegisteredRepo: (selector: string) => Repo
+  selectRepos: (selector: string) => readonly Repo[]
   forgetTerminalTopology: (repoId: string) => void
   /** Optional so test doubles and older wiring keep removing without it. */
   stopProjectTerminals?: (
@@ -56,12 +64,12 @@ export class RuntimeRepositorySettingsController {
   constructor(private readonly deps: RuntimeRepositorySettingsDependencies) {}
 
   async show(repoSelector: RuntimeRepoSelector): Promise<Repo> {
-    return await this.deps.resolveRepo(repoSelector)
+    return await this.resolveRepo(repoSelector)
   }
 
   async setBaseRef(repoSelector: string, baseRef: string): Promise<Repo> {
     const store = this.requireStore()
-    const repo = await this.deps.resolveRepo(repoSelector)
+    const repo = await this.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
     if (isFolderRepo(repo)) {
       throw new Error('Folder mode does not support base refs.')
@@ -78,7 +86,8 @@ export class RuntimeRepositorySettingsController {
   /** View-only: hiding stops nothing, so terminals, agents and automations keep running. */
   async setHidden(repoSelector: RuntimeRepoSelector, hidden: boolean): Promise<Repo> {
     const store = this.requireStore()
-    const repo = await this.deps.resolveRepo(repoSelector)
+    // Hide targets the listed copy, unhide the hidden one, when a selector matches both.
+    const repo = await this.resolveRepo(repoSelector, hidden ? 'visible' : 'hidden')
     if (isRepoHidden(repo) === hidden) {
       return repo
     }
@@ -93,7 +102,7 @@ export class RuntimeRepositorySettingsController {
 
   async update(repoSelector: string, updates: RepoUpdate): Promise<Repo> {
     const store = this.requireStore()
-    const repo = await this.deps.resolveRepo(repoSelector)
+    const repo = await this.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
     const { change, rest: rowUpdates } = takeHookSettingsChange(updates)
     const sanitizedUpdates = omitUndefined(rowUpdates)
@@ -153,7 +162,8 @@ export class RuntimeRepositorySettingsController {
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const repo = typeof target === 'string' ? this.deps.findRegisteredRepo(target) : target
+    // Removal is irreversible: a selector matching several repos never picks one, nor follows a link.
+    const repo = typeof target === 'string' ? this.findRegisteredRepo(target, 'none') : target
     const assertRemovable = () => {
       if (confirmation && !confirmation.isCurrent()) {
         throw new Error('repo_not_found')
@@ -208,6 +218,27 @@ export class RuntimeRepositorySettingsController {
     this.deps.invalidateResolvedWorktrees()
     this.deps.notifyReposChanged()
     return { status: 'applied' }
+  }
+
+  private resolveRepo(
+    selector: RuntimeRepoSelector,
+    prefer?: RepoSelectorHiddenPreference
+  ): Promise<Repo> {
+    return matchTypedOrRealPath(
+      this.deps.getStore(),
+      runtimeRepoSelectorText(selector),
+      runtimeRepoSelectorHostId(selector),
+      async (typed, hostId) =>
+        this.findRegisteredRepo(hostQualifiedRepoSelector(typed, hostId), prefer)
+    )
+  }
+
+  /** Matches stored paths only, never a link to one. */
+  private findRegisteredRepo(
+    selector: RuntimeRepoSelector,
+    prefer?: RepoSelectorHiddenPreference
+  ): Repo {
+    return pickRepoSelectorMatch(selector, this.deps.selectRepos, prefer)
   }
 
   private requireStore(): RuntimeStore {

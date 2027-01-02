@@ -1,4 +1,6 @@
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { refuseCodexReviewerWithoutSandbox } from '../../../../../../orchestration/workers/attach/codex-reviewer-sandbox'
+import { attachedRoleOf } from '../placement/worker-placement-guards'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import {
@@ -94,6 +96,18 @@ export async function preflightWorkerLaunchMode(
     }),
     args.chat
   )
+  const worktreeId = args.resolvedWorktree?.id
+  await refuseCodexReviewerWithoutSandbox({
+    agent: args.agent,
+    role: attachedRoleOf(args.params).attachedRole,
+    launchHost: async () =>
+      worktreeId
+        ? args.runtime.parts.catalog.resolveAgentDetectionHost(worktreeId).catch(() => null)
+        : null,
+    cmdOverride: () =>
+      args.runtime.parts.host.requireStore().getSettings().agentCmdOverrides?.codex,
+    env: resolved.accountEnv
+  })
   const settled = settleWorkerLaunchPreferencesForMode(
     args.agent,
     args.reopensTerminal ? 'terminal' : mode.mode,
@@ -113,7 +127,12 @@ export async function preflightWorkerLaunchMode(
     mode.mode === 'terminal' && !args.reopensTerminal && !args.params.inheritedLaunchPreferences
       ? await withAntigravityConfiguredEffort(args, settled.launch)
       : settled.launch
-  return { mode, launch, warning: joinWorkerStartWarnings(settled.warning) }
+  return {
+    mode,
+    // Each step above may rebuild the launch; the worker's account stays whatever its preferences became.
+    launch: resolved.accountEnv ? { ...launch, accountEnv: resolved.accountEnv } : launch,
+    warning: joinWorkerStartWarnings(settled.warning)
+  }
 }
 
 function launchTarget({
