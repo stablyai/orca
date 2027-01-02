@@ -89,6 +89,18 @@ describe('automation schedule visibility', () => {
     expect(future).not.toContain('startWindow:')
   })
 
+  it('does not evaluate a due schedule while its bot is paused', () => {
+    const paused = formatAutomationShow(
+      {
+        automation: automation({ nextRunAt: OCCURRENCE }),
+        pausedBotAutomationIds: ['automation-1']
+      },
+      OCCURRENCE + 60_000
+    )
+
+    expect(paused).toContain('startWindow: not evaluated (bot paused)')
+  })
+
   it('shows start lag only for scheduled runs that actually started', () => {
     const output = formatAutomationRuns({
       runs: [
@@ -107,5 +119,38 @@ describe('automation schedule visibility', () => {
     expect(output).toContain('startLag: 3m 54s after scheduled time')
     expect(output).toContain('startLag: 1m 1s after scheduled time')
     expect(output.match(/startLag:/g)).toHaveLength(2)
+  })
+
+  it('omits start lag when dispatch failed before a precheck or agent launch', () => {
+    const failed = formatAutomationRuns({
+      runs: [
+        run({ id: 'never-started', status: 'dispatch_failed', startedAt: OCCURRENCE + 60_000 })
+      ]
+    })
+    const prechecked = formatAutomationRuns({
+      runs: [
+        run({
+          id: 'prechecked',
+          status: 'dispatch_failed',
+          startedAt: OCCURRENCE + 30_000,
+          precheckResult: {
+            command: 'true',
+            exitCode: 0,
+            timedOut: false,
+            durationMs: 10,
+            stdout: '',
+            stderr: '',
+            stdoutTruncated: false,
+            stderrTruncated: false,
+            error: null,
+            startedAt: OCCURRENCE + 1_000,
+            completedAt: OCCURRENCE + 1_010
+          }
+        })
+      ]
+    })
+
+    expect(failed).not.toContain('startLag:')
+    expect(prechecked).toContain('startLag: 30s after scheduled time')
   })
 })

@@ -26,6 +26,9 @@ function formatAutomationRunStartLag(run: AutomationRun): string | null {
     run.trigger !== 'scheduled' ||
     run.startedAt === null ||
     run.notStarted === true ||
+    (run.status === 'dispatch_failed' &&
+      run.precheckResult == null &&
+      run.launchedAt === undefined) ||
     run.status === 'pending' ||
     run.status === 'skipped_missed' ||
     run.status === 'skipped_unavailable' ||

@@ -135,12 +135,15 @@ function formatElapsed(ms: number): string {
   return restMinutes === 0 ? `${hours}h` : `${hours}h ${restMinutes}m`
 }
 
-function formatStartWindow(automation: Automation, now: number): string | null {
+function formatStartWindow(automation: Automation, now: number, botPaused: boolean): string | null {
   if (!hasAutomationSchedule(automation) || automation.once) {
     return null
   }
   if (!automation.enabled) {
     return 'not evaluated (automation disabled)'
+  }
+  if (botPaused) {
+    return 'not evaluated (bot paused)'
   }
   if (automation.nextRunAt > now) {
     return null
@@ -190,8 +193,8 @@ export function formatAutomationList(result: AutomationListPayload): string {
 
 export function formatAutomationShow(result: AutomationShowPayload, now = Date.now()): string {
   const automation = result.automation
-  const startWindow = formatStartWindow(automation, now)
   const botPaused = result.pausedBotAutomationIds?.includes(automation.id) ?? false
+  const startWindow = formatStartWindow(automation, now, botPaused)
   const runContext = automation.runContext ?? null
   const projectLines = runContext
     ? [
