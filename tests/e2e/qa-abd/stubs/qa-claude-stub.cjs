@@ -28,30 +28,47 @@ function argValue(name) {
 const sessionId = argValue('--session-id') ?? argValue('--resume') ?? randomUUID()
 const write = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`)
 
-// Persist a minimal transcript file in CLAUDE_CONFIG_DIR/projects so Orca's recovery history check finds it.
+function encodeProjectPath(p) {
+  const separated = p.replaceAll('\\', '/')
+  const trimmed =
+    separated === '/' || /^[A-Za-z]:\/$/.test(separated)
+      ? separated
+      : separated.replace(/\/+$/, '')
+  return trimmed.replace(/[^a-zA-Z0-9]/g, '-')
+}
+
+// Persist a minimal transcript file in CLAUDE_CONFIG_DIR/projects/<encoded-cwd> so Orca's recovery history check finds it.
 function ensureTranscript() {
   const configDir = process.env.CLAUDE_CONFIG_DIR
   if (!configDir) {
     return
   }
-  const projectsDir = path.join(configDir, 'projects', 'qa-demo')
+  const cwds = new Set([process.cwd()])
   try {
-    fs.mkdirSync(projectsDir, { recursive: true })
-    const transcriptFile = path.join(projectsDir, `${sessionId}.jsonl`)
-    if (!fs.existsSync(transcriptFile)) {
-      fs.writeFileSync(
-        transcriptFile,
-        `${JSON.stringify({
-          type: 'user',
-          sessionId,
-          uuid: randomUUID(),
-          timestamp: new Date().toISOString(),
-          message: { role: 'user', content: [{ type: 'text', text: 'seed' }] }
-        })}\n`
-      )
-    }
+    cwds.add(fs.realpathSync.native(process.cwd()))
   } catch {
-    // Ignore errors when testing an unreadable/missing account folder.
+    // ignore
+  }
+  for (const dir of cwds) {
+    const projectsDir = path.join(configDir, 'projects', encodeProjectPath(dir))
+    try {
+      fs.mkdirSync(projectsDir, { recursive: true })
+      const transcriptFile = path.join(projectsDir, `${sessionId}.jsonl`)
+      if (!fs.existsSync(transcriptFile)) {
+        fs.writeFileSync(
+          transcriptFile,
+          `${JSON.stringify({
+            type: 'user',
+            sessionId,
+            uuid: randomUUID(),
+            timestamp: new Date().toISOString(),
+            message: { role: 'user', content: [{ type: 'text', text: 'seed' }] }
+          })}\n`
+        )
+      }
+    } catch {
+      // Ignore errors when testing an unreadable/missing account folder.
+    }
   }
 }
 

@@ -349,7 +349,9 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
           }
         ],
         activeCodexManagedAccountId: 'codex-one',
-        activeCodexManagedAccountIdsByRuntime: { host: 'codex-one', wsl: {} },
+        activeCodexManagedAccountIdsByRuntime: { host: 'codex-one', wsl: {} }
+      })
+      await window.__store?.getState().updateSettings({
         providerAccountOrder: {
           claude: ['alpha', 'bravo', 'charlie'],
           codex: ['codex-one', 'codex-two']
@@ -860,7 +862,7 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
 
       const originalStatus = await pairedClient.page.evaluate((envId) => {
         const st = window.__store?.getState()
-        const entry = st?.runtimeEnvironmentStatuses?.[envId]
+        const entry = st?.runtimeStatusByEnvironmentId?.get(envId)
         return entry ? JSON.parse(JSON.stringify(entry)) : null
       }, pairedClient.environmentId)
 
