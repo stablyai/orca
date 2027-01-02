@@ -42,7 +42,10 @@ import { useBrowserPageZoomFeedback } from '../host-guest/viewport/use-browser-p
 import { useBrowserPageViewportScrollReporting } from '../host-guest/viewport/use-browser-page-viewport-scroll-reporting'
 import { BrowserPageDevToolsDock } from '../devtools-dock/BrowserDevToolsDock'
 import { openSshRoutedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
-import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import {
+  openLocalBrowserFileInSystemBrowser,
+  openSystemHttpLink
+} from '@/lib/browser/navigation/http-link-routing'
 import { useBrowserPageViewportSizeFeedback } from '../host-guest/viewport/use-browser-page-viewport-size-feedback'
 import { useHasFixedPageViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 
@@ -290,10 +293,20 @@ export function BrowserPagePane({
   const sshPortForwards = useSshRoutedPagePortForwards(worktreeId, sshRouted)
   const openExternalUrl = (url: string): void =>
     sshRouted ? openSshRoutedUrlInSystemBrowser(url, sshPortForwards) : void openSystemHttpLink(url)
-  const { sshRoutedExternalUrl, resolveOpenExternal } = createBrowserPageExternalOpeners(
+  const openLocalFileUrl =
+    typeof window.api.shell.openLocalBrowserFile === 'function'
+      ? (url: string): void => void openLocalBrowserFileInSystemBrowser(url)
+      : undefined
+  const {
+    sshRoutedExternalUrl,
+    contextMenuExternalUrl,
+    openContextMenuExternal,
+    resolveOpenExternal
+  } = createBrowserPageExternalOpeners(
     sshRouted,
     sshPortForwards,
-    openExternalUrl
+    openExternalUrl,
+    openLocalFileUrl
   )
   const currentBrowserUrl = toDisplayUrl(liveBrowserUrl)
   // A file: page in this webview is always this machine's file, even in an SSH workspace.
@@ -337,8 +350,8 @@ export function BrowserPagePane({
         canGoForward={browserTab.canGoForward}
         webviewRef={webviewRef}
         onReload={() => reload.reloadWebviewOrRecoverGuest(false)}
-        externalUrl={sshRoutedExternalUrl}
-        openExternal={sshRouted ? openExternalUrl : undefined}
+        externalUrl={contextMenuExternalUrl}
+        openExternal={openContextMenuExternal}
       />
       <BrowserPageChromeHeader
         chromeHeaderRef={chromeHeaderRef}

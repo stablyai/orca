@@ -94,12 +94,12 @@ function startsWith(head: Uint8Array, bytes: readonly number[]): boolean {
   return bytes.every((byte, index) => head[index] === byte)
 }
 
-function hasShebang(head: Uint8Array): boolean {
+export function hasShebang(head: Uint8Array): boolean {
   return startsWith(head, [0x23, 0x21])
 }
 
 /** ELF, Mach-O (thin and universal) and PE headers. */
-function isNativeExecutable(head: Uint8Array): boolean {
+export function isNativeExecutable(head: Uint8Array): boolean {
   return [
     [0x7f, 0x45, 0x4c, 0x46],
     [0xfe, 0xed, 0xfa, 0xce],
@@ -112,7 +112,7 @@ function isNativeExecutable(head: Uint8Array): boolean {
 }
 
 /** zip (and zip-based packages), gzip, bzip2, xz, zstd, 7z and rar. tar and cab headers carry NULs. */
-function isArchiveContent(head: Uint8Array): boolean {
+export function isArchiveContent(head: Uint8Array): boolean {
   const bzip2 = startsWith(head, [0x42, 0x5a, 0x68]) && head[3] >= 0x31 && head[3] <= 0x39
   return (
     bzip2 ||

@@ -173,6 +173,7 @@ export function ClientHostedBrowserPageToolbar({
           ))
         }
         {...annotateTools}
+        openExternal={{ onOpen: onOpenExternal }}
         overflowMenu={(overflow) => (
           <BrowserToolbarMenu
             currentProfileId={browserProfileId}
