@@ -61,7 +61,7 @@ export async function ensureCheckoutDeletable(root: string): Promise<void> {
   while (pending.length > 0) {
     await Promise.all(pending.splice(-FOLDER_CHECK_BATCH).map(checkFolder))
   }
-  // Only after the whole walk, so a refusal for another folder leaves everything in place.
+  // Only after the whole walk, so a protected folder it found leaves everything in place.
   for (const { folder, error } of unlistable) {
     await rmdir(folder).catch((rmdirError: unknown) => {
       if (getErrorCode(rmdirError) !== 'ENOENT') {
