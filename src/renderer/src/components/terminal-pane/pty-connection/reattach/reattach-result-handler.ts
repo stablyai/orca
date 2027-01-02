@@ -62,6 +62,32 @@ type ReattachResultSession = ReattachPayloadSession &
     | 'hiddenRestore'
   >
 
+/** The terminal `ptyId` takes over from on this tab, or undefined when it replaces none. */
+function findReplacedPtyId(
+  session: Pick<ReattachResultSession, 'deps' | 'pane'>,
+  ptyId: string,
+  staleSessionId: string | null | undefined
+): string | undefined {
+  if (staleSessionId && staleSessionId !== ptyId) {
+    return staleSessionId
+  }
+  const { tabsByWorktree, terminalLayoutsByTabId } = useAppStore.getState()
+  const tabPtyId = Object.values(tabsByWorktree)
+    .flat()
+    .find((tab) => tab.id === session.deps.tabId)?.ptyId
+  const leafPtyId =
+    terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[session.pane.leafId]
+  // Only replace tab-level PTY identity when it belongs to this leaf; split spawn cannot rewrite its unrelated source sibling.
+  return tabPtyId &&
+    shouldIgnoreStalePanePtyLayoutBinding({
+      existingPtyId: leafPtyId,
+      nextPtyId: ptyId,
+      tabPtyId
+    })
+    ? leafPtyId
+    : undefined
+}
+
 export function bindHandleReattachResult(sessionBag: ReattachResultSession): void {
   const session = sessionBag
   session.handleReattachResult = async (
@@ -114,6 +140,18 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
     const ptyId =
       connectResult?.id ?? (typeof result === 'string' ? result : session.transport.getPtyId())
     const hasExplicitPtyId = Boolean(connectResult?.id || typeof result === 'string')
+    /** Lets go of the restored terminal, then starts a new one in the same pane. */
+    const startFreshInPlace = (freshStartup: ColdRestoreAgentResumeStartup | null | undefined) => {
+      if (staleSessionId) {
+        session.clearExitedPanePtyLayoutBinding(staleSessionId)
+        session.deps.clearTabPtyId(session.deps.tabId, staleSessionId)
+      } else {
+        session.syncPanePtyLayoutBinding(null)
+      }
+      session.startFreshColdRestoreAgentResume(freshStartup, {
+        forceBlankRestoredViewport: true
+      })
+    }
     if (!ptyId) {
       warnTerminalLifecycleAnomaly('restored PTY reattach returned no PTY id', {
         tabId: session.deps.tabId,
@@ -123,28 +161,12 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
         ptyId: staleSessionId ?? null
       })
       // Why: a stale restored session can fail reattach after mount; don't leave xterm alive without a backing PTY.
-      if (staleSessionId) {
-        session.clearExitedPanePtyLayoutBinding(staleSessionId)
-        session.deps.clearTabPtyId(session.deps.tabId, staleSessionId)
-      } else {
-        session.syncPanePtyLayoutBinding(null)
-      }
-      session.startFreshColdRestoreAgentResume(coldRestoreStartup, {
-        forceBlankRestoredViewport: true
-      })
+      startFreshInPlace(coldRestoreStartup)
       return false
     }
     if (connectResult?.sessionExpired) {
-      if (staleSessionId) {
-        session.clearExitedPanePtyLayoutBinding(staleSessionId)
-        session.deps.clearTabPtyId(session.deps.tabId, staleSessionId)
-      } else {
-        session.syncPanePtyLayoutBinding(null)
-      }
       // Why: a host can invalidate the PTY while the tab stays mounted; replace it in place, not with a stale overlay.
-      session.startFreshColdRestoreAgentResume(startup, {
-        forceBlankRestoredViewport: true
-      })
+      startFreshInPlace(startup)
       return false
     }
     const isCurrentReattachPayload = (): boolean => {
@@ -183,15 +205,7 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
         session.startFreshColdRestoreAgentResume(null)
         return false
       }
-      if (staleSessionId) {
-        session.clearExitedPanePtyLayoutBinding(staleSessionId)
-        session.deps.clearTabPtyId(session.deps.tabId, staleSessionId)
-      } else {
-        session.syncPanePtyLayoutBinding(null)
-      }
-      session.startFreshColdRestoreAgentResume(coldRestoreStartup, {
-        forceBlankRestoredViewport: true
-      })
+      startFreshInPlace(coldRestoreStartup)
       return false
     }
     session.setPanePtyFitBinding(ptyId)
@@ -207,25 +221,7 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
     session.reportPanePtyVisibility(ptyId, session.deps.isVisibleRef.current)
     session.registerSideEffectFactConsumerForPty(ptyId)
     session.syncHiddenRendererPtyDelivery()
-    const currentTabPtyId = Object.values(useAppStore.getState().tabsByWorktree)
-      .flat()
-      .find((tab) => tab.id === session.deps.tabId)?.ptyId
-    const existingLeafPtyId =
-      useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[
-        session.pane.leafId
-      ]
-    // Only replace tab-level PTY identity when it belongs to this leaf; split spawn cannot rewrite its unrelated source sibling.
-    const inferredReplacementPtyId =
-      currentTabPtyId &&
-      shouldIgnoreStalePanePtyLayoutBinding({
-        existingPtyId: existingLeafPtyId,
-        nextPtyId: ptyId,
-        tabPtyId: currentTabPtyId
-      })
-        ? existingLeafPtyId
-        : undefined
-    const replacementPtyId =
-      staleSessionId && staleSessionId !== ptyId ? staleSessionId : inferredReplacementPtyId
+    const replacementPtyId = findReplacedPtyId(session, ptyId, staleSessionId)
     if (replacementPtyId) {
       session.deps.updateTabPtyId(session.deps.tabId, ptyId, replacementPtyId)
     } else {
