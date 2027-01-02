@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
-import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
 import type { AgentListRow } from './agent-list-rows'
 import { simpleSessionLines } from './simple-session-lines'
@@ -124,6 +124,19 @@ describe('simpleSessionLines', () => {
       title: 'main',
       chatTitle: false,
       detail: 'webapp',
+      place: null
+    })
+
+    expect(
+      simpleSessionLines(
+        makeRow({ title: '**Fix** `auth`', repo: 'orca', workspaceName: 'Fix auth' }),
+        'workspace',
+        null
+      )
+    ).toEqual({
+      title: 'Fix auth',
+      chatTitle: true,
+      detail: 'orca',
       place: null
     })
   })

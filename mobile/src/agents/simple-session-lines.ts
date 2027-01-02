@@ -48,8 +48,10 @@ export function simpleSessionLines(
   }
   if (footer === 'workspace' && row.depth === 0) {
     const workspace = row.entry.workspaceName.trim()
-    const hasChatTitle = row.title.trim().length > 0
-    const title = hasChatTitle ? row.title : workspace
+    const rawTitle = row.title.trim()
+    const normalizedTitle = rawTitle ? markdownPreviewLine(rawTitle) || rawTitle : ''
+    const hasChatTitle = normalizedTitle.length > 0
+    const title = hasChatTitle ? normalizedTitle : workspace
     const detail = workspaceContextDetail(title, row.entry.repo, workspace)
     return { title, chatTitle: hasChatTitle, detail, place: at }
   }

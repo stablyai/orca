@@ -59,9 +59,11 @@ export function feedAskRows(
 
 /** Who asks on a Feed Needs you row: the bot's name, or the chat's title (workspace if untitled). */
 export function feedAskTitle(line: FeedAskRow): string {
-  return line.kind === 'bot'
-    ? line.bot.title
-    : line.ask.row.title.trim() || line.ask.row.entry.workspaceName
+  if (line.kind === 'bot') {
+    return line.bot.title
+  }
+  const raw = line.ask.row.title.trim()
+  return (raw ? markdownPreviewLine(raw) || raw : '') || line.ask.row.entry.workspaceName
 }
 
 export function feedAskHost(line: FeedAskRow): string {

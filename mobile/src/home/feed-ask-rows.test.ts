@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { AgentListRow } from '../agents/agent-list-rows'
 import { feedAskNames, feedAskTitle, type FeedAskRow } from './feed-ask-rows'
 
@@ -62,6 +62,13 @@ describe('feedAskTitle and feedAskNames', () => {
     expect(feedAskTitle(untitled)).toBe('main')
     expect(feedAskNames(untitled)).toEqual({
       title: 'main',
+      detail: 'webapp'
+    })
+
+    const markdown = makeAgentAskRow('**Fix** `auth`', 'Fix auth', 'webapp')
+    expect(feedAskTitle(markdown)).toBe('Fix auth')
+    expect(feedAskNames(markdown)).toEqual({
+      title: 'Fix auth',
       detail: 'webapp'
     })
   })

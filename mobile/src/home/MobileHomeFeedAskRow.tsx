@@ -9,6 +9,8 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
+import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
+import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -22,6 +24,7 @@ import { homeListStylesSheet } from './home-list-styles'
 export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   leading: ReactNode
   title: string
+  forked?: boolean
   /** Its workspace or project, when the title alone doesn't tell it from another row. */
   detail?: string | null
   /** Named when another row has the same title. */
@@ -78,7 +81,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={[
-            props.title,
+            props.forked ? mobileForkAccessibleName(props.title, t) : props.title,
             unread ? t('agents.list.unread', 'Unread') : null,
             place,
             ask,
@@ -114,7 +117,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
               <View style={list.status}>{props.leading}</View>
               <View style={styles.text}>
                 <Text style={styles.title} numberOfLines={1}>
-                  {props.title}
+                  {props.forked ? <MobileForkMarkedName name={props.title} /> : props.title}
                 </Text>
                 <View style={styles.askLine}>
                   {place ? (

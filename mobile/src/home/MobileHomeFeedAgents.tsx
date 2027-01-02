@@ -143,6 +143,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
         <MobileHomeFeedAskRow
           leading={agentType ? <MobileAgentIcon agentId={agentType} size={16} /> : null}
           title={title}
+          forked={agent.forked === true && agent.title.trim().length > 0}
           detail={detail}
           computer={computer}
           ask={feedAskText(line.ask, t)}
