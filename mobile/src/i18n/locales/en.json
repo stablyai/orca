@@ -8992,6 +8992,7 @@
         "todoist": "Add, sort and complete tasks",
         "zapier": "Run actions in the apps you set up in Zapier",
         "granola": "Search meeting notes and transcripts",
+        "fish-voice-agents": "Build, test, and deploy human-like AI voice agents powered by Fish Audio’s voice models.",
         "intercom": "Search conversations, contacts and articles"
       },
       "webhooks": {

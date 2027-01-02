@@ -8,6 +8,7 @@ import cloudflareLogo from '@/assets/connector-brands/cloudflare.svg'
 import context7Logo from '@/assets/connector-brands/context7.svg'
 import datadogLogo from '@/assets/connector-brands/datadog.svg'
 import datadogDarkLogo from '@/assets/connector-brands/datadog-dark.svg'
+import fishAudioLogo from '@/assets/connector-brands/fish-audio.png'
 import gitlabLogo from '@/assets/connector-brands/gitlab.svg'
 import googleLogo from '@/assets/connector-brands/google.svg'
 import granolaLogo from '@/assets/connector-brands/granola.svg'
@@ -51,9 +52,13 @@ type BotAppBrand = {
   Icon?: ComponentType<{ className?: string }>
   /** The logo is a white mark for a dark tile: bare, a light theme draws it black. */
   whiteMark?: true
+  /** A black mark on a white tile needs inversion when the dark theme omits its tile. */
+  blackMark?: true
   /** The logo with its near-black ink in white: bare, a dark theme draws it in place of `logo`. */
   darkLogo?: string
 }
+
+const fishAudioBrand: BotAppBrand = { logo: fishAudioLogo, blackMark: true }
 
 /** By connector id or BOT_MCP_APPS id; a new MCP app adds its logo here, and its tile to LOGO_TILES.brand. */
 const BRANDS: Readonly<Record<string, BotAppBrand>> = {
@@ -84,6 +89,9 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   todoist: { logo: todoistLogo },
   zapier: { logo: zapierLogo },
   granola: { logo: granolaLogo, darkLogo: granolaDarkLogo },
+  'fish-voice-agents': fishAudioBrand,
+  fishvoiceagents: fishAudioBrand,
+  fishaudio: fishAudioBrand,
   intercom: { logo: intercomLogo, whiteMark: true },
   playwright: { logo: playwrightLogo }
 }
@@ -135,6 +143,7 @@ export function BotAppBrandLogo({
             box,
             'object-contain',
             bare && brand.whiteMark && 'brightness-0 dark:brightness-100',
+            bare && brand.blackMark && 'dark:invert',
             darkLogo && 'dark:hidden'
           )}
         />
