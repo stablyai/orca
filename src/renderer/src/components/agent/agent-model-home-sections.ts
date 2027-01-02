@@ -210,7 +210,7 @@ export function agentModelHomeSections({
     }
     const key = `line:${entry.agent}`
     const open = expanded.has(key)
-    const listed = listedRows(entry, true)
+    const listed = open || isIn(entry) ? listedRows(entry, true) : []
     const picked = listed.find((row) => row.current)
     const opened = (picked ?? listed[0])?.key
     const row = agentRow(entry)
@@ -224,7 +224,7 @@ export function agentModelHomeSections({
         current: !open && isIn(entry),
         toggles: open ? 'open' : 'closed',
         opened,
-        onSelect: () => onToggle(key, open ? row.key : opened)
+        onSelect: () => onToggle(key, open ? row.key : (opened ?? listedRows(entry, true)[0]?.key))
       },
       ...(open ? listed : [])
     ]
