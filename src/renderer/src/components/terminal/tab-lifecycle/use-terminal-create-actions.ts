@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { duplicateTerminalTabInWorkspace } from '@/lib/workspace/tabs/duplicate-terminal-tab'
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import { createWebRuntimeSessionTerminal } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
@@ -194,6 +195,20 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     [activeWorktreeId, createBrowserTab]
   )
 
+  const handleDuplicateTab = useCallback(
+    (unifiedTabId: string) => {
+      if (!activeWorktreeId) {
+        return
+      }
+      void duplicateTerminalTabInWorkspace(
+        useAppStore.getState,
+        activeWorktreeId,
+        unifiedTabId
+      ).catch(showClientCreationActionError)
+    },
+    [activeWorktreeId]
+  )
+
   const handleNewFile = useCallback(async () => {
     if (!activeWorktreeId) {
       return
@@ -214,6 +229,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     handleNewBrowserTabSplitRight,
     handleOpenEntry,
     handleDuplicateBrowserTab,
+    handleDuplicateTab,
     handleNewFile
   }
 }

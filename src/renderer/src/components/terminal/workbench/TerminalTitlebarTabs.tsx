@@ -42,6 +42,7 @@ export function TerminalTitlebarTabs({
     handleCloseTabsToLeft,
     handleCloseTabsToRight,
     handleDuplicateBrowserTab,
+    handleDuplicateTab,
     handleNewBrowserTab,
     handleNewFile,
     handleNewSimulatorTab,
@@ -113,6 +114,7 @@ export function TerminalTitlebarTabs({
       onActivateBrowserTab={handleActivateBrowserTab}
       onCloseBrowserTab={handleCloseBrowserTab}
       onDuplicateBrowserTab={handleDuplicateBrowserTab}
+      onDuplicateTab={handleDuplicateTab}
       onCloseAllFiles={handleCloseAllFiles}
       onMakePreviewFilePermanent={makePreviewFilePermanent}
       onPinFile={pinFile}

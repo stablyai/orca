@@ -31,6 +31,7 @@ type TabBarItemActionSource = {
     | 'onSetTabColor'
     | 'onTogglePaneExpand'
     | 'onDuplicateBrowserTab'
+    | 'onDuplicateTab'
     | 'onMakePreviewFilePermanent'
   >
   togglePinned: (item: TabBarItem, opts?: TabPinOptions) => void
@@ -59,6 +60,7 @@ export type TabBarItemActions = {
   setTabColor: (tabId: string, color: string | null) => void
   togglePaneExpand: (tabId: string) => void
   duplicateBrowserTab: (tabId: string, unifiedTabId: string) => void
+  duplicateTab: (unifiedTabId: string) => void
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void
   togglePinned: (item: TabBarItem, opts?: TabPinOptions) => void
   toggleViewMode: (tabId: string) => void
@@ -119,6 +121,7 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
       togglePaneExpand: (tabId) => latest.current.props.onTogglePaneExpand(tabId),
       duplicateBrowserTab: (tabId, unifiedTabId) =>
         latest.current.props.onDuplicateBrowserTab?.(tabId, unifiedTabId),
+      duplicateTab: (unifiedTabId) => latest.current.props.onDuplicateTab?.(unifiedTabId),
       makePreviewFilePermanent: (fileId, tabId) =>
         latest.current.props.onMakePreviewFilePermanent?.(fileId, tabId),
       togglePinned: (item, opts) => latest.current.togglePinned(item, opts),

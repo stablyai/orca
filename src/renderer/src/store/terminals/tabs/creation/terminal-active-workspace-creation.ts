@@ -33,11 +33,13 @@ export async function openNewTerminalTabInWorkspace(
     split?: TabSplitTarget
     shell?: string
     command?: string
+    /** Place the new tab after this unified tab in the target group. */
+    afterTabId?: string
     /** Told once a terminal opened, so a refused one leaves the caller its command. */
     onOpened?: () => void
   } = {}
 ): Promise<void> {
-  const { split, shell, command, onOpened } = options
+  const { split, shell, command, afterTabId, onOpened } = options
   const state = get()
   if (workspaceMemberReason(state, worktreeId)) {
     return
@@ -78,6 +80,7 @@ export async function openNewTerminalTabInWorkspace(
           targetGroupId: splitGroupId ?? groupId,
           shell,
           ...(command ? { command } : {}),
+          ...(afterTabId ? { afterTabId } : {}),
           activate: true,
           selectWorktree: !split
         },
@@ -99,8 +102,12 @@ export async function openNewTerminalTabInWorkspace(
     worktreeId,
     groupId,
     shell,
-    split || command
-      ? { ...(split ? { split } : {}), ...(command ? { pendingStartup: { command } } : {}) }
+    split || command || afterTabId
+      ? {
+          ...(split ? { split } : {}),
+          ...(command ? { pendingStartup: { command } } : {}),
+          ...(afterTabId ? { afterTabId } : {})
+        }
       : undefined
   )
   // Main-first creation selects and focuses once main's frame draws the tab.

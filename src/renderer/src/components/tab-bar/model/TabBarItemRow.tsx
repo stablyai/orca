@@ -253,6 +253,7 @@ function TabBarItemRow({
         isExpanded={isExpanded}
         onActivate={actions.activateTerminal}
         onToggleExpand={actions.togglePaneExpand}
+        onDuplicate={() => actions.duplicateTab(item.unifiedTabId)}
       />
     )
   }
