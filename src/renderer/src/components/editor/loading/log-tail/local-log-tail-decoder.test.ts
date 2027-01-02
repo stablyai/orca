@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LocalLogTailReadResult } from '#shared/file-content/local-log-tail-types'
+import { updateStaleEditorText } from '../../model-lifetime/buffer-text/editor-buffer-adapter'
 import { LocalLogTailDecoder } from './local-log-tail-decoder'
 
 const IDENTITY = '1:2:3'
@@ -38,5 +39,11 @@ describe('LocalLogTailDecoder', () => {
       ).toBe(`${text}\n`)
       expect(decoder.nextByteOffset).toBe(offset + bytes.length + 1)
     }
+  })
+
+  it('moves the byte count to text that a save in another view put in place', () => {
+    const log = { content: 'a\n', isBinary: false, completeLinesBytes: 2 }
+    const saved = updateStaleEditorText({ log }, 'log', 'long 雪\nunfinished')
+    expect(saved.log.completeLinesBytes).toBe(9)
   })
 })

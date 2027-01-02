@@ -14,6 +14,7 @@ import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget
 } from '@/lib/editor/autosave/editor-autosave'
+import { getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import type { FileContent } from '../../loading/editor-panel-content-types'
 import { getModelText, replaceModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 
@@ -60,7 +61,14 @@ function savedEditorText(
   if (!loaded || loaded.isBinary || loaded.loadError || loaded.csvPreview) {
     return undefined
   }
-  return loaded.content === content ? loaded : { ...loaded, content }
+  if (loaded.content === content) {
+    return loaded
+  }
+  const saved = { ...loaded, content }
+  if (loaded.completeLinesBytes !== undefined) {
+    saved.completeLinesBytes = getUtf8ByteLength(content.slice(0, content.lastIndexOf('\n') + 1))
+  }
+  return saved
 }
 
 /** Refresh a stale sibling without unmounting its editor when a successful save supplied its text. */
