@@ -708,7 +708,7 @@
           ]
         },
         "action": {
-          "description": "Built-in Orca action this command runs. A command with an action is declarative and never starts the plugin worker; one without needs `main`.",
+          "description": "Built-in Orca action this command runs. A command with an action is declarative and never starts the plugin worker; one without needs `main`. `chat.clear` (since 1.4.330, no default shortcut) clears the focused Native Chat pane using `/clear` semantics and is unavailable when no eligible Native Chat pane is focused.",
           "x-orca-since": "1.4.160",
           "examples": [
             "view.tasks"
@@ -728,7 +728,8 @@
             "sidebar.search.toggle",
             "sidebar.sourceControl.toggle",
             "sidebar.checks.toggle",
-            "sidebar.ports.toggle"
+            "sidebar.ports.toggle",
+            "chat.clear"
           ],
           "x-orca-enum-since": {
             "worktree.history.back": "1.4.160",
@@ -745,7 +746,8 @@
             "sidebar.search.toggle": "1.4.160",
             "sidebar.sourceControl.toggle": "1.4.160",
             "sidebar.checks.toggle": "1.4.160",
-            "sidebar.ports.toggle": "1.4.160"
+            "sidebar.ports.toggle": "1.4.160",
+            "chat.clear": "1.4.330"
           },
           "type": "string",
           "minLength": 1,
@@ -773,8 +775,27 @@
             "sidebar.search.toggle",
             "sidebar.sourceControl.toggle",
             "sidebar.checks.toggle",
-            "sidebar.ports.toggle"
+            "sidebar.ports.toggle",
+            "chat.clear"
           ],
+          "x-orca-enum-since": {
+            "worktree.history.back": "1.4.160",
+            "worktree.history.forward": "1.4.160",
+            "sidebar.left.toggle": "1.4.160",
+            "sidebar.sleepingWorkspaces.toggle": "1.4.160",
+            "floatingWorkspace.maximize": "1.4.160",
+            "tab.rename": "1.4.160",
+            "workspace.rename": "1.4.160",
+            "workspace.openBoard": "1.4.160",
+            "view.tasks": "1.4.160",
+            "sidebar.right.toggle": "1.4.160",
+            "sidebar.explorer.toggle": "1.4.160",
+            "sidebar.search.toggle": "1.4.160",
+            "sidebar.sourceControl.toggle": "1.4.160",
+            "sidebar.checks.toggle": "1.4.160",
+            "sidebar.ports.toggle": "1.4.160",
+            "chat.clear": "1.4.330"
+          },
           "type": "string",
           "minLength": 1,
           "maxLength": 256,

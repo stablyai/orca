@@ -30501,6 +30501,7 @@
       "terminalEqualizePaneSizes": "均分窗格大小",
       "terminalExpandPane": "展开/折叠窗格",
       "chatFind": "在聊天中查找",
+      "chatClear": "清除聊天",
       "chatIncreaseEffort": "提高推理强度",
       "chatDecreaseEffort": "降低推理强度",
       "terminalToggleNativeChat": "在聊天界面和终端之间切换",

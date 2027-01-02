@@ -1,5 +1,8 @@
 import type { KeybindingActionId, PluginKeybindingActionId } from '../../keybindings/types'
-import { PLUGIN_SCHEMA_SINCE_V1 } from '../manifest/plugin-schema-field-docs'
+import {
+  PLUGIN_CHAT_CLEAR_ACTION_SINCE,
+  PLUGIN_SCHEMA_SINCE_V1
+} from '../manifest/plugin-schema-field-docs'
 
 /** Closed renderer-owned actions prevent declarative aliases targeting component-private shortcuts. */
 export const PLUGIN_COMMAND_ALIAS_ACTION_IDS = [
@@ -17,7 +20,8 @@ export const PLUGIN_COMMAND_ALIAS_ACTION_IDS = [
   'sidebar.search.toggle',
   'sidebar.sourceControl.toggle',
   'sidebar.checks.toggle',
-  'sidebar.ports.toggle'
+  'sidebar.ports.toggle',
+  'chat.clear'
 ] as const satisfies readonly KeybindingActionId[]
 
 export type PluginCommandAliasActionId = (typeof PLUGIN_COMMAND_ALIAS_ACTION_IDS)[number]
@@ -38,13 +42,22 @@ export const PLUGIN_COMMAND_ACTION_SINCE: Record<PluginCommandAliasActionId, str
   'sidebar.search.toggle': PLUGIN_SCHEMA_SINCE_V1,
   'sidebar.sourceControl.toggle': PLUGIN_SCHEMA_SINCE_V1,
   'sidebar.checks.toggle': PLUGIN_SCHEMA_SINCE_V1,
-  'sidebar.ports.toggle': PLUGIN_SCHEMA_SINCE_V1
+  'sidebar.ports.toggle': PLUGIN_SCHEMA_SINCE_V1,
+  'chat.clear': PLUGIN_CHAT_CLEAR_ACTION_SINCE
 }
 
 const PLUGIN_COMMAND_ALIAS_ACTION_ID_SET = new Set<string>(PLUGIN_COMMAND_ALIAS_ACTION_IDS)
 
 export function isPluginCommandAliasActionId(value: string): value is PluginCommandAliasActionId {
   return PLUGIN_COMMAND_ALIAS_ACTION_ID_SET.has(value)
+}
+
+/** True when a built-in command action requires an Orca release newer than manifest format 1. */
+export function isPostV1PluginCommandAction(value: string): boolean {
+  return (
+    isPluginCommandAliasActionId(value) &&
+    PLUGIN_COMMAND_ACTION_SINCE[value] !== PLUGIN_SCHEMA_SINCE_V1
+  )
 }
 
 export function pluginCommandKeybindingActionId(

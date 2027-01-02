@@ -66,7 +66,8 @@ const MODAL_EXCLUSIVE_ACTION_IDS: ReadonlySet<KeybindingActionId> = new Set<Keyb
   'tab.rename',
   'workspace.rename',
   'workspace.openBoard',
-  'view.tasks'
+  'view.tasks',
+  'chat.clear'
 ])
 
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */

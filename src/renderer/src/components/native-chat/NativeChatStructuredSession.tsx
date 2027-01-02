@@ -33,6 +33,7 @@ import {
   NativeChatSlackMirrorContext,
   useNativeChatSlackMirror
 } from './slack-mirror/native-chat-slack-mirror'
+import { useStructuredNativeChatClearAction } from './pane/actions/use-structured-native-chat-clear-action'
 import { useStructuredNativeChatPaneCommands } from './pane/actions/use-structured-native-chat-pane-commands'
 import { useNativeChatSurface } from './use-native-chat-surface'
 import { NativeChatHostFindContext } from './viewport/find/native-chat-host-find'
@@ -277,6 +278,16 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
 
   const bot = useNativeChatBotHome(session, controller, transport, home, hostExecution)
+  useStructuredNativeChatClearAction({
+    rootRef: surface.rootRef,
+    isActive: props.isVisible && props.isFocusedGroup,
+    composerShown,
+    unavailable: install.unavailableHint !== undefined,
+    botFirstScreen: bot.kickoff.firstScreen !== null,
+    agent: activeAgent,
+    canClearConversation: controller.canClearConversation,
+    transport
+  })
 
   const { setup, notices: paneNotices } = useNativeChatStructuredPaneNotices({
     props: activeProps,

@@ -25,6 +25,7 @@ import {
 } from './messages/actions/use-native-chat-reveal-latest'
 import { useNativeChatLaunchPromptDeliveryNotice } from './session/terminal/delivery/use-native-chat-launch-prompt-delivery-notice'
 import { NativeChatComposer } from './composer/NativeChatComposer'
+import { useNativeChatPtyClearTarget } from './composer/submit/native-chat-pty-clear-command'
 import { NativeChatComposerTrayStack } from './composer/tray/NativeChatComposerTrayStack'
 import { useNativeChatCanSend } from './host-access/use-native-chat-can-send'
 import { NativeChatInteractiveCard } from './prompts/NativeChatInteractiveCard'
@@ -326,6 +327,10 @@ export function NativeChatResolvedView({
       }
     }
   })
+  const bindPtyClearTarget = useNativeChatPtyClearTarget(
+    surface.rootRef,
+    isVisible && isFocusedGroup && shownPromptCard === null
+  )
 
   return (
     // Relative: a subagent sheet slides up over this pane.
@@ -420,6 +425,7 @@ export function NativeChatResolvedView({
               launchSeed={{ ...launchDraftSignal, ownsTabWideLaunchDraft, readTerminalDraft }}
               // Recall uses sent prompts plus commands. Streaming assistant text changes on every update.
               recallSource={{ messages: messagesWithPending, commands: commandMarkers }}
+              bindPtyClearTarget={bindPtyClearTarget}
             />
           </div>
         </NativeChatDock>

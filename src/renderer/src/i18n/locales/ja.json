@@ -30388,6 +30388,7 @@
       "terminalEqualizePaneSizes": "ペインのサイズを均等にする",
       "terminalExpandPane": "ペインを展開 / 折りたたむ",
       "chatFind": "チャット内を検索",
+      "chatClear": "チャットをクリア",
       "chatIncreaseEffort": "推論レベルを上げる",
       "chatDecreaseEffort": "推論レベルを下げる",
       "terminalToggleNativeChat": "チャット UI とターミナルを切り替え",

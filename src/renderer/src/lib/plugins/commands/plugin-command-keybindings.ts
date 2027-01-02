@@ -23,7 +23,16 @@ import {
 } from '#shared/plugins/contributions/plugin-command-chord-match'
 import { isWorkspaceScopedPluginContext } from '#shared/plugins/contributions/plugin-command-contribution'
 import { digitFromInput } from '#shared/keybindings/matching'
+import { canClearFocusedNativeChat } from '@/store/native-chat/mounted-composers/native-chat-clear-target'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from './plugin-command-floating-workspace'
+
+function isPluginCommandUnavailableChatClearAlias(command: ActivePluginCommand): boolean {
+  return (
+    command.handler.type === 'built-in' &&
+    command.handler.action === 'chat.clear' &&
+    !canClearFocusedNativeChat()
+  )
+}
 
 export function pluginCommandKeybindingDefinition(
   command: ActivePluginCommand
@@ -60,6 +69,7 @@ export function findPluginCommandForKeybinding(
       (command) =>
         (hasActiveWorktree || !isWorkspaceScopedPluginContext(command.context)) &&
         !isPluginCommandInactiveFloatingWorkspaceAlias(command, floatingWorkspaceShortcutsActive) &&
+        !isPluginCommandUnavailableChatClearAlias(command) &&
         pluginCommandMatchesChord(command, input, platform, overrides, options)
     ) ?? null
   )

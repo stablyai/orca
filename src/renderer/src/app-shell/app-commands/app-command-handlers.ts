@@ -35,6 +35,7 @@ import { resolveActiveTabRenameTarget } from '@/lib/app-commands/active-tab-rena
 import { createPluginsSettingsShortcutHandler } from '@/lib/app-commands/plugin-settings-shortcut-handler'
 import type { KeybindingActionId, KeybindingContext } from '../../../../shared/keybindings/types'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
+import { resolveFocusedNativeChatClearTarget } from '@/store/native-chat/mounted-composers/native-chat-clear-target'
 import type { ShortcutDispatchInput } from '@/lib/app-commands/app-command-input'
 import type { useAppShortcutActions } from '@/hooks/app-commands/use-app-shortcut-actions'
 
@@ -56,6 +57,25 @@ export type AppShortcutState = {
   setFloatingTerminalOpen: (open: boolean) => void
   terminalShortcutPolicy: NonNullable<AppStoreState['settings']>['terminalShortcutPolicy']
   workspaceChromeActive: boolean
+}
+
+function runFocusedNativeChatClear(
+  claim: (actionId: KeybindingActionId, run: () => void) => boolean,
+  eventTarget?: EventTarget | null
+): boolean {
+  const target = resolveFocusedNativeChatClearTarget(eventTarget)
+  if (!target) {
+    return false
+  }
+  let synchronous = true
+  const claimed = claim('chat.clear', () => {
+    // Recheck live focus and modals when a plugin replacement defers fallback.
+    if (resolveFocusedNativeChatClearTarget(synchronous ? eventTarget : undefined) === target) {
+      target.clear()
+    }
+  })
+  synchronous = false
+  return claimed
 }
 
 export function createAppCommandHandlers(
@@ -299,6 +319,7 @@ export function createAppCommandHandlers(
           : revealRightSidebarTab('sidebar.sourceControl.toggle', 'source-control')
     ],
     ['sidebar.checks.toggle', () => revealRightSidebarTab('sidebar.checks.toggle', 'checks')],
-    ['sidebar.ports.toggle', () => revealRightSidebarTab('sidebar.ports.toggle', 'ports')]
+    ['sidebar.ports.toggle', () => revealRightSidebarTab('sidebar.ports.toggle', 'ports')],
+    ['chat.clear', () => runFocusedNativeChatClear(claim, input?.target)]
   ])
 }

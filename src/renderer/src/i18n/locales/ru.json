@@ -31600,6 +31600,7 @@
   "keybindings": {
     "title": {
       "chatFind": "Найти в чате",
+      "chatClear": "Очистить чат",
       "chatIncreaseEffort": "Увеличить глубину рассуждений",
       "chatDecreaseEffort": "Уменьшить глубину рассуждений",
       "editorFind": "Найти в редакторе",

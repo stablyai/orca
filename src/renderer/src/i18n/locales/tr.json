@@ -30504,6 +30504,7 @@
       "terminalEqualizePaneSizes": "Bölme boyutlarını eşitle",
       "terminalExpandPane": "Bölmeyi genişlet / daralt",
       "chatFind": "Sohbette bul",
+      "chatClear": "Sohbeti temizle",
       "chatIncreaseEffort": "Akıl yürütme düzeyini artır",
       "chatDecreaseEffort": "Akıl yürütme düzeyini azalt",
       "terminalToggleNativeChat": "Sohbet arayüzü ile terminal arasında geçiş yap",
