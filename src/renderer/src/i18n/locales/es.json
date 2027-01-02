@@ -29291,7 +29291,6 @@
       "serverTooOld": "Requiere una versión más reciente de Orca.",
       "serverToggleError": "No se pudo cambiar la búsqueda de sesiones en {{host}}. Reintenta.",
       "clearedAndTurnedOff": "Búsqueda desactivada y datos de búsqueda borrados.",
-      "remoteServers": "Servidores remotos de Orca",
       "showMore": "Mostrar {{count}} más",
       "showFewer": "Mostrar menos",
       "openInSidebar": "Abrir en la barra lateral",
@@ -29299,7 +29298,7 @@
       "enableOnAll": "Activar en todos los equipos",
       "wslHostNotRunning": "No está en ejecución. Inícialo para cambiar la búsqueda de sesiones.",
       "wslHostUnavailable": "No disponible en este momento.",
-      "computersConsent": "Cada equipo indexa sus propios chats de agentes. Los dispositivos emparejados autenticados pueden recibir resultados."
+      "computersConsent": "Los dispositivos emparejados autenticados pueden recibir resultados."
     },
     "dialog": {
       "select": "Seleccionar",

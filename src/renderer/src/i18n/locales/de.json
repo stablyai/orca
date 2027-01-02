@@ -28652,7 +28652,6 @@
       "serverToggleError": "Die Sitzungssuche auf {{host}} konnte nicht geändert werden. Erneut versuchen.",
       "clearedAndTurnedOff": "Suche deaktiviert und Suchdaten gelöscht.",
       "thisComputer": "Dieser Computer",
-      "remoteServers": "Entfernte Orca-Server",
       "showMore": "{{count}} weitere anzeigen",
       "showFewer": "Weniger anzeigen",
       "openInSidebar": "In der Seitenleiste öffnen",
@@ -28661,7 +28660,7 @@
       "enableOnAll": "Überall aktivieren",
       "wslHostNotRunning": "Wird nicht ausgeführt. Starten, um die Sitzungssuche zu ändern.",
       "wslHostUnavailable": "Derzeit nicht verfügbar.",
-      "computersConsent": "Jeder Computer indexiert seine eigenen Agenten-Chats. Authentifizierte gekoppelte Geräte können Ergebnisse erhalten."
+      "computersConsent": "Authentifizierte gekoppelte Geräte können Ergebnisse erhalten."
     },
     "dialog": {
       "select": "Auswählen",

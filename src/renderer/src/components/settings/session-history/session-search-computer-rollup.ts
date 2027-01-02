@@ -13,13 +13,13 @@ export function isTurnOnableSessionSearchState(state: SessionSearchComputerState
   return state === 'off'
 }
 
-// Reachable and working first, then what the user could act on, then what they cannot.
+// Usable servers share one rank, so an answer or a switch moves no row.
 const STATE_RANK: Record<SessionSearchComputerState, number> = {
   on: 0,
-  off: 1,
-  checking: 1,
-  'needs-update': 2,
-  offline: 3
+  off: 0,
+  checking: 0,
+  'needs-update': 1,
+  offline: 2
 }
 
 export function orderSessionSearchServers<T extends SessionSearchComputerEntry>(

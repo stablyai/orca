@@ -1495,7 +1495,6 @@
       "serverToggleError": "Não foi possível alterar a busca de sessões em {{host}}. Tente novamente.",
       "clearedAndTurnedOff": "Busca desativada e dados de busca limpos.",
       "thisComputer": "Este computador",
-      "remoteServers": "Servidores remotos do Orca",
       "showMore": "Mostrar mais {{count}}",
       "showFewer": "Mostrar menos",
       "openInSidebar": "Abrir na barra lateral",
@@ -1504,7 +1503,7 @@
       "enableOnAll": "Ativar em todos os computadores",
       "wslHostNotRunning": "Não está em execução. Inicie-o para alterar a busca de sessões.",
       "wslHostUnavailable": "Não disponível no momento.",
-      "computersConsent": "Cada computador indexa seus próprios chats de agentes. Dispositivos pareados autenticados podem receber resultados."
+      "computersConsent": "Dispositivos pareados autenticados podem receber resultados."
     },
     "dialog": {
       "select": "Selecionar",

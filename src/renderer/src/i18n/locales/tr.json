@@ -28652,7 +28652,6 @@
       "serverToggleError": "{{host}} üzerinde oturum araması değiştirilemedi. Tekrar deneyin.",
       "clearedAndTurnedOff": "Arama kapatıldı ve arama verileri temizlendi.",
       "thisComputer": "Bu bilgisayar",
-      "remoteServers": "Orca uzak sunucuları",
       "showMore": "{{count}} tane daha göster",
       "showFewer": "Daha az göster",
       "openInSidebar": "Kenar çubuğunda aç",
@@ -28661,7 +28660,7 @@
       "enableOnAll": "Her yerde etkinleştir",
       "wslHostNotRunning": "Çalışmıyor. Oturum aramasını değiştirmek için başlatın.",
       "wslHostUnavailable": "Şu anda kullanılamıyor.",
-      "computersConsent": "Her bilgisayar kendi ajan sohbetlerini indeksler. Kimliği doğrulanmış eşleştirilmiş cihazlar sonuçları alabilir."
+      "computersConsent": "Kimliği doğrulanmış eşleştirilmiş cihazlar sonuçları alabilir."
     },
     "dialog": {
       "select": "Seç",
