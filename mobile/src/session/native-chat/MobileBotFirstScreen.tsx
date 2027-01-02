@@ -10,6 +10,7 @@ import {
   type NativeChatFirstScreen
 } from '#shared/bots/create/bot-first-screen'
 import { botSetupLine, botSetupStatus } from '#shared/bots/create/bot-setup-status'
+import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '#shared/agent-session/view/agent-session-attention-capabilities'
 import { BOT_HERO_FACE, MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { botKickoffRetry } from '../../bots/core/bot-sheet-operations'
 import { useHostBotById } from '../../bots/core/host-bot-store'
@@ -22,6 +23,8 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
+import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { useMobileStructuredSessionHostExecutionPhase } from './agent-session/use-mobile-structured-session-host-execution'
 import { useMobileBotCardHost } from './transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
 import { MobileNativeChatUsageLimitCard } from './transcript/notices/MobileNativeChatUsageLimitStatus'
@@ -78,6 +81,13 @@ export function MobileBotFirstScreen({
   const bot = useHostBotById(identity?.botId ?? '')
   const client = useMobileBotCardHost()?.client ?? null
   const notices = useContext(MobileNativeChatNoticeContext)
+  const statusFeed = useRouteCapability(AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY)
+  const agentReady =
+    useMobileStructuredSessionHostExecutionPhase({
+      client,
+      sessionId: identity?.sessionId ?? null,
+      enabled: statusFeed
+    }) === 'ready'
   const failed = firstScreen.phase === 'failed'
   const [asking, setAsking] = useState(false)
   const [retryFailedFor, setRetryFailedFor] = useState<string | null>(null)
@@ -89,6 +99,8 @@ export function MobileBotFirstScreen({
   const status = botSetupStatus({
     turn: firstScreen.turn,
     ended: failed,
+    agentReady,
+    imported: bot.importedFrom !== undefined,
     refused: firstScreen.refused
   })
   const line = botSetupLine(status, agent, t)

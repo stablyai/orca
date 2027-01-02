@@ -33705,6 +33705,7 @@
     "firstScreen": {
       "retryFailed": "无法重试。请稍后再试",
       "starting": "正在启动 {{agent}}…",
+      "importing": "正在准备导入…",
       "failed": "无法完成设置",
       "tryAgain": "重试",
       "notSignedInOnHost": "{{agent}} 未在 {{host}} 上登录。",

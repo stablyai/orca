@@ -22,7 +22,7 @@ type Problem = { detail?: string; providerDetail?: string; notice?: NativeChatTe
 /** `detail`: the latest status line (a retry, a failure), as the agent reported it.
  *  `providerDetail`: the agent's own words behind a failure, such as why its CLI exited.
  *  `notice`: the line both came from. */
-export type BotSetupStatus = Problem & { state: 'starting' | 'failed' }
+export type BotSetupStatus = Problem & { state: 'starting' | 'importing' | 'failed' }
 
 const PROBLEM_TONES: ReadonlySet<string> = new Set(['warning', 'error', 'failed', 'failure'])
 
@@ -56,13 +56,16 @@ function withProviderDetail(text: string, providerDetail: string | undefined): P
 }
 
 /** `turn`: the kickoff turn's rows so far. `ended`: it ended without the bot's words.
- *  `refused`: why the kickoff was refused before any turn opened. */
+ *  `agentReady`: the host says the agent is up. `imported`: it takes over another app's bot, whose
+ *  files it reads before it speaks. `refused`: why the kickoff was refused before any turn opened. */
 export function botSetupStatus(input: {
   turn: readonly NativeChatMessage[]
   ended: boolean
+  agentReady: boolean
+  imported: boolean
   refused: BotSetupRefusal | null
 }): BotSetupStatus {
-  const { turn, ended, refused } = input
+  const { turn, ended, agentReady, imported, refused } = input
   if (refused !== null) {
     return { state: 'failed', ...withProviderDetail(refused.reason, refused.providerDetail) }
   }
@@ -71,7 +74,12 @@ export function botSetupStatus(input: {
   const problem = ended
     ? turn.flatMap((message) => problemOf(message) ?? []).at(-1)
     : last && problemOf(last)
-  return { state: ended ? 'failed' : 'starting', ...problem }
+  // It answered (words or a tool call), so it is up even if the host's phase lags.
+  const started = agentReady || turn.some((message) => message.role === 'assistant')
+  return {
+    state: ended ? 'failed' : imported && started ? 'importing' : 'starting',
+    ...problem
+  }
 }
 
 /** The one line under a new bot's name, until its first words. */
@@ -79,5 +87,10 @@ export function botSetupLine(status: BotSetupStatus, agent: string, t: BotChatTr
   if (status.state === 'failed') {
     return t('bots.firstScreen.failed', 'Couldn’t finish setting up')
   }
-  return status.detail ?? t('bots.firstScreen.starting', 'Starting {{agent}}…', { agent })
+  if (status.detail) {
+    return status.detail
+  }
+  return status.state === 'importing'
+    ? t('bots.firstScreen.importing', 'Preparing the import…')
+    : t('bots.firstScreen.starting', 'Starting {{agent}}…', { agent })
 }

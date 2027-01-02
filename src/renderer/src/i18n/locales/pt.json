@@ -36186,6 +36186,7 @@
     "firstScreen": {
       "retryFailed": "Não foi possível tentar novamente. Tente daqui a pouco.",
       "starting": "Iniciando {{agent}}…",
+      "importing": "Preparando a importação…",
       "failed": "Não foi possível terminar a configuração",
       "tryAgain": "Tentar novamente",
       "notSignedInOnHost": "{{agent}} não está conectado em {{host}}.",

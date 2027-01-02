@@ -9326,6 +9326,7 @@
     "firstScreen": {
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
       "starting": "Démarrage de {{agent}}…",
+      "importing": "Préparation de l’import…",
       "failed": "Impossible de terminer la configuration",
       "tryAgain": "Réessayer",
       "namesMore": "{{names}} et {{count}} de plus"

@@ -8572,6 +8572,7 @@
     "firstScreen": {
       "retryFailed": "Could not try again. Try in a moment.",
       "starting": "Starting {{agent}}…",
+      "importing": "Preparing the import…",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
       "namesMore": "{{names}} and {{count}} more"

@@ -9117,6 +9117,7 @@
     "firstScreen": {
       "retryFailed": "再試行できませんでした。少し待ってからお試しください。",
       "starting": "{{agent}} を起動中…",
+      "importing": "インポートを準備中…",
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
       "namesMore": "{{names}} ほか {{count}} 件"

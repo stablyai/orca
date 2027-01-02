@@ -9044,6 +9044,7 @@
     "firstScreen": {
       "retryFailed": "无法重试。请稍后再试",
       "starting": "正在启动 {{agent}}…",
+      "importing": "正在准备导入…",
       "failed": "无法完成设置",
       "tryAgain": "重试",
       "namesMore": "{{names}} 以及另外 {{count}} 个"

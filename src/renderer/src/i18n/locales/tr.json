@@ -35301,6 +35301,7 @@
     "firstScreen": {
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
       "starting": "{{agent}} başlatılıyor…",
+      "importing": "İçe aktarma hazırlanıyor…",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Yeniden deneyin",
       "notSignedInOnHost": "{{agent}}, {{host}} üzerinde oturum açmamış.",

@@ -33539,6 +33539,7 @@
       "notSignedInHere": "{{agent}} isn’t signed in on this computer.",
       "retryFailed": "Could not try again. Try in a moment.",
       "starting": "Starting {{agent}}…",
+      "importing": "Preparing the import…",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
       "copied": "Copied",

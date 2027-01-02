@@ -9326,6 +9326,7 @@
     "firstScreen": {
       "retryFailed": "Não foi possível tentar novamente. Tente daqui a pouco.",
       "starting": "Iniciando {{agent}}…",
+      "importing": "Preparando a importação…",
       "failed": "Não foi possível concluir a configuração",
       "tryAgain": "Tentar novamente",
       "namesMore": "{{names}} e mais {{count}}"

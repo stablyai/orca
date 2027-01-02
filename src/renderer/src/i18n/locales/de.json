@@ -34616,6 +34616,7 @@
     "firstScreen": {
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
       "starting": "{{agent}} wird gestartet…",
+      "importing": "Import wird vorbereitet…",
       "failed": "Einrichtung nicht abgeschlossen",
       "tryAgain": "Erneut versuchen",
       "notSignedInOnHost": "{{agent}} ist auf {{host}} nicht angemeldet.",

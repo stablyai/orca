@@ -9496,6 +9496,7 @@
     "firstScreen": {
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
       "starting": "{{agent}} başlatılıyor…",
+      "importing": "İçe aktarma hazırlanıyor…",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Tekrar dene",
       "namesMore": "{{names}} ve {{count}} tane daha"

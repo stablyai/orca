@@ -34621,6 +34621,7 @@
     "firstScreen": {
       "retryFailed": "無法重試。請稍後再試。",
       "starting": "正在啟動 {{agent}}…",
+      "importing": "正在準備匯入…",
       "failed": "無法完成設定",
       "tryAgain": "重試",
       "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登入。",

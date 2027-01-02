@@ -9326,6 +9326,7 @@
     "firstScreen": {
       "retryFailed": "No se pudo reintentar. Prueba en un momento.",
       "starting": "Iniciando {{agent}}…",
+      "importing": "Preparando la importación…",
       "failed": "No se pudo terminar la configuración",
       "tryAgain": "Probar de nuevo",
       "namesMore": "{{names}} y {{count}} más"

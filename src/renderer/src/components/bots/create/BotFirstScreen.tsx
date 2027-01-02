@@ -31,6 +31,7 @@ import { BotAvatar } from '../avatars/BotAvatar'
 import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
 import { NativeChatDetailsBody } from '@/components/native-chat/messages/diagnostics/NativeChatProviderDetails'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
+import { useStructuredAgentSessionHostExecutionPhase } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { NativeChatLiveSweep } from '@/components/native-chat/conversation/turns/NativeChatLiveClock'
 import { useNativeChatNoticeAuthRecovery } from '@/components/native-chat/antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NativeChatInstallStrip } from '@/components/native-chat/host-access/NativeChatInstallStrip'
@@ -285,9 +286,13 @@ function NewBot({
     botAgentLabel(bot.agent, bot.hostId, statuses)
   )
   const failed = firstScreen.phase === 'failed'
+  const agentReady =
+    useStructuredAgentSessionHostExecutionPhase(bot.chatSessionId ?? '', botTarget(bot)) === 'ready'
   const status = botSetupStatus({
     turn: firstScreen.turn,
     ended: failed,
+    agentReady,
+    imported: bot.importedFrom !== undefined,
     refused: firstScreen.refused
   })
   const retry = useCallback(() => void tryAgain(bot), [bot])
