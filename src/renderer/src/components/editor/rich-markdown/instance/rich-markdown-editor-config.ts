@@ -96,7 +96,7 @@ export type EditorConfigParams = {
   openAnnotationPopoverRef: MutableRefObject<(requireLiveSelection?: boolean) => boolean>
   syncAnnotationTarget: (editor: Editor) => void
   clearAnnotationTarget: () => void
-  interruptedNote?: () => string | undefined
+  reopenInterruptedNote?: () => boolean
   scrollRichMarkdownReviewNoteCardIntoView: (commentId: string) => void
   setIsEditingLink: Dispatch<SetStateAction<boolean>>
   setLinkBubble: Dispatch<SetStateAction<LinkBubbleState | null>>
@@ -278,9 +278,7 @@ export function createRichMarkdownEditorConfig(
     onCreate: ({ editor: nextEditor }) => {
       const current = readParams()
       current.cancelAutoFocusRef.current?.()
-      const note = current.interruptedNote?.()
-      if (note && current.autoFocusOwnerRef.current) {
-        current.scrollRichMarkdownReviewNoteCardIntoView(note)
+      if (current.autoFocusOwnerRef.current && current.reopenInterruptedNote?.()) {
         return
       }
       const active = document.activeElement

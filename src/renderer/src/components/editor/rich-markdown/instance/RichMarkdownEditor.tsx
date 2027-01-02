@@ -42,7 +42,10 @@ import {
 import type { RichMarkdownEditorProps } from './rich-markdown-editor-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { hasInterruptedNoteEdit } from '../../../diff-comments/note-edit-focus'
+import {
+  cancelInterruptedNoteEditOnInput,
+  hasInterruptedNoteEdit
+} from '@/components/diff-comments/note-edit-focus'
 import {
   diffCommentEditKey,
   diffCommentOwnerKey
@@ -186,6 +189,20 @@ export default function RichMarkdownEditor({
     reconcileRoundTripRef
   })
 
+  const interruptedNote = useCallback(
+    () =>
+      review.markdownComments.find((c) =>
+        hasInterruptedNoteEdit(diffCommentEditKey(commentOwner, c.id), viewStateId)
+      ),
+    [commentOwner, review.markdownComments, viewStateId]
+  )
+  useLayoutEffect(() => {
+    const note = interruptedNote()
+    return note && rootRef.current
+      ? cancelInterruptedNoteEditOnInput(rootRef.current, diffCommentEditKey(commentOwner, note.id))
+      : undefined
+  }, [commentOwner, interruptedNote])
+
   const editor = useRichMarkdownEditorInstance({
     codec,
     htmlSuperscriptLinkContext,
@@ -236,13 +253,16 @@ export default function RichMarkdownEditor({
     openAnnotationPopoverRef,
     syncAnnotationTarget: review.syncAnnotationTarget,
     clearAnnotationTarget: review.clearAnnotationTarget,
-    interruptedNote: () =>
-      pendingAnchor ||
-      (focusRequest?.viewStateId === viewStateId && focusRequest.expiresAt > Date.now())
-        ? undefined
-        : review.markdownComments.find((c) =>
-            hasInterruptedNoteEdit(diffCommentEditKey(commentOwner, c.id), viewStateId)
-          )?.id,
+    reopenInterruptedNote: () => {
+      const explicitOpen =
+        focusRequest?.viewStateId === viewStateId && focusRequest.expiresAt > Date.now()
+      if (pendingAnchor || explicitOpen || !interruptedNote()) {
+        return false
+      }
+      // Only explicit navigation should center the note after the user has scrolled.
+      review.setReviewRailOpen(true)
+      return true
+    },
     scrollRichMarkdownReviewNoteCardIntoView: review.scrollRichMarkdownReviewNoteCardIntoView,
     setIsEditingLink,
     setLinkBubble,

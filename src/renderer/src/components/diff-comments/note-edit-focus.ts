@@ -86,6 +86,22 @@ export function hasInterruptedNoteEdit(editKey: string, pane: string) {
   return edit?.pane === pane || edit?.pane === ''
 }
 
+// The document can receive input before the returning note has a measured position.
+export function cancelInterruptedNoteEditOnInput(root: HTMLElement, editKey: string) {
+  const edit = interruptedCarets.get(editKey)
+  const controller = new AbortController()
+  const cancel = (): void => {
+    if (interruptedCarets.get(editKey) === edit) {
+      interruptedCarets.delete(editKey)
+    }
+    controller.abort()
+  }
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
+    root.addEventListener(type, cancel, { capture: true, passive: true, signal: controller.signal })
+  }
+  return () => controller.abort()
+}
+
 export function takeInterruptedNoteEditCaret(
   editKey: string,
   box?: HTMLTextAreaElement
