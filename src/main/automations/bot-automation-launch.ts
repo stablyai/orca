@@ -17,7 +17,11 @@ import { automationActsFor, type BotHomeOf } from '../../shared/bots/chats/bot-h
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botForFreshRun } from './bot-run-target'
-import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
+import {
+  eventHasNoThread,
+  type AutomationBotLauncher,
+  type AutomationLaunch
+} from './launch/automation-launch'
 import type { BotRunCompletion, BotRunResult } from '../bots/runs/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import {
@@ -149,9 +153,10 @@ async function threadRoute(
 
 /**
  * Where a run that answers in the event's thread sends its result. A linked Slack or GitHub thread
- * posts the final message itself; a Linear issue takes it as the bot's comment. Run now replays the
- * last event for its prompt only, so it, and an event the cloud bound to no thread, keeps the result
- * in its own conversation.
+ * posts the final message itself; a Linear issue takes it as the bot's comment. An event that has no
+ * thread (a deployment) is answered in the bot's Chat. Run now replays the last event for its prompt
+ * only, so it, and an event whose thread the cloud didn't bind, keeps the result in its own
+ * conversation.
  */
 function threadResults(
   threads: BotRunThreads | undefined,
@@ -165,6 +170,9 @@ function threadResults(
   }
   if (event?.source === 'linear' && event.subject && LINEAR_ISSUE_KEY_PATTERN.test(event.subject)) {
     return { linearIssue: event.subject }
+  }
+  if (eventHasNoThread(event)) {
+    return 'chat'
   }
   const slackPlace = opaqueSlackPlaceFromEvent(event)
   const chat: LinkableChat = {
@@ -214,7 +222,8 @@ export function createBotAutomationDispatcher(
     // A teammate's automation acts for them in every mode; the event stays content.
     const actsFor = automationActsFor(target.bot, automation.bot)
     const home = sessions.homeOf(target.bot, automation.bot)
-    const saved = automation.bot?.resultsTo ?? 'chat'
+    // An edit while the run waited is for later runs, as where it is picked up after a restart.
+    const saved = run.resultsTo ?? automation.bot?.resultsTo ?? 'chat'
     const route: ThreadRoute =
       saved === 'thread' ? await threadRoute(threads, run, runsIn) : { kind: 'take' }
     let runBot = target.bot
