@@ -5,15 +5,9 @@ import { normalizeWindowsRemotePath } from '../../remote-host/ssh-remote-platfor
 
 /** Unique staging names avoid locks from prior writers: contact loss never proves their death (docs/agents-md-refs/ssh-execution-boundary.md). */
 const WINDOWS_STAGED_WRITE_SUFFIX = '.orca-partial'
-/** Separate from single writes, which may be in flight in the same folder while uploads are swept. */
-const WINDOWS_STAGED_TREE_SUFFIX = '.orca-upload'
 
 export function makeWindowsStagingPath(remotePath: string): string {
   return `${remotePath}${WINDOWS_STAGED_WRITE_SUFFIX}-${randomBytes(6).toString('hex')}`
-}
-
-export function makeWindowsTreeStagingSuffix(): string {
-  return `${WINDOWS_STAGED_TREE_SUFFIX}-${randomBytes(6).toString('hex')}`
 }
 
 // PowerShell binds $null to empty string, which File.Replace rejects; NullString.Value supplies a null backup path (measured on 5.1).
@@ -62,26 +56,24 @@ export function makeWindowsPublishStagedTreeCommand(
   return powerShellCommand(
     [
       '$ErrorActionPreference = "Stop"',
-      `$staged = ${windowsStagedTreeFiles(remoteDir, `*${suffix}`)}`,
+      `$staged = ${windowsStagedTreeFiles(remoteDir, suffix)}`,
       `if ($staged.Length -ne ${fileCount}) { throw "Found $($staged.Length) of ${fileCount} uploaded files" }`,
-      `foreach ($staging in $staged) { $path = $staging.Substring(0, $staging.Length - ${suffix.length}); ${REPLACE_OR_MOVE_STAGED_FILE} }`,
-      discardStagedTrees(remoteDir)
+      `foreach ($staging in $staged) { $path = $staging.Substring(0, $staging.Length - ${suffix.length}); ${REPLACE_OR_MOVE_STAGED_FILE} }`
     ].join('; ')
   )
 }
 
-export function makeWindowsDiscardStagedTreeCommand(remoteDir: string): string {
-  return powerShellCommand(discardStagedTrees(remoteDir))
+export function makeWindowsDiscardStagedTreeCommand(remoteDir: string, suffix: string): string {
+  return powerShellCommand(
+    [
+      '$ErrorActionPreference = "SilentlyContinue"',
+      `foreach ($staging in ${windowsStagedTreeFiles(remoteDir, suffix)}) { [System.IO.File]::Delete($staging) }`
+    ].join('; ')
+  )
 }
 
-/** Also clears uploads a dropped connection left behind. `exit 0`: 5.1 exits 1 when the last delete hits a locked file. */
-function discardStagedTrees(remoteDir: string): string {
-  const leftovers = windowsStagedTreeFiles(remoteDir, `*${WINDOWS_STAGED_TREE_SUFFIX}-*`)
-  return `$ErrorActionPreference = "SilentlyContinue"; foreach ($staging in ${leftovers}) { [System.IO.File]::Delete($staging) }; exit 0`
-}
-
-function windowsStagedTreeFiles(remoteDir: string, pattern: string): string {
-  return `[System.IO.Directory]::GetFiles(${powerShellLiteral(remoteDir)}, ${powerShellLiteral(pattern)}, [System.IO.SearchOption]::AllDirectories)`
+function windowsStagedTreeFiles(remoteDir: string, suffix: string): string {
+  return `[System.IO.Directory]::GetFiles(${powerShellLiteral(remoteDir)}, ${powerShellLiteral(`*${suffix}`)}, [System.IO.SearchOption]::AllDirectories)`
 }
 
 /** Best-effort removal of a staged file whose write was abandoned. Never asserts the writer died. */

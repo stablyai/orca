@@ -23,7 +23,6 @@ import {
   makeWindowsPublishStagedFileCommand,
   makeWindowsPublishStagedTreeCommand,
   makeWindowsStagingPath,
-  makeWindowsTreeStagingSuffix,
   makeWindowsWriteFileCommand,
   windowsRemoteAncestorDirectories,
   type WindowsPublishMode
@@ -141,7 +140,7 @@ export async function writeWindowsRemoteTreeViaSftp(
   { directories, files }: WindowsUploadPlan,
   options: WindowsWriteOptions
 ): Promise<void> {
-  const suffix = makeWindowsTreeStagingSuffix()
+  const suffix = makeWindowsStagingPath('')
   const commands = [
     ...makeSftpDirectoryCommands([...windowsRemoteAncestorDirectories(remoteDir), ...directories]),
     ...files.map((file) => makeSftpPutCommand(file.localPath, `${file.remotePath}${suffix}`))
@@ -156,7 +155,7 @@ export async function writeWindowsRemoteTreeViaSftp(
     await runWindowsCommandWithoutStdin(target, publish, `publish ${remoteDir}`, options)
   } catch (error) {
     if (!isSftpRefusalBeforeStaging(error)) {
-      const discard = makeWindowsDiscardStagedTreeCommand(remoteDir)
+      const discard = makeWindowsDiscardStagedTreeCommand(remoteDir, suffix)
       await runWindowsCommandWithoutStdin(target, discard, `discard ${remoteDir}`, {
         ...options,
         signal: undefined
