@@ -41,6 +41,8 @@ orca status --json
 
 `orca open` starts Orca without taking keyboard focus from the app you're using. If an Orca window is already open, it does nothing.
 
+To open a specific workspace in its own window, use `orca open --new-window branch:fix-login`. If a project and workspace share a name, use `--project` or `--worktree` to specify which one you mean. Add `--host` when the target exists on more than one computer.
+
 Use `--json` when another tool will parse the result. Human-readable output is for quick terminal checks.
 
 ## Selectors
