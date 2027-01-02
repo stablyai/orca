@@ -189,13 +189,13 @@ const one = async (name, rep, from, to) => {
       v.at75 = living()
     }
   }
-  v.log = fs
-    .readdirSync(d)
+  v.log = [d, join(ud, 'logs')]
+    .flatMap((x) => (fs.existsSync(x) ? fs.readdirSync(x).map((f) => join(x, f)) : []))
     .filter((f) => f.endsWith('.log'))
-    .flatMap((f) => (read(join(d, f)) ?? '').split('\n'))
-    .filter((l) => /handover|shutdown|orphan|exit/.test(l))
-    .slice(-12)
-    .map((l) => l.slice(0, 220))
+    .flatMap((f) => (read(f) ?? '').split('\n'))
+    .filter((l) => /handover|orphan|scope|host/.test(l))
+    .slice(-40)
+    .map((l) => l.slice(0, 260))
   keep(v)
   await end()
 }
