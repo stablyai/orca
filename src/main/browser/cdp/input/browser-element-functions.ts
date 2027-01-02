@@ -111,7 +111,7 @@ export const SELECT_OPTION_TARGET_FUNCTION = `function (wanted) {
 // change, and one that saves it first sets it a moment later. Null also for what can't be read, such as a replaced element.
 export const CHECKED_STATE_FUNCTION = `async function (wanted) {
   const box = this.control ?? this;
-  const refused = () => box.isConnected && !wanted ===
+  const refused = () => box.isConnected && !box.disabled && !wanted ===
     (typeof box.checked === 'boolean' ? box.checked : { true: true, false: false }[box.getAttribute?.('aria-checked')]);
   const end = performance.now() + 1000;
   while (refused() && performance.now() < end) {

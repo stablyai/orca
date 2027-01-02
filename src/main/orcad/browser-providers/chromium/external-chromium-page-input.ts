@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
-import { BrowserError, rethrowElementRefusal } from '../../../browser/browser-error'
+import { BrowserError } from '../../../browser/browser-error'
 import {
   CHECKED_STATE_FUNCTION,
   FILL_ELEMENT_FUNCTION,
@@ -149,6 +149,14 @@ export function createSelectorCheckingSession(
       }
 }
 
+function elementKey(): string {
+  return `__orcaElement${randomUUID().replaceAll('-', '')}`
+}
+
+function captureCommands(key: string, element: string): string[][] {
+  return [agentBrowserEvalCommand(captureScript(key)), ['get', 'attr', element, key]]
+}
+
 /**
  * Runs a browser-element-functions action on the element the helper resolves. Returns false when
  * the element sits in a cross-origin frame, which page script cannot reach.
@@ -160,11 +168,10 @@ async function actOnElement(
   functionDeclaration: string,
   args: unknown[] = []
 ): Promise<{ reached: boolean; outcome?: unknown }> {
-  const key = `__orcaElement${randomUUID().replaceAll('-', '')}`
+  const key = elementKey()
   // No --bail: the last step must run to unwrap getAttribute even when the ref is stale.
   const [capture, read, call] = await session.runSteps([
-    agentBrowserEvalCommand(captureScript(key)),
-    ['get', 'attr', element, key],
+    ...captureCommands(key, element),
     agentBrowserEvalCommand(callScript(key, functionDeclaration, args))
   ])
   stepResult(read)
@@ -177,13 +184,35 @@ async function actOnElement(
     return { reached: false }
   }
   const { outcome } = result
+  throwRefusal(action, element, outcome)
+  return { reached: true, outcome }
+}
+
+/** An element function says in words why it could not do its work. */
+function throwRefusal(action: string, element: string, outcome: unknown): void {
   if (typeof outcome === 'string') {
     throw new BrowserError(
       'browser_element_not_interactable',
       `Cannot ${action} ${element}: ${outcome}`
     )
   }
-  return { reached: true, outcome }
+}
+
+/** The helper clicks and reports success. The very element it clicked tells whether the page let it stand. */
+async function check(session: PageInputSession, element: string, checked: boolean): Promise<void> {
+  const key = elementKey()
+  const command = checked ? 'check' : 'uncheck'
+  const [, read, click, look] = await session.runSteps([
+    ...captureCommands(key, element),
+    [command, element],
+    agentBrowserEvalCommand(callScript(key, CHECKED_STATE_FUNCTION, [checked]))
+  ])
+  stepResult(read)
+  stepResult(click)
+  // A change that opens another page leaves nothing to look at.
+  if (look?.success) {
+    throwRefusal(command, element, ElementCallResult.parse(look.result).result.outcome)
+  }
 }
 
 async function fill(
@@ -360,11 +389,7 @@ export async function runExternalChromiumPageInput(
     }
     case 'browserCheck': {
       const checked = params.checked !== false
-      const command = checked ? 'check' : 'uncheck'
-      await session.run([command, element])
-      await actOnElement(session, element, command, CHECKED_STATE_FUNCTION, [checked]).catch(
-        rethrowElementRefusal
-      )
+      await check(session, element, checked)
       return { checked }
     }
     case 'browserSelectAll':
