@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync, type Stats } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+  type Stats
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -101,6 +109,21 @@ describeOnWindows('a secure store that exists but cannot be read', () => {
 
     // The point: the secret key is still the one every paired phone derived its shared secret from.
     expectUntouched(filePath, locked)
+  })
+
+  it.each([
+    ['whole', `{"v":1,"secretKeyB64":"${Buffer.alloc(32, 9).toString('base64')}"`],
+    ['cut', '{"v":1,"secretKeyB64":"CQkJ']
+  ])('keeps a damaged key file closed to other users when its secret is %s', async (name, text) => {
+    const { loadOrCreateE2EEKeypair } = await import('./e2ee-keypair')
+    const dir = join(root, `damaged-${name}`)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'orca-e2ee-keypair.json'), text)
+
+    loadOrCreateE2EEKeypair(dir)
+
+    const kept = readdirSync(dir).filter((file) => file.includes('.corrupt-'))
+    expect(kept.map((file) => addon().getDaclAces(join(dir, file))?.protected)).toEqual([true])
   })
 
   it('does not erase the device registry, which would revoke every paired token', async () => {
