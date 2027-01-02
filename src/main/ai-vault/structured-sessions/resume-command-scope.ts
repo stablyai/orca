@@ -1,6 +1,4 @@
-import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
 import { agentSessionOwnerObservationIsLive } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -10,14 +8,10 @@ import {
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import { resumeCommandOwners, resumesOwnedSession } from './history-row-ownership-lookup'
-import {
-  cwdScopeKeys,
-  lexicalCwdScopeKeys,
-  LOCAL_PATH_FLAVOR,
-  resolveTerminalCwdCandidates
-} from './resume-command-cwd-keys'
+import { resolveTerminalCwdCandidates } from './resume-command-cwd-keys'
+import { TerminalDirectories, type ChatDirectory } from './resume-command-terminal-directories'
 import { createOwnedChatDirectoryWaveResolver } from './resume-command-workspace-dirs'
-import { readResumeInvocations } from './resume-invocations'
+import { readResumeInvocations, type ResumeInvocation } from './resume-invocations'
 import { launcherChangesCwd } from './resume-launcher-cwd'
 
 export type ResumeCommandScope = {
@@ -37,14 +31,18 @@ export type ResumeCommandScopeInput =
 
 const CWD_SCOPE_CONCURRENCY = 16
 // Start with 1 so an immediate unpinned conflict never resolves unrelated workspaces, then expand.
-const WAVE_SIZES = [1, 4, CWD_SCOPE_CONCURRENCY] as const
+const WAVE_SIZES: readonly number[] = [1, 4]
 
-type OwnershipScopeCheck =
-  | { kind: 'unconditional'; ownership: StructuredProviderSessionOwnership }
-  | { kind: 'cwd'; ownership: StructuredProviderSessionOwnership; provider: StructuredAgentId }
-
-function ownedLaunchDirectory(ownership: StructuredProviderSessionOwnership): string | undefined {
-  return ownership.launchDirectory?.trim() ? ownership.launchDirectory : undefined
+/** An owned chat the command may resume. It is refused unless it clearly runs in another directory. */
+type OwnedChatCheck = { ownership: StructuredProviderSessionOwnership } & (
+  | { kind: 'any-directory' }
+  | { kind: 'launch-directory'; provider: StructuredAgentId; cwd: string }
+  | WorkspaceCheck
+)
+type WorkspaceCheck = {
+  kind: 'workspace-directory'
+  provider: StructuredAgentId
+  ownership: StructuredProviderSessionOwnership
 }
 
 export async function assertLegacyAiVaultResumeCommandAllowed(
@@ -72,9 +70,32 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
   if (resolvedScope?.remote) {
     return
   }
-  const checks: OwnershipScopeCheck[] = []
-  collectChecks: for (const ownership of blocked) {
-    if (ownershipOutsideResumeHost(ownership, resolvedScope?.wslDistro)) {
+  const checks = ownedChatChecks(blocked, invocations, resolvedScope?.wslDistro)
+  if (checks.length === 0) {
+    return
+  }
+  const terminalCwds = await resolveTerminalCwdCandidates(resolvedScope)
+  if (!terminalCwds) {
+    throw resumeOwnershipError(checks[0]!.ownership)
+  }
+  const terminal = new TerminalDirectories()
+  await terminal.read(
+    new Set(checks.flatMap((check) => (check.kind === 'any-directory' ? [] : [check.provider]))),
+    terminalCwds
+  )
+  await refuseChatsInDirectories(checks, terminal)
+}
+
+/** What to check, in order. Ends at the first chat refused whatever the directory, and throws if
+ *  nothing comes before it. */
+function ownedChatChecks(
+  blocked: readonly StructuredProviderSessionOwnership[],
+  invocations: readonly ResumeInvocation[],
+  terminalDistro: string | null | undefined
+): OwnedChatCheck[] {
+  const checks: OwnedChatCheck[] = []
+  for (const ownership of blocked) {
+    if (ownershipOutsideResumeHost(ownership, terminalDistro)) {
       continue
     }
     for (const invocation of invocations) {
@@ -87,163 +108,103 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
         if (checks.length === 0) {
           throw resumeOwnershipError(ownership)
         }
-        checks.push({ kind: 'unconditional', ownership })
-        break collectChecks
+        checks.push({ kind: 'any-directory', ownership })
+        return checks
       }
-      checks.push({ kind: 'cwd', ownership, provider: invocation.provider })
-    }
-  }
-  if (checks.length === 0) {
-    return
-  }
-
-  const keyCache = new Map<string, Promise<Set<string>>>()
-  const keysFor = (provider: StructuredAgentId, cwd: string): Promise<Set<string>> => {
-    const cacheKey = `${provider}\0${cwd}`
-    let cached = keyCache.get(cacheKey)
-    if (!cached) {
-      cached = cwdScopeKeys(provider, cwd)
-      keyCache.set(cacheKey, cached)
-    }
-    return cached
-  }
-
-  const terminalCandidates = await resolveTerminalCwdCandidates(resolvedScope)
-  if (!terminalCandidates) {
-    throw resumeOwnershipError(checks[0]!.ownership)
-  }
-
-  const providers = new Set<StructuredAgentId>()
-  for (const check of checks) {
-    if (check.kind === 'cwd') {
-      providers.add(check.provider)
-    }
-  }
-  const termKeysByProvider = new Map<StructuredAgentId, Set<string>>()
-  await Promise.all(
-    [...providers].map(async (provider) => {
-      const sets = await Promise.all([...terminalCandidates].map((cwd) => keysFor(provider, cwd)))
-      const merged = new Set<string>()
-      for (const set of sets) {
-        for (const key of set) {
-          merged.add(key)
-        }
-      }
-      termKeysByProvider.set(provider, merged)
-    })
-  )
-
-  const hostDeps = getStructuredAgentSessionHost()?.deps
-  const resolveOwnedDirBatch = createOwnedChatDirectoryWaveResolver(hostDeps, CWD_SCOPE_CONCURRENCY)
-  const dirByWorkspaceId = new Map<string, string | null>()
-
-  const directoryMatches = async (
-    provider: StructuredAgentId,
-    chatCwd: string
-  ): Promise<boolean> => {
-    if (!isRuntimePathAbsolute(chatCwd, LOCAL_PATH_FLAVOR)) {
-      return true
-    }
-    const termKeys = termKeysByProvider.get(provider)!
-    if (setsOverlap(lexicalCwdScopeKeys(provider, chatCwd), termKeys)) {
-      return true
-    }
-    return setsOverlap(await keysFor(provider, chatCwd), termKeys)
-  }
-
-  let cursor = 0
-  let waveIndex = 0
-  while (cursor < checks.length) {
-    // Check leading unconditional or pinned entries before touching workspace catalog resolution.
-    while (cursor < checks.length) {
-      const check = checks[cursor]!
-      if (check.kind === 'unconditional') {
-        throw resumeOwnershipError(check.ownership)
-      }
-      const pinned = ownedLaunchDirectory(check.ownership)
-      if (!pinned) {
-        break
-      }
-      if (await directoryMatches(check.provider, pinned)) {
-        throw resumeOwnershipError(check.ownership)
-      }
-      cursor += 1
-    }
-    if (cursor >= checks.length) {
-      return
-    }
-
-    const waveSize = WAVE_SIZES[Math.min(waveIndex, WAVE_SIZES.length - 1)]!
-    waveIndex += 1
-    const wave: Extract<OwnershipScopeCheck, { kind: 'cwd' }>[] = []
-    const waveUnpinnedIds = new Set<string>()
-    while (cursor < checks.length && wave.length < waveSize) {
-      const check = checks[cursor]!
-      if (
-        check.kind === 'unconditional' ||
-        (wave.length > 0 && ownedLaunchDirectory(check.ownership))
-      ) {
-        break
-      }
-      wave.push(check)
-      if (!ownedLaunchDirectory(check.ownership)) {
-        const workspaceId = check.ownership.workspaceId
-        if (!dirByWorkspaceId.has(workspaceId)) {
-          waveUnpinnedIds.add(workspaceId)
-        }
-      }
-      cursor += 1
-    }
-
-    if (waveUnpinnedIds.size > 0) {
-      const resolvedWave = await resolveOwnedDirBatch([...waveUnpinnedIds])
-      for (const [workspaceId, dir] of resolvedWave) {
-        dirByWorkspaceId.set(workspaceId, dir)
-      }
-    }
-
-    // Check lexical/fail-closed hits in order; never run realpath past a guaranteed earlier refusal.
-    const toPrecompute = new Map<string, { provider: StructuredAgentId; cwd: string }>()
-    for (const check of wave) {
-      const chatCwd =
-        ownedLaunchDirectory(check.ownership) ||
-        dirByWorkspaceId.get(check.ownership.workspaceId) ||
-        null
-      const termKeys = termKeysByProvider.get(check.provider)!
-      if (
-        !chatCwd ||
-        !isRuntimePathAbsolute(chatCwd, LOCAL_PATH_FLAVOR) ||
-        setsOverlap(lexicalCwdScopeKeys(check.provider, chatCwd), termKeys)
-      ) {
-        if (toPrecompute.size === 0) {
-          throw resumeOwnershipError(check.ownership)
-        }
-        break
-      }
-      const cacheKey = `${check.provider}\0${chatCwd}`
-      if (!keyCache.has(cacheKey) && !toPrecompute.has(cacheKey)) {
-        toPrecompute.set(cacheKey, { provider: check.provider, cwd: chatCwd })
-      }
-    }
-
-    if (toPrecompute.size > 0) {
-      await forEachWithConcurrency(
-        [...toPrecompute.values()],
-        CWD_SCOPE_CONCURRENCY,
-        async (item) => {
-          await keysFor(item.provider, item.cwd)
-        }
+      const { provider } = invocation
+      const cwd = ownership.launchDirectory
+      checks.push(
+        cwd?.trim()
+          ? { kind: 'launch-directory', ownership, provider, cwd }
+          : { kind: 'workspace-directory', ownership, provider }
       )
     }
+  }
+  return checks
+}
 
-    for (const check of wave) {
-      const chatCwd =
-        ownedLaunchDirectory(check.ownership) ||
-        dirByWorkspaceId.get(check.ownership.workspaceId) ||
-        null
-      if (!chatCwd || (await directoryMatches(check.provider, chatCwd))) {
+async function refuseChatsInDirectories(
+  checks: readonly OwnedChatCheck[],
+  terminal: TerminalDirectories
+): Promise<void> {
+  const resolveWorkspaceDirectories = createOwnedChatDirectoryWaveResolver(
+    getStructuredAgentSessionHost()?.deps,
+    CWD_SCOPE_CONCURRENCY
+  )
+  const directoryByWorkspace = new Map<string, string | null>()
+  let waveIndex = 0
+  let cursor = 0
+  while (cursor < checks.length) {
+    const check = checks[cursor]!
+    if (check.kind !== 'workspace-directory') {
+      if (check.kind === 'any-directory' || (await terminal.matches(check))) {
         throw resumeOwnershipError(check.ownership)
       }
+      cursor += 1
+      continue
+    }
+    const wave = workspaceWave(checks, cursor, WAVE_SIZES[waveIndex] ?? CWD_SCOPE_CONCURRENCY)
+    waveIndex += 1
+    cursor += wave.length
+    const unresolved = new Set(
+      wave
+        .map(({ ownership }) => ownership.workspaceId)
+        .filter((workspaceId) => !directoryByWorkspace.has(workspaceId))
+    )
+    if (unresolved.size > 0) {
+      for (const [workspaceId, directory] of await resolveWorkspaceDirectories([...unresolved])) {
+        directoryByWorkspace.set(workspaceId, directory)
+      }
+    }
+    await refuseWorkspaceWave(wave, directoryByWorkspace, terminal)
+  }
+}
+
+/** The checks from `start` on whose directory comes from their workspace, at most `size`. */
+function workspaceWave(
+  checks: readonly OwnedChatCheck[],
+  start: number,
+  size: number
+): WorkspaceCheck[] {
+  const wave: WorkspaceCheck[] = []
+  for (const check of checks.slice(start, start + size)) {
+    if (check.kind !== 'workspace-directory') {
+      break
+    }
+    wave.push(check)
+  }
+  return wave
+}
+
+async function refuseWorkspaceWave(
+  wave: readonly WorkspaceCheck[],
+  directoryByWorkspace: ReadonlyMap<string, string | null>,
+  terminal: TerminalDirectories
+): Promise<void> {
+  const chats = wave.map(({ provider, ownership }) => ({
+    ownership,
+    provider,
+    cwd: directoryByWorkspace.get(ownership.workspaceId) || null
+  }))
+  // Check lexical/fail-closed hits in order; never run realpath past a guaranteed earlier refusal.
+  const unread: ChatDirectory[] = []
+  for (const { ownership, provider, cwd } of chats) {
+    if (!cwd || terminal.matchesByPath({ provider, cwd })) {
+      if (unread.length === 0) {
+        throw resumeOwnershipError(ownership)
+      }
+      break
+    }
+    if (!terminal.isRead({ provider, cwd })) {
+      unread.push({ provider, cwd })
+    }
+  }
+  if (unread.length > 0) {
+    await terminal.readAhead(unread, CWD_SCOPE_CONCURRENCY)
+  }
+  for (const { ownership, provider, cwd } of chats) {
+    if (!cwd || (await terminal.matches({ provider, cwd }))) {
+      throw resumeOwnershipError(ownership)
     }
   }
 }
@@ -256,15 +217,6 @@ function resumeOwnershipError(
       ? 'agent_session_conflict'
       : 'agent_session_ownership_unknown'
   )
-}
-
-function setsOverlap(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
-  for (const item of left) {
-    if (right.has(item)) {
-      return true
-    }
-  }
-  return false
 }
 
 function ownershipOutsideResumeHost(

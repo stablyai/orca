@@ -1,11 +1,8 @@
 // A bot's Home holds the left of its page; a side chat its host would not keep pinned never pins, whichever path asks.
 import { readBots } from '@/lib/bot-catalog-snapshot'
-import {
-  botHostPinsSideChatsOverSessionTabs,
-  botPinRule,
-  type BotPinRule
-} from '@/lib/bot-host-capability'
+import { botHostHasCapability, botPinRule, type BotPinRule } from '@/lib/bot-host-capability'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { isHostedBotChatTab, isPinRefusedSideChatTab } from '#shared/bots/chats/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
@@ -29,8 +26,8 @@ export function sideChatPinRefusedByRule(tab: Pick<Tab, 'worktreeId'>, rule: Bot
 function sideChatPinReachesHost(
   state: AppState,
   tab: Tab,
-  opts: TabPinOptions | undefined,
-  pinsOverSessionTabs: boolean
+  statuses: RuntimeStatuses,
+  opts?: TabPinOptions
 ): boolean {
   // The sender's own resolver: a twin's workspace goes to local main, never the chat's host.
   const environmentId = runtimeEnvironmentIdUnlessTwin(state, tab.worktreeId)
@@ -38,20 +35,21 @@ function sideChatPinReachesHost(
   if (environmentId === null || host?.kind !== 'runtime' || host.environmentId !== environmentId) {
     return false
   }
-  if (
-    !opts?.layoutOwnerHandled &&
-    serverLayoutApplyFor(
-      environmentId,
-      tab.worktreeId,
-      { type: 'setTabProps', tabId: tab.id, isPinned: true },
-      state
-    ) !== null
-  ) {
-    return true
-  }
-  // Web and session.tabs-mirrored clients lack server-layout-frames (so tab-bar actions fall back
-  // with layoutOwnerHandled: true) and mirror pins through session.tabs.setTabProps.
-  return pinsOverSessionTabs && isOwnWorkspaceKey(tab.worktreeId) && environmentId.trim().length > 0
+  // A pin main's layout does not take is drawn here and mirrored by session.tabs.setTabProps.
+  return (
+    botHostHasCapability(
+      host.id,
+      BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY,
+      statuses
+    ) ||
+    (!opts?.layoutOwnerHandled &&
+      serverLayoutApplyFor(
+        environmentId,
+        tab.worktreeId,
+        { type: 'setTabProps', tabId: tab.id, isPinned: true },
+        state
+      ) !== null)
+  )
 }
 
 /** `pinTab` that leaves a remote side chat unpinned where its host would not keep the pin; unpinning is never refused. */
@@ -74,13 +72,7 @@ export function refusingBotSideChats(
       const rule = botPinRule(bot, statuses)
       if (
         sideChatPinRefusedByRule(tab, rule) ||
-        (rule === 'home' &&
-          !sideChatPinReachesHost(
-            state,
-            tab,
-            opts,
-            botHostPinsSideChatsOverSessionTabs(bot, statuses)
-          ))
+        (rule === 'home' && !sideChatPinReachesHost(state, tab, statuses, opts))
       ) {
         return
       }

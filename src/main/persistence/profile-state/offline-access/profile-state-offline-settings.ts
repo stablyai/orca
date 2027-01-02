@@ -269,6 +269,7 @@ export function updateAgentHookSettingsInProfileState(
     const {
       experimentalUnifiedSidebar: _unifiedSidebar,
       unifiedSidebarView: _unifiedSidebarView,
+      agentDefaultSurface: _agentDefaultSurface,
       ...offlineCohortSeeds
     } = NEW_PROFILE_COHORT_SEEDS
     const cohortSeeds =

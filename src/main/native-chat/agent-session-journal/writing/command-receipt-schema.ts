@@ -73,7 +73,7 @@ const commandReceiptResultSchema = lazyZodSchema(() =>
         z.strictObject({
           kind: z.literal('queue-delete'),
           messageId: z.string().min(1),
-          disposition: z.enum(['dispatched', 'withdrawn', 'missing'])
+          disposition: z.enum(['dispatched', 'withdrawn', 'missing', 'changed'])
         })
       ])
     })

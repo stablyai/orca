@@ -56,6 +56,7 @@ type CreateWorkspaceFromComposerArgs = {
   branchIntentSupported?: boolean | Promise<boolean>
   repoChoices?: RepoChoices
   parent?: WorktreeCreateParent
+  startId?: string
 }
 
 export async function createWorkspaceFromComposerSource(
@@ -190,6 +191,7 @@ async function createWorkItemWorkspace(
   const result = await createWorktreeWithNameRetry({
     repoChoices: args.repoChoices,
     parent: args.parent,
+    startId: args.startId,
     approvedSetupHash: args.approvedSetupHash,
     client,
     baseName: String(params.name),
@@ -239,6 +241,7 @@ async function createBranchWorkspace(
     return createWorktreeWithNameRetry({
       repoChoices: args.repoChoices,
       parent: args.parent,
+      startId: args.startId,
       approvedSetupHash: args.approvedSetupHash,
       client,
       baseName,
@@ -268,6 +271,7 @@ async function createBranchWorkspace(
   return createWorktreeWithNameRetry({
     repoChoices: args.repoChoices,
     parent: args.parent,
+    startId: args.startId,
     approvedSetupHash: args.approvedSetupHash,
     client,
     baseName,
@@ -318,6 +322,7 @@ async function createNewBranchWorkspace(
   return createWorktreeWithNameRetry({
     repoChoices: args.repoChoices,
     parent: args.parent,
+    startId: args.startId,
     approvedSetupHash: args.approvedSetupHash,
     client,
     baseName: selection.branchName,

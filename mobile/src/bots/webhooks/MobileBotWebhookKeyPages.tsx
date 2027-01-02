@@ -27,6 +27,7 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { useBotDraftBack } from '../settings/use-bot-draft-back'
 import type { PhoneWebhook } from './mobile-webhook-operations'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 import { failToast } from '../../components/feedback/fail-toast'
@@ -49,11 +50,7 @@ export function MobileBotWebhookRotate(props: {
     <>
       <SheetHeader
         title={t('bots.webhooks.rotate.confirm', 'Rotate key')}
-        leading={{
-          label: t('bots.webhooks.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: props.onCancel
-        }}
+        leading={{ label: t('bots.webhooks.cancel', 'Cancel'), onPress: props.onCancel }}
         trailing={{
           label: t('bots.webhooks.rotate.action', 'Rotate'),
           onPress: () => props.onRotate(stopNow),
@@ -171,19 +168,30 @@ export function MobileBotWebhookSecret(props: {
     setSecretSave(props.hook.hookId, null)
     props.onDone()
   }
-  // This page owns Back on its step: it waits out a save, and on the ready page is Done.
-  useBackClaim(() => {
-    if (generated) {
-      finish()
-    } else if (!busy) {
-      props.onDone()
-    }
-    return true
-  })
   const choosesMode =
     webhookAdapterGeneratesSecret(adapter) && webhookAdapterTakesPastedSecret(adapter)
   const generates = webhookAdapterGeneratesSecret(adapter) && (!choosesMode || mode === 'generate')
   const sender = webhookAdapterName(adapter)
+  const title = props.hook.adapter
+    ? t('bots.webhooks.secret.changeTitle', 'Change signing secret')
+    : t('bots.webhooks.secret.addTitle', 'Add signing secret')
+  const guard = useBotDraftBack(
+    !generated && !generates && secret.trim().length > 0,
+    busy,
+    title,
+    props.onDone,
+    pickingSender ? () => setPickingSender(false) : undefined
+  )
+  const cancel = () => {
+    if (generated) {
+      finish()
+    } else if (!guard.back() && !busy) {
+      props.onDone()
+    }
+    return true
+  }
+  // This page owns Back on its step: it waits out a save, and on the ready page is Done.
+  useBackClaim(cancel)
 
   if (generated) {
     return (
@@ -191,11 +199,7 @@ export function MobileBotWebhookSecret(props: {
         {copyAnnouncement}
         <SheetHeader
           title={t('bots.webhooks.secret.generatedTitle', 'Signing secret ready')}
-          trailing={{
-            label: t('bots.webhooks.secret.done', 'Done'),
-            symbol: 'check',
-            onPress: finish
-          }}
+          trailing={{ label: t('bots.webhooks.secret.done', 'Done'), onPress: finish }}
         />
         <SettingsSection
           first
@@ -252,23 +256,18 @@ export function MobileBotWebhookSecret(props: {
   }
   return (
     <>
+      {guard.prompt}
       <SheetHeader
-        title={
-          props.hook.adapter
-            ? t('bots.webhooks.secret.changeTitle', 'Change signing secret')
-            : t('bots.webhooks.secret.addTitle', 'Add signing secret')
-        }
+        title={title}
         leading={{
           label: t('bots.webhooks.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: props.onDone,
+          onPress: cancel,
           disabled: busy
         }}
         trailing={{
           label: generates
             ? t('bots.webhooks.secret.create', 'Create')
             : t('bots.webhooks.secret.save', 'Save'),
-          symbol: 'check',
           onPress: () => void save(),
           disabled: props.disabled || (!generates && secret.trim().length === 0),
           busy

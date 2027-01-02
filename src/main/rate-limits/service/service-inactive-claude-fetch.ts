@@ -35,8 +35,13 @@ type InactiveClaudeFetchHost = {
   cache: Map<string, Limits>
   fetching: Set<string>
   mergeFetch: (f: Limits, b: Limits | null, c: Limits | null, at: number) => Limits
-  recordReading: (limits: Limits, accountId: string) => void
+  recordReading: (limits: Limits, accountId: string | null) => void
   pushToRenderer: () => void
+}
+
+const recordedClaudeAccountId = (applied: Limits, fallbackId: string): string | null => {
+  const readingAccount = applied.usageMetadata?.readingAccount
+  return readingAccount ? readingAccount.accountId : fallbackId
 }
 
 const sameCachedError = (p: Limits | null, f: Limits): boolean =>
@@ -305,7 +310,8 @@ async function runInactiveClaudeAccountsPass(
               : host.mergeFetch(fresh, before, current, startedAt)
           const applied = only && merged ? keepKnownFullReading(merged, current) : merged
           if (applied && !isIdenticalClaudeObservation(current, applied)) {
-            void (host.cache.set(account.id, applied), host.recordReading(applied, account.id))
+            host.cache.set(account.id, applied)
+            host.recordReading(applied, recordedClaudeAccountId(applied, account.id))
             rowChanged = true
           }
         }

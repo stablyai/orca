@@ -4,6 +4,8 @@ import {
   DEFAULT_AGENT_LIST_VIEW,
   isThreadPlaceSection
 } from '../../agents/agent-list-model'
+import { useMobileRegisteredAgentLabelsVersion } from '../../agents/use-mobile-tui-agent-label'
+import { recomputeOn } from '../../hooks/recompute-on'
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import { useHomeWslAgents } from '../../home/use-home-wsl-agents'
 import { useNow } from '../../hooks/use-now'
@@ -81,16 +83,21 @@ export function useSessionThreads(hostId: string): {
     [hostId, live, state]
   )
   const worktreeInfo = useHomeWslAgents(hosts, isLive, shown, own, hostStates, false)
-  const threads = useMemo(() => {
-    if (!worktreeInfo[hostId]) {
-      return NO_THREADS
-    }
-    const { sections } = buildAgentList(
-      { hosts: [{ id: hostId }], hostStates, worktreeInfo, now },
-      { view: BY_STATUS, hostFilter: null, query: '' }
-    )
-    return sections.flatMap((section) => (isThreadPlaceSection(section) ? [] : section.rows))
-  }, [hostId, hostStates, now, worktreeInfo])
+  const agentLabelsVersion = useMobileRegisteredAgentLabelsVersion()
+  const threads = useMemo(
+    () =>
+      recomputeOn([agentLabelsVersion], () => {
+        if (!worktreeInfo[hostId]) {
+          return NO_THREADS
+        }
+        const { sections } = buildAgentList(
+          { hosts: [{ id: hostId }], hostStates, worktreeInfo, now },
+          { view: BY_STATUS, hostFilter: null, query: '' }
+        )
+        return sections.flatMap((section) => (isThreadPlaceSection(section) ? [] : section.rows))
+      }),
+    [agentLabelsVersion, hostId, hostStates, now, worktreeInfo]
+  )
   const servers = useMemo(() => {
     const info = worktreeInfo[hostId]
     // An older computer names no thread hosts, only the threads.

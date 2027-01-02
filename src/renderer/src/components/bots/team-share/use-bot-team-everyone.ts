@@ -14,7 +14,7 @@ export type BotTeamEveryoneRow = BotTeamEveryoneView & {
   onSwitch: (on: boolean) => void
 }
 
-/** Null where there is no such row, and until the host first answers. `readsTeam` for a window with
+/** The team is its owner's to give. Null where there is no such row, and until the host first answers. `readsTeam` for a window with
  *  the switch: opening it checks the team, which asks Orca Cloud. */
 export function useBotTeamEveryone(bot: Bot, readsTeam: boolean): BotTeamEveryoneRow | null {
   const [shown, setShown] = useState<{ of: string; view: BotTeamEveryoneView | null } | null>(null)
@@ -22,7 +22,11 @@ export function useBotTeamEveryone(bot: Bot, readsTeam: boolean): BotTeamEveryon
   const [answers] = useState(() => new NewestAnswer())
   const { id, hostId } = bot
   const key = botRefKey(bot)
+  const owners = !bot.shareViewer
   useEffect(() => {
+    if (!owners) {
+      return undefined
+    }
     const read = (): void => {
       const mayShow = answers.ask()
       callBotTeamEveryone({ id, hostId }, {}).then(
@@ -33,16 +37,16 @@ export function useBotTeamEveryone(bot: Bot, readsTeam: boolean): BotTeamEveryon
     read()
     // Switched in another window, a new list, a pause: the host says so, and has the answer itself.
     return onBotsChanged(read, hostId, { botId: id, kinds: ['bot'] })
-  }, [answers, id, hostId, key])
+  }, [answers, id, hostId, key, owners])
   useEffect(() => {
-    if (readsTeam) {
+    if (readsTeam && owners) {
       const mayShow = answers.ask()
       callBotTeamEveryone({ id, hostId }, { refresh: true }).then(
         (view) => mayShow() && setShown({ of: key, view }),
         () => {}
       )
     }
-  }, [answers, id, hostId, key, readsTeam])
+  }, [answers, id, hostId, key, readsTeam, owners])
   const view = shown?.of === key ? shown.view : null
   if (!view) {
     return null

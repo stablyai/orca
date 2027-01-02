@@ -201,6 +201,20 @@ export function verifyManagedOrcadTunnelIdentity(
   })
 }
 
+/** A saved environment under the id of the server answering now; a move holds to it up to the commit. */
+export type AnsweringOrcadServer = KnownRuntimeEnvironment & { runtimeId: string }
+
+/** For a move: the saved id may be a stopped server's. */
+export async function answeringManagedOrcadServer(
+  environment: KnownRuntimeEnvironment
+): Promise<AnsweringOrcadServer> {
+  const { verifiedRuntimeId } = await verifyRuntimePairingIdentity(
+    getPreferredPairedRuntimeConnection(environment),
+    { runtimeId: null }
+  )
+  return { ...environment, runtimeId: verifiedRuntimeId }
+}
+
 /** Fresh deploys have no saved pairing; reread readiness after foreign answers to follow port changes. */
 export function deployedOrcadTunnelChecks(
   initial: ServeReadiness,

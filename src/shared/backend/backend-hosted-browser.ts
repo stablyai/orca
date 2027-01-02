@@ -5,10 +5,16 @@ import type { RuntimeRpcResponse } from '../remote-runtime/rpc/runtime-rpc-envel
 export const HOSTED_BROWSER = 'runtime-control.hostedBrowser'
 export const HOSTED_BROWSER_EVENT = 'runtime-stream.hostedBrowser'
 
+export type HostedPage = { page: string; held: boolean }
 export type HostedServer = { environmentId: string; pairingRevision: number }
+export type HostedChange = { op: 'change'; environmentId: string; page?: string; held?: boolean }
+export type HostedSshRouteReply =
+  | { host: '127.0.0.1'; port: number; certificate: string }
+  | { gone: true }
 export type HostedCall = { id: string } & (
   | ({
       op: 'lease'
+      heldPages: string[]
       params: unknown
       timeoutMs: number
       clientCapabilities?: readonly string[]
@@ -18,8 +24,17 @@ export type HostedCall = { id: string } & (
       lease: BrowserHostLeaseAuthority
       executionHost: BrowserNetworkExecutionHost
     } & HostedServer)
-  | { op: 'request'; method: string; params: unknown; timeoutMs: number; idlePassive?: boolean }
-  | { op: 'close' | 'suspend' }
+  | { op: 'sshRoute'; targetId: string }
+  | { op: 'bridge'; environmentId: string }
+  | {
+      op: 'request'
+      membership?: HostedPage
+      method: string
+      params: unknown
+      timeoutMs: number
+      idlePassive?: boolean
+    }
+  | { op: 'close' | 'suspend' | 'probe' }
 )
 
 export type HostedEvent = { id: string } & (
@@ -28,3 +43,17 @@ export type HostedEvent = { id: string } & (
   | { op: 'closed'; code?: number; reason?: string }
   | { op: 'unavailable'; message: string }
 )
+
+export type HostedBridgeCandidate = {
+  environmentId: string
+  targetId: string
+  hostLabel: string
+}
+
+export type HostedBridgeQuery =
+  | { op: 'candidates' }
+  | { op: 'bridgeSupport'; environmentId: string }
+
+export type HostedBridgeEvent =
+  | { op: 'bridgeReconcile' }
+  | { op: 'bridgeReset'; environmentId: string }

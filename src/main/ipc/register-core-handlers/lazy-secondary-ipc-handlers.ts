@@ -68,10 +68,6 @@ const TERMINAL_PREVIEW_IPC_CHANNELS = [
   'terminalPreview:fit'
 ] as const
 
-export const TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS = [
-  'terminal:writeRenderDesyncEvidence'
-] as const
-
 const BROWSER_SERVER_DOWNLOAD_COPY_IPC_CHANNELS = [
   'browser:copyServerDownload',
   'browser:cancelServerDownloadCopy'
@@ -151,7 +147,6 @@ export function registerLazySecondaryIpcHandlers(
       watchRendererGone: abortWhenRendererGone
     })
   })
-  registerLazyTerminalRenderDesyncEvidenceHandlers()
   registerLazyServerDownloadCopyHandlers()
   registerLazyIpcHandleGroup(MEMORY_IPC_CHANNELS, async (ipc) => {
     const { registerMemoryHandlers } = await import('../memory')
@@ -169,14 +164,6 @@ export function registerLazySecondaryIpcHandlers(
       () => runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
       ipc
     )
-  })
-}
-
-export function registerLazyTerminalRenderDesyncEvidenceHandlers(): void {
-  registerLazyIpcHandleGroup(TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS, async (ipc) => {
-    const { registerTerminalRenderDesyncEvidenceHandler } =
-      await import('../terminal-views/terminal-render-desync-evidence')
-    registerTerminalRenderDesyncEvidenceHandler(ipc)
   })
 }
 

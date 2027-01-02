@@ -1,7 +1,7 @@
 // An agent's automation, edited as on the desktop: its name and prompt, the agent it runs as, When,
 // its events (changed by chatting with the agent), where it runs and where its results go.
 import { translate } from '../i18n/mobile-i18n'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Zap } from 'lucide-react-native'
 import type { AutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
@@ -35,6 +35,7 @@ import {
   botAutomationChanged,
   botAutomationDraft,
   botAutomationUpdates,
+  rebasedBotAutomationDraft,
   type BotAutomationDraft
 } from './bot-automation-edit-draft'
 import {
@@ -53,6 +54,7 @@ import {
 } from './bot-automation-kept-text'
 import { SavedTextChanged } from './SavedTextChanged'
 import { BotAutomationTargetRows } from './BotAutomationTargetRows'
+import { MobileAgentHostContext, mobileAgentHostKey } from '../agents/mobile-agent-host-context'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
 import type { PresentAutomationSheet } from './AutomationSheets'
 import { useAutomationLeaveGuard, type AutomationLeaveSlot } from './AutomationEditorNavigation'
@@ -80,6 +82,8 @@ export function BotAutomationEditor(props: {
   hostKey: string
   automationId: string
   expectedOwner?: AutomationOwnerPrecondition
+  /** When its computer last changed it; a later one reads it again. */
+  changedAt?: number
   /** The agents it can run as, its own first once found; its own is null when it was deleted. */
   bots: readonly PhoneBot[]
   /** The agent's computer's Orca Cloud answers events in their own thread. */
@@ -104,11 +108,11 @@ export function BotAutomationEditor(props: {
   const automationStyles = useThemedStyles(automationStylesSheet)
   const t = useMobileTranslation()
   const [saved, setSaved] = useState<MobileAutomation | null>(null)
-  // As last read, where `saved` stays what the edits are measured from.
-  const [stored, setStored] = useState<MobileAutomation | null>(null)
   const [draft, setDraft] = useState<BotAutomationDraft | null>(null)
-  const [starts, setStarts] = useTextStarts(draft, stored)
+  const [starts, setStarts] = useTextStarts(draft, saved)
   const [error, setError] = useState<string | null>(null)
+  // Apart from a failed save's, which a later read must not clear.
+  const [readError, setReadError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [agents, setAgents] = useState<BotAgent[] | null>(null)
   const [reload, setReload] = useState(0)
@@ -120,13 +124,26 @@ export function BotAutomationEditor(props: {
     },
     []
   )
-  const { client, automationId, expectedOwner } = props
+  const { client, automationId, expectedOwner, changedAt } = props
   const textKey = durableDraftRowKey(
     pairedHostIdOfBotsKey(props.hostKey) ?? '',
     'botAutomation',
     '',
     `${props.hostKey}:${automationId}`
   )
+
+  // What was edited here stays over a newer record, and a save sends only that.
+  const showRead = useEffectEvent((automation: MobileAutomation) => {
+    const kept = keptBotAutomationText(textKey, automation)
+    setDraft(
+      saved && draft
+        ? rebasedBotAutomationDraft(draft, saved, automation)
+        : { ...botAutomationDraft(automation), ...kept.typed }
+    )
+    setSaved(automation)
+    setStarts((current) => ({ ...kept.starts, ...current }))
+    setReadError(null)
+  })
 
   useEffect(() => {
     if (!client) {
@@ -145,22 +162,22 @@ export function BotAutomationEditor(props: {
       )
       .then(([reply]) => {
         if (!reading.signal.aborted) {
-          const { automation } = automationShowRead.interpret(reply)
-          // A new connection re-reads it; the edits and the record they are measured from both stay,
-          // so a save sends only what was edited here.
-          setSaved((current) => current ?? automation)
-          setStored(automation)
-          const kept = keptBotAutomationText(textKey, automation)
-          setDraft((current) => current ?? { ...botAutomationDraft(automation), ...kept.typed })
-          setStarts((current) => ({ ...kept.starts, ...current }))
-          setError(null)
+          showRead(automationShowRead.interpret(reply).automation)
         }
       })
       .catch((failure: unknown) => {
         if (!reading.signal.aborted) {
-          setError(automationErrorMessage(failure, translate))
+          setReadError(automationErrorMessage(failure, translate))
         }
       })
+    return () => reading.abort()
+  }, [client, automationId, expectedOwner, textKey, reload, changedAt])
+
+  useEffect(() => {
+    if (!client) {
+      return
+    }
+    const reading = new AbortController()
     void readBotAgentChoices(client, reading.signal).then(
       (choices) => {
         if (!reading.signal.aborted) {
@@ -170,9 +187,10 @@ export function BotAutomationEditor(props: {
       () => undefined
     )
     return () => reading.abort()
-  }, [client, automationId, expectedOwner, textKey, reload])
+  }, [client, reload])
 
-  const listed = error ? undefined : props.sheet?.listed
+  const shownError = error ?? readError
+  const listed = readError ? undefined : props.sheet?.listed
   const record = saved ?? listed
   const form = draft ?? (listed && botAutomationDraft(listed))
   const target = form?.target ?? null
@@ -209,29 +227,32 @@ export function BotAutomationEditor(props: {
       : null
   )
 
+  const clearErrors = () => {
+    setError(null)
+    setReadError(null)
+  }
   const change = (patch: Partial<BotAutomationDraft>) => {
     setDraft((current) => (current ? { ...current, ...patch } : current))
-    if (saved && stored && draft) {
+    if (saved && draft) {
       keepBotAutomationText(
         textKey,
         saved,
         patch,
-        textStarts({ ...draft, ...patch }, stored, starts)
+        textStarts({ ...draft, ...patch }, saved, starts)
       )
     }
-    setError(null)
+    clearErrors()
   }
 
   const changedElsewhere = (field: AutomationTextField) =>
-    saved && stored && draft && replacesOtherText(field, draft, saved, stored, starts) ? (
+    saved && draft && replacesOtherText(field, draft, saved, starts) ? (
       <SavedTextChanged
         disabled={disabled}
         onUseSaved={() => {
-          const text = { [field]: stored[field] }
-          setSaved((current) => current && { ...current, ...text })
+          const text = { [field]: saved[field] }
           setDraft((current) => current && { ...current, ...text })
-          keepBotAutomationText(textKey, stored, text, {})
-          setError(null)
+          keepBotAutomationText(textKey, saved, text, {})
+          clearErrors()
         }}
       />
     ) : null
@@ -292,7 +313,6 @@ export function BotAutomationEditor(props: {
         ? {
             leading: {
               label: t('automations.mobile.cancel', 'Cancel'),
-              symbol: 'close',
               onPress: back,
               disabled: busy
             }
@@ -306,7 +326,6 @@ export function BotAutomationEditor(props: {
           })}
       trailing={{
         label: t('common.save', 'Save'),
-        symbol: 'check',
         onPress: () => void save(),
         disabled: disabled || !changed || !draft?.name.trim(),
         busy
@@ -319,10 +338,10 @@ export function BotAutomationEditor(props: {
       <View>
         {header}
         <View style={styles.content}>
-          {error ? (
+          {shownError ? (
             <>
               <Text accessibilityRole="alert" style={automationStyles.error}>
-                {error}
+                {shownError}
               </Text>
               <ListGroup>
                 <ListRow
@@ -380,116 +399,119 @@ export function BotAutomationEditor(props: {
       onPress={bot !== null && props.bots.length > 1 && !disabled ? pickBot : undefined}
     />
   )
+  const agentHost = mobileAgentHostKey(props.hostKey)
   return (
-    <View>
-      {header}
-      <View style={styles.content}>
-        {error ? (
-          <Text accessibilityRole="alert" style={automationStyles.error}>
-            {error}
-          </Text>
-        ) : null}
-        <SectionHeader title={t('automations.mobile.name', 'Name')} first />
-        <FieldTextInput
-          style={automationStyles.input}
-          value={form.name}
-          onChangeText={(name) => change({ name })}
-          editable={!disabled}
-          accessibilityLabel={t('automations.mobile.name', 'Name')}
-        />
-        {changedElsewhere('name')}
-        <SectionHeader title={t('automations.botTarget.prompt', 'What should it do?')} />
-        <FieldTextInput
-          style={[automationStyles.input, automationStyles.multiline]}
-          value={form.prompt}
-          onChangeText={(prompt) => change({ prompt })}
-          multiline
-          editable={!disabled}
-          accessibilityLabel={t('automations.botTarget.prompt', 'What should it do?')}
-        />
-        {changedElsewhere('prompt')}
-        <SectionHeader title={t('automations.botTarget.when', 'When')} />
-        <BotAutomationWhenRows
-          draft={form}
-          hasEvents={events.length > 0}
-          once={record.once !== undefined}
-          change={change}
-          present={props.present}
-          disabled={disabled}
-          onSetUpEvents={
-            askInChat
-              ? () =>
-                  leave(() =>
-                    askInChat(
-                      t(
-                        'automations.botEvents.addDraft',
-                        'Change the automation “{{name}}” so it also runs when ',
-                        { name: record.name }
-                      )
-                    )
-                  )
-              : null
-          }
-        />
-        {events.length > 0 ? (
-          <>
-            <SectionHeader title={t('automations.botEvents.label', 'Events')} />
-            <ListGroup>
-              {[
-                ...events.map((trigger) => (
-                  <ListRow
-                    key={trigger.id}
-                    title={eventLabel(trigger, t)}
-                    wrapTitle
-                    leading={<Zap size={17} color={colors.statusAmber} strokeWidth={1.8} />}
-                  />
-                )),
-                ...(askInChat
-                  ? [
-                      <ListRow
-                        key="edit-in-chat"
-                        title={t('automations.botEvents.editInChat', 'Edit in chat')}
-                        accent
-                        disabled={busy}
-                        onPress={() =>
-                          leave(() =>
-                            askInChat(
-                              t(
-                                'automations.botEvents.editDraft',
-                                'Change the automation “{{name}}”: ',
-                                { name: record.name }
-                              )
-                            )
-                          )
-                        }
-                      />
-                    ]
-                  : [])
-              ]}
-            </ListGroup>
-          </>
-        ) : null}
-        {target && bot ? (
-          <BotAutomationTargetRows
-            client={client}
-            target={target}
-            bot={bot}
-            botRow={botRow}
-            agents={agents}
-            threadReplies={props.threadReplies || hostAnswersThreads(events)}
-            hasEventThread={botEventsHaveThreads(form.eventsOnly, events)}
+    <MobileAgentHostContext.Provider value={agentHost}>
+      <View>
+        {header}
+        <View style={styles.content}>
+          {shownError ? (
+            <Text accessibilityRole="alert" style={automationStyles.error}>
+              {shownError}
+            </Text>
+          ) : null}
+          <SectionHeader title={t('automations.mobile.name', 'Name')} first />
+          <FieldTextInput
+            style={automationStyles.input}
+            value={form.name}
+            onChangeText={(name) => change({ name })}
+            editable={!disabled}
+            accessibilityLabel={t('automations.mobile.name', 'Name')}
+          />
+          {changedElsewhere('name')}
+          <SectionHeader title={t('automations.botTarget.prompt', 'What should it do?')} />
+          <FieldTextInput
+            style={[automationStyles.input, automationStyles.multiline]}
+            value={form.prompt}
+            onChangeText={(prompt) => change({ prompt })}
+            multiline
+            editable={!disabled}
+            accessibilityLabel={t('automations.botTarget.prompt', 'What should it do?')}
+          />
+          {changedElsewhere('prompt')}
+          <SectionHeader title={t('automations.botTarget.when', 'When')} />
+          <BotAutomationWhenRows
+            draft={form}
+            hasEvents={events.length > 0}
+            once={record.once !== undefined}
+            change={change}
             present={props.present}
             disabled={disabled}
-            onChange={(next) => change({ target: next })}
+            onSetUpEvents={
+              askInChat
+                ? () =>
+                    leave(() =>
+                      askInChat(
+                        t(
+                          'automations.botEvents.addDraft',
+                          'Change the automation “{{name}}” so it also runs when ',
+                          { name: record.name }
+                        )
+                      )
+                    )
+                : null
+            }
           />
-        ) : (
-          <>
-            <SectionHeader title={t('automations.botTarget.runs', 'Runs')} />
-            <ListGroup>{botRow}</ListGroup>
-          </>
-        )}
+          {events.length > 0 ? (
+            <>
+              <SectionHeader title={t('automations.botEvents.label', 'Events')} />
+              <ListGroup>
+                {[
+                  ...events.map((trigger) => (
+                    <ListRow
+                      key={trigger.id}
+                      title={eventLabel(trigger, t)}
+                      wrapTitle
+                      leading={<Zap size={17} color={colors.statusAmber} strokeWidth={1.8} />}
+                    />
+                  )),
+                  ...(askInChat
+                    ? [
+                        <ListRow
+                          key="edit-in-chat"
+                          title={t('automations.botEvents.editInChat', 'Edit in chat')}
+                          accent
+                          disabled={busy}
+                          onPress={() =>
+                            leave(() =>
+                              askInChat(
+                                t(
+                                  'automations.botEvents.editDraft',
+                                  'Change the automation “{{name}}”: ',
+                                  { name: record.name }
+                                )
+                              )
+                            )
+                          }
+                        />
+                      ]
+                    : [])
+                ]}
+              </ListGroup>
+            </>
+          ) : null}
+          {target && bot ? (
+            <BotAutomationTargetRows
+              client={client}
+              target={target}
+              bot={bot}
+              botRow={botRow}
+              agents={agents}
+              threadReplies={props.threadReplies || hostAnswersThreads(events)}
+              hasEventThread={botEventsHaveThreads(form.eventsOnly, events)}
+              present={props.present}
+              disabled={disabled}
+              onChange={(next) => change({ target: next })}
+            />
+          ) : (
+            <>
+              <SectionHeader title={t('automations.botTarget.runs', 'Runs')} />
+              <ListGroup>{botRow}</ListGroup>
+            </>
+          )}
+        </View>
       </View>
-    </View>
+    </MobileAgentHostContext.Provider>
   )
 }
 

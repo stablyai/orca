@@ -1,5 +1,6 @@
 import type {
   BotGitHubConnectStart,
+  BotGitHubConnectUsed,
   BotGitHubConnectState
 } from '../../bots/connectors/bot-github-connect'
 import type { BotGitHubSignIn } from '../../bots/connectors/bot-github-sign-in'
@@ -125,7 +126,7 @@ export type ConnectorRpcResults = {
   'bots.github.signIn': BotGitHubSignIn
   'bots.github.state': BotSlackResult<ConnectorGitHubState>
   'bots.github.unlink': BotSlackResult<undefined>
-  'bots.github.useAccount': { connected: boolean }
+  'bots.github.useAccount': BotGitHubConnectUsed
   'bots.github.users': BotSlackResult<ConnectorGitHubUsersResponse>
   'bots.imessage.setup': BotSlackResult<IMessageSetupAnswer>
   'bots.lark.cancelQr': BotSlackResult<undefined>

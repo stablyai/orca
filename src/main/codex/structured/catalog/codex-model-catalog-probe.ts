@@ -2,6 +2,7 @@ import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { parseEnv } from 'node:util'
 import { codexStructuredLaunchArgs } from '../launch/codex-structured-launch-args'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import {
@@ -29,7 +30,10 @@ import {
   codexProjectConfigIsolationArgs,
   createCodexCatalogInputStamper
 } from './codex-project-config-isolation'
-import { applyCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
+import {
+  applyCodexConfiguredLaunchDefaults,
+  readCodexHomeFile
+} from '../launch/codex-configured-launch-defaults'
 import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps
@@ -176,6 +180,12 @@ export function createCodexModelCatalogProbe(
           origin: 'probe',
           ...(unavailable ? { unavailable } : {})
         })
+        // Codex lets its home's .env replace what it inherits, except names starting with CODEX_.
+        const envFile = Object.fromEntries(
+          Object.entries(
+            parseEnv(await readCodexHomeFile(accountHomePath, '.env').catch(() => ''))
+          ).filter(([name]) => !name.toUpperCase().startsWith('CODEX_'))
+        )
         const cacheBefore = await readCodexModelsCacheStat(accountHomePath)
         checkActive()
         const { listing, unavailable, accountKnown, accountRead } = await run(
@@ -201,7 +211,11 @@ export function createCodexModelCatalogProbe(
               assertStructuredAgentResolutionCurrent(runOperation)
               latest = next
               // Keep progress incomplete until account/read and models_cache.json settle.
-              publish?.({ ...successFromListing(next, unavailable), complete: false }, accountKnown)
+              // Signed out counts only once config shows that nothing runs without the login.
+              publish?.(
+                { ...successFromListing(next, undefined), complete: false },
+                accountKnown && !unavailable
+              )
             }
             const account = rpc
               .request('account/read', { refreshToken: false }, { timeoutMs: null })
@@ -230,10 +244,11 @@ export function createCodexModelCatalogProbe(
                 }
               )
             void account.catch(() => {})
-            const listing = await fetchCodexModelCatalogListing({
+            let listing = await fetchCodexModelCatalogListing({
               connection: rpc,
               cwd,
               modelProfileFiles: stamper.modelProfileFiles,
+              env: overlayEnvironmentVariables(env, envFile, process.platform),
               operation: runOperation,
               timeoutMs: null,
               publish: observe
@@ -245,6 +260,19 @@ export function createCodexModelCatalogProbe(
               throw error
             })
             await account
+            if (unavailable && listing.signedOutModels?.length) {
+              const { configured, signedOutModels: models } = listing
+              listing = {
+                ...listing,
+                models,
+                // OpenAI's default is not among them.
+                configured: models.some(({ isDefault }) => isDefault) ? configured : undefined,
+                // A key can go without a file changing, so a restart asks again.
+                canPersistVerification: false
+              }
+              unavailable = undefined
+              accountRead = 'custom'
+            }
             return { listing, unavailable, accountKnown, accountRead }
           }
         ).catch((error: unknown) => {
