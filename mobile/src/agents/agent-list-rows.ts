@@ -17,6 +17,8 @@ import {
 } from '../worktree/agent-lineage/agent-row-lineage'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import { agentListTitle } from './agent-list-row-text'
+import { mobileAgentHostKey } from './mobile-agent-host-context'
+import { registeredAgentMarksVersion } from './registered-agent-marks'
 import {
   rowThread,
   threadPlace,
@@ -206,7 +208,8 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       agent.thread?.title?.trim() && (agent.conversationName?.trim() || agent.thread.title)
     // Unchecked wire data: a faulty computer may leave the title out.
     const listed = typeof verdict?.title === 'string' ? verdict.title.trim() : ''
-    const title = kept?.trim() || listed || agentListTitle(agent)
+    const title =
+      kept?.trim() || listed || agentListTitle(agent, mobileAgentHostKey(hostId, server))
     const timeAt = verdict?.sortAt ?? agentRowTimeAt(agent)
     return {
       key,
@@ -284,6 +287,7 @@ type ClosedRows = {
   live: boolean
   connected: boolean
   pending: AgentListInput['pendingThreads']
+  labelsVersion: number
   /** When the first snooze among them ends. */
   until: number
 }
@@ -301,11 +305,13 @@ function closedThreadRows(
     return []
   }
   const pending = input.pendingThreads
+  const labelsVersion = registeredAgentMarksVersion()
   const kept = closedRows.get(saved)
   if (
     kept?.live === live &&
     kept.connected === connected &&
     kept.pending === pending &&
+    kept.labelsVersion === labelsVersion &&
     input.now < kept.until
   ) {
     return kept.rows
@@ -329,7 +335,7 @@ function closedThreadRows(
       key: agentListRowKey(hostId, entry.agent.paneKey, server),
       hostId,
       entry,
-      title: agentListTitle(entry.agent),
+      title: agentListTitle(entry.agent, mobileAgentHostKey(hostId, server)),
       forked: false,
       dotState: 'idle',
       timeAt: closed.at,
@@ -343,7 +349,7 @@ function closedThreadRows(
       workers: []
     }
   })
-  closedRows.set(saved, { rows, live, connected, pending, until })
+  closedRows.set(saved, { rows, live, connected, pending, labelsVersion, until })
   return rows
 }
 

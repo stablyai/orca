@@ -1,13 +1,18 @@
 // The owner's share-list calls, on the host that runs the bot; each answers the bot as changed.
-import { publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
+import { confirmBotFields, publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { BotShareLevel } from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import type { Bot } from '../../../../../shared/bot-types'
 
-type TeamShareChange = 'bots.teamShares.add' | 'bots.teamShares.remove' | 'bots.teamShares.resend'
+type TeamShareChange =
+  | 'bots.teamShares.add'
+  | 'bots.teamShares.remove'
+  | 'bots.teamShares.resend'
+  | 'bots.teamShares.setLevel'
 
 /** "Everyone on the team" on the bot's host; null with no team, and on an older Orca. */
 export async function callBotTeamEveryone(
@@ -31,6 +36,7 @@ async function changeShares<Method extends TeamShareChange>(
   const endUpdate = beginBotHostUpdate(hostId)
   try {
     const answer = await callBotRpc(target, method, params)
+    confirmBotFields(target, answer.bot, ['shares'])
     publishBots(
       readHostBots(hostId).map((entry) => (entry.id === target.id ? answer.bot : entry)),
       undefined,
@@ -48,6 +54,14 @@ export function addBotTeamShare(bot: BotRef, emails: readonly string[]): Promise
 
 export function removeBotTeamShare(bot: BotRef, shareId: string): Promise<{ bot: Bot }> {
   return changeShares(bot, 'bots.teamShares.remove', { botId: bot.id, shareId })
+}
+
+export function setBotTeamShareLevel(
+  bot: BotRef,
+  shareId: string,
+  level: BotShareLevel
+): Promise<{ bot: Bot }> {
+  return changeShares(bot, 'bots.teamShares.setLevel', { botId: bot.id, shareId, level })
 }
 
 /** emailed: false while the email still waits (its hourly limit, or an Orca Cloud without invites). */

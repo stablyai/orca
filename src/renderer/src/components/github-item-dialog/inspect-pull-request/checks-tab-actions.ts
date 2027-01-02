@@ -158,6 +158,7 @@ export async function refreshGitHubChecksTab(
 
 export async function rerunGitHubChecksTab(
   ctx: ChecksTabActionContext,
+  expectedHeadSha: string | undefined,
   failedOnly: boolean,
   rerunning: boolean
 ): Promise<void> {
@@ -175,6 +176,7 @@ export async function rerunGitHubChecksTab(
             repo: getGitHubRuntimeRepoId(ctx.sourceContext, ctx.repoId ?? ctx.itemRepoId),
             prNumber: ctx.itemNumber,
             headSha: ctx.headSha,
+            expectedHeadSha,
             failedOnly,
             prRepo: ctx.prRepo
           },
@@ -186,6 +188,7 @@ export async function rerunGitHubChecksTab(
           sourceContext: ctx.sourceContext,
           prNumber: ctx.itemNumber,
           headSha: ctx.headSha,
+          expectedHeadSha,
           failedOnly,
           prRepo: ctx.prRepo
         })

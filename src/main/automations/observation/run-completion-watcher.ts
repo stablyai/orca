@@ -8,12 +8,14 @@ import type { AutomationRunFailureCodeFields } from '../../../shared/automations
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import type { OnRunAccepted } from '../run-history/run-writer'
 import { RetainedRunReconciler } from './retained-run-reconciliation'
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 
 export type AutomationRunCompletionObservation = {
   status: 'completed' | 'dispatch_failed'
   blockedReason?: string
   outputSnapshot?: AutomationRunOutputSnapshot | null
   error?: string | null
+  claudeChatTurn?: AutomationClaudeChatTurn
 } & AutomationRunFailureCodeFields
 
 export type AutomationRunTerminalObserver = {
@@ -43,8 +45,11 @@ function describeObservationError(error: unknown): string {
   return 'Orca stopped watching this run before it reported completion.'
 }
 
+export type ObservedAutomationDispatchResult = AutomationDispatchResult &
+  Pick<AutomationRunCompletionObservation, 'claudeChatTurn'>
+
 type MarkWatchedDispatchResult = (
-  result: AutomationDispatchResult,
+  result: ObservedAutomationDispatchResult,
   onAccepted?: OnRunAccepted
 ) => Promise<unknown>
 
@@ -226,7 +231,7 @@ export class AutomationRunCompletionWatcher {
     current: AutomationRun,
     observation: AutomationRunCompletionObservation
   ): Promise<void> {
-    const result: AutomationDispatchResult = {
+    const result = {
       runId: current.id,
       status: observation.status,
       workspaceId: current.workspaceId,
@@ -239,8 +244,9 @@ export class AutomationRunCompletionWatcher {
       error: observation.error ?? null,
       errorCode: observation.errorCode ?? null,
       errorParams: observation.errorParams ?? null,
-      providerDetail: observation.providerDetail ?? null
-    }
+      providerDetail: observation.providerDetail ?? null,
+      ...(observation.claudeChatTurn ? { claudeChatTurn: observation.claudeChatTurn } : {})
+    } satisfies ObservedAutomationDispatchResult
     await this.markDispatchResult(result, (accepted) => {
       if (
         observation.blockedReason &&

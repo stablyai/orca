@@ -135,6 +135,8 @@ export async function sendBotGroupMessage(
   void deliverRemoteAsks(groups, message, remoteQuestions)
   groups.changed(message.groupId)
   for (const turn of message.turns) {
+    // Ends the move of a bot that is being moved, whose turn goes on as soon as the bot stays.
+    groups.runtime.parts.bots.records.departures.turnsAway(turn.botId)
     void deliverTurn(groups, message, turn)
   }
   return message
@@ -150,6 +152,11 @@ export async function deliverTurn(
   owns: () => boolean = groups.ownsDatabase
 ): Promise<string | undefined> {
   if (groups.deliveries.has(turn.operationId)) {
+    return undefined
+  }
+  const { departures } = groups.runtime.parts.bots.records
+  if (!run && departures.leaving().has(turn.botId)) {
+    // Stays pending: it goes on once the bot stays (releaseHeldBotMail), or ends as the bot leaves the room.
     return undefined
   }
   async function submit(context: string, isCurrent: () => boolean): Promise<string | undefined> {

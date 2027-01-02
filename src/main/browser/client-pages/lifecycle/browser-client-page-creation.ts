@@ -90,7 +90,7 @@ export async function createReservedBrowserClientPage(
       browserPageId: event.browserPageId,
       pageHostGeneration: event.pageHostGeneration,
       rendererWebContentsId: renderer.rendererWebContentsId,
-      proxyEndpoint: route.proxyEndpoint,
+      proxy: route.proxy,
       viewer: route.viewer
     })
     assertBrowserClientPageCommandNotAborted(signal)

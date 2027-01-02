@@ -23,7 +23,7 @@ export type AppImageGenerationDaemonLaunch = {
   bunRuntimePath?: string
 }
 
-export type AppImageGenerationFallback =
+type AppImageGenerationFallback =
   | 'no-extracted-copy'
   | 'no-bundled-node'
   | 'no-daemon-entry'

@@ -9,7 +9,7 @@ export const DirectWorkItemSetupDialog = lazyWithRetry(
 )
 
 export const AgentSettingsDialog = lazyWithRetry(
-  () => import('@/components/agent/AgentSettingsDialog'),
+  () => import('@/components/agent/settings-dialog/AgentSettingsDialog'),
   { reloadKey: 'composer-agent-settings' }
 )
 

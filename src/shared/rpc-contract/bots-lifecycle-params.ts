@@ -186,6 +186,8 @@ export const BotUpdate = lazyZodSchema(() =>
     botId: requiredString('Missing bot id'),
     /** Local CLI bot tool token for host-verified provenance only; ignored across paired hosts. */
     botToken: OptionalString,
+    /** The project the edit was made for (null: none), refused once the bot has another. */
+    forProjectId: z.string().min(1).max(256).nullable().optional(),
     updates: z
       .object({
         name: BotNameSchema.optional(),

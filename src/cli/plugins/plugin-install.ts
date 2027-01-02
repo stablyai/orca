@@ -215,7 +215,7 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
   },
   'plugin update': async (ctx) => {
     const all = ctx.flags.get('all') === true
-    if (all === (stringFlag(ctx, 'plugin') !== undefined)) {
+    if (all === (getPresentNonBlankStringFlag(ctx.flags, 'plugin') !== undefined)) {
       throw new RuntimeClientError('invalid_argument', 'Pass a plugin key or --all, not both.')
     }
     if (all) {

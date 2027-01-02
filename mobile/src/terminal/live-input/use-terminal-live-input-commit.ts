@@ -36,6 +36,7 @@ type TerminalLiveInputCommitOptions<TTabType extends string> = {
   readonly activeSessionTabTypeRef: RefObject<TTabType | null>
   readonly framesLivePaste?: (handle: string) => boolean
   readonly appOwnsCaretKeys?: (handle: string) => boolean
+  readonly encodeSpecialKey: (handle: string, bytes: string) => string
   readonly onSendFailure?: (failure: TerminalLiveInputFailure) => void
   readonly connected: boolean
   readonly fieldHiddenRef?: RefObject<boolean>
@@ -65,6 +66,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
   activeSessionTabTypeRef,
   framesLivePaste,
   appOwnsCaretKeys,
+  encodeSpecialKey,
   onSendFailure,
   connected,
   fieldHiddenRef,
@@ -287,11 +289,11 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
           return
         case 'send-now':
           if (!refusesInput()) {
-            void queueLiveInputControl(activeHandle, decision.bytes)
+            void queueLiveInputControl(activeHandle, encodeSpecialKey(activeHandle, decision.bytes))
           }
           return
         case 'commit-held-then-send':
-          void endFieldSessionThenSend(activeHandle, decision.bytes)
+          void endFieldSessionThenSend(activeHandle, encodeSpecialKey(activeHandle, decision.bytes))
           return
         default:
           decision satisfies never
@@ -301,6 +303,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       activeHandle,
       advanceLiveInputInteractionGeneration,
       clearPendingLiveInputCommit,
+      encodeSpecialKey,
       endFieldSessionThenSend,
       fieldHiddenRef,
       appOwnsCaretKeys,

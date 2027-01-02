@@ -17,7 +17,7 @@ import type { SharedBotsCloud } from './shared-bots-cloud'
 import type {
   ConnectorShareAcceptRequest,
   ConnectorShareHoldRequest
-} from '#shared/connector-share-contract'
+} from '#shared/connectors/connector-share-contract'
 
 // Held sends are off while SHARED_HOSTS_HOLD_WHILE_AWAY is: their tests run again when it is on.
 const heldIt = it.skipIf(!SHARED_HOSTS_HOLD_WHILE_AWAY)

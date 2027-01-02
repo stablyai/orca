@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buildMimeMessage, type MimeDraft } from './gmail-mime-message'
+import { buildMimeMessage, reviseMimeHeaders, type MimeDraft } from './gmail-mime-message'
 
 const draft: MimeDraft = {
   to: ['recipient@example.com'],
@@ -94,4 +94,28 @@ it.each([
   expect(maxLineBytes(headers)).toBe(max)
   expect(headers.split('\r\n')).toContain(separate ? ` ${id}` : `References: ${id}`)
   expectHeaderValues(headers, `Subject: \r\nReferences: ${id}\r\nMIME-Version: 1.0`)
+})
+
+it.each(['\r\n', '\n'])('revises headers without adding or leaving extra ones (%j)', (newline) => {
+  const kept = ['X-Note: a', '\tTo: folded', 'Cc: cy@example.com', 'bcc: bo@example.com']
+  const body = ['', 'To: body', '', 'Subject: body'].join(newline)
+  const raw = ['TO: old@example.com,', ' more@example.com', ...kept, 'Subject: 1', 'subject: 2']
+  const revised = reviseMimeHeaders(
+    Buffer.from([...raw, body].join(newline)).toString('base64url'),
+    {
+      to: ['Eve\r\nX-Evil: 1 <eve@example.com>'],
+      cc: [],
+      bcc: [],
+      subject: 'Plan\r\nX-Evil: 2\n\nbody é'
+    },
+    ['stale@example.com']
+  ).toString()
+  expect(revised).toBe(
+    [
+      ...kept,
+      'To: "Eve X-Evil: 1" <eve@example.com>',
+      'Subject: =?UTF-8?B?UGxhbiBYLUV2aWw6IDIgYm9keSDDqQ==?=',
+      body
+    ].join(newline)
+  )
 })

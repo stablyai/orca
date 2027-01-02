@@ -6,6 +6,8 @@ export type DispatchBriefRowFields = {
 }
 
 export type DispatchBriefContext = {
+  /** The reopened worker received only a pointer. Its first fetch delivers the task. */
+  briefOnResume?: true
   extraSpec?: string
   /** Preserves stripped task spec when coordinator dispatch removed directives such as allow-stale-base. */
   taskSpecOverride?: string
