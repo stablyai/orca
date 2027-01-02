@@ -50,6 +50,10 @@ import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identit
 import { appStoreActions } from '@/store/actions'
 import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 
+function isConfirmedDelete(value: unknown): value is (discards: ConfirmedUnsavedDiscards) => void {
+  return typeof value === 'function'
+}
+
 const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -100,10 +104,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       ? (modalData.onDeleted as (targets: WorktreeRemovalTarget[]) => void)
       : null
   /** Runs in place of the ordinary delete, which a refusal stopped before. */
-  const onConfirm =
-    typeof modalData.onConfirm === 'function'
-      ? (modalData.onConfirm as (discards: ConfirmedUnsavedDiscards) => void)
-      : null
+  const onConfirm = isConfirmedDelete(modalData.onConfirm) ? modalData.onConfirm : null
   const forceOnConfirm = modalData.forceOnConfirm !== false
   const { worktree, worktrees } = useDeleteWorktreeDialogTargets({
     allWorktrees,
