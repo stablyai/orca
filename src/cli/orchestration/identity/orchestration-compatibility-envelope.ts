@@ -35,13 +35,17 @@ export function createChatCallerEvidence(
 
 /** Methods whose calling agent session the host reads: a launch, which it records in the caller's
  *  chat (older hosts ignore the evidence), a send, which must not start a stopped WSL distro for an
- *  agent, and automation, item and connector post writes, which act for that session. */
+ *  agent, a bot's worker asking for its GitHub sign-in, the list of a bot's connectors, which says
+ *  more in its owner's turn, and automation, item and connector post writes, which act for that
+ *  session. */
 const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.launch',
   'agent.launchReplay',
   'agent.send',
   'automation.create',
   'automation.update',
+  'bots.connectors',
+  'bots.github.signIn',
   'bots.wishes.ask',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
@@ -91,6 +95,8 @@ export class OrchestrationRequestEvidence {
   private readonly chatCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
   private readonly bridgeCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
 
+  private readonly linearCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
+
   constructor(env: NodeJS.ProcessEnv) {
     this.orchestration = createOrchestrationCompatibilityEnvelope(env)
     const { agentSessionId: _session, ...shell } =
@@ -105,6 +111,11 @@ export class OrchestrationRequestEvidence {
     this.bridgeCaller =
       this.chatCaller || terminalHandle
         ? { ...this.chatCaller, ...(terminalHandle ? { terminalHandle } : {}) }
+        : undefined
+    const { paneKey } = shell.host ? {} : shell
+    this.linearCaller =
+      this.bridgeCaller || paneKey
+        ? { ...this.bridgeCaller, ...(paneKey ? { paneKey } : {}) }
         : undefined
   }
 
@@ -133,6 +144,10 @@ export class OrchestrationRequestEvidence {
       return Object.keys(evidence).length > 0
         ? { orchestrationCompatibilityEvidence: evidence }
         : {}
+    }
+    // For whose name it uses: its chat, or its worker's terminal on this computer.
+    if (method.startsWith('linear.') && !request.remote && this.linearCaller) {
+      return { orchestrationCompatibilityEvidence: this.linearCaller }
     }
     // Closing a bot's chats is the owner's; a terminal names itself so the host can tell whose it is.
     if (method === 'bots.chats.close' && !request.remote) {

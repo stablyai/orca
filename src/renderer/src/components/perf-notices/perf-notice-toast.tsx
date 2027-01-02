@@ -11,7 +11,7 @@ import {
   normalizeWorkspaceCleanupRules
 } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import { recordPerfNoticeShown, snoozePerfNotice } from './perf-notice-ledger'
-import { setPerfNoticeOff } from './perf-notice-opt-out'
+import { setPerfNoticeOff } from '../settings/notifications/perf-notice-opt-out'
 
 export type PerfNotice =
   | { id: 'hidden-browser-tabs'; count: number; hours: number }

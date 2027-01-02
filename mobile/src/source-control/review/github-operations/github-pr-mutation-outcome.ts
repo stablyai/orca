@@ -7,7 +7,7 @@ import type { GitHubPrMutationStatus } from './github-pr-mutation-reply-schema'
 
 export type GitHubPrMutationOutcome =
   | { ok: true; commentId?: number; queued?: boolean }
-  | { ok: false; error: string; bodyNotSent?: boolean }
+  | { ok: false; error: string; errorCode?: string; bodyNotSent?: boolean }
 
 function requestFailedFallback(method: string): string {
   return translate('session.githubPrRpc.requestFailed', 'Request failed: {{method}}', { method })
@@ -70,6 +70,7 @@ export async function settleGithubPrMutation(
   return {
     ok: false,
     error: extractMutationError(status.error, method),
+    ...(status.errorCode !== undefined ? { errorCode: status.errorCode } : {}),
     bodyNotSent: status.bodyNotSent
   }
 }

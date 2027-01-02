@@ -239,7 +239,11 @@ export function MobileBotAddConnector(props: {
   }
 
   const nothing =
-    shown.length === 0 && mcpShown.length === 0 && apps.length === 0 && !catalog.loading
+    shown.length === 0 &&
+    mcpShown.length === 0 &&
+    apps.length === 0 &&
+    !catalog.loading &&
+    !catalog.failed
   return (
     <>
       <SheetHeader
@@ -336,6 +340,11 @@ export function MobileBotAddConnector(props: {
                 <ListRow
                   leading={null}
                   title={t('bots.composio.unreadShort', 'Couldn’t load Composio’s apps.')}
+                  wrapTitle
+                  subtitle={t('bots.composio.checkAgain', 'Check again')}
+                  subtitleColor={colors.accentBlue}
+                  disabled={props.disabled}
+                  onPress={catalog.retry ?? undefined}
                 />
               ) : catalog.more ? (
                 <ListRow

@@ -1,7 +1,14 @@
 // Starts the agent-question reconciler when the orchestration database opens: it follows each
 // installed chat host's status observations and every terminal agent's phase changes.
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { backgroundAnswerWaitMs } from '#shared/agent-status/child-work/agent-background-work'
+import {
+  backgroundAnswerWaitMs,
+  subagentAnswerWaitMs
+} from '#shared/agent-status/child-work/agent-background-work'
+import {
+  chatBackgroundExitWake,
+  SELF_WAKE_FALLBACK_MS
+} from '../../workers/turn-stops/chat-worker-background-wake'
 import { QuestionReconciler, type QuestionReconcilerDeps } from './question-reconciler'
 import {
   getStructuredAgentSessionHost,
@@ -46,9 +53,22 @@ export function installQuestionReconciler(
   /** Decides again for each chat held only by background work, once that ran too long to answer. */
   const workLimits = new Map<string, ReturnType<typeof setTimeout>>()
   /** Background work the chat's finished turn left running wakes it again, so it may still answer. */
-  const awaitsOwnWork = (sessionId: string): boolean => {
-    const work = getStructuredAgentSessionHost()?.reads.readBackgroundWork(sessionId)
-    const waitMs = work ? backgroundAnswerWaitMs(work, Date.now()) : 0
+  const awaitsOwnWork = (sessionId: string, turnEndedAt: number | undefined): boolean => {
+    const reads = getStructuredAgentSessionHost()?.reads
+    const work = reads?.readBackgroundWork(sessionId)
+    const now = Date.now()
+    const waitMs = Math.max(
+      work ? backgroundAnswerWaitMs(work, now) : 0,
+      // No event says such an agent was woken until its turn shows, so the wake gets a limit.
+      chatBackgroundExitWake(reads?.sessionAgent(sessionId) ?? undefined) === 'fallback'
+        ? subagentAnswerWaitMs(
+            reads?.readChildWork(sessionId) ?? [],
+            turnEndedAt,
+            SELF_WAKE_FALLBACK_MS,
+            now
+          )
+        : 0
+    )
     clearTimeout(workLimits.get(sessionId))
     workLimits.delete(sessionId)
     if (waitMs > 0 && waitMs !== Infinity) {
@@ -90,7 +110,7 @@ export function installQuestionReconciler(
         if (last?.turnState !== 'completed' || last.outcome !== 'success') {
           return null
         }
-        return awaitsOwnWork(sessionId)
+        return awaitsOwnWork(sessionId, last.settledAt)
       }
     },
     terminalParty: (ptyId) => terminalParty(install.terminalOfPty(ptyId))

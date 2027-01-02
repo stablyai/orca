@@ -134,6 +134,7 @@ export function NewWorkspaceComposerNameSection({
         {showBaseRefPicker && onBaseBranchChange ? (
           <ComposerBaseRefPicker
             repoId={repoId}
+            repo={selectedRepo}
             baseBranch={baseBranch}
             onBaseBranchChange={onBaseBranchChange}
             resetHint={startFromResetHint}

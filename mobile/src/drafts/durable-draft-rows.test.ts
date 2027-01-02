@@ -1,8 +1,174 @@
 // @vitest-environment happy-dom
+import { createElement } from 'react'
+import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import { durableDraftRow, type DurableDraftRowBackend } from './durable-draft-rows'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../device-store/device-store-value-codec'
+import { publishPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
+import { updateTaskCreateText, useTaskCreateDraft } from '../tasks/item-detail/task-draft-rows'
+import {
+  flushDurableDraftFields,
+  loadDurableDraftFields,
+  readDurableDraftFields
+} from './durable-draft-fields'
+import {
+  durableDraftRow,
+  durableDraftRowKey,
+  type DurableDraftRowBackend
+} from './durable-draft-rows'
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  publishPageDeviceStore(null)
+})
+
+function issueDraftStore(initial: string | null = null) {
+  let stored = initial
+  publishPageDeviceStore({
+    available: () => true,
+    read: async () => ({ status: 'ok', values: [stored] }),
+    write: async (_, ops) => {
+      stored = ops[0]?.value ?? null
+      return { written: true }
+    }
+  })
+  return () => (stored === null ? null : decodeDeviceStoreValue(stored))
+}
+
+it('does not attach an unread Linear description to a new GitHub issue', async () => {
+  const saved = issueDraftStore(
+    encodeDeviceStoreValue({ title: 'old', body: 'still here', source: 'linear' })
+  )
+  const key = durableDraftRowKey('cold-host', 'taskCreate', '', '')
+  const loading = loadDurableDraftFields(key)
+  updateTaskCreateText(key, 'title', 'new', 'github')
+  await loading
+  await flushDurableDraftFields(key)
+  expect(saved()).toEqual({ title: 'new', source: 'github' })
+})
+
+it('keeps the tracker with a New issue draft until its last text is cleared', async () => {
+  const saved = issueDraftStore()
+  const key = durableDraftRowKey('issue-host', 'taskCreate', '', '')
+  await loadDurableDraftFields(key)
+  updateTaskCreateText(key, 'title', 'Linear only', 'linear')
+  await flushDurableDraftFields(key)
+  expect(saved()).toEqual({ title: 'Linear only', source: 'linear' })
+
+  updateTaskCreateText(key, 'body', 'New edit', 'linear')
+  updateTaskCreateText(key, 'title', '')
+  expect(readDurableDraftFields(key)).toEqual({ body: 'New edit', source: 'linear' })
+  updateTaskCreateText(key, 'body', '')
+  await flushDurableDraftFields(key)
+  expect(saved()).toBeNull()
+})
+
+it('reports a failed New issue draft read instead of exposing an empty form, and restores on retry or reopen', async () => {
+  vi.useFakeTimers()
+  let stored: string | null = encodeDeviceStoreValue({
+    body: 'Saved description',
+    source: 'linear'
+  })
+  let readable = false
+  let readCalls = 0
+  publishPageDeviceStore({
+    available: () => true,
+    read: async () => {
+      readCalls += 1
+      return readable ? { status: 'ok', values: [stored] } : { status: 'unavailable' }
+    },
+    write: async (_, ops) => {
+      stored = ops[0]?.value ?? null
+      return { written: true }
+    }
+  })
+
+  let latest!: ReturnType<typeof useTaskCreateDraft>
+  function Harness({ hostId, open }: { hostId: string; open: boolean }) {
+    latest = useTaskCreateDraft(hostId, open)
+    return null
+  }
+
+  let renderer!: ReturnType<typeof create>
+  try {
+    await act(async () => {
+      renderer = create(createElement(Harness, { hostId: 'failed-read-host', open: true }))
+    })
+    expect(readCalls).toBe(1)
+    expect(latest.createDraftPending).toBe(false)
+    expect(latest.createDraftLoadFailed).toBe(true)
+    expect(latest.createBody).toBe('')
+    expect(decodeDeviceStoreValue(stored!)).toEqual({
+      body: 'Saved description',
+      source: 'linear'
+    })
+
+    // Retrying immediately within the 10s backoff window restores the saved description.
+    readable = true
+    await act(async () => {
+      latest.retryCreateDraftLoad()
+    })
+    expect(readCalls).toBe(2)
+    expect(latest.createDraftPending).toBe(false)
+    expect(latest.createDraftLoadFailed).toBe(false)
+    expect(latest.createBody).toBe('Saved description')
+    expect(latest.createDraftSource).toBe('linear')
+
+    await act(async () => {
+      latest.setCreateTitle('New title', 'linear')
+    })
+    const key = durableDraftRowKey('failed-read-host', 'taskCreate', '', '')
+    await flushDurableDraftFields(key)
+    expect(decodeDeviceStoreValue(stored!)).toEqual({
+      title: 'New title',
+      body: 'Saved description',
+      source: 'linear'
+    })
+
+    // Closing and reopening within the 10s backoff window retries immediately and clears failure even for an empty store.
+    stored = null
+    readable = false
+    readCalls = 0
+    await act(async () => {
+      renderer.update(createElement(Harness, { hostId: 'reopen-empty-host', open: true }))
+    })
+    expect(readCalls).toBe(1)
+    expect(latest.createDraftLoadFailed).toBe(true)
+    await act(async () => {
+      renderer.update(createElement(Harness, { hostId: 'reopen-empty-host', open: false }))
+    })
+    readable = true
+    await act(async () => {
+      renderer.update(createElement(Harness, { hostId: 'reopen-empty-host', open: true }))
+    })
+    expect(readCalls).toBe(2)
+    expect(latest.createDraftPending).toBe(false)
+    expect(latest.createDraftLoadFailed).toBe(false)
+
+    // Without an available device store, the sheet settles without a spurious load error.
+    publishPageDeviceStore({
+      available: () => false,
+      read: async () => ({ status: 'unavailable' }),
+      write: async () => ({ written: false, refusal: 'unavailable' })
+    })
+    await act(async () => {
+      renderer.update(createElement(Harness, { hostId: 'unavailable-store-host', open: true }))
+    })
+    expect(latest.createDraftPending).toBe(false)
+    expect(latest.createDraftLoadFailed).toBe(false)
+
+    publishPageDeviceStore(null)
+    await act(async () => {
+      renderer.update(createElement(Harness, { hostId: 'no-store-host', open: true }))
+    })
+    expect(latest.createDraftPending).toBe(false)
+    expect(latest.createDraftLoadFailed).toBe(false)
+  } finally {
+    await act(async () => renderer.unmount())
+  }
+})
 
 it('persists failed draft edits and clears when storage recovers before hide', async () => {
   vi.useFakeTimers()

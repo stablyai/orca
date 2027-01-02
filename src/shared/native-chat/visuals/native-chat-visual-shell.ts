@@ -168,7 +168,7 @@ function promoteEagerImages() {
 }
 // Height: report the document's own height whenever layout changes; the host fits the frame.
 var reported = -1, pending = false
-function measure(force) {
+function measure(force, settleEmpty) {
   pending = false
   promoteEagerImages()
   if (window.innerWidth === 0) return window.addEventListener('resize', schedule, { once: true })
@@ -186,6 +186,12 @@ function measure(force) {
   }
   if (body && body.scrollHeight > body.clientHeight) height = Math.max(height, body.getBoundingClientRect().height + (body.scrollHeight - body.clientHeight))
   height = Math.ceil(height)
+  // An empty loaded page may still draw late. Offscreen frames can miss animation callbacks.
+  if (!height && force === true && reported < 0 && document.readyState === 'complete') {
+    reported = 0
+    setTimeout(function () { if (reported === 0) measure(true, true) }, 5000)
+  }
+  if (!height && settleEmpty) height = window.innerHeight
   if (height > C.maxHeight) docEl.classList.add('orca-visual-capped')
   if ((force === true || height !== reported) && height > 0) { reported = height; send({ type: C.size, height: height }) }
 }

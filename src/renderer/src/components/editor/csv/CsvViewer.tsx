@@ -245,6 +245,8 @@ export default function CsvViewer({
           columnCount={result.parsed.columnCount}
           interaction={editor.interaction}
           focusPane={focusPane}
+          scrollCacheKey={`${viewStateKey}:${delimiter}`}
+          viewStateOwner={viewStateOwner}
           columnWidths={columnWidths}
           onColumnWidthsChange={changeWidths}
           sampleRows={sample}
@@ -264,7 +266,7 @@ export default function CsvViewer({
         delimiterChoice={delimiterChoice}
         detectedDelimiter={detectedDelimiter}
         onDelimiterChange={(next) => {
-          if (editor.interaction?.commit() !== false) {
+          if (document === null || editor.interaction?.commit() !== false) {
             setDelimiterChoice(next)
           }
         }}

@@ -173,7 +173,7 @@ function compareRows(
       return compareDisplayName(left.displayName, right.displayName)
     case 'repo':
       return (
-        left.repoDisplayName.localeCompare(right.repoDisplayName) ||
+        compareDisplayName(left.repoDisplayName, right.repoDisplayName) ||
         compareDisplayName(left.displayName, right.displayName)
       )
     case 'activity':
@@ -197,6 +197,8 @@ export function sortWorkspaceSpaceRows(
   })
 }
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 export function filterWorkspaceSpaceRows(
   rows: readonly WorkspaceSpaceWorktree[],
   query: string,
@@ -206,17 +208,24 @@ export function filterWorkspaceSpaceRows(
   if (isWorkspaceSpaceFilterQueryTooLarge(query)) {
     return []
   }
-  const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
+  const foldedQuery = foldSearchText(query.trim())
+  const words = foldedQuery
+    ? [...new Set(foldedQuery.split(SEARCH_WORD_SEPARATOR))]
+        .filter(Boolean)
+        .map(toComposedSearchQuery)
+    : []
   return rows.filter((row) => {
     if (onlyDeletable && (!row.canDelete || row.status !== 'ok')) {
       return false
     }
-    if (!composedQuery.lower) {
+    if (words.length === 0) {
       return true
     }
     const branch = resolveBranch?.(row) ?? row.branch
-    const text = [row.displayName, row.repoDisplayName, row.path, branch, row.status].join(' ')
-    return includesComposedSearchText(foldSearchText(text), composedQuery)
+    const text = foldSearchText(
+      [row.displayName, row.repoDisplayName, row.path, branch, row.status].join(' ')
+    )
+    return words.every((word) => includesComposedSearchText(text, word))
   })
 }
 

@@ -5,6 +5,7 @@ import { HOOK_REQUEST_SLOWLORIS_MS } from '#shared/agent-hook-listener/listener-
 import { CLAUDE_AGENT_VIEW_PATH } from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { readRequestBody } from '#shared/agent-hook-listener/request-body'
 import {
+  type CustomHookRoute,
   hookPathname,
   resolveCustomHookRoute,
   resolveHookSource
@@ -131,15 +132,7 @@ export class HookRequestHandler {
         respond(res, 404)
         return
       }
-      await this.answerHook(
-        req,
-        res,
-        source,
-        body,
-        live,
-        customRoute?.agentId,
-        customRoute?.translateStatusPayload
-      )
+      await this.answerHook(req, res, source, body, live, customRoute)
     } catch (error) {
       respondToHookRequestError({
         error,
@@ -189,9 +182,11 @@ export class HookRequestHandler {
     source: AgentHookSource,
     body: unknown,
     live: () => boolean,
-    agentTypeOverride?: string,
-    translateStatusPayload?: true
+    customRoute?: CustomHookRoute | null
   ): Promise<void> {
+    const agentTypeOverride = customRoute?.agentId
+    const translateStatusPayload = customRoute?.translateStatusPayload
+    const harness = customRoute?.harness
     const hookBody = readWindowsHookAgentProcess(mergeAgentHookRequestHeaders(body, req.headers))
     trackEmptyPaneKeyHook(hookBody, this.parts.attributionDiagnostics)
     const normalizedAliased = this.parts.aliases.normalizeHookBody(hookBody)
@@ -222,9 +217,9 @@ export class HookRequestHandler {
       }
       toolCallOwner = prefetch
         ? prefetch.run(() =>
-            this.parts.localHookIngest.ingest(source, aliasedBody, agentTypeOverride)
+            this.parts.localHookIngest.ingest(source, aliasedBody, agentTypeOverride, harness)
           )
-        : this.parts.localHookIngest.ingest(source, aliasedBody, agentTypeOverride)
+        : this.parts.localHookIngest.ingest(source, aliasedBody, agentTypeOverride, harness)
     } finally {
       prefetch?.release()
     }

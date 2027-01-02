@@ -291,12 +291,11 @@ export function createRuntimeBrowserCommands(
 }
 
 export function browserUnavailableError(): BrowserError {
+  const { reason } = runtimeBrowserUnavailableCause()
   return new BrowserError(
     BROWSER_UNAVAILABLE_ERROR_CODE,
     'Browser automation is unavailable on this host.',
-    runtimeBrowserUnavailableCause().reason === 'unconfigured'
-      ? { reason: 'unconfigured' }
-      : undefined
+    reason === 'unconfigured' || reason === 'driver_missing' ? { reason } : undefined
   )
 }
 

@@ -335,6 +335,7 @@ export function SmartWorkspaceSourceDrawer({
             <Text style={styles.errorNotice}>{error}</Text>
           ) : null}
 
+          <SheetTopFade list={list} />
           <FlatList
             ref={list}
             data={rows}
@@ -372,7 +373,6 @@ export function SmartWorkspaceSourceDrawer({
             list={list}
             rowsPending={rowsPending}
           />
-          <SheetTopFade list={list} />
         </View>
 
         <View style={styles.dock}>

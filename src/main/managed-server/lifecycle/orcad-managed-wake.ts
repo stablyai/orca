@@ -12,7 +12,7 @@ import {
   releaseOrcadActivationFence,
   withOrcadActivationLock
 } from '../activation/orcad-activation-lock'
-import { orcadLivenessProvenExited } from '../install/orcad-remote-launch'
+import { orcadLivenessProvenExited } from '../install/launch/orcad-remote-launch'
 import { readBoundedOrcadRemoteRecord } from '../install/orcad-remote-record-file'
 import { orcadActivationFenceLockDir } from '../activation/orcad-activation-transaction'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
@@ -239,7 +239,9 @@ async function startRepairingOnce(
   }
   try {
     return await start()
-  } catch (failure) {
+  } catch (error) {
+    const { nameUnusableNode } = await import('./orcad-unusable-node')
+    const failure = await nameUnusableNode(options, version, error)
     const { repairAlteredOrcadSlot } = await import('./orcad-altered-slot-repair')
     if (!(await repairAlteredOrcadSlot(options, version, failure))) {
       throw failure

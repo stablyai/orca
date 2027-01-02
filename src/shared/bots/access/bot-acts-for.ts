@@ -17,6 +17,9 @@ export type BotRequestPerson = {
   placeKind?: ConnectorAskerPlaceKind
   /** The Orca account their connector login is linked to, as the cloud stamped it. */
   viaAccount?: string
+  /** Theirs too, where they were added by hand under Who can ask: only for what they may change of a bot
+   *  on a team. Never beside `viaAccount`. */
+  sharedAccount?: string
   /** Orca doesn't know that they wrote it themself, such as a request another assistant passed on: no
    *  permission of theirs comes with it. */
   relayed?: true
@@ -73,17 +76,25 @@ export function opensHostTab(askers: readonly BotRequestAsker[] | undefined): bo
   return !askers?.length || !askers.every(teammate)
 }
 
+/** The Orca account a person is, for every app: the one place that says so. A bot on a team knows them by
+ *  any linked login; any other bot by Slack's alone, and treats people from the other apps as guests. */
+export function accountOf(person: BotRequestPerson, onTeam: boolean): string | undefined {
+  if (person.source === 'orca') {
+    return person.userId
+  }
+  return onTeam
+    ? (person.viaAccount ?? person.sharedAccount)
+    : person.source === 'slack'
+      ? person.viaAccount
+      : undefined
+}
+
 /** Whether a chat is a shared teammate's own: every person it acts for is that Orca account, in
  *  Orca or through their linked Slack login. A chat that also acts for anyone else is not theirs. */
 export function shareOwnsChat(askers: readonly BotRequestAsker[], accountId: string): boolean {
   return (
     askers.length > 0 &&
-    askers.every(
-      (asker) =>
-        asker.kind === 'person' &&
-        ((asker.source === 'orca' && asker.userId === accountId) ||
-          (asker.source === 'slack' && asker.viaAccount === accountId))
-    )
+    askers.every((asker) => asker.kind === 'person' && accountOf(asker, false) === accountId)
   )
 }
 
@@ -94,7 +105,7 @@ export function soleTeammateOfActsFor(askers: readonly BotRequestAsker[]): strin
   if (first?.kind !== 'person' || first.role === 'owner') {
     return null
   }
-  const account = first.source === 'orca' ? first.userId : first.viaAccount
+  const account = accountOf(first, false)
   return account && shareOwnsChat(askers, account) ? account : null
 }
 

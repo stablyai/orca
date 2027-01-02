@@ -1,3 +1,6 @@
+import { BRACKETED_PASTE_START } from './terminal-bracketed-paste-text'
+import { isTerminalPointerReportOnly } from './terminal-untyped-input'
+
 // Why String.raw: the orcad bundle must stay ASCII, and the formatter unescapes regex literals.
 const OPTION_RE = new RegExp(String.raw`^\s*(?:([\u276F\u203A])\s*)?(\d{1,2})\. \S`)
 const RULE_RE = new RegExp(String.raw`^\s*[\u2500\u2594]{8,}`)
@@ -9,9 +12,18 @@ const CODEX_TITLE_RE = /^\s*(?:Would you like to|Do you want to approve) /
 // Wrapped words of the last answer and the keys that work here.
 const MAX_ROWS_UNDER_ANSWERS = 10
 const COUNTDOWN_RE = /block this request in \d+:\d\d/
+const POINTER_PRESS_RE = /\[(?:<[0-2];\d+;\d+M|M[ !"])/
+const CURSOR_KEYS_RE = new RegExp(String.raw`^(?:[ \b\x7F]|\x1B[\[O][\d;]*[A-DFH])+$`)
 
 /** What a phone says it read of a terminal that is not on its screen. No question's digest reads like this. */
 export const TERMINAL_HIDDEN = 'hidden'
+
+/** Keys and clicks can. What only moves about or edits a field's words can't, and often shows nothing. */
+export function canAnswerTerminalQuestion(bytes: string): boolean {
+  return isTerminalPointerReportOnly(bytes)
+    ? POINTER_PRESS_RE.test(bytes)
+    : !CURSOR_KEYS_RE.test(bytes) && !bytes.startsWith(BRACKETED_PASTE_START)
+}
 
 /**
  * What Claude or Codex asks on this screen, row by row down to its answers: the next key picks one. The answers
@@ -19,6 +31,19 @@ export const TERMINAL_HIDDEN = 'hidden'
  * which then takes the keys though a question waits over it; undefined when neither shows.
  */
 export function readTerminalQuestion(screen: readonly string[]): string | null | undefined {
+  const dialog = readDialog(screen)
+  return dialog && dialog.question
+}
+
+/** The same down to its last row, so with all a key can change: the cursor, a check mark, a field's words. */
+export function readTerminalQuestionAndAnswers(screen: readonly string[]): string | undefined {
+  const dialog = readDialog(screen)
+  return dialog ? `${dialog.question}\n${dialog.answers}` : undefined
+}
+
+function readDialog(
+  screen: readonly string[]
+): { question: string; answers: string } | null | undefined {
   const rows = screen.filter((row) => row.trim() !== '')
   const box = rows.findLastIndex(
     (row, at) => at > 0 && CLAUDE_BOX_RE.test(row) && isRule(rows[at - 1])
@@ -35,8 +60,9 @@ export function readTerminalQuestion(screen: readonly string[]): string | null |
   if (codex && top === -1) {
     return undefined
   }
-  const question = above.slice(Math.max(top, 0)).map((row) => row.trim())
-  return question.join('\n').replace(COUNTDOWN_RE, '') || undefined
+  const asked = above.slice(Math.max(top, 0)).map((row) => row.trim())
+  const question = asked.join('\n').replace(COUNTDOWN_RE, '')
+  return question ? { question, answers: rows.slice(answers.first).join('\n') } : undefined
 }
 
 const isRule = (row: string): boolean => RULE_RE.test(row)
