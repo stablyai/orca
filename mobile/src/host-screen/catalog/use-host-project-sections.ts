@@ -1,14 +1,12 @@
 import { useEffect } from 'react'
 import * as z from 'zod'
-import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import {
   ProjectSectionCatalogSchema,
   type ServedProjectSections
-} from '#shared/sidebar-list/catalog/project-section-catalog-schema'
+} from '../../../../src/shared/sidebar-list/catalog/project-section-catalog-schema'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
-import { retainOfflineRelayedProjectSections } from '../../worktree/project-sections/project-section-catalog'
 import {
   hostProjectGroupsRead,
   projectSectionsRead,
@@ -24,45 +22,30 @@ export type HostProjectSections = {
   groups: readonly ProjectGroup[] | null
 }
 
-export const hostProjectSectionsQuery = defineHostQuery<
-  typeof NO_HOST_LIST_INPUT,
-  HostProjectSections
->({
+export const hostProjectSectionsQuery = defineHostQuery({
   family: 'project.sections',
   fetch: async (
     client,
     _target,
-    _input: typeof NO_HOST_LIST_INPUT,
-    previous
+    _input: typeof NO_HOST_LIST_INPUT
   ): Promise<HostProjectSections> => {
     const reply = await projectSectionsRead.request(client).catch(() => null)
     const sections = readServedProjectSections(reply)
     if (sections.kind !== 'answered') {
       throw new Error('project sections unavailable')
     }
-    const feed = relayHostsFeed(client)
-    const relayedHosts =
-      feed.getAllSnapshot() ?? (previous?.sections ? await feed.readAll().catch(() => null) : null)
-    const mergedSections = retainOfflineRelayedProjectSections(
-      sections.value,
-      previous?.sections,
-      relayedHosts
-    )
     // An older desktop's catalog carries no groups; the list then reads the host's own.
-    if (mergedSections?.projectGroups) {
-      return { sections: mergedSections, groups: null }
+    if (sections.value?.projectGroups) {
+      return { sections: sections.value, groups: null }
     }
     const groupReply = await hostProjectGroupsRead.request(client).catch(() => null)
     const groups = groupReply && readHostMethodReply(groupReply, hostProjectGroupsRead.interpret)
-    return {
-      sections: mergedSections,
-      groups: groups?.kind === 'answered' ? groups.value : null
-    }
+    return { sections: sections.value, groups: groups?.kind === 'answered' ? groups.value : null }
   },
   staleTime: 60_000,
   gcTime: 30 * 60_000,
   refetchOnWindowFocus: true,
-  signal: { events: ['reposChanged', 'relayHostsChanged'] },
+  signal: { events: ['reposChanged'] },
   persist: {
     version: 1,
     dataSchema: z.object({
