@@ -14,6 +14,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { offersPromptHistory } from './prompt-history-offer'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   readPastedTexts,
@@ -89,10 +90,7 @@ export async function deleteHiddenPrompts(profileId: string): Promise<void> {
 /** What was sent from the start page, newest first; read again each time the page shows. */
 export function useSentPrompts(active: boolean): readonly SentPrompt[] {
   const profileId = useAppStoreKey('activeOrcaProfileId')
-  const enabled = useAppStoreKey(
-    'settings',
-    (settings) => settings?.nativeChatPromptHistory !== false
-  )
+  const enabled = useAppStoreKey('settings', offersPromptHistory)
   useEffect(() => {
     if (active && enabled && profileId) {
       void load(profileId)
@@ -109,7 +107,11 @@ export function rememberSentPrompt(
   { text, images, document, skillOrigin, pastedTextFiles }: NativeChatComposerDraft,
   sentTo: string | undefined
 ): void {
-  if (!isEnabled() || (text.trim() === '' && images.length === 0)) {
+  // Nothing is saved where the list is not shown.
+  if (
+    !offersPromptHistory(useAppStore.getState().settings) ||
+    (text.trim() === '' && images.length === 0)
+  ) {
     return
   }
   const sent: SentPrompt = {

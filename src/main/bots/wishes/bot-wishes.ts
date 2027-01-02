@@ -14,6 +14,7 @@ import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-h
 import { BOT_WISH_LIMITS, type BotWish, type BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { BotItemError } from '../items/bot-item-error'
 import type { BotMemoryRecord } from '../soul-memory/bot-memory-record'
+import type { BotSoulRecord } from '../soul-memory/bot-soul-record'
 import { deciderForBot } from '../team-share/name-for-bot'
 import { teammateOf } from '../turns/bot-turn-audience'
 import { botHomeFolder, type BotHomeFilesystem } from '../workspaces/bot-home'
@@ -42,6 +43,7 @@ export class BotWishes {
       bots: () => readonly Bot[]
       fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'fileMissing'>
       memory: Pick<BotMemoryRecord, 'change'>
+      soul: Pick<BotSoulRecord, 'wrote'>
       changed: (botId: string) => void
       onTeam: (botId: string) => boolean
       /** Null while this computer is signed out of Orca. */
@@ -279,7 +281,15 @@ export class BotWishes {
     const bot = this.botOf(wish.botId)
     try {
       if (!bot || wish.file === 'soul') {
-        return !!bot && (await this.deps.fs.replaceText(fileOf(bot, wish), text.before, text.after))
+        if (!bot) {
+          return false
+        }
+        try {
+          return await this.deps.fs.replaceText(fileOf(bot, wish), text.before, text.after)
+        } finally {
+          // Also after a failure, which can come once the text is in place.
+          this.deps.soul.wrote(bot.id, botHomeFolder(bot), { kind: 'wish' }, text)
+        }
       }
       const author = {
         kind: 'owner',

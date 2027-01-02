@@ -15,6 +15,7 @@ import { ClaudeThemeSyncOfferHost } from '../../components/terminal-pane/provide
 import { FeatureTipCornerCards } from './FeatureTipCornerCards'
 import { LanguagePackDiscoveryHost } from '../../components/languages/LanguagePackDiscoveryHost'
 import { AppRailIntroHost } from '../../components/app-rail/intro/AppRailIntroHost'
+import { AnnouncementGate } from '../../components/announcements/AnnouncementGate'
 import { BotWorkIntroHost } from '../../components/bot-work-intro/BotWorkIntroHost'
 import { SidebarSectionsIntroHost } from '../../components/sidebar/sections-intro/SidebarSectionsIntroHost'
 import { UnifiedSidebarIntroHost } from '../../components/sidebar/unified-intro/UnifiedSidebarIntroHost'
@@ -172,6 +173,14 @@ export function AppNotificationCards({
               <ClaudeThemeSyncOfferHost nudgesAllowed={nudgesAllowed} />
             </OverlayBoundary>
           </>
+        ) : null}
+        {mainWindow &&
+        nudgesAllowed &&
+        typeof onboardingClosedAt === 'number' &&
+        !isPairedWebClientWindow() ? (
+          <OverlayBoundary boundaryId="overlay.announcement" resetKey={activeView}>
+            <AnnouncementGate joinedAt={onboardingClosedAt} />
+          </OverlayBoundary>
         ) : null}
         {autoUpdateTurn ? (
           <Suspense fallback={null}>
