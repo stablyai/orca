@@ -410,9 +410,11 @@ it.each([
   // And one that is there twice.
   ['at UTC', 'America/New_York', 6, 0, [10, 7, 6], [10, 7, 5], [10, 7, 11]],
   // One that the night over there left out, so it ran an hour later.
-  ['four hours behind', 'UTC', 2, 4 * 60, [2, 14, 7], [2, 14, 1], [2, 14, 2]]
+  ['four hours behind', 'UTC', 2, 4 * 60, [2, 14, 7], [2, 14, 1], [2, 14, 2]],
+  // Here that day begins at 1 AM: the run stays on it.
+  ['at UTC', 'America/Havana', 0.5, 0, [2, 14, 0, 30], [2, 13, 22], [2, 14, 5, 30]]
 ] as const)(
-  'runs a daily automation that day where the old computer was %s and this one is in %s, at %i:00',
+  'runs a daily automation that day where the old computer was %s and this one is in %s, at hour %d',
   (_where, zone, hour, minutes, saved, at, due) => {
     vi.stubEnv('TZ', zone)
     onTestFinished(() => void vi.unstubAllEnvs())
@@ -425,7 +427,7 @@ it.each([
       projectId: '',
       workspaceMode: 'existing',
       timezone: 'UTC',
-      rrule: `FREQ=DAILY;BYHOUR=${hour};BYMINUTE=0`,
+      rrule: `FREQ=DAILY;BYHOUR=${Math.floor(hour)};BYMINUTE=${(hour % 1) * 60}`,
       dtstart: Date.UTC(2026, 0, 1)
     })
     const nextRunAt = Date.UTC(2027, ...saved)
@@ -439,6 +441,38 @@ it.each([
     expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, ...due))
   }
 )
+
+// Five hours behind, the first run was over there; here it would come again. The last one is not over yet.
+it.each([
+  ['0 9,15 * * 1', 20, 14.5, 15],
+  ['0 1,22 * * 1', 27, 14.5, 22],
+  ['0 9,15 * * 1', 14, 8.5, 9]
+])('keeps the same run of a day that has two: %s, saved for hour %d', (rrule, saved, at, due) => {
+  vi.stubEnv('TZ', 'UTC')
+  onTestFinished(() => void vi.unstubAllEnvs())
+  const { store } = twoComputers().old.stores
+  const made = store.createAutomation({
+    name: 'Each Monday',
+    prompt: 'Look',
+    agentId: 'claude',
+    bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none' },
+    projectId: '',
+    workspaceMode: 'existing',
+    timezone: 'UTC',
+    rrule,
+    dtstart: Date.UTC(2026, 0, 1)
+  })
+  const mondays = { ...made, nextRunAt: Date.UTC(2027, 0, 4, saved) }
+  const { automations } = reseedOffZoneNextRuns(
+    [mondays],
+    'desktop',
+    Date.UTC(2027, 0, 4, 0, at * 60),
+    {
+      [mondays.id]: 5 * 60
+    }
+  )
+  expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, 0, 4, due))
+})
 
 // Else what it found comes again, an Undo is gone, its team loses it, or an accepted call never runs.
 it('brings what lies in files of its own, and runs the calls its webhooks took', async () => {

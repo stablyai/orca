@@ -29,7 +29,8 @@ export const chatMoveCheckReason = lazyZodSchema(() =>
     'disk',
     'detached',
     'files',
-    'absent'
+    'absent',
+    'unreadable'
   ])
 )
 export const chatMoveReason = lazyZodSchema(() =>

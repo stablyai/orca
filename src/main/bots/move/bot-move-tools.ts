@@ -26,11 +26,15 @@ async function readServers(folder: string) {
 /** The question waits for it. */
 const ASKS_MS = 3_000
 
-export async function botMoveTools(folder: string, signal: AbortSignal): Promise<BotMoveTools> {
+export async function botMoveTools(
+  folder: string,
+  signal: AbortSignal
+): Promise<Omit<BotMoveTools, 'off'>> {
   const servers = await readServers(folder)
   const saved = await readBotToolCredentialsReader(folder, servers)
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(ASKS_MS)])
   let composio = false
+  let unchecked = false
   /** 'again': only a person can sign in there. */
   const needOf = async (server: (typeof servers)[number]): Promise<'again' | 'saved' | null> => {
     if (!('url' in server)) {
@@ -39,6 +43,7 @@ export async function botMoveTools(folder: string, signal: AbortSignal): Promise
     if (!server.credential) {
       // Claude and Codex keep their own sign-ins to a tool, so only the tool can say that it wants one.
       const need = await discoverBotToolAuth(server.url, { signal: deadline }).catch(() => null)
+      unchecked ||= !need || need.kind === 'unavailable'
       return need?.kind === 'oauth' ? 'again' : null
     }
     const key = saved.credential(server.credential)
@@ -55,6 +60,7 @@ export async function botMoveTools(folder: string, signal: AbortSignal): Promise
     tools: named('again'),
     saved: named('saved'),
     programs: [...new Set(servers.flatMap((server) => ('url' in server ? [] : [server.command])))],
-    composio
+    composio,
+    unchecked
   }
 }

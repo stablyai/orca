@@ -59,7 +59,7 @@ type Index = z.infer<typeof Index>
 export class BotFolderRefused extends Error {
   constructor(
     /** changed: it can be tried again. absent: without this file the bot would be another one. */
-    readonly reason: 'size' | 'invalid' | 'changed' | 'needs-update' | 'absent',
+    readonly reason: 'size' | 'invalid' | 'changed' | 'needs-update' | 'absent' | 'unreadable',
     /** The largest folder in the home, or what can't be read there, is a link, or changed. */
     readonly path: string
   ) {
@@ -127,6 +127,8 @@ export type PackedHome = {
   at: number
   /** Its folders and links by path, and the bot's records. */
   rest: Pick<Index, 'folders' | 'links' | 'records'>
+  /** What it couldn't hold, by path. */
+  leftOut: readonly string[]
 }
 /** An earlier copy, unpacked at `home`. */
 export type UnpackedHome = { copy: number; home: string }
@@ -188,7 +190,19 @@ async function listHome(home: string, leave: (path: string) => void) {
     leave('.')
   }
   await walk('.')
-  const missing = NEEDED.find((path) => !listed.has(endOf(path, index.links)))
+  /** By each needed file, the one that is read for it. */
+  const needed = new Map<string, string>()
+  for (const path of NEEDED) {
+    const end = endOf(path, index.links)
+    // A link may spell it otherwise where that is the same file.
+    const stat = listed.has(end) ? null : await lstat(join(home, end)).catch(unreadable)
+    const spelled =
+      stat && [...listed].find(([, each]) => each.dev === stat.dev && each.ino === stat.ino)?.[0]
+    if (listed.has(spelled ?? end)) {
+      needed.set(path, spelled ?? end)
+    }
+  }
+  const missing = NEEDED.find((path) => !needed.has(path))
   if (missing) {
     // Some programs take a file away for a moment while they save it.
     await delay(SAVED_MS)
@@ -196,7 +210,7 @@ async function listHome(home: string, leave: (path: string) => void) {
     const reason = !there ? 'absent' : there.isFile() ? 'changed' : 'invalid'
     throw new BotFolderRefused(reason, missing)
   }
-  return { index, listed }
+  return { index, listed, needed }
 }
 
 function refuseTooLarge({ files }: Pick<Index, 'files'>): void {
@@ -223,7 +237,8 @@ export async function packBotFolder(
 ): Promise<Omit<ChatMoveFile, 'id'> & { leftOut: string[]; packed: Omit<PackedHome, 'copy'> }> {
   const at = Date.now()
   const { paths: leftOut, leave } = leftOutOf()
-  const { index, listed } = await listHome(home, leave)
+  const { index, listed, needed } = await listHome(home, leave)
+  const isNeeded = new Set([...NEEDED, ...needed.values()])
   refuseTooLarge(index)
   const files: Index['files'] = []
   const packed = new Map<string, { stat: Stats; sha256: string }>()
@@ -254,8 +269,12 @@ export async function packBotFolder(
       }
       const input = await open(join(home, file.path), NATIVE_CHAT_VISUAL_OPEN_FLAGS).catch(
         (error: unknown) => {
-          if (NEEDED.includes(file.path) && errnoCodeOrUnknown(error) === 'ENOENT') {
+          if (isNeeded.has(file.path) && errnoCodeOrUnknown(error) === 'ENOENT') {
             throw new BotFolderRefused('changed', file.path)
+          }
+          if (['EACCES', 'EPERM'].includes(errnoCodeOrUnknown(error))) {
+            // Only its owner can change that, and every comparison would find it changed.
+            throw new BotFolderRefused('unreadable', file.path)
           }
           return unreadable(error)
         }
@@ -284,7 +303,7 @@ export async function packBotFolder(
     }
     const sums = Object.fromEntries(
       NEEDED.filter((path) => path !== 'bot.json').map((path) => {
-        const sum = packed.get(endOf(path, index.links))?.sha256
+        const sum = packed.get(needed.get(path)!)?.sha256
         if (sum === undefined) {
           throw new BotFolderRefused('invalid', path)
         }
@@ -304,7 +323,7 @@ export async function packBotFolder(
     byteLength,
     sha256: hash.digest('hex'),
     leftOut,
-    packed: { files: packed, at, rest: { ...index, records } }
+    packed: { files: packed, at, rest: { ...index, records }, leftOut }
   }
 }
 
@@ -323,8 +342,17 @@ export async function changedSinceCopy(
   records: object,
   base: Omit<PackedHome, 'copy'>
 ): Promise<{ files: string[]; records: string[] }> {
-  const { index, listed } = await listHome(home, () => {})
-  const changed = new Set([...base.files.keys()].filter((path) => !listed.has(path)))
+  const changed = new Set<string>()
+  // What no copy can hold is news only once.
+  const { index, listed } = await listHome(
+    home,
+    (path) => void (base.leftOut.includes(path) || changed.add(path))
+  )
+  for (const path of base.files.keys()) {
+    if (!listed.has(path)) {
+      changed.add(path)
+    }
+  }
   for (const [path, stat] of listed) {
     const earlier = base.files.get(path)
     if (!isSurelySame(base, earlier, stat)) {

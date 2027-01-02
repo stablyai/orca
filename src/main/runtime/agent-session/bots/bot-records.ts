@@ -15,7 +15,7 @@ export function createBotRecords(
   { host, projects, commands }: RuntimeBotsDeps,
   parts: {
     written: BotControllerDependencies['notifyBotsWritten']
-    leaveGroups: (botId: string) => Promise<void>
+    leaveGroups: (botId: string, isGone?: () => boolean) => Promise<void>
     forget: (botId: string) => Promise<void>
     forgetLogins: (botId: string) => Promise<void>
     servedProfileId: () => string | null
@@ -88,12 +88,15 @@ export function createBotRecords(
       return changedInMovingBot({ runtime: host.service }, move)
     },
     endDepartedChats: async ({ moveId, botId }) => {
-      await parts.leaveGroups(botId)
+      await parts.leaveGroups(
+        botId,
+        () => host.store?.parts.bots.getBotOfferRow('botDeparture', botId)?.move.moveId === moveId
+      )
       const { endBotChats } = await import('../../rpc/methods/chat-move')
       await endBotChats({ runtime: host.service }, moveId, 'arrived')
     },
     forgetLogins: parts.forgetLogins,
-    leaveBotGroups: parts.leaveGroups,
+    leaveBotGroups: (botId) => parts.leaveGroups(botId),
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),
     shareRolesFile: () => join(getProfileUserDataPath(), 'bot-share-roles.json'),
