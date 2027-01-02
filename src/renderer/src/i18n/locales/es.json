@@ -28106,7 +28106,8 @@
       "directory": "Esto elimina permanentemente el directorio y su contenido. Esta acción no se puede deshacer.",
       "file": "Esto elimina permanentemente el archivo. Esta acción no se puede deshacer.",
       "items": "Esto elimina permanentemente los elementos seleccionados y el contenido de cualquier directorio. Esta acción no se puede deshacer."
-    }
+    },
+    "runInTerminal": "Ejecutar en terminal"
   },
   "sparsePreset": {
     "nameRequired": "El nombre es obligatorio.",
@@ -29510,7 +29511,8 @@
       "body": "El servicio de terminal de este equipo no puede mantenerlos en ejecución. Reinícialo para solucionarlo. Reiniciar también cierra tus terminales abiertos y tus agentes.",
       "restart": "Reiniciar servicio",
       "dismiss": "Descartar"
-    }
+    },
+    "shellOverrideRequired": "Este servidor de Orca no puede ejecutar un comando en la shell solicitada. Actualiza el servidor y vuelve a intentarlo."
   },
   "quickOpen": {
     "moreMatchesAvailable": "Puede haber más coincidencias disponibles. Refina tu búsqueda para acotar los resultados.",

@@ -28938,7 +28938,8 @@
       "body": "Der Terminaldienst auf diesem Computer kann sie nicht weiterlaufen lassen. Starte ihn neu, um das zu beheben. Ein Neustart beendet auch deine geöffneten Terminals und Agenten.",
       "restart": "Dienst neu starten",
       "dismiss": "Ausblenden"
-    }
+    },
+    "shellOverrideRequired": "Dieser Orca-Server kann keinen Befehl in der gewünschten Shell ausführen. Aktualisiere den Server und versuche es erneut."
   },
   "fileExplorer": {
     "root": {
@@ -28989,7 +28990,8 @@
       "directory": "Dadurch werden das Verzeichnis und sein Inhalt dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
       "file": "Dadurch wird die Datei dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
       "items": "Dadurch werden die ausgewählten Elemente und alle Verzeichnisinhalte dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden."
-    }
+    },
+    "runInTerminal": "Im Terminal ausführen"
   },
   "sparsePreset": {
     "name": "Name",

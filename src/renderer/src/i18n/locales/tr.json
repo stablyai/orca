@@ -28938,7 +28938,8 @@
       "body": "Bu bilgisayardaki terminal hizmeti bunları çalışır durumda tutamıyor. Düzeltmek için hizmeti yeniden başlatın. Yeniden başlatmak açık terminallerinizi ve ajanlarınızı da sonlandırır.",
       "restart": "Hizmeti yeniden başlat",
       "dismiss": "Kapat"
-    }
+    },
+    "shellOverrideRequired": "Bu Orca sunucusu, istenen kabukta komut çalıştıramıyor. Sunucuyu güncelleyip tekrar deneyin."
   },
   "fileExplorer": {
     "root": {
@@ -28989,7 +28990,8 @@
       "directory": "Dizin ve içeriği kalıcı olarak silinecek. Bu işlem geri alınamaz.",
       "file": "Dosya kalıcı olarak silinecek. Bu işlem geri alınamaz.",
       "items": "Seçili öğeler ve seçili dizinlerin içeriği kalıcı olarak silinecek. Bu işlem geri alınamaz."
-    }
+    },
+    "runInTerminal": "Terminal'de Çalıştır"
   },
   "sparsePreset": {
     "name": "Ad",

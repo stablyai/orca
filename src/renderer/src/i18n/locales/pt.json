@@ -29489,7 +29489,8 @@
       "body": "O serviço do terminal deste computador não consegue mantê-los em execução. Reinicie-o para corrigir isso. Reiniciar também encerra seus terminais abertos e agentes.",
       "restart": "Reiniciar serviço",
       "dismiss": "Descartar"
-    }
+    },
+    "shellOverrideRequired": "Este servidor do Orca não pode executar um comando no shell solicitado. Atualize o servidor e tente novamente."
   },
   "fileExplorer": {
     "root": {
@@ -29545,7 +29546,8 @@
       "directory": "Isto exclui permanentemente o diretório e seu conteúdo. Esta ação não pode ser desfeita.",
       "file": "Isto exclui permanentemente o arquivo. Esta ação não pode ser desfeita.",
       "items": "Isto exclui permanentemente os itens selecionados e o conteúdo de qualquer diretório. Esta ação não pode ser desfeita."
-    }
+    },
+    "runInTerminal": "Executar no Terminal"
   },
   "sparsePreset": {
     "name": "Nome",

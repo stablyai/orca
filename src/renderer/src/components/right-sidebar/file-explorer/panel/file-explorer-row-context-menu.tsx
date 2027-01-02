@@ -58,6 +58,7 @@ import {
 import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
 import { appStoreActions } from '@/store/actions'
+import { FileExplorerRunScriptItem } from './file-explorer-run-script-item'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -86,7 +87,7 @@ type FileExplorerRowContextMenuProps = Pick<
 > & {
   /** The row that opened the menu; without one the caller moves the keyboard itself. */
   getRow?: () => HTMLElement | null
-}
+} & Partial<Pick<FileExplorerRowProps, 'sourceWorkspaceId' | 'selectedPaths'>>
 
 export function FileExplorerRowContextMenu({
   getRow,
@@ -123,6 +124,8 @@ function FileExplorerRowActions({
   canCollapseFolderSubtree,
   targetDir,
   targetDepth,
+  sourceWorkspaceId,
+  selectedPaths,
   selectionSize,
   onViewFile,
   onCopyPaths,
@@ -252,6 +255,18 @@ function FileExplorerRowActions({
           {t('auto.components.right.sidebar.FileExplorerRow.e887fa4b2e', 'Open in Terminal')}
         </ContextMenuItem>
       )}
+      {!node.isDirectory &&
+        !memberReason &&
+        activeWorktreeId &&
+        sourceWorkspaceId === activeWorktreeId &&
+        selectedPaths &&
+        (!selectedPaths.has(node.path) || selectedPaths.size === 1) && (
+          <FileExplorerRunScriptItem
+            node={node}
+            worktreeId={activeWorktreeId}
+            onPaneOpening={onPaneOpening}
+          />
+        )}
       {shouldShowViewFileAction(node) && (
         <ContextMenuItem onSelect={onViewFile}>
           <File />
