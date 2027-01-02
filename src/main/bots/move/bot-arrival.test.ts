@@ -84,14 +84,16 @@ function start() {
     live: () => bots.list().map(({ id, name }) => [id, name])
   }
 }
-const arrive = async (to: ReturnType<typeof start>, each = move, settings = input) => {
-  const made = await to.arrivals.arrive(each, settings)
-  if (!('folder' in made)) {
-    throw new Error(made.answer)
-  }
-  writeFileSync(join(made.folder, 'SOUL.md'), 'I am Scout')
-  return made.folder
+const arrive = async (to: ReturnType<typeof start>) => {
+  expect(await to.arrivals.arrive(move, input)).toBe('absent')
+  return sendHome(to, 1)
 }
+const sendHome = (to: ReturnType<typeof start>, copy: number, soul = 'I am Scout') =>
+  to.arrivals.keepHome(move, copy, async (folder) => {
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'SOUL.md'), soul)
+    return folder
+  })
 
 /** The first write that holds `state` fails, once `meanwhile` has run. */
 function failSaveOf(store: Store, state: string, meanwhile = () => {}) {
@@ -117,7 +119,7 @@ const take = async (to: string) => {
 describe('a bot that moves here', () => {
   it('is no bot and no workspace until it goes live under its own id, and a late cancel cannot undo it', async () => {
     const first = start()
-    const folder = await arrive(first)
+    await arrive(first)
     expect([first.store.getBotsIncludingPending(), homes()]).toEqual([[], []])
     expect(first.store.getFolderWorkspaces()).toEqual([])
     expect(await first.arrivals.decision(move)).toBe('absent')
@@ -125,7 +127,7 @@ describe('a bot that moves here', () => {
 
     const second = start()
     await second.arrivals.resume()
-    expect(await second.arrivals.arrive(move, input)).toEqual({ folder })
+    expect(await second.arrivals.arrive(move, input)).toBe('absent')
     expect(await second.arrivals.open(move)).toBe('arrived')
     expect([second.live(), homes(), waiting()]).toEqual([[[BOT_ID, 'Scout']], ['scout'], []])
     expect(textOf('bots', 'scout', 'SOUL.md')).toBe('I am Scout')
@@ -134,7 +136,7 @@ describe('a bot that moves here', () => {
 
     const third = start()
     expect(await third.arrivals.cancel(move)).toBe('arrived')
-    expect(await third.arrivals.arrive(move, input)).toEqual({ answer: 'arrived' })
+    expect(await third.arrivals.arrive(move, input)).toBe('arrived')
     expect([third.live(), homes()]).toEqual([[[BOT_ID, 'Scout']], ['scout']])
     await third.bots.delete({ botId: BOT_ID, deleteFolder: true })
     await third.stop()
@@ -154,7 +156,7 @@ describe('a bot that moves here', () => {
 
     const second = start()
     for (const cancelled of [move, otherMove]) {
-      expect(await second.arrivals.arrive(cancelled, input)).toEqual({ answer: 'cancelled' })
+      expect(await second.arrivals.arrive(cancelled, input)).toBe('cancelled')
       expect(await second.arrivals.open(cancelled)).toBe('cancelled')
     }
     expect([second.live(), homes(), waiting()]).toEqual([[], [], []])
@@ -238,6 +240,32 @@ describe('a bot that moves here', () => {
     expect(await arrivals.cancel(move)).toBe('cancelled')
   })
 
+  it('goes live only with the newest whole copy of its files', async () => {
+    const first = start()
+    const { arrivals } = first
+    await arrivals.arrive(move, input)
+    expect(await arrivals.open(move)).toBe('absent')
+    await sendHome(first, 2, 'whole')
+    const cut = arrivals.keepHome(move, 3, async (folder) => {
+      mkdirSync(folder)
+      writeFileSync(join(folder, 'SOUL.md'), 'half')
+      throw new Error('stopped')
+    })
+    await expect(cut).rejects.toThrow('stopped')
+    for (const late of [1, 2]) {
+      await expect(sendHome(first, late, 'old')).rejects.toThrow('bot_move_changed')
+    }
+    const kept = () => first.store.parts.bots.getBotOfferRow('botArrival', move.moveId)?.home?.copy
+    expect(kept()).toBe(2)
+    const copies = () => readdirSync(join(root, 'arriving-bots', waiting()[0]!))
+    expect(copies()).toEqual(['home-2'])
+    await sendHome(first, 3, 'newest')
+    expect(copies()).toEqual(['home-3'])
+    expect(await arrivals.open(move)).toBe('arrived')
+    expect(textOf('bots', 'scout', 'SOUL.md')).toBe('newest')
+    await expect(sendHome(first, 4, 'late')).rejects.toThrow('bot_move_changed')
+  })
+
   it('keeps nothing when its first save fails', async () => {
     const { store, arrivals } = start()
     failSaveOf(store, 'arriving')
@@ -286,6 +314,7 @@ describe('a bot that moves here', () => {
     for (const bad of [{ botId: '/../../outside' }, { botId: 'a'.repeat(300) }, { moveId: '' }]) {
       await expect(arrivals.arrive({ ...otherMove, ...bad }, input)).rejects.toThrow()
     }
+    await sendHome(first, 1)
     expect([readdirSync(root).includes('outside'), waiting().length]).toEqual([false, 1])
     expect(await arrivals.open(move)).toBe('arrived')
     await expect(arrivals.arrive(otherMove, input)).rejects.toThrow('bot_move_bot_exists')
@@ -424,6 +453,7 @@ describe('a bot that moves here', () => {
     await expect(late).rejects.toThrow('bot_move_changed')
 
     await arrivals.arrive(otherMove, input)
+    await arrivals.keepHome(otherMove, 1, async (folder) => mkdirSync(folder))
     await arrivals.keepChat(otherMove.moveId, chatOf('one'), take)
     expect(await arrivals.open(otherMove)).toBe('arrived')
     expect(waiting()).toHaveLength(1)
