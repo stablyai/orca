@@ -16,6 +16,7 @@ import {
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_THREAD } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { RpcDispatcher } from '../rpc/dispatcher'
 import { LazyRpcMethodLoader } from '../rpc/lazy-rpc-method-group'
@@ -273,4 +274,59 @@ it('names a chat it cannot read and still answers the others', async () => {
   read.mockRejectedValueOnce(new Error('unreadable journal'))
   const [{ id }] = result.permissions
   expect(await call('permission.answer', { id, decision: 'deny' })).toMatchObject({ ok: true })
+})
+
+it('names a listed chat whose record cannot be found', async () => {
+  const { call, state } = await start()
+  const missing = 'claude_00000000_0000_4000_8000_000000000000'
+  vi.mocked(state.runtime.parts.overview.getWorktreePs).mockResolvedValue(
+    wire({
+      worktrees: [
+        {
+          worktreeId: 'w1',
+          displayName: 'demo-workspace',
+          agents: [{ paneKey: chatPaneKey(CHAT), orcaSessionId: missing, state: 'blocked' }]
+        }
+      ],
+      truncated: false
+    })
+  )
+  const listed = await call('permission.list')
+  expect(wire(listed.ok && listed.result)).toEqual({
+    permissions: [],
+    unreadableChats: [missing]
+  })
+})
+
+it('fails an ID that someone else answered the same way', async () => {
+  const { call, rig: current } = await start()
+  await ask(current)
+  const [{ id }] = await list(call)
+  const mutations = current.host.mutations
+  const real = mutations.respondToPrompt
+  vi.spyOn(mutations, 'respondToPrompt').mockImplementationOnce(async (caller, input) => {
+    // A person answers between this command's read and its answer.
+    await real(
+      { callerKey: 'desktop' },
+      {
+        ...input,
+        // ast-grep-ignore: test-no-wall-clock -- the host rejects an operation id minted at a fixed time
+        envelope: { ...input.envelope, clientOperationId: mintAgentSessionOperationId(Date.now()) }
+      }
+    )
+    return real(caller, input)
+  })
+  expect(await call('permission.answer', { id, decision: 'allow' })).toMatchObject(
+    refusal(/already answered/)
+  )
+})
+
+it('answers once when the same ID is sent twice at once', async () => {
+  const { call, rig: current } = await start()
+  await ask(current)
+  const [{ id }] = await list(call)
+  const replies = await Promise.all(
+    [1, 2].map(() => call('permission.answer', { id, decision: 'allow' }))
+  )
+  expect(replies.map((reply) => reply.ok).sort()).toEqual([false, true])
 })

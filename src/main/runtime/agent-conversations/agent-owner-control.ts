@@ -68,6 +68,9 @@ async function ownerChat(ctx: RpcContext, id: string) {
   }
   requireStructuredAgentAudience(ctx, resolved.record.provider)
   const running = resolveLineageRunningSession(resolved.store, resolved.record.sessionId)
+  if (running.kind === 'unverifiable') {
+    throw new AgentConversationRefusal(CODES.unavailable, running.reason)
+  }
   if (running.kind !== 'here') {
     refuse("This chat's current conversation is not on this computer.")
   }
@@ -128,8 +131,13 @@ async function openPermissions(ctx: RpcContext) {
       chat = await ownerChat(ctx, id)
       approvals = await openApprovals(chat)
     } catch (error) {
-      // A chat owner control does not reach, such as a bot group, is left to Orca.
-      if (!(error instanceof AgentConversationRefusal)) {
+      // A chat owner control does not reach, such as a bot group, is left to Orca. A refusal
+      // that only says the chat could not be read still names it.
+      if (
+        !(error instanceof AgentConversationRefusal) ||
+        error.code === CODES.unknown ||
+        error.code === CODES.unavailable
+      ) {
         console.warn(`Owner control could not read chat ${id}:`, error)
         unreadableChats.push(id)
       }
@@ -163,13 +171,24 @@ export async function permissionList(
   return { permissions: open.map(({ permission }) => permission), unreadableChats }
 }
 
-/** The one request an ID names, allowed once or denied. */
+let lastAnswer: Promise<unknown> = Promise.resolve()
+
+/** The one request an ID names, allowed once or denied. One answer at a time, so a second
+ *  command with the same ID lists after the first and finds nothing pending. */
 export async function permissionAnswer(
   ctx: RpcContext,
   request: { id: string; key: string; decision: 'allow' | 'deny' }
 ): Promise<PermissionAnswerResult> {
   await requireOwner(ctx, request.key)
-  const { id, decision } = request
+  const answered = lastAnswer.then(() => answerOpenPermission(ctx, request))
+  lastAnswer = answered.catch(() => {})
+  return answered
+}
+
+async function answerOpenPermission(
+  ctx: RpcContext,
+  { id, decision }: { id: string; decision: 'allow' | 'deny' }
+): Promise<PermissionAnswerResult> {
   const { open, unreadableChats } = await openPermissions(ctx)
   const prompt = open.find(({ permission }) => permission.id === id)
   if (!prompt) {
@@ -198,6 +217,13 @@ export async function permissionAnswer(
   })
   if (!result.ok) {
     throw new AgentConversationRefusal(CODES.notOpen, result.refusal.message)
+  }
+  // The host reports success when someone else already gave the same answer.
+  if (result.value.resolution.resolvedBy !== CALLER.callerKey) {
+    throw new AgentConversationRefusal(
+      CODES.notOpen,
+      'That request was already answered in Orca. Nothing was answered.'
+    )
   }
   return { id, decision }
 }
