@@ -131,6 +131,186 @@ it.each([0, 100])(
   }
 )
 
+function openCodeModelMenu(ids: readonly string[]) {
+  return [
+    {
+      id: 'model',
+      name: 'Model',
+      type: 'select' as const,
+      currentValue: ids[0] ?? '',
+      options: ids.map((id) => ({ value: id, name: id }))
+    }
+  ]
+}
+
+function fakeOpenCodeListingConnection(
+  onStart: (
+    received:
+      | ((session: {
+          kind: 'new'
+          sessionId: string
+          response: { sessionId: string; configOptions: ReturnType<typeof openCodeModelMenu> }
+        }) => void)
+      | undefined,
+    report: (ids: readonly string[]) => void
+  ) => ReturnType<typeof openCodeModelMenu>
+) {
+  let notify: ((event: AcpSessionEvent) => void) | undefined
+  const report = (ids: readonly string[]) =>
+    notify?.({
+      kind: 'known',
+      notification: {
+        sessionId: 'probe',
+        update: { sessionUpdate: 'config_option_update', configOptions: openCodeModelMenu(ids) }
+      }
+    })
+  return {
+    initialize: async () => ({
+      protocolVersion: 1,
+      agentCapabilities: { sessionCapabilities: { delete: {} } }
+    }),
+    subscribe: (listener: (event: AcpSessionEvent) => void) => {
+      notify = listener
+      return () => {
+        notify = undefined
+      }
+    },
+    start: async (_: unknown, received?: Parameters<typeof onStart>[0]) => {
+      const configOptions = onStart(received, report)
+      return {
+        kind: 'new' as const,
+        sessionId: 'probe',
+        response: { sessionId: 'probe', configOptions }
+      }
+    },
+    deleteSession: async () => ({}),
+    setConfigOption: async () => ({ configOptions: [] }),
+    close: async () => true
+  }
+}
+
+it('settles chained updates, fast same-read updates, and shrink-only removals without delaying complete fast listings', async () => {
+  const spec = acpLaunchSpecFor('opencode')!
+  const listing = { kind: 'session' as const, listingNamesConfiguredModel: false }
+  vi.useFakeTimers()
+  try {
+    const fastComplete = await readSessionModels({
+      spec,
+      listing,
+      workspace: '/work',
+      connection: fakeOpenCodeListingConnection((received) => {
+        vi.advanceTimersByTime(400)
+        const configOptions = openCodeModelMenu(['builtin/a'])
+        received?.({
+          kind: 'new',
+          sessionId: 'probe',
+          response: { sessionId: 'probe', configOptions }
+        })
+        return configOptions
+      })
+    })
+    expect(fastComplete.models.map((model) => model.id)).toEqual(['builtin/a'])
+
+    const chainedSlow = readSessionModels({
+      spec,
+      listing,
+      workspace: '/work',
+      connection: fakeOpenCodeListingConnection((received, report) => {
+        vi.advanceTimersByTime(5_140)
+        const configOptions = openCodeModelMenu(['builtin/a'])
+        received?.({
+          kind: 'new',
+          sessionId: 'probe',
+          response: { sessionId: 'probe', configOptions }
+        })
+        setTimeout(() => report(['builtin/a', 'nexus-fireworks/b']), 100)
+        setTimeout(() => report(['builtin/a', 'nexus-fireworks/b', 'magpie/deepseek']), 300)
+        return configOptions
+      })
+    })
+    await vi.runAllTimersAsync()
+    expect((await chainedSlow).models.map((model) => model.id)).toEqual([
+      'builtin/a',
+      'nexus-fireworks/b',
+      'magpie/deepseek'
+    ])
+
+    const fastSameRead = readSessionModels({
+      spec,
+      listing,
+      workspace: '/work',
+      connection: fakeOpenCodeListingConnection((received, report) => {
+        vi.advanceTimersByTime(400)
+        const configOptions = openCodeModelMenu(['builtin/a'])
+        received?.({
+          kind: 'new',
+          sessionId: 'probe',
+          response: { sessionId: 'probe', configOptions }
+        })
+        report(['builtin/a', 'nexus-fireworks/b'])
+        setTimeout(() => report(['builtin/a', 'nexus-fireworks/b', 'magpie/deepseek']), 100)
+        return configOptions
+      })
+    })
+    await vi.runAllTimersAsync()
+    expect((await fastSameRead).models.map((model) => model.id)).toEqual([
+      'builtin/a',
+      'nexus-fireworks/b',
+      'magpie/deepseek'
+    ])
+
+    const shrinkOnly = readSessionModels({
+      spec,
+      listing,
+      workspace: '/work',
+      connection: fakeOpenCodeListingConnection((received, report) => {
+        vi.advanceTimersByTime(5_140)
+        const configOptions = openCodeModelMenu(['opencode/free', 'anthropic/claude'])
+        received?.({
+          kind: 'new',
+          sessionId: 'probe',
+          response: { sessionId: 'probe', configOptions }
+        })
+        setTimeout(() => report(['anthropic/claude']), 100)
+        return configOptions
+      })
+    })
+    await vi.runAllTimersAsync()
+    expect((await shrinkOnly).models.map((model) => model.id)).toEqual(['anthropic/claude'])
+
+    const baseConnection = fakeOpenCodeListingConnection((received, report) => {
+      vi.advanceTimersByTime(4_900)
+      const configOptions = openCodeModelMenu(['builtin/a'])
+      received?.({
+        kind: 'new',
+        sessionId: 'probe',
+        response: { sessionId: 'probe', configOptions }
+      })
+      setTimeout(() => report(['builtin/a', 'magpie/deepseek']), 150)
+      return configOptions
+    })
+    const borderlineSlow = readSessionModels({
+      spec,
+      listing,
+      workspace: '/work',
+      connection: {
+        ...baseConnection,
+        initialize: async () => {
+          vi.advanceTimersByTime(200)
+          return baseConnection.initialize()
+        }
+      }
+    })
+    await vi.runAllTimersAsync()
+    expect((await borderlineSlow).models.map((model) => model.id)).toEqual([
+      'builtin/a',
+      'magpie/deepseek'
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 async function readRestingOptions(
   agent: string,
   spec: AcpLaunchSpec,
