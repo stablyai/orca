@@ -19,6 +19,7 @@ export function getDefaultRightSidebarActivityItems({
   sourceControlShortcut,
   checksShortcut,
   portsShortcut,
+  sessionHistoryShortcut = '',
   isBot = false,
   showsHomeTab = isBot,
   needsYou = 0,
@@ -30,6 +31,7 @@ export function getDefaultRightSidebarActivityItems({
   sourceControlShortcut: string
   checksShortcut: string
   portsShortcut: string
+  sessionHistoryShortcut?: string
   isBot?: boolean
   showsHomeTab?: boolean
   needsYou?: number
@@ -106,7 +108,7 @@ export function getDefaultRightSidebarActivityItems({
       id: 'vault',
       icon: AgentSessionHistoryIcon,
       title: t('auto.components.right.sidebar.index.aiVaultSessionHistory', 'Agents'),
-      shortcut: ''
+      shortcut: sessionHistoryShortcut
     },
     {
       id: 'workspaces',

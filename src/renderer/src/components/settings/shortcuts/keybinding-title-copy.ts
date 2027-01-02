@@ -22,6 +22,7 @@ type StaticKeybindingActionId = Exclude<
 const STATIC_TITLE_COPY = {
   'worktree.quickOpen': () => translate('keybindings.title.1d1d2ec47b', 'Go to file'),
   'app.settings': () => translate('keybindings.title.e316152321', 'Open settings'),
+  'app.shortcuts': () => translate('keybindings.title.appShortcuts', 'Open keyboard shortcuts'),
   'app.forceReload': () => translate('keybindings.title.8a1982d598', 'Force reload'),
   'worktree.palette': () => translate('keybindings.title.worktreePalette', 'Search everything'),
   'worktree.navigateUp': () =>
@@ -49,6 +50,8 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.44e8b7dcb5', 'Show source control'),
   'sidebar.checks.toggle': () => translate('keybindings.title.e37b19864c', 'Show checks'),
   'sidebar.ports.toggle': () => translate('keybindings.title.cb816639bd', 'Show ports'),
+  'sidebar.sessionHistory.toggle': () =>
+    translate('keybindings.title.sidebarSessionHistoryToggle', 'Show Agent Session History'),
   'sidebar.sleepingWorkspaces.toggle': () =>
     translate('keybindings.title.437260810f', 'Toggle sleeping workspaces'),
   'sidebar.focusWorktreeList': () =>

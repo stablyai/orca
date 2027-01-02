@@ -299,6 +299,22 @@ export function createAppCommandHandlers(
           : revealRightSidebarTab('sidebar.sourceControl.toggle', 'source-control')
     ],
     ['sidebar.checks.toggle', () => revealRightSidebarTab('sidebar.checks.toggle', 'checks')],
-    ['sidebar.ports.toggle', () => revealRightSidebarTab('sidebar.ports.toggle', 'ports')]
+    ['sidebar.ports.toggle', () => revealRightSidebarTab('sidebar.ports.toggle', 'ports')],
+    [
+      'sidebar.sessionHistory.toggle',
+      () =>
+        rightSidebarRevealable
+          ? claim('sidebar.sessionHistory.toggle', () => actions.showAiVaultSearch())
+          : false
+    ],
+    [
+      'app.shortcuts',
+      () =>
+        claim('app.shortcuts', () => {
+          const store = useAppStore.getState()
+          store.openSettingsTarget({ pane: 'shortcuts', repoId: null })
+          store.openSettingsPage()
+        })
+    ]
   ])
 }
