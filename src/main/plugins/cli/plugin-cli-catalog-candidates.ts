@@ -233,16 +233,12 @@ export async function catalogUpdateCandidate(
       { pluginKey: entry.pluginKey }
     )
   }
-  // Why: refreshSource() returns a stale state instead of throwing when a cached snapshot exists.
+  // A failed refresh is returned, not thrown, when an older copy of the catalog exists.
   const refreshed = await catalogs.marketplace.refreshSource(state.id).catch((error: unknown) => {
     throw gitFailure(host, state.source.url, error)
   })
-  if (refreshed?.stale) {
-    throw gitFailure(
-      host,
-      state.source.url,
-      new Error(refreshed.error ?? 'Catalog refresh failed.')
-    )
+  if (refreshed.error) {
+    throw gitFailure(host, state.source.url, new Error(refreshed.error))
   }
   if (settleDropped && !(await catalogs.marketplace.findPlugin(state.id, entry.pluginKey))) {
     return {
