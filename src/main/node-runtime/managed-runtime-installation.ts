@@ -14,6 +14,7 @@ import { RevisionedState, type RevisionClock } from '../runtime/events/revisione
 import {
   resolveInstalledRuntimeRelease,
   runtimeReleaseMayBePublished,
+  RUNTIME_REPAIR_SUFFIX,
   type ManagedRuntime
 } from './managed-runtime-release'
 import {
@@ -120,7 +121,7 @@ export class ManagedRuntimeInstallation {
     return this.state.subscribe(onChange)
   }
 
-  // Startup cleanup can delete a damaged copy, so only a removal makes a known version unknown.
+  // Keep the last known version through transient absence during repair.
   private noteInstalled(version: string | null | undefined, removed = false): void {
     if (version || removed) {
       this.noted = version
@@ -294,8 +295,9 @@ export class ManagedRuntimeInstallation {
       this.publish(run, patch)
     }
     try {
-      // A removal queued ahead of this install may have changed it.
-      this.readReleases()
+      if (this.runtime.noteInstalled) {
+        this.readReleases()
+      }
       await this.runtime.refreshPin?.(signal)
       const pin = this.runtime.pin()
       if (!pin) {
@@ -365,7 +367,12 @@ export class ManagedRuntimeInstallation {
       console.warn(`[managed-runtime] ${this.agent} releases unreadable; not reclaiming this run`)
       return
     }
-    await this.reclaimOlderThan(release?.version ?? null, null)
+    // Keep the repair target across restarts until the user removes or replaces it.
+    const repair = !release && this.runtime.noteInstalled ? this.noted : null
+    await this.reclaimOlderThan(
+      release?.version ?? repair ?? null,
+      repair ? `${repair}${RUNTIME_REPAIR_SUFFIX}` : null
+    )
   }
 
   /** Keep the release launches resolve to and the one running chats may still use. */

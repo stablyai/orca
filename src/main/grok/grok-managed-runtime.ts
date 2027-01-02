@@ -92,7 +92,7 @@ async function fetchNpmPin(signal?: AbortSignal): Promise<ManagedRuntimePin | nu
   }
 }
 
-const UNIFIED_VERSION = /^\d+\.\d+\.\d+$/
+const UNIFIED_VERSION = /^2\.\d+\.\d+$/
 const FEED_TEXT_MAX_BYTES = 4 * 1024
 const UNIFIED_OS: Partial<Record<NodeJS.Platform, string>> = {
   darwin: 'macos',
