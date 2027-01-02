@@ -5,6 +5,7 @@ import {
   normalizeGitErrorMessage,
   stripCredentialsFromMessage
 } from './git-remote-error'
+import { pushHookFailureSummary } from './git-push-hook-failure'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -73,6 +74,45 @@ describe('normalizeGitErrorMessage', () => {
         ' ! [rejected] main -> main (stale info)',
         "error: failed to push some refs to 'origin'"
       ].join('\n')
+    )
+  })
+
+  // Real Git 2.43 output of a husky v9 hook whose test run prints other failures' wording.
+  it('blames the pre-push hook for a push it stopped, whatever its output says', () => {
+    const hookStderr = [
+      'fatal: Authentication failed for https://example.com/a.git',
+      ' x shows permission denied for a non-fast-forward push',
+      'Tests: 1 failed, 41 passed'
+    ]
+    const summary = "error: failed to push some refs to '/work/origin.git'"
+    const normalizePush = (stderr: string[]): string =>
+      normalizeGitErrorMessage(
+        Object.assign(new Error(['Command failed: git push origin HEAD', ...stderr].join('\n')), {
+          stdout: 'husky - pre-push script failed (code 1)\n',
+          stderr: `${stderr.join('\n')}\n`
+        }),
+        'push'
+      )
+
+    const stoppedByHook = normalizePush([...hookStderr, summary])
+    expect(stoppedByHook).toBe(
+      [
+        'Pre-push hook failed.',
+        'husky - pre-push script failed (code 1)',
+        ...hookStderr,
+        summary
+      ].join('\n')
+    )
+    expect(pushHookFailureSummary(stoppedByHook)).toBe('Pre-push hook failed.')
+
+    const longLine = `${'x'.repeat(17_000)} Authorization: Bearer abc123 expected true`
+    const stoppedAfterLongLine = normalizePush([longLine, summary])
+    expect(stoppedAfterLongLine).toContain('expected true')
+    expect(stoppedAfterLongLine).not.toContain('abc123')
+
+    const refStatus = ' ! [rejected]        HEAD -> main (fetch first)'
+    expect(normalizePush([...hookStderr, 'To /work/origin.git', refStatus, summary])).toBe(
+      'Push rejected: remote has newer commits (non-fast-forward). Please pull or sync first.'
     )
   })
 

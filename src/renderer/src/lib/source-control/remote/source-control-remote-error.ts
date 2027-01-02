@@ -12,10 +12,7 @@ import {
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
 } from '../../../../../shared/git/remotes/git-remote-error'
-import {
-  isPushHookFailure,
-  summarizePushFailure
-} from '../../../../../shared/source-control/recovery/source-control-push-failure'
+import { pushHookFailureSummary } from '#shared/git/remotes/git-push-hook-failure'
 import {
   type PullLikeOperation,
   type PushLikeOperation,
@@ -36,10 +33,11 @@ export function isNonFastForwardRemoteError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false
   }
-  const message = stripAnsiEscapeSequences(error.message)
+  const message = stripAnsiEscapeSequences(unwrapIpcErrorMessage(error.message) ?? error.message)
   return (
-    /non-fast-forward|fetch first|updates were rejected|stale info/i.test(message) ||
-    formatSubmodulePushFailureDetail(error.message)?.includes('has remote changes') === true
+    pushHookFailureSummary(message) === null &&
+    (/non-fast-forward|fetch first|updates were rejected|stale info/i.test(message) ||
+      formatSubmodulePushFailureDetail(error.message)?.includes('has remote changes') === true)
   )
 }
 
@@ -211,6 +209,12 @@ export function resolveRemoteOperationErrorMessage(
     )
   }
 
+  const pushStageOperation = requestedOperation(options, PUSH_STAGE_OPERATION_PRECEDENCE)
+  const hookSummary = pushStageOperation ? pushHookFailureSummary(message) : null
+  if (pushStageOperation && hookSummary) {
+    return pushHookBlockedMessage(pushStageOperation, hookSummary)
+  }
+
   const pullLikeOperation = requestedOperation(options, PULL_LIKE_OPERATION_PRECEDENCE) ?? 'pull'
 
   // Checked first: a conflict line quotes file names and commit subjects.
@@ -245,11 +249,6 @@ export function resolveRemoteOperationErrorMessage(
           'The push destination changed. Refresh and review the remote branch.'
         )
     }
-  }
-
-  const pushStageOperation = requestedOperation(options, PUSH_STAGE_OPERATION_PRECEDENCE)
-  if (pushStageOperation && isPushHookFailure(message)) {
-    return pushHookBlockedMessage(pushStageOperation, summarizePushFailure(message))
   }
 
   // Sync already pulled; NFF means the remote raced before its inner push. Choose sync wording before the shared push path, never misleading Pull first advice.
