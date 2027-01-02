@@ -5,20 +5,19 @@ import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const thread = (isResolved: boolean): PRComment[] => [
-  {
-    id: 102,
-    author: 'sam',
-    authorAvatarUrl: '',
-    body: 'Rename this',
-    createdAt: '2026-12-16T09:00:00Z',
-    url: 'https://github.com/acme/app/pull/42#discussion_r102',
-    threadId: 'thread-1',
-    path: 'src/app.ts',
-    line: 12,
-    isResolved
-  }
-]
+const comment = (threadId: string, isResolved: boolean): PRComment => ({
+  id: threadId === 'thread-1' ? 102 : 103,
+  author: 'sam',
+  authorAvatarUrl: '',
+  body: 'Rename this',
+  createdAt: '2026-12-16T09:00:00Z',
+  url: 'https://github.com/acme/app/pull/42#discussion_r102',
+  threadId,
+  path: 'src/app.ts',
+  line: 12,
+  isResolved
+})
+const thread = (isResolved: boolean) => [comment('thread-1', isResolved)]
 
 function setup(loaded: PRComment[]) {
   const save = Promise.withResolvers<boolean>()
@@ -35,8 +34,9 @@ function setup(loaded: PRComment[]) {
       prComments.mockReturnValueOnce(reply.promise)
       return reply
     },
-    resolve: (resolved: boolean) =>
-      store.getState().resolveReviewThread(TEST_REPO.path, 42, 'thread-1', resolved, options),
+    resolve: (resolved: boolean, threadId = 'thread-1') =>
+      store.getState().resolveReviewThread(TEST_REPO.path, 42, threadId, resolved, options),
+    shown: () => Object.values(store.getState().commentsCache)[0]?.data?.map((c) => c.isResolved),
     saved: () => Object.values(store.getState().commentsCache)[0]?.data?.[0].isResolved
   }
 }
@@ -76,4 +76,26 @@ describe.each([true, false])('changing a review thread to resolved=%s during a r
     expect(await saving).toBe(false)
     expect(saved()).toBe(!next)
   })
+
+  it.each([true, false])(
+    'puts two refused threads back to what the newest read brought, loaded before=%s',
+    async (loadedBefore) => {
+      const { save, read, holdRead, resolve, shown } = setup([
+        comment('thread-1', !next),
+        comment('thread-2', !next)
+      ])
+      if (loadedBefore) {
+        await read()
+      }
+      const saving = [resolve(next), resolve(next, 'thread-2')]
+      const reply = holdRead()
+      const reading = read()
+      reply.resolve([comment('thread-1', next), comment('thread-2', !next)])
+      await reading
+      expect(shown()).toEqual([next, next])
+      save.resolve(false)
+      expect(await Promise.all(saving)).toEqual([false, false])
+      expect(shown()).toEqual([next, !next])
+    }
+  )
 })

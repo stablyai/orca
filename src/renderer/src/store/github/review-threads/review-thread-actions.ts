@@ -15,7 +15,8 @@ import {
 } from '../work-items/work-item-routing'
 import {
   inflightCommentsRequests,
-  pendingReviewThreadResolutions
+  pendingReviewThreadResolutions,
+  type PendingReviewThreadResolution
 } from '../requests/request-coordination'
 import {
   reviewThreadInFlightKey,
@@ -75,7 +76,11 @@ export const createReviewThreadActions = (
           })
         }
 
-        const pendingResolution = { cacheKey, threadId, resolved: resolve }
+        const pendingResolution: PendingReviewThreadResolution = {
+          cacheKey,
+          threadId,
+          resolved: resolve
+        }
         pendingReviewThreadResolutions.add(pendingResolution)
         let ok = false
         try {
@@ -119,6 +124,7 @@ export const createReviewThreadActions = (
             .get(cacheKey)
             ?.patches.push((comments) => markPRCommentThreadResolved(comments, threadId, resolve))
         } else {
+          const { readResolved } = pendingResolution
           set((s) => {
             const entry = s.commentsCache[cacheKey]
             if (!entry?.data) {
@@ -130,9 +136,9 @@ export const createReviewThreadActions = (
                 [cacheKey]: {
                   ...entry,
                   data:
-                    previousThreadComments.length > 0
+                    readResolved === undefined
                       ? restorePRCommentThreadSnapshot(entry.data, previousThreadComments)
-                      : markPRCommentThreadResolved(entry.data, threadId, !resolve)
+                      : markPRCommentThreadResolved(entry.data, threadId, readResolved)
                 }
               }
             }

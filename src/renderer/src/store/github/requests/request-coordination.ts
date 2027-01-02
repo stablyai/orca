@@ -47,9 +47,12 @@ export type PRCommentReactionChange = {
   content: GitHubReactionContent
   reacted: boolean
 }
-type ReviewThreadResolutionChange = {
+export type PendingReviewThreadResolution = {
+  cacheKey: string
   threadId: string
   resolved: boolean
+  /** What the newest read brought, which a refused change goes back to. */
+  readResolved?: boolean
 }
 export type InflightComments = {
   promise: Promise<PRComment[] | null>
@@ -82,9 +85,7 @@ export const confirmedIssueEdits = new WeakSet<IssueInfo>()
 export const inflightChecksRequests = new Map<string, InflightChecks>()
 export const inflightCommentsRequests = new Map<string, InflightComments>()
 export const pendingPRCommentReactions = new Set<PRCommentReactionChange & { cacheKey: string }>()
-export const pendingReviewThreadResolutions = new Set<
-  ReviewThreadResolutionChange & { cacheKey: string }
->()
+export const pendingReviewThreadResolutions = new Set<PendingReviewThreadResolution>()
 export const inflightWorkItemsRequests = new Map<string, InflightWorkItems>()
 export const inflightProjectViewRequests = new Map<string, InflightProjectView>()
 export const prRequestGenerations = new Map<string, number>()
