@@ -322,6 +322,13 @@ export async function acquireAcpStructuredSession(input: {
       slot.dispose()
     }
   }
+  // A key can change between reading it and subscribing to retirements on the new connection.
+  if (
+    spawnedLaunch.apiKeyRevision !== undefined &&
+    spawnedLaunch.apiKeyRevision !== deps.spec.hostBackend?.selectionRevision?.()
+  ) {
+    child.authRetired = true
+  }
   session = child
   childState.assertAcpStartingSession(child, input.abandoned)
   const launchAccount = acpLaunchAccountProof(
