@@ -59,7 +59,9 @@ import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 const onlyShared = (botId: string | null, sharedBotId: string | undefined): string | null =>
   botId === sharedBotId ? botId : null
 
-function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
+type NameFor = (name: string | undefined) => string | undefined
+
+function slackState(state: ConnectorBotSlackState, nameFor: NameFor): ConnectorBotSlackState {
   switch (state.state) {
     case 'not_created':
       return { state: 'not_created' }
@@ -81,7 +83,7 @@ function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
         botUserId: state.botUserId,
         installerUserId: state.installerUserId,
         teamName: state.teamName,
-        installerName: state.installerName,
+        installerName: nameFor(state.installerName),
         updateNeeded: state.updateNeeded,
         updateAvailable: state.updateAvailable,
         postAs: state.postAs,
@@ -95,12 +97,13 @@ function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
 }
 
 export function botShareSlackState(
-  state: ConnectorBotSlackStateResponse
+  state: ConnectorBotSlackStateResponse,
+  nameFor: NameFor = (name) => name
 ): ConnectorBotSlackStateResponse {
   return {
-    ...slackState(state),
+    ...slackState(state, nameFor),
     ...(state.teams
-      ? ({ teams: state.teams.map(slackState) } satisfies AddedReplyField<
+      ? ({ teams: state.teams.map((team) => slackState(team, nameFor)) } satisfies AddedReplyField<
           ConnectorBotSlackStateResponse,
           'teams'
         >)

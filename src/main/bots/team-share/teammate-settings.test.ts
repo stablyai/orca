@@ -385,12 +385,36 @@ describe("a shared bot's settings", () => {
           id: `p${at}`,
           botId: TEAMMATE.botId,
           state: 'connected',
-          owner: { id: `o${at}`, name }
+          owner: { id: name, name }
         }))
       })
-      return JSON.stringify([bot, status, plugin])
+      const ownerName = 'maya@example.com'
+      const installed = { state: 'installed', teamId: 'T1', appId: 'A1', botUserId: 'U1' } as const
+      const slack = seen['bots.slack.state']({
+        ...installed,
+        installerUserId: 'U2',
+        installerName: ownerName
+      })
+      const telegram = seen['bots.telegram.state']({
+        bots: [
+          {
+            telegramBotId: '1',
+            botId: TEAMMATE.botId,
+            botUsername: 'scout',
+            ownerName,
+            pollState: 'connected'
+          }
+        ]
+      })
+      const lark = seen['bots.lark.state']({
+        apps: [
+          { appId: 'a', region: 'lark', botId: TEAMMATE.botId, ownerName, wsState: 'connected' }
+        ]
+      })
+      return JSON.stringify([bot, status, plugin, slack, telegram, lark])
     }
     expect(accounts(false).match(/"name":"maya@example.com"/g)).toHaveLength(2)
+    expect(accounts(false).match(/(owner|installer)Name":"maya@example.com"/g)).toHaveLength(3)
     expect(accounts(true)).not.toContain('@')
     expect(accounts(true)).toMatch(/"name":"Team line".*"name":"Maya"/)
   })

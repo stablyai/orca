@@ -155,6 +155,9 @@ export function botShareScopedView(
     runtime.parts.bots.records.list().find((bot) => bot.id === scope.botId)
   const connectsHere = () =>
     scope.member !== true && !onlyOwnerConnects(runtime.parts.bots.records.shareRoles, scope)
+  /** A name as this person may read it. */
+  const nameFor = (name: string | undefined): string | undefined =>
+    readsNoAddresses(scope) ? (nameForBot(name) ?? undefined) : name
   return {
     'bots.list': (bots) => {
       const ownerName = hostOwnerName()
@@ -198,22 +201,30 @@ export function botShareScopedView(
         : shown
     },
     'bots.github.state': (state) => botShareGitHubState(state, sharedBot()),
-    'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
-    'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
-    'bots.lark.state': (state) => botShareLarkState(state, scope.botId, connectsHere()),
+    'bots.discord.state': (state) => {
+      const shown = botShareDiscordState(state, sharedBot())
+      const accounts = shown.accounts.map((account) => ({
+        ...account,
+        displayName: nameFor(account.displayName) ?? ''
+      }))
+      return { ...shown, accounts }
+    },
+    'bots.telegram.state': (state) => {
+      const { bots } = botShareTelegramState(state, scope.botId)
+      return { bots: bots.map((bot) => ({ ...bot, ownerName: nameFor(bot.ownerName) })) }
+    },
+    'bots.lark.state': (state) => {
+      const { apps } = botShareLarkState(state, scope.botId, connectsHere())
+      return { apps: apps.map((app) => ({ ...app, ownerName: nameFor(app.ownerName) })) }
+    },
     'bots.plugin.state': (state) => {
       const shown = botSharePluginState(state, scope.botId, connectsHere())
-      return readsNoAddresses(scope)
-        ? {
-            ...shown,
-            accounts: shown.accounts.map(({ owner, ...account }) => ({
-              ...account,
-              ...(owner
-                ? { owner: { id: owner.id, name: nameForBot(owner.name) ?? undefined } }
-                : {})
-            }))
-          }
-        : shown
+      const accounts = shown.accounts.map(({ owner, ...account }) => ({
+        ...account,
+        // Some apps use the mail address as the id as well.
+        ...(owner ? { owner: { id: nameFor(owner.id) ?? '', name: nameFor(owner.name) } } : {})
+      }))
+      return { ...shown, accounts }
     },
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
@@ -225,7 +236,7 @@ export function botShareScopedView(
         runtime.parts.bots.records.shareRoles.hasMembers(scope.botId)
       ),
     'bots.activity': () => readBotShareActivity(runtime, scope),
-    'bots.slack.state': botShareSlackState,
+    'bots.slack.state': (state) => botShareSlackState(state, nameFor),
     'bots.teams.state': (state) =>
       botShareTeamsState(state, runtime.parts.bots.getConnectorCloud()?.origin()),
     'bots.composio.status': botShareComposioStatus,
