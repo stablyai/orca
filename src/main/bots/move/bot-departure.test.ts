@@ -391,6 +391,24 @@ describe('a bot that moves away', () => {
     drain.dispose()
   })
 
+  // A chat locked after the last look for locks could never be written to again.
+  it('locks no chat any more once it is called off, and waits for the one that is being locked', async () => {
+    const { departures, id, ended } = await locked()
+    const { moveId } = moveOf(id)
+    const saved = Promise.withResolvers<void>()
+    const first = departures.lockChat(moveId, async () => {
+      await saved.promise
+      return ended.push('chat locked')
+    })
+    const off = departures.callOff(id)
+    const second = departures.lockChat(moveId, async () => ended.push('too late'))
+    await new Promise((done) => setImmediate(done))
+    saved.resolve()
+    expect([await first, await off, await second]).toEqual([1, 'here', null])
+    expect(ended).toEqual(['chat locked', 'cancelled'])
+    expect(await departures.lockChat(moveId, async () => ended.push('too late'))).toBeNull()
+  })
+
   it('opens no move for a bot that was deleted while it was locked', async () => {
     const { departures, bots, id, cloud, store } = await locked()
     await bots.delete({ botId: id, deleteFolder: true })

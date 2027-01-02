@@ -1088,6 +1088,11 @@
         "settingPath": "Configurações › Experimental › Barra lateral unificada",
         "close": "Fechar",
         "failed": "Não foi possível salvar a nova barra lateral. Tente novamente."
+      },
+      "statusTip": {
+        "title": "Agrupar threads por status",
+        "body": "Veja rapidamente o que precisa da sua atenção e o que já foi concluído. Altere quando quiser em Opções de threads.",
+        "accept": "Agrupar por status"
       }
     },
     "agentElsewhere": "em {{workspace}}"
@@ -26987,7 +26992,11 @@
         "titleLimitHit": "Limite da conta atingido",
         "titleModelLimitHit": "Limite de {{model}} atingido",
         "titleUnnamedModelLimitHit": "Limite do modelo atingido",
-        "titleIsBack": "{{agent}} está disponível novamente",
+        "titleSessionReset": "{{agent}}: limite da sessão redefinido",
+        "titleWeeklyReset": "{{agent}}: limite semanal redefinido",
+        "titleWeeklyModelReset": "{{agent}}: limite semanal do modelo redefinido",
+        "titleCreditsReset": "{{agent}}: limite de uso extra redefinido",
+        "titleLimitReset": "{{agent}}: limite redefinido",
         "backAt": "Disponível às {{time}}",
         "backOn": "Disponível: {{time}}",
         "autoAt": "Auto às {{time}}",

@@ -477,6 +477,11 @@
         "settingPath": "Einstellungen › Experimentell › Einheitliche Seitenleiste",
         "close": "Schließen",
         "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut."
+      },
+      "statusTip": {
+        "title": "Threads nach Status gruppieren",
+        "body": "Auf einen Blick sehen, was Aufmerksamkeit braucht und was erledigt ist. Jederzeit in den Thread-Optionen änderbar.",
+        "accept": "Nach Status gruppieren"
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -25857,7 +25862,11 @@
         "titleLimitHit": "Kontolimit erreicht",
         "titleModelLimitHit": "Limit für {{model}} erreicht",
         "titleUnnamedModelLimitHit": "Modell-Limit erreicht",
-        "titleIsBack": "{{agent}} ist wieder verfügbar",
+        "titleSessionReset": "{{agent}}: Sitzungslimit zurückgesetzt",
+        "titleWeeklyReset": "{{agent}}: Wochenlimit zurückgesetzt",
+        "titleWeeklyModelReset": "{{agent}}: Wochenlimit für das Modell zurückgesetzt",
+        "titleCreditsReset": "{{agent}}: Limit für zusätzliche Nutzung zurückgesetzt",
+        "titleLimitReset": "{{agent}}: Limit zurückgesetzt",
         "backAt": "Wieder da um {{time}}",
         "backOn": "Wieder da: {{time}}",
         "autoAt": "Auto um {{time}}",

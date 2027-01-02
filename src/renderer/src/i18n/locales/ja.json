@@ -23872,7 +23872,11 @@
         "titleLimitHit": "アカウントの上限に達しました",
         "titleModelLimitHit": "{{model}} の上限に達しました",
         "titleUnnamedModelLimitHit": "モデルの上限に達しました",
-        "titleIsBack": "{{agent}} の利用枠が回復しました",
+        "titleSessionReset": "{{agent}} のセッションの上限がリセットされました",
+        "titleWeeklyReset": "{{agent}} の週間の上限がリセットされました",
+        "titleWeeklyModelReset": "{{agent}} のモデル別の週間上限がリセットされました",
+        "titleCreditsReset": "{{agent}} の追加使用量の上限がリセットされました",
+        "titleLimitReset": "{{agent}} の上限がリセットされました",
         "backAt": "{{time}} に利用可能",
         "backOn": "{{time}} に利用可能",
         "autoAt": "{{time}} に自動続行",
@@ -27769,6 +27773,11 @@
         "settingPath": "設定 › 実験的機能 › 統合サイドバー",
         "close": "閉じる",
         "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。"
+      },
+      "statusTip": {
+        "title": "スレッドを状態別にグループ化",
+        "body": "対応が必要なものと完了したものがひと目でわかります。スレッドのオプションからいつでも変更できます。",
+        "accept": "状態別にグループ化"
       }
     },
     "agentElsewhere": "{{workspace}} 内"

@@ -477,6 +477,11 @@
         "settingPath": "Ayarlar › Deneysel › Birleşik kenar çubuğu",
         "close": "Kapat",
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin."
+      },
+      "statusTip": {
+        "title": "İleti dizilerini duruma göre gruplandırın",
+        "body": "Nelerin sizi beklediğini ve nelerin tamamlandığını bir bakışta görün. Bunu istediğiniz zaman İleti dizisi seçenekleri bölümünde değiştirebilirsiniz.",
+        "accept": "Duruma göre gruplandır"
       }
     },
     "agentElsewhere": "{{workspace}} içinde"
@@ -25859,7 +25864,11 @@
         "titleCanContinueNow": "{{agent}} şimdi devam edebilir",
         "turnOnAutoContinue": "Sınır sıfırlandığında otomatik olarak devam et",
         "titleLimitHit": "Hesap kullanım sınırına ulaşıldı",
-        "titleIsBack": "{{agent}} yeniden kullanılabilir",
+        "titleSessionReset": "{{agent}} oturum sınırı sıfırlandı",
+        "titleWeeklyReset": "{{agent}} haftalık sınırı sıfırlandı",
+        "titleWeeklyModelReset": "{{agent}} haftalık model sınırı sıfırlandı",
+        "titleCreditsReset": "{{agent}} ek kullanım sınırı sıfırlandı",
+        "titleLimitReset": "{{agent}} sınırı sıfırlandı",
         "backAt": "Yeniden kullanılabilir: {{time}}",
         "backOn": "Yeniden kullanılabilir: {{time}}",
         "autoAt": "Otomatik devam: {{time}}",

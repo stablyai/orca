@@ -24915,7 +24915,11 @@
         "titleLimitHit": "Limite du compte atteinte",
         "titleModelLimitHit": "Limite de {{model}} atteinte",
         "titleUnnamedModelLimitHit": "Limite du modèle atteinte",
-        "titleIsBack": "{{agent}} est de nouveau disponible",
+        "titleSessionReset": "{{agent}} : limite de session réinitialisée",
+        "titleWeeklyReset": "{{agent}} : limite hebdomadaire réinitialisée",
+        "titleWeeklyModelReset": "{{agent}} : limite hebdomadaire du modèle réinitialisée",
+        "titleCreditsReset": "{{agent}} : limite d’utilisation supplémentaire réinitialisée",
+        "titleLimitReset": "{{agent}} : limite réinitialisée",
         "backAt": "De retour à {{time}}",
         "backOn": "De retour : {{time}}",
         "autoAt": "Auto à {{time}}",
@@ -28501,6 +28505,11 @@
         "settingPath": "Paramètres › Expérimental › Barre latérale unifiée",
         "close": "Fermer",
         "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez."
+      },
+      "statusTip": {
+        "title": "Grouper les fils par statut",
+        "body": "Voyez d’un coup d’œil ce qui requiert votre attention et ce qui est terminé. Modifiez ce choix à tout moment dans Options des fils.",
+        "accept": "Grouper par statut"
       }
     },
     "agentElsewhere": "dans {{workspace}}"
