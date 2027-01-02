@@ -289,6 +289,7 @@ export async function writePrimaryStateToDiskAsync(
       : writeSnapshotSync(context, { expectedGeneration: runtime.changes.generation }))
   } catch (error) {
     recordProfileStateWriteRefusal(error)
+    runtime.changes.lastSaveFailed = true
     noteProfileSaveFailure(runtime, error)
     throw error
   }

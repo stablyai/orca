@@ -60,7 +60,7 @@ export async function stopAfterFailedPrimaryStateMutation(
   const alreadyFrozen = runtime.admission.fatalError !== null
   runtime.admission.failMutation(error)
   if (!alreadyFrozen) {
-    reportProfileSaveStuck('change_failed')
+    reportProfileSaveStuck(() => 'change_failed')
   }
   runtime.saveTimer.stop()
   runtime.githubCache.suspend()

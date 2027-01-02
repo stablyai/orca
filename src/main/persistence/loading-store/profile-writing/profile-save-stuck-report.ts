@@ -1,62 +1,79 @@
-import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import type { ProfileSaveStuckReason } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
-import {
-  isSqliteCorruptionCode,
-  isSqliteReadOnly,
-  isTransientSqliteContention,
-  sqliteErrcode
-} from '../../../sqlite/sqlite-read-failure'
+import { sqliteErrcode } from '../../../sqlite/sqlite-read-failure'
 import { track } from '../../../telemetry/client'
-import { encodeProfileStateWriterError } from '../../profile-state/writer/profile-state-writer-errors'
 import { PROFILE_STATE_WRITER_SLOW_WARNING_MS } from '../../profile-state/writer/profile-state-writer-slow-warning'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
-const SQLITE_FULL = 13
+const MAX_REPORTS_PER_UTC_DAY = 2
+const MAX_CAUSE_DEPTH = 4
 
+const REASON_BY_CODE: ReadonlyMap<unknown, ProfileSaveStuckReason> = new Map([
+  ['corrupt-document', 'corrupt_document'],
+  ['profile-state-revision-conflict', 'revision_conflict'],
+  ['profile-state-writer-busy', 'busy'],
+  ['ENOSPC', 'disk_full'],
+  ['EDQUOT', 'disk_full'],
+  ['SQLITE_FULL', 'disk_full'],
+  ['EROFS', 'read_only']
+])
+
+/** Keyed by primary result code, the low byte of an extended one. */
+const REASON_BY_SQLITE_CODE: ReadonlyMap<number, ProfileSaveStuckReason> = new Map([
+  [5, 'busy'],
+  [6, 'busy'],
+  [8, 'read_only'],
+  [11, 'sqlite_damaged'],
+  [13, 'disk_full'],
+  [26, 'sqlite_damaged']
+])
+
+let reportDay = -1
+let reportsThisDay = 0
+
+/** Reads typed codes only: message text may be large or hold user data. */
 export function classifyProfileSaveStuckReason(error: unknown): ProfileSaveStuckReason {
-  const data = encodeProfileStateWriterError(error)
-  if (data.code === 'corrupt-document') {
-    return 'corrupt_document'
-  }
-  if (data.code === 'profile-state-revision-conflict') {
-    return 'revision_conflict'
-  }
-  const sqliteCode =
-    data.sqliteCode ??
-    data.cause?.errcode ??
-    (error instanceof Error ? sqliteErrcode(error.cause) : null)
-  const sqliteProbe = sqliteCode === null ? null : { errcode: sqliteCode }
-  if (
-    storageCapacityErrorCode(error) !== null ||
-    (sqliteCode !== null && (sqliteCode & 0xff) === SQLITE_FULL)
-  ) {
-    return 'disk_full'
-  }
-  if (
-    data.code === 'profile-state-writer-busy' ||
-    isTransientSqliteContention(sqliteProbe) ||
-    isTransientSqliteContention(error)
-  ) {
-    return 'busy'
-  }
-  if (
-    isSqliteReadOnly(sqliteProbe) ||
-    data.cause?.code === 'EROFS' ||
-    (error instanceof Error && 'code' in error && error.code === 'EROFS')
-  ) {
-    return 'read_only'
-  }
-  if (isSqliteCorruptionCode(sqliteProbe)) {
-    return 'sqlite_damaged'
+  let current = error
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
+    if (typeof current !== 'object' || current === null) {
+      break
+    }
+    const sqliteCode =
+      'sqliteCode' in current && typeof current.sqliteCode === 'number'
+        ? current.sqliteCode
+        : sqliteErrcode(current)
+    const reason =
+      ('code' in current ? REASON_BY_CODE.get(current.code) : undefined) ??
+      (sqliteCode === null ? undefined : REASON_BY_SQLITE_CODE.get(sqliteCode & 0xff))
+    if (reason) {
+      return reason
+    }
+    current = 'cause' in current ? current.cause : undefined
   }
   return 'write_failed'
 }
 
-export function reportProfileSaveStuck(reason: ProfileSaveStuckReason): void {
+/** Capped here because the backend applies no delivery rules; the day only moves forward, so a clock set back cannot refill it. */
+function takeDailyReport(): boolean {
+  const today = Math.floor(Date.now() / 86_400_000)
+  if (today > reportDay) {
+    reportDay = today
+    reportsThisDay = 0
+  }
+  if (reportsThisDay >= MAX_REPORTS_PER_UTC_DAY) {
+    return false
+  }
+  reportsThisDay += 1
+  return true
+}
+
+export function reportProfileSaveStuck(readReason: () => ProfileSaveStuckReason): void {
   try {
-    track('profile_save_stuck', { reason })
+    const reason = readReason()
+    if (takeDailyReport()) {
+      track('profile_save_stuck', { reason })
+    }
   } catch {
-    // Reporting must never interfere with save error handling.
+    // The caller must still see its own save error.
   }
 }
 
@@ -68,6 +85,6 @@ export function noteProfileSaveFailure(
     !runtime.admission.isClosed &&
     runtime.changes.recordSaveFailure(performance.now(), PROFILE_STATE_WRITER_SLOW_WARNING_MS)
   ) {
-    reportProfileSaveStuck(classifyProfileSaveStuckReason(error))
+    reportProfileSaveStuck(() => classifyProfileSaveStuckReason(error))
   }
 }
