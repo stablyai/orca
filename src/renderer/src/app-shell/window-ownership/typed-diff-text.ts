@@ -99,6 +99,8 @@ export function viewAllTextPlaces(diff: OpenFile, tabId: string): TypedTextPlace
           clear: () => {
             replaceCombinedDiffSection(tabId, key, (section) => ({
               ...section,
+              // A save still running must not touch the section once its text was handed over.
+              operation: section.operation && { ...section.operation },
               modifiedContent: diffSectionSavedContent(section),
               bom: undefined,
               dirty: false,
