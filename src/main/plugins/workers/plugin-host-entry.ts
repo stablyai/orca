@@ -6,6 +6,7 @@ import {
   startPluginWorkerParentWatchdog
 } from './child-runtime/plugin-worker-parent-watchdog'
 import { registerPluginWorkerSourceHooks } from './child-runtime/plugin-worker-source-hooks'
+import { installPluginWorkerWindowsHideDefaults } from './child-runtime/plugin-worker-windows-hide'
 import {
   PLUGIN_HOST_STRUCTURED_IPC_ENV,
   PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
@@ -13,6 +14,10 @@ import {
 } from '#shared/plugins/workers/plugin-host-protocol'
 import { pluginError, type PluginEnvelope } from '#shared/plugins/frames/plugin-protocol'
 import { decodeStructuredValue, encodeStructuredValue } from '#shared/runtime/structured-json-codec'
+
+if (process.platform === 'win32') {
+  installPluginWorkerWindowsHideDefaults()
+}
 
 const PARENT_GONE_ERROR = pluginError('unavailable', 'Orca is no longer running')
 const useStructuredJson = process.env[PLUGIN_HOST_STRUCTURED_IPC_ENV] === '1'

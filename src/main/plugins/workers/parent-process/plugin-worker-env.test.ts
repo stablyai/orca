@@ -173,3 +173,32 @@ describe('buildPluginWorkerEnv', () => {
     })
   })
 })
+
+describe('pluginWorkerLaunchOptions', () => {
+  it('sets windowsHide on win32 for Electron and non-Electron forks and keeps it unset elsewhere', () => {
+    const env = { PATH: 'C:\\Windows' }
+    const winElectron = pluginWorkerLaunchOptions(env, {
+      electronFork: true,
+      backend: false,
+      platform: 'win32'
+    })
+    expect(winElectron.windowsHide).toBe(true)
+    expect(winElectron.detached).toBe(true)
+    expect(winElectron.stdio).toEqual(['ignore', 'pipe', 'pipe', 'ipc', 'overlapped'])
+
+    const winNode = pluginWorkerLaunchOptions(env, {
+      electronFork: false,
+      backend: false,
+      platform: 'win32'
+    })
+    expect(winNode.windowsHide).toBe(true)
+    expect(winNode.detached).toBeUndefined()
+
+    expect(
+      pluginWorkerLaunchOptions(env, { electronFork: true, backend: false, platform: 'linux' })
+    ).not.toHaveProperty('windowsHide')
+    expect(
+      pluginWorkerLaunchOptions(env, { electronFork: true, backend: false, platform: 'darwin' })
+    ).not.toHaveProperty('windowsHide')
+  })
+})

@@ -37,17 +37,27 @@ export function pluginWorkerLaunchOptions(
   {
     holdsConnection = false,
     electronFork = process.versions.electron !== undefined,
-    backend = process.type !== 'browser' && isDesktopCoreOwnerBackend()
-  }: { holdsConnection?: boolean; electronFork?: boolean; backend?: boolean } = {}
-): Pick<SpawnOptions, 'env' | 'stdio' | 'detached'> {
-  const windows = process.platform === 'win32'
+    backend = process.type !== 'browser' && isDesktopCoreOwnerBackend(),
+    platform = process.platform
+  }: {
+    holdsConnection?: boolean
+    electronFork?: boolean
+    backend?: boolean
+    platform?: NodeJS.Platform
+  } = {}
+): Pick<SpawnOptions, 'env' | 'stdio' | 'detached' | 'windowsHide'> {
+  const windows = platform === 'win32'
   // Electron workers can leave libuv's job without detaching a hidden Windows console.
   if (windows ? !electronFork : !backend && !holdsConnection) {
-    return { env, stdio: pluginWorkerStdio }
+    return windows
+      ? { env, stdio: pluginWorkerStdio, windowsHide: true }
+      : { env, stdio: pluginWorkerStdio }
   }
+  // Overlapped gives the watchdog an async pipe handle so normal worker exit does not cancel a blocking read.
   return {
     // Its own process group lets Orca end what a connection holder started, even once it is gone.
     detached: windows || holdsConnection,
+    ...(windows ? { windowsHide: true } : {}),
     stdio: [...pluginWorkerStdio, windows ? 'overlapped' : 'pipe'],
     env: {
       ...env,
