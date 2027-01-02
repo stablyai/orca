@@ -10,6 +10,7 @@ import {
   sanitizeWorktreeBranchName,
   type getWorktreePathSettings
 } from '../../../workspaces/paths/worktree-logic'
+import type { CompanionBranchRepo } from '../../../workspaces/creation/companion-branch-conflict'
 import { resolveWorktreeCreateDisplayNameRequest } from '../../../workspaces/creation/worktree-display-name'
 import { exactNameTakenError } from '../../../workspaces/creation/worktree-create-exact-name'
 import {
@@ -63,6 +64,7 @@ type CreateCandidateArgs = {
   workspaceRoot: string
   username: string
   hasGitCompanion?: boolean
+  companionRepos?: readonly CompanionBranchRepo[]
   store?: RuntimeStore
   baseBranch: string
   remoteTrackingBase?: RemoteTrackingBase | null
@@ -150,7 +152,7 @@ async function findFreeCandidate(
     reusedBranch: ReusedBranch | null
   }
 ): Promise<FreeCandidate> {
-  const { request, repo, settings, localWorktreeGitOptions: gitOptions } = args
+  const { request, repo, settings, localWorktreeGitOptions: gitOptions, companionRepos = [] } = args
   const exactName = request.branchIntent === 'create-exact'
   const isRetiredName = retiredNameRegistry ? createRetiredNameLookup(retiredNameRegistry) : null
   const maxAttempts =
@@ -166,7 +168,11 @@ async function findFreeCandidate(
       throw exactNameTakenError(request.name)
     }
     if (attempts === WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS) {
-      suffix = await getSuffixAfterHighestTakenBranch(repo.path, branchName, suffix - 1, gitOptions)
+      suffix = await getSuffixAfterHighestTakenBranch(
+        [{ path: repo.path, gitOptions }, ...companionRepos],
+        branchName,
+        suffix - 1
+      )
     }
     const candidate = shouldRetireGeneratedName
       ? getGeneratedWorktreeCreateCandidate(
@@ -213,7 +219,8 @@ async function findFreeCandidate(
       exactName,
       preferExistingBranch: Boolean(request.branchNameOverride || adoptedBranch),
       allowImplicitReuse: allowsImplicitBranchReuse(request),
-      gitOptions
+      gitOptions,
+      companionRepos
     })
     branchName = resolvedBranch.branchName
     const { checkoutExistingBranch } = resolvedBranch

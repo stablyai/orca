@@ -22,6 +22,7 @@ import {
   resolveLocalWorktreeCreateBase,
   type LocalWorktreeCreateBase
 } from '../local-worktree-create-base'
+import { companionBranchRepos, type CompanionBranchRepo } from '../companion-branch-conflict'
 import { fetchMissingCreateBase } from '../missing-create-base-fetch'
 import { withStoredBranchPrefixCase } from '../stored-branch-prefix'
 import { resolveCreateWorkspaceRoot } from '../create-workspace-root'
@@ -55,6 +56,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
   branchSettings: LocalWorktreeCreate['settings']
   chosenBase: LocalWorktreeCreateBase
   taskFolderWorkspaceRoot: string | undefined
+  companionRepos: CompanionBranchRepo[]
 }> {
   const { args, repo, store, settings, gitExecOptions } = create
   // Resolve username only for generated username-prefixed branches; overlap its independent probe with base resolution.
@@ -105,7 +107,13 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       'Could not resolve a default base ref for this repo. Pick a base branch explicitly and try again.'
     )
   }
-  return { username, branchSettings, chosenBase, taskFolderWorkspaceRoot }
+  return {
+    username,
+    branchSettings,
+    chosenBase,
+    taskFolderWorkspaceRoot,
+    companionRepos: companionBranchRepos(anchorMemberPlan, args)
+  }
 }
 
 /** Starts the base's fetch, or falls back to a local branch when its tracking ref is missing. */

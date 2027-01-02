@@ -532,3 +532,67 @@ describe('derived branch namespace conflicts with real Git', () => {
     )
   })
 })
+
+describe('multi-repo create with real Git', () => {
+  // Regression: the branch was created under the name a colleague had already pushed in `api`. The
+  // push was refused, and the pull Git suggests would merge their unrelated commits.
+  it('moves every repo past a branch that only a companion remote has, so each can push', async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-multi-repo-name-')))
+    roots.push(root)
+    const repos: Repo[] = []
+    for (const name of ['web', 'api']) {
+      const path = join(root, name)
+      await git(root, 'init', '--quiet', '--bare', `${name}.git`)
+      await git(root, 'init', '--quiet', name)
+      await git(path, 'symbolic-ref', 'HEAD', 'refs/heads/main')
+      await git(path, 'config', 'user.name', 'Multi Repo Test')
+      await git(path, 'config', 'user.email', 'test@example.com')
+      await git(path, 'config', 'core.hooksPath', join(root, 'no-hooks'))
+      await git(path, 'commit', '--quiet', '--allow-empty', '-m', 'base')
+      await git(path, 'remote', 'add', 'origin', join(root, `${name}.git`))
+      await git(path, 'push', '--quiet', 'origin', 'main')
+      repos.push({ id: name, path, displayName: name, badgeColor: '', addedAt: 0 })
+    }
+    const [web, api] = repos
+    const theirs = await git(api.path, 'commit-tree', '-p', 'main', '-m', 'theirs', 'main^{tree}')
+    await git(api.path, 'push', '--quiet', 'origin', `${theirs}:refs/heads/login`)
+
+    const members = repos.map(({ id }) => ({ id, displayName: id, kind: 'git', repoId: id }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this create reads only these members.
+    const store = {
+      getSettings: () => ({
+        workspaceDir: join(root, 'workspaces'),
+        nestWorkspaces: false,
+        branchPrefix: 'none'
+      }),
+      getRepos: () => repos,
+      getRepo: (id: string) => repos.find((repo) => repo.id === id),
+      getProjects: () => [{ id: 'project', sourceRepoIds: [], members }],
+      getProjectHostSetups: () => [{ projectId: 'project', repoId: web.id, hostId: 'local' }],
+      getAllWorktreeMeta: () => ({}),
+      setWorktreeMeta: (_target: unknown, meta: object) => meta
+    } as unknown as RuntimeStore
+    const fetches = new RuntimeRemoteFetchController()
+    const { worktreePath } = await createRuntimeLocalManagedWorktree({
+      request: { repoSelector: web.id, name: 'login', baseBranch: 'main' },
+      repo: web,
+      store,
+      createdWithAgent: undefined,
+      resolveRemoteTrackingBase: fetches.resolveRemoteTrackingBase.bind(fetches),
+      hasRemoteTrackingRef: fetches.hasRemoteTrackingRef.bind(fetches),
+      getOrStartRemoteTrackingBaseRefresh:
+        fetches.getOrStartRemoteTrackingBaseRefresh.bind(fetches),
+      fetchMissingBase: async () => undefined,
+      onWorktreeMetadataPersisted: () => undefined,
+      rearm: { fire: () => {} },
+      timing: createWorktreeCreateTimingRecorder()
+    })
+
+    for (const checkout of [worktreePath, join(worktreePath, '..', 'api')]) {
+      expect(await git(checkout, 'symbolic-ref', '--short', 'HEAD')).toBe('login-2')
+      await git(checkout, 'commit', '--quiet', '--allow-empty', '-m', 'mine')
+      await git(checkout, 'push', '--quiet', 'origin', 'HEAD')
+    }
+    expect(await git(join(root, 'api.git'), 'rev-parse', 'refs/heads/login')).toBe(theirs)
+  })
+})

@@ -41,6 +41,7 @@ import {
 } from '../../../workspaces/creation/local-worktree-create-base'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
+import { companionBranchRepos } from '../../../workspaces/creation/companion-branch-conflict'
 import { canCheckoutExistingLocalBranch } from '../../../workspaces/creation/worktree-create-branch'
 import { isRefusedWorktreeAdd } from '../../../workspaces/creation/worktree-create-exact-name'
 import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-worktree-create-candidate'
@@ -224,6 +225,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
         workspaceRoot,
         username,
         hasGitCompanion: hasGitCompanion(anchorMemberPlan),
+        companionRepos: companionBranchRepos(anchorMemberPlan, request),
         store,
         baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         remoteTrackingBase: base.remoteTrackingBase,

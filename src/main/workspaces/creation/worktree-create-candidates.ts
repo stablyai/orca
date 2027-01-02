@@ -10,10 +10,9 @@ export function getWorktreeCreateCandidate(value: string, suffix: number): strin
 
 /** Suffix after the highest taken `<name>-N`, given the last branch the bounded search tried. */
 export async function getSuffixAfterHighestTakenBranch(
-  repoPath: string,
+  repos: readonly { path: string; gitOptions: { wslDistro?: string } }[],
   lastTriedBranch: string,
-  lastTriedSuffix: number,
-  gitOptions: { wslDistro?: string }
+  lastTriedSuffix: number
 ): Promise<number> {
   const suffixText = `-${lastTriedSuffix}`
   if (!lastTriedBranch.endsWith(suffixText)) {
@@ -21,19 +20,23 @@ export async function getSuffixAfterHighestTakenBranch(
   }
   const baseName = lastTriedBranch.slice(0, -suffixText.length)
   // A failed listing only loses the jump; the caller still probes every candidate.
-  const { stdout } = await gitExecFileAsync(
-    [
-      'for-each-ref',
-      '--ignore-case',
-      '--format=%(refname)',
-      `refs/heads/${baseName}-*`,
-      `refs/remotes/*/${baseName}-*`
-    ],
-    { cwd: repoPath, ...gitOptions }
-  ).catch(() => ({ stdout: '' }))
+  const listings = await Promise.all(
+    repos.map(({ path, gitOptions }) =>
+      gitExecFileAsync(
+        [
+          'for-each-ref',
+          '--ignore-case',
+          '--format=%(refname)',
+          `refs/heads/${baseName}-*`,
+          `refs/remotes/*/${baseName}-*`
+        ],
+        { cwd: path, ...gitOptions }
+      ).catch(() => ({ stdout: '' }))
+    )
+  )
   const foldedBaseName = foldGitRefNameCase(`/${baseName}`)
   let highest = lastTriedSuffix
-  for (const refName of stdout.split(/\r?\n/)) {
+  for (const refName of listings.flatMap(({ stdout }) => stdout.split(/\r?\n/))) {
     // Nine digits keep the result an exact integer.
     const match = /^(.+)-(\d{1,9})$/.exec(refName)
     if (match && foldGitRefNameCase(match[1]).endsWith(foldedBaseName)) {
