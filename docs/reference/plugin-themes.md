@@ -30,6 +30,13 @@ file of at most 16 KiB, or 64 KiB for an icon theme.
   name, written the way CSS defines it. `transparent` (except for `--chat-inline-code-border`,
   where it removes the border), `currentColor`, CSS-wide keywords, lengths, `calc()`, `var()`,
   `url()`, incomplete functions like `rgb()` or `rgb(1)` and bare words like `srgb` are refused.
+- `--chat-composer-border-gradient` and `--chat-composer-focus-border-gradient` accept one
+  `linear-gradient(...)` or `conic-gradient(...)` value (up to 512 ASCII characters) with 2 to 8
+  fixed color stops (`transparent` is allowed as a stop color) and optional percentage stop
+  positions (`0%`–`100%`). Repeating or radial gradients, `url()`, `var()`, `calc()`, `env()`,
+  `attr()`, `light-dark()`, `currentColor`, system colors, length units, bare transition hints,
+  comments and escapes are refused; under high contrast (`forced-colors: active`) or when no
+  gradient applies, the composer falls back to `--chat-composer-border`.
 - Values must also look the same wherever Orca paints them. CSS system colors (`Canvas`,
   `CanvasText`, `Field`, `Highlight`, `AccentColor`, legacy ones like `WindowText`, …),
   `light-dark()`, relative colors (`rgb(from …)`), escapes and comments are refused:
@@ -45,7 +52,8 @@ file of at most 16 KiB, or 64 KiB for an icon theme.
   background and on `--chat-user-message`, `--chat-muted-foreground` 4.5:1 on the chat
   background and on code blocks, and
   `--worktree-sidebar-active`, `--chat-user-message`, `--chat-inline-code` (against the chat link
-  color, and the bold color unless `--chat-inline-code-foreground` is set), `--chat-code-block` and the diff line and character tints 4.5:1 with the text drawn on
+  color, and the bold color unless `--chat-inline-code-foreground` is set), `--chat-code-block`,
+  `--chat-composer` (against chat text, while keeping muted chat text at least as readable as on the chat background) and the diff line and character tints 4.5:1 with the text drawn on
   them. Those surfaces, `--chat-inline-code`, `--chat-selection`, `--editor-selection` and
   `--host-badge` may be translucent; they are checked as painted over the surface beneath.
 - An omitted surface token paints exactly what Orca paints without a theme. The code editor's

@@ -1,5 +1,5 @@
 import { browserColorProbe, paintedThemeColors, type ColorProbe } from './plugin-theme-tokens'
-import { contrastRatio, mix, type Rgba } from '#shared/color/rgba-contrast'
+import { contrastRatio, mix, over, type Rgba } from '#shared/color/rgba-contrast'
 
 export const CHAT_HINT_MIX_TOKEN = '--chat-hint-mix'
 // Keep in sync with --chat-hint-mix in main.css, which these searches reproduce for Orca's own colors.
@@ -23,13 +23,13 @@ const painted = ([r, g, b, a]: Rgba): Rgba => [Math.round(r), Math.round(g), Mat
 function chatHintMixOver(
   faint: Rgba,
   canvas: Rgba,
-  foreground: Rgba,
+  composerSurface: Rgba,
   base: 'light' | 'dark'
 ): number {
-  if (faint[3] < 1 || canvas[3] < 1 || foreground[3] < 1) {
+  if (faint[3] < 1 || canvas[3] < 1) {
     return CHAT_HINT_MIX[base]
   }
-  const composer = painted(mix(foreground, canvas, COMPOSER_MIX[base]))
+  const composer = painted(composerSurface[3] < 1 ? over(composerSurface, canvas) : composerSurface)
   for (let percent = 0; percent < 100; percent++) {
     if (contrastRatio(painted(mix(faint, canvas, percent)), composer) >= HINT_CONTRAST) {
       return percent
@@ -48,9 +48,9 @@ export function chatHintMix(
   const effective = paintedThemeColors(tokens, base, builtIns, probe)
   const faint = effective('--chat-muted-foreground')
   const canvas = effective('--chat-canvas')
-  const foreground = effective('--foreground')
-  return faint && canvas && foreground
-    ? chatHintMixOver(faint, canvas, foreground, base)
+  const composer = effective('--chat-composer')
+  return faint && canvas && composer
+    ? chatHintMixOver(faint, canvas, composer, base)
     : CHAT_HINT_MIX[base]
 }
 
@@ -69,12 +69,13 @@ export function terminalChatHintMix(
   }
   const foreground = probe(colors.foreground)
   const canvas = probe(colors.background)
-  if (!foreground || !canvas) {
+  if (!foreground || !canvas || foreground[3] < 1) {
     return CHAT_HINT_MIX[chatBase]
   }
   const muted = mix(foreground, canvas, TERMINAL_CHAT_MUTED_MIX)
   const faint = mix(muted, canvas, CHAT_FAINT_MIX[chatBase])
-  const mixed = chatHintMixOver(faint, canvas, foreground, chatBase)
+  const composer = mix(foreground, canvas, COMPOSER_MIX[chatBase])
+  const mixed = chatHintMixOver(faint, canvas, composer, chatBase)
   if (probe === browserColorProbe) {
     lastTerminalMix = { key, mix: mixed }
   }

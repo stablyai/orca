@@ -4,6 +4,9 @@
 // Anything this grammar does not know fails closed.
 
 const MAX_VALUE_LENGTH = 256
+const MAX_GRADIENT_VALUE_LENGTH = 512
+const MIN_GRADIENT_STOPS = 2
+const MAX_GRADIENT_STOPS = 8
 
 // Channel functions and the slot that holds a hue (an angle), or -1 when none does.
 const CHANNEL_FUNCTIONS = new Map([
@@ -103,9 +106,25 @@ function tokenize(text: string): Token[] | null {
 const isMark = (token: Token | undefined, mark: ',' | '/' | ')'): boolean =>
   token?.kind === 'mark' && token.mark === mark
 
-/** One color, parsed the way CSS Color 4/5 lays out each form; false on anything else. */
-function parsesAsOneColor(tokens: readonly Token[]): boolean {
-  let at = 0
+const HORIZONTAL_SIDES = new Set(['left', 'right'])
+const VERTICAL_SIDES = new Set(['top', 'bottom'])
+
+const isAngleToken = (token: Token | undefined): boolean =>
+  token?.kind === 'number' &&
+  Number.isFinite(token.value) &&
+  token.unit !== undefined &&
+  ANGLE_UNITS.has(token.unit)
+
+const isStopPercentToken = (token: Token | undefined): boolean =>
+  token?.kind === 'number' &&
+  token.unit === '%' &&
+  Number.isFinite(token.value) &&
+  token.value >= 0 &&
+  token.value <= 100
+
+/** Parses one CSS Color 4/5 color starting at `start`; returns the next index, or -1. */
+function parseColorAt(tokens: readonly Token[], start: number): number {
+  let at = start
   const take = (mark: ',' | '/' | ')'): boolean => {
     const ok = isMark(tokens[at], mark)
     at += ok ? 1 : 0
@@ -124,14 +143,21 @@ function parsesAsOneColor(tokens: readonly Token[]): boolean {
     const token = tokens[at]
     const ok =
       token?.kind === 'number'
-        ? token.unit === undefined || (hue ? ANGLE_UNITS.has(token.unit) : token.unit === '%')
+        ? Number.isFinite(token.value) &&
+          (token.unit === undefined || (hue ? ANGLE_UNITS.has(token.unit) : token.unit === '%'))
         : allowNone && token?.kind === 'word' && token.name === 'none'
     at += ok ? 1 : 0
     return ok
   }
   const takeMixWeight = (): number | null => {
     const token = tokens[at]
-    if (token?.kind !== 'number' || token.unit !== '%' || token.value < 0 || token.value > 100) {
+    if (
+      token?.kind !== 'number' ||
+      token.unit !== '%' ||
+      !Number.isFinite(token.value) ||
+      token.value < 0 ||
+      token.value > 100
+    ) {
       return null
     }
     at += 1
@@ -225,7 +251,174 @@ function parsesAsOneColor(tokens: readonly Token[]): boolean {
     return hueSlot !== undefined && channelFunction(token.name, hueSlot)
   }
 
-  return color() && at === tokens.length
+  return color() ? at : -1
+}
+
+/** One color, parsed the way CSS Color 4/5 lays out each form; false on anything else. */
+function parsesAsOneColor(tokens: readonly Token[]): boolean {
+  return parseColorAt(tokens, 0) === tokens.length
+}
+
+function splitTopLevelArgs(tokens: readonly Token[]): Token[][] | null {
+  if (tokens.length === 0) {
+    return null
+  }
+  const args: Token[][] = []
+  let current: Token[] = []
+  let depth = 0
+  for (const token of tokens) {
+    if (token.kind === 'call') {
+      depth += 1
+      current.push(token)
+    } else if (isMark(token, ')')) {
+      depth -= 1
+      if (depth < 0) {
+        return null
+      }
+      current.push(token)
+    } else if (depth === 0 && isMark(token, ',')) {
+      if (current.length === 0) {
+        return null
+      }
+      args.push(current)
+      current = []
+    } else {
+      current.push(token)
+    }
+  }
+  if (depth !== 0 || current.length === 0) {
+    return null
+  }
+  args.push(current)
+  return args
+}
+
+function isLinearDirection(tokens: readonly Token[]): boolean {
+  if (tokens.length === 1) {
+    return isAngleToken(tokens[0])
+  }
+  if (tokens[0]?.kind !== 'word' || tokens[0].name !== 'to') {
+    return false
+  }
+  if (tokens.length === 2) {
+    const side = tokens[1]
+    return (
+      side?.kind === 'word' && (HORIZONTAL_SIDES.has(side.name) || VERTICAL_SIDES.has(side.name))
+    )
+  }
+  if (tokens.length === 3) {
+    const first = tokens[1]
+    const second = tokens[2]
+    if (first?.kind !== 'word' || second?.kind !== 'word') {
+      return false
+    }
+    return (
+      (HORIZONTAL_SIDES.has(first.name) && VERTICAL_SIDES.has(second.name)) ||
+      (VERTICAL_SIDES.has(first.name) && HORIZONTAL_SIDES.has(second.name))
+    )
+  }
+  return false
+}
+
+type PositionKind = 'x' | 'y' | 'center' | 'percent'
+
+function positionKind(token: Token | undefined): PositionKind | null {
+  if (isStopPercentToken(token)) {
+    return 'percent'
+  }
+  if (token?.kind !== 'word') {
+    return null
+  }
+  if (token.name === 'center') {
+    return 'center'
+  }
+  if (HORIZONTAL_SIDES.has(token.name)) {
+    return 'x'
+  }
+  if (VERTICAL_SIDES.has(token.name)) {
+    return 'y'
+  }
+  return null
+}
+
+function isConicPosition(tokens: readonly Token[]): boolean {
+  if (tokens.length === 1) {
+    return positionKind(tokens[0]) !== null
+  }
+  if (tokens.length !== 2) {
+    return false
+  }
+  const first = positionKind(tokens[0])
+  const second = positionKind(tokens[1])
+  if (!first || !second) {
+    return false
+  }
+  if (first === 'percent' || second === 'percent') {
+    return (
+      (first === 'x' || first === 'center' || first === 'percent') &&
+      (second === 'y' || second === 'center' || second === 'percent')
+    )
+  }
+  return !(first === 'x' && second === 'x') && !(first === 'y' && second === 'y')
+}
+
+function isConicPrelude(tokens: readonly Token[]): boolean {
+  let at = 0
+  const fromToken = tokens[at]
+  if (fromToken?.kind === 'word' && fromToken.name === 'from') {
+    if (!isAngleToken(tokens[at + 1])) {
+      return false
+    }
+    at += 2
+  }
+  const atToken = tokens[at]
+  if (atToken?.kind === 'word' && atToken.name === 'at') {
+    return isConicPosition(tokens.slice(at + 1))
+  }
+  return at > 0 && at === tokens.length
+}
+
+function isGradientColorStop(tokens: readonly Token[]): boolean {
+  const afterColor = parseColorAt(tokens, 0)
+  if (afterColor < 0) {
+    return false
+  }
+  const positionCount = tokens.length - afterColor
+  if (positionCount > 2) {
+    return false
+  }
+  for (let i = afterColor; i < tokens.length; i++) {
+    if (!isStopPercentToken(tokens[i])) {
+      return false
+    }
+  }
+  return true
+}
+
+function parsesAsOneGradient(tokens: readonly Token[]): boolean {
+  if (tokens.length < 2) {
+    return false
+  }
+  const head = tokens[0]
+  if (
+    head?.kind !== 'call' ||
+    (head.name !== 'linear-gradient' && head.name !== 'conic-gradient') ||
+    !isMark(tokens.at(-1), ')')
+  ) {
+    return false
+  }
+  const args = splitTopLevelArgs(tokens.slice(1, -1))
+  if (!args) {
+    return false
+  }
+  const hasPrelude =
+    head.name === 'linear-gradient' ? isLinearDirection(args[0]) : isConicPrelude(args[0])
+  const stops = hasPrelude ? args.slice(1) : args
+  return (
+    stops.length >= MIN_GRADIENT_STOPS &&
+    stops.length <= MAX_GRADIENT_STOPS &&
+    stops.every(isGradientColorStop)
+  )
 }
 
 /** True when the value is one color whose pixels can't depend on where or how it is painted. */
@@ -235,6 +428,15 @@ export function isPaintableThemeColorValue(value: string): boolean {
   }
   const tokens = tokenize(value.toLowerCase())
   return tokens !== null && parsesAsOneColor(tokens)
+}
+
+/** True when the value is one safe linear-gradient() or conic-gradient() with 2–8 fixed color stops. */
+export function isPaintableThemeGradientValue(value: string): boolean {
+  if (value.length > MAX_GRADIENT_VALUE_LENGTH || !PRINTABLE_ASCII.test(value)) {
+    return false
+  }
+  const tokens = tokenize(value.toLowerCase())
+  return tokens !== null && parsesAsOneGradient(tokens)
 }
 
 // Why: these characters never appear in a color this grammar accepts, and some (escapes,
@@ -254,6 +456,27 @@ export function hasThemeColorValueSyntax(value: string): boolean {
     }
   }
   return depth === 0 && !/(?:url|var|env|attr)\(/i.test(value)
+}
+
+/** Whether the value is shaped like one linear-gradient() or conic-gradient() call. */
+export function hasThemeGradientValueSyntax(value: string): boolean {
+  if (value.length > MAX_GRADIENT_VALUE_LENGTH || !COLOR_VALUE_CHARACTERS.test(value)) {
+    return false
+  }
+  const trimmed = value.trim()
+  const match = /^(?:linear|conic)-gradient\(/i.exec(trimmed)
+  if (!match || !trimmed.endsWith(')')) {
+    return false
+  }
+  let depth = 0
+  for (let i = match[0].length - 1; i < trimmed.length; i++) {
+    const char = trimmed[i]
+    depth += char === '(' ? 1 : char === ')' ? -1 : 0
+    if (depth < 0 || (depth === 0 && i < trimmed.length - 1)) {
+      return false
+    }
+  }
+  return depth === 0 && !/(?:url|var|env|attr)\(/i.test(trimmed)
 }
 
 /** The value when it is paintable, else the fallback; for previews that paint raw theme values. */

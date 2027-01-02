@@ -13,13 +13,16 @@ import {
 } from './plugin-theme-token-colors'
 import {
   hasThemeColorValueSyntax,
-  isPaintableThemeColorValue
+  hasThemeGradientValueSyntax,
+  isPaintableThemeColorValue,
+  isPaintableThemeGradientValue
 } from '../../theme/theme-color-value-policy'
 
 import {
   PLUGIN_APP_THEME_REQUIRED_TOKENS,
   PLUGIN_APP_THEME_TOKENS,
   completePluginAppThemeTokens,
+  isPluginAppThemeGradientToken,
   type PluginThemeDerivationRule
 } from './plugin-theme-artifact-tokens'
 
@@ -27,6 +30,7 @@ export {
   PLUGIN_APP_THEME_REQUIRED_TOKENS,
   PLUGIN_APP_THEME_TOKENS,
   completePluginAppThemeTokens,
+  isPluginAppThemeGradientToken,
   type PluginThemeDerivationRule
 }
 export type { PluginThemeTokenColorRule }
@@ -73,6 +77,8 @@ const themeBaseSchema = lazyZodSchema(() => z.enum(['light', 'dark']))
 
 const UNPAINTABLE_COLOR =
   'must be one complete fixed color (system colors, currentColor and light-dark() change with the color scheme)'
+const UNPAINTABLE_GRADIENT =
+  'must be one linear-gradient() or conic-gradient() with 2 to 8 fixed color stops and percentage positions'
 
 function pluginThemeTokensSchema(strictness: PluginArtifactStrictness) {
   const record = z
@@ -82,6 +88,14 @@ function pluginThemeTokensSchema(strictness: PluginArtifactStrictness) {
     )
     .superRefine((tokens, ctx) => {
       for (const [token, value] of Object.entries(tokens)) {
+        if (isPluginAppThemeGradientToken(token)) {
+          if (!hasThemeGradientValueSyntax(value)) {
+            ctx.addIssue({ code: 'custom', path: [token], message: 'must be a gradient value' })
+          } else if (strictness === 'strict' && !isPaintableThemeGradientValue(value)) {
+            ctx.addIssue({ code: 'custom', path: [token], message: UNPAINTABLE_GRADIENT })
+          }
+          continue
+        }
         if (!isAllowedThemeTokenValue(token, value)) {
           ctx.addIssue({ code: 'custom', path: [token], message: 'must be a color value' })
         } else if (strictness === 'strict' && !isPaintableThemeColorValue(value)) {
@@ -90,9 +104,27 @@ function pluginThemeTokensSchema(strictness: PluginArtifactStrictness) {
         }
       }
     })
-  return strictness === 'strict'
-    ? record
-    : z.preprocess(pickKnownArtifactKeys(THEME_TOKEN_SET), record)
+  return strictness === 'strict' ? record : z.preprocess(sanitizeTolerantThemeTokens, record)
+}
+
+function sanitizeTolerantThemeTokens(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return value
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter(([key, val]) => {
+      if (!THEME_TOKEN_SET.has(key)) {
+        return false
+      }
+      if (
+        isPluginAppThemeGradientToken(key) &&
+        (typeof val !== 'string' || !isPaintableThemeGradientValue(val))
+      ) {
+        return false
+      }
+      return true
+    })
+  )
 }
 
 const hasRequiredTokens = (theme: { tokens: Record<string, string> }): boolean =>
@@ -139,19 +171,33 @@ const appThemeSchemas = {
 export const pluginContentIdSchema = lazyZodSchema(() => z.templateLiteral(['plugin:', z.string()]))
 
 // Why looser values here: the host adds derived color-mix() values; the renderer still accepts
-// only paintable colors that CSS parses and checks contrast before painting.
-const registrationTokenValueSchema = lazyZodSchema(() =>
-  z.string().refine(hasThemeColorValueSyntax, 'must be a color value')
+// only paintable colors/gradients and checks contrast before painting.
+const registrationTokensSchema = lazyZodSchema(() =>
+  z
+    .record(
+      z.string().refine((token) => THEME_TOKEN_SET.has(token)),
+      z.string()
+    )
+    .superRefine((tokens, ctx) => {
+      for (const [token, value] of Object.entries(tokens)) {
+        const isGradient = isPluginAppThemeGradientToken(token)
+        const ok = isGradient ? hasThemeGradientValueSyntax(value) : hasThemeColorValueSyntax(value)
+        if (!ok) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [token],
+            message: isGradient ? 'must be a gradient value' : 'must be a color value'
+          })
+        }
+      }
+    })
 )
 
 const pluginThemeRegistrationSchema = lazyZodSchema(() =>
   z
     .object({
       base: themeBaseSchema,
-      tokens: z.record(
-        z.string().refine((token) => THEME_TOKEN_SET.has(token)),
-        registrationTokenValueSchema
-      ),
+      tokens: registrationTokensSchema,
       tokenColors: pluginThemeTokenColorsSchema.optional(),
       background: tolerantPluginThemeBackgroundRegistration,
       id: pluginContentIdSchema,

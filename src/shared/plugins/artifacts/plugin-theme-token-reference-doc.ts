@@ -78,6 +78,13 @@ const TOKEN_ROLES: Record<PluginAppThemeToken, string> = {
     'Code blocks, tool output and diffs in chat; may be translucent, it paints over the chat',
   '--chat-selection': 'Selected text in chat; may be translucent, it paints over the chat',
   '--chat-selection-foreground': 'Text inside a chat selection',
+  '--chat-composer': 'Chat composer surface; may be translucent, it paints over the chat',
+  '--chat-composer-border':
+    'Solid border around the chat composer (also the fallback when no gradient border applies or under forced colors)',
+  '--chat-composer-border-gradient':
+    '1px gradient border around the chat composer (`linear-gradient()` or `conic-gradient()`, 2–8 fixed color stops with percentage positions)',
+  '--chat-composer-focus-border-gradient':
+    '1px gradient border around the chat composer while focused (`:focus-within`)',
   '--text-link': 'Links in Markdown previews, editors and agent chat',
   '--theme-accent-foreground':
     "Label on a fill of `--text-link` (the accent). Derived from the accent when omitted: near-black or white, whichever reads better. If no label reads on the accent, that fill uses Orca's accent instead; links keep the theme's",
@@ -117,7 +124,12 @@ const OMITTED_DESCRIPTIONS: Partial<Record<PluginAppThemeToken, string>> = {
   '--chat-code-block': '`--foreground` mixed lightly into the chat background',
   '--chat-selection':
     "`--text-link` (else Orca's link blue) mixed into the chat background, up to 30% light and 40% dark, as deep as keeps selected text 4.5:1 (never under 15%)",
-  '--chat-selection-foreground': 'same as `--foreground`'
+  '--chat-selection-foreground': 'same as `--foreground`',
+  '--chat-composer': 'light: the chat background; dark: `--foreground` at 8% over the chat',
+  '--chat-composer-border': '`--foreground` at 14% light and 15% dark',
+  '--chat-composer-border-gradient': 'no gradient border (uses `--chat-composer-border`)',
+  '--chat-composer-focus-border-gradient':
+    'same as `--chat-composer-border-gradient` (else `--chat-composer-border`)'
 }
 
 /** What an omitted token becomes, read back from the real derivation with every other token

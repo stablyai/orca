@@ -63,6 +63,10 @@ export const PLUGIN_APP_THEME_TOKENS = [
   '--chat-code-block',
   '--chat-selection',
   '--chat-selection-foreground',
+  '--chat-composer',
+  '--chat-composer-border',
+  '--chat-composer-border-gradient',
+  '--chat-composer-focus-border-gradient',
   '--text-link',
   '--theme-accent-foreground',
   '--editor-selection',
@@ -85,6 +89,18 @@ export const PLUGIN_APP_THEME_TOKENS = [
 
 /** Every theme sets these; the rest are optional and derived from them when omitted. */
 export const PLUGIN_APP_THEME_REQUIRED_TOKENS = ['--background', '--foreground'] as const
+
+/** Public theme tokens whose values are CSS gradients rather than single colors. */
+const PLUGIN_APP_THEME_GRADIENT_TOKENS = [
+  '--chat-composer-border-gradient',
+  '--chat-composer-focus-border-gradient'
+] as const
+
+const GRADIENT_THEME_TOKEN_SET: ReadonlySet<string> = new Set(PLUGIN_APP_THEME_GRADIENT_TOKENS)
+
+export function isPluginAppThemeGradientToken(token: string): boolean {
+  return GRADIENT_THEME_TOKEN_SET.has(token)
+}
 
 // Why: an omitted token would otherwise keep the built-in value and clash with the theme's
 // palette (e.g. a neutral grey selected row on a purple theme). A rule names source tokens

@@ -87,7 +87,7 @@
   --color-chat-inline-code-surface: var(--chat-inline-code-surface);
   --color-chat-inline-code-border: var(--chat-inline-code-border-color);
   --color-chat-composer-surface: var(--chat-composer-surface);
-  --color-chat-composer-border: var(--chat-composer-border);
+  --color-chat-composer-border: var(--chat-composer-border-color);
   --color-chat-warning: var(--chat-warning);
   --color-media-scrim: var(--media-scrim);
   --color-media-canvas: var(--media-canvas);
@@ -1290,15 +1290,17 @@ body[data-modal-overlay-open]
       transparent
     )
   );
-  --chat-composer-surface: color-mix(
-    in srgb,
-    var(--chat-source-foreground) var(--chat-composer-mix),
-    var(--chat-composer-base)
+  --chat-composer-surface: var(
+    --chat-composer,
+    color-mix(
+      in srgb,
+      var(--chat-source-foreground) var(--chat-composer-mix),
+      var(--chat-composer-base)
+    )
   );
-  --chat-composer-border: color-mix(
-    in srgb,
-    var(--chat-source-foreground) var(--chat-composer-border-mix),
-    transparent
+  --chat-composer-border-color: var(
+    --chat-composer-border,
+    color-mix(in srgb, var(--chat-source-foreground) var(--chat-composer-border-mix), transparent)
   );
   /* From the chat's own foreground, so the edges stay visible when chat follows the terminal's colors. */
   --question-card-border: color-mix(
