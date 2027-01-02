@@ -1,4 +1,5 @@
 import { createListenerSet } from '#shared/collections/listener-set'
+import { loadSourceBuild } from '../local-builds/source-build'
 import type { UpdateStatus } from '#shared/updater/update-status-types'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
@@ -33,7 +34,10 @@ export function setStartupUpdateInstallInProgress(active: boolean): void {
   }
 }
 
-export const loadUpdaterService = memoizeSuccessfulLoad(() => import('./updater-service'))
+export const loadUpdaterService = memoizeSuccessfulLoad(async () => {
+  await loadSourceBuild()
+  return import('./updater-service')
+})
 
 export function getLoadedUpdateStatus(): UpdateStatus {
   const status = registered ? registered.getUpdateStatus() : { state: 'idle' as const }

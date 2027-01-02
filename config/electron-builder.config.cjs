@@ -71,7 +71,8 @@ const {
   finalizePackagedProviderExec
 } = require('./provider-exec-resources.cjs')
 const {
-  writeMacBuildCompatibility
+  writeMacBuildCompatibility,
+  writeMacSourceBuild
 } = require('./scripts/desktop-distribution/macos/mac-build-compatibility.cjs')
 const {
   createUpdateManifestReleaseInfo
@@ -726,6 +727,9 @@ module.exports = {
         }
       }
       writeMacBuildCompatibility(resourcesDir, { version, commit, architecture })
+      if (process.env.ORCA_SOURCE_BUILD && !isMacRelease) {
+        writeMacSourceBuild(resourcesDir, process.env.ORCA_SOURCE_BUILD)
+      }
     }
     stampPackagedCliVersion(resourcesDir, context.packager.appInfo.version)
     // Before the prune, which drops the copied packages' type declarations too.

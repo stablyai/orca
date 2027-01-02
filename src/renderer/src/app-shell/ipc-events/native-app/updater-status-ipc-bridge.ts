@@ -31,6 +31,13 @@ export function registerUpdaterStatusIpcBridge(unsubs: (() => void)[]): void {
   window.api.updater.getStatus().then(applyUpdaterStatus)
 
   unsubs.push(window.api.updater.onStatus(applyUpdaterStatus))
+  const { setKeepChangesUpdate } = useAppStore.getState()
+  // This read also tells main that the window of a newly switched app opened.
+  void window.api.updater.keepChanges
+    .get()
+    .then((snapshot) => snapshot && setKeepChangesUpdate(snapshot))
+    .catch(console.error)
+  unsubs.push(window.api.updater.keepChanges.onChange(setKeepChangesUpdate))
   unsubs.push(
     window.api.updater.onClearDismissal(() => {
       useAppStore.getState().clearDismissedUpdateVersion()

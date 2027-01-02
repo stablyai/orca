@@ -27,8 +27,14 @@ function writeMacBuildCompatibility(resourcesDir, identity) {
   )
 }
 
+/** Read by src/main/local-builds/source-build.ts. */
+function writeMacSourceBuild(resourcesDir, sourceBuild) {
+  writeFileSync(join(resourcesDir, 'orca-source-build.json'), `${sourceBuild}\n`, 'utf8')
+}
+
 module.exports = {
   MAC_BUILD_COMPATIBILITY_FILENAME,
   createMacBuildCompatibility,
-  writeMacBuildCompatibility
+  writeMacBuildCompatibility,
+  writeMacSourceBuild
 }

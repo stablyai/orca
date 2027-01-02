@@ -62,6 +62,7 @@ import { registerAgentHookHandlers } from '../agent-hooks/agent-hooks'
 import { tagAgentStatusSnapshotForSender } from '../runtime-client/backend-core-ipc-forwarding'
 import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { registerLazyClaudeAccountHandlers } from '../accounts/lazy-claude-accounts-handlers'
+import { registerKeepChangesUpdateHandlers } from '../keep-changes-update-handlers'
 import { registerUpdaterHandlers } from '../../updater/lifecycle/updater-ipc-handlers'
 import { isHostWindowDocument } from '../runtime-environments/host-window-document'
 import { registerLazyClipboardHandlers } from '../../window/clipboard/lazy-clipboard-ipc-handlers'
@@ -357,6 +358,7 @@ export async function registerCoreHandlers({
       }
     })
     registerUpdaterHandlers()
+    registerKeepChangesUpdateHandlers()
     registerLazySpeechHandlers(store, commitMessageAgentEnv)
     registerDictationScreenAwakeHandler()
     void hostsReady.catch((error: unknown) =>

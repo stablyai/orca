@@ -33,8 +33,10 @@ export function UpdateAvailableContent({
   onMediaError,
   onMediaLoad,
   onUpdate,
+  onKeepChanges,
   onClose,
-  externallyManaged = false
+  externallyManaged = false,
+  selfBuilt = false
 }: {
   version: string
   releaseUrl?: string
@@ -45,8 +47,12 @@ export function UpdateAvailableContent({
   onMediaError: () => void
   onMediaLoad: () => void
   onUpdate: () => void
+  /** Set for self-built apps that Orca can rebuild from their source. */
+  onKeepChanges?: () => void
   onClose: () => void
   externallyManaged?: boolean
+  /** Packaged from source: macOS will not let an official release replace it. */
+  selfBuilt?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // The one-time tip carries the continuity note until seen; don't repeat it here.
@@ -130,7 +136,8 @@ export function UpdateAvailableContent({
               <ExternallyManagedNote />
             </div>
           ) : (
-            reassuranceSeen && (
+            reassuranceSeen &&
+            !selfBuilt && (
               <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
                 {t(
                   'auto.components.UpdateCard.b1d867f4fb',
@@ -140,6 +147,19 @@ export function UpdateAvailableContent({
             )
           )}
         </>
+      ) : null}
+      {selfBuilt ? (
+        <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+          {onKeepChanges
+            ? t(
+                'updates.keepChanges.available',
+                'You built this Orca yourself. Orca can put your commits on top of the new version in the background, then ask before switching.'
+              )
+            : t(
+                'updates.selfBuilt.available',
+                'You built this Orca yourself, so it can’t update itself to the official version. That version does not include your changes.'
+              )}
+        </p>
       ) : null}
       {effectiveReleaseUrl && (
         <button
@@ -159,6 +179,24 @@ export function UpdateAvailableContent({
       {release && externallyManaged ? (
         <div className="mt-3">
           <ExternallyManagedNote />
+        </div>
+      ) : selfBuilt ? (
+        <div className="mt-3 flex flex-col gap-1">
+          {onKeepChanges ? (
+            <Button size="sm" className="w-full" onClick={onKeepChanges}>
+              {t('updates.keepChanges.start', 'Update and keep my changes')}
+            </Button>
+          ) : null}
+          {effectiveReleaseUrl ? (
+            <Button
+              size="sm"
+              variant={onKeepChanges ? 'ghost-muted' : 'default'}
+              className="w-full"
+              onClick={(event) => openAppHttpLink(effectiveReleaseUrl, { event })}
+            >
+              {t('updates.selfBuilt.official', 'Download the official version')}
+            </Button>
+          ) : null}
         </div>
       ) : !externallyManaged ? (
         <Button

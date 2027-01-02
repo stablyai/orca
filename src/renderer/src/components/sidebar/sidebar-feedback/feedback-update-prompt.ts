@@ -19,10 +19,40 @@ export function getKnownNewerUpdate(status: UpdateStatus): KnownNewerUpdate | nu
 
 const RESTART_DRAFT_STORAGE_KEY = 'orca.feedbackDraftAcrossUpdate'
 
+// The update card can outlive the feedback dialog, including a sidebar remount.
+let handedOff = false
+
+export function keepFeedbackDraftUntilRestart(): void {
+  handedOff = true
+}
+
+export function syncFeedbackDraftForRestart(feedback: string): void {
+  if (handedOff) {
+    saveFeedbackTextForRestart(stripClientEnvironmentFooter(feedback).trim())
+  }
+}
+
+export function discardFeedbackPromptCopy(): void {
+  if (!handedOff) {
+    takeFeedbackTextSavedForRestart()
+  }
+}
+
+export function clearSentFeedbackCopy(): void {
+  if (handedOff) {
+    handedOff = false
+    takeFeedbackTextSavedForRestart()
+  }
+}
+
 // Why: the draft store is memory-only, so text typed before "Restart to Update" would be lost.
 export function saveFeedbackTextForRestart(text: string): void {
   try {
-    localStorage.setItem(RESTART_DRAFT_STORAGE_KEY, text)
+    if (text) {
+      localStorage.setItem(RESTART_DRAFT_STORAGE_KEY, text)
+    } else {
+      localStorage.removeItem(RESTART_DRAFT_STORAGE_KEY)
+    }
   } catch (error) {
     console.error('Failed to keep feedback text across the update restart:', error)
   }
@@ -36,7 +66,7 @@ export function hasFeedbackTextSavedForRestart(): boolean {
   }
 }
 
-export function takeFeedbackTextSavedForRestart(): string | null {
+function takeFeedbackTextSavedForRestart(): string | null {
   try {
     const saved = localStorage.getItem(RESTART_DRAFT_STORAGE_KEY)
     if (saved !== null) {
@@ -51,7 +81,7 @@ export function takeFeedbackTextSavedForRestart(): string | null {
 /** Refills an empty draft with text saved before an update restart. */
 export function useRestoreFeedbackTextAfterUpdate(open: boolean): void {
   useEffect(() => {
-    if (!open) {
+    if (!open || handedOff) {
       return
     }
     const saved = takeFeedbackTextSavedForRestart()

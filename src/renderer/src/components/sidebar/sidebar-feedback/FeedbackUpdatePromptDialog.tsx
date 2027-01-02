@@ -12,20 +12,23 @@ import { DialogCancel, DialogError, DialogWarning } from '@/components/ui/dialog
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  discardFeedbackPromptCopy,
   getKnownNewerUpdate,
   hasFeedbackTextSavedForRestart,
-  takeFeedbackTextSavedForRestart
+  keepFeedbackDraftUntilRestart
 } from './feedback-update-prompt'
 
 type FeedbackUpdatePromptDialogProps = {
   hasImages: boolean
   onSendAnyway: () => void
+  onUpdateCard: () => void
   onClose: () => void
 }
 
 export function FeedbackUpdatePromptDialog({
   hasImages,
   onSendAnyway,
+  onUpdateCard,
   onClose
 }: FeedbackUpdatePromptDialogProps): React.JSX.Element {
   const t = useTranslate()
@@ -43,7 +46,8 @@ export function FeedbackUpdatePromptDialog({
     setShownVersion(update.version)
   }
 
-  // An automatic install restarts as soon as the download finishes, so warn while downloading too.
+  const handsOff = update?.state === 'available' && update.selfBuilt
+  // An automatic install can restart as soon as the download finishes.
   const restartAhead = update?.state === 'downloading' || update?.state === 'downloaded'
   const restartToUpdate = (): void => {
     void window.api.updater.quitAndInstall().catch((error: unknown) => {
@@ -51,8 +55,17 @@ export function FeedbackUpdatePromptDialog({
     })
   }
 
+  const startUpdate = (): void => {
+    void window.api.updater.download()
+    if (handsOff) {
+      keepFeedbackDraftUntilRestart()
+      // The update card takes over, and this dialog would cover it.
+      onUpdateCard()
+    }
+  }
+
   const primaryButton = !update ? null : update.state === 'available' ? (
-    <Button size="sm" onClick={() => void window.api.updater.download()}>
+    <Button size="sm" onClick={startUpdate}>
       {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
     </Button>
   ) : update.state === 'downloading' ? (
@@ -76,8 +89,7 @@ export function FeedbackUpdatePromptDialog({
       open
       onOpenChange={(open) => {
         if (!open) {
-          // Backing out without restarting must not restore this text later.
-          takeFeedbackTextSavedForRestart()
+          discardFeedbackPromptCopy()
           onClose()
         }
       }}
@@ -121,7 +133,7 @@ export function FeedbackUpdatePromptDialog({
             )}
           </p>
         ) : null}
-        {restartAhead && hasImages ? (
+        {(restartAhead || handsOff) && hasImages ? (
           <DialogWarning>
             {t(
               'auto.components.sidebar.SidebarFeedbackDialog.updateFirstScreenshotsLost',
