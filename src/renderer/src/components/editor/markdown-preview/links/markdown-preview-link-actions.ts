@@ -31,7 +31,7 @@ import {
   isMarkdownPreviewSystemBrowserModifier,
   resolveMarkdownPreviewHref
 } from '../../markdown/link-routing/markdown-preview-links'
-import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
+import { findMarkdownPreviewTargetWorktree } from '@/lib/editor/markdown/link-routing/markdown-preview-target-worktree'
 import {
   handleMarkdownPreviewSystemLinkClick,
   markdownPreviewLinkEditorOpener
