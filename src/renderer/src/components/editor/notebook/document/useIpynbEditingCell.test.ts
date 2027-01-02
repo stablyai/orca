@@ -25,7 +25,7 @@ function notebook(cells: CellSpec[]): ParsedIpynb {
   )
 }
 
-const savedViewState = {
+const savedViewState: editor.ICodeEditorViewState = {
   cursorState: [
     {
       inSelectionMode: false,
@@ -39,7 +39,7 @@ const savedViewState = {
     firstPositionDeltaTop: 0
   },
   contributionsState: {}
-} as unknown as editor.ICodeEditorViewState
+}
 
 const follow = (editing: string | IpynbEditingCell, prev: CellSpec[], next: CellSpec[]) =>
   followIpynbEditingCell(
