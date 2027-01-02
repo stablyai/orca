@@ -86,6 +86,9 @@ it('keeps an edit to a list with a site missing when the cache is full', async (
   const { jiraIssueCache, jiraSearchCache } = useAppStore.getState()
   const shown = resolveTaskPageJiraIssues([issue], jiraIssueCache, jiraSearchCache)
   expect(shown[0].title).toBe('edited')
-  await load('')
-  expect(listIssues).toHaveBeenCalledTimes(2)
+  expect(await load('')).toEqual({
+    issues: [{ ...issue, title: 'edited' }],
+    missing: ['b.example.test']
+  })
+  expect(listIssues).toHaveBeenCalledTimes(1)
 })

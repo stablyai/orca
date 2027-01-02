@@ -57,8 +57,10 @@ export const EMPTY_JIRA_READ_CACHES = {
   jiraSearchCache: {}
 } satisfies Partial<JiraSlice>
 
-export function isFreshJiraCacheEntry<T>(entry: CacheEntry<T> | undefined): entry is CacheEntry<T> {
-  return entry !== undefined && !entry.partialWorkItems && Date.now() - entry.fetchedAt < CACHE_TTL
+export function isFreshJiraCacheEntry<T>(
+  entry: (CacheEntry<T> & { readAgain?: true }) | undefined
+): entry is CacheEntry<T> {
+  return entry !== undefined && !entry.readAgain && Date.now() - entry.fetchedAt < CACHE_TTL
 }
 
 export function looksLikeJiraAuthError(error: unknown): boolean {
@@ -117,12 +119,19 @@ export function getSelectedJiraSiteId(status: JiraConnectionStatus): JiraSiteSel
   return status.selectedSiteId ?? status.activeSiteId ?? null
 }
 
+function hasJiraLoginTrouble(status: JiraConnectionStatus): boolean {
+  return (
+    status.credentialError !== undefined ||
+    status.sites?.some((site) => site.accessRefused) === true
+  )
+}
+
 export function shouldRefreshJiraStatusAfterRead(
   siteId: JiraSiteSelection | null | undefined,
   status: JiraConnectionStatus,
   options?: { abortable?: boolean }
 ): boolean {
-  if (status.credentialError !== undefined || status.sites?.some((site) => site.accessRefused)) {
+  if (hasJiraLoginTrouble(status)) {
     return true
   }
   // All-site reads can hide per-site failures; typeahead must not recheck on every keystroke.
@@ -221,6 +230,18 @@ function nextJiraConnectionRevisions(
   return { ...revisions, [contextKey]: (revisions[contextKey] ?? 0) + 1 }
 }
 
+/** A login that was in trouble, or is confirmed after a reconnect, may reach the missing sites now. */
+function readMissingSitesAgain(state: AppState, contextKey: string): JiraSlice['jiraSearchCache'] {
+  const { jiraStatus, jiraStatusContextKey, jiraSearchCache } = state
+  if (jiraStatusContextKey === contextKey && !hasJiraLoginTrouble(jiraStatus)) {
+    return jiraSearchCache
+  }
+  const marked = Object.entries(jiraSearchCache).flatMap(([key, entry]) =>
+    entry.siteErrors && !entry.readAgain ? [[key, { ...entry, readAgain: true as const }]] : []
+  )
+  return marked.length ? { ...jiraSearchCache, ...Object.fromEntries(marked) } : jiraSearchCache
+}
+
 export function jiraStatusUpdate(
   state: AppState,
   contextKey: string,
@@ -231,6 +252,7 @@ export function jiraStatusUpdate(
     jiraStatus: status,
     jiraStatusChecked: true,
     jiraStatusContextKey: contextKey,
+    jiraSearchCache: readMissingSitesAgain(state, contextKey),
     jiraConnectionRevisions: nextJiraConnectionRevisions(state.jiraConnectionRevisions, contextKey),
     ...extra
   }

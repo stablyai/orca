@@ -33,6 +33,13 @@ export type JiraPatchOptions = {
 }
 type JiraIssueSummaryLookupOptions = { force?: boolean; signal?: AbortSignal }
 
+export type JiraCollectionCacheEntry = CacheEntry<JiraIssue[]> & {
+  /** The sites missing from the issues. */
+  siteErrors?: JiraSiteError[]
+  /** Kept so edits to its rows still show, but never reused as an answer. */
+  readAgain?: true
+}
+
 export type JiraSlice = {
   jiraStatus: JiraConnectionStatus
   jiraStatusChecked: boolean
@@ -40,7 +47,7 @@ export type JiraSlice = {
   jiraConnectionRevisions: Record<string, number>
   jiraIssueCache: Record<string, CacheEntry<JiraIssue>>
   jiraIssueSummaryCache: Record<string, CacheEntry<JiraIssue | null>>
-  jiraSearchCache: Record<string, CacheEntry<JiraIssue[]>>
+  jiraSearchCache: Record<string, JiraCollectionCacheEntry>
 
   checkJiraConnection: () => Promise<void>
   readJiraStatus: (sourceContext: TaskSourceContext) => Promise<JiraConnectionStatus>

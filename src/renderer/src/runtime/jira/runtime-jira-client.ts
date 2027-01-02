@@ -136,7 +136,10 @@ function toJiraCollection(
   if (Array.isArray(reply)) {
     return { items: reply }
   }
-  if (!Array.isArray(reply?.items)) {
+  if (
+    !Array.isArray(reply?.items) ||
+    (reply.errors !== undefined && !Array.isArray(reply.errors))
+  ) {
     throw new Error('Jira issues could not be read from the host reply.')
   }
   return reply

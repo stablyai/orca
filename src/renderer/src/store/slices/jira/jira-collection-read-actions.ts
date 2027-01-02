@@ -11,7 +11,7 @@ import type {
   JiraSiteError,
   JiraSiteSelection
 } from '#shared/jira/jira-types'
-import type { JiraSlice } from './jira-slice-contract'
+import type { JiraCollectionCacheEntry, JiraSlice } from './jira-slice-contract'
 import {
   canWriteJiraReadResult,
   createJiraAbortError,
@@ -28,7 +28,6 @@ import {
   type JiraReadScope
 } from './jira-read-coordination'
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import type { CacheEntry } from '@/store/github/cache/cache-model'
 import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 type JiraCollectionReadActions = Pick<JiraSlice, 'searchJiraIssues' | 'listJiraIssues'>
@@ -58,9 +57,9 @@ function handleJiraCollectionReadError(
   const canWrite =
     options.currentRequest && canWriteCollectionResult(scope, mutationGeneration, get)
   const earlier = options.reportedKey ? get().jiraSearchCache[options.reportedKey] : undefined
-  if (options.reportedKey && earlier && canWrite) {
-    const incomplete = { [options.reportedKey]: { ...earlier, partialWorkItems: true as const } }
-    set((state) => ({ jiraSearchCache: { ...state.jiraSearchCache, ...incomplete } }))
+  if (options.reportedKey && canWrite && isFreshJiraCacheEntry(earlier)) {
+    const marked = { [options.reportedKey]: { ...earlier, readAgain: true as const } }
+    set((state) => ({ jiraSearchCache: { ...state.jiraSearchCache, ...marked } }))
   }
   if (!isIntegrationCredentialDecryptionError(error) && !looksLikeJiraAuthError(error)) {
     throw error
@@ -87,14 +86,14 @@ function deliverJiraCollection(
   return items
 }
 
-/** Rows with a site missing stay available for edits, but are read again next time. */
-function jiraCollectionCacheEntry(
-  result: JiraCollectionResult<JiraIssue>
-): CacheEntry<JiraIssue[]> {
+function jiraCollectionCacheEntry({
+  items,
+  errors
+}: JiraCollectionResult<JiraIssue>): JiraCollectionCacheEntry {
   return {
-    data: result.items,
+    data: items,
     fetchedAt: Date.now(),
-    ...(result.errors?.length ? { partialWorkItems: true } : {})
+    ...(errors?.length ? { siteErrors: errors } : {})
   }
 }
 
@@ -114,7 +113,10 @@ export function createJiraCollectionReadActions(
       )
       const cached = get().jiraSearchCache[cacheKey]
       if (!options?.force && isFreshJiraCacheEntry(cached)) {
-        return cached.data ?? []
+        return deliverJiraCollection(
+          { items: cached.data ?? [], errors: cached.siteErrors },
+          options?.onSiteErrors
+        )
       }
       const inflight = inflightSearchRequests.get(cacheKey)
       const abortable = options?.signal !== undefined
@@ -221,7 +223,10 @@ export function createJiraCollectionReadActions(
       )
       const cached = get().jiraSearchCache[cacheKey]
       if (!options?.force && isFreshJiraCacheEntry(cached)) {
-        return cached.data ?? []
+        return deliverJiraCollection(
+          { items: cached.data ?? [], errors: cached.siteErrors },
+          options?.onSiteErrors
+        )
       }
       const inflight = inflightListRequests.get(cacheKey)
       const requestMutationGeneration = currentJiraMutationGeneration()
