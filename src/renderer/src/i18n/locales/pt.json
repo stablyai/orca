@@ -32362,6 +32362,11 @@
       "delete_one": "Excluir {{count}} automação…",
       "delete_many": "Excluir {{count}} automações…",
       "delete_other": "Excluir {{count}} automações…"
+    },
+    "end": {
+      "ended": "Encerrada: {{date}}",
+      "ends": "Termina: {{date}}",
+      "noMoreRuns": "Sem mais execuções"
     }
   },
   "codeHost": {

@@ -31772,6 +31772,11 @@
       "resume_other": "{{count}} Automatisierungen fortsetzen",
       "delete_one": "{{count}} Automatisierung löschen…",
       "delete_other": "{{count}} Automatisierungen löschen…"
+    },
+    "end": {
+      "ended": "Beendet: {{date}}",
+      "ends": "Endet: {{date}}",
+      "noMoreRuns": "Keine weiteren Ausführungen"
     }
   },
   "codeHost": {

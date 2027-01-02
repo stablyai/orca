@@ -17,6 +17,8 @@ ORCA automations remove <automationId> --json   # or: automations delete
 
 Schedules accept `hourly`, `daily`, `weekdays`, `weekly`, 5-field cron, or an RRULE built from FREQ=HOURLY|DAILY|WEEKLY, BYDAY (weekly only), BYHOUR (daily/weekly) and BYMINUTE. Use `--time <HH:MM>` with `daily`/`weekdays`/`weekly`, and `--day <0-6>` only with `weekly` where Sunday is `0`.
 
+Use `--until <ISO time>` on create or edit to end a repeating automation: a run due by then still starts, later ones do not, and Orca turns the automation off. After the end, a run missed while the computer slept or Orca was closed starts only if it is at most a few minutes late. On edit, `--until none` removes the end.
+
 Use `--precheck <command>` to run a shell command only before scheduled runs. Exit code `0` continues; any other exit, error, or timeout skips the run. Set the time limit with `--precheck-timeout <seconds>` (default `60`). Skips appear in Orca run history and `ORCA automations runs --id <automationId> --json` with status `skipped_precheck`.
 
 On `ORCA automations edit`, `--precheck <command>` keeps the saved timeout unless you also pass `--precheck-timeout`, and `--precheck-timeout <seconds>` alone retimes the saved command.

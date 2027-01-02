@@ -45,6 +45,7 @@ import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { ranText, upcomingAt } from './bot-upcoming-copy'
+import { automationSwitched } from '#shared/automations/automation-end'
 import { waitRowDetail } from './bot-wait-copy'
 import {
   BotPanelRow,
@@ -184,7 +185,7 @@ function AutomationRow({
     const asked = owner
     const from = automation.updatedAt
     setSaving(true)
-    void updateAutomationForTarget(automation, { enabled: next }, botTarget(bot))
+    void updateAutomationForTarget(automation, automationSwitched(automation, next), botTarget(bot))
       .then((updated) => setSaved(asked ? { enabled: updated.enabled, from, owner: asked } : null))
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
       .finally(() => setSaving(false))

@@ -220,7 +220,7 @@ export async function saveOrcaAutomation(
     edited('surface') ? surface : (currentAutomation?.surface ?? surface),
     currentAutomation
   )
-  const updates: AutomationUpdateInput = {
+  const updates: Omit<AutomationUpdateInput, 'until'> = {
     ...(edited('name') ? { name: draft.name } : {}),
     ...(edited('prompt') ? { prompt: draft.prompt } : {}),
     ...(edited('precheckCommand') || edited('precheckTimeoutSeconds') ? { precheck } : {}),
@@ -296,6 +296,7 @@ export async function saveOrcaAutomation(
         ...createInput,
         dtstart: updates.dtstart ?? currentAutomation?.dtstart ?? createInput.dtstart,
         timezoneExplicit: currentAutomation?.timezoneExplicit,
+        until: currentAutomation?.until,
         enabled: currentAutomation?.enabled ?? true,
         sourceContext: currentAutomation?.sourceContext ?? null
       }

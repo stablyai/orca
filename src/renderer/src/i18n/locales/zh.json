@@ -31721,6 +31721,11 @@
       "resume_other": "恢复 {{count}} 个自动化",
       "delete_one": "删除 {{count}} 个自动化…",
       "delete_other": "删除 {{count}} 个自动化…"
+    },
+    "end": {
+      "ended": "已于 {{date}} 结束",
+      "ends": "将于 {{date}} 结束",
+      "noMoreRuns": "不再运行"
     }
   },
   "codeHost": {

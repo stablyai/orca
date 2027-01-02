@@ -3,8 +3,9 @@ import type { Translate } from '@/i18n/use-translate'
 import { botAutomationWhen } from '../../bots/automations/bot-automation-when'
 import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import { waitRunsAt } from '#shared/automation-once'
+import { pastAutomationEnd } from '#shared/automations/automation-end'
 import type { Automation } from '#shared/automations/automation-definition'
-import { formatAutomationNextRun } from '../automation-page-parts'
+import { formatAutomationDateTime, formatAutomationNextRun } from '../automation-page-parts'
 import { formatUiAutomationSchedule } from './automation-schedule-label'
 import { shownNextRunAt } from '#shared/automations/scheduling/automation-schedule-spread'
 
@@ -36,6 +37,22 @@ export function automationBotPausedLabel(bot: string, t: Translate = translate):
   return t('automations.botPaused', '{{bot}} is paused', { bot })
 }
 
+/** When a repeating automation ends or ended; null without an end. */
+export function automationEndLabel(
+  automation: Automation,
+  now: number,
+  t: Translate = translate,
+  intlLocale?: string
+): string | null {
+  if (!automation.until) {
+    return null
+  }
+  const date = formatAutomationDateTime(automation.until, t, intlLocale)
+  return pastAutomationEnd(automation, now)
+    ? t('automations.end.ended', 'Ended {{date}}', { date })
+    : t('automations.end.ends', 'Ends {{date}}', { date })
+}
+
 /** What "Next run" says for a local automation, in the list and on its detail page. */
 export function automationNextRunDisplay(
   automation: Automation,
@@ -55,7 +72,12 @@ export function automationNextRunDisplay(
     return { label: automationBotPausedLabel(pausedBot, t), scheduledAt: null }
   }
   // Without a reachable schedule only a wait has a next run: when its host runs it.
-  const dueAt = hasAutomationSchedule(automation) ? automation.nextRunAt : waitRunsAt(automation)
+  const noRunLeft = pastAutomationEnd(automation, automation.nextRunAt)
+  const dueAt =
+    hasAutomationSchedule(automation) && !noRunLeft ? automation.nextRunAt : waitRunsAt(automation)
+  if (noRunLeft && !automation.on?.length) {
+    return { label: t('automations.end.noMoreRuns', 'No more runs'), scheduledAt: null }
+  }
   if (dueAt === undefined) {
     return { label: t('automations.botEvents.nextRun', 'Runs on events'), scheduledAt: null }
   }

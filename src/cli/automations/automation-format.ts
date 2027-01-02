@@ -1,6 +1,7 @@
 // Use authority-projected owners: stored target fields survive host removal and re-registration.
 
 import type { Automation } from '../../shared/automations/automation-definition'
+import { pastAutomationEnd } from '#shared/automations/automation-end'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { AutomationListItem } from '../../shared/automations/ownership/automation-list-scope'
 import type { AutomationOwnerPrecondition } from '../../shared/automations/ownership/automation-owner-precondition'
@@ -74,7 +75,8 @@ function formatBotAgent(target: NonNullable<Automation['bot']>): string {
 }
 
 function hasNoNextRun(automation: Automation, botPaused: boolean): boolean {
-  return !automation.enabled || botPaused
+  const { enabled, nextRunAt } = automation
+  return !enabled || botPaused || pastAutomationEnd(automation, nextRunAt)
 }
 
 function formatNextRun(automation: Automation, botPaused: boolean): string {
@@ -88,10 +90,11 @@ function formatWhen(automation: Automation, botPaused: boolean): string {
     const once = `${formatOnce(automation)}${events.length > 0 ? `: ${events.join('; ')}` : ''}`
     return hasNoNextRun(automation, botPaused) ? `${once}  next: none` : once
   }
+  const until = automation.until ? `  until: ${new Date(automation.until).toISOString()}` : ''
   if (!hasAutomationSchedule(automation)) {
-    return events.length > 0 ? `runs on events: ${events.join('; ')}` : 'never runs'
+    return events.length > 0 ? `runs on events: ${events.join('; ')}${until}` : 'never runs'
   }
-  const schedule = `${formatAutomationSchedule(automation.rrule)}  next: ${formatNextRun(automation, botPaused)}`
+  const schedule = `${formatAutomationSchedule(automation.rrule)}  next: ${formatNextRun(automation, botPaused)}${until}`
   return events.length > 0 ? `${schedule}  also on ${events.length} event(s)` : schedule
 }
 
@@ -206,6 +209,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
       : automation.once && hasNoNextRun(automation, botPaused)
         ? ['nextRunAt: none']
         : []),
+    ...(automation.until ? [`until: ${new Date(automation.until).toISOString()}`] : []),
     ...projectLines,
     `workspaceMode: ${automation.workspaceMode}`,
     // The saved choice only: what an unset choice does depends on the host's Orca version.

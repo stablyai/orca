@@ -32455,6 +32455,11 @@
       "delete_one": "Eliminar {{count}} automatización…",
       "delete_many": "Eliminar {{count}} automatizaciones…",
       "delete_other": "Eliminar {{count}} automatizaciones…"
+    },
+    "end": {
+      "ended": "Finalizó: {{date}}",
+      "ends": "Finaliza: {{date}}",
+      "noMoreRuns": "No hay más ejecuciones"
     }
   },
   "codeHost": {

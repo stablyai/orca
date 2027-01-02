@@ -31822,6 +31822,11 @@
       "resume_other": "자동화 {{count}}개 재개",
       "delete_one": "자동화 {{count}}개 삭제…",
       "delete_other": "자동화 {{count}}개 삭제…"
+    },
+    "end": {
+      "ended": "종료됨: {{date}}",
+      "ends": "종료 예정: {{date}}",
+      "noMoreRuns": "더 이상 실행 없음"
     }
   },
   "codeHost": {

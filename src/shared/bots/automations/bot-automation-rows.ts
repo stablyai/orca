@@ -31,6 +31,7 @@ export type BotAutomationFacts = Pick<
   Automation,
   'id' | 'name' | 'enabled' | 'nextRunAt' | 'updatedAt' | 'dtstart' | 'rrule' | 'workspaceId'
 > & {
+  until?: number
   on?: BotAutomationTrigger[]
   bot?: { botId: string }
   once?: Pick<AutomationOnce, 'by'>
@@ -118,6 +119,7 @@ export type BotAutomationFactsSource = Pick<
   | 'on'
   | 'bot'
   | 'once'
+  | 'until'
 >
 
 export function botAutomationFacts(automation: BotAutomationFactsSource): BotAutomationFacts {
@@ -131,6 +133,7 @@ export function botAutomationFacts(automation: BotAutomationFactsSource): BotAut
     dtstart,
     rrule,
     workspaceId,
+    ...(automation.until ? { until: automation.until } : {}),
     ...(automation.on ? { on: automation.on.map(triggerFacts) } : {}),
     ...(automation.bot ? { bot: { botId: automation.bot.botId } } : {}),
     ...(automation.once

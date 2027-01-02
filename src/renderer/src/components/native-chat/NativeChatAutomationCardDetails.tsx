@@ -23,6 +23,7 @@ import {
   updateAutomationForTarget,
   type AutomationHostTarget
 } from '@/components/automations/hosts/automation-host-client'
+import { automationSwitched } from '#shared/automations/automation-end'
 import { botAutomationWhenParts } from '../../../../shared/bots/automations/bot-automation-when'
 import type {
   Automation,
@@ -149,7 +150,7 @@ function ReadyDetails({
   const [running, setRunning] = useNativeChatViewGuard(`automation-run:${automation.id}`, false)
   const setEnabled = (enabled: boolean): void => {
     setSaving(true)
-    void updateAutomationForTarget(automation, { enabled }, target)
+    void updateAutomationForTarget(automation, automationSwitched(automation, enabled), target)
       .then(onSaved)
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
       .finally(() => setSaving(false))

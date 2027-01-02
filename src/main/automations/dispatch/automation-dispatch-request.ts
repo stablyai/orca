@@ -48,6 +48,7 @@ import {
 } from '../ownership/orcad-fenced-automation'
 import { earlierRunWaitsInChat } from './earlier-run-waits'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
+import { pastAutomationEnd } from '#shared/automations/automation-end'
 import { START_RETRY_DELAYS_MS } from '#shared/automations/scheduling/automation-start-retry'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
@@ -109,6 +110,7 @@ function refusalLosesRun(store: Store, automation: Automation, run: AutomationRu
   const retryBy = Date.now() + retryDelayMs + SCHEDULER_TICK_MS
   const { automations } = store.parts
   return (
+    pastAutomationEnd(automation, retryBy) ||
     automations.getLatestAutomationOccurrence(automation, retryBy) !== scheduledFor ||
     missedBeyondGrace({
       automation,

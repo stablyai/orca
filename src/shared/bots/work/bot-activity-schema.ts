@@ -107,6 +107,7 @@ export const BotAutomationViewSchema = lazyZodSchema(() =>
     dtstart: z.number(),
     rrule: z.string(),
     workspaceId: z.string().nullable(),
+    until: salvagedOptional('until', z.number()),
     // Readers word only `source` and `event`, with a fallback for ones they don't know.
     on: salvagedOptional(
       'on',

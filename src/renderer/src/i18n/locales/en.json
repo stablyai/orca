@@ -31872,6 +31872,11 @@
       "resume_other": "Resume {{count}} Automations",
       "delete_one": "Delete {{count}} Automation…",
       "delete_other": "Delete {{count}} Automations…"
+    },
+    "end": {
+      "ended": "Ended {{date}}",
+      "ends": "Ends {{date}}",
+      "noMoreRuns": "No more runs"
     }
   },
   "codeHost": {

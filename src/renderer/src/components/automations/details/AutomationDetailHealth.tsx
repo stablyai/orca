@@ -6,7 +6,7 @@ import type { AutomationRun } from '../../../../../shared/automations/history/au
 import { summarizeAutomationRunUsage } from '../../../../../shared/automations/history/automation-usage-summary'
 import { formatAutomationDateTime, formatAutomationRelativeTime } from '../automation-page-parts'
 import { getLocalAutomationLastRunSnapshot } from '../listing/automation-list-last-run'
-import { automationNextRunDisplay } from './automation-when-label'
+import { automationEndLabel, automationNextRunDisplay } from './automation-when-label'
 import type { AutomationLastRunTone } from '../../../../../shared/automation-last-run'
 import { formatAutomationCost, formatAutomationTokens } from '../runs/automation-usage-model'
 import { unpricedCostLabel } from '@/components/stats/unpriced-cost-label'
@@ -119,9 +119,12 @@ export function AutomationDetailHealth({
         : lastRunWhen
 
   const nextRun = automationNextRunDisplay(automation, now, t, intlLocale, pausedBot)
-  const nextRunDetail = nextRun.scheduledAt
-    ? formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale)
-    : null
+  const nextRunDetail = [
+    nextRun.scheduledAt && formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale),
+    automationEndLabel(automation, now, t, intlLocale)
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   const usage = summarizeAutomationRunUsage(runs)
   const hasUsage = usage.knownRuns > 0

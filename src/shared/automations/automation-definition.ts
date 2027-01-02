@@ -73,6 +73,8 @@ export type Automation = {
   /** A wait: runs once, on its first event or at `by`, then is deleted. Its schedule stays
    *  EVENT_ONLY_SCHEDULE, so a host that drops this never runs it on time. */
   once?: AutomationOnce
+  /** When a repeating automation ends; older hosts drop it and go on. */
+  until?: number
   /** @deprecated Legacy repo-id compatibility field. New code should persist
    *  runContext and use getAutomationRunRepoId() for fallback reads. Empty for a bot. */
   projectId: string
@@ -125,6 +127,7 @@ export type AutomationCreateInput = {
   bot?: AutomationBotTarget
   on?: AutomationEventTrigger[]
   once?: AutomationOnce
+  until?: number
   /** @deprecated Legacy repo-id compatibility field required for older stored
    *  automations and clients. Pair it with runContext for new writes. */
   projectId: string
@@ -147,6 +150,8 @@ export type AutomationUpdateInput = {
   launchSetupPatch?: AutomationLaunchSetupPatch
   /** Turning it on keeps a run that came due while it was off; never saved. */
   keepDueRun?: boolean
+  /** Null removes the end. */
+  until?: number | null
 } & Partial<
   Pick<
     Automation,

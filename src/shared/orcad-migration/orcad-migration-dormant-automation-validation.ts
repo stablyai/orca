@@ -171,6 +171,7 @@ function isMigratedAutomation(value: unknown): value is Automation {
     requiredFinite(record[field], `orcad_migration_dormant_automation_${field}_invalid`)
   }
   optionalFinite(record.lastRunAt, 'orcad_migration_dormant_automation_last_run_invalid')
+  optionalFinite(record.until, 'orcad_migration_dormant_automation_until_invalid')
   if (record.missedRunPolicy !== 'run_once_within_grace') {
     throw new Error('orcad_migration_dormant_automation_missed_policy_invalid')
   }
