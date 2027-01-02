@@ -17,3 +17,8 @@ Not covered: a daemon that dies after it is recorded as owner; Mac daemons start
 
 A trial with one stop of each kind runs first, because the chat case never ran on Windows or Mac. It is not counted.
 If a later main changes files of this path before the merge, a new check is needed, otherwise not.
+
+Trial 53331713417 (not counted): not clean, so the counted run waits.
+
+- `released`: new terminals did not open at the next start, with main and the fix alike: "already running as many terminals as Orca allows". The script opened a new one at every look for 25 s. It now opens one.
+- mac, `x-app` on the fix: the closed shell was gone, but the script's first close request failed and its error was not kept; the second said "Session not found". In 2,400 counted stops every first close worked. The errors are now kept with their times, and this stop is repeated alone on Mac until the error is known. Nothing in the rule changes.

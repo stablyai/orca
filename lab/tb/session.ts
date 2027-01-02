@@ -231,16 +231,21 @@ if (mode === 'make') {
       ['resize', { sessionId: 'b', cols: 101, rows: 33 }],
       ['kill', { sessionId: 'e' }]
     ] as const) {
+      const errors: unknown[] = []
       for (let i = 0; ; i++) {
+        const sent = Date.now()
         try {
           const c = await inTheWindow()
           await c.request(what, payload, 3000)
           c.disconnect()
-          window[what] = { at: Date.now() - t, tries: i + 1 }
+          window[what] = { at: Date.now() - t, tries: i + 1, errors }
           break
         } catch (e) {
+          if (errors.length < 5) {
+            errors.push([sent, Date.now(), why(e)])
+          }
           if (Date.now() - t > 20000) {
-            window[what] = { error: why(e) }
+            window[what] = { error: why(e), errors }
             break
           }
           await sleep(25)
@@ -264,7 +269,9 @@ if (mode === 'make') {
   const opened = Date.now()
   // What the open app meets from now on, until the old terminals and a new one answer.
   const seen: unknown[] = []
-  let n = 0
+  // One new terminal is enough: the machine allows only so many.
+  let n = 0,
+    opensNew = ''
   while (Date.now() - opened < 25000) {
     const r: Record<string, unknown> = { at: Date.now() - opened }
     try {
@@ -276,10 +283,13 @@ if (mode === 'make') {
       for (const id of ['b', 'c']) {
         r[id] = (r.alive as string[]).includes(id) ? await answers(h, id).catch(why) : 'gone'
       }
-      r.fresh = await create(c, `new${version}${n++}`).then(
-        (x) => (x.pid && x.isNew !== false ? 'yes' : JSON.stringify(x).slice(0, 80)),
-        why
-      )
+      if (opensNew !== 'yes') {
+        opensNew = await create(c, `new${version}${n++}`).then(
+          (x) => (x.pid && x.isNew !== false ? 'yes' : JSON.stringify(x).slice(0, 80)),
+          why
+        )
+      }
+      r.fresh = opensNew
       h.disconnect()
       c.disconnect()
     } catch (e) {

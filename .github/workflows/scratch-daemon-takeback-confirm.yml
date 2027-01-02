@@ -58,7 +58,8 @@ jobs:
         shell: bash
         env:
           PAIRS: ${{ needs.plan.outputs.pairs }}
-          DEATHS: ${{ needs.plan.outputs.deaths }}
+          DEATHS: ${{ matrix.deaths || needs.plan.outputs.deaths }}
+          ONLY: ${{ matrix.only }}
         run: |
           HOST=$(ls -d "$(pwd)"/native/orca-terminal-host/.build/*/orca-terminal-host* | head -1)
           PROVIDER="$(pwd)/out/bin/orca-provider-exec"
@@ -66,7 +67,7 @@ jobs:
           export PROVIDER
           bad=0
           for m in ${{ matrix.modes }}; do
-            MODE=$m node lab/tb/confirm.mjs out/tb "$HOST" "out/rows/$m" > /dev/null || bad=1
+            MODE=$m node lab/tb/${{ matrix.only && 'quick' || 'confirm' }}.mjs out/tb "$HOST" "out/rows/$m" > /dev/null || bad=1
             node lab/tb/judge-confirm.mjs "out/rows/$m/rows.json" | tee "out/rows/$m/judged.txt" || bad=1
           done
           exit $bad

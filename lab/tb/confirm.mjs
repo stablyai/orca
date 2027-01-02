@@ -355,7 +355,7 @@ const one = async (step, rep, from, to) => {
     .flatMap((x) => (fs.existsSync(x) ? fs.readdirSync(x).map((f) => join(x, f)) : []))
     .filter((f) => f.endsWith('.log'))
     .flatMap((f) => (read(f) ?? '').split('\n'))
-    .filter((l) => /handover|orphan|scope|host/.test(l))
+    .filter((l) => /handover|orphan|scope|host|"[abcde]"/.test(l))
     .slice(-40)
     .map((l) => l.slice(0, 260))
   keep(v)

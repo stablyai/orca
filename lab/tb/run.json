@@ -2,12 +2,14 @@
   "pairs": 1,
   "deaths": 1,
   "setups": [
+    { "name": "trial-app-mac-1", "os": "macos-15", "modes": "cross", "only": "app", "deaths": 100 },
     {
-      "name": "trial-win-on",
-      "os": "windows-2025",
-      "defender": "on",
-      "modes": "same chat cross released"
+      "name": "trial-app-mac-2",
+      "os": "macos-15",
+      "modes": "cross same chat",
+      "only": "app",
+      "deaths": 30
     },
-    { "name": "trial-mac-arm64", "os": "macos-15", "modes": "same chat cross released" }
+    { "name": "trial-released-win-on", "os": "windows-2025", "defender": "on", "modes": "released" }
   ]
 }
