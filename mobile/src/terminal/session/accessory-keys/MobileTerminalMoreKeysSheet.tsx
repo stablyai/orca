@@ -1,7 +1,10 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { SPECIAL_KEY_LABELS } from '../../key-input/terminal-key-definitions'
 import { TERMINAL_RAIL_KEY_IDS } from '../../key-input/terminal-accessory-layout'
-import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
+import {
+  createTerminalLiveAccessoryInput,
+  createTerminalLiveCustomKeyInput
+} from '../../live-input/terminal-live-accessory-input'
 import { isTerminalPhoneDisplayMode } from '../pane-layout/terminal-phone-display-mode'
 import { isMobileTerminalTabRunningAgent } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { TerminalMoreKeysSheet } from './TerminalMoreKeysSheet'
@@ -112,7 +115,7 @@ export function MobileTerminalMoreKeysSheet({
         }
       }}
       onSpecialKey={dockKeys.sendKey}
-      onCustomKey={(key) => void handleAccessoryKey({ bytes: key.bytes })}
+      onCustomKey={(key) => void handleAccessoryKey(createTerminalLiveCustomKeyInput(key))}
       onDeleteCustomKey={setDeleteKeyTarget}
       onAddCustomKey={() => setShowCustomKeyModal(true)}
     />

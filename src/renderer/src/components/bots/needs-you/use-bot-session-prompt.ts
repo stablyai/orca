@@ -2,14 +2,15 @@
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { useCallback, useEffect, useRef } from 'react'
 import { useStructuredAgentSessionRead } from '../../native-chat/session/structured/read/use-structured-agent-session-read'
+import { holdsEveryReply } from '../../native-chat/session/structured/read/streamed-reply-hold'
 import { useStructuredAgentSessionMutate } from '../../native-chat/session/structured/writes/use-structured-agent-session-mutate'
 import { useStructuredPromptResponseHold } from '../../native-chat/prompts/use-structured-prompt-response-hold'
 import { respondToStructuredAgentSessionPrompt } from '../../native-chat/prompts/structured-agent-session-prompt-response'
 import {
   pendingStructuredSessionPrompts,
   type StructuredPromptItem
-} from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import type { AgentSessionPromptResponse } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+} from '#shared/agent-session/view/structured-agent-session-message-projection'
+import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 
 export type BotSessionPrompt = {
   prompt: StructuredPromptItem | null
@@ -27,7 +28,8 @@ export function useBotSessionPrompt(bot: BotOnHost, sessionId: string): BotSessi
     sessionId,
     target,
     isVisible: true,
-    isViewed: false
+    isViewed: false,
+    mayHoldReply: holdsEveryReply
   })
   const stateRef = useRef(read.state)
   useEffect(() => {

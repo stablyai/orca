@@ -1,4 +1,5 @@
-import { isCompletePRCheckOwner } from '../../../../../shared/github/checks/complete-pr-check-owner'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import { getPRCheckRerunHeadSha } from '#shared/github/checks/pr-check-head'
 import { usePRCheckRefreshOwner } from '@/lib/work-items/github/use-pr-check-refresh-owner'
 import { getChecksTabSummaryPresentation } from '@/components/github-item-dialog/inspect-pull-request/checks-tab-summary'
 import React, {
@@ -24,22 +25,23 @@ import {
   getOverallCheckCounts,
   getChecksSummaryLabel
 } from '@/components/github/pr-check-counts'
-import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
-import { sortChecksBySeverity } from '../../../../../shared/source-control/checks/pr-check-severity-order'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { getBrokenChecks } from '#shared/source-control/checks/pr-checks-fix-prompt'
+import { sortChecksBySeverity } from '#shared/source-control/checks/pr-check-severity-order'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import {
   canUseGitHubRepoContext,
   getGitHubSourceRuntimeHost
 } from '@/lib/work-items/github/github-source-runtime-context'
-import { refreshPullRequestChecks } from './refresh'
-import { rerunPullRequestChecks } from './rerun'
-import { requestPullRequestCheckDetails } from './details-request'
+import { refreshPRChecks } from '@/components/github/pr-checks-refresh'
+import { rerunPRChecks } from '@/components/github/pr-checks-rerun'
+import { requestPRCheckDetails } from '@/components/github/pr-check-details-request'
+import { CHECK_REQUEST_TEXTS } from './request-texts'
 import { fixBrokenPullRequestChecks } from './fix-launch'
 import { ChecksCompactHeader, buildChecksToolbar } from './toolbar'
 import { CheckRow } from './row'
@@ -49,8 +51,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+} from '#shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
 export function ChecksTab({
   item,
@@ -138,7 +140,8 @@ export function ChecksTab({
 
   const handleRefresh = useCallback(
     async (expectedContextOwner?: GitHubChecksContextOwner) =>
-      refreshPullRequestChecks({
+      refreshPRChecks({
+        texts: CHECK_REQUEST_TEXTS,
         canUseChecksRepoContext,
         expectedContextOwner,
         committedChecksContextOwnerRef,
@@ -173,7 +176,8 @@ export function ChecksTab({
 
   const handleRerun = useCallback(
     async (failedOnly: boolean) =>
-      rerunPullRequestChecks({
+      rerunPRChecks({
+        texts: CHECK_REQUEST_TEXTS,
         canUseChecksRepoContext,
         rerunning,
         committedChecksContextOwnerRef,
@@ -184,6 +188,7 @@ export function ChecksTab({
         repoPath,
         item: checkOwner,
         headSha: checkOwner.headSha,
+        expectedHeadSha: getPRCheckRerunHeadSha(list, checkOwner.headSha),
         prRepo,
         failedOnly,
         mountedRef,
@@ -193,6 +198,7 @@ export function ChecksTab({
       canUseChecksRepoContext,
       handleRefresh,
       checkOwner,
+      list,
       mountedRef,
       prRepo,
       runtimeHost,
@@ -205,7 +211,8 @@ export function ChecksTab({
 
   const requestCheckDetails = useCallback(
     (check: PRCheckDetail, key: string): void => {
-      requestPullRequestCheckDetails({
+      requestPRCheckDetails({
+        texts: CHECK_REQUEST_TEXTS,
         canUseChecksRepoContext,
         check,
         key,

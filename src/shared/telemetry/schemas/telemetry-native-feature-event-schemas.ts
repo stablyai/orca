@@ -12,8 +12,8 @@ import {
   optInViaSchema
 } from './telemetry-property-schemas'
 
-export const nativeChatViewModeSchema = lazyZodSchema(() => z.enum(['terminal', 'chat']))
-export const nativeChatToggledSchema = lazyZodSchema(() =>
+const nativeChatViewModeSchema = lazyZodSchema(() => z.enum(['terminal', 'chat']))
+const nativeChatToggledSchema = lazyZodSchema(() =>
   z
     .object({
       from_mode: nativeChatViewModeSchema,
@@ -23,11 +23,11 @@ export const nativeChatToggledSchema = lazyZodSchema(() =>
     .strict()
 )
 // unknown means runtime was unresolved at send time.
-export const nativeChatRuntimeSchema = lazyZodSchema(() => z.enum(['local', 'remote', 'unknown']))
+const nativeChatRuntimeSchema = lazyZodSchema(() => z.enum(['local', 'remote', 'unknown']))
 export type NativeChatRuntime = z.infer<typeof nativeChatRuntimeSchema>
 // Which device the person typed on; the host emits phone sends, the desktop renderer its own.
-export const nativeChatClientSchema = lazyZodSchema(() => z.enum(['desktop', 'mobile']))
-export const nativeChatMessageSentSchema = lazyZodSchema(() =>
+const nativeChatClientSchema = lazyZodSchema(() => z.enum(['desktop', 'mobile']))
+const nativeChatMessageSentSchema = lazyZodSchema(() =>
   z
     .object({
       agent_kind: agentKindSchema,
@@ -51,7 +51,7 @@ export const nativeChatPickerItemAcceptedSchema = lazyZodSchema(() =>
 )
 /** One UTC day's picker accepts per agent and kind, rolled up locally instead of per-accept rows.
  *  Each row is the day's full count: a rare repeat after a crash has the same install, day, agent and kind, so keep one. */
-export const nativeChatPickerAcceptsDailySchema = lazyZodSchema(() =>
+const nativeChatPickerAcceptsDailySchema = lazyZodSchema(() =>
   nativeChatPickerItemAcceptedSchema
     .extend({
       accept_count: z.number().int().positive().max(1_000_000),
@@ -60,7 +60,7 @@ export const nativeChatPickerAcceptsDailySchema = lazyZodSchema(() =>
     .strict()
 )
 /** A person's first send to another agent each UTC day; a fixed eighth of installs, never drawn per event. */
-export const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
+const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
   z
     .object({
       agent_kind: agentKindSchema,
@@ -84,11 +84,11 @@ export const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
     .strict()
 )
 /** A Claude older than the first to list a model on Orca's list refused it; at most once a day on a fixed 5% of installs. */
-export const claudeAddedModelRefusedSchema = lazyZodSchema(() =>
+const claudeAddedModelRefusedSchema = lazyZodSchema(() =>
   z.object({ sample_rate: z.literal(0.05) }).strict()
 )
 /** How a silent update of Orca's own Claude or Codex ended; each combination at most once a UTC day on a fixed 5% of installs. */
-export const managedAgentUpdateSchema = lazyZodSchema(() =>
+const managedAgentUpdateSchema = lazyZodSchema(() =>
   z
     .object({
       agent: z.enum(['claude', 'codex']),
@@ -98,25 +98,47 @@ export const managedAgentUpdateSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+const modelCatalogRelistSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent_kind: agentKindSchema,
+      outcome: z.enum([
+        'succeeded',
+        'not_signed_in',
+        'cli_missing',
+        'command_not_runnable',
+        'wait_expired',
+        'unfinished',
+        'failed'
+      ])
+    })
+    .strict()
+)
 export const nativeChatEventSchemas = {
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
-  // Main-owned provider-accepted prompts; legacy message_sent includes commands and queued writes.
+  // Main-owned provider-accepted prompts; native_chat_message_sent also counts commands and queued writes.
   native_chat_prompt_submitted: nativeChatMessageSentSchema,
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
   native_chat_switch_outcome: nativeChatSwitchOutcomeSchema,
+  native_chat_send_cut: lazyZodSchema(() =>
+    z.object({ result: z.enum(['returned', 'in_doubt']) }).strict()
+  ),
   claude_added_model_refused: claudeAddedModelRefusedSchema,
-  managed_agent_update: managedAgentUpdateSchema
+  managed_agent_update: managedAgentUpdateSchema,
+  model_catalog_relist: modelCatalogRelistSchema
 } as const
 
 export const botItemRestoreOutcomeSchema = lazyZodSchema(() =>
   z
     .object({
       panel: z.enum(['bot', 'group']),
-      result: z.enum(['shown', 'missing', 'forbidden', 'member_removed', 'offline', 'read_failed'])
+      result: z.enum(['shown', 'missing', 'forbidden', 'member_removed', 'offline', 'read_failed']),
+      sample_rate: z.literal(0.05).optional()
     })
     .strict()
+    .refine((v) => v.sample_rate === undefined || v.result === 'shown')
 )
 
 export const telemetryOptedInSchema = lazyZodSchema(() =>
@@ -126,7 +148,7 @@ export const telemetryOptedOutSchema = lazyZodSchema(() =>
   z.object({ via: optInViaSchema }).strict()
 )
 
-export const orcaCliFeatureTipSourceSchema = lazyZodSchema(() => z.enum(['app_open', 'manual']))
+const orcaCliFeatureTipSourceSchema = lazyZodSchema(() => z.enum(['app_open', 'manual']))
 export const orcaCliFeatureTipShownSchema = lazyZodSchema(() =>
   z
     .object({

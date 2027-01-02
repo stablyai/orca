@@ -1,16 +1,16 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import type { AppState } from '../../../types'
-import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import type { SparsePresetFailure } from '../../../../../../shared/worktree/creation/sparse-preset-failure'
+import type { SparsePresetFailure } from '#shared/worktree/creation/sparse-preset-failure'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getRepoHostIdentityForParts,
   type HostScopedRepoKey,
@@ -42,7 +42,7 @@ function sparsePresetFailureMessage(failure: SparsePresetFailure): string {
   }
 }
 
-export type SparsePresetsLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
+type SparsePresetsLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
 
 export type SparsePresetsSlice = {
   /** Keyed by sparsePresetCacheKey. Missing means unfetched; [] means fetched with no presets. */
@@ -258,9 +258,20 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
       await removeRuntimeSparsePreset(hostId, { repoId, presetId })
       toast.success(translate('auto.store.slices.sparse.presets.ee434d7941', 'Preset removed'))
     } catch (err) {
-      set((s) => ({
-        sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [key]: previous }
-      }))
+      const removed = previous.find((preset) => preset.id === presetId)
+      set((s) => {
+        // Presets may have been saved or removed meanwhile, so put back only this one.
+        const current = s.sparsePresetsByRepo[key]
+        if (!removed || !current || current.some((preset) => preset.id === presetId)) {
+          return s
+        }
+        return {
+          sparsePresetsByRepo: {
+            ...s.sparsePresetsByRepo,
+            [key]: [...current, removed].sort((left, right) => left.name.localeCompare(right.name))
+          }
+        }
+      })
       toast.error(
         translate('auto.store.slices.sparse.presets.6ed7d6010a', 'Failed to remove preset'),
         {

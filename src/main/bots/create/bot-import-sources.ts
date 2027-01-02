@@ -11,7 +11,7 @@ import {
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { resolveDefaultHermesHomeAsync } from '../../hermes/hermes-default-home'
 
-export type BotImportSourcesEnv = {
+type BotImportSourcesEnv = {
   home: string
   platform: NodeJS.Platform
   env: Readonly<Record<string, string | undefined>>

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { checkHostCloneTarget, type CloneTargetCheck } from './project-admission-operations'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const CLONE_CHECK_DEBOUNCE_MS = 400
 
-export type CloneCheckState =
+type CloneCheckState =
   | { status: 'checking' }
   | { status: 'checked'; check: CloneTargetCheck }
   | { status: 'error'; error: string }

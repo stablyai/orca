@@ -1,6 +1,7 @@
 import { STRIP_TINTED_TOOLBAR_CLASS } from '@/components/tab-group/panel/tab-group-frame'
 import { ArrowLeft, ArrowRight, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -23,6 +24,7 @@ export type BrowserNavigationControls = {
 /** Share history/tool layout while the identity slot varies between editable URLs and read-only document paths. */
 export function BrowserNavigationControlRow({
   controls,
+  leading,
   addressSlot,
   reloadControl,
   reloadLabel,
@@ -35,6 +37,8 @@ export function BrowserNavigationControlRow({
   children
 }: {
   controls: BrowserNavigationControls
+  /** What the page is, before Back: a pinned website's icon and name. */
+  leading?: React.ReactNode
   /** The surface's identity widget: an editable address bar, or a read-only document chip. */
   addressSlot: React.ReactNode
   reloadControl?: React.ReactNode
@@ -59,6 +63,7 @@ export function BrowserNavigationControlRow({
       className={`relative z-10 flex shrink-0 items-center gap-1 px-2 py-1 ${STRIP_TINTED_TOOLBAR_CLASS}`}
       {...(showTourAnchors ? { 'data-contextual-tour-target': 'browser-toolbar' } : {})}
     >
+      {leading}
       {/* As in Chrome, a mouse click leaves the keyboard with the page; Space on a focused Back would go back again. */}
       <span
         className="contents"
@@ -85,26 +90,40 @@ export function BrowserNavigationControlRow({
         }}
       >
         {!hideBack ? (
-          <Button
-            size="icon-xs"
-            variant="muted-field-icon"
-            onClick={controls.goBack}
-            disabled={!controls.canGoBack}
-            aria-label={t('browser.navigation.back', 'Back')}
-          >
-            <ArrowLeft className="size-3.5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-xs"
+                variant="muted-field-icon"
+                onClick={controls.goBack}
+                disabled={!controls.canGoBack}
+                aria-label={t('browser.navigation.back', 'Back')}
+              >
+                <ArrowLeft className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {t('browser.navigation.back', 'Back')}
+            </TooltipContent>
+          </Tooltip>
         ) : null}
         {!hideForward ? (
-          <Button
-            size="icon-xs"
-            variant="muted-field-icon"
-            onClick={controls.goForward}
-            disabled={!controls.canGoForward}
-            aria-label={t('browser.navigation.forward', 'Forward')}
-          >
-            <ArrowRight className="size-3.5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-xs"
+                variant="muted-field-icon"
+                onClick={controls.goForward}
+                disabled={!controls.canGoForward}
+                aria-label={t('browser.navigation.forward', 'Forward')}
+              >
+                <ArrowRight className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {t('browser.navigation.forward', 'Forward')}
+            </TooltipContent>
+          </Tooltip>
         ) : null}
         {!hideReload
           ? (reloadControl ?? (

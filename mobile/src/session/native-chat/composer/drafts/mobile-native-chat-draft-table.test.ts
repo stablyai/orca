@@ -29,6 +29,18 @@ import { useMobileStructuredNativeChatSendBridge } from '../delivery/use-mobile-
 import { seedLauncherChatDraft } from '../../../../new-workspace/creation/seed-launcher-chat-draft'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
 import { seedMobileCreatedChatDraft } from './mobile-created-chat-draft'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../../../../device-store/device-store-value-codec'
+import { NO_APP_FACTS } from '../../../../mobile-web-shell/bridge/app-page/bridge-app-page'
+import { createComputerRows } from '../../../../mobile-web-shell/bridge/app-page/computer-rows'
+import {
+  publishComputerDeviceStores,
+  publishPageDeviceStore,
+  type PageDeviceStore
+} from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
+import { loadMobileNativeChatDrafts } from './mobile-native-chat-draft-persistence'
 import { readLegacySlot } from './mobile-native-chat-fallback-draft-slot'
 import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
 
@@ -54,6 +66,57 @@ it('keeps launcher prompts on their own desktop when workspace and tab IDs match
   expect((await readLegacySlot('orca:terminalDrafts:host-b:shared')).get('tab')?.text).toBe(
     'second'
   )
+})
+
+it('keeps two computers’ drafts apart on Home’s page, and what their own pages saved', async () => {
+  const rows = new Map<string, string | null>()
+  const chatRow = (hostId: string): string => `${hostId} draft:chat:floating-workspace:`
+  const saved = (hostId: string) => decodeDeviceStoreValue(rows.get(chatRow(hostId)) ?? '')
+  const chatOf = (hostId: string, tab: string) => `${hostId}\0floating-workspace\0${tab}`
+  const storeOf = (hostId: string): PageDeviceStore => ({
+    available: () => true,
+    read: async (_table, keys) => ({
+      status: 'ok',
+      values: keys.map((key) => rows.get(`${hostId} ${key}`) ?? null)
+    }),
+    write: async (_table, ops) => {
+      ops.forEach(({ key, value }) => rows.set(`${hostId} ${key}`, value))
+      return { written: true }
+    }
+  })
+  publishComputerDeviceStores(
+    createComputerRows({
+      facts: () => NO_APP_FACTS,
+      onFacts: () => () => {},
+      hold: () => {},
+      release: () => {},
+      storeOf,
+      openStore: async (hostId) => storeOf(hostId)
+    })
+  )
+  vi.useFakeTimers()
+  try {
+    for (const hostId of ['host-1', 'host-2']) {
+      await loadMobileNativeChatDrafts(hostId, 'floating-workspace')
+      editMobileNativeChatDraft(chatOf(hostId, 'tab'), `for ${hostId}`)
+    }
+    await vi.advanceTimersByTimeAsync(300)
+    expect(saved('host-1')).toMatchObject({ chatDrafts: { tab: { text: 'for host-1' } } })
+    expect(saved('host-2')).toMatchObject({ chatDrafts: { tab: { text: 'for host-2' } } })
+
+    // The first computer's own page has added another chat's draft.
+    const chatDrafts = { tab: { text: 'for host-1' }, other: { text: 'from its own page' } }
+    rows.set(chatRow('host-1'), encodeDeviceStoreValue({ chatDrafts }))
+    editMobileNativeChatDraft(chatOf('host-1', 'tab'), 'more on Home')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(saved('host-1')).toMatchObject({
+      chatDrafts: { tab: { text: 'more on Home' }, other: { text: 'from its own page' } }
+    })
+    expect(readMobileNativeChatDraftText(chatOf('host-2', 'other'))).toBe('')
+  } finally {
+    vi.useRealTimers()
+    publishPageDeviceStore(null)
+  }
 })
 
 it('does not restore a consumed handoff when the native launcher opens another chat', async () => {
@@ -168,7 +231,7 @@ it('reserves a full pending photo batch only in its own composer until delivery 
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(chat)).toBe(0)
   returnMobileNativeChatDraftAttachments(draftDestination, images, [])
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
-  settleMobileNativeChatInFlightSend(id, 'kept')
+  settleMobileNativeChatInFlightSend(id)
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
   updateMobileNativeChatDraftInputs(draftDestination, (draft) => ({ ...draft, images: [] }))
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(0)

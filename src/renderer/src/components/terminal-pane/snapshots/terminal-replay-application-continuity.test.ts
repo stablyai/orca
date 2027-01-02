@@ -4,7 +4,7 @@ import {
   buildParityMainBufferSnapshot,
   createRendererParityTerminal,
   writeToTerminal
-} from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
+} from '#shared/terminal/replay/testing/terminal-restore-parity-fixture'
 import { isTerminalOnAlternateScreen } from '@/lib/pane-manager/terminal-output/terminal-output-screen'
 import { readTerminalMouseEncoding } from '#shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import { buildMainModelSnapshotReplayWrites } from './terminal-snapshot-replay-paint'
@@ -134,6 +134,29 @@ describe('real TUI shapes survive a replay', () => {
       pane.dispose()
     }
   })
+
+  // A stale mode sends ESC[200~ to a program that reads it as text; a lost one runs each pasted line.
+  it.each([false, true])(
+    'takes bracketed paste from the host, not the pane (alternate screen: %s)',
+    async (alternate) => {
+      const model = createRendererParityTerminal({ cols: 20, rows: 4 })
+      const pane = new Terminal({ cols: 20, rows: 4, allowProposedApi: true })
+      try {
+        await writeToTerminal(model.terminal, `${alternate ? '\x1b[?1049h' : ''}cat`)
+        await writeToTerminal(pane, '\x1b[?2004h$ cat')
+
+        await replayInto(pane, model, false)
+        expect(pane.modes.bracketedPasteMode).toBe(false)
+
+        await writeToTerminal(model.terminal, '\x1b[?2004h')
+        await replayInto(pane, model, alternate)
+        expect(pane.modes.bracketedPasteMode).toBe(true)
+      } finally {
+        model.terminal.dispose()
+        pane.dispose()
+      }
+    }
+  )
 
   // ?1049h banks the cursor the shell resumes at; homing it first puts the next prompt over old output.
   it('returns the shell to its own row when the app exits after a replay', async () => {

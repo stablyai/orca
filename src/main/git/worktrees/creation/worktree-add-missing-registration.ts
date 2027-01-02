@@ -1,11 +1,11 @@
-import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
-import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import {
   isLockedWorktreeRemovalError,
   isSubmoduleWorktreeRemovalRefusal
-} from '../../../../shared/worktree/removal/removal'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/worktree/removal/removal'
+import { errorMessage } from '#shared/errors/error-message'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -134,7 +134,7 @@ async function deleteStrayCreatedBranch(
   }
 }
 
-/** Run `git worktree add`: clear one stale missing registration and retry once, or roll back what a failed `-b` add left behind. */
+/** Run `git worktree add`: clear one stale missing registration and retry once, or roll back what a failed add left behind. */
 export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   repoPath: string
   worktreePath: string
@@ -192,14 +192,16 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
       return false
     }
   }
-  /** Undo a `git worktree add -b` that failed halfway, e.g. a failing checkout filter or post-checkout hook. */
+  /** Undo a `git worktree add` that failed halfway, e.g. a failing checkout filter or post-checkout hook. */
   const rollBackFailedAdd = async (error: unknown): Promise<void> => {
     // A refused `git branch` step, e.g. the branch already exists, exits 255 and created nothing.
+    // Without `-b`, Git refuses a taken path or branch with 128, so a checkout found there may be another create's.
+    const refusedExitCode = createsNewBranch ? '255' : '128'
     if (
-      !createsNewBranch ||
+      (!createsNewBranch && !options.checkoutExistingBranch) ||
       options.signal?.aborted ||
       error instanceof GitCommandTimeoutError ||
-      getErrorCode(error) === '255'
+      getErrorCode(error) === refusedExitCode
     ) {
       return
     }
@@ -227,7 +229,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
       }
       const cleanupOptions = detachedCleanupOptions(options)
       const created = await findRegisteredWorktreeAtPath(repoPath, worktreePath, cleanupOptions)
-      // `-b` refuses an existing branch, so a new checkout on this branch is the one this call just made.
+      // Git refuses a branch that exists (`-b`) or is checked out (reuse), so a new checkout on it is the one this call made.
       if (!created || normalizeLocalBranchRef(created.branch) !== branch) {
         return
       }
@@ -236,8 +238,10 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
         deleteBranch: false,
         knownRemovedWorktree: created
       })
-      // Require the single literal creation reflog entry so commits written by a failing hook are preserved.
-      await deleteStrayCreatedBranch(repoPath, branch, commandStartPoint, undefined, options)
+      if (createsNewBranch) {
+        // Require the single literal creation reflog entry so commits written by a failing hook are preserved.
+        await deleteStrayCreatedBranch(repoPath, branch, commandStartPoint, undefined, options)
+      }
     } catch (cleanupError) {
       console.warn(
         `addWorktree: failed to roll back ${worktreePath} after failed add`,

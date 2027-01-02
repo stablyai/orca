@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
@@ -10,7 +10,7 @@ import {
 import {
   isConnectedRuntimeHostState,
   type RuntimeHostConnectionState
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+} from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import { SessionHistoryComputerRow } from './SessionHistoryComputerRow'
 import type { SessionSearchComputerState } from './session-search-computer-rollup'
 import {
@@ -20,27 +20,37 @@ import {
   sessionSearchStatusDetails,
   sessionSearchStatusMessage
 } from '../../session-search/session-search-status'
+import { forgetSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
 import { appStoreActions } from '@/store/actions'
 
 export function SessionHistoryServerRow({
   environment,
+  name,
   details,
   connection,
   refresh = 0,
+  collapsed,
   onError,
   onStateChange
 }: {
   environment: PublicKnownRuntimeEnvironment
+  name: string
   details: RuntimeHostDetails | undefined
   /** Set for hosts the catalog does not probe (WSL hosts), with the copy for when it is down. */
   connection?: { state: RuntimeHostConnectionState; offlineStatus: string }
   /** Bumped by the pane after it changes this host from outside the row. */
   refresh?: number
+  /** Behind "Show more": asked once for "Enable everywhere", never drawn. */
+  collapsed: boolean
   onError: (message: string | null) => void
   /** Lets the pane count and order computers it does not itself poll. */
-  onStateChange?: (environmentId: string, state: SessionSearchComputerState) => void
-}): React.JSX.Element {
+  onStateChange: (
+    environmentId: string,
+    state: SessionSearchComputerState,
+    collapsed: boolean
+  ) => void
+}): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const hostId = toRuntimeExecutionHostId(environment.id)
@@ -54,7 +64,8 @@ export function SessionHistoryServerRow({
   const { status, failed, hostTooOld, adopt } = useSessionSearchStatus({
     executionHostId: hostId,
     active: connected && !tooOldOnSet,
-    refresh
+    refresh,
+    once: collapsed
   })
   // A status read or a set call can each prove the server predates session search.
   const tooOld = tooOldOnSet || hostTooOld
@@ -68,14 +79,15 @@ export function SessionHistoryServerRow({
   })
 
   useEffect(() => {
-    onStateChange?.(environment.id, state)
-  }, [environment.id, onStateChange, state])
+    onStateChange(environment.id, state, collapsed)
+  }, [collapsed, environment.id, onStateChange, state])
 
   async function setEnabled(next: boolean): Promise<void> {
     setBusy(true)
     onError(null)
     try {
       adopt(await window.api.aiVault.setSearchEnabled(hostId, next))
+      forgetSessionSearchConsent(environment.id)
     } catch (error) {
       if (!mounted.current) {
         return
@@ -88,7 +100,7 @@ export function SessionHistoryServerRow({
         t(
           'sessionHistory.settings.serverToggleError',
           'Could not change session search on {{host}}. Try again.',
-          { host: environment.name }
+          { host: name }
         )
       )
     } finally {
@@ -107,9 +119,12 @@ export function SessionHistoryServerRow({
     openSettingsTarget({ pane: 'servers', repoId: null, sectionId: environment.id })
   }
 
+  if (collapsed) {
+    return null
+  }
   const row = {
     kind: 'server' as const,
-    name: environment.name,
+    name,
     version: details?.runtimeStatus?.appVersion ?? null,
     onToggle: () => void toggle()
   }

@@ -10,13 +10,13 @@ import {
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Bot, BotMember } from '../../../../../shared/bot-types'
+import type { Bot, BotMember } from '#shared/bot-types'
 import {
   foundAsMember,
   tellNamesakesApart,
   type BotPersonFound,
   type BotPeopleFound
-} from '../../../../../shared/bots/access/bot-people-found'
+} from '#shared/bots/access/bot-people-found'
 import {
   memberTickChanges,
   memberTickRoom,
@@ -25,7 +25,13 @@ import {
   type BotMemberChanges,
   type BotMemberTicks
 } from '#shared/bots/access/bot-member-ticks'
-import { memberSearchText } from '../../../../../shared/bots/access/bot-member-search-text'
+import { memberSearchText } from '#shared/bots/access/bot-member-search-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  type ComposedSearchQuery,
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { BotMemberAvatar } from '../connectors/bot-connector-people'
 import { LarkFindColleaguesNote } from '../lark/LarkFindColleaguesNote'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
@@ -38,7 +44,7 @@ type Search =
   | { status: 'failed'; error: string }
 
 /** One connector's people for `query`, debounced; the Share dialog's Add field searches with it too. */
-export function useMemberSearch(
+function useMemberSearch(
   service: BotWhoCanAskService,
   query: string
 ): { search: Search; seen: ReadonlyMap<string, BotPersonFound>; retry: () => void } {
@@ -72,8 +78,10 @@ export function useMemberSearch(
   return { search, seen, retry: () => setAttempt((count) => count + 1) }
 }
 
-const matches = (name: string, needle: string): boolean =>
-  needle === '' || name.toLowerCase().normalize('NFC').includes(needle.normalize('NFC'))
+const matches = (name: string, searchWords: readonly ComposedSearchQuery[]): boolean => {
+  const text = foldSearchText(name)
+  return searchWords.every((word) => includesComposedSearchText(text, word))
+}
 
 function PersonLabel({
   name,
@@ -172,7 +180,7 @@ export function BotWhoCanAskPicker({
   const [query, setQuery] = useState('')
   const [pressed, setPressed] = useState<BotMemberTicks>(new Map())
   const { search, seen, retry } = useMemberSearch(service, query)
-  const needle = memberSearchText(query).toLowerCase()
+  const searchWords = toSearchWords(memberSearchText(query))
   const listed = service.listed(bot.members)
   const [opened] = useState(listed)
   const ticks = openMemberTicks(pressed, listed)
@@ -195,7 +203,7 @@ export function BotWhoCanAskPicker({
     ticks,
     found,
     isOwner: (id) => id === service.ownerId || (service.otherOwnerIds?.includes(id) ?? false),
-    matches: (member) => matches(member.name || member.id, needle)
+    matches: (member) => matches(member.name || member.id, searchWords)
   })
   const shown = [...rows.first, ...rows.found.map((person) => foundAsMember(person, service.stamp))]
   const groups = [
@@ -251,7 +259,7 @@ export function BotWhoCanAskPicker({
 
   const searchError = searchErrorOf(search, service)
   const note = (): React.JSX.Element | null => {
-    if (needle === '' && service.idleHint) {
+    if (searchWords.length === 0 && service.idleHint) {
       return <PickerNote {...service.idleHint} />
     }
     if (search.status === 'loading') {
@@ -273,7 +281,7 @@ export function BotWhoCanAskPicker({
       return null
     }
     const { title, detail } = service.noMatch(query.trim(), findsColleagues)
-    return <PickerNote title={needle === '' ? undefined : title} detail={detail} />
+    return <PickerNote title={searchWords.length === 0 ? undefined : title} detail={detail} />
   }
 
   return (

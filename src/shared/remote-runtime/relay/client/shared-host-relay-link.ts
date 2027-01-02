@@ -40,7 +40,7 @@ export type SharedHostLinkEntry = {
   }
 }
 
-export type SharedHostRelayLinkDeps<Entry extends SharedHostLinkEntry> = {
+type SharedHostRelayLinkDeps<Entry extends SharedHostLinkEntry> = {
   platform: RelayClientPlatform
   /** What this device's client reads, declared to the host as a paired client of its kind does. */
   clientCapabilities: readonly string[]

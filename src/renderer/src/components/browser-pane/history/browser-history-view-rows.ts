@@ -1,14 +1,14 @@
-import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
+import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import type { BrowserAddressBarSuggestion } from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
 
 export type BrowserHistoryClearRange = 'hour' | 'today' | 'all'
 
-export type BrowserHistoryDay = {
+type BrowserHistoryDay = {
   /** Local midnight of the day, which also orders the groups. */
   startsAt: number
   rows: BrowserAddressBarSuggestion[]
@@ -25,10 +25,7 @@ export function filterBrowserHistoryRows(
   recents: readonly BrowserAddressBarSuggestion[],
   query: string
 ): BrowserAddressBarSuggestion[] {
-  const words = foldSearchText(query)
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => toComposedSearchQuery(word))
+  const words = toSearchWords(query)
   if (words.length === 0) {
     return [...recents]
   }

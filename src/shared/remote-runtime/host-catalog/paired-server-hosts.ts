@@ -14,12 +14,13 @@ import type { RuntimeEnvironmentSource } from './runtime-environments'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus,
-  type RuntimeEnvironmentStatus
+  type RuntimeEnvironmentStatus,
+  type RuntimeHostBlockedReason
 } from '../host-status/runtime-host-status'
 import type { SshConnectionState } from '../ssh/ssh-types'
 import { getPairedDeviceIdsByEnvironment } from '../../workspace-view/workspace-creator-visibility'
 
-export type PairedServerHostInputs = {
+type PairedServerHostInputs = {
   environments: readonly {
     id: string
     name?: string | null
@@ -36,11 +37,12 @@ export type PairedServerHostInputs = {
 }
 
 /** A configured server's header facts: health and compatibility from the desktop's own status. */
-export type PairedServerHost = {
+type PairedServerHost = {
   hostId: `runtime:${string}`
   environmentId: string
   label: string
   health: ExecutionHostHealth
+  blockedReason?: RuntimeHostBlockedReason
   vmState?: ExecutionHostVmState
   compatibility: RuntimeCompatVerdict['kind'] | null
   /** The desktop's own device id on that server, which "Hide other devices" compares against. */
@@ -83,6 +85,7 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
         environmentId: parsed.environmentId,
         label: entry.label,
         health: entry.health,
+        ...(entry.blockedReason ? { blockedReason: entry.blockedReason } : {}),
         ...(entry.vmState ? { vmState: entry.vmState } : {}),
         compatibility: entry.compatibility?.kind ?? null,
         pairedDeviceId: deviceIds.get(parsed.environmentId) ?? null,

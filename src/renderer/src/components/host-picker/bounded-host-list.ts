@@ -3,8 +3,9 @@ import {
   includesComposedSearchText,
   matchComposedSearchText,
   toComposedSearchQuery,
+  toSearchWords,
   type ComposedSearchQuery
-} from '../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 // Why: a generated ~/.ssh/config can import >10k hosts; a row each made one list cost GBs of DOM.
 export const HOST_LIST_ROW_LIMIT = 50
@@ -31,13 +32,23 @@ function rankText(text: string, needle: string): number | null {
  */
 function matchRank(
   host: { label: string; searchText?: string },
-  query: ComposedSearchQuery
+  query: ComposedSearchQuery,
+  words: readonly ComposedSearchQuery[]
 ): number | null {
-  const rank = matchComposedSearchText(foldSearchText(host.label), query, rankText)
-  if (rank !== null || !host.searchText) {
+  const foldedLabel = foldSearchText(host.label)
+  const rank = matchComposedSearchText(foldedLabel, query, rankText)
+  if (rank !== null) {
     return rank
   }
-  return includesComposedSearchText(foldSearchText(host.searchText), query) ? 2 : null
+  const foldedSearchText = host.searchText ? foldSearchText(host.searchText) : ''
+  if (foldedSearchText && includesComposedSearchText(foldedSearchText, query)) {
+    return 2
+  }
+  if (words.length === 0 || (words.length === 1 && words[0].lower === query.lower)) {
+    return null
+  }
+  const combined = foldedSearchText ? `${foldedLabel}\n${foldedSearchText}` : foldedLabel
+  return words.every((word) => includesComposedSearchText(combined, word)) ? 2 : null
 }
 
 /** Rank exact/prefix/substring matches with stable ties; cap pinned and other hosts separately so neither crowds out the other. */
@@ -45,11 +56,12 @@ export function boundHostList<T extends { id: string; label: string; searchText?
   hosts: readonly T[],
   options: { query?: string; pinnedIds?: ReadonlySet<string>; limit?: number } = {}
 ): BoundedHostList<T> {
-  const { pinnedIds, limit = HOST_LIST_ROW_LIMIT } = options
-  const query = toComposedSearchQuery(foldSearchText((options.query ?? '').trim()))
+  const { query: typedQuery = '', pinnedIds, limit = HOST_LIST_ROW_LIMIT } = options
+  const query = toComposedSearchQuery(foldSearchText(typedQuery.trim()))
+  const words = toSearchWords(typedQuery)
   const ranked: { host: T; rank: number; index: number }[] = []
   hosts.forEach((host, index) => {
-    const rank = matchRank(host, query)
+    const rank = matchRank(host, query, words)
     if (rank !== null) {
       ranked.push({ host, rank, index })
     }

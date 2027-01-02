@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { sortDirEntries } from '../../../../../../shared/file-listing/file-name-sort'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
+import { sortDirEntries } from '#shared/file-listing/file-name-sort'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
 import {
@@ -7,7 +8,7 @@ import {
   readFileExplorerDirectory,
   type FileExplorerDirectoryListing
 } from './file-explorer-directory-listing'
-import { splitPathSegments } from '../../../../../../shared/file-access/cross-platform-path'
+import { splitPathSegments } from '#shared/file-access/cross-platform-path'
 import { dirname } from '@/lib/path'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
@@ -43,6 +44,20 @@ export function fileExplorerListingToDirCache(
     ...(listing.paged ? { paged: true } : {}),
     ...(listing.outsideProject ? { outsideProject: true } : {})
   }
+}
+
+/** The listing already shown when a re-read found the same entries, so its rows do not re-render.
+ *  Callers still publish a new cache: its identity re-runs the stale-folder refresh. */
+export function keepUnchangedFileExplorerListing(
+  shown: DirCache | undefined,
+  read: DirCache
+): DirCache {
+  // The watcher invalidates a link row's target by identity, so links always take the new read.
+  return shown &&
+    !read.children.some((child) => child.symlinkTarget) &&
+    structuralValuesEqualIgnoringUndefined(shown, read)
+    ? shown
+    : read
 }
 
 /** Adds a further page after the rows already listed; a row the watcher already added stays once. */
@@ -83,7 +98,7 @@ export function fileExplorerRevealDirToReadOn(
   return parent?.more && parent.error === undefined ? dirname(unlisted) : null
 }
 
-export type LoadMoreFileExplorerDirParams = {
+type LoadMoreFileExplorerDirParams = {
   dirPath: string
   activeWorktreeId: string | null | undefined
   worktreePath: string | null

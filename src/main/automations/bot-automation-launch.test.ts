@@ -1,16 +1,14 @@
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { afterEach, describe, expect, it } from 'vitest'
+import { UNSET_BOT_SESSION_HOOKS } from '../bots/chats/bot-session-hooks-unset'
 import { createAutomationLaunchGate } from './launch/automation-launch-gate'
-import type {
-  Automation,
-  AutomationBotTarget
-} from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
-import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
-import { automationHomeOf, type BotHomeOf } from '../../shared/bots/chats/bot-home-of'
-import type { BotAccountShare } from '../../shared/bots/sharing/bot-team-shares'
+import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { automationHomeOf, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import type { BotAccountShare } from '#shared/bots/sharing/bot-team-shares'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -19,7 +17,7 @@ import { withCallerHome } from '../runtime/rpc/methods/automations/runs-in-calle
 import type { BotRunFields } from '../bots/runs/bot-run-message-body'
 import { readBotActingTurn } from '../bots/access/bot-request-asker'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   createBotAutomationDispatcher,
   type BotAutomationSessions,
@@ -67,7 +65,13 @@ const db = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stamping reads the agent list and these records.
 const runtime = {
   parts: {
-    bots: { records: { list: () => [bot], shareRoles: { teamOf: () => undefined } } },
+    bots: {
+      botSessions: UNSET_BOT_SESSION_HOOKS,
+      records: {
+        list: () => [bot],
+        shareRoles: { hasMembers: () => false, mayHaveMembers: () => false }
+      }
+    },
     orchestration: {
       getOrchestrationDb: () => db,
       getExistingOrchestrationDb: () => db

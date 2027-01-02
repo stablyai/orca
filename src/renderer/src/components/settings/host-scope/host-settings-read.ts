@@ -93,3 +93,34 @@ export function readHostSettings(
     }
   }
 }
+
+const FAILED_READ_RETRY_MS = 2_000
+const FAILED_READ_RETRY_MAX_MS = 60_000
+type FailedReadRetry = { rows: Set<() => void>; timer: ReturnType<typeof setTimeout> }
+const failedReadRetries = new Map<string, FailedReadRetry>()
+
+/** Calls every row still missing this host's settings together, so each retry is one shared read.
+ *  Delays grow while any row waits; the last one to leave stops them. */
+export function retryFailedHostSettingsRead(hostKey: string, reread: () => void): () => void {
+  const schedule = (delay: number): FailedReadRetry['timer'] =>
+    setTimeout(() => {
+      const retry = failedReadRetries.get(hostKey)
+      if (retry) {
+        retry.timer = schedule(Math.min(delay * 2, FAILED_READ_RETRY_MAX_MS))
+        retry.rows.forEach((row) => row())
+      }
+    }, delay)
+  const joined = failedReadRetries.get(hostKey) ?? {
+    rows: new Set(),
+    timer: schedule(FAILED_READ_RETRY_MS)
+  }
+  failedReadRetries.set(hostKey, joined)
+  joined.rows.add(reread)
+  return () => {
+    joined.rows.delete(reread)
+    if (joined.rows.size === 0) {
+      clearTimeout(joined.timer)
+      failedReadRetries.delete(hostKey)
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { isPinnedWebsiteBrowserPage, openLinkFromPinnedWebsite } from './pinned-website-links'
 import { watchBrowserHostPixelRatio } from './browser-host-pixel-ratio'
 import {
   acceptBrowserGuestMetadata,
@@ -10,8 +11,8 @@ import {
   isClientHostedBrowserSourcePage,
   openClientHostedUrlBesideBrowserPage
 } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { BrowserHistoryEdit } from '#shared/workspace-session/browser-history-edit'
@@ -259,6 +260,17 @@ export function registerBrowserStateIpcBridge(unsubs: (() => void)[]): void {
         .flat()
         .find((page) => page.id === browserPageId)
       if (!sourcePage) {
+        return
+      }
+      if (isPinnedWebsiteBrowserPage(sourcePage)) {
+        const openedPageId = openLinkFromPinnedWebsite(sourcePage, {
+          url,
+          activate: activate ?? true,
+          ...newPage
+        })
+        if (openedPageId) {
+          markBrowserPageOpenedByPage(openedPageId)
+        }
         return
       }
       // Client-hosted guests live on this desktop, so a paired worktree must not drop their popups.

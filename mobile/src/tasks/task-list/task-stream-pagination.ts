@@ -1,5 +1,5 @@
 import { hashKey, type QueryClient } from '@tanstack/react-query'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { translate } from '../../i18n/mobile-i18n'
 import type { HostQueryKey } from '../../query/host-query-key'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
@@ -34,7 +34,7 @@ type StreamPaginationTarget = {
   nextPageByRepo: Record<string, number>
 }
 
-export type LoadMoreStreamsResult = {
+type LoadMoreStreamsResult = {
   anyAdded: boolean
   failedReposByStream: Map<string, Set<string>>
   retryableError: string

@@ -5,7 +5,7 @@ import { BrowserWindow, dialog, type OpenDialogOptions, type WebContents } from 
 import type { WarpThemeImportSkippedFile } from '#shared/terminal-themes/terminal-custom-themes'
 import { isYamlFile, MAX_THEME_FILES, type ThemeFileCandidate } from './theme-file-scanner'
 
-export function createManualWarpThemeFileCandidates(filePaths: string[]): ThemeFileCandidate[] {
+function createManualWarpThemeFileCandidates(filePaths: string[]): ThemeFileCandidate[] {
   const candidates = filePaths.map((filePath) => ({
     path: filePath,
     label: path.basename(filePath),

@@ -5,7 +5,7 @@ import { isFileMissing } from '#shared/errors/errno-code'
 import {
   renameFileWithWindowsRetryAsync,
   retryWindowsFileOperationAsync
-} from '../../../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/windows-retry-file-operations'
 import {
   decodeLogHeader,
   encodeLogBatch,
@@ -55,6 +55,17 @@ export type KeptOutput = {
   followsLog: boolean
 }
 
+async function fileSize(path: string): Promise<number | null> {
+  try {
+    return (await fsPromises.stat(path)).size
+  } catch (error) {
+    if (isFileMissing(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
 async function isMissing(path: string): Promise<boolean> {
   return isFileMissing(await fsPromises.access(path).catch((error: unknown) => error))
 }
@@ -89,6 +100,15 @@ export class TerminalHistorySessionWriter {
   /** The old files are still the tab's history, so an exit must not mark them ended. */
   get keepsDamagedFiles(): boolean {
     return this.damaged !== null
+  }
+
+  /** Something else shortened the log, maybe between two entries, where a reader cannot tell. */
+  async isLogCut(): Promise<boolean> {
+    if (!this.logBytes) {
+      return false
+    }
+    const size = await fileSize(this.logPath).catch(() => this.logBytes)
+    return (size ?? 0) < this.logBytes
   }
 
   get hasUnsavedOutput(): boolean {
@@ -186,7 +206,12 @@ export class TerminalHistorySessionWriter {
         mode: PRIVATE_FILE_MODE
       })
       this.logBytes = LOG_HEADER_BYTES
-    } else if (this.logTorn && !(await this.cutTornLog(this.logBytes ?? 0))) {
+    } else if (this.logTorn) {
+      if (!(await this.cutTornLog(this.logBytes ?? 0))) {
+        return false
+      }
+    } else if ((await fileSize(this.logPath)) !== this.logBytes) {
+      // Output added behind a cut entry could not be read back.
       return false
     }
     this.logTorn = true

@@ -1,6 +1,6 @@
 import { getReleaseChannelLabel } from '@/app-shell/updates/updater-message-copy'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ReleaseChannel } from '../../../../../shared/updater/release-channel'
+import type { ReleaseChannel } from '#shared/updater/release-channel'
 
 /** The one line under the build picker: what failed, else how to install, else the unvetted-build warning. */
 export function ReleaseBuildNotice({

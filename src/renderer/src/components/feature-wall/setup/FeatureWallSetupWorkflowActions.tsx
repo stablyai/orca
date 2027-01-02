@@ -4,14 +4,23 @@ import { useCallback, useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Plus, Save, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { Textarea } from '@/components/ui/textarea'
+import { getDetectedSetupScriptTextareaRows } from '@/components/script-editor/rows/script-textarea-rows'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import {
+  getExecutionHostLabel,
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import { getRepositoryLocalCommandsSectionId } from '../../settings/repository/repository-settings-targets'
 import { prepareSetupGuideWorkspaceTour } from '../../contextual-tours/workspace-creation-tour-handoff'
 import { translate } from '@/i18n/i18n'
@@ -99,6 +108,13 @@ export function SetupScriptAction(): React.JSX.Element {
   const updateRepo = appStoreActions.updateRepo
   const repo = getSetupGuideGitRepo(repos, activeRepoId)
   const canConfigure = repo !== null
+  const hostId = repo && getRepoExecutionHostId(repo)
+  // Empty while this computer is the only one.
+  const hostLabel = useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (state) =>
+    hostId && (hostId !== LOCAL_EXECUTION_HOST_ID || state.runtimeEnvironments.length > 0)
+      ? selectExecutionHostDisplayLabel(state, hostId, { t })
+      : ''
+  )
   const [setupScript, setSetupScript] = useState('')
 
   const { announce, message, clear, statusRegion } = useStatusAnnouncement(1800)
@@ -175,9 +191,24 @@ export function SetupScriptAction(): React.JSX.Element {
 
   return (
     <div className="space-y-4">
+      {hostLabel ? (
+        <p className="max-w-2xl break-words text-sm text-muted-foreground">
+          {/* An unread host's label is its internal id. */}
+          {hostId !== LOCAL_EXECUTION_HOST_ID && hostLabel === getExecutionHostLabel(hostId)
+            ? repo.displayName
+            : t(
+                'auto.components.sidebar.ImportedWorktreesVisibilityLine.repoOnHost',
+                '{{repo}} on {{host}}',
+                { repo: repo.displayName, host: hostLabel }
+              )}
+        </p>
+      ) : null}
       <div className="grid max-w-2xl gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <Input
+        <Textarea
           {...scriptField.props}
+          variant="code"
+          rows={getDetectedSetupScriptTextareaRows(setupScript)}
+          spellCheck={false}
           value={setupScript}
           disabled={saving}
           onChange={(event) => {
@@ -192,7 +223,6 @@ export function SetupScriptAction(): React.JSX.Element {
             'auto.components.feature.wall.FeatureWallSetupWorkflowActions.88469e926b',
             'Setup script'
           )}
-          className="font-mono text-sm"
         />
         <Button
           type="button"

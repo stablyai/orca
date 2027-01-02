@@ -11,7 +11,7 @@ import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/
 import { setRichMarkdownImageResolverContext } from '@/components/editor/rich-markdown/images/rich-markdown-image-context'
 import { encodeLoadedMarkdownForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import { getRichMarkdownRoundTripOutput } from '@/components/editor/markdown/render-mode/markdown-round-trip'
-import { reconcileSerializedMarkdown } from '@/components/editor/rich-markdown/document/rich-markdown-source-reconcile'
+import { reconcileSerializedMarkdown } from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 import { replaceChangedRichMarkdown } from '@/components/editor/rich-markdown/document/rich-markdown-changed-ranges'
 import { keepLoadedCodeEmphasis } from '@/components/editor/rich-markdown/document/rich-markdown-code-emphasis'
 import {
@@ -20,6 +20,8 @@ import {
 } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import { LinearIssueMarkdownToolbar } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownToolbar'
 import { RichMarkdownTableControls } from '@/components/editor/rich-markdown/tables/RichMarkdownTableControls'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
@@ -94,6 +96,7 @@ export function LinearIssueMarkdownDescriptionEditor({
   const editorScrollRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
   const mirroredMarkdownFocusRef = useRef(false)
+  const unsavedBlurRef = useRef(false)
   const richMarkdownSpellcheckEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.richMarkdownSpellcheckEnabled ?? true
@@ -179,6 +182,14 @@ export function LinearIssueMarkdownDescriptionEditor({
     return text === loaded.value ? text : text.trimEnd()
   }
 
+  const saveDescription = useLatestHandler((source: Editor): void => {
+    unsavedBlurRef.current = false
+    const nextValue = readTextToSave(source)
+    lastEditorMarkdownRef.current = nextValue
+    onChange(nextValue)
+    onSave(nextValue)
+  })
+
   const editor = useEditor(
     {
       immediatelyRender: false,
@@ -192,10 +203,8 @@ export function LinearIssueMarkdownDescriptionEditor({
       },
       onBlur: ({ editor: nextEditor }) => {
         mirrorMarkdownEditorFocus(false)
-        const nextValue = readTextToSave(nextEditor)
-        lastEditorMarkdownRef.current = nextValue
-        onChange(nextValue)
-        onSave(nextValue)
+        unsavedBlurRef.current = true
+        runOnFieldLeave(nextEditor.view.dom, () => saveDescription(nextEditor))
       },
       onDestroy: () => {
         if (mirroredMarkdownFocusRef.current) {
@@ -211,6 +220,12 @@ export function LinearIssueMarkdownDescriptionEditor({
     [codec, language]
   )
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
+  // Removing the editor while another app is in front sends no second blur.
+  useSaveOnClose(() => {
+    if (editor && unsavedBlurRef.current) {
+      saveDescription(editor)
+    }
+  })
   useImperativeHandle(readTextRef, () => () => (editor ? readTextToSave(editor) : value))
 
   useEffect(() => {

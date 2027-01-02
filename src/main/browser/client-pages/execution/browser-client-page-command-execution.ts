@@ -54,7 +54,7 @@ export async function executeBrowserClientPageAutomationCommand(
       browserProfileId: string
       method: BrowserClientAutomationMethod
       params: Record<string, unknown>
-      agent: boolean
+      agent: boolean | undefined
       registration: BrowserClientRetainedPage['registration']
     },
     signal: AbortSignal
@@ -79,7 +79,7 @@ export async function executeBrowserClientPageAutomationCommand(
   if (dataRefusal) {
     throw new BrowserClientPageCommandError(dataRefusal.code, { detail: dataRefusal.message })
   }
-  const agent = event.command.agent !== false
+  const { agent } = event.command
   const run = (
     params: Record<string, unknown>,
     runMethod: BrowserClientAutomationMethod = method

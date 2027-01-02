@@ -1,9 +1,6 @@
 import React from 'react'
-import type {
-  ActivityBarPosition,
-  ActiveRightSidebarTab
-} from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { CheckStatus as CoarseCheckStatus } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { ActivityBarPosition, ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
+import type { CheckStatus as CoarseCheckStatus } from '#shared/github/pull-requests/pull-request-types'
 import { cn } from '@/lib/class-names'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import {
@@ -111,6 +108,7 @@ export function TopActivityOverflowMenuContent({
               onChangePosition={onChangeActivityBarPosition}
               pluginKey={item.pluginKey}
               itemId={item.id}
+              activeTab={activeTab}
               items={arrangementItems}
               isBotPage={isBotPage}
               stripItemIds={stripItemIds}

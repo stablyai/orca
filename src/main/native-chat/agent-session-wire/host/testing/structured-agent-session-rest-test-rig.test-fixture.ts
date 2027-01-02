@@ -1,14 +1,15 @@
+import { standInDispatch } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi, type Mock } from 'vitest'
-import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionStatusEvent
-} from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
 import {
   openTestAgentSessionRecordStore,
@@ -33,7 +34,7 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 
 import { createStructuredAgentSessionLogger } from '../structured-agent-session-logger'
-import { codexProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export const REST_TEST_CALLER = { callerKey: 'client-1' }
 
@@ -43,7 +44,7 @@ type RestTestAdapter = {
   open: StructuredAgentSessionAdapter['open']
   acquire: Mock<StructuredAgentSessionAdapter['acquire']>
   closeSession: Mock<NonNullable<StructuredAgentSessionAdapter['closeSession']>>
-  dispatch: Mock<StructuredAgentSessionAdapter['dispatch']>
+  dispatch: Mock<Parameters<typeof standInDispatch>[0]>
   acknowledgeSessionRelease: Mock<
     NonNullable<StructuredAgentSessionAdapter['acknowledgeSessionRelease']>
   >
@@ -157,6 +158,7 @@ export async function createRestTestRig(
       store,
       adapter: starts.wrap({
         ...adapter,
+        dispatch: standInDispatch(adapter.dispatch),
         releaseAcquisition: vi.fn(async () => true),
         cancelTurn: async () => ({ cancelled: true }),
         answerPrompt: async ({ commit }) => commit(),

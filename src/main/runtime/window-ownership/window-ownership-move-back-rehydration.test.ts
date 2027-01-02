@@ -15,20 +15,20 @@ vi.mock('electron', () => ({
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
+} from '#shared/workspace-session/workspace-session-state-types'
+import type { BrowserHistoryEdit } from '#shared/workspace-session/browser-history-edit'
+import { normalizeBrowserHistoryEntries } from '#shared/workspace-session/workspace-session-browser-history'
+import { wt } from '#shared/window-ownership/window-ownership.test-fixture'
 import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
+import { setFullWindowBroadcaster } from '../../host/full-window-broadcast-port'
 import { registerSessionHandlers } from '../../ipc/session'
 import { setActiveSink } from '../../observability/tracer'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
@@ -220,6 +220,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
 
   afterEach(async () => {
     setActiveSink(null)
+    setFullWindowBroadcaster(null)
     resetAppWindowRegistryForTests()
     await closeTestStores()
     rmSync(tempDir, { recursive: true, force: true })
@@ -499,6 +500,99 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
       homeTab,
       newTab
     ])
+  })
+
+  it("hands a closed window's browsing history to main before main alone saves over it", async () => {
+    const visit = (name: string, lastVisitedAt: number) => {
+      const url = `https://docs.test/${name}`
+      return { url, normalizedUrl: url, title: name, lastVisitedAt, visitCount: 1 }
+    }
+    const readme = {
+      docLocation: {
+        kind: 'workspace-doc' as const,
+        worktreeId: SHARED_BOT_FOLDER,
+        filePath: 'README.md'
+      },
+      title: 'README.md',
+      lastVisitedAt: 40,
+      visitCount: 1
+    }
+    const own = visit('own', 10)
+    store = createStore()
+    store.parts.sessionSnapshots.patchWorkspaceSession({ browserUrlHistory: [own] })
+    const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
+    const ports = createNoopWindowOwnershipPorts()
+    const ownership = new WindowOwnershipService({
+      ...ports,
+      windows: {
+        ...ports.windows,
+        isLive: (key) => liveWindows.has(key),
+        isReady: (key) => liveWindows.has(key),
+        openWindow: ({ windowKey }) => Boolean(liveWindows.add(windowKey)),
+        waitUntilReady: async () => true,
+        requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} })
+      },
+      catalog: {
+        ...ports.catalog,
+        // The history is saved on this computer only, also for a workspace on another host.
+        getMembershipInput: () => ({
+          rows: [wt(SHARED_BOT_FOLDER, 'folder-group:bots', { hostId: SHARED_BOT_HOST })]
+        })
+      }
+    })
+    const runtime = {
+      parts: {
+        window: { windowOwnership: ownership },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) }
+      }
+    }
+    registerSessionHandlers(
+      store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields the session handlers read.
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
+    const edits: BrowserHistoryEdit[] = []
+    setFullWindowBroadcaster((_fallback, _channel, edit) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the session handlers only broadcast history edits.
+      edits.push(edit as BrowserHistoryEdit)
+      return 1
+    })
+    const main = registerWindow('main', MAIN_WINDOW_KEY, 501)
+    const claimed = await ownership.claim(
+      { kind: 'workspace', hostId: SHARED_BOT_HOST, workspaceKey: SHARED_BOT_FOLDER },
+      'new-window',
+      { cause: 'user' }
+    )
+    if (!claimed.ok) {
+      throw new Error('expected the workspace to open in a new window')
+    }
+    const other = registerWindow('workspace', claimed.windowKey, 502)
+    await invokeIpc('session:patch', other, {
+      browserUrlHistory: [visit('removed', 30), visit('kept', 20), own],
+      workspaceDocHistory: [readme]
+    })
+    const removed = { id: 'one', at: 50, normalizedUrl: 'https://docs.test/removed' }
+    await invokeIpc('session:edit-browser-history', main, { removed })
+
+    edits.length = 0
+    expect(await ownership.handleWindowClosing(claimed.windowKey, null)).toBe(true)
+    await invokeIpc('session:get', main, SHARED_BOT_HOST)
+    // Main merges what it was handed, then saves its whole list as the only window.
+    const handed = edits.flatMap((edit) => ('restored' in edit ? [edit.restored] : []))
+    await invokeIpc('session:patch', main, {
+      browserUrlHistory: normalizeBrowserHistoryEntries([
+        visit('later', 60),
+        own,
+        ...handed.flatMap((rows) => rows.browserUrlHistory)
+      ]),
+      workspaceDocHistory: handed.flatMap((rows) => rows.workspaceDocHistory)
+    })
+
+    const saved = store.getWorkspaceSession()
+    expect(saved.browserUrlHistory?.map(({ title }) => title)).toEqual(['later', 'kept', 'own'])
+    expect(saved.workspaceDocHistory).toEqual([readme])
   })
 
   it('persists popped-out browser tab window pages through shutdown checkpoints without main wiping them', async () => {

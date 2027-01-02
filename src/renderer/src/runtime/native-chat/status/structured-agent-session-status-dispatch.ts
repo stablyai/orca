@@ -5,6 +5,8 @@ export type StructuredAgentSessionStatusChange = ReadonlySet<string> | null
 
 export function createStructuredAgentSessionStatusDispatch(): {
   emit: (sessionIds: Iterable<string> | null) => void
+  /** False when an update has nobody to wake, so its sessions need not be collected. */
+  hasReaders: () => boolean
   subscribe: (listener: (change: StructuredAgentSessionStatusChange) => void) => () => void
   subscribeSession: (sessionId: string, listener: () => void) => () => void
 } {
@@ -15,14 +17,12 @@ export function createStructuredAgentSessionStatusDispatch(): {
       const change = sessionIds === null ? null : new Set(sessionIds)
       // Listeners may unsubscribe others mid-dispatch; collect first, then skip any already removed.
       const keyed: [Set<() => void>, () => void][] = []
-      for (const registered of change === null
-        ? sessionListeners.values()
-        : Array.from(
-            change,
-            (sessionId) => sessionListeners.get(sessionId) ?? new Set<() => void>()
-          )) {
-        for (const listener of registered) {
-          keyed.push([registered, listener])
+      // A full naming frame touches every saved chat, and only open ones have readers.
+      const few = change && change.size < sessionListeners.size ? change : sessionListeners.keys()
+      for (const sessionId of few) {
+        const registered = sessionListeners.get(sessionId)
+        if (registered && (!change || change.has(sessionId))) {
+          registered.forEach((listener) => keyed.push([registered, listener]))
         }
       }
       for (const listener of Array.from(listeners)) {
@@ -36,6 +36,7 @@ export function createStructuredAgentSessionStatusDispatch(): {
         }
       }
     },
+    hasReaders: () => listeners.size + sessionListeners.size > 0,
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)

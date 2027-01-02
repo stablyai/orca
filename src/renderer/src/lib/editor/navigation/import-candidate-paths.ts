@@ -26,7 +26,7 @@ const DIRECTORY_SPECIFIER = /(?:^|[\\/])\.{0,2}$/
 const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]> = {
   ecmascript: ECMASCRIPT_SUFFIXES,
   // CPython imports a package (`foo/__init__.py`) ahead of a same-named module (`foo.py`).
-  python: ['/__init__.py', '.py', '.pyi', ''],
+  python: ['/__init__.py', '.py', '/__init__.pyi', '.pyi', ''],
   // C++ includes frequently name extensionless headers (e.g. `#include "MyHeader"`).
   cpp: ['', '.h', '.hpp', '.hh', '.hxx', '.c', '.cpp'],
   go: [''],
@@ -39,15 +39,17 @@ const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]
   bash: ['.sh', '.bash', '']
 }
 
-const ES_SUFFIX_SUBSTITUTIONS: Record<string, readonly string[]> = {
-  '.mjs': ['.mjs', '.mts', '.d.mts'],
-  '.cjs': ['.cjs', '.cts', '.d.cts'],
-  '.js': ['.js', '.ts', '.tsx', '.d.ts'],
-  '.jsx': ['.jsx', '.tsx', '.ts', '.d.ts']
+const ES_SUFFIX_SUBSTITUTIONS: Record<string, { sources: string[]; fallback: string[] }> = {
+  '.mjs': { sources: ['.mts'], fallback: ['.d.mts'] },
+  '.cjs': { sources: ['.cts'], fallback: ['.d.cts'] },
+  '.js': { sources: ['.ts', '.tsx'], fallback: ['.d.ts'] },
+  '.jsx': { sources: ['.tsx'], fallback: ['.ts', '.d.ts'] }
 }
 
+export const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.pyi?$/
+
 const MODULE_FILE_SUFFIXES: Partial<Record<LanguageFamilyId, readonly string[]>> = {
-  python: ['.py', '/__init__.py'],
+  python: ['.py', '/__init__.py', '.pyi', '/__init__.pyi'],
   rust: ['.rs', '/mod.rs']
 }
 
@@ -110,6 +112,18 @@ export function isRelativeSpecifier(specifier: string): boolean {
   )
 }
 
+const MAX_ANCESTOR_DEPTH = 64
+
+/** The directories above a worktree-relative file, nearest first, ending with the root (`''`). */
+export function listAncestorDirectories(relativePath: string): string[] {
+  const parts = normalizePosixUnderRoot(relativePath)?.split('/').slice(0, -1) ?? []
+  const dirs: string[] = []
+  for (let depth = parts.length; depth > 0 && dirs.length < MAX_ANCESTOR_DEPTH; depth -= 1) {
+    dirs.push(parts.slice(0, depth).join('/'))
+  }
+  return [...dirs, '']
+}
+
 /** Normalizes a POSIX relative path under the worktree root, rejecting null bytes, absolute/UNC/drive paths, and escapes above root. */
 export function normalizePosixUnderRoot(
   rawPath: string,
@@ -142,21 +156,36 @@ export function normalizePosixUnderRoot(
   return options?.allowRoot ? '' : null
 }
 
+export function buildEcmascriptIndexCandidates(directory: string): string[] {
+  return ECMASCRIPT_INDEX_SUFFIXES.map((suffix) => `${directory}${suffix}`.replace(/^\//, ''))
+}
+
 /** Expands a normalized worktree-relative base path into ordered TS/JS candidate file paths. */
-export function buildEcmascriptCandidatesForBase(resolvedBase: string): string[] {
+export function buildEcmascriptCandidatesForBase(
+  resolvedBase: string,
+  importerPath = ''
+): string[] {
   const suffixMatch = /\.(mjs|cjs|jsx|js)$/i.exec(resolvedBase)
   if (suffixMatch) {
     const ext = suffixMatch[0].toLowerCase()
     const stem = resolvedBase.slice(0, -ext.length)
-    const substitutions = ES_SUFFIX_SUBSTITUTIONS[ext] ?? [ext]
-    const result = [resolvedBase]
-    for (const sub of substitutions) {
-      const candidate = `${stem}${sub}`
-      if (!result.includes(candidate)) {
-        result.push(candidate)
+    const { sources, fallback } = ES_SUFFIX_SUBSTITUTIONS[ext]
+    const preferSource = /\.(?:tsx?|[mc]ts)$/i.test(importerPath)
+    const preferred: string[] = []
+    const remaining = suffixMatch[0] === ext ? [resolvedBase] : [resolvedBase, stem + ext]
+    for (const suffix of sources) {
+      const candidate = stem + suffix
+      // For entry.d.js, entry.d.ts is a declaration for entry.js but entry.d.tsx can be its source.
+      if (preferSource && !/\.d\.[mc]?ts$/i.test(candidate)) {
+        preferred.push(candidate)
+      } else {
+        remaining.push(candidate)
       }
     }
-    return result
+    return preferred.concat(
+      remaining,
+      fallback.map((suffix) => stem + suffix)
+    )
   }
 
   const lastSegment = resolvedBase.slice(resolvedBase.lastIndexOf('/') + 1)
@@ -178,16 +207,15 @@ export function buildEcmascriptCandidatesForBase(resolvedBase: string): string[]
 export function buildRelativeImportCandidates(
   currentRelativePath: string,
   specifier: string,
-  family: LanguageFamilyId
+  family: LanguageFamilyId,
+  passive = false
 ): string[] {
   const normalizedCurrent = currentRelativePath.replace(/\\/g, '/').replace(/^\/+/, '')
   const currentDirParts = normalizedCurrent.split('/').slice(0, -1)
 
   if (family === 'ecmascript' && DIRECTORY_SPECIFIER.test(specifier)) {
     const directory = resolvePosixRelativeSpecifier(currentDirParts, specifier, { allowRoot: true })
-    return directory === null
-      ? []
-      : ECMASCRIPT_INDEX_SUFFIXES.map((suffix) => `${directory}${suffix}`.replace(/^\//, ''))
+    return directory === null ? [] : buildEcmascriptIndexCandidates(directory)
   }
 
   const resolvedBase =
@@ -195,12 +223,16 @@ export function buildRelativeImportCandidates(
       ? resolvePythonRelativeSpecifier(currentDirParts, specifier)
       : resolvePosixRelativeSpecifier(currentDirParts, specifier)
 
+  // A dots-only Python import may name the workspace package itself.
+  if (family === 'python' && resolvedBase === '') {
+    return passive ? ['__init__.py'] : ['__init__.py', '__init__.pyi']
+  }
   if (!resolvedBase) {
     return []
   }
 
   if (family === 'ecmascript') {
-    return buildEcmascriptCandidatesForBase(resolvedBase)
+    return buildEcmascriptCandidatesForBase(resolvedBase, normalizedCurrent)
   }
 
   const lastSegment = resolvedBase.slice(resolvedBase.lastIndexOf('/') + 1)
@@ -211,6 +243,9 @@ export function buildRelativeImportCandidates(
   const result: string[] = []
   const seen = new Set<string>()
   for (const suffix of orderedSuffixes) {
+    if (passive && suffix === '/__init__.pyi') {
+      continue
+    }
     const candidate = `${resolvedBase}${suffix}`
     if (!seen.has(candidate)) {
       seen.add(candidate)
@@ -253,7 +288,7 @@ function resolvePythonRelativeSpecifier(baseDirParts: string[], specifier: strin
       }
     }
   }
-  return stack.length > 0 ? normalizePosixUnderRoot(stack.join('/')) : null
+  return stack.length > 0 ? normalizePosixUnderRoot(stack.join('/')) : ''
 }
 
 /** Joins a worktree root (POSIX or Windows) with a worktree-relative POSIX path. */

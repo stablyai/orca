@@ -1,5 +1,5 @@
-import { SupersededClipboardWriteError } from '../../../../shared/clipboard/clipboard-text'
-import { BROWSER_GUEST_COPY_CHANNEL } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import { SupersededClipboardWriteError } from '#shared/clipboard/clipboard-text'
+import { BROWSER_GUEST_COPY_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-events'
 
 let latestCopy = 0
 let webWrite = 0

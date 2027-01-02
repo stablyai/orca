@@ -3,11 +3,11 @@ import {
   CLAUDE_CLI_NOT_FOUND_MESSAGE,
   CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE,
   CLAUDE_SIGN_IN_FAILED_MESSAGE
-} from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
+} from '#shared/agent-accounts/claude/claude-sign-in-link'
 import {
   CODEX_LOGIN_CANCELLED_MESSAGE,
   CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
-} from '../../../../shared/agent-accounts/codex/codex-auth-errors'
+} from '#shared/agent-accounts/codex/codex-auth-errors'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { accountSignInMessageText } from '@/lib/host-copy/account-sign-in-host-copy-text'
 import { claudeHostCopyText } from '@/lib/host-copy/claude-host-copy-text'

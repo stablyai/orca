@@ -2,7 +2,7 @@ import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-
 import { appStoreActions } from '@/store/actions'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { resolveChecksActionAgent } from '@/lib/source-control/ai/source-control-agent-picker'
-import type { SourceControlActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { useCallback, useEffect } from 'react'
 import { toast } from 'sonner'
@@ -16,15 +16,15 @@ import {
   resolveGitLabMRDiscussionForChecks
 } from '../review-data/gitlab-review-client'
 import { checksPanelReviewStableKey, clearPendingPRCommentAiAck } from './pr-comments-ai-launch-ack'
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { isReviewThreadResolutionInFlight } from '@/store/github/review-threads/review-thread-resolution-in-flight'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
-import type { GitLabDiscussionResolveResult } from '../../../../../../shared/gitlab/gitlab-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { GitLabDiscussionResolveResult } from '#shared/gitlab/gitlab-types'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function useChecksPanelCommentResolution({
@@ -51,7 +51,7 @@ export function useChecksPanelCommentResolution({
   } = agentLaunch
   const { resolveReviewThread } = appStoreActions
   const { activeGitLabReview, activeReview, pr, prCacheKey, prNumber } = review
-  const { sourceControlAiActionsVisible } = eligibility
+  const { commentsCacheKey, sourceControlAiActionsVisible } = eligibility
   const handleResolve = useCallback(
     async (
       threadId: string,
@@ -139,7 +139,12 @@ export function useChecksPanelCommentResolution({
           checksPanelReviewStableKey(asyncResultKeyRef.current) ===
             checksPanelReviewStableKey(requestKey)
         ) {
-          rollbackThread(previousThreadComments)
+          const stored = useAppStore.getState().commentsCache[commentsCacheKey]?.data
+          if (stored) {
+            setComments(stored)
+          } else {
+            rollbackThread(previousThreadComments)
+          }
         }
         if (notifyOnFailure) {
           toast.error(
@@ -156,6 +161,7 @@ export function useChecksPanelCommentResolution({
       activeGitLabReview,
       asyncResultKeyRef,
       branch,
+      commentsCacheKey,
       pr?.headSha,
       pr?.prRepo,
       prCacheKey,

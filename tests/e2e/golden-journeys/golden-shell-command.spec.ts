@@ -1,4 +1,4 @@
-import { stripAnsiEscapeSequences } from '../../../src/shared/terminal/protocol/escape/ansi-escape-sequences'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { expect } from '@stablyai/playwright-test'
 import { ensureTerminalVisible } from '../desktop/renderer-probes/store'

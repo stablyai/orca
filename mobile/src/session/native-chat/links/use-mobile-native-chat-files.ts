@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
-import { chatFolderFileReference } from '../../../../../src/shared/native-chat/input/composer/native-chat-mention-folder'
-import { nativeChatPathBase } from '../../../../../src/shared/native-chat/file-access/native-chat-path-base'
+import { chatFolderFileReference } from '#shared/native-chat/input/composer/native-chat-mention-folder'
+import { nativeChatPathBase } from '#shared/native-chat/file-access/native-chat-path-base'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import { useMobileStructuredSessionLaunchDirectory } from '../agent-session/use-mobile-structured-session-host-execution'
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'

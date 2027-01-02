@@ -27,9 +27,9 @@ export function coldRestorePayloadFromInfo(
 }
 
 // Keep remount-safe payloads sticky while bounding their aggregate main-process footprint.
-export const MAX_COLD_RESTORE_CACHE_BYTES = 16 * 1024 * 1024
+const MAX_COLD_RESTORE_CACHE_BYTES = 16 * 1024 * 1024
 
-export function getColdRestorePayloadBytes(payload: ColdRestorePayload): number {
+function getColdRestorePayloadBytes(payload: ColdRestorePayload): number {
   const oscLinkBytes =
     payload.oscLinks?.reduce((bytes, link) => bytes + link.uri.length * 2 + 24, 0) ?? 0
   // UTF-16 code-unit estimates avoid flattening or rescanning multi-MB string ropes.

@@ -1,4 +1,4 @@
-import type { AgentSenderPublications } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-publication-patch'
+import type { AgentSenderPublications } from '#shared/orchestration/mailbox/agent-sender-publication-patch'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import {
   indexLiveTabs,
@@ -152,7 +152,7 @@ export function createMobileAgentSenderSubscriptions(indexCache: MobileAgentSend
   }
 }
 
-export type MobileAgentSenderSubscriptions = ReturnType<typeof createMobileAgentSenderSubscriptions>
+type MobileAgentSenderSubscriptions = ReturnType<typeof createMobileAgentSenderSubscriptions>
 
 export function createMobileAgentLiveScopes(subscriptions: MobileAgentSenderSubscriptions) {
   const liveScopes = new Map<string, MobileLiveTabScope>()

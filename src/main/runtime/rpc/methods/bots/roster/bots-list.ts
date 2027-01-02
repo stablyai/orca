@@ -1,12 +1,12 @@
-import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
 import { itemsSeenForViewer, itemsViewerOf } from '../items/owner-person'
 import { decideBotWorkIntro } from '../work-intro'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './list-facts'
-import { normalizeBotFolderMirror } from '../../../../../../shared/bots/folders/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../../../shared/bots/sidebar/bot-sidebar-view'
+import { normalizeBotFolderMirror } from '#shared/bots/folders/bot-folder-mirror'
+import { normalizeBotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
 import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
 import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
@@ -21,6 +21,7 @@ export const BOT_LIST_METHOD = defineMethod({
   // githubEvents2: whether it sends GitHub's newer events and label=, for trigger-options.
   // githubWorkflows: whether it sends github.workflow_finished, for trigger-options.
   // githubCiFinished: whether it sends github.ci_finished, for trigger-options and watch-pr.
+  // githubReleases: whether it sends github.release_published, for trigger-options.
   // teams: its Orca account has Microsoft Teams, for a phone's Who can ask.
   // teamsEvents: whether it sends events of Teams, for trigger-options; absent when it doesn't.
   // waits: each bot's active waits; needsYou: its visible Needs you items for this caller.
@@ -47,6 +48,9 @@ export const BOT_LIST_METHOD = defineMethod({
     }
     const ui = runtime.parts.commands.getUIState()
     const viewer = itemsViewerOf(context)
+    const { departures } = runtime.parts.bots.records
+    const moving = new Map(departures.labels())
+    const movedHomes = departures.movedHomes()
     const webhooks = runtime.parts.commands.automations.getWebhooks()
     const signInServer = orcaSignInServer(runtime.parts.host)
     return {
@@ -56,8 +60,12 @@ export const BOT_LIST_METHOD = defineMethod({
         ...bot,
         workChoiceDefaults,
         itemsSeen: itemsSeenForViewer(viewer, bot),
-        itemActivityMarks: bot.itemActivityMarks ?? {}
+        itemActivityMarks: bot.itemActivityMarks ?? {},
+        // The computer it is on its way to, while it takes no messages here.
+        ...(moving.has(bot.id) ? { movingTo: moving.get(bot.id) } : {})
       })),
+      // A phone that has one of them open leaves it.
+      ...(movedHomes.length > 0 ? { movedHomes } : {}),
       // The host's Bot options, so a phone lists its bots as this sidebar does.
       botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
       botSidebarFolders: normalizeBotFolderMirror(ui.botSidebarFolders),
@@ -68,7 +76,8 @@ export const BOT_LIST_METHOD = defineMethod({
         threadReplies: false,
         githubEvents2: false,
         githubWorkflows: false,
-        githubCiFinished: false
+        githubCiFinished: false,
+        githubReleases: false
       }),
       signInServer
     }

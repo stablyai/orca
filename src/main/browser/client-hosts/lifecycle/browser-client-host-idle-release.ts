@@ -6,7 +6,7 @@
  * Below the 5 minute idle exit, so a host that counts the lease stops about 7 minutes after its last
  * page, yet long enough that closing a tab and opening another does not churn the lease.
  */
-export const BROWSER_CLIENT_HOST_IDLE_RELEASE_MS = 2 * 60_000
+const BROWSER_CLIENT_HOST_IDLE_RELEASE_MS = 2 * 60_000
 
 type BrowserClientHostIdleReleaseOptions = {
   release(environmentId: string, token: symbol): void

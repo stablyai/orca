@@ -3,27 +3,27 @@ import type { MarkdownDocState } from '../../files/session-documents/session-doc
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { canBulkCloseTab, selectBulkCloseTabs } from './mobile-tab-close-selection'
-import { countMobileSessionDesktopTabs, desktopTabKey } from './mobile-session-tab-rows'
-import { closeTabsAfterConfirmation } from '../../../../src/shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
+import { desktopTabKey } from './mobile-session-tab-rows'
+import { closeTabsAfterConfirmation } from '#shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
 import { translate } from '../../i18n/mobile-i18n'
 
 type BulkCloseSheetDeps = {
   sessionTabsRef: { readonly current: readonly MobileSessionTab[] }
   markdownDocsRef: { readonly current: ReadonlyMap<string, MarkdownDocState> }
   orphanedMarkdownTabIdsRef?: { readonly current: ReadonlySet<string> }
+  keepsMarkdownDraft?: (tabId: string) => boolean | undefined
   activeSessionTabIdRef: { readonly current: string | null }
   switchSessionTab: (tab: MobileSessionTab) => void
   closeSessionTab: (tab: MobileSessionTab) => Promise<unknown>
-  confirmBulkClose: (count: number) => Promise<boolean>
+  confirmBulkClose: (closing: readonly MobileSessionTab[]) => Promise<boolean>
 }
 
-// Pass tab ids so long-press sheets share bulk-close orchestration without retaining full tabs.
 export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
   const canCloseDocument = (tab: MobileSessionTab) => {
     if (tab.type !== 'markdown') {
       return true
     }
-    if (deps.orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
+    if (deps.orphanedMarkdownTabIdsRef?.current.has(tab.id) || deps.keepsMarkdownDraft?.(tab.id)) {
       return false
     }
     // A phone edit can precede the host's dirty flag.
@@ -33,20 +33,21 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
   const selectClosable = (anchorTabId: string) =>
     selectBulkCloseTabs(deps.sessionTabsRef.current, anchorTabId).filter(canCloseDocument)
 
-  const bulkClose = async (anchor: MobileSessionTab, tabIds: readonly string[]) => {
+  const bulkClose = async (anchor: MobileSessionTab, named: readonly MobileSessionTab[]) => {
     const anchorKey = desktopTabKey(anchor)
     const activeTabId = deps.activeSessionTabIdRef.current
-    const activeWasTargeted = activeTabId !== null && tabIds.includes(activeTabId)
+    const activeWasTargeted = activeTabId !== null && named.some((tab) => tab.id === activeTabId)
     // Why: activate the anchor before the per-tab close round-trips so the user
     // never sits on a dying tab or an empty pane while the loop runs.
     if (activeWasTargeted) {
       deps.switchSessionTab(anchor)
     }
-    for (const tabId of tabIds) {
+    for (const tab of named) {
       // Why: a host snapshot can close, pin or dirty a confirmed tab while an earlier close is in flight.
-      const target = deps.sessionTabsRef.current.find((candidate) => candidate.id === tabId)
+      const target = deps.sessionTabsRef.current.find((candidate) => candidate.id === tab.id)
       if (target && canBulkCloseTab(target, anchorKey) && canCloseDocument(target)) {
-        await deps.closeSessionTab(target)
+        // Keep the confirmed terminal handle even if a replacement reused the tab id.
+        await deps.closeSessionTab(tab)
       }
     }
   }
@@ -68,14 +69,17 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
         // Why: the confirm is its own native Modal; wait for this sheet to unmount (#10331).
         closeBeforePress: true,
         onPress: () => {
+          const named = selectClosable(anchor.id)
           void closeTabsAfterConfirmation(
             () => selectClosable(anchor.id).map((candidate) => candidate.id),
-            // A split counts once, as the bar and the sheet count it.
-            () =>
-              deps.confirmBulkClose(
-                countMobileSessionDesktopTabs(selectClosable(anchor.id).map((tab) => ({ tab })))
-              ),
-            (tabIds) => void bulkClose(anchor, tabIds)
+            () => deps.confirmBulkClose(named),
+            (tabIds) => {
+              const remaining = new Set(tabIds)
+              void bulkClose(
+                anchor,
+                named.filter((tab) => remaining.has(tab.id))
+              )
+            }
           )
         }
       }
@@ -87,14 +91,15 @@ export function createCloseWithBulkActions(
   closeSessionTab: (tab: MobileSessionTab) => Promise<unknown>,
   bulkActions: ReturnType<typeof createBulkCloseSheetActions>
 ) {
-  return (target: MobileSessionTab): ActionSheetAction[] => [
+  /** `askToStop` opens the stop confirm, for a tab whose agent is not done. */
+  return (target: MobileSessionTab, askToStop?: () => void): ActionSheetAction[] => [
     {
       id: 'close',
       label: translate('session.tabMenu.closeTab', 'Close tab'),
       icon: X,
       destructive: true,
-      closeBeforePress: target.type === 'markdown',
-      onPress: () => void closeSessionTab(target)
+      closeBeforePress: target.type === 'markdown' || askToStop !== undefined,
+      onPress: askToStop ?? (() => void closeSessionTab(target))
     },
     ...bulkActions(target.id)
   ]

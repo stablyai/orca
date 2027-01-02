@@ -12,6 +12,7 @@ import { useSourceControlFileProjection } from './use-file-projection'
 import { useSourceControlRowOpening } from './use-row-opening'
 import { useSourceControlVisibleRowsPublish } from './visible-rows-publish'
 import type { SourceControlWorktreeContext } from './use-worktree-context'
+import { groupSourceControlEntries } from '#shared/source-control/listing/source-control-section-order'
 import {
   changeScopeKey,
   type SourceControlChangeScope,
@@ -214,6 +215,14 @@ export function useSourceControlFileListing({
     clearSelection()
   }, [activeWorktreeId, rightSidebarTab, clearSelection])
 
+  // A filter hides rows too, so Stage All takes only the rows it leaves.
+  const listedGroups = useMemo(
+    () =>
+      normalizedFilter
+        ? groupSourceControlEntries(displaySections.flatMap((section) => section.items))
+        : grouped,
+    [displaySections, grouped, normalizedFilter]
+  )
   const {
     isExecutingBulk,
     isStaging,
@@ -234,8 +243,8 @@ export function useSourceControlFileListing({
     activeRepoTarget,
     activeWorktreeId,
     worktreePath,
-    grouped,
-    isStatusTruncated: repositoryHuge !== undefined,
+    grouped: listedGroups,
+    isStatusTruncated: repositoryHuge !== undefined && !normalizedFilter,
     clearSelection,
     refreshActiveGitStatusAfterMutation
   })

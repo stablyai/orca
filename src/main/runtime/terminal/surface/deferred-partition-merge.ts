@@ -46,7 +46,7 @@ export type PartitionRefs = {
   hasUnrankedWorkspaces: boolean
 }
 
-export type PendingPartitionMerge = {
+type PendingPartitionMerge = {
   baseLoaded: LoadedWorkspaceLayoutRead
   session: WorkspaceSessionState
   byKey: Map<string, WorkspacePartialSlice | null>

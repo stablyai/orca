@@ -2,7 +2,7 @@ import {
   AGENT_SESSION_FAILURE_COPY as COPY,
   type AgentSessionFailureCopyId,
   type AgentSessionFailureCopyValues
-} from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import {
   offlineWslDriveProjectText,
@@ -25,6 +25,12 @@ export function startFailureCopy(t: Translate) {
       t(
         'session.failure.providerStartFailed',
         '{{agent}} stopped before it finished starting.',
+        values
+      ),
+    providerStoppedWhileStarting: (values) =>
+      t(
+        'session.failure.providerStoppedWhileStarting',
+        '{{agent}} stopped while starting.',
         values
       ),
     runCommandAgain: (values) =>
@@ -58,6 +64,8 @@ export function startFailureCopy(t: Translate) {
     startNoAnswerHint: () => t('session.failure.startNoAnswerHint', COPY.startNoAnswerHint),
     startServiceRestarted: () =>
       t('session.failure.startServiceRestarted', COPY.startServiceRestarted),
+    startModelProviderMissing: (values) =>
+      t('session.failure.startModelProviderMissing', COPY.startModelProviderMissing, values),
     startServerLog: () => t('session.failure.startServerLog', COPY.startServerLog),
     cliTooOld: (values) =>
       t(
@@ -236,6 +244,8 @@ export function startFailureCopy(t: Translate) {
       t('session.failure.codexSystemHomeMissing', COPY.codexSystemHomeMissing),
     agentCommandNotRunnable: (values) =>
       t('session.failure.agentCommandNotRunnable', COPY.agentCommandNotRunnable, values),
+    agentCommandNotPlain: (values) =>
+      t('session.failure.agentCommandNotPlain', COPY.agentCommandNotPlain, values),
     agentCommandFailed: (values) =>
       t(
         'session.failure.agentCommandFailed',
@@ -272,7 +282,7 @@ export function startFailureCopy(t: Translate) {
     conversationOpenElsewhere: (values) =>
       t(
         'session.failure.conversationOpenElsewhere',
-        'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
+        'This chat is open in another app, terminal or chat. Close it there and try again.',
         values
       ),
     conversationHeldByOrcaServer: () =>

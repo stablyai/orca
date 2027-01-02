@@ -8,6 +8,7 @@ import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-a
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { withRepositoryGitCause } from '../../../git/repository-git-cause'
+import { isNonGitHostDirectory } from '../../repositories/local-git-config-signature'
 import {
   TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
   getTrackedUpstreamRoute,
@@ -37,7 +38,7 @@ export async function probeTrackedUpstreamSnapshot(
   repoPath: string,
   connectionId?: string | null,
   localGitOptions: TrackedUpstreamLocalGitOptions = {},
-  reviewBranchName?: string,
+  reviewSourceOnly = false,
   route: TrackedUpstreamRoute = getTrackedUpstreamRoute(repoPath, connectionId, localGitOptions)
 ): Promise<TrackedUpstreamSnapshotProbeResult> {
   let routeChanged = false
@@ -50,27 +51,34 @@ export async function probeTrackedUpstreamSnapshot(
     }
     return !routeChanged
   }
-  const startingGitConfigSignature = await readTrackedUpstreamConfigSignature(repoPath, route)
+  const startingConfig = await readTrackedUpstreamConfigSignature(repoPath, route)
   if (!routeIsCurrent()) {
     return TRACKED_UPSTREAM_ROUTE_CHANGED
+  }
+  if (
+    route.signed &&
+    startingConfig === undefined &&
+    (await isNonGitHostDirectory({ repoPath, connectionId: null }))
+  ) {
+    return {
+      expiresAt: 0,
+      cacheable: false,
+      coherent: true,
+      probeFailed: true,
+      upstreamsByBranchName: EMPTY_UPSTREAMS_MAP
+    }
   }
   const gitOptions = {
     ...localGitOptions,
     observeGitRuntime,
     ...(process.platform === 'win32' ? { canStart: () => !routeChanged } : {})
   }
-  let { probeFailed, rawUpstreamsByBranchName } = await probeRawTrackedUpstreamBranches(
-    repoPath,
-    connectionId,
-    gitOptions
-  )
+  let probeFailed = false
+  let rawUpstreamsByBranchName: Map<string, string> | undefined
   let reviewSourceResolver: GitReviewBranchSourceResolver | undefined
-  if (reviewBranchName && !probeFailed && !routeChanged) {
+  if (reviewSourceOnly) {
+    requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
     try {
-      requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
-      if (!rawUpstreamsByBranchName.has(reviewBranchName)) {
-        rawUpstreamsByBranchName.set(reviewBranchName, '')
-      }
       reviewSourceResolver = await withRepositoryGitCause(
         repoPath,
         localGitOptions,
@@ -86,27 +94,32 @@ export async function probeTrackedUpstreamSnapshot(
     } catch {
       probeFailed = true
     }
+  } else {
+    const probed = await probeRawTrackedUpstreamBranches(repoPath, connectionId, gitOptions)
+    probeFailed = probed.probeFailed
+    rawUpstreamsByBranchName = probed.rawUpstreamsByBranchName
   }
-  const endingGitConfigSignature = routeIsCurrent()
+  const endingConfig = routeIsCurrent()
     ? await readTrackedUpstreamConfigSignature(repoPath, route)
     : undefined
-  const torn = startingGitConfigSignature !== endingGitConfigSignature
+  const torn = startingConfig?.signature !== endingConfig?.signature
   const coherent = routeIsCurrent() && !torn
+  const signedConfig = torn ? undefined : endingConfig
   return {
     // Joined callers and the published entry share the deadline from probe completion.
-    expiresAt: Date.now() + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
+    expiresAt: Date.now() + (signedConfig?.ttlMs ?? TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS),
     // Do not cache failed or incoherent snapshots; later lookups must be able to retry.
     cacheable: coherent && !probeFailed,
     coherent,
     probeFailed,
-    ...(!torn && endingGitConfigSignature ? { gitConfigSignature: endingGitConfigSignature } : {}),
+    ...(signedConfig ? { gitConfigSignature: signedConfig.signature } : {}),
     upstreamsByBranchName: EMPTY_UPSTREAMS_MAP,
-    rawUpstreamsByBranchName,
+    ...(rawUpstreamsByBranchName ? { rawUpstreamsByBranchName } : {}),
     ...(reviewSourceResolver ? { reviewSourceResolver } : {})
   }
 }
 
-export async function probeRawTrackedUpstreamBranches(
+async function probeRawTrackedUpstreamBranches(
   repoPath: string,
   connectionId?: string | null,
   localGitOptions: TrackedUpstreamLocalGitOptions &

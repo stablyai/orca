@@ -1,11 +1,11 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   createNativeChatMerger,
   replaceList
-} from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
+} from '#shared/native-chat/transcript/streaming/native-chat-merge'
 import { publishConnectionRevival } from '../../../../diagnostics/connection/connection-revival-signal'
 import { createStableLogicalRpcClient } from '../../../../transport/connection/stable-logical-rpc-client'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'

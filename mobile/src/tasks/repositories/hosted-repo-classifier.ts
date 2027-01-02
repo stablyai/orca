@@ -2,7 +2,7 @@ import { hostRepoId } from './twin-repo-ids'
 
 export type RecordedHostedSnapshotAction = 'keep' | 'invalidate' | 'reset'
 
-export type HostedRepoIdLookup = {
+type HostedRepoIdLookup = {
   byId: ReadonlyMap<string, readonly unknown[]>
   folderIds: ReadonlySet<string>
 }

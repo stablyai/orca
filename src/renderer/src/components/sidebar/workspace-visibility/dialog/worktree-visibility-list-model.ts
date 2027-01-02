@@ -2,23 +2,24 @@ import type {
   ExternalWorktreeVisibility,
   Repo,
   WorktreeVisibilityDefaults
-} from '../../../../../../shared/repository/repo-types'
-import type { DetectedWorktree } from '../../../../../../shared/worktree/types'
+} from '#shared/repository/repo-types'
+import type { DetectedWorktree } from '#shared/worktree/types'
 import {
   BUILT_IN_WORKTREE_VISIBILITY_SOURCES,
   createWorktreeVisibilitySourceMatcher,
   normalizeCustomWorktreeVisibilitySources,
   resolveCustomWorktreeVisibilitySources
-} from '../../../../../../shared/worktree/visibility/visibility-sources'
-import { resolveConfiguredWorktreeBasePaths } from '../../../../../../shared/worktree/paths/configured-worktree-base-path'
+} from '#shared/worktree/visibility/visibility-sources'
+import { resolveConfiguredWorktreeBasePaths } from '#shared/worktree/paths/configured-worktree-base-path'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   getRuntimePathBasename,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   listWorktreeVisibilitySourceRows,
   resolveWorktreeVisibilitySourceVisibility,
@@ -46,7 +47,7 @@ export type WorktreeVisibilityListItem =
   | { kind: 'source'; key: string; source: WorktreeVisibilityListSource }
   | { kind: 'worktree'; key: string; worktree: DetectedWorktree; detail: string }
 
-export type WorktreeVisibilitySourceModel = {
+type WorktreeVisibilitySourceModel = {
   sources: WorktreeVisibilityListSource[]
   sourceKeyOf: (worktree: DetectedWorktree) => string
 }
@@ -161,7 +162,7 @@ function comparableName(value: string): string {
 }
 
 /** The path worth reading next to the name: relative to its source, empty when it only repeats the name. */
-export function getHiddenWorktreeDetail(
+function getHiddenWorktreeDetail(
   repo: Repo,
   row: WorktreeVisibilitySourceRow,
   worktree: DetectedWorktree
@@ -192,14 +193,11 @@ export function buildWorktreeVisibilityListItems({
   query: string
   frozenOrder: readonly string[] | null
 }): WorktreeVisibilityListItem[] {
-  const searchQuery = toComposedSearchQuery(query.trim())
+  const searchWords = toSearchWords(query)
   const bySource = new Map<string, DetectedWorktree[]>()
   for (const worktree of hidden) {
-    if (
-      searchQuery.lower &&
-      !includesComposedSearchText(worktree.displayName.toLowerCase(), searchQuery) &&
-      !includesComposedSearchText(worktree.path.toLowerCase(), searchQuery)
-    ) {
+    const text = foldSearchText(`${worktree.displayName}\n${worktree.path}`)
+    if (!searchWords.every((word) => includesComposedSearchText(text, word))) {
       continue
     }
     const key = model.sourceKeyOf(worktree)
@@ -214,7 +212,7 @@ export function buildWorktreeVisibilityListItems({
   for (const source of orderSources(model.sources, frozenOrder)) {
     const group = bySource.get(source.key) ?? []
     // While searching, a source without matches is noise.
-    if (searchQuery.lower && group.length === 0) {
+    if (searchWords.length > 0 && group.length === 0) {
       continue
     }
     items.push({ kind: 'source', key: `source:${source.key}`, source })

@@ -151,6 +151,7 @@ function EditorPanelInner({
     renameDialogFile,
     renameError,
     requestRenameForFile,
+    clearRenameError,
     closeRenameDialog,
     handleRenameConfirm
   } = useUntitledFileRename({ openFiles, clearUntitled: appStoreActions.clearUntitled })
@@ -394,6 +395,7 @@ function EditorPanelInner({
                 false
               )
             }
+            onClearRenameError={clearRenameError}
             onCloseRenameDialog={closeRenameDialog}
             onRenameConfirm={handleRenameConfirm}
             markdownAnnotationsEnabled={markdownAnnotationsEnabled && markdownReviewNotesEnabled}

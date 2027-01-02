@@ -4,8 +4,8 @@ import type {
   ChangelogData,
   UpdateCheckOptions,
   UpdateStatus
-} from '../../../shared/updater/update-status-types'
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+} from '#shared/updater/update-status-types'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { UpdateCheckSchedule } from '../checks/update-check-schedule'
 import type { InstallHandoff } from '../install/install-handoff'
@@ -52,7 +52,10 @@ export class UpdateDownloads {
 
   constructor(
     private readonly updater: {
-      settings: Pick<UpdaterSettings, 'isAutomaticDownloadAndInstallEnabled'>
+      settings: Pick<
+        UpdaterSettings,
+        'isAutomaticDownloadAndInstallEnabled' | 'areAutomaticUpdatesKnown'
+      >
       feed: UpdateFeed
       available: AvailableUpdate
       check: Pick<UpdateCheckRun, 'launchPending' | 'queuedUserCheck'>
@@ -99,7 +102,7 @@ export class UpdateDownloads {
           ? { ...offer, automaticDownload: true }
           : offer
     )
-    if (required && autoEligible) {
+    if (required && autoEligible && this.updater.settings.areAutomaticUpdatesKnown()) {
       this.download()
     } else if (autoDownload) {
       this.downloadOfferAutomatically()

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Shuffle } from 'lucide-react-native'
 import type { BotAgent } from '../../../../src/shared/bot-types'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
@@ -19,7 +19,7 @@ import {
   type BotProposal
 } from '../../../../src/shared/bots/create/bot-proposal'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabels } from '../core/mobile-bot-sheet-copy'
 import { BOT_HERO_FACE, MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { botComputerUpdateTarget, type NewBotComputer } from './new-bot-computers'
 import {
@@ -27,6 +27,7 @@ import {
   readSignedInEmail,
   type NewBotAgentChoices
 } from './new-bot-host-reads'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 /** New bot's picture, with Another picture's shuffle on its corner. */
 export function NewBotPicture(props: {
@@ -142,17 +143,14 @@ export function NewBotAgentRow(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const agentLabel = useBotAgentLabels()
   const { agent } = props
   return (
     <ListRow
       title={t('bots.new.agent', 'Agent')}
-      value={
-        props.loading ? undefined : agent ? botAgentLabel(agent) : t('bots.new.noAgent', 'None')
-      }
+      value={props.loading ? undefined : agent ? agentLabel(agent) : t('bots.new.noAgent', 'None')}
       {...(agent ? { valueIcon: <MobileAgentIcon agentId={agent} size={14} /> } : {})}
-      accessory={
-        props.loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
-      }
+      accessory={props.loading ? <WaitSpinner color={colors.textMuted} /> : undefined}
       picker={agent !== null}
       busy={props.loading || props.busy}
       {...(agent ? { onPress: props.onPick } : {})}
@@ -234,6 +232,7 @@ export function NewBotAgentSheet(props: {
   onClose: () => void
 }) {
   const t = useMobileTranslation()
+  const agentLabel = useBotAgentLabels()
   return (
     <ActionSheetModal
       visible={props.visible}
@@ -242,7 +241,7 @@ export function NewBotAgentSheet(props: {
       onClose={props.onClose}
       actions={props.agents.map((agent) => ({
         id: agent,
-        label: botAgentLabel(agent),
+        label: agentLabel(agent),
         renderIcon: () => <MobileAgentIcon agentId={agent} size={16} />,
         checked: agent === props.chosen,
         onPress: () => props.onPick(agent)
@@ -315,7 +314,7 @@ export function isOlderHostPurposeRefusal(error: unknown, purpose: string): bool
 }
 
 /** The agent a card asked for, which the computer only offers to install first: not picked at first. */
-export function askedNotRunnable(
+function askedNotRunnable(
   seed: NewBotSeed | undefined,
   agent: BotAgent,
   answer: NewBotAgentChoices | null
@@ -364,13 +363,14 @@ export function NewBotAskedAgentNote(props: {
   on: string | undefined
 }) {
   const t = useMobileTranslation()
+  const agentLabel = useBotAgentLabels()
   const { seed, answer } = props
   if (!seed?.askedBy || !seed.agent || props.picked || !answer?.agents.length) {
     return null
   }
   const values = {
     bot: seed.askedBy,
-    agent: botAgentLabel(seed.agent),
+    agent: agentLabel(seed.agent),
     computer: props.on || t('bots.link.computer', 'your computer')
   }
   return (

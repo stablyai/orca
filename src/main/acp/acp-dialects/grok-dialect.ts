@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import type { AcpDialect, AcpDialectNotification, AcpHookBlock } from './acp-dialect'
 import type { AvailableCommand, ToolCallUpdate } from '../generated/acp-protocol.generated'
@@ -286,6 +286,7 @@ function grokBuiltinCommands(initialized: unknown): (command: AvailableCommand) 
 }
 
 export const GROK_ACP_DIALECT: AcpDialect = {
+  fastConfigId: 'fast',
   subagentStop: grokSubagentStop,
   backgroundTaskStop: grokBackgroundTaskStop,
   // Grok queues its own task-completed turn when a background task finishes.

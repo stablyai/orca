@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { askersDeliveryId } from '../../../../../external-conversations/external-conversation-turn-opener'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { startedWorkIsFor, whomReadIsFor } from '../../../../../bots/turns/bot-read-for'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -32,6 +34,10 @@ import {
 vi.mock(
   '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
+)
+vi.mock(
+  '../../../../../bots/hosts/bot-structured-host',
+  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
   '../../../../../bots/chats/bot-chat-session',
@@ -71,6 +77,9 @@ const teammate = typedOn({ accountId: 'acct-sol', own: false })
 const inSlack = askedBy('U_OWNER', 'Maya', 'owner')
 const dana = askedBy('U_DANA', 'Dana')
 const eli = askedBy('U_ELI', 'Eli')
+const sols = askedBy('U_SOL', 'Sol')
+const linkedDana = { asker: { ...dana.asker, viaAccount: 'acct-dana' } }
+const fullSol = { ...sols, asker: { ...sols.asker, viaAccount: 'acct-sol' } }
 
 // Each cell: whom a new automation is saved for (`*`: with no permission of theirs), whether the owner's
 // and Dana's may be changed, and whom a read is for.
@@ -88,7 +97,13 @@ const ofSol = ['Sol -- Sol', ...all('Sol* -- nobody').slice(1)]
 
 const WAYS = ['plain', 'owner answers', 'Dana answers', 'since', 'and a comment'] as const
 
-describe('whose work a turn is', () => {
+describe.each(['slack', 'plugin'])('whose work a turn is, asked in %s', (app) => {
+  const account = app === 'slack' ? 'T1' : 'acme.chat/harbor//b1'
+  /** The same, asked in this app. */
+  const here = <T>(one: T): T =>
+    JSON.parse(
+      JSON.stringify(one).replaceAll('"slack', `"${app}`).replaceAll('"T1"', `"${account}"`)
+    )
   const harness = createOrchestrationRpcHarness()
   let mail: ReturnType<typeof setupBotMail>
   let items: BotItemsStore
@@ -96,6 +111,14 @@ describe('whose work a turn is', () => {
 
   beforeEach(() => {
     mail = setupBotMail(harness)
+    mail.bots[1]!.members = here(mail.bots[1]!.members)
+    Object.assign(mail.runtime.parts.bots.getExternalConversationSeam()!, {
+      replyTarget: () => ({
+        key: { source: app, externalId: `${account}:C1:1712.1:UBOT` },
+        turnId: 1,
+        worktreeId: 'w'
+      })
+    })
     mail.bots[0]!.shares = [
       {
         kind: 'account',
@@ -126,7 +149,7 @@ describe('whose work a turn is', () => {
   })
   /** One turn per list, oldest first, its later messages joining the first; the last is running. */
   const turns = (...all: readonly (readonly Body[])[]) => {
-    journals[RANGER_THREAD] = all.flatMap(([opens, ...joins], at) => [
+    journals[RANGER_THREAD] = here(all).flatMap(([opens, ...joins], at) => [
       message(`m${at}`, opens),
       message(`t${at}`, {
         kind: 'turn',
@@ -149,7 +172,9 @@ describe('whose work a turn is', () => {
   })
   const chatIs = (asker: BotRequestAsker) => {
     mail.db.db.prepare('DELETE FROM bot_conversation_acts_for').run()
-    mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, { actsFor: [asker] })
+    mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
+      actsFor: [here(asker)]
+    })
   }
   const card = (workIsFor?: BotRequestAsker[]) =>
     items.add(
@@ -230,7 +255,7 @@ describe('whose work a turn is', () => {
         () => '-'
       )
     const { isFor } = await withWhomItIsFor({ runtime: mail.runtime }, from, own)
-    const saved = `${nameOf(isFor)} ${await may(own)}${await may({ ...own, isFor: DANA })}`
+    const saved = `${nameOf(isFor)} ${await may(own)}${await may({ ...own, isFor: here(DANA) })}`
     if (from === WORKER) {
       return saved
     }
@@ -245,7 +270,7 @@ describe('whose work a turn is', () => {
       if (way !== 'plain') {
         const uid = card()
         await asks(uid)
-        const person = way === 'Dana answers' && { accountId: 'slack:U_DANA', name: 'Dana' }
+        const person = way === 'Dana answers' && here({ accountId: 'slack:U_DANA', name: 'Dana' })
         items.ownerComment(uid, 'That', { kind: 'owner', ...(person ? { person } : {}) })
         if (way === 'and a comment') {
           items.ownerComment(uid, 'By the way', { kind: 'owner' })
@@ -626,20 +651,165 @@ describe('whose work a turn is', () => {
   it('marks Dana’s own once others had a part in a change of it, until Dana alone words it anew', async () => {
     const edit = (from: string, bot: AutomationBotTarget, updates: AutomationUpdateInput) =>
       editedFor({ runtime: mail.runtime }, from, { bot, prompt: 'Old' }, updates)
-    const marked = { ...danas, isFor: { ...DANA, relayed: true as const } }
+    const theirs = here(danas)
+    const marked = { ...theirs, isFor: { ...here(DANA), relayed: true as const } }
     chatIs(OWNER)
     turns([dana, eli])
     for (const updates of [{ prompt: 'New' }, { on: [] }]) {
-      expect((await edit(RANGER_THREAD, danas, updates)).bot?.isFor).toMatchObject(marked.isFor)
+      expect((await edit(RANGER_THREAD, theirs, updates)).bot?.isFor).toMatchObject(marked.isFor)
     }
-    expect(await edit(RANGER_THREAD, danas, { enabled: false })).toEqual({})
+    expect(await edit(RANGER_THREAD, theirs, { enabled: false })).toEqual({})
     turns([dana])
     await helper(eli)
-    expect((await edit(WORKER, danas, { prompt: 'New' })).bot?.isFor).toMatchObject(marked.isFor)
+    expect((await edit(WORKER, theirs, { prompt: 'New' })).bot?.isFor).toMatchObject(marked.isFor)
     turns([dana])
     const { isFor } = (await edit(RANGER_THREAD, marked, { prompt: 'New' })).bot!
     expect(isFor).toMatchObject({ userId: 'U_DANA' })
     expect(isFor).not.toHaveProperty('relayed')
     expect(await edit(RANGER_THREAD, marked, { prompt: 'Old', on: [] })).toEqual({})
+  })
+
+  it('knows the one request a turn’s work answers', async () => {
+    chatIs(DANA)
+    const thread = { source: app, externalId: `${account}:C1:1712.1:UBOT` }
+    const stamp = {
+      connectorDelivery: { account: 'a', conversation: thread, deliveryId: 'dana-asked' }
+    }
+    const opens = { ...dana, ...stamp }
+    const answers = async (...turn: Body[]) => {
+      turns([inSlack], turn)
+      const [opener] = here(turn).map((body) => message('m', body).body)
+      const people = await startedWorkIsFor(mail.runtime, RANGER_THREAD, true)
+      return askersDeliveryId(opener, thread, people!) ?? null
+    }
+    expect(await answers(opens)).toBe('dana-asked')
+    expect(await answers(opens, dana)).toBe('dana-asked')
+    for (const joins of [inSlack, eli, atComputer, unplaced]) {
+      expect(await answers(opens, joins)).toBeNull()
+    }
+    expect(await answers({ ...opens, carriedAskers: [eli.asker] })).toBeNull()
+    expect(await answers({ ...stamp, ...atComputer })).toBeNull()
+    // Another assistant passed it on for Dana alone.
+    const via = { userId: 'UDOCS', name: 'Docs' }
+    const passed = { ...stamp, asker: { ...dana.asker, via } }
+    expect(await answers(passed)).toBe('dana-asked')
+    expect(await answers(passed, eli)).toBeNull()
+    // A teammate with full access, in the owner's chat.
+    chatIs(OWNER)
+    vi.spyOn(mail.runtime.parts.bots.records.shareRoles, 'accessOf').mockReturnValue('full')
+    const sol = { ...stamp, ...fullSol }
+    expect(await answers(sol)).toBe('dana-asked')
+    expect(await answers(sol, fullSol)).toBe('dana-asked')
+    for (const joins of [inSlack, atComputer, dana]) {
+      expect(await answers(sol, joins)).toBeNull()
+    }
+    // A report keeps the id of the one person's request its worker was started for.
+    const body: AgentJournalItemBody = {
+      kind: 'message',
+      role: 'user',
+      blocks: [],
+      connectorClaim: {
+        cutTurnId: 'p0',
+        cutKind: 'restart',
+        origin: [stamp.connectorDelivery]
+      }
+    }
+    expect(askersDeliveryId(body, thread, [DANA])).toBe('dana-asked')
+    expect(askersDeliveryId(body, thread, [DANA, OWNER])).toBeUndefined()
+    expect(askersDeliveryId(body, thread, [])).toBeUndefined()
+  })
+
+  it('goes on after a restart with a reworded message as nobody’s request', async () => {
+    chatIs(DANA)
+    const thread = { source: app, externalId: `${account}:C1:1712.1:UBOT` }
+    const asked = { account: 'a', conversation: thread, deliveryId: 'dana-asked' }
+    const goesOn = {
+      origin: 'restart-continuation',
+      connectorClaim: { cutTurnId: 'p0', cutKind: 'restart', origin: [asked] }
+    }
+    const answers = async (request: Body) => {
+      turns([{ ...request, connectorDelivery: asked }], [goesOn])
+      const people = await startedWorkIsFor(mail.runtime, RANGER_THREAD, true)
+      return askersDeliveryId(message('m', goesOn).body, thread, people!)
+    }
+    expect(await answers(dana)).toBe('dana-asked')
+    expect(await answers(atComputer)).toBeUndefined()
+    expect(await answers(teammate)).toBeUndefined()
+  })
+
+  it('takes a teammate with full access and their own worker’s report for one person', async () => {
+    chatIs(OWNER)
+    vi.spyOn(mail.runtime.parts.bots.records.shareRoles, 'accessOf').mockReturnValue('full')
+    turns([fullSol])
+    const done = await helper()
+    for (const [joins, alone] of [
+      [fullSol, true],
+      [inSlack, false],
+      [dana, false]
+    ] as const) {
+      turns([fullSol], [done, joins])
+      const [one] = (await startedWorkIsFor(mail.runtime, RANGER_THREAD, true))!
+      expect(one?.withOthers ?? false).toBe(!alone)
+    }
+  })
+
+  const passedOnDana = { asker: { ...dana.asker, via: { userId: 'UDOCS', name: 'Docs' } } }
+  const kept: [string, BotRequestAsker, Body, Body, boolean][] = [
+    ['who asked', DANA, dana, dana, true],
+    ['another person', DANA, dana, eli, false],
+    ['the owner', DANA, dana, inSlack, false],
+    ['the owner at the computer', DANA, dana, atComputer, false],
+    ['the owner, who asked in an app', OWNER, inSlack, atComputer, true],
+    ['who asked through another assistant', DANA, passedOnDana, passedOnDana, true],
+    ['a teammate with full access, who asked', OWNER, fullSol, fullSol, true],
+    ['who asked, their login linked since', DANA, dana, linkedDana, true],
+    ['the owner, for that teammate', OWNER, fullSol, atComputer, false]
+  ]
+  it.each(kept)(
+    'a report answers a request only while its asker alone writes: %s',
+    async (_, chat, asks, by, keeps) => {
+      vi.spyOn(mail.runtime.parts.bots.records.shareRoles, 'accessOf').mockReturnValue('full')
+      chatIs(chat)
+      turns([asks])
+      await helper()
+      mail.db.db.prepare("UPDATE dispatch_contexts SET creator_answer_delivery_id = 'asked'").run()
+      turns([by])
+      const to = `orca_session_id:${WORKER}`
+      await mail.send(RANGER_THREAD, { to, subject: 'And the map' })
+      const worker = mail.db.dispatchLookup.getActiveDispatchForIdentity(to)!
+      expect(worker.creator_answer_delivery_id).toBe(keeps ? 'asked' : null)
+    }
+  )
+
+  it.each(kept)('and only while they go on with it: %s', async (_, chat, asks, by, keeps) => {
+    vi.spyOn(mail.runtime.parts.bots.records.shareRoles, 'accessOf').mockReturnValue('full')
+    chatIs(chat)
+    turns([asks])
+    await helper()
+    mail.db.db
+      .prepare(
+        `UPDATE dispatch_contexts SET status = 'completed', creator_turn_source = 'connector',
+          creator_answer_delivery_id = 'asked'`
+      )
+      .run()
+    const done = mail.db.dispatchLookup.getLatestDispatchForTerminal(`orca_session_id:${WORKER}`)!
+    turns([by])
+    const startedFor = await startedWorkIsFor(mail.runtime, RANGER_THREAD, true)
+    const next = mail.db.workerStarts.createStartingWorkerDispatch({
+      creator: {
+        kind: 'session',
+        orcaSessionId: caller(RANGER_THREAD).orcaSessionId!,
+        ...(startedFor ? { startedFor } : {})
+      },
+      maxDepth: 5,
+      taskSpec: 'and the map',
+      taskRunId: done.run_id,
+      followUpOf: done.id,
+      startOptions: {}
+    })
+    const { id } = next.dispatch
+    expect(mail.db.dispatches.getDispatchContextById(id)?.creator_answer_delivery_id).toBe(
+      keeps ? 'asked' : null
+    )
   })
 })
