@@ -7,6 +7,7 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getDiff } from '../diffs/file-diff'
 import { getSubmoduleStatus } from './submodule-status'
+import { attachLineStats } from '../status/status-line-stats'
 
 installRealWorkerThreadChildProcesses()
 
@@ -88,6 +89,12 @@ it('shows actual child edits and deletions after the submodule HEAD moves', asyn
     'new.txt': ['', 'new local file\n'],
     'deleted.txt': ['delete baseline\n', '']
   })
+})
+
+it('leaves files out that differ only between the two submodule commits', async () => {
+  await writeFile(join(child, 'working.txt'), 'working local edit\n')
+  const status = await getSubmoduleStatus(parent, 'vendor', { uncommittedOnly: true })
+  expect(status.entries.map((entry) => entry.path)).toEqual(['working.txt'])
 })
 
 it('keeps the rename source when a conflict replaces the submodule range row', async () => {
@@ -288,4 +295,28 @@ it('reports an unreadable commit range apart from the complete working rows', as
   expect(reverted.submoduleRangeReadError).toContain(missingCommit)
   const staged = await getSubmoduleStatus(parent, 'vendor', { staged: true })
   expect(staged.readError).toContain(missingCommit)
+})
+
+it('leaves no unhandled error when a line count with a changed submodule is cancelled', async () => {
+  const unhandled: unknown[] = []
+  const record = (error: unknown) => unhandled.push(error)
+  process.on('unhandledRejection', record)
+  try {
+    await attachLineStats(
+      parent,
+      [
+        {
+          path: 'vendor',
+          status: 'modified',
+          area: 'unstaged',
+          submodule: { commitChanged: true, trackedChanges: false, untrackedChanges: false }
+        }
+      ],
+      { signal: AbortSignal.abort() }
+    ).catch(() => {})
+    await new Promise((resolve) => setImmediate(resolve))
+  } finally {
+    process.off('unhandledRejection', record)
+  }
+  expect(unhandled).toEqual([])
 })

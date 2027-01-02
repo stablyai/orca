@@ -55,6 +55,9 @@ export type GitInspectionApi = {
     submodulePath: string
     connectionId?: string
     area?: GitStagingArea
+    uncommittedOnly?: boolean
+    admissionTier?: 'interactive' | 'status' | 'background'
+    requestToken?: string
   }) => Promise<GitStatusResult>
   checkIgnored: (args: {
     worktreePath: string

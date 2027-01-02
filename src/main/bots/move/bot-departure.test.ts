@@ -12,6 +12,7 @@ import { createConnectorCloud } from '../../connector-cloud/connector-cloud-inst
 import { ConnectorGitHubInstallations } from '../../connector-cloud/connector-github-installations'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
+import { runForEvent } from '../../automations/automation-trigger-runs'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -579,6 +580,48 @@ describe('a bot that moves away', () => {
     const later = Date.now() + 61_000
     vi.spyOn(Date, 'now').mockReturnValue(later)
     await expect(departures.lock(next, 'Mac mini')).rejects.not.toThrow('bot_move_busy')
+  })
+
+  // The run would go on here while the bot and its history are copied.
+  it('starts nothing for an event whose cloud answered only once the bot was locked', async () => {
+    const { departures, id, store } = await locked()
+    await departures.callOff(moveOf(id))
+    const [saved] = store.listAutomations()
+    const automation = store.updateAutomation(saved!.id, {
+      on: [{ id: 'rule', source: 'github', event: 'pr_opened' }]
+    })
+    const createRun = vi.fn()
+    const dispatch = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an event that nothing refuses uses only these
+    const context = {
+      store,
+      runs: { createRun },
+      inLane: (_id: string, run: () => Promise<unknown>) => run(),
+      resolveTarget: () => ({}),
+      describeRefusal: async () => null,
+      dispatch
+    } as unknown as Parameters<typeof runForEvent>[0]
+    const event = {
+      triggerId: 'rule',
+      source: 'github',
+      event: 'pr_opened',
+      key: 'one',
+      occurredAt: Date.now()
+    } as const
+    const start = (meanwhile: () => Promise<void>) =>
+      runForEvent(context, automation.id, event, {
+        reserve: async () => {
+          await meanwhile()
+          return { event, runId: 'run' }
+        },
+        created: () => {}
+      })
+    const next = { ...moveOf(id), moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
+    await expect(start(() => departures.lock(next, 'Mac mini'))).rejects.toThrow('being moved')
+    expect(createRun).not.toHaveBeenCalled()
+    await departures.callOff(next)
+    await start(async () => {})
+    expect(createRun).toHaveBeenCalledOnce()
   })
 
   // The stream of the earlier lock may close only now.
