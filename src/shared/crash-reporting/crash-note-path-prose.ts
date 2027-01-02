@@ -125,8 +125,8 @@ function lastPathIndicatorIndex(nfkc: string): number {
   return -1
 }
 
-function hasUnclosedQuote(line: string): boolean {
-  let openQuote: string | null = null
+function updateOpenQuote(line: string, initialQuote: string | null): string | null {
+  let openQuote = initialQuote
   for (let i = 0; i < line.length; i++) {
     const ch = line[i]!
     if (openQuote !== null) {
@@ -147,7 +147,7 @@ function hasUnclosedQuote(line: string): boolean {
       openQuote = MATCHING_CLOSER[ch]!
     }
   }
-  return openQuote !== null
+  return openQuote
 }
 
 type PathContext = { tokenHasScheme: boolean; expectedOuterCloser: string }
@@ -211,16 +211,12 @@ function carryOverSplit(path: string): string | null {
 }
 
 /** Verifies in one O(N) pass that every tagged suffix matches its exact recorded occurrence after
- *  a surviving [redacted-path], with strictly increasing IDs and stripped === strict. */
-function verifyAndUnwrapSplitProse(
-  raw: string,
-  strict: string,
-  kept: string[]
-): string | null {
+ *  a surviving [redacted-path], with unique occurrence IDs and stripped === strict. */
+function verifyAndUnwrapSplitProse(raw: string, strict: string, kept: string[]): string | null {
   const strippedParts: string[] = []
   const cleanParts: string[] = []
   let cursor = 0
-  let lastId = -1
+  const seenIds = new Set<number>()
   for (;;) {
     const open = raw.indexOf(SPLIT_START, cursor)
     if (open === -1) {
@@ -250,10 +246,10 @@ function verifyAndUnwrapSplitProse(
       id = (id << 4) | nibble
     }
     const span = raw.slice(sep + 1, close)
-    if (id <= lastId || id >= kept.length || span !== kept[id]) {
+    if (seenIds.has(id) || id >= kept.length || span !== kept[id]) {
       return null
     }
-    lastId = id
+    seenIds.add(id)
     strippedParts.push(prefix)
     cleanParts.push(prefix, span)
     cursor = close + 1
@@ -265,6 +261,7 @@ function verifyAndUnwrapSplitProse(
  *  path on the same line or carries across lines via pendingMultilineSecret. */
 function hasSecretBeforePath(notes: string): boolean {
   let pendingMultilineSecret = false
+  let pendingQuote: string | null = null
   for (const line of notes.split(/[\r\n\u2028\u2029]/)) {
     const nfkc = line.normalize('NFKC')
     const lineLastPath = lastPathIndicatorIndex(nfkc)
@@ -272,7 +269,11 @@ function hasSecretBeforePath(notes: string): boolean {
       if (lineLastPath !== -1) {
         return true
       }
-      if (MULTILINE_CARRY_LINE.test(nfkc)) {
+      if (pendingQuote === null && MULTILINE_CARRY_LINE.test(nfkc)) {
+        continue
+      }
+      pendingQuote = updateOpenQuote(line, pendingQuote)
+      if (pendingQuote !== null) {
         continue
       }
       pendingMultilineSecret = false
@@ -328,12 +329,14 @@ function hasSecretBeforePath(notes: string): boolean {
     if (!lineHasSecret) {
       continue
     }
+    const nextQuote = updateOpenQuote(line, null)
     if (
       MULTILINE_SECRET_TAIL.test(nfkc) ||
       !SENTENCE_TERMINATOR_END.test(line) ||
-      hasUnclosedQuote(line)
+      nextQuote !== null
     ) {
       pendingMultilineSecret = true
+      pendingQuote = nextQuote
     }
   }
   return false
