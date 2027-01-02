@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { PaneEndActions } from '@/components/pane-header/PaneExpandAndClose'
 import { createPortal } from 'react-dom'
 import { NativeChatView } from '@/components/native-chat/lazy-native-chat-view'
 import { NativeChatViewTabContext } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
+import { ensureRemovedChatTabsReleaser } from '@/components/native-chat/pane/routing/native-chat-closed-tab-release'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { canContinueAgentSessionInNewSession } from '../session-continuation/terminal-agent-session-continuation'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
@@ -38,11 +39,23 @@ export function TerminalPaneNativeChatPortal({
     activePaneIsChatLeaf,
     resolveAgentForLeaf
   } = chatView
+  const paneKey = chatPane ? makePaneKey(tabId, chatPane.leafId) : null
   const chatPaneSessionId = useAppStore((state) =>
-    effectiveChatViewMode && chatPane
-      ? resolvePaneAgentSessionId(state, makePaneKey(tabId, chatPane.leafId))
-      : null
+    effectiveChatViewMode && paneKey ? resolvePaneAgentSessionId(state, paneKey) : null
   )
+  // Keep the last resolved session ID for this pane across metadata-less status writes.
+  const [keptSession, setKeptSession] = useState<{
+    paneKey: string | null
+    sessionId: string | null
+  }>({ paneKey, sessionId: chatPaneSessionId })
+  let shownSessionId = keptSession.sessionId
+  if (keptSession.paneKey !== paneKey) {
+    shownSessionId = chatPaneSessionId
+    setKeptSession({ paneKey, sessionId: chatPaneSessionId })
+  } else if (chatPaneSessionId !== null && chatPaneSessionId !== keptSession.sessionId) {
+    shownSessionId = chatPaneSessionId
+    setKeptSession({ paneKey, sessionId: chatPaneSessionId })
+  }
   const unifiedTabId = useAppStoreFieldsWhen(
     effectiveChatViewMode,
     ['unifiedTabsByWorktree'],
@@ -50,9 +63,12 @@ export function TerminalPaneNativeChatPortal({
       getCachedUnifiedTerminalTabForWorktree(store.unifiedTabsByWorktree, worktreeId, tabId)?.id,
     undefined
   )
-  const conversation = chatPane
-    ? `terminal:${makePaneKey(tabId, chatPane.leafId)}:${chatPaneSessionId ?? ''}`
-    : undefined
+  useEffect(() => {
+    if (unifiedTabId) {
+      ensureRemovedChatTabsReleaser()
+    }
+  }, [unifiedTabId])
+  const conversation = paneKey ? `terminal:${paneKey}:${shownSessionId ?? ''}` : undefined
   const viewTab = useMemo(
     () => (unifiedTabId ? { tabId: unifiedTabId, worktreeId, conversation } : null),
     [unifiedTabId, worktreeId, conversation]
