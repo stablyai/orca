@@ -5309,7 +5309,6 @@
         "48565a32bc": "ダウンロードを再試行",
         "933c6fdf5b": "有効にして再起動",
         "1339b82cee": "HTTP/2 ダウンロードがブロックされました",
-        "7274ef6e59": "ヒントを閉じる",
         "a726967bd3": "閉じる",
         "e944c2de43": "更新の確認がブロックされました",
         "5b309b19f3": "更新がインストールされませんでした",
@@ -21767,6 +21766,7 @@
       "ZoomOverlay": {
         "uiZoom": "UI ズーム",
         "editorZoom": "エディターのズーム",
+        "chatZoom": "チャットのズーム",
         "terminalZoom": "ターミナルのズーム"
       },
       "issueCopy": {
@@ -27758,8 +27758,7 @@
         "backTitle": "いつでも元に戻せます",
         "settingPath": "設定 › 実験的機能 › 統合サイドバー",
         "close": "閉じる",
-        "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。",
-        "laterTitle": "いつでもスレッドビューへ"
+        "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。"
       }
     },
     "agentElsewhere": "{{workspace}} 内"
@@ -27937,6 +27936,7 @@
       "cta": "セッション検索を有効化"
     },
     "eyebrowNew": "新機能",
+    "showMe": "見てみる",
     "eyebrowTip": "ヒント",
     "orcaCli": {
       "title": "Orca CLI で Agent に Orca を操作させる",
@@ -28449,6 +28449,10 @@
     "stalledDetail": "Orca はクラッシュ後にウィンドウをリロードしましたが、ロードは完了しませんでした。",
     "crashLoopDetail": "Orca は {{recoveryCount}} 回連続で回復を試みましたが、成功しませんでした。",
     "driverFallback": "それでも問題が解決しない場合は、通常、原因はグラフィックスドライバーにあります。",
+    "childrenEndedDetail": "セキュリティソフトや Orca を開いたアプリが、Orca のプロセスを終了させている可能性があります。",
+    "childrenEndedRestart": "Orca を再起動してください。解決しない場合は、Orca を終了し、スタートメニューから開いてください。再起動すると、Orca のすべてのウィンドウが閉じます。",
+    "childrenEndedRestartFailed": "Orca を再起動できませんでした。Orca を終了し、スタートメニューから開いてください。",
+    "childrenEndedReopen": "Orca を終了し、スタートメニューから開いてください。",
     "genericDetail": "これは多くの場合、グラフィックスドライバーまたはインストールの問題です。リロードして再試行するか、Orca を終了して再起動してください。",
     "title": "Orca がロードに失敗し続ける",
     "stalledMessage": "クラッシュ後のリロード中にアプリウィンドウが応答を停止しました。",
@@ -35481,6 +35485,8 @@
       "openFileFailed": "{{name}} のフォルダーを開けませんでした。",
       "accountChecking": "確認中…",
       "noHome": "{{name}} のソウルとメモリーはここでは開けません。{{path}} のフォルダーに保存されています。",
+      "noHomeShared": "{{name}} のソウルとメモリーはここでは開けません。",
+      "notYours": "{{name}} の設定は変更できません。",
       "unreadOffline": "{{host}} がオンラインに戻ると {{file}} が開きます。",
       "itemsStale": {
         "days": "{{days}} 日",
@@ -36828,7 +36834,8 @@
       "everyone": "{{name}} を使える全員",
       "note": "共有相手はすべてを読み、書き込めます。",
       "share": "チャットを共有",
-      "failed": "このチャットの共有相手を変更できませんでした"
+      "failed": "このチャットの共有相手を変更できませんでした",
+      "ended": "「{{title}}」はあなたと共有されなくなりました。"
     }
   },
   "speechModelUpdate": {

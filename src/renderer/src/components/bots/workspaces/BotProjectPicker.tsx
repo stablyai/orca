@@ -147,10 +147,14 @@ type BotProjectPickerProps = {
   disabled?: boolean
 }
 
-export function BotProjectMark({ project }: { project: Project }): React.JSX.Element {
+export function BotProjectMark({
+  project
+}: {
+  project: Pick<Project, 'id' | 'displayName' | 'badgeColor'> & Partial<Project>
+}): React.JSX.Element {
   const repos = useAppStoreKey('repos')
   const primaryRepo =
-    repos.find((repo) => project.sourceRepoIds.includes(repo.id)) ??
+    repos.find((repo) => project.sourceRepoIds?.includes(repo.id)) ??
     (project.members
       ? repos.find((repo) => project.members?.some((member) => member.repoId === repo.id))
       : undefined)
@@ -159,7 +163,7 @@ export function BotProjectMark({ project }: { project: Project }): React.JSX.Ele
     displayName: project.displayName,
     badgeColor: project.badgeColor,
     repoIcon: project.repoIcon ?? null,
-    addedAt: project.createdAt
+    addedAt: project.createdAt ?? 0
   }
   return <RepoMark repo={markRepo} size="sm" />
 }

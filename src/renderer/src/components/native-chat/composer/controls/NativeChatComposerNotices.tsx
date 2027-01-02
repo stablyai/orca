@@ -7,6 +7,7 @@ import {
   Paperclip,
   ServerOff,
   Smartphone,
+  Users,
   X
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -131,7 +132,9 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
             ? AlertCircle
             : notice.kind === 'move'
               ? MonitorUp
-              : Paperclip
+              : notice.kind === 'chat-share'
+                ? Users
+                : Paperclip
   const detailsLabel = t('components.native-chat.notices.details', 'Details')
   const dismissLabel = t('components.native-chat.notices.dismiss', 'Dismiss')
   const controls =
