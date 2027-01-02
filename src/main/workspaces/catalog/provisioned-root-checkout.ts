@@ -14,7 +14,7 @@ import {
   resolveWorktreeCreateDisplayNameMeta,
   resolveWorktreeCreateDisplayNameRequest
 } from '../creation/worktree-display-name'
-import { hasHostedReviewLink } from '#shared/worktree/hosted-review/hosted-review-links'
+import { createLinksHostedReview } from '#shared/worktree/hosted-review/hosted-review-links'
 import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 
 export type ProvisionedRootRequest = Pick<
@@ -152,7 +152,7 @@ export function buildProvisionedRootMeta(
       ? { pushTarget: pushTargetWithLocalBranch(args.pushTarget, branchName) }
       : {}),
     // A branch still awaiting its first message gets renamed, so its name proves nothing.
-    ...(hasHostedReviewLink(args) && !args.pendingFirstAgentMessageRename
+    ...(createLinksHostedReview(args) && !args.pendingFirstAgentMessageRename
       ? { reviewLinkBranch: branchName }
       : {}),
     ...(args.comment ? { comment: args.comment } : {}),

@@ -91,7 +91,8 @@ export class ManagedWorktreeMetadataUpdates {
       }
     } else if (
       updates.pushTarget == null &&
-      HOSTED_REVIEW_LINK_KEYS.some((key) => updates[key] != null)
+      (HOSTED_REVIEW_LINK_KEYS.some((key) => updates[key] != null) ||
+        updates.linkedItems?.some((item) => item.type !== 'issue'))
     ) {
       // The listed branch can predate a terminal checkout.
       currentBranch = await this.readCurrentBranch(worktreeSelector)

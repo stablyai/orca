@@ -1,4 +1,5 @@
 import type { WorktreeMeta } from '../meta-types'
+import { normalizeWorkspaceAttachmentUpdate } from '../../workspace-attachments/workspace-attachments'
 
 export type HostedReviewLinkKey =
   | 'linkedPR'
@@ -40,6 +41,11 @@ export function hasHostedReviewLink(links: HostedReviewLinks): boolean {
 
 export function linksNewHostedReview(next: HostedReviewLinks, current?: HostedReviewLinks) {
   return HOSTED_REVIEW_LINK_KEYS.some((key) => next[key] != null && next[key] !== current?.[key])
+}
+
+/** A review sent only in `linkedItems` counts too: saving the new workspace selects it. */
+export function createLinksHostedReview(request: Partial<WorktreeMeta>): boolean {
+  return hasHostedReviewLink(normalizeWorkspaceAttachmentUpdate(undefined, request))
 }
 
 export function canonicalHostedReviewBranchIdentity(branch: string): string {

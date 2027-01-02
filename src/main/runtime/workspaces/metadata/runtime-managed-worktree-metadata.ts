@@ -31,8 +31,10 @@ import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-
 import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
 import {
   HOSTED_REVIEW_LINK_KEYS,
-  canonicalHostedReviewBranchIdentity
+  canonicalHostedReviewBranchIdentity,
+  linksNewHostedReview
 } from '#shared/worktree/hosted-review/hosted-review-links'
+import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
 import { belongsToAnotherBranch } from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
@@ -87,12 +89,21 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     args.ports.invalidateResolved()
     args.ports.invalidateScan(worktree.repoId)
   }
-  const linksReview = HOSTED_REVIEW_LINK_KEYS.some(
-    (key) =>
-      metaUpdates[key] != null &&
-      // Adding an issue re-sends the unchanged link; that must not hide the switch.
-      (metaUpdates[key] !== worktree[key] || metaUpdates.linkedItemsSelectionChanged !== false)
-  )
+  const normalized: Partial<WorktreeMeta> = {
+    ...metaUpdates,
+    pushTarget: metaUpdates.pushTarget ?? undefined,
+    baseRef: metaUpdates.baseRef ?? undefined
+  }
+  // An attachment-only update names no review, but saving it can select one.
+  const selected = normalizeWorkspaceAttachmentUpdate(worktree, normalized)
+  const linksReview =
+    linksNewHostedReview(selected, worktree) ||
+    HOSTED_REVIEW_LINK_KEYS.some(
+      (key) =>
+        metaUpdates[key] != null &&
+        // Adding an issue re-sends the unchanged link; that must not hide the switch.
+        (metaUpdates[key] !== worktree[key] || metaUpdates.linkedItemsSelectionChanged !== false)
+    )
   // A review linked after a branch switch must not sit beside the previous branch's target.
   const linksReviewOverStaleTarget =
     metaUpdates.pushTarget === undefined &&
@@ -100,11 +111,6 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     belongsToAnotherBranch(worktree, args.currentBranch ?? worktree.branch)
   const clearPushTarget = metaUpdates.pushTarget === null || linksReviewOverStaleTarget
   const clearBaseRef = metaUpdates.baseRef === null
-  const normalized: Partial<WorktreeMeta> = {
-    ...metaUpdates,
-    pushTarget: metaUpdates.pushTarget ?? undefined,
-    baseRef: metaUpdates.baseRef ?? undefined
-  }
   const persisted: Partial<WorktreeMeta> = omitUndefinedProperties(
     normalized.displayName !== undefined
       ? {
@@ -116,6 +122,12 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   )
   if (clearPushTarget) {
     persisted.pushTarget = undefined
+  }
+  if (linksReviewOverStaleTarget) {
+    // Saving puts the old target back unless the update names the review it selects.
+    for (const key of HOSTED_REVIEW_LINK_KEYS) {
+      persisted[key] ??= selected[key]
+    }
   }
   if (clearBaseRef) {
     persisted.baseRef = undefined
