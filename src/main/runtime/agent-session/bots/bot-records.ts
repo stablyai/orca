@@ -66,6 +66,11 @@ export function createBotRecords(
         .catch((error: unknown) => console.warn('[bots] could not resume a bot that stays', error)),
     connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
     sharingOn: teamSharingOn,
+    closeOldOwner: async (botId, old) => {
+      await parts.forgetLogins(botId)
+      const { closeForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
+      await closeForOldOwner(host.service, botId, old)
+    },
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
       await openMovedCards(host.service.parts.bots.botItems, botId)
