@@ -189,8 +189,14 @@ export function createCodexPermissionTransition(
     if (!session || session.ended || session.fence !== input.fence) {
       return false
     }
+    const effectiveMode = session.readOnly
+      ? 'ask'
+      : resolveCodexPermissionModeForRequirements(
+          input.mode,
+          session.permissions?.managedRequirements
+        )
     if (
-      (session.permissions?.appliedMode ?? session.permissions?.acquiredMode) === input.mode ||
+      (session.permissions?.appliedMode ?? session.permissions?.acquiredMode) === effectiveMode ||
       codexStopTarget(session) === null
     ) {
       return true

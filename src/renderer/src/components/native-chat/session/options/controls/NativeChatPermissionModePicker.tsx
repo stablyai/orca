@@ -344,23 +344,21 @@ export function NativeChatComposerPermissionPicker({
     return null
   }
   let disabledModeReasons: Partial<Record<AgentChatPermissionMode, string>> | undefined
-  if (!switchAgent) {
-    for (const choice of descriptor.kind.choices) {
-      if (choice.disabled && isAgentChatPermissionMode(choice.value)) {
-        if (disabledModeReasons == null) {
-          disabledModeReasons = {}
-        }
-        disabledModeReasons[choice.value] =
-          choice.disabledReason === 'managed-policy'
-            ? t(
-                'components.native-chat.composer.permissionDisallowedByManagedPolicy',
-                "Not allowed by your organization's managed policy"
-              )
-            : t(
-                'components.native-chat.composer.permissionModeUnavailable',
-                'Not available for this chat'
-              )
+  for (const choice of descriptor.kind.choices) {
+    if (choice.disabled && isAgentChatPermissionMode(choice.value)) {
+      if (disabledModeReasons == null) {
+        disabledModeReasons = {}
       }
+      disabledModeReasons[choice.value] =
+        choice.disabledReason === 'managed-policy'
+          ? t(
+              'components.native-chat.composer.permissionDisallowedByManagedPolicy',
+              "Not allowed by your organization's managed policy"
+            )
+          : t(
+              'components.native-chat.composer.permissionModeUnavailable',
+              'Not available for this chat'
+            )
     }
   }
   return (

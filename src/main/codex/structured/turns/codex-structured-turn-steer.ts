@@ -13,6 +13,7 @@ import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
+import { resolveCodexPermissionModeForRequirements } from '../launch/codex-managed-permission-requirements'
 
 /** Explicit steering avoids pre-0.148 turn/start replies naming nonexistent turns; overrides wait for a start. */
 export async function steerCodexTurn(
@@ -35,8 +36,13 @@ export async function steerCodexTurn(
     const enqueue = (mode: Parameters<Parameters<StructuredAgentSessionAdmitFreshInput>[0]>[0]) => {
       const canWrite = () => {
         const state = host.permissions
-        if (state && mode !== (state.appliedMode ?? state.acquiredMode)) {
-          return false
+        if (state) {
+          const effectiveMode = host.readOnly
+            ? 'ask'
+            : resolveCodexPermissionModeForRequirements(mode, state.managedRequirements)
+          if (effectiveMode !== (state.appliedMode ?? state.acquiredMode)) {
+            return false
+          }
         }
         checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
         if (
