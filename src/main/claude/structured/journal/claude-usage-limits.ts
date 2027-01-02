@@ -41,14 +41,15 @@ const LIMIT_TERMINAL_REASONS = ['api_error']
  *  limit line, else a failed response. Other errors are not worded here. */
 export function claudeStopFailureFact(
   failure: AgentTurnFailure | undefined,
-  now: number
+  now: number,
+  requireExplicitZone = false
 ): AgentSessionFailureFact | null {
   if (failure?.error !== 'rate_limit') {
     return null
   }
   const text = failure.message ?? ''
   const detail = providerDiagnostic(text, 'person')
-  const limit = claudePooledUsageLimit(text, now) ?? claudeLimitLine(text, now)
+  const limit = claudePooledUsageLimit(text, now) ?? claudeLimitLine(text, now, requireExplicitZone)
   if (!limit) {
     return agentSessionFailureFact('providerResponseFailed', { detail })
   }

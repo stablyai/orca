@@ -22,7 +22,10 @@ import type {
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionChildWorkProducer } from './structured-agent-session-subagent-rows'
 import type { StructuredAgentSessionStatusObserverOptions } from './structured-agent-session-status-observation'
-import type { StructuredAgentSessionStatusSink } from './structured-agent-session-status-ownership'
+import type {
+  StructuredAgentSessionSinkStatus,
+  StructuredAgentSessionStatusSink
+} from './structured-agent-session-status-ownership'
 import { structuredSummaryConversationNaming } from './structured-agent-session-status-summary'
 
 export type StatusFeedSession = {
@@ -75,7 +78,7 @@ export type StructuredAgentSessionStatusFeedDeps = {
     summary: AgentSessionStatusSummary,
     options: StructuredAgentSessionStatusObserverOptions
   ) => void
-  onPublished?: (summary: AgentSessionStatusSummary) => void
+  onPublished?: (summary: StructuredAgentSessionSinkStatus) => void
   /** Resolve after host field initialization; read child records from the sink holding their parent row. */
   statusSink?: () => StructuredAgentSessionStatusSink | undefined
   /** Republish changed child records; producer identifies their write path. */
@@ -104,6 +107,7 @@ export type StructuredAgentSessionStatusSubscriber = {
 export type RemovedStatusSession = { sessionId: string; agent: string }
 
 export type StatusPublication = {
+  turnUsageLimitResetsAt?: StructuredAgentSessionSinkStatus['turnUsageLimitResetsAt']
   summary: AgentSessionStatusSummary
   firstInputSubmissionKey: string | null
   /** The current work the published summary was read with; absent until a live read. */
@@ -203,7 +207,7 @@ export function notifyStructuredStatusObservers(
 
 export function notifyStructuredStatusPublication(
   deps: StructuredAgentSessionStatusFeedDeps,
-  summary: AgentSessionStatusSummary
+  summary: StructuredAgentSessionSinkStatus
 ): void {
   try {
     deps.onPublished?.(summary)

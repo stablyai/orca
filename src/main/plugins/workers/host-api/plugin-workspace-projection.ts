@@ -1,3 +1,9 @@
+import { antigravityStopUsageLimit } from '../../../acp/acp-dialects/antigravity-quota-notice'
+import type { AgentMainAgentStatus } from '#shared/agent-status/lifecycle/main-agent-status'
+import {
+  claudeTurnUsageLimit,
+  type Turn
+} from '../../../runtime/terminal/recovery/claude-terminal-limit'
 import type { z } from 'zod'
 import {
   shortPluginBranchName,
@@ -21,7 +27,10 @@ import {
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type {
+  AgentStatusState,
+  TurnEndDisposition
+} from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 /** One terminal of a workspace, as main's runtime lists it. */
@@ -53,17 +62,21 @@ export function pluginWorkspaceTerminal(terminal: PluginListedTerminal): PluginW
   }
 }
 
+type PluginAgentTurn = Turn & {
+  turnEndDisposition?: TurnEndDisposition
+  /** Relayed hooks can come from a different time zone than the plugin host. */
+  connectionId?: string | null
+}
+
 /** One agent row from the hook server's status store (the fields plugins may see). */
-export type PluginAgentStatusRow = {
+export type PluginAgentStatusRow = PluginAgentTurn & {
   paneKey: string
   worktreeId?: string
   terminalHandle?: string
   state: AgentStatusState
-  agentType?: string
+  mainAgent?: AgentMainAgentStatus
   stateStartedAt: number
   providerSessionOnly?: boolean
-  /** The SSH connection the pane runs on; null or absent on this machine. */
-  connectionId?: string | null
   /** The agent's own session, which a resume names. */
   providerSession?: { id: string; transcriptPath?: string }
 }
@@ -168,6 +181,35 @@ function soleRecordedClaimant(
   return claimants.length === 1 ? claimants[0] : undefined
 }
 
+// Both plugin surfaces see the same main turn, even while a child keeps the pane working.
+// Never forward the provider's error code, message or individual account limits.
+export function projectPluginMainAgent(main: AgentMainAgentStatus, turn: PluginAgentTurn) {
+  const failure = main.state === 'done' && main.outcome === 'failure' ? main.failure : undefined
+  let limit = failure?.usageLimit ?? null
+  if (!limit && turn.agentType === 'claude' && failure?.error === 'rate_limit') {
+    limit = claudeTurnUsageLimit(turn, failure, main.stateStartedAt, Boolean(turn.connectionId))
+  }
+  if (
+    !limit &&
+    turn.agentType === 'antigravity' &&
+    turn.turnEndDisposition === 'identified' &&
+    failure?.error === 'error' &&
+    failure.message
+  ) {
+    limit = antigravityStopUsageLimit(failure.message, main.stateStartedAt)
+  }
+  const limited = limit !== null || failure?.error === 'usage_limit_exceeded'
+  // A partial reset is misleading if even one of several blockers has no reset time.
+  const reset = limit?.blockers ? limit.resetsAt : (limit?.resetsAt ?? failure?.resetsAt)
+  const resetsAt = reset !== undefined && Number.isFinite(reset) && reset > 0 ? reset : undefined
+  return {
+    state: main.state,
+    ...(main.outcome ? { outcome: main.outcome } : {}),
+    stateStartedAt: main.stateStartedAt,
+    ...(limited ? { usageLimit: resetsAt === undefined ? {} : { resetsAt } } : {})
+  }
+}
+
 /** `agents.list`: the focused workspace's agents, newest state first. */
 export function projectPluginWorkspaceAgents(
   worktreeId: string,
@@ -189,6 +231,7 @@ export function projectPluginWorkspaceAgents(
       agent: row.agentType?.slice(0, 128) ?? null,
       state: row.state,
       stateStartedAt: row.stateStartedAt,
+      ...(row.mainAgent ? { mainAgent: projectPluginMainAgent(row.mainAgent, row) } : {}),
       sessionId: pluginAgentSessionId(row.providerSession) ?? null,
       // Only that it is a dispatched task, and its title: never the dispatch's own records.
       task:

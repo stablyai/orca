@@ -31,9 +31,14 @@ export type StructuredCommandDetailRecord = {
   slot: StructuredCommandDetailSlot | undefined
 }
 
+export type StructuredAgentSessionSinkStatus = AgentSessionStatusSummary & {
+  /** Latest failed turn only. Null means the provider gave no reset time. */
+  turnUsageLimitResetsAt?: number | null
+}
+
 export type StructuredAgentSessionStatusPublisher = {
   publish: (
-    summary: AgentSessionStatusSummary,
+    summary: StructuredAgentSessionSinkStatus,
     subject: AgentStatusStructuredSessionSubject
   ) => void
   forget: (subject: AgentStatusStructuredSessionSubject) => void
@@ -98,7 +103,7 @@ export class StructuredAgentSessionStatusOwnership {
   }
 
   publish(
-    summary: AgentSessionStatusSummary,
+    summary: StructuredAgentSessionSinkStatus,
     location?: AgentSessionExecutionLocation,
     sink: StructuredAgentSessionStatusPublisher | undefined = this.sink()
   ): void {
