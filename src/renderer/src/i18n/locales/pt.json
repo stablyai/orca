@@ -32360,6 +32360,7 @@
         "autoMergeAlreadyMergeable": "Este pull request já pode ser mergeado. Use Merge em vez de merge automático.",
         "noFailedChecks": "Não há verificações com falha do GitHub Actions para executar novamente.",
         "noRerunnableChecks": "Não foram encontradas verificações para executar novamente.",
+        "checksHeadChanged": "O pull request foi atualizado para um commit mais recente. Revise as verificações mais recentes antes de executar novamente.",
         "stackMergeInvalidResponse": "O GitHub retornou uma resposta inválida ao fazer merge da pilha.",
         "stackMergePending": "O GitHub ainda está fazendo merge desta pilha. Atualize para verificar o status.",
         "rateLimited": "Limite de taxa do GitHub atingido. Tente novamente em alguns minutos.",

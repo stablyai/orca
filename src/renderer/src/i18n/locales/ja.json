@@ -31805,6 +31805,7 @@
         "autoMergeAlreadyMergeable": "この PR はすでにマージ可能です。自動マージではなく「マージ」を使用してください。",
         "noFailedChecks": "再実行対象の失敗した GitHub Actions チェックはありません。",
         "noRerunnableChecks": "再実行できるチェックが見つかりませんでした。",
+        "checksHeadChanged": "PR が新しいコミットに更新されました。再実行する前に最新のチェックを確認してください。",
         "stackMergeInvalidResponse": "GitHub がスタックのマージに対して無効な応答を返しました。",
         "stackMergePending": "GitHub はまだこのスタックをマージ中です。更新して状態を確認してください。",
         "rateLimited": "GitHub のレート制限に達しました。数分後にもう一度お試しください。",
