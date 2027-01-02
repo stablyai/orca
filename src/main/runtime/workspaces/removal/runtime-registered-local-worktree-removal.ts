@@ -4,6 +4,7 @@ import { track } from '../../../telemetry/client'
 import { resolveUnattendedArchiveHook } from '../../../workspace-hooks/created-worktree-setup-trust'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
+import { isWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
@@ -217,8 +218,8 @@ async function runRemovalArchive(args: RegisteredRemoval) {
         }
       }
       const revoked = new Error('Archive approval revoked')
-      if (process.platform !== 'win32') {
-        // While open, its inode cannot pass to a checkout the script puts here.
+      // While open, its inode cannot pass to a checkout put here meanwhile. NTFS does not reuse them.
+      if (process.platform !== 'win32' || isWslPath(canonicalPath)) {
         heldMarker = await open(join(canonicalPath, '.git')).catch(() => undefined)
       }
       archiveHookOverride = await runRegisteredArchiveHook({
