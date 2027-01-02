@@ -4,7 +4,7 @@ import { resolveDraftPasteReadyTimeoutMs } from '#shared/agent-launch/startup/re
 import { createDraftPasteReadyScanner } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import {
   createSetupWaitGate,
-  SETUP_WAIT_GATE_BACKSTOP_MS
+  SETUP_WAIT_GATE_MAX_MS
 } from '#shared/agent-launch/startup/setup-wait-output-gate'
 import { sendAgentDraftPasteContent } from '@/lib/agent-session/messaging/paste/agent-draft-paste-content'
 import {
@@ -224,7 +224,7 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
       }
       if (gated.phase === 'waiting') {
         // Past the wrapper's own Setup limit no agent can start.
-        return armStartupDraftHardTimer(SETUP_WAIT_GATE_BACKSTOP_MS, abandonStartupDraft)
+        return armStartupDraftHardTimer(SETUP_WAIT_GATE_MAX_MS, abandonStartupDraft)
       }
       armStartupDraftHardTimer()
     }

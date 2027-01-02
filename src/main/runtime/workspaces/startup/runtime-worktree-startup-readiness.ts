@@ -1,5 +1,5 @@
 import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
-import { setAwakeTimeout } from '../../../power/awake-clock'
+import { setAwakeTimeout } from '../../../power/awake-deadline'
 import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
@@ -11,7 +11,7 @@ import {
 import { resolveDraftPasteReadyTimeoutMs } from '#shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
 import {
   createSetupWaitGate,
-  SETUP_WAIT_GATE_BACKSTOP_MS,
+  SETUP_WAIT_GATE_MAX_MS,
   type SetupWaitPhase
 } from '#shared/agent-launch/startup/setup-wait-output-gate'
 import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -331,7 +331,7 @@ export function waitForWorktreeStartupDraft(
       quietTimer = clear(quietTimer)
       clearGrace()
       cancelDeadline()
-      armDeadline(phase === 'waiting' ? SETUP_WAIT_GATE_BACKSTOP_MS : undefined)
+      armDeadline(phase === 'waiting' ? SETUP_WAIT_GATE_MAX_MS : undefined)
     }
     armDeadline()
     const replay = host.readRecentOutput(ptyId)

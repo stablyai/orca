@@ -1,7 +1,7 @@
 /** Structured chats have no startup command to sequence after setup, so the start waits on Setup explicitly.
  * No applicable wait needs no receipt; a wait that loses sight of Setup records wait_unevaluated and fails the start. */
 
-import { setAwakeTimeout } from '../../../../../../../power/awake-clock'
+import { setAwakeTimeout } from '../../../../../../../power/awake-deadline'
 import type { WorkspaceCreationsPart } from '../../../../../../workspaces/creation/workspace-creations-part'
 import type { WorkerEffect, WorkerSetupReceipt } from '../placement/worker-placement-topology'
 import { errorMessage } from '#shared/errors/error-message'
