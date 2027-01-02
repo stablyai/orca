@@ -38,6 +38,7 @@ import { FOLDER_PROJECT_STATUS_READ_ERROR } from '#shared/git/status/folder-proj
 import { isInnerRepoAnswer } from '#shared/git/status/inner-repo-status'
 import { resolveSubmoduleWorktreePath } from '../../../git/source-control/submodules/submodule-paths'
 import { pathExists } from '../../../git/source-control/mutations/git-conflict-operation'
+import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
@@ -144,7 +145,8 @@ export class RuntimeGitStatusCommands {
       const folder = resolveSubmoduleWorktreePath(worktreePath, submodulePath)
       const root = await this.host.authorizePath(worktreePath)
       const path = relative(root, await this.host.authorizePath(folder))
-      const hasOwnGit = await pathExists(join(resolveSubmoduleWorktreePath(root, path), '.git'))
+      const gitEntry = join(resolveSubmoduleWorktreePath(root, path), '.git')
+      const hasOwnGit = await pathExists(windowsFsPath(gitEntry))
       return hasOwnGit ? { root, path } : null
     } catch (error) {
       if (error instanceof Error && error.message.startsWith('Access denied')) {
