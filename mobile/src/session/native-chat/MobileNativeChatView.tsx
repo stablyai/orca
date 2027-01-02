@@ -8,7 +8,7 @@ import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mob
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
-import { MobileBotPausedContext } from './use-mobile-paused-bot'
+import { useBotHold } from './use-mobile-held-bot'
 import { nativeChatTaskListPredecessors } from '#shared/native-chat/input/task-lists/native-chat-task-list-history'
 import {
   MobileNativeChatDisclosureContext,
@@ -215,10 +215,11 @@ export function MobileNativeChatView({
   const member = isBotGroupMemberSession(sessionId)
   const sendStructured = useMobileNativeChatSettlingSend(onSend, tail.onStructuredSendSettled)
   const sendToHost = structuredActivityUi ? sendStructured : onSend
+  const { botHeld, botMoved } = useBotHold()
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
-    held: member || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
+    held: member || botMoved || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
     send: sendToHost,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
@@ -240,8 +241,7 @@ export function MobileNativeChatView({
   })
 
   const dictating = Boolean(micActive || micStarting || micProcessing)
-  const botPaused = useContext(MobileBotPausedContext)
-  const sendDisabled = botPaused !== null || (!structuredActivityUi && hasPrompt)
+  const sendDisabled = botHeld || (!structuredActivityUi && hasPrompt)
   const again = useMobileNativeChatSendAgain(handleSend, failedSend, {
     key: draftKey,
     followUp: sendFollowUp ?? null,

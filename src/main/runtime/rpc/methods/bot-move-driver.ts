@@ -207,7 +207,12 @@ async function driveBotMove(
           let close: (() => void) | undefined
           // From here to the end of the try: an update in between would leave the bot locked.
           const locked = await holdChatMoveInstall(botId, () =>
-            call(from, { action: 'lock', move }, active, (stop) => (close = stop))
+            call(
+              from,
+              { action: 'lock', move, label: params.targetLabel },
+              active,
+              (stop) => (close = stop)
+            )
           )
           if ('state' in locked) {
             release = close

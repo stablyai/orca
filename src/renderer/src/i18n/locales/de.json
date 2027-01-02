@@ -11812,11 +11812,6 @@
           "prAutoRefreshUnsupportedHost": "Aktualisiere Orca auf {{host}}, um dies zu ändern",
           "prAutoRefreshUnknownHost": "dem ausgewählten Server"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Aktiviert die Erfassungsaktionen für den Fettschriftfehler auf diesem Rechner: {{samplingShortcut}} startet eine Messserie; {{captureShortcut}} speichert Diagnosedaten des Bereichs auf dem Datenträger.",
-          "b09f24a51d": "Diagnose der Terminal-Darstellung",
-          "f2c81d904a": "Versteckte experimentelle Einstellungen"
-        },
         "InputPane": {
           "db15068196": "Verwendet unter Linux die Auswahlzwischenablage, sonst einen privaten Puffer. Unter Linux und macOS standardmäßig aktiviert.",
           "dc26974909": "Auswahl mit Mittelklick einfügen"
@@ -33508,7 +33503,15 @@
       },
       "activity": {
         "canceled": "· Abgebrochen",
-        "changed": "· Geändert: {{field}}",
+        "edited": "· Element bearbeitet",
+        "titleChanged": "· Titel geändert",
+        "renamed": "· Umbenannt in {{value}}",
+        "descriptionSet": "· Beschreibung festgelegt: {{value}}",
+        "descriptionChanged": "· Beschreibung geändert",
+        "descriptionRemoved": "· Beschreibung entfernt",
+        "doneMeansSet": "· Abschlusskriterium festgelegt: {{value}}",
+        "doneMeansChanged": "· Abschlusskriterium geändert",
+        "doneMeansRemoved": "· Abschlusskriterium entfernt",
         "closed": "· Als erledigt markiert",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Antwort auf: {{question}}. Zur Frage gehen",
@@ -33620,9 +33623,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "Beschreibung",
         "doneMeans": "Abschlusskriterium",
-        "title": "Titel",
         "assignee": "Zugewiesen an"
       },
       "filter": {

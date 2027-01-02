@@ -444,7 +444,8 @@
       "useAppHostList": "Remove this host from the host list in the Orca app."
     },
     "routeNotice": {
-      "worktreeMissing": "That workspace no longer exists on this host."
+      "worktreeMissing": "That workspace no longer exists on this host.",
+      "botMoved": "This bot is on another computer now."
     }
   },
   "app": {
@@ -7999,16 +8000,21 @@
       },
       "tab": "Items",
       "field": {
-        "doneMeansLower": "done means",
-        "description": "description",
-        "title": "title",
         "status": "Status",
         "chat": "Chat",
         "doneMeans": "Done means",
         "snoozed": "Snoozed"
       },
       "activity": {
-        "changed": "changed {{field}}",
+        "edited": "edited this item",
+        "titleChanged": "changed the title",
+        "renamed": "renamed this to {{value}}",
+        "descriptionSet": "set the description to {{value}}",
+        "descriptionChanged": "changed the description",
+        "descriptionRemoved": "removed the description",
+        "doneMeansSet": "set done means to {{value}}",
+        "doneMeansChanged": "changed done means",
+        "doneMeansRemoved": "removed done means",
         "closed": "marked this done",
         "canceled": "canceled this",
         "reopened": "reopened this",
@@ -8578,6 +8584,14 @@
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
       "namesMore": "{{names}} and {{count}} more"
+    },
+    "move": {
+      "row": {
+        "moving": "Moving to {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} is moving to {{computer}}. You can write to it there in a moment."
+      }
     },
     "accessRequest": {
       "review": "Review"

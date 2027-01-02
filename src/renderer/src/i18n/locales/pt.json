@@ -12481,11 +12481,6 @@
           "64d70b156a": "As branches serão nomeadas {{example}}",
           "808f9a726e": "Nenhum prefixo será aplicado"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Ativa os gestos de captura bold-glitch nesta máquina: {{samplingShortcut}} inicia uma rajada de amostragem; {{captureShortcut}} captura evidências do painel no disco.",
-          "b09f24a51d": "Diagnósticos de renderização do terminal",
-          "f2c81d904a": "Configurações experimentais ocultas"
-        },
         "McpConfigFileRow": {
           "b145eb6009": "env:",
           "e720c139cd": "Abrir"
@@ -34098,7 +34093,15 @@
         "you": "Você",
         "waitingOn": "Aguardando",
         "canceled": "cancelou isto",
-        "changed": "alterou {{field}}",
+        "edited": "editou este item",
+        "titleChanged": "alterou o título",
+        "renamed": "renomeou isto para {{value}}",
+        "descriptionSet": "definiu a descrição como {{value}}",
+        "descriptionChanged": "alterou a descrição",
+        "descriptionRemoved": "removeu a descrição",
+        "doneMeansSet": "definiu o critério de conclusão como {{value}}",
+        "doneMeansChanged": "alterou o critério de conclusão",
+        "doneMeansRemoved": "removeu o critério de conclusão",
         "closed": "marcou isto como concluído",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Respondendo a: {{question}}. Ir para a pergunta",
@@ -34322,9 +34325,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "descrição",
         "doneMeans": "Concluído significa",
-        "title": "título",
         "assignee": "Responsável"
       },
       "filter": {

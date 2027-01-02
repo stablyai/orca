@@ -101,6 +101,7 @@ type FetchAcceptance = {
   isCurrent?: () => boolean
   accepts?: (result: GitHubWorkItemDetails | null) => boolean
   onAccepted?: (result: GitHubWorkItemDetails) => void
+  onFailed?: (error: string) => void
 }
 export async function settleWorkItemDetailsFetch(
   args: FetchAcceptance & {
@@ -149,7 +150,8 @@ export async function settleWorkItemDetailsFetch(
     error = undefined
   }
   if (error || result === null) {
-    // An ordinary unavailable response keeps existing detail without introducing an error.
+    const failureError = error ?? WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE
+    // An ordinary unavailable response keeps existing detail and error state intact.
     touchWorkItemDetailsCache(detailsCacheKey, {
       ...prev,
       pending: undefined,
@@ -161,10 +163,11 @@ export async function settleWorkItemDetailsFetch(
         : error
           ? { error, errorCode: undefined }
           : prev.details
-            ? { error: undefined, errorCode: undefined }
+            ? {}
             : { error: WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE, errorCode: 'unavailable' as const })
     })
-    return { status: 'failed', error: error ?? WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE } as const
+    args.onFailed?.(failureError)
+    return { status: 'failed', error: failureError } as const
   }
   const details = keepLoadedDescription(result, prev.details)
   // An issue's read can stop early without saying so; a pull request's says it.
