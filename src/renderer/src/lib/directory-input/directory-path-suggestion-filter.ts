@@ -31,14 +31,18 @@ export function getWorktreeSymlinkPathFilterState<T extends WorktreeSymlinkPathS
   query,
   suggestions,
   existingPaths,
-  maxSuggestions = WORKTREE_SYMLINK_PATH_MAX_SUGGESTIONS
+  maxSuggestions = WORKTREE_SYMLINK_PATH_MAX_SUGGESTIONS,
+  stripLeadingSlashes = true
 }: {
   query: string
   suggestions: readonly T[]
   existingPaths: readonly string[]
   maxSuggestions?: number
+  /** Sparse checkout rejects leading slashes instead of silently stripping them. */
+  stripLeadingSlashes?: boolean
 }): WorktreeSymlinkPathFilterState<T> {
-  const queryTrimmed = query.trim().replace(/^\/+/, '')
+  const trimmed = query.trim()
+  const queryTrimmed = stripLeadingSlashes ? trimmed.replace(/^\/+/, '') : trimmed
   if (queryTrimmed && isWorktreeSymlinkPathQueryTooLarge(queryTrimmed)) {
     return {
       queryTrimmed: '',

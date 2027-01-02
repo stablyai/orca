@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { getWorktreeSymlinkPathFilterState } from '@/lib/directory-input/directory-path-suggestion-filter'
 import { readSparseBrowseDirectories } from './sparse-directory-browse'
+import { parseSparseDirectoryEntryInput } from './sparse-directory-entry-input'
 
 const { callRuntimeRpc } = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
@@ -71,4 +73,39 @@ it('reads the selected project host when different hosts have the same checkout 
   await expect(readSparseBrowseDirectories('/work/app', 'packages', 'local')).resolves.toEqual([
     'desktop-lib'
   ])
+})
+
+it('preserves leading slashes for sparse directory validation while keeping symlink defaults', () => {
+  const sparse = getWorktreeSymlinkPathFilterState({
+    query: '  /tmp/assets',
+    suggestions: [{ name: 'tmp/assets', isDirectory: true }],
+    existingPaths: ['tmp/assets'],
+    stripLeadingSlashes: false
+  })
+  expect(sparse.queryTrimmed).toBe('/tmp/assets')
+  expect(sparse.showLiteralItem).toBe(true)
+  expect(parseSparseDirectoryEntryInput(sparse.queryTrimmed)).toEqual({
+    entries: [],
+    error: 'Use repo-relative directories, not root, absolute paths, or parent segments.'
+  })
+
+  const root = getWorktreeSymlinkPathFilterState({
+    query: '///',
+    suggestions: [{ name: 'packages', isDirectory: true }],
+    existingPaths: [],
+    stripLeadingSlashes: false
+  })
+  expect(root.queryTrimmed).toBe('///')
+  expect(root.filtered).toEqual([])
+  expect(root.showLiteralItem).toBe(true)
+  expect(parseSparseDirectoryEntryInput(root.queryTrimmed).error).toBe(
+    'Use repo-relative directories, not root, absolute paths, or parent segments.'
+  )
+
+  const symlinkDefault = getWorktreeSymlinkPathFilterState({
+    query: '/tmp/assets',
+    suggestions: [],
+    existingPaths: []
+  })
+  expect(symlinkDefault.queryTrimmed).toBe('tmp/assets')
 })
