@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type * as fsPromises from 'node:fs/promises'
 import type * as os from 'node:os'
 import type * as credentialFiles from '../../credentials/credential-file-io'
@@ -579,4 +579,47 @@ describe('a saved Linear API key', () => {
     expect(await testConnection(WORKSPACE)).toMatchObject({ ok: true })
     expect(await call(older)).toMatchObject({ connected: true, workspaces: [{ id: WORKSPACE }] })
   })
+})
+
+it('keeps a copy of a damaged workspace list and preserves readable rows on the next connect', async () => {
+  const list = getWorkspaceFilePath()
+  const dir = dirname(list)
+  const copies = () =>
+    readdirSync(dir).filter((name) => name.startsWith('linear-workspaces.json.corrupt-'))
+  const connectLogin = (id: string, name: string) =>
+    keepConnectedLinearLogin(
+      { ...EXPIRED, accessToken: `token-${id}` },
+      {
+        identity: { userId: `u-${id}`, name: 'Ada', handle: 'ada' },
+        workspace: { id, name, urlKey: id }
+      }
+    )
+
+  await connectLogin('org-2', 'Beta')
+  expect(copies()).toEqual([])
+
+  const parsed = JSON.parse(readFileSync(list, 'utf-8')) as {
+    workspaces: Record<string, unknown>[]
+  }
+  const broken = parsed.workspaces.find((workspace) => workspace.id === WORKSPACE)
+  expect(broken).toBeDefined()
+  delete broken!.displayName
+  const damaged = Buffer.from(JSON.stringify(parsed))
+  writeFileSync(list, damaged)
+
+  await connectLogin('org-3', 'Gamma')
+  expect((await getStatus()).workspaces?.map((workspace) => workspace.id)).toEqual([
+    'org-2',
+    'org-3'
+  ])
+  expect(copies().map((name) => readFileSync(join(dir, name)))).toEqual([damaged])
+
+  await connectLogin('org-4', 'Delta')
+  expect(copies()).toHaveLength(1)
+  writeFileSync(list, '   \n')
+  await connectLogin('org-5', 'Epsilon')
+  expect(copies()).toHaveLength(1)
+  rmSync(list)
+  await connectLogin('org-6', 'Zeta')
+  expect(copies()).toHaveLength(1)
 })

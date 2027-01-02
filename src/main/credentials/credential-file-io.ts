@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { chmod, lstat, mkdir, open, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { chmod, lstat, mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
@@ -154,7 +154,29 @@ export async function replaceCredentialMetadataFile(path: string, data: string):
     await writeFile(path, data, { encoding: 'utf-8', mode: 0o600 })
     return
   }
-  await stageCredentialFile(path, data)
+  await stageCredentialFile(path, data, { syncFile: true })
+}
+
+/** Copies a list that can't be read in full aside before a save replaces it, so nothing in it is lost. */
+export async function keepDamagedCredentialList(
+  path: string,
+  isWhole: (raw: string) => boolean
+): Promise<void> {
+  let raw: Buffer
+  try {
+    raw = await readFile(path)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return
+    }
+    throw error
+  }
+  const text = raw.toString('utf8')
+  if (text.trim() && !isWhole(text)) {
+    const copyPath = `${path}.corrupt-${Date.now()}`
+    await stageCredentialFile(copyPath, raw, { syncFile: true })
+    console.warn(`[credentials] saved damaged list copy: ${basename(copyPath)}`)
+  }
 }
 
 export function writeCredentialEnvelope(

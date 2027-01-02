@@ -2,6 +2,7 @@ import {
   inCredentialFileOrder,
   credentialFileExists,
   credentialFileIsAbsent,
+  keepDamagedCredentialList,
   replaceCredentialMetadataFile
 } from '../credentials/credential-file-io'
 import { mkdir, readFile, unlink } from 'node:fs/promises'
@@ -125,7 +126,11 @@ async function readSiteFileFromDisk(): Promise<JiraSiteFile> {
     return emptySiteFile()
   }
   // Outside the try: a failed read taken for an empty list is cached, and the next save keeps it.
-  const raw = await readFile(path, { encoding: 'utf-8' })
+  return parseSiteFile(await readFile(path, { encoding: 'utf-8' })).file
+}
+
+/** `whole` is false when the text held something this build could not read. */
+function parseSiteFile(raw: string): { file: JiraSiteFile; whole: boolean } {
   try {
     const parsed: Partial<JiraSiteFile> = JSON.parse(raw)
     const sites = Array.isArray(parsed.sites)
@@ -144,9 +149,12 @@ async function readSiteFileFromDisk(): Promise<JiraSiteFile> {
         sites.some((site) => site.id === parsed.selectedSiteId))
         ? parsed.selectedSiteId
         : activeSiteId
-    return { version: 1, activeSiteId, selectedSiteId, sites }
+    return {
+      file: { version: 1, activeSiteId, selectedSiteId, sites },
+      whole: Array.isArray(parsed.sites) && sites.length === parsed.sites.length
+    }
   } catch {
-    return emptySiteFile()
+    return { file: emptySiteFile(), whole: false }
   }
 }
 
@@ -188,6 +196,7 @@ export async function writeSiteFile(file: JiraSiteFile): Promise<void> {
   return inCredentialFileOrder(getSiteFilePath(), async () => {
     await ensureOrcaUserDir()
     const next = await selectableSiteFile(file)
+    await keepDamagedCredentialList(getSiteFilePath(), (raw) => parseSiteFile(raw).whole)
     await replaceCredentialMetadataFile(getSiteFilePath(), JSON.stringify(next, null, 2))
     siteFileCache.invalidate()
   })

@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -272,6 +281,38 @@ describe('integration-credential-file async secret sealing', () => {
       await addIssueComment('APP-1', 'hello').catch(() => undefined)
       await acceptSecond()
       expect(await refused()).toEqual(['https://main.example.com'])
+    })
+
+    it('keeps a copy of a damaged site list and preserves readable rows on the next connect', async () => {
+      const list = join(orcaUserDir(), 'jira-sites.json')
+      const copies = () =>
+        readdirSync(orcaUserDir()).filter((name) => name.startsWith('jira-sites.json.corrupt-'))
+      expect(copies()).toEqual([])
+
+      const parsed = JSON.parse(readFileSync(list, 'utf-8')) as {
+        sites: Record<string, unknown>[]
+      }
+      const broken = parsed.sites.find((site) => site.siteUrl === 'https://side.example.com')
+      expect(broken).toBeDefined()
+      delete broken!.displayName
+      const damaged = Buffer.from(JSON.stringify(parsed))
+      writeFileSync(list, damaged)
+
+      expect(await signIn('third.example.com', 'third-token')).toMatchObject({ ok: true })
+      expect((await getStatus()).sites?.map((site) => site.siteUrl)).toEqual([
+        'https://third.example.com',
+        'https://main.example.com'
+      ])
+      expect(copies().map((name) => readFileSync(join(orcaUserDir(), name)))).toEqual([damaged])
+
+      expect(await signIn('fourth.example.com', 'fourth-token')).toMatchObject({ ok: true })
+      expect(copies()).toHaveLength(1)
+      writeFileSync(list, '   \n')
+      expect(await signIn('fifth.example.com', 'fifth-token')).toMatchObject({ ok: true })
+      expect(copies()).toHaveLength(1)
+      rmSync(list)
+      expect(await signIn('sixth.example.com', 'sixth-token')).toMatchObject({ ok: true })
+      expect(copies()).toHaveLength(1)
     })
   })
 })
