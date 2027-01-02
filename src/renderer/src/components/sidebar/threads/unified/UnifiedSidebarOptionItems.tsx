@@ -121,14 +121,15 @@ function GroupByControl({ view, preserveWorkspaceBoardOpen }: ArrangementProps):
       />
     )
   }
-  const choices = GROUP_BY_OPTIONS.map(({ id, label, description }) =>
-    id === 'workspace-status'
-      ? {
-          id: 'agent-status' as const,
-          label: t('sidebar.unified.agentStatus', 'Agent status'),
-          description: null
-        }
-      : { id, label, description }
+  const choices = GROUP_BY_OPTIONS.filter(({ id }) => id !== 'issue').map(
+    ({ id, label, description }) =>
+      id === 'workspace-status'
+        ? {
+            id: 'agent-status' as const,
+            label: t('sidebar.unified.agentStatus', 'Agent status'),
+            description: null
+          }
+        : { id, label, description }
   )
   return (
     <OptionChoiceSubmenu

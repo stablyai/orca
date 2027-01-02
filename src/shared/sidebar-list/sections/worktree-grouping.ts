@@ -122,6 +122,9 @@ export function buildOrderedGroups(args: {
       grouped.set(key, { label, items: [], repo: undefined, repoIds: new Set() })
     }
     const group = grouped.get(key)!
+    if (groupBy === 'issue' && label && label.length > group.label.length) {
+      group.label = label
+    }
     group.items.push(w)
     group.repoIds.add(w.repoId)
   }
