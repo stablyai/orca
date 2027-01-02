@@ -10,7 +10,7 @@ import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots/roster/agent-choices'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { nameForBot, readsNoAddresses } from './name-for-bot'
+import { nameForMember, readsNoAddresses } from './name-for-bot'
 import { botShareListedBots, type BotShareViewerRole } from './bot-share-access'
 import type { BotShareRoles } from './bot-share-roles'
 import { actingShareScopeOf } from './teammate-view-caller'
@@ -157,7 +157,7 @@ export function botShareScopedView(
     scope.member !== true && !onlyOwnerConnects(runtime.parts.bots.records.shareRoles, scope)
   /** A name as this person may read it. */
   const nameFor = (name: string | undefined): string | undefined =>
-    readsNoAddresses(scope) ? (nameForBot(name) ?? undefined) : name
+    readsNoAddresses(scope) ? (nameForMember(name) ?? undefined) : name
   return {
     'bots.list': (bots) => {
       const ownerName = hostOwnerName()
@@ -195,7 +195,7 @@ export function botShareScopedView(
             ...shown,
             workspaces: shown.workspaces.map((workspace) => ({
               ...workspace,
-              userName: nameForBot(workspace.userName) ?? ''
+              userName: nameForMember(workspace.userName) ?? ''
             }))
           }
         : shown
@@ -249,7 +249,7 @@ export function botShareScopedView(
             ...shown,
             connections: shown.connections.map((connection) => ({
               ...connection,
-              label: nameForBot(connection.label)
+              label: nameForMember(connection.label)
             }))
           }
         : shown

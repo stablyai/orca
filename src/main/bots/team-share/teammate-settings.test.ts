@@ -357,7 +357,10 @@ describe("a shared bot's settings", () => {
       const [bot] = seen['bots.list'](
         bots.map((one) => ({
           ...one,
-          members: [{ id: 'U7', name: 'maya@example.com' }],
+          members: [
+            { id: 'U7', name: 'maya@example.com' },
+            { id: 'R1', name: '@Support', kind: 'role' }
+          ],
           google: true,
           googleAccounts: ['maya@example.com'],
           pluginAccounts: [
@@ -417,7 +420,7 @@ describe("a shared bot's settings", () => {
     }
     expect(accounts(false).match(/"name":"maya@example.com"/g)).toHaveLength(4)
     expect(accounts(false).match(/(owner|installer)Name":"maya@example.com"/g)).toHaveLength(3)
-    expect(accounts(true)).not.toContain('@')
+    expect(accounts(true).match(/[^"]*@[^"]*/g)).toEqual(['@Support'])
     expect(accounts(true)).toMatch(/"name":"Team line".*"name":"Maya"/)
   })
 

@@ -9,6 +9,12 @@ export function nameForBot(name: string | null | undefined): string | null {
   return known && !known.includes('@') && known !== BOT_TEAMMATE_FALLBACK_NAME ? known : null
 }
 
+/** The name as a Member reads it: a role or a handle that starts with "@" is no mail address. */
+export function nameForMember(name: string | null | undefined): string | null {
+  const shown = name?.trim()
+  return shown && nameForBot(shown.replace(/^@/, '')) ? shown : null
+}
+
 type Reader = { member?: true } | null | undefined
 
 /** A Member reads nobody's mail address, the owner's Google accounts included. */
@@ -22,7 +28,7 @@ export function withNamesFor<T extends Pick<Bot, 'shares'>>(bot: T, reader: Read
         ...bot,
         shares: bot.shares.map((share) =>
           share.kind === 'account'
-            ? { ...share, name: nameForBot(share.name) ?? undefined, email: '' }
+            ? { ...share, name: nameForMember(share.name) ?? undefined, email: '' }
             : share
         )
       }
@@ -31,7 +37,7 @@ export function withNamesFor<T extends Pick<Bot, 'shares'>>(bot: T, reader: Read
 
 /** The owner's name as `withNamesFor` has everyone else's. */
 export const ownerNameFor = (name: string | null, reader: Reader): string | null =>
-  readsNoAddresses(reader) ? nameForBot(name) : name
+  readsNoAddresses(reader) ? nameForMember(name) : name
 
 /** Who decided a request, as `by` keeps them: nobody for the owner. */
 export function deciderForBot(by: string | null, owner: string): string {
