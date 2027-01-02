@@ -207,6 +207,22 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(markdown)).toBe(markdown)
   })
 
+  it('opens a bullet that starts with a heading or code and has text below it', () => {
+    expect(roundTripMarkdown('- ## Title\n  text')).toBe('- \n  ## Title\n\n  text')
+    expect(roundTripMarkdown('- ```\n  code\n  ```\n  text')).toContain('text')
+  })
+
+  it('keeps a file with an unusual toggle in a list out of code mode', () => {
+    const toggle = '- item\n  <details>\n  <summary>Title</summary>\n\n  Body\n\n  </details>'
+    for (const markdown of [
+      toggle.replace('Body', 'Body <!-- note -->'),
+      toggle.replaceAll('summary', 'SUMMARY'),
+      toggle.replace('</details>', '</details >')
+    ]) {
+      expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+    }
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
