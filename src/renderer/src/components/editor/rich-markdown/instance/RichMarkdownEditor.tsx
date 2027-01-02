@@ -114,7 +114,7 @@ export default function RichMarkdownEditor({
   const editorRef = useRef<Editor | null>(null)
   const cancelAutoFocusRef = useRef<(() => void) | null>(null)
   const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()
-  // onCreate repairs emit onUpdate; suppress them so initialization cannot mark untouched files dirty.
+  // Load repairs emit onUpdate; suppress them so initialization cannot mark untouched files dirty.
   const isInitializingRef = useRef(true)
   // Ignore maintenance transactions from reloads, repairs and image refreshes so split panes cannot dirty shared content without user edits.
   const isApplyingProgrammaticUpdateRef = useRef(false)

@@ -213,7 +213,7 @@ orca ports --worktree branch:feature/login --json
 orca ports --all
 ```
 
-`ports` lists the listening ports Orca tied to a workspace, from the host the workspace runs on. It defaults to the workspace that contains the current directory. Each row has `port`, `pid`, `processName`, `connectHost`, `protocol`, how Orca matched it (`owner.confidence`: `cwd` or `command`), and `advertisedUrl` when the dev server printed one in an Orca terminal. `--all` lists every listener on that host. Native folder workspaces need `--all`, because Orca does not tie ports to them. If `unavailableReason` is set, the scan could not run on that host; SSH workspaces opened directly from the desktop report this for now, while a workspace on a managed Orca server is scanned on that server.
+`ports` lists the listening ports Orca tied to a workspace, from the host the workspace runs on. It defaults to the workspace that contains the current directory. Each workspace row has `port`, `pid` and `processName` when known, `connectHost`, `protocol`, how Orca matched it (`owner.confidence`: `cwd` or `command`), and `advertisedUrl` when the dev server printed one in an Orca terminal. `--all` lists every listener on that host, including `kind: container` and `kind: external` rows that have no `owner` or `advertisedUrl`. Native folder workspaces need `--all`, because Orca does not tie ports to them. If `unavailableReason` is set, the scan could not run on that host; SSH workspaces opened directly from the desktop report this for now, while a workspace on a managed Orca server is scanned on that server.
 
 ## References
 
@@ -228,7 +228,7 @@ orca worktree create --name fix --reference https://github.com/acme/api/pull/512
 orca reference find STA-1234 --json
 ```
 
-- **Writes:** full URLs only; no custom shorthand. `remove --key` supports older entries without URLs. Source-unknown legacy links cannot match an exact URL; native issue keys remain searchable when stored. Duplicate adds and absent removals are no-ops. Unrelated links and current selection are preserved. Older hosts without safe delta merging refuse writes.
+- **Writes:** full URLs; no custom shorthand. `add` and `--reference` also take a bare Jira issue key, resolved on the selected execution-host Jira site (`--reference-site` chooses one). `remove --key` supports older entries without URLs. Source-unknown legacy links cannot match an exact URL; native issue keys remain searchable when stored. Duplicate adds and absent removals are no-ops. Unrelated links and current selection are preserved. Older hosts without safe delta merging refuse writes.
 - **Create:** repeat `--reference`; incompatible with `--pr`, `--issue`, `--linear-issue`, `--gitlab-issue`, and `--gitlab-mr`. References persist before setup or agent startup.
 - **Find:** a full URL or native issue key; bare numbers are rejected. Keys search all matching sources. Reads stored metadata, without provider requests or conversation searches. Use `orca search` for conversation text.
 - **Scope:** `--worktree` selects a worktree or folder workspace. Find also accepts `--repo` instead, plus `--include-archived` and `--limit` (default 50 workspaces). `truncated: true` means more matched. Remote selectors refer to the execution host; `current` is local only.
@@ -269,7 +269,6 @@ terminal, or `--worktree <selector> --all` to durably close every terminal in ex
 workspace, including its saved layouts and agent-resume records. Use workspace Sleep when those
 terminals should resume later. If the execution host cannot confirm that every PTY stopped, bulk
 close returns a failing `unverifiable` result rather than claiming the processes exited.
-`terminal stop` remains only for compatibility with older tooling.
 
 <Callout title="Terminal handles">
   `orca terminal create --json` returns the handle in `result.terminal.handle`. Pass that value to
@@ -301,7 +300,7 @@ orca agent launch --agent codex --model <model-id> --effort high --prompt "Write
 orca agent launch --agent claude --worktree path:/projects/myapp --focus --json
 ```
 
-`agent launch` starts an agent the same way a new agent tab does: as a structured chat when your [Chat UI](/docs/agents/native-chat) setting is on and the agent and host support it, otherwise as a terminal. The result says which surface opened (`outcome.kind`) and why. `--worktree` defaults to the worktree or folder workspace containing the current directory; for a brand-new checkout use `orca worktree create --agent`. `--model` and `--effort` (which requires `--model`) apply to either surface, and the tab opens without stealing focus unless you pass `--focus`. If the launch reply is lost, re-issue the same command from the same directory on the same host with `--retry-launch <operationId>` rather than starting a second agent.
+`agent launch` starts an agent the same way a new agent tab does: as a structured chat when your [Chat UI](/docs/agents/native-chat) setting is on and the agent and host support it, otherwise as a terminal. The result says which surface opened (`outcome.kind`) and why. `--worktree` defaults to the worktree or folder workspace containing the current directory; for a brand-new checkout use `orca worktree create --agent`. `--model` and `--effort` (which requires `--model`) apply to either surface for most supported agents, but DeepSeek Harness and OpenCode 2 accept them in Chat mode only (`--surface chat`), and custom CLI agents refuse them; the tab opens without stealing focus unless you pass `--focus`. If the launch reply is lost, re-issue the same command from the same directory on the same host with `--retry-launch <operationId>` rather than starting a second agent.
 
 ## Agents by ID
 
@@ -564,7 +563,7 @@ orca account add --agent codex
 
 `account add` runs `claude login` / `codex login` in **this** terminal on the host, then registers the captured credentials with the local runtime. Codex uses device authorization so the browser can finish on another machine. Run these on the machine that owns the accounts — not through a client-only remote session.
 
-Switch which saved account new agents launch with, for any provider with saved accounts (Claude, Codex, OpenCode, Devin, Antigravity):
+Switch which saved account new agents launch with, for any provider with saved accounts (Claude, Codex, OpenCode, Devin, Muse, Antigravity):
 
 ```bash
 orca account list                                               # ids, emails/labels, and the active one
@@ -591,7 +590,7 @@ orca artifacts delete <id> --json
 ```
 
 - Accepted files: `.html`, `.htm`, `.md`, `.markdown`.
-- Shared artifact content is limited to **10 MiB** per file.
+- Shared artifact content is limited to **10 MiB** per file, but `orca artifacts share` and `update` send at most **800 KiB** per request, including JSON escaping; for larger files, use the desktop app or browser upload page.
 - `share` stores the edit token in the active Orca profile and does not print it. `update` / `unshare` resolve by the same local path and profile that originally shared the file.
 - `list` is paged (`nextCursor` → `--cursor`). `delete` takes the artifact id from `list` and does not need the original file.
 - Relative HTML assets are not uploaded — share self-contained HTML or absolute asset URLs.

@@ -49,6 +49,7 @@ export type SettingsRootPage =
   | 'soul'
   | 'memory'
   | 'who-can-ask'
+  | 'people'
   | 'tools'
   | 'skills'
   | 'original'

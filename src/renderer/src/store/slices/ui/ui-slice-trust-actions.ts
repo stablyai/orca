@@ -132,8 +132,9 @@ export function createUiTrustActions(set: AppStoreSet, get: AppStoreGet): Partia
       }),
     appRailIntroSeen: true,
     markAppRailIntroSeen: async () => {
-      await window.api.ui.set({ appRailIntroSeen: true })
+      // First, so the card can't come back while this saves.
       set({ appRailIntroSeen: true })
+      await window.api.ui.set({ appRailIntroSeen: true })
     },
     appRailIntroStage: null,
     appRailPreview: null,

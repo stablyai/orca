@@ -20,8 +20,8 @@ export async function buildWorkerStartParams(
 ): Promise<Record<string, unknown>> {
   const { flags, client, cwd } = ctx
   const terminalFlag = getPresentStringFlag(flags, 'terminal')
-  const model = getOptionalStringFlag(flags, 'model')
-  const effort = getOptionalStringFlag(flags, 'effort')
+  const model = getPresentNonBlankStringFlag(flags, 'model')
+  const effort = getPresentNonBlankStringFlag(flags, 'effort')
   if (model || effort) {
     const status = await client.call('status.get')
     if (
@@ -77,12 +77,12 @@ export async function buildWorkerStartParams(
       .filter(Boolean),
     queueMs: getOptionalNonNegativeIntegerFlag(flags, 'queue-ms'),
     worktree: getPresentStringFlag(flags, 'worktree'),
-    name: getOptionalStringFlag(flags, 'name'),
+    name: getPresentNonBlankStringFlag(flags, 'name'),
     repo: getPresentStringFlag(flags, 'repo'),
     baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
     displayName: getOptionalStringFlag(flags, 'display-name'),
     comment: getOptionalStringFlag(flags, 'comment'),
-    setup: getOptionalStringFlag(flags, 'setup'),
+    setup: getPresentNonBlankStringFlag(flags, 'setup'),
     agent: getPresentNonBlankStringFlag(flags, 'agent'),
     model,
     effort,

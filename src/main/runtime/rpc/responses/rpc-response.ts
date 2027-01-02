@@ -6,6 +6,7 @@ import { BotItemError } from '../../../bots/items/bot-item-error'
 import { BotSessionRefusedError } from '../../../bots/chats/bot-session-refused-error'
 import { AgentConversationRefusal } from '../../agent-conversations/agent-conversation-refusal'
 import { McpServersError } from '../../../mcp-servers/mcp-servers-error'
+import { WorktreePreflightRefusal } from '#shared/worktree/removal/removal'
 import { SparsePresetValidationError } from '../../../../shared/worktree/creation/sparse-preset-failure'
 import {
   RECIPE_VM_REFUSAL_CODES,
@@ -232,6 +233,7 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     error instanceof WslHostWindowsDriveRefusalError ||
     error instanceof WslProjectNeedsHostError ||
     error instanceof StructuredSessionTeardownRefusedError ||
+    error instanceof WorktreePreflightRefusal ||
     error instanceof BotSessionRefusedError ||
     error instanceof BotFailureError ||
     error instanceof BotToolAddressError ||

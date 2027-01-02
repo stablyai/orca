@@ -24,6 +24,7 @@ import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
+import { AWAKE_CLOCK_HEARTBEAT_MS, awakeNow } from '../../power/awake-clock'
 import { createLimitFollower, reportLimitRun, sendTakenBack } from './limit-continuation'
 import { ownerNoticeDatabaseLoading, runtimeNoticeDeps } from './automation-run-owner-notice'
 
@@ -138,15 +139,22 @@ export async function observeAutomationChatRun(
       if (since === null || state.settled) {
         return
       }
-      deadline = setTimeout(
-        () =>
-          finish({
-            status: 'dispatch_failed',
-            ...automationRunFailure('agentNoResultWithin6h', { agent })
-          }),
-        // An overdue run gets a minute after a restart for its chat's saved result to be read.
-        Math.max(60_000, since + 6 * 60 * 60 * 1000 - Date.now())
-      )
+      // An overdue run gets a minute after a restart for its chat's saved result to be read.
+      const leftMs = Math.max(60_000, since + 6 * 60 * 60 * 1000 - Date.now())
+      const deadlineAt = awakeNow() + leftMs
+      const check = (): void => {
+        const left = deadlineAt - awakeNow()
+        if (left > 0) {
+          // A single long timer would come due while the computer sleeps.
+          deadline = setTimeout(check, Math.min(left, AWAKE_CLOCK_HEARTBEAT_MS))
+          return
+        }
+        finish({
+          status: 'dispatch_failed',
+          ...automationRunFailure('agentNoResultWithin6h', { agent })
+        })
+      }
+      check()
     }
     armDeadline()
     const reread = createChatRunReader({

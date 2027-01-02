@@ -1020,8 +1020,8 @@
       "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
-      "reached": "{{agent}} 已达到使用上限",
-      "reachedNamed": "{{agent}} 已达到{{window}}上限",
+      "reached": "{{agent}} 已达到使用上限。",
+      "reachedNamed": "{{agent}} 已达到{{window}}上限。",
       "theAgent": "智能体",
       "windowCredits": "额外用量",
       "windowSession": "会话",
@@ -1890,6 +1890,12 @@
       "download": "一次性下载 {{size}} MB，由运行此聊天的电脑上的 {{agent}} 聊天共用",
       "downloadNoSize": "一次性下载，由运行此聊天的电脑上的 {{agent}} 聊天共用",
       "downloadShort": "下载 {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "恢复 {{bot}} 之前，它不会接收消息。",
+      "unpaired": "{{host}} 不再接受此手机。",
+      "savedAt": "聊天内容截至 {{time}}",
+      "sentence": "{{text}}。"
     }
   },
   "common": {
@@ -4663,7 +4669,9 @@
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
       "items": "事项",
-      "tabsAndFiles": "标签页和文件"
+      "tabsAndFiles": "标签页和文件",
+      "notPaired": "未配对",
+      "limitReached": "已达上限"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",
@@ -6579,7 +6587,8 @@
       "connectLinear": "连接 Linear",
       "source": "创建于",
       "linearTeamsFailed": "无法加载 Linear 团队。",
-      "linearTeamsEmpty": "未找到 Linear 团队。请在电脑上检查 Linear 连接。"
+      "linearTeamsEmpty": "未找到 Linear 团队。请在电脑上检查 Linear 连接。",
+      "draftLoadFailed": "无法加载草稿"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白终端"
@@ -10089,7 +10098,7 @@
       "turnOnShort": "启用"
     },
     "google": {
-      "cleanupUnconfirmed": "已删除机器人。主机上可能仍保留部分 Google 设置数据。",
+      "cleanupUnconfirmed": "已删除 bot。主机上可能仍保留部分 Google 设置数据。",
       "isOn": "{{name}} 已启用 Google",
       "continuesInChat": "Google 的设置会在 {{name}} 的聊天中继续",
       "file": {
@@ -10398,6 +10407,18 @@
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+    },
+    "people": {
+      "title": "人员",
+      "admin": "管理员",
+      "member": "成员",
+      "declined": "已拒绝",
+      "emailNotSent": "邀请邮件未发送",
+      "invited": "已邀请"
+    },
+    "member": {
+      "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
+      "adminOnly": "只有管理员可以执行此操作。"
     }
   },
   "hostMutation": {

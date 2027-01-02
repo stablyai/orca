@@ -1,4 +1,3 @@
-import type { AgentUsageLimits } from '../../runtime/agent-session/agent-usage-limits-contract'
 import type { EnrichedAgentHookEventPayload } from '../server/rows/status-row-types'
 import { toAgentStatusIpcPayload } from '../server/rows/status-ipc-payload'
 import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
@@ -14,9 +13,10 @@ export type AgentStatusWindowPushRuntime = OwnerWindowAgentStatusRuntime & {
   parts: {
     agents: Pick<
       PaneAgentsPart,
-      'getAgentStatusOrchestrationContextForPaneKey' | 'getAgentStatusTerminalHandleForPaneKey'
+      | 'agentTransitions'
+      | 'getAgentStatusOrchestrationContextForPaneKey'
+      | 'getAgentStatusTerminalHandleForPaneKey'
     >
-    usageLimits: Pick<AgentUsageLimits, 'terminalUsageLimit'>
     launches: Pick<TerminalLaunches, 'getLaunchStatementForPaneKey'>
   }
 }
@@ -92,7 +92,7 @@ export function buildAgentStatusWindowPush(
     worktreeId,
     connectionId,
     statusEvent: {
-      ...(runtime?.parts.usageLimits.terminalUsageLimit.withLimitSwitch(base) ?? base),
+      ...(runtime?.parts.agents.agentTransitions.withLimitSwitch(base) ?? base),
       ...(row.authorityRestartId &&
         row.isReplay !== true && { authorityRestartId: row.authorityRestartId }),
       ...(launchConfig !== undefined && { launchConfig }),

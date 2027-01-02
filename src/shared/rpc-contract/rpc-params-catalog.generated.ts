@@ -387,7 +387,8 @@ import {
   BotTeamSharesAdd,
   BotTeamSharesEveryone,
   BotTeamSharesRemove,
-  BotTeamSharesResend
+  BotTeamSharesResend,
+  BotTeamSharesSetLevel
 } from './bots-team-shares-params'
 import {
   BotToolAdd,
@@ -1867,6 +1868,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.plugin.signIn': BotPluginSignIn,
   'bots.plugin.state': null,
   'bots.plugin.stopSignIn': BotPluginSignInRef,
+  'bots.projectChoices': BotChat,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.resultPlaces': BotResultPlacesAsk,
   'bots.roster': BotRoster,
@@ -1897,6 +1899,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.everyone': BotTeamSharesEveryone,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesResend,
+  'bots.teamShares.setLevel': BotTeamSharesSetLevel,
   'bots.teams.cancel': BotTeamsBot,
   'bots.teams.disconnect': BotTeamsCompany,
   'bots.teams.file': BotTeamsCompany,

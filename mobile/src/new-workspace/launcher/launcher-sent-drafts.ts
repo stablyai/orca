@@ -11,7 +11,11 @@ import { uncertainCreateMessage } from '../creation/runtime/new-workspace-create
 import { WORKTREE_CREATE_TIMEOUT_MS } from '../creation/workspace-create-timeout'
 import type { ComposerSourceState } from '../source-selection/use-composer-source-state'
 import { isLauncherSourceInUse, restoreLauncherSource } from './launcher-restored-source'
-import { forgetEarlierLauncherStart, releaseLauncherStartId } from './launcher-start-id'
+import {
+  flushLauncherStart,
+  forgetEarlierLauncherStart,
+  releaseLauncherStartId
+} from './launcher-start-id'
 
 type DraftRow = { key: string; hostId: string | undefined }
 export type LauncherDraftText = { prompt: string; note: string; attachments: string }
@@ -54,12 +58,19 @@ export function onLauncherProjectRestored(listener: (key: string) => void): () =
   return () => void restoredProjects.delete(listener)
 }
 
-const deferred = new Map<string, Set<() => void>>()
+const deferred = new Map<string, Set<() => Promise<void> | undefined>>()
 
-function applyDeferred(key: string): void {
+function applyDeferred(key: string): Promise<void>[] {
   const pending = deferred.get(key)
   deferred.delete(key)
-  pending?.forEach((apply) => apply())
+  const flushes: Promise<void>[] = []
+  pending?.forEach((apply) => {
+    const flush = apply()
+    if (flush) {
+      flushes.push(flush)
+    }
+  })
+  return flushes
 }
 
 function readSent(saved: string): SentDraft[] {
@@ -180,7 +191,7 @@ export function sendLauncherDraft(
           ),
         hostId
       )
-      await persistDurableDraftFields(key)
+      await Promise.all([persistDurableDraftFields(key), flushLauncherStart(key)])
     },
     finish: async ({ restore, notice, from, spentStartId }) => {
       if (finished) {
@@ -195,9 +206,7 @@ export function sendLauncherDraft(
           (current) => savedSent(readSent(current).filter(({ id }) => id !== sent.id)),
           hostId
         )
-        if (spentStartId) {
-          releaseLauncherStartId(key, spentStartId)
-        }
+        const releaseStart = spentStartId ? releaseLauncherStartId(key, spentStartId) : undefined
         let said = notice
         if (restore) {
           const { placed } = putBack(row, sent, restore, restore === 'all' ? source : null)
@@ -214,6 +223,7 @@ export function sendLauncherDraft(
           )
         }
         waiting.delete(sent.id)
+        return releaseStart
       }
       if (!(await loadDurableDraftFields(key, hostId, 'retry'))) {
         const pending = deferred.get(key) ?? new Set()
@@ -221,9 +231,9 @@ export function sendLauncherDraft(
         deferred.set(key, pending)
         return
       }
-      applyDeferred(key)
-      apply()
-      await persistDurableDraftFields(key)
+      const deferredFlushes = applyDeferred(key)
+      const releaseStart = apply()
+      await Promise.all([persistDurableDraftFields(key), releaseStart, ...deferredFlushes])
     }
   }
 }

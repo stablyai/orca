@@ -53,7 +53,8 @@ export type RuntimeApi = {
     }) => Promise<RuntimeRpcResponse<unknown>>
     subscribe: (
       args: { method: string; params?: unknown },
-      callback: (response: RuntimeRpcResponse<unknown>) => void
+      callback: (response: RuntimeRpcResponse<unknown>) => void,
+      onLost?: () => void
     ) => Promise<RuntimeEnvironmentSubscriptionHandle>
     getTerminalFitOverrides: () => Promise<
       { ptyId: string; mode: 'mobile-fit' | 'remote-desktop-fit'; cols: number; rows: number }[]

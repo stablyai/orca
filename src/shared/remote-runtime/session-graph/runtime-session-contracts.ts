@@ -360,6 +360,9 @@ export type RuntimeMobileSessionTabsResult = {
   tabs: RuntimeMobileSessionClientTab[]
   /** A teammate's own list: when it last gained or lost a tab. Absent from older hosts. */
   tabListChangedAt?: number
+  /** A teammate's own list: its chats, by session, left out because their sharing with them stopped.
+   *  Absent from older hosts and when there are none. */
+  chatsTakenBack?: string[]
   /** After restart, client-hosted browser rows may be unknown while terminals are authoritative. Preserve absent
    * client-hosted rows until reattachment; clear this flag on host attach or deadline so absent hosts cannot hold rows forever. */
   clientHostedPagesUnreconciled?: true

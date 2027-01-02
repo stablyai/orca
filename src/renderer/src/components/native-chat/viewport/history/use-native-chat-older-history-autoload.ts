@@ -79,6 +79,8 @@ export type NativeChatOlderHistoryAutoload = {
   loadFailed: boolean
   /** Manual load: clears a failure so auto-load resumes if it succeeds. */
   loadEarlierManually: () => void
+  /** Upward scroll intent at the top starts one fresh bounded fill batch (or loads once without an observer). Returns true when handled in short-page fill mode so the reader stays out of browsing. */
+  onTopScrollIntent: () => boolean
   /** The lane's load, recording a failure so any caller's (a history jump's) shows the error. */
   loadEarlier: () => Promise<NativeChatOlderPageResult>
 }
@@ -237,6 +239,39 @@ export function useNativeChatOlderHistoryAutoload({
     loadPage()
   }
 
+  const onTopScrollIntent = (): boolean => {
+    const root = scrollRef.current
+    const isShortFill =
+      !autoLoad &&
+      root !== null &&
+      root.clientHeight > 0 &&
+      root.scrollHeight <= root.clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX
+    if (
+      !isVisible ||
+      !hasMore ||
+      loadingEarlier ||
+      pausesFill ||
+      manualHistoryKey === historyKey ||
+      // askForOlder clears catch-up on the next render, after this gesture renews the fill.
+      (catchUp !== null && !(isShortFill && isFillStopped))
+    ) {
+      return isShortFill && isVisible && hasMore
+    }
+    if (isFillStopped) {
+      fillRef.current = { key: historyKey, pages: 0, counted: fillRef.current.counted }
+      setFillStoppedHistoryKey(null)
+      if (!canObserve) {
+        loadPage()
+      }
+      return isShortFill
+    }
+    if (!isAutoLoadEnabled) {
+      loadPage()
+      return isShortFill
+    }
+    return isShortFill
+  }
+
   // Paging resets must recheck range even if loading never toggled.
   useEffect(() => {
     const root = scrollRef.current
@@ -293,6 +328,7 @@ export function useNativeChatOlderHistoryAutoload({
       mode === 'fill-only' ? setFillStoppedHistoryKey(historyKey) : setManualHistoryKey(historyKey),
     loadFailed: readFailedHistoryKey === historyKey,
     loadEarlierManually,
+    onTopScrollIntent,
     loadEarlier: loadRecorded
   }
 }

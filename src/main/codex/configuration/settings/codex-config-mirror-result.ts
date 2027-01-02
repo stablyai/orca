@@ -9,4 +9,5 @@ export type CodexConfigMirrorResult =
       mirroredMcpServerNames: ReadonlySet<string>
       mirroredMcpServerRoot: boolean
       mirroredRefusals: ReadonlySet<string>
+      mirroredToolApprovals: ReadonlySet<string> | null
     }

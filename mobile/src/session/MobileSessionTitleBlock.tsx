@@ -42,6 +42,7 @@ export function MobileSessionTitleBlock({
   swipeBotAvatar,
   subtitle,
   hostChip,
+  endsInState = false,
   status,
   accessibilityLabel,
   onPress,
@@ -59,6 +60,8 @@ export function MobileSessionTitleBlock({
   subtitle: string
   /** Where the open tab runs, before the subtitle; set only while the desktop's Fleet is on. */
   hostChip?: ReactNode
+  /** The line ends in "· Offline", which stays when the name is cut, alone if need be, and is read out. */
+  endsInState?: boolean
   /** The connection's dot, shown only while something is wrong with it. */
   status: { state: ConnectionState; verdict?: ConnectionVerdict } | null
   accessibilityLabel: string
@@ -76,7 +79,11 @@ export function MobileSessionTitleBlock({
   const line = [width, fontScale, subtitle].join()
   const [reasonFirstLine, setReasonFirstLine] = useState('')
   // The line ends in "· Retry", which stays when larger text cuts the reason, unless that leaves too little of it.
-  const retryAt = showConnectionRetry && reasonFirstLine !== line ? subtitle.lastIndexOf(' · ') : -1
+  const retryAt =
+    (showConnectionRetry || endsInState) && reasonFirstLine !== line
+      ? subtitle.lastIndexOf(' · ')
+      : -1
+  const whole = endsInState && reasonFirstLine === line ? subtitle.split(' · ').at(-1) : subtitle
   const reason = useRef<HostInstance>(null)
   useLayoutEffect(() => {
     const room = retryAt < 0 ? 0 : (reason.current?.getBoundingClientRect().width ?? 0)
@@ -96,7 +103,7 @@ export function MobileSessionTitleBlock({
         numberOfLines={1}
         accessibilityLiveRegion={status ? 'polite' : 'none'}
       >
-        {retryAt < 0 ? subtitle : subtitle.slice(0, retryAt)}
+        {retryAt < 0 ? whole : subtitle.slice(0, retryAt)}
       </Text>
       {retryAt < 0 ? null : (
         <Text style={[styles.subtitle, styles.retry]} numberOfLines={1}>
@@ -127,7 +134,9 @@ export function MobileSessionTitleBlock({
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : 'header'}
         accessibilityLabel={
-          status && !showConnectionRetry ? `${accessibilityLabel}, ${subtitle}` : accessibilityLabel
+          (status || endsInState) && !showConnectionRetry
+            ? `${accessibilityLabel}, ${subtitle}`
+            : accessibilityLabel
         }
         accessibilityHint={
           onPress ? t('session.tabBar.actionsHint', 'Shows actions for this tab') : undefined
