@@ -16,6 +16,7 @@ import {
 import {
   googleSetupProgressView,
   googleSetupShownStepStatus,
+  googleSetupStepCardImportsKey,
   googleSetupStepCardView
 } from '#shared/google/google-setup-card-view'
 import { GoogleBrandingLinks } from '../GoogleBrandingLinks'
@@ -47,6 +48,7 @@ function keySource(run: GoogleSetupRun, armed: boolean, remoteHost: boolean): Ke
     return {
       kind: 'downloads',
       runId: run.id,
+      mode: run.mode,
       ...(run.projectId ? { projectId: run.projectId } : {})
     }
   }
@@ -54,6 +56,7 @@ function keySource(run: GoogleSetupRun, armed: boolean, remoteHost: boolean): Ke
     return {
       kind: 'downloads',
       runId: run.id,
+      mode: run.mode,
       projectId: run.projectId,
       requireProjectMatch: true
     }
@@ -109,12 +112,11 @@ function useSetupKeyCapture(
   run: GoogleSetupRun,
   owns: boolean
 ): { owns: boolean; error: string | null } {
-  const { error, gaveUp } = useCaptureClientKey(
+  const error = useCaptureClientKey(
     keySource(run, owns, bot.hostId !== LOCAL_EXECUTION_HOST_ID),
     (text) => saveGoogleSetupKey(bot, text, run)
   )
-  // On a remote host outside guide-browser, the key may still arrive via the server or client-hosted claim.
-  return { owns, error: gaveUp && run.mode !== 'guide-browser' ? null : error }
+  return { owns, error }
 }
 
 function answerAccount(bot: BotRef, run: GoogleSetupRun, values: string[]): void {
@@ -238,7 +240,7 @@ export function GoogleSetupProgressCard({
             )
           })}
         </ol>
-        {capture.error ? (
+        {capture.error && !view.keyImport && !googleSetupStepCardImportsKey(run) ? (
           <p role="alert" className="mt-2 text-xs text-destructive">
             {capture.error}
           </p>
@@ -297,18 +299,21 @@ export function GoogleSetupStepCard({
   newest: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  // Kept with the chat tab: a step card released mid-answer returns still sending it.
-  const [busy, setBusy] = useNativeChatViewGuard(`google-setup-step:${run.id}:${step}`, false)
-  const { n, total, done, handedBack, acts, ended, takeOver, watching } = googleSetupStepCardView(
-    run,
-    step,
-    newest
+  const view = googleSetupStepCardView(run, step, newest)
+  const { n, total, done, handedBack, acts, ended, takeOver, watching } = view
+  // Kept with the chat tab: a step card released mid-answer returns still sending it. Only the card that acts listens.
+  const [busy, setBusy, isBusy] = useNativeChatViewGuard(
+    acts ? `google-setup-step:${run.id}:${step}` : undefined,
+    false
   )
   const locked = !acts || busy
   const url = run.mode === 'guide-browser' ? stepUrl(run, step) : null
   const lead = run.steps[step]?.note
   const notes = step === 'account' || step === 'connect' ? [] : googleStepNotes(step, run.kind)
   const send = (values: string[]): void => {
+    if (isBusy()) {
+      return
+    }
     setBusy(true)
     void answerStepCard(bot, run, values)
       .catch((error: unknown) => toast.error(errorMessage(error)))
@@ -340,6 +345,7 @@ export function GoogleSetupStepCard({
           </p>
         ) : null}
         {notes.length > 0 ? <GoogleSetupStepNotes notes={notes} /> : null}
+        {view.keyImport ? <GoogleSetupKeyImport bot={bot} run={run} /> : null}
         {ended ? null : (
           <>
             {!done && !handedBack && step === 'links' ? (
