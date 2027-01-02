@@ -25,6 +25,7 @@ import {
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import { createNewerClaudeCheck } from '../../../claude/cli-capabilities/claude-newer-cli'
 import { prewarmClaudeCliFlags } from '../../../claude/cli-capabilities/claude-cli-flag-prewarm'
+import { ClaudeModPaneHub } from '../../../claude/mod-panes/claude-mod-pane-hub'
 import {
   claudeCliLaunchOf,
   learnClaudeMcpServersDeliveryRefusal
@@ -107,6 +108,7 @@ export function createStructuredClaudeRuntimeAdapter(
     void prewarmClaudeCliFlags({ ...cli, store })
   }
   return new ClaudeStructuredSessionAdapter({
+    modPanes: new ClaudeModPaneHub(),
     ...(cli ? { newerCli: createNewerClaudeCheck(cli) } : {}),
     atRestCommands: new ClaudeAtRestCommandCatalog({
       resolveWorkspacePath: deps.resolveWorkspacePath,

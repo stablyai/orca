@@ -13,6 +13,7 @@ import { PaneHeaderEndButtons } from '@/components/pane-header/PaneExpandAndClos
 import { ChatPaneControls } from './ChatPaneControls'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
+import { NativeChatModPanesButton } from './NativeChatModPanesButton'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
 import { useViewedTeammateName, useViewerHome } from '../../../bots/people/use-viewed-teammate-name'
@@ -151,6 +152,7 @@ export function NativeChatPaneHeader({
         {handOffShown && handOff && focused ? (
           <PaneHandOffButton surface="chat" disabled={handOff.disabled} onHandOff={handOff.open} />
         ) : null}
+        <NativeChatModPanesButton />
         <ChatPaneControls
           tabId={tabId}
           worktreeId={worktreeId}

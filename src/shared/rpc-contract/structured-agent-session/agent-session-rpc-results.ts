@@ -30,6 +30,7 @@ import type {
   AgentSessionRewindCheckpointAvailability,
   AgentSessionRewindResult
 } from '../../agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionModPaneResult } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import type { AgentSessionMcpResult } from '../../agent-session/options/protocol/agent-session-mcp'
 import type { AgentSessionOptionsResult } from '../../agent-session/options/protocol/agent-session-options-result'
 import type { AgentSessionCurrentRequestsPiece } from '../../agent-session/requests/agent-session-current-requests-wire'
@@ -118,6 +119,7 @@ export type AgentSessionRpcResults = {
   'agentSession.mcpAppDocument': AgentSessionMcpAppDocumentResult
   'agentSession.mcpAppReadResource': AgentSessionMcpAppReadResourceResult
   'agentSession.mcpAppSetModelContext': AgentSessionMcpAppModelContextResult
+  'agentSession.modPane': AgentSessionModPaneResult
   'agentSession.modelCatalog': AgentSessionModelCatalogResult
   'agentSession.options': AgentSessionOptionsResult
   'agentSession.queuedMessageDelete': AgentSessionMutationResult<AgentSessionQueuedMessageDeleteResult>

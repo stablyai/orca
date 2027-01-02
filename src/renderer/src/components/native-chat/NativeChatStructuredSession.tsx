@@ -238,6 +238,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerReady: composerShown && !imeHoldsComposer && install.unavailableHint === undefined,
     surfaceReady: !composerShown || imeHoldsComposer || install.unavailableHint !== undefined,
     conversationShown: viewState.kind === 'ready',
+    modPaneTarget: activeAgent === 'claude' ? props.target : null,
     ...paneCommands
   })
   useNativeChatHeldComposerHandoff(surface.rootRef, draftScopeKey, imeHoldsComposer)
