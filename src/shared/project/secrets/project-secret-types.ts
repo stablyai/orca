@@ -1,9 +1,12 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 
+export const BITWARDEN_ITEM_ID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+
 export type ProjectSecretProviderKind =
   | 'host-vault'
   | 'aws-secrets-manager'
   | 'onepassword'
+  | 'bitwarden'
   | 'host-env'
 
 export type HostSecretBindingValue =
@@ -26,6 +29,12 @@ export type HostSecretBindingValue =
       /** Secret reference in `op://<vault>/<item>/<field>` format. */
       reference: string
       account?: string
+    }
+  | {
+      kind: 'bitwarden'
+      itemId: string
+      /** Only the CLI session is sealed. The login password stays in Bitwarden. */
+      sealedRef: string
     }
   | {
       kind: 'host-env'
@@ -95,6 +104,13 @@ export function summarizeSecretBinding(
         name: binding.name,
         kind: value.kind,
         referenceDisplay: value.reference,
+        updatedAt: binding.updatedAt
+      }
+    case 'bitwarden':
+      return {
+        name: binding.name,
+        kind: value.kind,
+        referenceDisplay: value.itemId,
         updatedAt: binding.updatedAt
       }
     case 'host-env':

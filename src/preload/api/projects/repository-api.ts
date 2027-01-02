@@ -114,6 +114,7 @@ type SetProjectSecretBindingArgs =
       profile?: string
     }
   | { projectId: string; name: string; kind: 'onepassword'; reference: string; account?: string }
+  | { projectId: string; name: string; kind: 'bitwarden'; itemId: string; sessionKey: string }
   | { projectId: string; name: string; kind: 'host-env'; envVarName: string }
 
 export type ProjectsApi = {

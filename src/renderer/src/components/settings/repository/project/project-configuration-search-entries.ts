@@ -51,7 +51,11 @@ export function getProjectSecretsSearchEntry(t: Translate): SettingsSearchEntry 
     ),
     keywords: searchKeywords(
       [
-        ['settings.project.secrets.secretsTitle', 'Secrets', { aliases: ['aws', '1password'] }],
+        [
+          'settings.project.secrets.secretsTitle',
+          'Secrets',
+          { aliases: ['aws', '1password', 'bitwarden', 'vaultwarden'] }
+        ],
         ['auto.components.settings.repository.search.0a3a582794', 'env'],
         ['settings.browser.passwords.searchKeywords.vault', 'vault'],
         ['auto.components.settings.accounts.search.7118d2f908', 'credentials']
@@ -73,7 +77,7 @@ export function getProjectSecretProvidersSearchEntry(t: Translate): SettingsSear
         [
           'settings.project.search.connector',
           'connector',
-          { aliases: ['oidc', 'aws', '1password', 'iam'] }
+          { aliases: ['oidc', 'aws', '1password', 'iam', 'bitwarden', 'vaultwarden'] }
         ],
         ['auto.components.settings.accounts.search.9f70aa706c', 'provider'],
         ['settings.project.search.secretsManager', 'secrets manager'],

@@ -172,6 +172,35 @@ describe('ProjectSecretResolver', () => {
     expect((await required).ready).toBe(false)
   })
 
+  it('detaches an expired launch without cancelling a shared Bitwarden read for a live caller', async () => {
+    const session = Promise.withResolvers<null>()
+    const resolver = new ProjectSecretResolver({ readHostVaultSecret: () => session.promise })
+    const binding: HostProjectSecretBinding = {
+      projectId: 'proj_bw',
+      hostId: 'local',
+      name: 'TOKEN',
+      value: {
+        kind: 'bitwarden',
+        itemId: '11223344-5566-4788-99aa-bbccddeeff00',
+        sealedRef: 'vault:session'
+      },
+      updatedAt: 1
+    }
+    const args = { projectId: 'proj_bw', declarations: [{ name: 'TOKEN' }], bindings: [binding] }
+    const launch = new AbortController()
+    const expired = resolver.resolve({ ...args, signal: launch.signal })
+    const live = resolver.resolve(args)
+    launch.abort()
+    session.resolve(null)
+
+    await expect(expired).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(live).resolves.toMatchObject({
+      ready: false,
+      entries: [{ name: 'TOKEN', status: 'resolution-failed' }],
+      resolvedEnv: {}
+    })
+  })
+
   it('keeps resolves over a replaced binding from serving or caching the old source', async () => {
     const gates = new Map(
       ['op://Eng/api/old', 'op://Eng/api/new'].map((ref) => [ref, Promise.withResolvers<void>()])

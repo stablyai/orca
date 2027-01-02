@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BITWARDEN_ITEM_ID_RE } from '../../project/secrets/project-secret-types'
 import { MAX_CATALOG_ICONS_PER_READ } from '../../repository/appearance/deferred-catalog-icons'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalPlainString, OptionalString, requiredString } from '../rpc-param-primitives'
@@ -235,6 +236,13 @@ export const ProjectSecretBindingSet = lazyZodSchema(() =>
       kind: z.literal('onepassword'),
       reference: requiredString('Missing 1Password reference'),
       account: OptionalString
+    }),
+    z.object({
+      projectId: requiredString('Missing project ID'),
+      name: requiredString('Missing secret name'),
+      kind: z.literal('bitwarden'),
+      itemId: z.string().trim().regex(BITWARDEN_ITEM_ID_RE),
+      sessionKey: requiredString('Missing Bitwarden session key')
     }),
     z.object({
       projectId: requiredString('Missing project ID'),

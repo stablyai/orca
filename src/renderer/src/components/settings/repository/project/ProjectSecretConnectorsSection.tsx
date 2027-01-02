@@ -226,6 +226,24 @@ export function ProjectSecretConnectorsSection({
             </Button>
           }
         />
+        <ProjectKeyValueRow
+          label={
+            <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium text-foreground">
+              <span className="flex w-6 shrink-0 items-center justify-center">
+                <Shield className="size-4.5 text-foreground/85" />
+              </span>
+              {t('settings.project.secrets.bitwardenTitle', 'Bitwarden Password Manager')}
+            </span>
+          }
+          value={
+            <span className="text-xs text-muted-foreground">
+              {t(
+                'settings.project.secrets.bitwardenSetup',
+                'Sign in with bw on the project host, then choose Bitwarden when adding a secret.'
+              )}
+            </span>
+          }
+        />
       </SettingsGroup>
 
       {openProvider === 'aws' ? (
