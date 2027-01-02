@@ -27,6 +27,7 @@ import {
 } from './feed-ask-rows'
 import type { HomeBotRow } from './bots/home-bot-row-views'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
+import { mobileAgentHostKey } from '../agents/mobile-agent-host-context'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
@@ -143,9 +144,12 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
     if (line.kind === 'agent') {
       const { row: agent } = line.ask
       const { agentType } = agent.entry.agent
+      const agentHost = mobileAgentHostKey(agent.hostId, agent.entry.executionHost?.id)
       return (
         <MobileHomeFeedAskRow
-          leading={agentType ? <MobileAgentIcon agentId={agentType} size={16} /> : null}
+          leading={
+            agentType ? <MobileAgentIcon agentId={agentType} hostId={agentHost} size={16} /> : null
+          }
           title={title}
           detail={detail}
           computer={computer}

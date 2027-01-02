@@ -1,7 +1,11 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
-import { rewindHistoryIndexPastView, viewOfHistoryEntry } from './workspace-navigation-history'
+import {
+  findLiveTerminalHistoryIndex,
+  rewindHistoryIndexPastView,
+  viewOfHistoryEntry
+} from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
@@ -242,7 +246,12 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         // Back can replay a visit older than the recorded opener; then only history knows what was behind it.
         const opener = cursor === history.length - 1 ? pluginsOpener(state) : null
         const landed = index === cursor ? 'terminal' : viewOfHistoryEntry(history[index])
-        return { activeView: opener ?? landed, worktreeNavHistoryIndex: index }
+        const activeView = opener ?? landed
+        return {
+          activeView,
+          worktreeNavHistoryIndex:
+            activeView === 'terminal' ? (findLiveTerminalHistoryIndex(state) ?? index) : index
+        }
       })
   }
 }

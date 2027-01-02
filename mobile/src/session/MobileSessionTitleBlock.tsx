@@ -87,8 +87,10 @@ export function MobileSessionTitleBlock({
   const reason = useRef<HostInstance>(null)
   useLayoutEffect(() => {
     const room = retryAt < 0 ? 0 : (reason.current?.getBoundingClientRect().width ?? 0)
+    // A short name needs little room: its letters are at least about a quarter as wide as they are high.
+    const least = Math.min(3, retryAt / 4) * type.navSubtitle.fontSize * fontScale
     // Zero on a covered page; one in view keeps its minWidth.
-    if (room > 0 && room < 3 * type.navSubtitle.fontSize * fontScale) {
+    if (room > 0 && room < least) {
       setReasonFirstLine(line)
     }
   })

@@ -1868,6 +1868,9 @@
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
       "moreRuns_one": "{{count}} more run",
       "moreRuns_other": "{{count}} more runs",
+      "needsYouCount": "{{count}} need you",
+      "needsYouCount_one": "{{count}} needs you",
+      "needsYouCount_other": "{{count}} need you",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
@@ -3195,6 +3198,9 @@
         "elsewhereRow_other": "{{chat}}, {{count}} workers running, opens chat",
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
+        "needsYouCount": "{{count}} need you",
+        "needsYouCount_one": "{{count}} needs you",
+        "needsYouCount_other": "{{count}} need you",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
         "startAnyHost": "Any fleet host",
@@ -4401,6 +4407,11 @@
     "hiddenProjects": {
       "sectionTitle_one": "Hiding {{count}} project",
       "sectionTitle_other": "Hiding {{count}} projects"
+    },
+    "windowMarker": {
+      "aggregateNeedsYou": "{{count}} need you",
+      "aggregateNeedsYou_one": "{{count}} needs you",
+      "aggregateNeedsYou_other": "{{count}} need you"
     },
     "windowMenu": {
       "andMore_one": "and {{count}} more",

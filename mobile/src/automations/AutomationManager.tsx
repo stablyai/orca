@@ -50,13 +50,14 @@ import { useAutomationCatalog, useStartOnAutomation } from './use-automation-cat
 import { useAutomationSwitches } from './use-automation-switches'
 import { useAutomationTargets } from './use-automation-targets'
 import { useStartOnRun } from './use-start-on-run'
-import { dropAutomationEditorDraft } from './automation-editor-draft-row'
+import { automationEditorDraftKey, dropAutomationEditorDraft } from './automation-editor-draft-row'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useAutomationProjectNames } from './use-automation-project-names'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
 import { LoadedContent } from '../components/motion/LoadedContent'
+import { MobileAgentHostContext, mobileAgentHostKey } from '../agents/mobile-agent-host-context'
 
 const ACTION_OPTIONS = { failWhenDisconnected: true }
 
@@ -154,7 +155,7 @@ export function AutomationManager(props: {
       }
     },
     catalog.isCurrentSnapshot,
-    () => dropAutomationEditorDraft(props.hostId, props.executionHost)
+    automationEditorDraftKey(props.hostId, props.executionHost)
   )
   const setupConsent = useAutomationSetupConsent(props.client, props.executionHost)
   const projectName = useAutomationProjectNames(
@@ -288,9 +289,9 @@ export function AutomationManager(props: {
               : editing.item
           }
         }
-        await createAttempt.submit(client, draft, targets, catalog.capabilities, current, () =>
-          setupConsent.prepare(client, draft, targets, current)
-        )
+        const { capabilities } = catalog
+        const prepare = () => setupConsent.prepare(client, draft, targets, current)
+        await createAttempt.submit(client, draft, original, targets, capabilities, current, prepare)
         return null
       },
       (saved) => {
@@ -485,8 +486,9 @@ export function AutomationManager(props: {
       />
     </View>
   ) : null
+  const agentHost = mobileAgentHostKey(props.hostId, props.executionHost)
   return (
-    <>
+    <MobileAgentHostContext.Provider value={agentHost}>
       <AutomationPages
         stack={stack}
         onNew={disabled || !catalog.loaded ? null : create}
@@ -519,6 +521,6 @@ export function AutomationManager(props: {
       >
         <OrcaHookTrustDrawer {...setupConsent.drawer} />
       </AutomationEditorSheet>
-    </>
+    </MobileAgentHostContext.Provider>
   )
 }

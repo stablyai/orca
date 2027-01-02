@@ -39,6 +39,11 @@ type WithRunLocationRows<T extends { terminals: unknown[] }> = Omit<T, 'terminal
 }
 
 export type TerminalRpcResults = {
+  'customAgent.list': {
+    customAcpAgents: { id: string; name: string }[]
+    customCliAgents: { id: string; name: string }[]
+    remote: boolean
+  }
   'customAcpAgent.launch': {
     sessionId: string
     handle: string
@@ -47,6 +52,7 @@ export type TerminalRpcResults = {
     customAgentId: string
     customAgentName: string
     promptDelivered?: boolean
+    warning?: string
   }
   'customCliAgent.launch': {
     terminal: CustomCliLaunchPublicTerminal

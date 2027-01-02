@@ -8,6 +8,7 @@ import type { HostOwnedSettings } from '#shared/settings/host-owned-settings'
 type StorePart<Name extends keyof StoreParts> = Pick<StoreParts[Name], keyof StoreParts[Name]>
 
 export type RuntimeStoreParts = {
+  automations: Pick<StoreParts['automations'], 'putMovedAutomations'>
   preferences?: Pick<StoreParts['preferences'], 'getBrowserDefaultUrl'>
   sessionSnapshots: StorePart<'sessionSnapshots'>
   ptyBindings?: Partial<StorePart<'ptyBindings'>>
