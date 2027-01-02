@@ -263,7 +263,7 @@ function escapedAt(text: string, index: number): boolean {
   return backslashes % 2 !== 0
 }
 
-// Sentence punctuation and closing parens the path never opened belong to the surrounding prose.
+// Sentence punctuation, a closing ~~ mark and closing parens the path never opened belong to the surrounding prose.
 function bareTargetEnd(path: string): number {
   let unopened = 0
   for (const char of path) {
@@ -273,6 +273,8 @@ function bareTargetEnd(path: string): number {
   for (; end > 0; end--) {
     if (path[end - 1] === ')' && unopened > 0) {
       unopened--
+    } else if (path.startsWith('~~', end - 2) && end > 2) {
+      end--
     } else if (!TRAILING_PUNCTUATION.test(path[end - 1])) {
       break
     }
