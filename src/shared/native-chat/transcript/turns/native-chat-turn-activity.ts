@@ -112,12 +112,12 @@ export function selectStructuredAgentTurnActivity(
   agent: string | null | undefined,
   turnId: string | null,
   providerActivity?: AgentSessionTurnActivity | null,
-  hostClock?: StructuredAgentHostClock | null
+  hostClock?: StructuredAgentHostClock | null,
+  thinking = () => isStructuredAgentSessionThinking(state)
 ): NativeChatTurnActivity | null {
   if (!turnId || providerActivity?.turnId !== turnId) {
     return null
   }
-  const thinking = () => isStructuredAgentSessionThinking(state)
   if (agent === 'codex' && !codexActivityStands(providerActivity, thinking)) {
     return null
   }

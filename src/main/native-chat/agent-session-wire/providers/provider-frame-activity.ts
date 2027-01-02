@@ -11,6 +11,7 @@ import {
   readCodexErrorWillRetry
 } from '../../../codex/app-server/codex-structured-thread-facts'
 import { CODEX_TEXT_ITEM_TYPES } from '../../../codex/app-server/codex-relay-item-continuation'
+import { CODEX_SUBAGENT_ITEM_TYPE } from '../../../codex/structured/background-work/codex-subagent-activity'
 import { codexItemBody } from '../../../codex/structured/items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../../../codex/structured/items/codex-thread-item-identity'
 import { isCodexConnectionFailure, isCodexServerOverloaded } from './codex-retry-details'
@@ -78,16 +79,25 @@ function providerActivityText(value: unknown): string | null {
 }
 
 /** An older tool can finish, or a sent message arrive, while the provider still retries. */
-function isCodexModelWork(method: string, payload: unknown): boolean {
+function isCodexModelWork(method: string, payload: unknown, repeatedStart: boolean): boolean {
+  const source = asPlainRecord(payload)
   if (method !== 'item/started' && method !== 'item/completed') {
-    return method === 'thread/compacted' || /^item\/(?:agentMessage|plan|reasoning)\//.test(method)
+    return (
+      method === 'thread/compacted' ||
+      (/^item\/(?:agentMessage|plan|reasoning)\//.test(method) &&
+        typeof source?.delta === 'string' &&
+        source.delta !== '')
+    )
   }
-  const item = readCodexThreadItem(asPlainRecord(payload)?.item)
+  const item = readCodexThreadItem(source?.item)
   if (!item || item.type === 'contextCompaction') {
     return item !== null
   }
   return method === 'item/started'
-    ? !['userMessage', 'hookPrompt', 'functionCallOutput'].includes(item.type)
+    ? !repeatedStart &&
+        !['userMessage', 'hookPrompt', 'functionCallOutput', CODEX_SUBAGENT_ITEM_TYPE].includes(
+          item.type
+        )
     : CODEX_TEXT_ITEM_TYPES.has(item.type) && codexItemBody(item) !== null
 }
 
@@ -247,7 +257,8 @@ export function createClaudeProviderActivityReader(): (
 export function createCodexProviderActivityReader(): (
   method: string,
   payload: unknown,
-  observedAt?: number
+  observedAt?: number,
+  repeatedStart?: boolean
 ) => ProviderFrameActivityUpdate {
   let itemId: unknown
   let summaryIndex: unknown
@@ -266,8 +277,8 @@ export function createCodexProviderActivityReader(): (
     }
     return undefined
   }
-  return (method, payload, observedAt) => {
-    if (retrying && method !== 'error' && !isCodexModelWork(method, payload)) {
+  return (method, payload, observedAt, repeatedStart = false) => {
+    if (retrying && method !== 'error' && !isCodexModelWork(method, payload, repeatedStart)) {
       return undefined
     }
     if (

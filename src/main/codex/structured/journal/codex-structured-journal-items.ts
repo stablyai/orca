@@ -107,6 +107,16 @@ export class CodexJournalItems {
       : (this.details.get(key) ?? null)
   }
 
+  /** Ask before `handle`, which opens the item. Codex can reuse an item id in a later turn. */
+  repeatsStart({ method, threadId, params }: CodexJournalItemNotification): boolean {
+    const item = readCodexThreadItem(readCodexItemStreamRecord(params).item)
+    const open = item && this.activeItems.get(codexStructuredItemKey(threadId, item.id))
+    return (
+      method === 'item/started' &&
+      open?.turnId === (readCodexTurnId(params) ?? this.activeTurn(threadId))
+    )
+  }
+
   handle(
     event: CodexJournalItemNotification,
     source: 'live' | 'history' = 'live'

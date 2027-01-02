@@ -187,15 +187,23 @@ it('keeps the running turn retrying while a finished turn still reports', () => 
   send('item/started', 'turn-a', { item: command })
   send('turn/completed', 'turn-a', { turn: { id: 'turn-a', status: 'completed' } })
   send('turn/started', 'turn-b', { turn: { id: 'turn-b' } })
+  send('item/started', 'turn-b', { item: { ...command, id: 'run-2' } })
   shown.length = 0
 
   retry('turn-b', 2)
   send('item/commandExecution/outputDelta', 'turn-a', { itemId: 'run-1', delta: 'tick' })
   send('item/completed', 'turn-a', { item: { ...command, status: 'completed', exitCode: 0 } })
   retry('turn-a', 5)
+  send('item/started', 'turn-b', { item: { ...command, id: 'run-2' } })
+  send('item/agentMessage/delta', 'turn-b', { itemId: 'msg-b', delta: '' })
   expect(shown).toEqual(['turn-b 2'])
   send('item/started', 'turn-b', { item: { type: 'agentMessage', id: 'msg-b', text: '' } })
   expect(shown).toEqual(['turn-b 2', 'cleared'])
+
+  // The finished turn's id, used again, is new work here.
+  retry('turn-b', 3)
+  send('item/started', 'turn-b', { item: command })
+  expect(shown).toEqual(['turn-b 2', 'cleared', 'turn-b 3', 'cleared'])
 })
 
 it('keeps a retry through older tool work and clears it on new model work', () => {
@@ -218,6 +226,11 @@ it('keeps a retry through older tool work and clears it on new model work', () =
     ['item/commandExecution/outputDelta', { itemId: 'c', delta: 'ok' }],
     ['item/mcpToolCall/progress', { itemId: 'm', message: 'Fetching pages' }],
     ['item/started', item('userMessage', { content: [] })],
+    ['item/started', item('subAgentActivity', { agentThreadId: 'child', kind: 'started' })],
+    ['item/agentMessage/delta', { itemId: 'a', delta: '' }],
+    ['item/plan/delta', { itemId: 'p', delta: '' }],
+    ['item/reasoning/summaryTextDelta', { itemId: 'r', summaryIndex: 0, delta: '' }],
+    ['item/reasoning/summaryPartAdded', { itemId: 'r', summaryIndex: 0 }],
     ['item/completed', item('agentMessage', { text: '' })],
     ['item/completed', item('reasoning', { summary: [], content: [] })]
   ] as const) {
