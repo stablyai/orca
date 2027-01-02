@@ -1,17 +1,14 @@
 import { inCredentialFileOrder } from './credential-file-io'
 import { readFile } from 'node:fs/promises'
 import type { IntegrationCredentialService } from '#shared/secure-storage/integration-credential-errors'
-import {
-  CredentialDecryptionError,
-  credentialFileHasContent,
-  readStoredCredentialToken
-} from './integration-credential-file'
+import { CredentialDecryptionError, readStoredCredentialToken } from './integration-credential-file'
 import {
   createIntegrationStateFileCache,
   type IntegrationStateFileCache
 } from './integration-state-file-cache'
 
-type TokenFileState = { present: boolean; token?: string; error?: string }
+/** `unchecked`: the file could not be looked at, so it counts as still there. */
+type TokenFileState = { present: boolean; unchecked?: true; token?: string; error?: string }
 const MAX_CREDENTIAL_ENTRIES = 128
 
 export function createIntegrationTokenFileCache(args: {
@@ -25,7 +22,10 @@ export function createIntegrationTokenFileCache(args: {
     if (!entry) {
       entry = createIntegrationStateFileCache<TokenFileState>({
         filePath: () => args.filePath(id),
-        readFromDisk: async () => ({ present: await credentialFileHasContent(args.filePath(id)) })
+        readFromDisk: (stats) =>
+          stats === undefined
+            ? { present: true, unchecked: true }
+            : { present: stats !== null && stats.size > 0n }
       })
     }
     entries.delete(id)
@@ -46,7 +46,7 @@ export function createIntegrationTokenFileCache(args: {
     if (state.token !== undefined) {
       return state.token
     }
-    if (!force || !state.present) {
+    if (!force || !state.present || state.unchecked) {
       return null
     }
     try {

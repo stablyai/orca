@@ -18,13 +18,14 @@ vi.mock('node:os', async (actual) => ({
   homedir: () => home.dir
 }))
 
-const listReads = vi.hoisted(() => ({ failures: 0 }))
+const listReads = vi.hoisted(() => ({ failures: 0, failSuffix: '' }))
 vi.mock('node:fs/promises', async (actual) => {
   const real = await actual<typeof fsPromises>()
   return {
     ...real,
     readFile: (...args: Parameters<typeof real.readFile>) =>
-      String(args[0]).endsWith('linear-workspaces.json') && listReads.failures-- > 0
+      (String(args[0]).endsWith('linear-workspaces.json') && listReads.failures-- > 0) ||
+      (listReads.failSuffix && String(args[0]).endsWith(listReads.failSuffix))
         ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }))
         : real.readFile(...args)
   }
@@ -50,7 +51,7 @@ const { readLinearSignIn } = await import('./linear-sign-in')
 const { connect, getClients, getStatus, selectWorkspace, testConnection } =
   await import('./linear-account-client')
 const { clearToken, loadToken, saveWorkspaceToken } = await import('./linear-token-store')
-const { LEGACY_WORKSPACE_ID, getLegacyViewerPath, getWorkspaceFilePath } =
+const { LEGACY_WORKSPACE_ID, getLegacyViewerPath, getWorkspaceFilePath, getWorkspaceTokenPath } =
   await import('./linear-credential-paths')
 const { resetLegacyViewerCache } = await import('./linear-legacy-viewer-store')
 const {
@@ -104,6 +105,8 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  listReads.failures = 0
+  listReads.failSuffix = ''
   listWrites.fail = false
   await clearToken()
   setMainHttpClient(null)
@@ -514,6 +517,16 @@ describe('a saved Linear API key', () => {
       expect(list.workspaces.map(({ id }) => id)).toEqual([WORKSPACE, 'org-2'])
     }
   )
+
+  it('stays untouched when a test of the old key cannot read the workspace key', async () => {
+    await saveWorkspaceToken(LEGACY_WORKSPACE_ID, 'key-2')
+    resetCredentialCaches()
+    listReads.failSuffix = getWorkspaceTokenPath(WORKSPACE)
+    expect(await testConnection(LEGACY_WORKSPACE_ID)).toMatchObject({ ok: true })
+    listReads.failSuffix = ''
+    expect(await loadToken({ force: true, workspaceId: WORKSPACE })).toBe('key-1')
+    expect(await loadToken({ force: true, workspaceId: LEGACY_WORKSPACE_ID })).toBe('key-2')
+  })
 
   it('is left out of the status only for a paired client that cannot show a refusal', async () => {
     expect(await connect('other-key')).toMatchObject({ ok: true })

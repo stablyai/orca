@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync } from 'node:fs'
+import type * as fsPromises from 'node:fs/promises'
 import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,7 +25,8 @@ import {
 import { createIntegrationTokenFileCache } from './integration-token-file-cache'
 import { orcaUserDir } from './orca-user-directory'
 import { setJiraFetchTransport } from '../jira/authenticated-request'
-import { connect, getStatus, testConnection } from '../jira/client'
+import { connect, getStatus, selectSite, testConnection } from '../jira/client'
+import { getTokenDir } from '../jira/site-credential-store'
 import { jiraStatusOptions } from '../runtime/rpc/methods/integrations/jira/jira-refused-sites'
 import { addIssueComment } from '../jira/jira-issue-mutations'
 
@@ -33,6 +35,18 @@ vi.mock('node:os', async (actual) => ({
   ...(await actual<typeof os>()),
   homedir: () => home.dir
 }))
+
+const statFailure = vi.hoisted(() => ({ suffix: '' }))
+vi.mock('node:fs/promises', async (actual) => {
+  const real = await actual<typeof fsPromises>()
+  return {
+    ...real,
+    stat: (...args: Parameters<typeof real.stat>) =>
+      statFailure.suffix && String(args[0]).endsWith(statFailure.suffix)
+        ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }))
+        : real.stat(...args)
+  }
+})
 
 describe('integration-credential-file async secret sealing', () => {
   let dir: string
@@ -53,6 +67,7 @@ describe('integration-credential-file async secret sealing', () => {
   })
 
   afterEach(() => {
+    statFailure.suffix = ''
     _resetSecretStoreForTests()
     setJiraFetchTransport(null)
     rmSync(dir, { recursive: true, force: true })
@@ -272,6 +287,41 @@ describe('integration-credential-file async secret sealing', () => {
       await addIssueComment('APP-1', 'hello').catch(() => undefined)
       await acceptSecond()
       expect(await refused()).toEqual(['https://main.example.com'])
+    })
+
+    it('stays saved when its file cannot be checked during selection, then goes once deleted', async () => {
+      const before = await getStatus()
+      const mainSite = before.sites?.find((site) => site.siteUrl === 'https://main.example.com')
+      const sideSite = before.sites?.find((site) => site.siteUrl === 'https://side.example.com')
+      expect(mainSite).toBeDefined()
+      expect(sideSite).toBeDefined()
+      const mainTokenFile = `${Buffer.from(mainSite!.id).toString('base64url')}.enc`
+
+      statFailure.suffix = mainTokenFile
+      const selected = await selectSite(sideSite!.id)
+      statFailure.suffix = ''
+
+      expect(selected.selectedSiteId).toBe(sideSite!.id)
+      expect(selected.sites?.map((site) => site.siteUrl)).toEqual([
+        'https://main.example.com',
+        'https://side.example.com'
+      ])
+      expect((await getStatus()).sites?.map((site) => site.siteUrl)).toEqual([
+        'https://main.example.com',
+        'https://side.example.com'
+      ])
+      const hosts: string[] = []
+      setJiraFetchTransport(async (url) => {
+        hosts.push(new URL(url).host)
+        return ok()
+      })
+      expect(await testConnection(mainSite!.id)).toMatchObject({ ok: true })
+      expect(hosts).toEqual(['main.example.com'])
+
+      rmSync(join(getTokenDir(), mainTokenFile))
+      const afterDelete = await selectSite(sideSite!.id)
+      expect(afterDelete.selectedSiteId).toBe(sideSite!.id)
+      expect(afterDelete.sites?.map((site) => site.siteUrl)).toEqual(['https://side.example.com'])
     })
   })
 })
