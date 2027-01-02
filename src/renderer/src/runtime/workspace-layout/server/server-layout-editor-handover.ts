@@ -18,7 +18,7 @@ import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
-import { unsavedTextOfTab } from './held-draft-entries'
+import { hasUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { restoredEditorReowns } from './server-layout-restored-editors'
 import { migrateRestoredEditorFileOwner } from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 
@@ -113,8 +113,8 @@ function desktopOnlyEditorOpens(
     if (!file || file.mirroredFromRuntimeSession === true) {
       return []
     }
-    // The server had this tab and lists it no more: another client closed it. Unsaved text keeps it.
-    if (tab.serverEntityId === tab.entityId && unsavedTextOfTab(state, file) === undefined) {
+    // The server had this tab and lists it no more: another client closed it. Unsaved edits keep it.
+    if (tab.serverEntityId === tab.entityId && !hasUnsavedEdits(file)) {
       return []
     }
     return [

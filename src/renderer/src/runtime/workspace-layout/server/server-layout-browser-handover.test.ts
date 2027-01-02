@@ -8,6 +8,12 @@ import type {
 import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import type { AppState } from '@/store/types'
+import { buildDiffEditorFileId } from '@/store/slices/editor/file-ids/editor-file-ids'
+import {
+  markEditsDropped,
+  unmarkDroppedEdits
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
+import { textOfClosedTab } from '@/store/slices/editor/hydration/moved-project-edits'
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import {
   ENV,
@@ -166,5 +172,128 @@ describe('desktop-only browser tab handover', () => {
       })
     ])
     expect(mixed.admits(WT)).toBe(true)
+  })
+
+  it('offers dirty bytes and diff tabs closed elsewhere and recovers closed diff text', async () => {
+    const store = createTestStore()
+    const pdfId = `editor:${encodeURIComponent(WT)}:${ENV}:${encodeURIComponent('/srv/form.pdf')}`
+    const droppedId = `editor:${encodeURIComponent(WT)}:${ENV}:${encodeURIComponent('/srv/drop.pdf')}`
+    const dirtyDiffId = buildDiffEditorFileId(WT, 'unstaged', 'dirty.ts', ENV)
+    const cleanDiffId = buildDiffEditorFileId(WT, 'unstaged', 'clean.ts', ENV)
+    const tab = (
+      id: string,
+      entityId: string,
+      contentType: 'editor' | 'diff',
+      sortOrder: number
+    ) => ({
+      id,
+      entityId,
+      serverEntityId: entityId,
+      worktreeId: WT,
+      contentType,
+      groupId: HOST_GROUP,
+      label: id,
+      customLabel: null,
+      color: null,
+      sortOrder,
+      createdAt: NOW + sortOrder
+    })
+    store.setState({
+      openFiles: [
+        {
+          id: pdfId,
+          filePath: '/srv/form.pdf',
+          relativePath: 'form.pdf',
+          worktreeId: WT,
+          language: 'plaintext',
+          isDirty: true,
+          mode: 'edit',
+          runtimeEnvironmentId: ENV
+        },
+        {
+          id: droppedId,
+          filePath: '/srv/drop.pdf',
+          relativePath: 'drop.pdf',
+          worktreeId: WT,
+          language: 'plaintext',
+          isDirty: true,
+          mode: 'edit',
+          runtimeEnvironmentId: ENV
+        },
+        {
+          id: dirtyDiffId,
+          filePath: '/srv/dirty.ts',
+          relativePath: 'dirty.ts',
+          worktreeId: WT,
+          language: 'typescript',
+          isDirty: true,
+          mode: 'diff',
+          diffSource: 'unstaged',
+          runtimeEnvironmentId: ENV
+        },
+        {
+          id: cleanDiffId,
+          filePath: '/srv/clean.ts',
+          relativePath: 'clean.ts',
+          worktreeId: WT,
+          language: 'typescript',
+          isDirty: false,
+          mode: 'diff',
+          diffSource: 'unstaged',
+          runtimeEnvironmentId: ENV
+        }
+      ],
+      editorDrafts: { [dirtyDiffId]: 'edited diff' },
+      unifiedTabsByWorktree: {
+        [WT]: [
+          tab('t-pdf', pdfId, 'editor', 0),
+          tab('t-drop', droppedId, 'editor', 1),
+          tab('t-dirty-diff', dirtyDiffId, 'diff', 2),
+          tab('t-clean-diff', cleanDiffId, 'diff', 3)
+        ]
+      },
+      groupsByWorktree: {
+        [WT]: [
+          {
+            id: HOST_GROUP,
+            worktreeId: WT,
+            tabOrder: ['t-pdf', 't-drop', 't-dirty-diff', 't-clean-diff'],
+            activeTabId: 't-pdf'
+          }
+        ]
+      }
+    })
+    markEditsDropped([droppedId])
+    try {
+      const empty = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')])
+      let answered = false
+      const handover = createServerEditorHandover({
+        environmentId: ENV,
+        getState: () => store.getState(),
+        serverLayout: (key) => (key === WT ? empty : undefined),
+        onAnswered: () => {
+          answered = true
+        }
+      })
+      expect(handover.admits(WT)).toBe(false)
+      await vi.waitFor(() => expect(answered).toBe(true))
+      expect(sent).toMatchObject([
+        { type: 'openEditorTab', tabId: 't-pdf', file: { relativePath: 'form.pdf' } },
+        {
+          type: 'openEditorTab',
+          tabId: 't-dirty-diff',
+          view: {
+            view: { mode: 'diff', diffSource: 'unstaged' },
+            file: { relativePath: 'dirty.ts' }
+          }
+        }
+      ])
+      const dirtyDiff = store.getState().openFiles.find((f) => f.id === dirtyDiffId)!
+      const cleanDiff = store.getState().openFiles.find((f) => f.id === cleanDiffId)!
+      expect(textOfClosedTab(store.getState(), dirtyDiff)).toBe('edited diff')
+      expect(textOfClosedTab(store.getState(), cleanDiff)).toBeUndefined()
+    } finally {
+      unmarkDroppedEdits([droppedId])
+    }
   })
 })

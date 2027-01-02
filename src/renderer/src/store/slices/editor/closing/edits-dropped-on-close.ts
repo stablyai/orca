@@ -8,9 +8,14 @@ export function isEditDroppedOnClose(fileId: string): boolean {
   return droppedViewIds.has(fileId)
 }
 
-/** Files whose unsaved text the user has not given up. */
+/** Whether a file has unsaved edits the user has not given up. */
+export function hasUnsavedEdits(file: OpenFile): boolean {
+  return file.isDirty && !droppedViewIds.has(file.id)
+}
+
+/** Files whose unsaved edits the user has not given up. */
 export function filesWithUnsavedEdits(state: Pick<AppState, 'openFiles'>): OpenFile[] {
-  return state.openFiles.filter((file) => file.isDirty && !droppedViewIds.has(file.id))
+  return state.openFiles.filter(hasUnsavedEdits)
 }
 
 export function markEditsDropped(viewIds: readonly string[]): void {
