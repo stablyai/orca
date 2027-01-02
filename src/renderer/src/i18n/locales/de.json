@@ -38411,7 +38411,7 @@
     "backToPinned": "Zurück zur angehefteten Seite",
     "linkCopied": "Link kopiert",
     "copyLink": "Link kopieren",
-    "limit": "Du kannst bis zu {{count}} Websites anheften. Löse zuerst eine davon.",
+    "limit": "Du kannst bis zu {{count}} Websites anheften. Hebe zuerst die Anheftung einer Website auf.",
     "iconUpload": "Bild hochladen…",
     "iconCustom": "Dein Bild",
     "iconFailed": "Dieses Bild konnte nicht verwendet werden. Versuche es mit einer PNG-, JPEG-, WebP-, SVG- oder ICO-Datei bis 10 MB."
