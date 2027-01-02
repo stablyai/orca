@@ -618,7 +618,7 @@ it.each([
       failure: 'echo db-down >&2\nexit 7',
       late: 'echo PRIVATE-MARKER >&2; echo failed > cleanup.log; exit 7',
       pipe: 'setsid sleep 15 & echo $! > ../pid; wait',
-      record: 'mkdir blocked; touch blocked/file; chmod 555 blocked; echo PRIVATE-MARKER; exit 7',
+      record: 'mkdir blocked; touch blocked/file; echo PRIVATE-MARKER; exit 7',
       timeout:
         'trap "" TERM; echo $$ > ../pid; while test -d "$PWD"; do sleep 0.05; done; echo late > ../marker; sleep 5'
     }
@@ -677,8 +677,10 @@ it.each([
       totalCount: 0,
       truncated: false
     })
+    // Only "record" has this folder. Protecting it here is late enough to get past the preflight.
+    const protect = () => chmod(join(path, 'blocked'), 0o555).catch(() => {})
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: No terminal is running in this synthetic checkout.
-    const provider = { listProcesses: async () => [] } as unknown as IPtyProvider
+    const provider = { listProcesses: () => protect().then(() => []) } as unknown as IPtyProvider
     vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
     const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
     const remove = (flags: Record<string, unknown>) =>
@@ -773,8 +775,7 @@ it.each([
     }
     if (mode === 'record') {
       try {
-        const reply = await remove({ autoArchive: true })
-        expect(reply.ok).toBe(false)
+        expect(await remove({ autoArchive: true })).toMatchObject({ ok: false })
         const saved = JSON.stringify([...failedWorktreeRemovals.values()])
         expect(saved).toContain('exited 7')
         expect(saved).not.toContain('PRIVATE-MARKER')
