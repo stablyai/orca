@@ -24,7 +24,13 @@ const SCRIPT =
  * branch merged with main, so without this its author would learn the rule from a red run.
  */
 function unknownToBranch(root) {
-  const git = (...args) => spawnSync('git', args, { cwd: root, stdio: 'ignore' }).status === 0
+  const git = (...args) => {
+    const { error, signal, status } = spawnSync('git', args, { cwd: root, stdio: 'ignore' })
+    if (status === null) {
+      throw error ?? new Error(`git ${args[0]} was killed by ${signal}`)
+    }
+    return status === 0
+  }
   if (
     process.env.GITHUB_EVENT_NAME !== 'pull_request' ||
     !git('rev-parse', '--verify', 'HEAD^2^{tree}')

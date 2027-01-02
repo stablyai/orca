@@ -5565,8 +5565,12 @@
     },
     "nativeChatText": {
       "heading": "Metin",
-      "footer": "Sohbette iki parmakla metin boyutunu değiştirin.",
+      "footer": "Metin boyutu her sohbetin menüsünde de var.",
       "size": "Metin boyutu",
+      "smaller": "Daha küçük metin",
+      "larger": "Daha büyük metin",
+      "sizeReset": "Sıfırla",
+      "sizeEverywhere": "Tüm sohbetlerinize uygulanır.",
       "sizeDefault": "Varsayılan",
       "sizePoints": "{{size}} nk",
       "sizeSpoken": "{{size}} nokta",
@@ -10269,7 +10273,8 @@
         "issueClosed": "Bir sorun kapatıldığında",
         "deployFinished": "Dağıtım tamamlandığında",
         "securityAlert": "Güvenlik uyarısı geldiğinde",
-        "workflowFinished": "İş akışının çalışması sona erdiğinde"
+        "workflowFinished": "İş akışının çalışması sona erdiğinde",
+        "releasePublished": "Bir sürüm yayımlandığında"
       },
       "linear": {
         "assigned": "Linear’da size görev atandığında",

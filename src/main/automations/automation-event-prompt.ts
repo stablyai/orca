@@ -89,7 +89,8 @@ function teamsLines(event: AutomationRunEvent): string[] {
  *  nothing of it yet. */
 export type AutomationEventAsker = 'owner' | 'member' | 'other'
 
-// What GitHub itself reports (a check, a pull request's state, a deployment, an alert): nobody asked.
+// What GitHub itself reports (a check, a pull request's state, a deployment, an alert), and a release,
+// whose notes can be other people's words whoever published it: nobody asked.
 const NO_ASKER_EVENTS = new Set<string>([
   'ci_failed',
   'ci_passed',
@@ -97,7 +98,8 @@ const NO_ASKER_EVENTS = new Set<string>([
   'pr_conflicted',
   'deploy_finished',
   'security_alert',
-  'workflow_finished'
+  'workflow_finished',
+  'release_published'
 ])
 
 export function automationEventAsker(

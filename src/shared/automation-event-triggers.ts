@@ -38,7 +38,8 @@ export const AUTOMATION_EVENT_KINDS = {
     'issue_closed',
     'deploy_finished',
     'security_alert',
-    'workflow_finished'
+    'workflow_finished',
+    'release_published'
   ],
   linear: ['assigned', 'mentioned', 'issue_created', 'issue_moved'],
   // Only where the host's Orca Cloud lists `triggers.teams`.

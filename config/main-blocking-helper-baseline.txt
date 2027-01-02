@@ -677,7 +677,7 @@
 5 src/main/native-chat/chat-deletion/orca-chat-delete.ts # +2 deleted chats settle for a bot too, once per chat of a bot the owner deletes
 2 src/main/native-chat/session-file-resolver.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
-2 src/main/node-runtime/managed-runtime-installation.ts
+1 src/main/node-runtime/managed-runtime-installation.ts
 1 src/main/node-runtime/managed-runtime-release-users.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); read only when a launch runs from a managed release
 1 src/main/node-runtime/managed-runtime-release.ts
 9 src/main/notebook/python-environments.ts
@@ -1473,8 +1473,8 @@
 1 src/main/ssh/file-transfer/ssh-connection-file-transfers.ts
 1 src/main/ssh/port-forwarding/system-ssh-port-forward-provider.ts
 5 src/main/ssh/system-transport/file-transfer/system-ssh-file-binary-transfer.ts
-6 src/main/ssh/system-transport/file-transfer/system-ssh-file-transfer.ts
-5 src/main/ssh/system-transport/file-transfer/system-ssh-sftp-transfer.ts
+4 src/main/ssh/system-transport/file-transfer/system-ssh-file-transfer.ts
+4 src/main/ssh/system-transport/file-transfer/system-ssh-sftp-transfer.ts
 5 src/main/ssh/system-transport/file-transfer/system-ssh-windows-write-strategy.ts
 2 src/main/ssh/system-transport/forwarding/system-ssh-dynamic-forward-process.ts
 3 src/main/ssh/system-transport/forwarding/system-ssh-forward-process.ts
@@ -1663,9 +1663,7 @@
 1 src/main/zcode/structured/credentials/zcode-account-config-push.ts # one-shot: reads ZCode v2 credentials once during session/probe startup via readZcodeV2PlanCredential
 3 src/main/zcode/zcode-plan-credential-commands.ts
 3 src/main/zcode/zcode-v2-plan-credentials.ts
-2 src/shared/agent-hook-listener/command-code-transcript.ts
 1 src/shared/agent-hook-listener/configuration/orca-root-trace-read.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
-3 src/shared/agent-hook-listener/grok-result-discovery.ts
 1 src/shared/agent-hook-listener/normalization/normalize-hook-payload.ts
 4 src/shared/agent-hook-listener/pane-provider-session.ts
 4 src/shared/agent-hook-listener/provider-dispatch.ts
@@ -1674,6 +1672,8 @@
 1 src/shared/agent-hook-listener/providers/codex/codex-subagent-reviewer.ts
 2 src/shared/agent-hook-listener/providers/codex/codex-subagent-roster.ts
 3 src/shared/agent-hook-listener/providers/codex/codex-subagent-transcript.ts
+2 src/shared/agent-hook-listener/providers/command-code/command-code-transcript.ts
+3 src/shared/agent-hook-listener/providers/grok/grok-result-discovery.ts
 1 src/shared/agent-hook-listener/providers/grok/grok-session-paths.ts
 1 src/shared/agent-hook-listener/providers/grok/grok-tool-fields.ts
 3 src/shared/agent-hook-listener/providers/jcode/jcode-session-files.ts
