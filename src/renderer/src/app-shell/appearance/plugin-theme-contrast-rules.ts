@@ -125,6 +125,13 @@ const CONTRAST_RULE_DEFINITIONS: readonly ContrastRule[] = [
     ['--chat-inline-code'],
     ['--chat-inline-code', '--chat-user-message']
   ].map((under) => chatPair('--chat-selection', '--chat-selection-foreground', undefined, under)),
+  // Chat composer surface may be translucent over --chat-canvas; input text and hints must remain legible.
+  chatPair('--chat-composer', '--chat-foreground', ['--chat-composer']),
+  chatPair('--chat-composer', '--chat-foreground-strong', ['--chat-composer']),
+  {
+    ...chatPair('--chat-composer', '--chat-muted-foreground', ['--chat-composer']),
+    noWorseThanOver: true
+  },
   { ...textPair('--editor-surface', '--text-link'), drop: ['--text-link'] },
   // The accent fill's label: derived from the accent when omitted, so only an explicit one can fail.
   { ...textPair('--text-link', '--theme-accent-foreground'), drop: ['--theme-accent-foreground'] },
@@ -163,6 +170,7 @@ export const BORDERS = [
   '--worktree-sidebar-section-divider',
   '--worktree-sidebar-active-border',
   '--split-divider',
-  '--split-divider-hover'
+  '--split-divider-hover',
+  '--chat-composer-border'
 ]
 export const MIN_BORDER_ALPHA = 0.05

@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   PLUGIN_APP_THEME_TOKENS,
+  isPluginAppThemeGradientToken,
   type PluginThemeRegistration
 } from '#shared/plugins/artifacts/plugin-theme-artifact'
 import {
@@ -16,7 +17,10 @@ import { CHAT_HINT_MIX_TOKEN, chatHintMix } from './chat-hint-mix'
 import { noticeSurfaceTokens } from './notice-surface-tokens'
 import { tabContrastTokens } from './tab-contrast-mix'
 import { themeAccentButtonTokens } from './theme-accent-button-tokens'
-import { isPaintableThemeColorValue } from '#shared/theme/theme-color-value-policy'
+import {
+  isPaintableThemeColorValue,
+  isPaintableThemeGradientValue
+} from '#shared/theme/theme-color-value-policy'
 
 type DocumentThemePreference = GlobalSettings['theme']
 
@@ -190,7 +194,11 @@ let lastUnpaintableWarning = ''
 /** One dev warning per theme that sets colors Orca won't paint; names only, values are the
  *  plugin's own text. */
 function warnUnpaintableTokens(themeId: string, tokens: Readonly<Record<string, string>>): void {
-  const names = Object.keys(tokens).filter((token) => !isPaintableThemeColorValue(tokens[token]))
+  const names = Object.keys(tokens).filter((token) =>
+    isPluginAppThemeGradientToken(token)
+      ? !isPaintableThemeGradientValue(tokens[token])
+      : !isPaintableThemeColorValue(tokens[token])
+  )
   const key = `${themeId}:${names.join(',')}`
   if (key === lastUnpaintableWarning) {
     return

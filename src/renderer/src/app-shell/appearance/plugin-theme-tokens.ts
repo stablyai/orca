@@ -13,8 +13,14 @@ import {
 
 import { contrastRatio, mix, over, type Rgba } from '#shared/color/rgba-contrast'
 import type { ColorProbe } from '#shared/color/browser-color-probe'
-import { PLUGIN_APP_THEME_REQUIRED_TOKENS } from '#shared/plugins/artifacts/plugin-theme-artifact'
-import { isPaintableThemeColorValue } from '#shared/theme/theme-color-value-policy'
+import {
+  PLUGIN_APP_THEME_REQUIRED_TOKENS,
+  isPluginAppThemeGradientToken
+} from '#shared/plugins/artifacts/plugin-theme-artifact'
+import {
+  isPaintableThemeColorValue,
+  isPaintableThemeGradientValue
+} from '#shared/theme/theme-color-value-policy'
 
 export type { ColorProbe }
 export { browserColorProbe } from '#shared/color/browser-color-probe'
@@ -94,7 +100,14 @@ export function safePluginThemeTokens(
   probe: ColorProbe
 ): Record<string, string> {
   const accepted = new Map<string, Rgba>()
+  const acceptedGradients = new Set<string>()
   for (const [token, value] of Object.entries(tokens)) {
+    if (isPluginAppThemeGradientToken(token)) {
+      if (isPaintableThemeGradientValue(value)) {
+        acceptedGradients.add(token)
+      }
+      continue
+    }
     const color = probe(value)
     if (color && !(BORDERS.includes(token) && color[3] < MIN_BORDER_ALPHA)) {
       accepted.set(token, color)
@@ -155,7 +168,9 @@ export function safePluginThemeTokens(
       }
     }
   }
-  return Object.fromEntries(Object.entries(tokens).filter(([token]) => accepted.has(token)))
+  return Object.fromEntries(
+    Object.entries(tokens).filter(([token]) => accepted.has(token) || acceptedGradients.has(token))
+  )
 }
 
 export const HOST_PILL_OUTLINE_MIX_TOKEN = '--worktree-host-pill-outline-mix'

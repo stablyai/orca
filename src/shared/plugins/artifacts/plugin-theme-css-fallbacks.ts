@@ -77,6 +77,11 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
     dark: { tint: '--text-link', percent: 40, into: '--chat-canvas' }
   },
   '--chat-selection-foreground': ['--foreground'],
+  '--chat-composer': {
+    light: ['--chat-canvas'],
+    dark: { tint: '--foreground', percent: 8 }
+  },
+  '--chat-composer-border': tint('--foreground', 14, 15),
   // Monaco paints this one, not main.css (plugin-monaco-theme.ts).
   '--editor-selection': { tint: '--ring', percent: 30 }
 }

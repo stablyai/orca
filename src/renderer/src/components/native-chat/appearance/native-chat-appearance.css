@@ -101,10 +101,9 @@
       var(--chat-canvas)
     )
   );
-  --chat-composer-surface: color-mix(
-    in srgb,
-    var(--chat-source-foreground) var(--chat-composer-mix),
-    var(--chat-canvas)
+  --chat-composer-surface: var(
+    --chat-composer,
+    color-mix(in srgb, var(--chat-source-foreground) var(--chat-composer-mix), var(--chat-canvas))
   );
   background-color: color-mix(in srgb, var(--chat-canvas) var(--chat-canvas-opacity), transparent);
 }
@@ -284,12 +283,67 @@
   );
 }
 
-.native-chat-composer-card {
+.native-chat-composer-card-body {
   padding-inline: clamp(
     0px,
     calc((100cqi - var(--composer-atomic-width) - 2px) / 4),
     calc(var(--spacing) * 1.5)
   );
+}
+
+/* Optional 1px hollow prism gradient border; keeps translucent composer surfaces free of bleed-through. */
+@media not (forced-colors: active) {
+  @container style(--chat-composer-border-gradient) {
+    .native-chat-composer-card {
+      --active-chat-composer-border-gradient: var(--chat-composer-border-gradient);
+      border-color: transparent;
+      background-clip: padding-box;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: -1px;
+        padding: 1px;
+        border-radius: inherit;
+        background: var(--active-chat-composer-border-gradient);
+        -webkit-mask:
+          linear-gradient(#000 0 0) content-box,
+          linear-gradient(#000 0 0);
+        mask:
+          linear-gradient(#000 0 0) content-box,
+          linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        pointer-events: none;
+      }
+    }
+  }
+
+  @container style(--chat-composer-focus-border-gradient) {
+    .native-chat-composer-card:focus-within {
+      --active-chat-composer-border-gradient: var(--chat-composer-focus-border-gradient);
+      border-color: transparent;
+      background-clip: padding-box;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: -1px;
+        padding: 1px;
+        border-radius: inherit;
+        background: var(--active-chat-composer-border-gradient);
+        -webkit-mask:
+          linear-gradient(#000 0 0) content-box,
+          linear-gradient(#000 0 0);
+        mask:
+          linear-gradient(#000 0 0) content-box,
+          linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        pointer-events: none;
+      }
+    }
+  }
 }
 
 @media (width >= 40rem) {
@@ -361,18 +415,19 @@
   background-color: transparent;
 }
 
-/* Opaque card base so the tray tucked behind it never shows through the dark scheme's translucent surface. */
+/* Opaque card base so the tray tucked behind it never shows through a translucent composer surface. */
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
   + :is(
     [data-native-chat-composer-scope]:not([data-composer-has-notices]),
     [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
   )
   .native-chat-composer-card {
-  --chat-composer-surface: color-mix(
-    in srgb,
-    var(--chat-source-foreground) var(--chat-composer-mix),
-    var(--chat-canvas)
+  --chat-composer-surface: var(
+    --chat-composer,
+    color-mix(in srgb, var(--chat-source-foreground) var(--chat-composer-mix), var(--chat-canvas))
   );
+  background-color: var(--chat-canvas);
+  background-image: linear-gradient(var(--chat-composer-surface), var(--chat-composer-surface));
 }
 
 [data-native-chat-composer-tray-stack]:has([data-composer-tray-row])

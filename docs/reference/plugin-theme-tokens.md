@@ -67,6 +67,10 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--chat-code-block` | Code blocks, tool output and diffs in chat; may be translucent, it paints over the chat | no | `--foreground` mixed lightly into the chat background |
 | `--chat-selection` | Selected text in chat; may be translucent, it paints over the chat | no | `--text-link` (else Orca's link blue) mixed into the chat background, up to 30% light and 40% dark, as deep as keeps selected text 4.5:1 (never under 15%) |
 | `--chat-selection-foreground` | Text inside a chat selection | no | same as `--foreground` |
+| `--chat-composer` | Chat composer surface; may be translucent, it paints over the chat | no | light: the chat background; dark: `--foreground` at 8% over the chat |
+| `--chat-composer-border` | Solid border around the chat composer (also the fallback when no gradient border applies or under forced colors) | no | `--foreground` at 14% light and 15% dark |
+| `--chat-composer-border-gradient` | 1px gradient border around the chat composer (`linear-gradient()` or `conic-gradient()`, 2–8 fixed color stops with percentage positions) | no | no gradient border (uses `--chat-composer-border`) |
+| `--chat-composer-focus-border-gradient` | 1px gradient border around the chat composer while focused (`:focus-within`) | no | same as `--chat-composer-border-gradient` (else `--chat-composer-border`) |
 | `--text-link` | Links in Markdown previews, editors and agent chat | no | Orca's built-in color |
 | `--theme-accent-foreground` | Label on a fill of `--text-link` (the accent). Derived from the accent when omitted: near-black or white, whichever reads better. If no label reads on the accent, that fill uses Orca's accent instead; links keep the theme's | no | Orca's built-in color |
 | `--editor-selection` | Selected text in the code editor; keep it translucent so find matches show through. An unfocused editor shows it at half its opacity | no | `--ring` at 30% opacity |
