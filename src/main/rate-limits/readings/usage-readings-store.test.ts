@@ -226,4 +226,48 @@ describe('UsageReadingsStore', () => {
     store.stop()
     expect(readFileSync(filePath, 'utf-8')).not.toContain('acct-gone')
   })
+
+  it('never promotes sub-100 readings to 100 when recording or parsing', async () => {
+    let nowMs = BASE_MS
+    const store = new UsageReadingsStore(createTempFile(), { now: () => nowMs, debounceMs: 5_000 })
+    await store.getSnapshot()
+    const resetMs = BASE_MS + 3 * HOUR_MS
+    const rec = (usedPercent: number, offsetMs: number) => {
+      nowMs = BASE_MS + offsetMs
+      const session = { usedPercent, windowMinutes: 300, resetsAt: resetMs, resetDescription: null }
+      const limits: ProviderRateLimits = {
+        provider: 'claude',
+        status: 'ok',
+        updatedAt: nowMs,
+        error: null,
+        session,
+        weekly: null
+      }
+      return store.recordProviderLimits('local', limits, 'acct-a')
+    }
+
+    const recorded = [rec(99.6, 0), rec(99.9, 60_000), rec(100, 120_000), rec(99.6, 180_000)]
+    expect(recorded).toEqual([true, false, true, true])
+    const key = buildUsageReadingSeriesKey('local', 'claude', 'acct-a', 'session')
+    const [t, r] = [Math.floor(BASE_MS / 1000), Math.floor(resetMs / 1000)]
+    expect((await store.getSnapshot('local')).series[key]?.points).toEqual([
+      [t, 99, r],
+      [t + 120, 100, r],
+      [t + 180, 99, r]
+    ])
+    store.stop()
+
+    const pts = [
+      [t, 99.6, r],
+      [t + 60, 100, r]
+    ]
+    const parsed = parseUsageReadingsSnapshot({
+      version: 1,
+      series: { [key]: { windowMinutes: 300, points: pts } }
+    })
+    expect(parsed?.snapshot.series[key]?.points).toEqual([
+      [t, 99, r],
+      [t + 60, 100, r]
+    ])
+  })
 })

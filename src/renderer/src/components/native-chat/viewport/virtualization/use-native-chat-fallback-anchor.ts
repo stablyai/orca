@@ -26,7 +26,7 @@ function fallbackAnchorOffset(
   // Dropped, the render-time offset is still in the old layout and inside that row, unless a scroll
   // crossed a row since the last commit.
   const drawnOffset = previous.offset
-  // On a short page only free space tops the viewport, so its first row stands in.
+  // At the very top only the inset tops the viewport, so the first row stands in.
   const topRow = (offset: number): VirtualItem | undefined =>
     previous.rows.findLast((row) => row.start <= offset) ?? previous.rows[0]
   const top = drawnOffset === null ? undefined : topRow(drawnOffset)

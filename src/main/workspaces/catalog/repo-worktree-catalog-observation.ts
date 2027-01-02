@@ -34,6 +34,8 @@ export type WorktreeCatalogObservation = {
   readonly revision: number
   /** Settled before the scan started; without one the rows cannot be verified. */
   readonly adminFingerprint: string | null
+  /** Native git-common watch coverage token captured at scan start; null if unwatched or joined. */
+  readonly watchCoverageToken?: number | null
   readonly startedBy: WorktreeCatalogReaderKind
   witness: WorktreeCatalogWitness | undefined
   /** Scan end (start if fingerprinted), or a matching verifier probe. */

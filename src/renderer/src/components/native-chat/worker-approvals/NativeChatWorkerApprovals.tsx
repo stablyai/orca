@@ -9,7 +9,9 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { useWorkerDockStructuralValue } from '../tools/tasks/dock/NativeChatWorkerDockFrame'
+import { nativeChatComposerDestinationIn } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -108,15 +110,17 @@ export function NativeChatWorkerApprovalStack({
   }, [liveApprovals, t])
   const approvals = useWorkerDockStructuralValue(liveApprovals)
   const root = useRef<HTMLDivElement>(null)
+  const paneRef = useRef<HTMLElement | null>(null)
   const [short, setShort] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const hasApprovals = approvals.length > 0
   useEffect(() => {
-    const pane = root.current?.closest('[data-native-chat-root]')
+    const pane = root.current?.closest<HTMLElement>('[data-native-chat-root]')
     if (!pane) {
       return
     }
+    paneRef.current = pane
     const observer = new ResizeObserver(() => setShort(pane.getBoundingClientRect().height < 520))
     observer.observe(pane)
     return () => observer.disconnect()
@@ -185,6 +189,17 @@ export function NativeChatWorkerApprovalStack({
         })
       )
   }
+  const compact = short
+  const selectedEntry = selected
+    ? open.find((entry) => entry.approval.approvalId === selected)
+    : undefined
+  const returnFocus = useDialogFocusReturn(compact && selectedEntry !== undefined, {
+    // An answered prompt takes its Show button with it.
+    fallback: () =>
+      (paneRef.current && nativeChatComposerDestinationIn(paneRef.current))?.element.querySelector(
+        '[contenteditable="true"]'
+      ) ?? null
+  })
   if (approvals.length === 0) {
     return (
       <span key={announcement?.id} className="sr-only" role="status" aria-live="polite">
@@ -192,10 +207,6 @@ export function NativeChatWorkerApprovalStack({
       </span>
     )
   }
-  const compact = short
-  const selectedEntry = selected
-    ? open.find((entry) => entry.approval.approvalId === selected)
-    : undefined
   const shown = compact
     ? undefined
     : (selectedEntry ?? open.find((entry) => !folded.has(entry.approval.approvalId)))
@@ -330,7 +341,7 @@ export function NativeChatWorkerApprovalStack({
             }
           }}
         >
-          <DialogContent surface="security" scrollable>
+          <DialogContent surface="security" scrollable onCloseAutoFocus={returnFocus}>
             <DialogHeader className="sr-only">
               <DialogTitle>{selectedEntry.approval.summary.title}</DialogTitle>
               <DialogDescription>{selectedEntry.worker.label}</DialogDescription>

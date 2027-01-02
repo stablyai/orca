@@ -5679,8 +5679,12 @@
     },
     "nativeChatText": {
       "heading": "TEXTE",
-      "footer": "Pincez le chat pour ajuster le texte.",
+      "footer": "La taille du texte est aussi dans le menu de chaque chat.",
       "size": "Taille du texte",
+      "smaller": "Texte plus petit",
+      "larger": "Texte plus grand",
+      "sizeReset": "Réinitialiser",
+      "sizeEverywhere": "S’applique à tous vos chats.",
       "sizeDefault": "Par défaut",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} points",
@@ -9625,7 +9629,8 @@
         "issueClosed": "Quand une issue est fermée",
         "deployFinished": "Quand un déploiement se termine",
         "securityAlert": "À chaque alerte de sécurité",
-        "workflowFinished": "Quand une exécution de workflow se termine"
+        "workflowFinished": "Quand une exécution de workflow se termine",
+        "releasePublished": "Quand une version est publiée"
       },
       "linear": {
         "assigned": "Quand une issue vous est assignée dans Linear",

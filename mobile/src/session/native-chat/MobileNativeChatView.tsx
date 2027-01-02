@@ -32,8 +32,7 @@ import { mobileNativeChatListHeader } from './transcript/viewport/mobile-native-
 import { useChatEmptyState } from './transcript/projection/mobile-native-chat-render-data'
 import { useMobileNativeChatTransientData } from './transcript/projection/use-mobile-native-chat-transient-data'
 import { useMobileNativeChatRowKeys } from './transcript/projection/mobile-native-chat-row-keys'
-import { useMobileNativeChatPinchGesture } from './transcript/viewport/mobile-native-chat-pinch-zoom'
-import { useNativeChatTextSettings } from './preferences/native-chat-text-settings'
+import { useNativeChatTextSettingsFollowingShell } from './preferences/native-chat-text-settings'
 import { useMobileNativeChatTailFollow } from './transcript/viewport/use-mobile-native-chat-tail-follow'
 import { useMobileNativeChatTurnDisclosure } from './transcript/turn-state/use-mobile-native-chat-turn-disclosure'
 import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile-native-chat-input-lease'
@@ -178,8 +177,7 @@ export function MobileNativeChatView({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
-  const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
-  const { font, lineSpacing } = useNativeChatTextSettings()
+  const { fontScale, font, lineSpacing } = useNativeChatTextSettingsFollowingShell()
 
   const data = useMobileNativeChatTransientData(
     { folded, streaming, pending, imagePreviewsByMessageId },
@@ -454,7 +452,7 @@ export function MobileNativeChatView({
                     turnEnds={turns.turnEnds}
                     onStepsLeft={turns.onStepsLeft}
                     {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
-                    {...{ itemJump, pinchGesture, promptCardState }}
+                    {...{ itemJump, promptCardState }}
                   />
                 </MobileNativeChatChangedFilesCardContext>
               </MobileWorkerApprovalReceiptsContext>
