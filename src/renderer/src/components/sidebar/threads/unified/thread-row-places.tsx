@@ -9,6 +9,7 @@ import { ThreadPlace } from './ThreadRowLines'
 export function threadRowPlaces({
   thread: { repo },
   title,
+  project: projectLabel,
   workspace,
   elsewhere,
   host,
@@ -17,6 +18,7 @@ export function threadRowPlaces({
 }: {
   thread: SidebarThread
   title: string
+  project: string | undefined
   workspace: string | undefined
   /** "in …", when its agent runs in another worktree. */
   elsewhere: string | null
@@ -26,9 +28,9 @@ export function threadRowPlaces({
   view: UnifiedSidebarView
 }): { above?: ReactNode; below?: ReactNode } {
   // Outside a project, the workspace stands in for one.
-  const project = namesProject && view.projectName ? (repo?.displayName ?? workspace) : undefined
-  // A folder's own workspace goes by the project's name.
-  const alreadyNamed = namesProject ? project : repo?.displayName
+  const project = namesProject && view.projectName ? (projectLabel ?? workspace) : undefined
+  // A folder's own workspace goes by the project's name, without what tells it from another project.
+  const alreadyNamed = project || !namesProject ? (repo?.displayName ?? project) : undefined
   const named =
     view.workspaceName && workspace !== alreadyNamed && workspace !== title ? workspace : undefined
   const place = [named, host].filter(Boolean).join(' · ')

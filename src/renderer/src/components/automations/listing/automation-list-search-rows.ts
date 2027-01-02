@@ -40,6 +40,7 @@ export type AutomationListSearchRow = {
 export type AutomationWorkspaceNameLookup = ReadonlyMap<string, { displayName?: string | null }>
 
 type AutomationSearchRowContext = {
+  repos: readonly Repo[]
   repoMap: ReadonlyMap<string, Repo>
   worktreeMap?: AutomationWorkspaceNameLookup
   needsMigration?: (row: AutomationListRow) => boolean
@@ -73,7 +74,7 @@ export function buildAutomationSearchFields(
       displayName: automationProjectName(
         automation,
         repo,
-        context.repoMap,
+        context.repos,
         !!context.needsMigration?.(row)
       ),
       path: repo?.path

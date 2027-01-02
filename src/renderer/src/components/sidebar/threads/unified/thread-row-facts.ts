@@ -1,4 +1,5 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
@@ -6,6 +7,7 @@ import { agentSessionShownName } from '#shared/agent-session/conversation-naming
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import { getRepoDisplayLabel } from '#shared/repository/appearance/repo-display-labels'
 import { threadAgentStateLabel } from '../../../activity/threads/activity-thread-presentation'
 import { sidebarWorkspaceName } from '../../workspace-card/identity/worktree-card-title-display'
 import { useAgentElsewhereLabel } from '../../use-agent-elsewhere-label'
@@ -69,6 +71,8 @@ export function useThreadRowFacts(
 ) {
   const t = useTranslate()
   const { worktree, repo } = thread
+  const repos = useAppStoreKey('repos')
+  const project = repo ? getRepoDisplayLabel(repo, repos) : undefined
   const executionHostId = getWorktreeExecutionHostId(worktree, repo ?? undefined)
   const { revision, statuses } = useHostAgentCatalogRevision(
     executionHostId,
@@ -116,13 +120,16 @@ export function useThreadRowFacts(
       ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status })
       : status
   // A folder's own workspace goes by the project's name.
-  const fullPlace = [...new Set([repo?.displayName, workspace, elsewhere, host])]
+  const fullPlace = [
+    ...new Set([project, workspace === repo?.displayName ? undefined : workspace, elsewhere, host])
+  ]
     .filter(Boolean)
     .join(' · ')
   return {
     title,
     spokenTitle,
     forked,
+    project,
     workspace,
     elsewhere,
     host,

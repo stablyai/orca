@@ -22,6 +22,7 @@ import {
   resolveWorktreeExecutionHost
 } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import { getRepoDisplayLabel } from '#shared/repository/appearance/repo-display-labels'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -74,13 +75,12 @@ export function unscopedAutomationListRows(
 export function automationProjectName(
   automation: Automation,
   repo: Repo | null | undefined,
-  repoMap: ReadonlyMap<string, Repo>,
+  repos: readonly Repo[],
   leftover: boolean
 ): string | undefined {
-  return (
-    repo?.displayName ??
-    (leftover ? repoMap.get(getAutomationRunRepoId(automation))?.displayName : undefined)
-  )
+  const id = getAutomationRunRepoId(automation)
+  const project = repo ?? (leftover ? repos.find((other) => other.id === id) : undefined)
+  return project && getRepoDisplayLabel(project, repos)
 }
 
 export function automationRepoForRow(

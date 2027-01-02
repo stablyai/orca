@@ -23,6 +23,7 @@ import {
 import { findAutomationListSelectionIndex } from './automation-list-keyboard-navigation'
 import type { AutomationListBotHost } from './automation-list-bot-host'
 import { recomputeOn } from '@/lib/recompute-on'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 
 /** Counts the empty-state view consumes, so it never recomputes what search already knows. */
@@ -154,13 +155,14 @@ export function useAutomationListSearch({
     [hostExternalEntries, listFilter]
   )
 
+  const repos = useAppStoreKey('repos')
   const agentsVersion = useHostStructuredAgentsVersion()
   const automationSearchSources = useMemo(
     () =>
       recomputeOn([agentsVersion], () =>
-        buildAutomationSearchRowSources(rows, { repoMap, worktreeMap, needsMigration })
+        buildAutomationSearchRowSources(rows, { repos, repoMap, worktreeMap, needsMigration })
       ),
-    [rows, repoMap, worktreeMap, needsMigration, agentsVersion]
+    [rows, repos, repoMap, worktreeMap, needsMigration, agentsVersion]
   )
   const automationSearchRows = useAutomationSearchRows(automationSearchSources)
 
