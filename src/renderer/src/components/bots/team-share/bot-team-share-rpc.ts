@@ -1,5 +1,5 @@
 // The owner's share-list calls, on the host that runs the bot; each answers the bot as changed.
-import { publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
+import { confirmBotFields, publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -31,6 +31,7 @@ async function changeShares<Method extends TeamShareChange>(
   const endUpdate = beginBotHostUpdate(hostId)
   try {
     const answer = await callBotRpc(target, method, params)
+    confirmBotFields(target, answer.bot, ['shares'])
     publishBots(
       readHostBots(hostId).map((entry) => (entry.id === target.id ? answer.bot : entry)),
       undefined,
