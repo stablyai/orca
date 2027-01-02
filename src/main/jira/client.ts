@@ -164,13 +164,15 @@ export async function connect(
       await saveCredentialWithListEntry(getTokenPath(id), {
         readList: getSiteFile,
         saveCredential: () => saveToken(id, apiToken),
-        saveEntry: (file) =>
-          writeSiteFile({
+        saveEntry: async () => {
+          const file = await getSiteFile()
+          await writeSiteFile({
             version: 1,
             activeSiteId: id,
             selectedSiteId: id,
             sites: [site, ...file.sites.filter((entry) => entry.id !== id)]
           })
+        }
       })
     })
     return { ok: true, viewer }

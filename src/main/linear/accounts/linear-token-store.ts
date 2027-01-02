@@ -63,7 +63,7 @@ export async function saveWorkspaceKey(
   await saveCredentialWithListEntry(getWorkspaceTokenPath(workspace.id), {
     readList: getWorkspaceFile,
     saveCredential: () => saveWorkspaceToken(workspace.id, apiKey),
-    saveEntry: (file) => upsert(workspace, { select: true, keyAccepted: true, file })
+    saveEntry: () => upsert(workspace, { select: true, keyAccepted: true })
   })
 }
 

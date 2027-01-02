@@ -31,10 +31,15 @@ vi.mock('node:fs/promises', async (actual) => {
 })
 
 const listWrites = vi.hoisted(() => ({ fail: false }))
+const credentialSaves = vi.hoisted(() => ({ meanwhile: () => {} }))
 vi.mock('../../credentials/credential-file-io', async (actual) => {
   const real = await actual<typeof credentialFiles>()
   return {
     ...real,
+    stageCredentialFile: (...args: Parameters<typeof real.stageCredentialFile>) => {
+      credentialSaves.meanwhile()
+      return real.stageCredentialFile(...args)
+    },
     replaceCredentialMetadataFile: (
       ...args: Parameters<typeof real.replaceCredentialMetadataFile>
     ) =>
@@ -105,6 +110,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   listWrites.fail = false
+  credentialSaves.meanwhile = () => {}
   await clearToken()
   setMainHttpClient(null)
   rmSync(home.dir, { recursive: true, force: true })
@@ -492,6 +498,15 @@ describe('a saved Linear API key', () => {
       expect(list.workspaces.map(({ id }) => id)).toEqual([WORKSPACE, 'org-2'])
     }
   )
+
+  it('stays in the list when another Orca sharing the home adds it during a connect', async () => {
+    const list = readFileSync(getWorkspaceFilePath(), 'utf-8')
+    await clearToken(WORKSPACE)
+    await saveWorkspaceToken(WORKSPACE, 'key-1')
+    credentialSaves.meanwhile = () => writeFileSync(getWorkspaceFilePath(), list)
+    expect(await connect('other-key')).toMatchObject({ ok: true })
+    expect((await getStatus()).workspaces).toMatchObject([{ id: WORKSPACE }, { id: 'org-2' }])
+  })
 
   it('is left out of the status only for a paired client that cannot show a refusal', async () => {
     expect(await connect('other-key')).toMatchObject({ ok: true })

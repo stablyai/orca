@@ -128,10 +128,13 @@ export async function keepConnectedLinearLogin(
     saveCredentialWithListEntry(getWorkspaceLoginPath(workspace.id), {
       readList: getWorkspaceFile,
       saveCredential: () => saveWorkspaceLogin(workspace.id, login),
-      // An entry already there still gets a new revision, so open Linear lists read again.
-      saveEntry: (file) =>
-        upsert(
-          file.workspaces.find((entry) => entry.id === workspace.id) ?? {
+      saveEntry: async () => {
+        const saved = (await getWorkspaceFile()).workspaces.find(
+          (entry) => entry.id === workspace.id
+        )
+        // An entry already there still gets a new revision, so open Linear lists read again.
+        await upsert(
+          saved ?? {
             id: workspace.id,
             organizationId: workspace.id,
             organizationName: workspace.name,
@@ -139,8 +142,9 @@ export async function keepConnectedLinearLogin(
             displayName: identity.handle,
             email: identity.email ?? null
           },
-          { keepActive: true, loginName: identity.name, file }
+          { keepActive: true, loginName: identity.name }
         )
+      }
     })
   )
 }
