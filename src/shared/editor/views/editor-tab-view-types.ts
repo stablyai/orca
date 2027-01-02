@@ -112,6 +112,7 @@ export type EditorTabView =
       commitCompare?: CommitCompareSnapshot
       pullRequestDiff?: PullRequestDiffSnapshot
       branchOldPath?: string
+      historyExecutableBitChange?: GitBranchChangeEntry['executableBitChange']
       stagedInSubmodule?: boolean
       combinedAlternate?: CombinedDiffAlternate
       combinedAreaFilter?: string

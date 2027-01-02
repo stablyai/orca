@@ -34,6 +34,7 @@ export function refreshExistingOpenFile(args: {
   const needsExistingUpdate =
     existing.mode !== file.mode ||
     existing.diffSource !== file.diffSource ||
+    existing.historyExecutableBitChange !== file.historyExecutableBitChange ||
     existing.stagedInSubmodule !== file.stagedInSubmodule ||
     existing.branchCompare?.compareVersion !== file.branchCompare?.compareVersion ||
     existing.commitCompare?.compareVersion !== file.commitCompare?.compareVersion ||
@@ -72,6 +73,7 @@ export function refreshExistingOpenFile(args: {
     commitCompare: file.commitCompare,
     pullRequestDiff: file.pullRequestDiff,
     branchOldPath: file.branchOldPath,
+    historyExecutableBitChange: file.historyExecutableBitChange,
     stagedInSubmodule: file.stagedInSubmodule,
     combinedAlternate: file.combinedAlternate,
     combinedAreaFilter: file.combinedAreaFilter,

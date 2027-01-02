@@ -85,6 +85,7 @@ export function buildCombinedDiffSections({
       status: entry.status,
       area: 'area' in entry ? entry.area : undefined,
       oldPath: entry.oldPath,
+      executableBitChange: entry.executableBitChange,
       added: entry.added,
       removed: entry.removed
     }

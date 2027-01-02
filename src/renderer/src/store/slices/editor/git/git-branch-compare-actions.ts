@@ -73,6 +73,7 @@ export function createGitBranchCompareActions(
               e.path === result.entries[i].path &&
               e.status === result.entries[i].status &&
               e.oldPath === result.entries[i].oldPath &&
+              e.executableBitChange === result.entries[i].executableBitChange &&
               e.added === result.entries[i].added &&
               e.removed === result.entries[i].removed
           )

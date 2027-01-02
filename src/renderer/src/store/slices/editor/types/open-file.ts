@@ -78,6 +78,7 @@ export type OpenFile = {
   commitCompare?: CommitCompareSnapshot
   pullRequestDiff?: PullRequestDiffSnapshot
   branchOldPath?: string
+  historyExecutableBitChange?: GitBranchChangeEntry['executableBitChange']
   stagedInSubmodule?: boolean
   combinedAlternate?: CombinedDiffAlternate
   combinedAreaFilter?: string

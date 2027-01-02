@@ -81,6 +81,7 @@ export function useCombinedDiffSectionActions({
         path: section.path,
         status: section.status as GitBranchChangeEntry['status'],
         oldPath: section.oldPath,
+        executableBitChange: section.executableBitChange,
         added: section.added,
         removed: section.removed
       }

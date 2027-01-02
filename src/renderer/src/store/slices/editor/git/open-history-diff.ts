@@ -25,7 +25,12 @@ import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 type HistoryDiffPatch = Pick<
   OpenFile,
-  'diffSource' | 'branchCompare' | 'commitCompare' | 'pullRequestDiff' | 'branchOldPath'
+  | 'diffSource'
+  | 'branchCompare'
+  | 'commitCompare'
+  | 'pullRequestDiff'
+  | 'branchOldPath'
+  | 'historyExecutableBitChange'
 >
 
 export function createOpenHistoryDiff(
@@ -149,7 +154,8 @@ export function createOpenHistoryDiff(
           branchCompare,
           commitCompare: undefined,
           pullRequestDiff: undefined,
-          branchOldPath: entry.oldPath
+          branchOldPath: entry.oldPath,
+          historyExecutableBitChange: entry.executableBitChange
         },
         contentOwner,
         call: {
@@ -179,7 +185,8 @@ export function createOpenHistoryDiff(
           branchCompare: undefined,
           commitCompare,
           pullRequestDiff: undefined,
-          branchOldPath: entry.oldPath
+          branchOldPath: entry.oldPath,
+          historyExecutableBitChange: entry.executableBitChange
         },
         contentOwner,
         call: {
@@ -223,7 +230,8 @@ export function createOpenHistoryDiff(
           branchCompare: undefined,
           commitCompare: undefined,
           pullRequestDiff,
-          branchOldPath: entry.oldPath
+          branchOldPath: entry.oldPath,
+          historyExecutableBitChange: undefined
         },
         contentOwner,
         call: {

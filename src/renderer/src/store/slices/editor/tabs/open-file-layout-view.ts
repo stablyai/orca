@@ -12,6 +12,7 @@ const DIFF_VIEW_FIELDS = [
   'commitCompare',
   'pullRequestDiff',
   'branchOldPath',
+  'historyExecutableBitChange',
   'stagedInSubmodule',
   'combinedAlternate',
   'combinedAreaFilter',
