@@ -1,5 +1,8 @@
 import { createContext, use } from 'react'
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { useFloatingPanelFocused } from '@/components/floating-terminal/focus/floating-terminal-focus-reporting'
+import { resolveFloatingWorkspaceSurfaceModel } from '@/components/floating-terminal/workspace/floating-workspace-surface-model'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -27,8 +30,29 @@ export function useActiveTabWorkspace(worktreeId: string, groupId: string): stri
   // A background window retains a selected tab. Use main's window signal so a focused
   // browser guest still counts, while a hidden or minimized window drops its context.
   const foreground = useWindowActive(enabled)
+  const panelFocused = useFloatingPanelFocused(foreground)
+  const floating = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+  const t = useTranslate()
+  // The panel owns focus independently of the underlying view and its active worktree.
+  const currentFloatingGroup = useAppStoreFieldsWhen(
+    panelFocused && floating,
+    [
+      'unifiedTabsByWorktree',
+      'groupsByWorktree',
+      'layoutByWorktree',
+      'activeGroupIdByWorktree',
+      'tabsByWorktree',
+      'browserTabsByWorktree',
+      'openFiles'
+    ],
+    (state) => {
+      const surface = resolveFloatingWorkspaceSurfaceModel(state)
+      return surface.kind === 'workspace' && surface.focusedGroupId === groupId
+    },
+    false
+  )
   return useAppStoreFieldsWhen(
-    foreground,
+    foreground && !panelFocused && !floating,
     [
       'activeView',
       'activePendingCreationId',
@@ -69,7 +93,9 @@ export function useActiveTabWorkspace(worktreeId: string, groupId: string): stri
       ]
       return [...new Set(parts.filter(Boolean))].join(', ')
     },
-    null
+    currentFloatingGroup
+      ? t('auto.components.settings.FloatingWorkspacePane.2374e81dd8', 'Floating workspace')
+      : null
   )
 }
 

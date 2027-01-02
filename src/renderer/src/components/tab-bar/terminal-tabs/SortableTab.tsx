@@ -26,6 +26,7 @@ import { useSortableTabContextMenu } from './use-sortable-tab-context-menu'
 import { useSortableTabDrag } from './use-sortable-tab-drag'
 import { type Translate, useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { agentStateProgressLabel } from '@/components/agent/status/AgentStateDot'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { tabAccessibleName, useActiveTabPrefix } from '../strip/active-tab-accessibility'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
@@ -227,7 +228,7 @@ export default function SortableTab({
     ? tabAccessibleName(
         prefix,
         fork ? forkMarkedNameText(t, displayTitle) : displayTitle,
-        tabActivityLabel(activityStatus, showUnreadActivity, t),
+        tabActivityLabel(activityStatus, showUnreadActivity, programProgress, t),
         identityDetail
       )
     : identityDetail
@@ -463,10 +464,15 @@ export default function SortableTab({
   )
 }
 
-function tabActivityLabel(status: TerminalTabActivityStatus, unread: boolean, t: Translate) {
+function tabActivityLabel(
+  status: TerminalTabActivityStatus,
+  unread: boolean,
+  progress: number | undefined,
+  t: Translate
+) {
   if (unread) {
     return t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
   }
   const dot = terminalTabActivityToAgentDotState(status)
-  return dot && agentStateLabel(dot, t)
+  return dot && agentStateProgressLabel(dot, progress, agentStateLabel(dot, t))
 }
