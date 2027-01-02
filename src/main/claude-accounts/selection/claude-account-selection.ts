@@ -1,3 +1,4 @@
+import { removedClaudeAccountSettingsPatch, saveClaudeConfigDir } from './claude-account-config-dir'
 import type {
   ClaudeManagedAccount,
   ClaudeManagedAccountSummary,
@@ -60,6 +61,7 @@ export type ClaudeAccountSettings = Pick<
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'managedAccountDisplayNames'
   | 'automaticAccountSwitchFloors'
+  | 'claudeConfigDirs'
 >
 
 export type ClaudeAccountStore = Pick<Store, 'updateSettingsAndFlush'> & {
@@ -98,6 +100,13 @@ export class ClaudeAccountSelection {
     (patch) => this.saveSettings(patch),
     (outcome) => this.selectionApplied(outcome)
   )
+
+  /** null accountId addresses System default; a null dir restores the default folder. */
+  saveConfigDir(accountId: string | null, dir: string | null, notifyChanged: () => void) {
+    const refreshSystemDefaultUsage = () => this.refreshUsage(undefined, { runtime: 'host' })
+    const deps = { rateLimits: this.rateLimits, refreshSystemDefaultUsage, notifyChanged }
+    return saveClaudeConfigDir(this.store, () => this.list(), accountId, dir, deps)
+  }
 
   list(mode?: 'folders', prefetched?: DefaultLogin): ClaudeRateLimitAccountsState {
     if (!mode) {
@@ -211,13 +220,7 @@ export class ClaudeAccountSelection {
       {},
       {
         notifyListeners: true,
-        deriveUpdates: ({ claudeManagedAccounts, managedAccountDisplayNames: display }) => {
-          const names = withManagedAccountDisplayName(display, 'claude', accountId, null)
-          return {
-            claudeManagedAccounts: claudeManagedAccounts.filter(({ id }) => id !== accountId),
-            ...(names ? { managedAccountDisplayNames: names } : {})
-          }
-        }
+        deriveUpdates: (settings) => removedClaudeAccountSettingsPatch(settings, accountId)
       }
     )
     this.rateLimits.evictInactiveClaudeCache(accountId)

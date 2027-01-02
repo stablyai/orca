@@ -121,6 +121,7 @@ export async function linkClaudeProfileDirectory(
       throw error
     }
   }
+  let removeDir = false
   if (entry?.isSymbolicLink()) {
     try {
       return realpathSync(target) === canonical ? 'unchanged' : 'user-owned'
@@ -128,12 +129,23 @@ export async function linkClaudeProfileDirectory(
       if (!isDefinitiveAbsence(error)) {
         throw error
       }
-      unlinkSync(target)
+      try {
+        unlinkSync(target)
+      } catch (unlinkError) {
+        if (platform !== 'win32') {
+          throw unlinkError
+        }
+        // Dangling Windows junctions are removed as directories.
+        removeDir = true
+      }
     }
   } else if (entry) {
     if (!entry.isDirectory() || readdirSync(target).length > 0) {
       return 'user-owned'
     }
+    removeDir = true
+  }
+  if (removeDir) {
     rmdirSync(target)
   }
   await ensureDirectory(dirname(target))
@@ -148,7 +160,7 @@ export async function isFilledDirectory(path: string): Promise<boolean> {
 }
 
 /** Names Orca never links; `synced` holds each claude.ai account's own skills. */
-function isReservedSkillName(name: string): boolean {
+export function isReservedSkillName(name: string): boolean {
   return name === 'synced' || name.startsWith('.')
 }
 
@@ -234,7 +246,8 @@ export async function copyClaudeProfileFile(
   source: string,
   target: string,
   render: (sourceText: Buffer) => Buffer = (sourceText) => sourceText,
-  record?: ClaudeProfileCopyRecord
+  record?: ClaudeProfileCopyRecord,
+  onManagedBytes?: (bytes: Buffer) => void
 ): Promise<ClaudeProfileSurfaceOutcome> {
   const last = record && (await readCopyRecord(record.path))
   let desired: Buffer
@@ -279,6 +292,7 @@ export async function copyClaudeProfileFile(
   if (!unchanged) {
     writeFileAtomically(target, desired, { mode: personal.mode & 0o777 })
   }
+  onManagedBytes?.(desired)
   // Recorded last: a crash in between can only make the copy count as edited.
   if (record && last !== desiredDigest) {
     await writePluginFileAtomically(record.path, desiredDigest, { mode: 0o600 })

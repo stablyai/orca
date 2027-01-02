@@ -39,6 +39,13 @@ export function registerClaudeAccountIpcHandlers(
       )
   )
   ipc.handle(
+    'claudeAccounts:setConfigDir',
+    (_event, args: { accountId: string | null; dir: string | null }) =>
+      claudeAccounts
+        .setAccountConfigDir(args.accountId, args.dir)
+        .then(claudeAccounts.withSystemDefaultSignInStatus)
+  )
+  ipc.handle(
     'claudeAccounts:select',
     (_event, args: { accountId: string | null } & ClaudeAccountSelectionTarget) =>
       args.runtime

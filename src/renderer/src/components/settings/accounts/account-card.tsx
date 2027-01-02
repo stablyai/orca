@@ -61,6 +61,7 @@ export function AccountCard({
   email,
   fullFacts = facts,
   detail,
+  folder,
   notes,
   info,
   usage,
@@ -90,6 +91,8 @@ export function AccountCard({
   fullFacts?: readonly string[]
   /** A sentence under the name, such as what a switch does; it wraps and is never cut. */
   detail?: ReactNode
+  /** A full-width line under the row, such as the account's config folder. */
+  folder?: ReactNode
   /** Facts about the account shown only on hover or focus of its name. */
   notes?: readonly (string | null | undefined)[]
   info?: ReactNode
@@ -320,6 +323,7 @@ export function AccountCard({
           {menu}
         </div>
       </div>
+      {folder ? <div className="mt-1 min-w-0">{folder}</div> : null}
     </div>
   )
 }

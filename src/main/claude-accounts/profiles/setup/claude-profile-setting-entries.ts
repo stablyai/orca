@@ -7,10 +7,11 @@ export function digestValue(entry: unknown): string {
 }
 
 // Beside the per-key digests, which an older Orca still reads.
-const ENTRY_DIGESTS = 'entryDigests'
+export const ENTRY_DIGESTS = 'entryDigests'
+export const PENDING_DIGEST = 'pending'
 // Claude adds single entries to these in the account's own file.
 const ENTRY_SETTINGS = ['permissions', 'enabledPlugins', 'extraKnownMarketplaces']
-const RULE_LISTS = new Set(['allow', 'deny', 'ask', 'additionalDirectories'])
+export const RULE_LISTS = new Set(['allow', 'deny', 'ask', 'additionalDirectories'])
 
 export function isEntrySetting(key: string): boolean {
   return ENTRY_SETTINGS.includes(key)
@@ -58,7 +59,8 @@ function mergeRules(
   name: string,
   shared: unknown,
   own: unknown,
-  last: readonly unknown[] | undefined
+  last: readonly unknown[] | undefined,
+  pending = false
 ): unknown {
   const sharedRules = shared === undefined ? [] : shared
   const ownRules = own === undefined ? [] : own
@@ -71,7 +73,7 @@ function mergeRules(
     const synced = new Set(last)
     const current = new Set(sharedRules)
     kept = ownRules.filter((rule) => current.has(rule) || !synced.has(digestValue(rule)))
-    added = sharedRules.filter((rule) => !synced.has(digestValue(rule)))
+    added = pending ? sharedRules : sharedRules.filter((rule) => !synced.has(digestValue(rule)))
   } else {
     // A removed grant must not linger; a restriction must not vanish.
     kept = name === 'deny' || name === 'ask' ? ownRules : []
@@ -96,6 +98,7 @@ export function mergeSettingEntries(
   if (!isPlainRecord(sharedEntries) || !isPlainRecord(ownEntries)) {
     return shared
   }
+  const pending = record[key] === PENDING_DIGEST
   const last = lastEntries(key, record)
   const defaults = new Map(Object.entries(sharedEntries))
   const synced = new Map(Object.entries(last ?? {}))
@@ -104,13 +107,13 @@ export function mergeSettingEntries(
     const entry = defaults.get(name)
     const before = synced.get(name)
     const now = defaults.has(name) ? digestEntry(key, name, entry) : undefined
-    if (last && JSON.stringify(before) === JSON.stringify(now)) {
+    if (last && !pending && JSON.stringify(before) === JSON.stringify(now)) {
       continue
     }
     let value = entry
     if (key === 'permissions' && RULE_LISTS.has(name)) {
       const rules = Array.isArray(before) ? before : last && !synced.has(name) ? [] : undefined
-      value = mergeRules(name, entry, merged.get(name), rules)
+      value = mergeRules(name, entry, merged.get(name), rules, pending)
     }
     if (value === undefined) {
       merged.delete(name)

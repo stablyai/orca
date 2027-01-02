@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   link,
   lstat,
+  mkdir,
   readdir,
   readlink,
   realpath,
@@ -38,6 +39,8 @@ export type MergedDirectoryLinkArgs = {
   /** The shared folder it links to; created when missing. */
   destination: string
   platform: NodeJS.Platform
+  /** False prevents recreating missing parent directories (e.g. a disappeared user-chosen root). */
+  createDestinationParents?: boolean
   /** Problems that leave the link published, such as retained conflicts. */
   onWarning: (error: unknown) => void
   /**
@@ -198,7 +201,20 @@ export async function mergeDirectoryIntoLink(
 ): Promise<MergedDirectoryLinkOutcome> {
   const { source, destination } = args
   const pending = `${source}${MERGE_PENDING_SUFFIX}`
-  await ensureDirectory(destination)
+  await (args.createDestinationParents === false
+    ? mkdir(destination).catch(async (error: unknown) => {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          error.code === 'EEXIST' &&
+          (await stat(destination)).isDirectory()
+        ) {
+          return
+        }
+        throw error
+      })
+    : ensureDirectory(destination))
   const destinationDevice = (await stat(destination, { bigint: true })).dev
   const sameDevice = async (file: string): Promise<boolean> =>
     (await stat(file, { bigint: true })).dev === destinationDevice

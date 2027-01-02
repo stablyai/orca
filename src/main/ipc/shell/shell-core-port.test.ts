@@ -2,7 +2,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type * as Esbuild from 'esbuild'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import type * as NodePath from 'node:path'
 import { MessageChannel } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -41,7 +41,8 @@ vi.mock('node:path', async () => {
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, IpcHandleListener>(),
   showMessageBox: vi.fn<() => Promise<{ response: number }>>(),
-  showOpenDialog: vi.fn<() => Promise<{ canceled: boolean; filePaths: string[] }>>(),
+  showOpenDialog:
+    vi.fn<(...args: unknown[]) => Promise<{ canceled: boolean; filePaths: string[] }>>(),
   showItemInFolder: vi.fn<(filePath: string) => void>(),
   statWithoutArchiveLock: vi.fn<() => Promise<object>>()
 }))
@@ -402,5 +403,29 @@ describe('shell backend desktop actions', () => {
       source: 'future'
     })
     await expect(coreCalls.getSshTarget('missing')).resolves.toBeNull()
+  })
+
+  it('expands Windows and POSIX home prefixes in shell:pickDirectory defaultPath', async () => {
+    const backend = startBackend('{}')
+    const main = startMain(backend)
+    const home = homedir()
+    const cases = [
+      ['~\\.claude', `${home.replace(/\//g, '\\')}\\.claude`],
+      ['~/.claude-personal', `${home.replace(/\//g, '\\')}\\.claude-personal`],
+      ['~', home],
+      ['~other\\.claude', '~other\\.claude']
+    ] as const
+
+    for (const [input, expected] of cases) {
+      mocks.showOpenDialog.mockReset()
+      mocks.showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] })
+      await expect(
+        main.invoke('shell:pickDirectory', { defaultPath: input, showHiddenFiles: true })
+      ).resolves.toBeNull()
+      expect(mocks.showOpenDialog).toHaveBeenCalledWith({
+        defaultPath: expected,
+        properties: ['openDirectory', 'showHiddenFiles']
+      })
+    }
   })
 })

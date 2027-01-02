@@ -23,7 +23,18 @@ function fixture() {
     writeFileSync(file, JSON.stringify({ env: { ANTHROPIC_BASE_URL: address, ...env } }))
   write()
   const read = () => JSON.parse(readFileSync(file, 'utf8')).env.ANTHROPIC_BASE_URL
-  return { selected: 'saved', defaults: {}, dataRoot, userHome, profile, file, marker, write, read }
+  return {
+    selected: 'saved',
+    saved: ['saved'],
+    defaults: {},
+    dataRoot,
+    userHome,
+    profile,
+    file,
+    marker,
+    write,
+    read
+  }
 }
 
 let f: ReturnType<typeof fixture>
@@ -46,18 +57,16 @@ function launchRouter(
     userHome: f.userHome,
     env,
     getSettings: () => ({
-      claudeManagedAccounts: [
-        {
-          id: 'saved',
-          email: 'saved@example.invalid',
-          managedAuthPath: f.profile.home,
-          managedAuthRuntime: 'host',
-          authMethod: 'subscription-oauth',
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        }
-      ],
+      claudeManagedAccounts: f.saved.map((id) => ({
+        id,
+        email: `${id}@example.invalid`,
+        managedAuthPath: f.profile.home,
+        managedAuthRuntime: 'host',
+        authMethod: 'subscription-oauth',
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      })),
       activeClaudeManagedAccountId: f.selected,
       agentDefaultEnv: { claude: f.defaults },
       disabledTuiAgents: [],
@@ -112,4 +121,20 @@ it('shares one update across startup and concurrent launches before sync', async
   await Promise.all(launches)
   expect(new Set(observed)).toEqual(new Set(['']))
   expect(pause.writes()).toBe(1)
+})
+
+it('moves on to the account selected while the previous one failed its check', async () => {
+  f.saved.push('other')
+  const other = describeClaudeProfile(f.dataRoot, 'other', f.profile.target)
+  prepareClaudeProfileDirectory(f.dataRoot, other, f.userHome)()
+  const write = publication.writePluginFileAtomically
+  vi.spyOn(publication, 'writePluginFileAtomically').mockImplementation(async (path, ...rest) => {
+    if (!path.startsWith(dirname(f.profile.home))) {
+      return write(path, ...rest)
+    }
+    f.selected = 'other'
+    throw Object.assign(new Error('unavailable'), { code: 'EIO' })
+  })
+  expect((await launchRouter().prepareLaunch()).configDir).toBe(other.home)
+  expect(f.read()).toBe(address)
 })

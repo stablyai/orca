@@ -5,7 +5,8 @@ import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
-  CLAUDE_PROFILE_POINTER_ENV
+  CLAUDE_PROFILE_POINTER_ENV,
+  CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { isClaudeFolderLoginForAccount } from '../../selection/observed-claude-managed-login'
 import {
@@ -14,6 +15,8 @@ import {
   readClaudeFolderLoginAsync
 } from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
+import type { ClaudeAccountSelectionTarget } from '../../selection/runtime-selection'
+import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
 
 /** Non-blocking mismatch check for active rate-limit fetches. */
 export async function isClaudeAccountFolderMismatchedAsync(
@@ -39,16 +42,21 @@ export function claudeAccountUsagePreparation(
     | 'systemDefaultLogin'
     | 'systemDefaultHome'
     | 'accountHome'
+    | 'configDirs'
   >,
   accountId: string
 ): ClaudeRuntimeAuthPreparation {
-  const systemResult = (): ClaudeRuntimeAuthPreparation => ({
-    configDir: router.systemDefaultHome(),
-    envPatch: {},
-    provenance: 'system',
-    // An email-only login match is not proof this is the saved account's own reading.
-    readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
-  })
+  const systemResult = (): ClaudeRuntimeAuthPreparation => {
+    // Setting CLAUDE_CONFIG_DIR for System default changes its Keychain identity; a chosen folder means to.
+    const chosen = router.configDirs.chosen(null)
+    return {
+      configDir: router.systemDefaultHome(),
+      envPatch: chosen ? { CLAUDE_CONFIG_DIR: chosen } : {},
+      provenance: 'system',
+      // An email-only login match is not proof this is the saved account's own reading.
+      readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
+    }
+  }
   if (accountId === HOST_SYSTEM_DEFAULT_USAGE_IDS.claude) {
     return systemResult()
   }
@@ -79,15 +87,26 @@ export function claudeAccountUsagePreparation(
 
 export function claudeHostLaunchEnv(
   pointerPath: string,
-  routedHome: string | null
+  routedHome: string | null,
+  /** The folder chosen for System default in Settings. */
+  systemDefaultConfigDir?: string
 ): ClaudeEnvPatch {
-  return {
-    [CLAUDE_PROFILE_POINTER_ENV]: pointerPath,
-    // Preserve the user's inherited CLAUDE_CONFIG_DIR for System default.
-    ...(routedHome
-      ? { CLAUDE_CONFIG_DIR: routedHome, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: routedHome }
-      : {})
+  if (routedHome) {
+    return {
+      [CLAUDE_PROFILE_POINTER_ENV]: pointerPath,
+      CLAUDE_CONFIG_DIR: routedHome,
+      [CLAUDE_INJECTED_CONFIG_DIR_ENV]: routedHome
+    }
   }
+  // Without a chosen folder, preserve the user's inherited CLAUDE_CONFIG_DIR for System default.
+  // A chosen one is the user's own value, so it is not marked as injected.
+  return systemDefaultConfigDir
+    ? {
+        [CLAUDE_PROFILE_POINTER_ENV]: pointerPath,
+        CLAUDE_CONFIG_DIR: systemDefaultConfigDir,
+        [CLAUDE_USER_CONFIG_DIR_ENV]: systemDefaultConfigDir
+      }
+    : { [CLAUDE_PROFILE_POINTER_ENV]: pointerPath }
 }
 
 export function claudeHostLaunchPreparation(
@@ -107,5 +126,36 @@ export function claudeHostLaunchPreparation(
       runtime: 'host',
       wslDistro: null
     }
+  }
+}
+
+/** A broken account selection must not prevent opening a terminal. */
+export function claudeHostTerminalEnv(args: {
+  dataRoot: string
+  pointerPath: string
+  envResolved: boolean
+  target?: ClaudeAccountSelectionTarget
+  baseEnv: () => ClaudeEnvPatch
+  writePointer: () => boolean
+  routedProfile: () => ClaudeProfileDescriptor | null
+  setUpInBackground: (profile: ClaudeProfileDescriptor) => void
+  launchEnv: () => ClaudeEnvPatch
+}): ClaudeEnvPatch {
+  if (args.target?.runtime === 'wsl') {
+    return { [CLAUDE_PROFILE_POINTER_ENV]: `~/${wslClaudeProfilePointer(args.dataRoot)}` }
+  }
+  const base = args.baseEnv()
+  if (!args.envResolved) {
+    return base
+  }
+  try {
+    args.writePointer()
+    const profile = args.routedProfile()
+    if (profile) {
+      args.setUpInBackground(profile)
+    }
+    return { ...base, ...args.launchEnv() }
+  } catch {
+    return base
   }
 }

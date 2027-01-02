@@ -15,6 +15,9 @@ import {
 } from './claude-sign-in-again'
 import { claudeAccountRowCopy } from './claude-account-row-copy'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
+import { ClaudeConfigFolderLine } from './claude-config-folder-line'
+import { pickClaudeConfigFolder } from './pick-claude-config-folder'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
@@ -131,6 +134,38 @@ export function renderClaudeAccountRow(
       fullFacts={copy.fullFacts}
       email={copy.email}
       problem={copy.problem}
+      folder={
+        // A login-less account runs on System default, so its own folder would not be used.
+        account.configDir &&
+        !account.runsOnSystemDefault &&
+        !isRemoteAccountScope &&
+        !isWebClientLocation() &&
+        accountRuntimeView.runtime === 'host' ? (
+          <ClaudeConfigFolderLine
+            dir={account.configDir}
+            chosen={account.configDirChosen === true}
+            problem={account.configDirProblem}
+            systemDefault={false}
+            identity={copy.identity}
+            disabled={isBusy}
+            t={t}
+            onChange={() =>
+              void runClaudeAccountAction(
+                `configDir:${account.id}`,
+                () => pickClaudeConfigFolder(account.id, account.configDir, claudeAccounts),
+                accountRuntimeView
+              )
+            }
+            onReset={() =>
+              void runClaudeAccountAction(
+                `configDir:${account.id}`,
+                () => window.api.claudeAccounts.setConfigDir({ accountId: account.id, dir: null }),
+                accountRuntimeView
+              )
+            }
+          />
+        ) : undefined
+      }
       info={
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}

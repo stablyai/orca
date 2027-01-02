@@ -21,6 +21,7 @@ import { resolveLoginShellEnvironment } from '../../shell-environment/login-shel
 import { readUserClaudeConfigDir } from '../profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../profiles/routing/claude-profile-installed-router'
 import { claudeStateFileAsync } from '../sign-in/claude-account-folder'
+import { withClaudeConfigDirFields } from './claude-account-config-dir'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 const CACHE_LIMIT = 16
@@ -258,6 +259,7 @@ export async function withClaudeSystemDefaultSignInStatus(
   state: ClaudeRateLimitAccountsState,
   systemDefaultHome: () => string
 ): Promise<ClaudeRateLimitAccountsState> {
+  state = await withClaudeConfigDirFields(state)
   const inUse = state.activeAccountId === null
   if (!inUse && state.systemDefaultEmail) {
     return state

@@ -23078,7 +23078,8 @@
           },
           "accounts": {
             "signInHostOnly": "Adding or re-signing an account is only available in the desktop app on the computer running Orca.",
-            "claudeWslDefaultUnavailable": "Switching a WSL lane back to the Claude CLI login is only available in the desktop app."
+            "claudeWslDefaultUnavailable": "Switching a WSL lane back to the Claude CLI login is only available in the desktop app.",
+            "configFolderHostOnly": "Config folders can be changed only in the desktop app on the computer running Orca."
           },
           "copilotAccounts": {
             "hostOnly": "Copilot CLI sign-in details are only readable on the computer running Orca."
@@ -29403,7 +29404,15 @@
       "personalOrganization": "Personal",
       "signedInAsOther": "Signed in as {{value0}} instead. Sign in again to use this account",
       "signedInAsOtherShort": "Signed in as {{value0}} instead",
-      "systemDefaultSignInSteps": "Run this in a new terminal on {{value0}}, then refresh usage."
+      "systemDefaultSignInSteps": "Run this in a new terminal on {{value0}}, then refresh usage.",
+      "configFolderMissing": "Folder not found",
+      "configFolderNotFolder": "Not a folder",
+      "configFolderUnreadable": "Can't read folder",
+      "configAndLoginFolder": "Config and login folder",
+      "configFolder": "Config folder",
+      "changeConfigFolder": "Change",
+      "useDefaultConfigFolder": "Use default",
+      "configFolderBlocksChats": "Chats on this account won't start until you change it."
     },
     "codex": {
       "signInAgain": "Sign in again",

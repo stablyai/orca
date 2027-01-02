@@ -14,6 +14,9 @@ import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
+import { ClaudeConfigFolderLine } from './claude-config-folder-line'
+import { pickClaudeConfigFolder } from './pick-claude-config-folder'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { AccountCard } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { SignInStepsButton } from '../account-problem'
@@ -52,6 +55,16 @@ async function readUnusedClaudeLogins(): Promise<void> {
   await appStoreActions.fetchInactiveClaudeAccountUsage()
   // The readings are pushed on their own; take them in before calling the read over.
   await appStoreActions.fetchRateLimits()
+}
+
+/** Keeps the System default card reachable whenever it is active, has a login, or has a chosen config folder. */
+export function shouldShowClaudeSystemDefaultRow(args: {
+  systemActive: boolean
+  noLogin: boolean
+  rowWaits: boolean
+  chosenConfigDir: boolean
+}): boolean {
+  return args.systemActive || args.chosenConfigDir || !(args.noLogin || args.rowWaits)
 }
 
 /** Asks once while `needed`, and is true until that read is over, whether or not it answered. */
@@ -220,9 +233,19 @@ function ClaudeAccounts({
       <SignInStepsButton identity={systemIdentity} problem={systemProblem} />
     ))
   const accountInUse = visibleClaudeAccounts.find(({ id }) => id === summary.accountId)
-  // Without a login there is nothing to switch back to.
+  const hasHostConfigFolder = Boolean(
+    claudeAccounts.systemDefaultConfigDir &&
+    !isRemoteAccountScope &&
+    !isWebClientLocation() &&
+    accountRuntime.runtime === 'host'
+  )
   const showSystem =
-    (summary.systemActive || !(noLogin || rowWaits)) && match(systemLabel, systemDefaultEmail)
+    shouldShowClaudeSystemDefaultRow({
+      systemActive: summary.systemActive,
+      noLogin,
+      rowWaits,
+      chosenConfigDir: hasHostConfigFolder && claudeAccounts.systemDefaultConfigDirChosen === true
+    }) && match(systemLabel, systemDefaultEmail)
   return (
     <AccountProvider
       id="accounts-claude"
@@ -308,9 +331,36 @@ function ClaudeAccounts({
                         )
                       : undefined
                 }
+                folder={
+                  hasHostConfigFolder && claudeAccounts.systemDefaultConfigDir ? (
+                    <ClaudeConfigFolderLine
+                      dir={claudeAccounts.systemDefaultConfigDir}
+                      chosen={claudeAccounts.systemDefaultConfigDirChosen === true}
+                      problem={claudeAccounts.systemDefaultConfigDirProblem}
+                      systemDefault
+                      identity={systemIdentity}
+                      disabled={claudeAction !== 'idle' || accountRuntimeUnavailable}
+                      t={t}
+                      onChange={() =>
+                        void runClaudeAccountAction('configDir:system', () =>
+                          pickClaudeConfigFolder(
+                            null,
+                            claudeAccounts.systemDefaultConfigDir,
+                            claudeAccounts
+                          )
+                        )
+                      }
+                      onReset={() =>
+                        void runClaudeAccountAction('configDir:system', () =>
+                          window.api.claudeAccounts.setConfigDir({ accountId: null, dir: null })
+                        )
+                      }
+                    />
+                  ) : undefined
+                }
                 onSelect={
                   // Choosing this login again cannot sign it in.
-                  systemProblem || (summary.systemActive && !systemInUse)
+                  noLogin || systemProblem || (summary.systemActive && !systemInUse)
                     ? undefined
                     : () =>
                         void runClaudeAccountAction('select:system', () =>

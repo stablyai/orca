@@ -45,5 +45,8 @@ export type ShellApi = {
   pickImage: () => Promise<string | null>
   pickRepoIconImage: () => Promise<RepoIconPickResult>
   pickAudio: () => Promise<string | null>
-  pickDirectory: (args: { defaultPath?: string }) => Promise<string | null>
+  pickDirectory: (args: {
+    defaultPath?: string
+    showHiddenFiles?: boolean
+  }) => Promise<string | null>
 }

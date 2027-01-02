@@ -70,6 +70,7 @@ export type ProviderAccountAction =
   | `reauth:${string}`
   | `remove:${string}`
   | `select:${string}`
+  | `configDir:${string}`
 
 export type RemoveAccountTarget = {
   id: string

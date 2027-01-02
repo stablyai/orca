@@ -20,6 +20,8 @@ export const claudeAccountsApi = {
   remove: (args: { accountId: string }) => ipcRenderer.invoke('claudeAccounts:remove', args),
   rename: (args: { accountId: string; displayName: string | null }) =>
     ipcRenderer.invoke('claudeAccounts:rename', args),
+  setConfigDir: (args: { accountId: string | null; dir: string | null }) =>
+    ipcRenderer.invoke('claudeAccounts:setConfigDir', args),
   select: (args: {
     accountId: string | null
     runtime?: 'host' | 'wsl'
