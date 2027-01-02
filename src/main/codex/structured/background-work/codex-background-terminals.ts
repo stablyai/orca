@@ -25,6 +25,7 @@ export type CodexBackgroundTerminal = {
 // Bound unanswered stops so other session actions can proceed.
 const CODEX_BACKGROUND_TERMINAL_TIMEOUT_MS = 10_000
 const MAX_LIST_PAGES = 32
+const inFlightCommandChecks = new WeakMap<CodexSession, Set<Promise<void>>>()
 
 export function boundedTimeout(timeoutMs: number | undefined): number {
   return Math.min(
@@ -251,34 +252,48 @@ export function settleCodexUnprovenCommands(
     if (itemIds.length === 0) {
       continue
     }
-    void listCodexThreadBackgroundTerminals(session.connection, threadId, deps.requestTimeoutMs)
+    let inFlight = inFlightCommandChecks.get(session)
+    if (!inFlight) {
+      inFlight = new Set()
+      inFlightCommandChecks.set(session, inFlight)
+    }
+    const check = listCodexThreadBackgroundTerminals(
+      session.connection,
+      threadId,
+      deps.requestTimeoutMs
+    )
       .then((terminals) => {
-        // A Codex that can't list terminals can't prove any command ended.
-        if (terminals && sessions.get(sessionId) === session && !session.ended) {
-          const listed = {
-            itemIds: new Set(terminals.flatMap(({ itemId }) => itemId ?? [])),
-            processIds: new Set(terminals.map(({ processId }) => processId))
-          }
-          const ended = session.backgroundTasks.endUnlisted(
-            threadId,
-            itemIds.filter(mayHaveProcess),
-            listed
-          )
-          const admission = session.translator?.settleGoneCommands(session, threadId, ended)
-          if (admission && !admission.accepted) {
-            deps.logger?.warn('Codex commands that ended unseen could not be settled in the chat', {
-              scope: 'codex-background-terminals',
-              sessionId,
-              reason: admission.reason
-            })
-          }
-          session.backgroundTasks.adoptListed(terminals)
-          session.backgroundTasks.publishChildWork()
+        if (sessions.get(sessionId) !== session || session.ended) {
+          return
         }
+        // A Codex that can't list terminals can't prove any command ended.
+        if (terminals === null) {
+          session.backgroundTasks.noteTerminalListUnsupported()
+          return
+        }
+        const listed = {
+          itemIds: new Set(terminals.flatMap(({ itemId }) => itemId ?? [])),
+          processIds: new Set(terminals.map(({ processId }) => processId))
+        }
+        const ended = session.backgroundTasks.endUnlisted(
+          threadId,
+          itemIds.filter(mayHaveProcess),
+          listed
+        )
+        const admission = session.translator?.settleGoneCommands(session, threadId, ended)
+        if (admission && !admission.accepted) {
+          deps.logger?.warn('Codex commands that ended unseen could not be settled in the chat', {
+            scope: 'codex-background-terminals',
+            sessionId,
+            reason: admission.reason
+          })
+        }
+        session.backgroundTasks.adoptListed(terminals)
+        session.backgroundTasks.publishChildWork()
       })
       .catch((error: unknown) => {
         if (error instanceof CodexAppServerTimeoutError) {
-          // A slow answer proves nothing; the session's next frame asks again.
+          // A slow answer proves nothing; the session's next frame or idle sweep asks again.
           session.backgroundTasks.markUnprovenCommands(threadId, itemIds)
         } else {
           deps.logger?.warn('Codex background commands could not be checked', {
@@ -288,7 +303,40 @@ export function settleCodexUnprovenCommands(
           })
         }
       })
+      .finally(() => {
+        inFlight.delete(check)
+        if (inFlight.size === 0) {
+          inFlightCommandChecks.delete(session)
+        }
+      })
+    inFlight.add(check)
   }
+}
+
+/** Re-checks surviving backgrounded processes on idle sweeps so a command that exited silently
+ *  after an earlier check (or timed out while idle) does not stay stuck until another turn ends. */
+export function reconcileCodexStaleBackgroundCommands(
+  sessions: ReadonlyMap<string, CodexSession>,
+  sessionId: string,
+  deps: Pick<CodexStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger'>
+): boolean {
+  const session = sessions.get(sessionId)
+  if (
+    !session ||
+    session.ended ||
+    session.dispatchPending ||
+    (session.activeTurnIds?.size ?? 0) > 0 ||
+    session.connection.relay?.holdsOutput?.() ||
+    session.backgroundTasks.terminalListUnsupported ||
+    (inFlightCommandChecks.get(session)?.size ?? 0) > 0
+  ) {
+    return false
+  }
+  const marked = session.backgroundTasks.markBackgroundedProcessesUnproven()
+  if (marked || session.backgroundTasks.hasUnprovenCommands) {
+    settleCodexUnprovenCommands(sessions, sessionId, session, deps)
+  }
+  return false
 }
 
 /** Runs async background-work probes after a frame's journal and child-work writes land. */

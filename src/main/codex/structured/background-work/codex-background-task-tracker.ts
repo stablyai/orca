@@ -69,6 +69,14 @@ export class CodexBackgroundTaskTracker {
     return this.terminalStops === 'supported'
   }
 
+  get terminalListUnsupported(): boolean {
+    return this.terminalStops === 'unsupported'
+  }
+
+  noteTerminalListUnsupported(): void {
+    this.terminalStops = 'unsupported'
+  }
+
   /** Starts one probe once a command has a process ID; unknown results permit retry. */
   beginTerminalStopProbe(): boolean {
     if (this.terminalStops !== 'unknown' || !this.commands.holdsProcess) {
@@ -178,6 +186,14 @@ export class CodexBackgroundTaskTracker {
 
   takeUnprovenCommands(): ReadonlyMap<string, readonly string[]> {
     return this.commands.takeUnproven()
+  }
+
+  get hasUnprovenCommands(): boolean {
+    return this.commands.hasUnproven
+  }
+
+  markBackgroundedProcessesUnproven(): boolean {
+    return this.commands.markBackgroundedProcessesUnproven()
   }
 
   markUnprovenCommands(threadId: string, itemIds: readonly string[]): void {

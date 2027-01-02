@@ -34,6 +34,7 @@ import * as requestEndWait from '../turns/codex-request-end-wait'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
 import {
   listCodexThreadBackgroundTerminals,
+  reconcileCodexStaleBackgroundCommands,
   runCodexBackgroundWorkProbes
 } from '../background-work/codex-background-terminals'
 import * as backgroundStops from '../background-work/codex-background-task-stops'
@@ -204,6 +205,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.sessions.get(sessionId)?.backgroundTasks.state
 
   relayOpenWork = backgroundStops.codexRelayOpenWork(this.sessions)
+  reconcileStaleChildWork: NonNullable<SessionAdapter['reconcileStaleChildWork']> = (sessionId) =>
+    reconcileCodexStaleBackgroundCommands(this.sessions, sessionId, this.deps)
   keptLaunchOutgrown: NonNullable<SessionAdapter['keptLaunchOutgrown']> = (id, outdated, owes) =>
     codexSessionLaunchOutgrown(
       this.sessions.get(id),
