@@ -10,6 +10,8 @@ import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
 
 const FIRST_PAUSE_MS = 60_000
 const LONGEST_PAUSE_MS = 60 * FIRST_PAUSE_MS
+/** The longest pause, and room for the CLI's own retries: a failure later than this is a new outage. */
+const SAME_OUTAGE_MS = 2 * LONGEST_PAUSE_MS
 /** About half a day without a model; after that a person has to start the agent again. */
 const MAX_REPOINTS = 17
 /** Unread mail announced earlier than this before the outage is mail the agent chose to leave. */
@@ -44,9 +46,9 @@ export class OutageMailRepoint {
       return
     }
     const lead = row?.mainAgent
-    const outage = this.outages.get(paneKey)
+    const last = this.outages.get(paneKey)
     if (!row || !lead?.failure || !agentTurnHitOutage(lead.failure)) {
-      clearTimeout(outage?.timer)
+      clearTimeout(last?.timer)
       // Until a turn under way ends, the outage may not be over.
       if (!lead || lead.state === 'done') {
         this.outages.delete(paneKey)
@@ -54,11 +56,12 @@ export class OutageMailRepoint {
       return
     }
     const failedAt = lead.stateStartedAt
+    const outage = this.outageAt(paneKey, failedAt)
     // A restart brings back old failures too: work given up days ago is not for Orca to start again.
     if (outage?.failedAt === failedAt || (!outage && Date.now() - failedAt > LONGEST_PAUSE_MS)) {
       return
     }
-    clearTimeout(outage?.timer)
+    clearTimeout(last?.timer)
     this.pause(paneKey, {
       since: outage?.since ?? failedAt,
       failedAt,
@@ -74,11 +77,18 @@ export class OutageMailRepoint {
     return told ? { ...row, attentionTurnAt: told.at } : row
   }
 
+  /** The pane's outage, if a turn that failed then still belongs to it. */
+  private outageAt(paneKey: string, failedAt: number): Outage | undefined {
+    const outage = this.outages.get(paneKey)
+    return outage && failedAt - outage.failedAt <= SAME_OUTAGE_MS ? outage : undefined
+  }
+
   private toldAlready(row: AgentTurnEndRow): Outage['told'] | undefined {
-    const told = this.outages.get(row.paneKey)?.told
     const lead = row.mainAgent
+    const told = lead && this.outageAt(row.paneKey, lead.stateStartedAt)?.told
     return told &&
-      lead?.failure?.error === told.error &&
+      lead.failure?.error === told.error &&
+      agentTurnHitOutage(lead.failure) &&
       lead.stateStartedAt !== told.at &&
       isMessagePointer(row.prompt)
       ? told
