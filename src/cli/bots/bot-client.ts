@@ -47,9 +47,10 @@ type HostBot = Bot &
 /** The bot named by id or name (any case), with what its host's Orca Cloud takes. */
 export async function findBot(
   client: HandlerContext['client'],
-  selector: string
+  selector: string,
+  options?: { timeoutMs: number }
 ): Promise<HostBot> {
-  const { result } = await callBots(client, 'bots.list')
+  const { result } = await client.call('bots.list', undefined, options)
   const bot = botOfTypedName(result.bots, selector)
   if (!bot) {
     throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)

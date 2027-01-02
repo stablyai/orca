@@ -26,7 +26,11 @@ import { columnField, formatAutomationRunPrecheck } from './automation-runs-form
 
 export type AutomationListPayload = RuleWarnings & RpcResultByMethod['automation.list']
 
-export type AutomationShowPayload = RuleWarnings & RpcResultByMethod['automation.show']
+export type AutomationShowPayload = RuleWarnings &
+  RpcResultByMethod['automation.show'] & {
+    /** Set by the CLI after a save when it could not read whether the bot is paused. */
+    nextRunUnknown?: boolean
+  }
 
 /** An event-only automation stores a placeholder schedule so older Orcas never run it; JSON shows none. */
 export function automationJson(automation: Automation) {
@@ -201,11 +205,13 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
           )})`
         : 'none'
     }`,
-    ...(hasAutomationSchedule(automation)
-      ? [`nextRunAt: ${formatNextRun(automation, botPaused)}`]
-      : automation.once && hasNoNextRun(automation, botPaused)
-        ? ['nextRunAt: none']
-        : []),
+    ...(result.nextRunUnknown
+      ? ['nextRunAt: unknown']
+      : hasAutomationSchedule(automation)
+        ? [`nextRunAt: ${formatNextRun(automation, botPaused)}`]
+        : automation.once && hasNoNextRun(automation, botPaused)
+          ? ['nextRunAt: none']
+          : []),
     ...projectLines,
     `workspaceMode: ${automation.workspaceMode}`,
     // The saved choice only: what an unset choice does depends on the host's Orca version.

@@ -116,11 +116,14 @@ export async function printSavedAutomation(
   // Read after the save, whose reply does not say that the bot is paused; the save stands if this fails.
   const bot =
     !json && automation.bot && showsNextRun
-      ? await findBot(client, automation.bot.botId).catch(() => null)
-      : null
-  const pausedBotAutomationIds = bot?.paused ? [automation.id] : undefined
+      ? await findBot(client, automation.bot.botId, { timeoutMs: 10_000 }).catch(() => null)
+      : undefined
+  const shown = {
+    pausedBotAutomationIds: bot?.paused ? [automation.id] : undefined,
+    nextRunUnknown: bot === null
+  }
   printAutomationResult(saved, json, (value) =>
-    [formatAutomationShow({ ...value, pausedBotAutomationIds }), ...(note ? [note] : [])].join('\n')
+    [formatAutomationShow({ ...value, ...shown }), ...(note ? [note] : [])].join('\n')
   )
 }
 
