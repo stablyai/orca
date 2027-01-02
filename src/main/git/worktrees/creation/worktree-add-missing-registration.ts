@@ -160,9 +160,6 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   } = args
   const createsNewBranch =
     !options.checkoutExistingBranch && addArgs.includes('-b') && branch.length > 0
-  // Only the checkout may be rolled back then: the branch is the user's.
-  const reusesBranchAtNewPath =
-    options.checkoutExistingBranch === true && options.pathProvenAbsent === true
   const commandStartPoint =
     base?.startPoint ??
     (base?.effectiveBaseOid ? `${base.effectiveBaseOid}^{commit}` : base?.effectiveBase)
@@ -201,7 +198,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
     // Without `-b`, Git refuses a taken path or branch with 128, so a checkout found there may be another create's.
     const refusedExitCode = createsNewBranch ? '255' : '128'
     if (
-      !(createsNewBranch || reusesBranchAtNewPath) ||
+      (!createsNewBranch && !options.checkoutExistingBranch) ||
       options.signal?.aborted ||
       error instanceof GitCommandTimeoutError ||
       getErrorCode(error) === refusedExitCode
@@ -220,7 +217,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
           return
         }
         // Git junk-cleans a failed checkout (exit 128) but keeps the new branch.
-        if (createsNewBranch && getErrorCode(error) === '128') {
+        if (getErrorCode(error) === '128') {
           // No OID shortcut: the branch must also have the single "Created from <start>" reflog entry.
           await deleteStrayCreatedBranch(repoPath, branch, commandStartPoint, undefined, options)
         }
