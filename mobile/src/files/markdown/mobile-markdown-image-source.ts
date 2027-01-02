@@ -6,6 +6,7 @@ import {
 import { fileLinkPathEnd } from '#shared/file-links/file-link-location'
 import { translate } from '../../i18n/mobile-i18n'
 import { routeMarkdownHref } from '../../components/markdown/links/markdown-href-routing'
+import type { MobileFileMedia } from '../media/mobile-file-media'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { loadMobileFilePreview } from '../preview/mobile-file-preview-request'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
@@ -43,19 +44,38 @@ export function markdownImageLocalPath(href: string): string {
   return local.startsWith('#') ? '' : local.slice(0, fileLinkPathEnd(local)).trimEnd()
 }
 
+export type MarkdownPreviewImageSource =
+  | { kind: 'uri'; uri: string }
+  | { kind: 'media'; media: MobileFileMedia }
+
 export async function loadMarkdownPreviewImage(
   client: MobileFilePreviewRpcSender | null,
   worktreeId: string,
   documentPath: string,
   href: string
 ): Promise<string> {
+  const source = await loadMarkdownPreviewImageSource(client, worktreeId, documentPath, href)
+  if (source.kind === 'uri') {
+    return source.uri
+  }
+  throw new Error(
+    translate('files.markdownPreviewImage.tooLarge', 'Image is too large to preview inline')
+  )
+}
+
+export async function loadMarkdownPreviewImageSource(
+  client: MobileFilePreviewRpcSender | null,
+  worktreeId: string,
+  documentPath: string,
+  href: string
+): Promise<MarkdownPreviewImageSource> {
   if (/^https?:\/\//i.test(href)) {
     if (!client) {
       throw new Error(translate('common.waitingForHost', 'Waiting for your computer…'))
     }
     const result = remoteImageRead.interpret(await remoteImageRead.request(client, { url: href }))
     if (result.accepted && result.value.dataUri) {
-      return result.value.dataUri
+      return { kind: 'uri', uri: result.value.dataUri }
     }
     throw new Error(translate('files.markdownPreviewImage.loadFailed', 'Unable to load image'))
   }
@@ -94,10 +114,14 @@ export async function loadMarkdownPreviewImage(
   }
   const result = await loadMobileFilePreview(client, worktreeId, relativePath)
   if (result.status === 'ready' && result.kind === 'image') {
-    return result.dataUri
+    return { kind: 'uri', uri: result.dataUri }
   }
   if (result.status === 'ready' && result.kind === 'svg' && !result.truncated) {
-    return svgMarkupDataUri(result.content)
+    return { kind: 'uri', uri: svgMarkupDataUri(result.content) }
+  }
+  if (result.status === 'ready' && result.kind === 'media') {
+    // Keep oversized images out of inline memory; callers load them in chunks on user tap.
+    return { kind: 'media', media: result.media }
   }
   throw new Error(
     'message' in result
