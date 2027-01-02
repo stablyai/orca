@@ -6,12 +6,7 @@ import type { BotToolProblem, BotToolServer } from '#shared/bot-tools'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
-import {
-  botToolCredentialsTransaction,
-  type BotToolCredentialsReader
-} from '../tools/bot-tool-credentials'
-import { commitBotToolOAuthAsync } from '../tools/bot-tool-credentials-async'
-import { botToolUrlOf } from '../tools/bot-tools-path'
+import type { BotToolCredentialsReader } from '../tools/bot-tool-credentials'
 import { announceBotToolSignInChanged } from '../tools/bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { BotToolSignInError, discoveryOptions, now, requireSignInKeyring } from './bot-tool-oauth'
@@ -190,18 +185,8 @@ export function lostBotToolLoginProblems(
   )
 }
 
-/**
- * Starts a lost login over as a signed-out Orca sign-in, when its server offers one; throws
- * `BotToolSignInError` when it doesn't. Answers whether it did: not when the entry came back or
- * changed since it was read.
- */
-export async function adoptLostBotToolSignIn(
-  folder: string,
-  credentialId: string,
-  url: string,
-  lost: BotToolLostLogin,
-  signal?: AbortSignal
-): Promise<boolean> {
+/** Throws `BotToolSignInError` unless the server of a lost login offers Orca's sign-in. */
+export async function requireLostLoginSignIn(url: string, signal?: AbortSignal): Promise<void> {
   requireSignInKeyring()
   const need = await discoverBotToolAuth(url, {
     ...discoveryOptions(signal),
@@ -212,19 +197,6 @@ export async function adoptLostBotToolSignIn(
       ? new BotToolSignInError('unavailable', need.privateOrigin)
       : new BotToolSignInError('unsupported')
   }
-  const adopted = await botToolCredentialsTransaction(folder, async () => {
-    // Re-check inside the transaction: a concurrent remove or edit must not be resurrected.
-    if ((await botToolUrlOf(folder, credentialId)) !== url) {
-      return undefined
-    }
-    return commitBotToolOAuthAsync(
-      folder,
-      credentialId,
-      (current) => (current ? undefined : { url, grant: 0, record: { resource: url } }),
-      { replaceUnreadable: lost === 'unreadable' }
-    )
-  })
-  return Boolean(adopted)
 }
 
 /** Test-only: forget every server's answer. */

@@ -72,6 +72,4 @@ it('tells an entry sealed under another keychain from a missing one, and a new s
 
   expect(replaceUnreadable(folder, 'RpOrla4iYegm-PsV')).toMatchObject({ url: URL })
   await expect(ask(folder, 'RpOrla4iYegm-PsV')).resolves.toEqual({ kind: 'sign-in-needed' })
-  // One that opens is never replaced.
-  expect(replaceUnreadable(folder, 'RpOrla4iYegm-PsV')).toBeUndefined()
 })

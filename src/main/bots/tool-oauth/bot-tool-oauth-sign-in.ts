@@ -14,6 +14,7 @@ import {
   type BotToolOAuthEntry,
   type BotToolOAuthRecord
 } from '../tools/bot-tool-credentials'
+import { botToolUrlOf } from '../tools/bot-tools-path'
 import { discoverBotToolAuth, type BotToolAuthServer } from './bot-tool-oauth-discovery'
 import { documentClient } from './bot-tool-oauth-document'
 import { isSecureOAuthEndpoint, type OAuthFetch } from './secure-oauth-fetch'
@@ -26,6 +27,7 @@ import {
   extra,
   fetchFor,
   inTransaction,
+  lostSignInToStart,
   now,
   sameClient,
   sameIssuer,
@@ -156,7 +158,7 @@ export async function beginBotToolSignIn(
   key: BotToolOAuthKey,
   { redirectUri, signal }: { redirectUri: string; signal?: AbortSignal }
 ): Promise<BotToolSignInAttempt> {
-  const entry = readBotToolOAuth(key.folder, key.credentialId)
+  const entry = readBotToolOAuth(key.folder, key.credentialId) ?? lostSignInToStart(key)
   if (!entry) {
     throw new BotToolSignInError('no-tool')
   }
@@ -284,8 +286,13 @@ function makeAttempt(
         obtainedAt: now()
       }
       const seen: { replaced?: BotToolOAuthRecord; removed?: boolean } = {}
-      const committed = await inTransaction(key, () =>
-        commitBotToolOAuth(key.folder, key.credentialId, (current) => {
+      const committed = await inTransaction(key, async () => {
+        // A lost login has no address of its own to compare, so the tools file says it is still ours.
+        const isLostHere =
+          key.lostUrl !== undefined &&
+          (await botToolUrlOf(key.folder, key.credentialId)) === entry.url
+        const change = (stored: BotToolOAuthEntry | null) => {
+          const current = stored ?? (isLostHere ? entry : null)
           seen.removed = !current || current.url !== entry.url
           // Removed, signed out, re-pointed or signed in again since this attempt began: not ours.
           if (
@@ -298,8 +305,11 @@ function makeAttempt(
           }
           seen.replaced = current.record
           return { url: current.url, grant: current.grant + 1, record }
+        }
+        return commitBotToolOAuth(key.folder, key.credentialId, change, {
+          replaceUnreadable: key.lostUrl !== undefined
         })
-      )
+      })
       if (!committed) {
         // Revoked only when nothing else holds the tool: some servers end every grant a client
         // has for a user on one revocation, which would end a newer sign-in too.

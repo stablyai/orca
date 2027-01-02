@@ -18,6 +18,7 @@ import {
   BotToolSignInError,
   inTransaction,
   keyOf,
+  lostSignInToStart,
   requireSignInKeyring,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
@@ -274,7 +275,7 @@ export async function connectBotToolSignIn(
   if (!open) {
     throw new BotToolSignInError('desktop-only')
   }
-  const entry = readBotToolOAuth(key.folder, key.credentialId)
+  const entry = readBotToolOAuth(key.folder, key.credentialId) ?? lostSignInToStart(key)
   if (!entry) {
     throw new BotToolSignInError('no-tool')
   }

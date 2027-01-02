@@ -294,7 +294,7 @@ export function changeBotToolCredentials(
  * Commits a sign-in in one step: `change` gets the stored entry (null when there is none) and answers
  * the next one, null to remove it, or `undefined` to leave it as it is. Each commit bumps the revision,
  * except a `statusOnly` one (no tokens change), so a refresh under way still commits its tokens.
- * `replaceUnreadable`: commit only over an entry that doesn't open here, which `change` sees as null.
+ * `replaceUnreadable`: commit also over an entry that doesn't open here, which `change` sees as null.
  * Answers the entry as committed, or `undefined` when nothing was written.
  */
 export function commitBotToolOAuth(
@@ -316,9 +316,7 @@ export function commitBotToolOAuth(
   if (Object.hasOwn(file.unparsedEnvelopes, id)) {
     return undefined
   }
-  const unreadable = existing === null && Object.hasOwn(stored, id)
-  // Only an entry stored under `id` that doesn't open here (a reset keychain) is replaced.
-  if (replaceUnreadable ? !unreadable : unreadable) {
+  if (!replaceUnreadable && existing === null && Object.hasOwn(stored, id)) {
     return undefined
   }
   if (existing && existing.kind !== 'oauth') {

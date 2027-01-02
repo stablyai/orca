@@ -1,6 +1,5 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import type { ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { _resetSecretStoreForTests } from '#shared/secure-storage/secret-store'
@@ -8,30 +7,28 @@ import {
   botToolCredentialsPath,
   botToolCredentialsTransaction,
   changeBotToolCredentials,
+  commitBotToolOAuth,
   readBotToolCredential,
   readBotToolOAuth,
   useBotToolCredentialsRoot
 } from '../tools/bot-tool-credentials'
-import {
-  commitBotToolOAuthAsync,
-  forgetBotToolCredentialsAsync
-} from '../tools/bot-tool-credentials-async'
-import { BotToolRelay } from '../tool-relay/bot-tool-relay'
-import {
-  closeUpstreams,
-  installFakeSealingStore,
-  json,
-  upstream,
-  writeToolsFile,
-  type Seen
-} from '../tool-relay/bot-tool-relay.test-fixtures'
+import { forgetBotToolCredentialsAsync } from '../tools/bot-tool-credentials-async'
+import { installFakeSealingStore, writeToolsFile } from '../tool-relay/bot-tool-relay.test-fixtures'
+import { mcpServerSignInKey } from '../../mcp-servers/mcp-host-list-sign-in'
+import { listMcpServers } from '../../mcp-servers/mcp-host-list'
 import { _resetLostBotToolLoginsForTests } from './bot-tool-lost-login'
+import { FakeApp } from './bot-tool-oauth-fake-app.test-support'
 import { setBotToolOAuthDeps } from './bot-tool-oauth'
 import { settleBotToolRevocations } from './bot-tool-oauth-revoke'
 import { ownedSignInKey } from './bot-tool-owned-sign-in'
+import {
+  cancelBotToolSignInAttempt,
+  finishBotToolSignInAttempt,
+  startBotToolSignInAttempt
+} from './bot-tool-sign-in-attempts'
 
 const dirs: string[] = []
-let relay: BotToolRelay
+const apps: FakeApp[] = []
 
 const tempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix))
@@ -39,70 +36,17 @@ const tempDir = (prefix: string): string => {
   return dir
 }
 
-/** A server that is its own authorization server, as Context7 is; `held` holds its answers. */
-type ServerMode = 'sign-in' | 'key' | 'down' | 'silent'
-
-async function signInServer(
-  mcpStatus = 401,
-  held: Promise<void> = Promise.resolve(),
-  mode: () => ServerMode = () => 'sign-in'
-): Promise<{ url: string; seen: Seen[] }> {
-  let base = ''
-  const server = await upstream((seen, res) => {
-    const now = mode()
-    if (now === 'silent') {
-      return
-    }
-    if (now !== 'sign-in') {
-      // Down: a 5xx. Key: a 401 with no sign-in metadata anywhere.
-      res.writeHead(now === 'down' ? 503 : seen.path === '/mcp' ? 401 : 404, json)
-      res.end('{"error":"no"}')
-      return
-    }
-    void held.then(() => answerSignIn(seen, res))
-  })
-  const answerSignIn = (seen: Seen, res: ServerResponse) => {
-    const answer = (status: number, body: unknown, headers: Record<string, string> = {}) => {
-      res.writeHead(status, { 'content-type': 'application/json', ...headers })
-      res.end(JSON.stringify(body))
-    }
-    if (seen.path === '/.well-known/oauth-protected-resource/mcp') {
-      answer(200, { resource: `${base}/mcp`, authorization_servers: [base] })
-    } else if (seen.path === '/.well-known/oauth-authorization-server') {
-      answer(200, {
-        issuer: base,
-        authorization_endpoint: `${base}/authorize`,
-        token_endpoint: `${base}/token`,
-        registration_endpoint: `${base}/register`,
-        response_types_supported: ['code'],
-        code_challenge_methods_supported: ['S256']
-      })
-    } else {
-      answer(
-        mcpStatus,
-        { error: 'unauthorized' },
-        mcpStatus === 401
-          ? {
-              'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`
-            }
-          : {}
-      )
-    }
-  }
-  base = new URL(server.url).origin
-  return server
-}
-
 beforeEach(() => {
   useBotToolCredentialsRoot(tempDir('lost-login-store-'))
   installFakeSealingStore()
-  relay = new BotToolRelay((url, init) => fetch(url, init))
 })
 
 afterEach(async () => {
   await settleBotToolRevocations()
-  relay.close()
-  closeUpstreams()
+  for (const app of apps.splice(0)) {
+    app.server.closeAllConnections()
+    app.server.close()
+  }
   setBotToolOAuthDeps({})
   _resetLostBotToolLoginsForTests()
   _resetSecretStoreForTests()
@@ -112,119 +56,106 @@ afterEach(async () => {
   }
 })
 
-it('adopting a lost sign-in preserves sibling unreadable envelopes and older-layout entries', async () => {
-  const app = await signInServer()
-  const otherFolder = tempDir('lost-login-other-')
+/** A tool and a sibling whose saved logins don't open here, beside an older-layout entry. */
+async function folderWithLostLogin() {
+  const app = new FakeApp()
+  await app.start()
+  apps.push(app)
+  const elsewhere = tempDir('lost-login-elsewhere-')
+  commitBotToolOAuth(elsewhere, 'cred-lost-0001', () => ({
+    url: app.url,
+    grant: 4,
+    record: { resource: app.url }
+  }))
   changeBotToolCredentials(
-    otherFolder,
-    new Map([['cred-sibling-01', { url: app.url, headers: { 'X-Api-Key': 'secret' } }]])
+    elsewhere,
+    new Map([['cred-sibling-01', { url: app.url, headers: { 'X-Api-Key': 'made-up' } }]])
   )
-  const siblingEnvelope: string = JSON.parse(
-    readFileSync(botToolCredentialsPath(otherFolder), 'utf8')
-  ).credentials['cred-sibling-01']
-
-  const folder = tempDir('lost-login-preserve-')
+  const { credentials } = JSON.parse(readFileSync(botToolCredentialsPath(elsewhere), 'utf8'))
   const olderLayout = {
     credentials: { 'cred-v1-00001': { kind: 'headers', url: app.url, headers: { k: 'sealed:a' } } }
   }
-  writeFileSync(
-    botToolCredentialsPath(folder),
-    JSON.stringify({
-      version: 2,
-      credentials: { 'cred-sibling-01': siblingEnvelope },
-      olderLayout
-    })
-  )
-  writeToolsFile(folder, { 'cred-lost-0001': app.url })
+  const folder = tempDir('lost-login-')
+  const path = botToolCredentialsPath(folder)
+  writeFileSync(path, JSON.stringify({ version: 2, credentials, olderLayout }))
+  writeToolsFile(folder, { 'cred-lost-0001': app.url, 'cred-sibling-01': app.url })
+  return { app, folder, credentials, olderLayout, bytes: () => readFileSync(path, 'utf8') }
+}
 
-  await expect(ownedSignInKey(folder, 'tool-0', {})).resolves.toEqual({
-    folder,
-    credentialId: 'cred-lost-0001'
+it('keeps the saved login as it was when a new sign-in to its tool is given up', async () => {
+  const { folder, bytes } = await folderWithLostLogin()
+  const before = bytes()
+  const key = await ownedSignInKey(folder, 'tool-0', {})
+  const view = await startBotToolSignInAttempt('me', key!, 'paste')
+  expect(view.state).toBe('waiting')
+  expect(bytes()).toBe(before)
+  expect(cancelBotToolSignInAttempt('me', view.flowId).state).toBe('failed')
+  expect(bytes()).toBe(before)
+})
+
+it('keeps the saved login as it was when a new sign-in to its MCP server is given up', async () => {
+  const { folder, bytes } = await folderWithLostLogin()
+  const [server] = await listMcpServers(folder)
+  const before = bytes()
+  const key = await mcpServerSignInKey(server!.id, folder, {})
+  const view = await startBotToolSignInAttempt('me', key!, 'paste')
+  expect(view.state).toBe('waiting')
+  expect(bytes()).toBe(before)
+  expect(cancelBotToolSignInAttempt('me', view.flowId).state).toBe('failed')
+  expect(bytes()).toBe(before)
+})
+
+it('replaces only its own saved login once the new sign-in is done', async () => {
+  const { app, folder, credentials, olderLayout, bytes } = await folderWithLostLogin()
+  const key = await ownedSignInKey(folder, 'tool-0', {})
+  const view = await startBotToolSignInAttempt('me', key!, 'paste')
+  if (view.state !== 'waiting') {
+    throw new Error(`The sign-in did not start: ${view.state}`)
+  }
+  const { authorizationUrl } = view
+  const query = new URLSearchParams({
+    code: app.approve(authorizationUrl),
+    state: new URL(authorizationUrl).searchParams.get('state')!,
+    iss: app.base
   })
-  expect(readBotToolOAuth(folder, 'cred-lost-0001')).toMatchObject({ url: app.url, grant: 0 })
-  const onDisk = JSON.parse(readFileSync(botToolCredentialsPath(folder), 'utf8'))
-  expect(onDisk.credentials['cred-sibling-01']).toBe(siblingEnvelope)
+  const finished = await finishBotToolSignInAttempt('me', view.flowId, query.toString())
+  expect(finished.state).toBe('done')
+  expect(readBotToolOAuth(folder, 'cred-lost-0001')?.record.tokens?.access_token).toBe('access-1')
+  const onDisk = JSON.parse(bytes())
+  expect(onDisk.credentials['cred-sibling-01']).toBe(credentials['cred-sibling-01'])
   expect(onDisk.olderLayout).toEqual(olderLayout)
 })
 
-it('serializes overlapping transaction-wrapped adoptions and preserves every entry on disk', async () => {
-  const app = await signInServer()
-  const folder = tempDir('lost-login-overlap-tx-')
-  writeToolsFile(folder, { 'cred-lost-a001': app.url, 'cred-lost-b002': app.url })
-
-  const [first, second] = await Promise.all([
-    ownedSignInKey(folder, 'tool-0', {}),
-    ownedSignInKey(folder, 'tool-1', {})
-  ])
-  expect(first).toEqual({ folder, credentialId: 'cred-lost-a001' })
-  expect(second).toEqual({ folder, credentialId: 'cred-lost-b002' })
-  expect(readBotToolOAuth(folder, 'cred-lost-a001')).toMatchObject({ url: app.url, grant: 0 })
-  expect(readBotToolOAuth(folder, 'cred-lost-b002')).toMatchObject({ url: app.url, grant: 0 })
-})
-
-it('never silently loses updates on overlapping direct async commits or external CAS races', async () => {
-  const urlA = 'https://mcp.alpha.example/mcp'
-  const urlB = 'https://mcp.beta.example/mcp'
-
-  // Direct overlapping commits share file order: every reported commit must survive on disk
-  // (either one wins CAS and the other returns undefined, or the second read after the first
-  // published and both survive).
-  for (let trial = 0; trial < 5; trial += 1) {
-    const folder = tempDir(`lost-login-cas-overlap-${trial}-`)
-    const [a, b] = await Promise.all([
-      commitBotToolOAuthAsync(folder, 'cred-a', () => ({
-        url: urlA,
-        grant: 0,
-        record: { resource: urlA }
-      })),
-      commitBotToolOAuthAsync(folder, 'cred-b', () => ({
-        url: urlB,
-        grant: 0,
-        record: { resource: urlB }
-      }))
-    ])
-    expect(Boolean(a) || Boolean(b)).toBe(true)
-    if (a) {
-      expect(readBotToolOAuth(folder, 'cred-a')).toMatchObject({ url: urlA, grant: 0 })
-    } else {
-      expect(readBotToolOAuth(folder, 'cred-a')).toBeNull()
-    }
-    if (b) {
-      expect(readBotToolOAuth(folder, 'cred-b')).toMatchObject({ url: urlB, grant: 0 })
-    } else {
-      expect(readBotToolOAuth(folder, 'cred-b')).toBeNull()
-    }
-  }
-
-  // An external write landing between read and publish causes CAS to refuse instead of clobbering it.
-  const folder = tempDir('lost-login-cas-external-')
-  const raced = await commitBotToolOAuthAsync(folder, 'cred-a', () => {
+it('never overwrites what another Orca saved while a sign-in was being stored', () => {
+  const url = 'https://mcp.alpha.example/mcp'
+  const folder = tempDir('lost-login-outside-write-')
+  const raced = commitBotToolOAuth(folder, 'cred-a', () => {
     changeBotToolCredentials(
       folder,
-      new Map([['cred-ext', { url: urlB, headers: { 'X-Api-Key': 'keep' } }]])
+      new Map([['cred-ext', { url, headers: { 'X-Api-Key': 'keep' } }]])
     )
-    return { url: urlA, grant: 0, record: { resource: urlA } }
+    return { url, grant: 0, record: { resource: url } }
   })
   expect(raced).toBeUndefined()
   expect(readBotToolOAuth(folder, 'cred-a')).toBeNull()
   expect(readBotToolCredential(folder, 'cred-ext')).toEqual({
-    url: urlB,
+    url,
     headers: { 'X-Api-Key': 'keep' }
   })
 })
 
-it('orders forgetBotToolCredentialsAsync after an in-flight async commit so deleted credentials cannot resurrect', async () => {
+it('orders forgetBotToolCredentialsAsync after an in-flight commit so deleted credentials cannot resurrect', async () => {
   const url = 'https://mcp.alpha.example/mcp'
   const folder = tempDir('lost-login-forget-race-')
-  const adopting = botToolCredentialsTransaction(folder, () =>
-    commitBotToolOAuthAsync(folder, 'cred-a', () => ({
+  const committing = botToolCredentialsTransaction(folder, () =>
+    commitBotToolOAuth(folder, 'cred-a', () => ({
       url,
       grant: 0,
       record: { resource: url }
     }))
   )
   const dropped = await forgetBotToolCredentialsAsync(folder)
-  await adopting
+  await committing
 
   expect(existsSync(botToolCredentialsPath(folder))).toBe(false)
   expect(readBotToolOAuth(folder, 'cred-a')).toBeNull()

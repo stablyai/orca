@@ -10,6 +10,7 @@ import type { AuthorizationServerMetadata } from '@modelcontextprotocol/sdk/shar
 import { canSeal } from '../tools/bot-tool-credential-envelope'
 import {
   botToolCredentialsTransaction,
+  type BotToolOAuthEntry,
   type BotToolOAuthRecord
 } from '../tools/bot-tool-credentials'
 import type { BotToolDiscoveryOptions } from './bot-tool-oauth-discovery'
@@ -17,7 +18,19 @@ import { secureOAuthFetch, type OAuthFetch } from './secure-oauth-fetch'
 import type { AddressLookup } from './oauth-endpoint-address'
 
 /** One bot's credential: the host folder it belongs to and its id there. */
-export type BotToolOAuthKey = { folder: string; credentialId: string }
+export type BotToolOAuthKey = {
+  folder: string
+  credentialId: string
+  /** The tool's address when its saved login is lost: only a finished sign-in replaces that. */
+  lostUrl?: string
+}
+
+/** The signed-out sign-in a new one starts from when the saved login is lost; null for any other. */
+export function lostSignInToStart({ lostUrl }: BotToolOAuthKey): BotToolOAuthEntry | null {
+  return lostUrl === undefined
+    ? null
+    : { url: lostUrl, grant: 0, revision: 0, record: { resource: lostUrl } }
+}
 
 /** A usable access token and the sign-in it belongs to. */
 export type BotToolGrant = { token: string; grant: number }
@@ -111,7 +124,7 @@ export const sameClient = (
   right.issuer !== undefined &&
   sameIssuer(left.issuer, right.issuer)
 
-export function inTransaction<T>(key: BotToolOAuthKey, work: () => T): Promise<T> {
+export function inTransaction<T>(key: BotToolOAuthKey, work: () => Promise<T> | T): Promise<T> {
   return botToolCredentialsTransaction(key.folder, work)
 }
 
