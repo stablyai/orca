@@ -113,6 +113,8 @@ it('leaves {linkedIssue} empty unless a bare number means the linked GitLab issu
   const git = (...args: string[]) => execFileSync('git', ['-C', checkout, ...args])
   git('remote', 'remove', 'upstream')
   expect(await numberFor()).toBe(12)
+  // GitLab before 13 omits /-/, so this link names a project that cannot be compared with origin.
+  expect(await numberFor('https://gitlab.com/group/planning/issues/12')).toBeNull()
   git('remote', 'set-url', 'origin', 'git@git.acme.dev:team/app.git')
   expect(await numberFor('https://git.acme.dev:8443/team/app/-/issues/12')).toBe(12)
   expect(await numberFor('https://git.acme.dev:8443/team/planning/-/issues/12')).toBeNull()

@@ -65,6 +65,14 @@ export async function isLinkedGitLabIssueInOriginProject(
         : null
     )
     .find((project) => project !== null)
+  const hasUnreadableLink = linkedItems.some(
+    (item) =>
+      item?.provider === 'gitlab' && item.type === 'issue' && item.number === number && item.url
+  )
+  if (!linked && hasUnreadableLink) {
+    // A link in an old or unknown form can name another project, so it is not a number-only link.
+    return false
+  }
   // The saved link proves its host is GitLab, even when glab is missing or signed out.
   const hosts = linked ? [...knownHosts, linked.host.replace(/:\d+$/, '')] : knownHosts
   const resolveRemote = (remote: string): Promise<ProjectRefResolution> =>
