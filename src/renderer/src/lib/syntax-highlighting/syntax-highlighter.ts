@@ -4,8 +4,16 @@ import type {
   codeToTokens as CodeToTokensFn,
   isSupportedLanguage as IsSupportedLanguageFn
 } from '@pierre/highlights/core'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { INITIAL, type StateStack } from 'shiki/textmate'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { ensurePierreHighlightsLoaded } from './pierre-highlights-loader'
+import {
+  getLoadedPluginCodeBlockGrammar,
+  loadPluginCodeBlockSyntax,
+  subscribePluginCodeBlockSyntaxChanges,
+  tokenizePluginCodeBlockLines,
+  type LoadedPluginCodeBlockGrammar
+} from './plugin-code-block-syntax'
 import type { SyntaxColorScheme } from './syntax-color-scheme'
 
 export type SyntaxToken = {
@@ -27,7 +35,10 @@ export const SYNTAX_FONT_STYLE = { italic: 1, bold: 2, underline: 4, strikethrou
 type SyntaxHighlightOutcome = 'ok' | 'degraded' | 'failed'
 
 /** Opaque: where a document's highlighting stopped, to continue it after its last line. */
-export type SyntaxHighlightState = ResumeState
+export type SyntaxHighlightState = {
+  readonly isDisposed: boolean
+  dispose: () => void
+}
 
 type SyntaxHighlightResult = {
   lines: SyntaxToken[][]
@@ -109,6 +120,23 @@ class ResumeState {
   }
 }
 
+class TextMateResumeState implements SyntaxHighlightState {
+  private disposed = false
+
+  constructor(
+    readonly revision: string,
+    readonly ruleStack: StateStack | null
+  ) {}
+
+  get isDisposed(): boolean {
+    return this.disposed
+  }
+
+  dispose(): void {
+    this.disposed = true
+  }
+}
+
 const DEGRADED = new ResumeState(null, null, null, 0)
 
 type PendingLanguage =
@@ -117,11 +145,48 @@ type PendingLanguage =
   | { status: 'failed'; attempts: number; retryAt: number }
 
 const readyLanguages = new Map<string, SyntaxHighlighter>()
+const pluginReadyLanguages = new Set<string>()
 const pendingLanguages = new BoundedMap<string, PendingLanguage>({
   maxEntries: MAX_PENDING_LANGUAGES
 })
+const languageChangeListeners = new Set<() => void>()
+let pluginChangesSubscribed = false
 let runtimePromise: Promise<HighlightsRuntime> | undefined
 let loadFailureLogged = false
+
+function ensurePluginChangesSubscribed(): void {
+  if (pluginChangesSubscribed) {
+    return
+  }
+  pluginChangesSubscribed = true
+  subscribePluginCodeBlockSyntaxChanges((reason) => {
+    if (reason !== 'catalog') {
+      return
+    }
+    for (const key of pluginReadyLanguages) {
+      readyLanguages.delete(key)
+    }
+    pluginReadyLanguages.clear()
+    // Re-check previously unsupported or failed fence tags when plugins install, update, or disable.
+    pendingLanguages.clear()
+    for (const listener of Array.from(languageChangeListeners)) {
+      try {
+        listener()
+      } catch (error) {
+        console.error('[syntax-highlight] language change listener failed', error)
+      }
+    }
+  })
+}
+
+/** Subscribe to plugin syntax changes that invalidate cached or unsupported fence languages. */
+export function subscribeSyntaxLanguageChanges(listener: () => void): () => void {
+  ensurePluginChangesSubscribed()
+  languageChangeListeners.add(listener)
+  return () => {
+    languageChangeListeners.delete(listener)
+  }
+}
 
 function loadRuntime(): Promise<HighlightsRuntime> {
   runtimePromise ??= Promise.all([
@@ -174,12 +239,13 @@ function plainResult(code: string, outcome: SyntaxHighlightOutcome): SyntaxHighl
 
 function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): SyntaxHighlighter {
   return (code, theme, state, options) => {
-    if (state && !state.tokenizer) {
+    const pierreState = state instanceof ResumeState ? state : undefined
+    if (state && (!pierreState || !pierreState.tokenizer)) {
       return plainResult(code, 'degraded')
     }
     const defaultFg = runtime.defaultFg[theme]
     // Avoid allocating a throwaway LiveTokenizer WASM instance for stateless single-pass tokenization.
-    if (options?.stateless && !state) {
+    if (options?.stateless && !pierreState) {
       try {
         const sanitizedCode = code.replace(/\r(?!\n)/g, ' ')
         const { tokens: rawLines } = runtime.codeToTokens(sanitizedCode, {
@@ -210,11 +276,14 @@ function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): Synt
     }
     let createdTokenizer: LiveTokenizer | null = null
     try {
-      if (state && (state.lang !== lang || state.theme !== theme || state.isDisposed)) {
+      if (
+        pierreState &&
+        (pierreState.lang !== lang || pierreState.theme !== theme || pierreState.isDisposed)
+      ) {
         return plainResult(code, 'degraded')
       }
       const tokenizer =
-        state?.tokenizer ??
+        pierreState?.tokenizer ??
         (createdTokenizer = new runtime.LiveTokenizer({
           lang,
           theme: runtime.themes[theme],
@@ -222,7 +291,7 @@ function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): Synt
           tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
         }))
       trackLiveTokenizer(tokenizer)
-      const committedLines = state?.committedLines ?? 0
+      const committedLines = pierreState?.committedLines ?? 0
       const lastLine = tokenizer.lineCount - 1
       const lastCol = tokenizer.getLineLength(lastLine)
       const start =
@@ -265,7 +334,45 @@ function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): Synt
   }
 }
 
+function createPluginSyntaxHighlighter(
+  runtime: HighlightsRuntime,
+  loaded: LoadedPluginCodeBlockGrammar
+): SyntaxHighlighter {
+  return (code, theme, state, options) => {
+    const tmState = state instanceof TextMateResumeState ? state : undefined
+    if (
+      state &&
+      (!tmState || !tmState.ruleStack || tmState.revision !== loaded.revision || tmState.isDisposed)
+    ) {
+      return plainResult(code, 'degraded')
+    }
+    try {
+      const initialState =
+        options?.stateless && !tmState ? INITIAL : (tmState?.ruleStack ?? INITIAL)
+      const {
+        lines,
+        state: nextRuleStack,
+        degraded
+      } = tokenizePluginCodeBlockLines(
+        loaded.grammar,
+        code,
+        runtime.themes[theme],
+        runtime.defaultFg[theme],
+        initialState
+      )
+      return {
+        lines,
+        state: degraded ? DEGRADED : new TextMateResumeState(loaded.revision, nextRuleStack),
+        outcome: degraded ? 'degraded' : 'ok'
+      }
+    } catch {
+      return plainResult(code, 'failed')
+    }
+  }
+}
+
 async function loadLanguage(key: string, attempts: number): Promise<SyntaxLanguageStatus> {
+  ensurePluginChangesSubscribed()
   if (PLAIN_LANGUAGES.has(key)) {
     pendingLanguages.set(key, { status: 'unsupported' })
     return 'unsupported'
@@ -273,6 +380,24 @@ async function loadLanguage(key: string, attempts: number): Promise<SyntaxLangua
   try {
     const runtime = await loadRuntime()
     if (!runtime.isSupportedLanguage(key)) {
+      const pluginStatus = await loadPluginCodeBlockSyntax(key)
+      if (pluginStatus === 'ready') {
+        const loaded = getLoadedPluginCodeBlockGrammar(key)
+        if (loaded) {
+          readyLanguages.set(key, createPluginSyntaxHighlighter(runtime, loaded))
+          pluginReadyLanguages.add(key)
+          pendingLanguages.delete(key)
+          return 'ready'
+        }
+      }
+      if (pluginStatus === 'failed') {
+        pendingLanguages.set(key, {
+          status: 'failed',
+          attempts: attempts + 1,
+          retryAt: performance.now() + LOAD_RETRY_DELAY_MS
+        })
+        return 'failed'
+      }
       pendingLanguages.set(key, { status: 'unsupported' })
       return 'unsupported'
     }

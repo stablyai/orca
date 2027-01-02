@@ -1,6 +1,4 @@
-import { INITIAL, Registry, type IGrammar, type IOnigLib, type IRawGrammar } from 'shiki/textmate'
-import type { PluginGrammarArtifact } from '../../../../shared/plugins/artifacts/plugin-syntax-artifact'
-import type { Oniguruma } from '../syntax-highlighting/oniguruma'
+import { INITIAL, type IGrammar } from 'shiki/textmate'
 import { tokenizeLineWithinLimits } from '../syntax-highlighting/textmate-core'
 import {
   PLUGIN_GRAMMAR_MODEL_CHARACTER_LIMIT,
@@ -9,41 +7,6 @@ import {
   type PluginGrammarTokens
 } from './plugin-grammar-protocol'
 import { pluginSyntaxTokenType } from './plugin-syntax-token-legend'
-
-export function onigLibrary(oniguruma: Oniguruma): IOnigLib {
-  return {
-    createOnigScanner: (sources) =>
-      new oniguruma.OnigScanner(
-        sources.map((source) => (typeof source === 'string' ? source : source.source))
-      ),
-    createOnigString: (text) => new oniguruma.OnigString(text)
-  }
-}
-
-/** Compiles a language's grammar once. An include naming a scope outside the plugin resolves to
- *  nothing, so that region stays plain instead of the grammar failing. Null when it can't load. */
-export function compilePluginGrammar(
-  scopeName: string,
-  grammars: readonly PluginGrammarArtifact[],
-  onigLib: IOnigLib
-): { grammar: IGrammar; dispose: () => void } | null {
-  const byScope = new Map(grammars.map((grammar) => [grammar.scopeName, grammar]))
-  const registry = new Registry({
-    onigLib,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main validated each grammar's shape, and TextMate fills in the $self/$base entries IRawGrammar's type requires.
-    loadGrammar: (scope) => (byScope.get(scope) as IRawGrammar | undefined) ?? null
-  })
-  try {
-    const grammar = registry.loadGrammar(scopeName)
-    if (grammar) {
-      return { grammar, dispose: () => registry.dispose() }
-    }
-  } catch {
-    // Why: TextMate throws when the root scope has no grammar; that is "unavailable".
-  }
-  registry.dispose()
-  return null
-}
 
 /**
  * Tokenizes a whole document under core's per-line limits, yielding between slices so the worker

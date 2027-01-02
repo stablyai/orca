@@ -10,7 +10,8 @@ import {
 } from '@/lib/syntax-highlighting/syntax-color-scheme'
 import {
   loadedSyntaxHighlighter,
-  loadSyntaxLanguage
+  loadSyntaxLanguage,
+  subscribeSyntaxLanguageChanges
 } from '@/lib/syntax-highlighting/syntax-highlighter'
 import { recomputeOn } from '@/lib/recompute-on'
 import { BoundedMap } from '#shared/collections/bounded-map'
@@ -72,6 +73,15 @@ export function useHighlightedSyntax(
     code.length > MAX_HIGHLIGHTED_CODE_LENGTH ? code.slice(0, MAX_HIGHLIGHTED_CODE_LENGTH) : code
   const [loadedCount, rerender] = useReducer((count: number) => count + 1, 0)
   const highlighter = recomputeOn([loadedCount], () => loadedSyntaxHighlighter(language))
+
+  useEffect(
+    () =>
+      subscribeSyntaxLanguageChanges(() => {
+        finished.clear()
+        rerender()
+      }),
+    []
+  )
 
   // Why: `source` is a dependency so a block still streaming asks again after a failed load.
   useEffect(() => {

@@ -7,7 +7,14 @@ import { isMarkdownCarouselLanguage } from '#shared/markdown/markdown-carousel'
 import {
   ensurePierreHighlightsLoaded,
   isPierreHighlightsReady
-} from '../syntax-highlighting/pierre-highlights-loader'
+} from '@/lib/syntax-highlighting/pierre-highlights-loader'
+import {
+  getLoadedPluginCodeBlockGrammar,
+  loadPluginCodeBlockSyntax,
+  resolvePluginCodeBlockLanguage,
+  subscribePluginCodeBlockSyntaxChanges,
+  tokenizePluginCodeBlockDualTheme
+} from '@/lib/syntax-highlighting/plugin-code-block-syntax'
 import { isChromiumAccessibilityActive } from './chromium-accessibility-state'
 
 type MarkdownCodeSpan = {
@@ -69,6 +76,22 @@ const indexHighlightCache = new BoundedMap<string, HighlightedMarkdownCodeIndex>
 })
 
 const DUAL_THEMES = { light: lightPlus, dark: darkPlus } as const
+
+let pluginCacheInvalidationSubscribed = false
+
+function ensurePluginCacheInvalidationSubscribed(): void {
+  if (pluginCacheInvalidationSubscribed) {
+    return
+  }
+  pluginCacheInvalidationSubscribed = true
+  subscribePluginCodeBlockSyntaxChanges((reason) => {
+    if (reason !== 'catalog') {
+      return
+    }
+    spanHighlightCache.clear()
+    indexHighlightCache.clear()
+  })
+}
 
 const styleSpecs: MarkdownCodeStyleSpec[] = []
 const styleIdByKey = new Map<string, number>()
@@ -152,11 +175,45 @@ export function normalizeMarkdownHighlightLanguage(
     // Why: ansi tokens drop escape bytes, so spans cannot be sliced from the source.
     normalized === 'ansi' ||
     isMarkdownCarouselLanguage(normalized) ||
-    !isSupportedLanguage(normalized)
+    (!isSupportedLanguage(normalized) && !resolvePluginCodeBlockLanguage(normalized))
   ) {
     return null
   }
   return normalized
+}
+
+type DualThemeLineToken = {
+  readonly content: string
+  readonly htmlStyle?: Record<string, string>
+}
+
+function tokenizeMarkdownDualTheme(
+  lang: string,
+  code: string
+): { tokens: readonly (readonly DualThemeLineToken[])[]; revision: string } | null {
+  ensurePluginCacheInvalidationSubscribed()
+  if (isSupportedLanguage(lang)) {
+    if (!isPierreHighlightsReady()) {
+      void ensurePierreHighlightsLoaded().catch(() => {})
+      return null
+    }
+    const sanitized = code.replace(/\r(?!\n)/g, ' ')
+    const { tokens } = codeToTokens(sanitized, {
+      lang,
+      themes: DUAL_THEMES,
+      tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
+    })
+    return { tokens, revision: '' }
+  }
+  const loaded = getLoadedPluginCodeBlockGrammar(lang)
+  if (!loaded) {
+    void loadPluginCodeBlockSyntax(lang).catch(() => {})
+    return null
+  }
+  return {
+    tokens: tokenizePluginCodeBlockDualTheme(loaded.grammar, code, DUAL_THEMES),
+    revision: loaded.revision
+  }
 }
 
 function isWhitespaceOnly(text: string): boolean {
@@ -191,11 +248,19 @@ export function highlightMarkdownCodeIndex(
   if (!lang || !code) {
     return null
   }
-  if (!isPierreHighlightsReady()) {
+  const pluginGrammar = isSupportedLanguage(lang) ? null : getLoadedPluginCodeBlockGrammar(lang)
+  if (isSupportedLanguage(lang) && !isPierreHighlightsReady()) {
     void ensurePierreHighlightsLoaded().catch(() => {})
     return null
   }
-  const cacheKey = code.length <= INDEX_CACHE_MAX_CODE_LENGTH ? `${lang}\0${code}` : null
+  if (!isSupportedLanguage(lang) && !pluginGrammar) {
+    void loadPluginCodeBlockSyntax(lang).catch(() => {})
+    return null
+  }
+  const cacheKey =
+    code.length <= INDEX_CACHE_MAX_CODE_LENGTH
+      ? `${lang}${pluginGrammar ? `@${pluginGrammar.revision}` : ''}\0${code}`
+      : null
   if (cacheKey) {
     const cached = indexHighlightCache.get(cacheKey)
     if (cached) {
@@ -205,12 +270,11 @@ export function highlightMarkdownCodeIndex(
 
   let result: HighlightedMarkdownCodeIndex
   try {
-    const sanitized = code.replace(/\r(?!\n)/g, ' ')
-    const { tokens } = codeToTokens(sanitized, {
-      lang,
-      themes: DUAL_THEMES,
-      tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
-    })
+    const tokenized = tokenizeMarkdownDualTheme(lang, code)
+    if (!tokenized) {
+      return null
+    }
+    const { tokens } = tokenized
     const lineCount = tokens.length
     const lineStarts = new Int32Array(lineCount)
     const lineRunOffsets = new Int32Array(lineCount + 1)
@@ -279,7 +343,7 @@ export function highlightMarkdownCodeIndex(
   return result
 }
 
-/** Highlight code synchronously with @pierre/highlights into dual-theme spans matching code's exact UTF-16 length. */
+/** Highlight code synchronously with @pierre/highlights (or loaded syntax plugins) into dual-theme spans matching code's exact UTF-16 length. */
 export function highlightMarkdownCodeSpans(
   language: string | null | undefined,
   code: string
@@ -288,11 +352,19 @@ export function highlightMarkdownCodeSpans(
   if (!lang || !code) {
     return null
   }
-  if (!isPierreHighlightsReady()) {
+  const pluginGrammar = isSupportedLanguage(lang) ? null : getLoadedPluginCodeBlockGrammar(lang)
+  if (isSupportedLanguage(lang) && !isPierreHighlightsReady()) {
     void ensurePierreHighlightsLoaded().catch(() => {})
     return null
   }
-  const cacheKey = code.length <= SPAN_CACHE_MAX_CODE_LENGTH ? `${lang}\0${code}` : null
+  if (!isSupportedLanguage(lang) && !pluginGrammar) {
+    void loadPluginCodeBlockSyntax(lang).catch(() => {})
+    return null
+  }
+  const cacheKey =
+    code.length <= SPAN_CACHE_MAX_CODE_LENGTH
+      ? `${lang}${pluginGrammar ? `@${pluginGrammar.revision}` : ''}\0${code}`
+      : null
   if (cacheKey) {
     const cached = spanHighlightCache.get(cacheKey)
     if (cached) {
@@ -302,12 +374,11 @@ export function highlightMarkdownCodeSpans(
 
   let spans: MarkdownCodeSpan[]
   try {
-    const sanitized = code.replace(/\r(?!\n)/g, ' ')
-    const { tokens } = codeToTokens(sanitized, {
-      lang,
-      themes: DUAL_THEMES,
-      tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
-    })
+    const tokenized = tokenizeMarkdownDualTheme(lang, code)
+    if (!tokenized) {
+      return null
+    }
+    const { tokens } = tokenized
     // Pierre reuses theme style objects across tokens in a block.
     const styles = new Map<Record<string, string>, string>()
     spans = []
