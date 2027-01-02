@@ -99,7 +99,6 @@ export function windowTabStartupParams(startup: TabStartup | undefined): Record<
     ...(startup.launchAgent ? { launchAgent: startup.launchAgent } : {}),
     ...(startup.trustWorktreeId ? { trustWorktreeId: startup.trustWorktreeId } : {}),
     ...(startup.agentLaunch ? { agentLaunch: startup.agentLaunch } : {}),
-    ...(startup.customCliAgent ? { customCliAgent: startup.customCliAgent } : {}),
     ...commandSessionOptions(startup),
     ...(startup.telemetry ? { telemetry: startup.telemetry } : {}),
     ...(draftPaste ? { draftPaste } : {})
