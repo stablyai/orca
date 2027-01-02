@@ -18,6 +18,7 @@ import {
   claudeUsageUnavailable,
   makeClaudeUsageResult
 } from './claude-usage-result'
+import { CLAUDE_COPIED_LOGIN_USAGE_PREFIX } from '#shared/agent-accounts/claude/claude-system-default-auth-warning'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '#shared/agent-accounts/claude/claude-profile-routing'
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
 import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
@@ -155,7 +156,7 @@ async function readActiveClaudeRateLimits(
     if (copiedMismatch) {
       return makeClaudeUsageResult(
         'error',
-        `Claude CLI login credentials match ${copiedMismatch.email}. Sign in to the Claude CLI login again.`,
+        `${CLAUDE_COPIED_LOGIN_USAGE_PREFIX} ${copiedMismatch.email}. Sign in to the Claude CLI login again.`,
         {
           ...metadata,
           failureKind: 'missing-credentials',

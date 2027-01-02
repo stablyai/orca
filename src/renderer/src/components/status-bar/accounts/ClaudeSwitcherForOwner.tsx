@@ -45,6 +45,8 @@ import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageG
 import { hasAccountLimits, LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
 import { AccountSwitchSection, AccountSwitchSignedOutHeading } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
+import { ProviderUsageErrorMessage } from '../usage/provider-usage-error-message'
+import { claudeCliReadingIsSignedOut } from '#shared/agent-accounts/claude/claude-system-default-auth-warning'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { claudeInactiveUsageId } from '#shared/agent-accounts/claude/claude-system-default-usage'
 import { claudeSwitcherScope } from './claude-switcher-scope'
@@ -288,8 +290,16 @@ export function ClaudeSwitcherForOwner({
       (target.needsSignIn && !target.usableAccountId) ||
       (!chatAction && target.active && Boolean(activeSignIn))
     const showLimits = !hideUsage && live && reading && !isClaudeAccountNotChecked(reading)
+    const cliSignedOut =
+      showLimits &&
+      target.id === null &&
+      reading.status !== 'fetching' &&
+      !inactiveUsage?.isFetching &&
+      !hasAccountLimits(reading) &&
+      claudeCliReadingIsSignedOut(reading, target.runtimeTarget.runtime)
     return {
       reading,
+      cliSignedOut,
       showLimits,
       hideUsage,
       // Why: accounts.selectClaude takes no runtime, so clearing a remote WSL slot would clear the host's.
@@ -309,10 +319,12 @@ export function ClaudeSwitcherForOwner({
     'auto.components.status.bar.tooltip.claude.waiting.label',
     'Updates when Claude runs'
   )
+  const signedOutLabel = t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')
   const renderRow = ({
     target,
     inactiveUsage,
     reading,
+    cliSignedOut,
     showLimits,
     hideUsage,
     signInId
@@ -365,7 +377,11 @@ export function ClaudeSwitcherForOwner({
         ) : undefined
       }
     >
-      {hideUsage ? null : showLimits && reading ? (
+      {hideUsage ? null : cliSignedOut ? (
+        <div className="text-right">
+          <ProviderUsageErrorMessage label={signedOutLabel} message={signedOutLabel} />
+        </div>
+      ) : showLimits && reading ? (
         <LiveAccountUsage
           limits={reading}
           fetching={
