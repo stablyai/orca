@@ -21,6 +21,7 @@ export function useChecksDetailTimer({
   groups,
   groupsRef,
   policyRef,
+  replanGitLabRef,
   requestIdentity,
   fetchChecks,
   fetchGitLabDetails
@@ -28,6 +29,7 @@ export function useChecksDetailTimer({
   groups: ChecksPanelPollingGroups
   groupsRef: RefObject<ChecksPanelPollingGroups>
   policyRef: RefObject<ChecksDetailPollingPolicy>
+  replanGitLabRef: RefObject<(() => void) | null>
   requestIdentity: string
   fetchChecks: ChecksPanelPollingState['fetchChecks']
   fetchGitLabDetails: ChecksPanelPollingState['fetchGitLabDetails']
@@ -223,7 +225,7 @@ export function useChecksDetailTimer({
     refreshRef.current = cleanup.refresh
     // A cadence change (this app's or the owning host's) re-plans a mounted panel at once: a timer
     // stopped under "off" starts again, and one armed for Default is disarmed.
-    const unsubscribeCadence = subscribePRAutoRefreshCadence(() => {
+    const replan = (): void => {
       if (inFlightRef.current?.identity === requestIdentity) {
         return
       }
@@ -232,9 +234,20 @@ export function useChecksDetailTimer({
         nextAttemptAtRef.current = delay === null ? Infinity : lastAttemptAtRef.current + delay
       }
       cleanup.replan()
-    })
+    }
+    const unsubscribeCadence = subscribePRAutoRefreshCadence(replan)
+    if (isGitLabReview) {
+      replanGitLabRef.current = () => {
+        // A superseded poll must not move the manual result's deadline when it settles.
+        inFlightRef.current = null
+        firstReadRef.current = false
+        lastAttemptAtRef.current = Date.now()
+        replan()
+      }
+    }
     return () => {
       refreshRef.current = null
+      replanGitLabRef.current = null
       unsubscribeCadence()
       cleanup()
     }
@@ -242,6 +255,7 @@ export function useChecksDetailTimer({
     requestIdentity,
     groupsRef,
     policyRef,
+    replanGitLabRef,
     fetchChecks,
     fetchGitLabDetails,
     isPanelVisible,

@@ -8,6 +8,7 @@ import type { ChecksPanelGroups } from '../panel/panel-groups'
 import { useChecksPanelCreatedReview } from '../review-actions/use-checks-panel-created-review'
 import { checksPanelHostedReviewAsyncResultKey } from './checks-panel-async-result-key'
 import { buildChecksPanelGitStatusContextKey } from './checks-panel-git-status-snapshot'
+import { refreshChecksPanelHostedReview } from './hosted-review-manual-refresh'
 import { useChecksPanelPolling } from './use-checks-panel-polling'
 
 const fetchCard = vi.hoisted(() => vi.fn())
@@ -112,12 +113,15 @@ function panel(visible = false, entry = false) {
         polling,
         panel: { ...state.panel, isPanelVisible: entry && isPanelVisible }
       })
-      return { ...polling, created, card: state.review.activeGitLabReview }
+      const refresh = () =>
+        refreshChecksPanelHostedReview({ ...state, polling }, 'gitlab', () => true)
+      return { ...polling, created, card: state.review.activeGitLabReview, refresh }
     },
     { initialProps: { path: 'team/a', isPanelVisible: visible, linked: false } }
   )
   return {
     card: result.current.card,
+    refresh: result.current.refresh,
     read: result.current.fetchGitLabDetails,
     created: result.current.created,
     rerender: (path: string, isPanelVisible = false) =>
@@ -236,4 +240,26 @@ it('skips entry reads on a fresh GitLab return during cooldown', async ({ onTest
   view.rerender('team/a', true)
   expect(fetchCard).not.toHaveBeenCalled()
   expect(fetchDetails).not.toHaveBeenCalled()
+})
+
+it('retries from the failed manual GitLab refresh instead of the old deadline', async () => {
+  vi.useFakeTimers()
+  try {
+    fetchDetails
+      .mockResolvedValueOnce({ item: {}, comments: [{ body: 'initial' }] })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ item: {}, comments: [{ body: 'recovered' }] })
+    const view = panel(true)
+    await vi.advanceTimersByTimeAsync(2_000)
+    view.rerender('team/a')
+    view.rerender('team/a', true)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await view.refresh()
+    await vi.advanceTimersByTimeAsync(119_999)
+    expect(view.setComments).toHaveBeenLastCalledWith([{ body: 'initial' }])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(view.setComments).toHaveBeenLastCalledWith([{ body: 'recovered' }])
+  } finally {
+    vi.useRealTimers()
+  }
 })

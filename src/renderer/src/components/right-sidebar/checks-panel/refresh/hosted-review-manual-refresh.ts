@@ -179,6 +179,7 @@ export async function refreshChecksPanelHostedReview(
       : activeGitLabReview
   if (refreshedGitLabReview) {
     await fetchGitLabDetails({
+      manual: true,
       mrNumberOverride: refreshedGitLabReview.number,
       headShaOverride: refreshedGitLabReview.headSha,
       projectRefOverride: refreshedGitLabReview.gitlabProject,
