@@ -35305,6 +35305,18 @@
         "never": "永不",
         "title": "項目無活動多久後標為停滯"
       },
+      "systemWakeContext": {
+        "description": "避免讓常規的 3 天項目回訪喚醒過長的主聊天。",
+        "title": "在新聊天中執行常規回訪"
+      },
+      "systemWakeThrottle": {
+        "detail": "合併停滯的「進行中」項目提醒、未回覆問題提醒與「等待中」回訪。選擇「永不」會關閉停滯提醒與問題提醒。",
+        "detailNever": "停滯的「進行中」項目提醒與未回覆問題提醒已關閉。「等待中」回訪仍會每 4 小時合併一次。",
+        "hours": "{{hours}} 小時",
+        "never": "永不",
+        "oneHour": "1 小時",
+        "title": "合併項目提醒的間隔"
+      },
       "memoryFiles_one": "{{count}} 個檔案",
       "memoryFiles_other": "{{count}} 個檔案",
       "lookAroundShort": {

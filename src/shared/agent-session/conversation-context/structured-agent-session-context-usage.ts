@@ -96,7 +96,7 @@ export function selectStructuredAgentSessionContextUsage(
   )
 }
 
-function mergeLiveContextUsage(
+export function mergeLiveContextUsage(
   persisted: AgentSessionContextUsage,
   live: AgentSessionContextUsage | null | undefined
 ): AgentSessionContextUsage {

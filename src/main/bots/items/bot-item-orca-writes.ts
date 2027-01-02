@@ -139,11 +139,22 @@ export class BotItemOrcaWrites {
   }
 
   /** Note-only Waiting items past 3 days: one Orca check-back comment per Waiting episode. */
-  waitingCheckBacks(now = Date.now(), bots: readonly string[] = [], skip: readonly string[] = []) {
+  waitingCheckBacks(
+    now = Date.now(),
+    bots: readonly string[] = [],
+    skip: readonly string[] = [],
+    throttleMsByBot?: Readonly<Record<string, number>>
+  ) {
     const tx = <T>(write: () => T) => this.transactions.run(write)
     const add = (u: string, a: BotItemActor, d: Record<string, unknown>, t: number) =>
       this.transactions.appendEvent(u, 'commented', a, d, true, t)
-    return runWaitingCheckBacks({ db: this.db, readOnly: this.readOnly, tx, add }, now, bots, skip)
+    return runWaitingCheckBacks(
+      { db: this.db, readOnly: this.readOnly, tx, add },
+      now,
+      bots,
+      skip,
+      throttleMsByBot
+    )
   }
 
   /** Orca's own line on an item, such as why a worker started for it had to start in a terminal.

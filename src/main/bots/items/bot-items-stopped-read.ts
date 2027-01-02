@@ -1,7 +1,6 @@
-// Items In progress or Waiting that nothing in this store moves on, for the line a turn Orca starts
-// carries about one of them (`readStoppedItem`, which also asks after their workers and reminders).
+// Items In progress that nothing in this store moves on, for the batched digest a turn Orca starts
+// carries (`readStoppedItem`, which also asks after their workers and reminders).
 import type SyncDatabase from '../../sqlite/sync-database'
-import { WAITS_FOR_ITEM_SQL } from './bot-item-waits-for-item'
 import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-waiting-check-back'
 import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
 import { itemRecordOf } from './bot-items-rows'
@@ -17,16 +16,18 @@ export type BotStoppedItemsQuery = BotStoppedItemsScope & {
   /** Dispatches and automations that look live: items linking one come last. */
   live: readonly string[]
   now: number
+  /** Skip items with `last_activity_at` newer than this timestamp (recency cooldown). */
+  staleBefore?: number
   limit: number
 }
 
-/** `stop` names this stop: the event that last put work behind the item, made it In progress or
- *  Waiting from another status or gave it to the bot, written `at`. */
+/** `stop` names this stop: the event that last put work behind the item, made it In progress from
+ *  another status or gave it to the bot, written `at`. */
 type BotStoppedItem = { item: BotItemRecord; stop: number; at: number }
 
-const WORK_SQL = `owner_bot_id = ? AND status IN ('working', 'waiting')`
+const WORK_SQL = `owner_bot_id = ? AND status = 'working'`
 
-/** The chats that hold any item In progress or Waiting. */
+/** The chats that hold any item In progress. */
 export function readChatsWithWork(db: SyncDatabase, scope: BotStoppedItemsScope): string[] {
   const people = peopleScope(scope)
   return db
@@ -35,28 +36,29 @@ export function readChatsWithWork(db: SyncDatabase, scope: BotStoppedItemsScope)
     .map((row) => String(row.chat_id))
 }
 
-/** The longest stopped first, by when work was last put behind them. `+ref` looks through an item's own
- *  links; the index would try every live ref for each item. */
+/** The longest stopped In progress items first, by when work was last put behind them. `+ref` looks
+ *  through an item's own links; the index would try every live ref for each item. */
 export function readStoppedItems(
   db: SyncDatabase,
   columns: string,
   query: BotStoppedItemsQuery
 ): BotStoppedItem[] {
   const people = peopleScope(query)
+  const staleClause = query.staleBefore !== undefined ? ' AND last_activity_at <= ?' : ''
+  const staleArgs = query.staleBefore !== undefined ? [query.staleBefore] : []
   return db
     .prepare(
       `WITH found AS MATERIALIZED (SELECT items.*, MAX(
            COALESCE((SELECT MAX(added_event) FROM item_links
              WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation', 'item')), 0),
            (SELECT id FROM item_events WHERE item_uid = items.uid AND (kind IN ('made', 'reassigned')
-             OR (kind = 'status' AND json_extract(data, '$.from') NOT IN ('working', 'waiting')))
+             OR (kind = 'status' AND json_extract(data, '$.from') != 'working'))
              ORDER BY id DESC LIMIT 1)
          ) AS stop
          FROM items WHERE ${WORK_SQL}${people.sql}
            AND chat_id IN (SELECT value FROM json_each(?))
            AND (snoozed_until IS NULL OR snoozed_until <= ?)
-           AND assignee_kind IS NOT 'owner'
-           AND NOT ${WAITS_FOR_ITEM_SQL}
+           AND assignee_kind IS NOT 'owner'${staleClause}
            AND NOT EXISTS (SELECT 1 FROM bot_pr_watches
              WHERE item_uid = items.uid AND paused_reason IS NULL)
            AND NOT EXISTS (SELECT 1 FROM item_events WHERE id = items.wait_event
@@ -74,6 +76,7 @@ export function readStoppedItems(
       ...people.args,
       JSON.stringify(query.chatIds),
       query.now,
+      ...staleArgs,
       JSON.stringify(query.said),
       JSON.stringify(query.again),
       JSON.stringify(query.live),

@@ -1,7 +1,7 @@
 // What each send gave a bot chat's agent, so one withdrawn before it ran can be taken back.
 import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionUnrunContext } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
-import type { BotTurnNote } from '../items/bot-idle-items-note'
+import type { BotTurnNote, BotTurnNoteUnsaid } from '../items/bot-idle-items-note'
 import type { BotTurnGiven } from './bot-turn-given'
 import { botListKey, unrunBotLists } from './bot-turn-lists'
 
@@ -14,8 +14,8 @@ export type BotTurnCarried = {
   skills?: boolean
   firstRunRules?: boolean
   orcaRules?: boolean
-  /** Forgets that its notes were said; the idle items key to record instead, if it had one. */
-  unsayNote?: () => string | undefined
+  /** Forgets that its notes were said; returns persisted receipts to restore, if any. */
+  unsayNote?: () => BotTurnNoteUnsaid | undefined
 }
 
 /** Matches no key and still reads as a receipt: null would read as a rewind. */
@@ -63,12 +63,15 @@ export function unrunBotTurn(
   const soul = newest('soul')
   const orcaRules = newest('orcaRules')
   const carried = entry.carried.filter((turn) => turn.id !== id)
-  const idleItems = sent?.unsayNote?.()
+  const unsaid = sent?.unsayNote?.()
+  const idleItems = unsaid?.idleItems
+  const personTurns = unsaid?.personTurns
   const keys: AgentSessionBotContextKeys = {
     ...(lists ? { recentChats: botListKey(lists) } : {}),
     ...(soul ? { soul: UNKNOWN_KEY } : {}),
     ...(sent?.memory ? { memory: UNKNOWN_KEY } : {}),
-    ...(idleItems ? { idleItems } : {})
+    ...(idleItems ? { idleItems } : {}),
+    ...(personTurns ? { personTurns } : {})
   }
   return {
     fields: {
@@ -93,6 +96,7 @@ export function unrunBotTurn(
         ? { firstRunRulesGiven: carried.some((turn) => turn.firstRunRules) }
         : {}),
       ...(idleItems ? { idleItems } : {}),
+      ...(personTurns ? { personTurns } : {}),
       ...(orcaRules ? { orcaRules: { ...entry.orcaRules, held: null, recorded: UNKNOWN_KEY } } : {})
     },
     context: { keys, ...(orcaRules ? { instructionsKey: UNKNOWN_KEY } : {}) }

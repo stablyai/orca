@@ -13,6 +13,8 @@ import {
   BOT_MAX_MEMBERS,
   BotMemberSchema,
   BotItemsStaleSchema,
+  BotSystemWakeThrottleSchema,
+  BotSystemWakeContextSchema,
   BotNameSchema,
   NewBotNameSchema,
   BotNotificationsSchema,
@@ -243,6 +245,8 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
+        systemWakeThrottle: BotSystemWakeThrottleSchema.optional(),
+        systemWakeContext: BotSystemWakeContextSchema.optional(),
         ...BotWorkChoicesEditSchema.shape,
         slackMirror: z.boolean().optional()
       })

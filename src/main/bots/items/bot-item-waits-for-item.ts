@@ -8,9 +8,6 @@ const waitsFor = (statuses: string): string => `(items.status = 'waiting' AND EX
   SELECT 1 FROM item_links AS link JOIN items AS target ON target.number = CAST(link.ref AS INTEGER)
    WHERE link.item_uid = items.uid AND link.kind = 'item' AND target.status IN (${statuses})))`
 
-/** Whether the row `items` waits for an item that is open and not put off. */
-export const WAITS_FOR_ITEM_SQL = waitsFor(`'working', 'waiting', 'needs_you'`)
-
 /** Whether any item it waits for has yet to close. */
 export const WAITS_FOR_CLOSE_SQL = waitsFor(`'planned', 'working', 'waiting', 'needs_you'`)
 

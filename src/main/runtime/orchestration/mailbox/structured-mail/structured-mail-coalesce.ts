@@ -1,3 +1,5 @@
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import { BOT_WISH_MAIL_PREFIX, isBotWishMail } from '#shared/bots/wishes/bot-wish-mail-id'
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -7,8 +9,34 @@ export const STRUCTURED_MAIL_COALESCE_MS = 2_000
 
 type CoalesceFields = Pick<
   MessageRow,
-  'type' | 'priority' | 'thread_id' | 'reply_to' | 'from_handle'
+  'id' | 'type' | 'priority' | 'thread_id' | 'reply_to' | 'from_handle' | 'payload'
 >
+
+function isRoutineItemSystemMail(
+  message: Pick<CoalesceFields, 'id' | 'from_handle' | 'payload'>
+): boolean {
+  if (
+    message.from_handle !== BOT_ITEM_MAIL_SENDER ||
+    isBotWishMail(message.id) ||
+    !message.payload
+  ) {
+    return false
+  }
+  if (!message.payload.includes('"routineSystemWake"')) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(message.payload)
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'routineSystemWake' in parsed &&
+      parsed.routineSystemWake === true
+    )
+  } catch {
+    return false
+  }
+}
 
 export function isFyi(message: CoalesceFields): boolean {
   return (
@@ -16,13 +44,13 @@ export function isFyi(message: CoalesceFields): boolean {
     message.priority === 'normal' &&
     !message.thread_id &&
     !message.reply_to &&
-    !message.from_handle.startsWith('orca:')
+    (!message.from_handle.startsWith('orca:') || isRoutineItemSystemMail(message))
   )
 }
 
-/** Whether this mail may wait a moment before it starts an idle chat: only agent FYIs to a
- *  coordinator or bot. Anything that needs action (questions, reports, blockers, answers, Orca's own
- *  notices, a coordinator's steering of its worker) starts the chat at once. */
+/** Whether this mail may wait a moment before it starts an idle chat: agent FYIs or routine Orca
+ *  item check-backs to a coordinator or bot. Anything that needs immediate action (owner messages,
+ *  questions, reports, blockers, answers, reassignments, escalations, worker steering) starts at once. */
 function coalescesBeforeIdleStart(
   mailboxHandle: string,
   batch: readonly CoalesceFields[]
@@ -47,7 +75,14 @@ function scanUnread(
     .prepare(
       `SELECT MAX(sequence) AS through,
               MAX(NOT (type = 'status' AND priority = 'normal' AND thread_id IS NULL
-                AND reply_to IS NULL AND from_handle NOT LIKE 'orca:%')) AS action
+                AND reply_to IS NULL AND (
+                  from_handle NOT LIKE 'orca:%'
+                  OR (from_handle = '${BOT_ITEM_MAIL_SENDER}'
+                      AND NOT (id GLOB '${BOT_WISH_MAIL_PREFIX}*')
+                      AND CASE WHEN json_valid(payload) = 1
+                               THEN COALESCE(json_type(payload, '$.routineSystemWake') = 'true', 0)
+                               ELSE 0 END)
+                ))) AS action
          FROM messages
         WHERE to_handle = ? AND read = 0 AND sequence > ? AND delivered_at IS NULL`
     )

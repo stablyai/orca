@@ -3,6 +3,12 @@ import {
   BotQuestionsSchema,
   BotWorkChoicesSchema
 } from '../settings/bot-work-choices'
+import {
+  BOT_SYSTEM_WAKE_THROTTLE_CHOICES,
+  BotSystemWakeContextSchema,
+  BotSystemWakeThrottleSchema,
+  type BotSystemWakeThrottle
+} from '../settings/bot-system-wake-policy'
 import * as z from 'zod'
 import { BotImportedFromSchema } from '../create/bot-import'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
@@ -36,6 +42,12 @@ export {
   type BotAgent,
   type BuiltInBotAgent
 } from './bot-agents'
+export {
+  BOT_SYSTEM_WAKE_THROTTLE_CHOICES,
+  BotSystemWakeContextSchema,
+  BotSystemWakeThrottleSchema,
+  type BotSystemWakeThrottle
+}
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
 export const BOT_NEW_AGENT_PRIORITY: readonly BuiltInBotAgent[] = BOT_AGENTS.flatMap((agent) =>
@@ -313,6 +325,12 @@ export const BotSchema = lazyZodSchema(() =>
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
+    /** Hours between batched stale-item & routine system wake-up digests, or never;
+     *  absent is 4. Older hosts drop it. */
+    systemWakeThrottle: BotSystemWakeThrottleSchema.optional().catch(undefined),
+    /** Where routine Orca check-backs run: item chat (`home`, default) or a fresh chat (`new`).
+     *  Older hosts drop it. */
+    systemWakeContext: BotSystemWakeContextSchema.optional().catch(undefined),
     /** Its own answers to how it works; absent follows the host's default (`botWorkChoices`).
      *  Older hosts drop them. */
     codeWork: BotCodeWorkSchema.optional().catch(undefined),

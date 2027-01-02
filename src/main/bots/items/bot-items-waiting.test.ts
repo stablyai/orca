@@ -64,7 +64,8 @@ describe('Waiting items', () => {
     const closed = store.close(first, 'done', undefined, BOT)
     expect(closed.advice?.tip).toBe('Item 2 was waiting for this.')
     expect(owed()).toEqual([])
-    expect(stands(second)).toBe(false)
+    // Waiting items are never returned as stopped In progress nudges.
+    expect(stands(second)).toBe(true)
 
     store.set(first, { status: 'working' }, BOT)
     expect(stands(second)).toBe(true)
@@ -75,7 +76,7 @@ describe('Waiting items', () => {
     const late = 8e15
     expect(store.waitingCheckBacks(late, ['bot'], [])).toEqual([])
     store.ownerStatus({ uids: [first], to: 'planned' }, OWNER)
-    expect(stands(second)).toBe(false)
+    expect(stands(second)).toBe(true)
 
     // Two that wait for each other hear of it after 3 days.
     waitFor(first, second)

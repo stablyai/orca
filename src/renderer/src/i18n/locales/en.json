@@ -35303,6 +35303,18 @@
         "never": "Never",
         "title": "Mark items stale after"
       },
+      "systemWakeContext": {
+        "description": "Keeps routine 3-day item check-backs out of long Home Chats.",
+        "title": "Run routine check-backs in a new chat"
+      },
+      "systemWakeThrottle": {
+        "detail": "Groups stale In progress nudges, unanswered-question reminders, and Waiting check-backs. Never turns off stale nudges and question reminders.",
+        "detailNever": "Stale In progress nudges and unanswered-question reminders are off. Waiting check-backs still batch every 4 hours.",
+        "hours": "{{hours}} hours",
+        "never": "Never",
+        "oneHour": "1 hour",
+        "title": "Batch item nudges every"
+      },
       "memoryFiles_one": "{{count}} file",
       "memoryFiles_other": "{{count}} files",
       "lookAroundShort": {

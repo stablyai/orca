@@ -35448,6 +35448,18 @@
         "never": "Jamais",
         "title": "Marquer les éléments comme inactifs après"
       },
+      "systemWakeContext": {
+        "description": "Évite d’envoyer les relances routinières de 3 jours dans les longs chats principaux.",
+        "title": "Exécuter les relances routinières dans un nouveau chat"
+      },
+      "systemWakeThrottle": {
+        "detail": "Regroupe les rappels d’éléments En cours inactifs, les rappels de questions sans réponse et les relances En attente. Jamais désactive les rappels inactifs et ceux des questions.",
+        "detailNever": "Les rappels d’éléments En cours inactifs et de questions sans réponse sont désactivés. Les relances En attente restent regroupées toutes les 4 heures.",
+        "hours": "{{hours}} heures",
+        "never": "Jamais",
+        "oneHour": "1 heure",
+        "title": "Regrouper les rappels d’éléments toutes les"
+      },
       "memoryFiles_one": "{{count}} fichier",
       "memoryFiles_other": "{{count}} fichiers",
       "memoryFiles_many": "{{count}} fichiers",

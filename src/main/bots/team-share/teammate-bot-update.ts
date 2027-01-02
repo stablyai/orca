@@ -43,6 +43,8 @@ const TEAMMATES_WHO_CHANGE: Record<keyof BotUpdates, 'chats' | 'settings' | 'own
     skillProjects: 'settings',
     notifications: 'owner',
     slackMirror: 'owner',
+    systemWakeThrottle: 'owner',
+    systemWakeContext: 'owner',
     slack: 'connector',
     slackApps: 'connector',
     linear: 'connector',
@@ -70,7 +72,9 @@ export const NOT_FOR_AGENTS: readonly (keyof BotUpdates)[] = [
   'permissionMode',
   'projectId',
   'projectSecretGrants',
-  'skillProjects'
+  'skillProjects',
+  'systemWakeThrottle',
+  'systemWakeContext'
 ]
 
 export const NOT_FOR_AGENTS_REFUSAL =

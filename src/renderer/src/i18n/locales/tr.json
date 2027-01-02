@@ -33877,6 +33877,18 @@
         "never": "Hiçbir zaman",
         "title": "Öğeleri şu süreden sonra eskimiş say"
       },
+      "systemWakeContext": {
+        "description": "Rutin 3 günlük öğe kontrollerini uzun Ana Sohbetlerin dışında tutar.",
+        "title": "Rutin kontrolleri yeni bir sohbette çalıştır"
+      },
+      "systemWakeThrottle": {
+        "detail": "Gecikmiş Devam ediyor hatırlatmalarını, yanıtsız soru uyarılarını ve Bekliyor kontrollerini gruplar. Hiçbir zaman seçeneği gecikmiş hatırlatmaları ve soru uyarılarını kapatır.",
+        "detailNever": "Gecikmiş Devam ediyor hatırlatmaları ve yanıtsız soru uyarıları kapalı. Bekliyor kontrolleri 4 saatte bir gruplanmaya devam eder.",
+        "hours": "{{hours}} saat",
+        "never": "Hiçbir zaman",
+        "oneHour": "1 saat",
+        "title": "Öğe hatırlatmalarını şu aralıkla grupla"
+      },
       "lookAroundShort": {
         "every2h": "2 sa",
         "every4h": "4 sa",

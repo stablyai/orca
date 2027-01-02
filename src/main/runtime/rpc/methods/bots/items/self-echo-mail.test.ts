@@ -1,3 +1,4 @@
+import { BOT_SYSTEM_WAKE_THROTTLE_DEFAULT_MS } from '#shared/bots/settings/bot-system-wake-policy'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -375,6 +376,7 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
 
   it('names none of the items a close woke as stopped in that turn, however many', async () => {
     const rig = await createRig()
+    const baseAt = 1_000_000
     const add = (chatId: string, title: string) =>
       rig.items.add(
         {
@@ -385,25 +387,34 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
           status: 'working',
           links: []
         },
-        { kind: 'bot', botId: BOT_ID, chatId }
+        { kind: 'bot', botId: BOT_ID, chatId },
+        baseAt
       ).uid
     const target = add(SIBLING, 'Price list')
+    const waiters: string[] = []
     for (let n = 1; n <= 7; n++) {
       const uid = add(HOME, `Waiter ${n}`)
-      rig.items.set(uid, { status: 'waiting', note: 'the price list' }, HOME_ACTOR)
-      rig.items.link(uid, [{ kind: 'item', ref: '1' }], HOME_ACTOR)
+      rig.items.set(uid, { status: 'waiting', note: 'the price list' }, HOME_ACTOR, baseAt)
+      rig.items.link(uid, [{ kind: 'item', ref: '1' }], HOME_ACTOR, {}, baseAt)
+      waiters.push(uid)
     }
-    rig.items.close(target, 'done', undefined, SIBLING_ACTOR)
+    rig.items.close(target, 'done', undefined, SIBLING_ACTOR, undefined, baseAt)
     const [owed] = rig.items.owedMail(0).mails
     expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
+    // Move the woken items to In progress so they qualify as eligible stale items past cooldown.
+    for (const uid of waiters) {
+      rig.items.set(uid, { status: 'working' }, HOME_ACTOR, baseAt + 1)
+    }
     // No worker runs; the reader thread's built entry isn't there in tests.
     vi.spyOn(orchestrationReader(), 'read').mockResolvedValue([])
+    const afterCooldown = baseAt + BOT_SYSTEM_WAKE_THROTTLE_DEFAULT_MS + 1_000
     const stoppedIn = async (messageId: string) => {
       const turn: Parameters<typeof readStoppedItem>[1] = {
         botId: BOT_ID,
         sessionId: HOME,
         access: { kind: 'people', accounts: null },
         agent: undefined,
+        now: () => afterCooldown,
         from: {
           kind: 'agent',
           senders: [],
@@ -415,7 +426,8 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
           }
         }
       }
-      return (await readStoppedItem(rig.runtime, turn, () => (chatId) => chatId)([])).next?.title
+      return (await readStoppedItem(rig.runtime, turn, () => (chatId) => chatId)([])).items[0]
+        ?.title
     }
     expect(await stoppedIn(botItemMailId(owed!.id))).toBeUndefined()
     // Left for a later turn.

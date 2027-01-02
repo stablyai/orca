@@ -1,11 +1,23 @@
-// The notes a bot chat's turn carries beside its files, and the one on an item with nothing behind it.
+// The notes a bot chat's turn carries beside its files, and the throttled digest on stale In-progress items.
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { BOT_SYSTEM_WAKE_THROTTLE_DEFAULT_MS } from '#shared/bots/settings/bot-system-wake-policy'
+import {
+  type BotIdleDigestState,
+  encodeIdleDigestState,
+  filterEligibleIdleItems,
+  formatIdleItemsDigest,
+  isIdleDigestThrottled,
+  parseIdleDigestState
+} from './bot-idle-items-digest'
 import type { ReadStoppedItem } from './bot-stopped-item'
 
 const IDLE_MEMO_MAX = 500
-const STOP_CHARS = 4
-/** What the chat's record keeps in one key. */
-const SAVED_CHARS_MAX = 128
+
+/** Persisted receipts restored when a turn carrying notes is withdrawn before running. */
+export type BotTurnNoteUnsaid = {
+  idleItems?: string
+  personTurns?: string
+}
 
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = {
@@ -13,8 +25,8 @@ export type BotTurnNote = {
   idleKey?: string
   turns?: string
   given: () => void
-  /** The turn it was given to never ran; returns the `idleKey` that leaves, if it had one. */
-  unsay?: () => string | undefined
+  /** The turn it was given to never ran; returns persisted receipts to restore, if any. */
+  unsay?: () => BotTurnNoteUnsaid | undefined
 }
 
 /** A chat's notes for the turn starting now; `message` the person's message that opens it, if any. */
@@ -40,53 +52,78 @@ export function withNoteGiven<A extends unknown[]>(
   }
 }
 
-/** Stops as the chat's record keeps them, newest first: three bytes of each event id. An empty key
- *  would read as damaged. */
-const savedKey = (stops: readonly number[]): string =>
-  stops
-    .slice(0, SAVED_CHARS_MAX / STOP_CHARS)
-    .map((stop) => Buffer.from([stop >> 16, stop >> 8, stop]).toString('base64url'))
-    .join('') || '[]'
+export type BotIdleItemsNoteOptions = {
+  now?: number
+  /** Cooldown window between digests in ms; `null` disables stale-item nudges. */
+  cooldownMs?: number | null
+  cliCommand?: string
+}
 
-/** None from what an older build saved, JSON, which likewise reads these as none. */
-const savedStops = (saved: string | null | undefined): number[] =>
-  (saved?.match(/^(?:[\w-]{4})+$/) ? (saved.match(/.{4}/g) ?? []) : []).map((chars) =>
-    Buffer.from(chars, 'base64url').readUIntBE(0, 3)
-  )
-
-/** The note on this chat's item with nothing behind it, the longest stopped not yet said: each stop is
- *  said once, one a turn. `memo` holds, per chat, the stops said, recorded only once the note is
- *  delivered. For a turn Orca started: under a person's words the line would be lost. */
+/** Throttled digest of this chat's stale In-progress items with nothing behind them: at most one
+ *  combined digest per chat per cooldown window, persisted in `idleItems` across restarts. */
 export async function botIdleItemsNote(
-  memo: Map<string, readonly number[]>,
+  memo: Map<string, BotIdleDigestState>,
   sessionId: string,
   recordedIdle: string | null | undefined,
-  read: ReadStoppedItem
+  read: ReadStoppedItem,
+  options?: BotIdleItemsNoteOptions
 ): Promise<BotTurnNote | null> {
-  const remember = (stops: readonly number[]): void => {
+  const now = options?.now ?? Date.now()
+  const cooldownMs =
+    options?.cooldownMs === undefined ? BOT_SYSTEM_WAKE_THROTTLE_DEFAULT_MS : options.cooldownMs
+  const remember = (state: BotIdleDigestState): void => {
     memo.delete(sessionId)
-    memo.set(sessionId, stops)
+    memo.set(sessionId, state)
     if (memo.size > IDLE_MEMO_MAX) {
       memo.delete(memo.keys().next().value ?? '')
     }
   }
-  const before = memo.get(sessionId) ?? savedStops(recordedIdle)
-  const { next, again } = await read(before)
-  // What another turn recorded meanwhile stays: this read may have been given up on.
-  const said = (memo.get(sessionId) ?? before).filter((stop) => !again.includes(stop))
-  remember(said)
-  if (!next) {
+  const before = memo.get(sessionId) ?? parseIdleDigestState(recordedIdle)
+  if (isIdleDigestThrottled(before, now, cooldownMs)) {
+    remember(before)
     return null
   }
-  const now = [next.stop, ...said]
+  const { items } = await read([])
+  // Re-read after await: a slow or timed-out read must never overwrite a newer cooldown receipt.
+  const current = memo.get(sessionId)
+  const effective =
+    current &&
+    (before.lastNudgedAt === null ||
+      (current.lastNudgedAt !== null && current.lastNudgedAt >= before.lastNudgedAt))
+      ? current
+      : before
+  if (isIdleDigestThrottled(effective, now, cooldownMs)) {
+    if (!current) {
+      remember(effective)
+    }
+    return null
+  }
+  const eligible = filterEligibleIdleItems(items, now, cooldownMs ?? 0)
+  if (!current) {
+    remember(effective)
+  }
+  if (eligible.length === 0) {
+    return null
+  }
+  const nextState: BotIdleDigestState = { lastNudgedAt: now }
   return {
-    text: `[Orca: Item ${next.number} ${next.title} is ${next.status} with no live worker or wake-up linked.]`,
-    idleKey: savedKey(now),
-    given: () => remember(now),
+    text: formatIdleItemsDigest(eligible, options?.cliCommand),
+    idleKey: encodeIdleDigestState(nextState),
+    given: () => {
+      const live = memo.get(sessionId)
+      if (!live || live.lastNudgedAt === null || live.lastNudgedAt <= now) {
+        remember(nextState)
+      }
+    },
     unsay: () => {
-      const left = (memo.get(sessionId) ?? said).filter((stop) => stop !== next.stop)
-      remember(left)
-      return savedKey(left)
+      const live = memo.get(sessionId)
+      if (live && live.lastNudgedAt !== null && live.lastNudgedAt > now) {
+        return undefined
+      }
+      if (live?.lastNudgedAt === now) {
+        remember(effective)
+      }
+      return { idleItems: encodeIdleDigestState(effective) }
     }
   }
 }

@@ -35311,6 +35311,18 @@
         "never": "Nie",
         "title": "Elemente als veraltet markieren nach"
       },
+      "systemWakeContext": {
+        "description": "Hält routinemäßige 3-Tage-Rückfragen aus langen Hauptchats fern.",
+        "title": "Routinemäßige Rückfragen in neuem Chat ausführen"
+      },
+      "systemWakeThrottle": {
+        "detail": "Bündelt Erinnerungen für veraltete „In Bearbeitung“-Elemente, offene Fragen und „Wartet“-Rückfragen. „Nie“ deaktiviert veraltete Erinnerungen und Fragen-Hinweise.",
+        "detailNever": "Erinnerungen für veraltete „In Bearbeitung“-Elemente und offene Fragen sind aus. „Wartet“-Rückfragen werden weiterhin alle 4 Stunden gebündelt.",
+        "hours": "{{hours}} Stunden",
+        "never": "Nie",
+        "oneHour": "1 Stunde",
+        "title": "Element-Erinnerungen bündeln alle"
+      },
       "memoryFiles_one": "{{count}} Datei",
       "memoryFiles_other": "{{count}} Dateien",
       "lookAroundShort": {
