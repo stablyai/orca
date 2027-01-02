@@ -50,7 +50,7 @@ function hasLiteralDelimiterBefore($pos: ResolvedPos, delimiter: string): boolea
 const ENDS_IN_OPEN_CODE = /(?<![\w\p{Ll}\p{Lu}+`-])`(?![\s`])[^`\ufffc]*$/u
 
 /** The next backtick would turn the text up to `pos` into code, where a delimiter is just text. */
-function isInOpenCode(doc: Node, pos: number): boolean {
+export function isInOpenCode(doc: Node, pos: number): boolean {
   const { parent, parentOffset } = doc.resolve(pos)
   return ENDS_IN_OPEN_CODE.test(parent.textBetween(0, parentOffset, undefined, '\ufffc'))
 }
