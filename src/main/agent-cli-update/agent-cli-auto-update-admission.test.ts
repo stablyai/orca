@@ -86,12 +86,18 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
   })
   it.each([
     '{"autoUpdates":false}',
-    '{"autoUpdates":false,"autoUpdatesProtectedForNative":true}',
     '{"env":{"DISABLE_AUTOUPDATER":"1"}}',
     '{'
   ])('denies updates for global CLI config %s', async (content) => {
     await writeFile(join(root, '.claude.json'), content)
     expect(await isAgentCliAutoUpdateEligible(candidate())).toBe(false)
+  })
+  it('allows updates for the pair the native installer writes itself', async () => {
+    await writeFile(
+      join(root, '.claude.json'),
+      '{"autoUpdates":false,"autoUpdatesProtectedForNative":true}'
+    )
+    expect(await isAgentCliAutoUpdateEligible(candidate())).toBe(true)
   })
   it('requires a native file under the versioned target of the standard launcher', async () => {
     const input = candidate()

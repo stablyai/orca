@@ -50,7 +50,8 @@ const policySchema = lazyZodSchema(() =>
   z.object({
     env: z.record(z.string(), z.string()).optional(),
     minimumVersion: z.string().optional(),
-    autoUpdates: z.boolean().optional()
+    autoUpdates: z.boolean().optional(),
+    autoUpdatesProtectedForNative: z.boolean().optional()
   })
 )
 
@@ -61,7 +62,12 @@ async function permitsUpdates(file: string, explicitAuto: boolean): Promise<bool
     )
     return (
       !policy.minimumVersion &&
-      (explicitAuto || policy.autoUpdates !== false) &&
+      // The native installer writes autoUpdates:false together with
+      // autoUpdatesProtectedForNative:true itself; that pair leaves updates on
+      // and is not a user opt-out (same reading as claude-plugin-update-choice).
+      (explicitAuto ||
+        policy.autoUpdates !== false ||
+        policy.autoUpdatesProtectedForNative === true) &&
       !disablesUpdates(policy.env ?? {})
     )
   } catch (error) {
