@@ -93,3 +93,41 @@ it('resumes a bot made a moment ago when its pause is refused before any list re
   await expect(paused).rejects.toThrow('refused')
   expect(readHostBots(hostId).find(({ id }) => id === 'bot-fresh')?.paused).toBe(false)
 })
+
+it('keeps a resume whose answer lands before the answer to the pause', async () => {
+  const paused = updateBot(ref, { paused: true })
+  const resumed = updateBot(ref, { paused: false })
+  replies[1]!.resolve({ bot: { ...bot, paused: false } })
+  await resumed
+  replies[0]!.resolve({ bot: { ...bot, paused: true } })
+  await paused
+  expect(shown().paused).toBe(false)
+})
+
+it('keeps a saved rename when an older one is refused and another edit is out', async () => {
+  const refused = updateBot(ref, { name: 'Taken' })
+  const renamed = updateBot(ref, { name: 'New' })
+  const paused = updateBot(ref, { paused: true })
+  replies[0]!.reject(new Error('refused'))
+  await expect(refused).rejects.toThrow('refused')
+  expect(shown().name).toBe('New')
+  replies[1]!.resolve({ bot: { ...bot, name: 'New' } })
+  await renamed
+  replies[2]!.resolve({ bot: { ...bot, name: 'New', paused: true } })
+  await paused
+  expect(shown()).toMatchObject({ name: 'New', paused: true })
+})
+
+it('shows the older rename when the newer one is refused first', async () => {
+  const renamed = updateBot(ref, { name: 'New' })
+  const refused = updateBot(ref, { name: 'Taken' })
+  const paused = updateBot(ref, { paused: true })
+  replies[1]!.reject(new Error('refused'))
+  await expect(refused).rejects.toThrow('refused')
+  replies[0]!.resolve({ bot: { ...bot, name: 'New' } })
+  await renamed
+  expect(shown()).toMatchObject({ name: 'New', paused: true })
+  replies[2]!.resolve({ bot: { ...bot, name: 'New', paused: true } })
+  await paused
+  expect(shown()).toMatchObject({ name: 'New', paused: true })
+})

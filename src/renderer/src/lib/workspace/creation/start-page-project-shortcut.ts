@@ -7,7 +7,7 @@ import {
   type StartPageState
 } from '@/store/slices/ui/start-page-state'
 
-export const START_PAGE_PROJECT_DIGITS = [1, 2, 3, 4, 5] as const
+export const START_PAGE_PROJECT_DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 type ProjectDigit = (typeof START_PAGE_PROJECT_DIGITS)[number]
 type NewAction = 'search' | 'chat'
 type PendingAction = NewAction | 'chat-then-search'
