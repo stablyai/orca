@@ -25233,6 +25233,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "후속 메시지를 대기열에 추가",
+        "railSearchOnHoverTitle": "마우스를 올리면 메시지 검색 표시",
+        "railSearchOnHoverCopy": "메시지를 네 개 이상 보낸 후 메시지 탐색 막대에 마우스를 올려 내 메시지를 검색하세요.",
         "scrollToLatestOnSendTitle": "보낼 때 최신 메시지로 스크롤",
         "scrollToLatestOnSendCopy": "위로 스크롤한 상태에서도 메시지를 보내면 답장을 따라갑니다.",
         "scrollToLatestOnSendSearchPosition": "위치",

@@ -26570,6 +26570,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Takip mesajlarını sıraya al",
+        "railSearchOnHoverTitle": "Üzerine gelince mesaj aramayı göster",
+        "railSearchOnHoverCopy": "Dört mesaj gönderdikten sonra kendi mesajlarınızda arama yapmak için mesaj çubuğunun üzerine gelin.",
         "scrollToLatestOnSendTitle": "Gönderirken en son mesaja kaydır",
         "scrollToLatestOnSendCopy": "Yukarı kaydırmış olsanız bile mesaj gönderdiğinizde yanıtı takip edin.",
         "scrollToLatestOnSendSearchPosition": "konum",

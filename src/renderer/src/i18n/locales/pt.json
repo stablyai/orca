@@ -27942,6 +27942,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Colocar mensagens de acompanhamento na fila",
+        "railSearchOnHoverTitle": "Mostrar pesquisa de mensagens ao passar o cursor",
+        "railSearchOnHoverCopy": "Depois de enviar quatro mensagens, passe o cursor sobre a barra de mensagens para pesquisar as suas.",
         "scrollToLatestOnSendTitle": "Rolar até o mais recente ao enviar",
         "scrollToLatestOnSendCopy": "Acompanhe a resposta ao enviar uma mensagem, mesmo se você tiver rolado para cima.",
         "scrollToLatestOnSendSearchPosition": "posição",

@@ -245,6 +245,7 @@ const PORTABLE_SETTINGS = {
   nativeChatCiResultLines: setting('chat.showCiResults', bool),
   nativeChatMcpApps: setting('chat.showToolApps', bool),
   nativeChatInlineVisuals: setting('chat.inlineVisuals', bool),
+  nativeChatRailSearchOnHover: setting('chat.railSearchOnHover', bool),
   nativeChatLinkPreviews: setting('links.previews', bool),
   nativeChatLinkBareGitHubReferences: setting('chat.linkIssueNumbers', bool),
   nativeChatOpenedPullRequests: setting('chat.showOpenedPullRequests', bool),

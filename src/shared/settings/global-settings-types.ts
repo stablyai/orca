@@ -215,6 +215,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatInlineVisuals?: boolean
   /** Hovering a web link in chat or a terminal fetches the page to preview it; absent means on. GitHub cards ignore this. */
   nativeChatLinkPreviews?: boolean
+  /** Show the searchable rail on hover in chats with at least four prompts. */
+  nativeChatRailSearchOnHover?: boolean
   /** Spellcheck and autocorrect (system text replacement) in the chat composer; absent means on. */
   nativeChatComposerSpellcheck?: boolean
   /** A card under a chat turn that opened a pull request; absent means on. */

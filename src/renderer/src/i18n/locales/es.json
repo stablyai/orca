@@ -25458,6 +25458,8 @@
     "settings": {
       "nativeChat": {
         "followUpBehaviorTitle": "Poner mensajes de seguimiento en cola",
+        "railSearchOnHoverTitle": "Mostrar la búsqueda de mensajes al pasar el cursor",
+        "railSearchOnHoverCopy": "A partir del cuarto mensaje enviado, pasa el cursor por la barra de mensajes para buscar los tuyos.",
         "scrollToLatestOnSendTitle": "Desplazar a lo último al enviar",
         "scrollToLatestOnSendCopy": "Sigue la respuesta al enviar un mensaje, incluso si te has desplazado hacia arriba.",
         "scrollToLatestOnSendSearchPosition": "posición",

@@ -107,6 +107,17 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.markNewMessagesSearchUnread', 'unread']
     ])
   },
+  railSearchOnHover: {
+    targetSectionId: 'chat-rail-search-on-hover',
+    title: translate(
+      'components.settings.nativeChat.railSearchOnHoverTitle',
+      'Show message search on hover'
+    ),
+    description: translate(
+      'components.settings.nativeChat.railSearchOnHoverCopy',
+      'Hover over the message rail to search your messages once you have sent four.'
+    )
+  },
   linkPreviews: {
     targetSectionId: 'chat-link-previews',
     title: translate('components.settings.nativeChat.linkPreviewsTitle', 'Link previews'),

@@ -27544,6 +27544,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Ставить следующие сообщения в очередь",
+        "railSearchOnHoverTitle": "Показывать поиск сообщений при наведении",
+        "railSearchOnHoverCopy": "Отправив четыре сообщения, наведите указатель на панель сообщений, чтобы искать по своим сообщениям.",
         "scrollToLatestOnSendTitle": "Прокручивать к последнему сообщению при отправке",
         "scrollToLatestOnSendCopy": "Следовать за ответом после отправки сообщения, даже если вы прокрутили вверх.",
         "scrollToLatestOnSendSearchPosition": "позиция",

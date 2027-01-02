@@ -26567,6 +26567,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "將後續訊息加入佇列",
+        "railSearchOnHoverTitle": "暫留時顯示訊息搜尋",
+        "railSearchOnHoverCopy": "在對話中傳送四則訊息後，將游標停在訊息導覽列上即可搜尋自己的訊息。",
         "scrollToLatestOnSendTitle": "傳送時捲動到最新訊息",
         "scrollToLatestOnSendCopy": "傳送訊息時跟隨回覆，即使你已向上捲動。",
         "scrollToLatestOnSendSearchPosition": "位置",

@@ -26570,6 +26570,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Folgenachrichten einreihen",
+        "railSearchOnHoverTitle": "Nachrichtensuche bei Mauszeigerkontakt anzeigen",
+        "railSearchOnHoverCopy": "Ab vier gesendeten Nachrichten kannst du die Maus über die Nachrichtenleiste bewegen, um deine Nachrichten zu durchsuchen.",
         "scrollToLatestOnSendTitle": "Beim Senden zur neuesten Nachricht scrollen",
         "scrollToLatestOnSendCopy": "Nach dem Senden einer Nachricht der Antwort folgen, auch wenn du hochgescrollt hast.",
         "scrollToLatestOnSendSearchPosition": "Position",

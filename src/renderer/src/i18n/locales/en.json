@@ -26588,6 +26588,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Queue follow-ups",
+        "railSearchOnHoverTitle": "Show message search on hover",
+        "railSearchOnHoverCopy": "Hover over the message rail to search your messages once you have sent four.",
         "scrollToLatestOnSendTitle": "Scroll to latest when sending",
         "scrollToLatestOnSendCopy": "Follow the reply when you send a message, even if you’ve scrolled up.",
         "scrollToLatestOnSendSearchPosition": "position",

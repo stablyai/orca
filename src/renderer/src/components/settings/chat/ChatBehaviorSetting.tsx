@@ -83,6 +83,7 @@ export function ChatBehaviorSetting({
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
+    entries.railSearchOnHover,
     entries.linkPreviews,
     entries.bareGitHubReferences,
     entries.composerSpellcheck,
@@ -298,6 +299,22 @@ export function ChatBehaviorSetting({
           checked={markNewMessages}
           ariaLabel={entries.markNewMessages.title}
           onChange={() => updateSettings({ nativeChatMarkNewMessages: !markNewMessages })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.railSearchOnHover}
+        id={entries.railSearchOnHover.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.railSearchOnHover.title}
+          description={entries.railSearchOnHover.description}
+          checked={settings.nativeChatRailSearchOnHover === true}
+          ariaLabel={entries.railSearchOnHover.title}
+          onChange={() =>
+            updateSettings({ nativeChatRailSearchOnHover: !settings.nativeChatRailSearchOnHover })
+          }
         />
       </SearchableSetting>
       <SearchableSetting

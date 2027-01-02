@@ -25239,6 +25239,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "将后续消息加入队列",
+        "railSearchOnHoverTitle": "悬停时显示消息搜索",
+        "railSearchOnHoverCopy": "在对话中发送四条消息后，悬停在消息导航条上即可搜索自己的消息。",
         "scrollToLatestOnSendTitle": "发送时滚动到最新消息",
         "scrollToLatestOnSendCopy": "发送消息时跟随回复，即使你已向上滚动。",
         "scrollToLatestOnSendSearchPosition": "位置",
