@@ -3,6 +3,7 @@ import { fixChecksAgentPlacement, isActiveWorkspaceCopy } from './fix-checks-age
 import { startAgentLaunchInBackground } from '@/lib/agent-session/launch/new-tab/background-agent-launch'
 import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { worktreeOwnerMatchesHost } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
@@ -182,19 +183,23 @@ export function startFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
 
 async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
   const store = useAppStore.getState()
+  const launchHostId = args.ownerHostId ?? args.workspaceHostId
   const attachedWorkspace =
     args.worktreeId || !args.item
       ? null
       : findGithubPrWorkspaceAttachment(
-          store.allWorktrees(),
+          launchHostId
+            ? store
+                .allWorktrees()
+                .filter((worktree) => worktreeOwnerMatchesHost(worktree, launchHostId))
+            : store.allWorktrees(),
           args.repoId,
           args.item.number,
           args.item.url
         )
   const targetWorktreeId = args.worktreeId ?? attachedWorkspace?.id ?? null
   const hostId = targetWorktreeId
-    ? (args.ownerHostId ??
-      args.workspaceHostId ??
+    ? (launchHostId ??
       (attachedWorkspace
         ? attachedWorkspace.hostId
         : (getResolvedExecutionHostIdForWorktree(store, targetWorktreeId) ?? undefined)))
@@ -319,6 +324,7 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
   const result = await launchWorkItemDirect({
     item: { ...args.item, pasteContent: prompt },
     repoId: args.repoId,
+    ...(launchHostId ? { ownerHostId: launchHostId } : {}),
     agentLaunchPreferences,
     launchSource: args.launchSource,
     telemetrySource: args.telemetrySource,

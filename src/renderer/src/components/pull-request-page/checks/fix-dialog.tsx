@@ -40,13 +40,11 @@ export function ChecksFixDialog({
     if (!targetRepoId) {
       return null
     }
-    if (ownerHostId) {
-      return (
-        repos.find((candidate) => repoMatchesHostIdentity(candidate, targetRepoId, ownerHostId)) ??
-        null
-      )
-    }
-    const matches = repos.filter((candidate) => candidate.id === targetRepoId)
+    const matches = repos.filter((candidate) =>
+      ownerHostId
+        ? repoMatchesHostIdentity(candidate, targetRepoId, ownerHostId)
+        : candidate.id === targetRepoId
+    )
     return matches.length === 1 ? matches[0] : null
   }, [ownerHostId, repos, targetRepoId])
   const fixChecksRecipe = useMemo(
@@ -111,7 +109,14 @@ export function ChecksFixDialog({
       savedCommandInputTemplate={fixChecksRecipe.commandInputTemplate ?? null}
       savedAgentArgs={fixChecksRecipe.agentArgs ?? null}
       onSaveAgentDefault={(target, actionId, recipe) =>
-        saveFixChecksActionDefault(target, actionId, recipe, updateSettings, updateRepo)
+        saveFixChecksActionDefault(
+          target,
+          actionId,
+          recipe,
+          updateSettings,
+          updateRepo,
+          ownerHostId ?? undefined
+        )
       }
       onLaunched={() => {
         toast.success(

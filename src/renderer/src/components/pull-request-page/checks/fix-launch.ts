@@ -19,6 +19,7 @@ import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { errorMessage } from '#shared/errors/error-message'
 
 type StoreState = ReturnType<typeof useAppStore.getState>
@@ -28,9 +29,11 @@ export async function saveFixChecksActionDefault(
   actionId: SourceControlLaunchActionId,
   recipe: SourceControlActionRecipe,
   updateSettings: StoreState['updateSettingsOrThrow'],
-  updateRepo: StoreState['updateRepo']
+  updateRepo: StoreState['updateRepo'],
+  hostId?: ExecutionHostId
 ): Promise<void> {
   await saveSourceControlAiActionRecipeForTarget({
+    hostId,
     getStoreState: useAppStore.getState,
     updateSettings,
     updateRepo,
@@ -149,7 +152,7 @@ export async function fixBrokenPullRequestChecks(args: {
     const started = await startFixChecksAgent({
       item: args.item,
       repoId: args.targetRepoId,
-      ...(args.sourceContext?.hostId ? { ownerHostId: args.sourceContext.hostId } : {}),
+      ...(args.sourceContext?.hostId ? { workspaceHostId: args.sourceContext.hostId } : {}),
       basePrompt,
       // Loading the logs takes a moment: an agent never takes the view from someone who left the page.
       isStillOnPage: () => args.mountedRef.current,
