@@ -160,9 +160,6 @@ export class ChatAppActions {
     const { account, connection } = live
     const searchWords = toSearchWords(query)
     const isWanted = ({ names }: ChatAppDest): boolean => {
-      if (searchWords.length === 0) {
-        return names.some((name) => name !== undefined)
-      }
       const folded = foldSearchText(names.filter(Boolean).join('\n'))
       return searchWords.every((word) => includesComposedSearchText(folded, word))
     }
