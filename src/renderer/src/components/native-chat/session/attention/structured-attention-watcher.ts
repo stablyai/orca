@@ -59,7 +59,7 @@ type WatchedChat = {
   relayed?: RelayedPromptSettlement
 }
 
-export type AttentionChat = { tab: StructuredTab; owner: ExecutionHostId | null }
+type AttentionChat = { tab: StructuredTab; owner: ExecutionHostId | null }
 
 export function createStructuredAttentionWatcher(): {
   update: (chats: readonly AttentionChat[]) => void
