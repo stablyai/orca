@@ -2785,7 +2785,18 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "pairedSplitLayout": {
+        "title": "Bölünmüş düzeni bu bilgisayarda ayrı tut",
+        "description": "Eşleştirilmiş sunuculardaki çalışma alanları için sekme grubu bölünmelerini, boyutlarını ve sekme yerleşimini bu bilgisayarda yerel olarak saklar. Sekme açma ve kapatma işlemleri her yerde senkronize kalır.",
+        "keywordSplitLayout": "bölünmüş düzen",
+        "keywordTabGroups": "sekme grupları",
+        "keywordPaired": "eşleştirilmiş",
+        "keywordPairedComputer": "eşleştirilmiş bilgisayar",
+        "keywordSeparate": "ayrı",
+        "keywordPerDevice": "cihaz başına",
+        "keywordRemote": "uzak"
+      }
     },
     "updateDelay": {
       "keywordDelay": "gecikme",

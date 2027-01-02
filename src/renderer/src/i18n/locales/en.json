@@ -2532,6 +2532,17 @@
         "description": "Your preferences, in a file you can sync or keep with your dotfiles. Accounts, folders and commands aren’t in it.",
         "repeated": "{{key}} is listed again on line {{line}}.",
         "mistake": "Check the JSON near line {{line}}."
+      },
+      "pairedSplitLayout": {
+        "title": "Keep split layout separate on this computer",
+        "description": "Keep tab-group splits, sizes, and tab placement local to this computer for workspaces on paired servers. Opening or closing a tab still syncs everywhere.",
+        "keywordSplitLayout": "split layout",
+        "keywordTabGroups": "tab groups",
+        "keywordPaired": "paired",
+        "keywordPairedComputer": "paired computer",
+        "keywordSeparate": "separate",
+        "keywordPerDevice": "per-device",
+        "keywordRemote": "remote"
       }
     },
     "openInApp": {

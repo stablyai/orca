@@ -2722,7 +2722,18 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "pairedSplitLayout": {
+        "title": "Conserver la disposition fractionnée séparément sur cet ordinateur",
+        "description": "Conserve les divisions de groupes d’onglets, leurs tailles et le placement des onglets localement sur cet ordinateur pour les espaces de travail sur des serveurs associés. Ouvrir ou fermer un onglet reste synchronisé partout.",
+        "keywordSplitLayout": "disposition fractionnée",
+        "keywordTabGroups": "groupes d’onglets",
+        "keywordPaired": "associé",
+        "keywordPairedComputer": "ordinateur associé",
+        "keywordSeparate": "séparé",
+        "keywordPerDevice": "par appareil",
+        "keywordRemote": "distant"
+      }
     },
     "openInApp": {
       "preset": {

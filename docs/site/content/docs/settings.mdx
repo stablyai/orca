@@ -206,6 +206,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - Set this desktop's **Machine name** for paired mobile hosts; leave it blank to use the detected computer name. See [Mobile companion](/docs/mobile#pairing).
 - Select a paired server in the Settings host picker, then open **Mobile** to generate a phone pairing QR code for that server and revoke its paired phones. Relay pairing requires the server to be signed in to Orca; local-only pairing uses the server's network or Tailscale path.
 - Advanced default runtime selection (**New projects open on**) for server-routed projects, terminals, and provider checks.
+- Under **General → Tabs**, turn on **Keep split layout separate on this computer** to save tab-group splits, sizes, and tab placement locally on this device while keeping shared tabs synced across paired computers.
 
 ## Shortcuts
 
@@ -363,22 +364,23 @@ A missing line means the default.
 
 ### Tabs, links, and confirmations
 
-| Name                       | Values                                                                              | Default    |
-| -------------------------- | ----------------------------------------------------------------------------------- | ---------- |
-| `tab.switchOrder`          | `"recent"`, `"position"`                                                            | `"recent"` |
-| `tab.autoName`             | `true`, `false`                                                                     | `false`    |
-| `links.openInOrca`         | `true`, `false`                                                                     | `false`    |
-| `links.openInBackground`   | `true`, `false`                                                                     | `false`    |
-| `links.invertWithShift`    | Shift opens links the other way                                                     | `false`    |
-| `links.clickAction`        | `"menu"`, `"open"`, or `"none"` to require Cmd/Ctrl. Web links in chats always open | `"menu"`   |
-| `links.previews`           | `true`, `false`                                                                     | `true`     |
-| `confirm.closePinnedTab`   | `true`, `false`                                                                     | `true`     |
-| `confirm.closeRunningWork` | `true`, `false`                                                                     | `true`     |
-| `confirm.deleteWorkspace`  | `true`, `false`                                                                     | `true`     |
-| `confirm.deleteThread`     | `true`, `false`                                                                     | `true`     |
-| `confirm.deleteChat`       | `true`, `false`                                                                     | `true`     |
-| `confirm.deleteAutomation` | `true`, `false`                                                                     | `true`     |
-| `confirm.deleteArtifact`   | `true`, `false`                                                                     | `true`     |
+| Name                            | Values                                                                              | Default    |
+| ------------------------------- | ----------------------------------------------------------------------------------- | ---------- |
+| `tab.switchOrder`               | `"recent"`, `"position"`                                                            | `"recent"` |
+| `tab.autoName`                  | `true`, `false`                                                                     | `false`    |
+| `tab.separatePairedSplitLayout` | `true`, `false`                                                                     | `false`    |
+| `links.openInOrca`              | `true`, `false`                                                                     | `false`    |
+| `links.openInBackground`        | `true`, `false`                                                                     | `false`    |
+| `links.invertWithShift`         | Shift opens links the other way                                                     | `false`    |
+| `links.clickAction`             | `"menu"`, `"open"`, or `"none"` to require Cmd/Ctrl. Web links in chats always open | `"menu"`   |
+| `links.previews`                | `true`, `false`                                                                     | `true`     |
+| `confirm.closePinnedTab`        | `true`, `false`                                                                     | `true`     |
+| `confirm.closeRunningWork`      | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteWorkspace`       | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteThread`          | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteChat`            | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteAutomation`      | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteArtifact`        | `true`, `false`                                                                     | `true`     |
 
 ### Agents and chat
 

@@ -120,7 +120,8 @@ That means:
 - reconnecting the client or reopening Orca returns you to the server-owned workspace, tab, and visible-pane state without duplicating paired tabs; paired-server tabs persist across desktop restarts, while tabs you closed stay closed;
 - a paired terminal accepts input again after the host app relaunches, remote browser tabs come back after a network drop, and the phone keeps its terminals after `orca serve` restarts;
 - creating a workspace on a remote host does not pull other connected desktops to it;
-- projects you delete on the server disappear from every paired client's sidebar (no permanent ghost rows).
+- projects you delete on the server disappear from every paired client's sidebar (no permanent ghost rows);
+- if your paired computers have different screen sizes, turn on **Settings → General → Tabs → Keep split layout separate on this computer** to keep tab-group splits, sizes, and tab placement local to this device while opening and closing tabs still syncs everywhere (off by default).
 
 ### Run a bot on the server
 

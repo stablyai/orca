@@ -3749,7 +3749,18 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "pairedSplitLayout": {
+        "title": "Manter o layout dividido separado neste computador",
+        "description": "Mantém divisões de grupos de abas, tamanhos e posicionamento de abas localmente neste computador para workspaces em servidores pareados. Abrir ou fechar uma aba continua sincronizando em todos os dispositivos.",
+        "keywordSplitLayout": "layout dividido",
+        "keywordTabGroups": "grupos de abas",
+        "keywordPaired": "pareado",
+        "keywordPairedComputer": "computador pareado",
+        "keywordSeparate": "separado",
+        "keywordPerDevice": "por dispositivo",
+        "keywordRemote": "remoto"
+      }
     },
     "openInApp": {
       "preset": {

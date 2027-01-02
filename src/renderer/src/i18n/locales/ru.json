@@ -3163,7 +3163,18 @@
       "ambiguousCharactersKeywordUnicode": "юникод",
       "ambiguousCharactersKeywordAmbiguous": "неоднозначные",
       "ambiguousCharactersKeywordConfusable": "похожие",
-      "ambiguousCharactersKeywordHighlight": "подсветка"
+      "ambiguousCharactersKeywordHighlight": "подсветка",
+      "pairedSplitLayout": {
+        "title": "Хранить разделённый макет отдельно на этом компьютере",
+        "description": "Сохранять разделение групп вкладок, их размеры и расположение вкладок локально на этом компьютере для рабочих пространств на сопряжённых серверах. Открытие и закрытие вкладок по-прежнему синхронизируются везде.",
+        "keywordSplitLayout": "разделённый макет",
+        "keywordTabGroups": "группы вкладок",
+        "keywordPaired": "сопряжённый",
+        "keywordPairedComputer": "сопряжённый компьютер",
+        "keywordSeparate": "отдельно",
+        "keywordPerDevice": "на устройство",
+        "keywordRemote": "удалённый"
+      }
     },
     "openInApp": {
       "preset": {

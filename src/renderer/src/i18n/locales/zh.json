@@ -1455,7 +1455,18 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "pairedSplitLayout": {
+        "title": "在这台电脑上单独保存分屏布局",
+        "description": "对于已配对服务器上的工作区，仅在这台电脑本地保存标签页分组、分屏尺寸和标签页位置。打开或关闭标签页仍会在所有设备间同步。",
+        "keywordSplitLayout": "分屏布局",
+        "keywordTabGroups": "标签页分组",
+        "keywordPaired": "配对",
+        "keywordPairedComputer": "配对电脑",
+        "keywordSeparate": "单独",
+        "keywordPerDevice": "按设备",
+        "keywordRemote": "远程"
+      }
     },
     "openInApp": {
       "preset": {

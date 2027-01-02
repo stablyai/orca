@@ -38,6 +38,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
   DesktopLayoutView,
   LayoutContentFacts
@@ -70,6 +71,12 @@ export type LayoutFrameBuildHolds = {
   isShownInAnotherWindow?: (workspaceKey: string, isFileElsewhere?: boolean) => boolean
   /** The layout last drawn here named no other window that shows the file. */
   showedFileAlone?: (workspaceKey: string, filePath: string) => boolean
+  /** Reconcile a paired server's published layout onto this computer's local split layout. */
+  projectRemoteLayout?: (
+    workspaceKey: string,
+    layout: PublishedWorkspaceLayout,
+    view: DesktopLayoutView
+  ) => { layout: PublishedWorkspaceLayout; view: DesktopLayoutView }
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -85,28 +92,32 @@ function sliceInput(
 ): LayoutFrameSliceInput {
   // A newly opened desktop page has pending facts until its first frame draws it.
   const currentFacts = withPendingTabFacts(facts, keys)
+  let currentView = view
+  const layouts: Record<string, PublishedWorkspaceLayout> = {}
+  // A removed workspace builds empty, so its records leave the store.
+  for (const key of keys) {
+    if (!cache[key]) {
+      continue
+    }
+    const filtered = withoutOtherDesktopsOwnTabs(
+      cache[key],
+      readBrowserClientHostId(),
+      holds.hidesHosted,
+      holds.hidesHosted === 'desktopOnly' ? currentFacts : undefined,
+      key
+    )
+    if (holds.projectRemoteLayout) {
+      const projected = holds.projectRemoteLayout(key, filtered, currentView)
+      layouts[key] = projected.layout
+      currentView = projected.view
+    } else {
+      layouts[key] = filtered
+    }
+  }
   return {
-    // A removed workspace builds empty, so its records leave the store.
-    layouts: Object.fromEntries(
-      keys.flatMap((key) =>
-        cache[key]
-          ? [
-              [
-                key,
-                withoutOtherDesktopsOwnTabs(
-                  cache[key],
-                  readBrowserClientHostId(),
-                  holds.hidesHosted,
-                  holds.hidesHosted === 'desktopOnly' ? currentFacts : undefined,
-                  key
-                )
-              ]
-            ]
-          : []
-      )
-    ),
+    layouts,
     facts: currentFacts,
-    view
+    view: currentView
   }
 }
 

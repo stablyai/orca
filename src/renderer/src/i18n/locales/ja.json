@@ -1181,7 +1181,18 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "pairedSplitLayout": {
+        "title": "このコンピュータで分割レイアウトを個別に保持",
+        "description": "ペアリングされたサーバー上のワークスペースについて、タブグループの分割、サイズ、タブの配置をこのコンピュータにローカル保存します。タブの開閉は引き続きすべてのデバイスで同期されます。",
+        "keywordSplitLayout": "分割レイアウト",
+        "keywordTabGroups": "タブグループ",
+        "keywordPaired": "ペアリング",
+        "keywordPairedComputer": "ペアリングされたコンピュータ",
+        "keywordSeparate": "個別",
+        "keywordPerDevice": "デバイスごと",
+        "keywordRemote": "リモート"
+      }
     },
     "openInApp": {
       "preset": {

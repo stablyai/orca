@@ -1891,7 +1891,18 @@
       "ambiguousCharactersKeywordUnicode": "unicode",
       "ambiguousCharactersKeywordAmbiguous": "ambiguous",
       "ambiguousCharactersKeywordConfusable": "confusable",
-      "ambiguousCharactersKeywordHighlight": "강조"
+      "ambiguousCharactersKeywordHighlight": "강조",
+      "pairedSplitLayout": {
+        "title": "이 컴퓨터에서 분할 레이아웃 별도 유지",
+        "description": "페어링된 서버의 워크스페이스에서 탭 그룹 분할, 크기 및 탭 배치를 이 컴퓨터에만 로컬로 저장합니다. 탭 열기와 닫기는 계속 모든 기기에 동기화됩니다.",
+        "keywordSplitLayout": "분할 레이아웃",
+        "keywordTabGroups": "탭 그룹",
+        "keywordPaired": "페어링",
+        "keywordPairedComputer": "페어링된 컴퓨터",
+        "keywordSeparate": "별도",
+        "keywordPerDevice": "기기별",
+        "keywordRemote": "원격"
+      }
     },
     "openInApp": {
       "preset": {

@@ -1,3 +1,7 @@
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
+import { recordPairedLocalPendingTabGroup } from '../../workspace-layout/server/paired-local-split-layout-controller'
+import { useAppStore } from '../../../store/index'
 import { buildLegacyAgentCreateTerminalParams } from './web-runtime-legacy-agent-create-params'
 import { buildDefaultTerminalOptions } from '@/lib/pane-manager/pane-terminal-options'
 import { createAgentSessionTerminalOptions } from './agent-launch/agent-session-terminal-options'
@@ -136,6 +140,14 @@ export async function createWebRuntimeSessionTerminalResult(
   let createdTabId: string | undefined
   let createdLeafId: string | undefined
   try {
+    const separateSplitLayout = isSeparatePairedSplitLayoutWorkspace(
+      useAppStore.getState().settings,
+      environmentId,
+      args.worktreeId
+    )
+    const serverCreateArgs = separateSplitLayout
+      ? { ...args, targetGroupId: undefined, afterTabId: undefined }
+      : args
     const agent = args.launchAgent ?? args.agent
     if (agent) {
       // Paired panes retain the default keyboard advertisement, including on Windows clients.
@@ -226,7 +238,7 @@ export async function createWebRuntimeSessionTerminalResult(
           const response = await callEnvironment({
             method: 'session.tabs.createTerminal',
             params: buildLegacyAgentCreateTerminalParams(
-              args,
+              serverCreateArgs,
               legacyAgentLaunch,
               args.trustWorktreeId ? await trustOptions(environmentId) : {}
             ),
@@ -255,6 +267,7 @@ export async function createWebRuntimeSessionTerminalResult(
         created.adopted ? undefined : createdLeafId
       )
       if (
+        !separateSplitLayout &&
         args.targetGroupId &&
         createdTabId &&
         !legacyAlreadyPlacedInGroup &&
@@ -271,7 +284,7 @@ export async function createWebRuntimeSessionTerminalResult(
     } else {
       const response = await callEnvironment({
         method: 'session.tabs.createTerminal',
-        params: await buildPlainCreateTerminalParams(environmentId, args),
+        params: await buildPlainCreateTerminalParams(environmentId, serverCreateArgs),
         timeoutMs: 15_000
       })
       const created = unwrapRuntimeRpcResult(
@@ -288,11 +301,20 @@ export async function createWebRuntimeSessionTerminalResult(
       !placementTimedOutOnUserMove &&
       !hasUserMoved(createdTabId)
     ) {
+      const parentTabId = webTerminalPlacementParentTabId(createdTabId)
+      if (separateSplitLayout) {
+        recordPairedLocalPendingTabGroup(
+          environmentId,
+          args.worktreeId,
+          toWebTerminalSurfaceTabId(parentTabId),
+          args.targetGroupId
+        )
+      }
       // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
       recordWebSessionTerminalPlacement({
         environmentId,
         worktreeId: args.worktreeId,
-        hostTabId: webTerminalPlacementParentTabId(createdTabId),
+        hostTabId: parentTabId,
         groupId: args.targetGroupId
       })
     }

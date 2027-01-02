@@ -1938,7 +1938,18 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "pairedSplitLayout": {
+        "title": "Mantener el diseño dividido por separado en este equipo",
+        "description": "Mantén las divisiones de grupos de pestañas, sus tamaños y la ubicación de las pestañas de forma local en este equipo para los espacios de trabajo en servidores vinculados. Abrir o cerrar una pestaña sigue sincronizándose en todos los equipos.",
+        "keywordSplitLayout": "diseño dividido",
+        "keywordTabGroups": "grupos de pestañas",
+        "keywordPaired": "vinculado",
+        "keywordPairedComputer": "equipo vinculado",
+        "keywordSeparate": "por separado",
+        "keywordPerDevice": "por dispositivo",
+        "keywordRemote": "remoto"
+      }
     },
     "openInApp": {
       "preset": {

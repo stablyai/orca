@@ -122,6 +122,29 @@ export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): Setti
   ])
 }))
 
+export const getGeneralPairedSplitLayoutSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    targetSectionId: GENERAL_SETTING_ANCHORS.pairedSplitLayout,
+    title: translate(
+      'settings.general.pairedSplitLayout.title',
+      'Keep split layout separate on this computer'
+    ),
+    description: translate(
+      'settings.general.pairedSplitLayout.description',
+      'Keep tab-group splits, sizes, and tab placement local to this computer for workspaces on paired servers. Opening or closing a tab still syncs everywhere.'
+    ),
+    keywords: searchKeywords([
+      ['settings.general.pairedSplitLayout.keywordSplitLayout', 'split layout'],
+      ['settings.general.pairedSplitLayout.keywordTabGroups', 'tab groups'],
+      ['settings.general.pairedSplitLayout.keywordPaired', 'paired'],
+      ['settings.general.pairedSplitLayout.keywordPairedComputer', 'paired computer'],
+      ['settings.general.pairedSplitLayout.keywordSeparate', 'separate'],
+      ['settings.general.pairedSplitLayout.keywordPerDevice', 'per-device'],
+      ['settings.general.pairedSplitLayout.keywordRemote', 'remote']
+    ])
+  })
+)
+
 export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.general.search.b180c1041b', 'Tab order'),
@@ -141,7 +164,8 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.fb84767421', 'switch']
     ])
   },
-  getGeneralPreviewTabsSearchEntry()
+  getGeneralPreviewTabsSearchEntry(),
+  getGeneralPairedSplitLayoutSearchEntry()
 ])
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [

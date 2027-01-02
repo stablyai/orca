@@ -2,6 +2,12 @@
 // layout.remoteClient.v1 servers fan out from desktop main's single upstream stream, consume terminalHandle directly,
 // scope layout.reportView by windowKey, and keep cached layouts read-only across transient disconnects without handBack().
 
+import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
+import {
+  createPairedSeparateLayoutObserver,
+  forgetPairedLocalSplitLayoutHost,
+  forgetPairedLocalSplitLayoutWorkspace
+} from './paired-local-split-layout-controller'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
@@ -54,6 +60,8 @@ import {
   sessionTabsFreshnessKey
 } from '../../web-session-tabs-sync/state'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
+
+const EMPTY_WORKSPACE_SET: ReadonlySet<string> = new Set()
 
 const needsClientHostedPlacementRefresh = (s: AppState, e: string, w: string, skip?: string) => {
   const rows: [string, boolean][] = []
@@ -187,7 +195,7 @@ function openServerFrames(
   const viewReport = createPairedServerViewReport(environmentId, translator)
   /** The server may hold none of this window's reports: a new stream or control socket. */
   const reportCurrent = (): void => {
-    if (live) {
+    if (live && !separateLayout.isSeparate()) {
       viewReport.update(store.getState(), gated)
     }
   }
@@ -197,6 +205,23 @@ function openServerFrames(
   }
   const stopControlWatch = onServerControlConnected(environmentId, reportAgain)
   const frameStore = createServerFramesStore(store, environmentId, () => gated)
+  const separateLayout = createPairedSeparateLayoutObserver({
+    environmentId,
+    initialSeparate: isSeparatePairedSplitLayoutWorkspace(store.getState().settings, environmentId),
+    isLive: () => live,
+    getGated: () => gated,
+    isApplyingFrame: () => frameStore.isApplying(),
+    onEnabled: () => {
+      viewReport.close()
+      viewReport.reset()
+    },
+    onDisabled: () => {
+      if (live) {
+        sync.redraw(gated)
+        reportAgain()
+      }
+    }
+  })
 
   const handleWaitTimer = followServerHandles(translator, (frame) => sync.receive(frame))
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
@@ -221,6 +246,9 @@ function openServerFrames(
         const ws = t.type === 'records' ? t.workspaces : [{ key: t.key, change: t.type }]
         for (const c of ws) {
           const e = c.change === 'removed' ? (replayed.delete(c.key), null) : replayed.get(c.key)
+          if (c.change === 'removed') {
+            forgetPairedLocalSplitLayoutWorkspace(environmentId, c.key)
+          }
           const hit = c.change !== 'records' || Boolean(c.tabs || c.browserTabs)
           void (hit && (e && (e.dirty = true), checkedRev.delete(c.key)))
         }
@@ -307,9 +335,14 @@ function openServerFrames(
   // Late pairing can establish ownership after snapshot; gate then redraw when routing arrives.
   let routing: unknown[] = []
   const rebindMovedChats = createMovedChatRebinder(translator, store.getState().wslMovedProjects)
-  const stopRouting = subscribeStoreWithStatuses(store, (state, _previous, statuses) => {
+  const stopRouting = subscribeStoreWithStatuses(store, (state, previous, statuses) => {
+    separateLayout.onStoreChange(state, previous)
     if (live) {
-      viewReport.update(state, gated, frameStore.isApplying())
+      viewReport.update(
+        state,
+        separateLayout.isSeparate() ? EMPTY_WORKSPACE_SET : gated,
+        frameStore.isApplying()
+      )
       pureFreeze.onStoreChange(state, live)
     }
     // A workspace a route-less restored file holds asks again when that file closes or moves.
@@ -398,7 +431,10 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
     // After the reconcile: closing a removed server's stream notes its texts.
     if (state.removedRuntimeEnvironmentIds !== removedIds) {
       removedIds = state.removedRuntimeEnvironmentIds
-      removedIds.forEach(forgetTextsHadOf)
+      removedIds.forEach((id) => {
+        forgetTextsHadOf(id)
+        forgetPairedLocalSplitLayoutHost(id)
+      })
     }
   }
   reconcile(store.getState(), runtimeStatusSubscriptionsFor(store).readStatuses())

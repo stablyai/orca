@@ -22,6 +22,7 @@ import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-grou
 import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import { tabOrderAnchor } from '#shared/workspace-layout/tab-groups/tab-order'
+import { capturePairedLocalSplitLayoutIfSeparate } from '../server/paired-local-split-layout-controller'
 
 export type TabDrop =
   | { kind: 'reorder'; tabId: string; groupId: string; tabOrder: string[] }
@@ -274,11 +275,15 @@ export function setGroupRatioThroughLayoutOwner(
   const intent = splitRatioIntentAt(layout, nodePath, ratio)
   if (intent && layout !== useAppStore.getState().layoutByWorktree[worktreeId]) {
     const keep = (): void => {}
-    sendLayoutCommandToOwner(
-      worktreeId,
-      { type: 'setGroupRatios', ratios: [intent] },
-      { apply: keep, asToday: keep, drawn: true }
-    )
+    if (
+      !sendLayoutCommandToOwner(
+        worktreeId,
+        { type: 'setGroupRatios', ratios: [intent] },
+        { apply: keep, asToday: keep, drawn: true }
+      )
+    ) {
+      capturePairedLocalSplitLayoutIfSeparate(useAppStore.getState(), worktreeId)
+    }
   }
   return true
 }

@@ -14,7 +14,10 @@ import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 export type WorktreeRuntimeOwnerState = {
   repos?: readonly (Pick<Repo, 'id' | 'connectionId' | 'executionHostId'> &
     Partial<Pick<Repo, 'path' | 'projectGroupId' | 'kind' | 'folderUpgradeGitRootPath'>>)[]
-  settings?: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null
+  settings?:
+    | (Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> &
+        Partial<Pick<GlobalSettings, 'keepPairedSplitLayoutSeparate'>>)
+    | null
   worktreesByRepo?: Record<
     string,
     readonly Pick<Worktree, 'id' | 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>[]

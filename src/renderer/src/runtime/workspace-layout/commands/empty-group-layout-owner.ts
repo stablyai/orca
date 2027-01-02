@@ -3,6 +3,7 @@
 import type { AppState } from '@/store/types'
 import { newGroupSplitOf } from './layout-owner-new-group-split'
 import { sendLayoutApply } from './layout-apply-send'
+import { capturePairedLocalSplitLayoutIfSeparate } from '../server/paired-local-split-layout-controller'
 
 const DRAWN = { apply: () => {}, asToday: () => {}, drawn: true } as const
 
@@ -58,11 +59,14 @@ export function sendEmptyGroupCreated(state: AppState, worktreeId: string, group
     )
   } finally {
     if (!sent) {
+      capturePairedLocalSplitLayoutIfSeparate(state, worktreeId)
       finish(false)
     }
   }
 }
 
 export function sendEmptyGroupClosed(state: AppState, worktreeId: string, groupId: string): void {
-  sendLayoutApply(state, worktreeId, { type: 'closeEmptyGroup', groupId }, DRAWN)
+  if (!sendLayoutApply(state, worktreeId, { type: 'closeEmptyGroup', groupId }, DRAWN)) {
+    capturePairedLocalSplitLayoutIfSeparate(state, worktreeId)
+  }
 }

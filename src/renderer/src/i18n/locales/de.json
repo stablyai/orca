@@ -2453,7 +2453,18 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "pairedSplitLayout": {
+        "title": "Geteiltes Layout auf diesem Computer separat halten",
+        "description": "Tab-Gruppen-Teilungen, Größen und Tab-Platzierung für Workspaces auf gekoppelten Servern lokal auf diesem Computer speichern. Das Öffnen oder Schließen von Tabs wird weiterhin überall synchronisiert.",
+        "keywordSplitLayout": "geteiltes Layout",
+        "keywordTabGroups": "Tab-Gruppen",
+        "keywordPaired": "gekoppelt",
+        "keywordPairedComputer": "gekoppelter Computer",
+        "keywordSeparate": "separat",
+        "keywordPerDevice": "pro Gerät",
+        "keywordRemote": "entfernt"
+      }
     },
     "openInApp": {
       "preset": {
