@@ -18,6 +18,7 @@ import {
   BrowserPageContextMenuItems,
   type BrowserPageContextMenuActions
 } from './browser-page-context-menu-items'
+import { placeMenuAtPoint } from './place-menu-at-point'
 
 export function BrowserPageContextMenu({
   browserPageId,
@@ -150,36 +151,12 @@ export function BrowserPageContextMenu({
     [menuItems]
   )
 
-  // Why: ancestor CSS (transform/backdrop-filter) can shift position:fixed even via a body Portal, so measure/correct before paint; also flip on viewport overflow.
+  // Before paint, so the menu never shows at the uncorrected place.
   useLayoutEffect(() => {
-    const el = contextMenuRef.current
-    if (!el || !contextMenu) {
-      return
+    const menu = contextMenuRef.current
+    if (menu && contextMenu) {
+      placeMenuAtPoint(menu, contextMenu)
     }
-    el.style.left = `${contextMenu.x}px`
-    el.style.top = `${contextMenu.y}px`
-    const rect = el.getBoundingClientRect()
-
-    // Why: CSS containing blocks can shift "fixed" elements; capture the offset between requested and actual position.
-    const offsetX = contextMenu.x - rect.left
-    const offsetY = contextMenu.y - rect.top
-
-    let renderX = contextMenu.x
-    let renderY = contextMenu.y
-
-    // Flip so the opposite corner aligns with the cursor when the menu overflows.
-    if (rect.right > window.innerWidth) {
-      renderX = contextMenu.x - rect.width
-    }
-    if (rect.bottom > window.innerHeight) {
-      renderY = contextMenu.y - rect.height
-    }
-
-    renderX = Math.max(0, renderX)
-    renderY = Math.max(0, renderY)
-
-    el.style.left = `${renderX + offsetX}px`
-    el.style.top = `${renderY + offsetY}px`
   }, [contextMenu])
 
   if (!contextMenu) {

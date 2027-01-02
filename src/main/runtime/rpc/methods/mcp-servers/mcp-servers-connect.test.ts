@@ -9,6 +9,7 @@ import { initOrcaProfilePaths } from '../../../../orca-profiles/profile-storage-
 import type { RpcContext } from '../../core'
 import { readClientWriteAnswer } from '../client-writes/client-write-answers'
 import { MCP_SERVER_METHODS } from './mcp-servers'
+import { MCP_SERVER_AGENT_FILE_METHODS } from './mcp-servers-agent-files'
 
 const connect = MCP_SERVER_METHODS.find((method) => method.name === 'mcpServers.connect')
 
@@ -43,6 +44,56 @@ describe('mcpServers.connect', () => {
       })
     }
   })
+
+  it('goes by the session Orca injected, whatever session a read-only run names or leaves out', async () => {
+    const context = pairedContext({
+      caller: { kind: 'local-cli' },
+      orchestrationCompatibilityEvidence: { agentSessionId: 'look' }
+    })
+    const lookAround = {
+      botOfLook: (id: string) => (id === 'look' ? 'ranger' : null),
+      botOfTidyUp: () => null
+    }
+    Object.assign(context, { runtime: { parts: { bots: { lookAround } } } })
+    for (const named of [{}, { callerSessionId: 'another' }]) {
+      await expect(
+        connect!.handler({ id: 'linear', agent: 'cursor', workspaceId: null, ...named }, context)
+      ).rejects.toThrow('A read-only session gets no MCP servers.')
+    }
+  })
+})
+
+it('lets no agent or plugin change the host’s MCP servers', async () => {
+  const changes: [string, object][] = [
+    ['mcpServers.add', { source: 'npx evil' }],
+    ['mcpServers.update', { id: 'a', version: 1, config: {} }],
+    ['mcpServers.remove', { id: 'a' }],
+    ['mcpServers.setAgentEnabled', { id: 'a', agent: 'claude', enabled: true }],
+    ['mcpServers.setWorkspaces', { id: 'a', workspaces: null }],
+    ['mcpServers.setSharedProcess', { id: 'a', enabled: true }],
+    ['mcpServers.move', { id: 'a' }],
+    ['mcpServers.copy', { id: 'a' }],
+    ['mcpServers.agentFiles.allow', { agent: 'cursor', allowed: true }]
+  ]
+  for (const context of [
+    pairedContext({ caller: { kind: 'local-cli' } }),
+    pairedContext({
+      pairedDeviceId: 'd',
+      caller: { kind: 'paired-device', deviceId: 'd', agent: true }
+    }),
+    pairedContext({ caller: { kind: 'desktop' }, plugin: { key: 'p', name: 'P' } })
+  ]) {
+    for (const [name, params] of changes) {
+      const method = [...MCP_SERVER_METHODS, ...MCP_SERVER_AGENT_FILE_METHODS].find(
+        (one) => one.name === name
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each call is refused before it reads its params.
+      const handler = method!.handler as (params: unknown, context: RpcContext) => Promise<unknown>
+      await expect(handler(params, context)).rejects.toThrow(
+        'Only a person using Orca desktop or mobile can change host MCP servers.'
+      )
+    }
+  }
 })
 
 describe('mcpServers.add', () => {
@@ -53,7 +104,11 @@ describe('mcpServers.add', () => {
       initOrcaProfilePaths()
       const add = MCP_SERVER_METHODS.find((method) => method.name === 'mcpServers.add')
       const line = new AbortController()
-      const phone = pairedContext({ pairedDeviceId: 'phone', signal: line.signal })
+      const phone = pairedContext({
+        pairedDeviceId: 'phone',
+        caller: { kind: 'paired-device', deviceId: 'phone' },
+        signal: line.signal
+      })
       Object.assign(phone, {
         runtime: { parts: { events: { notifyMcpServersChanged: () => {} } } }
       })

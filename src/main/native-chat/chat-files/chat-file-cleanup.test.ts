@@ -385,7 +385,7 @@ describe('chat-file-cleanup', () => {
       getRepos: () => [],
       getFolderWorkspaces: () => [],
       getBots: () => [],
-      getBotsIncludingPending: () => [],
+      getBotsWithHome: () => [],
       getAllWorktreeMeta: () => ({}),
       getAllWorktreeMetaForHost: () => ({})
     } as unknown as RuntimeStore

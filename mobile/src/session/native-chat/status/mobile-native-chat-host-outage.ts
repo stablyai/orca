@@ -1,20 +1,33 @@
+import { Clock, Unplug, type LucideIcon } from 'lucide-react-native'
 import type { MobileSessionGroups } from '../../mobile-session-groups'
+import { formatOfflineAsOfTime } from '../../../components/host-connection/offline-as-of-time'
+import { useRedial } from '../../../components/host-connection/use-redial'
+import { useMobileUiLocale } from '../../../i18n/use-mobile-translation'
+import { useRouteHandoff } from '../../../navigation/route-handoff'
 import {
+  isComputerOff,
   isConnectionOutage,
   verdictDisplayLabel,
   type ConnectionVerdict
 } from '../../../transport/connection/connection-health'
-import { sessionRetryAvailable } from '../../session-connection-verdict'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { ServerHostDesktopReach } from '../../../worktree/execution-hosts/server-host-health'
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
+import { mobileNativeChatStateSentence } from './mobile-native-chat-state-sentence'
+import type { MobileNativeChatStateCardAction } from './MobileNativeChatStateCard'
 
-/** The composer's status line while the chat's host is out, with Reconnect only when redialing can help. */
+/** What the card above the message box says of the chat's host, with Reconnect only when redialing can help. */
 export type MobileNativeChatHostOutage = {
   text: string
+  /** A cloud with a line through it unless given. */
+  icon?: LucideIcon
+  /** In place of Reconnect. */
+  action?: MobileNativeChatStateCardAction
   onReconnect?: () => void
-  /** Sends still go (held for the host), so the line shows over an open composer too. */
+  /** Sends still go (held for the host), so the card shows over an open composer too. */
   holdsSends?: true
+  /** The text says that a waiting message sends by itself, so its row need not. */
+  tellsSends?: true
 }
 
 /** Name the link that is down: the paired desktop, or the server behind it that the phone cannot start or redial. */
@@ -83,31 +96,71 @@ export type MobileNativeChatHostOutageSession = Pick<
   'route' | 'connection' | 'nativeChat' | 'presentation'
 >
 
-/** What a lost link means for the message; the header over the chat names the outage. */
+/** What the chat's link means for the message; the header over the chat has the state in a word. */
 export function useMobileSessionNativeChatHostOutage(
   { route, connection, nativeChat, presentation }: MobileNativeChatHostOutageSession,
   hostName: string,
   t: Translate
 ): MobileNativeChatHostOutage | null {
-  if (nativeChat.nativeChatOverlayInputLockReason !== 'disconnected') {
-    return null
+  const locale = useMobileUiLocale()
+  const router = useRouteHandoff()
+  const { redialing, redial } = useRedial(() => void connection.forceReconnectHost(route.hostId))
+  const { connectionVerdict: verdict, presentedConnState, showConnectionRetry } = presentation
+  const outage = isConnectionOutage(verdict)
+  if (verdict.kind === 'auth-failed') {
+    return {
+      icon: Unplug,
+      text: t('chat.stateCard.unpaired', '{{host}} no longer accepts this phone.', {
+        host: hostName || t('connection.connectionHealth.hostFallback', 'Host')
+      }),
+      action: {
+        label: t('components.desktopLinkPairing.repair', 'Pair again'),
+        onPress: () => router.push('/pair-scan')
+      }
+    }
   }
-  const { connectionVerdict: verdict, presentedConnState } = presentation
-  // A first connect or a drop in its calm window may just succeed, and a refused pairing brings nothing back.
+  if (presentation.hostRequestStalled && presentedConnState === 'connected' && !outage) {
+    const text = t('common.waitingForHost', 'Waiting for your computer…')
+    return { icon: Clock, text, holdsSends: true }
+  }
+  // A first connect or a drop in its calm window may just succeed.
   if (
-    verdict.kind === 'auth-failed' ||
-    (!isConnectionOutage(verdict) &&
+    nativeChat.nativeChatOverlayInputLockReason !== 'disconnected' ||
+    (!outage &&
+      !showConnectionRetry &&
       (presentedConnState === 'connected' || connection.lastConnectedAt === null))
   ) {
     return null
   }
   if (connection.pairedHostState !== 'connected') {
-    return {
-      text: hostName
+    const { savedAt } = nativeChat.nativeChatController.nativeChatSession
+    const says = [
+      // The header says Offline; being off is all there is to say of a computer that is off.
+      outage && !isComputerOff(verdict) ? verdictDisplayLabel(verdict, t) : null,
+      outage && savedAt != null
+        ? t('chat.stateCard.savedAt', 'Chat from {{time}}', {
+            time: formatOfflineAsOfTime(savedAt, t, locale)
+          })
+        : null,
+      hostName
         ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', { host: hostName })
-        : t('chat.offlineQueue.waiting', 'Sends when the desktop is back'),
-      ...(sessionRetryAvailable(verdict, presentedConnState)
-        ? { onReconnect: () => void connection.forceReconnectHost(route.hostId) }
+        : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
+    ]
+    return {
+      text: says
+        .filter((text) => text !== null)
+        .map((text) => mobileNativeChatStateSentence(text, t))
+        .join('')
+        .trim(),
+      tellsSends: true,
+      ...(showConnectionRetry
+        ? {
+            action: {
+              label: t('common.offline.reconnect', 'Reconnect'),
+              onPress: redial,
+              disabled: redialing
+            }
+          }
         : {})
     }
   }

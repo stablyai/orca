@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   deriveBrowserRoutePartition,
   deriveBrowserRoutePartitionStorageScope
@@ -13,6 +13,28 @@ import {
 } from './browser-route-partition-storage-lifecycle'
 import { BrowserRouteSessionRegistry } from '../sessions/browser-route-session-registry'
 import type { BrowserRouteElectronSession } from '../sessions/browser-route-session-policy'
+
+const electronMock = vi.hoisted(() => ({ userData: '' }))
+vi.mock('electron', () => {
+  const noop = () => {}
+  return {
+    app: {
+      on: noop,
+      once: noop,
+      removeListener: noop,
+      getPath: () => electronMock.userData,
+      getAppPath: () => electronMock.userData,
+      getVersion: () => '1.0.0',
+      isPackaged: false,
+      getAppMetrics: () => [],
+      exit: noop
+    },
+    ipcMain: { on: noop, handle: noop, removeHandler: noop, removeListener: noop },
+    powerMonitor: { on: noop },
+    session: { fromPartition: () => ({}) },
+    webContents: { getAllWebContents: () => [], fromId: () => null }
+  }
+})
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void
@@ -108,7 +130,7 @@ describe('route partition storage retirement ownership', () => {
     const preparing = registry.preparePage({
       identity: IDENTITY,
       storageScope: STORAGE_SCOPE,
-      proxyEndpoint: PROXY,
+      proxy: { current: PROXY },
       browserPageId: 'page-1',
       pageHostGeneration: 1,
       rendererWebContentsId: 10
@@ -158,7 +180,7 @@ describe('route partition storage retirement ownership', () => {
       identity: IDENTITY,
       compatibleIdentity,
       storageScope: STORAGE_SCOPE,
-      proxyEndpoint: PROXY,
+      proxy: { current: PROXY },
       browserPageId: 'page-after-adopted-retire',
       pageHostGeneration: 1,
       rendererWebContentsId: 13
@@ -171,5 +193,94 @@ describe('route partition storage retirement ownership', () => {
     expect(bindingStore.get(adopted.partition)).toBeNull()
     expect(bindingStore.get(derived.partition)).not.toBeNull()
     handle.release()
+  })
+
+  it('sweeps local SSH jars of deleted profiles on startup only when the saved profile list was read', async () => {
+    const keptProfileId = '11111111-1111-4111-8111-111111111111'
+    const goneProfileId = '22222222-2222-4222-8222-222222222222'
+    const runSweep = async (metaJson: string) => {
+      vi.resetModules()
+      const profileDir = mkdtempSync(join(tmpdir(), 'orca-ssh-sweep-'))
+      electronMock.userData = profileDir
+      try {
+        writeFileSync(join(profileDir, 'browser-session-meta.json'), metaJson)
+        const bindingRuntime = await import('./browser-route-partition-binding-runtime')
+        const sshBindings =
+          await import('../local-host-partitions/local-ssh-browser-partition-bindings')
+        const startup = await import('../../sessions/browser-session-startup')
+        const gate = await import('./browser-route-partition-retirement-gate')
+        bindingRuntime.configureBrowserRoutePartitionBindingsForOrcaProfile({
+          orcaProfileId: 'local-default',
+          profileDirectory: profileDir
+        })
+        const keptDefault = sshBindings.bindLocalSshBrowserPartitionFor(
+          'local-default',
+          'ssh-1',
+          'default'
+        ).partition
+        const keptIsolated = sshBindings.bindLocalSshBrowserPartitionFor(
+          'local-default',
+          'ssh-1',
+          keptProfileId
+        ).partition
+        const gone = sshBindings.bindLocalSshBrowserPartitionFor(
+          'local-default',
+          'ssh-1',
+          goneProfileId
+        ).partition
+        for (const p of [keptDefault, keptIsolated, gone]) {
+          mkdirSync(join(profileDir, 'Partitions', p.slice('persist:'.length)), { recursive: true })
+        }
+        await startup.initializeBrowserSessionsForApp({
+          orcaProfileId: 'local-default',
+          profileDirectory: profileDir,
+          allowUnreadKeychain: false,
+          routeMaintenance: true,
+          sweepMissingLocalSshProfiles: true,
+          listLocalSshTargetIds: async () => ['ssh-1']
+        })
+        await gate.whenBrowserRoutePartitionsReady()
+        const remaining = bindingRuntime.currentBrowserRoutePartitionBindingStore().listBindings()
+        const present = (p: string) =>
+          remaining.has(p) && existsSync(join(profileDir, 'Partitions', p.slice('persist:'.length)))
+        return {
+          profilesRead: startup.browserSessionProfilesReadAtStartup(),
+          keptDefault: present(keptDefault),
+          keptIsolated: present(keptIsolated),
+          gone: present(gone)
+        }
+      } finally {
+        rmSync(profileDir, { recursive: true, force: true })
+      }
+    }
+
+    // A malformed profile list counts as not read and clears nothing.
+    expect(await runSweep('{"profiles":{}}')).toEqual({
+      profilesRead: false,
+      keptDefault: true,
+      keptIsolated: true,
+      gone: true
+    })
+    // A valid list clears only the deleted profile's jar and keeps default and existing profiles.
+    expect(
+      await runSweep(
+        JSON.stringify({
+          profiles: [
+            {
+              id: keptProfileId,
+              scope: 'isolated',
+              partition: `persist:orca-browser-session-${keptProfileId}`,
+              label: 'Kept',
+              source: null
+            }
+          ]
+        })
+      )
+    ).toEqual({
+      profilesRead: true,
+      keptDefault: true,
+      keptIsolated: true,
+      gone: false
+    })
   })
 })

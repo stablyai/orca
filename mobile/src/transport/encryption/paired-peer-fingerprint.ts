@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha256'
-import { decodeBase64Bytes, encodeBase64Bytes } from './base64-byte-codec'
+import { encodeBase64Bytes } from './base64-byte-codec'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 
 export function pairedPeerFingerprint(publicKeyB64: string): string | undefined {
   try {

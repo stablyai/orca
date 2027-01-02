@@ -8,7 +8,7 @@ import { restrictWindowsDirectoryAsync } from '#shared/secure-storage/secure-pat
 import { mayBeSentFrom, offersFolder, sendingFile, type SendingFile } from './bot-note-sent-files'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import { mainSessionFetch } from '../../network/main-session-fetch'
-import { DeliverAgainError } from '../../connector-cloud/connector-deliver-again'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 
 type Offer = { offerId: string; botId: string; sessionId: string }
 type Kept = Offer & { path: string; at: number }

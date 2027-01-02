@@ -261,6 +261,7 @@ export const fsApi = {
   stageExternalPathsForRuntimeUpload: (args: {
     sourcePaths: string[]
     nameExtensionlessImages?: boolean
+    skipNestedSymlinks?: boolean
   }): Promise<{ sources: StagedExternalImportSource[] }> =>
     ipcRenderer.invoke('fs:stageExternalPathsForRuntimeUpload', args),
   uploadExternalFileToRuntime: (

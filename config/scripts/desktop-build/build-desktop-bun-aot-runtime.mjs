@@ -166,6 +166,38 @@ const bunBuildConfig = {
   }
 }
 
+function recordTerminalSession({ bunExecutable, buildBinPath, home, orderPath }) {
+  const builtHost = join(
+    ROOT,
+    `native/orca-terminal-host/.build/linux-${process.arch}/orca-terminal-host`
+  )
+  const recorded = spawnSync(
+    bunExecutable,
+    [
+      '--conditions=orca-source',
+      join(ROOT, 'config/scripts/desktop-build/record-terminal-session.ts'),
+      buildBinPath,
+      home,
+      orderPath
+    ],
+    {
+      cwd: ROOT,
+      encoding: 'utf8',
+      timeout: 90_000,
+      env: {
+        PATH: process.env.PATH,
+        HOME: home,
+        ORCA_TERMINAL_HOST_BIN: process.env.ORCA_TERMINAL_HOST_BIN ?? builtHost
+      }
+    }
+  )
+  if (recorded.error || recorded.status !== 0) {
+    throw new Error(
+      `Could not record a terminal session: ${recorded.error?.message ?? recorded.stderr}`
+    )
+  }
+}
+
 function promoteBinary(sourcePath, targetPath) {
   if (sourcePath === targetPath) {
     return
@@ -481,9 +513,21 @@ try {
         `[build-desktop-bun-aot] Smoke PASSED: sqlite=${sqlite.version}, cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-scan=${backendMs}ms, utility-worker-load=${utilityMs}ms, scanner-search=${scannerMs}ms`
       )
       if (orderOutDir) {
-        const orderInputs = ['daemon', 'scanner', 'backend', 'utility', 'relay', 'cli'].map(
-          (name) => join(orderOutDir, `${name}.order`)
-        )
+        recordTerminalSession({
+          bunExecutable,
+          buildBinPath,
+          home: join(isolatedCwd, 'terminal'),
+          orderPath: join(orderOutDir, 'terminal.order')
+        })
+        const orderInputs = [
+          'daemon',
+          'scanner',
+          'backend',
+          'utility',
+          'terminal',
+          'relay',
+          'cli'
+        ].map((name) => join(orderOutDir, `${name}.order`))
         const missingOrders = orderInputs.filter(
           (file) => !existsSync(file) || !/^F\s/m.test(readFileSync(file, 'utf8'))
         )

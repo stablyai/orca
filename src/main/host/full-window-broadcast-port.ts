@@ -28,6 +28,16 @@ let liveChecker: FullWindowLiveChecker | null = null
 let visibilityChecker: FullWindowVisibilityChecker | null = null
 let allWindowBroadcaster: AllWindowBroadcaster | null = null
 let shownVisibleWindowChecker: ShownVisibleWindowChecker | null = null
+const fullWindowOpenedListeners = new Set<() => void>()
+export function onFullWindowOpened(listener: () => void): () => void {
+  fullWindowOpenedListeners.add(listener)
+  return () => fullWindowOpenedListeners.delete(listener)
+}
+export function notifyFullWindowOpened(): void {
+  for (const listener of fullWindowOpenedListeners) {
+    listener()
+  }
+}
 
 export function setFullWindowBroadcaster(next: FullWindowBroadcaster | null): void {
   broadcaster = next
