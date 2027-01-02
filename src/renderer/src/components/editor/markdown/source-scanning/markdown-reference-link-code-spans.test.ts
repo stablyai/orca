@@ -334,7 +334,14 @@ describe('rich markdown reference links', () => {
   it.each([
     ['[<b>docs</b>][docs]\n\n[docs]: /guide', '[<b>docs</b>](/guide)'],
     ['[<b>docs</b>]\n\n[<b>docs</b>]: /guide', '[<b>docs</b>](/guide)'],
-    ['*a [b*c][docs] d*\n\n[docs]: /guide', '*a [b*c](/guide) d*']
+    ['*a [b*c][docs] d*\n\n[docs]: /guide', '*a [b*c](/guide) d*'],
+    ['[docs]<br>\n\n[docs]: /guide', '[docs](/guide)<br>'],
+    ['<b>[docs]</b>\n\n[docs]: /guide', '<b>[docs](/guide)</b>'],
+    ['[a]<br>\n\n[a]: /guide', '[a](/guide)<br>'],
+    ['[docs]<i>more</i>\n\n[docs]: /guide', '[docs](/guide)<i>more</i>'],
+    ['[docs]<!-- c -->\n\n[docs]: /guide', '[docs](/guide)<!-- c -->'],
+    ['[docs][docs]<br>\n\n[docs]: /guide', '[docs](/guide)<br>'],
+    ['[a <b>b</b>]<br>\n\n[a <b>b</b>]: /guide', '[a <b>b</b>](/guide)<br>']
   ])('saves the whole label of %j as the link', (source, saved) => {
     expect(inspectMarkdown(source).markdown).toBe(saved)
   })
@@ -358,6 +365,57 @@ describe('rich markdown reference links', () => {
     const { markdown } = inspectMarkdown(`${source}\n[unused]: /nowhere`)
     expect(markdown).toBe(source)
     expect(inspectMarkdown(markdown).markdown).toBe(source)
+  })
+
+  it.each([10, 100])('saves a definition shared by %i raw HTML blocks once', (count) => {
+    const blocks = '<details>\n<summary><b>[docs]</b></summary>\n\nBody\n\n</details>\n\n'.repeat(
+      count
+    )
+    const source = `${blocks}[docs]: /${'x'.repeat(10 * count)}`
+    const { markdown } = inspectMarkdown(source)
+    expect(markdown).toBe(source)
+    expect(inspectMarkdown(markdown).markdown).toBe(source)
+  })
+
+  it('keeps a shared definition until the last raw HTML block that refers to it is deleted', () => {
+    const codec = createRichMarkdownEditorCodec()
+    const first = '<details>\n<summary><b>[docs]</b></summary>\n\nBody\n\n</details>'
+    const second = first.replace('docs', 'Docs')
+    const source = `${first}\n\nMiddle\n\n${second}\n\nEnd\n\n[docs]: /guide`
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec }),
+      content: encodeRawMarkdownHtmlForRichEditor(source, codec),
+      contentType: 'markdown'
+    })
+    const deleteFirstRawBlock = (): void => {
+      const index = editor.state.doc.children.findIndex(
+        (node) => node.type.name === 'rawMarkdownHtmlBlock'
+      )
+      const from = editor.state.doc.children
+        .slice(0, index)
+        .reduce((size, node) => size + node.nodeSize, 0)
+      editor.commands.deleteRange({ from, to: from + editor.state.doc.child(index).nodeSize })
+    }
+    try {
+      expect(editor.getMarkdown()).toBe(source)
+      deleteFirstRawBlock()
+      expect(editor.getMarkdown()).toBe(`Middle\n\n${second}\n\nEnd\n\n[Docs]: /guide`)
+      deleteFirstRawBlock()
+      expect(editor.getMarkdown()).toBe('Middle\n\nEnd')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each([
+    ['[docs](/inline)', false],
+    ['[docs](not a link)', true],
+    ['[a][docs](text)', true]
+  ])('keeps the definition of a raw HTML block holding %s: %s', (content, kept) => {
+    const html = `<details>\n<summary><b>${content}</b></summary>\n\nBody\n\n</details>`
+    const { markdown } = inspectMarkdown(`${html}\n\n[docs]: /guide`)
+    expect(markdown).toBe(kept ? `${html}\n\n[docs]: /guide` : html)
   })
 
   it('detects reference definition lines across LF, CRLF, and lone CR while ignoring fenced code', () => {

@@ -119,7 +119,8 @@ export function createRawMarkdownHtmlBlock(codec: RichMarkdownEditorCodec) {
     className: 'raw-markdown-html-block'
   }).extend({
     addAttributes() {
-      return { ...this.parent?.(), definitions: { default: '', rendered: false } }
+      // `appendUsedDefinitions` saves these once per document.
+      return { ...this.parent?.(), definitions: { default: [], rendered: false } }
     },
     parseMarkdown: (token, helpers) => {
       const value = token.text ?? ''
@@ -127,9 +128,6 @@ export function createRawMarkdownHtmlBlock(codec: RichMarkdownEditorCodec) {
         value,
         definitions: codec.definitionsUsedIn(value)
       })
-    },
-    // Saving drops link definitions, but this source keeps its references as written.
-    renderMarkdown: ({ attrs }) =>
-      attrs?.definitions ? `${attrs.value.trimEnd()}\n\n${attrs.definitions}` : (attrs?.value ?? '')
+    }
   })
 }

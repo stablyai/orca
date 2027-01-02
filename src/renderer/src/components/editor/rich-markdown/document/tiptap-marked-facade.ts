@@ -2,7 +2,11 @@ import {
   createMarkdownTokenizerStartCursor,
   getMarkdownTokenizerStartMarker
 } from '../../markdown/source-scanning/markdown-tokenizer-start'
-import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
+import {
+  findUsedDefinitions,
+  normalizeReferenceLabel,
+  type UsedReferenceDefinition
+} from './rich-markdown-reference-definitions'
 import {
   Hooks,
   Lexer,
@@ -69,10 +73,6 @@ type ReferenceDefinitions = ReadonlyMap<string, ReferenceDefinition>
 const NO_DEFINITIONS: ReferenceDefinitions = new Map()
 // Marked looks labels up by key, so a plain object would define `[constructor]`.
 const NO_LINKS: TokensList['links'] = Object.freeze(Object.create(null))
-
-function normalizeReferenceLabel(label: string): string {
-  return label.trim().replace(/\s+/g, ' ').toLowerCase()
-}
 
 const TRANSPORT_ENVELOPE = /\[\[ORCA_RICH_MD:[a-f0-9]{32}:/
 
@@ -246,8 +246,17 @@ class RichMarkdownTokenizer extends Tokenizer {
     }
     const key = reference.replace(/\s+/g, ' ').toLowerCase()
     const token = super.reflink(escaped, { [key]: definition })
-    const added = escapedLabel.length - label.length
-    return token && { ...token, raw: source.slice(0, token.raw.length - added) }
+    if (!token) {
+      return undefined
+    }
+    // `label` may run into inline HTML that follows a shortcut; undo only the escapes inside the match.
+    let added = 0
+    for (const envelope of label.matchAll(INLINE_HTML_ENVELOPE)) {
+      if (envelope.index + added < token.raw.length) {
+        added += escapeInlineHtmlEnvelopes(envelope[0]).length - envelope[0].length
+      }
+    }
+    return { ...token, raw: source.slice(0, token.raw.length - added) }
   }
 
   // An envelope in a target was saved as the link's address; read the target from its source instead.
@@ -312,33 +321,12 @@ class RichMarkdownTokenizer extends Tokenizer {
   }
 }
 
-function formatDefinitionsUsedIn(
-  source: string,
-  definitions: ReferenceDefinitions = NO_DEFINITIONS
-): string {
-  const used = new Map<string, string>()
-  if (definitions.size > 0) {
-    for (const [, label] of source.matchAll(/\[((?:\\[\s\S]|[^[\]\\])+)\]/g)) {
-      const key = normalizeReferenceLabel(label)
-      const definition = definitions.get(key)
-      if (definition && !used.has(key)) {
-        const title = definition.title?.replace(/["\\]/g, '\\$&')
-        used.set(
-          key,
-          `[${label.trim().replace(/\s+/g, ' ')}]: ${encodeMarkdownLinkDestination(definition.href) || '<>'}${title ? ` "${title}"` : ''}`
-        )
-      }
-    }
-  }
-  return [...used.values()].join('\n')
-}
-
 export type TiptapMarkedFacade = {
   marked: typeof marked
   /** Tiptap lexes a mixed task list again while it reads tokens; that text needs the document's definitions. */
   scopeDefinitions: <T>(parse: () => T) => T
-  /** Definitions of the document being parsed that `source` refers to, as Markdown. */
-  definitionsUsedIn: (source: string) => string
+  /** Definitions of the document being parsed that `source` refers to. */
+  definitionsUsedIn: (source: string) => UsedReferenceDefinition[]
 }
 
 export function createTiptapMarkedFacade(transportKey: string): TiptapMarkedFacade {
@@ -562,6 +550,7 @@ export function createTiptapMarkedFacade(transportKey: string): TiptapMarkedFaca
         activeParse = outer
       }
     },
-    definitionsUsedIn: (source) => formatDefinitionsUsedIn(source, activeParse?.definitions)
+    definitionsUsedIn: (source) =>
+      findUsedDefinitions(source, activeParse?.definitions ?? NO_DEFINITIONS)
   }
 }

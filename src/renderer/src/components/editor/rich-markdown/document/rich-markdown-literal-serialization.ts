@@ -8,6 +8,7 @@ import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { contentWithoutUrlEscapes, unescapeBareUrls } from './rich-markdown-bare-urls'
 import { withReadableCodeEmphasis } from './rich-markdown-code-emphasis'
 import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
+import { appendUsedDefinitions } from './rich-markdown-reference-definitions'
 
 const ESCAPE_OR_CODE_SPAN = /\\.|(`+)(?!`).*?(?<!`)\1(?!`)/gs
 const MAX_LITERAL_BLOCK_CODE_UNITS = 50_000
@@ -206,7 +207,7 @@ export function preserveLiteralMarkdownSource(
     const json = document.toJSON()
     prepareMarkdownCodeSpans(json)
     wroteHtmlEmphasis = false
-    const markdown = manager.serialize(json)
+    const markdown = appendUsedDefinitions(manager.serialize(json), document)
     escapedMarkdown = markdown
     if (!wroteHtmlEmphasis && !OPTIONAL_ESCAPE.test(markdown)) {
       return markdown
