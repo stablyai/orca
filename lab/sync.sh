@@ -1,7 +1,7 @@
 #!/bin/bash
 # sync.sh APPIMAGE OUT: how long the added daemon start path blocks the app's thread. Hint, no verdict.
 set -euo pipefail; cd "$(dirname "$0")"; C=$HOME/synccache/orca/appimage/aaaaaaaaaaaaaaaaaaaaaaaa; mkdir -p $C; chmod -R go-w $HOME/synccache; chmod go-w $HOME
-cp sync.bundle.txt sync.bundle.mjs # the product code, bundled from 827435bd2abd
+cp sync.bundle.txt sync.bundle.mjs # the product code, bundled from dc046f5e730e
 (cd $C; $1 --appimage-extract > /dev/null; mv squashfs-root bbbbbbbbbbbbbbbbbbbbbbbb); C=$C/bbbbbbbbbbbbbbbbbbbbbbbb; N=$C/resources/node-runtime/bin/node V=$(jq -r .version $C/resources/app.asar.unpacked/out/package.json)
 B=$(lsblk -no PKNAME $(findmnt -no SOURCE /) | head -1)
 run() { l=$1 n=$2 drop=$3; shift 3; sudo systemd-run --scope -q -p IOAccounting=1 "$@" sudo -u $USER env "HOME=$HOME" "PATH=$PATH" DROP=$drop $N sync.mjs $C $V $OUT $l $n; }
