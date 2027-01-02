@@ -108,7 +108,7 @@ export function useNativeChatOlderHistoryAutoload({
   pausesFill?: boolean
   /** Auto-load waits for the newest rows so older ones never draw first; once that fails, the row offers a manual load. */
   catchUp?: NativeChatCatchUp
-  /** A short page standing at the end fills during a slow wait: rows landing above it move nothing. */
+  /** A short page fills during a slow wait instead of leaving the pane mostly blank. */
   fillsWhileWaiting?: boolean
   onManualLoad?: () => void
   loadingEarlier: boolean

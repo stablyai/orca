@@ -22,7 +22,11 @@ const WRAPPER = path.join(import.meta.dirname, 'tsgolint-with-overrides.mjs')
 
 function lines(root, args) {
   const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
-  return (result.stdout ?? '').split('\n').filter(Boolean)
+  // git grep exits 1 when nothing matches; a killed git has no status.
+  if (result.error || ![0, 1].includes(result.status)) {
+    throw result.error ?? new Error(`git ${args[0]} failed: ${result.stderr || result.signal}`)
+  }
+  return result.stdout.split('\n').filter(Boolean)
 }
 
 /** Files that declare types without being imported, so no import leads a program to them. */
