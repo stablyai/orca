@@ -50,6 +50,8 @@ function OverviewProperties({
   const reviewers = overviewReviewers(permissions, knownReviewers, copy)
   const labels = overviewLabels(permissions, knownLabels, copy)
   const known = access === 'legacy' ? null : access
+  // An older server doesn't send the author with the permissions.
+  const authorInDetails = details.status === 'loaded' ? details.data.item?.author : null
   const shared = { ...exact, boundary, onChanged }
   if (!reviewers && !labels) {
     return null
@@ -63,7 +65,7 @@ function OverviewProperties({
           readAt={reviewers.readAt}
           canEdit={reviewers.canEdit}
           onReload={reviewers.fromDetails ? onReloadDetails : reload}
-          author={known?.author ?? null}
+          author={known?.author ?? authorInDetails ?? null}
           allowsMultiple={known?.allowsMultipleReviewers ?? true}
         />
       ) : null}

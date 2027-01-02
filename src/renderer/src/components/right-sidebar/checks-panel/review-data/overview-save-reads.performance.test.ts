@@ -5,7 +5,10 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { useAppStore } from '@/store/index'
+import type { Repo } from '#shared/repository/repo-types'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type {
   HostedReviewPropertiesResult,
@@ -65,6 +68,7 @@ const MR: HostedReviewInfo = {
 type Details = Parameters<typeof OverviewPane>[0]['details']
 type View = {
   review: HostedReviewInfo
+  repo?: Repo
   visible?: boolean
   details?: Details
   detailsReadAt?: number
@@ -91,11 +95,11 @@ const asked = (...logins: string[]) => ({
   hasTeamReviewRequests: false
 })
 
-function Page({ review, visible = true, details = LOADING, detailsReadAt = 0 }: View) {
+function Page({ review, repo = REPO, visible = true, details = LOADING, detailsReadAt = 0 }: View) {
   return createElement(OverviewPane, {
     review,
     stackMap: null,
-    permissions: useHostedReviewAccess(REPO, review, visible),
+    permissions: useHostedReviewAccess(repo, review, visible),
     details,
     detailsReadAt,
     onReloadDetails: () => {},
@@ -151,6 +155,7 @@ describe('saving from the Overview tab', () => {
 
   afterEach(() => {
     act(() => root.unmount())
+    clearRuntimeCompatibilityCache()
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
@@ -277,6 +282,41 @@ describe('saving from the Overview tab', () => {
     read.mockResolvedValue(limited)
     await show({ review: { ...review, updatedAt: '2026-12-16T10:05:00Z' }, details })
     expect(page.textContent).not.toContain('No reviewers')
+  })
+
+  it('never brings removed people or labels back from details older than an empty list', async () => {
+    const older = {
+      details: detailsSaying({ ...asked('ann'), labels: ['bug'] }),
+      detailsReadAt: Date.now()
+    }
+    await act(async () => vi.advanceTimersByTimeAsync(1_000))
+    read.mockResolvedValue({ ...ACCESS, reviewers: [], labels: [] })
+    await show({ review: PR, ...older })
+    const { reviewers: _, labels: _labels, ...limited } = ACCESS
+    read.mockResolvedValue(limited)
+    const review = { ...PR, updatedAt: '2026-12-16T10:05:00Z' }
+    for (let render = 0; render < 3; render += 1) {
+      await show({ review, ...older })
+      expect(reviewers()).toEqual([])
+      expect(page.textContent).not.toContain('bug')
+    }
+    const newer = detailsSaying({ ...asked('cy'), labels: ['ui'] })
+    await show({ review, details: newer, detailsReadAt: Date.now() })
+    expect(reviewers()).toEqual(['cy'])
+    expect(page.textContent).toContain('ui')
+  })
+
+  it('never lists the author as a reviewer on an older server', async () => {
+    const older = createCompatibleRuntimeStatusResponse('old-runtime')
+    older.result.capabilities = []
+    vi.stubGlobal('api', { ...window.api, runtimeEnvironments: { call: async () => older } })
+    const replied = ['morgan', 'ann'].map((login) => ({ login, state: 'COMMENTED', avatarUrl: '' }))
+    await show({
+      review: PR,
+      repo: { ...REPO, executionHostId: 'runtime:paired' },
+      details: detailsSaying({ ...asked(), author: 'morgan', latestReviews: replied })
+    })
+    expect(reviewers()).toEqual(['ann'])
   })
 
   it('never lets a description be typed that would be left behind once the project is known', async () => {

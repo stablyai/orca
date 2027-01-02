@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export type PropertyChanges<T> = { add: T[]; remove: T[] }
@@ -75,6 +75,10 @@ export function useKnownProperty<T>(
     NEVER,
     () => inUse.get(reviewKey)?.getSnapshot().items.length === 0
   )
+  const edits = useSyncExternalStore(NEVER, () => inUse.get(reviewKey))
+  // An empty row leaves the screen once its list is missing. What it knew must not leave with it, or
+  // older details would bring back the people or labels that were removed.
+  useEffect(() => (empty ? edits?.subscribe(NOOP_UNSUBSCRIBE) : undefined), [edits, empty])
   return at === null ? null : { at, empty }
 }
 
