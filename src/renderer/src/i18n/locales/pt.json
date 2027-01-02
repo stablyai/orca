@@ -36523,11 +36523,11 @@
       },
       "member": "Membro",
       "level": {
-        "memberLine": "Conversas próprias com {{agent}}.",
-        "adminLine": "Altera {{agent}} e vê todas as conversas.",
+        "memberLine": "Usa {{agent}}. Vê apenas as próprias conversas.",
+        "adminLine": "Vê todas as conversas e pode alterar {{agent}}.",
         "none": "Sem acesso",
         "admin": "Administrador",
-        "memberLineShared": "Conversas próprias com {{agent}} e as compartilhadas com a pessoa."
+        "memberLineShared": "Usa {{agent}}. Vê as próprias conversas e as compartilhadas com a pessoa."
       },
       "accessWarningLevels": "{{name}} sempre usa seu plano, seus arquivos e suas contas.",
       "addedBy": "Adição de {{name}}",
@@ -37339,6 +37339,10 @@
       }
     },
     "member": {
+      "otherChat": "Você não pode abrir este chat",
+      "otherChatAsk": "Como membro, você vê apenas seus próprios chats com {{bot}}. Se precisar de algo deste, fale com {{owner}}.",
+      "itsOwner": "o proprietário",
+      "ownChatsOnly": "Você vê apenas seus próprios chats. Para ver todos os chats ou alterar {{bot}}, fale com {{owner}} para se tornar administrador.",
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso.",
       "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir.",
@@ -37463,6 +37467,13 @@
       "share": "Compartilhar chat",
       "failed": "Não foi possível alterar com quem este chat é compartilhado",
       "ended": "“{{title}}” não é mais compartilhado com você."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Agora você vê apenas seus próprios chats. O proprietário do bot pode dar mais acesso a você.",
+      "dismiss": "Dispensar",
+      "title": "Os bots compartilhados agora têm permissões",
+      "line": "Escolha quem pode ver todos os chats e alterar o bot.",
+      "choose": "Escolher"
     }
   },
   "speechModelUpdate": {
