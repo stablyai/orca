@@ -37510,7 +37510,8 @@
         "title": "Déplacer {{name}} vers {{computer}} ?",
         "confirm": "Déplacer",
         "hostTools": "Les outils de {{computer}} que le bot utilise y restent.",
-        "unchecked": "Orca n’a pas pu tout vérifier, il se peut donc qu’il manque quelque chose sur {{computer}}."
+        "unchecked": "Orca n’a pas pu tout vérifier, il se peut donc qu’il manque quelque chose sur {{computer}}.",
+        "comesAlongGoogle": "Les chats, la mémoire et les automatisations de {{name}}, ainsi qu’une copie de sa connexion Google, sont également transférés."
       }
     },
     "wish": {
@@ -38388,9 +38389,6 @@
   "sidebarPill": {
     "avail": "Mise à jour d’Orca",
     "details": "Détails",
-    "dl": "Téléchargement à {{p}} %",
-    "orcaFail": "Échec de la mise à jour d’Orca",
-    "prep": "Préparation…",
     "ready": "Orca prêt",
     "readyTitle": "Orca v{{v}} prêt"
   },
@@ -39126,6 +39124,38 @@
     "limit": "Vous pouvez épingler jusqu’à {{count}} sites web. Désépinglez-en d’abord un.",
     "iconUpload": "Importer une image…",
     "iconCustom": "Votre image",
-    "iconFailed": "Impossible d’utiliser cette image. Essayez avec un fichier PNG, JPEG, WebP, SVG ou ICO de 10 Mo maximum."
+    "iconFailed": "Impossible d’utiliser cette image. Essayez avec un fichier PNG, JPEG, WebP, SVG ou ICO de 10 Mo maximum.",
+    "unpinFromRail": "Désépingler de la barre d’application",
+    "pinToRail": "Épingler à la barre d’application",
+    "pinHost": "Épingler {{host}} à la barre d’application",
+    "pinHostDescription": "Ouvrez-le depuis n’importe quel espace de travail",
+    "searchDescription": "Site web épinglé · {{address}}",
+    "addWebsite": "Site web…",
+    "groupTitle": "Sites web",
+    "pinned": "{{name}} épinglé",
+    "open": "Ouvrir",
+    "editShort": "Modifier",
+    "unpin": "Désépingler le site web",
+    "pinAction": "Épingler un site web…",
+    "saveFailed": "Impossible d’enregistrer vos sites web épinglés. Réessayez.",
+    "pinTitle": "Épingler un site web",
+    "pinDescription": "Gardez n’importe quel site à portée de clic, depuis tous les espaces de travail.",
+    "options": "Options",
+    "signedInAs": "Utiliser les connexions de",
+    "save": "Enregistrer",
+    "pin": "Épingler",
+    "signIn": {
+      "label": "Aide à la connexion",
+      "title": "Restez connecté à {{name}}.",
+      "onPage": "Connectez-vous une fois sur la page ci-dessous.",
+      "either": "Connectez-vous une fois ci-dessous ou importez votre connexion depuis un autre navigateur.",
+      "import": "Importer la connexion…",
+      "dismiss": "Masquer l’aide à la connexion"
+    },
+    "pinThisInstead": "Épingler plutôt cette page",
+    "unpinned": "{{name}} désépinglé",
+    "undo": "Annuler",
+    "openedInTab": "{{host}} ouvert dans un onglet du navigateur",
+    "rename": "Renommer"
   }
 }

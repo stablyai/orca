@@ -34,7 +34,10 @@ import {
   unlockWorktreePreparation,
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
-import { addLockedWorktreePreparation } from './worktree-preparation-add'
+import {
+  addLockedWorktreePreparation,
+  WORKTREE_PREPARATION_NO_HOOKS_ARGS
+} from './worktree-preparation-add'
 
 type WorktreeCreateCheckout = {
   repoPath: string
@@ -125,12 +128,22 @@ export async function prepareWorktreeCreateCheckout({
             })
           : false
         if (!seededFromCow) {
-          // Materialize with reset to defer user post-checkout hooks until submission.
-          await gitExecFileAsync([...workers, 'reset', '--hard', materializationBase], {
-            ...gitExecOptions(worktreePath, options),
-            admissionClass: 'checkout',
-            timeout: resolveWorktreeAddTimeoutMs()
-          })
+          // Materialize with hooks disabled to defer all repo hooks until user submission.
+          await gitExecFileAsync(
+            [
+              ...WORKTREE_PREPARATION_NO_HOOKS_ARGS,
+              ...workers,
+              'reset',
+              '--hard',
+              '--no-recurse-submodules',
+              materializationBase
+            ],
+            {
+              ...gitExecOptions(worktreePath, options),
+              admissionClass: 'checkout',
+              timeout: resolveWorktreeAddTimeoutMs()
+            }
+          )
         }
         await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
       })

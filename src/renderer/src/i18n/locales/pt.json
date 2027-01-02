@@ -37420,7 +37420,8 @@
         "title": "Mover {{name}} para {{computer}}?",
         "confirm": "Mover",
         "hostTools": "As ferramentas de {{computer}} que o bot usa continuam lá.",
-        "unchecked": "O Orca não conseguiu verificar tudo, então pode faltar algo em {{computer}}."
+        "unchecked": "O Orca não conseguiu verificar tudo, então pode faltar algo em {{computer}}.",
+        "comesAlongGoogle": "Os chats, a memória e as automações de {{name}}, além de uma cópia do login dele no Google, também são transferidos."
       }
     },
     "wish": {
@@ -38407,9 +38408,6 @@
   "sidebarPill": {
     "avail": "Atualização do Orca",
     "details": "Detalhes",
-    "dl": "Baixando {{p}}%",
-    "orcaFail": "Falha ao atualizar o Orca",
-    "prep": "Preparando…",
     "ready": "Orca pronto",
     "readyTitle": "Orca v{{v}} pronto"
   },
@@ -39145,6 +39143,38 @@
     "limit": "Você pode fixar até {{count}} sites. Desafixe um primeiro.",
     "iconUpload": "Enviar imagem…",
     "iconCustom": "Sua imagem",
-    "iconFailed": "Não foi possível usar essa imagem. Tente um arquivo PNG, JPEG, WebP, SVG ou ICO de até 10 MB."
+    "iconFailed": "Não foi possível usar essa imagem. Tente um arquivo PNG, JPEG, WebP, SVG ou ICO de até 10 MB.",
+    "unpinFromRail": "Desafixar da barra de apps",
+    "pinToRail": "Fixar na barra de apps",
+    "pinHost": "Fixar {{host}} na barra de apps",
+    "pinHostDescription": "Abra-o a partir de qualquer espaço de trabalho",
+    "searchDescription": "Site fixado · {{address}}",
+    "addWebsite": "Site…",
+    "groupTitle": "Sites",
+    "pinned": "Site fixado: {{name}}",
+    "open": "Abrir",
+    "editShort": "Editar",
+    "unpin": "Desafixar site",
+    "pinAction": "Fixar site…",
+    "saveFailed": "Não foi possível salvar seus sites fixados. Tente novamente.",
+    "pinTitle": "Fixar um site",
+    "pinDescription": "Tenha qualquer site a um clique, em todos os espaços de trabalho.",
+    "options": "Opções",
+    "signedInAs": "Usar logins de",
+    "save": "Salvar",
+    "pin": "Fixar",
+    "signIn": {
+      "label": "Ajuda para entrar",
+      "title": "Continue conectado a {{name}}.",
+      "onPage": "Entre uma vez na página abaixo.",
+      "either": "Faça login uma vez abaixo ou importe seu login de outro navegador.",
+      "import": "Importar login…",
+      "dismiss": "Ocultar ajuda para entrar"
+    },
+    "pinThisInstead": "Fixar esta página em vez disso",
+    "unpinned": "{{name}} desafixado",
+    "undo": "Desfazer",
+    "openedInTab": "{{host}} aberto em uma aba do navegador",
+    "rename": "Renomear"
   }
 }

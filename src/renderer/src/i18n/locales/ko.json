@@ -36835,7 +36835,8 @@
         "title": "{{name}}을(를) {{computer}}(으)로 이동할까요?",
         "confirm": "이동",
         "hostTools": "봇이 사용하는 {{computer}}의 도구는 그 컴퓨터에 그대로 남습니다.",
-        "unchecked": "Orca가 모든 항목을 확인하지 못해 {{computer}}에 빠진 것이 있을 수 있습니다."
+        "unchecked": "Orca가 모든 항목을 확인하지 못해 {{computer}}에 빠진 것이 있을 수 있습니다.",
+        "comesAlongGoogle": "{{name}}의 채팅, 메모리, 자동화와 Google 로그인 정보 사본도 함께 옮겨집니다."
       }
     },
     "wish": {
@@ -37684,9 +37685,6 @@
   "sidebarPill": {
     "avail": "Orca 업데이트",
     "details": "세부 정보",
-    "dl": "다운로드 중 {{p}}%",
-    "orcaFail": "Orca 업데이트 실패",
-    "prep": "준비 중…",
     "ready": "Orca 준비 완료",
     "readyTitle": "Orca v{{v}} 준비 완료"
   },
@@ -38402,6 +38400,38 @@
     "limit": "웹사이트는 {{count}}개까지 고정할 수 있습니다. 먼저 하나를 고정 해제하세요.",
     "iconUpload": "이미지 업로드…",
     "iconCustom": "내 이미지",
-    "iconFailed": "해당 이미지를 사용하지 못했습니다. 10MB 이하의 PNG, JPEG, WebP, SVG 또는 ICO 파일을 사용해 보세요."
+    "iconFailed": "해당 이미지를 사용하지 못했습니다. 10MB 이하의 PNG, JPEG, WebP, SVG 또는 ICO 파일을 사용해 보세요.",
+    "unpinFromRail": "앱 레일에서 고정 해제",
+    "pinToRail": "앱 레일에 고정",
+    "pinHost": "{{host}}을(를) 앱 레일에 고정",
+    "pinHostDescription": "어느 워크스페이스에서나 열 수 있습니다",
+    "searchDescription": "고정된 웹사이트 · {{address}}",
+    "addWebsite": "웹사이트…",
+    "groupTitle": "웹사이트",
+    "pinned": "{{name}}을(를) 고정했습니다",
+    "open": "열기",
+    "editShort": "편집",
+    "unpin": "웹사이트 고정 해제",
+    "pinAction": "웹사이트 고정…",
+    "saveFailed": "고정한 웹사이트를 저장하지 못했습니다. 다시 시도하세요.",
+    "pinTitle": "웹사이트 고정",
+    "pinDescription": "어느 워크스페이스에서든 원하는 사이트를 클릭 한 번으로 열 수 있습니다.",
+    "options": "옵션",
+    "signedInAs": "사용할 로그인 정보의 출처",
+    "save": "저장",
+    "pin": "고정",
+    "signIn": {
+      "label": "로그인 도움말",
+      "title": "{{name}} 로그인 상태를 유지하세요.",
+      "onPage": "아래 페이지에서 한 번 로그인하세요.",
+      "either": "아래에서 한 번 로그인하거나 다른 브라우저에서 로그인 정보를 가져오세요.",
+      "import": "로그인 정보 가져오기…",
+      "dismiss": "로그인 도움말 숨기기"
+    },
+    "pinThisInstead": "대신 이 페이지 고정",
+    "unpinned": "{{name}} 고정을 해제했습니다",
+    "undo": "실행 취소",
+    "openedInTab": "브라우저 탭에서 {{host}}을(를) 열었습니다",
+    "rename": "이름 바꾸기"
   }
 }
