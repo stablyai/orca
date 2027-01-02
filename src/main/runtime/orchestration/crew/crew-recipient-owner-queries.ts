@@ -221,7 +221,7 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
   const resourceFor = (id: string) => `COALESCE(
     (SELECT id FROM worker_terminal_resources WHERE owner_dispatch_id = ${id}),
     ${formerlyOwnedResourceIdSql(id)})`
-  // CROSS JOIN walks out from the few nodes; stale stats once scanned every Dispatch for each (#103147).
+  // CROSS JOIN keeps the few nodes outermost; stale stats once repeated the walk for every Dispatch (#103147).
   const followUps = (ids: string[]) => {
     return Dispatch.extend({
       lineage_resource: nullable.transform((value) =>
