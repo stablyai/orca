@@ -65,9 +65,9 @@ export async function getMacDaemonTccAttributionHealth(
     if (!existsSync(parsedPid.spawnerExecPath)) {
       return 'severed'
     }
-    // An app update recreates the spawner's path, so also ask where the daemon's own program file is.
+    // An app update recreates the spawner's path, so also ask whether the daemon's own program file is gone.
     const identity = await getDaemonMacCodeIdentity(parsedPid.pid)
-    return identity === 'parked' || identity === 'unresolvable' ? 'severed' : 'intact'
+    return identity === 'unresolvable' ? 'severed' : 'intact'
   })()
   if (cacheKey) {
     cachedMacDaemonTccAttributionHealth = { key: cacheKey, pending }
