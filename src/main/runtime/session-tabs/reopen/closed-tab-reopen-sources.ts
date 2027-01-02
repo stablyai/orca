@@ -1,5 +1,7 @@
 import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { findSavedBrowserPage } from '../../browser/headless/serve-browser-tab-layout'
+import { runtimeBrowserCommandsFactorySupportsEngineCapability } from '../../browser/installation/runtime-browser-commands-factory'
 import type { ClientTabNavigation } from '../../client/navigation/client-tab-navigation'
 import type { SessionTabEdits, SessionTabEditsDeps } from '../session-tab-edits-contract'
 import type { ClosedTabReopenHost } from './closed-tab-reopen'
@@ -35,9 +37,14 @@ export function closedTabReopenSources(
       const row = tabs.mobileSessionTabsByWorktree
         .get(worktreeId)
         ?.tabs.find((tab) => tab.type === 'browser' && tab.browserWorkspaceId === browserTabId)
-      return row?.type === 'browser'
-        ? { url: row.url, ...(row.browserProfileId ? { profileId: row.browserProfileId } : {}) }
-        : undefined
+      if (row?.type !== 'browser') {
+        return undefined
+      }
+      return {
+        url: row.url,
+        clientHosted: row.placement?.kind === 'client' || !!row.clientHost,
+        ...(row.browserProfileId ? { profileId: row.browserProfileId } : {})
+      }
     },
     applyLayoutCommand: (command) => layout.applyLayoutCommand(command),
     ...tabCreates(deps, caller),
@@ -80,13 +87,22 @@ function tabCreates(
       })
       return created.tab.parentTabId
     },
-    createBrowser: async (worktreeId, { url, profileId, groupId }) => {
+    createBrowser: async (worktreeId, { url, profileId, groupId, serverHosted }) => {
+      // Closed tabs saved with no profile belong to built-in 'default', not a newer default pick.
+      const resolvedProfileId = profileId ?? 'default'
+      const restoreServer =
+        serverHosted &&
+        resolvedProfileId !== 'default' &&
+        !caller.pairedDeviceId &&
+        runtimeBrowserCommandsFactorySupportsEngineCapability(
+          BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY
+        )
       const { browserPageId } = await browser.browserTabCreate(
         {
           url,
           worktree: `id:${worktreeId}`,
-          // Closed tabs saved with no profile belong to built-in 'default', not a newer default pick.
-          profileId: profileId ?? 'default',
+          profileId: resolvedProfileId,
+          ...(restoreServer ? { placement: { kind: 'server' as const } } : {}),
           ...(groupId ? { targetGroupId: groupId } : {}),
           activate: true,
           ...navigation

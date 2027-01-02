@@ -10,6 +10,7 @@ import type {
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   closedTabRecordOf,
+  type ClosedBrowserPage,
   type ClosedTabPlace,
   type ClosedTabRecord,
   type ClosedTabReopenStack
@@ -22,10 +23,7 @@ export type ClosedTabReopenHost = {
   layoutWorkspace: (worktreeId: string) => WorkspaceLayout | undefined
   /** The saved tab-bar id of a tab by its kind and entity, read fresh after a write. */
   tabIdOf: (worktreeId: string, kind: 'terminal' | 'browser', entityId: string) => string | null
-  browserPageOf: (
-    worktreeId: string,
-    browserTabId: string
-  ) => { url: string; profileId?: string } | undefined
+  browserPageOf: (worktreeId: string, browserTabId: string) => ClosedBrowserPage | undefined
   applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
   /** Starts a shell through main's pane start; answers its terminal tab's entity id. */
   createTerminal: (
@@ -35,7 +33,7 @@ export type ClosedTabReopenHost = {
   /** Opens a page; answers its browser tab's entity id. */
   createBrowser: (
     worktreeId: string,
-    page: { url: string; profileId?: string; groupId?: string }
+    page: { url: string; profileId?: string; groupId?: string; serverHosted?: true }
   ) => Promise<string | null>
   publishRows: (worktreeId: string) => void
   /** Moves the asking client's own selection to a reopened tab (creates of terminals and pages do it themselves). */
@@ -194,6 +192,7 @@ async function createFor(
     const entityId = await host.createBrowser(worktreeId, {
       ...at,
       url: record.url,
+      ...(record.serverHosted ? { serverHosted: record.serverHosted } : {}),
       ...(record.profileId ? { profileId: record.profileId } : {})
     })
     return entityId ? host.tabIdOf(worktreeId, 'browser', entityId) : null
