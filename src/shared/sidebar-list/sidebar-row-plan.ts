@@ -207,6 +207,18 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     }
   }
   const hiddenGroupIds = projectGroupIdsHiddenWhenEmpty(inputs, orderedGroups, projectIndex)
+  let flatHiddenGroupIds = inputs.hostScoped ? undefined : hiddenGroupIds
+  const isEmptyProjectGroupTwin = (row: Extract<Row, { type: 'header' }>): boolean => {
+    if (row.repo || row.count !== 0 || !row.projectGroup?.id) {
+      return false
+    }
+    flatHiddenGroupIds ??= projectGroupIdsHiddenWhenEmpty(
+      { ...inputs, hostScoped: false },
+      orderedGroups,
+      projectIndex
+    )
+    return flatHiddenGroupIds.has(row.projectGroup.id)
+  }
   const render = (collapsedGroups: Set<string>): Row[] => {
     const result: Row[] =
       groupBy === 'repo'
@@ -330,6 +342,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   return {
     occurrencePlan: { ...occurrencePlan, hostIdOf },
     render,
+    isEmptyProjectGroupTwin,
     getProjectGroupHostIds,
     getProjectIconRepo
   }

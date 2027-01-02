@@ -413,9 +413,11 @@ export function WorkspaceOptionsMenuItems({
             <SectionHeading section={entry.section} />
           )}
           {optionItems(entry)}
-          {entry.section === 'group' && groupBy === 'repo' && isMainWindow() && (
-            <GroupProjectsByHostOptionItem />
-          )}
+          {groupBy === 'repo' &&
+            isMainWindow() &&
+            (unifiedView
+              ? unifiedView.workspaces && entry.section === 'arrange'
+              : entry.section === 'group') && <GroupProjectsByHostOptionItem />}
         </Fragment>
       ))}
       {filters || pickers || threadBotFilter ? (

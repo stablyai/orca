@@ -98,9 +98,17 @@ export function sectionSidebarFeedRows(
     hostIdOf: planned.plan.occurrencePlan.hostIdOf,
     getProjectIconRepo: planned.plan.getProjectIconRepo
   })
+  const drawsHostSections =
+    view.groupProjectsByHost === true && sectioned.some((row) => row.type === 'host-header')
+  const visibleRows =
+    view.groupProjectsByHost && !drawsHostSections
+      ? sectioned.filter(
+          (row) => row.type !== 'header' || !planned.plan.isEmptyProjectGroupTwin(row)
+        )
+      : sectioned
   return planned.hostScoped
     ? scopeHostSectionCollapse({
-        rows: sectioned,
+        rows: visibleRows,
         plannedRows: rows,
         collapsedGroups: collapsed,
         defaultHostId: view.defaultHostId,
@@ -108,9 +116,9 @@ export function sectionSidebarFeedRows(
           !view.groupProjectsByHost ||
           getVisibleSidebarHostIds(view.visibleWorkspaceHostIds, view.workspaceHostScope) !==
             null ||
-          sectioned.some((row) => row.type === 'host-header')
+          drawsHostSections
       })
-    : sectioned
+    : visibleRows
 }
 
 /** Build from published host inputs through shared filters/grouping without a clock; transient window overlays/cards stay outside. */
