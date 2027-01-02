@@ -35,6 +35,27 @@ const cssValue: Monaco.languages.IMonarchLanguageRule[] = [
   { include: '@rulevalue' }
 ]
 
+// Monaco's CSS expects only declarations in a block, so the `}` of a rule inside it closed the block too.
+function withRulesInBlocks(language: MonarchLanguage): MonarchLanguage {
+  return {
+    ...language,
+    tokenizer: {
+      ...language.tokenizer,
+      strings: [cssValue[0], ...language.tokenizer.strings],
+      selectorbody: [
+        // Neither `(min-width: 40em)` nor the `hover:` of `@apply hover:flex;` is a declaration.
+        [/(\(\s*)([\w-]+\s*:)/, ['', 'tag']],
+        [/[@]apply\b/, 'keyword', '@declarationbody'],
+        ...language.tokenizer.selectorbody,
+        [/&/, 'tag'],
+        // An unclosed `[` ends with its line too.
+        [/\[(?=[^\]]*$)/, 'delimiter.bracket'],
+        { include: '@selector' }
+      ]
+    }
+  }
+}
+
 // Monaco's SCSS knows `@warn` and `@debug` but not `@error`, so `size: "` in a message opened a string.
 function withErrorMessages(language: MonarchLanguage): MonarchLanguage {
   const error = /[@]error(?![\w-])/
@@ -98,7 +119,7 @@ export function registerStylesheetLanguages(monaco: {
   monaco.languages.registerTokensProviderFactory('css', {
     create: async () => {
       const { language } = await import('monaco-editor/esm/vs/basic-languages/css/css.js')
-      return withValuesOnNextLine(language, 'selectorbody', cssValue)
+      return withValuesOnNextLine(withRulesInBlocks(language), 'selectorbody', cssValue)
     }
   })
   monaco.languages.registerTokensProviderFactory('scss', {
