@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Platform, StyleSheet, View } from 'react-native'
 import { Navigator, usePathname } from 'expo-router'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -243,6 +243,7 @@ function StackScreen({
     <View
       ref={(view: unknown) => {
         if (view instanceof HTMLElement) {
+          view.inert = !visible
           nodes.set(routeKey, view)
         } else {
           nodes.delete(routeKey)
@@ -278,7 +279,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     // Above the screens even if one ever sets its own z-index.
     zIndex: 1
   },
+  // Not display:none, which would have a list's rows measure as empty. Opacity also hides a child that sets itself visible,
+  // and contentVisibility keeps a covered screen's layout as it was instead of redoing it when the width changes.
   hidden: {
-    display: 'none'
+    opacity: 0,
+    ...Platform.select({ web: { visibility: 'hidden', contentVisibility: 'hidden' } })
   }
 }))

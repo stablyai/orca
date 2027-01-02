@@ -1,9 +1,10 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import {
   SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY,
   SESSION_TAB_CLOSE_MATCHING_TERMINAL_RUNTIME_CAPABILITY
 } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { SESSION_TAB_CLOSE_PINNED_ERROR } from '../../../../src/shared/workspace-layout/client-views/session-tab-close'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import type { MobileSessionCloseActionsScope } from './mobile-session-close-actions-scope'
 import {
@@ -106,6 +107,10 @@ type CloseTab = (
   options?: CloseTabOptions
 ) => Promise<boolean>
 
+function closeConnectionStamp(client: RpcClient | null): string {
+  return `${client?.getGeneration?.() ?? ''}:${client?.getLastConnectedAt() ?? ''}`
+}
+
 function useRoutedTabClose(scope: MobileSessionCloseActionsScope, close: CloseTab) {
   const { hostId, worktreeId } = scope.route
   const { client, hostCapabilities } = scope.connection
@@ -117,9 +122,13 @@ function useRoutedTabClose(scope: MobileSessionCloseActionsScope, close: CloseTa
   const supportsExpectedTerminal =
     forwardsTerminal &&
     hostCapabilities?.includes(SESSION_TAB_CLOSE_MATCHING_TERMINAL_RUNTIME_CAPABILITY)
+  // Read client epoch through an external store so React Compiler never caches stale getters.
+  const subscribe = useCallback(
+    (onChange: () => void) => (client ? client.onStateChange(onChange) : () => {}),
+    [client]
+  )
+  const stamp = useSyncExternalStore(subscribe, () => closeConnectionStamp(client))
   // A confirmation can outlive its workspace. Use fresh handlers only within the route that asked.
-  const generation = client?.getGeneration?.()
-  const connectedAt = client?.getLastConnectedAt()
   const route = useMemo(() => ({ client, hostId, worktreeId }), [client, hostId, worktreeId])
   function showCloseFailed(error?: RpcFailure['error']) {
     failToast(scope.feedback.showToast, closeFailureMessage(error), 2400)
@@ -140,16 +149,13 @@ function useRoutedTabClose(scope: MobileSessionCloseActionsScope, close: CloseTa
         return false
       }
       // A prompt cannot cross a redial or migration. A correlated reply to an earlier send still counts.
-      if (
-        route.client?.getGeneration?.() !== generation ||
-        route.client?.getLastConnectedAt() !== connectedAt
-      ) {
+      if (closeConnectionStamp(route.client) !== stamp) {
         active.showCloseFailed()
         return false
       }
       return active.close(...args)
     },
-    [route, generation, connectedAt]
+    [route, stamp]
   )
   function targetOf(tab: MobileSessionTab, { expectedTerminal, ignoreMissing }: CloseTabOptions) {
     // A new process can occupy the same pane during the prompt or the close round trip.

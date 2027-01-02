@@ -93,7 +93,7 @@ async function createEffectMayRemain(args: {
 }): Promise<boolean> {
   const mayExist = (repoPath: string, gitOptions: LocalGitExecOptions): Promise<boolean> =>
     localBranchExists(repoPath, args.branchName, gitOptions).catch(() => true)
-  // Opening a branch has no rollback, and a hook's own text can read as a refused add.
+  // A reused branch was there before, so only its folder counts, and a hook's own text can read as a refused add.
   const primaryMayRemain = args.checkoutExistingBranch
     ? runtimePathExists(args.worktreePath).catch(() => true)
     : mayExist(args.repoPath, args.gitOptions)

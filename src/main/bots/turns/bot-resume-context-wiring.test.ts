@@ -114,7 +114,7 @@ async function setupWiredBotChat(options?: {
       ),
       undefined,
       undefined,
-      memoryRecord,
+      { memory: memoryRecord },
       undefined,
       options?.lists ?? (async () => ({ chats: RECENT_DIGEST })),
       undefined,
@@ -251,6 +251,10 @@ async function setupWiredBotChat(options?: {
         { kind: 'turn', turnId, state: 'running', userItemId: `orca:${sendId}` },
         { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
       )
+    rig!.providerEvents().publish()
+    await rig!.host.flushStreamedEvents(SESSION)
+    // A chat first seen after its turn ended takes that end for old and never tells it.
+    await rig!.host.collaboratorsForTests().clientDelivery.reobserveTurnEnd(SESSION)
     await duringTurn?.(turnId)
     rig!
       .providerEvents()
@@ -501,6 +505,7 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
 it('restores only the retained prompt file a failed command changed and reverted', async () => {
   const chat = await setupWiredBotChat({ retainedPrompt: 'launched' })
   await chat.sendAndComplete(textMsg('Start'))
+  await chat.settleTurnEnd(1)
   await waitForContextReceipt()
   await chat.emitCompaction()
   const unchanged = await chat.sendAndComplete(textMsg('Preview a different soul'), {

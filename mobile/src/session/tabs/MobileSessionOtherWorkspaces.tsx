@@ -7,7 +7,6 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
-import { holdSessionLeave } from '../session-leave-guard'
 import { otherWorkspaceRows } from './mobile-session-other-workspaces'
 import { useOpenOtherWorkspace } from './use-open-other-workspace'
 import type { MobileSessionSidebar } from './use-mobile-session-sidebar'
@@ -55,14 +54,10 @@ export function MobileSessionOtherWorkspaces({
           accessibilityLabel={[row.name, row.stateWord, row.ask].filter(Boolean).join(', ')}
           opensPage
           onPress={() => {
-            if (holdSessionLeave()) {
-              return
-            }
             // Its Back claim would otherwise outlive this session going under the pushed one.
-            if (!sidebar.docked) {
+            if (openWorkspace(row) && !sidebar.docked) {
               sidebar.close()
             }
-            openWorkspace(row)
           }}
         >
           <SidebarRowMark

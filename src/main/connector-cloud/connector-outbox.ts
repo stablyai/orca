@@ -6,7 +6,7 @@ const RETRY_MAX_MS = 30_000
 /** Random doubling from 1 s to 30 s (or maxMs); a cloud's Retry-After wins when longer, up to 10 minutes. */
 export function connectorRetryDelayMs(
   failures: number,
-  failure: ConnectorFailure,
+  failure: Pick<ConnectorFailure, 'retryAfterMs'>,
   random: () => number,
   maxMs = RETRY_MAX_MS
 ): number {

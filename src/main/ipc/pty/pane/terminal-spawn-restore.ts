@@ -23,6 +23,7 @@ export function seedHeadlessTerminalFromSpawnResult(
       ...(typeof result.snapshotKittyKeyboardFlags === 'number'
         ? { kittyKeyboardFlags: result.snapshotKittyKeyboardFlags }
         : {}),
+      providerSeq: result.providerSequence?.snapshotValue ?? result.providerSequence?.value,
       ...(result.snapshotTerminalOwner ? { terminalOwner: result.snapshotTerminalOwner } : {})
     })
   } else if (

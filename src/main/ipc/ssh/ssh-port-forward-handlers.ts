@@ -15,6 +15,7 @@ import {
   listUnrestoredPortForwards
 } from '../../ssh/port-forwarding/ssh-port-forward-unrestored'
 import { PortForwardTornDownError } from '../../ssh/port-forwarding/ssh-port-forward'
+import { assertNoLocalServerShadowed } from '../../ssh/port-forwarding/local-server-shadow-check'
 import { broadcastPortForwards, enrichDetected } from '../../ssh/application/ssh-renderer-broadcast'
 import { ensureSshPortForward } from './ssh-ensure-port-forward'
 
@@ -33,6 +34,7 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
         if (!conn) {
           throw new Error(`SSH connection "${args.targetId}" not found`)
         }
+        await assertNoLocalServerShadowed(args.localPort)
         const entry = await portForwardManager!.addForward(
           args.targetId,
           conn,
@@ -70,6 +72,10 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
         const previous = portForwardManager!
           .listForwards(args.targetId)
           .find((forward) => forward.id === args.id)
+        // Before the edit touches anything, so a refusal leaves the current forward as it was.
+        if (previous && previous.localPort !== args.localPort) {
+          await assertNoLocalServerShadowed(args.localPort)
+        }
         try {
           const entry = await portForwardManager!.updateForward(
             args.id,

@@ -4,8 +4,13 @@
 // sign-in link, or other agent's id is on any list.
 import { botDiscordServers, botLinearWorkspaces, type Bot } from '#shared/bot-types'
 import type { BotOwnTool, BotToolProblem, BotTools } from '#shared/bot-tools'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import type { BotToolSignInStatus } from '#shared/bot-tool-sign-in'
-import type { ComposioConnections, ComposioStatus } from '#shared/composio/composio-apps'
+import {
+  COMPOSIO_SESSION_MCP_URL,
+  type ComposioConnections,
+  type ComposioStatus
+} from '#shared/composio/composio-apps'
 import type {
   ConnectorBotSlackState,
   ConnectorBotSlackStateResponse
@@ -54,7 +59,9 @@ import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 const onlyShared = (botId: string | null, sharedBotId: string | undefined): string | null =>
   botId === sharedBotId ? botId : null
 
-function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
+type NameFor = (name: string | undefined) => string | undefined
+
+function slackState(state: ConnectorBotSlackState, nameFor: NameFor): ConnectorBotSlackState {
   switch (state.state) {
     case 'not_created':
       return { state: 'not_created' }
@@ -76,13 +83,13 @@ function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
         botUserId: state.botUserId,
         installerUserId: state.installerUserId,
         teamName: state.teamName,
-        installerName: state.installerName,
+        installerName: nameFor(state.installerName),
         updateNeeded: state.updateNeeded,
         updateAvailable: state.updateAvailable,
         postAs: state.postAs,
         postAsPending: state.postAsPending,
         poster: state.poster
-          ? { name: state.poster.name, avatarUrl: state.poster.avatarUrl }
+          ? { name: nameFor(state.poster.name) ?? '', avatarUrl: state.poster.avatarUrl }
           : undefined,
         computerName: state.computerName
       }
@@ -90,12 +97,13 @@ function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
 }
 
 export function botShareSlackState(
-  state: ConnectorBotSlackStateResponse
+  state: ConnectorBotSlackStateResponse,
+  nameFor: NameFor = (name) => name
 ): ConnectorBotSlackStateResponse {
   return {
-    ...slackState(state),
+    ...slackState(state, nameFor),
     ...(state.teams
-      ? ({ teams: state.teams.map(slackState) } satisfies AddedReplyField<
+      ? ({ teams: state.teams.map((team) => slackState(team, nameFor)) } satisfies AddedReplyField<
           ConnectorBotSlackStateResponse,
           'teams'
         >)
@@ -382,6 +390,19 @@ function googleAccount(account: GoogleAccountView): GoogleAccountView {
   }
 }
 
+/** The same without the addresses: each account by its place in the list. */
+export function withoutGoogleAddresses(view: GoogleStatusView): GoogleStatusView {
+  return {
+    ...view,
+    accounts: view.accounts.map((account, at) => ({
+      ...account,
+      email: at === 0 ? 'Google account' : `Google account ${at + 1}`
+    })),
+    defaultAccount: null,
+    bots: view.bots.map(({ id, name }) => ({ id, name }))
+  }
+}
+
 /** Read as the shared agent itself reads it (only its accounts), without the app's identity or key. */
 export function botShareGoogleStatus(view: GoogleStatusView, sharedBot: Bot): GoogleStatusView {
   return {
@@ -421,7 +442,10 @@ function ownTool(tool: BotOwnTool): BotOwnTool {
 export function botShareTools(tools: BotTools): BotTools {
   return {
     agent: tools.agent,
-    own: tools.own.map(ownTool),
+    // Its connected apps are listed as such; without its URL nothing there would tell it from a tool.
+    own: tools.own
+      .filter(({ detail }) => !isBotLevelsReleased() || !COMPOSIO_SESSION_MCP_URL.test(detail))
+      .map(ownTool),
     inherited: tools.inherited.map((tool) => ({ name: tool.name, plugin: tool.plugin })),
     hostMcpServers: tools.hostMcpServers
   }

@@ -1,6 +1,7 @@
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import type { ProjectHostSetup } from '#shared/project/project-types'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import type { Translate } from '@/i18n/use-translate'
 
 export function getSettingsCheckoutFolderName(setup: ProjectHostSetup): string {
@@ -93,7 +94,7 @@ export function countSettingsCheckoutMachines(
       .map((group, index) => ({ group, label: labels[index] ?? '' }))
       .filter(({ group }) => getSettingsCheckoutMachineKind(group[0]) === kind)
       .map(({ group, label }) => ({ label, count: group.length }))
-      .sort((a, b) => a.label.localeCompare(b.label))
+      .sort((a, b) => compareDisplayName(a.label, b.label))
     const count = machines.reduce((total, machine) => total + machine.count, 0)
     return count > 0 ? [{ kind, count, machines }] : []
   })
