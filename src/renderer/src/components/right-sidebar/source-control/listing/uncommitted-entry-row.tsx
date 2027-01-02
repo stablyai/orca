@@ -105,7 +105,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
       hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
-      isSubmodule={entry.submodule !== undefined}
+      isSubmodule={entry.isSubmodule || entry.submodule !== undefined}
       onView={() => onOpen(entry)}
       conflictResolutions={conflictResolutions}
       onResolveConflict={(resolution) => void onResolveConflict(entry, resolution)}
