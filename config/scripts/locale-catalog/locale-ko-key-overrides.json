@@ -1871,9 +1871,6 @@
   "auto.components.settings.ShortcutTerminalPolicyControl.0f55c6f15c": {
     "ko": "Orca와 터미널이 같은 단축키를 사용할 때 어느 쪽에서 처리할지 선택하세요."
   },
-  "auto.components.settings.ShortcutsPane.4b7ae34062": {
-    "ko": "파일을 직접 편집하세요."
-  },
   "auto.components.settings.SourceControlAiActionRecipeDefaults.2037c78a6f": {
     "ko": "템플릿"
   },
